@@ -26,6 +26,14 @@ BOUNDS = _table("bot", "modules", "join", "src", "join-policy.bounds.json")
 SETTING_BOUNDS = _table("bot", "hot", "settings.bounds.json")
 SCHEMA = _table("shared", "contracts", "bot-hot.v1", "bot-hot.schema.json")
 
+#: Two settings of which the first may not exceed the second, and how many units of the first one of the second is.
+#: The bot takes the image's own values for both in the wrong order (meetings/bot/hot/README.md).
+_ORDERED = (("teams", "sttRetryBaseMs", "sttRetryMaxMs", 1),
+            ("transcription", "sttMinTimeoutMs", "sttTimeoutSec", 1000),
+            ("transcription", "quietVoiceRms", "silentSegmentRms", 1))
+#: Set by the deployment for its bots too, so without a hot value its own is not known here.
+_DEPLOYMENTS_OWN = frozenset({"sttTimeoutSec"})
+
 MAX_LANGUAGES = 50
 _LANGUAGE = re.compile(r"[a-z]{2,3}", re.ASCII)
 _PER_LANGUAGE = {g: own for g, fields in SETTING_BOUNDS.items()
@@ -58,6 +66,22 @@ def normalize(values: Any, table: dict, what: str) -> tuple[dict, list[str]]:
                 out.setdefault(group, {})[name] = value
             else:
                 problems.append(f"{what}.{group}.{name}={json.dumps(value)[:80]}: out of bounds")
+    return out, problems
+
+
+def normalize_settings(values: Any, what: str) -> tuple[dict, list[str]]:
+    """The transcription and capture settings inside their bounds and in their order: a bot runs neither value of
+    a pair in the wrong order, so both are dropped."""
+    out, problems = normalize(values, SETTING_BOUNDS, what)
+    for group, low, high, scale in _ORDERED:
+        given, table = out.get(group, {}), SETTING_BOUNDS[group]
+        if not {low, high} & given.keys() or (high in _DEPLOYMENTS_OWN and not {low, high} <= given.keys()):
+            continue
+        lower, upper = (given.get(name, table[name]["default"]) for name in (low, high))
+        if lower > upper * scale:
+            problems.append(f"{what}.{group}.{low}={lower}: above {high}={upper}")
+            left = {name: value for name, value in given.items() if name not in (low, high)}
+            out = {**{g: v for g, v in out.items() if g != group}, **({group: left} if left else {})}
     return out, problems
 
 

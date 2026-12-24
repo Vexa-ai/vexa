@@ -48,6 +48,7 @@ from vexa_meeting_api.meeting.record.projection import (
     RESPONSE_OMIT_KEYS,
     SENSITIVE_OMIT_KEYS,
     is_sensitive_key,
+    project_calendar_sources,
     project_list_data,
     project_response_data,
 )
@@ -514,3 +515,8 @@ def test_the_spawn_stores_the_secret_even_though_it_does_not_return_it(monkeypat
     headers = {"X-Webhook-Signature": sign_payload(body, stored["webhook_secret"], ts),
                "X-Webhook-Timestamp": ts}
     assert verify_signature(body, headers, SECRET), "delivery must still sign with the row's secret"
+
+
+@pytest.mark.parametrize("sources", [{"event": "BEGIN:VEVENT"}, "BEGIN:VEVENT", 3])
+def test_calendar_sources_in_a_shape_that_is_not_ours_stay_in_the_row(sources):
+    assert project_calendar_sources({"calendar_sources": sources, "title": "Weekly"}) == {"title": "Weekly"}

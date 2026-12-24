@@ -689,6 +689,10 @@
     },
     {
       "key": "BOT_MAX_ACTIVE_MS",
+      "type": "number",
+      "minimum": 1,
+      "maximum": 2145683647,
+      "former_values": ["0", "-1"],
       "class": "defaulted",
       "default": "14400000",
       "description": "longest time a bot stays active in one meeting before completed(max_bot_time_exceeded), never shorter than the bot's own silence, lobby and nobody-joined timeouts plus a minute; forwarded to spawned bots when set. A launch's hot value (capture.maxActiveMs) replaces it",
@@ -728,6 +732,9 @@
     },
     {
       "key": "BOT_SPEAKER_MIN_AUDIO_SEC",
+      "type": "number",
+      "minimum": 0.25,
+      "maximum": 5,
       "class": "defaulted",
       "default": "(unset — bot default)",
       "description": "minimum Google Meet speaker audio window before transcription submission; forwarded to spawned bots",
@@ -739,6 +746,9 @@
     },
     {
       "key": "BOT_SPEAKER_SUBMIT_INTERVAL_SEC",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 10,
       "class": "defaulted",
       "default": "(unset — bot default)",
       "description": "Google Meet speaker-stream submission interval; forwarded to spawned bots",
@@ -750,6 +760,9 @@
     },
     {
       "key": "BOT_SPEAKER_CONFIRM_THRESHOLD",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5,
       "class": "defaulted",
       "default": "(unset — bot default)",
       "description": "consecutive transcription matches required to confirm a Google Meet segment; forwarded to spawned bots",
@@ -761,6 +774,9 @@
     },
     {
       "key": "BOT_SPEAKER_MAX_BUFFER_SEC",
+      "type": "number",
+      "minimum": 5,
+      "maximum": 30,
       "class": "defaulted",
       "default": "(unset — bot default)",
       "description": "maximum Google Meet speaker audio buffer before force flush; forwarded to spawned bots",
@@ -772,6 +788,9 @@
     },
     {
       "key": "BOT_SPEAKER_IDLE_TIMEOUT_SEC",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 30,
       "class": "defaulted",
       "default": "(unset — bot default)",
       "description": "Google Meet speaker idle flush timeout; forwarded to spawned bots",
@@ -838,6 +857,9 @@
     },
     {
       "key": "VEXA_CSRC_INACTIVE_MS",
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 10000,
       "class": "defaulted",
       "default": "(unset — bot default 800 ms)",
       "description": "Microsoft Teams CSRC transport-sensor inactivity window in ms; forwarded to spawned bots",
@@ -849,6 +871,9 @@
     },
     {
       "key": "BOT_SPEAKER_MIN_FINAL_AUDIO_SEC",
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 5,
       "class": "defaulted",
       "default": "(unset — bot default 1)",
       "description": "speaker turns whose whole audio is shorter than this many seconds are not sent to STT (they only return filtered phrases) and are counted as short in the bot's coverage line; forwarded to spawned bots",
@@ -860,6 +885,9 @@
     },
     {
       "key": "BOT_STT_TIMEOUT_SEC",
+      "type": "number",
+      "minimum": 20,
+      "maximum": 300,
       "class": "defaulted",
       "default": "(unset — bot default 90)",
       "description": "per-request transcription timeout in seconds for spawned bots (minimum 20); a remote realtime STT answers a few seconds of audio in 5-30 s; forwarded to spawned bots",
@@ -882,6 +910,9 @@
     },
     {
       "key": "BOT_TRANSCRIPT_RECONFIRM_SEC",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 30,
       "class": "defaulted",
       "default": "10",
       "description": "show fast, then reconfirm: spawned bots show each window at once as a draft and replace a speaker's drafts with one segment transcribed again with context when the speaker pauses or this many seconds accumulate; 0 turns reconfirmation off; forwarded to spawned bots",
@@ -927,6 +958,9 @@
     },
     {
       "key": "BOT_LANGUAGE_RECHECK_SEC",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3600,
       "class": "defaulted",
       "default": "(unset — a detected language stays for the meeting)",
       "description": "how often, in seconds (at least 10), spawned bots test the language they detected for a speaker against that speaker's current speech, and change it when two windows agree on another; unset or 0 keeps the first one; forwarded to spawned bots",
@@ -938,6 +972,9 @@
     },
     {
       "key": "VEXA_MISSED_OPEN_MS",
+      "type": "integer",
+      "minimum": 4000,
+      "maximum": 20000,
       "class": "defaulted",
       "default": "(unset — 12000)",
       "description": "how long, in ms, a bot on a mixed audio stream (Teams, Zoom) lets speech go on without a detected start before it opens a turn itself; forwarded to spawned bots",

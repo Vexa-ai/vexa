@@ -1,0 +1,2 @@
+- **Discord: a busy transcription service no longer loses the utterance.** The bot asks again after a `429` or a `5xx`, waits as long as `Retry-After` asks, and gives up after three tries or 15 seconds of waiting.
+- **Discord: a command the bot cannot carry out is answered.** Speech, chat, screen and avatar commands now get `not_supported`, as from the other bots without a browser page; until now nothing answered them.

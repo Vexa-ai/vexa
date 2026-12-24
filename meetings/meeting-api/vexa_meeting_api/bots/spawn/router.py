@@ -27,7 +27,7 @@ from vexa_meeting_api.bots.authority import (
     ServiceAuthorityDenied,
     ServiceAuthorityUnavailable,
 )
-from vexa_meeting_api.bots.spawn.errors import ChatConsentRefused
+from vexa_meeting_api.bots.spawn.errors import ChatConsentRefused, LeaveTimeRefused
 from vexa_meeting_api.bots.spawn.meeting_host import MeetingHostRefused
 from vexa_meeting_api.bots.spawn.ports import (
     DuplicateMeeting,
@@ -263,7 +263,7 @@ def build_router(
                     "room bot: meeting=%s keyed to payer=%s for principal=%s workspace=%s",
                     meeting.get("id"), user_id, room_principal["principal"],
                     room_principal["principal_workspace"])
-        except (LanguageRefused, MeetingHostRefused, ChatConsentRefused) as e:
+        except (LanguageRefused, MeetingHostRefused, ChatConsentRefused, LeaveTimeRefused) as e:
             raise HTTPException(status_code=422, detail=str(e))
         except SharedLoginRefused as e:
             raise HTTPException(status_code=403, detail=str(e))

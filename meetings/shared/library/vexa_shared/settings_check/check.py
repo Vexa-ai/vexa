@@ -3,8 +3,9 @@
 Three kinds of setting: one that must be set, or the service refuses to start with one message naming
 every missing key; one with a default; and one that belongs to a capability, which is configured, not
 configured or misconfigured, and the service runs either way. A placeholder once shipped in an example
-file refuses the start like a missing key, and so does a set value that its declared `type`, `minimum` or
-`maximum` does not allow. The message names every mistake at once and quotes no value. An empty value is unset.
+file refuses the start like a missing key, and so does a set value that its declared `type`, `minimum`,
+`maximum` or the service's list of words for it does not allow. The message names every mistake at once
+and quotes no value. An empty value is unset.
 
 The settings are read at each call, never kept from the start.
 """
@@ -16,7 +17,7 @@ import logging
 import os
 import time
 from pathlib import Path
-from typing import Any, List, Mapping, Optional
+from typing import Any, List, Mapping, Optional, Sequence
 
 from vexa_shared.settings_check import values
 from vexa_shared.settings_check.probes import CONFIG_FAULT_KINDS, run_probe
@@ -35,9 +36,14 @@ class ConfigError(RuntimeError):
 class SettingsCheck:
     """One service's declaration and the checks on it. The probe results it keeps are this process's."""
 
-    def __init__(self, declaration: Path):
-        """Refuses a declaration that names a capability it does not declare, or an unknown `type`."""
+    def __init__(self, declaration: Path, words: Optional[Mapping[str, Sequence[str]]] = None):
+        """Refuses a declaration that names a capability it does not declare, or an unknown `type`.
+
+        ``words`` lists the settings that are one of a few words, in any letter case; the service lists them,
+        since the declaration's format has no field for them."""
         self.declaration = json.loads(Path(declaration).read_text(encoding="utf-8"))
+        for key, listed in (words or {}).items():
+            self._entry(key).update(type="word", words=list(listed))
         self._probes: dict = {}
         caps = self.declaration.get("capabilities") or {}
         for entry in self.declaration.get("keys") or []:
@@ -51,7 +57,7 @@ class SettingsCheck:
                     f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: key "
                     f"{entry.get('key')!r} has the unknown type {entry.get('type')!r}"
                 )
-            wrong = values.former_mistake(entry)
+            wrong = values.words_mistake(entry) or values.former_mistake(entry)
             if wrong:
                 raise ConfigError(f"config.v1 declaration for {self.declaration.get('service')!r} is inconsistent: key "
                                   f"{entry.get('key')!r} {wrong}")
@@ -293,7 +299,7 @@ class SettingsCheck:
         if redirect:
             ttl = min(ttl, 60)
         # Boot and explicit checks (``force``) still send audio down the real transcription path.
-        elif refresh and not force and (env.get(refresh["mode_key"]) or "").strip() == "models":
+        elif refresh and not force and values.text(env, refresh["mode_key"]).lower() == "models":
             model = (env.get(refresh["model_key"]) or "").strip() or http.get("payload_model") or "whisper-1"
             ttl = min(ttl, 60)
             spec = {**spec, "timeout_s": min(float(spec.get("timeout_s") or 2), 3),

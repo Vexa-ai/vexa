@@ -30,6 +30,7 @@ TYPES = {
     "number": (_number, "a number"),
     "boolean": (lambda raw: BOOLEANS[raw.lower()], "true or false"),
     "address": (_address, "an address that begins with http:// or https://"),
+    "word": (str.lower, "one of the setting's words"),
 }
 
 
@@ -95,8 +96,22 @@ def former_mistake(entry: Mapping[str, Any]) -> Optional[str]:
     return None
 
 
+def words_mistake(entry: Mapping[str, Any]) -> Optional[str]:
+    """What is wrong with the words a service lists for a setting; None when nothing is. Letter case never matters
+    in a value, so the listed words are in lower case."""
+    words = entry.get("words")
+    if (entry.get("type") == "word") != (words is not None):
+        return "needs both the type word and its list of words, or neither"
+    if words is not None and not (isinstance(words, list) and words
+                                  and all(isinstance(w, str) and w and w == w.lower().strip() for w in words)):
+        return "lists words that are not text in lower case"
+    return None
+
+
 def allowed(entry: Mapping[str, Any]) -> str:
-    """What a declaration with a `type` asks of a value, its range included."""
+    """What a declaration with a `type` asks of a value, its range or its words included."""
+    if entry["type"] == "word":
+        return "must be one of " + ", ".join(entry["words"])
     low, high = entry.get("minimum"), entry.get("maximum")
     span = {(True, True): f", from {low} to {high}", (True, False): f", {low} or more",
             (False, True): f", {high} or less", (False, False): ""}[low is not None, high is not None]
@@ -112,6 +127,8 @@ def mistake(entry: Mapping[str, Any], raw: str) -> Optional[str]:
         value = read(raw, kind)
     except ValueError as wrong:
         return f"{entry['key']} {wrong}"
+    if kind == "word":
+        return None if value in entry["words"] else f"{entry['key']} {allowed(entry)}"
     low, high = entry.get("minimum"), entry.get("maximum")
     if low is not None and value < low:
         return f"{entry['key']} must be {low} or more"

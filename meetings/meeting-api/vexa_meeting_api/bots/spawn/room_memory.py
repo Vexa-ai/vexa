@@ -22,6 +22,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Mapping, Optional
 
+from vexa_meeting_api.machinery.infra.declared_settings import settings
+
 WINDOW_DAYS = 30
 #: Rows read at most per decision (newest first): a room's last month of bots, bounded. Wide on purpose:
 #: later signed-in rows decide nothing and must not push the refusal out of view; each row
@@ -43,9 +45,7 @@ ROUTING_ENV = "VEXA_MEET_ROOM_ROUTING"
 
 
 def routing_on(env: Optional[Mapping[str, str]] = None) -> bool:
-    import os
-    raw = ((env if env is not None else os.environ).get(ROUTING_ENV) or "").strip().lower()
-    return raw in ("1", "true", "yes", "on")
+    return settings.boolean(ROUTING_ENV, False, env)
 
 
 def _t(v: Any) -> Optional[datetime]:

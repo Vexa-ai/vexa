@@ -125,7 +125,7 @@ def test_a_cross_org_room_token_carries_its_audience_beside_shared(client):
     delegation.mint_delegation("another-key", subject="42"),
     delegation.mint_delegation(DLG, subject="42", ttl_sec=-10),
     "vxd_not.a.token",
-])
+], ids=["forged", "expired", "malformed"])
 def test_a_forged_expired_or_malformed_token_is_401(client, token):
     assert _validate(client, token).status_code == 401
 

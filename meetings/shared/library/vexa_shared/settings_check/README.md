@@ -6,14 +6,15 @@ A service's settings checked before it starts, and what its health answer says o
 |---|---|
 | `__init__.py` | the door |
 | `check.py` | the declaration held against the environment: what stops a start, and the state of each capability |
-| `values.py` | a setting's text read as a whole number, a number, a switch or an address |
+| `values.py` | a setting's text read as a whole number, a number, a switch, an address or one of a few words |
 | `probes.py` | one cheap live check that a setting really works |
 
 **How a service uses it:** `SettingsCheck(path to its config.v1.json)`, then `preflight()` before it opens a port
 and `capability_health()` in its health answer. The shape of the declaration is the contract `config.v1`.
 
 **What stops a start:** a setting that must be set and is not, a published placeholder, and a set value that its
-declared `type`, `minimum` or `maximum` does not allow. One message names all of them and quotes no value.
+declared `type`, `minimum` or `maximum` does not allow, or that is none of the words the service lists for it
+(`SettingsCheck(…, words={"MODE": ("keep", "drop")})`, taken in any letter case). One message names all of them and quotes no value.
 
 **What only warns:** a value listed in `former_values`, which an earlier release read in its own way and which
 still means what it meant there, whatever `type` would make of it (one that meant the default stops the start where the

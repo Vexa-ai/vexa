@@ -90,8 +90,11 @@ bot-hot rollback --key …          bot-hot off --key …          bot-hot statu
 `bot-hot` writes to a folder only (`--store <dir>`); copying it to where the deployment serves it from is the
 deployment's own step. Before it signs, it checks every value against the bounds tables of the checkout it runs in, and
 refuses one out of bounds or one a table marks `hot: false` (a value that changes what a customer is billed or limited
-to, what is recorded or kept, or what people in a meeting are told; `capture.maxActiveMs` and `capture.neverHeardWindowMs`, billed time and hot, are the
-[exceptions](../../../bot/hot/README.md)). meeting-api refuses such a rollout too, and the bot,
+to, what is recorded or kept, or what people in a meeting are told). The exceptions change billed time and are hot all the same:
+`capture.maxActiveMs` and `capture.neverHeardWindowMs` ([how](../../../bot/hot/README.md)), and the eight join-policy
+values that say when a bot counts as removed from the call: `google_meet.removalReads`, `zoom.removalMisses`,
+`zoom.removalGraceMs`, `jitsi.removalMisses`, `jitsi.notJoinedReads`, `jitsi.removalGraceMs`,
+`nextcloud_talk.removalReads` and `nextcloud_talk.removalGraceMs`. meeting-api refuses such a rollout too, and the bot,
 which holds the tables of its own image, is the last check: it drops any such value from a launch.
 
 Without `--key` the same commands take `--propose <dir>`: they write the next rollout unsigned, with any

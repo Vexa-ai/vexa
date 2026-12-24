@@ -6,7 +6,7 @@ The question is the one the deployment's own backend is asked (the declared
 URL guard: every address the host resolves to is checked, the connection is pinned to a checked
 address, redirects are not followed. A host that does not resolve is ``unreachable``; any other guard
 refusal is ``internal_address``. Callers get ``{ok, kind, status}`` only — never the URL, the token
-or exception text. Verdicts are cached under a hash of (url, token): ok/unreachable for the declared
+or exception text. Verdicts are cached under a hash of (url, token, model): ok/unreachable for the declared
 ``ttl_s``, a fault for 60 s so an endpoint fixed at the provider heals quickly.
 """
 from __future__ import annotations
@@ -25,6 +25,7 @@ from vexa_shared import outbound_url
 from vexa_shared.settings_check import IDEMPOTENCY_HEADER, audio_probe_body, new_idempotency_key, probe_url
 
 FAULT_KINDS = START_REFUSING_KINDS | {"internal_address"}
+DEFAULT_MODEL = "whisper-1"     # what the bot sends when the person saved none
 FAULT_TTL_S = 60.0
 _CACHE_MAX = 4096  # the oldest verdict goes first
 _MAX_TIMEOUT_S = 10.0  # bot-context 5 s + this + the spawn stays under the gateway's 30 s hop
@@ -55,7 +56,7 @@ def _spec() -> Tuple[dict, float, float]:
     return probe["http"], min(float(probe.get("timeout_s", 15)), _MAX_TIMEOUT_S), float(probe.get("ttl_s", 900))
 
 
-def probe_endpoint(url: str, token: str) -> dict:
+def probe_endpoint(url: str, token: str, model: str = DEFAULT_MODEL) -> dict:
     """Blocking, never raises. ``{"ok", "kind", "status"}``."""
     http, timeout, _ = _spec()
     try:
@@ -63,7 +64,7 @@ def probe_endpoint(url: str, token: str) -> dict:
     except outbound_url.SSRFError as exc:
         kind = "unreachable" if "could not be resolved" in str(exc) else "internal_address"
         return {"ok": False, "kind": kind, "status": None}
-    content_type, body = audio_probe_body("whisper-1")
+    content_type, body = audio_probe_body(model)
     headers = {"Content-Type": content_type, IDEMPOTENCY_HEADER: new_idempotency_key()}
     if (token or "").strip():
         headers["Authorization"] = f"Bearer {token.strip()}"
@@ -85,21 +86,23 @@ def probe_endpoint(url: str, token: str) -> dict:
 _probe = probe_endpoint  # the one function that dials; doubles/pytest_fixtures.py stubs it
 
 
-def _key(url: str, token: str) -> str:
-    return hashlib.sha256(f"{url}\0{token}".encode()).hexdigest()
+def _key(*parts: str) -> str:
+    return hashlib.sha256("\0".join(parts).encode()).hexdigest()
 
 
 def reset_cache() -> None:
     _cache.clear()
 
 
-async def verdict(url: str, token: str) -> dict:
-    """The cached verdict for (url, token), probing at most once per pair per TTL."""
-    key = _key(url, token or "")
+async def verdict(url: str, token: str, model: Optional[str] = None) -> dict:
+    """The cached verdict for the saved endpoint, asked at most once per TTL. ``model`` is the saved one: an
+    endpoint may serve no other."""
+    model = (model or "").strip() or DEFAULT_MODEL
+    key = _key(url, token or "", model)
     hit = _cache.get(key)
     if hit is not None and _now() - hit[0] < hit[1]:
         return hit[2]
-    result = await asyncio.to_thread(_probe, url, token or "")
+    result = await asyncio.to_thread(_probe, url, token or "", model)
     _, _, ok_ttl = _spec()
     ttl = FAULT_TTL_S if result.get("kind") in FAULT_KINDS else ok_ttl
     if len(_cache) >= _CACHE_MAX:

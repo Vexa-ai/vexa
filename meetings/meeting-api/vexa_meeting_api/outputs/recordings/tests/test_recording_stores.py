@@ -287,12 +287,6 @@ def test_the_s3_store_is_the_default(monkeypatch, label):
         "vexa", "http://storage:9000", "ak", "sk")
 
 
-def test_an_unknown_label_keeps_the_s3_store_and_says_so(monkeypatch, caplog):
-    monkeypatch.setenv("STORAGE_BACKEND", "wasabi")
-    assert isinstance(build_storage_from_env(), S3Storage)
-    assert "STORAGE_BACKEND=wasabi" in caplog.text
-
-
 def test_azure_is_chosen_by_name(monkeypatch):
     monkeypatch.setenv("STORAGE_BACKEND", "Azure")
     monkeypatch.setenv("AZURE_STORAGE_ACCOUNT_URL", "https://acct.blob.core.windows.net")

@@ -201,7 +201,8 @@ def test_a_caller_supplied_url_or_bytes_is_refused(client, net, body):
     ("oidc", token(oidc_claims(aud=GOOGLE_CLIENT))),
     ("oidc", token(oidc_claims(), key=OTHER_KEY)),
     ("oidc", token(google_claims())),                                               # a Google token at the OIDC door
-])
+], ids=["another-subject", "forged-signature", "wrong-audience", "expired", "wrong-issuer", "unknown-key", "no-jwt",
+        "oidc-another-subject", "oidc-wrong-audience", "oidc-forged-signature", "oidc-a-google-token"])
 def test_an_id_token_that_is_not_this_persons_verified_signin_fetches_nothing(client, net, provider, tok):
     r = _put(client, {"provider": provider, "id_token": tok})
     assert r.status_code == 200 and r.json()["provider"] == "refused", r.text

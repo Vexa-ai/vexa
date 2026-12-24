@@ -515,3 +515,38 @@ def test_an_empty_former_value_is_a_bug_since_empty_is_unset(tmp_path, listed):
 def test_a_former_value_that_is_not_text_is_a_bug_that_names_the_setting(tmp_path, listed):
     with pytest.raises(ConfigError, match="'A' .*former value"):
         former(tmp_path, "boolean", listed)
+
+
+def worded(tmp_path, words=("keep", "drop"), **more):
+    path = tmp_path / "config.v1.json"
+    path.write_text(json.dumps({"service": "example", "keys": [
+        {"key": "MODE", "class": "defaulted", "default": "keep", "description": "x", **more}]}))
+    return SettingsCheck(path, words={"MODE": words})
+
+
+@pytest.mark.parametrize("value", ["keep", "DROP", " Drop ", ""])
+def test_a_setting_with_a_list_of_words_takes_them_in_any_letter_case(tmp_path, value):
+    worded(tmp_path).preflight({"MODE": value})
+
+
+def test_another_word_stops_the_start_and_the_message_names_the_words_and_not_the_value(tmp_path):
+    with pytest.raises(ConfigError, match="MODE must be one of keep, drop") as refused:
+        worded(tmp_path).preflight({"MODE": "forget"})
+    assert "forget" not in str(refused.value)
+
+
+@pytest.mark.parametrize("words", [[], ["Keep"], [""]])
+def test_words_that_no_value_can_be_are_a_bug(tmp_path, words):
+    with pytest.raises(ConfigError, match="'MODE' .*words"):
+        worded(tmp_path, words=words)
+
+
+def test_words_for_a_setting_that_is_not_declared_are_a_bug(tmp_path):
+    with pytest.raises(ConfigError, match="'MODEL' is not declared"):
+        SettingsCheck(_empty(tmp_path), words={"MODEL": ["keep"]})
+
+
+def _empty(tmp_path):
+    path = tmp_path / "config.v1.json"
+    path.write_text(json.dumps({"service": "example", "keys": []}))
+    return path

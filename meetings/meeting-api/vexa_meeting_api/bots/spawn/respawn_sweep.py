@@ -19,6 +19,10 @@ from vexa_meeting_api.doors.outbound.stored_text import RESPAWN_HEADS
 from vexa_meeting_api.machinery.infra.logs import log_event
 
 
+class EveryAccountBusy(Exception):
+    """There are bot accounts this pod may join as, and each is in as many meetings as it may be."""
+
+
 async def respawn_due(
     repo: Any,
     runtime: Any,
@@ -32,8 +36,8 @@ async def respawn_due(
 ) -> int:
     """Start the next pod for every due meeting. Returns how many were started.
 
-    `resolve_account(row)` answers the company bot account a signed-in pod joins as, or None when none is
-    free; the pod then joins as a guest.
+    `resolve_account(row)` answers the company bot account a signed-in pod joins as, None when there is
+    none, and raises ``EveryAccountBusy`` when none is free; the pod then joins as a guest.
     """
     lister = getattr(repo, "list_meet_respawns", None)
     if lister is None:
@@ -83,29 +87,30 @@ async def _claim(repo: Any, item: Mapping[str, Any], now: datetime) -> Optional[
 
 async def _take_account(repo: Any, row: Mapping[str, Any], block: Mapping[str, Any], resolve_account: Any,
                         pod: int) -> tuple[Any, Optional[Mapping[str, Any]]]:
-    """A free company bot account for the pod, or None and a block recorded as a guest's (`pool_busy`).
+    """A free company bot account for the pod, or None and a block recorded as a guest's (`pool_busy`, or
+    `no_account` when there is none to wait for).
 
     A meeting that could still be tried as a guest is not failed because every account is busy or the account
     store cannot answer. The block is None when its change could not be recorded: a guest counted as signed-in
     would end the meeting too early.
     """
-    account = None
+    account, why = None, "no_account"
     try:
         account = await resolve_account(row) if resolve_account is not None else None
+    except EveryAccountBusy:
+        why = "pool_busy"
     except Exception as e:  # noqa: BLE001
         log_event("meet_respawn_account_error", audience="system", level="error",
                   span="meetings.meet_respawn", meeting_id=str(row["id"]),
                   fields={"pod": pod, "error": type(e).__name__})
-    if account is not None and not block.get("pool_busy"):
+    before = {k: v for k, v in block.items() if k not in ("pool_busy", "no_account")}
+    if account is not None and before == block:
         return account, block
-    if account is not None:
-        block = {k: v for k, v in block.items() if k != "pool_busy"}
-    else:
-        block = {**block, "signed_in_pod": False, "pool_busy": True}
+    block = before if account is not None else {**before, "signed_in_pod": False, why: True}
     if not await write_block(repo, row["id"], {**block, "state": SPAWNING}):
         return None, None
     if account is None:
-        log_event("meet_respawn_pool_busy_as_guest", audience="user", level="warning",
+        log_event(f"meet_respawn_{why}_as_guest", audience="user", level="warning",
                   span="meetings.meet_respawn", meeting_id=str(row["id"]), fields={"pod": pod})
     return account, block
 

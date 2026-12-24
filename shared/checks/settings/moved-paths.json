@@ -69,6 +69,10 @@
       "to": "meetings/clients/dashboard/no-image-backend/package.json"
     },
     {
+      "from": "^meetings/clients/mcp/\\.dockerignore$",
+      "to": "meetings/clients/mcp/Dockerfile.dockerignore"
+    },
+    {
       "from": "credential_broker/identity_token\\.py$",
       "to": "meetings/credential-broker/src/credential_broker/identity_token.py"
     },

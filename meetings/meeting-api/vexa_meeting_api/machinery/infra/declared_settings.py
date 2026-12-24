@@ -8,7 +8,17 @@ from pathlib import Path
 from vexa_shared.settings_check import CONFIG_FAULT_KINDS, ConfigError, SettingsCheck
 from vexa_shared.settings_check import CONFIGURED, MISCONFIGURED, NOT_CONFIGURED
 
-settings = SettingsCheck(Path(__file__).with_name("config.v1.json"))
+#: The settings that are one of a few words, in any letter case; any other stops the start.
+WORDS = {
+    "TRANSCRIPTION_HEALTH_PROBE": ("audio", "models"),
+    "STORAGE_BACKEND": ("minio", "s3", "azure", "gcs"),
+    "VEXA_MEETING_DELETE_LIVE": ("refuse", "stop"),
+    "VEXA_NATIVE_WRITES_AMBIGUOUS": ("newest", "refuse"),
+    "VEXA_COMPANY_BOT_USE": ("all", "admins", "admin_account", "none"),
+    "VEXA_BROWSER_BOTS_WHO": ("all", "admins", "admin_account"),
+}
+
+settings = SettingsCheck(Path(__file__).with_name("config.v1.json"), words=WORDS)
 
 declaration = settings.declaration
 preflight = settings.preflight

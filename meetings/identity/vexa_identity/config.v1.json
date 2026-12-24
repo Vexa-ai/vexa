@@ -291,7 +291,7 @@
    "type": "boolean",
    "class": "defaulted",
    "default": "true (the Helm chart sets false)",
-   "targets": ["helm"],
+   "targets": ["compose", "helm"],
    "description": "the deployment's default for whether a bot tapes its raw captured signal (audio, captions, speaker events) to the bucket under signal/ — the last tier of user diagnostics.capture_signal > platform setting diagnostics.capture_signal > this, answered on /internal/users/{id}/bot-context. Unset or empty = true, the compose and Lite behaviour; the Helm chart sets it from diagnostics.captureSignal, default false. Anything but a recognized boolean (true/1/yes/on, false/0/no/off) refuses the boot."
   },
   {

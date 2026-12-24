@@ -48,7 +48,7 @@ minted by `POST /bots` for ONE bot session and bound to it: its `session_uid` cl
 `connection_id`, the id the eager `MeetingSession` is keyed by, and it carries `exp`, the
 MeetingToken's own `aud` and `scope`. It rides the bot's `invocation.v1` as `token`, so the bot
 workload is its only holder; it expires after `MEETING_TOKEN_TTL_SECONDS` (default 5 h),
-or later when the launch's hot longest active time (`capture.maxActiveMs`) needs it. The bot
+or later when the bot's longest time in the meeting (`BOT_MAX_ACTIVE_MS`, or a rollout's `capture.maxActiveMs`) needs it. The bot
 presents it as `Authorization: Bearer <token>` on the three doors above: the lifecycle callback
 (session = the event's `connection_id`), the recording/tape upload (session = the request's
 `session_uid`) and, in authenticated mode, the browser-session write-back (session = the path's

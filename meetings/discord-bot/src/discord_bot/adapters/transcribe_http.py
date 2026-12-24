@@ -1,8 +1,10 @@
 """Transcription client — an OpenAI-compatible multipart POST to the invocation's
 ``transcriptionServiceUrl``, with its token.
 
-A connection that fails is tried again (the worker restarting, still loading its model). A timeout is
-not: the worker is overloaded, and a retry only deepens the backlog. ``None`` when there is no answer,
+A connection that fails, a 429 and a 5xx are tried again after a pause, or after the time ``Retry-After``
+asks for (the worker restarting, still loading its model, busy for a moment). The pauses of one utterance
+are ``MAX_PAUSE_S`` together at most: the next one waits behind it. A timeout is not tried again: the worker
+is overloaded, and a retry only deepens the backlog. ``None`` when there is no answer,
 ``""`` when the answer is that nobody spoke.
 
 An endpoint the CUSTOMER chose (``transcriptionServiceOwner: customer``) may only be a public one: the
@@ -19,6 +21,8 @@ from typing import Any, Awaitable, Callable, Optional
 
 import httpx
 
+#: What the pauses between the tries of one utterance add up to at most, in seconds.
+MAX_PAUSE_S = 15.0
 PATH = "/v1/audio/transcriptions"
 #: (host, port) -> addresses
 Resolver = Callable[[str, int], Awaitable[list[str]]]
@@ -56,6 +60,15 @@ async def pinned_request(url: str, resolve: Resolver) -> tuple[str, dict[str, st
             {"sni_hostname": parsed.host})
 
 
+def _asked_pause(res: httpx.Response) -> Optional[float]:
+    """The seconds ``Retry-After`` asks for; ``None`` without one, or with a date."""
+    try:
+        asked = float(res.headers.get("retry-after", ""))
+    except ValueError:
+        return None
+    return asked if asked >= 0 else None
+
+
 async def transcribe(
     wav: bytes,
     *,
@@ -73,6 +86,7 @@ async def transcribe(
 ) -> Optional[str]:
     data = {"model": model or "whisper-1", **({"language": language} if language else {})}
     url = endpoint(url)
+    paused = 0.0
     for attempt in range(1, attempts + 1):
         headers = {"authorization": f"Bearer {token}"} if token else {}
         target, extensions = url, {}
@@ -83,16 +97,19 @@ async def transcribe(
             res: Any = await client.post(
                 target, data=data, files={"file": ("utterance.wav", wav, "audio/wav")},
                 headers=headers, extensions=extensions, timeout=timeout)
-            if res.status_code != 200:
-                log(f"[discord-bot] transcribe HTTP {res.status_code}")
-                return None
-            return (res.json().get("text") or "").strip()
+            if res.status_code == 200:
+                return (res.json().get("text") or "").strip()
+            fault, asked = f"HTTP {res.status_code}", _asked_pause(res)
+            again = res.status_code == 429 or res.status_code >= 500
         except httpx.ConnectError as e:
-            if attempt == attempts:
-                log(f"[discord-bot] transcribe worker unreachable after {attempts} tries: {e}")
-                return None
-            await sleep(2 * attempt)
+            fault, asked, again = f"worker unreachable: {e}", None, True
         except Exception as e:  # noqa: BLE001 — one lost utterance, never a lost bot
             log(f"[discord-bot] transcribe error: {type(e).__name__}: {e}")
             return None
+        pause = 2.0 * attempt if asked is None else asked
+        if not again or attempt == attempts or not paused + pause <= MAX_PAUSE_S:
+            log(f"[discord-bot] transcribe {fault}, given up after {attempt} tries")
+            return None
+        paused += pause
+        await sleep(pause)
     return None

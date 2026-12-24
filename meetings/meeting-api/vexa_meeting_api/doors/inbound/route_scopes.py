@@ -70,6 +70,7 @@ INTERNAL_ROUTES: FrozenSet[RouteKey] = frozenset({
 OPEN_ROUTES: FrozenSet[RouteKey] = frozenset({
     # no meeting data in the answer
     ("GET", "/health"),
+    ("GET", "/ready"),
     ("GET", "/metrics"),
     ("GET", "/.well-known/mcp-tools.json"),
     ("GET", "/openapi.json"),

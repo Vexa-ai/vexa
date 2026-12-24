@@ -205,7 +205,7 @@ RUN rm -rf /tmp/admin /tmp/runtime /tmp/meeting /tmp/gateway /tmp/mcp
 # ── Service source + the sealed contracts each loads BY PATH (layout mirrors each service image,
 #    re-rooted under /app/<service> so the import walk-up resolves the same relative tree). ────────
 # The library the meetings services share, one copy for all of them: /app/shared is on the PYTHONPATH of
-# admin-api, runtime, gateway and meeting-api, after the service's own source.
+# admin-api, runtime, gateway, mcp and meeting-api, after the service's own source.
 COPY meetings/shared/library/vexa_shared /app/shared/vexa_shared
 # admin-api  (PYTHONPATH=/app/admin-api/src:/app/shared)
 COPY --exclude=**/tests meetings/identity/vexa_identity /app/admin-api/src/vexa_identity
@@ -231,9 +231,9 @@ COPY meetings/identity/routes.v1.json    /app/gateway/meetings/identity/routes.v
 # in the layout this image ships. `import vexa_gateway.app` is where the manifest walk happens, so an
 # omitted or misplaced manifest fails the build rather than the container's first boot.
 RUN cd /app/gateway && PYTHONPATH=/app/gateway:/app/shared /opt/venvs/gateway/bin/python -c "import vexa_gateway.app, vexa_shared"
-# mcp        (PYTHONPATH=/app/mcp) — imports at build time, like the gateway above.
+# mcp        (PYTHONPATH=/app/mcp:/app/shared) — imports at build time, like the gateway above.
 COPY meetings/clients/mcp/vexa_mcp /app/mcp/vexa_mcp
-RUN cd /app/mcp && PYTHONPATH=/app/mcp /opt/venvs/mcp/bin/python -c "import vexa_mcp.app"
+RUN cd /app/mcp && PYTHONPATH=/app/mcp:/app/shared /opt/venvs/mcp/bin/python -c "import vexa_mcp.app, vexa_mcp.declared_settings"
 # meeting-api (PYTHONPATH=/app/meeting-api:/app/shared; repo_root walk-up == /app/meeting-api)
 COPY --exclude=**/tests meetings/meeting-api/vexa_meeting_api /app/meeting-api/vexa_meeting_api
 COPY meetings/shared/contracts/invocation.v1/invocation.schema.json /app/meeting-api/meetings/shared/contracts/invocation.v1/invocation.schema.json

@@ -273,7 +273,9 @@ can show:
   Link-less events still appear as planned calendar entries, but Vexa has nowhere to send a bot until
   a meeting link is added.
 - **One meeting per event — the next occurrence only.** A recurring series tracks its next
-  upcoming occurrence; the one after imports once the current completes.
+  upcoming occurrence; the one after imports once the current completes. A series that ends on a plain date
+  (`UNTIL=20270630`) runs through that day in the event's own time zone. A repeating rule Vexa cannot read plans
+  nothing new, and a meeting already planned for the event stays.
 - **Moves and cancellations follow the feed.** A rescheduled event moves its meeting; a cancelled
   or deleted event removes it. Title, start time, meeting link, and attendee changes are also
   reconciled while the row remains planned. Once the bot lifecycle claims the meeting (requested,

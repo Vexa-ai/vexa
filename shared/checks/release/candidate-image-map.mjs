@@ -105,6 +105,7 @@ const RUNTIME_INPUTS_BY_SERVICE = {
   ],
   "mcp": [
     "meetings/clients/mcp",
+    "meetings/shared/library",
   ],
   // The images of frozen packets this tree no longer makes: their inputs are the folders they came from.
   "terminal": [
@@ -216,7 +217,7 @@ const BUILD_BY_SERVICE = {
     dockerfile: "meetings/gateway/Dockerfile",
   },
   "mcp": {
-    context: "meetings/clients/mcp",
+    context: ".",
     dockerfile: "meetings/clients/mcp/Dockerfile",
   },
   "dashboard": {

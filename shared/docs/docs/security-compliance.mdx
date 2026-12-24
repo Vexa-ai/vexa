@@ -78,8 +78,8 @@ the runtime reporting a workload's state to meeting-api.
 2. At each spawn, meeting-api mints one HS256 token for that bot session. It carries
    `session_uid` (the spawn's connection id), `meeting_id`, `user_id`, `aud`
    (`transcription-collector`), `scope` (`transcribe:write`), `iat`, `exp` and a `jti`. Its
-   lifetime is `MEETING_TOKEN_TTL_SECONDS` (default 18000 s), or as long as the bot can run when a hot longest
-   active time (`capture.maxActiveMs`, at most 8 hours) needs more. It rides in the bot's
+   lifetime is `MEETING_TOKEN_TTL_SECONDS` (default 18000 s), or as long as the bot can run when its longest
+   time in the meeting (`BOT_MAX_ACTIVE_MS`, or a rollout's `capture.maxActiveMs`) needs more. It rides in the bot's
    `invocation.v1` as `token`.
 3. The bot presents it as `Authorization: Bearer <token>` on the three meeting-api doors it calls:
    `POST /bots/internal/callback/lifecycle` (the session is the event's `connection_id`),

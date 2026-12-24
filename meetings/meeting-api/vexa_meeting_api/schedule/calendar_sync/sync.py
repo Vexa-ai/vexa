@@ -50,6 +50,7 @@ cancelled event's, unless the user switched its bot off or made it for that very
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -61,6 +62,8 @@ from vexa_meeting_api.schedule.calendar_sync.sources import (
     attach_live_source, auto_join_user_set, calendar_sources, is_managed, is_other_event, replace_source,
     source_entry, source_updates, switched_off,
 )
+
+log = logging.getLogger(__name__)
 
 _INTENT = ("idle", "scheduled")
 
@@ -400,6 +403,10 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
     # UIDs cancelled in the feed, or gone from it entirely — retire their STILL-PLANNED rows.
     cancelled_uids = set(parsed.get("cancelled_uids", [])) | set(by_uid.keys())
     quiet_uids = set(parsed.get("quiet_uids", []))
+    unreadable_uids = set(parsed.get("unreadable_uids", []))
+    if unreadable_uids:
+        log.warning("calendar sync: %d event(s) of user %s have a repeating rule that cannot be read; no new "
+                    "meeting is planned for them", len(unreadable_uids), user_id)
     for uid in cancelled_uids:
         row = by_uid.get(uid)
         if row is None:
@@ -408,6 +415,10 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
         if row.get("status") not in _INTENT:
             continue
         data = row.get("data") if isinstance(row.get("data"), dict) else {}
+        at = as_utc(parse_iso(data.get("scheduled_at")))
+        still_ahead = at is not None and "since" in parsed and at >= as_utc(parse_iso(parsed["since"]))
+        if uid in unreadable_uids and still_ahead:
+            continue    # when the event happens is unknown, so what is planned stays until its time is over
         if calendar_id:
             sources = calendar_sources(data)
             remaining = [source for source in sources if source.get("id") != calendar_id]
@@ -433,8 +444,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
         if uid in quiet_uids and switched_off(data) and row["id"] not in wanted:
             # The other reading may have this date, and this row is all that remembers that the person
             # wants no bot for it. So it stays until its time is over.
-            at = as_utc(parse_iso(data.get("scheduled_at")))
-            if at is not None and at >= as_utc(parse_iso(parsed["since"])):
+            if still_ahead:
                 continue
         deleted = await store.delete_planned_meeting(user_id, row["id"])
         if deleted:

@@ -16,10 +16,14 @@ from vexa_meeting_api.bots.hot import ENV_VAR, deployment
 from vexa_meeting_api.bots.hot.bounds import SETTING_BOUNDS, normalize
 from vexa_meeting_api.bots.hot.fakes import FakeHotSource
 from vexa_meeting_api.bots.hot.hot_bots import HotBots
-from vexa_meeting_api.bots.spawn import request_bot
+from vexa_meeting_api.bots.lifecycle import meet_respawn
+from vexa_meeting_api.bots.spawn import admission_queue, request_bot
+from vexa_meeting_api.bots.spawn.errors import LeaveTimeRefused
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.bots.spawn.invocation import DEFAULT_MAX_ACTIVE_MS, PROCESS_DEADLINE_MARGIN_MS
 from vexa_meeting_api.bots.spawn.request_options import resolve_automatic_leave
+from vexa_meeting_api.bots.spawn.respawn_sweep import respawn_due
+from vexa_meeting_api.bots.spawn.tests import test_admission_queue as queue
 from vexa_meeting_api.bots.spawn.tests.bots_client import SECRET, USER, spawn_env
 from vexa_meeting_api.bots.spawn.tests.test_workload_redis import FakeAsyncRedis
 from vexa_meeting_api.bots.spawn.workload_redis import BOT_REDIS_USER_SLACK_S, BotRedisUsers
@@ -37,11 +41,12 @@ def _env(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
 
-def _rollout(monkeypatch, **settings):
-    """A signed rollout in force whose default has ``settings``."""
+def _rollout(monkeypatch, *, rev=1, join_policy=None, **settings):
+    """A signed rollout in force whose default has ``settings`` and ``join_policy``."""
     payload = json.dumps({
-        "schema": "bot-hot-rollout.v1", "rev": 1, "off": False, "artifacts": {}, "variants": [], "test_rooms": [],
-        "default": {"join": "image", "capture": "image", **({"settings": settings} if settings else {})}})
+        "schema": "bot-hot-rollout.v1", "rev": rev, "off": False, "artifacts": {}, "variants": [], "test_rooms": [],
+        "default": {"join": "image", "capture": "image", **({"settings": settings} if settings else {}),
+                    **({"join_policy": join_policy} if join_policy else {})}})
     signature = base64.b64encode(KEY.sign(b"bot-hot-rollout.v1\n" + payload.encode())).decode()
     body = json.dumps({"payload": payload, "key_id": "k", "signature": signature}).encode()
     monkeypatch.setattr(deployment, "_default",
@@ -90,7 +95,7 @@ async def test_without_the_value_nothing_changes(monkeypatch, rollout):
     env, meeting = await _start()
     assert "BOT_MAX_ACTIVE_MS" not in env and _cap(env) == 4 * HOUR
     assert _token_seconds(env) == 18000 and "max_bot_time" not in meeting["data"]
-    env, meeting = await _start({"max_bot_time": 9 * HOUR})
+    env, meeting = await _start({"max_bot_time": 4 * HOUR})
     assert _cap(env) == meeting["data"]["max_bot_time"] == 4 * HOUR and _token_seconds(env) == 18000
 
 
@@ -99,10 +104,8 @@ async def test_without_the_value_nothing_changes(monkeypatch, rollout):
     (None, 8 * HOUR, 600_000, 600_000),            # the caller's is shorter, also under the table's own minimum
     (None, 8 * HOUR, 2 * HOUR, 2 * HOUR),
     (None, 6 * HOUR, 5 * HOUR, 5 * HOUR),          # past the deployment's 4 h, inside the hot value
-    (None, 6 * HOUR, 9 * HOUR, 6 * HOUR),
-    (None, 2 * HOUR, 3 * HOUR, 2 * HOUR),          # the hot value is shorter
+    (None, 6 * HOUR, 6 * HOUR, 6 * HOUR),
     (None, 2 * HOUR, None, 2 * HOUR),
-    (12 * HOUR, 6 * HOUR, 10 * HOUR, 6 * HOUR),
     (12 * HOUR, None, 10 * HOUR, 10 * HOUR),       # no hot value: the operator's own, past the table's bounds
 ])
 async def test_the_smaller_of_the_caller_s_and_the_hot_one_applies(monkeypatch, deployment_ms, hot, asked, runs):
@@ -113,6 +116,62 @@ async def test_the_smaller_of_the_caller_s_and_the_hot_one_applies(monkeypatch, 
     assert _cap(env) == runs
     assert meeting["data"].get("max_bot_time") == (runs if asked else None)
     assert json.loads(env[ENV_VAR])["settings"]["names"] == {"claimMinShare": 0.7}      # the rest still arrives
+
+
+@pytest.mark.parametrize("deployment_ms, hot, asked", [
+    (None, 6 * HOUR, 9 * HOUR),
+    (None, 2 * HOUR, 3 * HOUR),                    # inside the deployment's 4 h, past the hot value
+    (12 * HOUR, 6 * HOUR, 10 * HOUR),
+])
+async def test_a_caller_s_time_over_the_hot_value_is_refused_and_names_it(monkeypatch, deployment_ms, hot, asked):
+    if deployment_ms:
+        monkeypatch.setenv("BOT_MAX_ACTIVE_MS", str(deployment_ms))
+    _rollout(monkeypatch, capture={"maxActiveMs": hot})
+    with pytest.raises(LeaveTimeRefused, match=f"max_bot_time must be {hot} ms or less"):
+        await _start({"max_bot_time": asked})
+
+
+async def _no_peak(repo, user_id, days):
+    return None
+
+
+async def test_a_queued_start_takes_the_hot_value_of_the_moment_it_starts(monkeypatch):
+    monkeypatch.setattr(queue.admission, "account_peak", _no_peak)
+    queue._context(monkeypatch, queue._ctx(**queue.ON))
+    _rollout(monkeypatch, capture={"maxActiveMs": 8 * HOUR})
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    first = await queue._spawn(repo, runtime, queue.A, "m-1")
+    waiting = await queue._spawn(repo, runtime, queue.A, "m-2",
+                                 automatic_leave=resolve_automatic_leave({"max_bot_time": 7 * HOUR}))
+    assert (waiting["status"], waiting["data"]["max_bot_time"]) == ("queued", 7 * HOUR)
+    _rollout(monkeypatch, rev=2, capture={"maxActiveMs": 6 * HOUR})
+    repo.set_status(first["id"], "completed")
+    assert (await admission_queue.admit_tick(repo, await queue._admit(repo, runtime)))["admitted"] == 1
+    assert _cap(runtime.specs[-1]["env"]) == 6 * HOUR
+    assert repo._meetings[waiting["id"]]["data"]["max_bot_time"] == 6 * HOUR
+
+
+async def test_the_next_pod_of_a_google_meet_bot_takes_the_hot_value_of_its_moment(monkeypatch):
+    _rollout(monkeypatch, capture={"maxActiveMs": 8 * HOUR})
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    _, meeting = await _start({"max_bot_time": 7 * HOUR}, repo=repo)
+    data = repo._meetings[meeting["id"]]["data"]
+    data[meet_respawn.KEY] = {**data[meet_respawn.KEY], "state": meet_respawn.PENDING, "next_at": "2026-01-01T00:00:00Z",
+                              "attempts": [{"refused": True}]}
+    _rollout(monkeypatch, rev=2, capture={"maxActiveMs": 6 * HOUR})
+    await respawn_due(repo, runtime, now=datetime.now(timezone.utc) + timedelta(seconds=120), **WIRING)
+    assert _cap(runtime.specs[0]["env"]) == repo._meetings[meeting["id"]]["data"]["max_bot_time"] == 6 * HOUR
+
+
+async def test_a_continued_meeting_takes_the_hot_value_of_its_moment(monkeypatch):
+    _rollout(monkeypatch, capture={"maxActiveMs": 8 * HOUR})
+    repo = InMemoryMeetingRepo()
+    env, first = await _start(repo=repo)
+    assert _cap(env) == 8 * HOUR
+    repo.set_status(first["id"], "completed")
+    _rollout(monkeypatch, rev=2, capture={"maxActiveMs": 6 * HOUR})
+    env, again = await _start(repo=repo, continue_meeting=True)
+    assert again["id"] == first["id"] and _cap(env) == 6 * HOUR
 
 
 async def test_a_call_a_voice_note_and_discord_keep_their_own_limits(monkeypatch):
@@ -127,12 +186,43 @@ async def test_a_call_a_voice_note_and_discord_keep_their_own_limits(monkeypatch
 @pytest.mark.parametrize("leave, configured, at_least_ms", [
     (None, None, 900_000 + 8 * HOUR),
     ({"max_wait_for_admission": 2 * HOUR}, None, 10 * HOUR),
-    ({"max_time_left_alone": 9 * HOUR}, None, 900_000 + 9 * HOUR + 60_000),       # the bot raises its cap to this
+    ({"max_time_left_alone": 8 * HOUR}, None, 900_000 + 8 * HOUR + 60_000),       # the bot raises its cap to this
 ])
 async def test_the_token_outlives_the_longest_a_bot_can_run(monkeypatch, leave, configured, at_least_ms):
     _rollout(monkeypatch, capture={"maxActiveMs": 8 * HOUR})
     env, _ = await _start(leave)
     assert _token_seconds(env) * 1000 > at_least_ms + PROCESS_DEADLINE_MARGIN_MS
+
+
+@pytest.mark.parametrize("leave, longest_ms", [(None, 12 * HOUR), ({"max_bot_time": 6 * HOUR}, 6 * HOUR)])
+async def test_the_token_outlives_the_deployment_s_own_longest_time(monkeypatch, leave, longest_ms):
+    monkeypatch.setenv("BOT_MAX_ACTIVE_MS", str(12 * HOUR))
+    env, _ = await _start(leave)
+    assert _token_seconds(env) * 1000 >= 900_000 + longest_ms + PROCESS_DEADLINE_MARGIN_MS
+
+
+async def test_a_bot_with_the_deployment_s_longer_time_keeps_its_redis_user(monkeypatch):
+    monkeypatch.setenv("BOT_MAX_ACTIVE_MS", str(12 * HOUR))
+    clock, redis, repo = _Clock(monkeypatch), FakeAsyncRedis(), InMemoryMeetingRepo()
+    users = _redis_users(redis, clock, 18000)
+    env, _ = await _start(native="long-meet-one", repo=repo, redis_grant=users.grant)
+    user = urlsplit(json.loads(env["VEXA_BOT_CONFIG"])["redisUrl"]).username
+    clock.now += timedelta(milliseconds=900_000 + 12 * HOUR + PROCESS_DEADLINE_MARGIN_MS)
+    await _start(native="later-meet-one", repo=repo, redis_grant=users.grant)
+    assert user in redis.users
+
+
+@pytest.mark.parametrize("wait_ms", [None, 0, HOUR])
+async def test_the_token_outlives_the_wait_for_a_zoom_host(monkeypatch, wait_ms):
+    """A host who starts at the last moment, a waiting room to its end, and the longest time in the meeting."""
+    policy = None if wait_ms is None else {"zoom": {"hostNotStartedMaxWaitMs": wait_ms}}
+    _rollout(monkeypatch, join_policy=policy, capture={"maxActiveMs": 8 * HOUR})
+    leave = {"max_wait_for_admission": HOUR}
+    env, _ = await _start(leave, platform="zoom", native="89012345678")
+    waited = 600_000 if wait_ms is None else wait_ms
+    assert _token_seconds(env) * 1000 == 900_000 + waited + HOUR + 8 * HOUR + PROCESS_DEADLINE_MARGIN_MS
+    env, _ = await _start(leave)
+    assert _token_seconds(env) * 1000 == 900_000 + HOUR + 8 * HOUR + PROCESS_DEADLINE_MARGIN_MS
 
 
 async def test_the_token_is_never_shorter_than_the_deployment_s(monkeypatch):

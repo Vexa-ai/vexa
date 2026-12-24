@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 # MCP service — the Model Context Protocol front for the Vexa PUBLIC API.
 # Stateless: it only calls the gateway (GATEWAY_URL) with the caller's key; no DB, no redis.
-# Build context: meetings/clients/mcp (pyproject.toml + uv.lock + vexa_mcp/), mirroring the gateway image.
+# Build context: the repository root, for the library the meetings services share.
 FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 
 # uv via PyPI (ghcr.io is unreachable in this build env) — pinned for deterministic resolves.
@@ -16,12 +16,13 @@ ENV UV_LINK_MODE=copy \
 WORKDIR /app
 
 # 1) Resolve + install the pinned dependency set from the lockfile (no project — package=false).
-COPY pyproject.toml uv.lock ./
+COPY meetings/clients/mcp/pyproject.toml meetings/clients/mcp/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --no-dev --group production
 
 # 3) The shipped source (/app is on PYTHONPATH; the package is not pip-installed).
-COPY vexa_mcp ./vexa_mcp
+COPY meetings/clients/mcp/vexa_mcp ./vexa_mcp
+COPY meetings/shared/library/vexa_shared ./vexa_shared
 
 # An unprivileged user runs the service: it writes nothing outside /tmp, and reads its mounted keys
 # through the group the deploy surfaces give it (compose's key one-shot, the chart's fsGroup).

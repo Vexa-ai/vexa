@@ -12,11 +12,14 @@ def main() -> None:
     import uvicorn
 
     from .app import create_app
+    from .declared_settings import integer, preflight
+
+    preflight()
 
     uvicorn.run(
         create_app(),
         host=os.getenv("HOST", "0.0.0.0"),
-        port=int(os.getenv("PORT", "8010")),
+        port=integer("PORT", 8010),
         log_level=os.getenv("LOG_LEVEL", "info").lower(),
     )
 

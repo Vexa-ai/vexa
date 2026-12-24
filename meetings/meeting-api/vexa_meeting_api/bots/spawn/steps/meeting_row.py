@@ -22,10 +22,11 @@ class RunFacts:
     hot_record: Optional[dict] = None       # which hot variant this launch is
     hot_used: Optional[dict] = None         # what the row remembers of that variant
     hot_max_active_ms: Optional[int] = None  # the longest time in the meeting it gives this launch
+    chat_unavailable: Optional[list] = None  # what the request asked for in the chat and this bot cannot do
 
 
 def run_facts(ask: SpawnRequest, *, language: dict, provider: Optional[str], authority: dict, signed_in: SignIn,
-              hot: HotChoice, bot_context: dict) -> RunFacts:
+              hot: HotChoice, bot_context: dict, chat_unavailable: Optional[list] = None) -> RunFacts:
     """The run's facts, with the Meet respawn budget when this first start may have one."""
     respawn = _respawn()
     block = None
@@ -36,7 +37,7 @@ def run_facts(ask: SpawnRequest, *, language: dict, provider: Optional[str], aut
                                       account_choice=ask.bot_account_choice)
     return RunFacts(language=language, provider=provider, authority=authority, signed_in=signed_in,
                     respawn_block=block, hot_record=hot.record, hot_used=hot.used,
-                    hot_max_active_ms=hot.max_active_ms)
+                    hot_max_active_ms=hot.max_active_ms, chat_unavailable=chat_unavailable or None)
 
 
 def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) -> dict:
@@ -61,6 +62,8 @@ def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) 
         data["workspace_id"] = ask.workspace_id
     if ask.voice_agent_enabled:      # the speak route's consent gate reads it; an unarmed row has no field
         data["voice_agent_enabled"] = True
+    if facts.chat_unavailable:
+        data["chat_unavailable"] = facts.chat_unavailable
     if ask.room_principal:
         data["room_principal"] = {k: str(ask.room_principal.get(k) or "")
                                   for k in ("principal", "principal_workspace")}
@@ -108,6 +111,7 @@ def continued_row(ask: SpawnRequest, facts: RunFacts, reused: dict) -> dict:
         "bot_account_verified_at": facts.signed_in.bot_account_verified_at,
         "voice_agent_enabled": True if ask.voice_agent_enabled else None,
         "max_bot_time": _longest(ask, facts),
+        "chat_unavailable": facts.chat_unavailable,
         "bot_hot": facts.hot_record,
         "bot_hot_ran": None,
         **(facts.hot_used or {}),
@@ -132,6 +136,8 @@ def respawned_row(ask: SpawnRequest, facts: RunFacts, respawn_of: dict) -> dict:
     patch: dict[str, Any] = {"service_authority": facts.authority}
     if (longest := _longest(ask, facts)) is not None:
         patch["max_bot_time"] = longest
+    if facts.chat_unavailable or "chat_unavailable" in (respawn_of.get("data") or {}):
+        patch["chat_unavailable"] = facts.chat_unavailable
     if facts.signed_in.bot_account_id:
         patch.update({"auth_userdata_path": facts.signed_in.userdata_path, "bot_account_id": facts.signed_in.bot_account_id,
                       "bot_account_verified_at": facts.signed_in.bot_account_verified_at})

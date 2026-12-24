@@ -5,8 +5,9 @@ from __future__ import annotations
 import pytest
 
 from vexa_meeting_api.bots import transcription_language
-from vexa_meeting_api.bots.spawn import admission, booking
+from vexa_meeting_api.bots.spawn import admission, booking, room_memory
 from vexa_meeting_api.bots.spawn.invocation import resource_class
+from vexa_meeting_api.boot.settings import check_max_active, check_respawn_delays
 from vexa_meeting_api.machinery.infra.declared_settings import ConfigError, declaration, preflight, settings
 from vexa_meeting_api.machinery.infra.env_flags import env_flag
 from vexa_meeting_api.meeting.calls.limits import CallLimits
@@ -34,6 +35,7 @@ FORMER = {
     "BOT_AUTHENTICATED": ALL_BUT_Y,
     "RECONCILE_END_OLD_UNSTARTED": ALL_BUT_Y,
     "VEXA_LANGUAGE_HISTORY_TIER": ALL_BUT_Y,
+    "VEXA_MEET_ROOM_ROUTING": ALL_BUT_Y,
     "CALL_TRANSCRIPTION_SWITCHABLE": ALL_BUT_Y,
     "CALL_TRANSCRIBE_SHARED_SCREEN": ALL_BUT_Y,
     # on by default, and an unknown word kept the default
@@ -48,6 +50,7 @@ READERS = {
     "VEXA_BOT_LIMITS_REQUIRED": admission.limits_required,
     "VEXA_BOT_BOOKING": booking.enabled,
     "VEXA_LANGUAGE_HISTORY_TIER": transcription_language.history_tier_enabled,
+    "VEXA_MEET_ROOM_ROUTING": room_memory.routing_on,
     "CALL_TRANSCRIPTION_SWITCHABLE": lambda: CallLimits.from_env().transcription_switchable,
     "CALL_TRANSCRIBE_SHARED_SCREEN": lambda: CallLimits.from_env().screen_share_audio,
 }
@@ -57,7 +60,7 @@ ON_BY_DEFAULT = {"TRANSCRIBE_ENABLED", "RECORDING_ENABLED", "MEETING_API_FTS_BOO
 NEW = {"VEXA_TRANSCRIPTION_OUTCOME_PARTIAL", "VEXA_RETRY_UNASKED_STOP", "VEXA_LIVE_FULL_DRAFTS",
        "VEXA_CHECK_SAVED_STT"}
 WRONG = {"boolean": "perhaps-planted", "integer": "planted-3.5", "number": "planted-2m",
-         "address": "planted.example.test:8080"}
+         "word": "planted", "address": "planted.example.test:8080"}
 
 
 @pytest.mark.parametrize("key", sorted(TYPED))
@@ -92,7 +95,8 @@ def test_a_switch_keeps_the_meaning_each_word_had(key, word, meant, monkeypatch)
 
 
 @pytest.mark.parametrize("key", ["VEXA_LOBBY_BUDGET_S", "VEXA_MEET_RESPAWN_PODS", "STOP_RECONCILE_MAX_S",
-                                 "VEXA_BOT_ADMISSION_QUEUE_MAX_PER_ACCOUNT", "CALENDAR_MAX_ICS_BYTES"])
+                                 "VEXA_BOT_ADMISSION_QUEUE_MAX_PER_ACCOUNT", "CALENDAR_MAX_ICS_BYTES",
+                                 "BOT_MAX_ACTIVE_MS", "VEXA_BOT_ACCOUNT_MAX_MEETINGS"])
 def test_a_zero_that_meant_the_default_still_does(key):
     env = {**REQUIRED, key: "0"}
     preflight(env)
@@ -106,3 +110,27 @@ def test_a_pool_without_a_limit_is_still_accepted():
 
 def test_a_required_key_has_no_word_for_its_default():
     assert not [k["key"] for k in declaration["keys"] if k["class"] == "required-explicit" and "former_values" in k]
+
+
+@pytest.mark.parametrize("value", ["2h", "planted", "-5", "2147483647"])
+def test_a_longest_time_no_bot_can_keep_stops_the_start(value):
+    with pytest.raises(ConfigError, match="BOT_MAX_ACTIVE_MS must be"):
+        preflight({**REQUIRED, "BOT_MAX_ACTIVE_MS": value})
+
+
+def test_a_longest_time_the_bot_cannot_read_stops_the_start():
+    check_max_active({"BOT_MAX_ACTIVE_MS": "14400000"})
+    with pytest.raises(ConfigError, match="BOT_MAX_ACTIVE_MS must be a number, without underscores"):
+        check_max_active({"BOT_MAX_ACTIVE_MS": "14_400_000"})
+
+
+@pytest.mark.parametrize("value", ["10,x", "inf", "30;60", "30,301", "-1", "30,"])
+def test_waits_between_joins_that_cannot_be_read_stop_the_start(value):
+    with pytest.raises(ConfigError, match="VEXA_MEET_RESPAWN_DELAYS_S must be") as refused:
+        check_respawn_delays({"VEXA_MEET_RESPAWN_DELAYS_S": value})
+    assert value not in str(refused.value).replace("from 0 to 300", "")
+
+
+@pytest.mark.parametrize("value", ["", " ", "30,60", "0", "7.5, 300"])
+def test_waits_between_joins_that_can_be_read_start(value):
+    check_respawn_delays({"VEXA_MEET_RESPAWN_DELAYS_S": value})

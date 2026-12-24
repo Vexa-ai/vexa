@@ -53,17 +53,19 @@ def sign_in(ask: SpawnRequest) -> SignIn:
     })
 
 
-def chat_the_bot_can_use(ask: SpawnRequest, signed_in: SignIn) -> SpawnRequest:
+def chat_the_bot_can_use(ask: SpawnRequest, signed_in: SignIn) -> tuple[SpawnRequest, list[str]]:
     """The request without ``chat_notice`` and ``chat_stop_words`` when the bot runs as the signed-in profile,
     whose image refuses both and would end at its start.
 
     The caller who names them now is refused (``ChatConsentRefused``). A start with nobody waiting for the
-    answer (from the queue, a calendar or a respawn) goes on without them, with a warning in the log.
+    answer (from the queue, a calendar or a respawn) goes on without them, with a warning in
+    the log; the second answer names what it goes without, for the meeting's row.
     """
-    if ask.chat_notice is None and ask.chat_stop_words is None:
-        return ask
+    asked = [name for name in ("chat_notice", "chat_stop_words") if getattr(ask, name) is not None]
+    if not asked:
+        return ask, []
     if not on_signed_in_profile(ask.platform, signed_in=signed_in.authenticated):
-        return ask
+        return ask, []
     row = ask.admit_queued or ask.respawn_of
     if row is None and not ask.for_plan:
         raise ChatConsentRefused()
@@ -72,7 +74,7 @@ def chat_the_bot_can_use(ask: SpawnRequest, signed_in: SignIn) -> SpawnRequest:
         user_id=ask.user_id, meeting_id=str(row["id"]) if row else None,
         fields={"chat_notice": ask.chat_notice is not None, "chat_stop_words": ask.chat_stop_words is not None},
     )
-    return replace(ask, chat_notice=None, chat_stop_words=None)
+    return replace(ask, chat_notice=None, chat_stop_words=None), asked
 
 
 async def refuse_busy_session(repo: MeetingRepo, signed_in: SignIn, reused: Optional[dict], *,

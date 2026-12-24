@@ -1,0 +1,4 @@
+- **A meeting says when its bot could not use the chat.** A bot from the queue, a calendar or a second join that turns out to be signed in on an image without chat support joins without `chat_notice` and `chat_stop_words`; `data.chat_unavailable` on the meeting now names them.
+- **Google Meet refusals name the right cause.** A guest retried because no bot account exists, or none may be used, is told `no signed-in bot account is available`. Only when every account is taken does the reason still say they are busy.
+- **The check of a saved transcription endpoint asks for its saved model.** With `VEXA_CHECK_SAVED_STT` on, it always asked for `whisper-1`.
+- **Hot settings in the wrong order are refused.** A rollout with, say, `teams.sttRetryBaseMs` above `teams.sttRetryMaxMs` was recorded as run while the bot kept its own values for both.

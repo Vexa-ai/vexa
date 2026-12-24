@@ -30,7 +30,7 @@ const STT_RETRY = {
   sttRetryMax: Number(process.env.VEXA_MIXED_STT_RETRY_MAX || 3),
 };
 
-/** Build the legacy mixed (Zoom/Jitsi) BotPipeline over @vexa/mixed-pipeline's ChunkedTranscriber.
+/** Build the mixed-audio BotPipeline (Jitsi only) over @vexa/mixed-pipeline's ChunkedTranscriber.
  *  ChunkedTranscriber.create is async (it constructs the pyannote segmenter), so the transcriber
  *  is built on the first start()/feed; we lazily await it and queue nothing before it's ready
  *  (frames before create resolves are dropped — the model needs seconds to lock on regardless). */

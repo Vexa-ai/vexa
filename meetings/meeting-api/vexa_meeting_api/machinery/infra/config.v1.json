@@ -566,9 +566,16 @@
   },
   {
    "key": "BOT_MAX_ACTIVE_MS",
+   "type": "number",
+   "minimum": 1,
+   "maximum": 2145683647,
+   "former_values": [
+    "0",
+    "-1"
+   ],
    "class": "defaulted",
    "default": "14400000",
-   "description": "longest time a bot stays active in one meeting (ms), the same value the runtime gives every bot. A request's automatic_leave.max_bot_time is held to it: a longer one is accepted and shortened. A hot longest active time (capture.maxActiveMs, 1 to 8 h) takes its place for the launches it names",
+   "description": "longest time a bot stays active in one meeting (ms), the same value the runtime gives every bot. A longer time in a request's automatic_leave is refused (422), and a bot's token lasts at least as long as this lets it run. A hot longest active time (capture.maxActiveMs, 1 to 8 h) takes its place for the launches it names",
    "targets": [
     "compose",
     "helm",
@@ -774,13 +781,6 @@
    "targets": []
   },
   {
-   "key": "PROC_PENDING_GRACE_SEC",
-   "class": "defaulted",
-   "default": "120",
-   "description": "how long (seconds) the db-writer keeps re-draining a FINISHED meeting's copilot processed-notes stream while waiting for the producing worker's view_end marker, before giving up loudly. The copilot's final beat runs ~10s after session_end and by then the meeting has left the active sweep, so without the parked re-drain those last notes stay in redis forever (ADR 0027)",
-   "targets": []
-  },
-  {
    "key": "IMMUTABILITY_THRESHOLD",
    "class": "defaulted",
    "type": "number",
@@ -848,13 +848,6 @@
    },
    "default": "off",
    "description": "on = a person who set no transcription language gets the languages of their recent meetings (two or more above the share threshold) as a restricted setting, ranked above the deployment default. off (default) = the 0.12 behaviour: the deployment default, then auto-detection.",
-   "targets": []
-  },
-  {
-   "key": "SCHEDULER_TICK_INTERVAL",
-   "class": "defaulted",
-   "default": "1",
-   "description": "read by nothing: the job loop it timed is gone. Still accepted, so a deployment that sets it starts",
    "targets": []
   },
   {
@@ -1281,7 +1274,7 @@
    "key": "VEXA_MEET_RESPAWN_DELAYS_S",
    "class": "defaulted",
    "default": "30,60",
-   "description": "Google Meet refusal: comma-separated wait (s) before pod 2, pod 3, …; the last value repeats (each 0..300; invalid → default)",
+   "description": "Google Meet refusal: comma-separated wait (s) before pod 2, pod 3, …; the last value repeats (each 0..300)",
    "targets": []
   },
   {
@@ -1300,9 +1293,13 @@
   },
   {
    "key": "VEXA_MEET_ROOM_ROUTING",
+   "type": "boolean",
+   "former_values": {
+    "y": "false"
+   },
    "class": "defaulted",
    "default": "(unset: off)",
-   "description": "Google Meet: how the first bot of a meeting joins when the request names no bot account. Off: as a guest. On (1, true, yes or on): what earlier bots met in the same room decides, so a room that refused guests gets a signed-in company account. Any other value is off. Read on every start of a bot (bots/spawn/room_memory.py)",
+   "description": "Google Meet: how the first bot of a meeting joins when the request names no bot account. Off: as a guest. On: what earlier bots met in the same room decides, so a room that refused guests gets a signed-in company account. Read on every start of a bot (bots/spawn/room_memory.py)",
    "targets": []
   },
   {
@@ -1535,6 +1532,7 @@
    "class": "defaulted",
    "default": "true (the Helm chart sets false)",
    "targets": [
+    "compose",
     "helm"
    ],
    "description": "whether a bot tapes its raw captured signal (audio, captions, speaker events) to the bucket under signal/ when identity gives no answer for its owner (unreachable, or an admin-api that predates the field). admin-api reads the same key as its last tier (user > platform setting > this), so a reachable identity already carries it. Unset or empty = true, the compose and Lite behaviour; the Helm chart sets it from diagnostics.captureSignal, default false. Anything but a recognized boolean (true/1/yes/on, false/0/no/off) refuses the boot: whether meetings are taped is a data-protection decision a typo must not make."
@@ -1603,7 +1601,7 @@
    "key": "VEXA_COMPANY_BOT_USE",
    "class": "defaulted",
    "default": "admins",
-   "description": "who may send a meeting bot as a COMPANY bot account: `all`, `admins` (the instance admins and the admin account) or `none`; an unknown value reads as `admins`. The company's statement of this rule is `_global/POLICIES.md` `company_bot_use`; this env carries it to meeting-api until meeting-api reads policies. Creating and deleting company accounts is the admin account's alone, whatever this says",
+   "description": "who may send a meeting bot as a COMPANY bot account: `all`, `admins` (the instance admins and the admin account), `admin_account` (that account alone) or `none`. The company's statement of this rule is `_global/POLICIES.md` `company_bot_use`; this env carries it to meeting-api until meeting-api reads policies. Creating and deleting company accounts is the admin account's alone, whatever this says",
    "targets": []
   },
   {
@@ -1611,7 +1609,7 @@
    "class": "defaulted",
    "default": "all",
    "targets": [],
-   "description": "who may open a browser session or check a stored bot account while browser_bots is on (bot_accounts/service.py): `all` (default) or `admin_account` (the deployment's admin account alone; everyone else is refused 403 before any workload starts; any other value reads as admin_account). VEXA_COMPANY_BOT_USE also takes `admin_account`: company accounts open to the admin account alone."
+   "description": "who may open a browser session or check a stored bot account while browser_bots is on (bot_accounts/service.py): `all` (default), `admins` or `admin_account` (the deployment's admin account alone; everyone else is refused 403 before any workload starts)"
   },
   {
    "key": "VEXA_BOT_RESOURCES_BY_PLATFORM",
@@ -1716,9 +1714,15 @@
   },
   {
    "key": "VEXA_BOT_ACCOUNT_MAX_MEETINGS",
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 100,
+   "former_values": [
+    "0"
+   ],
    "class": "defaulted",
    "default": "10",
-   "description": "how many live meetings one bot account serves at once (1..100; any other value is the default). With every company account full the bot joins as a guest; a request that names a full account answers 409. Starts at the same moment can go past it. Read on every start of a bot (bots/bot_accounts/settings.py)",
+   "description": "how many live meetings one bot account serves at once (1..100). With every company account full the bot joins as a guest; a request that names a full account answers 409. Starts at the same moment can go past it. Read on every start of a bot (bots/bot_accounts/settings.py)",
    "targets": []
   },
   {
@@ -1772,9 +1776,10 @@
   },
   {
    "key": "VEXA_BOT_HOT_AUDIO_WITHIN_S",
+   "type": "integer",
    "class": "defaulted",
    "default": "(unset: judged when the launch ends, with a window of 300 s)",
-   "description": "hot bots: how long (s) a joined bot may hear no audio before its launch counts as failed for the automatic stop, and that running launches are judged too (60..3600; a whole number outside is held to the nearer end, anything else is unset). Read once at the start (bots/hot/autostop/thresholds.py)",
+   "description": "hot bots: how long (s) a joined bot may hear no audio before its launch counts as failed for the automatic stop, and that running launches are judged too (60..3600; a whole number outside is held to the nearer end). Read once at the start (bots/hot/autostop/thresholds.py)",
    "targets": []
   },
   {

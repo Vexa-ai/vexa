@@ -360,8 +360,8 @@ under `signal/` in your bucket, or with the meeting (the delete control erases a
 Ownership: the account and platform settings are written only by admin-api (identity); the decision
 for one spawn is made once, by meeting-api, from that answer; the tape object is written only through
 meeting-api's upload route. Configuration lives in the chart value above and in the two services'
-`config.v1.json` declarations (`VEXA_CAPTURE_SIGNAL_DEFAULT`, class `defaulted`, target `helm`).
-Compose and Lite do not set the key, so their default stays on.
+`config.v1.json` declarations (`VEXA_CAPTURE_SIGNAL_DEFAULT`, class `defaulted`, targets `compose` and `helm`).
+Compose passes the value of `.env` on, and Lite that of its container; empty or unset, the default stays on.
 
 ### Why it complies
 

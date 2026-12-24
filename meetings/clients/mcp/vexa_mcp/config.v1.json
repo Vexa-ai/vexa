@@ -4,6 +4,7 @@
   "keys": [
     {
       "key": "GATEWAY_URL",
+      "type": "address",
       "class": "defaulted",
       "default": "http://gateway:8000",
       "description": "The PUBLIC API this service forwards every built-in tool to, with the caller's own key. It never reaches past the gateway.",
@@ -15,6 +16,9 @@
     },
     {
       "key": "PORT",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
       "class": "defaulted",
       "default": "8010",
       "description": "The port the MCP transport listens on; the gateway's MCP_URL points here.",
@@ -74,6 +78,7 @@
     },
     {
       "key": "ADMIN_API_URL",
+      "type": "address",
       "class": "capability",
       "capability": "assembly",
       "description": "identity's base URL. A domain whose URL is set is ASKED for its tool manifest; one whose URL is unset is never asked and its tools are absent. Identity is the one domain everyone may depend on.",
@@ -85,6 +90,7 @@
     },
     {
       "key": "MEETING_API_URL",
+      "type": "address",
       "class": "capability",
       "capability": "assembly",
       "description": "meetings' base URL, on the same terms.",
@@ -96,6 +102,7 @@
     },
     {
       "key": "FLOWS_API_URL",
+      "type": "address",
       "class": "capability",
       "capability": "assembly",
       "description": "flows' base URL, on the same terms.",
@@ -126,6 +133,7 @@
     },
     {
       "key": "VEXA_TICKET_SINK_URL",
+      "type": "address",
       "class": "capability",
       "capability": "ticket_sink",
       "description": "Where `report_issue` files an agent-written ticket. POINT IT AT A DEDICATED TICKETS REPO: ticket bodies are third-party text, and an operational repo's issues are read as work signal by planning loops.",

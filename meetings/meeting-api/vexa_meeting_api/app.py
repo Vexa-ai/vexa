@@ -7,7 +7,7 @@ its own folder.
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Awaitable, Callable, Optional
 
 from fastapi import FastAPI, HTTPException
 
@@ -100,6 +100,8 @@ def create_app(
     bot_accounts: Optional["object"] = None,
     # the heartbeats and the backlog of the background loops. None → /health leaves the pipeline out.
     pipeline_watch: Optional[health.PipelineWatch] = None,
+    # asks the database one short question, raising when it does not answer. None → /ready leaves it out.
+    database_answers: Optional[Callable[[], Awaitable[None]]] = None,
 ) -> FastAPI:
     """Build the unified meeting-api app from the injected ports.
 
@@ -148,8 +150,8 @@ def create_app(
 
         return PlainTextResponse(_metrics.render(), media_type=_metrics.CONTENT_TYPE)
 
-    # GET /health, open: every probe reads it. The pipeline section is there when the loops are.
-    app.include_router(health.build_router(pipeline_watch))
+    # GET /health and /ready, open: every probe reads them. The pipeline section is there when the loops are.
+    app.include_router(health.build_router(pipeline_watch, database_answers))
     # What reads this Redis by name: the replay guard of the runtime's callbacks.
     app.state.pipeline_redis = pipeline_watch.redis if pipeline_watch is not None else None
 

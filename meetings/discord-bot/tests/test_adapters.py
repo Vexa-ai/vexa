@@ -7,9 +7,12 @@ import hmac
 import json
 from pathlib import Path
 
+import pytest
+
 from discord_bot.adapters.acts_redis import ActsSource, acts_channel
 from discord_bot.adapters.lifecycle_http import LifecycleSink
 from discord_bot.adapters.transcript_redis import TRANSCRIPTION_STREAM, TranscriptSink, mutable_channel
+from discord_bot import contracts
 from discord_bot.contracts import conforms_lifecycle_event, conforms_transcript_segment
 
 
@@ -70,6 +73,17 @@ async def test_a_stream_entry_is_signed_with_the_session_token():
     fields = client.xadds[0][1]
     expected = hmac.new(b"head.body.sig", fields["payload"].encode(), hashlib.sha256).hexdigest()
     assert (fields["auth"], fields["sig"]) == ("head.body", expected)
+
+
+@pytest.mark.parametrize("action, act_id, shape", [
+    ("speak", None, "ActResult"), ("chat_send", None, "ActResult"), ("chat_send", "r-1", "ChatSendResult"),
+])
+async def test_an_act_it_cannot_carry_out_is_one_signed_entry_the_contract_allows(action, act_id, shape):
+    client = FakeRedisTranscriptClient()
+    await TranscriptSink(client, meeting_id=7, token="head.body.sig").not_supported(action, act_id)
+    (stream, fields), = client.xadds
+    assert stream == TRANSCRIPTION_STREAM and fields["auth"] == "head.body" and client.published == []
+    contracts._conforms(json.loads(fields["payload"]), contracts._TRANSCRIPT_SCHEMA, shape)
 
 
 async def test_transcript_publish_also_publishes_the_live_mutable_channel():
