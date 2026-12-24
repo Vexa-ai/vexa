@@ -80,7 +80,8 @@ export class CoincidenceLedger {
 
   // ── what the two sides said ───────────────────────────────────────────────────────────────────
 
-  /** The transport says a source became audible or went quiet. */
+  /** The transport says a source became audible or went quiet. A source that is still audible counts
+   *  as audible in every slice the sweep reaches before it goes quiet. */
   setTrackActive(trackId: string, active: boolean, tMs: number): void {
     this.noteTime(tMs);
     this.noteOrigin(tMs);
@@ -91,12 +92,12 @@ export class CoincidenceLedger {
     const last = spans[spans.length - 1];
     if (active) {
       if (last && last.end >= tMs) return;                 // still inside the last span
-      spans.push({ start: tMs, end: tMs });
+      spans.push({ start: tMs, end: Infinity });           // audible until the transport says otherwise
       return;
     }
     const seen = this.epochs.get(trackId)!;
     seen.lastEndedMs = Math.max(seen.lastEndedMs ?? -Infinity, tMs);
-    if (last && last.end <= tMs) last.end = tMs;
+    if (last && last.end === Infinity) last.end = Math.max(last.start, tMs);
   }
 
   /** A tile lit (or explicitly went dark). Painted `HINT_LAG_MS` earlier; a tile with no end
