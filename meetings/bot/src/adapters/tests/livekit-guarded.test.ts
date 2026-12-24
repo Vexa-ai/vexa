@@ -3,6 +3,7 @@
  *
  * Run: tsx src/adapters/tests/livekit-guarded.test.ts
  */
+import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import WebSocket, { WebSocketServer } from 'ws';
@@ -146,6 +147,18 @@ for (const [status, answered] of [[401, 401], [302, 502]]) {
   const why = await fetch(`${guarded.url.replace('ws:', 'http:')}/rtc/validate`);
   check('its own words are not passed on, and nothing more is asked of it', why.status === 200 && (await why.text()) === '' && far.dialled.length === 1);
   await guarded.close(); far.close();
+}
+for (const [code, message] of [['UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'certificate of a.secret.name'], [undefined, 'a.secret.name']] as const) {
+  const told: string[] = [];
+  const dial = () => {
+    const ws = Object.assign(new EventEmitter(), { terminate() { /* never opened */ } });
+    queueMicrotask(() => ws.emit('error', Object.assign(new Error(message), { code })));
+    return ws as unknown as WebSocket;
+  };
+  const guarded = await guardLiveKitServer({ url: 'wss://live.example.com', resolver: at(PUBLIC), dial, log: (m) => told.push(m) });
+  check(`a connection that fails (${code ?? 'no code'}) is told as 502`, (await connect(guarded.url)).status === 502);
+  check('and the log says why by its code only', told.length === 1 && told[0].includes(code ?? 'did not answer') && !told[0].includes('secret'), told.join());
+  await guarded.close();
 }
 check('an address that is not wss:// is refused', await guardLiveKitServer({ url: 'ws://live.example.com' }).then(() => false, () => true));
 

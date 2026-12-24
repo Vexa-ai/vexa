@@ -2,10 +2,12 @@
 
 A signed-in person's rows take their key like any other. A guest has no key: their three rows carry the call link's
 secret, or the seat they were given, in the body, and the Meeting API verifies it. Those go through the same
-keyless door as ``/connect``: a capped body, capped calls from each address (a choice: for each call), no identity added.
+keyless door as ``/connect``: a capped body, capped calls from each address (a choice: for each seat), no identity added.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Optional
 
 from fastapi import FastAPI, Path, Request
@@ -26,7 +28,8 @@ def register(app: FastAPI, downstream: DownstreamClient, meeting_api: MeetingApi
     if limiter is None:
         limiter = AddressCap(capacity=GUEST_BURST, refill_per_sec=GUEST_REFILL_PER_SEC)
     door = KeylessDoor(downstream, limiter)
-    #: Refusing to be transcribed is counted for each call apart, so nobody elsewhere can use up a person's way to it.
+    #: Refusing to be transcribed is counted for each seat apart, so nobody else can use up a person's way to it.
+    #: A made-up seat costs the Meeting API one signature check and no request to the media server.
     choices = KeylessDoor(downstream, AddressCap(capacity=GUEST_BURST, refill_per_sec=GUEST_REFILL_PER_SEC))
 
     @app.get("/calls")
@@ -63,4 +66,15 @@ def register(app: FastAPI, downstream: DownstreamClient, meeting_api: MeetingApi
 
     @app.post("/calls/{room}/choice")
     async def choose_in_call(request: Request, room: str = Path(pattern=ROOM)):
-        return await choices.forward(request, f"{meeting_api.base_url}/calls/{room}/choice", counted_for=room)
+        return await choices.forward(request, f"{meeting_api.base_url}/calls/{room}/choice",
+                                     counted_for=lambda body: _seat_of(room, body))
+
+
+def _seat_of(room: str, body: bytes) -> str:
+    """The seat a body claims in this room, as a digest; every body without one counts as the same."""
+    try:
+        seat = json.loads(body).get("seat")
+    except (ValueError, AttributeError, RecursionError):
+        seat = None
+    claimed = seat if isinstance(seat, str) else ""
+    return hashlib.sha256(f"{room}\n{claimed}".encode("utf-8", "surrogatepass")).hexdigest()

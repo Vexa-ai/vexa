@@ -96,7 +96,11 @@ export async function guardLiveKitServer(opts: GuardedOptions): Promise<GuardedS
       refuse(socket, res.statusCode && res.statusCode >= 400 ? res.statusCode : 502);
       far.terminate();
     });
-    far.on('error', () => { if (!near) refuse(socket, 502); else end(); });
+    far.on('error', (e) => {
+      if (near) { end(); return; }
+      log(`[bot] call: no connection to the user's LiveKit server: ${(e as NodeJS.ErrnoException).code ?? 'it did not answer as one'}`);
+      refuse(socket, 502);
+    });
     far.on('open', () => {
       local.handleUpgrade(req, socket, head, (ws) => {
         near = ws;

@@ -55,6 +55,8 @@ their sound any more, and throws away what they said that is not confirmed text 
 - On your own deployment, name a server on the internal network in [`VEXA_MEETING_HOST_ALLOW`](/configuration). The
   listener may then also open media connections to the server's own address. When media is served from another one, by a
   separate media server, list that network there too.
+- Its certificate must be from a public authority or from one the listener trusts: with Helm, give your own
+  as `global.extraCA`. When the certificate is refused, the listener's log names the reason.
 - Only the account that saved the server can use it.
 
 A deployment needs the [credential broker](/configuration) for this, which Docker Compose starts by default; without

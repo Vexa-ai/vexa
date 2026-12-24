@@ -146,6 +146,19 @@ def test_a_seat_changes_nobody_elses_choice(call):
         assert call.post("choice", seat=seat, transcribe=False).status_code == 404, seat
 
 
+def test_a_made_up_seat_asks_the_media_server_nothing(call, monkeypatch):
+    seat = call.post("guest", invite=call.invite, name="Ada").json()["seat"]
+    asked, read = [], call.rooms.read_metadata
+
+    async def counted(room):
+        asked.append(room)
+        return await read(room)
+
+    monkeypatch.setattr(call.rooms, "read_metadata", counted)
+    assert call.post("choice", seat=seat[:-1], transcribe=False).status_code == 404
+    assert asked == []
+
+
 def test_a_guest_who_reloads_keeps_their_place_only_with_the_link(call):
     first = call.post("guest", invite=call.invite, name="Ada").json()
     again = call.post("guest", invite=call.invite, name="Ada", seat=first["seat"]).json()

@@ -70,10 +70,10 @@ async def join(calls: Calls, room: str, *, invite: Any, name: Any, transcribe: A
 async def choose(calls: Calls, room: str, *, seat: Any, transcribe: Any) -> dict:
     """A participant's own choice, during the call. The server writes it on them; the listener acts on it."""
     wants = _choice(transcribe)
-    await _live(calls, room)
-    identity = seated_identity(calls.config, room, seat)
+    identity = seated_identity(calls.config, room, seat)   # before the media server is asked anything
     if identity is None:
         raise NoSuchCall()
+    await _live(calls, room)
     await calls.rooms.set_attributes(room, identity, {TRANSCRIBE_ATTRIBUTE: _written(wants)})
     return {"transcribe": wants}
 

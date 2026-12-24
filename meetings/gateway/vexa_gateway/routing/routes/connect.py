@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import time
 from collections import OrderedDict
-from typing import Optional
+from typing import Callable, Optional
 
 import httpx
 from fastapi import FastAPI, Request, Response
@@ -81,16 +81,19 @@ class KeylessDoor:
         self._limiter = limiter
         self._address_of = _AddressReader()
 
-    async def forward(self, request: Request, url: str, *, counted_for: Optional[str] = None) -> Response:
-        """``counted_for``: whom the call is counted for, when not for the address it comes from."""
+    async def forward(self, request: Request, url: str, *,
+                      counted_for: Optional[Callable[[bytes], str]] = None) -> Response:
+        """``counted_for`` reads from the body whom the call is counted for, when not for the address it comes from."""
         declared = request.headers.get("content-length")
         if declared is not None and declared.isdigit() and int(declared) > CONNECT_MAX_BODY_BYTES:
             return _too_large()
-        if not self._limiter.allow(counted_for or self._address_of(request)):
-            return _refused(429, "Rate limit exceeded", {"Retry-After": "6"})
+        if counted_for is None and not self._limiter.allow(self._address_of(request)):
+            return _too_many()
         content = await _capped_body(request)
         if content is None:
             return _too_large()
+        if counted_for is not None and not self._limiter.allow(counted_for(content)):
+            return _too_many()
         if not content.strip():
             return _refused(400, "a body is required")
 
@@ -130,6 +133,10 @@ async def _capped_body(request: Request) -> Optional[bytes]:
         if len(body) > CONNECT_MAX_BODY_BYTES:
             return None
     return body
+
+
+def _too_many() -> Response:
+    return _refused(429, "Rate limit exceeded", {"Retry-After": "6"})
 
 
 def _too_large() -> Response:
