@@ -101,6 +101,14 @@ Both sides are held to the goldens: identity's routes answer them field for fiel
 (`meetings/identity/tests/test_internal_answers_contract.py`), and the readers act on them
 (`test_identity_answers_contract.py` in `meetings/meeting-api/tests/` and `meetings/gateway/tests/`).
 
+## The operator's routes a sign-in client calls (`#/$defs/AdminPaths`)
+
+The dashboard finds or makes the account of a person who signs in, mints the key its cookie carries, and
+lists and revokes the person's keys, with `X-Admin-API-Key`. `AdminAccount`, `AdminAccountCreate`,
+`AdminKeyMint`, `AdminKeyMinted` and `AdminKeys` are what goes each way. Held by
+`meetings/identity/tests/test_admin_answers_contract.py` and
+`meetings/clients/dashboard/tests/admin-api-contract.test.ts`.
+
 ## Goldens (`golden/`)
 `<Shape>.<case>.json` — the prefix is the `$def` it must conform to.
 - `ScopedToken.valid.json` — in-scope, far-future expiry.
@@ -114,6 +122,7 @@ Both sides are held to the goldens: identity's routes answer them field for fiel
   account's own key: `admin_account` true, `max_concurrent` 0), and `ValidateResponse.session.json`
   (a signed-in browser's key: `credential_class` `session`).
 - `InternalPaths.all.json`, and for each shape it names the answer about one stored account.
+- `AdminPaths.all.json`, and what a sign-in sends and reads for one account.
 
 ## Validate
 `node validate.mjs [--check]` — ajv2020 + ajv-formats, every golden against its `$def` (gate:schema).

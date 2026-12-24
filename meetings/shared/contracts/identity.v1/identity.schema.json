@@ -292,6 +292,203 @@
       },
       "dependentRequired": {"webhook_secret": ["webhook_url"], "webhook_events": ["webhook_url"]}
     },
+    "AdminPaths": {
+      "description": "The operator's routes a sign-in client calls (X-Admin-API-Key). `AdminAccount` is read, `AdminAccountCreate` is POSTed, `AdminKeys` is read, and POSTed with an `AdminKeyMint` query to mint; `AdminKey` is deleted. In a path, `{name}` stands for one segment. An account or a key nobody knows is 404.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "AdminAccount",
+        "AdminAccountByEmail",
+        "AdminAccountCreate",
+        "AdminKeys",
+        "AdminKey"
+      ],
+      "properties": {
+        "AdminAccount": {
+          "const": "/admin/users/{user_id}"
+        },
+        "AdminAccountByEmail": {
+          "const": "/admin/users/email/{email}"
+        },
+        "AdminAccountCreate": {
+          "const": "/admin/users"
+        },
+        "AdminKeys": {
+          "const": "/admin/users/{user_id}/tokens"
+        },
+        "AdminKey": {
+          "const": "/admin/tokens/{key_id}"
+        }
+      }
+    },
+    "AdminAccount": {
+      "description": "One account, as every /admin/users route answers it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "email",
+        "name",
+        "max_concurrent_bots",
+        "data"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "email": {
+          "type": "string"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max_concurrent_bots": {
+          "type": "integer"
+        },
+        "data": {
+          "type": "object",
+          "description": "the account's settings, no stored secret in them"
+        }
+      }
+    },
+    "AdminAccountCreate": {
+      "description": "Asks for the account of an address: 201 with a new one, 200 with the one that holds the address, unchanged.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "email"
+      ],
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "max_concurrent_bots": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "AdminKeyMint": {
+      "description": "The query of a mint.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "scopes": {
+          "type": "string",
+          "description": "comma-separated"
+        },
+        "name": {
+          "type": "string"
+        },
+        "expires_in": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "description": "seconds until the key ends; absent: it does not end"
+        }
+      }
+    },
+    "AdminKeyMinted": {
+      "description": "The answer to a mint.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "token",
+        "user_id",
+        "scopes"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "token": {
+          "type": "string",
+          "description": "SECRET; the key itself, stated this once; placeholder in goldens"
+        },
+        "user_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "AdminKeys": {
+      "description": "An account's live keys, never the key itself.",
+      "type": "array",
+      "items": {
+        "description": "One key.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "user_id",
+          "scopes",
+          "name",
+          "created_at",
+          "last_used_at",
+          "expires_at",
+          "sign_in"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "user_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sign_in": {
+            "type": "boolean",
+            "description": "a signed-in browser's credential, not a key the person made"
+          }
+        }
+      }
+    },
     "AccessDecision": {
       "description": "The verdict canAccess(subject, resource, action) returns. Default-deny: `allow=false` unless a policy explicitly grants. `reason` is a stable machine code, not free text.",
       "type": "object",
