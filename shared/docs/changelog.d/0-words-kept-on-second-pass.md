@@ -2,3 +2,4 @@
 - **Google Meet and Zoom: a word where two stretches of one speaker meet is written once.** The second recognition of each stretch no longer hears the other's audio.
 - **Google Meet and Zoom: speech that arrives while the service answers is no longer skipped.** That could happen when the speech service gave no end time for its text. A segment's end time is now the end of the audio its text came from.
 - **Google Meet and Zoom: a reply shorter than a second is sent to the speech service.** It is sent when at least a quarter second of voice is heard in it, and written only when the service scores its text well. Phrases the service is known to invent, "Yes." and "Thank you." among them, are still left out when they are all it heard.
+- **Google Meet and Zoom: the last words before a pause are no longer cut off.** The second recognition now also hears speech after the last shown text: when the service answered it with invented text, and when a short reply follows.

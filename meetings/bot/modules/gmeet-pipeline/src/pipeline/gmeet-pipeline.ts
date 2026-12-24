@@ -309,18 +309,28 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     const end = parts[parts.length - 1];
     return { pcm, span: end ? { startMs: parts[0].startMs, endMs: end.startMs + end.pcm.length / 16 } : undefined };
   };
+  /** Where the voice that follows `fromMs` ends; `fromMs` itself when none does. */
+  const voicedRest = (key: string, fromMs: number, hi: number): number => {
+    const { pcm, span } = sliceAudio(key, fromMs, Infinity, fromMs, hi);
+    if (!span || !mgr.hasVoice(pcm)) return fromMs;
+    const loud = (x: { pcm: Float32Array }) => Math.sqrt(x.pcm.reduce((n, v) => n + v * v, 0) / x.pcm.length) >= mgr.silenceRmsThreshold;
+    const end = (audio.get(key) ?? []).filter((x) => x.ts < hi && loud(x)).pop();
+    return end ? Math.max(fromMs, Math.min(hi, end.ts + end.pcm.length / 16)) : fromMs;
+  };
   const reconfirm = async (g: Group, goesOn: boolean): Promise<void> => {
     const first = g.frags[0], last = g.frags[g.frags.length - 1];
     const quiet = quietSpans.get(g.key) ?? [];
     if (overlaps(quiet, first.startMs, last.endMs)) { promote(g, 'a quiet voice\'s text lies within its drafts'); return; }
     // A group hears its own drafts' audio, and padding only where the audio is no other group's: up to
     // what the group before it was given, and past its own end only after a pause, once the lane owes
-    // nothing more (until then that audio is the next window's).
+    // nothing more, or up to a quiet voice that follows (else that audio is the next window's).
     const from = Math.min(first.startMs, givenTo.get(g.key) ?? -Infinity);
-    const to = !goesOn && mgr.isSettled(g.key) ? Infinity : last.endMs;
+    const next = Math.min(...quiet.filter((x) => x.endMs > last.endMs).map((x) => x.startMs));
+    const to = Number.isFinite(next) ? next : !goesOn && mgr.isSettled(g.key) ? Infinity : last.endMs;
     const lo = Math.max(from, ...quiet.filter((x) => x.startMs < first.startMs).map((x) => x.endMs));
-    const hi = Math.min(to, ...quiet.filter((x) => x.endMs > last.endMs).map((x) => x.startMs));
-    const { pcm, span } = sliceAudio(g.key, first.startMs - 300, last.endMs + 300, lo, hi);
+    // After a pause, a voice past the last draft is one whose answer was thrown away: heard here too.
+    const rest = voicedRest(g.key, last.endMs, to);
+    const { pcm, span } = sliceAudio(g.key, first.startMs - 300, rest + 300, lo, to);
     givenTo.set(g.key, Math.max(last.endMs, span?.endMs ?? 0));
     // Trim what no later group needs (groups of one key run in order).
     const kept = (audio.get(g.key) ?? []).filter((x) => x.ts + x.pcm.length / 16 > last.endMs - 300);
@@ -354,7 +364,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       remember(heardSpans, g.key, span);
       g.settled = true; reconfirmed++;
       const name = chanName.get(g.key) ?? first.name;
-      opts.sink.segment(segOf(name, g.key, text, first.startMs, last.endMs, true, langOf(r?.language) ?? first.lang));
+      opts.sink.segment(segOf(name, g.key, text, first.startMs, rest, true, langOf(r?.language) ?? first.lang));
       for (const f of g.frags.slice(1)) opts.sink.draft?.({ ...segOf(name, g.key, '', f.startMs, f.endMs, false, f.lang), confidence: 0 });
       lastReconfirmed.set(channelOf(g.key), text.slice(-200));
     } catch (e) {
