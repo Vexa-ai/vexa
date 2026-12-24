@@ -22,7 +22,7 @@
       "key": "INTERNAL_API_SECRET",
       "class": "required-explicit",
       "secret": true,
-      "description": "shared internal secret attached as X-Internal-Secret on the admin-api /internal/validate hop (adapters.py:67-69). Unset, admin-api rejects validation and EVERY API-key check 503s (fail-closed) \u2014 so the boot refuses instead of coming up green and 503ing every call (the 2026-04-23 failure shape, #526). It is ALSO the internal-tier authority admin-api's _check_internal compares against, which is why a published placeholder is refused outright.",
+      "description": "shared internal secret attached as X-Internal-Secret on the admin-api /internal/validate hop (adapters.py:118-120). Unset, admin-api rejects validation and EVERY API-key check 503s (fail-closed) \u2014 so the boot refuses instead of coming up green and 503ing every call (the 2026-04-23 failure shape, #526). It is ALSO the internal-tier authority admin-api's _check_internal compares against, which is why a published placeholder is refused outright.",
       "forbidden_values": [
         "vexa-internal-secret",
         "lite-internal-secret",
@@ -185,7 +185,7 @@
     {
       "key": "PORT",
       "class": "defaulted",
-      "default": "8056",
+      "default": "8000",
       "description": "uvicorn bind port",
       "type": "integer",
       "minimum": 1,
