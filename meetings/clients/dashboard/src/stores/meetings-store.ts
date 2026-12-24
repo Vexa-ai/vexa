@@ -125,6 +125,8 @@ interface MeetingsState {
 }
 
 let isChatRouteUnavailable = false;
+/** Counts first-page requests of the list: an answer to an older one is not shown. */
+let listRequest = 0;
 let hasLoggedChatRouteUnavailable = false;
 
 export const useMeetingsStore = create<MeetingsState>((set, get) => ({
@@ -147,6 +149,8 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
   subscriptionRequired: false,
 
   hydrateMeetings: (initialPage) => {
+    // The page's own first page is the newest list: answers to requests made before it are stale.
+    listRequest++;
     set({
       meetings: initialPage.meetings,
       hasMore: initialPage.hasMore,
@@ -161,10 +165,12 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
   // Fetch first page of meetings (with optional server-side filters)
   fetchMeetings: async (filters?: MeetingListFilters) => {
     const activeFilters = filters ?? get()._filters;
+    const request = ++listRequest;
     set({ isLoadingMeetings: true, error: null, _filters: activeFilters, _offset: 0 });
     try {
       const PAGE = MEETINGS_PAGE_SIZE;
       const result = await vexaAPI.getMeetings({ limit: PAGE, offset: 0, ...activeFilters });
+      if (request !== listRequest) return;
       const meetings = result.meetings.filter((m) => !isHiddenDeletedMeeting(m));
       // #1222: match the server's list ordering (event time, non-terminal rows pinned).
       meetings.sort(compareMeetingsListOrder);
@@ -180,6 +186,7 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
         _offset: PAGE,
       });
     } catch (error) {
+      if (request !== listRequest) return;
       if (error instanceof VexaAPIError && error.status === 402) {
         set({
           subscriptionRequired: true,
@@ -197,13 +204,21 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
 
   // Fetch next page and append
   fetchMoreMeetings: async () => {
-    const { meetings, hasMore, isLoadingMore, _filters, _offset } = get();
+    const { hasMore, isLoadingMore, _filters, _offset } = get();
     if (!hasMore || isLoadingMore) return;
+    const request = listRequest;
     set({ isLoadingMore: true });
     try {
       const PAGE = MEETINGS_PAGE_SIZE;
       // #304: use the explicit _offset cursor, NOT meetings.length.
       const result = await vexaAPI.getMeetings({ limit: PAGE, offset: _offset, ..._filters });
+      // A newer search or filter replaced the list this page continues.
+      if (request !== listRequest) {
+        set({ isLoadingMore: false });
+        return;
+      }
+      // The list as it is now: rows deleted or changed while the page loaded stay so.
+      const { meetings } = get();
       const newMeetings = result.meetings.filter((m) => !isHiddenDeletedMeeting(m));
       // #304 belt-and-suspenders: dedupe by meeting.id. Defends against
       // any future filter / WebSocket-update race where the same meeting
