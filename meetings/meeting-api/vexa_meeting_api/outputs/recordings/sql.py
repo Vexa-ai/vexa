@@ -42,6 +42,8 @@ class SqlAlchemyRecordingRepo:
     async def get_recordings(self, meeting_id):
         async with self._session_factory() as db:
             m = await self._locked_meeting(db, meeting_id)
+            if m is None:
+                return []
             data = m.data if isinstance(m.data, dict) else {}
             return list(data.get("recordings", []))
 
