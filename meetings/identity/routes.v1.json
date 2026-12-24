@@ -127,8 +127,7 @@
       "method": "PUT",
       "path": "/user/participant-audio",
       "scopes": [
-        "bot",
-        "tx"
+        "bot"
       ],
       "shared": "refuse"
     },
@@ -136,8 +135,7 @@
       "method": "DELETE",
       "path": "/user/participant-audio",
       "scopes": [
-        "bot",
-        "tx"
+        "bot"
       ],
       "shared": "refuse"
     },

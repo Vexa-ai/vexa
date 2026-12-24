@@ -55,7 +55,8 @@ is yours to take care of.
           "chat_notice":"This call is transcribed and its sound is passed on. Write \"stop recording\" to end it."}'
    ```
 
-Any of your account's `bot` or `tx` keys can change the saved address, as with webhooks, so keep them on your server.
+Saving or deleting the address takes a key with the `bot` scope. A key with only `tx` can read it, with the secret masked. Keep
+your keys on your server.
 Bots that join from your calendar do not send sound. A bot that waited in the queue or was restarted checks all of this again:
 if something is missing by then, it joins without the sound, and your server gets no connection.
 
@@ -153,4 +154,5 @@ asyncio.run(main())
 | `422` on `PUT /user/participant-audio` | the address is not `wss://`, carries a key, query or password, or points inside a private network |
 | `422` on `POST /bots` | the feature is switched off on this server; the platform is not Google Meet (Teams has no separate sound, and on Zoom nobody can refuse through the bot yet); `chat_stop_words` or `chat_notice` is missing; no address is saved; or the bot would join signed in on a server that cannot send it |
 | `403` on `POST /bots` | the request came from an agent or a room, not from a person's own API key |
+| `403` on `PUT` or `DELETE /user/participant-audio` | the key does not carry the `bot` scope |
 | `503` on `POST /bots` | the saved address could not be read; try again |
