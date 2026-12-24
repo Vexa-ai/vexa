@@ -47,7 +47,7 @@ def _through_ffmpeg(body: bytes, unread: Exception):
         try:
             source.write_bytes(body)
             done = subprocess.run(
-                ["ffmpeg", "-y", "-protocol_whitelist", "file", "-format_whitelist", FORMATS, "-i", str(source),
+                ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-protocol_whitelist", "file", "-format_whitelist", FORMATS, "-i", str(source),
                  "-ar", str(RATE), "-ac", "1", "-f", "wav", str(target)],
                 capture_output=True, timeout=FFMPEG_LIMIT_S,
                 env={name: os.environ[name] for name in _ENVIRONMENT if name in os.environ},

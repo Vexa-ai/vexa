@@ -44,6 +44,14 @@ def test_another_format_is_400(tmp_path):
     assert refused.value.detail.startswith("Failed to decode audio file: ffmpeg failed")
 
 
+@needs_ffmpeg
+def test_an_unreadable_file_is_400_with_the_decoders_own_error():
+    with pytest.raises(HTTPException) as refused:
+        audio.decode(b"this is not sound" * 40)
+    said = refused.value.detail.removeprefix("Failed to decode audio file: ffmpeg failed: ")
+    assert said and "ffmpeg version" not in said and "configuration:" not in said
+
+
 def test_ffmpeg_runs_in_a_small_environment(monkeypatch):
     seen = {}
 
