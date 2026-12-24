@@ -28,7 +28,7 @@
   "meetings/shared/contracts/flows.v1": "2bdc4a8443c6f6f0195043e6d6a53268afacd253dd96ebcf6e8ba5418ddf901a",
   "meetings/shared/contracts/gateway-identity.v1": "2564821f6b24e4c45c275863e75b887107cc496587e75cb17fe7b52ff3d870cf",
   "meetings/shared/contracts/identity.v1": "61ab352f2f9142ea77c1f46a9198b696583f6abd934714af5b2900fd7cb57dfc",
-  "meetings/shared/contracts/invocation.v1": "6e40ae234b741f1d0261273487400e0e476eef7e78ed04cc4c975a6ed4ea2269",
+  "meetings/shared/contracts/invocation.v1": "4333e3b15e3f7bbf38d7b891c97d98501658f2cd2167f397cdb43a777776128b",
   "meetings/shared/contracts/lifecycle.v1": "dfdf914f8d526af0e27994420d4b28c399293237ece639a01948de098199f4d1",
   "meetings/shared/contracts/logevent.v1": "b7f3d22d2879a81834813dff4b6b06a402ac4878382beb1147e8c67b1482e0fb",
   "meetings/shared/contracts/mcp.tools.v1": "e529d70ed78d922104d4fd4a9406ad605e212c4a9c337d8a0441f4e729edcf5b",
