@@ -5,7 +5,7 @@ from typing import Optional
 
 from vexa_meeting_api.meeting.sharing.sql import deletable, owned_by
 from vexa_meeting_api.outputs.transcripts.ports import (
-    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp, without_erased_fields,
+    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp, report_unlisted_fields, without_erased_fields,
 )
 
 
@@ -167,12 +167,14 @@ class SqlMeetingDeletion:
             if meeting.status not in ("completed", "failed"):
                 return False
             await db.execute(delete(Transcription).where(Transcription.meeting_id == meeting_id))
-            data = without_erased_fields(meeting.data if isinstance(meeting.data, dict) else {})
+            before = meeting.data if isinstance(meeting.data, dict) else {}
+            data = without_erased_fields(before)
             data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
                 "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
             meeting.data = data
             flag_modified(meeting, "data")
             await db.commit()
+        report_unlisted_fields(before)
 
         # The DB tombstone makes this retryable: if Redis cleanup fails, a repeat reaches this same
         # terminal row and tries the cache/stream cleanup again without resurrecting durable data.

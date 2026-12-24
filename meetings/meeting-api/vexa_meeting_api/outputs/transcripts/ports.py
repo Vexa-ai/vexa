@@ -18,6 +18,8 @@ Protocols structurally — no inheritance required.
 """
 from __future__ import annotations
 
+import copy
+import re
 from datetime import datetime
 from typing import Any, AsyncIterator, Callable, Optional, Protocol, runtime_checkable
 
@@ -92,6 +94,8 @@ KEPT_FIELDS = frozenset({
     "start_heard", "workload_left", "meet_respawn", "admission_queue", "stt_fault", "recording_fault",
     "transcript_gaps", "transcript_finalize_failed", "segments_captured", "service_authority", "service_provenance",
     "billing_treatment", "transcript_import", "upload",
+    # which hosts were sent the participants' sound
+    "outbound_events",
     # the deletion
     ARTIFACT_DELETION_FIELD, DELETE_WHEN_ENDED_FIELD, ACCOUNT_ERASED_FIELD,
 })
@@ -115,18 +119,45 @@ KEPT_WITHIN = {
     "bot_hot_before": _HOT_RAN | {"bot_hot", "bot_hot_ran", "variant", "reason", "rollout_rev", "fingerprint", "launched",
                                   "status", "completion_reason", "stopped"},
     "meet_respawn": {"attempts", "at", "refused", "signed_in"},        # how the room admits a bot (room_memory.py)
+    "outbound_events": {"participant_audio_hosts"},
 }
+
+
+#: What goes with the meeting, by name. A field in neither list goes too, and ``report_unlisted_fields`` names it in the
+#: log, so that one that should have been kept is noticed.
+GONE_FIELDS = frozenset({
+    # what was planned, written, said and recorded, and who was there
+    "title", "name", "agenda", "notes", "docs", "metadata", "attendees", "participants", "retained_context", "speaker_events",
+    "chat_messages", "recordings", "processed", "transcription_run", "gap_fill",
+    # who may read it
+    "share_grants", "share_removed", "share_viewers", "transcript_viewers",
+    # texts about failures, which may quote a page or name somebody
+    "reason", "failure_reason", "last_error", "error_details", "auto_join_error", "bot_logs", "bot_logs_truncated",
+    # what a run needed while it ran, and what was sent for it
+    "source", "source_keep", "queued_request", "leave_times", "leave_times_held", "chat_notice_first", "chat_unavailable",
+    "webhook_delivery", "webhook_deliveries", "transcript_finalize_retried_at",
+})
+_FIELD_NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
+_reported: set = set()
+
+
+#: Fields that say, by being there, that transcription failed for a part of the meeting. What a meeting is charged for is
+#: worked out from them, also after the erase, so one that was filled stays filled whatever it held.
+_FAULT_LEFT = {"stt_fault": {"kind": "unknown"}, "transcript_gaps": [{}]}
 
 
 #: Texts beside settings and codes, in two more kept fields.
 LOST_WITHIN = {"bot_hot": "problems", "service_authority": "message"}
 
+#: The known codes of a platform's answer, the rollout's variants a launch was not given, and host names.
+_WHOLE = ("codes", "stopped", "participant_audio_hosts")
+
 
 def _only(keys: set, value: Any) -> Any:
-    """The named keys of an object, or of each object of a list. In a list, what is no object goes. Kept whole: ``codes``,
-    the known codes of a platform's answer, and ``stopped``, the rollout's variants a launch was not given."""
+    """The named keys of an object, or of each object of a list. In a list, what is no object goes. Kept whole: those in
+    ``_WHOLE``."""
     if isinstance(value, dict):
-        return {k: v if k in ("codes", "stopped") else _only(keys, v) for k, v in value.items() if k in keys}
+        return {k: v if k in _WHOLE else _only(keys, v) for k, v in value.items() if k in keys}
     return [_only(keys, v) for v in value if isinstance(v, dict)] if isinstance(value, list) else value
 
 
@@ -139,7 +170,24 @@ def without_erased_fields(data: dict) -> dict:
     for field, key in LOST_WITHIN.items():
         if isinstance(kept.get(field), dict):
             kept[field] = {k: v for k, v in kept[field].items() if k != key}
+    for field, left in _FAULT_LEFT.items():
+        if data.get(field) and not kept[field]:
+            kept[field] = copy.deepcopy(left)
     return kept
+
+
+def report_unlisted_fields(data: Any) -> None:
+    """Name in the log the fields of an erased meeting's ``data`` that are in neither list, each once in the life of the
+    process. Never a value; what does not look like a field's name is only counted, since it may be somebody's text."""
+    new = {k for k in data if k not in KEPT_FIELDS and k not in GONE_FIELDS} - _reported if isinstance(data, dict) else set()
+    if not new:
+        return
+    from vexa_meeting_api.machinery.infra.logs import log_event
+
+    _reported.update(new)
+    names = sorted(k for k in new if _FIELD_NAME.fullmatch(k))
+    log_event("meeting_erase_unlisted_fields", audience="system", level="warning", span="meetings.deletion",
+              fields={"names": names, "others": len(new) - len(names)})
 
 
 def erased_meeting_cache_keys(meeting_id) -> tuple[str, ...]:
