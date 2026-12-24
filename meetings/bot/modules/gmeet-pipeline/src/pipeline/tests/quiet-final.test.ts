@@ -3,8 +3,7 @@
  * each timed within the audio sent, or not at all. No word is published twice where it meets the second
  * pass: a reconfirmation stops at a quiet text already published, and whichever of the two comes second
  * over the same audio yields. Through the lane's published output, with an STT that hears any word with
- * a fifth of a second inside the window, padding edges included. (Two loud groups' shared padding is
- * the second pass's own matter and is not checked here.)
+ * a fifth of a second inside the window, padding edges included.
  *   npx tsx src/pipeline/tests/quiet-final.test.ts
  */
 import '../../../../../scripts/test-clock.mjs';
@@ -141,10 +140,6 @@ type Run = Awaited<ReturnType<typeof run>>;
 const both = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w));
 /** No word published in a quiet voice's row is published again by any other row. */
 const quietOnce = (r: Run) => [...r.direct].every((w) => r.times(w) === 1);
-/** Every word the quiet final answered a second or more past its window's start is published: only
- *  the edge a reconfirmation may already have heard can be left out. */
-const keptPastEdge = (r: Run) => r.words.filter((w) => r.quietAnswered.has(w.word) && w.start >= (r.quietCalls[0]?.from ?? 0) + 1)
-  .every((w) => r.times(w.word) === 1);
 /** The loud words were reconfirmed as one group (one row), and that row holds no word of a quiet row. */
 const loudReconfirmed = (r: Run) => r.done.some((x) => LOUD_WORDS.every((w) => x.text.split(' ').includes(w)) && !x.text.split(' ').some((w) => r.direct.has(w)));
 const loudAll = (r: Run) => LOUD_WORDS.every((w) => r.times(w) >= 1) && r.draftsLeft === 0;
@@ -156,19 +151,20 @@ const loudAll = (r: Run) => LOUD_WORDS.every((w) => r.times(w) >= 1) && r.drafts
   check('… and every word of it is published once', QUIET_WORDS.slice(0, 6).every((w) => r.times(w) === 1) && r.draftsLeft === 0, JSON.stringify(r.done));
 }
 // Loud then quiet in one turn, the second pass on every word: each frame's reconfirmation is answered
-// before the quiet final, and the last one's padding reaches into the quiet speech.
+// before the quiet final, and stops where the quiet speech's own window starts.
 {
   const r = await run({ parts: [{ level: LOUD, words: LOUD_WORDS }, { level: QUIET, words: QUIET_WORDS }], reconfirmSec: 0.5 });
   const shared = both(r.reconfirmHeard, r.quietAnswered);
-  check('reconfirmed first: a reconfirmation heard words the quiet final also answered', shared.length > 0, JSON.stringify({ heard: [...r.reconfirmHeard], quiet: [...r.quietAnswered] }));
+  check('reconfirmed first: no reconfirmation heard a word the quiet final answered', r.quietAnswered.size > 0 && r.reconfirmHeard.size > 0 && shared.length === 0, JSON.stringify({ heard: [...r.reconfirmHeard], quiet: [...r.quietAnswered] }));
   check('reconfirmed first: no word of the quiet final is published twice', quietOnce(r), JSON.stringify(r.done));
-  check('reconfirmed first: only its edge may be left out, and every loud word is published', keptPastEdge(r) && loudAll(r), JSON.stringify(r.done));
+  check('reconfirmed first: every word the quiet final answered is published, and every loud word', [...r.quietAnswered].every((w) => r.times(w) === 1) && loudAll(r), JSON.stringify(r.done));
 }
-// The same, with each reconfirmation that heard quiet speech answered only after the quiet final.
+// The same, with the reconfirmation of the last loud frame, which holds the first quiet word, answered
+// only after the quiet final.
 {
   const r = await run({ parts: [{ level: LOUD, words: LOUD_WORDS }, { level: QUIET, words: QUIET_WORDS }], reconfirmSec: 0.5, holdReconfirmsUntilQuietAnswered: true });
   const shared = both(r.reconfirmHeard, r.quietAnswered);
-  check('quiet first: a reconfirmation that heard the quiet final\'s words answered after it', r.heldReconfirms > 0 && shared.length > 0, JSON.stringify({ held: r.heldReconfirms, shared }));
+  check('quiet first: a reconfirmation next to the quiet final answered after it, and heard none of its words', r.heldReconfirms > 0 && shared.length === 0, JSON.stringify({ held: r.heldReconfirms, shared }));
   check('quiet first: no word of the quiet final is published twice', quietOnce(r), JSON.stringify(r.done));
   check('quiet first: every word the quiet final answered is published, and every loud word', [...r.quietAnswered].every((w) => r.times(w) === 1) && loudAll(r), JSON.stringify(r.done));
 }
@@ -199,9 +195,8 @@ for (const [gapMs, reconfirmSec] of [[350, 10], [350, 3], [450, 3]] as const) {
   const parts = [{ level: QUIET, words: QUIET_WORDS.slice(0, 5), wordSec: 1, gapMs }, { level: QUIET, words: QUIET_WORDS.slice(5, 6) },
     { level: LOUD, words: LOUD_WORDS }];
   const r = await run({ parts, reconfirmSec, maxBufferDuration: 5 });
-  // Groups of 3 s share their padding with each other: only the quiet rows are this change's to check there.
-  const once = reconfirmSec >= 10 ? [...new Set(r.said)].every((w) => r.times(w) === 1) : quietOnce(r);
-  check(`capture gaps of ${gapMs} ms, second pass ${reconfirmSec} s: no word of a quiet row is published again${reconfirmSec >= 10 ? ', no word twice' : ''}, every loud word is published`,
+  const once = [...new Set(r.said)].every((w) => r.times(w) === 1);
+  check(`capture gaps of ${gapMs} ms, second pass ${reconfirmSec} s: no word is published twice, every loud word is published`,
     once && loudAll(r) && r.direct.size > 0, JSON.stringify(r.done));
 }
 // The same audio with the quiet path off (its default): the loud group's second pass hears its own

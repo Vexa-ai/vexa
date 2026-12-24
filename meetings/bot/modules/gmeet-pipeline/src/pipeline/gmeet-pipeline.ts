@@ -274,6 +274,8 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
    *  is published second over the same audio yields, so no words are published twice. */
   type Span = { startMs: number; endMs: number };
   const quietSpans = new Map<string, Span[]>(), heardSpans = new Map<string, Span[]>();
+  /** Per stream key, how far (lane clock) its groups' audio has been given out: the next group's begins there. */
+  const givenTo = new Map<string, number>();
   const overlaps = (list: Span[] | undefined, a: number, b: number) => (list ?? []).some((x) => x.startMs < b && x.endMs > a);
   const remember = (m: Map<string, Span[]>, key: string, x: Span) => { const l = m.get(key) ?? []; l.push(x); if (l.length > 64) l.shift(); m.set(key, l); };
   const publishFrag = (key: string, f: Frag, completed: boolean) =>
@@ -287,8 +289,8 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     for (const f of g.frags) publishFrag(g.key, f, true);
     log(`[gmeet-pipeline] [RECONFIRM-SKIPPED] ${g.key}: ${g.frags.length} draft(s) confirmed as they are (${why})`);
   };
-  /** The whole frames fed between fromMs and toMs, cut to the sample at `lo` and `hi` (a quiet voice's
-   *  published text on either side), and the lane time they span. */
+  /** The whole frames fed between fromMs and toMs, cut to the sample at `lo` and `hi` (what another group
+   *  or a quiet voice's published text holds on either side), and the lane time they span. */
   const sliceAudio = (key: string, fromMs: number, toMs: number, lo = -Infinity, hi = Infinity): { pcm: Float32Array; span?: Span } => {
     const parts = (audio.get(key) ?? []).filter((x) => x.ts + (x.pcm.length / 16) > fromMs && x.ts < toMs).map((x) => {
       const a = Math.max(0, Math.ceil((lo - x.ts) * 16)), b = Math.min(x.pcm.length, Math.floor((hi - x.ts) * 16));
@@ -299,13 +301,19 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     const end = parts[parts.length - 1];
     return { pcm, span: end ? { startMs: parts[0].startMs, endMs: end.startMs + end.pcm.length / 16 } : undefined };
   };
-  const reconfirm = async (g: Group): Promise<void> => {
+  const reconfirm = async (g: Group, goesOn: boolean): Promise<void> => {
     const first = g.frags[0], last = g.frags[g.frags.length - 1];
     const quiet = quietSpans.get(g.key) ?? [];
     if (overlaps(quiet, first.startMs, last.endMs)) { promote(g, 'a quiet voice\'s text lies within its drafts'); return; }
-    const lo = Math.max(-Infinity, ...quiet.filter((x) => x.startMs < first.startMs).map((x) => x.endMs));
-    const hi = Math.min(Infinity, ...quiet.filter((x) => x.endMs > last.endMs).map((x) => x.startMs));
+    // A group hears its own drafts' audio, and padding only where the audio is no other group's: up to
+    // what the group before it was given, and past its own end only after a pause, once the lane owes
+    // nothing more (until then that audio is the next window's).
+    const from = Math.min(first.startMs, givenTo.get(g.key) ?? -Infinity);
+    const to = !goesOn && mgr.isSettled(g.key) ? Infinity : last.endMs;
+    const lo = Math.max(from, ...quiet.filter((x) => x.startMs < first.startMs).map((x) => x.endMs));
+    const hi = Math.min(to, ...quiet.filter((x) => x.endMs > last.endMs).map((x) => x.startMs));
     const { pcm, span } = sliceAudio(g.key, first.startMs - 300, last.endMs + 300, lo, hi);
+    givenTo.set(g.key, Math.max(last.endMs, span?.endMs ?? 0));
     // Trim what no later group needs (groups of one key run in order).
     const kept = (audio.get(g.key) ?? []).filter((x) => x.ts + x.pcm.length / 16 > last.endMs - 300);
     audio.set(g.key, kept);
@@ -334,13 +342,14 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       promote(g, 'stt fault');
     }
   };
-  const closeGroup = (key: string) => {
+  /** `goesOn`: the group is full, and the speaker's next words may follow it at once. */
+  const closeGroup = (key: string, goesOn = false) => {
     const g = groups.get(key);
     if (!g) return;
     groups.delete(key);
     if (!g.frags.length) return;
     pending.add(g);
-    const p = reconfirm(g).finally(() => {
+    const p = reconfirm(g, goesOn).finally(() => {
       pending.delete(g);
       for (const f of g.frags) heldIds.delete(segOf(f.name, g.key, '', f.startMs, f.startMs, false).segment_id);
     });
@@ -378,7 +387,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     const g = groups.get(speakerId) ?? { key: speakerId, frags: [], lastAt: Date.now() };
     g.frags.push(f); g.lastAt = Date.now();
     groups.set(speakerId, g);
-    if (endMs - g.frags[0].startMs >= RECONFIRM_MS) closeGroup(speakerId);
+    if (endMs - g.frags[0].startMs >= RECONFIRM_MS) closeGroup(speakerId, true);
   };
   mgr.onSegmentPending = (speakerId, speakerName, text, startMs, lang) => {
     // A cleared lane draft whose id now carries a draft awaiting reconfirmation stays: the
@@ -402,7 +411,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
         closeGroup(key);
         mgr.removeSpeaker(key);
         const t2 = setTimeout(() => {
-          if (![...pending].some((g) => g.key === key) && !groups.has(key)) { audio.delete(key); quietSpans.delete(key); heardSpans.delete(key); }
+          if (![...pending].some((g) => g.key === key) && !groups.has(key)) { audio.delete(key); givenTo.delete(key); quietSpans.delete(key); heardSpans.delete(key); }
         }, RECONFIRM_HOLD + 120_000);
         (t2 as { unref?: () => void }).unref?.();
         return;
