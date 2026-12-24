@@ -411,7 +411,10 @@ function gatePython() {
   if (!pkgs.length) { console.log("  ✓ gate:python — no Python packages yet (green-on-empty)"); return true; }
   const failures = [];
   for (const d of pkgs) {
-    try { execSync("uv run pytest -q", { cwd: d, stdio: "pipe" }); }
+    // A service's `production` group holds its database and storage clients. Without it the tests that import
+    // them stop at collection, or skip and are never run here.
+    const group = /^production = /m.test(readFileSync(join(d, "pyproject.toml"), "utf8")) ? "--group production " : "";
+    try { execSync(`uv run ${group}pytest -q`, { cwd: d, stdio: "pipe" }); }
     catch (e) { failures.push(`pytest ${rel(d)}:\n${errText(e)}`); }
   }
   if (failures.length) return fail([`${failures.length}/${pkgs.length} package(s) failed pytest:`, ...failures]);

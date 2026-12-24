@@ -51,7 +51,7 @@ published contracts (`transcript.v1`, `api.v1`). See
 ## Isolated evaluation
 
 - **L1 contract** — `node shared/contracts/<c>.v1/validate.mjs` (goldens ≡ schema, `gate:schema`).
-- **L2 unit / L3 integration** — Python `meeting-api`: `cd meetings/meeting-api && uv run pytest -q`
+- **L2 unit / L3 integration** — Python `meeting-api`: `cd meetings/meeting-api && uv run --group production pytest -q`
   (the whole modular monolith proves out with in-memory stores + fakeredis, no docker/bot).
   TS bot/desktop: `pnpm --filter @vexa/bot test`.
 - **L2 replay (offline)** — `pnpm --filter @vexa/bot run replay` (deterministic captured-signal.v1
