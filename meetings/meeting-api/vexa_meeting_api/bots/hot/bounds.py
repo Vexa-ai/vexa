@@ -30,6 +30,7 @@ SCHEMA = _table("shared", "contracts", "bot-hot.v1", "bot-hot.schema.json")
 #: The bot takes the image's own values for both in the wrong order (meetings/bot/hot/README.md).
 _ORDERED = (("teams", "sttRetryBaseMs", "sttRetryMaxMs", 1),
             ("transcription", "sttMinTimeoutMs", "sttTimeoutSec", 1000),
+            ("transcription", "sttOverloadPauseBaseMs", "sttOverloadPauseMaxMs", 1),
             ("transcription", "quietVoiceRms", "silentSegmentRms", 1))
 #: Set by the deployment for its bots too, so without a hot value its own is not known here.
 _DEPLOYMENTS_OWN = frozenset({"sttTimeoutSec"})

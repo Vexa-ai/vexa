@@ -136,6 +136,8 @@ def test_a_value_out_of_bounds_is_dropped_and_named(table, bad):
     ("teams", {"sttRetryBaseMs": 60000, "sttRetryMaxMs": 5000}, {"sttRetryBaseMs": 5000, "sttRetryMaxMs": 5000}),
     ("teams", {"sttRetryBaseMs": 6000, "sttRetryMaxMs": 5500}, {"sttRetryMaxMs": 5000}),
     ("transcription", {"sttMinTimeoutMs": 60000, "sttTimeoutSec": 30}, {"sttMinTimeoutMs": 30000, "sttTimeoutSec": 30}),
+    ("transcription", {"sttOverloadPauseBaseMs": 30000, "sttOverloadPauseMaxMs": 1000},
+     {"sttOverloadPauseBaseMs": 1000, "sttOverloadPauseMaxMs": 1000}),
     ("transcription", {"quietVoiceRms": 0.005}, {"quietVoiceRms": 0.005, "silentSegmentRms": 0.005}),
     ("transcription", {"silentSegmentRms": 0.002}, {"quietVoiceRms": 0.004}),
 ])
