@@ -29,7 +29,7 @@ description: "The service images are now vexaai/vexa-SERVICE. What to change on 
 
 This is one part of [Upgrading to Vexa 0.15](/upgrade-to-0-15): follow that page, and do this in it.
 
-- **Compose.** Set `IMAGE_TAG` in `.env` to the release, such as `v0.15.0` (the old default, `v012`, does not exist under the
+- **Compose.** Set `IMAGE_TAG` in `.env` to the release, such as `v0.15.1` (the old default, `v012`, does not exist under the
   new names). Remove `AGENT_IMAGE` and `AGENT_WORKER_IMAGE`.
 - **Helm.** Leave `global.imageTag` empty: the chart then installs its own release, `v<appVersion>`. If you had pinned it, remove it or set it to
   the new release, or the new chart starts old images. If your values override a component's `image.repository`, change it to the new name.

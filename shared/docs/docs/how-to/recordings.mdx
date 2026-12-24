@@ -118,7 +118,7 @@ you send `{"replace": true}` to [transcribe it again](/api/meetings#transcribe-a
 ## Where it's stored
 
 meeting-api writes recordings over S3 to the bucket configured by `MINIO_*`
-([Configuration](/configuration#database-storage)), or to
+([Configuration](/configuration#database-&-storage)), or to
 [Azure Blob Storage](/configuration#recordings-in-azure-blob-storage) or
 [Google Cloud Storage](/configuration#recordings-in-google-cloud-storage); clients only ever receive the bytes through the
 API above. On a self-host that's infrastructure you control; a no-egress deployment keeps recordings

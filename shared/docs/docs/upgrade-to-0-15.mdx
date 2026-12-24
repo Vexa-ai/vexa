@@ -16,7 +16,7 @@ refuse to start.
 - On Vexa Lite the agent workspaces live inside the container that the upgrade removes. [Copy them out](#before-you-start) first.
 - The folders of the repository moved. The API, the settings that are left and the image names did not. Python modules that
   jobs of your own may name did: see [Commands your own jobs may run](#commands-your-own-jobs-may-run). If you keep a fork, the
-  [table of moved files](https://github.com/Vexa-ai/vexa/blob/v0.15.0/shared/docs/moved-paths.md) gives the new place of each old path.
+  [table of moved files](https://github.com/Vexa-ai/vexa/blob/v0.15.1/shared/docs/moved-paths.md) gives the new place of each old path.
 - The project's Compose name stays `vexa-v012`. Do not change it: under another name Compose makes new, empty volumes.
 
 ## Which way to go
@@ -39,12 +39,32 @@ grep -hE '^DB_PASSWORD=(postgres)?[[:space:]]*$' deploy/compose/.env && echo "ol
 
 | You run | Do this |
 |---|---|
+| 0.15.0 | Only [From 0.15.0 to 0.15.1](#from-0-15-0-to-0-15-1). |
 | 0.13.0 or 0.13.1, the published 0.13 releases | Follow this page, with the steps of [From 0.13.1 or earlier](#from-an-earlier-version) in place of those under [Upgrade](#upgrade). |
 | 0.12.x | The same. There is no version to install in between. |
 | Any version, if one of the two commands above printed a line | The same, unless you have copied the recordings out of MinIO already and set a password of your own. |
 | 0.13.2 or later, as a release candidate or from images of your own | Follow this page. |
 | 0.14 pre-release | Follow this page, and read [From the 0.14 pre-release](#from-the-0-14-pre-release). |
 | 0.10.x | Use [Upgrading from 0.10](/upgrade-from-0-10): one command, `python -m admin_api.upgrade_from_0_10`, prepares the database. There is no version to install in between. |
+
+## From 0.15.0 to 0.15.1
+
+The database, the volumes and the image names stay as they are. Take a [copy](#before-you-start) first, as before any upgrade. Then
+look at five things, since a service that finds a wrong setting now stops at its start and names it:
+
+- **Dashboard:** `NEXTAUTH_SECRET`, and `JWT_SECRET` if you set it, have at least 32 bytes, `VEXA_ADMIN_API_KEY` is no published
+  example, and a mail relay has its whole login, a sender and the address of the site.
+- **Meeting API, runtime and MCP server:** a number out of its range or a word they do not know used to become the default. The
+  [changelog](/changelog#0-15-x-maintenance-fixes) lists the settings.
+- **Docker Compose:** sixteen settings of the [Configuration](/configuration) page, such as `AUTO_JOIN_LEAD_S` and `DB_POOL_SIZE`, did
+  nothing in `.env` and now work. Look for old lines that you had forgotten.
+- **Deleting accounts:** admin-api needs `MEETING_API_URL`. Compose, Helm and Lite set it. If your cluster refuses traffic by
+  default, allow admin-api to reach meeting-api on its port.
+- **A proxy of your own** must pass `Sec-WebSocket-Protocol` on, as proxies do by default, and should leave it out of its log.
+
+Then check out `v0.15.1`, set `IMAGE_TAG` or `global.imageTag` to it, and run what you ran for 0.15.0: `make up`, `make lite` or `helm upgrade`.
+Bots in a meeting stay there. To go back, do the same with `v0.15.0`; nothing has to be restored. An account whose deletion is still
+pending then opens again, so finish or [withdraw](/authentication#delete-an-account) it first.
 
 ## What is new
 
@@ -517,7 +537,7 @@ Do you come from 0.13.1, 0.13.0 or 0.12? Then set the tag here and go on with [F
 Name the release tag first, in the shell you will use. The commands on this page read it, and `$B` from above:
 
 ```bash
-TAG=v0.15.0
+TAG=v0.15.1
 ```
 
 ### Docker Compose
