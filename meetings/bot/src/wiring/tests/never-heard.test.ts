@@ -151,13 +151,15 @@ async function ending(capture: unknown): Promise<string> {
     const inv = { platform: 'zoom', botName: 'b' } as unknown as Invocation;
     const health = wireMeetingHealth(inv, env);
     let resolve!: (reason: CompletionReason) => void;
-    const promise = new Promise<CompletionReason>((r) => { resolve = r; });
+    let settled = false;
+    const promise = new Promise<CompletionReason>((r) => { resolve = (reason) => { settled = true; r(reason); }; });
+    const end: Deferred<CompletionReason> = { promise, resolve, settled: () => settled };
     const start = Date.now();
     let ended: string | undefined;
     const phase = runActivePhase(
       { emit: async () => {} } as unknown as LifecycleReporter,
       { join: { onRemoval: () => () => {} } as unknown as JoinDriver, pipeline: noopPipeline(), aloneness: health.aloneness },
-      { promise, resolve } as Deferred<CompletionReason>, 'key',
+      end, 'key',
       { maxActiveMs: deriveMaxActiveMs(inv, health.aloneSilenceWindowMs, env) },
     ).then((r) => {
       if (!r.failed) { ended = `${r.reason} at ${Math.round((Date.now() - start) / MINUTE)}`; r.release(); }
