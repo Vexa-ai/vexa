@@ -37,7 +37,10 @@ def installed_copy(brain, git):
     programs = brain.path("bin")                         # python3 is this Python
     os.makedirs(env["HOME"])
     os.makedirs(programs)
-    os.symlink(sys.executable, os.path.join(programs, "python3"))
+    python = os.path.join(programs, "python3")           # not a link: through one, a virtual environment's Python loses its packages
+    with open(python, "w", encoding="utf-8") as f:
+        f.write('#!/bin/sh\nexec "%s" "$@"\n' % sys.executable)
+    os.chmod(python, 0o755)
     if git:
         env["PATH"] = programs + os.pathsep + env["PATH"]
         for words in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "t"]):
