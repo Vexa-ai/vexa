@@ -5,12 +5,13 @@
   "description": "The outbound webhook wire shape: the delivery envelope POSTed to a subscriber's URL, plus the signed-header scheme that authenticates it. Derived from the parent meeting-api's real envelope (webhook_delivery.build_envelope) + header builder (build_headers). Both the system hooks (billing/analytics) and per-client hooks (user-configured webhook_url) share this shape.",
   "$defs": {
     "EventType": {
-      "description": "The webhook event types this contract delivers. meeting.* mirror the meeting FSM (lifecycle.v1); recording.* / transcription.* are post-meeting artifacts.",
+      "description": "The webhook event types this contract delivers. meeting.* mirror the meeting FSM (lifecycle.v1); bot.waiting_for_admission says the bot waits in the waiting room; recording.* / transcription.* are post-meeting artifacts.",
       "enum": [
         "meeting.started",
         "meeting.status_change",
         "meeting.completed",
         "bot.failed",
+        "bot.waiting_for_admission",
         "recording.ready",
         "transcription.ready"
       ]
@@ -38,6 +39,30 @@
         "data": {
           "type": "object",
           "description": "event-type-specific body. For meeting.* events this is `{ meeting: {...}, status_change?: {...} }`; kept open (no additionalProperties lock) so post-meeting artifact events can carry their own shapes. `meeting.data` is `#/$defs/MeetingData`."
+        }
+      }
+    },
+    "Waiting": {
+      "description": "`data.waiting` of a `bot.waiting_for_admission` event: the bot waits in the meeting's waiting room for a person to let it in.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "since",
+        "until"
+      ],
+      "properties": {
+        "since": {
+          "type": "string",
+          "format": "date-time",
+          "description": "UTC ISO-8601 time the bot reached the waiting room"
+        },
+        "until": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "UTC ISO-8601 time by which the bot leaves the waiting room if nobody lets it in: `since` plus the meeting's `max_wait_for_admission`. The meeting platform may end the wait earlier. null when the meeting states no limit"
         }
       }
     },

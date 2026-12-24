@@ -47,6 +47,6 @@
   "meetings/shared/contracts/transcript.v1": "ba1b6b5ef2e14924bef16f2f86dba0b431f43af181eefc612fa57a8e4876c34f",
   "meetings/shared/contracts/transcription-language.v1": "bd045f0335fce7edb9e993d0ab5f8d20706381d6b2372c1eb81db5f0251933c1",
   "meetings/shared/contracts/transcription.v1": "97efb967bdc04688d9117237dd3dd69f02e7a401a96476ee9265b6b1508b9853",
-  "meetings/shared/contracts/webhook.v1": "fb99c5f59b9e3d4011a33e60cf9d566e0f9ef6d4acd5c77d5f6c11e834f3a9e7",
+  "meetings/shared/contracts/webhook.v1": "90d84f68c008ec8c17f54cc57d60c4fe4818ab486dfa75cf7fdd03fd69750cb8",
   "meetings/shared/contracts/ws.v1": "2b665b56f121fc1ed7c8b46d6b7d96e5b8ba28b737ded6dfcff90c8a5b8c8ba2"
 }
