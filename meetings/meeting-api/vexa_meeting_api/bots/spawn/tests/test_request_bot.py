@@ -165,3 +165,8 @@ async def test_request_bot_spawnfailed_fails_the_row(monkeypatch):
         await request_bot(repo, runtime, user_id=USER, platform="google_meet",
                           native_meeting_id="boom", redis_url="r", token_secret=SECRET)
     assert list(repo._meetings.values())[0]["status"] == "failed"
+
+
+async def test_continuing_a_meeting_whose_row_is_gone_is_refused_as_taken():
+    with pytest.raises(DuplicateMeeting, match="no longer exists"):
+        await InMemoryMeetingRepo().reopen_meeting(meeting_id=404, user_id=USER)

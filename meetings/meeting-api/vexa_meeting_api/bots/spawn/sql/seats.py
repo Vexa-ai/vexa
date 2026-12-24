@@ -251,6 +251,8 @@ class SqlSeats:
                     select(Meeting).where(Meeting.id == meeting_id).with_for_update()
                 )
             ).scalars().first()
+            if m is None:
+                raise DuplicateMeeting("The meeting to continue no longer exists")
             data = dict(m.data) if isinstance(m.data, dict) else {}
             _refuse_stopped_or_deleting(m, data)
             ended = await end_stale_in_room(db, user_id, m.platform, m.platform_specific_id)
