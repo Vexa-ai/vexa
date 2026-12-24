@@ -18,7 +18,7 @@
 #          terminal is a NAMED failure (join_failure) — never a fake green.
 #
 # Journey stages chain (a red stage skips the rest of the chain); the surface
-# probes S5 (WS feed) · S6 (SSE live-view) · S7 (stop route) and the S8 sweep
+# probes S5 (WS feed) · S6 (the stream of calls) · S7 (stop route) and the S8 sweep
 # run whenever the gateway is up, so ONE red run still ships the whole
 # failure inventory.
 #
@@ -44,8 +44,8 @@ BOOT_TIMEOUT="${PROBE_BOOT_TIMEOUT:-180}"
 if [ "$MODE" = mock ]; then SETTLE_TIMEOUT="${PROBE_SETTLE_TIMEOUT:-120}"; else SETTLE_TIMEOUT="${PROBE_SETTLE_TIMEOUT:-300}"; fi
 NATIVE="${PROBE_NATIVE_ID:-aaa-prb$(date +%s | tail -c 5)-bot}"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/vexa-probe.XXXXXX")"
-WS_PID=""
-trap '[ -n "$WS_PID" ] && kill "$WS_PID" 2>/dev/null; rm -rf "$WORK"' EXIT
+WS_PID=""; LINK_PID=""
+trap '[ -n "$WS_PID$LINK_PID" ] && kill $WS_PID $LINK_PID 2>/dev/null; rm -rf "$WORK"' EXIT
 
 # ── stage bookkeeping ────────────────────────────────────────────────────────
 FAIL=0            # any red anywhere → exit 1
@@ -109,24 +109,27 @@ echo "═══ vexa full-journey probe · mode=$MODE · gateway=$GATEWAY_URL ·
 
 # ── S0 · ready — the bot route answers, not just routes ──────────────────────
 stage "S0 ready"
-expected "GET /health 200 and authed GET /meetings non-5xx (meeting-api ready behind the gateway)"
+expected "GET /health 200 and authed GET /meetings 2xx (meeting-api ready behind the gateway)"
 READY=""
 hc=""
 for i in $(seq 1 24); do
   hc="$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$GATEWAY_URL/health" || true)"
   api GET /meetings
-  case "$hc:$CODE" in 200:2*|200:4*) READY=1; break;; esac
+  case "$hc:$CODE" in 200:2*) READY=1; break;; esac
   sleep 5
 done
 actual "/health → ${hc:-none} · GET /meetings → ${CODE:-none}"
 if [ -n "$READY" ]; then green "S0 ready"; else red "S0 ready" "gateway/meeting-api never became ready (120s)"; JOURNEY=0; fi
 
-# ── the live-view listener: subscribe /ws BEFORE spawning, so live frames are caught ──
-WS_LOG="$WORK/ws.jsonl"
+# ── the two live listeners start BEFORE the spawn, so what happens at once is caught ──
+WS_LOG="$WORK/ws.jsonl"; LINK_LOG="$WORK/link.jsonl"
 if [ -n "$READY" ]; then
   python3 "$HERE/ws_tail.py" "$GATEWAY_URL" "$VEXA_API_KEY" "$PLATFORM" "$NATIVE" \
     "$(( SETTLE_TIMEOUT + 30 ))" "$WS_LOG" >/dev/null 2>&1 &
   WS_PID=$!
+  python3 "$HERE/link_tail.py" "$GATEWAY_URL" "$VEXA_API_KEY" \
+    "$(( BOOT_TIMEOUT + SETTLE_TIMEOUT + 60 ))" "$LINK_LOG" >/dev/null 2>&1 &
+  LINK_PID=$!
 fi
 
 # ── S1 · spawn ───────────────────────────────────────────────────────────────
@@ -222,24 +225,20 @@ except Exception: print(0)' 2>/dev/null)"
   fi
 else skipped "S5 transcribe"; fi
 
-# ── S6 · live-view — the SSE feed fetch ──────────────────────────────────────
+# ── S6 · live-view — the person's one stream of their calls, followed since before the spawn ────
 if [ -n "$READY" ]; then
   stage "S6 live-view"
-  expected "GET /agent/meeting/stream (SSE) → 200 text/event-stream for the probe's own meeting"
-  R="$(row "$NATIVE")"; IFS='|' read -r _st MID _SESS _r _f <<<"$R"
-  SESS="${_SESS:-$NATIVE}"
-  HDRS="$WORK/sse.hdrs"
-  curl -s -N -m 6 -D "$HDRS" -o "$WORK/sse.body" \
-    -H "X-API-Key: $VEXA_API_KEY" \
-    "$GATEWAY_URL/agent/meeting/stream?meeting_id=${MID:-0}&session_uid=$SESS" || true
-  SSE_STATUS="$(head -1 "$HDRS" 2>/dev/null | tr -d '\r')"
-  SSE_CT="$(grep -i '^content-type:' "$HDRS" 2>/dev/null | head -1 | tr -d '\r')"
-  actual "${SSE_STATUS:-<no response>} · ${SSE_CT:-<no content-type>}"
-  if printf '%s' "$SSE_STATUS" | grep -q ' 200' && printf '%s' "$SSE_CT" | grep -qi 'text/event-stream'; then
-    green "S6 live-view"
-  else
-    red "S6 live-view" "SSE feed did not answer 200 text/event-stream"
-  fi
+  expected "GET /link/events → 200 every time, and a change of the probe's own meeting among its events"
+  LINK=""
+  for i in $(seq 1 15); do
+    LINK="$(NATIVE="$NATIVE" python3 "$HERE/link_tail.py" --read "$LINK_LOG")"
+    case "$LINK" in "ok "*) break;; esac; sleep 2
+  done
+  actual "${LINK:-<no answer recorded>}"
+  case "$LINK" in
+    "ok "*) green "S6 live-view";;
+    *) red "S6 live-view" "the stream of calls did not show the probe's meeting";;
+  esac
 else skipped "S6 live-view"; fi
 
 # ── S7 · stop ────────────────────────────────────────────────────────────────
@@ -272,15 +271,15 @@ if [ -n "$READY" ]; then
       if [ -n "$STOPPED" ] && case "$DEL_CODE" in 2*) true;; *) false;; esac; then
         green "S7 stop"; else red "S7 stop" "DELETE /bots did not drive the bot to a terminal state"; fi
     else
-      expected "bot already terminal (${ST:-absent}) — the stop route still ANSWERS (non-5xx)"
+      expected "bot already terminal (${ST:-absent}) — the stop route still ANSWERS (a route that is not there is a 404 \"Not Found\")"
       api DELETE "/bots/$PLATFORM/$NATIVE"
       actual "DELETE → $CODE"
-      case "$CODE" in 2*|4*) green "S7 stop";; *) red "S7 stop" "DELETE /bots → ${CODE:-none} (route dead)";; esac
+      case "$CODE:$BODY" in 404:*'"Not Found"'*) red "S7 stop" "DELETE /bots → no such route";; 2*|4*) green "S7 stop";; *) red "S7 stop" "DELETE /bots → ${CODE:-none} (route dead)";; esac
     fi
   fi
 else skipped "S7 stop"; fi
 
-if [ -n "$WS_PID" ]; then kill "$WS_PID" 2>/dev/null; wait "$WS_PID" 2>/dev/null; WS_PID=""; fi
+for pid in $WS_PID $LINK_PID; do kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; done; WS_PID=""; LINK_PID=""
 
 # ── S8 · log sweep — every component's logs, ONCE, together (the parallel inventory) ─────────
 stage "S8 log sweep"
