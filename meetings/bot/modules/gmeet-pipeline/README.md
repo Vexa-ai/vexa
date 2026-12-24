@@ -19,6 +19,7 @@ src/
   contracts/transcript-v1.ts   typed view of the sealed transcript.v1 schema, and the sink port
   pipeline/gmeet-pipeline.ts   createGmeetPipeline: a channel's frames become turns, turns become named segments
   pipeline/lost-words.ts       whether the second recognition of a group left out words already shown
+  pipeline/read-on.ts          the audio such an answer did not read, sent once more by itself
   speaker-streams/manager.ts   SpeakerStreamManager: one sliding window of audio per turn, confirmed piece by piece
   hallucinations/              text the service invents for audio with no speech: the filter, the lists, the harvester
 ```

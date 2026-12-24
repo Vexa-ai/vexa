@@ -23,11 +23,11 @@ import { SpeakerStreamManager, type CoverageStats, type MissingRange, type Progr
 import { log } from '../log.js';
 import { isHallucination } from '../hallucinations/filter.js';
 import { quietVoiceSegments, type TranscriptionResult } from '@vexa/transcribe-whisper';
-import { lostWords } from './lost-words.js';
+import { readOn } from './read-on.js';
 import type { TranscriptSegment, TranscriptSink } from '../contracts/transcript-v1.js';
 
 /** A reconfirmation that leaves out this many consecutive words of its drafts, with little or nothing in
- *  their place, is not used: what was shown stays. 0 uses every answer. Env: VEXA_RECONFIRM_LOST_WORDS. */
+ *  their place, is checked for audio it did not read (`readOn`). 0 uses every answer. Env: VEXA_RECONFIRM_LOST_WORDS. */
 const RECONFIRM_LOST_WORDS = Number((typeof process !== 'undefined' && process.env?.VEXA_RECONFIRM_LOST_WORDS) || 4);
 
 export interface GmeetPipelineOptions {
@@ -89,8 +89,9 @@ export interface GmeetPipelineOptions {
    *  in one request, with the speaker's earlier text as context, and ONE confirmed segment replaces
    *  the drafts (under the first draft's id; the other draft ids are withdrawn). The request goes
    *  through the same transcribe (so the bot's shared STT gate counts it) and waits while that gate
-   *  backs off; past `reconfirmHoldMs`, or if it fails, comes back empty or leaves out words the drafts
-   *  hold (VEXA_RECONFIRM_LOST_WORDS, default 4 in a row), the drafts are confirmed as they are —
+   *  backs off. An answer that leaves out words the drafts hold (VEXA_RECONFIRM_LOST_WORDS, default 4 in
+   *  a row) is read on where it has no words for a voice (`readOn`). Past `reconfirmHoldMs`, or if the
+   *  request fails, comes back empty or words are still missing, the drafts are confirmed as they are —
    *  reconfirmation may lag under overload, it never loses words. 0 disables (the lane's confirmed
    *  windows are published as they are). Default 0. */
   reconfirmSec?: number;
@@ -274,7 +275,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   const audio = new Map<string, { ts: number; pcm: Float32Array }[]>();
   const pending = new Set<Group>();          // groups whose reconfirmation is in flight
   const heldIds = new Set<string>();         // draft ids awaiting reconfirmation
-  let reconfirmCalls = 0, reconfirmed = 0, promoted = 0, quietDropped = 0;
+  let reconfirmCalls = 0, readsOn = 0, reconfirmed = 0, promoted = 0, quietDropped = 0;
   /** Per stream key, on the lane's clock: each published quiet voice's segment (never reconfirmed), and the
    *  audio each used reconfirmation was given, whole frames and padding included. Whichever of the two
    *  is published second over the same audio yields, so no words are published twice. */
@@ -335,10 +336,19 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       const prompt = lastReconfirmed.get(channelOf(g.key));
       const r = await opts.transcribe(pcm, prompt || undefined, pinOf(g.key));
       if (g.settled) return;                    // abandoned while in flight: the drafts were confirmed
-      const text = (r?.text ?? '').replace(/\s+/g, ' ').trim();
+      let text = (r?.text ?? '').replace(/\s+/g, ' ').trim();
       if (!text || isHallucination(text, { voiced: true })) { promote(g, 'empty answer'); return; }
-      const lost = RECONFIRM_LOST_WORDS > 0 ? lostWords(g.frags.map((f) => f.text).join(' '), text, RECONFIRM_LOST_WORDS) : undefined;
-      if (lost) { promote(g, `the answer leaves out ${lost.split(' ').length} words in a row`); return; }
+      if (RECONFIRM_LOST_WORDS > 0) {
+        const whole = await readOn(pcm, r, g.frags.map((f) => f.text).join(' '), RECONFIRM_LOST_WORDS, prompt, async (part, before) => {
+          if (g.settled || overloaded()) return undefined;
+          reconfirmCalls++; readsOn++;
+          const more = await opts.transcribe(part, before, pinOf(g.key));
+          return isHallucination(more?.text ?? '', { voiced: true }) ? undefined : more;
+        });
+        if (g.settled) return;
+        if (whole.lost) { promote(g, `the answer leaves out ${whole.lost.split(' ').length} words in a row`); return; }
+        text = whole.text;
+      }
       // A quiet voice's text published meanwhile over audio this answer heard: the drafts stand.
       if (!span || overlaps(quietSpans.get(g.key), span.startMs, span.endMs)) { promote(g, 'a quiet voice\'s text was published over its audio'); return; }
       remember(heardSpans, g.key, span);
@@ -528,7 +538,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       await settle();
       for (const g of [...pending]) promote(g, 'dispose');
       if (sweep) clearInterval(sweep);
-      if (RECONFIRM_MS > 0) log(`[gmeet-pipeline] [RECONFIRM] reconfirmed=${reconfirmed} confirmed-as-drafted=${promoted} requests=${reconfirmCalls} quiet-left-out=${quietDropped}`);
+      if (RECONFIRM_MS > 0) log(`[gmeet-pipeline] [RECONFIRM] reconfirmed=${reconfirmed} confirmed-as-drafted=${promoted} requests=${reconfirmCalls} read-on=${readsOn} quiet-left-out=${quietDropped}`);
       if (coverageTimer) clearInterval(coverageTimer);
       if (progressTimer) clearInterval(progressTimer);
       logCoverage(true);
