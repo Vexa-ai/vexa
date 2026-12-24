@@ -8,6 +8,7 @@
  */
 import { ownershipMisfit, type CsrcOwnershipInterval, type OwnershipLog, type OwnershipMisfit } from './ownership.js';
 import type { ContestLedger } from './contest-ledger.js';
+import { heardRow, ownText, type HeardRow, type MixLoudness, type Sounding, type TimedWord } from './doubled-words.js';
 
 export interface TeamsCsrcTranscriptSegment {
   csrc: number;
@@ -28,6 +29,9 @@ export interface TranscriptRowsOptions {
   labelFor: (csrc: number) => string;
   ownership: OwnershipLog;
   contests: ContestLedger;
+  /** When each source sounded, and how loud the mix was: what decides whose words a row holds. */
+  sounding: Sounding;
+  mix: MixLoudness;
   onSegment: (segment: TeamsCsrcTranscriptSegment) => void;
   onRejectedOwnership?: (segment: TeamsCsrcTranscriptSegment, intervals: CsrcOwnershipInterval[], misfit: OwnershipMisfit) => void;
   ownershipLookbackMs: number;
@@ -42,7 +46,14 @@ interface Turn {
   audioEndMs: number;
   /** Rows the timeout made durable and no confirmation has replaced yet. */
   persisted: Set<string>;
+  /** The words of the turn's latest transcription results, with their times. */
+  answers: TimedWord[][];
 }
+
+/** Results of one turn kept for word times: a row is confirmed from one of the last few. */
+const ANSWERS_KEPT = 8;
+/** Rows this close in time can hold the same sound. */
+const NEIGHBOUR_MS = 2000;
 
 interface Draft {
   segmentId: string;
@@ -57,6 +68,8 @@ export class TranscriptRows {
   private readonly drafts = new Map<string, Draft>();
   /** Every row by id, as it should read; and as it was last sent. */
   private readonly rows = new Map<string, TeamsCsrcTranscriptSegment>();
+  /** Completed rows with the time of each word, by id. */
+  private readonly heard = new Map<string, HeardRow>();
   private readonly sent = new Map<string, TeamsCsrcTranscriptSegment>();
   /** Rows refused and not published since, by id. */
   private readonly refused = new Set<string>();
@@ -68,7 +81,7 @@ export class TranscriptRows {
 
   /** A turn opened on a lane with audio that starts at `audioStartMs`. */
   openTurn(sourceKey: string, csrc: number, audioStartMs: number): void {
-    this.turns.set(sourceKey, { csrc, audioStartMs, audioEndMs: audioStartMs, persisted: new Set() });
+    this.turns.set(sourceKey, { csrc, audioStartMs, audioEndMs: audioStartMs, persisted: new Set(), answers: [] });
   }
 
   /** Audio reached this turn up to `endMs`. No row may claim time after it. */
@@ -97,7 +110,7 @@ export class TranscriptRows {
     else this.drafts.delete(sourceKey);
     if (!turn.persisted.has(draft.segmentId)) {
       this.publish(sourceKey, draft, draft.startMs, false);
-    } else if (text.trim() && isWordPrefix(this.sent.get(draft.segmentId)?.text ?? '', text)) {
+    } else if (text.trim() && isWordPrefix(this.rows.get(draft.segmentId)?.text ?? '', text)) {
       this.publish(sourceKey, draft, Math.max(draft.startMs, turn.audioEndMs), true);
     }
   }
@@ -131,12 +144,21 @@ export class TranscriptRows {
     for (const row of this.rows.values()) if (row.sourceKey === sourceKey) this.opts.contests.refreshRow(row, this.rows.values());
   }
 
+  /** A transcription result for a turn: its words, on the meeting's clock. */
+  noteAnswer(sourceKey: string, words: TimedWord[]): void {
+    const answers = this.turns.get(sourceKey)?.answers;
+    if (answers?.push(words)! > ANSWERS_KEPT) answers!.shift();
+  }
+
+  /** A source began or stopped around `tMs`: rows near it may now read differently. */
+  sourceChanged(tMs: number): void { this.reconcile(tMs, tMs); }
+
   // ── names ─────────────────────────────────────────────────────────────────────────────────────
 
   /** A lane's label changed: re-send its rows under the same ids with the new speaker. */
   repaintSource(csrc: number, speaker: string): void {
     for (const row of this.rows.values()) if (row.csrc === csrc) this.rows.set(row.segmentId, { ...row, speaker });
-    this.reconcile();
+    this.reconcile(-Infinity, Infinity);
   }
 
   /** Rows refused because their time did not fit their source, and not published since. */
@@ -189,28 +211,56 @@ export class TranscriptRows {
     if (!segment.completed && !segment.text.trim()) {
       const last = this.sent.get(segmentId);
       this.rows.delete(segmentId);
+      this.heard.delete(segmentId);
       this.sent.delete(segmentId);
       this.opts.contests.removeRow(segmentId);
       this.opts.onSegment(last ? { ...last, text: '', completed: false } : segment);
+      if (last?.completed) this.reconcile(last.startMs, last.endMs);
       return;
     }
     this.rows.set(segmentId, segment);
+    if (!segment.completed) this.heard.delete(segmentId);
+    else if (!isSameSpeech(this.heard.get(segmentId)?.row, segment)) {
+      this.heard.set(segmentId, heardRow(segment, this.turns.get(segment.sourceKey)?.answers ?? [], this.opts.mix));
+    }
     this.opts.contests.refreshRow(segment, this.rows.values());
-    this.reconcile();
+    this.reconcile(segment.startMs, segment.endMs);
   }
 
-  /** Send every row that differs from what was last sent under its id. Text is always the
-   *  transcription verbatim. */
-  private reconcile(): void {
-    for (const row of this.rows.values()) {
+  /** Send every row near [fromMs, toMs] that differs from what was last sent under its id. A
+   *  completed row is sent without the words that another lane's row holds in its place; one with
+   *  nothing of its own left is withdrawn, and comes back if that changes. */
+  private reconcile(fromMs: number, toMs: number): void {
+    const near = (row: TeamsCsrcTranscriptSegment): boolean =>
+      row.startMs <= toMs + NEIGHBOUR_MS && row.endMs >= fromMs - NEIGHBOUR_MS;
+    for (const whole of this.rows.values()) {
+      if (!near(whole)) continue;
+      const row = { ...whole, text: this.textOf(whole) };
       const last = this.sent.get(row.segmentId);
+      if (!row.text) {
+        this.sent.delete(row.segmentId);
+        if (last) this.opts.onSegment({ ...last, text: '', completed: false });
+        continue;
+      }
       if (last && last.text === row.text && last.speaker === row.speaker && last.completed === row.completed
           && last.startMs === row.startMs && last.endMs === row.endMs && last.language === row.language) continue;
       this.sent.set(row.segmentId, row);
       this.opts.onSegment(row);
     }
   }
+
+  /** What a row should read: a draft as it is, a completed row with only its own words. */
+  private textOf(row: TeamsCsrcTranscriptSegment): string {
+    const heard = this.heard.get(row.segmentId);
+    if (!heard) return row.text;
+    const others = [...this.heard.values()].filter(({ row: other }) => other.csrc !== row.csrc
+      && other.startMs <= row.endMs + NEIGHBOUR_MS && other.endMs >= row.startMs - NEIGHBOUR_MS);
+    return ownText(heard, others, this.opts.sounding);
+  }
 }
+
+const isSameSpeech = (a: Pick<TeamsCsrcTranscriptSegment, 'text' | 'startMs' | 'endMs'> | undefined, b: TeamsCsrcTranscriptSegment): boolean =>
+  a?.text === b.text && a.startMs === b.startMs && a.endMs === b.endMs;
 
 /** True when `candidateText` starts with every word of `prefixText`, ignoring case and punctuation. */
 function isWordPrefix(prefixText: string, candidateText: string): boolean {

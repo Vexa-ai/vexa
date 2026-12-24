@@ -5,6 +5,7 @@
 import { TeamsCsrcGmeetPipeline, type TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline';
 import { hotLaunch } from '../../hot/env.js';
 import { orderedPairFromEnv } from '../../config/index.js';
+import { CSRC_RESOLVED_INACTIVE_MS } from '../../capture/transport-edges.js';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
 import type { BotPipeline, HintCounters, Transcribe } from '../lane.js';
 import { teamsToBotSegment } from '../segments.js';
@@ -43,6 +44,8 @@ const TEAMS_TUNING = {
   },
   persistTimeoutMs: Number(process.env.BOT_TEAMS_PERSIST_TIMEOUT_MS || 4000),
   onsetGapMs: Number(process.env.BOT_TEAMS_ONSET_GAP_MS || 1000),
+  // The sensor says a source is quiet this long after its last sound.
+  sourceQuietMs: CSRC_RESOLVED_INACTIVE_MS,
   sttRetryBaseMs: STT_RETRY_BASE_MS,
   sttRetryMaxMs: STT_RETRY_MAX_MS,
 };

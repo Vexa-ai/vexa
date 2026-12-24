@@ -58,6 +58,12 @@ export class OwnershipLog {
     if (!event.active && open) open.endMs = event.tMs;
   }
 
+  /** When the source really sounded: Teams' "off" is concluded only `quietMs` after the last sound. */
+  soundingFor(csrc: number, quietMs: number): Array<{ startMs: number; endMs: number }> {
+    return (this.bySource.get(csrc) ?? []).map(({ startMs, endMs }) =>
+      ({ startMs, endMs: Math.max(startMs, (endMs ?? Infinity) - quietMs) }));
+  }
+
   /** A copy of the source's stretches, oldest first. */
   intervalsFor(csrc: number): CsrcOwnershipInterval[] {
     return (this.bySource.get(csrc) ?? []).map((interval) => ({ ...interval }));

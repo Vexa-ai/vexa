@@ -246,13 +246,13 @@ check('every live publication callback keeps contest diagnostics out of transcri
       && !segment.text.includes('⟦') && !segment.text.includes('↔'))
     && contestedTextCallbacks.every((segment) => segment.csrc === 201
       ? segment.text === 'ask amazing amazing like really good'
-      : segment.csrc === 840 && segment.text === 'amazing amazing like really good answer'),
+      : segment.csrc === 840 && segment.text === (segment.completed ? 'answer' : 'amazing amazing like really good answer')),
   JSON.stringify(contestedCallbacks));
-check('actual Teams pipeline keeps confirmed public text verbatim when it detects a contest',
+check('a phrase both lanes have is confirmed once, on the lane that heard its sentence begin',
   contestedRows.some((segment) => segment.csrc === 201
     && segment.text === 'ask amazing amazing like really good')
     && contestedRows.some((segment) => segment.csrc === 840
-      && segment.text === 'amazing amazing like really good answer')
+      && segment.text === 'answer')
     && contestedRows.every((segment) => !segment.text.includes('{CSRC ') && !segment.text.includes('⟦')),
   JSON.stringify(contestedRows));
 check('the pipeline health still exposes the unresolved pair without mutating transcript text', contestedPipeline.health().contestedPairs === 1,
