@@ -1,8 +1,6 @@
 # accounts
 
-Accounts: their browser sessions, and what goes when an account is deleted.
-
-The routes over users and keys are in `app.py`.
+Accounts: users, their keys and their browser sessions, and what goes when an account is deleted.
 
 | File | Why it exists |
 |---|---|

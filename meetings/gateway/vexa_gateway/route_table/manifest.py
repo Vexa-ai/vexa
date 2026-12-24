@@ -73,7 +73,7 @@ SCOPES = frozenset({"bot", "tx", "browser"})
 METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"})
 
 RouteKey = Tuple[str, str]
-#: The domain whose manifest declares the edge's OWN routes (`/health`, `/auth/me`). Its handlers
+#: The domain whose manifest declares the edge's OWN routes (`/health`, `/status`, `/version`, `/auth/me`). Its handlers
 #: read their policy from the table themselves, so it alone may flag an unscoped row.
 EDGE_DOMAIN = "gateway"
 

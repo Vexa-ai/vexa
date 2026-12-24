@@ -5,11 +5,10 @@ callers: agent-api's Connections routes (role `agent`), agent-api's Git credenti
 `git`), the terminal's server-side Connections routes (role `human`), and meeting-api's bot-account
 store (role `bots`, ADR-0049).
 
-> **SEALED** — pinned in `contracts.seal.json`; changes ride the human contract review
-> (`pnpm seal:contracts` re-pins the hash).
+> **SEALED**: a change to it is reviewed by a person, and the seal is written again.
 
-> **Two copies of this contract id exist in the repository.** `core/agent/contracts/credential-broker.v1` is the one the
-> repository's own seal pins, and the one the services under `core/agent` and `meetings` are built against. This copy is the wire
+> **Two copies of this contract id exist in the repository.** `meetings/shared/contracts/credential-broker.v1` is
+> the one the services under `meetings` are built against, pinned in `meetings/shared/checks/seals/contracts.json`. This copy is the wire
 > of the broker under `brain/broker`, a later revision of the same service (it adds the hook routes, the sensor grants and the
 > connections erase route), and is pinned by `brain/shared/checks/seals/broker.seal.json`. They keep one id because both are
 > `credential-broker.v1` on the wire: the callers' role names, the assertion format and the routes they share are the same, and

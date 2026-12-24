@@ -40,7 +40,7 @@ STATE_VOLUME      ?= vexa-lite-state
 KEEP_IN           ?=
 HOST_GATEWAY_PORT   ?= 8056
 HOST_DASHBOARD_PORT  ?= 3001
-# The host address the two ports above are published on. Empty: every interface. 127.0.0.1: this
+# The host address the two ports above are published on (the local STT has HOST_STT_BIND). Empty: every interface. 127.0.0.1: this
 # machine only.
 HOST_BIND           ?=
 PUBLISH_ON          := $(if $(strip $(HOST_BIND)),$(strip $(HOST_BIND)):)
@@ -84,6 +84,9 @@ WHISPER_CONTAINER ?= vexa-lite-whisper
 WHISPER_IMAGE    ?= fedirz/faster-whisper-server:latest-cpu@sha256:760e5e43d427dc6cfbbc4731934b908b7de9c7e6d5309c6a1f0c8c923a5b6030
 WHISPER_MODEL    ?= Systran/faster-whisper-tiny.en
 HOST_STT_PORT    ?= 8083
+# The host address the STT server's own port is published on. It has no login, so: this machine only.
+# Lite reaches it over the containers' network, whatever this says. 0.0.0.0: every interface.
+HOST_STT_BIND    ?= 127.0.0.1
 
 help:
 	@echo "Vexa Lite"
@@ -269,8 +272,8 @@ up: preflight retired-settings old-install storage-up
 		if ! docker ps -q -f name=$(WHISPER_CONTAINER) | grep -q .; then \
 			docker rm -f $(WHISPER_CONTAINER) 2>/dev/null || true; \
 			docker run -d --name $(WHISPER_CONTAINER) --network $(NETWORK) --restart unless-stopped \
-				-e WHISPER__MODEL=$(WHISPER_MODEL) -e WHISPER__INFERENCE_DEVICE=cpu -e WHISPER__TTL=-1 \
-				-p $(PUBLISH_ON)$(HOST_STT_PORT):8000 \
+				-e WHISPER__MODEL=$(WHISPER_MODEL) -e WHISPER__INFERENCE_DEVICE=cpu -e WHISPER__TTL=-1 -e ENABLE_UI=false \
+				-p $(HOST_STT_BIND):$(HOST_STT_PORT):8000 \
 				$(WHISPER_IMAGE) > /dev/null; \
 		fi; \
 		echo "  Waiting for the STT model to load (up to 3 min)..."; \

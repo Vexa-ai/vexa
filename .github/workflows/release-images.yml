@@ -4,8 +4,10 @@
 #                  is pushed to the registry
 #   preflight      credentials, one version everywhere, the build plan, the Helm chart pinned to it
 #   build, build-bot   the images, with buildx provenance attestations
+#   labels         every pushed image names this commit, its repository and its version, read by digest
 #   alias-candidate    instead of a build, when a reviewed candidate map names this stable version: the
 #                  bytes that were witnessed get the stable tag, nothing is rebuilt
+#                  preflight refuses a stable version without that map once a pre-release of it is published
 #   sbom           SPDX list of what the images were built from (ADR-0004)
 #   candidate      release-candidate.yml over the published images
 #   validate-*-delta, scan-delta, candidate-delta-receipt   the same when only Bot and Lite were rebuilt
@@ -101,6 +103,11 @@ jobs:
           # into a fresh all-image build.
           fetch-depth: 0
 
+      # The images are labelled with the workflow's commit: it must be the one that is checked out.
+      - name: The checkout is the commit the images will name
+        run: |
+          head="$(git rev-parse HEAD)"
+          [ "$head" = "$GITHUB_SHA" ] || { echo "::error ::the checkout is $head, not $GITHUB_SHA"; exit 1; }
       - name: Resolve + cross-check the release version
         id: version
         env:
@@ -124,10 +131,12 @@ jobs:
         id: candidate
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           set -euo pipefail
           MAP="shared/docs/releases/$VERSION/candidate-images.json"
           if [ ! -f "$MAP" ]; then
+            if [ "$PRERELEASE" != "true" ]; then node shared/checks/release/stable-needs-map.mjs "$VERSION"; fi
             {
               echo "reuse_candidate=false"
               echo "candidate_map="
@@ -294,6 +303,11 @@ jobs:
             vexaai/${{ matrix.repository }}:${{ needs.preflight.outputs.version }}
             ${{ matrix.legacy_repository && format('vexaai/{0}:{1}', matrix.legacy_repository, needs.preflight.outputs.version) || '' }}
           build-args: ${{ matrix.build_args }}
+          # On both platforms' images, over whatever a base image brought. The labels job reads them back.
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.preflight.outputs.version }}
           cache-from: ${{ matrix.use_registry_cache && format('type=gha,scope=release-{0}', matrix.repository) || '' }}
           cache-to: ${{ matrix.use_registry_cache && format('type=gha,mode=max,ignore-error=true,scope=release-{0}', matrix.repository) || '' }}
 
@@ -354,9 +368,43 @@ jobs:
             -f meetings/bot/Dockerfile \
             "${CACHE_ARGS[@]}" \
             --build-arg "VEXA_IMAGE_VERSION=$VERSION" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$VERSION" \
             -t "vexaai/vexa-bot:$VERSION" \
             .
           docker push "vexaai/vexa-bot:$VERSION"
+
+  # What a deployment identifies an image by: every image this run pushed names this commit, on each of its
+  # platforms. The digests read here are kept in the shape of a candidate map's `images`.
+  labels:
+    needs: [preflight, build, build-bot]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.build-bot.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22 }
+      - name: Every pushed image names this commit
+        env:
+          BUILD_MODE: ${{ needs.preflight.outputs.build_mode }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "$BUILD_MODE" = "bot-lite-delta" ]; then IMAGES="vexaai/vexa-bot vexaai/vexa-lite"
+          else IMAGES="$(node shared/checks/release/image-names.mjs images)"; fi
+          # shellcheck disable=SC2086
+          node shared/checks/release/image-labels.mjs --version "$VERSION" --revision "$GITHUB_SHA" \
+            --source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --out published-images.json $IMAGES
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: published-images-${{ needs.preflight.outputs.version }}
+          path: published-images.json
+          if-no-files-found: error
 
   # A release that already ran the full build → stage → production witness path
   # promotes those exact descriptors to the stable tag. It must not rebuild after
@@ -416,6 +464,11 @@ jobs:
           mv "$CONFIG.next" "$CONFIG"
           chmod 600 "$CONFIG"
           echo "✓ Hub credential resolvable for: $(jq -r '.auths | keys | join(", ")' "$CONFIG")"
+      - name: Every witnessed image names the commit it was built from
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: node shared/checks/release/image-labels.mjs --candidate-map "$MAP" --source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
       - name: Copy descriptors without rebuilding or wrapping single-platform manifests
         run: |
           set -euo pipefail
@@ -624,14 +677,23 @@ jobs:
             if [ -n "${PULL_MIRROR:-}" ]; then
               case "$ref" in */*) mref="$PULL_MIRROR/$ref" ;; *) mref="$PULL_MIRROR/library/$ref" ;; esac
             fi
-            if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
-              docker tag "$mref" "$ref"
-              echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
-              return 0
-            fi
-            [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
-            docker pull -q "$@" "$ref" >/dev/null
-            echo "   ✓ $ref ← Docker Hub"
+            # The mirror may not have an image pushed minutes ago, and both sides limit how often they are asked.
+            local wait
+            for wait in 15 45 90 0; do
+              if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
+                docker tag "$mref" "$ref"
+                echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
+                return 0
+              fi
+              [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
+              if docker pull -q "$@" "$ref" >/dev/null; then
+                echo "   ✓ $ref ← Docker Hub"
+                return 0
+              fi
+              if [ "$wait" != 0 ]; then echo "   · $ref: again in $wait s"; sleep "$wait"; fi
+            done
+            echo "::error title=pull::$ref could not be pulled from the mirror or from Docker Hub in four tries"
+            return 1
           }
           mirror_pull "vexaai/vexa-bot:$VERSION" --platform linux/amd64
           [ -n "$BASE_SERVICE_IMAGES" ] || {
@@ -721,14 +783,23 @@ jobs:
             if [ -n "${PULL_MIRROR:-}" ]; then
               case "$ref" in */*) mref="$PULL_MIRROR/$ref" ;; *) mref="$PULL_MIRROR/library/$ref" ;; esac
             fi
-            if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
-              docker tag "$mref" "$ref"
-              echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
-              return 0
-            fi
-            [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
-            docker pull -q "$@" "$ref" >/dev/null
-            echo "   ✓ $ref ← Docker Hub"
+            # The mirror may not have an image pushed minutes ago, and both sides limit how often they are asked.
+            local wait
+            for wait in 15 45 90 0; do
+              if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
+                docker tag "$mref" "$ref"
+                echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
+                return 0
+              fi
+              [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
+              if docker pull -q "$@" "$ref" >/dev/null; then
+                echo "   ✓ $ref ← Docker Hub"
+                return 0
+              fi
+              if [ "$wait" != 0 ]; then echo "   · $ref: again in $wait s"; sleep "$wait"; fi
+            done
+            echo "::error title=pull::$ref could not be pulled from the mirror or from Docker Hub in four tries"
+            return 1
           }
           mirror_pull "vexaai/vexa-lite:$VERSION" --platform linux/amd64
           for ref in postgres:17-alpine; do
@@ -803,14 +874,23 @@ jobs:
             if [ -n "${PULL_MIRROR:-}" ]; then
               case "$ref" in */*) mref="$PULL_MIRROR/$ref" ;; *) mref="$PULL_MIRROR/library/$ref" ;; esac
             fi
-            if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
-              docker tag "$mref" "$ref"
-              echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
-              return 0
-            fi
-            [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
-            docker pull -q "$@" "$ref" >/dev/null
-            echo "   ✓ $ref ← Docker Hub"
+            # The mirror may not have an image pushed minutes ago, and both sides limit how often they are asked.
+            local wait
+            for wait in 15 45 90 0; do
+              if [ -n "$mref" ] && docker pull -q "$@" "$mref" >/dev/null; then
+                docker tag "$mref" "$ref"
+                echo "   ✓ $ref ← $mref @ $(docker image inspect --format '{{index .RepoDigests 0}}' "$mref" 2>/dev/null | sed 's/.*@//')"
+                return 0
+              fi
+              [ -z "$mref" ] || echo "::warning title=pull-mirror::$mref could not be pulled — falling back to Docker Hub for $ref (#715)"
+              if docker pull -q "$@" "$ref" >/dev/null; then
+                echo "   ✓ $ref ← Docker Hub"
+                return 0
+              fi
+              if [ "$wait" != 0 ]; then echo "   · $ref: again in $wait s"; sleep "$wait"; fi
+            done
+            echo "::error title=pull::$ref could not be pulled from the mirror or from Docker Hub in four tries"
+            return 1
           }
           mirror_pull "vexaai/vexa-lite:$VERSION" --platform linux/arm64
           for ref in postgres:17-alpine; do
@@ -856,6 +936,7 @@ jobs:
       - preflight
       - build
       - build-bot
+      - labels
       - validate-bot-delta
       - validate-lite-delta-amd64
       - validate-lite-delta-arm64
@@ -865,6 +946,7 @@ jobs:
         needs.preflight.outputs.build_mode == 'bot-lite-delta' &&
         needs.build.result == 'success' &&
         needs.build-bot.result == 'success' &&
+        needs.labels.result == 'success' &&
         needs.validate-bot-delta.result == 'success' &&
         needs.validate-lite-delta-amd64.result == 'success' &&
         needs.validate-lite-delta-arm64.result == 'success'
@@ -1048,7 +1130,7 @@ jobs:
   # release-candidate.yml then says that identity was not verified and proves everything else. Dispatch
   # it again once the map is committed (shared/docs/releases/README.md).
   candidate:
-    needs: [preflight, build, build-bot, alias-candidate, sbom]
+    needs: [preflight, build, build-bot, labels, alias-candidate, sbom]
     if: >-
       ${{
         always() &&
@@ -1063,7 +1145,8 @@ jobs:
             needs.preflight.outputs.reuse_candidate != 'true' &&
             needs.preflight.outputs.build_mode == 'full' &&
             needs.build.result == 'success' &&
-            needs.build-bot.result == 'success'
+            needs.build-bot.result == 'success' &&
+            needs.labels.result == 'success'
           )
         )
       }}

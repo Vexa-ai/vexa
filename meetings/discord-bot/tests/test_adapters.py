@@ -174,28 +174,28 @@ async def test_acts_source_dispatches_a_leave_command():
     assert received == [{"action": "leave"}]
 
 
-def _stop_py_source() -> str:
+def _stop_commands_source() -> str:
     """meeting-api's real leave-command producer, read BY PATH (not import: gate:isolation-py
-    forbids discord_bot importing meeting_api). Used as a canary below so this test tracks the
+    forbids discord_bot importing vexa_meeting_api). Used as a canary below so this test tracks the
     producer's actual shape instead of a hand-typed guess that could silently go stale."""
-    rel = Path("meeting-api") / "src" / "meeting_api" / "lifecycle" / "stop.py"
+    rel = Path("meeting-api") / "vexa_meeting_api" / "bots" / "lifecycle" / "stop" / "commands.py"
     for parent in Path(__file__).resolve().parents:
         candidate = parent / rel
         if candidate.is_file():
             return candidate.read_text()
-    raise FileNotFoundError(f"meeting-api lifecycle/stop.py not found by path: {rel}")
+    raise FileNotFoundError(f"meeting-api's stop commands not found by path: {rel}")
 
 
 async def test_acts_source_dispatches_the_real_producer_leave_shape():
     """Regression test for the acts.v1 schema/producer mismatch (see contracts.py's parse_act
-    docstring): the real leave-command producer, meeting-api's lifecycle/stop.py
+    docstring): the real leave-command producer, meeting-api's bots/lifecycle/stop/commands.py
     leave_command_payload, sends {"action": "leave", "meeting_id": id}, not the bare
     {"action": "leave"} the golden above uses. A strict-schema parse_act silently drops this
     shape (the sealed Leave def forbids meeting_id), so every DELETE /bots/discord/{id} would be
     ignored and the bot could never be gracefully stopped."""
-    src = _stop_py_source()
+    src = _stop_commands_source()
     assert '{"action": "leave", "meeting_id": meeting_id}' in src, (
-        "stop.py's leave payload shape changed, update this golden to match"
+        "the leave payload's shape changed, update this golden to match"
     )
 
     client = FakeActsClient()

@@ -295,7 +295,7 @@ $fn$
 """
 
 
-def _after_commit(conn: Connection, deferred: list):
+def after_commit(conn: Connection, deferred: list):
     """What must not run under the convergence's lock. ``conn`` must be in AUTOCOMMIT. The hashes
     come before their index, so the index is built once, over filled rows."""
     try:
@@ -346,7 +346,7 @@ async def ensure_schema(engine, base):
             try:
                 async with engine.connect() as conn:
                     conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
-                    await conn.run_sync(_after_commit, deferred)
+                    await conn.run_sync(after_commit, deferred)
             except Exception as e:  # noqa: BLE001 — neither step is needed for a correct answer
                 logger.error("schema-sync: the steps after the commit did not finish: %s", e)
         return
@@ -369,7 +369,7 @@ def ensure_schema_sync(engine, base):
         if deferred is not None:
             try:
                 with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-                    _after_commit(conn, deferred)
+                    after_commit(conn, deferred)
             except Exception as e:  # noqa: BLE001 — neither step is needed for a correct answer
                 logger.error("schema-sync: the steps after the commit did not finish: %s", e)
         return

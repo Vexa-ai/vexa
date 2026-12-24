@@ -14,8 +14,6 @@
     "shared/docs/docs/vexa-mcp.mdx": "A record of what the hosted server answered on the day it was checked.",
     "shared/docs/docs/changelog.mdx": "Changelog entries name the versions they are about; the two lines that state the current one are release surfaces.",
     "shared/docs/changelog.d/": "Changelog entries name the versions they are about.",
-    "shared/docs/docs/upgrade-from-0-12.mdx": "An upgrade guide to one named release.",
-    "shared/docs/docs/upgrade-image-names.mdx": "An upgrade guide to one named release.",
     "shared/checks/release/sbom.mjs": "The version of Valkey, a third-party component the software bill of materials lists."
   }
 }

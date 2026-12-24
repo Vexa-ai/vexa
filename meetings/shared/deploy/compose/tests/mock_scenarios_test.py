@@ -103,7 +103,7 @@ def _seg_count(stack, meeting_id):
 
 
 def _stop_bot(stack, user_id, native_id):
-    """Stop a running bot the way the backend's stop path does (lifecycle/stop.py request_stop):
+    """Stop a running bot the way the backend's stop path does (`request_stop` in bots/lifecycle/stop):
     publish ``{"action":"leave"}`` to ``bot_commands:meeting:{meeting_id}``. The mock hears it (acts.v1)
     and ends → completed(stopped). (The api.v1 ``DELETE /bots`` HTTP route isn't wired in the carved
     meeting-api yet — a noted parity gap; this drives the same redis mechanism it would.)"""

@@ -11,27 +11,39 @@ refuse to start.
 - Vexa 1.0 is the meeting product: bots that join, record and transcribe, the API, the MCP server, the dashboard, the
   browser extension and the desktop app.
 - The agent service, the terminal, transcript signals, the old flows engine and the CRM are no longer in the repository.
-- Your meetings, transcripts, recordings, users and API keys stay where they are. No step of the upgrade drops a table.
+- Your meetings, transcripts, users and API keys stay where they are, and so do recordings, unless you come from
+  [0.13.1 or earlier](#from-an-earlier-version): those are copied. No step of the upgrade drops a table.
+- On Vexa Lite the agent workspaces live inside the container that the upgrade removes. [Copy them out](#before-you-start) first.
 - The folders of the repository moved. The API, the settings that are left and the image names did not. Python modules that
   jobs of your own may name did: see [Commands your own jobs may run](#commands-your-own-jobs-may-run).
 - The project's Compose name stays `vexa-v012`. Do not change it: under another name Compose makes new, empty volumes.
 
 ## Which way to go
 
-| You run | Do this |
-|---|---|
-| 0.13.x | Follow this page. |
-| 0.14 pre-release | Follow this page, and read [From the 0.14 pre-release](#from-the-014-pre-release). |
-| 0.12.x | First go to the last 0.13 release with [Upgrading from 0.12](/upgrade-from-0-12), check that it works, then follow this page. A direct step from 0.12 has not been tried. |
-| 0.10.x | Use [Upgrading from 0.10](/upgrade-from-0-10): one command, `python -m admin_api.upgrade_from_0_10`, prepares the database. There is no version to install in between. |
-
-See what you run:
+Find your version first. The steps differ, and the wrong ones leave your recordings behind.
 
 ```bash
+git describe --tags                                                  # the version of your checkout
 grep '^IMAGE_TAG=' deploy/compose/.env                               # Docker Compose
 docker inspect vexa-lite --format '{{.Config.Image}}'                # Vexa Lite
-helm list -n vexa                                                    # Helm
+helm list -n vexa                                                    # Helm: the column APP VERSION
 ```
+
+The tag `v012` names no version: it moved from release to release. On Compose and Lite, look at what the installation keeps, too:
+
+```bash
+docker volume ls --format '{{.Name}}' | grep -E 'minio-?data'                              # a line: recordings are in MinIO
+grep -hE '^DB_PASSWORD=(postgres)?[[:space:]]*$' deploy/compose/.env && echo "old password"   # Compose only
+```
+
+| You run | Do this |
+|---|---|
+| 0.13.0 or 0.13.1, the published 0.13 releases | Follow this page, with the steps of [From 0.13.1 or earlier](#from-an-earlier-version) in place of those under [Upgrade](#upgrade). |
+| 0.12.x | The same. There is no version to install in between. |
+| Any version, if one of the two commands above printed a line | The same, unless you have copied the recordings out of MinIO already and set a password of your own. |
+| 0.13.2 or later, as a release candidate or from images of your own | Follow this page. |
+| 0.14 pre-release | Follow this page, and read [From the 0.14 pre-release](#from-the-014-pre-release). |
+| 0.10.x | Use [Upgrading from 0.10](/upgrade-from-0-10): one command, `python -m admin_api.upgrade_from_0_10`, prepares the database. There is no version to install in between. |
 
 ## What is new
 
@@ -243,7 +255,9 @@ These ten changes close doors that stood open or make a hidden fault visible. A 
   number of milliseconds is refused with `422`. `no_one_joined_timeout` ends a meeting by itself only on Discord.
 - **Webhook bodies are narrower.** They no longer carry `share_grants`, `transcript_viewers`, `auth_userdata_path` or the raw
   calendar event. Your own `metadata`, a recording's `storage_path`, a calendar source's `uid` and the
-  meeting's `attendees`, with their email addresses, come as before.
+  meeting's `attendees`, with their email addresses, come as before. The service's own notes on a meeting are left out of answers and
+  webhooks, and the operator's events for `requested`, `queued`, `stopping`, `failed` and `deleted` no longer carry the webhook secret, the
+  share links or a queued request's passcode.
 - **Status `needs_help` can follow `joining` directly**, and there is a new end reason, `meeting_not_found`. Accept both in your client.
 - **A bot whose page crashes ends its meeting at once**, as `completed`, and `reason` names the crash.
 - **A meeting that recorded nothing** although recording was on says so in `data.recording_fault`: a `kind` (`start_failed` or `nothing_recorded`)
@@ -252,6 +266,12 @@ These ten changes close doors that stood open or make a hidden fault visible. A 
 - **Better end reasons**: a Google Meet address without a meeting ends as `meeting_not_found`, and a signed-in bot that finds itself signed
   out as `auth_session_missing`.
 - **Expired API keys** are no longer listed.
+- **A sign-in page of your own** that holds the administrator's key can ask whether an address may get an account:
+  `POST /admin/signin-admission` with `{"email": "…"}` answers `{"admitted": true, "list_set": true}`. `list_set` says whether a sign-in list is
+  in force. The answer does not tell whether the address has an account. On an earlier version the route answers `404`.
+- **The database step before the start** (`admin-schema-init` on Compose, the migrations Job on Helm) tries again for about three minutes when
+  something else holds the API keys, such as a running dump. Its last line says `key hashes COMPLETE`, or `INCOMPLETE` with what is left. Incomplete stops
+  nothing and every key works; see [What happens to stored data](#what-happens-to-stored-data).
 - **Calendar feeds** up to 10 MB are read (`CALENDAR_MAX_ICS_BYTES`).
 - **Teams** joins a speaker's pauses up to 800 ms. `VEXA_CSRC_INACTIVE_MS=400` brings the earlier value back.
 - **A Teams bot left alone** leaves after one silent window when the list of participants shows nobody else.
@@ -265,6 +285,9 @@ These ten changes close doors that stood open or make a hidden fault visible. A 
   move by an hour. To move over at a time you choose, set `VEXA_CALENDAR_LOCAL_TIME_FROM` ([Configuration](/configuration#auto-join--calendar-sync)).
 - **On Kubernetes** a bot mounts shared memory of up to 2 GiB, which counts against its memory limit (`workloadResources.meetingBot.memoryMb`).
   `RUNTIME_K8S_BOT_SHM_SIZE` on the runtime sets another size, and `0` mounts none.
+- **On Lite with `LOCAL_STT=1`** the bundled speech server's port 8083 answers on this machine only, and its web page is off. Lite itself is
+  not affected. To call it from another machine, start with `HOST_STT_BIND=0.0.0.0`: the server has no login. One that is already running keeps
+  its old address until `make -C meetings/shared/deploy/lite down` and `up`.
 - **The dashboard** cannot be shown inside a frame of another site.
 - **Signing in to the dashboard** follows the sign-in list of the admin API (`VEXA_SIGNIN_ALLOW`, and what an administrator added to it):
   an address on the list gets an account even with `ALLOW_REGISTRATIONS=false`, any other new address is refused even with `true`. Existing
@@ -303,6 +326,11 @@ a process of the container and ends with it: on both, upgrade when no meeting is
 A new installation gets a value of its own for each. To change a value later, do it while no bot runs: the bots that are in a
 meeting would be refused.
 
+<Warning>
+On an upgraded installation the first two still hold the old `ADMIN_TOKEN`, and the third the old `RUNTIME_API_TOKEN`. If one of those
+leaks, replacing it alone is not enough: [replace the new ones too](/configuration#replacing-a-leaked-key).
+</Warning>
+
 ## Before you start
 
 1. **Give the bundled transcription service a key, if it has none.** Compose, Lite and Helm do not start this service: it has a
@@ -325,7 +353,8 @@ meeting would be refused.
    Run the check again: it must say that there is a key. If a line was missing from a file, add it by hand.
 2. **Pick a time with no meeting** ([why](#upgrading-while-bots-run)).
 3. **Export what belongs to a part that leaves.** Nothing in 1.0 reads it, and on Helm the workspaces need a mark ([Helm](#helm)).
-4. **Back up.** You need the old settings to go back.
+4. **Back up, and check the copies.** You need the old settings to go back. On Lite the copy of the agent workspaces is the only one that
+   will be left.
 
 The backups hold keys, transcripts and recordings. Keep them outside the checkout, in a folder that only you can open:
 
@@ -334,23 +363,44 @@ B="$HOME/vexa-before-1.0"                       # set it again when you open a n
 (umask 077 && mkdir -p "$B") && chmod 700 "$B"
 ```
 
+Run these while the old version is still up, before any `down`: afterwards the database does not answer, and on Lite the workspaces are gone.
+
+**Docker Compose**, from the root of your present checkout:
+
 ```bash
-# Docker Compose, from the root of your present checkout
+STORE=storage; DATA=storage-data            # recordings in MinIO? STORE=minio; DATA=minio-data
 cp deploy/compose/.env "$B/env"
 docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec -T postgres pg_dump -U postgres vexa > "$B/vexa.sql"
-docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml stop storage      # so that no file is copied half-written
-docker run --rm -v vexa-v012_storage-data:/data:ro -v "$B":/out debian:stable-slim tar --xattrs -czf /out/storage-data.tgz -C /data .
-docker run --rm -v vexa-v012_agent-workspaces:/data:ro -v "$B":/out debian:stable-slim tar --xattrs -czf /out/agent-workspaces.tgz -C /data .
-docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml start storage
+docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml stop $STORE       # so that no file is copied half-written
+docker volume inspect vexa-v012_$DATA >/dev/null && \
+  docker run --rm -v vexa-v012_$DATA:/data:ro -v "$B":/out debian:stable-slim tar --xattrs -czf /out/$DATA.tgz -C /data .
+docker volume inspect vexa-v012_agent-workspaces >/dev/null && \
+  docker run --rm -v vexa-v012_agent-workspaces:/data:ro -v "$B":/out debian:stable-slim tar --xattrs -czf /out/agent-workspaces.tgz -C /data .
+docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml start $STORE
+```
 
-# Vexa Lite
+If you save bot accounts or connections, copy each volume that `docker volume ls --format '{{.Name}}' | grep vexa-v012_connections-` lists in
+the same way, `connections-store-key` above all: without that key nobody can read the rest.
+
+**Vexa Lite.** Up to now `/workspaces` is a folder inside the container `vexa-lite`, on no volume. `make lite` replaces the container, and
+the `down` of the old version removes it: the files are then gone for good.
+
+```bash
+STORE=vexa-lite-storage; DATA=vexa-lite-storagedata   # recordings in MinIO? STORE=vexa-lite-minio; DATA=vexa-lite-miniodata
 cp .env "$B/env"
 docker exec vexa-lite-postgres pg_dump -U postgres vexa > "$B/vexa.sql"
-docker stop vexa-lite-storage
-docker run --rm -v vexa-lite-storagedata:/data:ro -v "$B":/out debian:stable-slim tar --xattrs -czf /out/storage-data.tgz -C /data .
-docker start vexa-lite-storage
+docker cp vexa-lite:/workspaces - > "$B/agent-workspaces.tar"        # works while the container is stopped, too
+docker stop $STORE
+docker volume inspect $DATA >/dev/null && \
+  docker run --rm -v $DATA:/data:ro -v "$B":/out debian:stable-slim tar --xattrs -czf /out/$DATA.tgz -C /data .
+docker start $STORE
+```
 
-# Helm: back up your bucket with your provider's tools
+Lite also keeps its Redis inside the container. What waits there, such as a webhook to be sent again, is lost with it.
+
+**Helm.** Back up your bucket with your provider's tools.
+
+```bash
 helm get values vexa -n vexa > "$B/values.yaml"
 kubectl -n vexa get secret -o yaml > "$B/secrets.yaml"
 kubectl -n vexa exec statefulset/<release>-vexa-postgres -- pg_dump -U postgres vexa > "$B/vexa.sql"
@@ -360,11 +410,22 @@ kubectl -n vexa exec deploy/<release>-vexa-agent-api -- tar czf - -C /workspaces
 `--xattrs` matters: the storage keeps the type of each recording in the file's extended attributes, and a `tar` without it, such as the one
 in the `alpine` image, drops them ([Recordings](/how-to/recordings#backups)). If you use your own database, take a snapshot of it instead.
 
-Once you are sure you will not go back, delete the folder: `rm -rf "$HOME/vexa-before-1.0"`.
+**Look into the copies before you go on.** An empty one looks like a success:
+
+```bash
+grep -c 'PostgreSQL database dump complete' "$B/vexa.sql"                    # must print 1
+for f in "$B"/*.t*; do echo "$f: $(tar -tf "$f" | wc -l) entries"; done      # one entry is an empty folder
+```
+
+The recordings must have at least as many entries as you have recordings, and the workspaces their files. If not, stop here and repeat the copy.
+
+Keep the folder until 1.0 runs well. Never repeat these commands into it once 1.0 has started: they would write over the good copies.
 
 ## Upgrade
 
-Name the release tag first, in the shell you will use. The commands on this page read it:
+Do you come from 0.13.1, 0.13.0 or 0.12? Then set the tag here and go on with [From an earlier version](#from-an-earlier-version).
+
+Name the release tag first, in the shell you will use. The commands on this page read it, and `$B` from above:
 
 ```bash
 TAG=v1.0.0
@@ -382,22 +443,35 @@ git fetch --tags && git checkout "$TAG"
 mv deploy/compose/.env meetings/shared/deploy/compose/.env
 rm -f deploy/compose/.env.bak                                                  # a copy that sed made holds keys too
 sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" meetings/shared/deploy/compose/.env && rm meetings/shared/deploy/compose/.env.bak
+grep '^IMAGE_TAG=' meetings/shared/deploy/compose/.env                         # the new tag? No line at all: add it
 make up                                                                        # adds missing keys, updates the database
 make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com       # your way into the dashboard
 ```
 
-Then open `http://localhost:13000`.
+Then open `http://localhost:13000`. Start with `make up`, not with a plain `docker compose up`: only `make up` adds the missing keys first.
 
 ### Vexa Lite
 
+Is the copy of `/workspaces` made and [checked](#before-you-start)? `make lite` removes the old container and what is in it.
+
 ```bash
+tar -tf "$B/agent-workspaces.tar" | head                       # your last look: these files leave with the container
 git fetch --tags && git checkout "$TAG"
 sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" .env && rm .env.bak
+grep '^IMAGE_TAG=' .env                                        # the new tag? No line at all: add it, or an old image starts
+docker image ls vexa-lite:dev                                  # an image you made yourself is used in place of the release:
+                                                               # if one is listed, docker image rm -f vexa-lite:dev
 make lite
 docker exec vexa-lite vexa-signin-link you@example.com
 ```
 
-If you start Lite with your own `docker run`, keep the same volumes, and publish port 8056 for the API and 3001 for the dashboard.
+`make lite` also makes a copy itself before it removes a container of an earlier version: `workspaces.tar` and `redis.tar`, in a new folder
+`vexa-lite-files-<time>` in your home, or in the folder you name with `KEEP_IN=/an/absolute/path`. If it cannot, it says `STOP` and leaves the old
+container there, stopped. Your own `docker rm` and the `down` of the earlier version make no copy. Delete that folder, too, when you need it no
+more: it holds people's files and keys.
+
+If you start Lite with your own `docker run`, copy `/workspaces` before your `docker rm`, keep the same volumes, and publish port 8056 for the
+API and 3001 for the dashboard.
 
 ### The bundled transcription service
 
@@ -410,15 +484,21 @@ The new folder means a new volume for the speech model, so the first start downl
 (cd deploy/transcription && docker compose down)
 # after it
 mv deploy/transcription/.env meetings/transcription/deploy/.env
-(cd meetings/transcription/deploy && docker compose up -d)
+(cd meetings/transcription/deploy && docker compose up -d --build)
 ```
+
+`--build` is needed: this image is made on your machine under a name that does not change, and without it Compose starts the old one.
 
 ### Helm
 
 1. Take a copy of your values. Remove the keys of the parts that left: `terminal`, `agentApi`, `models`, `modelProxy`, `signals`,
    `flows.enabled`, `crm`, `adoptionPanel` (keep a copy of its dashboard first if you use it). The chart
    stops at a block of a service that would be deleted with it, and says what to do. `features` and `credentialBroker` stay.
-2. Add the dashboard. Your ingress path `/` now leads to it.
+   Move `VEXA_ADMIN_EMAILS` from `terminal.extraEnv` to `adminApi.adminEmails`.
+2. Take the old release out of the image tags. Remove `global.imageTag`, or set it to the new tag: with an old one there, the new chart starts
+   the old images, bot and dashboard included. Do the same with every `image.tag` and `digest` you set for one service, and with
+   `runtime.browserImage`. To look for them: `grep -nE 'imageTag|tag:|digest:|browserImage' my-values.yaml`.
+3. Add the dashboard. Your ingress path `/` now leads to it.
 
    ```yaml
    dashboard:
@@ -428,22 +508,25 @@ mv deploy/transcription/.env meetings/transcription/deploy/.env
      mail: {smtpHost: smtp.example.com, smtpPort: "587", from: vexa@example.com, user: vexa}
    ```
 
-3. Upgrade. Do not use `--reuse-values`: it brings back the values of the parts that left.
+4. **Mark the agent workspaces, before the upgrade.** Earlier releases keep them on the claim `<release>-vexa-agent-workspaces`, and an
+   upgrade that does not know of it deletes it with all files. Do this however you deploy: with `helm`, Argo CD or Flux.
+
+   ```bash
+   kubectl -n vexa get pvc <release>-vexa-agent-workspaces             # NotFound: there is no claim, go on
+   kubectl -n vexa annotate pvc <release>-vexa-agent-workspaces helm.sh/resource-policy=keep --overwrite
+   # Argo CD also needs:
+   kubectl -n vexa annotate pvc <release>-vexa-agent-workspaces argocd.argoproj.io/sync-options=Prune=false --overwrite
+   ```
+
+   `helm upgrade` against the cluster also finds the claim and keeps it by itself. `helm template`, a dry run, Argo CD and Flux cannot look:
+   they stop until your values say `agentWorkspaces.claim: kept`, or `none` if there is no such claim. Never say `none` without having looked.
+5. Upgrade. Do not use `--reuse-values`: it brings back the values of the parts that left. With Argo CD or Flux, change the chart's version and
+   the values in your repository only now, after the mark.
 
    ```bash
    git fetch --tags && git checkout "$TAG"
    helm upgrade vexa meetings/shared/deploy/helm/charts/vexa -n vexa -f my-values.yaml
    ```
-
-**The agent workspaces.** Earlier releases keep them on the claim `<release>-vexa-agent-workspaces`. `helm upgrade` against the cluster
-finds the claim and keeps it by itself. `helm template`, a dry run, Argo CD and Flux cannot look, so they stop until you say
-`agentWorkspaces.claim: kept`, or `none` if there is no such claim. Mark the claim first; an upgrade that does not know of it would delete it:
-
-```bash
-kubectl -n vexa annotate pvc <release>-vexa-agent-workspaces helm.sh/resource-policy=keep --overwrite
-# Argo CD also needs:
-kubectl -n vexa annotate pvc <release>-vexa-agent-workspaces argocd.argoproj.io/sync-options=Prune=false --overwrite
-```
 
 ### Check that it works
 
@@ -454,6 +537,8 @@ curl -H "X-API-Key: $VEXA_API_KEY" http://localhost:18056/meetings            # 
 
 Send a bot to a test meeting, read its transcript, and play a recording made before the upgrade.
 
+Once you are sure you will not go back, and on Lite that nobody needs the workspaces, delete the backups: `rm -rf "$HOME/vexa-before-1.0"`.
+
 The bundled database is now PostgreSQL 17.12. Vexa's own indexes need no rebuild; ones you added may:
 [the check](/deployment#postgresql-17-12) only reads.
 
@@ -461,16 +546,30 @@ The bundled database is now PostgreSQL 17.12. Vexa's own indexes need no rebuild
 
 | Data | After the upgrade |
 |---|---|
-| Users, API keys, meetings, transcripts | Stay, and are read as before. 1.0 adds a column for the hash of each API key. |
-| Recordings | Stay in the same volume or bucket. |
-| Agent workspaces (volume `agent-workspaces`), chats (`agent_session*` tables) | Stay on disk and in the database; on Helm if the claim was kept as above. Nothing reads them. |
+| Users, API keys, meetings, transcripts | Stay, and are read as before. 1.0 adds a column for the hash of each API key, and an index on it. If the last line of the database step says `key hashes INCOMPLETE`, admin-api finishes it at its next start, or run `python -m admin_api.migrate` again. |
+| Recordings | Stay in the same volume or bucket. Those kept in MinIO, by 0.13.1 and earlier, stay in the old volume and play only after [the copy](#from-an-earlier-version). |
+| Agent workspaces | Compose: stay in the volume `vexa-v012_agent-workspaces`. Helm: stay on their claim if it was kept as above. **Lite: deleted with the old container.** What is left is [your copy](#before-you-start). Nothing in 1.0 reads them. |
+| Chats (`agent_session*` tables) | Stay in the database. Nothing reads them. |
 | Flows, their runs and reported problems: `reaction`, `effect_receipt`, `flow_version`, `friction_occurrence`, `keyed_schedule`, `sensor`, `signal`, `delivery`, `delivery_send`, `mail_thread`, `mail_cursor`, `mail_seen`, `mail_quarantine`, `mail_turn`, `mail_send`, `mail_test_send`, `mail_outbox_sent` | Stay in the database. Only a flows engine of your own reads them. |
 | CRM records | The `crm_*` tables, the role `vexa_crm` and the column `orgs.crm_org_id` stay in the database. Nothing reads them. The other columns of `orgs`, and `org_members`, are still used. |
 | Saved bot accounts and connections | Stay with the credential broker, which 1.0 still ships and starts. |
 
 Deleting an account in 1.0 does not reach the workspaces, flows and CRM rows above: a person's rows there are yours to delete.
 
-On Compose and Lite, 1.0 deletes none of this. Once you are sure you will not go back, remove it yourself:
+**The CRM, if you ran it.** Before 1.0, deleting a person who had a CRM of their own asked the CRM to erase it. 1.0 asks nobody. Such a CRM is in
+the instance's database, in the rows of the `crm_*` tables whose `org_id` is `p-<user id>`. The function the CRM used is still in the
+database. Take the person's id before you delete the account, then run it yourself, on Compose:
+
+```bash
+docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec -T postgres \
+  psql -U postgres vexa -c "SELECT crm_erase_personal_org('p-<user id>')"       # cannot be undone
+```
+
+It does what the CRM did, and leaves what the CRM left: the rows of `crm_revisions`, `crm_card_layouts`, `crm_audit` and `crm_desk_layouts`,
+which it counts under `left` in its answer. The records of a company's CRM have the company's `org_id`; no version erased those with an
+account. If nobody needs the CRM any more, drop its tables: that removes everybody's.
+
+Once you are sure you will not go back, remove the workspaces on Compose yourself:
 
 ```bash
 docker volume rm vexa-v012_agent-workspaces      # cannot be undone
@@ -523,7 +622,7 @@ grep -E '^(AGENT_|ANTHROPIC_|OPENAI_|CODEX_|CLAUDE_|HOST_C|SEARXNG_|TERMINAL_|VE
 | `vexaai/vexa-dashboard` | New |
 | `vexaai/vexa-terminal`, `-agent-api`, `-agent-worker`, `-signals`, `-flows`, `-crm` | No 1.0 image. Earlier tags stay. |
 
-Names with `v012-` ended with 0.13.4. If a mirror still copies them, see [Image names](/upgrade-image-names).
+0.13.1 and earlier have names with `v012-`; 1.0 has not. If a mirror still copies those, see [Image names](/upgrade-image-names).
 
 ```bash
 for i in admin-api gateway meeting-api runtime mcp bot dashboard credential-broker; do docker pull vexaai/vexa-$i:$TAG; done
@@ -550,6 +649,7 @@ A cron job, a Helm hook or a script of yours may name a Python module.
 |---|---|
 | `admin_api.migrate`, `admin_api.prune_expired_keys`, `admin_api.erase_key_values`, `admin_api.upgrade_from_0_10` | Same names |
 | `meeting_api.collector.erased_feed_sweep` | `vexa_meeting_api.maintenance.erased_feed_sweep` |
+| `meeting_api.scrub_host_tokens` | `vexa_meeting_api.maintenance.scrub_host_tokens` |
 | `runtime_kernel.pg_password_rotate` | `vexa_runtime.ops.pg_password_rotate` |
 | `credential_broker.*` | Same names, in the image of the credential broker (`vexaai/vexa-credential-broker`). The brain's own broker is another image: there it is `vexa_broker` |
 | `control_plane.*`, `agent_api.*`, `workspaces.*`, `meeting_signals.*`, `flows_*`, `crm.*` | Gone with their services |
@@ -641,17 +741,97 @@ give the broker your list **before** you upgrade. Your list replaces the one in 
 If you forget, nothing stops at the start. The broker's log has a warning `connection_not_run` with the connection's name, and a call to it is
 refused as `undeclared_connection` before anything is sent.
 
-## From 0.12
+## From an earlier version
 
-Go through the last 0.13 release. It turns old passwords into strong ones, changes the owner of files and updates the database, and
-its guide says how to undo each step.
+For 0.13.1, 0.13.0 and 0.12. Two things differ from later versions, and both need a step before 1.0 starts:
+
+- **Recordings are in MinIO**, in a volume that 1.0 does not read. Until they are copied they stay whole and do not play. 0.12.28 already keeps
+  them in the new storage, unless you came to it from an earlier version and never copied them.
+- **The database password is `postgres`** unless you changed it. 1.0 refuses a password that is published in the repository.
+
+Read the [changes between 0.12 and 0.13](/upgrade-from-0-12#required-changes) as well: sign-in, file owners and removed routes apply to you
+too. Leave out what it says about the agent service, chats, routines and flows. Make the [backups](#before-you-start) first, with the names for
+MinIO. A whole upgrade from these versions straight to 1.0 has not been tried by us: try it on a copy if you can. The tables for people, keys,
+meetings and transcripts are the same in 0.12.28 and 0.13.1, and what earlier 0.12 releases lack there are indexes, which 1.0 adds.
+
+<Warning>
+Do not run `docker image prune` before the copy is done. It needs the MinIO image on your machine, and that image can no longer be
+downloaded. Never delete the old MinIO volume before the copy ended with `VERIFIED` and old recordings play.
+</Warning>
+
+If you forget one of the two, `make up` stops before anything starts, with `STOP:` and the command to run; `make lite` does so for the
+recordings. To start without the old recordings on purpose: `make up OLD_RECORDINGS=leave`, or `make lite OLD_RECORDINGS=leave`. A plain
+`docker compose up` does not look, so use `make up`. The check speaks only until the new storage has been made once.
+
+### Docker Compose, from an earlier version
+
+Set `TAG` as [above](#upgrade), then, from the root of your checkout:
 
 ```bash
-git fetch --tags && git checkout v0.13.4
+docker inspect -f '{{.Image}}' vexa-v012-minio-1 > "$B/minio-image"            # before the down: the copy needs this image
+docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml down          # never add -v: it deletes your data
+# do you run the bundled transcription service? Stop it now, as described above
+git fetch --tags && git checkout "$TAG"
+E=meetings/shared/deploy/compose/.env
+mv deploy/compose/.env "$E" && rm -f deploy/compose/.env.bak
+sed -i.bak -e "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" \
+  -e 's/^MINIO_ENDPOINT=minio:9000[[:space:]]*$/MINIO_ENDPOINT=storage:9000/' \
+  -e 's|^BOT_S3_ENDPOINT=http://minio:9000[[:space:]]*$|BOT_S3_ENDPOINT=http://storage:9000|' "$E" && rm "$E.bak"
+grep -E '^(IMAGE_TAG|MINIO_ENDPOINT|S3_ENDPOINT|BOT_S3_ENDPOINT)=' "$E"        # the new tag, and no address with minio:9000
 ```
 
-Follow [Upgrading from 0.12](/upgrade-from-0-12), but leave out the steps for routines and chats if you do not use the agent service:
-1.0 does not read them.
+`IMAGE_TAG` must be there: add the line if it is not. If a line still says `minio:9000`, for example with a comment behind it, correct it by
+hand. An address of your own S3 stays as it is; then your recordings are there, and you leave out the copy.
+
+```bash
+meetings/shared/deploy/compose/mint-dev-env.sh "$E"                            # adds missing keys, replaces published ones
+make -C meetings/shared/deploy/compose migrate-storage LEGACY_MINIO_IMAGE="$(cat "$B/minio-image")"
+```
+
+Go on only when the copy ends with `VERIFIED`. If it stops, nothing is lost: it says why, and you can run it again
+([more about the copy](/upgrade-from-minio#copy-the-old-recordings)). Then:
+
+```bash
+# gives the database a new password, unless your old .env had one of your own
+grep '^DB_PASSWORD=' "$B/env" | grep -qvE '=(postgres)?[[:space:]]*$' || make -C meetings/shared/deploy/compose rotate-db-password
+make up
+make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com
+```
+
+### Vexa Lite, from an earlier version
+
+`make lite` changes the database password itself. The copy reads through the old MinIO container, so leave that one running.
+
+```bash
+tar -tf "$B/agent-workspaces.tar" | head                       # your last look: these files leave with the old container
+git fetch --tags && git checkout "$TAG"
+sed -i.bak "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" .env && rm .env.bak
+grep -E '^(IMAGE_TAG|S3_ENDPOINT)=' .env                       # the new tag; add the line if there is none
+docker image ls vexa-lite:dev                                  # one listed? docker image rm -f vexa-lite:dev
+make -C meetings/shared/deploy/lite migrate-storage            # go on only when it ends with VERIFIED
+make lite
+docker exec vexa-lite vexa-signin-link you@example.com
+```
+
+If `S3_ENDPOINT` names the old MinIO, empty it before the copy (`S3_ENDPOINT=`). If you gave MinIO keys or a bucket of your own on the
+`make` command, name them for the copy too: `LEGACY_MINIO_ACCESS_KEY`, `LEGACY_MINIO_SECRET_KEY`, `LEGACY_MINIO_BUCKET`.
+
+### Helm, from an earlier version
+
+The chart no longer runs an object store. It stops before it changes anything while `storage.s3` is missing or `minio.enabled` is set.
+
+1. [Copy the recordings to a bucket of your own](/deployment-kubernetes#upgrading-from-the-built-in-minio) while the old release still runs,
+   and once more right before the upgrade.
+2. In your values set `storage.s3.endpoint`, `storage.s3.bucket` and `storage.s3.existingSecret`. Remove the `minio` block, `database.password`
+   if it is `postgres`, and `secrets.adminApiToken` if it is `CHANGE_ME`. The chart then makes keys of its own and gives the bundled database a new
+   password. If you render with `helm template`, Argo CD or Flux, it cannot make them:
+   [supply them](/deployment#one-time-steps-after-upgrading).
+3. Go on with the steps under [Helm](#helm), all five. The old MinIO volume stays; delete it only when old recordings play.
+
+### Check the earlier version's recordings
+
+Do what [Check that it works](#check-that-it-works) says, and play a recording made **before** the upgrade. Only then stop what is left of MinIO:
+on Lite `docker rm -f vexa-lite-minio`, which keeps its volume.
 
 ## Go back
 
@@ -662,8 +842,9 @@ You can go back to the version you came from. Do it with no meeting running.
 | Database | The earlier version runs on it. 1.0 only adds to it: `api_tokens.token_hash` and its index. After you run `python -m admin_api.erase_key_values --apply`, which is your choice, there is no way back. |
 | PostgreSQL in Compose | 1.0 runs 17.12, the versions before it 17.11 or older. They run on the same data. Restore only the dump you made before the upgrade: one made after going back may hold a line (`pg_attver`) that 17.11 refuses. To make new dumps, keep the 17.12 image. |
 | Meetings and recordings made on 1.0 | Stay in the same tables and storage. Reading them with the earlier version has not been tried. |
-| Workspaces, chats, flows, CRM | As you left them, if you kept their volumes and tables. |
-| Passwords and keys | Keep the present ones. Do not put old published defaults back. |
+| Recordings, back to a version with MinIO | The old ones are in its volume, untouched. Those made on 1.0 are only in the new storage: that version does not play them. |
+| Workspaces, chats, flows, CRM | As you left them, if you kept their volumes and tables. On Lite put the workspaces back from your copy, as below. |
+| Passwords and keys | Keep the present ones. Do not put old published defaults back, but where 0.13.1 and earlier leave no choice, as below. |
 
 ```bash
 # Docker Compose
@@ -678,6 +859,7 @@ make up
 git checkout <your earlier tag>
 sed -i.bak 's/^IMAGE_TAG=.*/IMAGE_TAG=<your earlier tag>/' .env && rm .env.bak
 make lite
+docker cp - vexa-lite:/ < "$B/agent-workspaces.tar"                                        # your workspaces, back in the new container
 
 # Helm: the earlier chart with your earlier values and the present passwords
 git checkout <your earlier tag>
@@ -689,10 +871,25 @@ kubectl -n vexa rollout resume deploy/<release>-vexa-gateway
 ```
 
 The gateway goes back last. The bundled transcription service goes back the way it came: stop it in `meetings/transcription/deploy`,
-move its `.env` to `deploy/transcription`, and start it there.
+move its `.env` to `deploy/transcription`, and start it there with `docker compose up -d --build`.
+
+**Back to 0.13.1 or earlier**, before the start:
+
+- **Compose:** in `.env` set `MINIO_ENDPOINT=minio:9000`, and `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` to the values of the lines
+  `LEGACY_MINIO_ACCESS_KEY` and `LEGACY_MINIO_SECRET_KEY`, if they are there. Keep the new `DB_PASSWORD`.
+- **Lite:** 0.12 and 0.13.1 always connect with the password `postgres`, so the database must have it again. It is reachable only inside Docker's network:
+
+  ```bash
+  docker exec vexa-lite-postgres psql -U postgres -c "ALTER USER postgres PASSWORD 'postgres'"
+  ```
+
+- **Helm:** the earlier chart falls back to its published password and key. Give it the present ones: `--set database.password=…` and
+  `--set secrets.adminApiToken=…`.
+
 On Helm, do not use `helm rollback` alone if you changed a password: it brings back the old Secret, not the old password in the database.
 
-If the database itself is damaged, restore the copy you made before the upgrade into an empty database:
+If the database itself is damaged, restore the copy you made before the upgrade into an empty database. What was written since is then lost, so
+make a dump of the damaged one first if it still answers:
 
 ```bash
 docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec -T postgres psql -U postgres vexa < "$B/vexa.sql"
@@ -704,4 +901,4 @@ If the recordings are damaged, stop the storage container, put the copy into its
 docker run --rm -v vexa-v012_storage-data:/data -v "$B":/in:ro debian:stable-slim tar --xattrs -xzf /in/storage-data.tgz -C /data
 ```
 
-When the earlier version works again, delete the folder of backups.
+When the earlier version works again and your workspaces and recordings are there, delete the folder of backups.

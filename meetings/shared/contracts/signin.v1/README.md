@@ -1,7 +1,7 @@
 # signin.v1 — who may sign in, and who may become the administrator
 
 The internal wire between a client's sign-in server and admin-api, which holds every
-input and decides (`app/signin_allow.py`, `app/claim_code.py`). The client asks and obeys; it holds
+input and decides (`signin/admission.py` and `signin/claim_code.py` in `meetings/identity/vexa_identity/`). The client asks and obeys; it holds
 no list of its own. Internal tier only (`X-Internal-Secret`), except `POST /admin/signin-admission`, which takes the admin key, and
 `POST /connect`, which takes a raw ID token and no secret.
 
@@ -17,7 +17,7 @@ no list of its own. Internal tier only (`X-Internal-Secret`), except `POST /admi
 | `POST /connect` | `ConnectRequest` | `ConnectResponse` (200); `401` the token did not verify or its email is not verified; `429` too many connects for one sign-in; `403` not admitted; `409` the account is bound to another identity of that provider |
 
 **The reason vocabularies are the contract.** `AdmittedReason`, `RefusedReason` and `ClaimReason`
-are generated into admin-api's `app/signin_wire.py` by `gen.mjs`, so the service does not spell a reason
+are generated into `meetings/identity/vexa_identity/signin/wire.py` by `gen.mjs`, so the service does not spell a reason
 itself. A reason added here reaches it
 on the next `node gen.mjs`; a generated file that no longer matches fails `validate.mjs --check`
 (gate:schema). admin-api serves the shapes as pydantic models, so a reason the schema does not know
