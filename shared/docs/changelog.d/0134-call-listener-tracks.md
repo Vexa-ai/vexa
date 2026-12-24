@@ -1,1 +1,0 @@
-- **A call's listener subscribes only to what it transcribes.** It no longer subscribes to every track in the room: microphones always, a shared screen's sound unless `CALL_TRANSCRIBE_SHARED_SCREEN=false`, and never video. With the setting off, a shared screen's sound no longer reaches Vexa at all. See [Calls](/minutes/calls).

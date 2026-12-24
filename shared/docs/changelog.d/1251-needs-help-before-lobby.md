@@ -1,1 +1,0 @@
-- **A bot stopped by a check before the waiting room asks for help (#1251).** The meeting now shows "needs help" when a captcha or a consent notice blocks the bot before it reaches the lobby. Before, the bot waited silently until it timed out.

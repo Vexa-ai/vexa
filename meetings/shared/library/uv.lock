@@ -464,7 +464,7 @@ wheels = [
 
 [[package]]
 name = "vexa-shared"
-version = "0.13.4"
+version = "1.0.0"
 source = { editable = "." }
 
 [package.optional-dependencies]

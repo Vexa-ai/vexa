@@ -1,1 +1,0 @@
-- **A Teams bot keeps hearing the meeting when Teams replaces its audio track.** Every remote track is now captured through a stream of its own, and a mix track that has ended is never picked over a live one. A silent or missing mix is logged with each track's state, so missing audio from Teams and a capture fault can be told apart.

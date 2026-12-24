@@ -1,1 +1,0 @@
-- **The bot can announce itself in the meeting chat and leave when asked (#2117).** `chat_notice` on `POST /bots` posts one line when the bot is admitted; `chat_stop_words` lists lines that make it leave when another participant writes one. Google Meet and Jitsi. Leave both out and nothing changes. See [Send a bot](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop).

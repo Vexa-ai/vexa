@@ -1,1 +1,0 @@
-- **An operator can turn off how the bot's browser hides that it is automated (#1252).** `BOT_HIDE_AUTOMATION=false` launches a plain browser. Unset, nothing changes. See [Configuration](/configuration).

@@ -31,8 +31,8 @@ only when a `:v012` user would want to read about the change.
 The release version-bump runs the collector once:
 
 ```bash
-node shared/checks/changelog-collect.mjs            # fold pending fragments into changelog.mdx, remove them
-node shared/checks/changelog-collect.mjs --check    # preview only (exit 3 if fragments are pending)
+node shared/checks/release/changelog-collect.mjs            # fold pending fragments into changelog.mdx, remove them
+node shared/checks/release/changelog-collect.mjs --check    # preview only (exit 3 if fragments are pending)
 ```
 
 It appends every pending fragment into the `## <MAJOR>.<MINOR>.x maintenance fixes` section of

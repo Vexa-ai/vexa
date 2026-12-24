@@ -728,7 +728,7 @@ wheels = [
 
 [[package]]
 name = "vexa-discord-bot"
-version = "0.13.4"
+version = "1.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "cryptography" },

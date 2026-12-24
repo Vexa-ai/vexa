@@ -3,7 +3,7 @@
   "name": "ai.vexa/vexa",
   "title": "Vexa",
   "description": "Meeting bot and transcripts for Google Meet, Teams and Zoom. Live or after, speakers labelled.",
-  "version": "0.13.4",
+  "version": "1.0.0",
   "repository": {
     "url": "https://github.com/Vexa-ai/vexa",
     "source": "github"

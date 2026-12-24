@@ -1,6 +1,6 @@
 [project]
 name = "vexa-storage-tools"
-version = "0.13.4"
+version = "1.0.0"
 description = "Storage readiness and verified S3 migration tools for Lite and Compose."
 requires-python = ">=3.11"
 # boto3 matches the meeting-api and Lite images.

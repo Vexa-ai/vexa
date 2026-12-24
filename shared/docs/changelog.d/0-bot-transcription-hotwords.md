@@ -1,1 +1,0 @@
-- **Meeting bots can send names and terms with every transcription request.** `BOT_STT_HOTWORDS` lists words the model should prefer, `BOT_STT_PROMPT` is a fixed opening for the prompt. Both are unset by default, and then nothing is sent. Helm: `runtime.sttHotwords`, `runtime.sttPrompt`.

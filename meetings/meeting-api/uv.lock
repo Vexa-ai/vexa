@@ -1730,7 +1730,7 @@ wheels = [
 
 [[package]]
 name = "vexa-meeting-api"
-version = "0.13.4"
+version = "1.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "cryptography" },

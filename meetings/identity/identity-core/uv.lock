@@ -261,7 +261,7 @@ wheels = [
 
 [[package]]
 name = "vexa-identity-core"
-version = "0.13.4"
+version = "1.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "jsonschema" },

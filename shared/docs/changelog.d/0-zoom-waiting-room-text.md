@@ -1,1 +1,0 @@
-- **A Zoom bot no longer reports itself in the meeting while the host's waiting room holds it.** The waiting-room sentence is now recognised whatever apostrophe, line breaks or capitals Zoom renders it with; before, a curly apostrophe made the bot read the waiting room as admission.
