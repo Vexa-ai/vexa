@@ -10,6 +10,10 @@
  *  recording's last chunk and the terminal callback. */
 export const STOP_TRANSCRIBE_BUDGET_MS = 25_000;
 
+/** How long the stop then waits for finished segments that the transcript stream has not taken yet (ms). The
+ *  bot's own Redis user ends with the terminal callback, so this is their last chance. */
+export const STOP_DELIVER_BUDGET_MS = 5_000;
+
 /** Wait for `dispose` at most `budgetMs`; past it, `abandon` records what is still owed as missing
  *  and the stop goes on. Never throws. */
 export async function boundedDispose(
