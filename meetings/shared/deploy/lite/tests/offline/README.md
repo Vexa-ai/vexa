@@ -24,6 +24,8 @@ What the image's files say, read as text or run piece by piece. No container. Fr
   the runtime's events take the admin and runtime keys of an install that has them, a value of their own
   on a new one, and may be equal.
 
+- `test_container_names.py` — `make up` looks each sidecar up by its whole name.
+
 - `test_database_host.py` — Lite has no database inside it: an unset `DB_HOST` stops the start, and the image bakes none.
 
 - `test_database_password.py`, `test_dashboard_secret.py` — no published database password or
