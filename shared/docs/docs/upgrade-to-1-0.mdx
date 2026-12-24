@@ -367,8 +367,9 @@ first: most services name the settings to correct there. Change 5 says which do 
 - **`/ws`**: a subscribe that names `streams: ["signals"]` is refused with `invalid_subscribe_payload`, and nothing is subscribed. Leave
   `streams` out, or send `["transcript"]`.
 - **A meter of your own** (service authority): the default has changed. While it cannot be reached, a bot already in its meeting now stays;
-  it used to be stopped. The minutes that pass meanwhile are asked about once the meter answers, so they can be charged later. To keep the
-  old behaviour, add `"continuation_on_unavailable": "stop"` to `VEXA_SERVICE_AUTHORITY_CONFIG`. New bots are refused while it is down, as before.
+  it used to be stopped. The minutes that pass meanwhile are asked about once the meter answers, so they can be charged later. A bot
+  may still be stopped when the meter recovers: if it answered later than `timeout_ms` for more than about `response_max_age_seconds` (30 by
+  default), or its answer was lost, the decision it stored comes back too old. To keep the old behaviour, add `"continuation_on_unavailable": "stop"` to `VEXA_SERVICE_AUTHORITY_CONFIG`. New bots are refused while it is down, as before.
 - **Deleting an account** with `MEETING_API_URL` set answers `409` or `502` when its recordings could not be removed, and keeps the account.
 
 ## Upgrading while bots run
