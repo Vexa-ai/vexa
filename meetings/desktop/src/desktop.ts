@@ -118,6 +118,9 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
   const meetings = new Map<string, Meeting>();
   let nextId = 1;
   let ingestRuns = 0;   // numbers every ingest connection; it leads the mixed lanes' segment ids
+  // Meeting key → the run of its newest ingest connection, set when the connection opens: only that
+  // connection registers as the meeting's session and marks the meeting completed when it ends.
+  const newestRun = new Map<string, number>();
   const makeMixed = opts.mixedTranscriber ?? ((cb: ChunkedTranscriberCallbacks) => ChunkedTranscriber.create(cb));
   const keyOf = (p: string, n: string) => `${p}/${n}`;
   // What a /ws open with the key in the URL is told (ws.v1 api_key_query_removed), then close 4401.
@@ -168,7 +171,10 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
   const activeSessions = new Map<string, () => Promise<void>>();
   const recSink = createRecordingSink({
     log,
-    onMaster: (m: RecordingMaster) => {
+    // The assembler is keyed per connection (`<platform>/<native>#<run>`), so the chunks of two
+    // connections to one meeting never meet in one master; the meeting key is what precedes '#'.
+    onMaster: (rm: RecordingMaster) => {
+      const m = { ...rm, key: rm.key.slice(0, rm.key.lastIndexOf('#')) };
       const safe = m.key.replace(/[^a-zA-Z0-9._-]/g, '_');   // platform/native → filesystem-safe name
       const path = join(recordingsDir, `${safe}.${Date.now()}-${++mastersWritten}.${m.format}`);
       try {
@@ -397,6 +403,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
     const language = url.searchParams.get('language');
     const key = keyOf(platform, native);
     const run = ++ingestRuns;
+    newestRun.set(key, run);
     resolve(platform, native);
     const lang = language && language !== 'auto' ? language : undefined;
     const transcribe = async (pcm: Float32Array, prompt?: string) => { if (!txClient) throw new Error('no STT (set TRANSCRIPTION_SERVICE_URL)'); return txClient.transcribe(pcm, lang, prompt); };
@@ -482,7 +489,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
       reportFault(key, { source: 'engine', kind: 'transcriber-start', detail: e?.message || String(e) });
       try { await tc?.dispose(); } catch { /* */ }
       tape?.end();
-      const m = meetings.get(key); if (m && !activeSessions.has(key)) m.status = 'completed';   // unless another connection runs it
+      const m = meetings.get(key); if (m && newestRun.get(key) === run && !activeSessions.has(key)) m.status = 'completed';   // unless another connection runs it
       ws.close(1011, 'transcriber failed to start');
       return;
     }
@@ -510,7 +517,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
       const r = decodeRecordingChunk(b.buffer, b.byteOffset, b.byteLength);
       if (!r) return false;
       recF++;
-      recSink.chunk(key, r.seq, r.isFinal, r.format, r.bytes);
+      recSink.chunk(`${key}#${run}`, r.seq, r.isFinal, r.format, r.bytes);
       return true;
     };
     ws.on('message', (data: any, isBinary: boolean) => {
@@ -536,16 +543,18 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
     let finished = false;
     const finish = async () => {
       if (finished) return; finished = true;
+      // A newer connection to the same meeting may have registered meanwhile: the meeting stays its.
+      const latest = newestRun.get(key) === run;
       if (activeSessions.get(key) === finalize) activeSessions.delete(key);
-      if (hb) clearInterval(hb); clearInterval(watchdog); tape?.end(); recSink.close(key);
+      if (hb) clearInterval(hb); clearInterval(watchdog); tape?.end(); recSink.close(`${key}#${run}`);
       try { await tc?.dispose(); await micTc?.dispose(); await pipe?.dispose(); } catch { /* */ }
-      const m = meetings.get(key); if (m) m.status = 'completed'; log(`[desktop] ■ ${key}`);
+      const m = meetings.get(key); if (m && latest) m.status = 'completed'; log(`[desktop] ■ ${key}`);
     };
     // The finalizer the gateway's /extension/sessions/end calls: finish the
     // pipeline (flush + mark completed) AND drop the socket so the client's WS
     // tears down too. finish() is idempotent, so the subsequent 'close' is a no-op.
     const finalize = async () => { try { ws.close(); } catch { /* */ } await finish(); };
-    activeSessions.set(key, finalize);
+    if (newestRun.get(key) === run) activeSessions.set(key, finalize);
     ws.on('close', finish);
     ws.on('error', finish);
   });

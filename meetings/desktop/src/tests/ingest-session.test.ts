@@ -124,6 +124,70 @@ async function main(): Promise<void> {
     rmSync(dir, { recursive: true, force: true });
   }
 
+  console.log('\n=== the old connection closes after the new one started ===');
+  {
+    const dir = mkdtempSync(join(tmpdir(), 'vexa-rec-overlap-'));
+    const desk = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true, recordingsDir: dir });
+    const platform = 'google_meet', native = 'rec-overlap';
+    const first = wavChunk([1, 1, 1, 1]), second = wavChunk([2, 2, 2, 2]);
+    const a = await connect(desk.ingestPort, platform, native);
+    a.send(rec(0, false, first));
+    await sleep(100);
+    const b = await connect(desk.ingestPort, platform, native);
+    b.send(rec(0, false, second));
+    await sleep(100);
+    await closed(a);                                   // the old close arrives late
+    const bots = await (await fetch(`http://localhost:${desk.gatewayPort}/bots`)).json() as any;
+    const status = bots.meetings.find((m: any) => m.native_meeting_id === native)?.status;
+    check('the meeting stays active while the new connection runs', status === 'active', String(status));
+    b.send(rec(1, true, new Uint8Array(0)));
+    await sleep(200);
+    const base = `http://localhost:${desk.gatewayPort}/recordings/${platform}/${native}`;
+    const one = Buffer.from(await (await fetch(`${base}?part=1`)).arrayBuffer());
+    const two = Buffer.from(await (await fetch(`${base}?part=2`)).arrayBuffer());
+    check('the old connection\'s recording is its own, whole', Buffer.compare(one, buildRecordingMaster('wav', [Buffer.from(first)])) === 0, `${one.length}B`);
+    check('the new connection\'s recording is its own, whole', Buffer.compare(two, buildRecordingMaster('wav', [Buffer.from(second)])) === 0, `${two.length}B`);
+    await closed(b);
+    await desk.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  console.log('\n=== connections that overlap while a transcriber loads ===');
+  {
+    let delayMs = 0;
+    const make: NonNullable<DesktopOptions['mixedTranscriber']> = async () => {
+      await sleep(delayMs);
+      return { feedAudio() { /* */ }, recordHint() { /* */ }, async dispose() { /* */ } };
+    };
+    const desk = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true, txUrl: 'http://stt.test', mixedTranscriber: make });
+    const platform = 'zoom', native = 'overlap-loading';
+    const gw = `http://localhost:${desk.gatewayPort}`;
+    const status = async () => (await (await fetch(`${gw}/bots`)).json() as any).meetings.find((m: any) => m.native_meeting_id === native)?.status;
+    const open = (): Promise<WebSocket> => new Promise((r) => { const ws = new WebSocket(`ws://localhost:${desk.ingestPort}/ingest?platform=${platform}&native_meeting_id=${native}`); ws.on('open', () => r(ws)); });
+    const end = () => fetch(`${gw}/extension/sessions/end`, { method: 'POST', body: JSON.stringify({ platform, native_meeting_id: native }) });
+    const isClosed = (ws: WebSocket) => new Promise<boolean>((r) => { if (ws.readyState === WebSocket.CLOSED) return r(true); ws.on('close', () => r(true)); setTimeout(() => r(false), 500); });
+
+    const a = await connect(desk.ingestPort, platform, native);
+    delayMs = 300;
+    const b = await open();                            // B's transcribers are still loading
+    await closed(a);
+    check('the old connection closing during the new one\'s load leaves the meeting active', (await status()) === 'active', String(await status()));
+    await sleep(800);                                  // B is ready
+    await end();
+    check('Stop ends the new connection', await isClosed(b));
+
+    delayMs = 400;
+    const c = await open();                            // C loads slowly …
+    delayMs = 0;
+    const d = await connect(desk.ingestPort, platform, native);   // … D, opened after it, is ready first
+    await sleep(1000);                                 // C is ready now
+    await end();
+    check('a connection that finishes loading later does not take the meeting from a newer one', await isClosed(d));
+    c.close();
+    await closed(d);
+    await desk.close();
+  }
+
   console.log('\n=== a transcriber that cannot start ===');
   {
     const desk = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true, txUrl: 'http://stt.test',
