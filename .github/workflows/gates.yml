@@ -8,9 +8,9 @@
 #            mocked: lifecycle, failure attribution, transcripts, concurrent bots, access refusals
 #   lite     the Lite image built from the tree, booted, probed, two bots at once
 #
-# Beside a pull request these do not hold it (fast.yml does); `stack` and `lite` run there only when the
-# change touches what they run. On main, on a version branch and on a version tag all of them run, and
-# release-images.yml publishes nothing until this workflow is green on the tag.
+# They run beside a pull request and again in the merge queue, so that a ruleset can require the job `gates` in
+# both; `stack` and `lite` run there only when the change touches what they run. On main, on a version branch and
+# on a version tag all of them run, and release-images.yml publishes nothing until this workflow is green on the tag.
 # What a mocked bot cannot show, a real meeting and real audio, is release-candidate.yml's.
 name: gates
 
@@ -19,6 +19,7 @@ on:
     branches: [main, "[0-9]+.[0-9]+"]
     tags: ["v*"]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -175,8 +176,8 @@ jobs:
         env: { VEXA_API_URL: "http://127.0.0.1:9" }
         run: npm ci && npm run build && npx tsc --noEmit && npm test
 
-  # What a pull request touches decides whether the two stack runs are worth their minutes. Everywhere
-  # else, and whenever the diff cannot be read, both run.
+  # What a pull request, or its group in the merge queue, touches decides whether the two stack runs are worth
+  # their minutes. Everywhere else, and whenever the diff cannot be read, both run.
   scope:
     runs-on: ubuntu-latest
     outputs:
@@ -186,9 +187,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 2 }      # the merge commit and both its parents
       - id: scope
+        env:
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
-          stack=true lite=true
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && files="$(git diff --name-only HEAD^1 HEAD)"; then
+          stack=true lite=true since=
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) since=HEAD^1 ;;
+            merge_group) git fetch --quiet --no-tags --depth=1 origin "$QUEUE_BASE" && since="$QUEUE_BASE" ;;
+          esac
+          if [ -n "$since" ] && files="$(git diff --name-only "$since" HEAD)"; then
             printf '%s\n' "$files" | grep -E '^(core|meetings|brain)/|^(package\.json|pnpm-lock\.yaml)$' \
               | grep -qvE '^meetings/(clients/(dashboard|transcript-rendering|extension|python)|transcription/deploy|shared/deploy/(helm|storage|bin))/' \
               || stack=false
