@@ -112,14 +112,14 @@ Add a row per known failure class; a row is "done" when every named probe is gre
     fail_under_load: pipeline OOM → failed + leave (no ghost participant)
 - id: stress-gateway-rate-limit-burst
   status: green
-  module_probe: meetings/gateway/tests/test_ratelimit.py
+  module_probe: meetings/gateway/vexa_gateway/admission/tests/test_ratelimit.py
   expected: { burst_5000_at_cap_100: exactly 100 allowed, 500_users_x10_at_cap_5: each exactly 5 }
 
 # ── Gateway edge robustness ──────────────────────────────────────────────────────────────────────
 - id: gateway-per-user-rate-limit-429
   status: green
   seam: "gateway _forward -> PerUserRateLimiter.allow(user_id)"
-  module_probe: meetings/gateway/tests/test_ratelimit.py        # token-bucket logic
+  module_probe: meetings/gateway/vexa_gateway/admission/tests/test_ratelimit.py        # token-bucket logic
   seam_probe: meetings/gateway/tests/test_proxy.py              # test_rate_limit_returns_429_past_the_per_user_cap
   expected:
     over_cap: 429 (+ Retry-After)        # closes the unlimited-requests-on-a-valid-key DoS gap (WS-6)

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 #
 # discord-mock-bot:dev — the tiny Lane A instrument image (A:V0), the Discord-lane twin of
-# meetings/clients/bot/Dockerfile.mock. Swapped in as DISCORD_BOT_IMAGE for an offline control-plane
+# meetings/bot/Dockerfile.mock. Swapped in as DISCORD_BOT_IMAGE for an offline control-plane
 # proof: the discord-bot profile carries an explicit command (`python -m discord_bot`), so in
 # this image that command runs the mock.
 #

@@ -22,8 +22,8 @@ of a stable version goes public before the witness pass is signed.
    [`shared/docs/changelog.d/`](../changelog.d/README.md)):
 
    ```bash
-   node shared/checks/changelog-collect.mjs --check   # preview pending fragments (exit 3 if any pending)
-   node shared/checks/changelog-collect.mjs           # fold them into the ## <MAJOR>.<MINOR>.x section, remove them
+   node shared/checks/release/changelog-collect.mjs --check   # preview pending fragments (exit 3 if any pending)
+   node shared/checks/release/changelog-collect.mjs           # fold them into the ## <MAJOR>.<MINOR>.x section, remove them
    ```
 
    The collector appends each `shared/docs/changelog.d/<pr>-<slug>.md` bullet into the current version
@@ -67,7 +67,7 @@ review. Until it is done, the candidate has no reviewed identity — which is ex
      [`release-publish.yml`](../../../.github/workflows/release-publish.yml) (stable versions only; its
      readback counts the map itself), and
    - the canonical-packet assertion in
-     [`shared/checks/release/candidate-image-map.test.mjs`](../../checks/release/candidate-image-map.test.mjs).
+     [`shared/checks/release/tests/candidate-image-map.test.mjs`](../../checks/release/tests/candidate-image-map.test.mjs).
 
    ```bash
    REF=vexaai/vexa-lite:vX.Y.Z-rc.N
@@ -106,7 +106,7 @@ written. See [`Vexa-ai/vexa#1237`](https://github.com/Vexa-ai/vexa/issues/1237).
 
    ```bash
    mkdir -p shared/docs/releases/vX.Y.Z
-   RELEASE_VERSION=vX.Y.Z GITHUB_REPOSITORY=Vexa-ai/vexa node shared/checks/release-witness-script.mjs \
+   RELEASE_VERSION=vX.Y.Z GITHUB_REPOSITORY=Vexa-ai/vexa node shared/checks/release/release-witness-script.mjs \
      > shared/docs/releases/vX.Y.Z/witness.json
    # fill witnessed_by · witnessed_at · deployment; then RESOLVE every entry in values[]:
    #   user-visible → walk it live, set witnessed:true + observation + pass
@@ -173,7 +173,7 @@ written. See [`Vexa-ai/vexa#1237`](https://github.com/Vexa-ai/vexa/issues/1237).
 `version`/`candidate` must equal the release; `witnessed_by`/`_at`/`deployment` non-empty;
 `signed_off:true`; and **every** entry in `values[]` must be resolved — a user-visible one with
 `witnessed:true` + `observation` + `pass`, a backend/ci one `by-proxy` with named `evidence`. The
-gate ([`shared/checks/release-witness-gate.mjs`](../../checks/release-witness-gate.mjs)) fails on any
+gate ([`shared/checks/release/release-witness-gate.mjs`](../../checks/release/release-witness-gate.mjs)) fails on any
 unresolved entry, so the batch is fully accounted for. See
 [Delivery](../docs/governance/delivery.mdx) (a release),
 [ADR-0029](../adr/0029-release-witness-and-value-gates-enforced.md), and
