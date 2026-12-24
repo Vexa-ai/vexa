@@ -4,7 +4,7 @@ description: "Take a meeting's sound from the platform itself instead of from a 
 ---
 
 A Vexa bot normally joins as a guest in a browser. A platform may also offer a way of its own. Each is off until its
-settings are made. You ask for one by name; Vexa uses it or refuses the request, and never sends a browser guest instead.
+settings are made. You ask for one by its name in the table; Vexa then uses it or refuses the request, and never sends a browser guest instead.
 
 | `source` | Platform | What it is | Who turns it on | Tried with a real server |
 |---|---|---|---|---|
@@ -18,7 +18,8 @@ curl -X POST "$API/bots" -H "X-API-Key: $KEY" -H "Content-Type: application/json
   -d '{"meeting_url": "https://meet.example.org/weekly", "source": "jitsi_bridge"}'
 ```
 
-A source this installation does not offer answers `422`. A source that cannot be prepared for this meeting answers `502`
+Write the name exactly. A value that is not a name from this table is ignored, and a browser guest joins; the answer does not
+say so. A name from the table that this installation does not offer, or that is for another platform, answers `422`. A source that cannot be prepared for this meeting answers `502`
 with one fixed word, such as `jitsi_server_not_declared`.
 
 This source gives a transcript and no recording. `recording_enabled` is accepted and changes nothing here.
