@@ -179,6 +179,10 @@ class InMemoryRecordingRepo:
             return prepared
         return None
 
+    async def recording_holders(self, recording_id: int) -> list[dict]:
+        return [{"meeting_id": mid, "user_id": m.get("user_id"), "recording": r}
+                for mid, m in self._meetings.items() for r in m.get("recordings", []) if r.get("id") == recording_id]
+
     async def list_meeting_recordings(self, user_id: int) -> list[dict]:
         out: list[dict] = []
         for mid, m in self._meetings.items():

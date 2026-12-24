@@ -103,6 +103,11 @@ class RecordingRepo(Protocol):
         """Every recording across the user's meetings (for ``GET /recordings``)."""
         ...
 
+    async def recording_holders(self, recording_id: int) -> list[dict]:
+        """``{"meeting_id", "user_id", "recording"}`` of each meeting whose recordings hold this id, whoever
+        owns it. Says nothing of who may read it: the caller decides that."""
+        ...
+
     async def list_shared_recordings(self, user_id: int, member_workspaces: "set[str] | None" = None,
                                      *, meeting_id: "int | None" = None) -> list[dict]:
         """Recordings of meetings the caller does NOT own but may read — a transcript-share recipient

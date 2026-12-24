@@ -423,3 +423,31 @@ async def test_a_store_that_cannot_answer_is_a_503_on_the_read_routes():
     storage.exists = cannot_say
     client = _client(repo, storage)
     assert client.get(f"/recordings/{rid}/master?type=audio", headers=HDRS).status_code == 503
+
+
+async def test_a_read_of_one_recording_reads_only_the_meeting_that_holds_it():
+    """A player's every seek asks for one recording: it is found through the meeting holding it, never by
+    reading every meeting of the account. A stranger still gets 404."""
+    repo, storage, rid, _ = await _recorded()
+    repo.seed(meeting_id=MEETING_ID + 1, user_id=USER, session_uid="another-session")
+    wide: list = []
+    listed, shared = repo.list_meeting_recordings, repo.list_shared_recordings
+
+    async def list_meeting_recordings(user_id):
+        wide.append("own")
+        return await listed(user_id)
+
+    async def list_shared_recordings(user_id, member_workspaces=None, *, meeting_id=None):
+        if meeting_id is None:
+            wide.append("shared")
+        return await shared(user_id, member_workspaces, meeting_id=meeting_id)
+
+    repo.list_meeting_recordings, repo.list_shared_recordings = list_meeting_recordings, list_shared_recordings
+    client = _client(repo, storage)
+    media = client.get(f"/recordings/{rid}", headers={"x-user-id": str(USER)}).json()["media_files"][0]["id"]
+    r = client.get(f"/recordings/{rid}/media/{media}/raw?type=audio", headers={"x-user-id": str(USER),
+                                                                             "range": "bytes=0-9"})
+    assert r.status_code == 206
+    assert wide == []
+    assert client.get(f"/recordings/{rid}", headers={"x-user-id": "8"}).status_code == 404
+    assert client.get(f"/recordings/{rid}/media/{media}/raw?type=audio", headers={"x-user-id": "8"}).status_code == 404

@@ -98,6 +98,17 @@ class SqlAlchemyRecordingRepo:
                 return prepared
             return None
 
+    async def recording_holders(self, recording_id):
+        """Served by the ``data`` GIN index: the meetings whose recordings contain the id."""
+        async with self._session_factory() as db:
+            rows = (await db.execute(
+                select(Meeting.id, Meeting.user_id, Meeting.data)
+                .where(Meeting.data.contains({"recordings": [{"id": recording_id}]}))
+            )).all()
+        return [{"meeting_id": row.id, "user_id": row.user_id, "recording": r}
+                for row in rows for r in ((row.data or {}).get("recordings") or [])
+                if isinstance(r, dict) and r.get("id") == recording_id]
+
     async def list_meeting_recordings(self, user_id):
         async with self._session_factory() as db:
             rows = (

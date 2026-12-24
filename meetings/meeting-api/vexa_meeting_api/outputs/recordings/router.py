@@ -70,6 +70,26 @@ def build_router(
         own = {r.get("meeting_id") for r in recs}
         extra = await repo.list_shared_recordings(user_id, workspaces, meeting_id=meeting_id)
         return recs + [r for r in extra if r.get("meeting_id") not in own]
+
+    async def _readable_one(user_id: int, request: Request, recording_id: int) -> Optional[dict]:
+        """The recording ``_readable`` answers for this id, or None. Only the meetings that hold the id are
+        read; whether the caller may read it is decided as ``_readable`` decides it."""
+        workspaces = {w.strip() for w in (request.headers.get("x-user-workspaces") or "").split(",")
+                      if w.strip()}
+        raw_mid = request.query_params.get("meeting_id")
+        asked = int(raw_mid) if raw_mid and raw_mid.isdigit() else None
+        holders = await repo.recording_holders(recording_id)
+        for held in holders:
+            if held["user_id"] == user_id:
+                return {**held["recording"], "meeting_id": held["meeting_id"]}
+        for held in holders:
+            if asked is not None and held["meeting_id"] != asked:
+                continue
+            shared = await repo.list_shared_recordings(user_id, workspaces, meeting_id=held["meeting_id"])
+            rec = next((r for r in shared if r.get("id") == recording_id), None)
+            if rec is not None:
+                return rec
+        return None
     router = APIRouter()
 
     async def _finalize(**kwargs) -> Optional[str]:
@@ -241,8 +261,7 @@ def build_router(
     ):
         """Get a single recording and its media files. 404 if the id is not one of your recordings."""
         user_id = resolve_user_id(x_user_id)
-        recs = await _readable(user_id, request)
-        rec = next((r for r in recs if r.get("id") == recording_id), None)
+        rec = await _readable_one(user_id, request, recording_id)
         if rec is None:
             raise HTTPException(status_code=404, detail="Recording not found")
         return JSONResponse(content=rec)
@@ -283,8 +302,7 @@ def build_router(
     ):
         user_id = resolve_user_id(x_user_id)
         # Find which meeting owns this recording (scoped to the caller).
-        recs = await _readable(user_id, request)
-        rec = next((r for r in recs if r.get("id") == recording_id), None)
+        rec = await _readable_one(user_id, request, recording_id)
         if rec is None:
             raise HTTPException(status_code=404, detail="Recording not found")
         mf = next((m for m in rec.get("media_files", []) if m.get("type") == type), None)
@@ -320,7 +338,7 @@ def build_router(
     ):
         """A screen recording, as HLS: ``playlist.m3u8``, then the parts it names, on this same path."""
         user_id = resolve_user_id(x_user_id)
-        rec = next((r for r in await _readable(user_id, request) if r.get("id") == recording_id), None)
+        rec = await _readable_one(user_id, request, recording_id)
         media = next((m for m in (rec or {}).get("media_files", []) if m.get("type") == "hls"), None)
         if media is None or not HLS_FILE.fullmatch(name):
             raise HTTPException(status_code=404, detail="No such recording file")
@@ -348,8 +366,7 @@ def build_router(
         # Stream the finalized master bytes from object storage (recordings P3). The player fetches
         # /master first (which finalizes), then this; finalize-on-read here too as a safety net.
         user_id = resolve_user_id(x_user_id)
-        recs = await _readable(user_id, request)
-        rec = next((r for r in recs if r.get("id") == recording_id), None)
+        rec = await _readable_one(user_id, request, recording_id)
         if rec is None:
             raise HTTPException(status_code=404, detail="Recording not found")
         mf = next(
