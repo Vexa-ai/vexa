@@ -43,7 +43,15 @@ class IdentityWorkspaceRoles:
             raise RoleUnavailable(type(e).__name__) from e
         if r.status_code != 200:
             raise RoleUnavailable(f"identity answered {r.status_code}")
-        memberships = (r.json() or {}).get("memberships") or []
+        try:
+            answer = r.json()
+        except ValueError as e:
+            raise RoleUnavailable("identity answered no memberships object") from e
+        if not isinstance(answer, dict):
+            raise RoleUnavailable("identity answered no memberships object")
+        memberships = answer.get("memberships") or []
+        if not isinstance(memberships, list):
+            raise RoleUnavailable("identity answered no memberships list")
         for m in memberships:
             if isinstance(m, dict) and str(m.get("workspace_id")) == workspace_id:
                 role = m.get("role")
