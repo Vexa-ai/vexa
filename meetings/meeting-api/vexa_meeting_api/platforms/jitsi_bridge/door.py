@@ -25,8 +25,9 @@ from vexa_meeting_api.platforms.jitsi_bridge.errors import (
 from vexa_meeting_api.platforms.jitsi_bridge.rooms import ExpectedRooms, drop_unless_expected, sent_room
 from vexa_meeting_api.platforms.jitsi_bridge.servers import DeclaredServers, JitsiServer
 
-#: Starts a meeting for a room of a server whose owner switched that on. It never raises.
-StartRoom = Callable[[JitsiServer, str], Awaitable[None]]
+#: Starts a meeting for a room of a server whose owner switched that on. It never raises. False when nothing started
+#: and a later connection of the same conference may try again.
+StartRoom = Callable[[JitsiServer, str], Awaitable[bool]]
 
 
 @dataclass(frozen=True)
@@ -60,7 +61,8 @@ async def _serve(door: Door, ws: WebSocket, server_id: str, kind: type["_Socket"
             raise NotExpected()
         run = await door.rooms.run_for(server.server_id, room)
         if run is None and kind.may_start and await _may_start(door, server, conference):
-            await door.start_room(server, room)
+            if not await door.start_room(server, room):
+                await door.rooms.start_again(server.server_id, conference)
             run = await door.rooms.run_for(server.server_id, room)
         if run is None:
             raise NotExpected()

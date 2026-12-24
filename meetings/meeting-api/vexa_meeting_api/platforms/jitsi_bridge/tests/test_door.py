@@ -1,6 +1,7 @@
 """Who may send, which meeting it reaches, and what is written of it."""
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -179,13 +180,14 @@ def test_names_come_from_the_server_and_only_after_ready(service):
 
 # ---- a meeting that starts because its room began ----
 
-def starting(works: bool = True, **declared):
+def starting(works: bool = True, spent: bool = True, **declared):
     begun = []
 
     async def start_room(server, room):
         begun.append((server.server_id, room))
         if works:
             await service.rooms.expect(server.server_id, room, "5:run-a")
+        return works or spent
 
     service = Service(start_room=start_room, **declared)
     return service, begun
@@ -206,12 +208,32 @@ def test_a_room_starts_a_meeting_only_where_the_owner_switched_that_on():
 
 
 def test_a_conference_starts_its_meeting_once():
-    service, begun = starting(works=False, starts_by_itself=True)
+    """Also when the start was refused for good, or the meeting was stopped: it is not started again by itself."""
+    service, begun = starting(works=False, spent=True, starts_by_itself=True)
     for _ in range(3):
         with service.call(more=f"&meeting={CONFERENCE}") as ws:
             assert closed(ws) == 4404
     with service.call() as ws:                                          # no conference to remember
         assert closed(ws) == 4404
     with service.call("names", more=f"&meeting={CONFERENCE}x") as ws:    # names start nothing
+        assert closed(ws) == 4404
+    assert len(begun) == 1
+
+
+def test_a_start_that_failed_is_tried_again_by_the_next_connection():
+    service, begun = starting(works=False, spent=False, starts_by_itself=True)
+    for _ in range(2):
+        with service.call(more=f"&meeting={CONFERENCE}") as ws:
+            assert closed(ws) == 4404
+    assert len(begun) == 2
+
+
+def test_a_started_meeting_that_was_stopped_is_not_started_again():
+    service, begun = starting(starts_by_itself=True)
+    with service.call(more=f"&meeting={CONFERENCE}") as ws:
+        ws.send_text(SESSION_END)
+        assert closed(ws) == 1000
+    asyncio.run(service.rooms.forget("office", "weekly", "5:run-a"))
+    with service.call(more=f"&meeting={CONFERENCE}") as ws:
         assert closed(ws) == 4404
     assert len(begun) == 1

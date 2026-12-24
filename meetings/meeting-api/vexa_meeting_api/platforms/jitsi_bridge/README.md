@@ -38,6 +38,9 @@ A room is known by the exact name Jitsi's page makes for the server, never by a 
 
 With `"starts_by_itself": true` a room gets a meeting when its bridge connects, once for each conference: a meeting
 somebody stopped is not started again, and a host on the block list of the calendar's automatic joins starts nothing.
+A start refused before its meeting was written (the owner's limits could not be read, no free bot, or the account's
+starts could not be counted) is tried again when the bridge connects next; one that failed after, or was stopped
+while it started, is not.
 Without it, only a meeting that was asked for is heard. A room gives its sound to the newest meeting that waits for it.
 
 ## The protocol
