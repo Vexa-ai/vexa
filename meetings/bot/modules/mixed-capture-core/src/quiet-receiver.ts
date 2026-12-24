@@ -1,4 +1,4 @@
-import { observedPeerConnections } from './webrtc-audio-hook.js';
+import { observedPeerConnections } from './remote-audio-hook.js';
 
 // A Web Audio processor can supply zeros even after its source stalls. Only credit
 // a filtered frame when the single remote receiver itself advanced in silence.

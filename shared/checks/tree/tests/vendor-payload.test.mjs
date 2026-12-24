@@ -136,7 +136,7 @@ test("a stock surface that names the native path fails; prose and the ignore blo
 });
 
 test("a manifest that fetches or builds the payload fails", () => withFixture({
-  "meetings/bot/package.json": JSON.stringify({ name: "bot", scripts: { postinstall: "node-gyp rebuild --directory runtime/native-meeting/native" } }),
+  "meetings/bot/package.json": JSON.stringify({ name: "bot", scripts: { postinstall: "node-gyp rebuild --directory side_processes/native-meeting/native" } }),
 }, (root) => {
   assert.ok(errsOf(root).some((x) => x.startsWith("fetched: meetings/bot/package.json:1") && x.includes("node-gyp")));
 }));
@@ -183,11 +183,11 @@ test("only the declared subprocess loads a native addon", () => withFixture({
 
 test("the bot manifest may name only its sanctioned mentions of the native path", () => {
   withFixture({ "meetings/bot/package.json": JSON.stringify({ name: "bot", dependencies: { "@vexa/zoom-sdk-capture": "workspace:*" },
-    scripts: { test: "node --test runtime/native-meeting/test/*.test.mjs" } }, null, 2) }, (root) => {
+    scripts: { test: "node --test side_processes/native-meeting/test/*.test.mjs" } }, null, 2) }, (root) => {
     assert.deepEqual(errsOf(root), []);
   });
   withFixture({ "meetings/bot/package.json": JSON.stringify({ name: "bot", dependencies: { "@vexa/join": "workspace:*" },
-    scripts: { start: "node runtime/native-meeting/join-probe.mjs" } }, null, 2) }, (root) => {
+    scripts: { start: "node side_processes/native-meeting/join-probe.mjs" } }, null, 2) }, (root) => {
     assert.ok(errsOf(root).some((x) => x.startsWith("unreferenced: meetings/bot/package.json") && x.includes("native-meeting")));
   });
 });
@@ -196,7 +196,7 @@ test("a sanctioned mention exempts only itself: the same line building the wrapp
   // R5-M3: a line carrying a SANCTIONED needle used to be skipped whole, so `fetched` never saw a
   // `node-gyp` chained after the sanctioned test path.
   withFixture({ "meetings/bot/package.json": JSON.stringify({ name: "bot",
-    scripts: { test: "node --test runtime/native-meeting/test/*.test.mjs && node-gyp rebuild" } }, null, 2) }, (root) => {
+    scripts: { test: "node --test side_processes/native-meeting/test/*.test.mjs && node-gyp rebuild" } }, null, 2) }, (root) => {
     const e = errsOf(root);
     assert.ok(e.some((x) => x.startsWith("fetched: meetings/bot/package.json") && x.includes("node-gyp")), e.join(" | "));
   });

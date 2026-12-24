@@ -1,7 +1,40 @@
-# Native SDK capture
+# zoom-sdk-capture
 
-One concern: native audio → the existing CaptureV1Sink contract. Separate from the Zoom web capture implementation. Inject the shared runtime capture port; this module neither joins nor destroys meetings. Default is per-participant audio with SDK user ID/name, mapped to stable local channels. Mixed mode emits channel 999. Never feed both representations into one pipeline. Signed 16-bit 32/48 kHz mono PCM passes through a per-channel anti-aliasing decimator to 16 kHz Float32. Native callback time crosses IPC without restamping; contiguous samples use a sample clock, and silence gaps are preserved. Self audio is excluded when identified. No fabricated names.
+**One idea:** audio frames from Zoom's native SDK become `capture.v1` audio chunks: 16 kHz, one stable channel per participant, each stamped with the time the SDK gave it.
 
-The bot-owned native audio composition feeds these frames to the existing Google Meet channel pipeline, with SDK participant keys and no browser glow attribution. Each participant is transcribed independently through the injected Whisper client. The mixed pipeline can consume mixed frames but requires SDK active-speaker hints for names (not wired here). Browser DOM/WebRTC capture is not reused. Recording, STT and storage are host concerns.
+It neither joins nor leaves a meeting and loads no native code: the host hands in a port that delivers frames. The only dependency is `@vexa/capture-codec`. Nothing here is shared with the Zoom web page capture (`zoom-capture`).
 
-start waits for SDK recording permission/subscription; receiving_audio requires a real frame. Missing/stalled audio and native faults are observable. stop unsubscribes capture and finalizes its sink without leaving the meeting. Tests exercise conversion, anti-aliasing, interleaving and teardown.
+## Layout (the same in every capture module)
+
+| Role | File | What it holds |
+|---|---|---|
+| door | `src/index.ts` | the names other packages may import |
+| capture | `src/capture.ts` | the composition: port frames → channels → `capture.v1` sink |
+| | `src/port.ts` | what the host must supply: the frames, events and calls of the SDK runtime |
+| | `src/faults.ts` | every reason capture can stop, as one table |
+| audio | `src/audio.ts` | 32 or 48 kHz signed 16-bit mono → 16 kHz float, without aliasing |
+
+No `speakers.ts`, `naming.ts` or `chat/`: the SDK gives each frame its participant's id and name.
+
+## Reading order
+`capture.ts` → `port.ts` → `audio.ts` → `faults.ts`.
+
+## Rules the code keeps
+- Per-participant audio is the default; mixed audio goes out on channel 999. The two are never fed into one pipeline.
+- A frame's time is the SDK's, never restamped on arrival. Within a run of frames, time advances by samples; a gap of more than 100 ms is kept as silence, never closed.
+- The local participant's own audio is left out when the SDK marks it.
+- No name is made up: a chunk carries a name only when the SDK gave one.
+- `receiving_audio` is reported only after a real frame. No frame within `noAudioMs` is a fault, and so is a stall after the first.
+- `stop()` ends capture and finalizes the sink. It does not leave the meeting.
+
+## Tests (each folder's own `tests/`)
+
+- `src/tests/capture.test.ts` (lifecycle, interleaving, teardown), `src/tests/audio.test.ts` (conversion, anti-aliasing)
+
+## Verify
+
+```bash
+pnpm --filter @vexa/zoom-sdk-capture build
+pnpm --filter @vexa/zoom-sdk-capture test
+node scripts/check-isolation.js    # imports only what it declares
+```

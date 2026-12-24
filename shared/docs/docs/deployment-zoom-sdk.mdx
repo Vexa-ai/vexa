@@ -34,7 +34,7 @@ The source tree holds the seam for this path, not the SDK:
 | `@vexa/zoom-sdk-capture` | `meetings/bot/modules/zoom-sdk-capture` | adapter from native audio to the existing capture sink; it neither joins nor leaves |
 
 The bot reaches the native wrapper only from one disposable subprocess
-(`meetings/bot/runtime/native-meeting/worker.cjs`) over those two contracts.
+(`meetings/bot/side_processes/native-meeting/worker.cjs`) over those two contracts.
 `gate:vendor-payload` fails when the SDK, its headers, a compiled addon or an archive of them is
 tracked; when a package manifest, image recipe, workflow, Makefile or script fetches or builds it;
 when anything a stock install runs (Compose, Helm, Lite, stock dispatch) names it; or when any other
@@ -65,7 +65,7 @@ Build the Vexa-owned wrapper in a separate directory. From the repository root:
 
 ```bash
 mkdir -p "$HOME/vexa-native-wrapper"
-cp meetings/bot/runtime/native-meeting/native/{binding.gyp,zoom_wrapper.cpp} \
+cp meetings/bot/side_processes/native-meeting/native/{binding.gyp,zoom_wrapper.cpp} \
   "$HOME/vexa-native-wrapper/"
 cd "$HOME/vexa-native-wrapper"
 npm init -y
@@ -86,7 +86,7 @@ by giving it a bot image of your own. Four settings do it, and nothing changes u
 
 | Setting | Where | Value |
 |---|---|---|
-| `BOT_WORKER_ENTRY` | your image | `runtime/native-meeting/bot.mjs`: the switch. Without it the image is a stock bot |
+| `BOT_WORKER_ENTRY` | your image | `side_processes/native-meeting/bot.mjs`: the switch. Without it the image is a stock bot |
 | `ZOOM_SDK_DIR`, `ZOOM_SDK_ADDON` | your image | absolute paths of the SDK directory and the compiled wrapper |
 | `ZOOM_CLIENT_ID` | your image | the app's Client ID |
 | `ZOOM_CLIENT_SECRET_FILE` | your image | `/run/secrets/vexa-bot`, where the runtime mounts the secret |
@@ -101,7 +101,7 @@ USER root
 RUN apt-get update && apt-get install -y --no-install-recommends libqt5core5t64 && rm -rf /var/lib/apt/lists/*
 COPY zoom-meeting-sdk /opt/zoom-meeting-sdk
 COPY zoom_sdk_wrapper.node /opt/zoom_sdk_wrapper.node
-ENV BOT_WORKER_ENTRY=runtime/native-meeting/bot.mjs \
+ENV BOT_WORKER_ENTRY=side_processes/native-meeting/bot.mjs \
     ZOOM_SDK_DIR=/opt/zoom-meeting-sdk \
     ZOOM_SDK_ADDON=/opt/zoom_sdk_wrapper.node \
     ZOOM_CLIENT_ID=<your app's Client ID> \
@@ -209,7 +209,7 @@ From the repository root, build the workspace modules and run:
 pnpm --filter @vexa/join... --filter @vexa/zoom-sdk-capture... \
   --filter @vexa/gmeet-pipeline... build
 node --env-file=/private/path/sdk.env \
-  meetings/bot/runtime/native-meeting/transcription-probe.mjs \
+  meetings/bot/side_processes/native-meeting/probes/transcription-probe.mjs \
   < /private/path/short-lived-join.json
 ```
 

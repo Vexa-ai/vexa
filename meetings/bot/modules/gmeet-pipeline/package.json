@@ -15,10 +15,10 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc && rm -rf dist/hallucinations && cp -R src/hallucinations dist/hallucinations",
-    "test": "tsx src/hallucination-filter.test.ts && tsx src/silence-gate.test.ts && tsx src/quiet-speech.test.ts && tsx src/quiet-final.test.ts && tsx src/harvest-hallucinations.test.ts && tsx src/pipeline-conformance.test.ts && tsx src/fault-surfacing.test.ts && tsx src/confirm-loop.golden.test.ts && tsx src/input-gap-clock.test.ts && tsx src/turn-close-flush.test.ts && tsx src/capture-timeline.test.ts && tsx src/hard-cap-cut.test.ts && tsx src/count-channelswitch.test.ts && tsx src/slow-stt.test.ts && tsx src/stt-hol.test.ts && tsx src/stt-overload.test.ts && tsx src/never-lose.test.ts && tsx src/counting-repeats.test.ts && tsx src/noise-gate.test.ts && tsx src/language-recheck.test.ts && tsx src/reconfirm.test.ts && tsx src/pipeline-realstt.live.test.ts && tsx src/gmeet-compatible-buffer.parity.test.ts && tsx src/language-window.test.ts",
+    "build": "rm -rf dist/hallucinations && tsc && cp src/hallucinations/*.txt dist/hallucinations/",
+    "test": "node ../../scripts/run-tests.mjs src",
     "check:isolation": "node scripts/check-isolation.js",
-    "harvest:hallucinations": "tsx src/harvest-hallucinations.ts"
+    "harvest:hallucinations": "tsx src/hallucinations/harvest.ts"
   },
   "dependencies": {
     "@vexa/transcribe-buffer": "workspace:*",

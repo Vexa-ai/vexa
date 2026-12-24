@@ -1,31 +1,18 @@
 /**
- * recording-codec — the recording.v1 MASTER codec (Node): build a final media
- * file from recording.v1 chunks. Parallels @vexa/capture-codec (the capture.v1
- * wire codec); this is the recording.v1 master codec.
+ * One master media file from a recording's chunks, already in order. Buffers in, buffer out.
  *
- * PARALLEL PATH (keep in sync). The Python twin is the pure-core module
- * `services/meeting-api/meeting_api/recording_codec.py` (NOT the finalizer — that's
- * the IO/orchestration around this). Same scope, two languages, names aligned and
- * pinned to the shared golden vectors (src/contracts/golden/):
- *      buildRecordingMaster ↔  _build_recording_master   (format dispatch)
- *      buildWebmMaster      ↔  _build_webm_master         (WebM Cluster byte-concat)
- *      buildWavMaster       ↔  _build_wav_master          (WAV RIFF header-merge)
- *      parseWavHeader       ↔  _parse_wav_header
- * Change the {webm,wav}-master logic here → mirror it there; the golden tests
- * (golden.test.ts here, test_recording_golden.py there) fail on any drift.
- * (Used by the all-Node desktop, which has no meeting-api; prod assembles via the
- * Python twin — same pattern as the desktop's node:sqlite store.)
+ *   webm: the chunks joined byte for byte. Chunk 0 carries the container header and the first cluster,
+ *         later chunks are clusters only, so stacking them gives a valid file. (ffmpeg's concat
+ *         demuxer would drop the cluster-only chunks.)
+ *   wav:  every chunk's header removed, the PCM joined, one header with the right sizes put in front;
+ *         the format is the first chunk's.
  *
- * Two strategies, dispatched on format (the wire's recording.v1 `format`):
- *  - webm: BYTE-CONCAT in seq order. The MediaRecorder stream emits a self-
- *    describing chunk 0 (EBML + Segment + first Cluster) then Cluster-only
- *    chunks; stacking the Clusters inside the Segment yields a valid container.
- *    (ffmpeg's concat demuxer would drop the Cluster-only inputs — so NOT ffmpeg.)
- *  - wav: RIFF-aware merge — find each chunk's `fmt ` and `data`, sum the PCM
- *    payloads, prepend one corrected master header (fmt taken from chunk 0).
+ * Meeting API holds the same logic in Python (recordings/recording_codec.py). Both are held to the
+ * vectors in contracts/golden/, so a change here is mirrored there.
  */
 
-const WAV_HEADER_BYTES = 44;
+import { WAV_HEADER_BYTES, wavHeaderOf } from './wav';
+
 const WAVE_FORMAT_EXTENSIBLE = 0xfffe;
 /** A real WAV holds a handful of chunks before `data`; a buffer of empty ones is refused, not walked. */
 const MAX_RIFF_CHUNKS = 1000;
@@ -64,44 +51,27 @@ function parseWavHeader(buf: Buffer): { fmtChunk: Buffer; payload: Buffer } {
   throw new Error(`WAV chunk has no parsable 'data' chunk${fmtChunk === null ? " and no 'fmt ' chunk" : ""}`);
 }
 
-/** RIFF-aware merge (mirrors PulseAudioCapture._wrapWav). fmt is copied from the
- *  first chunk; all chunks must declare the same fmt (mismatch → throw). */
+/** Join WAV chunks under one corrected header. Empty chunks are skipped; a differing format throws. */
 function buildWavMaster(chunks: Buffer[]): Buffer {
-  const real = chunks.filter((c) => c.length >= WAV_HEADER_BYTES); // skip the empty final chunk
-  if (real.length === 0) throw new Error("buildWavMaster requires at least one non-empty chunk");
-  const { fmtChunk } = parseWavHeader(real[0]);
-  const payloads: Buffer[] = [];
-  real.forEach((c, i) => {
-    const { fmtChunk: f, payload } = parseWavHeader(c);
-    if (!f.equals(fmtChunk)) throw new Error(`WAV fmt chunk mismatch at chunk index ${i}`);
-    payloads.push(payload);
-  });
-  const totalData = payloads.reduce((n, p) => n + p.length, 0);
-  const header = Buffer.alloc(WAV_HEADER_BYTES);
-  header.write("RIFF", 0, "ascii");
-  header.writeUInt32LE(36 + totalData, 4);
-  header.write("WAVE", 8, "ascii");
-  header.write("fmt ", 12, "ascii");
-  header.writeUInt32LE(16, 16);
-  fmtChunk.copy(header, 20);
-  header.write("data", 36, "ascii");
-  header.writeUInt32LE(totalData, 40);
-  return Buffer.concat([header, ...payloads]);
+  const parsed = chunks.filter((chunk) => chunk.length >= WAV_HEADER_BYTES).map(parseWavHeader);
+  if (parsed.length === 0) throw new Error("buildWavMaster requires at least one non-empty chunk");
+  const { fmtChunk } = parsed[0];
+  const odd = parsed.findIndex((chunk) => !chunk.fmtChunk.equals(fmtChunk));
+  if (odd >= 0) throw new Error(`WAV fmt chunk mismatch at chunk index ${odd}`);
+  const payloads = parsed.map((chunk) => chunk.payload);
+  const dataSize = payloads.reduce((sum, payload) => sum + payload.length, 0);
+  return Buffer.concat([wavHeaderOf(fmtChunk, dataSize), ...payloads]);
 }
 
-/** Byte-concat in seq order. The empty final chunk concatenates as a no-op. */
+/** Join WebM chunks byte for byte. An empty final chunk adds nothing. */
 function buildWebmMaster(chunks: Buffer[]): Buffer {
   if (chunks.length === 0) throw new Error("buildWebmMaster requires at least one chunk");
   return Buffer.concat(chunks);
 }
 
 /**
- * Assemble `chunks` (ALREADY ordered by chunk_seq) into a single master media
- * buffer. The host writes the result to `master.<format>`.
- *
- * Note: webm output is a plain byte-concat — playable, but carries no top-level
- * duration metadata (meeting-api optionally injects it via ffmpeg; the desktop
- * keeps it dependency-free). Seeking is approximate; playback is correct.
+ * Build the master file from chunks already ordered by seq.
+ * A WebM master plays correctly but carries no total duration, so seeking is approximate.
  */
 export function buildRecordingMaster(format: "webm" | "wav", chunks: Buffer[]): Buffer {
   return format === "wav" ? buildWavMaster(chunks) : buildWebmMaster(chunks);

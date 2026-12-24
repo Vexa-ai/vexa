@@ -49,7 +49,7 @@ import { checkFact, loadManifest, MANIFEST_PATH as PARITY_MANIFEST } from "./par
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = join(HERE, "..", "..", "..");
 
-export const NATIVE_ROOT = "meetings/bot/runtime/native-meeting";
+export const NATIVE_ROOT = "meetings/bot/side_processes/native-meeting";
 export const NATIVE_DIR = `${NATIVE_ROOT}/native`;
 export const DENY_LINE = `${NATIVE_DIR}/*`;
 export const PARITY_FACT_ID = "native-sdk-exclusion";
@@ -95,7 +95,7 @@ export const REFERENCE_SCOPES = [
 export const SANCTIONED = [
   { path: "meetings/bot/package.json", needle: "@vexa/zoom-sdk-capture",
     reason: "the vendor-neutral TypeScript decoder of sdk-capture.v1 frames, which the operator-run probes under native-meeting/ resolve through the bot package; it links nothing, and no stock entrypoint imports it (the bot's src/ is in scope)" },
-  { path: "meetings/bot/package.json", needle: "runtime/native-meeting/test/*.test.mjs",
+  { path: "meetings/bot/package.json", needle: "side_processes/native-meeting/test/*.test.mjs",
     reason: "the bot's test scripts run the native path's offline tests (its IPC and contracts, with a fake addon); they load no SDK and are no entrypoint" },
 ];
 // What loads a native addon: a `require` of a `.node` file, of the wrapper, or of the addon path the

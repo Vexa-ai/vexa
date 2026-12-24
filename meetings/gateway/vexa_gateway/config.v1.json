@@ -85,7 +85,8 @@
       "class": "capability",
       "capability": "flows_service_door",
       "description": "flows-api's base URL (the name flows' mcp.tools.v1 manifest binds for the edge, base_url_env), for the door's inbound leg (/to-flows/*): a caller presents X-Internal-Secret to the door, never to flows, and the door forwards the allow-listed calls (FLOWS_INBOUND) with the flows key.",
-      "type": "address",      "targets": [
+      "type": "address",
+      "targets": [
         "compose",
         "helm"
       ]

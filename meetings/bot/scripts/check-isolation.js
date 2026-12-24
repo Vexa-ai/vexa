@@ -6,7 +6,7 @@
 // another brick's internals, never another domain, and never a relative path out of this package.
 // The orchestrator CORE imports only its own ports + node builtins; the @vexa/* fronts are
 // touched only at the composition root (src/index.ts). Two trees are scanned: src/ (TypeScript) and
-// runtime/ (the native meeting process, .mjs/.cjs). ESM (the package is "type":"module");
+// side_processes/ (the native meeting process, .mjs/.cjs). ESM (the package is "type":"module");
 // the gate runs `node scripts/check-isolation.js`.
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, dirname, resolve, sep } from "node:path";
@@ -15,7 +15,7 @@ import { builtinModules } from "node:module";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PKG = join(here, "..");
-const TREES = [[join(PKG, "src"), /\.ts$/], [join(PKG, "runtime"), /\.(mjs|cjs|js)$/]];
+const TREES = [[join(PKG, "src"), /\.ts$/], [join(PKG, "side_processes"), /\.(mjs|cjs|js)$/]];
 const pkg = JSON.parse(readFileSync(join(here, "..", "package.json"), "utf8"));
 const deps = new Set([...Object.keys(pkg.dependencies || {}), ...Object.keys(pkg.devDependencies || {})]);
 const builtins = new Set(builtinModules);
@@ -45,4 +45,4 @@ const walk = (d, pattern) => {
 };
 for (const [tree, pattern] of TREES) walk(tree, pattern);
 if (violations.length) { console.error("❌ ISOLATION VIOLATION:\n  " + violations.join("\n  ")); process.exit(1); }
-console.log(`✅ ISOLATION VERIFIED — scanned ${files} files in src/ and runtime/; every import intra-package, builtin, or declared dep.`);
+console.log(`✅ ISOLATION VERIFIED — scanned ${files} files in src/ and side_processes/; every import intra-package, builtin, or declared dep.`);

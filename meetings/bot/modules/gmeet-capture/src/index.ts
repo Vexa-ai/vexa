@@ -7,21 +7,38 @@
  * capture.v1 sink (bot: in-process; extension: WebSocket via @vexa/capture-codec). The capture.v1
  * model + wire codec is @vexa/capture-codec.
  */
-export { createPcmCaptureNode, WORKLET_SRC, PCM_WORKLET_PROCESSOR } from "./pcm-capture.js";
-export { createGmeetCapture } from "./gmeet-capture.js";
-export type { GmeetCapture } from "./gmeet-capture.js";
-export { createGmeetSpeakers } from "./gmeet-speakers.js";
-export type { GmeetSpeakers } from "./gmeet-speakers.js";
-export { createGmeetCaptureV1, pickBoundName } from "./gmeet-capture-v1.js";
-export type { GmeetCaptureV1, GmeetCaptureV1Options } from "./gmeet-capture-v1.js";
-export { GmeetChannelBinder } from "./gmeet-channel-binder.js";
-export type { GmeetChannelBinderOptions } from "./gmeet-channel-binder.js";
+export { createPcmCaptureNode, WORKLET_SRC, PCM_WORKLET_PROCESSOR } from "./pcm-worklet.js";
+export { createGmeetCapture } from "./audio.js";
+export type { GmeetCapture } from "./audio.js";
+export { createGmeetSpeakers } from "./speakers.js";
+export type { GmeetSpeakers } from "./speakers.js";
+export { createGmeetCaptureV1, pickBoundName } from "./capture.js";
+export type { GmeetCaptureV1, GmeetCaptureV1Options } from "./capture.js";
+export { GmeetChannelBinder } from "./naming.js";
+export type { GmeetChannelBinderOptions } from "./naming.js";
 export {
-  createGmeetChat, sendGmeetChatMessage, openGmeetChatPanel, prepareGmeetChatSend, rememberGmeetChatSent,
-  awaitGmeetChatLanded, countGmeetChatLines, isRecaptcha, isShown, gmeetChatPanelState,
-  findGmeetChatContainer, findGmeetChatComposer, findGmeetChatSendButton, findGmeetChatToggle,
-  GMEET_CHAT_COMPOSER_MARK, GMEET_CHAT_SEND_MARK,
-} from "./gmeet-chat.js";
+  createGmeetChat,
+  sendGmeetChatMessage,
+  prepareGmeetChatSend,
+  awaitGmeetChatLanded,
+  countGmeetChatLines,
+  GMEET_CHAT_COMPOSER_MARK,
+  GMEET_CHAT_SEND_MARK,
+  openGmeetChatPanel,
+  gmeetChatPanelState,
+  findGmeetChatContainer,
+  findGmeetChatComposer,
+  findGmeetChatSendButton,
+  findGmeetChatToggle,
+  rememberGmeetChatSent,
+  isRecaptcha,
+  isShown,
+} from "./chat/index.js";
 export type {
-  GmeetChat, GmeetChatHit, GmeetChatMessage, GmeetChatOptions, GmeetChatSendFailure, GmeetChatSendResult,
-} from "./gmeet-chat.js";
+  GmeetChat,
+  GmeetChatMessage,
+  GmeetChatOptions,
+  GmeetChatHit,
+  GmeetChatSendFailure,
+  GmeetChatSendResult,
+} from "./chat/index.js";

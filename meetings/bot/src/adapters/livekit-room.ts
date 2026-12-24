@@ -12,7 +12,7 @@
  * The SDK is injected (`sdk`) so the mapping is offline-provable; the live composition root passes
  * the real module.
  */
-import type { CallAudioFrame, CallParticipant, CallRoom, CallRoomHandlers } from '../call.js';
+import type { CallAudioFrame, CallParticipant, CallRoom, CallRoomHandlers } from '../orchestrator/call/index.js';
 
 /** The slice of @livekit/rtc-node this adapter uses. */
 export interface LiveKitSdk {

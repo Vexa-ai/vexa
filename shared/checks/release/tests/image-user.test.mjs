@@ -32,7 +32,7 @@ const ROOT_BY_DESIGN = {
     "one container for the whole stack: supervisord runs as root and starts every child as a distinct non-root uid",
   "meetings/bot/modules/join/Dockerfile.env":
     "the join debug harness's base environment, never shipped",
-  "meetings/bot/modules/join/Dockerfile.debug":
+  "meetings/bot/modules/join/debug/Dockerfile":
     "the join debug harness, never shipped",
   "meetings/bot/Dockerfile.mock":
     "a test double of the bot, never shipped",

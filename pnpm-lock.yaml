@@ -251,10 +251,6 @@ importers:
         version: 5.9.3
 
   meetings/bot/modules/recording:
-    dependencies:
-      playwright:
-        specifier: 1.56.0
-        version: 1.56.0
     devDependencies:
       '@types/node':
         specifier: ^20.0.0

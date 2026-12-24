@@ -1,19 +1,10 @@
 /**
- * LocalAgreement-N — the confirmation primitive for the mixed transcription engine.
- * As a turn's unconfirmed window is re-submitted to Whisper, only the WORDS that
- * are stable across N consecutive submissions are safe to confirm; the still-
- * forming tail stays pending. We confirm whole leading segments fully inside that
- * stable prefix — never a partial segment, never the trailing forming words.
+ * The rule: as a window is submitted to Whisper again and again, only the words that are the same across
+ * N answers in a row may confirm; the text still forming stays pending.
  *
- * N defaults to 3: live-mixed audio (Teams/Zoom AGC + jitter) makes a 2-pass
- * agreement confirm not-yet-settled text; requiring three identical passes only
- * commits genuinely-stable words. The driver pairs this with a TTL idle-finalize
- * (commit whatever is pending when updates stop) so the stricter threshold never
- * leaves text stuck.
- *
- * Pure + deterministic: no audio, no I/O. The driver owns the buffer, the cut,
- * the turn lifecycle, naming, and publishing; it calls this to decide how many
- * leading segments of one submission may confirm and carries the returned history.
+ * No audio, no I/O. N defaults to 3: on mixed meeting audio two matching answers still confirm text that
+ * later changes. The caller also confirms what is pending when updates stop, so a strict N never leaves
+ * words pending for ever.
  */
 
 /** Split into non-empty whitespace-separated words. */
@@ -23,48 +14,41 @@ export function words(text: string): string[] {
 
 /** Length of the longest common leading run of two word arrays. */
 export function longestCommonWordPrefix(a: string[], b: string[]): number {
-  let n = 0;
-  const max = Math.min(a.length, b.length);
-  for (let i = 0; i < max; i++) { if (a[i] === b[i]) n = i + 1; else break; }
-  return n;
+  return commonWordPrefix([a, b]);
 }
 
-/** Length of the leading run identical across ALL of `arrays` (≥1). The heart of
- *  LocalAgreement-N: a word confirms only if every one of the N passes agrees. */
+/** Length of the leading run identical across all of `arrays`. */
 export function commonWordPrefix(arrays: string[][]): number {
   if (arrays.length === 0) return 0;
-  const first = arrays[0];
+  const [first] = arrays;
   let n = 0;
-  for (let i = 0; i < first.length; i++) {
-    const w = first[i];
-    let all = true;
-    for (const a of arrays) { if (a[i] !== w) { all = false; break; } }
-    if (all) n = i + 1; else break;
-  }
+  while (n < first.length && arrays.every((a) => a[n] === first[n])) n++;
   return n;
 }
 
 export interface AgreementSegment {
-  /** Segment text (already gated + window-mapped by the driver). */
   text: string;
-  /** Audio-time end (ms) — used to drop segments overrunning the read window. */
+  /** End of the segment in audio time (ms). */
   endMs: number;
 }
 
 export interface AgreementResult {
-  /** Number of leading segments that may confirm this pass. */
+  /** How many leading segments may confirm on this pass. */
   confirmCount: number;
-  /** The recent submissions' words to carry into the next pass (`turn.history`,
-   *  newest first, capped at `agree-1`). Reset to [] when we advance. */
+  /** The recent answers' words to carry into the next pass, newest first, at most `agree - 1`.
+   *  Empty after a confirmation: the rest agrees afresh. */
   history: string[][];
 }
 
 /**
- * @param segments  this submission's gated, window-mapped Whisper segments
- * @param history   the previous (agree-1) submissions' words (the turn's `history`)
- * @param spanEndMs the end of the audio window actually read (live edge or boundary)
- * @param closing   on turn close everything confirms (last chance)
- * @param agree     consecutive identical passes required to confirm (default 3)
+ * How many leading segments of this answer may confirm: whole segments only, and none that ends more than a
+ * second past the audio read.
+ *
+ * @param segments  this answer's segments
+ * @param history   what the last call returned
+ * @param spanEndMs end of the audio actually read
+ * @param closing   the turn is ending: everything confirms
+ * @param agree     answers in a row that must match
  */
 export function localAgreement(
   segments: AgreementSegment[],
@@ -76,8 +60,6 @@ export function localAgreement(
   const currentWords = segments.flatMap((s) => words(s.text));
   if (closing) return { confirmCount: segments.length, history };
 
-  // Need `agree` consecutive submissions (this one + agree-1 carried) before any
-  // word can confirm — until then, hold everything pending.
   const passes = [currentWords, ...history];
   const prefixLen = passes.length >= agree ? commonWordPrefix(passes.slice(0, agree)) : 0;
 
@@ -86,16 +68,13 @@ export function localAgreement(
     let remaining = prefixLen;
     for (const s of segments) {
       const n = words(s.text).length;
-      if (remaining >= n) { remaining -= n; confirmCount++; }
-      else break; // partial segment — don't emit partial
+      if (remaining < n) break;
+      remaining -= n;
+      confirmCount++;
     }
-    // Never confirm past the submitted window: the tail guard already holds the
-    // still-forming words; drop any segment whose end overruns the read audio.
     while (confirmCount > 0 && segments[confirmCount - 1].endMs > spanEndMs + 1000) confirmCount--;
   }
 
-  // On advance, reset the history (the tail re-agrees fresh); else carry the last
-  // agree-1 submissions (newest first).
   const next = confirmCount > 0 ? [] : [currentWords, ...history].slice(0, agree - 1);
   return { confirmCount, history: next };
 }

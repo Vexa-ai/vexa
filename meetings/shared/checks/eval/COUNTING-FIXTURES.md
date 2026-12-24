@@ -59,7 +59,7 @@ speaker.
 
 ## Related
 
-- `meetings/bot/modules/gmeet-pipeline/src/count-channelswitch.test.ts` — a counting oracle on synthetic
+- `meetings/bot/modules/gmeet-pipeline/src/pipeline/tests/count-channelswitch.test.ts` — a counting oracle on synthetic
   PCM with no STT.
 - [`shared/docs/adr/0010-fail-loud-and-attributable.md`](../../../../shared/docs/adr/0010-fail-loud-and-attributable.md) —
   why a loss has to name its stage.

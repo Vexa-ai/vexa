@@ -9,7 +9,7 @@
  *                                bank-profile|brain-packages|brain-install|fast|all]
  */
 import { readdirSync, existsSync, lstatSync, readFileSync, writeFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execSync, execFileSync, spawn, spawnSync } from "node:child_process";
 // execFileSync, not execSync, wherever a command carries a PATH we computed (ROOT is
@@ -161,16 +161,23 @@ function schemaHash(d) {
   return h.digest("hex");
 }
 
-// gate:readme (P12) — every non-ignored dir (incl. root) has a non-empty README.md
+// gate:readme (P12) — every top folder and every module has a README.md that says why it exists. A folder
+// inside a module (the nearest folder above it with a package.json or a pyproject.toml) needs none of its own
+// where the module's README names it, as `name/`, alone or in a path.
 function gateReadme() {
+  const text = (d) => { const r = join(d, "README.md"); return existsSync(r) ? readFileSync(r, "utf8").trim() : ""; };
+  const isModule = (d) => existsSync(join(d, "package.json")) || existsSync(join(d, "pyproject.toml"));
+  const named = (d) => {
+    if (d === ROOT || isModule(d)) return false;
+    let up = dirname(d);
+    while (up !== ROOT && !isModule(up)) up = dirname(up);
+    return up !== ROOT && text(up).split(/[^\w.\-/]+/).some((word) => word.split("/").slice(0, -1).includes(basename(d)));
+  };
   // A folder named tests, and what lies under it, says what it is by its name.
   const dirs = [ROOT, ...walkDirs()].filter((d) => !rel(d).split("/").includes("tests"));
-  const missing = dirs.filter((d) => {
-    const r = join(d, "README.md");
-    return !existsSync(r) || readFileSync(r, "utf8").trim().length === 0;
-  });
-  if (missing.length) return fail(missing.map((d) => `missing/empty README: ${rel(d)}/`));
-  console.log(`  ✓ gate:readme — ${dirs.length} dirs each carry a README`);
+  const missing = dirs.filter((d) => !text(d) && !named(d));
+  if (missing.length) return fail(missing.map((d) => `missing/empty README: ${rel(d)}/ (inside a module, its README may name the folder instead)`));
+  console.log(`  ✓ gate:readme — ${dirs.length} dirs: each has a README, or its module's README names it`);
   return true;
 }
 
@@ -990,17 +997,17 @@ function gateReplay() {
 }
 
 // gate:telemetry (O-TEL-1/3) — captured-signal.v1 + flagged-issue.v1 exist (their goldens conform
-// via gate:schema), and the capture-bridge TelemetrySink tap is proven by src/telemetry.test.ts (a
+// via gate:schema), and the capture-bridge TelemetrySink tap is proven by src/telemetry/tests/telemetry.test.ts (a
 // fed frame reaches the sink, conforms, round-trips through @vexa/capture-codec). RED if a contract
 // or the tap test is absent. (Runs after gate:node for a fresh build.)
 function gateTelemetry() {
   const need = ["captured-signal", "flagged-issue"];
   const miss = need.filter((n) => !walkDirs().some((d) => new RegExp(`(^|/)contracts/${n}\\.v\\d+$`).test(rel(d).replace(/\\/g, "/"))));
   if (miss.length) return fail(miss.map((n) => `gate:telemetry — ${n}.v1 contract is missing`));
-  const taps = packageDirs().filter((d) => existsSync(join(d, "src", "telemetry.test.ts")));
-  if (!taps.length) return fail(["gate:telemetry — no capture-bridge TelemetrySink unit test (src/telemetry.test.ts)"]);
+  const taps = packageDirs().filter((d) => existsSync(join(d, "src", "telemetry", "tests", "telemetry.test.ts")));
+  if (!taps.length) return fail(["gate:telemetry — no capture-bridge TelemetrySink unit test (src/telemetry/tests/telemetry.test.ts)"]);
   for (const d of taps) {
-    try { execSync("pnpm exec tsx src/telemetry.test.ts", { cwd: d, stdio: "pipe" }); }
+    try { execSync("pnpm exec tsx src/telemetry/tests/telemetry.test.ts", { cwd: d, stdio: "pipe" }); }
     catch (e) { return fail([`telemetry ${rel(d)}:\n${errText(e).slice(-2000)}`]); }
   }
   console.log(`  ✓ gate:telemetry — captured-signal.v1 + flagged-issue.v1 present; capture tap proven`);

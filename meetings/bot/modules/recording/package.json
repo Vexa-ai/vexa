@@ -1,7 +1,7 @@
 {
   "name": "@vexa/recording",
   "version": "0.1.0",
-  "description": "Recording brick — acquire (PulseAudio/MediaRecorder) + deliver (chunked upload) → recording.v1. Node twin of the recording.v1 master codec (buildRecordingMaster ↔ meeting-api recording_codec.py).",
+  "description": "A meeting's recording on its way out: the display as live HLS, the upload of each chunk, and the master file from chunks (recording.v1).",
   "type": "commonjs",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -11,12 +11,10 @@
   "files": ["dist"],
   "scripts": {
     "build": "tsc",
-    "test": "tsx src/golden.test.ts && tsx src/golden-lifecycle.test.ts && tsx src/assemble.smoke.test.ts && tsx src/init-segment.test.ts && tsx src/wav-chunks.test.ts && tsx src/chunk-retry.test.ts",
+    "test": "node ../../scripts/run-tests.mjs src",
     "check:isolation": "node scripts/check-isolation.js"
   },
-  "dependencies": {
-    "playwright": "1.56.0"
-  },
+  "dependencies": {},
   "devDependencies": {
     "@types/node": "^20.0.0",
     "tsx": "^4.19.0",

@@ -109,6 +109,7 @@ The two that need no meeting, model or server, from the repository root:
 ```bash
 pnpm --filter @vexa/bot run replay        # replays the committed signal through the real pipeline
 node meetings/shared/checks/eval/flag.test.mjs     # flagged-issue.v1 → store → replay route
+node meetings/shared/checks/eval/launch.test.mjs   # launched bots may speak
 ```
 
 `replay` runs the fixture twice with a fixed STT stand-in and asserts identical output, the expected
