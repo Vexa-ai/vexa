@@ -104,7 +104,6 @@ class SqlTranscriptSearch:
         name = "ix_transcription_text_fts"
         # AUTOCOMMIT: CREATE/DROP INDEX CONCURRENTLY cannot run in a transaction block.
         engine = self._session_factory.kw["bind"] if hasattr(self._session_factory, "kw") else None
-        engine = engine or getattr(self, "_engine", None)
         if engine is None:
             return {"status": "skipped", "reason": "no engine handle"}
 
