@@ -30,8 +30,8 @@ export interface SttGateConfig {
  * overload answer (429, 503, a 5xx relaying an upstream 429) it pauses ALL submissions — for the
  * Retry-After the STT gave, else a jittered exponential backoff — instead of each request retrying on
  * its own schedule. After `breakerThreshold` consecutive overloads the breaker opens: once the pause
- * ends a single probe goes out, and the rest follow only when the STT serves it or refuses just its form. Held requests leave in the
- * order they arrived, so no window is lost or reordered while it waits.
+ * ends a single probe goes out, and the rest follow only when the STT serves it or refuses just its
+ * form. Held requests leave in the order they arrived, so no window is lost or reordered while it waits.
  */
 export class SttGate implements SttPressure {
   private readonly maxConcurrent: number;

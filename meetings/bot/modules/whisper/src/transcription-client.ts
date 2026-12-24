@@ -82,7 +82,10 @@ export class TranscriptionClient {
             + `exceeded ${prepared.timeoutMs}ms on attempt ${attempt}/${attempts}`);
         }
         if (this.wroteItWrong(fault, prepared.shape)) {   // the next way of writing it is not a retry
-          if (wasProbe) this.gate.onSuccess();            // the service answers; only the form was wrong
+          if (wasProbe) {
+            this.gate.onSuccess();   // the service answers; only the form was wrong
+            log(`[TranscriptionClient] [STT-PROBE] request ${requestId}, the probe, was refused only for its form; sending it in the next one`);
+          }
           continue;
         }
         const delayMs = this.retryDelay(fault, attempt, attempts);
