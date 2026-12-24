@@ -121,6 +121,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
   // Meeting key → the run of its newest ingest connection, set when the connection opens: only that
   // connection registers as the meeting's session and marks the meeting completed when it ends.
   const newestRun = new Map<string, number>();
+  const ingestDone = new Map<WebSocket, Promise<void>>();   // each running ingest session → its end, which close() waits for
   const makeMixed = opts.mixedTranscriber ?? ((cb: ChunkedTranscriberCallbacks) => ChunkedTranscriber.create(cb));
   const keyOf = (p: string, n: string) => `${p}/${n}`;
   // What a /ws open with the key in the URL is told (ws.v1 api_key_query_removed), then close 4401.
@@ -541,6 +542,8 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
       if (f) { lastFrameMs = Date.now(); pipe?.feedAudio(f.speakerIndex, f.speakerIndex === MIC_CHANNEL ? 'You' : f.speakerName, f.samples, f.ts); }
     });
     let finished = false;
+    let markDone!: () => void;
+    ingestDone.set(ws, new Promise<void>((r) => { markDone = r; }));
     const finish = async () => {
       if (finished) return; finished = true;
       // A newer connection to the same meeting may have registered meanwhile: the meeting stays its.
@@ -549,6 +552,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
       if (hb) clearInterval(hb); clearInterval(watchdog); tape?.end(); recSink.close(`${key}#${run}`);
       try { await tc?.dispose(); await micTc?.dispose(); await pipe?.dispose(); } catch { /* */ }
       const m = meetings.get(key); if (m && latest) m.status = 'completed'; log(`[desktop] ■ ${key}`);
+      ingestDone.delete(ws); markDone();
     };
     // The finalizer the gateway's /extension/sessions/end calls: finish the
     // pipeline (flush + mark completed) AND drop the socket so the client's WS
@@ -567,7 +571,10 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
     close: async () => {
       for (const c of wss.clients) c.terminate();
       wss.close();
+      const ending = [...ingestDone.values()];
+      for (const c of ingest.clients) c.terminate();   // each ingest session finishes on its close
       ingest.close();
+      await Promise.all(ending);
       gateway.closeAllConnections?.();   // force-drop keep-alive (fetch) conns so close() resolves
       await new Promise<void>((r) => gateway.close(() => r()));
     },

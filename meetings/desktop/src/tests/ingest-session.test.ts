@@ -4,7 +4,7 @@
  * model and no speech-to-text service are needed: the test drives the lane's callbacks itself.
  * Run: npx tsx src/tests/ingest-session.test.ts
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
@@ -228,6 +228,25 @@ async function main(): Promise<void> {
     check('the meeting is completed', status === 'completed', String(status));
     live.close();
     await desk.close();
+  }
+
+  console.log('\n=== the host closes with an ingest connection open ===');
+  {
+    const desk = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true });
+    const ws = await connect(desk.ingestPort, 'google_meet', 'open-at-close');
+    const gone = new Promise<boolean>((r) => { ws.on('close', () => r(true)); setTimeout(() => r(false), 1000); });
+    await desk.close();
+    check('the ingest connection is closed', await gone, `readyState ${ws.readyState}`);
+  }
+  {
+    const dir = mkdtempSync(join(tmpdir(), 'vexa-rec-close-'));
+    const desk = await startDesktop({ ingestPort: 0, gatewayPort: 0, quiet: true, recordingsDir: dir });
+    const ws = await connect(desk.ingestPort, 'google_meet', 'recording-at-close');
+    ws.send(rec(0, false, wavChunk([3, 3, 3, 3])));
+    await sleep(100);
+    await desk.close();
+    check('when close() returns, the open session\'s recording is on disk', readdirSync(dir).some((f) => f.endsWith('.wav')), JSON.stringify(readdirSync(dir)));
+    rmSync(dir, { recursive: true, force: true });
   }
 
   console.log('\n=== a transcriber that cannot start ===');
