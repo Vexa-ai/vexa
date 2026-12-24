@@ -16,9 +16,10 @@ what it logs is masked in `doors/outbound`.
 | `config.v1.json` | the declaration of every setting this service reads |
 | `declared_settings.py` | the shared check of that declaration at boot, the state of each optional part, and how one setting is read |
 | `features.py` | which optional features this deployment has switched on |
+| `media_tools.py` | the environment ffmpeg and ffprobe run in |
 | `stt_client.py` | one request to a transcription service, for a recording |
 
 ## Tests
 
-`tests/` proves the settings check, the flag reading, the metrics' names and labels, and that one replica
-runs a tick.
+`tests/` proves the settings check, the flag reading, the metrics' names and labels, the environment of the
+media tools, and that one replica runs a tick.
