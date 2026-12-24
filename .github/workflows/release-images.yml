@@ -7,6 +7,7 @@
 #   labels         every pushed image names this commit, its repository and its version, read by digest
 #   alias-candidate    instead of a build, when a reviewed candidate map names this stable version: the
 #                  bytes that were witnessed get the stable tag, nothing is rebuilt
+#                  preflight refuses a stable version without that map once a pre-release of it is published
 #   sbom           SPDX list of what the images were built from (ADR-0004)
 #   candidate      release-candidate.yml over the published images
 #   validate-*-delta, scan-delta, candidate-delta-receipt   the same when only Bot and Lite were rebuilt
@@ -130,10 +131,12 @@ jobs:
         id: candidate
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           set -euo pipefail
           MAP="shared/docs/releases/$VERSION/candidate-images.json"
           if [ ! -f "$MAP" ]; then
+            if [ "$PRERELEASE" != "true" ]; then node shared/checks/release/stable-needs-map.mjs "$VERSION"; fi
             {
               echo "reuse_candidate=false"
               echo "candidate_map="

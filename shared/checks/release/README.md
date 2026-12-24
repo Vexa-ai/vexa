@@ -12,6 +12,9 @@ single transition release that also pushes each service image under its old `v01
 name in the same push (one digest); `LEGACY_DUAL_PUSH_ENDS_AFTER` stops it from v0.13.4.
 `image-names.test.mjs` fails any surface that still writes an old name outside the frozen records.
 
+`stable-needs-map.mjs` stops a stable version that has no candidate map once a pre-release of it is on Docker Hub, before
+anything is made or pushed.
+
 `image-labels.mjs` proves that every published image names the commit it was made from, its repository and its
 version, on each platform and read by digest. `release-images.yml` sets the labels and runs it after the push; the
 file it leaves (`published-images-<version>`) holds the digests in the shape of a candidate map's `images`.

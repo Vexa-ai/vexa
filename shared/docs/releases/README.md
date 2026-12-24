@@ -92,6 +92,10 @@ review. Until it is done, the candidate has no reviewed identity — which is ex
    map, so the hash changes with them). Commit as
    `release: freeze <candidate> validation identity (run <id>, all legs green)`.
 
+**If the map is forgotten**, `release-images` for the stable version stops in `preflight`, before any image is made or
+pushed, as long as a pre-release of that version is on Docker Hub (`shared/checks/release/stable-needs-map.mjs`). Commit the
+map and run the version again.
+
 **Where the identity check stays fail-closed** — a deferral is only ever the freeze window:
 any stable (non-prerelease) version, and any version a committed
 map already names still refuse to run without a reviewed, pinned identity. `release-publish` carries
