@@ -71,7 +71,12 @@ the next upgrade fills what it wrote meanwhile.
 
 ## Part 2: erase the values
 
-Before: every replica runs this release, and nobody intends to return to the previous one.
+Before:
+
+- every replica runs this release, and nobody intends to return to the previous one;
+- every other service of yours that reads `api_tokens` directly finds a key by its hash, on every replica. One that
+  finds it by `token` refuses every key after the erase, and so does its previous version if you put it back;
+- nothing reads a key's value back from the table: after the erase there is none to read.
 
 ```bash
 python -m admin_api.erase_key_values           # counts only, writes nothing
