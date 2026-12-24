@@ -387,6 +387,8 @@ first: most services name the settings to correct there. Change 5 says which do 
   key of its own, for decisions in the parts that left; every meeting route takes both. The dashboard's key list leaves it out, and the
   operator's list marks it `sign_in`. Signing out removes it from the browser; to end it before its 30 days, delete it with
   `DELETE /admin/tokens/{id}`. 0.14 also ended a person's older sign-ins beyond the last few; 0.15 lets each run its 30 days.
+- **Older browser sign-ins end at the upgrade.** A session, or a `terminal-login` key with the `browser` scope, that had no end gets one
+  30 days after it was made, so one made more than 30 days ago ends at once and its browser is asked to sign in again.
 
 - **`automatic_leave.max_bot_time` works.** It was accepted and ignored; now it sets how long the bot stays in the meeting, up to
   the deployment's `BOT_MAX_ACTIVE_MS` (4 hours by default) and never less than the bot's other timeouts plus a minute.
@@ -1081,7 +1083,7 @@ meeting running: a bot that one version started is refused by the other.
 
 | What | On the way back |
 |---|---|
-| Database | The earlier version runs on it. 0.15 only adds to it: `api_tokens.token_hash` and its index. After you run `python -m admin_api.erase_key_values --apply`, which is your choice, there is no way back. |
+| Database | The earlier version runs on it. 0.15 adds `api_tokens.token_hash` and its index. It also sets `api_tokens.expires_at` on browser sign-ins that had no end (sessions, and `terminal-login` keys with the `browser` scope): 30 days after each was made (one with no creation time: 30 days after the upgrade), so an older one has already ended. The earlier versions refuse an ended key as well, so that stays after going back, and people sign in again. After you run `python -m admin_api.erase_key_values --apply`, which is your choice, there is no way back. |
 | PostgreSQL in Compose | 0.15 runs 17.12, the versions before it 17.11 or older. They run on the same data. Restore only the dump you made before the upgrade: one made after going back may hold a line (`pg_attver`) that 17.11 refuses. To make new dumps, keep the 17.12 image. |
 | Meetings and recordings made on 0.15 | Stay in the same tables and storage. Reading them with the earlier version has not been tried. |
 | Recordings, back to a version with MinIO | The old ones are in its volume, untouched. Those made on 0.15 are only in the new storage: that version does not play them. |
