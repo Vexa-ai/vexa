@@ -1,7 +1,7 @@
 """StatusBySession, the stand-in side."""
 from __future__ import annotations
 
-from typing import Optional
+from typing import Callable, Optional
 
 from vexa_meeting_api.bots.spawn.fakes.meeting_rows import MeetingTable
 
@@ -41,12 +41,15 @@ class InMemoryStatusBySession:
         failure_stage: Optional[str] = None,
         data: Optional[dict] = None,
         only_from: Optional[str] = None,
+        only_over: Optional[Callable[[Optional[str]], bool]] = None,
     ) -> Optional[dict]:
         sess = next((s for s in self._table.sessions if s["session_uid"] == session_uid), None)
         if sess is None:
             return  # unknown session — no-op (mirrors the SQL adapter)
         row = self._table.meetings.get(sess["meeting_id"])
         if row is None or (only_from is not None and row["status"] != only_from):
+            return
+        if only_over is not None and not only_over(row["status"]):
             return
         row["status"] = status
         if completion_reason is not None:

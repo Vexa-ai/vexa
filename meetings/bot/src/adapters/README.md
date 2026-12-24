@@ -5,7 +5,7 @@ orchestrator (`../orchestrator/ports.ts`). `../wiring/` builds them.
 
 | File | Why it exists |
 |---|---|
-| `lifecycle-http.ts` | Status reports: posted to meeting-api with the session's token, retried within a bound. |
+| `lifecycle-http.ts` | Status reports: posted to meeting-api with the session's token, in order. One from inside the meeting is tried until meeting-api takes or refuses it; the end, a bounded number of times. |
 | `transcript-redis.ts` | The transcript: a stream entry for the durable copy and a publish for the live view. Each entry is signed for its meeting, and the collector drops any other. |
 | `acts-redis.ts` | Commands from the user: subscribes to the meeting's channel and passes on those the contract knows. |
 | `voice-note-redis.ts` | The audio of a voice note, read from its stream. |

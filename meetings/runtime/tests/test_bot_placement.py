@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -54,7 +55,7 @@ def _clean(monkeypatch):
 def _spawn(monkeypatch, profile, resource_class=None, avoid=None, env=None) -> dict:
     api = FakeApi().install(monkeypatch)
     rt = Runtime(backend=K8sBackend(namespace="ns"), profiles=default_registry(), grace_sec=0.1,
-                 workspace_store=StoreConfig())
+                 workspace_store=StoreConfig(), clock=SimpleNamespace(now=lambda: 0.0))
     spec = {"workloadId": "mtg-9-a1", "profile": profile, "env": env or {}}
     if resource_class:
         spec["resourceClass"] = resource_class

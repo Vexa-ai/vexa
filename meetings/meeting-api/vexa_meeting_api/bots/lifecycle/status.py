@@ -159,3 +159,28 @@ def bot_status_from_persisted(status: Optional[str]) -> Optional[BotStatus]:
     if status is None:
         return None
     return PERSISTED_STATUS_TO_BOT_STATUS.get(status)
+
+
+def _reachable(frm: Optional[BotStatus]) -> frozenset[BotStatus]:
+    seen: set[BotStatus] = set()
+    ahead = list(LEGAL_TRANSITIONS[frm])
+    while ahead:
+        status = ahead.pop()
+        if status not in seen:
+            seen.add(status)
+            ahead.extend(LEGAL_TRANSITIONS[status])
+    return frozenset(seen)
+
+
+_AHEAD_OF: Dict[Optional[BotStatus], frozenset[BotStatus]] = {frm: _reachable(frm) for frm in LEGAL_TRANSITIONS}
+
+
+def moves_row_forward(persisted: Optional[str], to: BotStatus) -> bool:
+    """Does writing `to` over a meeting row in status `persisted` take the meeting forward?
+
+    Wider than `can_transition`: a report whose write failed leaves the row more than one move behind, and
+    the next report must still land. False when the row is at `to` already, is past it, or has ended. An end
+    lands on every row that has none.
+    """
+    frm = bot_status_from_persisted(persisted)
+    return to is not frm and to in _AHEAD_OF[frm]

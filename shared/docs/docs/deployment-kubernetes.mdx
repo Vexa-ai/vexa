@@ -399,7 +399,8 @@ letters, digits and `-`, at most 63 characters), the runtime lowercases it, repl
 with `-`, cuts it to fit and appends a 10-character hash of the id. Two ids never share a name, and a
 restarted runtime derives the same name again. Ids that were already valid keep their names. The id itself is kept verbatim in the Pod's
 `runtime.workload_id` annotation, and the runtime reads it from there when it re-adopts Pods after a
-restart.
+restart. The `runtime.launch` annotation holds what else it needs then: the profile, the address its events go to, the
+limits and the start. It holds no environment value and no credential.
 
 ### Scheduling spawned Pods on a tainted / dedicated pool
 

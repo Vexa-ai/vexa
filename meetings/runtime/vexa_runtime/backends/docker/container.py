@@ -105,7 +105,7 @@ def create_body(workload_id: str, runnable: Runnable, env: Mapping[str, str]) ->
         "Image": runnable.image,
         "Env": [f"{k}={v}" for k, v in spawn_env.items()],
         "Labels": {MANAGED_LABEL: "true", WORKLOAD_ID_LABEL: workload_id,
-                   **runnable.labels},
+                   **runnable.annotations, **runnable.labels},
         "HostConfig": host_config,
     }
     if dev_src:

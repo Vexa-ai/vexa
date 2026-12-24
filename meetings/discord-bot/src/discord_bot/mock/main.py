@@ -70,13 +70,8 @@ async def run_mock(
     transcript = TranscriptSink(redis_client, meeting_id, native_meeting_id=inv.get("nativeMeetingId"),
                                 token=inv.get("token"))
 
-    callback_url = inv.get("meetingApiCallbackUrl")
-    post = http_post or _real_http_post
-    lifecycle = (
-        LifecycleSink(callback_url, token=inv.get("token"), post=post, log=log)
-        if callback_url
-        else LifecycleSink("", post=post, log=log)
-    )
+    lifecycle = LifecycleSink(inv.get("meetingApiCallbackUrl") or "", token=inv.get("token"),
+                              post=http_post or _real_http_post, log=log)
 
     seg_counter = {"n": 0}
 

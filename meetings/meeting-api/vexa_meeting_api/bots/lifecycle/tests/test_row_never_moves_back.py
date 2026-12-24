@@ -1,0 +1,113 @@
+"""A report writes its status over a meeting row only when it takes the meeting forward from the status the row
+has, whatever the record of the process that got the report says. Two applications over one repository are two
+replicas."""
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+from fastapi.testclient import TestClient
+
+from vexa_meeting_api import create_app
+from vexa_meeting_api.bots.lifecycle.status import BotStatus, PERSISTED_STATUS_TO_BOT_STATUS, moves_row_forward
+from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
+
+ENDPOINT = "/bots/internal/callback/lifecycle"
+J, A, H, L, C, F = (BotStatus.JOINING, BotStatus.AWAITING_ADMISSION, BotStatus.NEEDS_HELP, BotStatus.ACTIVE,
+                    BotStatus.COMPLETED, BotStatus.FAILED)
+
+FORWARD = {
+    "requested": {J, A, H, L, C, F},
+    "joining": {A, H, L, C, F},
+    "awaiting_admission": {H, L, C, F},
+    "needs_help": {A, L, C, F},
+    "active": {C, F},
+    "stopping": {C, F},
+    "completed": set(),
+    "failed": set(),
+    "a status of another release": {J, A, H, L, C, F},
+}
+
+
+def test_every_status_of_a_row_is_listed():
+    assert set(PERSISTED_STATUS_TO_BOT_STATUS) <= set(FORWARD)
+
+
+@pytest.mark.parametrize("row", FORWARD)
+@pytest.mark.parametrize("to", list(BotStatus))
+def test_what_may_be_written_over_a_row(row, to):
+    assert moves_row_forward(row, to) is (to in FORWARD[row])
+
+
+class _Replicas:
+    def __init__(self, count: int = 2) -> None:
+        self.repo = InMemoryMeetingRepo()
+        self.meeting = asyncio.run(self.repo.create_meeting(
+            user_id=1, platform="google_meet", native_meeting_id="m1", data={}))["id"]
+        asyncio.run(self.repo.create_session(meeting_id=self.meeting, session_uid="s"))
+        self.apps = [create_app(open_callbacks=True, meeting_repo=self.repo) for _ in range(count)]
+        self.doors = [TestClient(app) for app in self.apps]
+
+    def report(self, replica: int, status: str, **fields):
+        return self.doors[replica].post(ENDPOINT, json={"connection_id": "s", "status": status, **fields})
+
+    @property
+    def row(self) -> dict:
+        return self.repo._meetings[self.meeting]
+
+
+@pytest.mark.parametrize("late", ["awaiting_admission", "needs_help"])
+def test_a_late_report_at_another_replica_leaves_an_active_meeting_active(late):
+    both = _Replicas()
+    assert both.report(0, "joining").status_code == 200
+    assert both.report(1, "active").status_code == 200
+    trail = list(both.row["data"]["status_transition"])
+
+    answer = both.report(0, late)
+
+    assert answer.status_code == 409 and answer.json()["from"] == "active"
+    assert both.row["status"] == "active" and both.row["data"]["status_transition"] == trail
+    assert [e["data"]["status_change"]["new_status"] for e in both.apps[0].state.status_change_webhooks] == ["joining"]
+    # The replica goes on from the row: the end is the end of a bot that was in the meeting.
+    assert both.report(0, "completed", completion_reason="stopped").status_code == 200
+    assert both.row["status"] == "completed"
+    assert [e["to"] for e in both.row["data"]["status_transition"]] == ["joining", "active", "completed"]
+
+
+def test_active_sent_again_to_another_replica_is_a_repeat():
+    both = _Replicas()
+    both.report(0, "joining")
+    both.report(1, "active")
+    trail = list(both.row["data"]["status_transition"])
+
+    assert both.report(0, "active").status_code == 200
+    assert both.row["data"]["status_transition"] == trail
+    assert len(both.apps[0].state.status_change_webhooks) == 1      # `joining` only: the start is told once
+
+
+def test_active_after_a_stop_keeps_the_stop():
+    both = _Replicas()
+    both.report(0, "joining")
+    both.report(1, "active")
+    both.row.update(status="stopping")
+    both.row["data"]["stop_requested"] = True
+
+    assert both.report(0, "active").status_code == 200
+    assert both.row["status"] == "stopping"
+    both.report(0, "completed", completion_reason="left_alone")
+    assert both.row["status"] == "completed" and both.row["data"]["completion_reason"] == "stopped"
+
+
+def test_a_report_whose_write_failed_does_not_hold_back_the_next_one():
+    one = _Replicas(1)
+    write, one.repo.update_meeting_status = one.repo.update_meeting_status, _down
+    one.report(0, "joining")
+    assert one.row["status"] == "requested"
+    one.repo.update_meeting_status = write
+
+    assert one.report(0, "active").status_code == 200
+    assert one.row["status"] == "active"
+
+
+async def _down(**_):
+    raise ConnectionError("the database is away")

@@ -60,10 +60,6 @@ async def _http_post(url: str, headers: dict, body: str) -> tuple[bool, int]:
         return res.is_success, res.status_code
 
 
-async def _no_callback_post(url: str, headers: dict, body: str) -> tuple[bool, int]:
-    raise RuntimeError("invocation.v1: meetingApiCallbackUrl not set — nowhere to POST lifecycle.v1 events")
-
-
 async def _name_for(guild: discord.Guild, cache: dict[int, str], user_id: int) -> str:
     if user_id in cache:
         return cache[user_id]
@@ -133,11 +129,7 @@ async def run(env: Optional[dict[str, str]] = None) -> int:
     transcript = TranscriptSink(redis_client, meeting_id, native_meeting_id=native_meeting_id,
                                 token=inv.get("token"))
 
-    callback_url = inv.get("meetingApiCallbackUrl")
-    if callback_url:
-        lifecycle = LifecycleSink(callback_url, token=inv.get("token"), post=_http_post, log=_log)
-    else:
-        lifecycle = LifecycleSink("", post=_no_callback_post, log=_log)
+    lifecycle = LifecycleSink(inv.get("meetingApiCallbackUrl") or "", token=inv.get("token"), post=_http_post, log=_log)
 
     transcription_url = inv.get("transcriptionServiceUrl") if inv.get("transcribeEnabled", True) else None
     stt_client = httpx.AsyncClient()

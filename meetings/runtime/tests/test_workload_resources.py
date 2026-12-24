@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import re
+from types import SimpleNamespace
 
 import pytest
 
@@ -66,7 +67,8 @@ class _RecordingBackend:
 
 
 def _runtime(backend, profiles) -> Runtime:
-    return Runtime(backend=backend, profiles=profiles, grace_sec=0.1)
+    return Runtime(backend=backend, profiles=profiles, grace_sec=0.1,
+                   clock=SimpleNamespace(now=lambda: 0.0))
 
 
 def test_spec_resources_reach_the_backend():

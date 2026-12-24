@@ -17,7 +17,7 @@ from vexa_meeting_api.bots.lifecycle.callbacks.ports import CallbackParts
 from vexa_meeting_api.bots.lifecycle.occurrence import TERMINAL_STATUSES
 from vexa_meeting_api.bots.lifecycle.receiver import conforms
 from vexa_meeting_api.bots.lifecycle.sink import StatusChange
-from vexa_meeting_api.bots.lifecycle.status import IllegalTransition, TransitionSource
+from vexa_meeting_api.bots.lifecycle.status import IllegalTransition, TransitionSource, moves_row_forward
 from vexa_meeting_api.bots.lifecycle.status_webhook import build_status_change_envelope
 from vexa_meeting_api.machinery.infra import metrics
 from vexa_meeting_api.machinery.infra.logs import log_event
@@ -49,6 +49,11 @@ async def apply_lifecycle_event(
     await _restore_record(parts, body)
     try:
         change = await _advance(parts, body, transition_source, force_terminal_on_destroy)
+        # Made before the record grows by what closing the meeting adds to it.
+        status_change = None if change.no_op else build_status_change_envelope(change)
+        row, ahead = (None, None) if change.no_op else await _persist(parts, change)
+        if ahead is not None:
+            change = _take_row(parts, body, change, ahead, transition_source, force_terminal_on_destroy)
     except IllegalTransition as refused:
         return 409, illegal(refused)
 
@@ -56,10 +61,7 @@ async def apply_lifecycle_event(
         # A repeat (the bot sends its end up to three times) is acknowledged and sends nothing twice.
         await _keep_first_audio_report(parts, change)
     else:
-        # Made before the record grows by what closing the meeting adds to it.
-        status_change = build_status_change_envelope(change)
         parts.recent.status_change.append(status_change)
-        row = await _persist(parts, change)
         if row is not None:
             metrics.bot_status_changed(row.get("platform"), change.old_status, change.record.status,
                                        row.get("created_at"), change.record.failure_stage)
@@ -147,14 +149,34 @@ async def _stored_state(parts: CallbackParts, connection_id: str, failed_event: 
         return None
 
 
-async def _persist(parts: CallbackParts, change: StatusChange) -> Optional[dict]:
-    """Write the move to the meeting row. None when the write failed or no row has this session."""
+async def _persist(parts: CallbackParts, change: StatusChange) -> tuple[Optional[dict], Optional[dict]]:
+    """Write the move to the meeting row, unless the row is at or past it: `(the row written, the state of a
+    row that is ahead)`. Both None when the write failed or no row has this session.
+
+    The row decides, under its lock: this replica's record may be behind what another one has stored.
+    """
+    def forward(status: Optional[str]) -> bool:
+        return moves_row_forward(status, change.new_status)
+
     try:
-        row = await write_record(parts, change, change.record.data)
+        row = await write_record(parts, change, change.record.data, only_over=forward)
     except Exception as e:  # noqa: BLE001
         _warn("lifecycle_persist_failed", error=str(e))
-        return None
-    return row if isinstance(row, dict) else None
+        return None, None
+    if isinstance(row, dict):
+        return row, None
+    stored = await _stored_state(parts, change.record.connection_id, "lifecycle_refresh_failed")
+    return None, (stored if stored and not forward(stored.get("status")) else None)
+
+
+def _take_row(parts: CallbackParts, body: dict, refused: StatusChange, stored: dict, source: TransitionSource,
+              force: bool) -> StatusChange:
+    """Put the row's state in place of the record it refused, and ask the sink again: a repeat when the row is
+    at that status already, `IllegalTransition` when it is past it."""
+    log_event("lifecycle_event_behind_row", audience="system", level="warning", span=SPAN,
+              fields={"status": refused.new_status.value, "row_status": stored.get("status")})
+    parts.sink.store.restart_from_row(refused.record.connection_id, stored.get("status"), stored.get("data"))
+    return parts.sink.apply_change(body, transition_source=source, force_terminal_on_destroy=force)
 
 
 async def _keep_first_audio_report(parts: CallbackParts, change: StatusChange) -> None:

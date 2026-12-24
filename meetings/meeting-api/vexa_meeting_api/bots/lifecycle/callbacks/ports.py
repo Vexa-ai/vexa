@@ -25,8 +25,10 @@ class LifecycleMeetings(Protocol):
 
     async def update_meeting_status(self, *, session_uid: str, status: str, completion_reason: Optional[str] = None,
                                     failure_stage: Optional[str] = None, data: Optional[dict] = None,
-                                    only_from: Optional[str] = None) -> Optional[dict]:
-        """Write the status and merge `data`; the row, or None when no row has this session."""
+                                    only_from: Optional[str] = None,
+                                    only_over: Optional[Callable[[Optional[str]], bool]] = None) -> Optional[dict]:
+        """Write the status and merge `data`; the row, or None when no row has this session or the row's status
+        is not `only_from`, or not one `only_over` takes."""
         ...
 
     async def get_meeting_by_session(self, *, session_uid: str) -> Optional[dict]: ...

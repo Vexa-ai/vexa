@@ -4,13 +4,22 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm.attributes import flag_modified
 
 from vexa_meeting_api.bots.spawn.debt import book_debt_entry, settle_debt_entry
 from vexa_meeting_api.bots.spawn.sql.meeting_rows import _row_to_dict
 from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT
 from vexa_meeting_api.meeting.tables.models import Meeting
+
+
+def _write_data(row: Meeting, data: dict) -> None:
+    """Store what the authority said. `updated_at` moves only with the status: a sweep reads it as the last sign
+    of the bot, and an answer given each minute is none."""
+    row.data = data
+    flag_modified(row, "data")
+    if row.updated_at is not None and not inspect(row).attrs.status.history.has_changes():
+        flag_modified(row, "updated_at")     # written as it is, so onupdate does not move it
 
 
 class SqlServiceAuthority:
@@ -100,8 +109,7 @@ class SqlServiceAuthority:
                     metadata["teardown_confirmed"] = True
                     metadata["teardown_skipped"] = "meeting_not_live"
             data["service_authority"] = metadata
-            row.data = data
-            flag_modified(row, "data")
+            _write_data(row, data)
             await db.commit()
             return True
 
@@ -154,8 +162,7 @@ class SqlServiceAuthority:
             if not book_debt_entry(metadata, request):
                 return False
             data["service_authority"] = metadata
-            row.data = data
-            flag_modified(row, "data")
+            _write_data(row, data)
             await db.commit()
             return True
 
@@ -238,8 +245,7 @@ class SqlServiceAuthority:
             metadata["teardown_claim_id"] = claim_id
             metadata["teardown_claimed_at"] = claimed_at.isoformat()
             data["service_authority"] = metadata
-            row.data = data
-            flag_modified(row, "data")
+            _write_data(row, data)
             await db.commit()
             return {
                 "id": row.id,
@@ -279,7 +285,6 @@ class SqlServiceAuthority:
             metadata["teardown_claim_id"] = None
             metadata["teardown_claimed_at"] = None
             data["service_authority"] = metadata
-            row.data = data
-            flag_modified(row, "data")
+            _write_data(row, data)
             await db.commit()
             return True

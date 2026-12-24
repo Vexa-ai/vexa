@@ -127,7 +127,7 @@ class DockerBackend:
         live bots. When the stack network is configured, both passes additionally filter on it —
         only containers attached to THIS stack's compose network are ever adopted.
 
-        Returns ``[{workload_id, name, running, exit_code, started_at}, …]``; never raises."""
+        Returns ``[{workload_id, name, running, exit_code, annotations}, …]``; never raises."""
         found: dict[str, dict] = {}
         networks = stack_networks(self._network_envs)
         try:
@@ -169,6 +169,7 @@ class DockerBackend:
             "workload_id": workload_id,
             "name": name,
             "running": running,
+            "annotations": c.get("Labels") or {},
             # /containers/json has no exit code — inspect only the exited ones.
             "exit_code": None if running else self._exit_from_inspect(name),
         }

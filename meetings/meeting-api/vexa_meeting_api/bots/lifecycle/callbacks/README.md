@@ -23,11 +23,13 @@ POST /runtime/callback                 -> admit -> runtime_events --+-> apply_li
 sweeps, in process (app.state.apply_lifecycle_event) ---------------+
 
 apply_lifecycle_event: schema (422) -> newest bot only -> restore the record -> advance (409)
-    -> persist -> close the meeting (at its end) -> announce
+    -> persist, only over an earlier status -> close the meeting (at its end) -> announce
 ```
 
-Only the check and the advance refuse an event. Every later step is best-effort and logged, so a bot's callback
-never fails on a side effect.
+The check and the advance refuse an event. So does the meeting row: with several replicas, a report that comes late
+finds the row further on than the record of the replica it reached. That replica then takes the row's state and asks
+again, which makes the report a repeat (200) or an illegal move (409). Every other failure is logged, so a bot's
+callback never fails on a side effect.
 
 The order matters in four places:
 

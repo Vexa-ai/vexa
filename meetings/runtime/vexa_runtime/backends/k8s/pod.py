@@ -321,7 +321,7 @@ def build_pod(
                    **runnable.labels},
         # The id verbatim — the label above may be its safe form. The cluster autoscaler never
         # removes the node under a running workload (it is not restartable elsewhere).
-        "annotations": {WORKLOAD_ID_LABEL: workload_id, SAFE_TO_EVICT_ANNOTATION: "false"},
+        "annotations": {**runnable.annotations, WORKLOAD_ID_LABEL: workload_id, SAFE_TO_EVICT_ANNOTATION: "false"},
     }
     if namespace:
         metadata["namespace"] = namespace

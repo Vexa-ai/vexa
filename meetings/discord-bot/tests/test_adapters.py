@@ -1,6 +1,7 @@
 """Adapter-layer tests: transcript.v1 emission, lifecycle.v1 callbacks, acts.v1 ingress, all
 offline, against fakes (no live redis/HTTP)."""
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -87,6 +88,105 @@ async def test_transcript_publish_also_publishes_the_live_mutable_channel():
 # ── lifecycle.v1 (HTTP callback, bounded retry, never raises) ────────────────────────────────
 
 
+async def _until(true) -> None:
+    async with asyncio.timeout(5):
+        while not true():
+            await asyncio.sleep(0)
+
+
+class _MeetingApi:
+    """Answers each POST with what `answer(status reported, number of the POST)` says; None is no connection."""
+
+    def __init__(self, answer):
+        self.posted: list[str] = []
+        self.taken: list[str] = []
+        self.pauses: list[float] = []
+        self._answer = answer
+        self.sink = LifecycleSink("http://x/callback", post=self._post, sleep=self._sleep, log=lambda _m: None)
+
+    async def _post(self, _url, _headers, body):
+        status = json.loads(body)["status"]
+        self.posted.append(status)
+        code = self._answer(status, len(self.posted))
+        if code is None:
+            raise ConnectionError("unreachable")
+        if code == 200:
+            self.taken.append(status)
+        return code == 200, code
+
+    async def _sleep(self, seconds):
+        self.pauses.append(seconds)
+
+    async def report(self, *statuses):
+        for status in statuses:
+            await self.sink.emit({"connection_id": "c", "status": status})
+
+
+async def test_active_is_tried_until_it_is_taken_and_the_bot_does_not_wait():
+    api = _MeetingApi(lambda _status, n: 200 if n > 40 else None)
+    await api.report("active")
+    assert api.taken == []
+    await _until(lambda: api.taken)
+    assert api.taken == ["active"] and len(api.posted) == 41
+    assert api.pauses[:6] == [0.5, 1, 2, 4, 8, 10] and max(api.pauses) == 10
+
+
+async def test_waiting_reports_arrive_in_order_and_a_refused_one_is_not_sent_again():
+    api = _MeetingApi(lambda status, n: 503 if n == 1 else 409 if status == "joining" else 200)
+    await api.report("joining", "active")
+    await _until(lambda: api.taken)
+    assert api.posted == ["joining", "joining", "active"]
+
+
+async def test_the_end_is_sent_after_what_waits_and_nothing_after_it():
+    away = True
+    api = _MeetingApi(lambda _status, _n: None if away else 200)
+    await api.report("joining", "active")
+    await _until(lambda: api.posted)
+    away = False
+    await api.report("completed", "active")
+    assert api.taken == ["joining", "active", "completed"]
+
+
+async def test_the_end_waits_for_a_report_on_its_way():
+    answer = asyncio.Event()
+    arrived = []
+
+    async def slow_post(_url, _headers, body):
+        status = json.loads(body)["status"]
+        if status == "active":
+            await answer.wait()
+        arrived.append(status)
+        return True, 200
+
+    sink = LifecycleSink("http://x/callback", post=slow_post)
+    await sink.emit({"connection_id": "c", "status": "active"})
+    await asyncio.sleep(0)
+    end = asyncio.create_task(sink.emit({"connection_id": "c", "status": "completed"}))
+    await asyncio.sleep(0)
+    answer.set()
+    await end
+    assert arrived == ["active", "completed"]
+
+
+async def test_an_older_report_that_fails_does_not_hold_back_the_end():
+    api = _MeetingApi(lambda status, _n: 200 if status == "failed" else 500)
+    await api.report("active", "failed")
+    assert api.taken == ["failed"]
+
+
+async def test_without_a_callback_address_nothing_is_tried():
+    logs = []
+
+    async def post(*_):
+        raise AssertionError("posted")
+
+    sink = LifecycleSink("", post=post, log=logs.append)
+    await sink.emit({"connection_id": "c", "status": "active"})
+    await sink.emit({"connection_id": "c", "status": "completed"})
+    assert len(logs) == 2
+
+
 async def test_lifecycle_emit_posts_the_event_verbatim():
     seen = []
 
@@ -98,6 +198,7 @@ async def test_lifecycle_emit_posts_the_event_verbatim():
     conforms_lifecycle_event(event)
     sink = LifecycleSink("http://meeting-api/callback", token="h.p.s", post=fake_post)
     await sink.emit(event)
+    await _until(lambda: seen)
 
     assert len(seen) == 1
     url, headers, body = seen[0]
@@ -122,7 +223,7 @@ async def test_lifecycle_emit_retries_on_failure_then_succeeds():
         sleeps.append(s)
 
     sink = LifecycleSink("http://x/callback", post=flaky_post, retries=5, backoff_s=0.01, sleep=fake_sleep)
-    await sink.emit({"connection_id": "c", "status": "joining"})
+    await sink.emit({"connection_id": "c", "status": "completed"})
     assert len(attempts) == 3
     assert len(sleeps) == 2  # backoff only BETWEEN attempts
 
