@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from vexa_meeting_api.bots.hot.bounds import BOUNDS, SETTING_BOUNDS, normalize, normalize_by_language
+from vexa_meeting_api.bots.hot.bounds import BOUNDS, normalize, normalize_by_language, normalize_settings
 from vexa_meeting_api.bots.hot.run_shape import IMAGE, KINDS, Run
 
 
@@ -15,7 +15,7 @@ def resolve(doc: dict, variant: Optional[dict]) -> Run:
     src = {**default, **{k: v for k, v in (variant or {}).items() if v is not None}}
     code, problems = _code(doc, src)
     policy, p1 = normalize(src.get("join_policy"), BOUNDS, "join_policy")
-    settings, p2 = normalize(src.get("settings"), SETTING_BOUNDS, "settings")
+    settings, p2 = normalize_settings(src.get("settings"), "settings")
     by_language, p3 = normalize_by_language(src.get("settings_by_language"), "settings_by_language")
     return Run(variant["name"] if variant else "default", code, policy, settings, by_language, problems + p1 + p2 + p3)
 

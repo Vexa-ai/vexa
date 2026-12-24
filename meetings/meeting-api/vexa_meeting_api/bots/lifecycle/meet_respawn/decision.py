@@ -25,6 +25,8 @@ REFUSAL_MARKER = "google_meet_join_refused"
 REFUSED_COMPLETION_REASON = "platform_join_refused"
 #: The head of a meeting's failure reason when its signed-in retry found no free company bot account.
 POOL_BUSY_REASON = "no free signed-in bot account (every company bot account is in another meeting)"
+#: The same when there is no account to wait for: none is saved, usable or readable.
+NO_ACCOUNT_REASON = "no signed-in bot account is available"
 #: Completion reasons no new pod can change: the user stopped it, or the request itself is invalid.
 NOT_RETRIED = frozenset({"stopped", "validation_error"})
 
@@ -60,7 +62,7 @@ async def on_bot_terminal(repo: Any, body: Mapping[str, Any], *, now: Optional[d
     new_block = {**block, "attempts": attempts}
 
     if _last_pod(block, rule, pol, pod_next, now=now, delay=delay):
-        _name_the_busy_pool(block, body)
+        _name_the_missing_account(block, body)
         new_block.update(state=EXHAUSTED)
         new_block.pop("next_at", None)
         await write_block(repo, row["id"], new_block)
@@ -179,10 +181,11 @@ def _last_pod(block: Mapping[str, Any], rule: str, pol: Policy, pod_next: int, *
     return rule == GUEST_RETRY and (now + timedelta(seconds=delay) - first_at).total_seconds() > pol.window_s
 
 
-def _name_the_busy_pool(block: Mapping[str, Any], body: Any) -> None:
-    """When this guest ran only because every bot account was busy, the reason the caller applies says so."""
-    if block.get("pool_busy") and isinstance(body, dict):
-        body["reason"] = f"{POOL_BUSY_REASON}; retried as a guest: {str(body.get('reason') or '')[:300]}"
+def _name_the_missing_account(block: Mapping[str, Any], body: Any) -> None:
+    """When this guest ran only because no bot account was free, the reason the caller applies says why."""
+    why = POOL_BUSY_REASON if block.get("pool_busy") else NO_ACCOUNT_REASON if block.get("no_account") else None
+    if why and isinstance(body, dict):
+        body["reason"] = f"{why}; retried as a guest: {str(body.get('reason') or '')[:300]}"
 
 
 async def _close(repo: Any, row: Mapping[str, Any], block: Any, session_uid: Any,

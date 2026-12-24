@@ -5,7 +5,7 @@
         "rule": what follows a guest's failure,
         "first_at": ISO, "next_at": ISO | absent,
         "state": running | pending | spawning | exhausted | cancelled | ended,
-        "signed_in_pod": bool | absent, "pool_busy": true | absent,
+        "signed_in_pod": bool | absent, "pool_busy": true | absent, "no_account": true | absent,
         "attempts": [{session_uid, signed_in, refused, workload_id, node, screenshot_key, detail, at}],
     }
 

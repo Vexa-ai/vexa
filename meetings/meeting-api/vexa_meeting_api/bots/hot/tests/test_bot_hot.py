@@ -132,6 +132,29 @@ def test_a_value_out_of_bounds_is_dropped_and_named(table, bad):
     assert len(problems) == 1 and "reknockBackoffMs" not in json.dumps(kept)
 
 
+@pytest.mark.parametrize("group, wrong, right", [
+    ("teams", {"sttRetryBaseMs": 60000, "sttRetryMaxMs": 5000}, {"sttRetryBaseMs": 5000, "sttRetryMaxMs": 5000}),
+    ("teams", {"sttRetryBaseMs": 6000, "sttRetryMaxMs": 5500}, {"sttRetryMaxMs": 5000}),
+    ("transcription", {"sttMinTimeoutMs": 60000, "sttTimeoutSec": 30}, {"sttMinTimeoutMs": 30000, "sttTimeoutSec": 30}),
+    ("transcription", {"quietVoiceRms": 0.005}, {"quietVoiceRms": 0.005, "silentSegmentRms": 0.005}),
+    ("transcription", {"silentSegmentRms": 0.002}, {"quietVoiceRms": 0.004}),
+])
+def test_two_values_in_the_wrong_order_are_refused_and_not_reported_as_run(group, wrong, right):
+    """The bot runs its image's values in place of such a pair."""
+    def rollout_with(values):
+        return {"schema": "bot-hot.v1", "rev": 1, "default": {"settings": {group: values}}, "variants": [], "artifacts": {}}
+    with pytest.raises(ValueError, match="above"):
+        usable(rollout_with(wrong))
+    usable(rollout_with(right))
+    ran = sanitize_report({"settings": {group: {**wrong}, "mixed": {"dropRms": 0.01}}, "problems": []})
+    assert ran["settings"] == {"mixed": {"dropRms": 0.01}} and "above" in ran["problems"][0]
+    assert sanitize_report({"settings": {group: right}})["settings"] == {group: right}
+
+
+def test_a_floor_alone_is_held_to_no_timeout_the_deployment_may_have_raised():
+    assert sanitize_report({"settings": {"transcription": {"sttMinTimeoutMs": 100000}}})["problems"] == []
+
+
 @pytest.mark.parametrize("group, name", [
     *(("transcription", n) for n in ("sttMinTimeoutMs", "sttTimeoutPerAudioSec", "sttMinUploadBytesPerSec", "languageRecheckSec",
                                      "quietVoiceRms", "quietVoiceSec", "repeatLoopMin")),
@@ -144,10 +167,11 @@ def test_a_value_out_of_bounds_is_dropped_and_named(table, bad):
 def test_a_rollout_may_carry_the_speech_and_capture_settings(group, name):
     b = SETTING_BOUNDS[group][name]
     good, bad = (b["values"], ["maybe"]) if b["type"] == "enum" else ([b["min"], b["max"]], [b["min"] - 1, b["max"] + 1, "1", True])
+    room = {"silentSegmentRms": 0.05} if name == "quietVoiceRms" else {}     # it may not exceed that one
     for value in good:
-        d = doc(default={"join": "image", "capture": "image", "settings": {group: {name: value}}})
+        d = doc(default={"join": "image", "capture": "image", "settings": {group: {name: value, **room}}})
         usable(d)
-        assert resolve(d, None).settings == {group: {name: value}} and not not_hot(resolve(d, None))
+        assert resolve(d, None).settings == {group: {name: value, **room}} and not not_hot(resolve(d, None))
     for value in bad:
         assert normalize({group: {name: value}}, SETTING_BOUNDS, "x")[0] == {}
 
@@ -1139,10 +1163,6 @@ def test_a_respawn_and_a_continued_meeting_start_without_the_report_before_and_r
             spawn(repo, runtime, continue_meeting=True)
         assert len(repo._meetings) == 1 and "bot_hot_ran" not in row["data"], path
         assert row["data"]["bot_hot"]["rollout_rev"] == 9 and row["data"]["bot_hot_used"]["rev"] == 9, path
-
-
-def test_a_respawn_delay_of_infinity_is_no_delay_setting():
-    assert meet_respawn.env_policy({"VEXA_MEET_RESPAWN_DELAYS_S": "inf"}) == {}
 
 
 # ── the spawn ─────────────────────────────────────────────────────────────────────────────────

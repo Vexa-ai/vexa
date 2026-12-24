@@ -174,6 +174,21 @@ def test_off_by_default_no_probe_and_no_refusal(stub, monkeypatch):
     assert stub["requests"] == []
 
 
+@pytest.mark.parametrize("saved, asked", [("parakeet-large", b"parakeet-large"), (None, b"whisper-1"), (" ", b"whisper-1")])
+def test_the_check_names_the_saved_model(stub, saved, asked):
+    stub["saved"]["model"] = saved
+    assert _spawn()[0].status_code == 201
+    (sent,) = stub["requests"]
+    assert asked in sent["body"] and (b"whisper-1" in sent["body"]) == (asked == b"whisper-1")
+
+
+def test_another_saved_model_is_asked_anew(stub):
+    _spawn(mid="a")
+    stub["saved"]["model"] = "parakeet-large"
+    _spawn(mid="b")
+    assert len(stub["requests"]) == 2
+
+
 def test_a_new_token_is_a_new_pair(stub):
     assert _spawn(mid="a")[0].status_code == 201
     stub["status"] = 401

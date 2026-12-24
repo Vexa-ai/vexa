@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from vexa_meeting_api.bots.lifecycle import meet_respawn
+from vexa_meeting_api.bots.spawn.respawn_sweep import EveryAccountBusy
 from vexa_meeting_api.bots.lifecycle.meet_respawn.tests.test_respawn import (  # noqa: F401 — the fixtures and helpers of the respawn suite
     ACCOUNT, LIFECYCLE, _company, _due, _event, _joining, _refused, _session, _spawn, world,
 )
@@ -40,7 +41,7 @@ def _refused_guest(sid):
 
 
 async def _pool_busy(_row):
-    return None
+    raise EveryAccountBusy()
 
 
 def _block(repo, mid):
@@ -110,6 +111,23 @@ def test_pool_busy_then_every_guest_failing_says_so_in_the_reason(world):
     assert row["status"] == "failed" and _block(repo, mid)["state"] == "exhausted"
     assert meet_respawn.POOL_BUSY_REASON in str(row["data"])
     assert len(runtime.specs) == 3
+
+
+def test_without_any_account_the_reason_does_not_say_they_are_busy(world):
+    repo, runtime, client = world
+    mid, sid = _joining(world)
+
+    async def none_saved(_row):
+        return None
+    for _ in range(2):
+        client.post(LIFECYCLE, json=_no_name_field(sid))
+        assert _due(repo, runtime, after_s=0, resolve_account=none_saved) == 1
+        sid = _session(repo, mid)
+        client.post(LIFECYCLE, json=_event(sid, "joining"))
+    client.post(LIFECYCLE, json=_no_name_field(sid))
+    data = str(repo._meetings[mid]["data"])
+    assert "no signed-in bot account is available" in data and meet_respawn.POOL_BUSY_REASON not in data
+    assert "pool_busy" not in _block(repo, mid)
 
 
 def test_pool_busy_then_a_freed_account_is_taken(world):

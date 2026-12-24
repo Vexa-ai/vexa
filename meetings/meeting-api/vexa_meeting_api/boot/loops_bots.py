@@ -20,7 +20,7 @@ from vexa_meeting_api.bots.spawn import booking
 from vexa_meeting_api.bots.spawn.auto_join import sweep as auto_join_sweep
 from vexa_meeting_api.bots.spawn.bot_context import bot_context_fetcher
 from vexa_meeting_api.bots.spawn.request_bot import admit_queued_request
-from vexa_meeting_api.bots.spawn.respawn_sweep import respawn_due
+from vexa_meeting_api.bots.spawn.respawn_sweep import EveryAccountBusy, respawn_due
 
 log = logging.getLogger("meeting_api.entrypoint")
 
@@ -117,13 +117,19 @@ def meet_respawn(parts: BootParts) -> Optional[Pass]:
         return None
 
     async def signed_in_account(row):
+        asked = []      # the accounts this person may use: a free one is taken as soon as it is found
+
         async def load(account):
+            asked.append(account["id"])
             return await parts.meeting_repo.count_active_by_userdata(f"bot-account:{account['id']}")
 
         if parts.bot_accounts is None:
             return None
-        return await parts.bot_accounts.resolve_for_spawn(
+        account = await parts.bot_accounts.resolve_for_spawn(
             row["user_id"], row["platform"], "default", room="needs_sign_in", load=load)
+        if account is None and asked:
+            raise EveryAccountBusy()
+        return account
 
     async def one_pass() -> None:
         await respawn_due(

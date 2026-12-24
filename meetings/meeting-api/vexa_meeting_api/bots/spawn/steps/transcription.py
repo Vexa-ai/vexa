@@ -91,7 +91,8 @@ async def _refuse_failing_saved_endpoint(configured: dict, user_id: int) -> None
     """A person's saved endpoint is judged by its own probe (``VEXA_CHECK_SAVED_STT``). A config fault or
     an internal address refuses; an unreachable one does not. The address and the token reach neither
     the answer nor the log."""
-    saved = await saved_stt_probe.verdict(configured["url"], configured.get("token") or "")
+    saved = await saved_stt_probe.verdict(configured["url"], configured.get("token") or "",
+                                            configured.get("model"))
     if saved["kind"] in saved_stt_probe.FAULT_KINDS:
         log_event(
             "bot_spawn_saved_stt_endpoint_unhealthy", audience="user", level="warning",

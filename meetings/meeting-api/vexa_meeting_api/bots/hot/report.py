@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any, Optional
 
-from vexa_meeting_api.bots.hot.bounds import SETTING_BOUNDS, is_int, normalize, normalize_by_language
+from vexa_meeting_api.bots.hot.bounds import is_int, normalize_by_language, normalize_settings
 from vexa_meeting_api.bots.hot.run_shape import IMAGE, KINDS
 from vexa_meeting_api.bots.hot.storable import text
 
@@ -25,8 +25,9 @@ def sanitize_report(raw: Any) -> Optional[dict]:
     if not isinstance(raw, dict) or not isinstance(raw.get("settings"), dict):
         return None
     problems = raw.get("problems")
-    out: dict = {"settings": normalize(raw["settings"], SETTING_BOUNDS, "settings")[0],
-                 "problems": [text(p, 300) for p in problems[:20]] if isinstance(problems, list) else []}
+    settings, dropped = normalize_settings(raw["settings"], "settings")
+    out: dict = {"settings": settings,
+                 "problems": [text(p, 300) for p in ([*problems] if isinstance(problems, list) else []) + dropped][:20]}
     by_language = normalize_by_language(raw.get("settings_by_language"), "settings_by_language")[0]
     if by_language:
         out["settings_by_language"] = by_language

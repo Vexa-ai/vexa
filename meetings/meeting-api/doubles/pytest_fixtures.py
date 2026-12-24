@@ -45,7 +45,7 @@ def _saved_stt_endpoint_answers_ok(monkeypatch):
     from vexa_meeting_api.bots.spawn import saved_stt_probe
 
     saved_stt_probe.reset_cache()
-    monkeypatch.setattr(saved_stt_probe, "_probe", lambda url, token: {"ok": True, "kind": None, "status": 200})
+    monkeypatch.setattr(saved_stt_probe, "_probe", lambda url, token, model: {"ok": True, "kind": None, "status": 200})
     yield
     saved_stt_probe.reset_cache()
 
