@@ -7,6 +7,7 @@
  */
 import '../../../../../scripts/test-clock.mjs';
 import { startZoomRemovalMonitor } from '../removal';
+import { dismissZoomPopups } from '../leave';
 import { zoomLeaveButtonSelector, zoomMeetingEndedModalSelector } from '../selectors';
 
 const out = console.log;
@@ -68,6 +69,9 @@ const PLAYWRIGHT_DEFAULT_MS = 30_000;
 const stalledText = (o?: { timeout?: number }) =>
   new Promise<string>((_, reject) => setTimeout(() => reject(new Error('Timeout exceeded')), o?.timeout ?? PLAYWRIGHT_DEFAULT_MS));
 
+/** The first target of the popup sweep: any Zoom modal's OK button. */
+const GENERIC_MODAL_OK = '.zm-modal button:has-text("OK")';
+
 const noLeaveButton = (url: string) => pageOf({ url, elements: { [zoomLeaveButtonSelector]: { visible: () => false } } });
 
 (async () => {
@@ -93,6 +97,36 @@ const noLeaveButton = (url: string) => pageOf({ url, elements: { [zoomLeaveButto
       [zoomLeaveButtonSelector]: { visible: () => true },
       [zoomMeetingEndedModalSelector]: { visible: () => true, text: async () => 'This meeting has been ended by host' },
     } }))) !== null);
+
+  // The end modal is a .zm-modal with an OK button, which the popup sweep's generic targets match.
+  const endModalWithOk = () => {
+    let shown = true;
+    const clicks: string[] = [];
+    const page = pageOf({ url: 'https://app.zoom.us/wc/70000000001/meeting', elements: {
+      [zoomLeaveButtonSelector]: { visible: () => true },
+      [zoomMeetingEndedModalSelector]: { visible: () => shown, text: async () => (shown ? 'This meeting has been ended by host' : null) },
+      [GENERIC_MODAL_OK]: { visible: () => shown, click: async () => { clicks.push('ok'); shown = false; } },
+    } });
+    return { page, clicks };
+  };
+  {
+    const { page } = endModalWithOk();
+    check('an end modal is seen as a removal before the popup sweep can close it', (await removedAfter(page)) !== null);
+  }
+  {
+    const { page, clicks } = endModalWithOk();
+    await dismissZoomPopups(page);
+    check('the popup sweep does not click the end modal', clicks.length === 0, `${clicks.length} click(s)`);
+  }
+  {
+    // A popup button that never takes the click (covered, detached mid-click) waits as long as Playwright lets it.
+    const page = pageOf({ url: 'https://app.zoom.us/wc/70000000001/meeting', elements: {
+      [GENERIC_MODAL_OK]: { visible: () => true,
+        click: (o) => new Promise<void>((_, reject) => { if (o?.timeout) setTimeout(() => reject(new Error('Timeout exceeded')), o.timeout); }) },
+    } });
+    const ended = await Promise.race([dismissZoomPopups(page).then(() => true), sleep(10_000).then(() => false)]);
+    check('the popup sweep does not hang on a button that never takes the click', ended);
+  }
 
   out(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
