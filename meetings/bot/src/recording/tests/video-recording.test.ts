@@ -86,6 +86,30 @@ async function main(): Promise<void> {
   check('the closed playlist names only what the server has', closed.includes('chunk-00000.m4s') && !closed.includes('chunk-00001') && closed.trimEnd().endsWith('#EXT-X-ENDLIST'));
   check('a playlist keeps its head and each segment\'s own tags', playlistOf(text, new Set(['chunk-00001.m4s'])).split('\n').join('|')
     === '#EXTM3U|#EXT-X-VERSION:7|#EXT-X-MAP:URI="init.mp4"|#EXTINF:15.0,|chunk-00001.m4s|#EXT-X-ENDLIST|');
+
+  // Storage gives up one segment at the end: no playlist names it.
+  fs.writeFileSync(playlist, text);
+  const lists: string[] = [];
+  const lost = startVideoRecording(inv, {
+    log: () => {}, retryDelayMs: 1,
+    capture: (onFile) => {
+      emit = onFile;
+      return { ...capture, stop: async () => { fs.writeFileSync(playlist, `${text}#EXT-X-ENDLIST\n`); } };
+    },
+    upload: async (d, name) => {
+      if (name === 'chunk-00001.m4s') throw new Error('503');
+      if (name === 'playlist.m3u8') lists.push(d.toString());
+    },
+  });
+  emit('init.mp4', file('init.mp4'));
+  emit('chunk-00000.m4s', file('chunk-00000.m4s'));
+  emit('chunk-00001.m4s', file('chunk-00001.m4s'));
+  emit('playlist.m3u8', playlist);
+  while (lists.length < 1) await new Promise((r) => setTimeout(r, 2));   // the live playlist is out
+  await lost.stop();
+  check('no playlist names a segment that was not uploaded', lists.length === 2
+    && lists.every((l) => l.includes('chunk-00000.m4s') && !l.includes('chunk-00001')));
+  check('only the last playlist is closed', !lists[0]?.includes('#EXT-X-ENDLIST') && !!lists[1]?.trimEnd().endsWith('#EXT-X-ENDLIST'));
   fs.rmSync(dir, { recursive: true, force: true });
 
   let videoStopped = false;

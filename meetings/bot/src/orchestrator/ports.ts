@@ -195,7 +195,8 @@ export interface AlonenessSource {
 /** recording.v1 sink — accumulates capture chunks and assembles the master. The real
  *  adapter is @vexa/recording's assembler → upload; the orchestrator only signals close. */
 export interface RecordingSink {
-  close(key: string): void;
+  /** End the recording. What it returns settles once every chunk handed to it is delivered or given up. */
+  close(key: string): void | Promise<void>;
 }
 
 /** One captured-signal.v1 frame as it crosses the capture-bridge tap — the VERBATIM raw

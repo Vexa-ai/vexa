@@ -13,6 +13,11 @@ export const PIPELINE_STOP_BOUND_MS = 60_000;
  *  the `completed` report past the process's stop grace. */
 export const LEAVE_BOUND_MS = 8000;
 
+/** The longest the teardown waits, after the leave, for the recording's chunks to reach storage. meeting-api keeps
+ *  a stopping meeting open 45 s past the bot's last upload, and at most 125 s past the stop; when it then removes
+ *  the bot, its termination signal sets the deadline that cuts this wait short of the report. */
+export const RECORDING_DRAIN_BOUND_MS = 90_000;
+
 /** What a teardown with a deadline keeps for the `completed` report after the leave. */
 export const REPORT_RESERVE_MS = 4000;
 
@@ -43,9 +48,11 @@ export async function tearDown(
   // Given the budget, the engine records what it could not transcribe in time as missing before it is cut.
   const stop = deps.pipeline.stop(endBy === undefined ? undefined : pipelineStopMs(endBy));
   await within(stop, PIPELINE_STOP_BOUND_MS, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
-  deps.recording?.close(recordingKey);
+  const delivered = deps.recording?.close(recordingKey);
   // A dead meeting page leaves nothing to press Leave on.
   if (!active.pageDied) await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline);
+  // The process ends after the report: chunks still waiting on storage go before it.
+  if (delivered) await within(delivered, RECORDING_DRAIN_BOUND_MS, REPORT_RESERVE_MS, deadline);
 }
 
 /** Wait for `work` at most `boundMs`, and with a deadline, also one set while waiting, only until `reserveMs` before
