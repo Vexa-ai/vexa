@@ -460,7 +460,7 @@ If you start the Lite image with your own `docker run` instead of `make lite`:
   `vexa-access-key` / `vexa-secret-key`.
 - Mount a volume at `/var/lib/vexa/state` so the minted sign-in secret, signing key and gateway
   identity keys survive re-creating the container.
-- Start it with `--security-opt seccomp=core/runtime/src/runtime_kernel/seccomp-userns.json`, as
+- Start it with `--security-opt seccomp=meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json`, as
   `make lite` does, so bots get Chromium's sandbox.
 - `VEXA_LITE_VNC` is gone; each bot has its own display.
 
