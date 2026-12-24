@@ -45,7 +45,8 @@ kubectl create secret generic vexa-connections-keys \
   --from-literal=store.key="$(openssl rand -hex 32)"
 ```
 
-and set `credentialBroker.existingSecret: vexa-connections-keys`. Back up `store.key`: losing it makes
+The Secret also needs `sensors.key` and `signals.key`, made the same way: the chart mounts both, and the broker
+Pod does not start without them. Then set `credentialBroker.existingSecret: vexa-connections-keys`. Back up `store.key`: losing it makes
 every stored credential unreadable. The NetworkPolicy needs a network plugin that enforces policies.
 
 ## Using your own OpenBao
@@ -147,7 +148,7 @@ Deny tests, all in `meetings/credential-broker/tests/`:
 | Drafts | `test_drafts.py`: `test_permission_required_then_idempotent_creation`, `test_a_reply_draft_lands_in_the_thread_with_correct_headers`, `test_only_drafts_this_broker_created_can_be_updated`, `test_draft_policy_keys_refuse_by_name` |
 | Owner sealed in the credential | `test_owner_sealed.py`: `test_a_connection_reassigned_in_the_metadata_does_not_hand_over_its_credential`, `test_a_reassigned_oauth_application_does_not_start_a_consent`, `test_a_record_without_an_owner_is_refused_once_owners_are_sealed` |
 | Host confirmation | `test_endpoint_host_confirmation.py`: `test_an_oauth_save_needs_the_service_endpoint_host_confirmed_too`, `test_a_new_service_endpoint_host_is_confirmed_again` |
-| Provider links built by the broker | `test_web_url.py`: `test_gmail_web_url_names_the_connected_account_not_an_index`, `test_gmail_web_url_percent_encodes_the_account_address`, `test_gmail_web_url_is_omitted_without_a_recorded_account`, `test_gmail_web_url_refuses_an_id_that_is_not_a_gmail_id`, `test_calendar_html_link_with_a_non_google_host_is_dropped`, `test_route_builds_web_url_from_the_brokers_recorded_account`, `test_caller_cannot_name_the_account_for_web_url`|
+| Provider links built by the broker | `test_web_url.py`: `test_gmail_web_url_selects_the_connected_account_with_authuser_not_a_path_or_index`, `test_gmail_web_url_percent_encodes_the_account_address`, `test_gmail_web_url_is_omitted_without_a_recorded_account`, `test_gmail_web_url_refuses_an_id_that_is_not_a_gmail_id`, `test_calendar_html_link_with_a_non_google_host_is_dropped`, `test_route_builds_web_url_from_the_brokers_recorded_account`, `test_caller_cannot_name_the_account_for_web_url`|
 | Outbound destinations | `test_secret_service.py`: `test_private_mixed_multicast_and_linklocal_refused`, `test_endpoint_and_header_injection_refused`, `test_fixed_endpoint_pinned_ip_redirect_and_secret_redaction` |
 | Git credentials by signed person and membership | `test_git_identity.py`: `test_another_persons_credentials_are_refused`, `test_a_shared_workspace_key_needs_the_signed_membership`, `test_naming_the_owner_as_the_actor_is_no_longer_enough`, `test_a_call_without_the_gateway_signature_is_refused` |
 | Failures typed, outages never answered as a reconnect | `test_error_reasons.py`: `test_every_reconnect_sentence_is_listed`, `test_an_expired_authorization_is_reconnect_required`, `test_a_store_that_does_not_answer_is_store_unavailable`, `test_a_provider_outage_is_provider_error` · `test_store_readiness.py`: `test_an_expired_or_revoked_token_is_unhealthy`, `test_ready_fails_loud_on_a_dead_store_token`|
