@@ -16,7 +16,7 @@
   "brain/shared/contracts/sql.v1": "2b443ad6fc37b73cd17e3e5d66f5921c50346732a420a2adefe85048130444be",
   "brain/shared/contracts/toolstep.v1": "c24964699f7ae89040dabb6eb2f4a4217d98aab6955cde3b4790cf71e90c31da",
   "brain/shared/contracts/worker.v1": "a3225a2b4617ac14107aae6ab2204538c89bae53eccd08787504464f4a7c21e6",
-  "meetings/shared/contracts/acts.v1": "869e8bd5b305afa3759defcd227ebd6cc11247fb24702a1a5bc4159ef9f82f15",
+  "meetings/shared/contracts/acts.v1": "d89d17c5c7228097f4d194cb0e6415a5b5cc7623caa2f6456d6fcae47fdfc9dd",
   "meetings/shared/contracts/api.v1": "caedfe216967d44c4f967c77ef4bf7221d499e7e4933cd5f87af9fb8c2f30690",
   "meetings/shared/contracts/bot-hot.v1": "591e768c58c48acfecac00d7d97804b3705b961629a057ab51eba18c7a05d85f",
   "meetings/shared/contracts/captured-signal.v1": "976b79778e50ae5bbfea2cd968a936df628cce025475aca54587122332b62972",

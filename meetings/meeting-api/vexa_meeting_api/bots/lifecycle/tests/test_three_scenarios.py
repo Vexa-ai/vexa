@@ -14,6 +14,7 @@ publish. OFFLINE — in-memory FSM + fakeredis (no docker, no meeting, no networ
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -28,6 +29,9 @@ from vexa_meeting_api.bots.lifecycle import (
     request_stop,
     stop_event_for,
 )
+
+LEAVE = next(p for p in Path(__file__).resolve().parents if (p / "shared" / "contracts").is_dir()
+             ) / "shared" / "contracts" / "acts.v1" / "golden" / "Act.leave-meeting.json"
 
 
 # ── 1. normal ──────────────────────────────────────────────────────────────────────────────────
@@ -80,7 +84,8 @@ async def test_fixture_user_stop_publishes_leave_and_terminates_with_reason(fake
     (completed/stopped); (d) that transition is stamped `transition_source=user_stop`.
     """
     sink = LifecycleSink(store=MeetingStore())
-    cid, meeting_id = "sess-stop", 4242
+    leave = json.loads(LEAVE.read_text())  # what the bots' own tests are sent
+    cid, meeting_id = "sess-stop", leave["meeting_id"]
 
     # Bring the bot up to the pre-active stage.
     sink.apply({"connection_id": cid, "container_id": "c1", "status": "joining"})
@@ -97,13 +102,13 @@ async def test_fixture_user_stop_publishes_leave_and_terminates_with_reason(fake
     cmd = await request_stop(rec, fake_redis, meeting_id=meeting_id)
     assert rec.stop_requested is True
     assert cmd["channel"] == f"bot_commands:meeting:{meeting_id}"
-    assert cmd["payload"] == {"action": "leave", "meeting_id": meeting_id}
+    assert cmd["payload"] == leave
 
     # the message actually went onto the channel (fakeredis pub/sub)
     await pubsub.get_message(timeout=0.1)  # drop the subscribe ack
     msg = await pubsub.get_message(timeout=0.5)
     assert msg is not None and msg["type"] == "message"
-    assert json.loads(msg["data"]) == {"action": "leave", "meeting_id": meeting_id}
+    assert json.loads(msg["data"]) == leave
 
     # (c)+(d): the bot honours the leave and emits its terminal event → classified WITH a reason,
     # the transition stamped user_stop (not a silent jump to terminal). A pre-active stop lands on

@@ -71,13 +71,8 @@ def parse_act(raw: Any) -> Optional[dict]:
     reference adapter's ``parseAct`` (``meetings/bot/src/config/contracts.ts``), which only checks that
     ``action`` is a known string rather than validating the whole shape.
 
-    This leniency is required, not stylistic: the real leave-command producer,
-    meeting-api's ``bots/lifecycle/stop/commands.py`` ``leave_command_payload``, sends
-    ``{"action": "leave", "meeting_id": <id>}``, while the sealed acts.v1 schema's ``Leave``
-    variant forbids ``meeting_id`` (``additionalProperties: false``, no such property). That is a
-    genuine producer/schema mismatch upstream (tracked separately, since the schema is sealed and
-    the producer is shared beyond this lane, so neither is fixed here). Strict validation here
-    would silently drop every real leave command and the bot could never be gracefully stopped.
+    A field a newer producer adds to a command must not cost the command: a dropped ``leave``
+    is a bot that cannot be stopped.
 
     Off-contract / unrecognized-action input is IGNORED, returning ``None``, per the acts.v1
     README's forward-compatibility promise ("unknown actions are ignored"), not raised.

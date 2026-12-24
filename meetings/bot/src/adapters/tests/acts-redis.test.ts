@@ -4,6 +4,7 @@
  * Injects a fake client that delivers raw JSON messages to the subscribed callback and asserts:
  *   • it SUBSCRIBEs the documented channel `bot_commands:meeting:{meetingId}`;
  *   • a real acts.v1 GOLDEN message (Act.leave.json) parses to an Act and reaches the handler;
+ *   • the leave meeting-api sends (Act.leave-meeting.json) reaches it too;
  *   • a non-leave golden (Act.speak.json) also reaches the handler intact;
  *   • a malformed (non-JSON) message and an unknown-action message are IGNORED, not thrown,
  *     and never reach the handler;
@@ -63,6 +64,18 @@ async function main(): Promise<void> {
     await new Promise((r) => setImmediate(r)); // let the async handler dispatch settle
     check('leave: one act reached the handler', received.length === 1, String(received.length));
     check('leave: parsed to { action: leave }', received[0]?.action === 'leave', JSON.stringify(received[0]));
+  }
+
+  // ── the leave meeting-api sends, which names its meeting, reaches the handler too ──
+  {
+    const fake = fakeClient();
+    const received: Act[] = [];
+    const src = createRedisActsSource({ client: fake.client, meetingId: 42 });
+    src.subscribe((a) => { received.push(a); });
+    fake.deliver(golden('Act.leave-meeting.json'));
+    await new Promise((r) => setImmediate(r));
+    check('leave with a meeting_id: reached the handler whole',
+      JSON.stringify(received) === JSON.stringify([JSON.parse(golden('Act.leave-meeting.json'))]), JSON.stringify(received));
   }
 
   // ── a non-leave golden (speak) reaches the handler intact ──

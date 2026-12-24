@@ -7,7 +7,7 @@
     "ActAction": {
       "enum": ["leave", "reconfigure", "speak", "speak_audio", "speak_stop", "chat_send", "chat_read", "screen_show", "screen_stop", "avatar_set", "avatar_reset"]
     },
-    "Leave": { "type": "object", "additionalProperties": false, "required": ["action"], "properties": { "action": { "const": "leave" } } },
+    "Leave": { "type": "object", "additionalProperties": false, "required": ["action"], "properties": { "action": { "const": "leave" }, "meeting_id": { "type": "integer", "description": "the meeting the command is for, the one its channel already names. A bot does not need it" } } },
     "Reconfigure": {
       "type": "object", "additionalProperties": false, "required": ["action"],
       "properties": { "action": { "const": "reconfigure" }, "language": { "type": ["string", "null"] }, "task": { "type": ["string", "null"] }, "allowedLanguages": { "type": "array", "items": { "type": "string" } } }
