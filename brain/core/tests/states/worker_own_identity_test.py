@@ -63,7 +63,7 @@ S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedk
 import automations as A
 import worker as W
 import limits as LM   # the Limits record a fresh install writes, as worker_identity_test.py L16
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "shared", "stand"))); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 W.LIMS, W.CEILS, _ = LM.check(limits_record())
 W.setups = lambda op: {}; W.live_ids = lambda op: frozenset(); W.listed = lambda n: True   # every automation here is installed (a live Setup holds its identity)
 W.S = S
@@ -88,7 +88,7 @@ def facts(nid, pred=lambda b: True): return [f for f in st.n[nid]["facts"] if is
 def as_caller(c): return [ops for who, ops in st.writes if who == c]
 
 
-w = W.Worker(OP); w.wid, w.since = WID, SINCE                     # what on() sets: core_worker() and that node's `at` (W3)
+w = W.Worker(OP); w.wid, w.since = WID, SINCE                     # what on() sets: core_worker() and that node's `at`
 w.run = lambda it, ib: (RAN.append(it), {"done": True})[1]       # the run itself is worker_test's; here the guard and the records
 w.load()
 
@@ -101,7 +101,7 @@ check("4 the operator's item written after the switch is refused, with a refused
       new not in RAN and [f["body"]["why"] for f in facts(new, lambda b: b.get("op") == "refused") if f["by"] == WID] == ["the work item was not written by the worker"], facts(new))
 check("4 every claim and done is the worker's identity", set(CLAIMS) == {WID} and {c for c, _, _ in DONE} == {WID}, (CLAIMS, DONE))
 
-# ---- W8, moved here from shared/deploy/test/worker_test.py: the automation changed after the worker queued its item ----
+# ---- W8, moved here from shared/deploy/proofs/test/worker_test.py: the automation changed after the worker queued its item ----
 A6, I6 = automation(6); w.load()
 ch = item(A6, 60); st.n[A6]["rev"] = 2; RAN.clear(); w.work()                # the worker's own item, queued at rev 1; the automation is now at rev 2
 check("W8 the worker's item, queued before its automation changed, is refused «changed», with a refused record by the worker",
@@ -132,7 +132,7 @@ def runs(aid): return facts(aid, lambda b: b.get("kind") == "run")
 def detail(it): return [f["body"]["reason"] for f in facts(it, lambda b: b.get("op") == "run-detail")]
 GENERIC = "the automation is not one of worker:automations' (or no longer valid)"
 A2, I2 = automation(2); A3, I3 = automation(3); A4, I4 = automation(4); A5, I5 = automation(5); w.load()
-st.ends |= {A2}; RAN.clear()                                      # before C6: an end leaves no field and no hiding
+st.ends |= {A2}; RAN.clear()                                      # an end that leaves no field and no hiding
 b1 = item(A2, 20); st.filed.remove(A5); w.load(); b2 = item(A5, 21); w.work()   # load() reads A5's removal, as case (d)
 check("9 before C6: an item of an automation with an end runs as today (no field to read)", b1 in RAN, RAN)
 check("9 before C6: an item whose automation left worker:automations is refused with the generic reason, no last run",
@@ -156,9 +156,9 @@ check("9 (c) out of s.autos: the same reason, last run and run-detail, not the g
 st.filed.remove(A5); w.load(); idd = item(A5, 33); nr = len(runs(A5)); w.work()   # (d) live, taken out of worker:automations
 check("9 (d) a live automation taken out: the generic reason and no last run",
       [f["body"]["why"] for f in facts(idd, lambda b: b.get("op") == "refused")] == [GENERIC] and len(runs(A5)) == nr, facts(idd))
-st.ends.discard(A2); w.load(); RAN.clear()                        # undo (C10): the end is gone
+st.ends.discard(A2); w.load(); RAN.clear()                        # undo: the end is gone
 iu = item(A2, 34); w.work()
-check("9 undo (C10): an item queued after the undo runs", iu in RAN, RAN)
+check("9 undo: an item queued after the undo runs", iu in RAN, RAN)
 check("9 ...the refused item stays done: claimed and finished once, never run", ib_ not in RAN and [x for _, x, _ in DONE].count(ib_) == 1, DONE[-4:])
 
 # ---- 10: answers on the Work item (watch-sync with on: record; a Watch node the worker holds no change on) ------------------------

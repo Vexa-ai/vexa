@@ -7,10 +7,10 @@ from dataclasses import replace
 import httpx
 import pytest
 
-from credential_broker import declared_call, internal_gateway as ig, own_keys as ok, ssrf
-from credential_broker.grants import Refused
-from credential_broker.settings import load
-from credential_broker.config_preflight import ConfigError
+from vexa_broker import declared_call, internal_gateway as ig, own_keys as ok, ssrf
+from vexa_broker.grants import Refused
+from vexa_broker.settings import load
+from vexa_broker.config_preflight import ConfigError
 from test_own_keys import KEY, ME, body, spec
 
 NAME = "gateway.vexa.svc.cluster.local"

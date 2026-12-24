@@ -317,7 +317,7 @@ Automation { kind:"Automation", name, run_as:<its own identity>, scope:<collecti
   kinds >= 100. `create` links `in` its own collection, which is part of the action.
 - Not in v1, each a reviewed build before the use that needs it (walk-through, gaps 5–11): a `due` trigger, more converters, path filters, paging, per-person templates, meter paths.
 
-A published `.vN` is frozen. Back-compatible change: `shared/deploy/bin/seal seal` in a reviewed pull request. Breaking: `automation.v2`.
+A published `.vN` is frozen. Back-compatible change: `shared/checks/gates/seal seal` in a reviewed pull request. Breaking: `automation.v2`.
 
 - **reduce** (13 Dec 2026, back-compatible: a new action). The result is over what run_as can see, and nothing else: everything
   is read as run_as (the worker's operator reads nothing for it), so the automation's author picks a run_as that sees what the step must judge.

@@ -60,7 +60,7 @@ def _check_port(E):
 
 def _session_keys(scfg, E):
     kf = E("CONFIRM_SESSION_KEY_FILE") or ""
-    if kf:   # its own key (review finding 4): a reader of the main origin's session key cannot forge a press
+    if kf:   # its own key: a reader of the main origin's session key cannot forge a press
         with open(kf, "rb") as f: own = f.read()
         if len(own) < 32: raise SystemExit("refused: CONFIRM_SESSION_KEY_FILE holds fewer than 32 bytes")
         sk = E("BRAIN_SESSION_KEY_FILE")

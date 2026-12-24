@@ -1,7 +1,7 @@
 """Recording round trip through a Helm release's API — run INSIDE the meeting-api pod.
 
     kubectl -n vexa exec -i deploy/vexa-vexa-meeting-api -c meeting-api -- \
-      env GATEWAY_URL=http://vexa-vexa-gateway:8000 python3 - all < recording_roundtrip.py
+      env GATEWAY_URL=http://vexa-vexa-gateway:8000 ADMIN_TOKEN="$ADMIN_TOKEN" python3 - all < recording_roundtrip.py
 
 Phases (argv[1]): `write` (upload 3 chunks the way a bot does → finalize → play back full + ranged
 through the gateway), `verify STATE` (play back again, byte-compare), `delete STATE` (DELETE through
@@ -9,8 +9,9 @@ the gateway, then the prefix must be empty), `all` (the three in order). `write`
 `STATE {...}` line that the later phases take. Every step also lists the recording's prefix in the
 bucket with the pod's own storage settings, so the output shows where the objects are.
 
-It uses only what the pod already has: the admin token, the database and the storage env the chart
-set (S3_* / MINIO_* / AWS_CONFIG_FILE), asyncpg and boto3 from the meeting-api image. A failed HTTP
+The caller gives ADMIN_TOKEN (the release Secret's ADMIN_API_TOKEN): the pod does not hold it. The rest
+is the pod's own: MEETING_TOKEN_SECRET, the database and the storage env the chart set (S3_* / MINIO_* /
+AWS_CONFIG_FILE), asyncpg and boto3 from the meeting-api image. A failed HTTP
 step prints `FAIL <step> <status> <body>` and exits 1.
 """
 import asyncio
@@ -30,7 +31,8 @@ GATEWAY = os.environ.get("GATEWAY_URL", "http://vexa-vexa-gateway:8000").rstrip(
 ADMIN = os.environ["ADMIN_API_URL"].rstrip("/")
 MEETING_API = "http://127.0.0.1:8080"
 ADMIN_TOKEN = os.environ["ADMIN_TOKEN"]
-#: meeting_api.meeting_token.KEY_LABEL — the purpose the MeetingToken key is derived for.
+MEETING_TOKEN_SECRET = os.environ["MEETING_TOKEN_SECRET"]
+#: vexa_meeting_api.doors.inbound.meeting_token.KEY_LABEL — the purpose the MeetingToken key is derived for.
 KEY_LABEL = b"vexa/meeting-token/v1"
 
 
@@ -81,7 +83,7 @@ def api_key(user_id):
 
 def meeting_token(meeting_id, user_id, native_id, session_uid):
     """A MeetingToken as meeting-api mints it for a bot session (HS256 under the key it derives from
-    ADMIN_TOKEN, HMAC-SHA256(ADMIN_TOKEN, KEY_LABEL); bound to ``session_uid`` — the upload admits it
+    MEETING_TOKEN_SECRET, HMAC-SHA256(secret, KEY_LABEL); bound to ``session_uid`` — the upload admits it
     only for that session)."""
     def b64(x):
         return base64.urlsafe_b64encode(x).rstrip(b"=").decode()
@@ -93,7 +95,7 @@ def meeting_token(meeting_id, user_id, native_id, session_uid):
               "aud": "transcription-collector", "iat": now, "exp": now + 3600,
               "jti": str(uuid.uuid4())}
     body = b64(json.dumps(claims, separators=(",", ":")).encode())
-    key = hmac.new(ADMIN_TOKEN.encode(), KEY_LABEL, "sha256").digest()
+    key = hmac.new(MEETING_TOKEN_SECRET.encode(), KEY_LABEL, "sha256").digest()
     sig = hmac.new(key, f"{head}.{body}".encode(), "sha256").digest()
     return f"{head}.{body}.{b64(sig)}"
 

@@ -106,7 +106,7 @@ from the declared format, not from the file. Render all text as text.
 standard library plus `jsonschema`. It is vendored VERBATIM, with the schema beside it, into
 meeting-api (`meeting_api/bundle/codec.py`); `gate:fact-parity` holds the two copies byte-identical. meeting-api's `meeting_api/bundle` module is the
 exporter (`GET`/`POST /meetings/{meeting_id}/export`) and the importer (`POST /meetings/import`).
-`meetings/meeting-api/tests/test_meeting_bundle_contract.py`
+`meetings/meeting-api/vexa_meeting_api/outputs/bundle/tests/test_bundle_contract.py`
 holds both to these goldens: the exporter's output is byte-for-byte `golden/bundles/transcript-only.zip`,
 and the importer refuses every refused golden with the code `validate.mjs` gives it.
 

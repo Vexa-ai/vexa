@@ -114,8 +114,8 @@ uploads should run with bots of the same release.
 
 **Who owns what.** meeting-api mints and verifies MeetingTokens and keeps no token table. The
 runtime signs callbacks; meeting-api verifies them. Code:
-`meetings/meeting-api/src/meeting_api/meeting_token.py`,
-`meetings/meeting-api/src/meeting_api/runtime_signature.py` and the runtime's
+`meetings/meeting-api/vexa_meeting_api/doors/inbound/meeting_token.py`,
+`meetings/meeting-api/vexa_meeting_api/doors/inbound/replay_guard.py` and the runtime's
 `vexa_runtime/service/caller_auth.py`. Configuration: `ADMIN_TOKEN`, `RUNTIME_API_TOKEN` and
 `MEETING_TOKEN_TTL_SECONDS` in meeting-api's `config.v1.json`.
 
@@ -132,10 +132,10 @@ Deny tests:
 
 | Protection | Test file | Tests |
 |---|---|---|
-| MeetingToken key, claims and session binding | `meetings/meeting-api/tests/test_meeting_token.py` | `test_the_meeting_token_key_is_derived_from_the_admin_secret`, `test_a_token_signed_with_the_raw_admin_secret_is_refused`, `test_a_token_missing_exp_aud_or_scope_is_refused`, `test_a_token_with_another_aud_scope_or_a_bad_exp_is_refused`, `test_forged_and_expired_tokens_are_refused`, `test_admit_refuses_another_session_or_none`, `test_no_token_is_minted_without_a_session`, `test_the_upload_refuses_a_token_bound_to_no_session`, `test_the_lifecycle_callback_refuses_a_token_bound_to_no_session`, `test_both_doors_refuse_a_token_signed_with_the_raw_admin_secret` |
-| Transcript entries | `meetings/meeting-api/tests/test_segment_entry_auth.py` | `test_a_bot_cannot_write_another_meetings_transcript`, `test_every_other_entry_is_dropped` |
-| Callbacks fail closed | `meetings/meeting-api/tests/test_callbacks_fail_closed.py` | `test_no_meeting_token_key_refuses_every_lifecycle_callback`, `test_no_runtime_key_refuses_every_runtime_callback`, `test_the_production_entrypoint_never_opens_the_doors` |
-| Runtime callback signature | `meetings/meeting-api/tests/test_runtime_callback_signature.py` | `test_the_verifier_matches_the_runtimes_signer`, `test_an_unsigned_forged_stale_misdirected_or_replayed_callback_is_refused`, `test_a_refused_callback_moves_no_meeting` |
+| MeetingToken key, claims and session binding | `meetings/meeting-api/vexa_meeting_api/doors/inbound/tests/test_meeting_token.py` | `test_the_meeting_token_key_is_derived_from_the_admin_secret`, `test_a_token_signed_with_the_raw_admin_secret_is_refused`, `test_a_token_missing_exp_aud_or_scope_is_refused`, `test_a_token_with_another_aud_scope_or_a_bad_exp_is_refused`, `test_forged_and_expired_tokens_are_refused`, `test_admit_refuses_another_session_or_none`, `test_no_token_is_minted_without_a_session`, `test_the_upload_refuses_a_token_bound_to_no_session`, `test_the_lifecycle_callback_refuses_a_token_bound_to_no_session`, `test_both_doors_refuse_a_token_signed_with_the_raw_admin_secret` |
+| Transcript entries | `meetings/meeting-api/vexa_meeting_api/outputs/transcripts/tests/test_segment_entry_signed.py` | `test_a_bot_cannot_write_another_meetings_transcript`, `test_every_other_entry_is_dropped` |
+| Callbacks fail closed | `meetings/meeting-api/vexa_meeting_api/bots/lifecycle/callbacks/tests/test_fail_closed.py` | `test_no_meeting_token_key_refuses_every_lifecycle_callback`, `test_no_runtime_key_refuses_every_runtime_callback`, `test_the_production_entrypoint_never_opens_the_doors` |
+| Runtime callback signature | `meetings/meeting-api/vexa_meeting_api/doors/inbound/tests/test_runtime_signature.py` | `test_the_verifier_matches_the_runtimes_signer`, `test_an_unsigned_forged_stale_misdirected_or_replayed_callback_is_refused`, `test_a_refused_callback_moves_no_meeting` |
 | The runtime's side | `meetings/runtime/tests/test_caller_auth.py` | `test_every_control_route_refuses_a_caller_without_the_credential`, `test_production_boot_refuses_without_a_token`, `test_the_signature_covers_the_time_the_url_and_the_event`, `test_every_callback_carries_the_runtimes_signature_and_never_its_token` |
 
 ## The flows engine's credential

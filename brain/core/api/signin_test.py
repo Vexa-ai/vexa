@@ -29,8 +29,8 @@ signin.S = FakeServer
 TMP = tempfile.mkdtemp(prefix="signin-test-")
 SECRET = os.path.join(TMP, "client_secret"); open(SECRET, "w").write("s3cret-for-test\n")
 KEYF = os.path.join(TMP, "state.key"); open(KEYF, "wb").write(os.urandom(32))
-BASE = {"BRAIN_GOOGLE_CLIENT_ID": "cid.apps.googleusercontent.com", "BRAIN_GOOGLE_SECRET_FILE": SECRET, "BRAIN_GOOGLE_ALLOW": "operator@vexa.ai,ana@vexa.ai",
-        "BRAIN_GOOGLE_HD": "vexa.ai", "BRAIN_GOOGLE_OPERATOR": "operator@vexa.ai", "BRAIN_OPERATOR": fid(1), "PANEL_ORIGIN": "https://brain.vexa.ai"}
+BASE = {"BRAIN_GOOGLE_CLIENT_ID": "cid.apps.googleusercontent.com", "BRAIN_GOOGLE_SECRET_FILE": SECRET, "BRAIN_GOOGLE_ALLOW": "operator@example.com,ana@example.com",
+        "BRAIN_GOOGLE_HD": "example.com", "BRAIN_GOOGLE_OPERATOR": "operator@example.com", "BRAIN_OPERATOR": fid(1), "PANEL_ORIGIN": "https://brain.example.com"}
 
 
 def conf(**kw):
@@ -44,13 +44,13 @@ def conf(**kw):
 C.add("off: no client id -> None", signin.configure({}) is None)
 C.add("off but a sign-in setting set -> refused", str(signin.configure.__call__) and isinstance(conf(BRAIN_GOOGLE_CLIENT_ID=None), str))
 C.add("production shape starts", isinstance(conf(), dict))
-for name, kw in [("http origin outside loopback", {"PANEL_ORIGIN": "http://brain.vexa.ai"}), ("origin with a path", {"PANEL_ORIGIN": "https://brain.vexa.ai/x"}),
-                 ("no origin", {"PANEL_ORIGIN": None}), ("origin with userinfo", {"PANEL_ORIGIN": "https://a@brain.vexa.ai"}),
+for name, kw in [("http origin outside loopback", {"PANEL_ORIGIN": "http://brain.example.com"}), ("origin with a path", {"PANEL_ORIGIN": "https://brain.example.com/x"}),
+                 ("no origin", {"PANEL_ORIGIN": None}), ("origin with userinfo", {"PANEL_ORIGIN": "https://a@brain.example.com"}),
                  ("no secret file", {"BRAIN_GOOGLE_SECRET_FILE": None}), ("unreadable secret file", {"BRAIN_GOOGLE_SECRET_FILE": TMP + "/nope"}),
-                 ("empty allow-list", {"BRAIN_GOOGLE_ALLOW": ""}), ("wildcard allow", {"BRAIN_GOOGLE_ALLOW": "*@vexa.ai"}),
-                 ("address outside hd", {"BRAIN_GOOGLE_ALLOW": "operator@vexa.ai,x@gmail.com"}), ("no hd", {"BRAIN_GOOGLE_HD": None}),
-                 ("wildcard hd", {"BRAIN_GOOGLE_HD": "*"}), ("hd as an address", {"BRAIN_GOOGLE_HD": "a@vexa.ai"}),
-                 ("operator not allowed", {"BRAIN_GOOGLE_OPERATOR": "boss@vexa.ai"}),   # the operator id is the database's, never BRAIN_OPERATOR
+                 ("empty allow-list", {"BRAIN_GOOGLE_ALLOW": ""}), ("wildcard allow", {"BRAIN_GOOGLE_ALLOW": "*@example.com"}),
+                 ("address outside hd", {"BRAIN_GOOGLE_ALLOW": "operator@example.com,x@gmail.com"}), ("no hd", {"BRAIN_GOOGLE_HD": None}),
+                 ("wildcard hd", {"BRAIN_GOOGLE_HD": "*"}), ("hd as an address", {"BRAIN_GOOGLE_HD": "a@example.com"}),
+                 ("operator not allowed", {"BRAIN_GOOGLE_OPERATOR": "boss@example.com"}),   # the operator id is the database's, never BRAIN_OPERATOR
                  ("token door not Google's", {"BRAIN_GOOGLE_TOKEN_URL": "https://evil.example/token"}),
                  ("token door trailing slash", {"BRAIN_GOOGLE_TOKEN_URL": signin.TOKEN_URL + "/"}),
                  ("loopback fake without the test flag", {"PANEL_ORIGIN": "http://127.0.0.1:1", "BRAIN_GOOGLE_TOKEN_URL": "http://127.0.0.1:2/token"}),
@@ -75,16 +75,16 @@ for v in ("/panel", "/panel/x?y=1", "/panel%2Fa"): C.add("safe callback keeps %s
 for v in ("//evil.com", "/\\evil.com", "https://evil.com", "/%2F%2Fevil.com", "/%252F%252Fevil", "/a@b", "/a b", "/a\tb", "", None, "/" + "a" * 600,
           "/%25252525252F"):
     C.add("safe callback refuses %r" % (v,), signin.safe_callback(v) is None)
-C.add("admit: operator, hd vexa.ai", signin.admitted(cfg, "Operator@Vexa.AI", "vexa.ai"))
-for addr, hd in (("operator@vexa.ai", ""), ("operator@vexa.ai", "gmail.com"), ("operator@vexa.ai", "VEXA.AI"), ("operator@vexa.ai", "vexa.ai "),
-                 ("operator@vexa.ai", ["vexa.ai"]), ("bob@vexa.ai", "vexa.ai"), ("a@b@vexa.ai", "vexa.ai"), (None, "vexa.ai")):
+C.add("admit: operator, hd example.com", signin.admitted(cfg, "Operator@Example.COM", "example.com"))
+for addr, hd in (("operator@example.com", ""), ("operator@example.com", "gmail.com"), ("operator@example.com", "EXAMPLE.COM"), ("operator@example.com", "example.com "),
+                 ("operator@example.com", ["example.com"]), ("bob@example.com", "example.com"), ("a@b@example.com", "example.com"), (None, "example.com")):
     C.add("admit refuses %r hd %r" % (addr, hd), not signin.admitted(cfg, addr, hd))
 op = fid(1)
 C.add("step 72: <OPERATOR>'s address is a person of its subject, never the install root",
-      signin.person_of(cfg, "operator@vexa.ai", "111", op) == str(uuid.uuid5(signin.PERSON_NS, op + ":111")) != op)
-pa = signin.person_of(cfg, "ana@vexa.ai", "222", op)
+      signin.person_of(cfg, "operator@example.com", "111", op) == str(uuid.uuid5(signin.PERSON_NS, op + ":111")) != op)
+pa = signin.person_of(cfg, "ana@example.com", "222", op)
 C.add("another address: a person of its subject, never the operator", pa and pa != op and pa == str(uuid.uuid5(signin.PERSON_NS, op + ":222")))
-C.add("same address, another subject: another person", signin.person_of(cfg, "ana@vexa.ai", "333", op) != pa)
+C.add("same address, another subject: another person", signin.person_of(cfg, "ana@example.com", "333", op) != pa)
 # an erased account signs up again as a new, empty person; never the tombstone, never the operator's id moved
 C.add("after_erase: a live person keeps its id", signin.after_erase(pa) == pa)
 FakeServer.ERASED.add(pa); g2 = signin.after_erase(pa)
@@ -98,7 +98,7 @@ k = os.urandom(32); s = signin.seal(k, {"p": 1})
 C.add("seal round trip", signin.unseal(k, s) == {"p": 1})
 C.add("a changed seal is refused", signin.unseal(k, s[:-2] + ("AA" if s[-2:] != "AA" else "BB")) is None and signin.unseal(os.urandom(32), s) is None)
 
-# ---- 2b. open sign-in (R31 §2.2): settings and pure checks ------------------------------------------------------------------
+# ---- 2b. open sign-in: settings and pure checks ------------------------------------------------------------------
 C.add("open sign-in off by default", conf()["open"] is False and not conf()["invited_only"])
 ic = conf(BRAIN_OPEN_SIGNIN="invited")
 C.add("open sign-in «invited» starts: open persons, only the invite list", isinstance(ic, dict) and ic["open"] and ic["invited_only"])
@@ -112,17 +112,17 @@ for name, kw in [("open persons not 0/1", {"BRAIN_OPEN_SIGNIN": "yes"}), ("open 
 C.add("open person: a personal address is admitted in open sign-in", signin.open_person(cc, "Someone@Gmail.com") and signin.mode_of(cc, "someone@gmail.com", "", True) == "c")
 C.add("open person: never with the mode off", not signin.open_person(cfg, "someone@gmail.com") and signin.mode_of(cfg, "someone@gmail.com", "", True) is None)
 C.add("open person: never where the caller takes no open persons (the MCP connector)", signin.mode_of(cc, "someone@gmail.com", "", False) is None)
-for v in ("operator@vexa.ai", "bob@vexa.ai", "x@VEXA.AI", "x@sub.vexa.ai", "x@a.b.vexa.ai", "a b@gmail.com", "a@b@gmail.com", "nodomain@", "@gmail.com", "x@localhost", None, "a@gmail.com\n", "x" * 250 + "@gmail.com"):
+for v in ("operator@example.com", "bob@example.com", "x@EXAMPLE.COM", "x@sub.example.com", "x@a.b.example.com", "a b@gmail.com", "a@b@gmail.com", "nodomain@", "@gmail.com", "x@localhost", None, "a@gmail.com\n", "x" * 250 + "@gmail.com"):
     C.add("open person refuses %r" % (v,), not signin.open_person(cc, v))
-C.add("allow-list first: the operator's address with its hd is mode a", signin.mode_of(cc, "operator@vexa.ai", "vexa.ai", True) == "a")
-C.add("our domain without hd (a consumer account on our address) is neither", signin.mode_of(cc, "operator@vexa.ai", "", True) is None)
+C.add("allow-list first: the operator's address with its hd is mode a", signin.mode_of(cc, "operator@example.com", "example.com", True) == "a")
+C.add("our domain without hd (a consumer account on our address) is neither", signin.mode_of(cc, "operator@example.com", "", True) is None)
 rc = conf(BRAIN_OPEN_SIGNIN="1", BRAIN_OPEN_RATE_ADDRESS="2", BRAIN_OPEN_RATE_MINUTE="3")
 signin.RATE.clear()
 C.add("rate: per address 2 a minute", [signin.rate_ok(rc, "r@gmail.com", False) for _ in range(3)] == [True, True, False])
 C.add("rate: new persons 3 a minute in all", [signin.rate_ok(rc, "n%d@gmail.com" % i, True) for i in range(4)] == [True, True, True, False])
 C.add("rate: a returning open person is not counted as new", signin.rate_ok(rc, "back@gmail.com", False))
 signin.RATE.clear()
-C.add("open person: a look-alike domain is not ours (x@notvexa.ai is an open person)", signin.open_person(cc, "x@notvexa.ai"))
+C.add("open person: a look-alike domain is not ours (x@notexample.com is an open person)", signin.open_person(cc, "x@notexample.com"))
 wc = conf(BRAIN_OPEN_SIGNIN="1", BRAIN_OPEN_WRITES_MINUTE="5")
 C.add("writes a minute: 5, a batch counts each op", [signin.writes_ok(wc, "p1", 3), signin.writes_ok(wc, "p1", 2), signin.writes_ok(wc, "p1", 1),
                                                      signin.writes_ok(wc, "p2", 5)] == [True, True, False, True])
@@ -225,8 +225,8 @@ try:
           and got == [((P6, "sid1", "a@b", ""), signin.grant_id(P6, FG), None)], got)
     signin.connect_next(P6, "sid2", "c@gmail.com", "", "c", "g-sub"); C.add("2 connect_next: an open person's subject goes with it", got[-1][2] == ("g-sub",))
     C.add("2 connect_next: the operator's Person connects like any account, with the same Google account",
-          signin.connect_next(fid(1), "s", "d@vexa.ai", "vexa.ai", "a", None) == ("https://accounts.google.com/x", ("Set-Cookie", "c"))
-          and got[-1] == ((fid(1), "s", "d@vexa.ai", "vexa.ai"), signin.grant_id(fid(1), FG), None), got[-1])
+          signin.connect_next(fid(1), "s", "d@example.com", "example.com", "a", None) == ("https://accounts.google.com/x", ("Set-Cookie", "c"))
+          and got[-1] == ((fid(1), "s", "d@example.com", "example.com"), signin.grant_id(fid(1), FG), None), got[-1])
     W6.clear(); signin.account_nodes(fid(1))
     C.add("1 sign-in: the operator's Person gets its Grant like any account, written as itself",
           [c for c, _ in W6] == [fid(1)] * 3 and W6[2][1][0]["key"] == "grant:vexa-meetings:%s" % AUTO and W6[2][1][0]["body"]["person"] == fid(1), W6[-1:])
@@ -394,7 +394,7 @@ try:
           signin.pair_revoked("sess-local") is True and signin.pair_revoked("sess-local", here=False) is False)
     del signin.REVOKED["sess-local"]
     cfg = signin.CFG; now = int(time.time())
-    def ck(**kw): return signin.seal(cfg["k_session"], dict({"g": cfg["gen"], "p": fid(5), "e": "ana@vexa.ai", "hd": "vexa.ai", "m": "a",
+    def ck(**kw): return signin.seal(cfg["k_session"], dict({"g": cfg["gen"], "p": fid(5), "e": "ana@example.com", "hd": "example.com", "m": "a",
                                                           "x": now + 600, "s": "sess-live"}, **kw))
     signin.PREVOKED.clear()
     C.add("session_value: a live session reads as its person", signin.session_value(cfg, ck()) == fid(5))
@@ -424,13 +424,13 @@ _cfg1 = signin.CFG; signin.CFG = cfg = conf(); now = int(time.time()); P77 = fid
 def sd(**kw):
     """sealed session fields as callback writes them: signed in `ago` seconds ago"""
     ago = kw.pop("ago", 0); t = now - ago
-    return dict({"g": cfg["gen"], "p": P77, "e": "operator@vexa.ai", "hd": "vexa.ai", "m": "a", "x": t + cfg["seconds"], "s": "s77"}, **kw)
+    return dict({"g": cfg["gen"], "p": P77, "e": "operator@example.com", "hd": "example.com", "m": "a", "x": t + cfg["seconds"], "s": "s77"}, **kw)
 C.add("77 mode_live: an allow-list cookie naming the install root is dead, whatever its address",
       signin_session.mode_live(cfg, sd(p=op), "a", op) is False and signin_session.mode_live(cfg, sd(), "a", op) is True)
 _po, _ae, _ck = signin.person_of, signin.after_erase, signin.credential_of
 signin.person_of, signin.after_erase, signin.credential_of = (lambda *a: op), (lambda p: p), (lambda *a: None)
 C.add("77 admit_person: a sign-in that would be the install root is refused (allow-list mode too, defence in depth)",
-      signin_callback.admit_person(cfg, {"iss": "https://accounts.google.com", "sub": "111"}, "operator@vexa.ai", "a", False) is None)
+      signin_callback.admit_person(cfg, {"iss": "https://accounts.google.com", "sub": "111"}, "operator@example.com", "a", False) is None)
 signin.person_of, signin.after_erase, signin.credential_of = _po, _ae, _ck
 C.add("77 elevated: a fresh step-up stamp on an allow-list session of me", signin.elevated(sd(el=now + signin.FRESH_SECONDS), P77) is True)
 C.add("77 elevated: no stamp: a normal person", signin.elevated(sd(), P77) is False)
@@ -468,7 +468,7 @@ _pa, _cn, _sc = signin.provider_admit, signin.connect_next, signin_callback.stat
 def cb(st_extra, mode, fresh_ok):
     def fake(cfg_, code, v, n, open_signin, attach=False, fresh=None, landing=None):
         if fresh is not None: fresh.append(fresh_ok)
-        return P77, "operator@vexa.ai", "vexa.ai", mode, "sub77", None
+        return P77, "operator@example.com", "example.com", mode, "sub77", None
     signin.provider_admit, signin.connect_next, signin_callback.state_used = fake, (lambda *a: None), (lambda st: False)
     try:
         st = signin.seal(cfg["k_state"], dict({"g": cfg["gen"], "s": "S" * 32, "v": "v", "n": "n", "cb": None, "t": int(time.time())}, **st_extra))
@@ -497,9 +497,9 @@ C.add("77 kind_ok: not to a listed open person outside the operator's group (sec
 C.add("77 kind_ok: not to an open person off the list", signin.kind_ok({"m": "c", "e": "other@gmail.com", "u": "2"}, "a") is False)
 C.add("77 kind_ok: never an open sign-in to an allow-list person, nor to a test person",
       signin.kind_ok({"m": "a", "e": "listed@gmail.com"}, "c") is False and signin.kind_ok({"m": "t", "e": "listed@gmail.com"}, "a") is False)
-w77 = {"s": signin.seal(signin.k_attach(cfg), {"e": "operator@vexa.ai"}), "m": "a", "k": "k" * 64}
+w77 = {"s": signin.seal(signin.k_attach(cfg), {"e": "operator@example.com"}), "m": "a", "k": "k" * 64}
 C.add("77 attach_seen: the listed open person, freshly signed in, may add its allow-list sign-in",
-      signin.attach_seen(cfg, w77, P77, {"m": "c", "e": "listed@gmail.com", "u": "1", "p": P77, "x": now + cfg["seconds"]}) == {"e": "operator@vexa.ai", "k": "k" * 64, "m": "a"})
+      signin.attach_seen(cfg, w77, P77, {"m": "c", "e": "listed@gmail.com", "u": "1", "p": P77, "x": now + cfg["seconds"]}) == {"e": "operator@example.com", "k": "k" * 64, "m": "a"})
 C.add("77 attach_seen: an open person off the list: attach_kind",
       signin.attach_seen(cfg, w77, P77, {"m": "c", "e": "other@gmail.com", "u": "2", "x": now + cfg["seconds"]}) == {"status": 403, "error": "attach_kind"})
 C.add("77 attach_seen: the listed person, signed in long ago: fresh_required",
@@ -585,7 +585,7 @@ class Google(http.server.BaseHTTPRequestHandler):
 
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", GPORT), Google).serve_forever, daemon=True).start()
 env = dict(os.environ, API_PORT=str(APORT), BRAIN_OPERATOR=op, BRAIN_GOOGLE_CLIENT_ID=CID, BRAIN_GOOGLE_SECRET_FILE=SECRET,
-           BRAIN_GOOGLE_ALLOW="operator@vexa.ai,ana@vexa.ai", BRAIN_GOOGLE_HD="vexa.ai", BRAIN_GOOGLE_OPERATOR="operator@vexa.ai",
+           BRAIN_GOOGLE_ALLOW="operator@example.com,ana@example.com", BRAIN_GOOGLE_HD="example.com", BRAIN_GOOGLE_OPERATOR="operator@example.com",
            PANEL_ORIGIN=ORIGIN, BRAIN_GOOGLE_TEST="1", BRAIN_GOOGLE_TOKEN_URL="http://127.0.0.1:%d/token" % GPORT, WEBAPP_PORT="0")
 env.pop("DEV_MOCK_SIGNIN", None)
 log = open(os.path.join(TMP, "api.log"), "w")
@@ -618,7 +618,7 @@ def begin(cb=None):
 
 
 def claims(nonce, **kw):
-    c = {"iss": "https://accounts.google.com", "aud": CID, "sub": "g-operator", "email": "operator@vexa.ai", "email_verified": True, "hd": "vexa.ai",
+    c = {"iss": "https://accounts.google.com", "aud": CID, "sub": "g-operator", "email": "operator@example.com", "email_verified": True, "hd": "example.com",
          "nonce": nonce, "exp": int(time.time()) + 600}
     c.update(kw); return {k: v for k, v in c.items() if v is not None}
 
@@ -642,7 +642,7 @@ try:
     st, q, sc, hs = begin("/panel/deep?x=1")
     C.add("start: 302 to Google's own auth door", st == 302 and hget(hs, "Location")[0].startswith(signin.AUTH_URL + "?"))
     C.add("start: code flow, PKCE S256, state, nonce, our callback, hd hint", q.get("response_type") == "code" and q.get("code_challenge_method") == "S256"
-          and q.get("state") and q.get("nonce") and q.get("redirect_uri") == ORIGIN + "/api/auth/callback/google" and q.get("hd") == "vexa.ai" and q.get("client_id") == CID, q)
+          and q.get("state") and q.get("nonce") and q.get("redirect_uri") == ORIGIN + "/api/auth/callback/google" and q.get("hd") == "example.com" and q.get("client_id") == CID, q)
     C.add("start: state cookie HttpOnly, SameSite=Lax, 600 s", any("brain-signin=" in v and "HttpOnly" in v and "SameSite=Lax" in v and "Max-Age=600" in v for v in hget(hs, "Set-Cookie")))
     s, j, hs = finish(q, sc, claims(q["nonce"]))
     sess = jar(hs).get("brain-session")
@@ -733,7 +733,7 @@ try:
     for name, kw in [("wrong nonce", {"nonce": "x"}), ("wrong aud", {"aud": "other"}), ("aud as a list", {"aud": [CID]}), ("iss elsewhere", {"iss": "https://evil"}),
                      ("expired", {"exp": int(time.time()) - 120}), ("exp a string", {"exp": "9999999999"}), ("exp true", {"exp": True}),
                      ("email_verified a string", {"email_verified": "true"}), ("email_verified missing", {"email_verified": None}),
-                     ("no hd (personal account)", {"hd": None}), ("hd another domain", {"hd": "gmail.com"}), ("address not allowed", {"email": "bob@vexa.ai"}),
+                     ("no hd (personal account)", {"hd": None}), ("hd another domain", {"hd": "gmail.com"}), ("address not allowed", {"email": "bob@example.com"}),
                      ("no sub", {"sub": None})]:
         st, q, sc, _ = begin()
         if name == "wrong nonce": kw = {"nonce": q["nonce"] + "x"}
@@ -747,15 +747,15 @@ try:
     s, j, hs = finish(q, sc, claims(q["nonce"]))
     C.add("an open-redirect callbackUrl lands on /panel", s == 302 and hget(hs, "Location") == [ORIGIN + "/panel"], hget(hs, "Location"))
     # a person
-    s, ana, hs = signed_in(email="ana@vexa.ai", sub="g-ana")
+    s, ana, hs = signed_in(email="ana@example.com", sub="g-ana")
     want = str(uuid.uuid5(signin.PERSON_NS, op + ":g-ana"))
     st, j, _ = req("GET", "/v1/whoami", {"Cookie": "brain-session=%s" % ana})
     C.add("a person: signed in as the id of its subject, its own node made", s == 302 and st == 200 and j.get("caller") == want and j.get("node"), (s, st, j))
-    s, ana2, _ = signed_in(email="ana@vexa.ai", sub="g-ana")
+    s, ana2, _ = signed_in(email="ana@example.com", sub="g-ana")
     C.add("a person's second sign-in: the same person, no second node", s == 302 and req("GET", "/v1/whoami", {"Cookie": "brain-session=%s" % ana2})[1].get("caller") == want)
     st, j, _ = req("GET", "/v1/node/" + nid, {"Cookie": "brain-session=%s" % ana})
     C.add("a person does not see the operator's note (404)", st == 404, st)
-    s, imp, _ = signed_in(email="ana@vexa.ai", sub="g-operator")
+    s, imp, _ = signed_in(email="ana@example.com", sub="g-operator")
     C.add("the operator's subject on another address is not the operator", req("GET", "/v1/whoami", {"Cookie": "brain-session=%s" % imp})[1].get("caller") != op)
     # sign-out
     C.add("sign-out without Origin: 403", req("POST", "/api/auth/signout", dict(CK, **{"Content-Length": "0"}))[0] == 403)
@@ -773,7 +773,7 @@ finally:
     try: C.add("a restart (no key file) ends every session", req("GET", "/v1/whoami", {"Cookie": "brain-session=%s" % ana})[0] == 401)
     finally: proc.terminate(); proc.wait(5)
 
-# ---- 4. open sign-in over HTTP (R31 §2.2): a second brain-api with BRAIN_OPEN_SIGNIN=1 and a session key file ------------
+# ---- 4. open sign-in over HTTP: a second brain-api with BRAIN_OPEN_SIGNIN=1 and a session key file ------------
 EPOCH_KEY = os.path.join(TMP, "session.key"); open(EPOCH_KEY, "wb").write(os.urandom(32))
 cenv = dict(env, BRAIN_OPEN_SIGNIN="1", BRAIN_OPEN_NODES="10", BRAIN_OPEN_RATE_ADDRESS="3", BRAIN_OPEN_RATE_MINUTE="4",
             BRAIN_OPEN_WRITES_DAY="25", BRAIN_OPEN_WRITES_MINUTE="1000", BRAIN_OPEN_BODY_CAP="8192", BRAIN_OPEN_BUDGET="limit",
@@ -827,7 +827,7 @@ try:
     C.add("open sign-in: no hd hint at Google (personal accounts can choose)", "hd" not in q, q)
     s, op_c, _ = signed_in()
     C.add("open sign-in: the operator still signs in as the operator", s == 302 and req("GET", "/v1/whoami", {"Cookie": "brain-session=%s" % op_c})[1].get("caller") == op)
-    def ana_in(): return signed_in(email="ana@vexa.ai", sub="g-ana")
+    def ana_in(): return signed_in(email="ana@example.com", sub="g-ana")
     def own_group(p): return SK.key_id(p, "account-group:" + p)   # the private group sign-in writes for a person, at its own key
     s, ana_c, _ = ana_in()
     aw = req("GET", "/v1/whoami", {"Cookie": "brain-session=%s" % ana_c})[1]
@@ -873,9 +873,9 @@ try:
           s == 302 and nb3 == {"kind": "Person", "name": "Nia O.", "picture": PIC2} and nr3 == nr1 + 1, (nb3, nr1, nr3))
     s, N4, _ = opn("nia.%s@example.org" % RUN, "g-n-" + RUN, name="Nia O.", picture="https://evil.example/x.png"); nb4, nr4, _ = person_body(pn_id, N4)
     C.add("profile over HTTP: a picture off Google's image host is not written; the sign-in still answers 302", s == 302 and nb4 == nb3 and nr4 == nr3, (s, nb4))
-    s, _, _ = opn("nobody.%s@vexa.ai" % RUN, "g-x-" + RUN, name="Not Admitted", picture=PIC1)
+    s, _, _ = opn("nobody.%s@example.com" % RUN, "g-x-" + RUN, name="Not Admitted", picture=PIC1)
     C.add("profile over HTTP: a refused account writes nothing (no Person node)", s == 403 and req("GET", "/v1/node/" + signin.open_id(op, "g-x-" + RUN), {"Cookie": "brain-session=%s" % op_c})[0] == 404, s)
-    s, A2, _ = signed_in(email="ana@vexa.ai", sub="g-ana", name="Ana Vexa %s" % RUN, picture=PIC1); ab, _, _ = person_body(want, A2)
+    s, A2, _ = signed_in(email="ana@example.com", sub="g-ana", name="Ana Vexa %s" % RUN, picture=PIC1); ab, _, _ = person_body(want, A2)
     C.add("profile over HTTP: an allow-list person's name and picture, on its own Person node", s == 302 and ab and ab.get("name") == "Ana Vexa %s" % RUN and ab.get("picture") == PIC1, ab)
     s, O2, _ = signed_in(name="Operator %s" % RUN, picture=PIC2); ob, _, _ = person_body(op, O2)
     C.add("profile over HTTP: the operator's own Person node gets its name and picture too", s == 302 and ob and ob.get("name") == "Operator %s" % RUN and ob.get("picture") == PIC2, ob)
@@ -1038,8 +1038,8 @@ try:
     x = socket.create_connection(("127.0.0.1", APORT), 5); x.sendall(raw); got = x.recv(4096).decode(errors="replace"); x.close()
     C.add("anyone: a body over 8 MiB -> 413 before it is read", " 413 " in got.split("\r\n")[0], got[:60])
     # who is not an open person
-    for name, kw in [("a consumer account bearing our domain", {"email": "eve@vexa.ai", "sub": "g-e-" + RUN, "hd": None}),
-                     ("the operator's address without hd", {"email": "operator@vexa.ai", "sub": "g-x-" + RUN, "hd": None}),
+    for name, kw in [("a consumer account bearing our domain", {"email": "eve@example.com", "sub": "g-e-" + RUN, "hd": None}),
+                     ("the operator's address without hd", {"email": "operator@example.com", "sub": "g-x-" + RUN, "hd": None}),
                      ("email not verified", {"email": "carl.%s@gmail.com" % RUN, "sub": "g-c-" + RUN, "hd": None, "email_verified": False})]:
         st, q, sc, _ = begin()
         C.add("open sign-in refuses: " + name, finish(q, sc, claims(q["nonce"], **kw))[0] == 403)
@@ -1058,7 +1058,7 @@ try:
     C.add("open person A's writes a minute: 5, the 6th refused (429)", got == [201] * 5 + [429], got)
 finally:
     proc.terminate(); proc.wait(5)
-# "invited" (R31: before the switch, only us and the persons we invite): the operator's invite list, re-read on every request
+# "invited" (before the switch, only us and the persons we invite): the operator's invite list, re-read on every request
 INV = SK.key_id(op, "signin:invited")
 OPT = {"Authorization": "Bearer " + tok, "Content-Type": "application/json"}
 
@@ -1300,7 +1300,7 @@ try:
     opn("dora.%s@gmail.com" % RUN, "g-d-" + RUN)
     C.add("sign-in step 1a: a right its owner ended is not given back by the next sign-in", st_e == 200 and (MG6, 3) not in grants(t_id), (st_e, j_e, grants(t_id)))
     # an allow-list Person too (the MCP connector's sign-in goes through the same function)
-    s, ana6, hsa = signed_in(email="ana@vexa.ai", sub="g-ana")
+    s, ana6, hsa = signed_in(email="ana@example.com", sub="g-ana")
     pa6 = want
     C.add("sign-in step 1a: an allow-list Person gets its two Collections too", [req("GET", "/v1/node/" + coll(pa6, k), {"Cookie": "brain-session=%s" % ana6})[0] for k in ("meetings", "transcripts")] == [200, 200])
     # a broker that asks Google for more than identity, or does not answer: sign-in still lands on the panel

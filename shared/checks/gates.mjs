@@ -291,8 +291,8 @@ function gateIsolationPy() {
 
 // gate:graph-py (P3, Python twin) — the Python allowed-edges DAG (the .dependency-cruiser.cjs intent
 // for Python). Encodes: acyclic; vexa_runtime imports nothing above; every real src→src
-// cross-package edge is an allow-listed entry; conformance → {vexa_gateway, meeting_api} only
-// (P2 folded the collector into meeting_api). A cycle or an unlisted edge → RED. Shares the one scan
+// cross-package edge is an allow-listed entry; conformance → {vexa_gateway, vexa_meeting_api} only
+// (P2 folded the collector into vexa_meeting_api). A cycle or an unlisted edge → RED. Shares the one scan
 // with isolation-py (DRY). Green-on-empty.
 function gateGraphPy() {
   const s = join(ROOT, "shared", "checks", "tree", "isolation-py.mjs");
@@ -611,7 +611,7 @@ function gateLicenses() {
   }
   // THE npm PROJECTS OUTSIDE THE pnpm TREE (shared/checks/release/npm-locks.mjs). The dashboard's images install from
   // meetings/clients/dashboard/package-lock.json with `npm ci`, whose overrides differ from pnpm's, so the pnpm
-  // index does not describe them (S73). Each such lock is folded into the same index and classified by
+  // index does not describe them. Each such lock is folded into the same index and classified by
   // the same rules, exceptions included.
   let lockInv;
   try { lockInv = npmLockInventory(ROOT); }
@@ -673,7 +673,7 @@ function gateLicenses() {
   }
   // DEPENDENCY REVIEW READS THE SAME CATEGORIES. Its `allow-licenses` list is the pull-request-time
   // copy of this policy (GitHub's dependency graph, the diff only); every licence it admits must be
-  // Cat A or B here, so the two can never disagree about a category again (S71: they did about LGPL).
+  // Cat A or B here, so the two can never disagree about a category again (they did about LGPL).
   bad.push(...dependencyReviewDrift(ROOT));
   let py;
   try { py = checkPythonLicenses(ROOT, classifyLicense); }
@@ -1158,7 +1158,7 @@ function gateDataflow() {
   // attributable, so this is REPORT-ONLY: it prints the detected ownership map and a soft note on any
   // literal undeclared writer, but never hard-fails (precise cross-language attribution is out of scope
   // for a static gate; (b) render-only is the enforcing check for reader re-derivation).
-  // KEY-VALUE WRITES ARE SEEN TOO (S60). A carrier that is a Redis key, hash or set — a revocation
+  // KEY-VALUE WRITES ARE SEEN TOO. A carrier that is a Redis key, hash or set — a revocation
   // record, a published credential, a recorded fault — is written with SET/HSET/SADD, and an op this
   // map did not name was grepped as its own literal, which finds nothing and reads as "no writer
   // to diff": green because unseen (ADR-0042). `kv-write` is any of the key-value writes, for a
@@ -1459,7 +1459,7 @@ function liteProgramEnv(program) {
 // `.has()` keeps it a drop-in for check 3's fallback use. An `export` is read wherever it stands as a
 // shell word — indented inside an `if` or a `{ … }` group, after a `case` label on the same line,
 // after `;`, `&&` or `||` — not only at column 0: a setting the entrypoint exports from a branch
-// reaches every program all the same (architecture pass 6, S74). Comment lines are skipped.
+// reaches every program all the same. Comment lines are skipped.
 const LITE_EXPORT_RE = /(?:^|[\s;&|()])export\s+([A-Z][A-Z0-9_]*)=/g;
 const liteEntrypointExports = () => {
   const lite = join(ROOT, "meetings", "shared", "deploy", "lite");
@@ -1652,7 +1652,7 @@ function gateConfigContract() {
     }
     for (const k of decl.surface_only || []) declaredAnywhere.add(k.key);
   }
-  // 6. ONE KEY, ONE SECRECY (architecture pass 4, N56). A setting declared by two services is one
+  // 6. ONE KEY, ONE SECRECY. A setting declared by two services is one
   //    value an operator sets once; if one declaration calls it a secret and the other does not, one
   //    service's docs and logs treat it as a credential and the other's print it.
   for (const [key, flags] of secrecy) if (flags.size > 1)
@@ -2005,7 +2005,7 @@ function gateHostDemands() {
 // only what the page can draw, and the page reads records as the installer's reference reader does. No brain, no service.
 const BRAIN_PYTHON = ["uv", "run", "--no-project", "--with-requirements", "brain/core/api/requirements.txt", "python"];
 function gateBrainPackages() {
-  for (const [cmd, ...args] of [[...BRAIN_PYTHON, "packages-example/tests/test_packages.py"], ["node", "--test", "packages-example/1_shell/tests/read_test.mjs"]]) {
+  for (const [cmd, ...args] of [[...BRAIN_PYTHON, "brain/packages/tests/test_packages.py"], ["node", "--test", "brain/packages/1_shell/tests/read_test.mjs"]]) {
     const r = spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
     if (r.status !== 0) return fail([`gate:brain-packages — ${args.at(-1)}:\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-2000)}`]);
   }
@@ -2014,15 +2014,15 @@ function gateBrainPackages() {
 }
 
 // gate:brain-install — the documented install, run as written on a brain made for it: a PostgreSQL of its own on a
-// free loopback port, core/install.sh, brain-api, then packages-example/README.md's commands from a git clone and
+// free loopback port, core/install.sh, brain-api, then brain/packages/README.md's commands from a git clone and
 // from a released copy without git, then every tool of the packages. GREEN-OR-SKIP: needs PostgreSQL's server
 // programs on the PATH, or their folder in PG_BIN.
 function gateBrainInstall() {
   const found = [process.env.PG_BIN, ...(process.env.PATH || "").split(":")].some((d) => d && existsSync(join(d, "initdb")));
   if (!found) { console.log("  ⚠ gate:brain-install — SKIPPED: no PostgreSQL server programs (PATH or PG_BIN)"); return true; }
-  const r = spawnSync(BRAIN_PYTHON[0], [...BRAIN_PYTHON.slice(1), "packages-example/tests/fresh_brain_test.py"],
+  const r = spawnSync(BRAIN_PYTHON[0], [...BRAIN_PYTHON.slice(1), "brain/packages/tests/fresh_brain_test.py"],
     { cwd: ROOT, encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
-  if (r.status !== 0) return fail([`gate:brain-install — packages-example/tests/fresh_brain_test.py:\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-3000)}`]);
+  if (r.status !== 0) return fail([`gate:brain-install — brain/packages/tests/fresh_brain_test.py:\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-3000)}`]);
   console.log("  ✓ gate:brain-install — the documented install and every tool of the packages work on a new brain");
   return true;
 }

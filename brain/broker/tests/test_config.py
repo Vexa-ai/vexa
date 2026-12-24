@@ -9,8 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import VEXA, write_keys
-from credential_broker import assertion, identity_token, main, settings as settings_module
-from credential_broker.config_preflight import ConfigError
+from vexa_broker import assertion, identity_token, main, settings as settings_module
+from vexa_broker.config_preflight import ConfigError
 
 SRC = Path(settings_module.__file__).parent
 DECLARED = {k["key"] for k in json.loads((SRC / "config.v1.json").read_text())["keys"]}
@@ -31,7 +31,7 @@ def env_for(tmp_path, **over):
 
 def test_every_key_settings_reads_is_declared():
     read = set(re.findall(r'"(VEXA_(?:(?:CONNECTIONS|GATEWAY_IDENTITY|OAUTH)_[A-Z_<>]+|PQ_MODE))"',
-                          (SRC / "settings.py").read_text() + (SRC / "main.py").read_text()))
+                          "".join((SRC / f).read_text() for f in ("settings.py", "main.py", "connections.py"))))
     assert read and read <= DECLARED
     assert DECLARED <= read, "a declared key nobody reads is a dead surface"
 

@@ -1,4 +1,4 @@
-"""python3 pkg/tests/collection_name_test.py · a Collection may carry its name: `name = "<text>"` on it, else the class name.
+"""python3 installer/pkg/tests/collection_name_test.py · a Collection may carry its name: `name = "<text>"` on it, else the class name.
 A second install with the same name writes nothing; a name changed in the package is an edit of that one field on the same record;
 a name that is not text is refused, by name, and nothing is planned."""
 import json

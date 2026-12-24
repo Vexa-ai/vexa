@@ -2,7 +2,7 @@
 installed Shell's declarations (web.shell, brain/packages/1_shell) and nothing else, plus the operator's counters page. "200" does
 not pass for "renders" here.
   [CHROMIUM=<chrome binary>] WEBAPP=http://127.0.0.1:18641 BRAIN_API=http://127.0.0.1:18640 .venv/bin/python core/api/render_test.py
-Needs a seeded stand (stand-seed/load.py, then shared/fixtures/dev-stand/seed.py: Base and the Shell installed as production installs them) with the
+Needs a seeded stand (stand-seed/load.py, then shared/stand/fixtures/dev-stand/seed.py: Base and the Shell installed as production installs them) with the
 webapp origin, and `pip install playwright` (Chromium cached).
 Since core 7.6 nothing serves the old seeded shell (shell:paths) or the lifted webapp pages (web:paths): what is checked
 here is what the declarations serve."""

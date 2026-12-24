@@ -1,6 +1,6 @@
 /**
  * Teams native-id parity: detectMeeting against the vector table meeting-api's
- * link parser is held to as well (meetings/meeting-api/tests/fixtures/
+ * link parser is held to as well (meetings/meeting-api/doubles/fixtures/
  * teams-native-id-vectors.json; this copy is kept byte-identical by parity fact
  * teams-native-id-vectors). Each row states the server's answer and the extension's; this suite
  * pins the extension's column, and the two agree on every row that does not name a `gap`.

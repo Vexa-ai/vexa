@@ -108,7 +108,7 @@ def test_a_shared_turn_token_carries_shared_on_its_ceiling(client):
 
 
 def test_a_cross_org_room_token_carries_its_audience_beside_shared(client):
-    """Rooms (K1): a shared turn some of whose readers are outside the org carries
+    """Rooms: a shared turn some of whose readers are outside the org carries
     `audience: cross_org`, so a service answers it public fields only. Never without `shared`."""
     tok = delegation.mint_delegation(DLG, subject="42", regime="human", workspaces=["ws_1"], shared=True,
                                      audience="cross_org")
@@ -240,7 +240,7 @@ def test_the_validated_delegation_is_logged_under_its_session_and_the_callers_tr
 
 
 def test_a_routine_token_carries_its_grants_and_flow_on_its_ceiling(client):
-    """Flows phase 0: a routine's autonomous turn carries the unattended verbs its person granted it,
+    """A routine's autonomous turn carries the unattended verbs its person granted it,
     with the routine's name, so the services behind the gateway can let exactly those through."""
     tok = delegation.mint_delegation(DLG, subject="42", regime="autonomous", workspaces=["42"],
                                      grants=["bot.request"], flow="user:42/bot-at-1213")

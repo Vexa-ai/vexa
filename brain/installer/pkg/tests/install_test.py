@@ -1,4 +1,4 @@
-"""python3 pkg/tests/install_test.py · the install of brain/app's packages, end to end, with no brain.
+"""python3 installer/pkg/tests/install_test.py · the install of brain/app's packages, end to end, with no brain.
 
 A fake brain stands in for the core: it answers the install's reads and applies its ops the way write() would. Base, Shell and
 Sample are installed onto it, then everything the compiler and the install must refuse is tried, then the data policy
@@ -10,7 +10,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES, SAMPLES, used_range
+from where import FULL as PACKAGES, SAMPLES, used_range
 
 from pkg.compiler import compile_package
 from pkg.disk import folders, from_disk, layers
@@ -21,7 +21,7 @@ from pkg.tools import read_tool, refused_calls
 from fake import FakeBrain
 
 SOURCES = from_disk(PACKAGES, SAMPLES)
-SHELL_RANGE = used_range("sample", "Shell")   # the range Sample's package.py declares, never typed here
+SHELL_RANGE = used_range("sample", "Shell", PACKAGES)   # the range Sample's package.py declares, never typed here
 
 
 failures = 0
@@ -120,9 +120,10 @@ check("Packages: everyone may see it, so every panel finds the packages",
 SHELL_VERSION = body_of(brain, "installed:shell")["version"]
 check("release: it carries the files that are no record of their own, its held tools among them",
       set(body_of(brain, "release:Shell@" + SHELL_VERSION)["files"]) == {"package.py", "contracts/composition.v1/components.json",
-                                                              "contracts/words.json", "contracts/icons.json", "contracts/colors.json", "ui/colors.css"}
+                                                              "contracts/words.json", "contracts/icons.json", "contracts/colors.json", "ui/colors.css",
+                                                              "view.catalog.json"}
       | {"ui/" + f for f in os.listdir(os.path.join(PACKAGES, "1_shell", "ui")) if f.endswith((".js", ".css", ".html"))}
-      | {"ui/icons/" + f for f in os.listdir(os.path.join(PACKAGES, "1_shell", "ui", "icons"))}
+      | {"ui/icons/" + f for f in os.listdir(os.path.join(PACKAGES, "1_shell", "ui", "icons")) if f.endswith(".svg")}
       # a held tool's file rides here; the Shell's tools (move_pin, pin, set_theme, switch_group, unpin) act on the open
       # record, which the core now fills ($open), so none is held and each is a Tool node instead
       | {"tools/%s.json" % h["name"] for h in json.loads(compile_package(SOURCES, "shell")["release.json"])["held"]},
@@ -173,13 +174,13 @@ check("Shell: its components are written out for the panel",
       sorted(set(json.loads(shell_parts["contracts/composition.v1/components.json"])["components"]) ^ set(shell_declared)))
 check("Base: the facts any record may carry", json.loads(base_parts["facts.json"]) == {"learned": {"shape": {
     "kind": {"values": ["learned"]}, "text": {"max": 2000, "required": True},
-    "learned_from": {"max": 500, "required": True, "note": "the meeting, email thread or page it came from: its id or link"},
-    "at": {"max": 40, "required": True, "note": "when it was said or written, ISO date or time"}}},
+    "learned_from": {"max": 500, "required": True, "note": "the meeting, thread or page it came from: its id or link"},
+    "at": {"max": 40, "required": True, "note": "when it was said, as an ISO date or time"}}},
     "merged": {"shape": {
     "kind": {"values": ["merged"]}, "into": {"max": 40, "required": True, "note": "the id of the record it was merged into"}}},
     "substrate": {"shape": {
     "kind": {"values": ["substrate"]}, "stage": {"values": ["substrate", "elaborated", "marked for deletion"], "required": True},
-    "why": {"many": True, "max": 300, "note": "why it is at this stage: what does not fit, what superseded it"}}, "written_by": "install"}})
+    "why": {"many": True, "max": 300, "note": "what does not fit, or what superseded it"}}, "written_by": "install"}})
 manifest = json.loads(sample_parts["release.json"])
 check("release.json: every part's hash", {p["path"] for p in manifest["parts"]} == set(sample_parts) - {"release.json"})
 
@@ -439,32 +440,20 @@ check("Advance: an approved unowned record moves along the same way", stages(orp
 
 # ── Navigation: each folder's number is its layer ────────────────────────────────────────────────────────────────────────
 
-# Held for the folder move: these folders are named one layer off what they use. Each is printed as known, not
-# failed (2_calendar joined when Calendar 1.1.0 on main came to use Calls); a folder not listed here fails, and so does a listed one that is fixed or moves again, so the list only shrinks.
-LAYERS_ROW_75 = ["2_calendar: layer 4, so its folder is 4_calendar", "2_meetings: layer 4, so its folder is 4_meetings", "3_email: layer 4, so its folder is 4_email",
-                 "4_plan: layer 3, so its folder is 3_plan"]
 WRONG = layers(PACKAGES, SAMPLES)
-for w in sorted(set(WRONG) & set(LAYERS_ROW_75)):
-    print("known", w, "· held for the folder move")
-check("Layers: every folder's number is its layer: one more than the highest it uses (but the row-75 folders)",
-      sorted(WRONG) == sorted(LAYERS_ROW_75), {"new": sorted(set(WRONG) - set(LAYERS_ROW_75)), "fixed or moved: take it off": sorted(set(LAYERS_ROW_75) - set(WRONG))})
+check("Layers: every folder's number is its layer: one more than the highest it uses", not WRONG, WRONG)
 ON_DISK = sorted(d for root in (PACKAGES, SAMPLES) for d in os.listdir(root) if os.path.isfile(os.path.join(root, d, "package.py")))
 check("Layers: every package folder on disk is read, Base 0 and Shell and Feed 1 among them",
       sorted(os.path.basename(f) for f in folders(PACKAGES, SAMPLES).values()) == ON_DISK
       and {"0_base", "1_feed", "1_shell", "2_sample"} <= set(ON_DISK), ON_DISK)
 
 
-# ── Open: what is published names no person, and nothing outside it ─────────────────────────────────────────────────────────
+# ── a package of the folder uses only packages of the folder ─────────────────────────────────────────────────────────
 
-# Two word checks went here, from when brain/ was the open half beside a folder that was not: no file of pkg or the
-# packages said the person's role (f-o-u-n-d-e-r), and none said p-r-i-v-a-t-e, that folder's name. Neither boundary exists here:
-# this repository is private whole, nothing publishes brain/pkg or brain/packages apart, and there is no such folder. The word is
-# now a product word too (People's PrivateNote, a source's private tier, Calls' private brief), so it could not name the folder.
-# They are dropped; the rule that still holds, an open package uses only open packages, is the check below.
 OPEN_PACKAGES = folders(PACKAGES)
 outside = {name: [u for u in load(name, SOURCES(name)).line.get("uses") or {} if u.lower() not in OPEN_PACKAGES]
            for name in OPEN_PACKAGES}
-check("an open package uses only open packages", not any(outside.values()), outside)
+check("a package of the folder uses only packages of the folder", not any(outside.values()), outside)
 
 
 from pkg import census

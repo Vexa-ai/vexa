@@ -144,7 +144,7 @@ st, r = call("POST", "/v1/batch", {"ops": [{"op": "node", "as": "$t", "body": to
                                            {"op": "link", "src": P["Ana"], "dst": "$s", "kind": 110}]}, tok=T["Ana"])
 C.add("Ana makes her own tool with a see link, in her own setup landed on herself", st == 200, (st, r))
 mine_tid, mine_sid = r["results"][0]["id"], r["results"][1]["id"]
-e, rr = tool("g2_mine_" + RUN, {}, T["Ana"]); C.add("... and since step 16 (R2) no tool step may write a see link, her own tool included", e and rr.get("status") == 403, rr)
+e, rr = tool("g2_mine_" + RUN, {}, T["Ana"]); C.add("... and since step 16 no tool step may write a see link, her own tool included", e and rr.get("status") == 403, rr)
 st, r = call("POST", "/v1/link", {"src": mine_tid, "dst": K["tools:shared"], "kind": "in"}, tok=top)
 C.add("hostile 2a: linking an existing grant tool into tools:shared is refused (403 or 404)", st in (403, 404), (st, r))
 st, b0 = call("GET", "/v1/node/" + shared_tid, tok=T["Loop"])

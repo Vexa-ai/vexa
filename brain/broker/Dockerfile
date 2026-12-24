@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # credential-broker — the Connections credential broker (credential-broker.v1, ADR-0040).
-# Build context: this directory (pyproject.toml + uv.lock + src/). The signer it verifies with is
-# vendored into src/ (gate:fact-parity holds it to the contract's canonical copy), so nothing
+# Build context: this directory (pyproject.toml + uv.lock + vexa_broker/). The signer it verifies with is
+# vendored into vexa_broker/ (gate:fact-parity holds it to the contract's canonical copy), so nothing
 # outside this directory enters the image.
 # python:3.12-slim (Debian 13), pinned by digest; uv past its advisories (fixed in 0.13.4).
 FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
@@ -12,7 +12,7 @@ ENV UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONPATH=/app/src \
+    PYTHONPATH=/app \
     PATH=/opt/venv/bin:$PATH
 
 WORKDIR /app
@@ -22,7 +22,7 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --no-dev
 
-COPY src ./src
+COPY vexa_broker ./vexa_broker
 COPY guard.v1.json ./guard.v1.json
 
 # An unprivileged user owns the one writable path. The deploy surfaces mount the state volume
@@ -34,4 +34,4 @@ VOLUME ["/state"]
 
 EXPOSE 8100
 # --no-access-log: the OAuth callback's query string carries the consent code and state.
-CMD ["uvicorn", "credential_broker.main:app", "--host", "0.0.0.0", "--port", "8100", "--no-access-log"]
+CMD ["uvicorn", "vexa_broker.main:app", "--host", "0.0.0.0", "--port", "8100", "--no-access-log"]

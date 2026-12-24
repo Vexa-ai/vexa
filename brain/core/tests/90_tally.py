@@ -8,7 +8,7 @@
 4. Bounds: more than 400 buckets is 400 bucket_ceiling (400 answer); more than 8 split conditions is refused; past find_sort_nodes rows read
    the answer is partial: true with scanned the rows read, never a silent cut; below it partial is false and every row counted.
 5. A bad where is refused as find refuses it (the same status and words); a bad part names its place.
-6. No app words: shared/deploy/bin/coremin passes on the tree (the core names no package, kind or product).
+6. No app words: shared/checks/gates/coremin passes on the tree (the core names no package, kind or product).
 7. v2 (step 70): of + agg (count, sum, least, most, latest) answer v beside n and split_v beside split, exact (a whole sum an int, any
    other a string), a missing, null or non-number value skipped and counted in skipped; latest by the newest time (ties: greater id),
    with no time newest in find's order; by groups per bucket, the 50 largest kept (ties by value) and the rest folded into other;
@@ -345,8 +345,8 @@ r = w.run(P, "SELECT core_tally('Item', NULL, NULL, NULL, NULL, NULL, NULL, 50, 
 C.add("...and in SQL: byp2 without byp answers NULL (refused)", r is True)
 
 # ---- 6. no app words ---------------------------------------------------------------------------------------------------------
-cm = subprocess.run([os.path.join(REPO, "shared", "deploy", "bin", "coremin")], cwd=REPO, capture_output=True, text=True)
-C.add("6. no app words: shared/deploy/bin/coremin passes", cm.returncode == 0, (cm.stdout + cm.stderr)[-400:])
+cm = subprocess.run([os.path.join(REPO, "shared", "checks", "gates", "coremin")], cwd=REPO, capture_output=True, text=True)
+C.add("6. no app words: shared/checks/gates/coremin passes", cm.returncode == 0, (cm.stdout + cm.stderr)[-400:])
 
 finish("90_tally", C, "tally: counts only what find answers, buckets hour/day/week/month with every empty bucket, split conditions each on its own, bounded and partial",
        {"rows_owner": one(P), "rows_reader": one(B)},

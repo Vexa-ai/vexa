@@ -1,4 +1,4 @@
-"""pkg/source.py: --hot's boundary, packages_only(). Run: python3 pkg/tests/source_test.py"""
+"""pkg/source.py: --hot's boundary, packages_only(). Run: python3 installer/pkg/tests/source_test.py"""
 import os
 import subprocess
 import sys

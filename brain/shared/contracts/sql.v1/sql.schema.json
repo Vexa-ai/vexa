@@ -1,5 +1,5 @@
 {
- "$comment": "The functions, tables and sequences of schema public on which the login core_app has a privilege in schema.seal.json, as core/sql writes them. Its one grant outside schema public, on the migration tool's own table in schema brain_deploy, is left out. shared/deploy/bin/contractcode checks this list against schema.seal.json and core/sql, both ways.",
+ "$comment": "The functions, tables and sequences of schema public on which the login core_app has a privilege in schema.seal.json, as core/sql writes them. Its one grant outside schema public, on the migration tool's own table in schema brain_deploy, is left out. shared/checks/gates/contractcode checks this list against schema.seal.json and core/sql, both ways.",
  "$defs": {
   "function": {
    "additionalProperties": false,

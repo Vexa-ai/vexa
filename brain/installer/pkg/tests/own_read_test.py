@@ -1,8 +1,8 @@
-"""python3 pkg/tests/own_read_test.py · own(): a View's read of the signed-in viewer's own record (one row, as mine() picks), and a
+"""python3 installer/pkg/tests/own_read_test.py · own(): a View's read of the signed-in viewer's own record (one row, as mine() picks), and a
 links item's query (Shell 3.0.48): each compiles to the shape the Shell reads, and refuses what it cannot draw."""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES, tree_range
+from where import FULL as PACKAGES, tree_range
 from pkg.disk import from_disk
 from pkg.compiler import compile_package
 from pkg.load import Refused
@@ -33,7 +33,7 @@ class OfferView(View):
                                       "query": {"client_reference_id": view.me["/0/meeting"], "who": view.me.key, "src": "brain"}}])])
 
 
-package = Package("Owns", "1.0.0", uses={"Base": "^1.0", "Shell": "''' + tree_range("shell") + '''", "Calls": "''' + tree_range("calls") + '''"})
+package = Package("Owns", "1.0.0", uses={"Base": "^1.0", "Shell": "''' + tree_range("shell", PACKAGES) + '''", "Calls": "''' + tree_range("calls", PACKAGES) + '''"})
 '''
 PACKAGED = from_disk(PACKAGES)
 def build(src):

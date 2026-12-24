@@ -1,4 +1,4 @@
-"""python3 pkg/tests/held_kinds_test.py · the held records' kinds are read for the kind alone (pkg/wire.py kinds_of).
+"""python3 installer/pkg/tests/held_kinds_test.py · the held records' kinds are read for the kind alone (pkg/wire.py kinds_of).
 
 package_automations asks whether the old Setup holds an Automation. It read every held record whole for that, and a Shell Setup
 holds its shell:file records, whose bodies are whole files (Shell 2.5.53-2.5.55: 10 get_node, 6.5 MB, 3.4-4.2 s a plan). Now

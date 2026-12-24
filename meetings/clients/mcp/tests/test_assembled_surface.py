@@ -271,7 +271,7 @@ def test_no_assembled_tool_says_the_same_thing_twice():
 
 
 def test_whats_waiting_tells_the_agent_when_to_call_it_exactly_once():
-    """The tool the MCP server's own instructions open with. It now says WHEN, and says it once."""
+    """It says WHEN, and says it once: the server's own instructions do not name it."""
     app = _boot(FLOWS_API_URL="http://flows")
     tool = next(t for t in app.state.mcp.tools if t.name == "whats_waiting")
     body = tool.description or ""

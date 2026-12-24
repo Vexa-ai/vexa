@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountList } from "@/components/bot-accounts/account-list";
+import { OwnerChoice } from "@/components/bot-accounts/owner-choice";
 import { LiveView } from "@/components/bot-accounts/sign-in-window";
 import {
   closeSignIn,
@@ -102,6 +103,19 @@ describe("a sign-in", () => {
     expect(await newSignIn(false, null)).toEqual({ platform: "google", owner: "me" });
     expect(await newSignIn(false, null, "company")).toEqual({ platform: "google", owner: "me" });
     expect(await newSignIn(true, null)).toEqual({ platform: "google", owner: "me" });
+  });
+
+  it("offers Me or Company to who manages the company's accounts, and to nobody else", () => {
+    const operator = { accounts: [], managesCompany: true, adminAccount: false };
+    const onChoose = vi.fn();
+    const choice = OwnerChoice({ list: operator, onChoose })!;
+    expect(renderToStaticMarkup(choice)).toContain("Whose bot account");
+    expect(choice.props.value).toBe("me");
+    choice.props.onValueChange("company");
+    expect(onChoose).toHaveBeenCalledWith("company");
+    expect(OwnerChoice({ list: operator, chosen: "company", onChoose })!.props.value).toBe("company");
+    expect(OwnerChoice({ list: { ...operator, adminAccount: true }, onChoose })!.props.value).toBe("company");
+    expect(OwnerChoice({ list: { ...operator, managesCompany: false }, chosen: "company", onChoose })).toBeNull();
   });
 
   it("again is for the same account and its owner", async () => {

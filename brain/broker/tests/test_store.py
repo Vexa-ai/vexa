@@ -7,7 +7,7 @@ import sqlite3
 import httpx
 import pytest
 
-from credential_broker.store import LocalEncryptedStore, OpenBaoStore, StoreUnavailable, load_store_key
+from vexa_broker.store import LocalEncryptedStore, OpenBaoStore, StoreUnavailable, load_store_key
 
 KEY = bytes(range(32))
 

@@ -63,6 +63,12 @@ def test_lite_ships_the_aws_cli_that_restores_a_signed_in_bots_session():
         assert all(re.search(rf"\b{tool}\b", before) for tool in ("curl", "unzip", "gpgv"))
 
 
+def test_lite_carries_the_browser_policy_of_the_bots_own_image():
+    line = "\nCOPY meetings/bot/browser-policy.json /etc/chromium/policies/managed/vexa.json\n"
+    bot_df = (ROOT / "meetings" / "bot" / "Dockerfile").read_text()
+    assert line in _final_stage(bot_df) and line in _final_stage(LITE_DF)
+
+
 def test_the_aws_cli_runs_only_after_aws_signature_on_it_is_checked():
     script = (ROOT / "meetings" / "shared" / "deploy" / "aws-cli" / "install.sh").read_text()
     code = "\n".join(line for line in script.splitlines() if not line.startswith("#"))

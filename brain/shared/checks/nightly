@@ -1,0 +1,52 @@
+#!/bin/bash
+# shared/checks/nightly · the nightly review: every done-line that has a check runs, and one scoreboard says,
+# per line, PASS / OPEN (known debt, listed) / NOT BUILT / NO CHECK YET / FAIL. Exit 1 only on a FAIL (a regression), so a red night
+# means something got worse; the OPEN and NOT BUILT rows are the remaining work.
+# Runs on main (or any tree). Stand tests need shared/checks/check's stand (docker); worker_test needs shared/deploy/proofs/workercheck.sh (docker).
+#   shared/checks/nightly            everything
+#   NIGHTLY_SKIP_DOCKER=1 shared/checks/nightly    static and offline lines only (no stand, no image)
+# Writes results/nightly.json (one row per done-line) and results/nightly.txt (the scoreboard).
+cd "$(dirname "$0")/../.." || exit 2
+mkdir -p results; OUT=results/nightly.txt; : > $OUT
+ST=(); WHY=()   # indexed by done number (bash 3 on macOS has no -A)
+put() { ST[$1]=$2; WHY[$1]=$3; }
+for n in $(seq 1 25); do put $n "NO CHECK YET" "no automated check is written for this line"; done
+
+# 13, 25: grep (core/tests/done_static.py; its lists only shrink)
+s=$(python3 core/tests/done_static.py); rc=$?
+o13=$(echo "$s" | grep -c "done 13" ); f13=$(echo "$s" | grep "^FAIL" | grep -c "done 13")
+o25=$(echo "$s" | grep -c "done 25" ); f25=$(echo "$s" | grep "^FAIL" | grep -c "done 25")
+[ $f13 -gt 0 ] && put 13 FAIL "$f13 new package name(s) in core" || { [ $o13 -gt 0 ] && put 13 OPEN "$o13 listed name use(s) left in core" || put 13 PASS "core names no package"; }
+[ $f25 -gt 0 ] && put 25 FAIL "$f25 core module(s) grew or newly passed 600 lines" || { [ $o25 -gt 0 ] && put 25 OPEN "$o25 core module(s) still over 600 lines" || put 25 PASS "no core module over 600 lines"; }
+
+# 5 (offline part): the worker's gate against the stand-in core
+ok=1; for t in worker_identity worker_chain worker_idle worker_own_identity; do python3 core/tests/states/${t}_test.py >/dev/null 2>&1 || ok=0; done
+[ $ok = 1 ] && put 5 PASS "offline: the worker's stand-in tests pass" || put 5 FAIL "offline: a worker stand-in test failed"
+
+if [ -z "${NIGHTLY_SKIP_DOCKER:-}" ]; then
+  # 7 (78), 5 / 20 / 21 / 1 (79): the stand, fresh databases
+  CHECK_ONLY="78 79" shared/checks/check > results/nightly-stand.out 2>&1
+  j() { python3 -c "import json,sys;d=json.load(open('results/check-$1.json'));print(d['pass'])" 2>/dev/null; }
+  [ "$(j 78_install_landing)" = True ] && put 7 PASS "78_install_landing" || put 7 FAIL "78_install_landing did not pass (results/nightly-stand.out)"
+  r79=$(j 79_setup_conformance)
+  if [ "$r79" = True ]; then
+    put 20 PASS "79: a refused install leaves zero new records"; put 21 PASS "79: a malformed install is a 400 with a reason"
+    [ "${ST[5]}" = PASS ] && put 5 PASS "79 + offline: only a live Setup's automations load; an ended Setup takes them back"
+    grep -q "1 NOT BUILT" results/check-79_setup_conformance.json && put 1 "NOT BUILT" "no install admission (step 55) in this schema" || put 1 PASS "79: an unlanded kind is refused outside an install"
+  else put 5 FAIL "79_setup_conformance did not pass"; put 20 FAIL "79 did not pass"; put 21 FAIL "79 did not pass"; fi
+  # 5 (end to end): brain-api with the worker thread
+  WORKER_TESTS=shared/deploy/proofs/test/worker_test.py OUT=results/nightly-worker bash shared/deploy/proofs/workercheck.sh > results/nightly-worker.out 2>&1 \
+    || { [ "${ST[5]}" = PASS ] && put 5 OPEN "unit and stand pass; shared/deploy/proofs/workercheck.sh did not (results/nightly-worker.out)"; }
+fi
+
+for n in 4 9 17 23; do [ "${ST[$n]}" = "NO CHECK YET" ] && put $n "LIVE READ" "read on the live deployment, not in CI"; done
+bad=0
+for n in $(seq 1 25); do printf "%-12s done %2d · %s\n" "${ST[$n]}" $n "${WHY[$n]}" | tee -a $OUT; [ "${ST[$n]}" = FAIL ] && bad=1; done
+python3 - "$OUT" <<'EOF' > results/nightly.json
+import json, re, sys
+rows = [dict(zip(("state", "done", "why"), (m.group(1).strip(), int(m.group(2)), m.group(3)))) for m in
+        (re.match(r"(.{12}) done +(\d+) · (.*)", l) for l in open(sys.argv[1])) if m]
+print(json.dumps({"policy": "", "rows": rows, "fail": [r["done"] for r in rows if r["state"] == "FAIL"]}, indent=1))
+EOF
+echo "nightly: $(grep -c '^PASS' $OUT) pass, $(grep -c '^OPEN' $OUT) open, $(grep -c '^NOT BUILT' $OUT) not built, $(grep -c '^NO CHECK' $OUT) without a check, $(grep -c '^FAIL' $OUT) fail"
+exit $bad

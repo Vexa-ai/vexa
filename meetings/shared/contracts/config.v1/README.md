@@ -144,7 +144,7 @@ For every adopted service (meeting-api, runtime and the others that ship a `conf
 
 | service | declaration | boot hook |
 |---|---|---|
-| meeting-api | `meetings/meeting-api/src/meeting_api/config.v1.json` | `__main__._require_config` → `preflight()` |
+| meeting-api | `meetings/meeting-api/vexa_meeting_api/machinery/infra/config.v1.json` | `__main__._require_config` → `preflight()` |
 | runtime | `meetings/runtime/vexa_runtime/service/config.v1.json` | `__main__.build_production_app` → `preflight()` |
 
 | dashboard (by family) | `meetings/clients/dashboard/config.v1.json` | none — TypeScript; reads scanned as `process.env.KEY` |

@@ -12,7 +12,7 @@ concern.
 A recording made where no bot could be (a phone call, a meeting in a room) is audio with no
 transcript. The bot's voice-note lane (#1783) also takes audio without a meeting, but its speaker
 streams run on the wall clock: audio fed faster than it was spoken is dropped once a request is
-outstanding (`gmeet-pipeline/src/speaker-streams.ts`, the held-audio bound). An hour-long file
+outstanding (`gmeet-pipeline/src/speaker-streams/manager.ts`, the held-audio bound). An hour-long file
 would have to be paced in for most of an hour, holding a bot container, through a new bot platform
 across `invocation.v1`, the bot and `bot_spawn`.
 

@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "https://brain.vexa.ai/contracts/guard.v1/guard.schema.json",
+ "$id": "urn:brain:contract:guard.v1",
  "title": "Guard",
  "type": "object",
  "additionalProperties": false,

@@ -5,7 +5,7 @@ belong to the operator's group, shared equally by its members. On a brain bootst
     while the second lands a setup on "all" and publishes (the policy's "Two operators" check);
   3 the first operator's id stays a member while brain-api's seed paths act as it: not removed, not left, not erased or ended;
     a group inside the operator's group is the members' too: a holder of change on it brings no group of its own in, nor itself,
-    and no group comes in holding a person who did not consent; an ended group on the path breaks membership (C16);
+    and no group comes in holding a person who did not consent; an ended group on the path breaks membership;
   4 an automation under a Grant: with core.cause set (the worker's step, run as the automation's identity) no caller holds operator
     rights, the Grant's person included: no loop cap, no landing on "all", no publishing, no new member of the operator's group;
   5 a member link is never ended by time nor moved, even by the core's own role (03-tables refuses both, 23514; the walls let
@@ -100,7 +100,7 @@ code(M, "UPDATE link SET until = now() + interval '1 hour' WHERE src = %s AND ds
 C.add("3 a member link ended by time: not ended", w.one("SELECT until FROM link WHERE src = %s AND dst = %s AND kind = 1", (ADMIN, G)) is None)
 C.add("3 the first operator's erase: refused", code(ADMIN, "SELECT core_erase_self(%s)", ("opgroup:" + ADMIN,)) != "done" and member(ADMIN) is True)
 C.add("3 the first operator's end: refused", code(ADMIN, "SELECT core_end(%s, 'person')", (ADMIN,)) == "42501" and member(ADMIN) is True)
-# a group inside the operator's group: change on it is not membership (review 1)
+# a group inside the operator's group: change on it is not membership
 H = w.person(9917, J({"kind": "Person", "name": "holder"}))
 IG = mk(M, {"kind": "Group", "name": "inside"})
 C.add("3 a member puts a group inside the operator's group", code(M, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 1)", (IG, G)) == "done")
@@ -112,7 +112,7 @@ C.add("3 that holder adds itself to the group inside: refused", code(H, "INSERT 
 w.link(H, M, HG, CHANGE)                                                             # the member may change that group
 C.add("3 a member links in a group holding a person who did not consent: refused",
       code(M, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 1)", (HG, IG)) == "42501" and member(H) is False)
-# an ended group on the path breaks membership (C16, review 4)
+# an ended group on the path breaks membership
 V = w.person(9918, J({"kind": "Person", "name": "via a group"}))
 VG = mk(M, {"kind": "Group", "name": "path"})
 C.add("3 a member puts a second group inside", code(M, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 1)", (VG, G)) == "done")

@@ -3,7 +3,7 @@
 Before: take() dropped the items that lacked a path, so each kept path gave a list of another length; merge() then kept only the
 later list (every other field lost) or, when two lengths happened to match, joined fields of DIFFERENT items by position. Now an
 item lacking a path keeps its place as {}, and every field stays on its own item."""
-from credential_broker.declared_call import keep
+from vexa_broker.declared_call import keep
 
 MEETINGS_LIST = ["meetings.id", "meetings.platform", "meetings.native_meeting_id", "meetings.constructed_meeting_url",
                  "meetings.status", "meetings.start_time", "meetings.end_time", "meetings.created_at", "meetings.updated_at",

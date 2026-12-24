@@ -238,7 +238,7 @@ def test_credential_class_of_is_positive_evidence():
     assert sessions_mod.credential_class_of(APIToken()) == "key"
 
 
-# --- no door trades a credential up to a session (B1) ------------------------------------------
+# --- no door trades a credential up to a session ------------------------------------------
 
 def _seed(session, token, **kw):
     row = APIToken(token=token, user_id=kw.pop("user_id", 42), scopes=kw.pop("scopes", ["bot", "tx", "browser"]),

@@ -1,4 +1,4 @@
-"""Schema steps 106 and 108 (core/sql/84-apply.sql, core_apply_adoptable): a package's own record written
+"""Schema steps 106, 108 and 117 (core/sql/84-apply.sql, core_apply_adoptable): a package's own record written
 before server-side apply existed sits in no landed Setup, and apply refused the whole install with it (409 apply_conflict, "in no
 setup"). Now apply takes it into the manager in the same apply when all five hold: it is at one of the manager's desired keys; no
 manager owns it; its body names the manager as its package; the operator wrote it and every revision of it; its kind is the
@@ -6,7 +6,7 @@ desired kind. The normal diff applies over it and facts.adopted lists it. Each c
 brain-api's own apply (core/api/apply.py, run), as the operator: the adopted one as a dry run, then written with its hash; each
 refused one as a dry run that answers the 409. Step 108 (step 106, fix forward): filed_under through
 collections, split by writer; the grants on it listed; a capped count ">=1000"; filed in a Setup landed on any scope, or in a
-landable Collection of another name: refused (108a-e). Acts go through server.write and apply.run, as core_app with core.caller set."""
+landable Collection of another name: refused (108a-e). Step 117: an automation's own Identity, by its key and its Automation. Acts go through server.write and apply.run, as core_app with core.caller set."""
 import json, os, sys
 from psycopg_pool import ConnectionPool
 from lib import *
@@ -259,6 +259,50 @@ r = apply("Delivery", {"key": "collection:A3", "body": {"kind": "Collection", "n
 C.add("A3 before landing it is taken; landed itself: 409", isinstance(r0, dict) and any(a["id"] == CA3 for a in r0["facts"]["adopted"])
       and landed == 1 and isinstance(r, str) and r.startswith("409") and CA3 in r, (r0, e, landed, r))
 
+# step 117: an automation's own Identity, written before apply and so filed in no Setup: taken by its place (the operator's key
+# automation-identity:<its automation>) and its use (an Automation the operator filed in the manager's landed Setup runs as it)
+DEL = str(w.one("SELECT setup FROM landed WHERE scope = %s AND name = 'Delivery'", (ALL,)))
+OTH = str(w.one("SELECT setup FROM landed WHERE scope = %s AND name = 'Other'", (ALL,)))
+def ident(a, **more): return dict({"kind": "Identity", "name": "runs " + a[-4:], "automation": a}, **more)
+def pair(n, setup=DEL, key=None, field=None, runs=True, by=OP, **more):
+    """an Automation (filed in setup, by its writer) and the Identity it runs as, at its key: -> (the Automation's id, the Identity's, the desired record)"""
+    a = old("automation:I%d" % n, J({"kind": "Automation", "name": "I%d" % n}))
+    body = ident(field or a, **more); key = key or "automation-identity:" + (field or a); i = old(key, J(body))
+    if runs:
+        got = write(OP, [{"op": "edit", "id": a, "rev": 1, "body": J({"kind": "Automation", "name": "I%d" % n, "run_as": i})}]); assert not isinstance(got, str), got
+    if by != OP:
+        got = write(OP, [{"op": "link", "src": by, "dst": x, "kind": "change"} for x in (a, setup)]); assert not isinstance(got, str), got
+    if setup: file_in(by, a, setup)
+    return a, i, {"key": key, "body": body, "links": [{"kind": "in", "dst_key": "setup:Delivery"}]}
+def refused(name, i, item):
+    r = apply("Delivery", item); C.add("117 %s: 409, nothing taken" % name, isinstance(r, str) and r.startswith("409 apply_conflict") and i in r, r)
+def grants(i): return w.su.execute("SELECT src, dst, kind, by FROM link WHERE (src = %s OR dst = %s) AND kind <> 5 ORDER BY 1, 2, 3", (i, i)).fetchall()
+
+a, i, item = pair(1); write(OP, [{"op": "link", "src": i, "dst": PX, "kind": "see"}]); had = grants(i)
+r = apply("Delivery", item); ad = r["facts"]["adopted"] if isinstance(r, dict) else []
+C.add("117 the identity of an Automation filed in the landed Setup: taken, by automation, naming that Automation",
+      [(x["id"], x.get("by"), x.get("automation")) for x in ad] == [(i, "automation", a)], r)
+C.add("117 and the plan names it among the records of the core's access kinds", isinstance(r, dict) and "a Identity record written or retired" in r["facts"]["access"]["unknown"],
+      r["facts"]["access"] if isinstance(r, dict) else r)
+g = apply("Delivery", item, dry=False, expect=r.get("plan_sha256") if isinstance(r, dict) else None)
+C.add("117 written: filed in the landed Setup of Delivery, and every grant from and to it as before", isinstance(g, dict) and had != [] and grants(i) == had
+      and w.one("SELECT count(*) FROM link l JOIN landed ld ON ld.setup = l.dst WHERE l.src = %s AND l.kind = 5 AND ld.name = 'Delivery'", (i,)) == 1, (g, had, grants(i)))
+_, i, item = pair(2, runs=False); refused("no Automation runs as it", i, item)
+_, i, item = pair(3, setup=None); refused("its Automation is filed nowhere", i, item)
+_, i, item = pair(4, setup=OTH); refused("its Automation is another manager's", i, item)
+_, i, item = pair(5, key="identity:elsewhere"); refused("it sits at another key", i, item)
+_, i, item = pair(6, package="Calls"); refused("its package field names another package", i, item)
+_, i, item = pair(7, field="not-an-id"); refused("its automation field is no id", i, item)
+_, i, item = pair(8, by=PX); refused("someone else filed the Automation", i, item)
+a, i, item = pair(9)
+write(OP, [{"op": "unlink", "src": a, "dst": DEL, "kind": "in"}]); file_in(OP, a, DEL); refused("the Automation's filing was once taken back", i, item)
+_, i, item = pair(10); write(OP, [{"op": "link", "src": PX, "dst": i, "kind": "change"}])
+e = write(PX, [{"op": "edit", "id": i, "rev": 1, "body": J(item["body"])}]); assert not isinstance(e, str), e
+refused("someone else wrote a revision of it", i, item)
+a, i, item = pair(11); write(OP, [{"op": "link", "src": PX, "dst": a, "kind": "change"}])
+e = write(PX, [{"op": "edit", "id": a, "rev": 2, "body": J({"kind": "Automation", "name": "I11", "run_as": i, "more": 1})}]); assert not isinstance(e, str), e
+refused("someone else wrote a revision of the Automation", i, item)
+
 # A1 (last: once a person is a member, only members count, 63-operator-group): a member of the operator's group who is not the operator itself wrote a revision: refused (only core_operator() counts)
 PM = w.person(9963, J({"kind": "Person", "name": "a member"}))
 G = str(w.one("SELECT core_operator_group()"))
@@ -279,5 +323,5 @@ C.add("A1 a revision by an operator-group member who is not the operator: 409, i
       and not isinstance(e2, str) and isinstance(r, str) and r.startswith("409 apply_conflict") and TA1 in r, (e0, e, member, e2, r))
 
 su.close(); app.close()
-finish("99_apply_adopt", C, "apply takes a pre-apply record into its manager only when its package, its kind and every writer say so (steps 106, 108)", {},
+finish("99_apply_adopt", C, "apply takes a pre-apply record into its manager only when its package, its kind and every writer say so (steps 106, 108, 117)", {},
        "core_app through server.write and apply.run, core.caller set")

@@ -13,7 +13,7 @@ import time
 import pytest
 
 from conftest import GATEWAY_KEY, PQ_KEY, PQ_NEXT, PQ_OTHER, VEXA, gateway_identity, gateway_identity_v2, pq_pem
-from credential_broker import identity_token
+from vexa_broker import identity_token
 
 
 def _events(capsys):

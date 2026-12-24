@@ -150,7 +150,6 @@ Zoom meeting joins require additional setup in the Vexa backend (Zoom Meeting SD
 | AI assistant | `AI_MODEL`, `AI_API_KEY`, `AI_BASE_URL` |
 | Registration policy | `ALLOW_REGISTRATIONS`, `ALLOWED_EMAIL_DOMAINS` |
 | Bot defaults | `DEFAULT_BOT_NAME` |
-| Transcribe a recording again | `VEXA_FEATURES`, the same value meeting-api has, with `recording_transcribe` and `recording_retranscribe` on |
 | Hosted mode | `NEXT_PUBLIC_HOSTED_MODE` |
 | Frontend/public URLs | `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_BASE_URL`, `NEXT_PUBLIC_WEBAPP_URL` |
 

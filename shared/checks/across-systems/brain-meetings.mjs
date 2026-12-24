@@ -42,7 +42,7 @@ import { fileURLToPath } from "node:url";
 const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
 export const MEETINGS_HOST = "api.cloud.vexa.ai";
-export const PINS = "brain/broker/src/credential_broker/connection_pins.v1.json";
+export const PINS = "brain/broker/vexa_broker/connection_pins.v1.json";
 export const API = "meetings/shared/contracts/api.v1/api.schema.json";
 export const WS = "meetings/shared/contracts/ws.v1/ws.schema.json";
 export const BROKER = "brain/shared/contracts/credential-broker.v1";
@@ -159,6 +159,10 @@ function checkWebhook(root, errs) {
       for (const [field, format] of Object.entries(SHA256_TS))
         if (!format.test(header(golden, spec[field]) ?? ""))
           errs.push(`${at}: ${spec[field]} (the hook's ${field}) is missing or not in the shape of ${spec.format}`);
+    } else if (shape === "MeetingData") {
+      // Part of an Envelope's open `data`, which the hook takes as it is: held to the contract alone.
+      const bad = sent(shape, golden);
+      if (bad) errs.push(`${at}: not a webhook.v1 ${shape}: ${bad}`);
     } else errs.push(`${at}: ${shape} is a shape this check does not compare with the broker's hook`);
   }
   return { goldens: goldens.length, events: items?.length ?? 0 };

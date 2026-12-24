@@ -8,7 +8,7 @@ C = Checks(); numbers = {}
 t = time.time(); su, app = fresh_db("core_fx_company"); line = fixture("core-company", "core_fx_company"); numbers["core-company"] = dict(load_s=round(time.time() - t, 1), fixture=line)
 C.add("core-company: loaded and its checksum is the recorded one", "verified" in line, line)
 proves(C, "core-company", su)
-# W3: load.sh also makes the core's worker identity (shared/fixtures/core-company/worker.sql), outside the fixture's data: not in its cast
+# load.sh also makes the core's worker identity (shared/stand/fixtures/core-company/worker.sql), outside the fixture's data: not in its cast
 cnt = su.execute("SELECT (SELECT count(*) FROM node WHERE id NOT IN (SELECT id FROM core_worker_id)), (SELECT count(*) FROM link), (SELECT count(*) FROM fact), (SELECT count(*) FROM closure)").fetchone()
 C.add("core-company: the shape is there (27 people and groups, 3 departments nested in the company, 2 kinds of closure)",
       su.execute("SELECT count(*) FROM fx.cast").fetchone()[0] == cnt[0] and su.execute("SELECT count(DISTINCT kind) FROM closure").fetchone()[0] == 2, "node, link, fact, closure = %s" % (cnt,))

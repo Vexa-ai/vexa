@@ -34,8 +34,10 @@ production = ["uvicorn[standard]>=0.34,<1", "sqlalchemy[asyncio]>=2.0.36,<2.1", 
 package = false
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-# `tests` is on the path so the relocated collector tests import their in-package api.v1 oracle
-# (`collector_contracts`) — the same helper the standalone collector tests used.
-pythonpath = ["src", "tests"]
+testpaths = ["tests", "vexa_meeting_api"]
+# The service root is on the path: the package, and `doubles`, the stand-ins the tests share;
+# and the shared library, which the image copies beside the package.
+pythonpath = [".", "../shared/library"]
+# A test sits beside the code it proves, so two folders may each have a file of one name.
+addopts = "--import-mode=importlib"
 asyncio_mode = "auto"

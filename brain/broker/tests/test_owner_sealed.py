@@ -14,8 +14,8 @@ from fastapi import HTTPException
 
 from conftest import OWNER
 
-from credential_broker import providers
-from credential_broker.broker import Broker
+from vexa_broker import providers
+from vexa_broker.broker import Broker
 
 OTHER = "someone-else"
 

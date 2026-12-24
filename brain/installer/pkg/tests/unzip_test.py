@@ -11,6 +11,7 @@ def check(what, ok, got=None):
 
 
 import gzip                                                          # noqa: E402
+import where                                                         # noqa: E402,F401  (makes `import pkg` work)
 from pkg import wire                                                 # noqa: E402
 check("a gzipped answer is unzipped", wire.unzipped({"Content-Encoding": "gzip"}, gzip.compress(b"{}")) == b"{}")
 try:

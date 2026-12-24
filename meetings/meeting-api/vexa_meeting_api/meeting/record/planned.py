@@ -1,0 +1,104 @@
+"""Changes to a planned meeting's row."""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Callable
+
+from fastapi import HTTPException
+
+from vexa_meeting_api.doors.inbound.workspace_write import require_writable
+from vexa_meeting_api.doors.outbound.meeting_url import strip_host_tokens
+from vexa_meeting_api.meeting.record import room_plan as _room_plan
+from vexa_meeting_api.meeting.record.meeting_link import parse_meeting_url
+from vexa_meeting_api.meeting.record.projection import own_row
+from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_status
+
+if TYPE_CHECKING:
+    from vexa_meeting_api.outputs.transcripts.ports import RedisBus, TranscriptStore
+
+
+async def patch_planned_row(store: TranscriptStore, redis: RedisBus, log_event: Callable[..., dict], user_id: int, meeting_id: int, payload, headers) -> dict:
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="body must be an object")
+
+    updates: dict = {}
+    if "title" in payload:
+        title = payload["title"]
+        if title is not None and not isinstance(title, str):
+            raise HTTPException(status_code=422, detail="'title' must be a string")
+        updates["title"] = (title or "").strip()[:512] or None
+    if "scheduled_at" in payload:
+        scheduled_at = payload["scheduled_at"]
+        if scheduled_at is not None and not isinstance(scheduled_at, str):
+            raise HTTPException(status_code=422, detail="'scheduled_at' must be an ISO8601 string")
+        updates["scheduled_at"] = scheduled_at
+    if "meeting_url" in payload:
+        meeting_url = payload["meeting_url"]
+        if meeting_url is not None and not isinstance(meeting_url, str):
+            raise HTTPException(status_code=422, detail="'meeting_url' must be a string")
+        meeting_url = strip_host_tokens((meeting_url or "").strip()) or None
+        if meeting_url:
+            parsed = parse_meeting_url(meeting_url)
+            if parsed is None:
+                raise HTTPException(status_code=422, detail="unrecognized 'meeting_url'")
+            updates["platform"], updates["native_meeting_id"] = parsed
+            updates["constructed_meeting_url"] = meeting_url
+        else:
+            updates["platform"] = "unknown"
+            updates["native_meeting_id"] = None
+            updates["constructed_meeting_url"] = None
+    if "workspace_id" in payload:
+        workspace_id = payload["workspace_id"]
+        if workspace_id is not None and not isinstance(workspace_id, str):
+            raise HTTPException(status_code=422, detail="'workspace_id' must be a string")
+        updates["workspace_id"] = (workspace_id or "").strip() or None
+        require_writable(updates["workspace_id"], headers)
+    if "auto_join" in payload:
+        if not isinstance(payload["auto_join"], bool):
+            raise HTTPException(status_code=422, detail="'auto_join' must be a boolean")
+        updates["auto_join"] = payload["auto_join"]
+        # A per-meeting choice, marked as the user's: calendar sync derives `auto_join` from
+        # the connected calendars' policy on every pass, and stands down on a marked row.
+        updates["auto_join_user_set"] = True
+    plan, err = _room_plan.parse(payload)
+    invitees, err2 = _room_plan.attendees(payload)
+    if err or err2:
+        raise HTTPException(status_code=422, detail=err or err2)
+    if plan or invitees is not None:
+        if not _room_plan.switched_on(headers=headers):
+            raise HTTPException(status_code=403, detail=_room_plan.refusal())
+        updates.update(plan)
+        if invitees is not None:
+            updates["attendees"] = invitees
+    if not updates:
+        raise HTTPException(status_code=422, detail="no editable fields in body")
+
+    row = await store.update_planned_meeting(user_id, meeting_id, updates)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    if row.get("error") == "conflict":
+        raise HTTPException(
+            status_code=409, detail="Meeting is no longer planned (bot lifecycle owns it)"
+        )
+    if row.get("error") == "duplicate":
+        raise HTTPException(status_code=409, detail="Another active meeting uses that link")
+    log_event(
+        "meeting_plan_updated", audience="user", span="meetings.plan.update",
+        user_id=user_id, meeting_id=str(meeting_id),
+        fields={"keys": sorted(updates.keys()), "status": row.get("status")},
+    )
+    await publish_user_meeting_status(
+        redis, user_id=user_id, meeting_id=meeting_id,
+        native_id=row.get("native_meeting_id"), status=row.get("status"),
+        when=(row.get("data") or {}).get("scheduled_at"), log_event=log_event,
+    )
+    # The raw ICS event snapshot never rides a response — on ANY read path, and the PATCH's
+    # echo of the updated row is one (it would carry the
+    # source's uid + event.resolved_start/calendar/component). Projected HERE, at the response
+    # edge, so both the row-id and the native-keyed alias get it and the STORED row — which
+    # calendar sync reconciles against — keeps the snapshot.
+    #
+    # `viewer_is_owner=True` is a property of the write, not an assumption: `update_planned_meeting`
+    # selects `WHERE Meeting.id == meeting_id AND Meeting.user_id == user_id` (the fake mirrors it
+    # with the same guard) and returns None otherwise, so a non-owner never reaches this line —
+    # PATCH has no share or workspace branch. The echo is the owner reading their own row back.
+    return own_row(row)

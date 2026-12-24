@@ -15,7 +15,7 @@ python /stand/setup.py $D
 . $D/broker.env
 python /stand/fakes.py $D > $D/fakes.log 2>&1 &
 for i in $(seq 1 50); do [ -f $D/fakes.ready ] && break; sleep 0.2; done
-uvicorn credential_broker.main:app --host 127.0.0.1 --port 8100 --no-access-log > $D/broker.log 2>&1 &
+uvicorn vexa_broker.main:app --host 127.0.0.1 --port 8100 --no-access-log > $D/broker.log 2>&1 &
 for i in $(seq 1 50); do python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8100/health')" 2>/dev/null && break; sleep 0.3; done
 python /stand/witness.py $D; rc=$?
 echo "--- broker log (event names only)"; grep -o '"event": *"[a-z_]*"' $D/broker.log | sort | uniq -c || true

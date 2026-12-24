@@ -1,4 +1,4 @@
-"""python3 pkg/tests/used_range_test.py · a used package is checked against the range the using package declares.
+"""python3 installer/pkg/tests/used_range_test.py · a used package is checked against the range the using package declares.
 
 Sample uses Shell in the range its package.py declares. The brain's installed Shell is what counts: a newer Shell on the author's disk inside that range is fine,
 and Sample compiles against the installed release (what the brain runs), not those newer sources. A Shell outside the range, or

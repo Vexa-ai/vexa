@@ -10,7 +10,7 @@ import pytest
 
 from conftest import GATEWAY_KEY, VEXA
 
-from credential_broker import identity_token
+from vexa_broker import identity_token
 
 
 def _worker(regime, actor="product-user"):

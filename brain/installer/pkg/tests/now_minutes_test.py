@@ -2,7 +2,7 @@
 in a Tool's step values; what each compiles to, what the compiler refuses, and the hold while the pinned core takes no
 plus_minutes (core/now-minutes).
 
-    python3 pkg/tests/now_minutes_test.py
+    python3 installer/pkg/tests/now_minutes_test.py
 """
 import ast, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)

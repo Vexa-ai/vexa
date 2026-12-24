@@ -10,7 +10,7 @@ def state_bad(cfg, st, state, code, q):
 
 def state_used(st):
     """True when this state was used already; else marks it used"""
-    with signin.LOCK:                                                             # review L9: one state, one use (this process)
+    with signin.LOCK:                                                             # one state, one use (this process)
         now = time.time()
         for k in [k for k, t in signin.USED.items() if now - t > 900]: del signin.USED[k]
         if st["s"] in signin.USED: return True
@@ -37,7 +37,7 @@ def admit_person(cfg, c, addr, mode, attach):
     op = signin.S.seedkeys.OPERATOR
     k = signin.credential_key(c["iss"], c["sub"])
     iss = signin.issuer_of(cfg)                                                 # an added provider's person is its issuer's alone: no record sends it to another
-    bound = None if attach or iss else signin.credential_of(k, mode)             # C17: a sign-in added to a person signs in as that person
+    bound = None if attach or iss else signin.credential_of(k, mode)             # a sign-in added to a person signs in as that person
     person = bound or (signin.person_of(cfg, addr, c["sub"], op) if mode == "a" else signin.open_id(op, c["sub"], iss))
     if not person or person == op: return None                                  # step 72: nobody signs in as the install root
     person = signin.after_erase(person)                                          # an erased account signs up again as a new, empty one

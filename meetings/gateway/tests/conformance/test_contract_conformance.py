@@ -83,7 +83,7 @@ def _routes_of(app) -> set[tuple[str, str]]:
 def _implemented_union() -> set[tuple[str, str]]:
     """The UNION of the two apps that own the public api.v1 REST surface: the shipped gateway edge and
     the shipped meeting-api it forwards to. A sealed route implemented by EITHER is covered."""
-    from meeting_api import create_app as meeting_api_create_app  # noqa: WPS433 (env-local import)
+    from vexa_meeting_api import create_app as meeting_api_create_app  # noqa: WPS433 (env-local import)
 
     return _routes_of(build_gateway()) | _routes_of(meeting_api_create_app())
 
@@ -182,8 +182,8 @@ def test_known_gaps_are_genuinely_declared_by_the_sealed_contract():
 def _drive_bots_status() -> dict:
     """Drive the REAL meeting-api GET /bots/status handler (offline, in-memory) and return its body.
     Not the gateway's golden-replaying downstream — the SHIPPED collector, so a rename shows up."""
-    from meeting_api.collector import create_app as collector_create_app
-    from meeting_api.collector.fakes import InMemoryTranscriptStore
+    from vexa_meeting_api.outputs.transcripts import create_app as collector_create_app
+    from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
     class _CaptureRedis:
         async def publish(self, channel, data):  # noqa: D401 - port stub

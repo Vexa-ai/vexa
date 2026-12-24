@@ -21,7 +21,7 @@ export const VERSION_FILE = "VERSION";
 // The Python projects. uv reads `version` from pyproject.toml only; reading another file is a build
 // backend's feature, and these projects have none, but for the shared library. So each
 // states the number, and its uv.lock repeats it in the project's own entry.
-// brain/broker is not here: its files are sealed (brain/broker.seal.json), so a release
+// brain/broker is not here: its files are sealed (brain/shared/checks/seals/broker.seal.json), so a release
 // must not rewrite them.
 export const PYTHON_PROJECTS = [
   "meetings/clients/python",
@@ -46,7 +46,7 @@ export const PYTHON_PROJECTS = [
 // The module a service reads its reported version from. An image carries the service's own source and
 // not the repository root, so each service has a copy, byte-identical to the others (shared/checks/parity.json).
 export const SERVICE_MODULES = [
-  "meetings/meeting-api/src/meeting_api/release_version.py",
+  "meetings/meeting-api/vexa_meeting_api/release_version.py",
   "meetings/transcription/vexa_transcription/version.py",
   "meetings/runtime/vexa_runtime/version.py",
 ].map((file) => whereIs(file, ROOT_DEFAULT));

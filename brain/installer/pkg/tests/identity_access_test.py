@@ -1,4 +1,4 @@
-"""python3 pkg/tests/identity_access_test.py · the core's "a Identity record written or retired", judged by the package.
+"""python3 installer/pkg/tests/identity_access_test.py · the core's "a Identity record written or retired", judged by the package.
 
 An automation added or renamed rewrites the package identity's "shared" list; the core cannot judge an Identity and says access
 unknown, so every such install waited for a security review. pkg.identity_access drops that one item only when every condition the

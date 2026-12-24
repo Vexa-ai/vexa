@@ -287,7 +287,7 @@ def test_a_shared_turn_is_signed_as_shared_and_stated_to_the_service():
     assert claims["delegation"]["shared"] is True
     assert fwd["headers"]["x-user-delegation-shared"] == "1"
     assert identity_token.is_shared(fwd["headers"])
-    # D3: re-entry on a row declared `shared: allow` (one meeting's transcript) is forwarded, signed
+    # Re-entry on a row declared `shared: allow` (one meeting's transcript) is forwarded, signed
     # shared; a person-wide row (`/meetings`, `shared: refuse`) is refused at this edge.
     r = client.get("/transcripts/google_meet/abc-defg-hij",
                    headers={"X-API-Key": DELEGATED, "X-Vexa-Internal-Mcp-Identity": _reentry(shared)})
@@ -299,7 +299,7 @@ def test_a_shared_turn_is_signed_as_shared_and_stated_to_the_service():
 
 
 def test_a_granted_routine_is_signed_with_its_grants_and_stated_to_the_service():
-    """Flows phase 0: a routine's autonomous turn carries the verbs its person granted it, signed, so
+    """A routine's autonomous turn carries the verbs its person granted it, signed, so
     the service behind the MCP's re-entry can let exactly those through; re-entry still matches."""
     granted = {**DELEGATED_USER, "delegation": {"regime": "autonomous", "workspaces": ["ws_1"],
                                                 "grants": ["bot.request"], "flow": "user:42/x"}}

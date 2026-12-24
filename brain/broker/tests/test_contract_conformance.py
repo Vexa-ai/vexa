@@ -16,7 +16,7 @@ import pytest
 from fastapi.routing import APIRoute
 
 from conftest import CONTRACT, golden, schema, OWNER
-from credential_broker import models
+from vexa_broker import models
 from test_route_table import DELETED
 
 SCHEMA = schema()

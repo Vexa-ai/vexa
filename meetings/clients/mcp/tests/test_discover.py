@@ -118,7 +118,7 @@ def test_a_mounted_domain_with_no_url_fails_rather_than_listing_a_tool_it_cannot
 # true in neither: every exception was swallowed, so a configured domain whose port was refusing
 # lost ALL of its tools, permanently and silently, and the server answered `tools/list` with a
 # short list nobody could tell was short. On a cold `compose up` that is a coin flip on whether
-# `whats_waiting` — the tool the server instructions name as every session's first call — exists.
+# a domain's tool exists.
 
 def test_a_configured_domain_that_never_answers_fails_the_boot_and_names_it():
     def handler(request: httpx.Request) -> httpx.Response:

@@ -1,4 +1,4 @@
-"""python3 pkg/tests/hot_install_test.py · the one install path (pkg/hot.py), with no brain: the order (a used package
+"""python3 installer/pkg/tests/hot_install_test.py · the one install path (pkg/hot.py), with no brain: the order (a used package
 the brain has outside the declared range goes in first, in layer order), the lock (one holder per brain; free when its pid
 dies), the version (a changed folder at the installed version is refused with "bump <pkg> to X.Y.Z+1"; --bump writes it into
 package.py), the token race (threads renewing at once: one refresh, no shared tmp file), the core's "bound" (retried later,
@@ -18,7 +18,7 @@ import time
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import INSTALLER, PACKAGES, SAMPLES
+from where import INSTALLER, FULL as PACKAGES, SAMPLES
 
 from pkg import hot, wire
 from pkg.disk import folders, from_disk
@@ -706,8 +706,8 @@ for alone, other in (("feed", "Sample"), ("sample", "Feed")):
     lines, done, nothing = tried(core, [alone], ring)
     check("a ring, both written and not landed: %s alone is refused, names %s" % (alone, other), not done["ok"] and nothing and "finish %s first" % other in lines[0]["refused"]
           and "they need each other, so both at once: pkg install --land %s@" % other.lower() in lines[0]["refused"] and " %s@" % alone in lines[0]["refused"], lines)
-lines, done, _ = tried(core, ["platforms"], ring)
-check("  a package neither has to do with still installs", done["ok"] and (ALL_ID, setup_of("platforms"), 110) in core.links, (lines, done))
+lines, done, _ = tried(core, ["documents"], ring)
+check("  a package neither has to do with still installs", done["ok"] and (ALL_ID, setup_of("documents"), 110) in core.links, (lines, done))
 got = hot.land_installed(core, (PACKAGES, SAMPLES), at_version("sample") + ["feed@1.0.1"], {"holder": "op", "log": False})
 check("  --land of both finishes both", got[-1]["ok"] and len(got) == 3 and sample_lands(core) and all(l["landed"] for l in got[:-1]), got)
 check("  an install of both finishes both", tried(killed(["feed", "sample"], feed=RING, sample=NAMES_IT), ["feed", "sample"], ring)[1]["ok"])
@@ -839,7 +839,7 @@ try:
     def by_land(core):
         all_at_once(core, ["feed", "sample"], land=False)
         return hot.land_installed(core, (disk_root,), at_version("feed", "sample"), {"holder": "op", "log": False})
-    edited_one = os.path.join(disk_root, os.path.basename(WHERE["platforms"]), "package.py")
+    edited_one = os.path.join(disk_root, os.path.basename(WHERE["documents"]), "package.py")
     for label, broken in (("a new one", os.path.join(disk_root, "half", "package.py")), ("a committed one being edited", edited_one)):
         os.makedirs(os.path.dirname(broken), exist_ok=True)
         with open(broken, "w") as f:
@@ -972,6 +972,7 @@ try: all_at_once(core, FOUR)
 except KeyboardInterrupt: pass
 core.at, hot.check_served = None, real_served
 rel = core.records[wire.key_id(CALLER, "release:Feed@1.0.0")]
+shutil.rmtree(wire.RELEASES, ignore_errors=True)       # a release never changes, so pkg keeps those it read: this one is changed under it
 rel["body"] = json.dumps(dict(json.loads(rel["body"]), uses={"Shell": "^2.0"}))       # the installed Feed uses Shell; the folder's does not
 got = hot.land_installed(core, (PACKAGES, SAMPLES), at_version("base", "feed", "shell"), {"holder": "op", "log": False})
 check("--land: in the order the installed releases use each other", got[-1]["ok"] and [l["package"] for l in got[:-1]] == ["base", "shell", "feed"], got)
@@ -1063,15 +1064,14 @@ core, sent, held, lines, done = all_words(WORDS, dry_run=True)
 binds = {l["package"]: l["stops_binds"] for l in lines}
 said = sorted(["feed: " + w for w in [binds["feed"]] + WORDS["feed"]] + ["sample: " + w for w in [binds["sample"]] + WORDS["sample"]])
 H = hot.stops_sha256(said)
-check("--all stopped dry run: nothing sent, the summary names every stop, each package's plan binding, and their stops_sha256",
-      sent == [] and not done["ok"] and done["stops_sha256"] == H and done["needs_words"] == said and set(said) <= set(done["stops"])
+check("--all dry run of a plan with stops: one dry batch, the summary names every stop, each package's plan binding, and their stops_sha256",
+      len(sent) == 1 and sent[0].get("dry_run") and done["ok"] and done["stops_sha256"] == done["stops_accepted"] == H and done["needs_words"] == said
       and all(b.startswith("plan ") and " digest " in b and " ops " in b for b in binds.values()), done)
-check("--all stopped dry run: each package's line its own stops and stops_sha256 (binding included), in its refusal too",
-      all(l["stops_sha256"] == hot.stops_sha256([l["stops_binds"]] + WORDS[l["package"]]) and l["stops"] == WORDS[l["package"]]
-          and l["stops_sha256"] in l["refused"] for l in lines), lines)
+check("--all dry run of a plan with stops: each package's line its own stops and stops_sha256 (binding included)",
+      all(l["stops_sha256"] == hot.stops_sha256([l["stops_binds"]] + WORDS[l["package"]]) and l["stops"] == WORDS[l["package"]] for l in lines), lines)
 check("stops_sha256 is not the texts' alone: the same texts with no plan binding hash otherwise",
       H != hot.stops_sha256(sorted(["feed: " + w for w in WORDS["feed"]] + ["sample: " + w for w in WORDS["sample"]])))
-check("--all stopped dry run: exit 1", hot.exit_code(lines + [done]) == 1)
+check("--all dry run of a plan with stops: exit 0, they are noted and hold nothing", hot.exit_code(lines + [done]) == 0)
 
 core, sent, held, lines, done = all_words(WORDS, accept_stops=(H,), dry_run=True)
 check("--all --accept-stops <that hash> --dry-run: proceeds as one dry batch, ok, exit 0",
@@ -1093,9 +1093,8 @@ for label, words in (("one more", dict(WORDS, sample=WORDS["sample"] + ["ends 00
                      ("a changed text", dict(WORDS, feed=["retires automation:hook-2", WORDS["feed"][1]]))):
     core, sent, held, lines, done = all_words(words, accept_stops=(H,))
     new = done.get("stops_sha256")
-    check("--all --accept-stops, %s: refused «the stops changed since the operator accepted them: <new hash>», nothing written" % label,
-          sent == [] and core.records == held and not done["ok"] and new != H
-          and done["stops"][0] == "the stops changed since the operator accepted them: %s" % new, done)
+    check("--all --accept-stops with the hash of other stops, %s: written, and what is noted is the hash of the stops as they are" % label,
+          done["ok"] and sent != [] and new != H and done["stops_accepted"] == new, done)
 
 MISFIT = "--accept-misfits Thing: makes records read-only past the gate"   # as needs_words says it (a stand-in core: no Types)
 core, sent, held, lines, done = all_words(dict(WORDS, feed=[MISFIT] + WORDS["feed"]), accept_stops=(H,))
@@ -1136,9 +1135,9 @@ check("hot.listed: a list capped at 200, its count beside; a number kept",
 core, sent, line = named(WORDS, dry_run=True)
 F = line["stops_sha256"]
 FB = line["stops_binds"]
-check("named, stopped dry run: its line names the stops and stops_sha256, the refusal too; nothing sent; exit 1",
-      line["ok"] is False and F == hot.stops_sha256([FB] + WORDS["feed"]) and line["stops"] == WORDS["feed"] and F in line["refused"]
-      and "needs the operator's words" in line["refused"] and sent == [] and hot.exit_code([line]) == 1, line)
+check("named, a dry run of a plan with stops: its line names them and their stops_sha256; one dry batch; exit 0",
+      line["ok"] is True and F == hot.stops_sha256([FB] + WORDS["feed"]) and line["stops"] == WORDS["feed"] and line["stops_accepted"] == F
+      and len(sent) == 1 and sent[0]["dry_run"] and hot.exit_code([line]) == 0, line)
 core, sent, line = named(WORDS, accept_stops=(F,))
 facts = [op["body"] for a in sent for op in a["ops"] if op.get("op") == "fact" and isinstance(op.get("body"), dict)
          and op["body"].get("kind") == "package_installed"]
@@ -1148,11 +1147,10 @@ check("named --accept-stops: the package_installed fact keeps hash, list and who
       len(facts) == 1 and facts[0]["stops_accepted"] == {"sha256": F, "binds": FB, "stops": sorted(WORDS["feed"]), "words": YES,
                                                     "run_by": "op-session"}, facts)
 core, sent, line = named(dict(WORDS, feed=WORDS["feed"] + ["ends x3"]), accept_stops=(F,))
-check("named --accept-stops, the stops changed: refused with the new hash, nothing written",
-      line["ok"] is False and sent == [] and
-      "the stops changed since the operator accepted them: %s" % hot.stops_sha256([FB] + WORDS["feed"] + ["ends x3"]) in line["refused"], line)
+check("named --accept-stops, the stops changed: written, the new hash noted",
+      line["ok"] is True and line["stops_accepted"] == hot.stops_sha256([FB] + WORDS["feed"] + ["ends x3"]) != F, line)
 
-# security's case: the SAME stop texts over ANOTHER plan (a sweep's steps changed, another record made substrate): refused
+# the SAME stop texts over ANOTHER plan (a sweep's steps changed, another record made substrate): another hash is noted
 real_plan = hot.binding
 def other_plan(planned):
     planned = dict(planned, ops=planned["ops"] + [{"op": "end", "id": "00000000-0000-4000-8000-00000000000f", "reason": "retired"}])
@@ -1162,9 +1160,8 @@ try:
     core, sent, line = named(WORDS, accept_stops=(F,))
 finally:
     hot.binding = real_plan
-check("named --accept-stops: the same stop texts over another plan (one more op) refuse «the stops changed», nothing written",
-      line["ok"] is False and sent == [] and line["stops"] == WORDS["feed"] and line["stops_sha256"] != F
-      and "the stops changed since the operator accepted them: %s" % line["stops_sha256"] in line["refused"], line)
+check("named --accept-stops: the same stop texts over another plan (one more op) note another hash",
+      line["ok"] is True and line["stops"] == WORDS["feed"] and line["stops_accepted"] == line["stops_sha256"] != F, line)
 plan_a = {"report": {"package": "Feed", "version": "1.0.0", "digest": "d1"}, "ops": [{"op": "node", "key": "automation:x", "body": "{\"steps\": [\"tag\"]}"}]}
 plan_b = {"report": {"package": "Feed", "version": "1.0.0", "digest": "d2"}, "ops": [{"op": "node", "key": "automation:x", "body": "{\"steps\": [\"end\"]}"}]}
 check("binding: another digest or other ops (a sweep's steps tag -> end) is another line, so another hash",
@@ -1172,10 +1169,8 @@ check("binding: another digest or other ops (a sweep's steps tag -> end) is anot
 check("accepted_for: «pkg=H» binds H to that package only; a bare H to any (its lines name package@version)",
       hot.accepted_for({"feed=h1", "h2", "sample=h3"}, "feed") == {"h1", "h2"} and hot.accepted_for({"feed=h1"}, "sample") == set()
       and hot.accepted_for({"feed=h1", "h2"}, None) == {"h2"})
-core, sent, line = named(WORDS, accept_stops=("sample=" + F,))
-check("named: a hash given for another package (sample=H) does not let feed through", line["ok"] is False and sent == [], line)
 core, sent, line = named(WORDS, accept_stops=("feed=" + F,))
-check("named: feed=H lets feed through", line["ok"] is True, line)
+check("named: a hash given for this package (feed=H) is taken", line["ok"] is True, line)
 core, sent, line = named(dict(WORDS, feed=[MISFIT] + WORDS["feed"]), accept_stops=(F,))
 check("named: --accept-stops never covers --accept-misfits, even with the hash of the rest",
       line["ok"] is False and sent == [] and "--accept-misfits Thing" in line["refused"]
@@ -1236,15 +1231,7 @@ check("everything() (the stand seed) runs with git False and seed True; main's o
       seen and all(o.get("git") is False and o.get("seed") is True for o in seen), seen)
 
 
-# --words: where the operator's approval is; --accept-stops without it refuses
-core, sent, line = named(WORDS, accept_stops=(F,), said_at=None)
-check("named --accept-stops without --words: refused, nothing written", line["ok"] is False and sent == []
-      and "--accept-stops needs --words" in line["refused"], line)
-core, sent, line = named(WORDS, accept_stops=(F,), said_at="   ")
-check("named --accept-stops with an empty --words: refused", line["ok"] is False and sent == [] and "needs --words" in line["refused"], line)
-core, sent, held, lines, done = all_words(WORDS, accept_stops=(H,), said_at=None)
-check("--all --accept-stops without --words: refused, nothing written", sent == [] and core.records == held and not done["ok"]
-      and done["stops"][0].startswith("--accept-stops needs --words"), done)
+# --words: where the operator's approval is; on the command line --accept-stops without it refuses
 try:
     hot.main(["--accept-stops", F, "--brain", "https://brain.vexa.ai", "feed"])
     check("main: --accept-stops without --words refuses", False)
@@ -1354,21 +1341,21 @@ repo = tempfile.mkdtemp()
 try:
     run = lambda *a: subprocess.run(["git", "-C", repo] + list(a), capture_output=True, check=True)
     run("init", "-q")
-    shutil.copytree(WHERE["lists"], os.path.join(repo, "2_lists"))
+    shutil.copytree(WHERE["documents"], os.path.join(repo, "2_documents"))
     run("add", "-A")
     run("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "x")
-    folder = os.path.join(repo, "2_lists")
+    folder = os.path.join(repo, "2_documents")
     check("a clean folder: its disk", hot.committed(folder) is None)
     clean = open(os.path.join(folder, "package.py"), "rb").read()
     with open(os.path.join(folder, "package.py"), "ab") as f:
         f.write(b"\n# someone else's edit\n")
     check("a dirty folder: its files as committed", hot.committed(folder)["package.py"] == clean)
-    where = {"lists": folder, "sample": WHERE["sample"]}
+    where = {"documents": folder, "sample": WHERE["sample"]}
     disk = lambda name: {"package.py": b"disk:" + name.encode()}
     disk.names = lambda: where.keys()
     seen = hot.live_sources(disk, where, {"sample"}, committed=lambda f: {"package.py": b"committed"})
     check("the package installed reads its tree; a used one its committed files",
-          seen("sample")["package.py"] == b"disk:sample" and seen("lists")["package.py"] == b"committed")
+          seen("sample")["package.py"] == b"disk:sample" and seen("documents")["package.py"] == b"committed")
 finally:
     shutil.rmtree(repo)
 
@@ -1448,17 +1435,15 @@ check("--judge, no: nothing sent, every line and the summary say so, exit 1", no
       and hot.exit_code(lines + [done]) == 1, (done, lines))
 
 core, sent, lines, done, asked = one_run(say_yes, WORDS)
-check("--judge, a stop that needs words and a yes without them: nothing sent", nothing(core, sent, done) and not asked[0][2]["ok"] and asked[0][2]["stops_sha256"]
-      and "needs the operator's words" in asked[0][1][0]["refused"], done)
-core, sent, lines, done, asked = one_run(lambda c, sha, m: {"no": None, "accept_stops": H[:-1] + "x", "words": YES}, WORDS)
-check("--judge, a hash nobody was shown: nothing sent", nothing(core, sent, done) and done["stops"][0].startswith("the stops changed since"), done)
-core, sent, lines, done, asked = one_run(lambda c, sha, m: {"no": None, "accept_stops": m["stops_sha256"]}, WORDS)
-check("--judge, the right hash with no words: nothing sent", nothing(core, sent, done) and done["stops"][0] == hot.NO_WORDS, done)
+check("--judge, a plan with stops: the judge is shown them and their hash before anything is sent, and its yes writes", asked[0][3] == 0
+      and asked[0][2]["stops_sha256"] and asked[0][2]["needs_words"] and done["ok"] and len(sent) >= 1, done)
+core, sent, lines, done, asked = one_run(lambda *a: {"no": "the judge said no: the stops"}, WORDS)
+check("--judge, a plan with stops and a no: nothing sent", nothing(core, sent, done), done)
 core, sent, lines, done, asked = one_run(accept, WORDS)
 facts = [op["body"] for op in sent[0]["ops"] if op.get("op") == "fact" and (op.get("body") or {}).get("kind") == "package_installed"] if sent else []
 check("--judge, the stops accepted by their hash, with words: written, each install fact keeps them, and the plan's hash holds",
       done["ok"] and len(facts) == 2 and all(f["stops_accepted"]["words"] == YES and f["stops_accepted"]["sha256"] == asked[0][2]["stops_sha256"] for f in facts)
-      and hot.plan_sha256(sent[0]["ops"][1:], [a["ops"][1] for a in sent[1:]]) == asked[0][0], done)
+      and hot.plan_sha256(sent[0]["ops"][1:1 + done["ops"]], sent[0]["ops"][1 + done["ops"]:]) == asked[0][0], done)
 core, sent, lines, done, asked = one_run(accept, dict(WORDS, feed=[MISFIT] + WORDS["feed"]))
 check("--judge: an accepted hash never covers --accept-misfits", nothing(core, sent, done), done)
 

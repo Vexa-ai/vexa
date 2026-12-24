@@ -40,7 +40,7 @@ class Google(http.server.BaseHTTPRequestHandler):
 
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", GPORT), Google).serve_forever, daemon=True).start()
 env = dict(os.environ, API_PORT=str(APORT), BRAIN_OPERATOR=op, BRAIN_GOOGLE_CLIENT_ID=CID, BRAIN_GOOGLE_SECRET_FILE=SECRET,
-           BRAIN_GOOGLE_ALLOW="operator@vexa.ai", BRAIN_GOOGLE_HD="vexa.ai", BRAIN_GOOGLE_OPERATOR="operator@vexa.ai",
+           BRAIN_GOOGLE_ALLOW="operator@example.com", BRAIN_GOOGLE_HD="example.com", BRAIN_GOOGLE_OPERATOR="operator@example.com",
            PANEL_ORIGIN=ORIGIN, BRAIN_GOOGLE_TEST="1", BRAIN_GOOGLE_TOKEN_URL="http://127.0.0.1:%d/token" % GPORT, WEBAPP_PORT="0",
            BRAIN_OPEN_SIGNIN="1", BRAIN_OPEN_NODES="50", BRAIN_OPEN_RATE_ADDRESS="20", BRAIN_OPEN_RATE_MINUTE="40",
            BRAIN_SESSION_KEY_FILE=KEY, BRAIN_SESSION_EPOCH="t1", BRAIN_PERSON_KEYS=os.path.join(TMP, "persons"))
@@ -166,7 +166,7 @@ try:
     Z = signed_in("zed.%s@gmail.com" % RUN, "g-zed-" + RUN); ZK = "brain-session=%s" % Z
     made = [post("/api/auth/test/new", ZK)[0] for _ in range(6)]
     C.add("cap: five test accounts, the sixth refused -> 429", made == [201] * 5 + [429], made)
-    # review T1 LOW (a): eight makes at once cannot pass the cap (count and claim under one per-owner lock)
+    # eight makes at once cannot pass the cap (count and claim under one per-owner lock)
     Y = signed_in("yuri.%s@gmail.com" % RUN, "g-yuri-" + RUN); YK = "brain-session=%s" % Y; par = []
     ths = [threading.Thread(target=lambda: par.append(post("/api/auth/test/new", YK)[0])) for _ in range(8)]
     for t in ths: t.start()
@@ -253,7 +253,7 @@ try:
     st, j, _ = v1("POST", "/v1/test-account", PK)
     tp5, tt = (j.get("person"), j.get("token")) if isinstance(j, dict) else (None, None)
     C.add("v1 new: 201, a test person and a test token", st == 201 and isinstance(tp5, str) and isinstance(tt, str) and tt.startswith("vxa."), (st, j))
-    C.add("v1 new: the token lives at most the owner's session and at most 1 h (review MED-2)", isinstance(j.get("expires"), int)
+    C.add("v1 new: the token lives at most the owner's session and at most 1 h", isinstance(j.get("expires"), int)
           and j["expires"] <= int(time.time()) + 3600 + 5, j.get("expires"))
     pay = base64.urlsafe_b64decode(tt[4:].split(".")[0] + "===").decode(errors="replace")
     C.add("review LOW-1: the token shows no owner address, hd or Google subject: o holds ids only", "pam." not in pay and "g-pam-" not in pay

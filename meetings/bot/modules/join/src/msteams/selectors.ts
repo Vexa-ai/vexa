@@ -9,7 +9,7 @@
 // threw InvalidSelectorError on every locator call and were silently skipped
 // by the detectors' try/catch loops (dead selectors). All `text*="foo"`
 // entries were replaced with the unquoted substring form on 2026-07-04;
-// src/shared/selector-validity.test.ts now gates every selector array.
+// src/shared/tests/selector-validity.test.ts now gates every selector array.
 
 // Browser-context button matcher (shared shape) — see ../shared/leave-click.
 import type { BrowserContextButtonMatcher } from "../shared/leave-click";
@@ -257,7 +257,7 @@ export const teamsLeaveButtonMatchers: BrowserContextButtonMatcher[] = [
   { css: 'input[type="submit"][value="Cancel"]' }
 ];
 
-// EXECUTION-CONTEXT DECLARATION — consumed by src/shared/selector-validity.test.ts.
+// EXECUTION-CONTEXT DECLARATION — consumed by src/shared/tests/selector-validity.test.ts.
 // teamsLeaveButtonMatchers ships into page.evaluate and runs through
 // document.querySelector, so the gate's LANE 2 additionally CSS-parses every
 // `css` field: a Playwright-only `:has-text()` — invalid in that context —

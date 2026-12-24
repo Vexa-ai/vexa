@@ -1,6 +1,6 @@
-"""python3 pkg/tests/behaviour_test.py · Flows, keys, Connections and Automations, end to end, with no brain.
+"""python3 installer/pkg/tests/behaviour_test.py · Flows, keys, Connections and Automations, end to end, with no brain.
 
-Feed (pkg/tests/packages/1_feed) is installed on Base in a fake brain: a Type on a Flow, made from outside with its key; a
+Feed (installer/pkg/tests/packages/1_feed) is installed on Base in a fake brain: a Type on a Flow, made from outside with its key; a
 Connection; a Mapping; and the automations that map its events. Each compiled part is checked against its sealed contract, then
 everything the compiler must refuse is tried.
 """
@@ -10,7 +10,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import OPEN, PACKAGES, SAMPLES
+from where import OPEN, FULL as PACKAGES, SAMPLES
 
 import jsonschema
 
@@ -432,7 +432,7 @@ PULL = b'''
 class PullReview(Tool):
     """Pull a record."""
     x = Field(max=9, required=True)
-    steps = [do.create(as_="n", body={"kind": "Thing", "uid": arg.x})]
+    steps = [do.create(as_="n", body={"kind": "Thing", "name": arg.x, "uid": arg.x})]
 
 
 package'''

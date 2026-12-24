@@ -68,7 +68,7 @@ s = content(ex("batch: a Setup, a declared Tool in it, and the setup landed on t
                                                          "additionalProperties": False},
                                         "calls": [{"op": "node", "body": {"kind": "Memo", "title": {"$in": "title"}}}]}},
     {"op": "link", "src": "t", "dst": "s", "kind": "in"},
-    {"op": "link", "src": me, "dst": "s", "kind": 110}]}}))   # a tool is offered once its setup is landed on the caller's scope (R2)
+    {"op": "link", "src": me, "dst": "s", "kind": 110}]}}))   # a tool is offered once its setup is landed on the caller's scope
 ex("the declared tool now appears in tools/list", tok, "tools/list", {}, show=lambda a: {"declared": [t["name"] for t in a["result"]["tools"] if t["name"] == "new_memo"]})
 ex("call the declared tool: it runs as one batch with the caller's own rights", tok, "tools/call", {"name": "new_memo", "arguments": {"title": "a memo"}})
 ex("a declared tool refuses an undeclared input", tok, "tools/call", {"name": "new_memo", "arguments": {"title": "x", "extra": 1}}, want_error=True)

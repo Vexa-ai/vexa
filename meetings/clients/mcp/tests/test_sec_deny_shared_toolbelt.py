@@ -1,5 +1,4 @@
-"""Deny test from the private 2026-10-17 security review (C1, question 1): the MCP edge shows a
-shared (room) delegation no person-wide tool. D3 (0.13.4) closes it: a shared caller is shown only
+"""Deny test: the MCP edge shows a shared (room) delegation no person-wide tool. Since 0.13.4 a shared caller is shown only
 the tools whose domain manifest declares `shared: allow`, and nothing at all when no table is known."""
 from __future__ import annotations
 

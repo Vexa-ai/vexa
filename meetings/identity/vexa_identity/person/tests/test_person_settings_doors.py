@@ -1,4 +1,4 @@
-"""A17 — the person-settings WRITE door and the `.settings.json` importer exist and are closed.
+"""The person-settings WRITE door and the `.settings.json` importer exist and are closed.
 
 WHAT SHIPPED BROKEN. The read door (`GET /internal/users/{id}/settings`) shipped alone: flows
 started reading `timezone` and the `mail_*` preferences from identity, while `person_settings.apply`

@@ -2,6 +2,7 @@
 import json
 import os, sys
 
+import where  # noqa: F401  (makes `import pkg` work)
 from pkg import install
 from pkg.load import Refused
 

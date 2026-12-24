@@ -40,7 +40,7 @@ h1 = rec(M, "Entry", 55); part_of(M, h1)         # a plain entry
 h2 = rec(M, "Entry", 92); part_of(M, h2)         # a larger entry
 h3 = rec(M, "Entry", None); part_of(M, h3)       # no value
 h4 = rec(M, "Entry", 0); part_of(M, h4)          # needs reconciliation: 0
-# f2 (security review): a sum over a group the caller may not see answers nothing, so it can
+# f2: a sum over a group the caller may not see answers nothing, so it can
 # never tell whether someone is in that group
 C.add("REFUSED: no row while the outsider may not see the ledger group (membership is never answered about a hidden group)",
       S(X, "Grant") is None, S(X, "Grant"))

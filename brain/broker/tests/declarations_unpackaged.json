@@ -1,4 +1,4 @@
 {
- "_README": "The reviewed declarations of Connections whose package is not on live yet, as their pins were made. Empty since Website 0.1.2 and GitHub 0.1.2 are on live: test_declared_pins.py reads posthog and github-people from their packages. Once a package is on live, its entry here goes.",
+ "_README": "The reviewed declarations of Connections that no package carries yet, as their pins were made. Once a package carries it, its entry here goes.",
  "connections": {}
 }

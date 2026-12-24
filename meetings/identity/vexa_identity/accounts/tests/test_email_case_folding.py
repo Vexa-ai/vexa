@@ -70,7 +70,7 @@ def test_a_new_address_is_stored_folded(client):
     """REVERSES an earlier decision here (`test_the_stored_address_is_not_rewritten`), which stored
     the typed case on the grounds that it is the address a person's mail is addressed to. Case in
     an address is not deliverability — every provider we meet folds the local part too — and
-    keeping it cost the two things the read-side fold cannot buy (A20):
+    keeping it cost the two things the read-side fold cannot buy:
 
       * two concurrent creates in different cases BOTH miss the lookup and BOTH insert; there is no
         read fold that serialises them. Stored folded, the second collides with the `users.email`

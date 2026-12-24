@@ -5,7 +5,7 @@ identity provider on loopback (switched on in env below), as the doors' own stan
   BRAIN_SIGNER_KEY=results/api-keys/signer.key BRAIN_PUBKEY=results/api-keys/signer.pub .venv/bin/python <this file>
 Needs a stand database (core/api/stand-up.sh db, then seed: the operator's Limits record); its fixture's root (fid(1)) is the operator.
   F2 (-delete half)   a person that put a setup on itself: the one-press delete records the delete first
-                         (signin.py:478), then core_erase_self is refused (F2) and the door answers 503 (signin.py:481-483);
+                         (signin.py:478), then core_erase_self is refused and the door answers 503 (signin.py:481-483);
   F3                     after a real sign-up and the person's own erase, identity:<person> with the verified login, and
                          the node cap record, stay (signin.py:916, :926, :937);
   F6                     an owner who erases themselves strands their people: no one can enter or delete them;
@@ -48,7 +48,7 @@ class FakeIdp(http.server.BaseHTTPRequestHandler):
 
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", GPORT), FakeIdp).serve_forever, daemon=True).start()
 env = dict(os.environ, API_PORT=str(APORT), BRAIN_OPERATOR=op, BRAIN_GOOGLE_CLIENT_ID=CID, BRAIN_GOOGLE_SECRET_FILE=SECRET,
-           BRAIN_GOOGLE_ALLOW="operator@vexa.ai", BRAIN_GOOGLE_HD="vexa.ai", BRAIN_GOOGLE_OPERATOR="operator@vexa.ai",
+           BRAIN_GOOGLE_ALLOW="operator@example.com", BRAIN_GOOGLE_HD="example.com", BRAIN_GOOGLE_OPERATOR="operator@example.com",
            PANEL_ORIGIN=ORIGIN, BRAIN_GOOGLE_TEST="1", BRAIN_GOOGLE_TOKEN_URL="http://127.0.0.1:%d/token" % GPORT, WEBAPP_PORT="0",
            BRAIN_OPEN_SIGNIN="1", BRAIN_OPEN_NODES="50", BRAIN_OPEN_RATE_ADDRESS="20", BRAIN_OPEN_RATE_MINUTE="40",
            BRAIN_SESSION_KEY_FILE=KEY, BRAIN_SESSION_EPOCH="t1", BRAIN_PERSON_KEYS=os.path.join(TMP, "persons"))

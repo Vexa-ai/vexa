@@ -97,7 +97,7 @@ meeting-api too, which checks a rollout against it):
 | | `admissionCheckTries` | 3 | admission checks (`zoom/admission.ts`) |
 | | `hostNotStartedMaxWaitMs` | 600000 | wait for a host who has not started |
 | `jitsi` | `admissionCheckTries` | 3 | admission checks (`jitsi/admission.ts`) |
-| `google_meet` | `respawnPods` | 3 | **meeting-api**: bot pods per meeting after a Meet refusal, the first included; 1 = off (`lifecycle/meet_respawn.py`, was env `VEXA_MEET_RESPAWN_PODS`) |
+| `google_meet` | `respawnPods` | 3 | **meeting-api**: bot pods per meeting after a Meet refusal, the first included; 1 = off (`bots/lifecycle/meet_respawn`, was env `VEXA_MEET_RESPAWN_PODS`) |
 | | `respawnDelaysMs` | `[30000, 60000]` | **meeting-api**: wait before pod 2, 3, … (was `VEXA_MEET_RESPAWN_DELAYS_S`) |
 | | `respawnWindowMs` | 900000 | **meeting-api**: no pod starts later than this after the first (was `VEXA_MEET_RESPAWN_WINDOW_S`) |
 

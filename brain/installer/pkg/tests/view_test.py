@@ -1,7 +1,7 @@
-"""python3 pkg/tests/view_test.py · pkg.view: a View written in Python compiles to the page and projection the Shell reads, and refuses what it cannot draw."""
+"""python3 installer/pkg/tests/view_test.py · pkg.view: a View written in Python compiles to the page and projection the Shell reads, and refuses what it cannot draw."""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES, SAMPLES, tree_range
+from where import FULL as PACKAGES, SAMPLES, tree_range
 from pkg.disk import from_disk
 from pkg.compiler import compile_package
 from pkg.load import Refused
@@ -83,7 +83,7 @@ class DeskView(View):
                                          ui.tally(kind=Deal, by="stage", rows=[])])
 
 
-package = Package("Pipeline", "1.0.0", uses={"Base": "^1.0", "Shell": "''' + tree_range("shell") + '''"})
+package = Package("Pipeline", "1.0.0", uses={"Base": "^1.0", "Shell": "''' + tree_range("shell", PACKAGES) + '''"})
 '''
 
 
@@ -145,8 +145,8 @@ check("links(kind=\"<Type>\"): a compile that cannot list every package (an inst
 check("links(kind=<a number>): refused", "its class or its name" in (links_refused("kind=3)") or ""))
 
 # ── A read through a Connection: connection(...) in a View, row.<field> in a drawer, view.<read>.<field> or ["/pointer"] ──────
-# A test package, written here: a Type whose View reads through the vexa-meetings Connection (Meetings) and lists the viewer's
-# own Meetings (Calls' Meeting and Transcript), so these checks need no package outside brain/packages
+# A test package, written here: a Type whose View reads through the example-recorder Connection (Recorder) and lists the viewer's
+# own Meetings (Calls' Meeting and Transcript), so these checks need no package outside tests/full
 READS = '''"""Reads · a test package: a page that reads through a Connection and lists the viewer's own records."""
 from pkg import connection, mine, row, Field, View, links, at, view, it, ui, Package
 from base import Named, About
@@ -163,10 +163,10 @@ class HolderView(View):
     calls = mine("meetings", Meeting, key=str(at.id), title=str(at.body.title), platform=str(at.body.platform),
                  status=str(at.body.status), native_meeting_id=str(at.body.native_meeting_id),
                  transcript=links(at, About, dir="in", kind=Transcript).id)
-    lines = connection("vexa-meetings", "transcript.get", node=row.transcript, pick="call", live="transcript.live",
+    lines = connection("example-recorder", "transcript.get", node=row.transcript, pick="call", live="transcript.live",
                        args={"platform": row.platform, "native_meeting_id": row.native_meeting_id},
                        each="/segments", shape={"who": "/speaker", "start": "/start", "end": "/end", "text": "/text"})
-    balance = connection("vexa-meetings", "account.balance")
+    balance = connection("example-recorder", "account.balance")
     page = ui.frame(title=it.name, kids=[
         ui.section(title="Calls", kids=[
             ui.table(columns=[{"key": "title", "label": "Call", "as": "text"}, {"key": "status", "label": "Status", "as": "chip"}],
@@ -176,14 +176,14 @@ class HolderView(View):
     ])
 
 
-package = Package("Reads", "1.0.0", uses={"Base": "^1.0", "Shell": "''' + tree_range("shell") + '''", "Meetings": "''' + tree_range("meetings") + '''",
-                  "Calls": "''' + tree_range("calls") + '''"})
+package = Package("Reads", "1.0.0", uses={"Base": "^1.0", "Shell": "''' + tree_range("shell", PACKAGES) + '''", "Recorder": "''' + tree_range("recorder", PACKAGES) + '''",
+                  "Calls": "''' + tree_range("calls", PACKAGES) + '''"})
 '''
 PACKAGED = from_disk(PACKAGES)
 api = json.loads(compile_package(lambda d: {"package.py": READS.encode()} if d == "reads" else PACKAGED(d),
                                  "reads")["types/Holder.json"])["composition"]
 check("connection(): a View read through a Connection call, bound to the drawer's row, fed live",
-      api["reads"]["lines"] == {"call": "connection", "pick": "call", "args": {"connection": "vexa-meetings", "call": "transcript.get",
+      api["reads"]["lines"] == {"call": "connection", "pick": "call", "args": {"connection": "example-recorder", "call": "transcript.get",
       "node": {"row": "/transcript"}, "args": {"platform": {"row": "/platform"}, "native_meeting_id": {"row": "/native_meeting_id"}},
       "live": "transcript.live"}, "each": {"of": "/segments", "shape": {"who": "/speaker", "start": "/start",
       "end": "/end", "text": "/text"}}}, api["reads"]["lines"])
@@ -194,7 +194,7 @@ check("mine(): the viewer's own account collection, one row per record of the Ty
       and mr["args"]["each"]["pick"]["transcript"] == {"$first": {"$ends": "@", "link": "about", "code": 103, "dir": "in", "kind": "Transcript"}, "of": "/id"}
       and mr["args"]["each"]["hops"] == ["Transcript"] and "pv" not in api["reads"], mr)
 check("connection(): without a node it goes under the person's own Grant", api["reads"]["balance"] == {"call": "connection",
-      "args": {"connection": "vexa-meetings", "call": "account.balance"}}, api["reads"]["balance"])
+      "args": {"connection": "example-recorder", "call": "account.balance"}}, api["reads"]["balance"])
 def deep(e): return [e] + [x for k in e.get("kids", []) for x in deep(k)]
 kv = [e for e in deep(api["page"]) if e["c"] == "kv"][0]["p"]["rows"][0]["value"]
 check("view.<read>.<field> is a pointer into that read", kv == {"read": "balance", "of": "/balance_usd"}, kv)

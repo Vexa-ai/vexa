@@ -1,5 +1,5 @@
-"""a write rule a release declares and its installed version did not widens who may write: a stop that only the operator's own
-words lift, never the install wrapper's autonomous ones (pkg/hot.py widens, accept_words; core/sql/78-write-rule-declared.sql)"""
+"""a write rule a release declares and its installed version did not widens who may write: the installer names it as a stop and notes
+it on the package's fact (pkg/hot.py widens, accept_words); the core lets it land only after its own yes (core/sql/78-write-rule-declared.sql)"""
 import json, os, sys, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from pkg import hot
@@ -26,13 +26,12 @@ class Widens(unittest.TestCase):
     def test_kept_row_or_other_key_does_not(self):
         self.assertEqual(hot.widens(plan(ROW, "sensor:x"), B({ROW: True})), [])
 
-    def test_autonomous_words_never_lift_it(self):
-        stops = [hot.WIDENS + ROW]
-        line = {"package": "Connections"}
-        sha = hot.stops_sha256(stops)
-        self.assertEqual(hot.accept_words(stops, {sha}, line, words_at="autonomous:")[0], hot.WIDENS_AUTO)
-        line = {"package": "Connections"}
-        self.assertEqual(hot.accept_words(stops, {sha}, line, words_at="session X, 2026-12-16T18:00Z"), [])
+    def test_it_is_noted_with_its_hash_and_nothing_stops(self):
+        """the installer asks no confirmation: it writes the stop down, and the core refuses the landing until its own yes names the key"""
+        stops, line, noted = [hot.WIDENS + ROW], {"package": "Connections"}, {}
+        self.assertEqual(hot.accept_words(stops, set(), line, noted, words_at="autonomous:"), [])
+        self.assertEqual((line["stops"], line["stops_accepted"]), (stops, hot.stops_sha256(stops)))
+        self.assertEqual((noted["stops_accepted"]["stops"], noted["stops_accepted"]["words"]), (stops, "autonomous:"))
 
 
 if __name__ == "__main__":

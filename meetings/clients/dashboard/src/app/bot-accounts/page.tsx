@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { AccountList } from "@/components/bot-accounts/account-list";
+import { OwnerChoice } from "@/components/bot-accounts/owner-choice";
 import { SignInWindow } from "@/components/bot-accounts/sign-in-window";
 import {
   AlertDialog,
@@ -77,15 +78,7 @@ function BotAccounts() {
             ))}
           </SelectContent>
         </Select>
-        {list.managesCompany && (
-          <Select value={owner} onValueChange={(value) => setChosenOwner(value as Owner)}>
-            <SelectTrigger aria-label="Whose bot account" className="w-40"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="me">Me</SelectItem>
-              <SelectItem value="company">Company</SelectItem>
-            </SelectContent>
-          </Select>
-        )}
+        <OwnerChoice list={list} chosen={chosenOwner} onChoose={setChosenOwner} />
         <Button disabled={busy} onClick={() => void signIn(platform)}>Sign in a bot account</Button>
       </div>
       <div className="space-y-3">
