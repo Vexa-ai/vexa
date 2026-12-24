@@ -95,7 +95,7 @@ spec:
             - name: NEXT_PUBLIC_VEXA_WS_URL
               value: {{ .Values.dashboard.publicWsUrl | default (printf "%s/ws" (.Values.dashboard.publicApiUrl | replace "https://" "wss://" | replace "http://" "ws://")) | quote }}
             {{- end }}
-            # The mail relay the sign-in link goes through. Host, user and password are all needed.
+            # The mail relay the sign-in link goes through. User and password: both, or neither.
             - name: SMTP_HOST
               value: {{ .Values.dashboard.mail.smtpHost | default "" | toString | quote }}
             - name: SMTP_PORT

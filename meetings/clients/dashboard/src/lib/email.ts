@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { smtpSettings } from "@/lib/smtp-settings";
 
 interface SendEmailOptions {
   to: string;
@@ -8,39 +9,25 @@ interface SendEmailOptions {
 }
 
 /**
- * Create SMTP transporter from environment variables
- */
-function createTransporter() {
-  const host = process.env.SMTP_HOST;
-  const port = parseInt(process.env.SMTP_PORT || "587");
-  const secure = ["1", "true"].includes(process.env.SMTP_SECURE || "");
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-
-  if (!host || !user || !pass) {
-    throw new Error("SMTP configuration is incomplete. Please set SMTP_HOST, SMTP_USER, and SMTP_PASS.");
-  }
-
-  return nodemailer.createTransport({
-    host,
-    port,
-    secure,
-    auth: {
-      user,
-      pass,
-    },
-  });
-}
-
-/**
- * Send an email using SMTP
+ * Send an email through the relay of the SMTP_* settings.
  */
 export async function sendEmail({ to, subject, html, text }: SendEmailOptions): Promise<void> {
-  const transporter = createTransporter();
-  const from = process.env.SMTP_FROM || process.env.SMTP_USER;
+  const smtp = smtpSettings();
+  if (smtp.state === "off") throw new Error("SMTP_HOST is not set. No mail is sent.");
+  if (smtp.state === "faulty") throw new Error(smtp.reason);
+
+  const transporter = nodemailer.createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.secure,
+    // A login never travels unencrypted: a relay that offers no STARTTLS is refused before it is sent.
+    // Without a login nodemailer still takes STARTTLS when the relay offers it.
+    requireTLS: !!smtp.login,
+    auth: smtp.login,
+  });
 
   await transporter.sendMail({
-    from,
+    from: smtp.from,
     to,
     subject,
     html,

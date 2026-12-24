@@ -171,7 +171,9 @@ kubectl exec deploy/<release>-vexa-dashboard -- node scripts/signin-link.mjs you
 
 The login page offers a provider only when both its id and its secret are set (`GOOGLE_CLIENT_ID` +
 `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID` + `MICROSOFT_CLIENT_SECRET`), and the emailed link only
-when the relay's host, user and password are (`VEXA_MAIL_SMTP_*`). Register the redirect URIs
+when a mail relay is set up (`VEXA_MAIL_SMTP_*`): its host, a sender, and the user and password together if it asks
+for a login. With half a login or no sender no link is mailed, and the dashboard's log and `/api/health` name
+the missing setting. Register the redirect URIs
 `<public URL>/api/auth/callback/google` and `<public URL>/api/auth/callback/azure-ad`.
 
 Sessions, link signatures and the OAuth cookie are signed with `NEXTAUTH_SECRET` (at least 32 bytes; no

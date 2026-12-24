@@ -190,7 +190,9 @@ first: most services name the settings to correct there. Change 5 says which do 
   | `VEXA_ADMIN_API_KEY` in the dashboard | calls the admin API; signs sign-in cookies and the calendar and Zoom sign-in when their own secret is empty | `NEXTAUTH_SECRET` is required and signs all three. `GOOGLE_OAUTH_STATE_SECRET` and `ZOOM_OAUTH_STATE_SECRET` are optional |
 
 - **Before you upgrade:** nothing, if you set none of the three: they take the values in use today; see
-  [Upgrading while bots run](#upgrading-while-bots-run). People signed in to the terminal sign in once more, to the dashboard.
+  [Upgrading while bots run](#upgrading-while-bots-run). People signed in to the terminal stay
+  signed in to the dashboard when it answers on the same host name, until 30 days after they signed in: the cookie and the key in it
+  are the same. On another host name they sign in once more.
 
   ```bash
   grep '^NEXTAUTH_SECRET=' deploy/compose/.env
@@ -618,7 +620,7 @@ docker volume rm vexa-v012_agent-workspaces      # cannot be undone
 | `TERMINAL_PORT` (Compose) | `DASHBOARD_PORT`, 13000 unless you set it |
 | `HOST_TERMINAL_PORT` (Lite) | `HOST_DASHBOARD_PORT`, 3001 unless you set it. Give it to the command, it is not read from `.env`: `make lite HOST_DASHBOARD_PORT=3999`. While the old one is still set, the start prints a warning |
 | `terminal.*` in the Helm values | `dashboard.*` |
-| `VEXA_MAIL_SMTP_HOST`, `_PORT`, `_FROM`, `_USER`, `_PASSWORD`, `_SECURE`, `GOOGLE_*`, `MICROSOFT_*` | Same names in `.env`; Compose hands them to the dashboard. `VEXA_MAIL_SMTP_TLS`, `_TLS_INSECURE` and `_CA_FILE` have no effect any more |
+| `VEXA_MAIL_SMTP_HOST`, `_PORT`, `_FROM`, `_USER`, `_PASSWORD`, `_SECURE`, `GOOGLE_*`, `MICROSOFT_*` | Same names in `.env`; Compose hands them to the dashboard. For mail see [The mail relay](#the-mail-relay). `VEXA_MAIL_SMTP_TLS`, `_TLS_INSECURE` and `_CA_FILE` have no effect any more |
 | `MINIO_HOST_PORT`, `MINIO_CONSOLE_HOST_PORT` (Compose) | `STORAGE_HOST_PORT`, 18900 unless you set it. There is no console |
 | `DASHBOARD_PORT` of the earlier, optional dashboard | Same name, now the port of the 1.0 dashboard. A line `DASHBOARD_PORT=13001` moves it to 13001 |
 | `DASHBOARD_ALLOW_REGISTRATIONS` | `ALLOW_REGISTRATIONS`, `false` unless you set it. The earlier dashboard let anyone register unless you said otherwise, so if you never set this, nobody new can sign up now: set `ALLOW_REGISTRATIONS=true` to keep it open |
@@ -639,6 +641,25 @@ cannot be read, bots start with the list in their image, and the runtime's log s
 
 New, for who may sign in: `ALLOW_REGISTRATIONS` (`false`), `ALLOWED_EMAIL_DOMAINS`, `VEXA_PUBLIC_API_URL`.
 
+### The mail relay
+
+The dashboard mails the sign-in link, and nothing else. A relay without a login keeps working: `VEXA_MAIL_SMTP_HOST` and a sender are enough.
+What to check before you upgrade:
+
+| Setting | In 1.0 |
+|---|---|
+| `VEXA_MAIL_SMTP_FROM` | Set it if `VEXA_MAIL_SMTP_USER` is empty. The earlier default sender, `Vexa <no-reply@vexa.ai>`, is gone, because your relay has no right to send for that domain. Without `_FROM` the sender is `_USER`; without either no mail is sent |
+| `VEXA_MAIL_SMTP_USER`, `_PASSWORD` | Both, or neither. With only one the earlier version sent without a login; 1.0 sends nothing |
+| `VEXA_MAIL_SMTP_PORT` | Empty, it is 587 with a login and 25 without; it was 25. Write `25` if your relay takes a login there. A port in your `.env` stays as it is |
+| `VEXA_MAIL_SMTP_PASSWORD_REF` | No effect. The dashboard does not ask the credential broker for the password: write it into `VEXA_MAIL_SMTP_PASSWORD` |
+| `VEXA_MAIL_RELAY`, `VEXA_MAIL_CAPTURE_SMTP` | No effect. With `capture`, mail went to a test mailbox; now it goes to `VEXA_MAIL_SMTP_HOST`. To keep a test mailbox, name it there |
+| `VEXA_MAIL_RECIPIENT_ALLOW` | No effect: a sign-in link goes to every address that may sign in. Limit those with [`VEXA_SIGNIN_ALLOW`](/authentication#who-may-sign-in-to-the-dashboard) |
+| `VEXA_MAIL_REPLY_TO` | No effect |
+
+As before, a login is sent only over TLS, and a relay that offers none is refused. When a setting is missing, the dashboard's log and
+`/api/health` name it as the dashboard calls it: `SMTP_USER`, `SMTP_PASS` (`VEXA_MAIL_SMTP_PASSWORD`) or `SMTP_FROM`. On Helm they are
+`dashboard.mail.user`, `secrets.mailSmtpPassword` and `dashboard.mail.from`.
+
 ### Settings that have no effect any more
 
 `AGENT_API_PORT`, `ANTHROPIC_*`, `OPENAI_API_KEY`, `CODEX_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `HOST_CLAUDE_*`, `HOST_CODEX_*`,
@@ -648,7 +669,7 @@ New, for who may sign in: `ALLOW_REGISTRATIONS` (`false`), `ALLOWED_EMAIL_DOMAIN
 `VEXA_MEETING_API_URL`, `VEXA_MEETING_MODEL`, `VEXA_ADMIN_API_TOKEN`, `VEXA_BEHAVIOR_DIR`, `VEXA_BUILD_SHA`, `VEXA_CODEX_MODEL`,
 `VEXA_GRAPH_*`, `VEXA_MAILPIT_*`, `VEXA_NOTIFY_CHANNEL`, `VEXA_TIMELINE_SCAN_ROWS`, `VEXA_UI_URL`, `VEXA_GLOBAL_SYSTEM_WORKSPACE_*`. On Lite also
 `HOST_AGENT_PORT`.
-`VEXA_MAIL_*` and `VEXA_FLOWS_*` have none either, but for `VEXA_MAIL_SMTP_*` and the three of a
+`VEXA_MAIL_*` and `VEXA_FLOWS_*` have none either, but for the six of [the mail relay](#the-mail-relay) and the three of a
 [flows engine of your own](#keep-a-flows-engine-you-already-run). `VEXA_CONNECTIONS_*` stay, but for
 `VEXA_CONNECTIONS_PUBLIC_ORIGIN`: the credential broker reads them.
 

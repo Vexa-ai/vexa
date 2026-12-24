@@ -7,18 +7,9 @@ import { cookies } from "next/headers";
 import { getAuthCookieName, getUserInfoCookieName } from "@/lib/auth-cookies";
 import { isValidEmailFormat } from "@/lib/email-format";
 import { JWT_SECRET_NOT_CONFIGURED, getJwtSecret } from "@/lib/jwt-secret";
+import { smtpSettings } from "@/lib/smtp-settings";
 
 const MAGIC_LINK_EXPIRY = "15m"; // 15 minutes
-
-/**
- * Check if SMTP is configured
- */
-function isSmtpConfigured(): boolean {
-  const smtpHost = process.env.SMTP_HOST;
-  const smtpUser = process.env.SMTP_USER;
-  const smtpPass = process.env.SMTP_PASS;
-  return !!(smtpHost && smtpUser && smtpPass);
-}
 
 function isDirectLoginAllowed(_request: NextRequest): boolean {
   const raw = (process.env.VEXA_ALLOW_DIRECT_LOGIN || "").toLowerCase();
@@ -207,7 +198,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if SMTP is configured
-    const smtpEnabled = isSmtpConfigured();
+    const smtp = smtpSettings();
+    const smtpEnabled = smtp.state === "on";
+    if (smtp.state === "faulty") console.error("Sign-in mail is misconfigured:", smtp.reason);
 
     if (!smtpEnabled && isDirectLoginAllowed(request)) {
       console.log("Direct login enabled for local/dev dashboard:", email);

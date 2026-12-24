@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { smtpSettings } from "@/lib/smtp-settings";
 
 // Force dynamic rendering to avoid Next.js fetch caching issues
 export const dynamic = "force-dynamic";
@@ -80,20 +81,23 @@ export async function GET() {
   }
 
   // Check SMTP configuration (optional - enables magic link auth)
-  const smtpHost = process.env.SMTP_HOST;
-  const smtpUser = process.env.SMTP_USER;
-  const smtpPass = process.env.SMTP_PASS;
+  const smtp = smtpSettings();
 
-  if (smtpHost && smtpUser && smtpPass) {
+  if (smtp.state === "on") {
     status.checks.smtp.configured = true;
     // Only set to magic-link if no OAuth is configured (OAuth takes precedence)
     if (!status.checks.googleOAuth.configured && !status.checks.azureAdOAuth.configured) {
       status.authMode = "magic-link";
     }
   } else {
-    status.checks.smtp.error = allowDirectLogin
-      ? "SMTP not configured; direct login explicitly enabled"
-      : "SMTP not configured; direct login disabled";
+    if (smtp.state === "faulty") {
+      status.checks.smtp.error = smtp.reason;
+      status.missingConfig.push(smtp.setting);
+    } else {
+      status.checks.smtp.error = allowDirectLogin
+        ? "SMTP not configured; direct login explicitly enabled"
+        : "SMTP not configured; direct login disabled";
+    }
     if (!allowDirectLogin && status.authMode === "direct") {
       status.status = "degraded";
     }
