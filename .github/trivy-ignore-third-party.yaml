@@ -9,53 +9,53 @@ vulnerabilities:
   - id: CVE-2024-47867
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In Gradio's share tunnel (share=True). The sidecar mounts its page in its own server and opens no tunnel. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2024-47870
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). A race in Gradio's page. Lite switches the page off (ENABLE_UI=false). Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2024-47871
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In Gradio's share tunnel (share=True). The sidecar mounts its page in its own server and opens no tunnel. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2024-47874
     purls:
       - "pkg:pypi/starlette@0.38.6"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2024-53981
     purls:
       - "pkg:pypi/python-multipart@0.0.10"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2025-4565
     purls:
       - "pkg:pypi/protobuf@5.28.2"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In parsing crafted messages. The sidecar parses only the models it holds. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2025-9900
     purls:
       - "pkg:deb/ubuntu/libtiff5@4.3.0-6ubuntu0.10?arch=amd64&distro=ubuntu-22.04"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Reads crafted TIFF images. The sidecar takes sound only. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2025-23042
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Needs a file system that ignores case. The container's does not. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2025-43859
     purls:
       - "pkg:pypi/h11@0.14.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Needs a proxy in front that reads chunked bodies wrongly in its own way. Lite puts none there. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2025-47273
     purls:
       - "pkg:pypi/setuptools@75.1.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In Python's packaging tools, which run only while an image is made. Our CPU image removes them; the sidecar never calls them. Clears with: A newer base, or replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2025-61726
     purls:
       - "pkg:golang/stdlib@v1.24.6"
@@ -69,23 +69,23 @@ vulnerabilities:
   - id: CVE-2025-64756
     purls:
       - "pkg:npm/glob@10.4.5"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2025-66418
     purls:
       - "pkg:pypi/urllib3@2.2.3"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In answers of the server that is called. The sidecar calls only Hugging Face, for its model. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2025-66471
     purls:
       - "pkg:pypi/urllib3@2.2.3"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In answers of the server that is called. The sidecar calls only Hugging Face, for its model. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2025-67221
     purls:
       - "pkg:pypi/orjson@3.10.7"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Unbounded recursion while writing deeply nested data. Whether a caller's data gets back to it was not shown. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2025-68121
     purls:
       - "pkg:golang/stdlib@v1.24.6"
@@ -94,86 +94,128 @@ vulnerabilities:
   - id: CVE-2025-68973
     purls:
       - "pkg:deb/ubuntu/dirmngr@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
+      - "pkg:deb/ubuntu/gnupg-l10n@2.2.27-3ubuntu2.1?arch=all&distro=ubuntu-22.04"
+      - "pkg:deb/ubuntu/gnupg-utils@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
+      - "pkg:deb/ubuntu/gnupg@2.2.27-3ubuntu2.1?arch=all&distro=ubuntu-22.04"
+      - "pkg:deb/ubuntu/gpg-agent@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
+      - "pkg:deb/ubuntu/gpg-wks-client@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
+      - "pkg:deb/ubuntu/gpg-wks-server@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
+      - "pkg:deb/ubuntu/gpg@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
+      - "pkg:deb/ubuntu/gpgconf@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
+      - "pkg:deb/ubuntu/gpgsm@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
+      - "pkg:deb/ubuntu/gpgv@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In GnuPG reading crafted armoured data. The sidecar takes sound only. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
+  - id: CVE-2025-68973
+    purls:
       - "pkg:deb/ubuntu/dirmngr@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
+      - "pkg:deb/ubuntu/gpg-agent@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
+      - "pkg:deb/ubuntu/gpg@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
+      - "pkg:deb/ubuntu/gpgconf@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
+      - "pkg:deb/ubuntu/gpgv@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In GnuPG reading crafted armoured data. The images made from this base take the publisher's fix. Whether a step that makes an image reads such data from outside was not searched for. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2025-68973
+    purls:
+      - "pkg:deb/ubuntu/dirmngr@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/gnupg-l10n@2.2.27-3ubuntu2.1?arch=all&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/gnupg-utils@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/gnupg2@2.2.27-3ubuntu2.1?arch=all&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/gnupg@2.2.27-3ubuntu2.1?arch=all&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/gpg-agent@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
-      - "pkg:deb/ubuntu/gpg-agent@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
       - "pkg:deb/ubuntu/gpg-wks-client@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/gpg-wks-server@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/gpg@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
-      - "pkg:deb/ubuntu/gpg@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
       - "pkg:deb/ubuntu/gpgconf@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
-      - "pkg:deb/ubuntu/gpgconf@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
       - "pkg:deb/ubuntu/gpgsm@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/gpgv@2.2.27-3ubuntu2.1?arch=amd64&distro=ubuntu-22.04"
-      - "pkg:deb/ubuntu/gpgv@2.4.4-2ubuntu17.3?arch=amd64&distro=ubuntu-24.04"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change. mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision. nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04 (base of the GPU transcription image, which the operator builds; Vexa publishes no transcription image). Ubuntu 22.04 packages (OpenSSL, GnuPG) with security updates newer than the base; the operator's build inherits them. Moving the CUDA base is part of the transcription image decision (S72)."
-    expired_at: 2026-12-31
+    statement: "nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04 (base of the GPU transcription image the operator makes). In GnuPG reading crafted armoured data. The images made from this base take the publisher's fix. Whether a step that makes an image reads such data from outside was not searched for. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-0994
     purls:
       - "pkg:pypi/protobuf@5.28.2"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In parsing crafted messages. The sidecar parses only the models it holds. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-9496
     purls:
       - "pkg:npm/pacote@19.0.1"
-      - "pkg:npm/pacote@19.0.2"
       - "pkg:npm/pacote@20.0.0"
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
+  - id: CVE-2026-9496
+    purls:
+      - "pkg:npm/pacote@19.0.2"
       - "pkg:npm/pacote@20.0.1"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision. node:22-trixie-slim, pinned by digest (base of the terminal image and of the mock-bot CI test image). npm's own bundled dependencies under the image's global npm. The terminal's runtime stage removes npm, npx, corepack and yarn, and image-cve-scan.yml finds none of these in the built terminal image; the mock bot is a CI-only test image, never published. They clear when the pinned base digest carries a newer npm."
-    expired_at: 2026-12-31
+    statement: "node:22-trixie-slim (base of the dashboard and the mock bot). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-13149
     purls:
       - "pkg:npm/brace-expansion@2.0.2"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision. node:22-trixie-slim, pinned by digest (base of the terminal image and of the mock-bot CI test image). npm's own bundled dependencies under the image's global npm. The terminal's runtime stage removes npm, npx, corepack and yarn, and image-cve-scan.yml finds none of these in the built terminal image; the mock bot is a CI-only test image, never published. They clear when the pinned base digest carries a newer npm."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
+  - id: CVE-2026-13149
+    purls:
+      - "pkg:npm/brace-expansion@2.0.2"
+    statement: "node:22-trixie-slim (base of the dashboard and the mock bot). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-14257
     purls:
       - "pkg:npm/brace-expansion@2.0.2"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision. node:22-trixie-slim, pinned by digest (base of the terminal image and of the mock-bot CI test image). npm's own bundled dependencies under the image's global npm. The terminal's runtime stage removes npm, npx, corepack and yarn, and image-cve-scan.yml finds none of these in the built terminal image; the mock bot is a CI-only test image, never published. They clear when the pinned base digest carries a newer npm."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
+  - id: CVE-2026-14257
+    purls:
+      - "pkg:npm/brace-expansion@2.0.2"
+    statement: "node:22-trixie-slim (base of the dashboard and the mock bot). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-21441
     purls:
       - "pkg:pypi/urllib3@2.2.3"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In answers of the server that is called. The sidecar calls only Hugging Face, for its model. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-23745
     purls:
       - "pkg:npm/tar@6.2.1"
       - "pkg:npm/tar@7.4.3"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-23949
     purls:
       - "pkg:pypi/jaraco.context@5.3.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change. python:3.10-slim (base of the CPU transcription image, which the operator builds; Vexa publishes no transcription image). The wheel and jaraco.context packages that ship with the base's packaging tools; the operator's build inherits them. Taken with the transcription image decision (S72)."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In Python's packaging tools, which run only while an image is made. Our CPU image removes them; the sidecar never calls them. Clears with: A newer base, or replacing the unmaintained image."
+    expired_at: 2027-01-22
+  - id: CVE-2026-23949
+    purls:
+      - "pkg:pypi/jaraco.context@5.3.0"
+    statement: "python:3.10-slim (base of the CPU transcription image the operator makes). In Python's packaging tools, which run only while an image is made. Our CPU image removes them; the sidecar never calls them. Clears with: A newer base, or replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-23950
     purls:
       - "pkg:npm/tar@6.2.1"
       - "pkg:npm/tar@7.4.3"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-24049
     purls:
       - "pkg:pypi/wheel@0.43.0"
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In Python's packaging tools, which run only while an image is made. Our CPU image removes them; the sidecar never calls them. Clears with: A newer base, or replacing the unmaintained image."
+    expired_at: 2027-01-22
+  - id: CVE-2026-24049
+    purls:
       - "pkg:pypi/wheel@0.45.1"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change. python:3.10-slim (base of the CPU transcription image, which the operator builds; Vexa publishes no transcription image). The wheel and jaraco.context packages that ship with the base's packaging tools; the operator's build inherits them. Taken with the transcription image decision (S72)."
-    expired_at: 2026-12-31
+    statement: "python:3.10-slim (base of the CPU transcription image the operator makes). In Python's packaging tools, which run only while an image is made. Our CPU image removes them; the sidecar never calls them. Clears with: A newer base, or replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-24486
     purls:
       - "pkg:pypi/python-multipart@0.0.10"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Only with UPLOAD_KEEP_FILENAME set on the library's own form parser. The sidecar uses Starlette's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-24842
     purls:
       - "pkg:npm/tar@6.2.1"
       - "pkg:npm/tar@7.4.3"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-25679
     purls:
       - "pkg:golang/stdlib@v1.24.6"
@@ -182,19 +224,19 @@ vulnerabilities:
   - id: CVE-2026-25990
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-26960
     purls:
       - "pkg:npm/tar@6.2.1"
       - "pkg:npm/tar@7.4.3"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-26996
     purls:
       - "pkg:npm/minimatch@9.0.5"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-27145
     purls:
       - "pkg:golang/stdlib@v1.24.6"
@@ -203,35 +245,35 @@ vulnerabilities:
   - id: CVE-2026-27903
     purls:
       - "pkg:npm/minimatch@9.0.5"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-27904
     purls:
       - "pkg:npm/minimatch@9.0.5"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-28414
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Only on Windows. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-28416
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Needs a page that loads another Gradio app (gr.load). The sidecar's does not. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-29786
     purls:
       - "pkg:npm/tar@6.2.1"
       - "pkg:npm/tar@7.4.3"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-31802
     purls:
       - "pkg:npm/tar@6.2.1"
       - "pkg:npm/tar@7.4.3"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-32280
     purls:
       - "pkg:golang/stdlib@v1.24.6"
@@ -250,9 +292,13 @@ vulnerabilities:
   - id: CVE-2026-33671
     purls:
       - "pkg:npm/picomatch@4.0.2"
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
+  - id: CVE-2026-33671
+    purls:
       - "pkg:npm/picomatch@4.0.3"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision. node:22-trixie-slim, pinned by digest (base of the terminal image and of the mock-bot CI test image). npm's own bundled dependencies under the image's global npm. The terminal's runtime stage removes npm, npx, corepack and yarn, and image-cve-scan.yml finds none of these in the built terminal image; the mock bot is a CI-only test image, never published. They clear when the pinned base digest carries a newer npm."
-    expired_at: 2026-12-31
+    statement: "node:22-trixie-slim (base of the dashboard and the mock bot). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-33811
     purls:
       - "pkg:golang/stdlib@v1.24.6"
@@ -319,21 +365,21 @@ vulnerabilities:
   - id: CVE-2026-40192
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-41651
     purls:
       - "pkg:deb/ubuntu/gir1.2-packagekitglib-1.0@1.2.5-2ubuntu2?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/libpackagekit-glib2-18@1.2.5-2ubuntu2?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/packagekit-tools@1.2.5-2ubuntu2?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/packagekit@1.2.5-2ubuntu2?arch=amd64&distro=ubuntu-22.04"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). PackageKit's service is not started in the sidecar, and the flaw needs a local user. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-42311
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-42499
     purls:
       - "pkg:golang/stdlib@v1.24.6"
@@ -347,78 +393,91 @@ vulnerabilities:
   - id: CVE-2026-42561
     purls:
       - "pkg:pypi/python-multipart@0.0.10"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-44431
     purls:
       - "pkg:pypi/urllib3@2.2.3"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In answers of the server that is called. The sidecar calls only Hugging Face, for its model. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
+  - id: CVE-2026-45447
+    purls:
+      - "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04"
+      - "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04"
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In OpenSSL's PKCS#7 check, which nothing here calls: no S/MIME and no signed attachment is read. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2026-45447
+    purls:
+      - "pkg:deb/ubuntu/libssl3t64@3.0.13-0ubuntu3.6?arch=amd64&distro=ubuntu-24.04"
+      - "pkg:deb/ubuntu/openssl@3.0.13-0ubuntu3.6?arch=amd64&distro=ubuntu-24.04"
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In OpenSSL's PKCS#7 check, which nothing here calls: no S/MIME and no signed attachment is read. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-45447
     purls:
       - "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.14?arch=amd64&distro=ubuntu-22.04"
-      - "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04"
-      - "pkg:deb/ubuntu/libssl3t64@3.0.13-0ubuntu3.6?arch=amd64&distro=ubuntu-24.04"
-      - "pkg:deb/ubuntu/openssl@3.0.13-0ubuntu3.6?arch=amd64&distro=ubuntu-24.04"
       - "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.15?arch=amd64&distro=ubuntu-22.04"
-      - "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change. mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision. nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04 (base of the GPU transcription image, which the operator builds; Vexa publishes no transcription image). Ubuntu 22.04 packages (OpenSSL, GnuPG) with security updates newer than the base; the operator's build inherits them. Moving the CUDA base is part of the transcription image decision (S72)."
-    expired_at: 2026-12-31
+    statement: "nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04 (base of the GPU transcription image the operator makes). In OpenSSL's PKCS#7 check, which nothing here calls: no S/MIME and no signed attachment is read. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-48545
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In the proxy to other Gradio apps, open only to addresses a page loaded with gr.load. The sidecar's page loads none. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-48815
     purls:
       - "pkg:npm/sigstore@3.1.0"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision. node:22-trixie-slim, pinned by digest (base of the terminal image and of the mock-bot CI test image). npm's own bundled dependencies under the image's global npm. The terminal's runtime stage removes npm, npx, corepack and yarn, and image-cve-scan.yml finds none of these in the built terminal image; the mock bot is a CI-only test image, never published. They clear when the pinned base digest carries a newer npm."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
+  - id: CVE-2026-48815
+    purls:
+      - "pkg:npm/sigstore@3.1.0"
+    statement: "node:22-trixie-slim (base of the dashboard and the mock bot). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-48818
     purls:
       - "pkg:pypi/starlette@0.38.6"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Only on Windows. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-49119
     purls:
       - "pkg:pypi/gradio@4.44.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In the FileExplorer component. The sidecar's page has none, and Lite switches the page off. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-53539
     purls:
       - "pkg:pypi/python-multipart@0.0.10"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-54058
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-54059
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-54060
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-54283
     purls:
       - "pkg:pypi/starlette@0.38.6"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In reading an upload's form. Its port answers on this machine only and it takes calls from Lite's own container; nobody else reaches it unless the operator sets HOST_STT_BIND. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-55379
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-55380
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-56853
     purls:
       - "pkg:golang/stdlib@v1.24.6"
@@ -447,62 +506,71 @@ vulnerabilities:
   - id: CVE-2026-59197
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-59199
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-59200
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-59204
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-59205
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-59873
     purls:
       - "pkg:npm/tar@6.2.1"
       - "pkg:npm/tar@7.4.3"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-59874
     purls:
       - "pkg:npm/tar@6.2.1"
       - "pkg:npm/tar@7.4.3"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-63374
     purls:
       - "pkg:pypi/anyio@4.6.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). Needs a call to an international host name chosen by someone else. The sidecar calls only Hugging Face. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-69152
     purls:
       - "pkg:npm/brace-expansion@2.0.2"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision. node:22-trixie-slim, pinned by digest (base of the terminal image and of the mock-bot CI test image). npm's own bundled dependencies under the image's global npm. The terminal's runtime stage removes npm, npx, corepack and yarn, and image-cve-scan.yml finds none of these in the built terminal image; the mock bot is a CI-only test image, never published. They clear when the pinned base digest carries a newer npm."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
+  - id: CVE-2026-69152
+    purls:
+      - "pkg:npm/brace-expansion@2.0.2"
+    statement: "node:22-trixie-slim (base of the dashboard and the mock bot). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
+  - id: CVE-2026-69192
+    purls:
+      - "pkg:npm/ip-address@9.0.5"
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-69192
     purls:
       - "pkg:npm/ip-address@10.1.0"
-      - "pkg:npm/ip-address@9.0.5"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision. node:22-trixie-slim, pinned by digest (base of the terminal image and of the mock-bot CI test image). npm's own bundled dependencies under the image's global npm. The terminal's runtime stage removes npm, npx, corepack and yarn, and image-cve-scan.yml finds none of these in the built terminal image; the mock bot is a CI-only test image, never published. They clear when the pinned base digest carries a newer npm."
-    expired_at: 2026-12-31
+    statement: "node:22-trixie-slim (base of the dashboard and the mock bot). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-73566
     purls:
       - "pkg:npm/tar@6.2.1"
       - "pkg:npm/tar@7.4.3"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-78667
     purls:
       - "pkg:golang/stdlib@v1.24.6"
@@ -515,14 +583,22 @@ vulnerabilities:
     expired_at: 2027-03-31
   - id: CVE-2026-84782
     purls:
-      - "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.14?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04"
+      - "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04"
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In DTLS. OpenSSL is used here for TLS over TCP only; the browser brings its own library. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2026-84782
+    purls:
       - "pkg:deb/ubuntu/libssl3t64@3.0.13-0ubuntu3.6?arch=amd64&distro=ubuntu-24.04"
       - "pkg:deb/ubuntu/openssl@3.0.13-0ubuntu3.6?arch=amd64&distro=ubuntu-24.04"
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In DTLS. OpenSSL is used here for TLS over TCP only; the browser brings its own library. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
+  - id: CVE-2026-84782
+    purls:
+      - "pkg:deb/ubuntu/libssl3@3.0.2-0ubuntu1.14?arch=amd64&distro=ubuntu-22.04"
       - "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.15?arch=amd64&distro=ubuntu-22.04"
-      - "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.18?arch=amd64&distro=ubuntu-22.04"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change. mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision. nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04 (base of the GPU transcription image, which the operator builds; Vexa publishes no transcription image). Ubuntu 22.04 packages (OpenSSL, GnuPG) with security updates newer than the base; the operator's build inherits them. Moving the CUDA base is part of the transcription image decision (S72)."
-    expired_at: 2026-12-31
+    statement: "nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04 (base of the GPU transcription image the operator makes). In DTLS. OpenSSL is used here for TLS over TCP only; the browser brings its own library. Clears with: a rebuild by the publisher."
+    expired_at: 2027-01-22
   - id: CVE-2026-85091
     purls:
       - "pkg:deb/debian/zlib1g@1.3.dfsg%2Breally1.3.1-1%2Bb1?arch=amd64&distro=debian-13.7&epoch=1"
@@ -541,28 +617,28 @@ vulnerabilities:
   - id: CVE-2026-96637
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-96640
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-96642
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-96644
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-96778
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-97031
     purls:
       - "pkg:golang/stdlib@v1.24.6"
@@ -664,28 +740,38 @@ vulnerabilities:
   - id: CVE-2026-97687
     purls:
       - "pkg:pypi/urllib3@2.2.3"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In answers of the server that is called. The sidecar calls only Hugging Face, for its model. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-97689
     purls:
       - "pkg:pypi/urllib3@2.2.3"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In answers of the server that is called. The sidecar calls only Hugging Face, for its model. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-102276
     purls:
       - "pkg:npm/brace-expansion@2.0.2"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision. node:22-trixie-slim, pinned by digest (base of the terminal image and of the mock-bot CI test image). npm's own bundled dependencies under the image's global npm. The terminal's runtime stage removes npm, npx, corepack and yarn, and image-cve-scan.yml finds none of these in the built terminal image; the mock bot is a CI-only test image, never published. They clear when the pinned base digest carries a newer npm."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
+  - id: CVE-2026-102276
+    purls:
+      - "pkg:npm/brace-expansion@2.0.2"
+    statement: "node:22-trixie-slim (base of the dashboard and the mock bot). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-102278
     purls:
       - "pkg:npm/brace-expansion@2.0.2"
-    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-lite and vexa-bot). npm's own bundled dependencies (tar, glob, minimatch, brace-expansion, picomatch, sigstore, pacote, ip-address) under the global npm, which those images use only while building, and Ubuntu packages (OpenSSL, GnuPG) with security updates newer than the base. Moving the base moves the browser the bot joins meetings with, which is a release decision. node:22-trixie-slim, pinned by digest (base of the terminal image and of the mock-bot CI test image). npm's own bundled dependencies under the image's global npm. The terminal's runtime stage removes npm, npx, corepack and yarn, and image-cve-scan.yml finds none of these in the built terminal image; the mock bot is a CI-only test image, never published. They clear when the pinned base digest carries a newer npm."
-    expired_at: 2026-12-31
+    statement: "mcr.microsoft.com/playwright:v1.56.0-noble (base of vexa-bot and vexa-lite). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
+  - id: CVE-2026-102278
+    purls:
+      - "pkg:npm/brace-expansion@2.0.2"
+    statement: "node:22-trixie-slim (base of the dashboard and the mock bot). In npm's own folder. npm runs only while images are made, on packages our lock files name by hash; the images that run have no npm. Clears with: An npm release with the fix, or a base that carries it."
+    expired_at: 2027-01-22
   - id: CVE-2026-104851
     purls:
       - "pkg:pypi/fsspec@2024.9.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In opening a reference file system from crafted data. The sidecar opens none. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-107494
     purls:
       - "pkg:apk/alpine/libcrypto3@3.5.9-r0"
@@ -723,98 +809,98 @@ vulnerabilities:
   - id: CVE-2026-112390
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112392
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112393
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112397
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112398
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112399
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112400
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112402
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112403
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112404
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112406
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112892
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112893
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112894
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112895
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112896
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112897
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112900
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-112902
     purls:
       - "pkg:pypi/pillow@10.4.0"
-    statement: "fedirz/faster-whisper-server:latest-cpu (Lite LOCAL_STT sidecar, opt-in, operator-pulled). The upstream image is no longer maintained (the project continues as speaches) and ships Python and Ubuntu packages with fixed advisories it will not take. Replacing the sidecar is a separate change."
-    expired_at: 2026-12-31
+    statement: "fedirz/faster-whisper-server (Lite's own speech recognition). In image and font code. The sidecar takes sound only; its page shows no picture of a visitor's. Clears with: Replacing the unmaintained image."
+    expired_at: 2027-01-22
   - id: CVE-2026-124709
     purls:
       - "pkg:apk/alpine/libcrypto3@3.5.9-r0"

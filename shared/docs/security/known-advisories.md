@@ -82,6 +82,10 @@ Findings newer than the table above. The reason is in each entry of the allow fi
 | `mcr.microsoft.com/playwright:v1.56.0-noble`, `python:3.10-slim`, `nvidia/cuda:12.3.2-cudnn9-runtime-ubuntu22.04` | Ubuntu and Debian OpenSSL, glibc, dbus, shadow, zlib, zstd, brotli | The images made from them take the publisher's fixes. |
 | `fedirz/faster-whisper-server:latest-cpu` | Pillow CVE-2026-128067, Ubuntu apt, glibc, dbus, brotli | The sidecar takes sound only and never runs apt. Its port answers on this machine only. |
 
+The entries that ended on 2026-12-31 were read again on the same day, one by one, and end on 2027-01-22 too: npm's bundled
+packages in the Playwright and Node bases, Ubuntu's OpenSSL and GnuPG in the Playwright and CUDA bases, and the Python and Ubuntu
+packages of `fedirz/faster-whisper-server`. Lite publishes that server's port on this machine only and switches its web page off.
+
 ### Open: fixed upstream, not accepted
 
 These are in no allow file, so the image scan fails on them until the pin moves or they are accepted.
