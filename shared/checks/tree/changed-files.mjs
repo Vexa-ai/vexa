@@ -8,6 +8,7 @@
 //   .js .mjs .cjs .ts .tsx   the TypeScript parser: syntax only, types are checked by gates.yml
 //   .json                    JSON.parse (tsconfig files may hold comments and are left out)
 //   .sh, or a sh shebang     bash -n
+//   every text file          no conflict marker left from a merge
 //
 // ruff runs through uv at the version below; nothing is installed into the repository.
 // Exit 0 clean, 1 on a finding, 2 when a file or a tool cannot be read.
@@ -85,6 +86,14 @@ export function checkShell(file, cwd) {
   return r.status === 0 ? [] : [{ file, line: Number(/line (\d+)/.exec(r.stderr)?.[1] ?? 1), message: r.stderr.trim().split("\n")[0].replace(join(cwd, file), file) }];
 }
 
+// A marker stands at the start of its line and names a side after one space. The `=======` between the two sides also
+// underlines headings, so it is not looked for: a conflict has all of them.
+export function checkConflicts(file, cwd) {
+  const text = readFileSync(join(cwd, file), "utf8");
+  if (text.includes("\0")) return [];
+  return text.split("\n").flatMap((l, i) => (/^(?:<{7}|>{7}|\|{7}) /.test(l) ? [{ file, line: i + 1, message: "a conflict marker left from a merge" }] : []));
+}
+
 const isShell = (file, cwd) => extname(file) === ".sh"
   || (extname(file) === "" && /^#!.*\b(?:ba)?sh\b/.test(readFileSync(join(cwd, file), "utf8").split("\n", 1)[0]));
 
@@ -97,6 +106,7 @@ export async function check(rev, cwd) {
     ...checkPython(changed.filter((c) => extname(c.file) === ".py"), rev, cwd),
     ...await checkScripts(files.filter((f) => SCRIPT.has(extname(f))), cwd),
     ...files.filter((f) => extname(f) === ".json" && !/^tsconfig.*\.json$/.test(basename(f))).flatMap((f) => checkJson(f, cwd)),
+    ...files.flatMap((f) => checkConflicts(f, cwd)),
     ...files.filter((f) => isShell(f, cwd)).flatMap((f) => checkShell(f, cwd)),
   ];
   return { files, errors };
@@ -107,7 +117,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (process.argv[2] !== "--since" || !process.argv[3]) throw new Error("usage: changed-files.mjs --since <rev>");
     const { files, errors } = await check(process.argv[3], join(dirname(fileURLToPath(import.meta.url)), "..", "..", ".."));
     for (const e of errors) console.log(`${process.env.GITHUB_ACTIONS ? `::error file=${e.file},line=${e.line}::` : "✗ "}${e.file}:${e.line}: ${e.message}`);
-    if (!errors.length) console.log(`✓ changed-files: ${files.length} changed files parse, and every Python name is defined`);
+    if (!errors.length) console.log(`✓ changed-files: ${files.length} changed files parse, hold no conflict marker, and every Python name is defined`);
     process.exitCode = errors.length ? 1 : 0;
   } catch (error) { console.error(String(error.stderr || error.message)); process.exitCode = 2; }
 }

@@ -61,14 +61,14 @@ Add a row per known failure class; a row is "done" when every named probe is gre
 # - webhook-billing-exactly-once-per-meter-session          (G5)   status: open
 - id: spawn-transcribe-enabled-string-false-is-false
   status: green
-  seam: "POST /bots -> bot_spawn/router -> meeting.data"
+  seam: "POST /bots -> bots/spawn/router -> meeting.data"
   seam_probe: meetings/meeting-api/tests/test_public_api_hostile_input.py  # test_post_bots_transcribe_enabled_string_false_is_false
   expected:
     request: { transcribe_enabled: "false" }
     persisted: { transcribe_enabled: false }   # _resolve_transcribe_enabled — no bare bool() coercion (was: "false" -> True)
 - id: spawn-transcribe-requested-without-stt-fails-loud
   status: green
-  seam: "POST /bots -> bot_spawn/router (precondition, before any DB write)"
+  seam: "POST /bots -> bots/spawn/router (precondition, before any DB write)"
   seam_probe: meetings/meeting-api/tests/test_public_api_hostile_input.py  # test_post_bots_transcribe_without_stt_fails_loud + _no_transcription_spawns_without_stt
   expected:
     transcribe_true_no_stt: 503        # fail loud (P18) — never a silent deaf bot

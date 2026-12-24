@@ -295,7 +295,7 @@ The write-back route answers with these statuses:
 | Data | Writer | Readers |
 |---|---|---|
 | The stored session (`userdata` blob, `<prefix>/browser-data/`) | Two writers by design, both recorded in `shared/docs/calm/architecture.calm.json`: the operator's provisioning upload (`remote-browser`) and meeting-api's write-back (`session_profile`). No bot holds a key that can write it. | The bot, read-only |
-| The bot's invocation (with the MeetingToken and `sessionWritebackUrl`) | meeting-api (`bot_spawn`) | The bot |
+| The bot's invocation (with the MeetingToken and `sessionWritebackUrl`) | meeting-api (`bots/spawn`) | The bot |
 | The live profile directory | The bot's own Chromium, one ephemeral directory per bot | The bot's write-back |
 
 **Contracts and routes.** `session-profile.v1` (the profile, its limits, the write-back route and

@@ -102,7 +102,7 @@ def parse_meeting_url(meeting_url: str) -> ParseMeetingLinkResponse:
             warnings.append("Teams meeting link has no ?p= passcode. Many Teams meetings require it.")
         # The host rides along like every other short-link parse: a personal meeting id addresses
         # a meeting on teams.live.com, and the id alone does not say so. Whoever rebuilds the join
-        # URL from (id, passcode) — bot_spawn's construct_meeting_url — would otherwise default to
+        # URL from (id, passcode) — meeting-api's construct_meeting_url — would otherwise default to
         # the world-wide enterprise host and send the bot to a different Teams entirely.
         return ParseMeetingLinkResponse(
             platform="teams",

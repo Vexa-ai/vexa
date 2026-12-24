@@ -475,7 +475,7 @@ services:
       - MEETING_TOKEN_SECRET=${MEETING_TOKEN_SECRET:-${ADMIN_TOKEN:-}}
       - BOT_REDIS_PASSWORD_SECRET=${BOT_REDIS_PASSWORD_SECRET:-${ADMIN_TOKEN:-}}
       - RUNTIME_CALLBACK_SECRET=${RUNTIME_CALLBACK_SECRET:-${RUNTIME_API_TOKEN:-}}
-      # STT the spawned bot transcribes with — bot_spawn threads these into the invocation (registry
+      # STT the spawned bot transcribes with — meeting-api threads these into the invocation (registry
       # `stt` resource; a token that can actually transcribe — the boot probe + wizard Test verify
       # it with real audio). Unset → bot joins+captures but no transcript.
       # MODEL is the id validating backends require (Groq/vLLM); unset → whisper-1.

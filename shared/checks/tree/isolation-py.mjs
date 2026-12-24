@@ -38,7 +38,8 @@ const ROOTS = ["meetings", "brain"];
 
 // ── allowed cross-package edges ───────────────────────────────────────────────────────────────
 // importer-module → set of sibling modules it MAY import (src→src). Each edge carries a reason so
-// the table reads as the seam contract. Everything not listed is forbidden.
+// the table reads as the seam contract. Everything not listed is forbidden. An edge listed as
+// [folder, reason] holds for the files under that folder only.
 const ALLOWED_EDGES = {
   // The gateway behavioural conformance harness (test lane) drives the SHIPPED apps: it imports the
   // production gateway and the production Meeting API to assert against real code, one-way.
@@ -47,13 +48,14 @@ const ALLOWED_EDGES = {
     vexa_meeting_api: "test→prod: conformance drives the shipped vexa_meeting_api.create_app, one hop downstream of the gateway",
   },
   brain: {
-    vexa_broker: "test→prod: a proof of the Brain's deployment starts the shipped broker beside the core",
+    vexa_broker: ["brain/shared/deploy/proofs/", "test→prod: a proof of the Brain's deployment starts the shipped broker beside the core"],
   },
 };
 
 // meetings/shared/library: every part of meetings may import it, and it imports none of them.
 const SHARED_LIBRARY = "vexa_shared";
-const allowed = (from, to, pkg) => ALLOWED_EDGES[from]?.[to] ||
+const listedFor = (edge, file) => (Array.isArray(edge) ? file.startsWith(edge[0]) : !!edge);
+const allowed = (from, to, pkg, file) => listedFor(ALLOWED_EDGES[from]?.[to], file) ||
   (to === SHARED_LIBRARY && relative(ROOT, pkg.dir).split(sep)[0] === "meetings" && "the library the services of meetings share");
 
 // ── discover packages: pyproject dir → { module, srcDir, deps } ───────────────────────────────
@@ -190,7 +192,7 @@ if (!pkgs.length) {
 }
 
 const violations = [];   // isolation: forbidden sibling imports
-const edges = new Set();  // graph: "importer→imported" real src→src edges
+const edges = new Map();  // graph: "importer→imported" real src→src edges, each with the files that take it
 let scanned = 0;
 
 // isolation/graph scan src/ (prod imports); test-isolation scans tests/ (P9 — gate the test lane too,
@@ -213,11 +215,13 @@ for (const pkg of pkgs) {
       if (pkg.modules.includes(top)) continue;   // own package (intra-package, any of its modules)
       if (!SIBLINGS.has(top)) continue;          // stdlib / third-party — not a sibling package
       // a sibling import. Allowed if a declared pip dep OR a listed allowed-edge.
-      edges.add(`${fromMod}→${top}`);
+      const edge = `${fromMod}→${top}`;
+      const path = relative(ROOT, file).split(sep).join("/");
+      edges.set(edge, [...(edges.get(edge) ?? []), path]);
       const declared = pkg.deps.has(top) || pkg.deps.has(top.replace(/_/g, "-"));
-      const listed = allowed(fromMod, top, pkg);
+      const listed = allowed(fromMod, top, pkg, path);
       if (!declared && !listed) {
-        violations.push(`${relative(ROOT, file)} : ${fromMod} → ${top} (forbidden cross-package import)`);
+        violations.push(`${path} : ${fromMod} → ${top} (forbidden cross-package import)`);
       }
     }
   }
@@ -244,15 +248,16 @@ if (mode === "test-isolation") {
 if (mode === "graph") {
   const bad = [];
   // 1) every real edge must be a listed allowed-edge (or a declared pip dep).
-  for (const e of edges) {
+  for (const [e, files] of edges) {
     const [from, to] = e.split("→");
     const fromPkg = pkgs.find((p) => p.modules.includes(from));
     const declared = fromPkg?.deps.has(to) || fromPkg?.deps.has(to.replace(/_/g, "-"));
-    if (!allowed(from, to, fromPkg) && !declared) bad.push(`unlisted edge: ${from} → ${to}`);
+    const unlisted = files.filter((file) => !allowed(from, to, fromPkg, file));
+    if (unlisted.length && !declared) bad.push(`unlisted edge: ${from} → ${to} (${unlisted.join(", ")})`);
   }
   // 2) acyclic (DFS over the real edge set).
   const adj = {};
-  for (const e of edges) { const [a, b] = e.split("→"); (adj[a] ||= []).push(b); }
+  for (const e of edges.keys()) { const [a, b] = e.split("→"); (adj[a] ||= []).push(b); }
   const WHITE = 0, GREY = 1, BLACK = 2;
   const color = {};
   const stack = [];
@@ -272,7 +277,7 @@ if (mode === "graph") {
   if (above.length) bad.push(`vexa_runtime must import nothing above — found: ${above.join(", ")}`);
 
   if (bad.length) { console.error("❌ PY-GRAPH VIOLATION:\n  " + bad.join("\n  ")); process.exit(1); }
-  const list = [...edges].sort().join(", ") || "(none — all packages self-contained)";
+  const list = [...edges.keys()].sort().join(", ") || "(none — all packages self-contained)";
   console.log(`✅ PY-GRAPH VERIFIED — ${edges.size} cross-package edge(s) acyclic + allow-listed: ${list}`);
   process.exit(0);
 }

@@ -38,7 +38,7 @@ The bot's one credential is the session's MeetingToken (`token`): it is the bear
 
 ## Deployment-scoped config (not per-invocation)
 
-Unlike every browser-based platform, a Discord "meeting" isn't reached with per-invocation credentials — it needs ONE registered Discord Application bot token, the SAME identity for every voice channel this deployment ever joins. That is deployment config, not an `invocation.v1` field: the runtime's `discord-bot` profile gives `DISCORD_TOKEN` to these workloads and to no other. Because that one login can enter every server the bot was added to, meeting-api lets only the people named in `DISCORD_USERS` send it; unset, Discord is off (`bot_spawn/shared_login.py`).
+Unlike every browser-based platform, a Discord "meeting" isn't reached with per-invocation credentials — it needs ONE registered Discord Application bot token, the SAME identity for every voice channel this deployment ever joins. That is deployment config, not an `invocation.v1` field: the runtime's `discord-bot` profile gives `DISCORD_TOKEN` to these workloads and to no other. Because that one login can enter every server the bot was added to, meeting-api lets only the people named in `DISCORD_USERS` send it; unset, Discord is off (`bots/spawn/shared_login.py`).
 
 ## How a session ends
 

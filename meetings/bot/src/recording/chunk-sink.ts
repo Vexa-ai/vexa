@@ -14,7 +14,7 @@
  *
  * Contract that must hold (or the recording 404s / splits / never completes):
  *   • session_uid == inv.connectionId — the eager-created MeetingSession the server resolves the
- *     upload against (bot_spawn). NOT nativeMeetingId / a master key (the old uploadMaster fallbacks
+ *     upload against (bots/spawn). NOT nativeMeetingId / a master key (the old uploadMaster fallbacks
  *     would 404 SessionNotFound or fold into the wrong recording).
  *   • the empty is_final chunk is the COMPLETED signal — forward it (do NOT drop it).
  *   • close(key) is the final-signal FALLBACK: the live Stop race routinely drops the trailing

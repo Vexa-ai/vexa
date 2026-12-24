@@ -303,7 +303,7 @@ def test_10_user_webhook_config_flow(stack):
     S["webhook_url"] = hook_url
 
     # The config took effect: a subsequent spawn persists webhook_url into meeting.data
-    # (identity → /internal/validate → gateway header → bot_spawn), which is where the
+    # (identity → /internal/validate → gateway header → bot spawn), which is where the
     # lifecycle callback delivers from. Proven via the client-visible GET /meetings row.
     native_id = f"v010-wh-{uuid.uuid4().hex[:8]}"
     code, body = post_json(

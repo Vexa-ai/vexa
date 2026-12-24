@@ -54,3 +54,14 @@ test("a moved file is compared with what it was", async (t) => {
   assert.deepEqual(changedFiles("HEAD~1", r.dir), [{ file: "new.py", was: "old.py" }]);
   assert.deepEqual((await check("HEAD~1", r.dir)).errors, []);
 });
+
+test("a conflict marker fails in any text file, and a heading's underline does not", async (t) => {
+  const marker = (c, side) => `${c.repeat(7)} ${side}`;
+  const r = repo(t, { "keep.py": "x = 1\n" });
+  r.commit({
+    "page.md": ["a", marker("<", "HEAD"), "b", "=======", "c", marker(">", "main"), ""].join("\n"),
+    "ok.md": "Heading\n=======\n\n    <<<<<<<\n", "image.bin": `\0\n${marker("<", "HEAD")}\n`,
+  });
+  const { errors } = await check("HEAD~1", r.dir);
+  assert.deepEqual(errors.map((e) => [e.file, e.line]), [["page.md", 2], ["page.md", 6]]);
+});

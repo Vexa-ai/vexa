@@ -63,7 +63,7 @@ addFormats(ajv);
 ajv.addSchema(lcSchema);
 const validateLifecycle: ValidateFunction = ajv.compile({ $ref: `${lcSchema.$id}#/$defs/LifecycleEvent` });
 
-/** The lobby budget the control plane issues in production (`bot_spawn.service.LOBBY_BUDGET_MS`). */
+/** The lobby budget the control plane issues in production (`bots.spawn.request_options.LOBBY_BUDGET_MS`). */
 const BUDGET_MS = 600_000;
 
 // ══ 1. classification ═══════════════════════════════════════════════════════════════════════════

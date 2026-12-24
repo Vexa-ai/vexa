@@ -513,8 +513,8 @@ def test_07_webhook_delivery_outcome_reported(stack):
     platform, native_id = "google_meet", f"wh-{uuid.uuid4().hex[:8]}"
     meeting_id, session_uid = _insert_meeting(stack, user_id, platform, native_id)
 
-    # Per-user webhook config rides on meeting.data (identity → gateway → bot_spawn); write it the
-    # way bot_spawn does, then advance the FSM through the bot's own lifecycle callback.
+    # Per-user webhook config rides on meeting.data (identity → gateway → bot spawn); write it the
+    # way the bot spawn does, then advance the FSM through the bot's own lifecycle callback.
     stack.psql(
         "UPDATE meetings SET data = data || "
         """'{"webhook_url": "http://receiver.internal:9000/hook", """

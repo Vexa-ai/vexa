@@ -222,7 +222,7 @@ migrate-storage: preflight storage-up
 ##
 ## Note this recipe does NOT `-e` the spawn-default flags (TRANSCRIBE_ENABLED/RECORDING_ENABLED);
 ## they ride `--env-file`, where an empty value must keep the default. That is enforced in code
-## (bot_spawn/env_flags.py), not here — compose's `${VAR:-true}` has no `--env-file` equivalent.
+## (meeting-api bots/spawn/env_flags.py), not here — compose's `${VAR:-true}` has no `--env-file` equivalent.
 up: preflight retired-settings old-install storage-up
 	@set -e; \
 	docker network inspect $(NETWORK) >/dev/null 2>&1 || docker network create $(NETWORK) >/dev/null; \

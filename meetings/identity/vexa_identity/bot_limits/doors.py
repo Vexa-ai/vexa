@@ -96,7 +96,7 @@ async def get_bot_context(user_id: str, request: Request, db: AsyncSession = Dep
     }
     # Fixture collection: whether this spawn tapes its raw captured-signal stream.
     # ALWAYS present in the response — a missing key downstream is indistinguishable from an
-    # unreachable identity, and bot_spawn must default ON in BOTH cases, so it is stated here
+    # unreachable identity, and the bot spawn must default ON in BOTH cases, so it is stated here
     # rather than inferred there.
     # guest_prelobby_failure: person > organisation (platform `meet_join`) > default.
     person = data.get("person_settings") if isinstance(data.get("person_settings"), dict) else {}
@@ -114,7 +114,7 @@ async def get_bot_context(user_id: str, request: Request, db: AsyncSession = Dep
             resp["webhook_secret"] = data["webhook_secret"]
         if data.get("webhook_events"):
             resp["webhook_events"] = data["webhook_events"]
-    # The effective transcription backend (user pref > platform setting) — bot_spawn overrides
+    # The effective transcription backend (user pref > platform setting) — the bot spawn overrides
     # its env-derived TRANSCRIPTION_SERVICE_URL/TOKEN with this when present. The token crosses
     # ONLY this internal hop.
     user_transcription = data.get("transcription_prefs") or {}

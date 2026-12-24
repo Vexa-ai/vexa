@@ -46,6 +46,7 @@ jobs:
       # Same action and pin as the `python` job; seconds here, because the fixture tree is two
       # one-test packages rather than the checkout's sixteen.
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with: { enable-cache: false }
       - run: pnpm install --frozen-lockfile
         env: { ONNXRUNTIME_NODE_INSTALL: skip }
       # each gate its own step so a failure is unambiguous
@@ -84,6 +85,8 @@ jobs:
       - run: pnpm gate:runtime-parity
       - run: node shared/checks/gates.mjs execution-env
       - run: node shared/checks/gates.mjs lite-makefile
+      # The brain's closed core and its broker are what their seals say. It reads the core's modules, so it runs with their packages; no database.
+      - run: uv run --no-project --with-requirements brain/core/api/requirements.txt python brain/shared/checks/gates/seal check
       # The Helm chart's fences: the NetworkPolicies, which workloads hold which token, the broker's
       # key split. They render offline (`helm template`, no cluster). They used to run only in
       # release-images.yml, at tag push, after a PR that broke one had already merged.
@@ -109,12 +112,26 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22, cache: pnpm }
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with: { enable-cache: false }
       - run: pnpm install --frozen-lockfile
         env: { ONNXRUNTIME_NODE_INSTALL: skip }
       # the runtime docker-backend lifecycle test creates containers via the docker socket API,
       # which (unlike `docker run`) does NOT implicit-pull — pre-pull its fixture image
       - run: docker pull alpine
+      # The runner image holds PostgreSQL's server programs off the PATH. The Meeting API's database tests need
+      # two empty databases; without them they skip.
+      - name: an empty PostgreSQL for the Meeting API's database tests
+        run: |
+          bin=$(ls -d /usr/lib/postgresql/*/bin | tail -1)
+          data="$RUNNER_TEMP/postgres"
+          "$bin/initdb" -D "$data" -U postgres --auth=trust -E UTF8 --locale=C.UTF-8
+          "$bin/pg_ctl" -D "$data" -l "$RUNNER_TEMP/postgres.log" -w \
+            -o "-c listen_addresses=127.0.0.1 -c port=55432 -c unix_socket_directories=''" start
+          for name in meetings_a meetings_b; do "$bin/createdb" -h 127.0.0.1 -p 55432 -U postgres "$name"; done
       - run: pnpm gate:python
+        env:
+          MEETING_API_TEST_DATABASE_URL: postgresql+asyncpg://postgres@127.0.0.1:55432/meetings_a
+          MEETING_API_TEST_DATABASE_URL_B: postgresql+asyncpg://postgres@127.0.0.1:55432/meetings_b
       - run: node shared/checks/gates.mjs brain-packages
       # the runner image holds PostgreSQL's server programs off the PATH; without them the gate would skip
       - run: PG_BIN=$(ls -d /usr/lib/postgresql/*/bin | tail -1) node shared/checks/gates.mjs brain-install
@@ -192,6 +209,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with: { enable-cache: false }
       # compose fills the services' settings from meetings/shared/deploy/compose/.env, so it must exist.
       - name: Seed compose .env
         run: bash meetings/shared/deploy/compose/mint-dev-env.sh   # seeds .env and mints the keys the stack refuses to run without (0.12.27)

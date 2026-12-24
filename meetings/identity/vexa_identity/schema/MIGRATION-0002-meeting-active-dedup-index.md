@@ -7,7 +7,7 @@ deploy** — see "Production rollout" below. Fresh / empty DBs (tests, new envs)
 `ensure_schema` and need no manual step.
 
 **Cross-domain:** the meeting domain owns the spawn primitive (`meeting-api` →
-`bot_spawn/adapters.py::create_meeting_guarded`) and the per-service model mirror
+`bots/spawn/sql/seats.py::create_meeting_guarded`) and the per-service model mirror
 (`meeting-api/.../sessions/models.py`). The **identity** domain owns the schema SSOT + convergence
 (`admin-api/.../schema/`). This index lives in BOTH; **the identity/admin-api owner must sign off on
 the dedup policy + the build before the SSOT change deploys.**

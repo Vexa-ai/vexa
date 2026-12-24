@@ -362,6 +362,9 @@ first: most services name the settings to correct there. Change 5 says which do 
   not affected. To call it from another machine, start with `HOST_STT_BIND=0.0.0.0`: the server has no login. One that is already running keeps
   its old address until `make -C meetings/shared/deploy/lite down` and `up`.
 - **The dashboard** cannot be shown inside a frame of another site.
+- **If you come from the earlier, optional dashboard:** **Open in ChatGPT** and **Open in Perplexity** copy the transcript and open the assistant; the person
+  pastes it there. `NEXT_PUBLIC_TRANSCRIPT_SHARE_BASE_URL` has no effect any more. The live view of a meeting bot's browser is gone; the
+  one browser the dashboard shows is that of a [bot account's sign-in](/how-to/bot-accounts).
 - **Signing in to the dashboard** follows the sign-in list of the admin API (`VEXA_SIGNIN_ALLOW`, and what an administrator added to it):
   an address on the list gets an account even with `ALLOW_REGISTRATIONS=false`, any other new address is refused even with `true`. Existing
   accounts sign in as before. Without a list `ALLOW_REGISTRATIONS` and `ALLOWED_EMAIL_DOMAINS` decide as before, but a dashboard you
@@ -703,6 +706,7 @@ What to check before you upgrade:
 | `VEXA_MAIL_RELAY`, `VEXA_MAIL_CAPTURE_SMTP` | No effect. With `capture`, mail went to a test mailbox; now it goes to `VEXA_MAIL_SMTP_HOST`. To keep a test mailbox, name it there |
 | `VEXA_MAIL_RECIPIENT_ALLOW` | No effect: a sign-in link goes to every address that may sign in. Limit those with [`VEXA_SIGNIN_ALLOW`](/authentication#who-may-sign-in-to-the-dashboard) |
 | `VEXA_MAIL_REPLY_TO` | No effect |
+| `VEXA_MAIL_SMTP_CA_FILE`, `VEXA_MAIL_SMTP_TLS_INSECURE` | No effect. A relay whose certificate your own authority issued is refused until the dashboard trusts it: on Helm set [`global.extraCA`](/deployment-kubernetes), on Compose mount the authority's PEM file into the `dashboard` service and name it there in `NODE_EXTRA_CA_CERTS`. The check cannot be switched off |
 
 As before, a login is sent only over TLS, and a relay that offers none is refused. When a setting is missing, the dashboard's log and
 `/api/health` name it, with what it is called on Compose, Lite and Helm. The relay is not enough by itself:

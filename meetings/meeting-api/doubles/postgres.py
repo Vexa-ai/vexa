@@ -20,18 +20,16 @@ Exactly the shape ``test_pg_advisory_lock_runs_on_real_postgres`` already establ
 
     @requires_pg            # == @pytest.mark.skipif(not os.getenv("MEETING_API_TEST_DATABASE_URL"))
 
-With ``MEETING_API_TEST_DATABASE_URL`` unset — the default gate run, ``pnpm gate:python`` — every
-consumer SKIPS with a readable reason and the suite stays green with no database anywhere.
+With ``MEETING_API_TEST_DATABASE_URL`` unset every consumer SKIPS with a readable reason, and
+``pnpm gate:python`` prints how many did. The gate's run on GitHub sets it, to a PostgreSQL of its own.
 
 Running the gated lane
 ----------------------
-The gate venv deliberately has no SQLAlchemy/asyncpg (``pyproject.toml`` carries no ``greenlet``
-pin precisely because the fakes never import them), so the drivers are supplied ad-hoc::
+The drivers come from the ``production`` dependency group, as in the gate::
 
     docker run --rm -d --name mapi-pg -e POSTGRES_PASSWORD=test -p 5433:5432 postgres:16
     MEETING_API_TEST_DATABASE_URL=postgresql+asyncpg://postgres:test@localhost:5433/postgres \
-      uv run --with 'sqlalchemy[asyncio]>=2' --with asyncpg --with greenlet \
-      pytest -q tests/postgres/test_isolation.py
+      uv run --group production pytest -q tests/postgres/test_isolation.py
 
 A plain ``postgresql://`` URL is accepted too — it is normalized to the asyncpg driver below. If
 the env var IS set but the drivers are missing, the fixture ``importorskip``s rather than erroring,

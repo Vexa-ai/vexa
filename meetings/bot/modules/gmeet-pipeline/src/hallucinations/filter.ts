@@ -51,7 +51,7 @@ function loadPhrases(): Set<string> {
 
 /** CREDIT LINES — subtitle and caption credits Whisper learned from subtitled video, with whatever
  *  names it attaches. Never speech, whatever the audio did, so they are dropped on a voiced window
- *  too. (A real call, 2026-10-14: "Редактор субтитров А.Семкин Корректор А.Егорова" mid-meeting.)
+ *  too. (In a call: "Редактор субтитров А.Семкин Корректор А.Егорова" mid-meeting.)
  *  No `\b` next to Cyrillic: JS word boundaries are ASCII-only. */
 const CREDIT_PATTERNS: RegExp[] = [
   /(?:^|[\s.,])(?:редактор|корректор)(?:ы)?\s+субтитров(?:$|[\s.,!])/i,

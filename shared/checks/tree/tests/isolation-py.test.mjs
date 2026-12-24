@@ -77,10 +77,24 @@ test("the Brain and meetings import nothing of each other, in the code and in th
     plant("brain/core/api/planted.py", "from vexa_gateway.app import create_app", mode, /brain → vexa_gateway/);
     plant("brain/shared/deploy/planted.py", "import vexa_runtime", mode, /brain → vexa_runtime/);
     plant("brain/broker/vexa_broker/planted.py", "import vexa_identity", mode, /vexa_broker → vexa_identity/);
+    for (const file of ["brain/installer/pkg/planted.py", "brain/core/api/planted.py", "brain/shared/deploy/planted.py"]) {
+      plant(file, "from vexa_broker.main import build_app", mode, /brain → vexa_broker/);
+    }
     for (const name of ["pkg", "server", "vexa_broker", "brain"]) plant(`${gateway}/part/planted.py`, `import ${name}`, mode, new RegExp(`vexa_gateway → ${name}`));
   }
   plant("brain/core/tests/test_planted.py", "import vexa_meeting_api", "test-isolation", /brain → vexa_meeting_api/);
   plant(`${gateway}/part/tests/test_planted.py`, "from pkg import engine", "test-isolation", /vexa_gateway → pkg/);
+});
+
+test("a proof of the Brain's deployment may start the broker", (t) => {
+  const root = skeleton(t);
+  for (const [path, text] of [["brain/broker/pyproject.toml", "[project]\n"], ["brain/broker/vexa_broker/__init__.py", ""],
+    ["brain/shared/deploy/proofs/planted.py", "from vexa_broker.main import build_app\n"],
+    ["brain/shared/deploy/proofs/test/planted_test.py", "from vexa_broker.main import build_app\n"]]) {
+    mkdirSync(join(root, dirname(path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  for (const mode of ["isolation", "graph", "test-isolation"]) assert.equal(run(root, mode).status, 0, mode);
 });
 
 test("a project whose code the check cannot find is named, not skipped", (t) => {

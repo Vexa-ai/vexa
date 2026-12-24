@@ -75,7 +75,7 @@ the runtime reporting a workload's state to meeting-api.
    token. meeting-api is the only service that mints or verifies one. An installation upgraded to
    0.15 keeps the value of its `ADMIN_TOKEN` in this secret until the operator
    [replaces it](/configuration#replacing-a-leaked-key).
-2. At each spawn, `bot_spawn` mints one HS256 token for that bot session. It carries
+2. At each spawn, meeting-api mints one HS256 token for that bot session. It carries
    `session_uid` (the spawn's connection id), `meeting_id`, `user_id`, `aud`
    (`transcription-collector`), `scope` (`transcribe:write`), `iat`, `exp` and a `jti`. Its
    lifetime is `MEETING_TOKEN_TTL_SECONDS` (default 18000 s), or as long as the bot can run when a hot longest

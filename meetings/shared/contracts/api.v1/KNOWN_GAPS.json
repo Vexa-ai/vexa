@@ -7,13 +7,13 @@
     "_note": "api.v1 paths under these prefixes are NOT the gateway+meeting-api REST pair's responsibility — the gateway forwards them to another service (admin-api, agent-api, the mcp service) or serves a gateway-local concern. They are declared by the sealed contract but conform under THAT service's surface, so the union-reverse check classifies them out of THIS gate's scope (reported as OWNED-ELSEWHERE, never silently dropped). Each prefix names its owner.",
     "prefixes": [
       { "prefix": "/admin", "owner": "admin-api", "note": "gateway proxies /admin/{path} to admin-api under separate admin-key auth" },
-      { "prefix": "/api", "owner": "agent-api", "note": "chat/sessions surface; gateway exposes it as /agent/* (chat, sessions, reset)" },
+      { "prefix": "/api", "owner": "none", "note": "chat and sessions: left with the agent service; answers 404" },
       { "prefix": "/mcp", "owner": "mcp-service", "note": "Model-Context-Protocol endpoint; separate service, gateway proxies /mcp{,/path}" },
-      { "prefix": "/calendar", "owner": "agent-api (integrations)", "note": "calendar connect/status/events/preferences; gateway exposes it under /user/calendar" },
+      { "prefix": "/calendar", "owner": "none", "note": "calendar connect/status/events/preferences: left with the agent service; answers 404. A person's calendar is under /user/calendar" },
       { "prefix": "/b", "owner": "gateway-local", "note": "browser-scope token storage (/b/{token}{,/save,/storage})" },
       { "prefix": "/public", "owner": "gateway-local", "note": "unauthenticated public transcript render (/public/transcripts/{share_id}.txt)" },
-      { "prefix": "/recording-config", "owner": "agent-api (user-config)", "note": "per-user recording defaults; gateway exposes it under /user/*" },
-      { "prefix": "/user/workspace-git", "owner": "agent-api (user-config)", "note": "workspace-git binding; user-config surface, not the meeting pair" },
+      { "prefix": "/recording-config", "owner": "none", "note": "per-user recording defaults: left with the agent service; answers 404" },
+      { "prefix": "/user/workspace-git", "owner": "none", "note": "workspace-git binding: left with the agent service; answers 404" },
       { "prefix": "/", "exact": true, "owner": "gateway-local", "note": "GET / service index, not a data route" }
     ]
   },

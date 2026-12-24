@@ -89,3 +89,10 @@ test("licenses: a Cat X report gets the same FORBIDDEN verdict", () => {
   assert.equal(status, 1, out);
   assert.match(out, /✗ FORBIDDEN \(Cat X\) GPL-3\.0: g — replace this dependency/, out);
 });
+
+test("licenses: a pnpm that fails and prints nothing is a failure, and one that succeeds with nothing to list is not", () => {
+  const { status, out } = runGate("", 1);
+  assert.equal(status, 1, out);
+  assert.match(out, /✗ `pnpm licenses list --json` failed and reported nothing .*run `pnpm install` first/s, out);
+  assert.equal(runGate("", 0).status, 0);
+});

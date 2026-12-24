@@ -503,6 +503,7 @@ dev = ["pytest>=9.0.3"]
 testpaths = ["tests"]
 `;
 const PY_TEST_PASS = "def test_zz_planted():\n    assert True\n";
+const PY_TEST_SKIP = "import pytest\n\n\n@pytest.mark.skip(reason='set A_DATABASE to run')\ndef test_zz_skipped():\n    pass\n\n\n" + PY_TEST_PASS;
 const PY_TEST_FAIL = "def test_zz_planted():\n    assert False, \"planted failure\"\n";
 
 // Plants N fixture Python packages (each { dir, pass }) in a fresh temp tree, runs the gate with
@@ -511,11 +512,11 @@ const PY_TEST_FAIL = "def test_zz_planted():\n    assert False, \"planted failur
 function withPlantedPyPkgs(specs, fn) {
   const tree = mkdtempSync(join(tmpdir(), "vexa-gatepy-"));
   try {
-    for (const { dir, pass } of specs) {
+    for (const { dir, pass, skip } of specs) {
       const abs = join(tree, dir);
       mkdirSync(join(abs, "tests"), { recursive: true });
       writeFileSync(join(abs, "pyproject.toml"), PY_PYPROJECT(dir.replace(/[^a-z0-9]+/gi, "-")));
-      writeFileSync(join(abs, "tests", "test_zz_planted.py"), pass ? PY_TEST_PASS : PY_TEST_FAIL);
+      writeFileSync(join(abs, "tests", "test_zz_planted.py"), skip ? PY_TEST_SKIP : pass ? PY_TEST_PASS : PY_TEST_FAIL);
     }
     return fn(tree);
   } finally {
@@ -559,6 +560,14 @@ test("gate:python: one red package alongside a green one still runs (and names) 
 test("gate:python GREEN: multiple passing planted packages do not red the gate", () => {
   const r = withPlantedPyPkgs([{ dir: PKG_A, pass: true }, { dir: PKG_B, pass: true }], (tree) => runGate("python", tree));
   assert.equal(r.green, true, `two genuinely green planted packages reded the gate:\n${r.out}`);
+});
+
+test("gate:python says how many tests were skipped, in which package and why", () => {
+  const r = withPlantedPyPkgs([{ dir: PKG_A, skip: true }, { dir: PKG_B, pass: true }], (tree) => runGate("python", tree));
+  assert.equal(r.green, true, r.out);
+  assert.match(r.out, new RegExp(`${PKG_A}: 1 test\\(s\\) skipped\\n +1 × set A_DATABASE to run`));
+  assert.match(r.out, /pytest green, 1 test\(s\) skipped/);
+  assert.doesNotMatch(r.out, rxPkg(PKG_B));
 });
 
 // ── gate:licenses, Python half (shared/checks/release/python-licenses.mjs) ──────────────────────────────
