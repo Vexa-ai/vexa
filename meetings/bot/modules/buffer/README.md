@@ -24,7 +24,7 @@ src/
   confirm.ts                    what one Whisper answer means: rejected, final, a stable prefix, or a draft
   drafts.ts                     the draft on screen: replaced by its final or cleared, never left dangling
   local-agreement.ts            the pure rule: words stable across N answers may confirm
-  tests/                        the rule against its golden cases
+  tests/                        the rule against its golden cases, and the times a window keeps
 ```
 
 Read `gmeet-compatible-buffer.ts` first: its public methods, top to bottom, are the whole life of a window. `submit.ts` and `confirm.ts` hold its two decisions, each a function from a window to a verdict; the buffer carries the verdict out.

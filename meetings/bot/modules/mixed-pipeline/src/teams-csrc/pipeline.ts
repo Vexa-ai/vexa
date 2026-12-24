@@ -16,7 +16,7 @@ import type { TransportEvent } from '../turns/index.js';
 import { teamsWindowHallucinationRule } from '../transcriber/index.js';
 import type { MissingRange } from '../transcriber/index.js';
 import { TeamsCsrcChannelizer, type TeamsCsrcChannelizerHealth, type TeamsCsrcVirtualFrame } from './channelizer.js';
-import { OwnershipLog, type CsrcOwnershipInterval } from './ownership.js';
+import { OwnershipLog, type CsrcOwnershipInterval, type OwnershipMisfit } from './ownership.js';
 import { SttOutagePolicy } from './stt-outage.js';
 import { TranscriptRows, type TeamsCsrcTranscriptSegment } from './transcript-rows.js';
 import { ContestLedger } from './contest-ledger.js';
@@ -36,8 +36,8 @@ export interface TeamsTranscribeContext {
 export interface TeamsCsrcGmeetPipelineOptions {
   transcribe: (pcm: Float32Array, prompt?: string, context?: TeamsTranscribeContext) => Promise<TranscriptionResult>;
   onSegment: (segment: TeamsCsrcTranscriptSegment) => void;
-  /** A confirmed row was refused because its time does not fit what its source owned. */
-  onRejectedOwnership?: (segment: TeamsCsrcTranscriptSegment, intervals: CsrcOwnershipInterval[]) => void;
+  /** A completed row was refused because its time does not fit what its source owned. Once per row. */
+  onRejectedOwnership?: (segment: TeamsCsrcTranscriptSegment, intervals: CsrcOwnershipInterval[], misfit: OwnershipMisfit) => void;
   /** Every frame the channelizer actually routes. For evaluation and telemetry. */
   onRoutedFrame?: (frame: TeamsCsrcVirtualFrame) => void;
   onError?: (error: unknown) => void;
@@ -121,7 +121,6 @@ export class TeamsCsrcGmeetPipeline {
       onRejectedOwnership: options.onRejectedOwnership,
       ownershipLookbackMs: Math.max(0, options.ownershipLookbackMs ?? 1200),
       ownershipSlackMs: Math.max(0, options.ownershipSlackMs ?? 600),
-      onsetGapMs: this.onsetGapMs,
       persistTimeoutMs: Math.max(0, options.persistTimeoutMs ?? 4000),
     });
     this.channelizer = new TeamsCsrcChannelizer({
@@ -227,7 +226,7 @@ export class TeamsCsrcGmeetPipeline {
       lane = { sourceKey: `csrc-${csrc}:${turn}`, turn, lastAudioMs: tsMs };
       this.lanes.set(csrc, lane);
       this.turnCount++;
-      this.rows.openTurn(lane.sourceKey, csrc);
+      this.rows.openTurn(lane.sourceKey, csrc, tsMs);
       this.window.addSpeaker(lane.sourceKey, `CSRC ${csrc}`);
     }
     lane.lastAudioMs = tsMs;
