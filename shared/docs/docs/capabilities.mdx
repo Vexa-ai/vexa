@@ -46,13 +46,13 @@ Those marked *community-contributed* were written by a contributor and are off u
 | Join as a signed-in user, not a guest | Google Meet | Off; turn on with `BOT_AUTHENTICATED` | [Guide](/authenticated-bots) |
 | Keep your own bot accounts and sign them in (*experimental*) | Google Meet, Microsoft Teams, Zoom | Off; turn on with `VEXA_FEATURES: browser_bots` | [Guide](/how-to/bot-accounts) |
 | See why a bot could not join | Google Meet, Microsoft Teams, Zoom, Jitsi | Always | [Guide](/troubleshooting/completion-reasons) |
-| Send a new bot into the same meeting record | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `continue_meeting` |  |
+| Send a new bot into the same meeting record | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `continue_meeting` | [Guide](/api/meetings) |
 | Read the meeting chat (*experimental*) | Google Meet, Jitsi | Always | [Guide](/api/meetings) |
 | Send a message to the meeting chat (*experimental*) | Google Meet, Jitsi | Always | [Guide](/api/meetings) |
 | Tell the meeting chat that a bot is there (*experimental*) | Google Meet, Jitsi | Off; turn on with `chat_notice` | [Guide](/how-to/send-a-bot) |
 | Let anyone in the meeting stop the bot by chat (*experimental*) | Google Meet, Jitsi | Off; turn on with `chat_stop_words` | [Guide](/how-to/send-a-bot) |
 | Limit how many bots a person can run at once | Google Meet, Microsoft Teams, Zoom, Jitsi | Always, `max_concurrent_bots` | [Guide](/api/settings) |
-| Queue bots over the limit instead of refusing | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_ADMISSION_QUEUE` |  |
+| Queue bots over the limit instead of refusing | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_ADMISSION_QUEUE` | [Guide](/api/meetings) |
 | Update bots without a release, on some or all | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_HOT_SOURCE` | [Guide](/configuration) |
 | Learn at once that a Meet link is dead | Google Meet | Always | [Guide](/troubleshooting/completion-reasons) |
 | Ask a person for help when the join is blocked | Google Meet, Microsoft Teams, Zoom, Jitsi | Always |  |
@@ -61,7 +61,7 @@ Those marked *community-contributed* were written by a contributor and are off u
 | Get past Meet's notice that notes are taken | Google Meet | Always | [Guide](/how-to/send-a-bot) |
 | Have a bot say a text aloud | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `TTS_SERVICE_URL` | [Guide](/api/meetings) |
 | Have a bot play your own audio (*experimental*) | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_VOICE` | [Guide](/interactive-bots) |
-| Ask to join again when nobody answers | Google Meet | Off; turn on with `maxRequests` |  |
+| Ask to join again when nobody answers | Google Meet | Off; turn on with `maxRequests` | [Guide](/troubleshooting/completion-reasons) |
 | Count a bot shut down from outside as a fault | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_RETRY_UNASKED_STOP` | [Guide](/troubleshooting/completion-reasons) |
 
 ## Recording
@@ -96,9 +96,9 @@ Those marked *community-contributed* were written by a contributor and are off u
 | Set one speech service for the whole install |  | Off; turn on with `TRANSCRIPTION_SERVICE_URL` | [Guide](/how-to/custom-stt) |
 | Run Whisper on your own CPU or GPU |  | When you set it up | [Guide](/how-to/custom-stt) |
 | Drop words invented from noise and silence | Google Meet, Microsoft Teams, Zoom, Jitsi | Always |  |
-| See where audio was lost in the transcript | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `include_gaps` |  |
-| Search across all your transcripts |  | Always | [Guide](/vexa-mcp) |
-| Import a transcript made elsewhere |  | Always |  |
+| See where audio was lost in the transcript | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `include_gaps` | [Guide](/api/meetings) |
+| Search across all your transcripts |  | Always | [Guide](/api/meetings) |
+| Import a transcript made elsewhere |  | Always | [Guide](/api/meetings) |
 | Delete a meeting's transcript and audio |  | Always | [Guide](/api/meetings) |
 | Name the model of your own speech service |  | Off; turn on with `model` | [Guide](/how-to/custom-stt) |
 | Test your speech service before each meeting |  | Off; turn on with `VEXA_CHECK_SAVED_STT` | [Guide](/how-to/custom-stt) |
@@ -127,7 +127,7 @@ Those marked *community-contributed* were written by a contributor and are off u
 | Never send bots to certain companies or people |  | Off; turn on with `auto_join_block` | [Guide](/api/calendar) |
 | Use calendars inside a company network |  | Off; turn on with `VEXA_CALENDAR_FEED_ALLOW` | [Guide](/configuration) |
 | Plan a meeting for the bot ahead of time | Google Meet, Microsoft Teams, Zoom, Jitsi | Always, `scheduled_at` | [Guide](/how-to/plan-a-meeting) |
-| Download a meeting as a calendar file |  | Always |  |
+| Download a meeting as a calendar file |  | Off; turn on with `VEXA_FEATURES: rooms` | [Guide](/api/meetings) |
 | Connect large calendars |  | On; change with `CALENDAR_MAX_ICS_BYTES` | [Guide](/how-to/calendar-sync) |
 
 ## API and integrations
@@ -135,7 +135,7 @@ Those marked *community-contributed* were written by a contributor and are off u
 | What | Where | On? | Guide |
 |---|---|---|---|
 | List and filter your meetings |  | Always | [Guide](/api/meetings) |
-| Add a title and your own data to a meeting |  | Always, `metadata` | [Guide](/vexa-mcp) |
+| Add a title and your own data to a meeting |  | Always, `metadata` | [Guide](/api/meetings) |
 | Move a meeting to another Vexa install |  | Always | [Guide](/how-to/move-a-meeting) |
 | Get transcript, status and chat over WebSocket |  | Always | [Guide](/how-to/stream-transcript) |
 | Get signed webhooks about meetings |  | When you set it up | [Guide](/webhooks) |
@@ -146,7 +146,7 @@ Those marked *community-contributed* were written by a contributor and are off u
 | Choose which tools assistants can use |  | Off; turn on with `VEXA_MCP_TOOLS_ALLOW` | [Guide](/configuration) |
 | Add your own tools to the assistant server |  | Off; turn on with `VEXA_MCP_MANIFEST_DIR` | [Guide](/configuration) |
 | Show live transcripts in your own web app |  | Always |  |
-| Watch bot launches in Prometheus |  | Always |  |
+| Watch bot launches in Prometheus |  | Always | [Guide](/deployment) |
 | Read only what changed since last time |  | Off; turn on with `since` | [Guide](/api/meetings) |
 | Count how your meetings ended |  | Always | [Guide](/api/meetings) |
 | Get all open drafts in every live update |  | Off; turn on with `VEXA_LIVE_FULL_DRAFTS` | [Guide](/how-to/stream-transcript) |
