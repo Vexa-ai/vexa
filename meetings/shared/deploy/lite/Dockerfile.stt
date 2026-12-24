@@ -1,0 +1,11 @@
+# Lite's local speech server (LOCAL_STT=1): the last CPU image its project published, with today's list of certificate
+# authorities. `make up LOCAL_STT=1` makes it, in seconds and without a build context:
+#   docker build -t vexa-lite-stt - < meetings/shared/deploy/lite/Dockerfile.stt
+FROM fedirz/faster-whisper-server:latest-cpu@sha256:760e5e43d427dc6cfbbc4731934b908b7de9c7e6d5309c6a1f0c8c923a5b6030
+# The server trusts certifi's list when it fetches its model; the image's own still holds an authority whose keys leaked
+# (CVE-2026-144304).
+RUN echo 'certifi==2026.11.20 --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f' > /tmp/requirements.txt \
+ && uv pip install --no-cache --no-deps --require-hashes -r /tmp/requirements.txt && rm /tmp/requirements.txt \
+ && .venv/bin/python -c "from importlib.metadata import version; assert version('certifi') == '2026.11.20'"
+# The image's own command is `uv run`, which would put back the packages of its lock file. This runs what is installed.
+CMD ["/root/faster-whisper-server/.venv/bin/uvicorn", "--factory", "faster_whisper_server.main:create_app"]

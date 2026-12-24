@@ -72,12 +72,14 @@ STORAGE_PUBLISHED := ""|vexa-access-key|vexa-secret-key|minioadmin|changeme|chan
 # bundled faster-whisper CPU server on the tiny model and auto-wires TRANSCRIPTION_SERVICE_URL to
 # it — transcripts work out of the box, slower but real. The client sends model=whisper-1 (the
 # OpenAI id); faster-whisper-server accepts it and serves WHISPER_MODEL. Override for a bigger
-# model (WHISPER_MODEL=Systran/faster-whisper-small.en) or a GPU image. The image is pinned by digest
-# (= fedirz/faster-whisper-server:latest-cpu, the last CPU build that project published); upstream
+# model (WHISPER_MODEL=Systran/faster-whisper-small.en) or a GPU image (WHISPER_IMAGE). Without WHISPER_IMAGE it is made
+# here from Dockerfile.stt: fedirz/faster-whisper-server:latest-cpu, pinned by digest (the last CPU build that
+# project published), with a current list of certificate authorities; it needs pypi.org once. Upstream
 # now publishes as speaches (ghcr.io/speaches-ai/speaches), which configures and loads models differently.
 LOCAL_STT        ?=
 WHISPER_CONTAINER ?= vexa-lite-whisper
-WHISPER_IMAGE    ?= fedirz/faster-whisper-server:latest-cpu@sha256:760e5e43d427dc6cfbbc4731934b908b7de9c7e6d5309c6a1f0c8c923a5b6030
+WHISPER_IMAGE    ?=
+STT_LOCAL_TAG    := vexa-lite-stt:certifi-2026.11.20
 WHISPER_MODEL    ?= Systran/faster-whisper-tiny.en
 HOST_STT_PORT    ?= 8083
 # The host address the STT server's own port is published on. It has no login, so: this machine only.
@@ -264,10 +266,16 @@ up: preflight retired-settings storage-up
 		echo "Starting local CPU STT ($(WHISPER_CONTAINER), $(WHISPER_MODEL))..."; \
 		if ! docker ps -q -f name=$(WHISPER_CONTAINER) | grep -q .; then \
 			docker rm -f $(WHISPER_CONTAINER) 2>/dev/null || true; \
+			STT_IMAGE="$(WHISPER_IMAGE)"; \
+			if [ -z "$$STT_IMAGE" ]; then \
+				STT_IMAGE=$(STT_LOCAL_TAG); \
+				docker image inspect "$$STT_IMAGE" >/dev/null 2>&1 || docker build -q -t "$$STT_IMAGE" - < "$(dir $(LITE_MAKEFILE))Dockerfile.stt" >/dev/null \
+					|| { echo "  ✗ could not make the local STT image (it pulls from Docker Hub and pypi.org). WHISPER_IMAGE=<image> runs one of yours"; exit 1; }; \
+			fi; \
 			docker run -d --name $(WHISPER_CONTAINER) --network $(NETWORK) --restart unless-stopped \
 				-e WHISPER__MODEL=$(WHISPER_MODEL) -e WHISPER__INFERENCE_DEVICE=cpu -e WHISPER__TTL=-1 -e ENABLE_UI=false \
 				-p $(HOST_STT_BIND):$(HOST_STT_PORT):8000 \
-				$(WHISPER_IMAGE) > /dev/null; \
+				"$$STT_IMAGE" > /dev/null; \
 		fi; \
 		echo "  Waiting for the STT model to load (up to 3 min)..."; \
 		for i in $$(seq 1 36); do curl -sf -o /dev/null http://localhost:$(HOST_STT_PORT)/health 2>/dev/null && break; sleep 5; done; \
