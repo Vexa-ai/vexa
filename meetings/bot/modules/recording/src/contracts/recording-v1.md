@@ -53,12 +53,12 @@ is the map.
 
 | level | home | command | proves (the delta) |
 |-------|------|---------|--------------------|
-| **contract** | `golden/generate.mjs` | `node modules/recording/src/contracts/golden/generate.mjs --check` | the committed vectors *are* the spec (tamper-evident) |
-| **module** · master | `modules/recording/src/golden.test.ts` | `npm test` (in `modules/recording`) | TS `buildRecordingMaster` ≡ vectors |
-| **module** · wire | `modules/shared/capture-codec/src/recording-chunk.test.ts` | `npm test` (in `modules/shared/capture-codec`) | `REC1` frame encode/decode round-trips; null on audio |
+| **contract** | `golden/generate.mjs` | `node meetings/bot/modules/recording/src/contracts/golden/generate.mjs --check` | the committed vectors *are* the spec (tamper-evident) |
+| **module** · master | `meetings/bot/modules/recording/src/golden.test.ts` | `npm test` (in `meetings/bot/modules/recording`) | TS `buildRecordingMaster` ≡ vectors |
+| **module** · wire | `meetings/bot/modules/capture-codec/src/tests/recording-chunk.test.ts` | `npm test` (in `meetings/bot/modules/capture-codec`) | `REC1` frame encode/decode round-trips; null on audio |
 | **service** · master | `meetings/meeting-api/tests/test_recording_golden.py` | `pytest meetings/meeting-api/tests/` | Python `_build_recording_master` ≡ **same** vectors |
-| **service** · record | `services/meeting-api/tests/test_recording_jsonb.py` | `pytest meetings/meeting-api/tests/` | `apply_chunk_to_recording`: cumulative bytes, U.7 master-preserve, R2 sticky |
-| **deployment** · desktop | `services/vexa-desktop/src/recording-e2e.test.ts` | `npm test` (in `services/vexa-desktop`) | full chain offline: wire → store → assemble → serve + build-on-read |
+| **service** · record | `meetings/meeting-api/tests/test_recording_jsonb.py` | `pytest meetings/meeting-api/tests/` | `apply_chunk_to_recording`: cumulative bytes, U.7 master-preserve, R2 sticky |
+| **deployment** · desktop | `meetings/desktop/src/tests/recording-e2e.test.ts` | `npm test` (in `meetings/desktop`) | full chain offline: wire → store → assemble → serve + build-on-read |
 
 The TS golden (module) and the Python golden (service) read the *same* `golden/`
 vectors — that is what makes the deliberate two-language duplication safe instead
@@ -74,15 +74,15 @@ of a drift hazard. Break either builder and **its own** gate goes red.
 ## Definition of done
 
 > Recording is green when `pytest meetings/meeting-api/tests/` **and** `npm test`
-> in `modules/recording`, `modules/shared/capture-codec`, and
-> `services/vexa-desktop` all pass — and CI runs all of them on every PR.
+> in `meetings/bot/modules/recording`, `meetings/bot/modules/capture-codec`, and
+> `meetings/desktop` all pass — and CI runs all of them on every PR.
 
 ## Changing the master format
 
 The vectors are the spec. To change how a master is built:
 
 1. Edit the **oracle** (`generate.mjs`) to express the new expected bytes.
-2. Regenerate: `node modules/recording/src/contracts/golden/generate.mjs` (rewrites the JSON).
+2. Regenerate: `node meetings/bot/modules/recording/src/contracts/golden/generate.mjs` (rewrites the JSON).
 3. Update **both** builders (TS + Python) until their golden gates pass.
 4. Review the new `master_sha256` values in the diff — they are the proof the
    change is intentional. `--check` will fail in CI until the committed vectors

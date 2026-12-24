@@ -1,7 +1,7 @@
 """Chat consent on POST /bots: ``chat_notice`` and ``chat_stop_words`` reach the bot's invocation.v1.
 
 The bot posts the notice into the meeting chat the moment it is admitted and leaves on a stop line
-(meetings/clients/bot/src/orchestrator/chat-consent.ts). Here: the route checks both fields, the invocation carries them only
+(meetings/bot/src/orchestrator/chat-consent.ts). Here: the route checks both fields, the invocation carries them only
 when they are set (an older bot refuses an invocation that carries them), and the result conforms to the
 sealed invocation.v1. OFFLINE, over the in-memory fakes, like test_bot_spawn.py.
 """

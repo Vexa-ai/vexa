@@ -1,6 +1,6 @@
 """transcript.v1 egress adapter — redis stream + pub/sub.
 
-Mirrors ``meetings/clients/bot/src/adapters/transcript-redis.ts`` (the TS bot's own transcript sink) wire
+Mirrors ``meetings/bot/src/adapters/transcript-redis.ts`` (the TS bot's own transcript sink) wire
 shape byte-for-byte, so the collector [Py] and the gateway's live ``/ws`` forward Discord segments
 identically to every other platform's:
 
@@ -27,7 +27,7 @@ TRANSCRIPTION_STREAM = "transcription_segments"
 def entry_auth(token: Optional[str], payload: str) -> dict[str, str]:
     """The fields that authenticate one stream entry to the collector, which drops an entry without
     them: ``auth`` (the token's header.payload) and ``sig`` (HMAC-SHA256 of the payload under the whole
-    token). The same as ``entryAuth`` in ``meetings/clients/bot/src/adapters/transcript-redis.ts``."""
+    token). The same as ``entryAuth`` in ``meetings/bot/src/adapters/transcript-redis.ts``."""
     parts = (token or "").split(".")
     if len(parts) != 3 or not all(parts):
         return {}

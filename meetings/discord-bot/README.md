@@ -17,7 +17,7 @@ Python, not TypeScript, because the hard part is protocol work the rest of the t
 | `transcript.v1` | out | redis `XADD transcription_segments` + `PUBLISH tc:meeting:{id}:mutable` (`discord_bot/adapters/transcript_redis.py`) |
 | `acts.v1` | in | redis `SUBSCRIBE bot_commands:meeting:{id}` (`discord_bot/adapters/acts_redis.py`) |
 
-Every schema is loaded **by path** from `meetings/contracts/*.v1/*.schema.json` (`discord_bot/contracts.py`, P8) — this package can never drift from what it claims to speak. A Discord voice channel has no join link: the channel id (`native_meeting_id`) is enough, and `meetingUrl` is null.
+Every schema is loaded **by path** from `meetings/shared/contracts/*.v1/*.schema.json` (`discord_bot/contracts.py`, P8) — this package can never drift from what it claims to speak. A Discord voice channel has no join link: the channel id (`native_meeting_id`) is enough, and `meetingUrl` is null.
 
 The bot's one credential is the session's MeetingToken (`token`): it is the bearer of every lifecycle callback and signs every transcript entry, which the collector drops otherwise. A transcription endpoint the customer chose is called only at a public address (`adapters/transcribe_http.py`).
 
@@ -32,7 +32,7 @@ The bot's one credential is the session's MeetingToken (`token`): it is the bear
 - `discord_bot/session.py` — `MeetingSession`, the orchestration core: wires the segmenter, transcription, transcript emission, lifecycle transitions, acts handling, and leave-on-empty-channel over injected ports. Knows nothing about `discord`/`dave` types — fully offline-testable.
 - `discord_bot/bot.py` — the composition root: the real py-cord `Client`, `DAVEVoiceClient`, redis, and httpx, wired into one `MeetingSession`. NOT unit-tested directly (needs a live Discord gateway connection + a real bot token, which cannot be faked meaningfully offline) — it is the thin driver for the logic `session.py` carries, tested there.
 - `discord_bot/__main__.py` — `python -m discord_bot`, what the `discord-bot` runtime profile execs.
-- `discord_bot/mock/` — the offline instrument variant (`Dockerfile.mock`), following `meetings/clients/bot/mock/`'s pattern: fakes only the Discord-specific port (voice join + PCM receive) and reuses every real adapter, so it proves the control plane (lifecycle/transcript/acts) with no live Discord/DAVE.
+- `discord_bot/mock/` — the offline instrument variant (`Dockerfile.mock`), following `meetings/bot/mock/`'s pattern: fakes only the Discord-specific port (voice join + PCM receive) and reuses every real adapter, so it proves the control plane (lifecycle/transcript/acts) with no live Discord/DAVE.
 
 ## Deployment-scoped config (not per-invocation)
 
