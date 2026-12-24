@@ -1881,6 +1881,34 @@ Changes after 0.15.0. The release collector adds the pending fragments from `sha
 - **The dashboard of your own installation no longer asks blog.vexa.ai for news.** Each signed-in browser asked for a list of
   notices about the hosted service. Only the hosted service (`NEXT_PUBLIC_HOSTED_MODE`) does so now.
 
+- **Your own Jitsi server can send a meeting's sound itself, with no bot in the room.** `"source": "jitsi_bridge"` in `POST /bots` uses it. Off until you declare the server in `VEXA_JITSI_SERVERS`. Jitsi shows nobody that the room is transcribed, so tell the people yourself. Not tried with a real server yet. See [the guide](/how-to/official-sources).
+
+- **Each participant's live audio, sent to your server.** Ask for it per meeting with `participant_audio: true` on `POST /bots`: a
+  bot in Google Meet opens a WebSocket to the address you saved and sends one stream per participant. The names are
+  inferred. Zoom is refused, because a participant there cannot refuse through the bot yet, and Microsoft Teams because it has
+  only a mixed sound. Off by default.
+  No sound goes out before the notice stands in the meeting's chat, or while the bot cannot read the chat; no field changes that.
+  A request without `chat_stop_words` or `chat_notice` is refused with `422`, because then nobody could refuse, or know. See
+  [Receive each participant's live audio](/how-to/participant-audio).
+  Self-hosted: it is switched off until you set `VEXA_PARTICIPANT_AUDIO=true` (Helm: `meetingApi.participantAudio`). Switch it
+  on after every service and the bot image are updated, and off before you go back: an older bot refuses a launch that asks
+  for this.
+
+- **A stop word in the meeting chat now ends the capture at once.** Before, the bot went on capturing while it left, sent
+  the speech it still held to be transcribed, and put the line and its writer in the transcript. Now it drops that
+  speech, does not store the last seconds of the recording, and does not publish the line. The meeting still
+  completes with `reason: chat_stop:<the word>`. See [Send a bot](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop).
+  The bot's log no longer holds who wrote in the chat and what.
+
+- **A bot can now wait until the meeting was told.** With `chat_notice_first: true` beside `chat_notice` on `POST /bots`,
+  nothing said or written before the notice is in the meeting's chat is transcribed, recorded or kept. A bot that cannot
+  post it leaves, with `reason: chat_notice_not_posted`. Google Meet and Jitsi. Off unless you ask for it. See
+  [Send a bot](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop).
+
+- **Jitsi: a chat line counts as posted only when it shows in the chat.** The bot now waits for it, up to 8 seconds, and the
+  line's status then says `failed` with `not_landed`. Before, a line handed to Jitsi was called `posted` at once. Where the
+  bot cannot read the chat, a line handed over still counts as posted.
+
 ## 0.13 — Minutes
 
 0.13.0 and 0.13.1 are the published releases of the Minutes line. This section was written for 0.13.2, which was never
