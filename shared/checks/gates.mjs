@@ -797,6 +797,8 @@ export function dockerfileSupplyChain(root) {
     const text = readFileSync(join(root, f), "utf8");
     const stages = new Set();
     const args = new Map();
+    const syntax = /^#\s*syntax\s*=\s*(\S+)/i.exec(text)?.[1];
+    if (syntax && !/@sha256:[0-9a-f]{64}$/.test(syntax)) errs.push(`${f}: # syntax=${syntax} is not pinned by digest — it is the program that makes the image`);
     const logical = text.replace(/\\\r?\n/g, " ").split(/\r?\n/);
     for (const line of logical) {
       const arg = line.match(/^\s*ARG\s+([A-Za-z_]\w*)=["']?([^\s"']*)/i);

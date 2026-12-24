@@ -23,6 +23,9 @@ anything is made or pushed.
 version, on each platform and read by digest. `release-images.yml` sets the labels and runs it after the push; the
 file it leaves (`published-images-<version>`) holds the digests in the shape of a candidate map's `images`.
 
+`version-tag.mjs` keeps a published version tag on the image it names: `release-images.yml` asks it before every push of a
+version tag, and another image under that tag stops the run.
+
 `candidate-image-map.mjs` validates a frozen candidate map (twelve images under schema 4 with the
 `vexa-` names, twelve under schema 3, eleven under schema 2, ten under schema 1, the last three with the
 `v012-` names they were frozen with) and proves

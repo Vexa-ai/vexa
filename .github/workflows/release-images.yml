@@ -3,6 +3,8 @@
 #   checks         gates.yml, security.yml and sign-off.yml are green on this commit; until then nothing
 #                  is pushed to the registry
 #   preflight      credentials, one version everywhere, the build plan, the Helm chart pinned to it
+#                  a version tag that another image already has stops the run; this commit's own image is kept,
+#                  so that a run that stopped can be finished
 #   build, build-bot   the images, with buildx provenance attestations
 #   labels         every pushed image names this commit, its repository and its version, read by digest
 #   alias-candidate    instead of a build, when a reviewed candidate map names this stable version: the
@@ -19,7 +21,7 @@
 #
 # Repository secrets: DOCKERHUB_USERNAME, an account that may push to the vexaai organization, and
 # DOCKERHUB_TOKEN, its Read & Write token. Image names come from shared/checks/release/image-names.mjs. A Docker Hub
-# repository made by a first push must be set to public: the validation jobs and users pull without signing in.
+# repository must exist and be public before its first push: the validation jobs and users pull without signing in.
 name: release-images
 
 on:
@@ -190,6 +192,23 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "✓ build plan: $PLAN"
 
+      # Before anything is pushed. Each job asks again for its own image; the concurrency group above keeps a second
+      # run of the same version out in between.
+      - name: No image of this version is published from another commit
+        if: steps.build_plan.outputs.build_mode == 'full'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          IMAGES="$(node shared/checks/release/image-names.mjs images)"
+          for image in $IMAGES; do
+            state="$(node shared/checks/release/version-tag.mjs --version "$VERSION" --revision "$GITHUB_SHA" \
+              --source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$image")"
+            echo "✓ $image:$VERSION $state"
+          done
+
       - name: Audit the cancelled attempt and refuse target-tag collisions
         if: steps.build_plan.outputs.build_mode == 'bot-lite-delta'
         env:
@@ -249,6 +268,21 @@ jobs:
         include: ${{ fromJSON(needs.preflight.outputs.build_matrix) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22 }
+      - name: Is this version's image published already
+        id: tag
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          REPOSITORY: ${{ matrix.repository }}
+          LEGACY: ${{ matrix.legacy_repository }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          state="$(node shared/checks/release/version-tag.mjs --version "$VERSION" --revision "$GITHUB_SHA" \
+            --source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "vexaai/$REPOSITORY" ${LEGACY:+"vexaai/$LEGACY"})"
+          echo "state=$state" | tee -a "$GITHUB_OUTPUT"
       - name: Free runner disk (large image)
         if: matrix.free_disk == true
         uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
@@ -292,6 +326,7 @@ jobs:
       # still builds with no cache at all. `ignore-error` on the EXPORT only: a cache write must
       # never be the thing that reds a release publish (a cache read miss is already harmless).
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        if: steps.tag.outputs.state == 'absent'
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
@@ -313,8 +348,7 @@ jobs:
 
   # The bot builds FROM the locally-built vexa/meet-join-env:dev base image, which the buildx
   # docker-container driver cannot see — so this job stays on the classic docker driver
-  # (BuildKit via DOCKER_BUILDKIT=1) where local images resolve, and uses inline cache instead
-  # of a :buildcache ref.
+  # (BuildKit via DOCKER_BUILDKIT=1) where local images resolve, with no layer cache.
   build-bot:
     needs: [checks, preflight]
     if: >-
@@ -328,13 +362,24 @@ jobs:
       VERSION: ${{ needs.preflight.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22 }
+      - name: Is this version's image published already
+        id: tag
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          state="$(node shared/checks/release/version-tag.mjs --version "$VERSION" --revision "$GITHUB_SHA" \
+            --source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" vexaai/vexa-bot)"
+          echo "state=$state" | tee -a "$GITHUB_OUTPUT"
       - name: Free runner disk (the bot build needs ~10 GB of layers)
         uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
-      # No registry mirror here, on purpose (#715). This job's two builds are already almost free of
-      # Docker Hub: Dockerfile.env is FROM mcr.microsoft.com/playwright (Microsoft's registry, not
-      # Hub) and the bot is FROM the vexa/meet-join-env:dev image this job just built locally. The
-      # only Hub read left is the `--cache-from vexaai/vexa-bot:v012` below. It is not worth a
-      # daemon-wide `registry-mirrors` entry — and a daemon-wide mirror would be the WRONG tool
+      # No registry mirror here, on purpose (#715). This job's two builds read almost nothing
+      # from Docker Hub: Dockerfile.env is FROM mcr.microsoft.com/playwright (Microsoft's registry, not
+      # Hub) and the bot is FROM the vexa/meet-join-env:dev image this job just built locally. That
+      # is not worth a daemon-wide `registry-mirrors` entry — and a daemon-wide mirror would be the WRONG tool
       # anyway: dockerd's classic pull path hands the image's index credential to whatever endpoint
       # it contacts, so it would present the vexaai Read&Write token to the mirror's token endpoint.
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
@@ -342,31 +387,22 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Build the join-env base (vexa/meet-join-env:dev)
+        if: steps.tag.outputs.state == 'absent'
         run: |
           DOCKER_BUILDKIT=1 docker build \
             -f meetings/bot/modules/join/Dockerfile.env \
             -t vexa/meet-join-env:dev \
             meetings/bot/modules/join
+      # No cache of an earlier image: every layer is made from this commit.
       - name: Build + push vexaai/vexa-bot
-        env:
-          BUILD_MODE: ${{ needs.preflight.outputs.build_mode }}
+        if: steps.tag.outputs.state == 'absent'
         run: |
           set -euo pipefail
-          CACHE_ARGS=()
-          if [ "$BUILD_MODE" != "bot-lite-delta" ]; then
-            CACHE_ARGS=(
-              --build-arg BUILDKIT_INLINE_CACHE=1
-              --cache-from "vexaai/vexa-bot:v012"
-            )
-          fi
-          # Full builds may reuse the stable cache; replacement candidates do not
-          # spend pull quota or trust mutable cache state from that repository.
           # The release version is stamped INTO the image: it lands in every captured-signal tape
           # header, so a fixture collected in prod names the build that produced it long after the
           # deployment is gone.
           DOCKER_BUILDKIT=1 docker build \
             -f meetings/bot/Dockerfile \
-            "${CACHE_ARGS[@]}" \
             --build-arg "VEXA_IMAGE_VERSION=$VERSION" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
@@ -470,6 +506,9 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: node shared/checks/release/image-labels.mjs --candidate-map "$MAP" --source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
       - name: Copy descriptors without rebuilding or wrapping single-platform manifests
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           set -euo pipefail
           : > stable-image-aliases.tsv
@@ -522,12 +561,9 @@ jobs:
               exit 1
             }
 
-            if stable_json="$(docker buildx imagetools inspect "$stable" --format '{{json .}}' 2>/dev/null)"; then
-              stable_digest="$(jq -r '.manifest.digest' <<<"$stable_json")"
-              [ "$stable_digest" = "$digest" ] || {
-                echo "::error ::refusing to overwrite $stable at $stable_digest (packet pins $digest)"
-                exit 1
-              }
+            # Ends the run when the tag names another digest, or when the registry does not say.
+            state="$(node shared/checks/release/version-tag.mjs --version "$VERSION" --digest "$digest" "$image")"
+            if [ "$state" = present ]; then
               echo "· $stable already points at $digest"
             else
               docker buildx imagetools create \
@@ -552,13 +588,8 @@ jobs:
             legacy="$(node shared/checks/release/image-names.mjs legacy-alias "$image" "$VERSION")"
             if [ -n "$legacy" ]; then
               legacy_stable="vexaai/$legacy:$VERSION"
-              if legacy_json="$(docker buildx imagetools inspect "$legacy_stable" --format '{{json .}}' 2>/dev/null)"; then
-                legacy_digest="$(jq -r '.manifest.digest' <<<"$legacy_json")"
-                [ "$legacy_digest" = "$digest" ] || {
-                  echo "::error ::refusing to overwrite $legacy_stable at $legacy_digest (packet pins $digest)"
-                  exit 1
-                }
-              else
+              state="$(node shared/checks/release/version-tag.mjs --version "$VERSION" --digest "$digest" "vexaai/$legacy")"
+              if [ "$state" = absent ]; then
                 docker buildx imagetools create \
                   --prefer-index=false \
                   -t "$legacy_stable" \
