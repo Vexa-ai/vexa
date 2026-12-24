@@ -31,7 +31,7 @@ invitees, and the eventual transcript all live together:
 | Phase | Statuses | Owned by |
 |---|---|---|
 | **Planned** | `idle` (no time) · `scheduled` (time set) | you — create/edit/delete freely |
-| **Live** | `requested → joining → awaiting_admission → active → stopping` | the bot lifecycle FSM |
+| **Live** | `queued` (over the account's bot limit, with its queue on) → `requested → joining → awaiting_admission` (→ `needs_help`) `→ active → stopping` | the admission queue, then the bot lifecycle FSM |
 | **Done** | `completed` · `failed` | terminal |
 
 Terminal lifecycle events carry a completion reason. `left_alone` means the active meeting produced no
@@ -144,7 +144,7 @@ enter another as a meeting of yours (`POST /meetings/import`). See
 - **P23 one writer.** meeting-api is the only writer of the meeting feed; `gate:dataflow` checks the
   chart in `shared/docs/calm/architecture.calm.json`.
 - **P20 and the stream.** Deny tests under `gate:python`, in
-  `meetings/meeting-api/tests/`: `test_segment_entry_auth.py`
-  (`test_a_bot_cannot_write_another_meetings_transcript`), `test_collector_api.py`
-  (`test_get_transcript_other_user_is_404`), `test_lifecycle_machine.py` (`test_illegal_edges`).
+  `meetings/meeting-api/vexa_meeting_api/`: `outputs/transcripts/tests/test_segment_entry_signed.py`
+  (`test_a_bot_cannot_write_another_meetings_transcript`), `outputs/transcripts/tests/test_read_routes.py`
+  (`test_get_transcript_other_user_is_404`), `bots/lifecycle/tests/test_status.py` (`test_illegal_edges`).
 - **P22 teardown.** Stopping a bot is guaranteed by the meeting-lifecycle eval under `gate:python`.

@@ -19,3 +19,6 @@ index is [`overview.mdx`](overview.mdx); nav order lives in `../docs.json`.
 | `bot-accounts.mdx` | join as a signed-in account |
 | `transcription-language.mdx` | choose the languages of a transcript |
 | `custom-stt.mdx` | use your own speech-to-text service |
+| `official-sources.mdx` | take a meeting's sound from the platform's own way in |
+| `discord.mdx` | transcribe a Discord voice channel |
+| `deferred-transcription.mdx` | record now, transcribe later |

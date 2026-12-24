@@ -54,7 +54,7 @@ is a meeting's. See [Voice notes](/how-to/voice-notes#how-it-works) for the sock
 A **`vexa_call`** is a room meeting-api creates on the deployment's LiveKit server:
 `POST /bots {"platform": "vexa_call", "session_id": "s-…"}`. Send no `meeting_url`, `passcode`,
 `teams_base_host` or `native_meeting_id`: the room name (`call-…`) is minted and becomes the
-`native_meeting_id`. `session_id` (optional) is a label of your own, kept in the room's metadata. `transcribe`
+`native_meeting_id`. `session_id` (optional) must be a session id of the form `s-…` (anything else is a `422`); it is kept in the room's metadata. `transcribe`
 (optional boolean, default `true`) may be `false` only when the deployment sets
 `CALL_TRANSCRIPTION_SWITCHABLE=true`; otherwise `false` answers `422`. A deployment without a LiveKit
 server answers `503` with `{"error": "calls_not_deployed"}`. See [Calls](/how-to/calls#how-it-works).
@@ -127,12 +127,12 @@ A meeting is **one record from plan to transcript**:
 | Phase | `status` values | Who owns it |
 |---|---|---|
 | Planned (intent) | `idle` (no time) · `scheduled` (time set) | you — freely editable |
-| Live (bot FSM) | `requested` · `joining` · `awaiting_admission` · `needs_help` · `active` · `stopping` | the bot lifecycle |
+| Live (bot FSM) | `queued` (over your concurrency limit where the deployment queues requests; `POST /bots` answers `202`) · `requested` · `joining` · `awaiting_admission` · `needs_help` · `active` · `stopping` | the bot lifecycle |
 | Terminal | `completed` · `failed` | — |
 
 Sending a bot to a planned meeting (yours or auto-join's) **upgrades the same record in place** —
-its title, workspace binding, and transcript stay together. `PATCH`/`DELETE` work only while the
-record is still planned; once the bot lifecycle owns it they answer `409`.
+its title, workspace binding, and transcript stay together. `PATCH` works only while the
+record is still planned; once the bot lifecycle owns it, it answers `409`. What `DELETE` does at each stage is below.
 
 ## Plan a meeting
 
@@ -154,6 +154,46 @@ curl -X POST "$API_BASE/meetings" \
 
 Returns `201` with the meeting record. `409` when a non-terminal meeting already exists for the
 same link.
+
+### Download a planned meeting as a calendar file
+
+A meeting with a start time comes back as one calendar event (iCalendar, RFC 5545), for a calendar
+that Vexa is not connected to. Vexa sends no invitation: you import the file, or send it from your own
+calendar.
+
+```bash GET /meetings/{meeting_id}/ics
+curl -OJ -H "X-API-Key: $API_KEY" "$API_BASE/meetings/12345/ics"
+```
+
+`200` with `Content-Type: text/calendar`, saved as `meeting-12345.ics`:
+
+```text
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Vexa//Rooms//EN
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:meeting-12345@vexa.ai
+DTSTAMP:20260709T120000Z
+DTSTART:20260710T150000Z
+DTEND:20260710T153000Z
+SUMMARY:Q3 kickoff with Acme
+URL:https://meet.google.com/abc-defg-hij
+END:VEVENT
+END:VCALENDAR
+```
+
+The event has the meeting's `title` (`Call` when it has none), `scheduled_at` as its start, and an end 30
+minutes later unless the meeting holds its own end. The link and each invitee address the meeting holds
+are added when there are any.
+
+- `409` when the meeting has no `scheduled_at` yet.
+- `404` for a meeting that is not yours, a meeting only shared with you included.
+- `403` with `{"detail": {"reason": "feature_disabled", "feature": "rooms", …}}` where the `rooms` feature is off.
+
+**Own servers:** the route answers only when meeting-api's [`VEXA_FEATURES`](/configuration#feature-switches)
+names `rooms`; `all` alone does not switch it on. **Cloud:** whether it is on for your account is not stated
+here; a `403 feature_disabled` answer says it is off.
 
 ### Edit a plan or delete meeting artifacts
 
@@ -181,7 +221,7 @@ curl -X DELETE "$API_BASE/meetings/12345" -H "X-API-Key: $API_KEY"
   copies, the screenshot of a failed join and earlier transcripts. The files are read back: while one is still there the
   answer is `502`, the entry stays, and the same call can be made again. The terminal meeting row remains as lifecycle
   evidence, with its link, times, settings and how the bot's visit went. Its title, the calendar invitation with the people
-  invited, `metadata`, connected documents, chat, the people it was shared with and the key its webhooks were signed with go too. Transcript reads return `404`. What else can
+  invited, `metadata`, connected documents, chat, the people it was shared with and the key its webhooks were signed with go too. Transcript reads return `410` with `detail.error` `transcript_deleted` to whoever can still see the meeting, and `404` to anyone else. What else can
   remain: [what is stored](/security-compliance#what-is-stored-and-by-what-default).
 
 Both answer an owner-indistinguishable `404` for an unknown or unowned record.
@@ -211,8 +251,8 @@ other backups; those residuals expire under the operator's deployment retention 
 ### Several meetings on one link
 
 A recurring link gives you several meetings with the same `(platform, native_meeting_id)`. A write to
-`/meetings/{platform}/{native_meeting_id}` (`PATCH`, `DELETE`, and `POST`/`PUT`/`DELETE` on `annotate`, `workspace`,
-`share`, `docs` and `intent`) changes the newest. Add `?meeting_id=<id>` to change another one; an id
+`/meetings/{platform}/{native_meeting_id}` (`PATCH`, `DELETE`, `POST` on `annotate`, `workspace` and
+`share`, and `PUT` on `intent`) changes the newest. Add `?meeting_id=<id>` to change another one; an id
 that is not yours, or not on that link, is `404`. `GET /bots/{platform}/{native_meeting_id}/chat` reads the
 newest meeting's chat and takes the same `?meeting_id=<id>`, with the same `404`.
 
@@ -266,7 +306,7 @@ A meeting that isn't yours returns `404`, exactly like one that doesn't exist.
 
 | Route | What it does |
 |---|---|
-| `POST /meetings/{meeting_id}/share` | Mint a grant. Body: `{mode, allowed_emails?, expires_in_sec?, notify?}`. Each `allowed_emails` entry must be exactly one address (`422` otherwise). With `notify: true` — only for a `restricted` grant with exactly one address, at most 30 per owner per hour (`429` past that, before anything is minted) — that address is emailed its own link by the deployment's mail service, minted at send time; the answer carries `notified: {address: true\|false}`, whether that email was handed over. No token leaves meeting-api in the email fact. `mode` is `restricted` (only the listed verified addresses can redeem it) or `open` (any signed-in person can). The TTL is clamped to 60 s–30 days. Returns `{id, token, mode, expires_at}`, and the `token` appears **only in this response**. |
+| `POST /meetings/{meeting_id}/share` | Mint a grant. Body: `{mode, allowed_emails?, expires_in_sec?, notify?}`. `expires_in_sec` defaults to 86400 (24 h); at most 200 `allowed_emails`. Each `allowed_emails` entry must be exactly one address (`422` otherwise). With `notify: true` — only for a `restricted` grant with exactly one address, at most 30 per owner per hour (`429` past that, before anything is minted) — that address is emailed its own link by the deployment's mail service, minted at send time; the answer carries `notified: {address: true\|false}`, whether that email was handed over. No token leaves meeting-api in the email fact. `mode` is `restricted` (only the listed verified addresses can redeem it) or `open` (any signed-in person can). The TTL is clamped to 60 s–30 days. Returns `{id, token, mode, expires_at}`, and the `token` appears **only in this response**. |
 | `POST /transcripts/share/accept` | Redeem a token as the signed-in caller: `{token}` → `{meeting_id, ok}`. `403 not_allowed` for an address not on a restricted grant, `403 revoked` / `403 expired` for a withdrawn or lapsed grant, `404` for an unknown token. |
 | `GET /meetings/{meeting_id}/access` | Who can read the meeting: `{people:[{user_id, email, role:"viewer", grant_id, since}], invites:[{id, ids, emails, expires_at}], links:[{id, joined, expires_at}], workspace_id, recording}`. One invite row per pending address; `ids` lists every live grant behind it (withdraw them all to withdraw the invite). Carries no tokens or hashes. |
 | `PATCH /meetings/{meeting_id}/access` | `{recording: true\|false}`: whether readers may play and download the recording. The default is `false`. Returns the access view. |
@@ -291,9 +331,9 @@ Deleting a recording stays owner-only. The steps are in
 
 `api.v1` is sealed as a **file hash** (`meetings/shared/checks/seals/contracts.json`), which pins the schema document, not
 the running implementation. This table states, per route, whether the `(platform,
-native_meeting_id)` keying a 0.10 client uses is served by the 0.12 core:
+native_meeting_id)` keying a 0.10 client uses is served by this release:
 
-| Route | Native-id keying in 0.12 |
+| Route | Native-id keying |
 |---|---|
 | `PATCH /meetings/{platform}/{native_meeting_id}` | **Yes** — resolves to your newest owned row. |
 | `DELETE /meetings/{platform}/{native_meeting_id}` | **Yes** — `200` on success (by-id path is `204`). |
@@ -312,8 +352,8 @@ every `(path, method)` `api.v1` declares, the shipped gateway + meeting-api must
 the route must be recorded in the audited `meetings/shared/contracts/api.v1/KNOWN_GAPS.json` ledger (with
 a reason + issue link), which the gate prints loudly on every run. A sealed endpoint renamed or dropped
 without a ledger entry fails CI. The frozen golden examples are also driven against the real responses,
-so a renamed response field (e.g. `running_bots` → `running`) fails too. The **Not implemented**
-row above and the share **response-shape** divergence are the current recorded gaps — a client can rely
+so a renamed response field (e.g. `running_bots` → `running`) fails too. The recorded gaps are
+`PUT`/`DELETE /bots/{platform}/{native_meeting_id}/avatar`, `POST`/`DELETE /bots/{platform}/{native_meeting_id}/screen` and `GET /bots/id/{meeting_id}` (not served), and the share **response-shape** divergence — a client can rely
 on the seal meaning "served, or explicitly listed as a gap", not merely "the schema file didn't change".
 </Note>
 
@@ -332,8 +372,9 @@ curl -X POST "$API_BASE/meetings/42/transcribe" \
 { "meeting_id": 42, "segments_stored": 27, "language": "en" }
 ```
 
-The transcript is then readable at `GET /transcripts/by-id/{meeting_id}` as usual. Refusals are
-typed (`{"detail": {"reason": …, "message": …}}`):
+The transcript is then readable at `GET /transcripts/by-id/{meeting_id}` as usual. Transcription faults are
+typed (`{"detail": {"reason": …, "message": …}}`); a switched-off feature's `detail` carries `reason` and
+`feature`, and the other refusals carry a string `detail`:
 
 - `403 feature_disabled`: `recording_transcribe` is off in
   [`VEXA_FEATURES`](/configuration#feature-switches). It is off by default. `403` also where a service
@@ -360,8 +401,8 @@ priority). A recording is one mixed track, so no segment has a speaker, except w
 
 Where `recording_retranscribe` is on beside `recording_transcribe` in
 [`VEXA_FEATURES`](/configuration#feature-switches), `"replace": true` transcribes a finished meeting that
-already has a transcript. Both are off by default; with either off, the answer stays
-`409 already_transcribed`.
+already has a transcript. Both are off by default; with either off, `"replace": true` still answers
+`409 already_transcribed`, and `"restore": true` answers `403` (`feature_disabled`). Sending both is a `422`.
 
 ```bash POST /meetings/{meeting_id}/transcribe
 curl -X POST "$API_BASE/meetings/42/transcribe" \
@@ -457,10 +498,10 @@ request/response schemas, compatibility endpoints, error statuses, and metadata 
 
 ## Send a bot to a meeting
 
-<ParamField body="platform" type="string" required>`google_meet` · `zoom` · `teams` · `jitsi` · `voice_note` · `vexa_call` (see [Platforms](#platforms)).</ParamField>
+<ParamField body="platform" type="string">`google_meet` · `zoom` · `teams` · `jitsi` · `nextcloud_talk` · `discord` · `voice_note` · `vexa_call` (see [Platforms](#platforms)). Required unless `meeting_url` is sent: the platform, id and passcode are then read off the link.</ParamField>
 <ParamField body="native_meeting_id" type="string">The meeting id from the join URL (e.g. `abc-defg-hij`). Required for `google_meet` and `teams` unless `meeting_url` is sent. Optional for `voice_note`: omitted, a `vn-…` id is minted and returned. Refused with `422` for `vexa_call`, whose id is always minted.</ParamField>
 <ParamField body="meeting_url" type="string">The full join link. Required for `zoom` and `jitsi`. Refused with `422` for `voice_note` and `vexa_call`.</ParamField>
-<ParamField body="bot_name" type="string">Display name the bot uses in the call, at most 100 characters (longer is a `422`). Defaults to `Vexa`.</ParamField>
+<ParamField body="bot_name" type="string">Display name the bot uses in the call, at most 100 characters (longer is a `422`). Defaults to the deployment's `DEFAULT_BOT_NAME` (`Vexa` on Compose, Lite and Helm); where that is unset, `VexaBot-{random}`.</ParamField>
 <ParamField body="language" type="string">Language code (e.g. `de`). **Set** = every STT call is pinned
 to this code and every segment carries it. `"auto"` = each window's language is detected independently,
 overriding the person's and the deployment's default. **Omitted** = the person's default (Settings), then
@@ -499,8 +540,8 @@ curl -X POST "$API_BASE/bots" \
 
 If a **planned** meeting exists for the same link, the spawn **claims it**: the same record moves
 to `requested`, keeping its title, `scheduled_at`, and workspace binding. `409` when a bot is
-already active on that link; `429` past your concurrency limit — see the
-[concurrency-refusal divergence](/api/errors#by-surface), which answers `403` today.
+already active on that link; `429` past your concurrency limit, `202` with `status: "queued"` where the deployment queues such requests, and `403` (`service_not_allowed`, `reason: concurrency_limit_reached`) where a service authority decides — see
+[the concurrency refusal](/api/errors#by-surface).
 
 With transcription requested (the default) and STT unconfigured, the spawn is **refused loud** —
 `503` naming `TRANSCRIPTION_SERVICE_URL` / `TRANSCRIPTION_SERVICE_TOKEN`. Two ways out: set the
@@ -510,6 +551,83 @@ that rejects the token, can't pay or has a wrong path answers `422` and is not s
 those env vars for the whole deployment ([Configuration](/configuration#transcription-stt)). Capture-only:
 `{"transcribe_enabled": false}` (or `TRANSCRIBE_ENABLED=false` for the deployment). Configured and
 still failing? See [Troubleshooting](/troubleshooting#bot-joins-but-there’s-no-transcript).
+
+### Continue a meeting that ended
+
+A bot that left too early (it was removed, the call dropped, or it was left alone) can be followed by a new
+bot on the **same meeting record**: send `"continue_meeting": true`. The new run's transcript, recordings
+and participants join those already there, under the same `id`.
+
+```bash POST /bots
+curl -X POST "$API_BASE/bots" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"platform":"google_meet","native_meeting_id":"abc-defg-hij","continue_meeting":true}'
+```
+
+`201` with the meeting: its `id` is the one the ended meeting had, and its `status` starts again at
+`requested`.
+
+- The meeting continued is your newest one on that link, when it is `completed` or `failed`. When there
+  is none, the request makes a new meeting as without the field.
+- While a bot of yours is still in the meeting, the answer is `409`, as for any second bot.
+- A meeting you stopped yourself (`DELETE /bots/…`) is not continued: `409`, with a detail that says to send
+  `POST /bots` again without `continue_meeting`. Such a request makes a new meeting.
+- A meeting whose transcript and recordings you deleted, or are deleting, is not reopened: the request
+  makes a new meeting.
+- Without the field, a bot sent to a link whose meeting has ended always makes a new meeting.
+
+The same on own servers and in the cloud.
+
+### Over your bot limit: wait in the queue
+
+Where the admission queue is on, a `POST /bots` over the number of bots your account may run at once is
+accepted and waits for a free place, instead of being refused (`429`, or `403` with
+`reason: "concurrency_limit_reached"` where a service authority decides). The answer is `202` with the meeting in
+status `queued`:
+
+```json 202 Accepted
+{
+  "id": 4711,
+  "platform": "google_meet",
+  "native_meeting_id": "abc-defg-hij",
+  "status": "queued",
+  "data": {
+    "admission_queue": {
+      "queued_at": "2026-12-01T10:00:00Z",
+      "deadline": "2026-12-01T10:15:00Z",
+      "position": 1,
+      "expected_admit_at": "2026-12-01T10:03:20Z"
+    }
+  }
+}
+```
+
+- `position` 1 is the next request of your account to start. `expected_admit_at` is estimated from how
+  many of your account's queued bots started in the last 15 minutes; it is `null` when none did.
+- When one of your bots ends, your oldest queued request starts and moves to `requested`, then on as any
+  bot. Queued requests of different accounts take turns.
+- A request still queued at `deadline` fails: `status: failed`, `completion_reason: start_failed`, and a
+  reason that names the wait. It fails the same way, with a reason that names it, when its API key is revoked or
+  expires, the person can no longer add meetings to its workspace, its bot account is no longer available, or
+  its start is refused for good.
+- `DELETE /bots/{platform}/{native_meeting_id}` cancels a queued request.
+- Only a new meeting sent with a person's own API key waits. A continued meeting, a calendar auto-join, a
+  voice note and a call are refused as before.
+
+**Own servers:** it is off until identity (admin-api) is started with both settings below. They are read
+from its environment only, never changed at run time. Compose and the chart do not pass these settings from `.env` or the chart's values: set
+them in each service's own environment (Helm: `adminApi.extraEnv` and `meetingApi.extraEnv`). A `202` with `status: "queued"` is how you see that a
+request waits.
+
+| Setting | Service | What it does |
+|---|---|---|
+| `VEXA_BOT_ADMISSION_MODE=on` | identity | Counts bots against an admission ceiling instead of the fixed limit: the largest of the account's own limit, `VEXA_BOT_ADMISSION_FLOOR`, and `VEXA_BOT_ADMISSION_PEAK_FACTOR` (default 1.5) times the most bots the account ran at once in the last `VEXA_BOT_ADMISSION_PEAK_WINDOW_DAYS` (default 30) days. No account gets fewer bots than its own limit. |
+| `VEXA_BOT_ADMISSION_QUEUE=on` | identity | A start over that ceiling waits in the queue instead of being refused. |
+| `VEXA_BOT_ADMISSION_QUEUE_MAX_WAIT_S` | meeting-api | Seconds a request may wait before it fails. Default `900`. |
+| `VEXA_BOT_ADMISSION_QUEUE_MAX_PER_ACCOUNT` | meeting-api | The most requests one account may have queued; past it, `429`. Unset: no limit. |
+
+`VEXA_BOT_ADMISSION_MODE=off` switches both off in one step. Requests already queued are still started or
+expired.
 
 ### Completion service provenance
 
@@ -535,7 +653,7 @@ transcript was delivered, but some of the audio could not be transcribed; `faile
 transcript exists. Treat `partial` like `served`.
 `bot_admitted_at` and `bot_departed_at` are the bot-observed lifecycle transitions, not meeting
 wall-clock time or delayed webhook receipt time. A bot that never reached `active` reports
-`bot_outcome: "never_admitted"` with both timestamps absent. The block never contains an endpoint
+`bot_outcome: "never_admitted"` with both timestamps absent. `bot_outcome` is one of `served`, `failed` and `never_admitted`. The block never contains an endpoint
 URL, hostname, token, credential, meeting title, or transcript.
 
 If a legacy or mixed-version run lacks provider ownership or producer timestamps, the block is
@@ -560,9 +678,7 @@ curl -H "X-API-Key: $API_KEY" \
       "absolute_start_time": "2026-06-18T10:00:12.400Z",
       "absolute_end_time": "2026-06-18T10:00:15.100Z",
       "language": "en",
-      "completed": true,
-      "confidence": 0.93,
-      "words": [{ "word": "Let's", "start": 1781776812.4, "end": 1781776812.6, "probability": 0.98 }]
+      "completed": true
     }
   ]
 }
@@ -605,6 +721,98 @@ one that comes again: a segment can be sent twice, and a draft comes back as its
 that is not an ISO-8601 date-time is a `422`. Poll by meeting id: the platform and native id form answers
 for the newest meeting on that link, so a second meeting on it would mix into your copy. Without `since` the answer is the whole transcript.
 
+### Where sound was lost
+
+A quiet stretch in a transcript can be a quiet room, or sound the bot captured and could not transcribe:
+the speech service refused it past its retries, for example. Add `include_gaps=true` to either form of the
+transcript read to get the second kind as a top-level `gaps` list:
+
+```bash
+curl -H "X-API-Key: $API_KEY" "$API_BASE/transcripts/by-id/12345?include_gaps=true"
+```
+
+```json
+{
+  "id": 12345,
+  "segments": [ … ],
+  "gaps": [
+    {
+      "start": 1781776872.0, "end": 1781776887.0,
+      "absolute_start_time": "2026-06-18T10:01:12.000Z",
+      "absolute_end_time": "2026-06-18T10:01:27.000Z",
+      "speaker": "Anna",
+      "reason": "stt refused the window after 4 attempt(s) (unavailable HTTP 503)",
+      "start_offset_s": 72.0, "end_offset_s": 87.0,
+      "label": "gap 01:12–01:27 (not transcribed)"
+    }
+  ]
+}
+```
+
+- `start` and `end` are epoch seconds, on the same clock as the segments. `start_offset_s`, `end_offset_s`
+  and `label` place the gap on the meeting's own clock, from its `start_time`.
+- `speaker` is there when the lost sound was one person's.
+- `reason` is the bot's own words for why it was not transcribed.
+- The bot reports gaps when it leaves the meeting, so a running meeting has `gaps: []`. It reports at most
+  500 for one run. On a continued meeting, a run that reports gaps replaces the earlier run's.
+- Without `include_gaps`, the answer has no `gaps` field.
+
+The sound of a gap may still be in the meeting's [recording](#recordings), where recording is on. A deployment
+that sets `TRANSCRIPT_GAP_WORDS_INTERVAL_S` above `0` (default `0`: off) transcribes those stretches from the
+recording, with its own transcription backend, within 24 hours of the meeting's end: the words are added as
+segments, and a gap that was filled leaves `gaps`.
+
+## Search your transcripts
+
+Find the meetings where somebody **said** something: one request searches every transcript of yours.
+
+```bash GET /transcripts/search
+curl -G -H "X-API-Key: $API_KEY" "$API_BASE/transcripts/search" \
+  --data-urlencode 'q="renewal pricing" -draft'
+```
+
+```json
+{
+  "query": "\"renewal pricing\" -draft",
+  "count": 1,
+  "hits": [
+    {
+      "segment_row_id": 991203,
+      "meeting_db_id": 12345,
+      "platform": "google_meet",
+      "native_meeting_id": "abc-defg-hij",
+      "start": 1781776812.4, "end": 1781776815.1,
+      "speaker": "Jane Liu",
+      "language": "en",
+      "rank": 0.1,
+      "snippet": "Let's lock the <mark>renewal</mark> <mark>pricing</mark> by July 1.",
+      "text": "Let's lock the renewal pricing by July 1."
+    }
+  ]
+}
+```
+
+| Parameter | What it does |
+|---|---|
+| `q` | Required, 1 to 512 characters. Words must all occur; `"quoted phrase"`, `or` and `-word` work as in a web search. Malformed syntax never causes an error. |
+| `limit`, `offset` | Paging: `limit` 1 to 100, default 20. |
+| `platform` | Only meetings on this platform. |
+| `meeting_id` | Only this one meeting, by its `id`. |
+| `native_meeting_id` | Only meetings held on this link: every meeting on a reused link answers to it. `meeting_id` wins when both are sent. |
+
+Hits are ordered by rank, best first. `meeting_db_id` is the meeting's `id`: read the whole transcript with
+`GET /transcripts/by-id/{meeting_db_id}`. `snippet` marks the matched words with `<mark>`; `text` is the whole
+segment. `start` and `end` are as stored: epoch seconds for a meeting a bot captured, seconds from `started_at`
+for an [imported](#import-a-transcript-made-elsewhere) one.
+
+- **It matches words, not meaning.** English words match their other forms (`price` finds `pricing`); words of
+  other languages match only as written.
+- **Only your own meetings.** Meetings shared with you, or seen through a workspace, are not searched.
+- A blank `q` is a `422`.
+
+The same on own servers and in the cloud. Your agent can call it through [MCP](/vexa-mcp) as
+`search_transcripts`.
+
 ## Manage the bot
 
 ```bash Change the language — PUT /bots/{platform}/{native_meeting_id}/config
@@ -615,15 +823,15 @@ curl -X PUT "$API_BASE/bots/google_meet/abc-defg-hij/config" \
 
 The body (`language`, `allowed_languages`) replaces the running setting: an omitted field is cleared, so
 both `null` is auto. `202` with `{meeting_id, platform, native_meeting_id, transcription_language}` once
-the bot received it; `409` when the bot is not listening yet (nothing changed); `403` unless you own the
-meeting or are an owner or contributor of its workspace. Details:
+the bot received it; `409` when the bot is not listening yet (nothing changed); `404` when no bot of yours, or of a workspace
+you may edit, runs there; `403` when you are a member of its workspace but not an owner or contributor. Details:
 [Transcription language](/how-to/transcription-language#change-it-during-the-meeting).
 
 ```bash Stop / leave — DELETE /bots/{platform}/{native_meeting_id}
 curl -X DELETE "$API_BASE/bots/google_meet/abc-defg-hij" -H "X-API-Key: $API_KEY"
 ```
 
-Stop answers `200` with `{"status":"stopping","meeting_id":…,"also_stopped":[],"cancelled":[]}`.
+Stop answers `200` with `{"status":"stopping","meeting_id":…,"native_meeting_id":…,"also_stopped":[],"cancelled":[]}`; a stop with nothing left to stop answers `200` with `status` `already_stopped` or `already_stopping` and the meeting's `meeting_status`.
 The answer comes as soon as the stop is recorded and the leave command is published. Tearing down a
 bot that is still starting happens after the answer, so a slow teardown never turns a working stop
 into a timeout.
@@ -705,18 +913,20 @@ its light metadata (id, status, times, `title`, connected docs) but **omits the 
 keys**: `speaker_events`, `bot_logs`, `recordings`, `status_transition`, `chat_messages`,
 `error_details`, `last_error`, and the complete `calendar_sources` event snapshots. Compact calendar
 identity such as `calendar_connection_id`, `calendar_uid`, and `scheduled_at` remains available in a
-list row. Fetch a meeting's full `data` from `GET /meetings/{meeting_id}` — the detail endpoint is
-unaffected and still returns every key.
+list row. Fetch a meeting's full `data` from `GET /meetings/{meeting_id}` — the detail endpoint
+returns these keys, but cuts each `calendar_sources` entry to `id`, `name`, `auto_join` and `bot_name` there too.
 
-The list is also **paged**: with no `limit`, a default page size of `50` applies (pass `limit`/`offset`
-to page explicitly). `GET /bots` returns `has_more: true` when more rows remain past the current page.
+The list is also **paged**: with no `limit`, a default page size of `50` applies (pass `limit`, 1 to 100,
+and `offset` to page explicitly). `GET /bots` returns `has_more: true` when more rows remain past the current page.
 Pass `exclude_planned=true` to either endpoint when rendering run/transcript history: the server
-removes `idle` and `scheduled` plans before applying `limit` and `offset`. An explicit `status=...`
+keeps only meetings in `requested`, `joining`, `awaiting_admission`, `active`, `stopping`, `completed` or
+`failed` before applying `limit` and `offset`, so it also leaves out `needs_help` and `queued` meetings. An explicit `status=...`
 filter takes precedence. This keeps future Calendar entries on schedule surfaces without letting
 them consume a history page.
 
 `GET /meetings` also takes `updated_after`, an ISO-8601 instant: only meetings that changed later are
-returned.
+returned; `status` and `platform`, which filter as named; and `metadata`, a URL-encoded JSON object: only
+meetings whose `metadata` contains it are returned, and anything but an object is a `422`.
 
 Each row has `has_capture`: `true` when the meeting left a recording or transcript segments. While a
 meeting runs it is usually still `false`.
@@ -738,9 +948,49 @@ narrows it further. An ended meeting with no stored reason counts as `unrecorded
 you are not counted. Most reasons are ordinary endings, not faults: the host said no, nobody came, or you
 stopped the bot.
 
+## Add your own title and data
+
+Give a meeting a title and keys of your own, such as the deal or ticket it belongs to, at any time: before,
+during or after the call. Nothing in Vexa acts on them; you read them back and filter by them.
+
+```bash POST /meetings/{meeting_id}/annotate
+curl -X POST "$API_BASE/meetings/12345/annotate" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"title":"Acme renewal","metadata":{"crm_deal":"acme-42","stage":"proposal"}}'
+```
+
+`200` with the meeting as `GET /meetings` lists it, now with the title and with the keys in
+`data.metadata`:
+
+```json
+{ "id": 12345, "status": "completed", "title": "Acme renewal",
+  "data": { "metadata": { "crm_deal": "acme-42", "stage": "proposal" } } }
+```
+
+- Send `title`, `metadata`, or both; neither is a `422`. A title is cut to 512 characters, and `""` removes it.
+- `metadata` is **merged** into the keys already there, key by key: keys you do not name stay as they are,
+  and a key sent as `null` is removed. Nothing replaces the whole object, so a program cannot erase
+  keys it does not name.
+- At most 64 keys, each name at most 128 characters, and 16 KiB in all, counted after the merge. Past that,
+  `413`, and nothing is written.
+- Only your own meetings: another `id` is a `404`.
+- By link instead of by `id`: `POST /meetings/{platform}/{native_meeting_id}/annotate` writes your newest
+  meeting on that link, or the one named by `?meeting_id=`.
+
+Find meetings by their keys with the `metadata` filter of the list: a JSON object, and every key in it must
+match.
+
+```bash
+curl -G -H "X-API-Key: $API_KEY" "$API_BASE/meetings" \
+  --data-urlencode 'metadata={"crm_deal":"acme-42"}'
+```
+
+The keys travel with the meeting when you [move it](/how-to/move-a-meeting). The same on own servers and in
+the cloud; through [MCP](/vexa-mcp) the tool is `annotate_meeting`.
+
 ## Speaker-attributed transcripts
 
-Each segment carries **word-level timestamps** (`words[]`) and a `confidence`, and most segments are
+Each segment carries its start and end time, and most segments are
 **diarized** — attributed to a bound speaker display name. **Attribution is not guaranteed:** when the
 binder cannot resolve a turn it publishes the segment with an **empty speaker** rather than guessing, so
 your client must handle unattributed segments. Under heavy crosstalk roughly **4–7% of rows publish
@@ -782,8 +1032,51 @@ curl -H "X-API-Key: $API_KEY" -H "Content-Type: application/zip" \
 
 With `dry_run=true`: `200` and a preview (meeting, segment count, speakers, media, `skipped`,
 `duplicate_of`); nothing is written. Without it: `201` and the new `meeting_id`, owned by the caller
-only. A refusal is `{"detail": {"code", "detail"}}` — `409 duplicate_import`, `413 too_large`, or
-`422` with one of the codes in the [refusal table](/how-to/move-a-meeting#what-you-see-when-it-is-refused).
+only. A refusal is `{"detail": {"code", "detail"}}` — `409 duplicate_import`, `413 too_large`, `429 busy`
+(retry after `Retry-After` seconds), or `422` with one of the codes in the [refusal table](/how-to/move-a-meeting#what-you-see-when-it-is-refused).
+
+### Import a transcript made elsewhere
+
+A meeting that no bot of yours was in, with a transcript from another tool, becomes a finished Vexa
+meeting: listed, read, searched and shared like any other. First [plan the meeting](#plan-a-meeting) to get its
+`id`, then send its words:
+
+```bash POST /meetings/{meeting_id}/transcript-import
+curl -X POST "$API_BASE/meetings/12345/transcript-import" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{
+    "started_at": "2026-06-18T10:00:00Z",
+    "segments": [
+      {"start": 0.0, "end": 4.2, "speaker": "Jane Liu", "text": "Let us start with pricing.", "language": "en"},
+      {"start": 4.6, "end": 9.1, "speaker": "Omar Haddad", "text": "We can lock it by July 1."}
+    ]
+  }'
+```
+
+```json
+{ "meeting_id": 12345, "imported": true, "status": "completed", "segments_imported": 2,
+  "start_time": "2026-06-18T10:00:00Z", "end_time": "2026-06-18T10:00:09.100000Z",
+  "source": "import", … }
+```
+
+| Field | Rule |
+|---|---|
+| `started_at` | Required: when the meeting began, ISO-8601 or epoch seconds. |
+| `ended_at` | Optional; not before `started_at`. Without it the meeting ends at the last segment's `end`. |
+| `segments` | 1 to 20,000 objects. `start` and `end` are seconds from `started_at`, never negative. `text` at most 8,000 characters. `speaker` and `language` are optional. The gateway takes a JSON body of at most 1 MiB (`413` past it), which comes long before these limits. |
+
+- One bad segment refuses the whole import with a `422` that names its index; nothing is stored.
+- The meeting becomes `completed`, with `start_time` and `end_time` from the request.
+- A meeting takes one import: a second `transcript-import` to it stores nothing and answers `"imported": false`,
+  even with different segments. To bring a corrected transcript, plan a new meeting and import into it.
+- `409` while a bot is in the meeting: a live meeting is finished by its bot. `404` for a meeting that is not
+  yours.
+- A meeting that has already ended keeps what its bot wrote: the imported segments are added beside it, and its
+  `start_time`, `end_time` and status (`completed`) are replaced. Import into a planned meeting to avoid that.
+- A transcript with its recording, from another Vexa, is moved with a [meeting bundle](#export-and-import-a-meeting)
+  instead; an audio file is [uploaded](#upload-a-recording).
+
+The same on own servers and in the cloud.
 
 ## Upload a recording
 
@@ -815,8 +1108,9 @@ transcript, or `failed` with `data.failure_reason`. Read it like any other meeti
 - Refused before anything is stored: `403` when `meeting_upload` is off in
   [`VEXA_FEATURES`](/configuration#feature-switches) (`feature_disabled`) or a service authority
   admits this deployment's bots; `503` with no transcription backend; `409` when your transcription
-  backend is your own (uploads use only this deployment's); `429` while the server is already
-  taking two uploads.
+  backend is your own (uploads use only this deployment's); `429` (`Retry-After: 60`) while your previous upload
+  is still being transcribed or the server is already taking two uploads; `422` for a `started_at` in the future. A file that
+  takes longer than 900 s to arrive is a `408`.
 - The file is deleted once it is transcribed; it is not kept as the meeting's recording. No webhook
   fires for an uploaded meeting, and no event about it goes to an [external flows engine](/configuration#external-flows-engine).
 - If meeting-api restarts while a file is being transcribed, the meeting is marked `failed`
@@ -987,10 +1281,10 @@ path with the same key. See [Screen recording](/how-to/recordings#screen-recordi
 - **P6 one front door.** `gate:domain-doors` fails when a client or the gateway reaches the meetings
   domain other than through a route declared in `routes.v1.json`.
 - **P20 authorize every access.** Deny tests under `gate:python`, in
-  `meetings/meeting-api/tests/`: `test_identity_guard.py`
+  `meetings/meeting-api/vexa_meeting_api/`: `doors/inbound/tests/test_identity_guard.py`
   (`test_an_unsigned_identity_is_refused`, `test_a_forged_signature_is_refused`),
-  `test_route_scopes.py` (`test_a_key_without_the_route_s_scope_is_refused`), `test_collector_api.py`
-  (`test_get_transcript_other_user_is_404`), `test_completed_artifact_deletion.py`
+  `doors/inbound/tests/test_route_scopes.py` (`test_a_key_without_the_route_s_scope_is_refused`), `outputs/transcripts/tests/test_read_routes.py`
+  (`test_get_transcript_other_user_is_404`), `meeting/record/tests/test_delete_completed.py`
   (`test_non_owner_gets_indistinguishable_404_and_cannot_delete_any_artifact`). `gate:access` proves
   the default-deny rule itself.
 

@@ -328,6 +328,46 @@ procurement review can hold us to is self-hosted with no egress, not a certified
 **Kubernetes** the chart does not yet expose `TRANSCRIPTION_MODEL` as a value — see
 [No-egress clusters](/deployment-kubernetes#no-egress-clusters).
 
+## Watch bots in Prometheus
+
+meeting-api serves counts of bot launches at `GET /metrics`, in the Prometheus text format, with no key. It
+is not on the gateway: your Prometheus reads meeting-api itself. With Docker Compose, meeting-api listens on
+`127.0.0.1:18080` (`MEETING_API_PORT`):
+
+```bash
+curl -s http://127.0.0.1:18080/metrics | grep '^vexa_bot_launch'
+```
+
+```text
+vexa_bot_launch_requests_total{platform="google_meet",outcome="accepted",reason="none"} 42
+vexa_bot_launch_requests_total{platform="teams",outcome="refused",reason="limit"} 3
+vexa_bot_launch_outcomes_total{platform="google_meet",outcome="joined",stage="none"} 37
+vexa_bot_launch_outcomes_total{platform="google_meet",outcome="failed",stage="awaiting_admission"} 4
+```
+
+| Metric | What it counts |
+|---|---|
+| `vexa_bot_launch_requests_total{platform,outcome,reason}` | Answers to `POST /bots`. `outcome`: `accepted`, `refused` or `failed`; `reason` for the last two: `invalid`, `unauthenticated`, `not_allowed`, `conflict`, `limit`, `unavailable`, `spawn_failed`, `error`. |
+| `vexa_bot_launch_outcomes_total{platform,outcome,stage}` | What a launched bot became: `joined`, or `failed` with the status it failed in: `requested`, `joining`, `awaiting_admission`, `needs_help` or `active`. |
+| `vexa_bot_time_to_join_seconds{platform}` | Histogram: from the creation of the meeting record to the bot being in the call; a planned, continued or queued meeting counts its earlier time too. |
+| `vexa_bot_admission_queue_depth` | Requests waiting in the [admission queue](/api/meetings#over-your-bot-limit-wait-in-the-queue); the whole queue, set by the replica that last ran the queue's sweep; absent on a replica until its sweep has seen a request wait. |
+| `vexa_bot_admission_queue_wait_seconds{outcome}` | Histogram: how long a queued request waited before it started, expired or failed. |
+| `vexa_bot_bookings_warm` | Booked bots that start soon; absent while warm-up is off. |
+| `vexa_bot_hot_launches_total`, `vexa_bot_hot_rollout_revision`, `vexa_bot_hot_autostop_events_total` | [Hot bots](/configuration#hot-bots): choices made at launch, the rollout revision served, automatic stops. |
+
+- **No customer in a series.** Labels come from small fixed sets; a value outside its set is counted as
+  `other`. No user, workspace, meeting or session id is a label.
+- **Counts live in memory.** Each meeting-api process counts its own and starts from zero when it restarts.
+  With several replicas, read every one and add them up, but for `vexa_bot_admission_queue_depth`: take its largest value.
+- **Kubernetes:** read port `8080` of the meeting-api Service, the one whose name ends in `-meeting-api`. The chart denies
+  other namespaces by default, so let your Prometheus in with `networkPolicy.meetingApi.extraFrom`, for example
+  `- namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}`. The chart adds no
+  ServiceMonitor or scrape annotation: add your own.
+- **Lite:** meeting-api listens on port `8080` inside the container; the port is not published.
+
+On own servers only. Our cloud does not offer these counts to customers; your own meetings' outcomes are
+counted by [`GET /meetings/completion-summary`](/api/meetings#count-how-meetings-ended).
+
 ## One-time steps after upgrading
 
 Run these once on an existing install when you move to this release. They are safe to repeat.

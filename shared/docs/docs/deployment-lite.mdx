@@ -17,7 +17,7 @@ git clone https://github.com/Vexa-ai/vexa.git && cd vexa
 make lite
 ```
 
-`make lite` (= `make -C meetings/shared/deploy/lite all`) writes a minimal `.env` if you don't have one, pulls
+`make lite` (= `make -C meetings/shared/deploy/lite all`) creates the repository-root `.env` if you don't have one (a copy of `meetings/shared/deploy/compose/.env` when that exists, otherwise a minimal one), pulls
 `vexaai/vexa-lite:$IMAGE_TAG` (by default the release of your checkout, such as `v0.15.3`; a locally built `vexa-lite:dev` wins when present),
 starts the `vexa-lite-postgres` and `vexa-lite-storage` sidecars on the `vexa-lite-net` Docker
 network, boots the app container, waits on the gateway health endpoint, and probes the two

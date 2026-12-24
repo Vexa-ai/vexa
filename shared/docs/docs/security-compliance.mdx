@@ -19,7 +19,7 @@ transit a vendor's infrastructure. This page collects what a security review ask
   or `gateway.guard.enabled=false` to opt out). See [Configuration → Gateway edge protection](/configuration#gateway-edge-protection).
 - **Self-hosted STT, no egress.** Pair the stack with the
   [self-hosted transcription unit](/deployment#transcription-the-separate-gpu-unit) — bundled
-  GPU or CPU — and the audio path never calls out: ✅ **Docker
+  GPU or CPU — and, while `VEXA_PARTICIPANT_AUDIO` is off (the default), the audio path never calls out: ✅ **Docker
   Compose · Lite**, 🟡 **Kubernetes**, where the chart does not yet expose
   `TRANSCRIPTION_MODEL` as a value and you set it on the meeting-api Deployment
   via `extraEnv`, which the chart's own
@@ -209,7 +209,7 @@ door does not list.
 1. **The door listens on its own port.** It is port 8002 of the gateway process. No deploy surface
    publishes it: on compose it is reachable only on the compose network; on Kubernetes it has its
    own ClusterIP Service (`gateway-door`), and a NetworkPolicy admits only the peers you name. The door exists only where `VEXA_FLOWS_SERVICE_KEY` is set.
-2. **A fixed allow-list.** `FLOWS_OUTBOUND` in `meetings/gateway/vexa_gateway/service_door/app.py`
+2. **A fixed allow-list.** `FLOWS_OUTBOUND` in `meetings/gateway/vexa_gateway/service_door/calls.py`
    names every call flows makes, by domain, method and path. A call on it is forwarded to
    meeting-api or admin-api over the internal tier, naming the subject flows asked for. Anything else is
    `403 not_on_the_allow_list` and never leaves the gateway. Token minting (`/admin/*`), connections
@@ -266,7 +266,7 @@ Deny tests:
 
 | Protection | Test file | Tests |
 |---|---|---|
-| No session from a key; sign-ins end | `meetings/identity/vexa_identity/accounts/tests/test_session_credential.py`, `test_sign_in_expiry_backfill_pg.py` | `test_a_legacy_login_key_is_never_traded_for_a_session`, `test_sign_in_credentials_with_no_end_end_with_their_cookie` |
+| No session from a key; sign-ins end | `meetings/identity/vexa_identity/accounts/tests/test_session_credential.py`, `meetings/identity/vexa_identity/schema/tests/test_sign_in_expiry_backfill_pg.py` | `test_a_legacy_login_key_is_never_traded_for_a_session`, `test_sign_in_credentials_with_no_end_end_with_their_cookie` |
 | The websocket key travels outside the URL | `meetings/gateway/vexa_gateway/forward/tests/test_ws_key_subprotocol.py` | every test in the file |
 | An unconfirmed OAuth address signs nobody in | `meetings/clients/dashboard/tests/test_oauth_email.test.ts` | every test in the file |
 
