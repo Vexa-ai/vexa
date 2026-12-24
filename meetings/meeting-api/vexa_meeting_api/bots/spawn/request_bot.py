@@ -88,7 +88,8 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
         if ask.respawn_of is not None:      # every other row got its session in its own transaction
             await repo.create_session(meeting_id=meeting_id, session_uid=session_uid)
         workload = bot_workload(ask, row, session_uid=session_uid, invocation=invocation, hot=hot)
-        row, workload_id = await launch_workload(repo, runtime, workload, meeting_id=meeting_id, user_id=ask.user_id)
+        row, workload_id = await launch_workload(repo, runtime, workload, meeting_id=meeting_id, user_id=ask.user_id,
+                                                 fail_row=ask.respawn_of is None)
         await tear_down_if_stopped(repo, runtime, meeting_id, session_uid=session_uid, workload_id=workload_id,
                                    user_id=ask.user_id)
     except Exception:
