@@ -115,7 +115,8 @@ class WriteBack:
             raise ProfileStoreFailed(written=0, of=len(files), cause=e)
 
     async def _store_in_deployment(self, store: AuthSessionConfig, files: list[tuple[str, bytes]]) -> None:
-        """Each file under ``<userdata path>/browser-data/``."""
+        """Each file under ``<userdata path>/browser-data/``, one put each, over what is there; a failure
+        part way leaves the files put before it."""
         root = f"{store.userdata_path.strip('/')}/{BROWSER_DATA_DIR}"
         writer = self.writer_for(store)
         written = 0
