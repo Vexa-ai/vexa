@@ -1902,9 +1902,9 @@ services:
       # NEXTAUTH_SECRET). Unset, the link key is derived from NEXTAUTH_SECRET.
       - MAGIC_LINK_SECRET=${MAGIC_LINK_SECRET:-}
       # Public origin when self-hosting behind a domain/reverse-proxy (e.g. https://vexa.example.com).
-      # The emailed sign-in link is built ONLY from it (never from request headers): empty, the
-      # terminal sends no link. Setting an https:// value also flips auth cookies to Secure.
-      - NEXTAUTH_URL=${NEXTAUTH_URL:-}
+      # The emailed sign-in link is built ONLY from it (never from request headers), so set
+      # it for any address but this machine's own. Setting an https:// value also flips auth cookies to Secure.
+      - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:${TERMINAL_PORT:-13000}}
       # Proxies whose X-Forwarded-For names the client, for the sign-in link's per-client rate limit:
       # addresses or CIDR ranges, comma-separated. Only these and loopback are believed. A reverse proxy
       # on this host reaches the container from the compose network's gateway, so name it (for example
