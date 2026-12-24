@@ -1,4 +1,5 @@
-"""Audio the bot captured and never transcribed, as it reports it on its last event.
+"""Audio the bot captured and got no text for, as it reports it on its last event: audio never transcribed, and
+stretches a voice was heard in that no text came of.
 
 Kept on the meeting row at `data.transcript_gaps`, and left off every answer unless a
 reader asks for it.
@@ -20,6 +21,10 @@ GAP_KEYS = ("start", "end", "absolute_start_time", "absolute_end_time", "speaker
 HEARD_WITHOUT_TEXT = frozenset({
     "voice heard, no text kept", "voice heard, its text cut as over silence", "voice heard, too quiet to send",
 })
+
+
+# Of those, the one whose audio the bot did not send at all.
+NOT_SENT = "voice heard, too quiet to send"
 
 
 def heard_without_text(gap: Any) -> bool:
@@ -61,9 +66,22 @@ def sanitize_transcript_gaps(raw: Any) -> List[Dict[str, Any]]:
 
 
 def count_transcript_gaps(connection_id: Optional[str], gaps: List[Dict[str, Any]]) -> None:
-    """Log `transcript_gaps_recorded` once per meeting that lost audio: count, seconds, reasons.
+    """Log `transcript_gaps_recorded` once per meeting that lost audio: count, seconds, reasons. Stretches a voice
+    was heard in that got no text are not lost audio: they are counted apart, in `heard_count` and `heard_seconds`,
+    and a meeting with only those logs `transcript_heard_without_text` at info level instead.
     Never raises: a counter must not break the terminal it counts."""
     try:
+        heard = [g for g in gaps if heard_without_text(g)]
+        lost = service_gaps(gaps)
+        heard_fields = {"heard_count": len(heard), "heard_seconds": round(sum(float(g["end"]) - float(g["start"]) for g in heard), 3)}
+        if not lost:
+            if heard:
+                log_event(
+                    "transcript_heard_without_text", audience="system", level="info",
+                    span="lifecycle.terminal", meeting_id=connection_id, fields=heard_fields,
+                )
+            return
+        gaps = lost
         seconds = sum(float(g["end"]) - float(g["start"]) for g in gaps)
         reasons: Dict[str, int] = {}
         for g in gaps:
@@ -72,7 +90,7 @@ def count_transcript_gaps(connection_id: Optional[str], gaps: List[Dict[str, Any
         log_event(
             "transcript_gaps_recorded", audience="system", level="warning",
             span="lifecycle.terminal", meeting_id=connection_id,
-            fields={"gap_count": len(gaps), "gap_seconds": round(seconds, 3), "reasons": reasons},
+            fields={"gap_count": len(gaps), "gap_seconds": round(seconds, 3), "reasons": reasons, **heard_fields},
         )
     except Exception:  # noqa: BLE001 — see above
         pass

@@ -102,7 +102,7 @@ def test_every_key_the_contract_refuses_is_left_out():
 def test_the_contract_names_every_key_that_only_some_readers_get():
     check, _ = _contract()
     sent = {"bot_logs", "bot_logs_truncated"}
-    for key in OWNER_ONLY_KEYS - sent | {"transcript_gaps", "retained_context"}:
+    for key in OWNER_ONLY_KEYS - sent | {"transcript_gaps", "audio_levels", "retained_context"}:
         assert not check.is_valid({key: "x"}), key
     for key in sent:
         assert check.is_valid({key: "x"}), key

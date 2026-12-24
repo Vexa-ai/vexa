@@ -201,3 +201,36 @@ def test_a_stretch_answered_with_no_text_is_labelled_so_and_sent_to_nobody():
     assert labels == ["gap 00:05–00:08 (voice heard, no text)", "gap 00:09–00:11 (voice heard, no text)",
                       "gap 01:15–01:51 (not transcribed)"]
     assert "transcript_gaps" not in clean_meeting_data({"transcript_gaps": heard, "title": "t"})
+
+
+def test_a_stretch_never_sent_has_a_label_of_its_own():
+    from vexa_meeting_api.outputs.transcripts.gaps import render_gaps
+    unsent = [{"start": START_EPOCH + 5.0, "end": START_EPOCH + 7.5, "reason": "voice heard, too quiet to send"}]
+    assert [g["label"] for g in render_gaps(unsent, START)] == ["gap 00:05–00:08 (voice heard, not sent)"]
+
+
+def _counted(capsys, gaps):
+    client, _ = _receiver()
+    _drive(client, JOINING, ACTIVE, {"connection_id": "sess-gaps", "status": "completed", "exit_code": 0,
+                                     "completion_reason": "stopped", "transcript_gaps": gaps})
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    return {e.get("event"): e for e in lines if e.get("event", "").startswith("transcript_")}
+
+
+HEARD = [{"start": START_EPOCH + 5.0, "end": START_EPOCH + 7.0, "reason": "voice heard, no text kept"},
+         {"start": START_EPOCH + 9.0, "end": START_EPOCH + 12.0, "reason": "voice heard, too quiet to send"}]
+
+
+def test_a_meeting_with_only_voice_without_text_is_not_counted_as_lost_audio(capsys):
+    events = _counted(capsys, HEARD)
+    assert "transcript_gaps_recorded" not in events, events
+    fields = events["transcript_heard_without_text"]["fields"]
+    assert fields == {"heard_count": 2, "heard_seconds": 5.0}
+
+
+def test_lost_audio_is_counted_without_the_voice_that_got_no_text(capsys):
+    events = _counted(capsys, [*HEARD, GAPS[0]])
+    fields = events["transcript_gaps_recorded"]["fields"]
+    assert fields["gap_count"] == 1 and abs(fields["gap_seconds"] - 36.0) < 1e-6
+    assert fields["heard_count"] == 2 and fields["heard_seconds"] == 5.0
+    assert all(not k.startswith("voice heard") for k in fields["reasons"])
