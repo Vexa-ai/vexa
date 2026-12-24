@@ -1,0 +1,2 @@
+- **Repeating events that end on a plain date get their bot.** Some calendars write the end of a series as a date without a time. Vexa planned nothing for such a series and removed what it had planned. It now runs through that day, so with auto-join on, bots begin to come to these meetings.
+- **A repeating rule Vexa cannot read no longer removes the planned meeting.** The meeting stays, and the log says how many events could not be read.

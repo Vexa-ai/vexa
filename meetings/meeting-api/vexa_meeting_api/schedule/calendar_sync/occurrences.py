@@ -1,6 +1,7 @@
 """When a calendar event happens next, and whether two times name the same occurrence."""
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, time, timezone
 from itertools import takewhile
 from typing import Any, Optional
@@ -20,6 +21,22 @@ DEFAULT_LOOKBACK_S = 900
 OCCURRENCE_MATCH_S = 300
 
 
+_UNTIL_DATE = re.compile(r"(?<=UNTIL=)\d{8}(?=;|$)", re.IGNORECASE)
+
+
+class UnreadableRule(ValueError):
+    """A repeating event whose rule cannot be read: when it happens is unknown, not never."""
+
+
+def _through_its_last_day(rule: str, seed: datetime) -> str:
+    """The rule with an ``UNTIL`` that is a plain date read as the end of that day in the event's timezone. The
+    expansion takes only a time in UTC there."""
+    def end_of_day(found) -> str:
+        last = datetime.combine(datetime.strptime(found[0], "%Y%m%d"), time(23, 59, 59), tzinfo=seed.tzinfo)
+        return last.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return _UNTIL_DATE.sub(end_of_day, rule)
+
+
 def as_utc(value: Any) -> Optional[datetime]:
     """An icalendar DTSTART (datetime or all-day date) → tz-aware UTC datetime."""
     if isinstance(value, datetime):
@@ -35,6 +52,8 @@ def next_occurrence(comp, *, window_start: datetime, window_end: datetime, skip:
     (EXDATE-respecting) for a recurring event. ``None`` when nothing falls in the window.
     ``skip`` = occurrence datetimes claimed by RECURRENCE-ID override components — those
     instances belong to the overrides, never to the master's expansion.
+
+    ``UnreadableRule`` when the event repeats by a rule that cannot be read.
 
     With it the other time the occurrence may have been planned at, while a deployment changes over
     (``TwoReadings``)."""
@@ -56,11 +75,11 @@ def next_occurrence(comp, *, window_start: datetime, window_end: datetime, skip:
     # recomputed per instance. This also keeps EXDATE comparable: exclusions carry their own
     # correct offset, so a mismatched expansion silently resurrects cancelled instances.
     seed = raw_dtstart if isinstance(raw_dtstart, datetime) and raw_dtstart.tzinfo else dtstart
-    rule_text = rrule_prop.to_ical().decode()
     try:
+        rule_text = _through_its_last_day(rrule_prop.to_ical().decode(), seed)
         rule = rrulestr(rule_text, dtstart=seed)
-    except (ValueError, TypeError):
-        return None, None
+    except (ValueError, TypeError, AttributeError, OverflowError) as e:
+        raise UnreadableRule(type(e).__name__) from None
     exdates: set[datetime] = set(skip or ())
     ex_prop = comp.get("EXDATE")
     for ex in (ex_prop if isinstance(ex_prop, list) else [ex_prop] if ex_prop else []):

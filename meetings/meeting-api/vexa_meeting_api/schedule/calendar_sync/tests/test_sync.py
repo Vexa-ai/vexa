@@ -238,10 +238,40 @@ def test_parse_exdate_on_the_last_instance_ends_the_series_after_a_dst_change():
     assert _starts(cancelled, now=WINTER) == []
 
 
-def test_parse_date_only_until_is_not_expanded():
-    # UNTIL of a zoned series is a UTC time (RFC 5545, 3.3.10). A bare date is refused by the
-    # expansion, whichever zone it runs in, so the series does not import.
-    assert _starts(_event(rrule="FREQ=WEEKLY;BYDAY=WE;UNTIL=20270331", **SUMMER_START), now=WINTER) == []
+@pytest.mark.parametrize("until, expected", [
+    ("20270331", ["2026-12-23T14:00:00+00:00"]),
+    ("20261223", ["2026-12-23T14:00:00+00:00"]),       # its last day still counts
+    ("20261222", []),
+])
+@pytest.mark.parametrize("changeover", [None, (WINTER - timedelta(days=60), None)])
+def test_parse_a_series_that_ends_on_a_plain_date_runs_through_that_day(until, expected, changeover):
+    feed = _ics(_event(rrule=f"FREQ=WEEKLY;BYDAY=WE;UNTIL={until}", **SUMMER_START))
+    assert [ev["scheduled_at"] for ev in parse_ics(feed, now=WINTER, changeover=changeover)["events"]] == expected
+
+
+def test_parse_the_last_day_of_a_series_is_the_one_of_the_events_own_zone():
+    # 20:00 in Los Angeles on the 23rd is the 24th in UTC
+    late = _event(start="20260701T200000", tzid="America/Los_Angeles", rrule="FREQ=WEEKLY;BYDAY=WE;UNTIL=20261223")
+    assert _starts(late, now=WINTER) == ["2026-12-24T04:00:00+00:00"]
+
+
+def test_parse_a_rule_that_cannot_be_read_is_named_and_not_taken_for_a_cancelled_event():
+    parsed = parse_ics(_ics(_event(rrule="FREQ=WEEKLY;BYDAY=WE;UNTIL=20270331T150000", **SUMMER_START)), now=WINTER)
+    assert parsed["events"] == [] and parsed["cancelled_uids"] == []
+    assert parsed["unreadable_uids"] == ["uid-1"]
+
+
+async def test_a_planned_meeting_whose_rule_cannot_be_read_any_more_stays_and_the_log_says_so(caplog):
+    store = InMemoryTranscriptStore()
+    weekly = _event(start="20260708T150000Z", rrule="FREQ=WEEKLY")
+    await sync_user(store, 7, parse_ics(_ics(weekly), now=NOW))
+    broken = _ics(_event(start="20260708T150000Z", rrule="FREQ=WEEKLY;UNTIL=20270331T150000"))
+    with caplog.at_level("WARNING"):
+        result = await sync_user(store, 7, parse_ics(broken, now=NOW))
+    assert result["cancelled"] == [] and len(await store.list_meetings(7)) == 1
+    assert "repeating rule" in caplog.text
+    later = NOW + timedelta(days=30)      # a date that is over is retired as any other
+    assert len((await sync_user(store, 7, parse_ics(broken, now=later)))["cancelled"]) == 1
 
 
 def test_parse_hourly_series_plans_its_next_hour_across_a_dst_change():
