@@ -300,5 +300,10 @@ export const teamsMicButtonSelectors: string[] = [
   'button[aria-label*="mute mic" i]',
   'button[aria-label*="Ctrl+Shift+M" i]',
 ];
-// The same toggle while the microphone is off.
-export const teamsMicOffSelector = 'button[aria-label*="unmute" i]';
+// The same toggle while the microphone is off: one of the selectors above whose label offers to unmute, or a
+// button labelled just "Unmute". Other buttons that offer to unmute ("Unmute Alex" in the roster, "Ask to unmute")
+// are not the bot's microphone.
+export const teamsMicOffSelector = [
+  ...teamsMicButtonSelectors.map((s) => `${s}[aria-label*="unmute" i]`),
+  'button[aria-label="Unmute" i]',
+].join(', ');
