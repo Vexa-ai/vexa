@@ -52,14 +52,14 @@ async function call(landed: () => boolean = () => true) {
   check('somebody joins: no sound from that moment', c.j.off === 'somebody_joined');
   await pass(30_000);
   check('one notice, and the sound is back', c.notices.length === 1 && c.j.off === null, c.notices);
-  check(`one person joining costs at most 7 s of sound (${c.silentMs() / 1000} s)`, c.silentMs() <= 7_000, c.states);
+  check(`one person joining costs at most 11 s of sound (${c.silentMs() / 1000} s)`, c.silentMs() <= 11_000, c.states);
   c.j.end();
 }
 {
   const c = await call();
   await pass(5_000);
   c.join();
-  await pass(8_000);
+  await pass(12_000);
   check('somebody joins right after the first notice: they do not wait for a minute to be over', c.notices.length === 1 && c.j.off === null, c.states);
   c.j.end();
 }
@@ -87,7 +87,7 @@ async function call(landed: () => boolean = () => true) {
   const c = await call();
   await pass(300_000);
   c.join();
-  await pass(5_000);
+  await pass(9_000);
   c.join();
   await pass(2_000);
   check('somebody joins while the notice is on its way: it did not tell them, and the sound waits on',
@@ -113,7 +113,7 @@ async function call(landed: () => boolean = () => true) {
   const c = await call(() => lands);
   await pass(300_000);
   c.join();
-  await pass(8_000);
+  await pass(11_000);
   lands = true;
   await pass(30_000);
   check('a second try that shows brings the sound back', c.notices.length === 2 && c.j.off === null, c.states);
@@ -159,7 +159,7 @@ async function call(landed: () => boolean = () => true) {
   j.saw({ arrivals: 1, readable: true });
   j.firstNoticeStands();
   check('the page could not say who was there when the first notice was posted: nobody counts as told', j.off === 'somebody_joined');
-  await pass(5_000);
+  await pass(9_000);
   check('and it is posted once more', posted.length === 1 && j.off === null, posted);
   j.end();
 }

@@ -82,7 +82,7 @@ export function createParticipantAudio(
     said = off();
     if (!said) allowedAtMs = now();
     console.log(`[bot] participant audio: ${said ? `no sound (${said})` : 'sound goes out'}`);
-    // Sound that waits was said before somebody joined, to people who were told; without a chat nobody can say no to it.
+    // Sound that waits was said before somebody joined, to people who were told, and is still sent on this connection; without a chat nobody can say no to it.
     if (told.off) sender.forget();
     sender.message(soundState());
     // Names wait like sound does: they are stated when it goes on.
@@ -105,6 +105,7 @@ export function createParticipantAudio(
     ...overrides,
     ...target,
     greeting,
+    soundOn: () => said === null,
   });
   const stopReading = gate.onPass((frame: Frame) => {
     if (off()) return;

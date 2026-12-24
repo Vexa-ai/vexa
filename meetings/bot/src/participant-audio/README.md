@@ -25,9 +25,9 @@ joined through a worker's own backend rather than the page has no feed.
 says. What waits in the queue at that moment is dropped too, no name is sent, and the receiver is told why (`sound_state`). The transcript goes on.
 **When somebody joins**, frames are dropped until the notice was posted again and stands in the chat. This holds for everybody's sound, because
 whose sound a track carries is only guessed. The page tells a joining by its head count, by a new tile and by its spoken announcement, a quarter of a
-second apart (`gmeet-capture/src/people.ts`); a head count that cannot be read for two seconds pauses the sound too. The notice goes out 4 seconds
+second apart (`gmeet-capture/src/people.ts`); a head count that cannot be read for two seconds pauses the sound too. The notice goes out 8 seconds
 after the last joining. Within a minute of such a notice, the next one waits until the minute is over and nobody came for 10 seconds, so that a crowd gets
 at most one a minute and not one each. While people keep coming faster than that, the sound stays off. What already waits for a slow receiver was said before
-the joining and is still sent. Three notices in a row that do not show in the chat end the sound for the meeting.
+the joining and is still sent; when the connection was lost meanwhile, it is given up and told as a gap. Three notices in a row that do not show in the chat end the sound for the meeting.
 **The address** is checked by the outbound URL guard before each connection and again by the lookup the socket uses;
 redirects are not followed. Neither the address nor the secret is logged.

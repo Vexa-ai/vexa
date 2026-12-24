@@ -91,12 +91,12 @@ streams; binary messages carry the sound: 16-bit mono at 16 kHz with a 16-byte h
 `sound_state` with `"on": false` begins a pause, and the next one with `"on": true` ends it. `at_ms` says when. The time between them is
 **not silence**: people may have spoken, and it was not sent to you. It is not sent later either. The transcript goes on.
 
-- **Somebody joins** (`somebody_joined`): the sound of everybody pauses, and the bot posts your notice again 4 seconds later. The sound goes on
+- **Somebody joins** (`somebody_joined`): the sound of everybody pauses, and the bot posts your notice again 8 seconds later. The sound goes on
   once the notice stands in the chat.
 - **Many people join**: they get one notice together. After such a notice the next one waits at least a minute, and until nobody has
   joined for 10 seconds. While people keep coming faster than that, the pause lasts: expect no sound in the first minutes of a large meeting.
 - **The bot cannot see whether somebody joins** (`joinings_unseen`), for example because Google changed the page: no sound, until it can see
-  again and the notice was posted again.
+  again and the notice was posted again. A call so large that Google Meet shows no exact number of people gets no sound either.
 - **The notice does not show in the chat** after three tries (`notice_not_posted`): no more sound in this meeting.
 
 The bot sees a joining when Google Meet shows it, so a second or two of sound can still go out after somebody came in.
@@ -123,7 +123,8 @@ libraries answer pings on their own. The meeting and the transcript never wait f
 ## On your own server
 
 It is switched off. Set `VEXA_PARTICIPANT_AUDIO=true` on the meetings API (Helm: `meetingApi.participantAudio`) once every
-service and the bot image are of the same version. With 0.15.2 people who join later are not told of the sound: do not switch it on there.
+service and the bot image are of the same version. Versions 0.15.2 and 0.15.3 do not have
+the [pauses](#pauses), and people who join later are not told there: do not switch it on with them.
 
 Switch it off again before you go back to an earlier version. New requests are then refused with `422`, and a bot that was
 queued or is restarted joins without the sound. A bot already in a meeting goes on sending until it leaves; stop it to end

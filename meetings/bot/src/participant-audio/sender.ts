@@ -25,6 +25,9 @@ export interface SenderOptions {
   secret: string;
   /** What a receiver is told first on every connection: the meeting, then the streams that stand. */
   greeting: () => Message[];
+  /** Whether sound goes out now. If not, sound kept over a lost connection is given up when the receiver comes back: the
+   *  greeting then states no stream it could belong to. */
+  soundOn?: () => boolean;
   log: (line: string) => void;
   /** Opens a socket to a checked address; replaced in tests, whose receiver is on this machine. */
   dial?: (url: string, headers: Record<string, string>) => Promise<WebSocket>;
@@ -180,6 +183,7 @@ export class Sender {
   }
 
   private welcome(): void {
+    if (this.options.soundOn?.() === false) this.dropSound(() => true);
     this.accepted = true;
     this.attempts = 0;
     this.proofsFailed = 0;
@@ -221,8 +225,13 @@ export class Sender {
 
   private dropOld(): void {
     const oldest = this.now() - KEEP_MS;
+    this.dropSound((since) => since < oldest || this.keptBytes > KEEP_BYTES);
+  }
+
+  /** What is dropped is told as a gap. */
+  private dropSound(which: (since: number) => boolean): void {
     this.waiting = this.waiting.filter((w) => {
-      if (w.kind === 'message' || (w.since >= oldest && this.keptBytes <= KEEP_BYTES)) return true;
+      if (w.kind === 'message' || !which(w.since)) return true;
       this.keptBytes -= w.bytes.length;
       this.countLost(w.timeMs);
       return false;

@@ -11,7 +11,8 @@ import type { SoundOff } from './messages.js';
 export interface People { arrivals: number; readable: boolean }
 
 export interface JoiningTimes {
-  /** How long nobody may have come before the notice is posted, so that it reaches everybody who comes together. */
+  /** How long nobody may have come before the notice is posted. The page shows somebody a few seconds before they are in and
+   *  their chat takes lines; and whoever comes together gets one notice. */
   quietMs?: number;
   /** The same when a notice was posted a moment ago, since people are still coming in. */
   busyQuietMs?: number;
@@ -52,7 +53,7 @@ export class Joinings {
     private readonly canTell: () => boolean,
     private readonly onChange: () => void,
     private readonly now: () => number = Date.now,
-    { quietMs = 4_000, busyQuietMs = 10_000, apartMs = 60_000, retryMs = 20_000, tickMs = 250 }: JoiningTimes = {},
+    { quietMs = 8_000, busyQuietMs = 10_000, apartMs = 60_000, retryMs = 20_000, tickMs = 250 }: JoiningTimes = {},
   ) {
     this.times = { quietMs, busyQuietMs, apartMs, retryMs };
     this.timer = setInterval(() => void this.tell(), tickMs);

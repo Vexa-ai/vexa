@@ -182,6 +182,22 @@ async function toldFirst(): Promise<void> {
       got.frames.length === 1 && got.texts.filter((t) => t.type === 'bye').length === 1 && got.states.at(-1).on === true, got.states);
     await stop(feed, server);
   }
+  { // The connection is lost with sound waiting, somebody joins, and the receiver comes back during the pause.
+    const { got, server, feed, say, lands } = await open();
+    feed.notice(true);
+    await until(() => got.states.at(-1)?.on === true);
+    lands(false);
+    for (const c of server.clients) c.terminate();
+    await sleep(5);
+    say('Anna');
+    feed.people({ arrivals: 2, readable: true });
+    await until(() => got.connections === 2 && got.states.at(-1)?.reason === 'notice_not_posted');
+    await sleep(50);
+    check('a receiver that comes back during a pause gets no sound of a stream it was not told of',
+      got.frames.length === 0 && !JSON.stringify(got.texts).includes('Anna'), got.texts);
+    check('and is told what it did not get', got.texts.some((t) => t.type === 'gap' && t.reason === 'disconnected'), got.texts);
+    await stop(feed, server);
+  }
   { // Somebody joins, and then the notice cannot be posted any more.
     const { got, server, feed, say, notices, lands } = await open();
     feed.notice(true);
