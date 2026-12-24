@@ -29,6 +29,9 @@ from vexa_meeting_api.machinery.infra.logs import log_event
 # Must stay well above the transport timeout, or a slow live send is sent twice.
 DEFAULT_LEASE_SECONDS = 60.0
 
+# The failed sends in which the host gave no answer at all.
+_NO_ANSWER = ("transport_timeout", "transport_connection_error")
+
 # Written on an entry while it sits in the processing list: the lease clock, and a token that makes
 # the row unique so that clearing it clears exactly this one.
 _CLAIM_AT = "_claimed_at"
@@ -50,12 +53,17 @@ async def drain_retry_queue(
 
     `payload_filter` rewrites each stored payload before any use of it, so what is sent, put
     back or dead-lettered is always the filtered one. `now` drives the clock in a test.
+
+    A receiver (host and path) that did not answer (a timeout, a refused connection) is not tried again in
+    the same pass: its other entries go back unsent, as they were, so one silent receiver does not hold up
+    the rest, nor other receivers on the same host.
     """
     clock = time.time() if now is None else now
     lists = _Lists(key, processing_key, dead_letter_key)
     await _reclaim_stale_processing(redis, lists, now=clock, lease=lease)
 
     processed = 0
+    silent: set[tuple[str, str]] = set()  # held in this pass only: a path can carry a token
     for _ in range(await redis.llen(key)):
         claim = await _claim_next(redis, lists, clock, payload_filter)
         if claim is None:
@@ -68,12 +76,14 @@ async def drain_retry_queue(
             await _dead_letter(redis, lists, claim.entry, reason="max_age_exceeded", now=clock)
             await _release(redis, lists, claim)
             continue
-        if not _due(claim.entry, clock):
+        if not _due(claim.entry, clock) or _receiver(claim.entry.get("url")) in silent:
             await _put_back(redis, lists, claim, claim.waiting)
             continue
 
         attempt = await _send(claim.entry, transport)
         processed += 1
+        if attempt.error in _NO_ANSWER:
+            silent.add(_receiver(claim.entry.get("url")))
         if attempt.outcome is Outcome.DELIVERED:
             await _release(redis, lists, claim)
         elif attempt.outcome is Outcome.REFUSED:  # the next try would get the same answer
@@ -213,6 +223,15 @@ async def _dead_letter(
             "created_at": record["created_at"],
         },
     )
+
+
+def _receiver(url: Any) -> tuple[str, str]:
+    """Host and path: the one endpoint a URL names, without its query."""
+    try:
+        parts = urlsplit(str(url or ""))
+        return parts.hostname or "?", parts.path
+    except ValueError:
+        return "?", ""
 
 
 def _host(url: Any) -> str:
