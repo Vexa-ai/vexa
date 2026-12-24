@@ -38,5 +38,11 @@ start is not refused for it.
 feeds the health answer. `missing_capability_keys` names the keys a capability lacks; nothing outside the tests calls
 it.
 
+**The contract's own copy:** `meetings/shared/contracts/config.v1/preflight.py` holds the same rules for a
+meeting service that cannot import this library, which vendors it verbatim as `config_preflight.py`;
+`gate:config-contract` holds such a copy byte-equal. This library is ahead of that file in places:
+`shared/checks/tree/library_copies.py` compares only the top-level functions, classes and constants both define.
+The brain broker's `config_preflight.py` is a copy kept by hand, which no check holds equal and which differs.
+
 **Reading a setting:** `integer`, `number`, `boolean` and `text` take the key and its default and read the value as
 the check at the start did.

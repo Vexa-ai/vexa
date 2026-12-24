@@ -1,10 +1,8 @@
 """config.v1 preflight — the shared boot-time deployment-config validator.
 
-CANONICAL COPY: ``meetings/shared/contracts/config.v1/preflight.py``. Every adopted service vendors this
-file VERBATIM as ``config_preflight.py`` next to its ``config.v1.json`` declaration —
-``gate:config-contract`` enforces byte-equality — so the module is importable inside every image
-without a cross-domain package dependency (the services stay isolated bricks; they share a
-contract, not a code distribution).
+Copy of ``meetings/shared/contracts/config.v1/preflight.py`` for the brain's broker, kept by hand: no check
+holds it equal to that file, and it differs from it. The meeting services read the same rules through the
+shared library, ``vexa_shared.settings_check``.
 
 The three declaration classes (see the contract README):
 
