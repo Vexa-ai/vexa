@@ -274,21 +274,15 @@ def create_app(
     )
 
     # --- bots.spawn: POST /bots (invocation.v1 + runtime.v1) ---
-    # A fresh meeting must start on an EMPTY transcript stream. Wire a redis-backed purge (None offline)
-    # so the spawn can clear tc:meeting:{new_row_id} on a FRESH insert — a reused row id (e.g. after a DB
-    # id-sequence reset without a redis flush) would otherwise carry a prior generation's stale
-    # session_end and the terminal would show "Meeting ended" before the first word. continue_meeting is
-    # untouched (it keeps the reused row's stream). See bots/spawn/request_bot.py.
+    # No transcript stream purge is wired: a new meeting's stream is not cleared at spawn.
     #
     # No `fetch_bot_context` here: `request_bot` resolves this person's default bot name out of the
     # spawn context it already fetches for the transcription backend and the capture-signal
     # decision. Injecting a second fetcher made POST /bots ask identity for the same body twice.
-    _stream_purge = None
     app.include_router(_spawn.build_router(
         meeting_repo,
         runtime,
         service_authority,
-        transcript_stream_purge=_stream_purge,
         redis_grant=bot_redis.grant if bot_redis is not None else None,
         calls=calls,
         bot_accounts=bot_accounts,
