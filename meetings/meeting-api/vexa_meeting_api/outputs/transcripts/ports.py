@@ -87,7 +87,7 @@ KEPT_FIELDS = frozenset({
     # what the bot was asked to do
     "transcribe_enabled", "recording_enabled", "transcription_language", "transcription_provider",
     "voice_agent_enabled", "max_bot_time", "bot_account_id", "bot_account_verified_at", "auth_userdata_path", "call",
-    "voice_note", "webhook_url", "webhook_secret", "webhook_events", "bot_hot", "bot_hot_used", "bot_hot_before",
+    "voice_note", "webhook_url", "webhook_events", "bot_hot", "bot_hot_used", "bot_hot_before",
     # how its runs went, and what they count for
     "status_transition", "completion_reason", "completion_history", "failure_stage",
     "join_evidence", "bot_hot_ran", "bot_resources", "stop_requested", "stop_requested_at", "bot_wrote_at",
@@ -136,6 +136,8 @@ GONE_FIELDS = frozenset({
     # what a run needed while it ran, and what was sent for it
     "source", "source_keep", "queued_request", "leave_times", "leave_times_held", "chat_notice_first", "chat_unavailable",
     "webhook_delivery", "webhook_deliveries", "transcript_finalize_retried_at",
+    # the key its webhooks were signed with: the last one is sent from the row as it was read before the erase
+    "webhook_secret",
 })
 _FIELD_NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
 _reported: set = set()

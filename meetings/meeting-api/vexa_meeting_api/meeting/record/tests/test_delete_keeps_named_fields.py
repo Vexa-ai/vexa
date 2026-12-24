@@ -107,6 +107,11 @@ def test_the_hosts_that_were_sent_sound_stay_and_nothing_else_of_what_was_sent()
     assert after == {"outbound_events": {"participant_audio_hosts": ["sound.example.com"]}} == without_erased_fields(after)
 
 
+def test_the_key_that_signed_the_webhooks_goes_and_the_address_stays():
+    after = without_erased_fields({"webhook_url": "https://hooks.example.com/v", "webhook_secret": "signing-key"})
+    assert after == {"webhook_url": "https://hooks.example.com/v"}
+
+
 def test_no_field_is_listed_both_to_stay_and_to_go():
     assert not KEPT_FIELDS & GONE_FIELDS
 
