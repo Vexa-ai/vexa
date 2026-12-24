@@ -38,7 +38,8 @@ export function startTeamsSignals({ botName }: { botName?: string }): void {
       // indicator-silent / name-unresolved. They are logged, never turned
       // into a hint: a diagnostic that becomes a name is a fabricated name.
       onObservation: (o: Record<string, unknown>) => {
-        w.logBot?.('[TeamsSpeakers] observation ' + JSON.stringify(o));
+        // The log says that a name was read, never which: the observation itself carries it.
+        w.logBot?.('[TeamsSpeakers] observation ' + JSON.stringify('name' in o ? { ...o, name: Boolean(o.name) } : o));
         w.__vexaObservation?.('teams-speakers', o, Date.now());
       },
       onParticipant: (name: string) => { void w.__vexaParticipantSeen?.(name); },

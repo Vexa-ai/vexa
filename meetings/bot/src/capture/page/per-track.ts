@@ -38,7 +38,7 @@ export function startPerTrackCapture({ isTeams, isZoom, botName, talkTiles }: Pe
         }
       },
       onBind: (ch: number, name: string): void => {
-        w.logBot?.('[pertrack] bound ch=' + ch + ' → ' + name + ' (tile)');
+        w.logBot?.('[pertrack] bound ch=' + ch + ' (tile)');
         w.__vexaObservation?.('pertrack', { type: 'pertrack-bind', channel: ch, name, source: 'tile', tMs: Date.now() }, Date.now());
       },
     });
@@ -59,7 +59,7 @@ export function startPerTrackCapture({ isTeams, isZoom, botName, talkTiles }: Pe
           if (!w.__vexaTrackBound) w.__vexaTrackBound = new Map();
           const prev = w.__vexaTrackBound.get(ch);
           w.__vexaTrackBound.set(ch, name);
-          w.logBot?.('[pertrack] bound ch=' + ch + ' → ' + name + ' (' + votes + ' votes)');
+          w.logBot?.('[pertrack] bound ch=' + ch + ' (' + votes + ' votes' + (prev ? ', another name before' : '') + ')');
           w.__vexaObservation?.('pertrack', {
             type: prev ? 'pertrack-flip' : 'pertrack-bind',
             channel: ch, name, previous: prev, votes, tMs: Date.now(),

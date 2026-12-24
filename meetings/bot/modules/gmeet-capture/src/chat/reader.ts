@@ -109,12 +109,12 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
       if (!primed) continue;
       const justSent = claimSent(got.msg.text, got.unlabelled);
       if (isOwn(got.msg) || justSent) {
-        if (justSent) log(`chat: own line skipped (${got.unlabelled ? 'unlabelled' : `under "${got.msg.sender}"`})`);
+        if (justSent) log(`chat: own line skipped (${got.unlabelled ? 'unlabelled' : 'under a name'})`);
         continue;
       }
       recent.push(got.msg);
       if (recent.length > 30) recent.shift();
-      log(`chat ${got.msg.sender}: ${got.msg.text.slice(0, 60)}`);
+      log(`chat: a line of ${got.msg.text.length} characters`);
       try { opts.onMessage(got.msg); } catch { /* never break capture */ }
     }
   };

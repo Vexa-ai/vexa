@@ -96,7 +96,7 @@ verification, two kinds:
 
 - **`http`** — one authenticated request (`Authorization: Bearer <auth_key>`) to
   `<url_key><path>`. An `unauthorized_statuses` answer (default 401/403) or a network
-  failure/timeout ⇒ **misconfigured** with a reason; ANY other status (400/404/405/…) proves the
+  failure/timeout ⇒ **misconfigured** with a reason, and so does a 5xx in the shared check; ANY other status (400/404/405/…) proves the
   endpoint is reachable and the credential accepted ⇒ ok.
 - **`file`** — a credentials file as visible to THIS service: the `path_key`'s own path, then any
   `fallback_paths` (in-container mirror mounts of a docker-HOST path — see the runtime's
