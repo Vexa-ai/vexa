@@ -124,6 +124,10 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
       curl ca-certificates unzip gpgv \
  && usermod -aG pulse-access root 2>/dev/null || true \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
+# The bot and the dashboard are installed in their own stages and run with `node`: this image needs no
+# package manager, so the base's go, with the packages npm bundles.
+RUN rm -rf /usr/lib/node_modules/npm /usr/lib/node_modules/corepack /usr/lib/node_modules/yarn \
+      /usr/bin/npm /usr/bin/npx /usr/bin/corepack /usr/bin/yarn /usr/bin/yarnpkg
 
 # The aws CLI: a signed-in bot restores its stored browser session with `aws s3` (@vexa/remote-browser
 # session/profile.ts). AWS's own v2 installer, as in the bot's image (the Ubuntu archive has no awscli),
