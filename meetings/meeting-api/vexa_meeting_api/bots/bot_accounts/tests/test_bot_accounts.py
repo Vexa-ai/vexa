@@ -415,6 +415,43 @@ def test_the_view_proxies_novnc_files_for_the_owner(rig):
                            headers=rig.as_(OWNER)).status_code == 405
 
 
+def test_the_view_files_ask_the_runtime_nothing_and_an_expired_session_shows_none(rig):
+    sid = rig.open().json()["session_id"]
+    rig.upstream.files = {f"http://vexa-bs-{sid}:6080/app/f{n}.js": (200, "text/javascript", b"f")
+                          for n in range(10)}
+    asked = []
+    get_workload = rig.runtime.get_workload
+
+    async def counted(workload_id):
+        asked.append(workload_id)
+        return await get_workload(workload_id)
+    rig.runtime.get_workload = counted
+    for n in range(10):
+        assert rig.client.get(f"/bot-accounts/sessions/{sid}/view/app/f{n}.js",
+                              headers=rig.as_(OWNER)).status_code == 200
+    assert asked == []
+    now = rig.ba.clock()
+    rig.ba.clock = lambda: now + 10_000
+    before = len(rig.upstream.fetched)
+    assert rig.client.get(f"/bot-accounts/sessions/{sid}/view/app/f0.js", headers=rig.as_(OWNER)).status_code == 404
+    assert len(rig.upstream.fetched) == before
+
+
+def test_a_view_file_of_a_session_whose_workload_stopped_closes_it(rig):
+    sid = rig.open().json()["session_id"]
+
+    async def gone(url):
+        raise ConnectionError("no workload")
+
+    async def stopped(workload_id):
+        return {"workloadId": workload_id, "state": "stopped"}
+    rig.upstream.fetch = gone
+    rig.runtime.get_workload = stopped
+    r = rig.client.get(f"/bot-accounts/sessions/{sid}/view/vnc.html", headers=rig.as_(OWNER))
+    assert r.status_code == 404, r.text
+    assert rig.client.get(f"/bot-accounts/sessions/{sid}", headers=rig.as_(OWNER)).json()["status"] == "failed"
+
+
 @pytest.mark.parametrize("path", ["app/..%2F..%2Fetc/passwd", "app/%2e%2e/x.js", "etc/passwd",
                                   "app/.hidden", "app//x.js", "vnc.html%3Fx"])
 def test_the_view_refuses_anything_but_the_novnc_files(rig, path):
