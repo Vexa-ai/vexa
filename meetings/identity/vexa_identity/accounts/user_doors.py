@@ -88,7 +88,7 @@ async def patch_user_by_id(user_id: int, patch: UserAdminPatch,
 
 @router.delete("/admin/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT,
             dependencies=[Depends(verify_admin_token)])
-async def delete_user_by_id(user_id: int, db: AsyncSession = Depends(get_db)):
+async def delete_user_by_id(user_id: int, response: Response, db: AsyncSession = Depends(get_db)):
     """DELETE one person and everything keyed to them. Irreversible.
 
     WHY IT HAS TO EXIST. There was no per-user delete anywhere in the product, so the only way
@@ -108,8 +108,9 @@ async def delete_user_by_id(user_id: int, db: AsyncSession = Depends(get_db)):
     other services, and a route that reached into them would be this service writing three
     surfaces it does not own. `subject_reset` clears them through their own owners. One
     exception, asked through its owner's own door before anything is deleted here: the meetings
-    with their recordings (`account_erase.erase_meetings`, meeting-api). An individual account's
-    org of one is identity's own and goes too.
+    with their recordings (`account_erase.erase_meetings`, meeting-api). Where meeting-api's address is
+    unknown the recording files stay, and the answer says so (`X-Vexa-Recording-Files: kept`). An
+    individual account's org of one is identity's own and goes too.
 
     meeting-api is waited for with NO transaction open: an erase may take minutes, and a database
     that ends idle transactions (60 s on Compose and Helm) would fail the delete after it.
@@ -121,7 +122,8 @@ async def delete_user_by_id(user_id: int, db: AsyncSession = Depends(get_db)):
     known = {row[0] for row in (await db.execute(meetings_of)).all()}
     await db.rollback()   # ends the read's transaction; nothing was written
     # FIRST: the meeting rows are all that names the recording files.
-    await account_erase_mod.erase_meetings(user_id)
+    if not await account_erase_mod.erase_meetings(user_id):
+        response.headers.update(account_erase_mod.FILES_KEPT)
 
     user = (await db.execute(
         select(User).where(User.id == user_id).with_for_update()

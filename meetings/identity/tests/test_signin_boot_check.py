@@ -37,6 +37,13 @@ def test_well_formed_lists_boot(boot_env):
     assert _boot() is not None
 
 
+def test_a_misspelt_admission_mode_refuses_the_boot_and_is_not_printed(boot_env):
+    boot_env.setenv("VEXA_BOT_ADMISSION_MODE", "zz-shadwo")
+    with pytest.raises(ConfigError) as refused:
+        _boot()
+    assert "VEXA_BOT_ADMISSION_MODE" in str(refused.value) and "zz-shadwo" not in str(refused.value)
+
+
 def test_unset_lists_boot(boot_env):
     assert _boot() is not None
 

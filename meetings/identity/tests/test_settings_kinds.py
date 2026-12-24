@@ -69,9 +69,7 @@ def test_each_switch_means_what_it_meant_in_the_earlier_releases(word, monkeypat
     assert storage._endpoint().startswith("https://") is (low == "true") is settings.boolean("MINIO_SECURE", False)
 
     monkeypatch.setenv("VEXA_BOT_LIMITS", word)
-    assert limits.bot_limits_off() is (word == "off")
-    if low != "off":        # "OFF" is no "off" to the service, and the limits stay on
-        assert settings.boolean("VEXA_BOT_LIMITS", False) is True
+    assert limits.bot_limits_off() is (low == "off")
 
     on = low not in ("0", "false", "off", "no")
     monkeypatch.setenv("VEXA_SIGNIN_INVITES_ADMIT", word)

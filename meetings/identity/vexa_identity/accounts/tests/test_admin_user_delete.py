@@ -174,6 +174,7 @@ def test_it_needs_the_admin_token_and_404s_on_an_unknown_user(client):
 def _erasing(monkeypatch, during):
     async def erase(user_id, **_):
         await during(user_id)
+        return True
 
     monkeypatch.setattr(account_erase, "erase_meetings", erase)
 

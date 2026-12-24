@@ -65,6 +65,15 @@ def test_unreadable_environment_values_are_left_out(monkeypatch):
     assert valid == {} and len(problems) == 6
 
 
+def test_only_a_mode_that_is_no_mode_is_a_problem_at_the_start(monkeypatch):
+    for word in ("", "off", "shadow", "on", " ON "):
+        _env(monkeypatch, mode=word)
+        assert bot_admission.boot_problems() == []
+    _env(monkeypatch, mode="zz-shadwo")
+    (problem,) = bot_admission.boot_problems()
+    assert problem == "VEXA_BOT_ADMISSION_MODE must be one of off, shadow, on"
+
+
 def test_stored_user_data_is_never_read(monkeypatch):
     user = _user(data={"bot_admission": {"mode": "on"}, "bot_limits": {"admission": {"mode": "on"}}})
     assert bot_admission.resolve(user)["admission"] == {"mode": "off"}

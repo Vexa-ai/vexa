@@ -115,7 +115,8 @@ credentials of sign-ins, so you cannot delete one there by mistake.
 curl -X DELETE "$ADMIN/admin/users/1" -H "X-Admin-API-Key: $ADMIN_TOKEN"
 ```
 
-`204` means the account is gone, with its meetings, transcripts, recordings and keys. The meetings service
+`204` means the account is gone, with its meetings, transcripts, recordings and keys. If the answer carries the header
+`X-Vexa-Recording-Files: kept`, the recording files are still in your object store (see below). The meetings service
 erases the recording files first and confirms; only then are the rows deleted. It cannot be undone, and
 copies in your own backups expire by your backup policy.
 
@@ -126,8 +127,11 @@ copies in your own backups expire by your backup policy.
 | `502` | The meetings service did not confirm. The account stays. Meetings and recordings may already be erased; calling again finishes the rest. |
 
 admin-api finds the meetings service at `MEETING_API_URL`, which compose, Helm and Lite set. If you run
-admin-api without it, the rows are deleted but the recording files stay in your object store, and each
-delete logs a warning that says so. Signed-in bot accounts are kept by the secret store: remove them first
+admin-api yourself, give it the address at which it reaches the Meeting API, such as
+`MEETING_API_URL=http://meeting-api:8080`, and the same `INTERNAL_API_SECRET` as the Meeting API. Without the
+address the rows are deleted but the recording files stay in your object store: the answer says so with
+`X-Vexa-Recording-Files: kept`, and so does a warning in the log. Those files are under `recordings/<id>/` and
+`signal/<id>/`, where `<id>` is the account's number. Signed-in bot accounts are kept by the secret store: remove them first
 with `DELETE /bot-accounts/{id}`.
 
 <Warning>

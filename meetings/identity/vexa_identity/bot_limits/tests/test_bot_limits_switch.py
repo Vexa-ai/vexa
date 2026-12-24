@@ -1,5 +1,5 @@
-"""The bot limit switch (VEXA_BOT_LIMITS) at admin-api's cap answer. Exactly "off" lifts the cap of
-pay-as-you-go accounts (subscription_tier bot_service) and of no other tier; any other value, or
+"""The bot limit switch (VEXA_BOT_LIMITS) at admin-api's cap answer. "off", in any letter case, lifts the
+cap of pay-as-you-go accounts (subscription_tier bot_service) and of no other tier; any other value, or
 unset, enforces every cap. The admin account's 0 and a cap of 0 or below hold whatever the switch
 says (a guard, not a limit)."""
 import pytest
@@ -8,7 +8,8 @@ from vexa_identity.signin import admin_account as aa
 from conftest import requires_docker
 from test_admin_account import ADMIN, PERSON, _h, _mk, _token, _who, client  # noqa: F401  (fixture reuse)
 
-SWITCH = [("off", True), ("OFF", False), (" off", False), ("on", False), (None, False), ("no", False)]
+SWITCH = [("off", True), ("OFF", True), ("Off", True), (" off", True), ("on", False), ("", False), (None, False),
+          ("no", False), ("NO", False), ("false", False), ("0", False)]
 TIERS = ["individual", "startup", "standard", "api_key_trial", "commitment_25", None]
 
 

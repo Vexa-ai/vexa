@@ -32,8 +32,8 @@ setting ``VEXA_BOT_ADMISSION_MODE=off`` switches admission off in one step.
 * ``queue``: ``on`` makes a start over the ceiling wait in a queue with an entry time instead of
   being refused; ``off`` (default) refuses it as before.
 
-A value that does not clean (an unknown mode, a number out of range) is left out and logged once per
-process as ``bot_admission_env_unreadable``; an unreadable ``mode`` is ``off``.
+An unknown ``mode`` refuses the boot (``boot_problems``). Any other value that does not clean is left out and
+logged once per process as ``bot_admission_env_unreadable``.
 """
 from __future__ import annotations
 
@@ -45,6 +45,7 @@ from fastapi import HTTPException, status
 
 from vexa_identity import logs as obs
 from vexa_identity.bot_limits import raise_
+from vexa_identity.declared_settings import settings
 from vexa_identity.signin import admin_account
 
 #: The bot-context field.
@@ -126,6 +127,12 @@ def env_half() -> Tuple[Dict[str, str], List[str]]:
     return valid, problems
 
 
+def boot_problems() -> List[str]:
+    """An admission mode that is none of ``MODES``, for the check before the service serves. Never quotes it."""
+    mode = os.environ.get(ENV_PREFIX + "MODE", "").strip().lower()
+    return [] if not mode or mode in MODES else [f"{ENV_PREFIX}MODE must be one of {', '.join(MODES)}"]
+
+
 _logged_problems: set = set()
 
 
@@ -170,9 +177,9 @@ UNCAPPED_TIER = "bot_service"
 
 
 def bot_limits_off() -> bool:
-    """The bot limit switch (VEXA_BOT_LIMITS, config.v1): exactly "off" lifts the cap of
+    """The bot limit switch (VEXA_BOT_LIMITS, config.v1): "off", in any letter case, lifts the cap of
     pay-as-you-go accounts. Any other value, or unset, enforces every account's cap."""
-    return os.getenv("VEXA_BOT_LIMITS") == "off"
+    return not settings.boolean("VEXA_BOT_LIMITS", True)
 
 
 def is_pay_as_you_go(data: Any) -> bool:

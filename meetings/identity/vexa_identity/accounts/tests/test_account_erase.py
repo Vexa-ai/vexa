@@ -35,12 +35,13 @@ def _erase(answer):
             raise answer
         return httpx.Response(answer, json={})
 
-    asyncio.run(account_erase.erase_meetings(7, transport=httpx.MockTransport(handler)))
+    seen.append(asyncio.run(account_erase.erase_meetings(7, transport=httpx.MockTransport(handler))))
     return seen
 
 
 def test_the_person_is_named_to_meeting_api_with_the_internal_secret():
-    (request,) = _erase(200)
+    request, erased = _erase(200)
+    assert erased is True
     assert (request.method, str(request.url)) == ("POST", "http://meeting-api:8080/internal/users/7/erase")
     assert request.headers["X-Internal-Secret"] == SECRET
 
@@ -58,7 +59,7 @@ def test_anything_but_a_confirmation_refuses(answer, refusal):
 def test_without_meeting_api_nothing_is_asked_and_the_log_says_the_files_stay(monkeypatch, caplog):
     monkeypatch.delenv("MEETING_API_URL")
     with caplog.at_level(logging.WARNING, logger="admin_api"):
-        assert _erase(RuntimeError("must not be called")) == []
+        assert _erase(RuntimeError("must not be called")) == [False]
     assert "recording files of user 7 stay" in caplog.text
 
 
@@ -96,11 +97,12 @@ def route(monkeypatch):
     app = create_app()
     app.dependency_overrides[get_db] = session
 
-    def call(confirm):
+    def call(confirm, known=True):
         async def erase(user_id, **_):
             log.append(f"erase {user_id}")
             if not confirm:
                 raise HTTPException(502, detail="not deleted")
+            return known
 
         monkeypatch.setattr(account_erase, "erase_meetings", erase)
         return TestClient(app).delete("/admin/users/7", headers={"X-Admin-API-Key": ADMIN}), log
@@ -123,3 +125,11 @@ def test_unconfirmed_nothing_is_deleted_and_a_retry_goes_through(route):
     assert log[-1] == "erase 7" and not [step for step in log if step.startswith("DELETE")]
     r, _ = route(True)
     assert r.status_code == 204
+
+
+def test_the_answer_says_when_the_recording_files_stay(route):
+    r, log = route(True, known=False)
+    assert (r.status_code, r.content) == (204, b"") and log[-1] == "commit"
+    assert r.headers["X-Vexa-Recording-Files"] == "kept"
+    r, _ = route(True)
+    assert "X-Vexa-Recording-Files" not in r.headers

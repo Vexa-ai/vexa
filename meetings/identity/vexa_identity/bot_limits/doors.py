@@ -2,6 +2,7 @@
 starts.
 """
 import logging
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -56,18 +57,21 @@ async def raise_bot_cap(user_id: int, asked: bot_limits.RaiseRequest, db: AsyncS
 
 @router.delete("/admin/users/{user_id}/bot-limits/raise", response_model=UserResponse,
             dependencies=[Depends(verify_admin_token)])
-async def clear_bot_cap_raise(user_id: int, db: AsyncSession = Depends(get_db)):
-    """END this account's raise now; its own cap holds again. Admin credential only."""
+async def clear_bot_cap_raise(user_id: int, asked: Optional[bot_limits.ClearRequest] = None,
+                              db: AsyncSession = Depends(get_db)):
+    """END this account's raise now; its own cap holds again. Admin credential only. The body may say who
+    and why (`set_by`, `reason`); both are logged and kept with the ended raise on the account."""
     from sqlalchemy.orm import attributes
 
     user = (await db.execute(select(User).where(User.id == user_id).with_for_update())).scalar_one_or_none()
     if not user:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
-    user.data = bot_limits.without_raise(user.data)
+    asked = asked or bot_limits.ClearRequest()
+    user.data = bot_limits.without_raise(user.data, asked)
     attributes.flag_modified(user, "data")
     await db.commit()
     await db.refresh(user)
-    logger.info("bot cap raise cleared: user=%s", user_id)
+    logger.info("bot cap raise cleared: user=%s set_by=%r reason=%r", user_id, asked.set_by, asked.reason)
     return UserResponse.model_validate(user)
 
 

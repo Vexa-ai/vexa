@@ -159,10 +159,13 @@ first: most services name the settings to correct there. Change 5 says which do 
 - **Not yet:** the MCP server and the credential broker stop for a required setting that is missing, and name it, but do not check whether a
   number is a number. The MCP server with a wrong `PORT` stops without naming it. The dashboard does not check its settings at the start.
 - **Still replaced by the default:** some settings of the bots, also in the five services. `BOT_MAX_ACTIVE_MS` that is not a number means
-  four hours, `VEXA_MEET_RESPAWN_DELAYS_S` that cannot be read means `30,60`, and an unknown word in `VEXA_BOT_ADMISSION_MODE` means `off`,
-  with a warning. Check these yourself.
+  four hours, and `VEXA_MEET_RESPAWN_DELAYS_S` that cannot be read means `30,60`. Check these yourself.
+- **One of a few words:** `VEXA_BOT_ADMISSION_MODE` on the admin API is `off`, `shadow` or `on`. Any other word stops the start; it used to
+  mean `off`, with a warning.
 - **Yes or no:** a word that is neither, such as `WARMUP=enabled` in the transcription service or `RUNTIME_K8S_ADOPT_UNLABELLED=enabled` in
   the runtime, stops the start too. Write `true` or `false`.
+- **`VEXA_BOT_LIMITS` in any letter case:** `OFF` and `Off` now switch the bot limit off, as `off` does; they used to leave it on. Switched
+  off, it lifts the bot cap of pay-as-you-go accounts. If you wrote it in capitals and want the cap, take the setting out.
 - **Before you upgrade:** look for warnings in the services you run now, and correct what they name:
 
   ```bash
@@ -371,6 +374,7 @@ first: most services name the settings to correct there. Change 5 says which do 
   may still be stopped when the meter recovers: if it answered later than `timeout_ms` for more than about `response_max_age_seconds` (30 by
   default), or its answer was lost, the decision it stored comes back too old. To keep the old behaviour, add `"continuation_on_unavailable": "stop"` to `VEXA_SERVICE_AUTHORITY_CONFIG`. New bots are refused while it is down, as before.
 - **Deleting an account** with `MEETING_API_URL` set answers `409` or `502` when its recordings could not be removed, and keeps the account.
+  Without `MEETING_API_URL` the recording files stay, and the `204` carries `X-Vexa-Recording-Files: kept`.
 
 ## Upgrading while bots run
 

@@ -4,7 +4,10 @@ The account's own cap stays ``users.max_concurrent_bots``. A raise is kept in ``
 as ``{max, until, set_by, reason, set_at}`` and is written only by the admin-credential routes
 ``PUT``/``DELETE /admin/users/{id}/bot-limits/raise``. While ``now < until`` the cap in force is the larger of the
 two; after ``until`` the raise is ignored, so it ends by itself. A raise only raises: it never lowers a cap, and it
-never lifts a blocked account (own cap 0) or the instance admin account. It changes nothing for a pay-as-you-go
+never lifts a blocked account (own cap 0) or the instance admin account. A raise taken back early stays as
+``users.data["bot_limits"]["last_raise"]``, with ``{cleared_at, cleared_by, clear_reason}``, and lifts nothing.
+``set_by`` and ``cleared_by`` are what the caller says: the admin credential is one key, so no name is proven.
+It changes nothing for a pay-as-you-go
 account while the bot limit switch (VEXA_BOT_LIMITS) is off, since then no cap is answered for it
 (``limits.bot_cap``). No schema change.
 """
@@ -17,6 +20,7 @@ from pydantic import BaseModel, Field, field_validator
 
 KEY = "bot_limits"
 RAISE_KEY = "raise"
+LAST_KEY = "last_raise"
 _INT4_MAX = 2147483647
 
 #: Bounds on what an operator may grant, so a slip of the keyboard is refused: not a plan, not a limit.
@@ -89,19 +93,35 @@ class RaiseRequest(BaseModel):
         return until.isoformat().replace("+00:00", "Z")
 
 
+class ClearRequest(BaseModel):
+    """``DELETE /admin/users/{id}/bot-limits/raise``, whose body may be left out: who ends the raise, and why."""
+
+    set_by: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    reason: Optional[str] = Field(default=None, min_length=1, max_length=500)
+
+    model_config = {"extra": "forbid", "str_strip_whitespace": True}
+
+
+def _stamp(now: Optional[datetime]) -> str:
+    return (now or datetime.now(timezone.utc)).isoformat().replace("+00:00", "Z")
+
+
 def with_raise(data: Any, asked: RaiseRequest, now: Optional[datetime] = None) -> dict:
     """``users.data`` with this raise in place of any other; every other key is kept."""
-    stamp = (now or datetime.now(timezone.utc)).isoformat().replace("+00:00", "Z")
     held = {"max": asked.max_concurrent_bots, "until": asked.until, "set_by": asked.set_by,
-            "reason": asked.reason, "set_at": stamp}
+            "reason": asked.reason, "set_at": _stamp(now)}
     return {**_layer(data), KEY: {**_layer(_layer(data).get(KEY)), RAISE_KEY: held}}
 
 
-def without_raise(data: Any) -> dict:
-    """``users.data`` with no raise; every other key is kept."""
+def without_raise(data: Any, asked: Optional[ClearRequest] = None, now: Optional[datetime] = None) -> dict:
+    """``users.data`` with no raise, and the one it held as the last raise; every other key is kept."""
+    asked = asked or ClearRequest()
     out = _layer(data)
     limits = _layer(out.get(KEY))
-    limits.pop(RAISE_KEY, None)
+    held = _layer(limits.pop(RAISE_KEY, None))
+    if held:
+        limits[LAST_KEY] = {**held, "cleared_at": _stamp(now), "cleared_by": asked.set_by,
+                            "clear_reason": asked.reason}
     if limits:
         out[KEY] = limits
     else:
