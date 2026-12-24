@@ -32,7 +32,10 @@ class IdentityApiKeys:
             raise KeysUnavailable(type(e).__name__) from e
         if r.status_code != 200:
             raise KeysUnavailable(f"identity answered {r.status_code}")
-        body = r.json()
+        try:
+            body = r.json()
+        except ValueError as e:
+            raise KeysUnavailable("identity answered no JSON") from e
         if not isinstance(body, dict) or not isinstance(body.get("active"), bool):
             raise KeysUnavailable("identity answered no state")
         return body["active"]
