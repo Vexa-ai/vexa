@@ -192,7 +192,7 @@ spec:
             # diagnostics.captureSignal (default "false"): no captured-signal tape unless turned on.
             - name: VEXA_CAPTURE_SIGNAL_DEFAULT
               value: {{ include "vexa.captureSignalDefault" . | quote }}
-            # The runtime's own value: a longer time in a request's automatic_leave is refused.
+            # The runtime's own value: a longer time in a request's automatic_leave is shortened to it.
             - name: BOT_MAX_ACTIVE_MS
               value: {{ .Values.runtime.maxActiveMs | default "" | quote }}
             - name: VOICE_NOTE_MAX_DURATION_SEC

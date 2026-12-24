@@ -28,7 +28,7 @@ FAULT_KINDS = START_REFUSING_KINDS | {"internal_address"}
 DEFAULT_MODEL = "whisper-1"     # what the bot sends when the person saved none
 FAULT_TTL_S = 60.0
 _CACHE_MAX = 4096  # the oldest verdict goes first
-_MAX_TIMEOUT_S = 10.0  # bot-context 5 s + this + the spawn stays under the gateway's 30 s hop
+_MAX_TIMEOUT_S = 10.0  # bot-context, asked twice, 10 s + this + the spawn stays under the gateway's 30 s hop
 
 REASONS = {
     "unauthorized": "the endpoint rejected the token (missing or wrong)",

@@ -37,7 +37,7 @@
       "key": "NEXTAUTH_SECRET",
       "class": "required-explicit",
       "secret": true,
-      "description": "Signs the cookies of Google and Microsoft sign-in and the round trip to Zoom and Google Calendar. Under 32 bytes, as every value this repository published is, the start is refused.",
+      "description": "Signs the cookies of Google and Microsoft sign-in. Under 32 bytes, as every value this repository published is, the start is refused.",
       "targets": [
         "compose",
         "helm",

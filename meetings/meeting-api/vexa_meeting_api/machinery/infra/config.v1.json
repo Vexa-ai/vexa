@@ -575,7 +575,7 @@
    ],
    "class": "defaulted",
    "default": "14400000",
-   "description": "longest time a bot stays active in one meeting (ms), the same value the runtime gives every bot. A longer time in a request's automatic_leave is refused (422), and a bot's token lasts at least as long as this lets it run. A hot longest active time (capture.maxActiveMs, 1 to 8 h) takes its place for the launches it names",
+   "description": "longest time a bot stays active in one meeting (ms), the same value the runtime gives every bot. A longer time in a request's automatic_leave is shortened to it, and a bot's token lasts at least as long as this lets it run. A hot longest active time (capture.maxActiveMs, 1 to 8 h) takes its place for the launches it names",
    "targets": [
     "compose",
     "helm",
