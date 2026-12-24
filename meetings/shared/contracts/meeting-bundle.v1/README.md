@@ -44,6 +44,8 @@ workspace/<path>       optional — files of the meeting's workspace, as a tree
   and the meeting's id there. An importer never reuses either as an id.
 - Times are ISO-8601 UTC. Transcript `start`/`end` are seconds from `meeting.start_time`.
 - `meeting.media[]` declares each `media/` file (`type` audio|video, `format`, `duration_seconds`).
+  A screen recording's playlist is not carried: an export leaves it out when the same recording has the
+  picture in one file, and is refused otherwise.
 - `participants` are display names only.
 - `meeting.context` (optional, format 1.1) says what the meeting was: `duration_seconds`,
   `meeting_url` (https, no query and no fragment), `calendar_event_id`, `workspace_id`, the

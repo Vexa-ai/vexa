@@ -765,7 +765,8 @@ curl -OJ -H "X-API-Key: $API_KEY" "$API_BASE/meetings/42/export"
 
 `200` with `application/zip` and `Content-Disposition: attachment`. `404` when the caller cannot see
 the meeting, `403` when they see it through a share or a workspace but do not own it, `409` while a
-bot is in it, `502` when a recording cannot be read (the export is refused, never produced without it).
+bot is in it or when a screen recording is kept only as a playlist, which a bundle cannot carry; `502` when a recording
+cannot be read. The export is refused, never produced without a recording.
 `media=false` leaves recordings out. `POST` the same path with a parts archive as the body
 to have those parts placed in the bundle ([`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/meetings/shared/contracts/meeting-bundle.v1)).
 
