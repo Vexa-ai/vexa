@@ -11,7 +11,7 @@ they add no image.
 | `storage_init.py` | Compose `storage-init` | The order of the steps in [steps/](steps/README.md); a failing step stops the start. Below, what each proves. |
 | `s3_copy.py` | both, via `migrate-from-minio.sh` | Verifying, resumable S3 → S3 copy. Uploads are read back and compared by SHA-256; the manifest records source and target size/ETag. Reruns preserve target edits and deletions, reporting them in `summary.json`. Identical untracked target objects are adopted without uploading. Deletes nothing. |
 | `migrate-from-minio.sh` | `make -C meetings/shared/deploy/lite migrate-storage`, `make -C meetings/shared/deploy/compose migrate-storage` | Finds a MinIO that can read the old volume (the running container, else a temporary one from that container's image, else `LEGACY_MINIO_IMAGE` if present locally; never pulls), runs `s3_copy.py`, removes only the temporary containers it started. |
-| `old-install.sh` | `make up`, `make dev`, `make lite` | Stops the start of an installation from a release with MinIO before the new, empty storage is made, and names the copy command. In Compose also one whose database still has a published password. |
+| `old-install.sh` | `make up`, `make dev`, `make lite` | Stops the start of an installation from an older release, naming the line to change or the command to run: an image of ours from before 0.14, a published secret, or recordings still in MinIO while the new, empty storage is not made yet. |
 
 ## What the storage job proves
 

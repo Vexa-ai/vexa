@@ -7,7 +7,7 @@ LITE_MAKEFILE := $(abspath $(lastword $(MAKEFILE_LIST)))
 # containers (storage = versitygw, an S3 server that keeps recordings as plain files in a volume),
 # pulls/builds the all-in-one image, runs it with the process backend, and verifies the front doors.
 # The app image is lean; postgres and storage stay external.
-.PHONY: all up down init-db test env preflight help stt-smoke storage-up storage-where migrate-storage retired-settings old-recordings
+.PHONY: all up down init-db test env preflight help stt-smoke storage-up storage-where migrate-storage retired-settings old-install
 
 # --- Paths ---
 ROOT       := $(shell git rev-parse --show-toplevel)
@@ -18,6 +18,8 @@ DOCKERHUB_USER ?= vexaai
 IMAGE_NAME     ?= vexa-lite
 TAG            ?= dev
 LOCAL_TAG      := $(IMAGE_NAME):$(TAG)
+# The release this checkout installs, as Compose's template names it (never the moving v012).
+RELEASE_TAG    := $(shell sed -n 's/^IMAGE_TAG=//p' $(ROOT)/meetings/shared/deploy/compose/.env.example)
 
 # --- Network + sidecars + storage defaults ---
 # A user-defined bridge so the app's INTERNAL services live on the container's own loopback (no host
@@ -107,7 +109,7 @@ env:
 			echo "Seeding $(ENV_FILE) from meetings/shared/deploy/compose/.env"; cp "$(ROOT)/meetings/shared/deploy/compose/.env" "$(ENV_FILE)"; \
 		else \
 			echo "Creating minimal $(ENV_FILE) (edit TRANSCRIPTION_SERVICE_* for transcripts)"; \
-			printf 'ADMIN_TOKEN=\nTRANSCRIPTION_SERVICE_URL=\nTRANSCRIPTION_SERVICE_TOKEN=\nIMAGE_TAG=v012\n' > "$(ENV_FILE)"; \
+			printf 'ADMIN_TOKEN=\nTRANSCRIPTION_SERVICE_URL=\nTRANSCRIPTION_SERVICE_TOKEN=\nIMAGE_TAG=$(RELEASE_TAG)\n' > "$(ENV_FILE)"; \
 		fi; \
 	fi
 
@@ -162,7 +164,7 @@ storage-up: preflight
 migrate-storage: preflight storage-up
 	@set -e; \
 	envv() { grep -E "^$$1=" $(ENV_FILE) 2>/dev/null | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$$//; s/[[:space:]]+$$//'; }; \
-	IMAGE_TAG=$$(envv IMAGE_TAG); IMAGE_TAG=$${IMAGE_TAG:-v012}; \
+	IMAGE_TAG=$$(envv IMAGE_TAG); IMAGE_TAG=$${IMAGE_TAG:-$(RELEASE_TAG)}; \
 	IMG=$$(docker image inspect $(LOCAL_TAG) >/dev/null 2>&1 && echo $(LOCAL_TAG) || echo $(DOCKERHUB_USER)/$(IMAGE_NAME):$$IMAGE_TAG); \
 	AK="$(MINIO_ACCESS_KEY)"; AK=$${AK:-$$(envv MINIO_ACCESS_KEY)}; SK="$(MINIO_SECRET_KEY)"; SK=$${SK:-$$(envv MINIO_SECRET_KEY)}; \
 	NETWORK=$(NETWORK) LEGACY_VOLUME=$(LEGACY_MINIO_VOLUME) LEGACY_CONTAINER=$(LEGACY_MINIO_CONTAINER) \
@@ -214,7 +216,7 @@ migrate-storage: preflight storage-up
 ## Note this recipe does NOT `-e` the spawn-default flags (TRANSCRIBE_ENABLED/RECORDING_ENABLED);
 ## they ride `--env-file`, where an empty value must keep the default. That is enforced in code
 ## (bot_spawn/env_flags.py), not here — compose's `${VAR:-true}` has no `--env-file` equivalent.
-up: preflight retired-settings old-recordings storage-up
+up: preflight retired-settings old-install storage-up
 	@set -e; \
 	docker network inspect $(NETWORK) >/dev/null 2>&1 || docker network create $(NETWORK) >/dev/null; \
 	envv() { grep -E "^$$1=" $(ENV_FILE) 2>/dev/null | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$$//; s/[[:space:]]+$$//'; }; \
@@ -233,7 +235,7 @@ up: preflight retired-settings old-recordings storage-up
 	esac; \
 	TX_URL=$$(envv TRANSCRIPTION_SERVICE_URL); \
 	TX_TOKEN=$$(envv TRANSCRIPTION_SERVICE_TOKEN); \
-	IMAGE_TAG=$$(envv IMAGE_TAG); IMAGE_TAG=$${IMAGE_TAG:-v012}; \
+	IMAGE_TAG=$$(envv IMAGE_TAG); IMAGE_TAG=$${IMAGE_TAG:-$(RELEASE_TAG)}; \
 	IMG=$$(docker image inspect $(LOCAL_TAG) >/dev/null 2>&1 && echo $(LOCAL_TAG) || echo $(DOCKERHUB_USER)/$(IMAGE_NAME):$$IMAGE_TAG); \
 	MINIO_AK="$(MINIO_ACCESS_KEY)"; MINIO_AK=$${MINIO_AK:-$$(envv MINIO_ACCESS_KEY)}; \
 	MINIO_SK="$(MINIO_SECRET_KEY)"; MINIO_SK=$${MINIO_SK:-$$(envv MINIO_SECRET_KEY)}; \
@@ -297,10 +299,10 @@ up: preflight retired-settings old-recordings storage-up
 	echo "  ✓ Vexa Lite running"
 	@$(MAKE) --no-print-directory -f $(LITE_MAKEFILE) storage-where
 
-## old-recordings — stop before the new storage is made while the recordings of an older Lite are still in MinIO
-## (../storage/old-install.sh). OLD_RECORDINGS=leave starts without them.
+## old-install — stop while .env names an older image or a published secret, or an older Lite's recordings are
+## still in MinIO (../storage/old-install.sh). OLD_RECORDINGS=leave starts without them.
 OLD_RECORDINGS ?=
-old-recordings: preflight
+old-install: preflight
 	@OLD_RECORDINGS="$(OLD_RECORDINGS)" $(ROOT)/meetings/shared/deploy/storage/old-install.sh $(ENV_FILE) $(LEGACY_MINIO_VOLUME) $(STORAGE_VOLUME) \
 		"make -C meetings/shared/deploy/lite migrate-storage" "make lite"
 

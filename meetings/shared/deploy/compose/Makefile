@@ -119,7 +119,7 @@ up:
 dev:
 	@$(MAKE) --no-print-directory _preflight
 	@./mint-dev-env.sh .env
-	@$(MAKE) --no-print-directory _old_install
+	@IMAGE_TAG=dev $(MAKE) --no-print-directory _old_install
 	IMAGE_TAG=dev $(COMPOSE) up -d --build || { $(MAKE) --no-print-directory _storage_note; exit 1; }
 	@$(MAKE) --no-print-directory _storage_note
 	@# Every remaining step must RUN and the target must exit non-zero naming EVERY gap. A missing
@@ -135,8 +135,8 @@ dev:
 	   exit 1; \
 	 fi
 
-## _old_install — stop an installation from a release with MinIO before the new storage is made, and one with a
-## published database password before anything starts (../storage/old-install.sh). OLD_RECORDINGS=leave starts
+## _old_install — stop before anything starts while .env names an older image or a published secret, or an older
+## install's recordings are still in MinIO (../storage/old-install.sh). OLD_RECORDINGS=leave starts
 ## without the old recordings.
 OLD_RECORDINGS ?=
 _old_install:
