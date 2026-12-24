@@ -46,6 +46,7 @@ SHARE_MAX_ALLOWED_EMAILS = 200
 def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], reader_email: Optional[Callable] = None) -> APIRouter:
     """The routes. Mounted before the other meeting routes: `{id}/viewers/{person}` has the length of `{platform}/{native}/docs`."""
     router = APIRouter()
+    unanswered = _reader_directory.Unanswered()
 
     # --- The OWNER's side of a share: who can read this meeting, and taking it back.
     #
@@ -70,11 +71,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
         unnamed = [p["user_id"] for p in view.get("people", []) if not p.get("email")]
         lookup = reader_email if reader_email is not None else _reader_directory.from_env()
         if unnamed and lookup is not None:
-            emails = {}
-            for uid in unnamed[:_reader_directory.MAX_LOOKUPS]:
-                email = await lookup(uid)
-                if email:
-                    emails[uid] = email
+            emails = await _reader_directory.look_up(lookup, unnamed, unanswered)
             if emails:
                 view = await store.backfill_share_roster(user_id, meeting_id, emails) or view
                 log_event("meeting_share_roster_backfilled", audience="system",

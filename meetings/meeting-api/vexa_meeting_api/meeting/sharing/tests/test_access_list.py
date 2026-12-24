@@ -388,6 +388,63 @@ def test_a_failed_lookup_leaves_the_reader_listed_and_still_removable():
     assert client.delete(f"/meetings/{mid}/share/{grant['id']}", headers=_h(OWNER)).json()["invites"] == []
 
 
+def test_one_slow_lookup_does_not_hold_the_view_or_the_other_names(monkeypatch):
+    import time
+
+    from vexa_meeting_api.meeting.sharing import reader_directory
+    monkeypatch.setattr(reader_directory, "TIMEOUT_S", 0.5)
+    readers = list(range(100, 125))
+
+    async def email_of(uid):
+        if uid == readers[0]:
+            await asyncio.sleep(30)
+        return f"r{uid}@example.test"
+    store, mid, client, _ = _legacy_setup(email_of)
+    store._meetings[mid]["data"]["transcript_viewers"] = readers
+    started = time.monotonic()
+    view = client.get(f"/meetings/{mid}/access", headers=_h(OWNER)).json()
+    assert time.monotonic() - started < 5
+    assert {p["user_id"] for p in view["people"] if p.get("email")} == set(readers[1:])
+
+
+def test_readers_identity_cannot_name_do_not_keep_the_next_from_being_named():
+    readers = list(range(100, 126))
+    lookup, calls = _lookup({readers[-1]: "last@example.test"})
+    store, mid, client, _ = _legacy_setup(lookup)
+    store._meetings[mid]["data"]["transcript_viewers"] = readers
+    first = client.get(f"/meetings/{mid}/access", headers=_h(OWNER)).json()
+    assert not [p for p in first["people"] if p.get("email")]
+    second = client.get(f"/meetings/{mid}/access", headers=_h(OWNER)).json()
+    assert [p["user_id"] for p in second["people"] if p.get("email")] == [readers[-1]]
+
+
+def test_a_reader_whose_lookup_failed_once_is_named_on_the_next_view():
+    answers = iter([None, LEGACY_EMAIL])
+
+    async def email_of(uid):
+        return next(answers)
+    store, mid, client, _ = _legacy_setup(email_of)
+    assert client.get(f"/meetings/{mid}/access", headers=_h(OWNER)).json()["people"][0]["email"] is None
+    assert client.get(f"/meetings/{mid}/access", headers=_h(OWNER)).json()["people"][0]["email"] == LEGACY_EMAIL
+
+
+def test_a_view_has_at_most_a_few_lookups_open_at_once():
+    readers = list(range(100, 125))
+    open_now, most = [0], [0]
+
+    async def email_of(uid):
+        open_now[0] += 1
+        most[0] = max(most[0], open_now[0])
+        await asyncio.sleep(0.01)
+        open_now[0] -= 1
+        return f"r{uid}@example.test"
+    store, mid, client, _ = _legacy_setup(email_of)
+    store._meetings[mid]["data"]["transcript_viewers"] = readers
+    view = client.get(f"/meetings/{mid}/access", headers=_h(OWNER)).json()
+    assert len([p for p in view["people"] if p.get("email")]) == len(readers)
+    assert most[0] <= 5, f"{most[0]} lookups were open at once"
+
+
 def test_the_backfill_never_runs_for_a_non_owner():
     lookup, calls = _lookup({INVITEE: LEGACY_EMAIL})
     store, mid, client, _ = _legacy_setup(lookup)

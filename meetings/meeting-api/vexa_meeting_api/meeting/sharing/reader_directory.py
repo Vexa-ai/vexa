@@ -6,14 +6,73 @@ A lookup that fails answers `None` and never fails the request that asked.
 """
 from __future__ import annotations
 
+import asyncio
 import os
+import time
 from typing import Awaitable, Callable, Optional
 
 TIMEOUT_S = 2.0
 #: The most readers one view of the access list looks up; the next view goes on with the rest.
 MAX_LOOKUPS = 25
+#: How long a reader identity did not name goes behind the others, so a view with more unnamed
+#: readers than ``MAX_LOOKUPS`` goes on with the rest.
+UNANSWERED_FOR_S = 600.0
+#: The most lookups one view has open at once.
+LOOKUPS_AT_ONCE = 5
+#: The most unanswered readers one process remembers.
+MAX_UNANSWERED = 10_000
 
 EmailOf = Callable[[int], Awaitable[Optional[str]]]
+
+
+class Unanswered:
+    """Readers identity did not name, each until ``UNANSWERED_FOR_S`` after it did not, for
+    whatever reason: no address, an error or no answer in time."""
+
+    def __init__(self) -> None:
+        self._until: "dict[int, float]" = {}
+
+    def __contains__(self, user_id: int) -> bool:
+        until = self._until.get(user_id)
+        if until is None:
+            return False
+        if until > time.monotonic():
+            return True
+        del self._until[user_id]
+        return False
+
+    def add(self, user_id: int) -> None:
+        if len(self._until) >= MAX_UNANSWERED:
+            self._until.clear()
+        self._until[user_id] = time.monotonic() + UNANSWERED_FOR_S
+
+
+async def look_up(email_of: EmailOf, user_ids: "list[int]", unanswered: Unanswered) -> "dict[int, str]":
+    """The addresses of at most ``MAX_LOOKUPS`` of ``user_ids``, at most ``LOOKUPS_AT_ONCE`` asked
+    at a time and ``TIMEOUT_S`` waited for in all. Readers recently unanswered are asked last, so
+    they are asked again whenever there is room; one not named in time is remembered as
+    unanswered."""
+    fresh = [uid for uid in user_ids if uid not in unanswered]
+    asked = (fresh + [uid for uid in user_ids if uid in unanswered])[:MAX_LOOKUPS]
+    if not asked:
+        return {}
+    gate = asyncio.Semaphore(LOOKUPS_AT_ONCE)
+
+    async def one(uid: int) -> Optional[str]:
+        async with gate:
+            return await email_of(uid)
+    tasks = {asyncio.ensure_future(one(uid)): uid for uid in asked}
+    done, pending = await asyncio.wait(tasks, timeout=TIMEOUT_S)
+    for task in pending:
+        task.cancel()
+    emails = {}
+    for task, uid in tasks.items():
+        email = task.result() if task in done and not task.exception() else None
+        if email:
+            emails[uid] = email
+        else:
+            unanswered.add(uid)
+    return emails
 
 
 def from_env() -> "Optional[EmailOf]":
