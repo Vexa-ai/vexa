@@ -18,7 +18,8 @@
  *      alone, not against the meta-schema. `judgeCalmOutput` fails on any error and on any
  *      control-requirement output whatever its severity; other warnings are reported, not fatal.
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, normalize, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -104,8 +105,12 @@ export function runCalmCli(root) {
   const runs = [["model", [...cli, "-a", ARCH_FILE]], ["pattern", [...cli, "-p", PATTERN_FILE, "-a", ARCH_FILE]]];
   const errs = [], warnings = [];
   for (const [label, args] of runs) {
-    const r = spawnSync("npx", args, { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 });
-    const j = judgeCalmOutput(label, r.status, r.stdout || "");
+    // Read from a file: calm-cli exits before a pipe has taken a report longer than its buffer.
+    const dir = mkdtempSync(join(tmpdir(), "calm-"));
+    const report = join(dir, "report.json");
+    const r = spawnSync("npx", [...args, "-o", report], { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 });
+    const j = judgeCalmOutput(label, r.status, existsSync(report) ? readFileSync(report, "utf8") : r.stdout || "");
+    rmSync(dir, { recursive: true, force: true });
     errs.push(...j.errs); warnings.push(...j.warnings.map((w) => `${label}: ${w}`));
   }
   return { errs, warnings };
