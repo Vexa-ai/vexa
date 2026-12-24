@@ -538,12 +538,13 @@ function gateEvalBaseline() {
 // FINOS licence classifier (ADR-0004), shared by gate:licenses (npm/py deps) and gate:image-licenses
 // (baked apt packages + pinned container images). The categories are FINOS's own list
 // (community.finos.org, "License Categories"): LGPL is Category X there, beside GPL and AGPL, and CDDL
-// and OFL are Category B. Cat X is also where Redis ≥7.4's RSALv2/SSPLv1 lands — the exact class #653
-// keeps out of our images. The allow-list of `.github/workflows/fast.yml`'s dependency review is held to this
+// and OFL are Category B. Creative Commons splits three ways: CC-BY is A, CC-BY-SA is B, and CC-BY-NC and
+// CC-BY-ND, which forbid commercial use or sharing adapted material, are X. Cat X is also where Redis
+// ≥7.4's RSALv2/SSPLv1 lands — the exact class #653 keeps out of our images. The allow-list of `.github/workflows/fast.yml`'s dependency review is held to this
 // classifier by shared/checks/tests/gates.test.mjs: every licence it allows must classify A or B here.
-const LICENSE_A = [/^MIT/, /^Apache-2\.0/i, /^BSD\b/, /^BSD-/, /^ISC/, /^0BSD/, /^Unlicense/, /^CC0-/, /^CC-BY-/, /^Python-2\.0/, /^PSF-2\.0$/, /^PostgreSQL$/i, /^BlueOak/, /^Zlib/i, /^MIT-0/, /^WTFPL/i];
-const LICENSE_B = [/^MPL/i, /^EPL/i, /^CDDL/i, /^OFL-/i, /^SIL OPEN FONT LICENSE/i];   // weak copyleft — needs a logged exception
-const LICENSE_X = [/GPL/i, /AGPL/i, /SSPL/i, /\bBSL\b/i, /Business Source/i, /Elastic-/i, /Commons.?Clause/i, /Proprietary/i, /UNLICENSED/, /\bRSALv?\d/i, /Redis Source Available/i];
+const LICENSE_A = [/^MIT/, /^Apache-2\.0/i, /^BSD\b/, /^BSD-/, /^ISC/, /^0BSD/, /^Unlicense/, /^CC0-/, /^CC-BY-\d/, /^Python-2\.0/, /^PSF-2\.0$/, /^PostgreSQL$/i, /^BlueOak/, /^Zlib/i, /^MIT-0/, /^WTFPL/i];
+const LICENSE_B = [/^MPL/i, /^EPL/i, /^CDDL/i, /^OFL-/i, /^SIL OPEN FONT LICENSE/i, /^CC-BY-SA-/i];   // weak copyleft — needs a logged exception
+const LICENSE_X = [/^CC-BY-(NC|ND)/i, /GPL/i, /AGPL/i, /SSPL/i, /\bBSL\b/i, /Business Source/i, /Elastic-/i, /Commons.?Clause/i, /Proprietary/i, /UNLICENSED/, /\bRSALv?\d/i, /Redis Source Available/i];
 // One licence NAME, matched whole. → "A" | "B" | "X" | "?"; see classifyLicense for expressions.
 function classifyTerm(lic) {
   if (LICENSE_A.some((re) => re.test(lic))) return "A";
