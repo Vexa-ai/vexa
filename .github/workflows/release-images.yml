@@ -247,8 +247,12 @@ jobs:
           RENDER="$(helm template vexa meetings/shared/deploy/helm/charts/vexa -n vexa \
             -f meetings/shared/deploy/helm/charts/vexa/values-test.yaml \
             --set global.imageTag="$VERSION")"
-          N="$(grep -cE "image: \"vexaai/vexa-[a-z-]+:$VERSION\"" <<<"$RENDER" || true)"
-          [ "$N" -ge 9 ] || { echo "::error ::expected >=9 component images pinned to $VERSION, got $N"; exit 1; }
+          # Every service image the release makes, by name: a count would not say which one is missing.
+          IMAGES="$(node shared/checks/release/image-names.mjs service-images)"
+          for image in $IMAGES; do
+            grep -qF "image: \"$image:$VERSION\"" <<<"$RENDER" \
+              || { echo "::error ::the chart does not render $image:$VERSION"; exit 1; }
+          done
           if grep -nE 'vexaai/v012-' <<<"$RENDER"; then
             echo "::error ::the chart still renders a v012- image name (shared/checks/release/image-names.mjs)"; exit 1
           fi
@@ -257,7 +261,7 @@ jobs:
           if grep -nE 'vexaai/[a-z0-9-]+:dev' <<<"$RENDER"; then
             echo "::error ::pinned render still references :dev images"; exit 1
           fi
-          echo "✓ pinned render: $N component refs + bot at $VERSION, zero :dev"
+          echo "✓ pinned render: $(wc -w <<<"$IMAGES" | tr -d ' ') service images + bot at $VERSION, zero :dev"
 
   # ──────────────────────────────────────────────────────────────────────────────────────────
   build:
