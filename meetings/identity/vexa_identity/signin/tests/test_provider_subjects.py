@@ -152,6 +152,35 @@ def test_the_door_needs_the_internal_secret(door, secret):
     assert user.data == {} and db.commits == 0
 
 
+def _put_as_admin(c, subject, key="admin-key-for-binding"):
+    return c.put("/admin/users/7/provider-subject", headers={"X-Admin-API-Key": key} if key else {},
+                 json={"subject": subject})
+
+
+def test_a_client_with_the_admin_key_shares_the_record(door, monkeypatch):
+    monkeypatch.setenv("ADMIN_API_TOKEN", "admin-key-for-binding")
+    user = User(id=7, email="ana@example.com", data={"is_admin": False})
+    c, db = door(user)
+    assert _put_as_admin(c, MS_A).json() == {"bound": "first"}
+    assert _put(c, MS_A).json() == {"bound": "same"}
+    assert _put(c, "google:1234567890").json() == {"bound": "first"}
+    assert _put_as_admin(c, "google:1234567890").json() == {"bound": "same"}
+    before = dict(user.data)
+    assert _put_as_admin(c, MS_B).status_code == 409
+    assert user.data == before and db.commits == 2
+    assert _put_as_admin(c, "github:1").status_code == 422
+    assert _put_as_admin(door(None)[0], MS_A).status_code == 404
+
+
+@pytest.mark.parametrize("key", [None, "wrong"])
+def test_the_admin_door_needs_the_admin_key(door, monkeypatch, key):
+    monkeypatch.setenv("ADMIN_API_TOKEN", "admin-key-for-binding")
+    user = User(id=7, email="ana@example.com", data={})
+    c, db = door(user)
+    assert _put_as_admin(c, MS_A, key=key).status_code == 403
+    assert user.data == {} and db.commits == 0
+
+
 def test_an_unknown_account_is_404_and_a_malformed_subject_422(door):
     c, _ = door(None)
     assert _put(c, MS_A).status_code == 404

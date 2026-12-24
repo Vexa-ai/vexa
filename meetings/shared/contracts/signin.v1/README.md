@@ -15,7 +15,7 @@ no list of its own. Internal tier only (`X-Internal-Secret`), except the `/admin
 | `POST /internal/signin-links/redeem` | `SigninLinkRedeemRequest` | `SigninLinkRedeemResponse` (200, the first time); `409` already redeemed or expired; `503` the record could not be written |
 | `POST /admin/signin-links/redeem` (admin key) | `SigninLinkRedeemRequest` | the same answers from the same record |
 | `POST /internal/rate/take`, `POST /admin/rate/take` (admin key) | `RateTakeRequest` | `RateTakeResponse`: one count for both; `503` the store cannot answer, and the caller goes by its own count |
-| `PUT /internal/users/{id}/provider-subject` | `ProviderSubjectBindRequest` | `ProviderSubjectBindResponse` (200); `409` the account is bound to another identity of that provider; `404` unknown account |
+| `PUT /internal/users/{id}/provider-subject`, `PUT /admin/users/{id}/provider-subject` (admin key) | `ProviderSubjectBindRequest` | `ProviderSubjectBindResponse` (200), one record for both; `409` the account is bound to another identity of that provider; `404` unknown account |
 | `POST /connect` | `ConnectRequest` | `ConnectResponse` (200); `401` the token did not verify or its email is not verified; `429` too many connects for one sign-in; `403` not admitted; `409` the account is bound to another identity of that provider |
 
 **The reason vocabularies are the contract.** `AdmittedReason`, `RefusedReason` and `ClaimReason`

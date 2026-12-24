@@ -3,8 +3,10 @@
  * by email, so an address the provider merely repeats would open somebody else's account.
  */
 
-/** The `error` the login page receives when a sign-in is refused for this reason. */
+/** The `error` the login page receives when a sign-in is refused for one of these reasons. */
 export const EMAIL_NOT_CONFIRMED = "EmailNotConfirmed";
+export const PROVIDER_ACCOUNT_MISMATCH = "ProviderAccountMismatch";
+export const SIGN_IN_UNAVAILABLE = "SigninUnavailable";
 
 /** Tenant values that admit accounts of any directory. */
 const SHARED_TENANTS = new Set(["", "common", "organizations", "consumers"]);
@@ -27,6 +29,13 @@ export function oauthEmailIsConfirmed(
 
 /** What the login page tells the person; null for any other error. */
 export function signInErrorMessage(error: string | null): string | null {
+  if (error === PROVIDER_ACCOUNT_MISMATCH) {
+    return (
+      "You were not signed in: this email address is tied to another Google or Microsoft account. " +
+      "Use that account or an emailed sign-in link, or ask your administrator."
+    );
+  }
+  if (error === SIGN_IN_UNAVAILABLE) return "Sign-in is unavailable right now. Try again in a minute.";
   if (error !== EMAIL_NOT_CONFIRMED) return null;
   return (
     "You were not signed in: Google or Microsoft did not confirm that this email address is yours. " +

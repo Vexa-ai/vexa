@@ -291,6 +291,14 @@ export async function takeRate(
   });
 }
 
+/** Tie an account to a provider's id of the person: `first` or `same`. CONFLICT when it is tied to another. */
+export async function bindProviderSubject(userId: string, subject: string): Promise<ApiResult<{ bound: string }>> {
+  return adminRequest(`/admin/users/${encodeURIComponent(userId)}/provider-subject`, {
+    method: "PUT",
+    body: JSON.stringify({ subject }),
+  });
+}
+
 /** The name of the key a sign-in puts in the browser's cookie. */
 export const LOGIN_KEY_NAME = "dashboard-login";
 

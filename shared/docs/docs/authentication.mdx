@@ -140,7 +140,7 @@ number is another person there, and that person's files are deleted too.
 ## Who may sign in to the dashboard
 
 The dashboard signs people in with an emailed link, Google or Microsoft. Each ends in an account on this
-instance, found by email address, so two things are checked:
+instance, found by email address, so three things are checked:
 
 - **The address is proven.** The emailed link proves the mailbox. Google must report
   `email_verified`. For Microsoft, name your tenant in `MICROSOFT_TENANT_ID`: its administrator vouches
@@ -148,6 +148,8 @@ instance, found by email address, so two things are checked:
   directory's administrator can write any address, so the ID token must carry the `xms_edov` claim
   (Entra admin center → App registrations → your app → Token configuration → Add optional claim → ID →
   `xms_edov`). A sign-in without that confirmation is refused, and the login page says so.
+- **The provider's account is the same one.** The first Google or Microsoft sign-in ties the account to the provider's own id of the
+  person. A later one with the same address and another id is refused. While admin-api cannot answer, nobody signs in with a provider.
 - **The account may exist.** Closed by default: only existing accounts sign in. `ALLOW_REGISTRATIONS=true`
   lets anybody with a proven address create one, and `ALLOWED_EMAIL_DOMAINS` (comma-separated) narrows
   that to your domains. A sign-in list on admin-api (`VEXA_SIGNIN_ALLOW`, and what an administrator added
@@ -165,6 +167,8 @@ kubectl exec deploy/<release>-vexa-dashboard -- node scripts/signin-link.mjs you
 | What the person sees | Meaning |
 |---|---|
 | "Google or Microsoft did not confirm that this email address is yours" | the provider did not vouch for the address (above) |
+| "This email address is tied to another Google or Microsoft account" | the account was first used with another account of that provider. Sign in with that one, or with an emailed link |
+| "Sign-in is unavailable right now" | admin-api did not answer, or is of an earlier version |
 | "This address may not sign in here" | a sign-in list is set and does not hold this address |
 | A sentence saying registration is closed | no account for this address, and `ALLOW_REGISTRATIONS` is not `true` |
 | "Verification Link Expired" or "Invalid Verification Link" on the link page | the link is older than 15 minutes, or was altered |

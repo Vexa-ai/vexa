@@ -255,12 +255,22 @@ async def put_provider_subject(user_id: str, payload: ProviderSubjectBindRequest
     with the same subject passes, and one with another subject is refused with 409 and changes
     nothing. Internal tier: it writes one named person's account."""
     check_internal(request)
-    from sqlalchemy.orm import attributes
+    return await _bind_provider_subject(user_id, payload.subject, db)
 
+
+@router.put("/admin/users/{user_id}/provider-subject", include_in_schema=False,
+            dependencies=[Depends(verify_admin_token)])
+async def put_provider_subject_as_admin(user_id: str, payload: ProviderSubjectBindRequest,
+                                        db: AsyncSession = Depends(get_db)):
+    """The same binding for the dashboard, which holds the admin key and not the internal secret."""
+    return await _bind_provider_subject(user_id, payload.subject, db)
+
+
+async def _bind_provider_subject(user_id: str, subject: str, db: AsyncSession) -> dict:
     user = await load_user(user_id, db, for_update=True)
     data = user.data if isinstance(user.data, dict) else {}
     try:
-        new_data, bound = provider_subjects_mod.bind(data, payload.subject)
+        new_data, bound = provider_subjects_mod.bind(data, subject)
     except provider_subjects_mod.Mismatch as m:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             detail=f"this account is bound to another {m.args[0]} identity")
