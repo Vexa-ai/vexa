@@ -72,7 +72,7 @@ def parse_act(raw: Any) -> Optional[dict]:
     ``action`` is a known string rather than validating the whole shape.
 
     This leniency is required, not stylistic: the real leave-command producer,
-    meeting-api's ``lifecycle/stop.py`` ``leave_command_payload``, sends
+    meeting-api's ``bots/lifecycle/stop/commands.py`` ``leave_command_payload``, sends
     ``{"action": "leave", "meeting_id": <id>}``, while the sealed acts.v1 schema's ``Leave``
     variant forbids ``meeting_id`` (``additionalProperties: false``, no such property). That is a
     genuine producer/schema mismatch upstream (tracked separately, since the schema is sealed and

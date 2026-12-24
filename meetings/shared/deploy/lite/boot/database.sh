@@ -13,8 +13,8 @@ resolve_database() {
       export REDIS_URL="redis://:${REDIS_PASSWORD}@${REDIS_HOST}:${REDIS_PORT}/0"
   fi
 
-  # ─── Database — DB_* only. Each service builds its own async URL (postgresql+asyncpg://) from these
-  #     (admin_api/_database_url, meeting_api/_database_url). We deliberately do NOT export DATABASE_URL:
+  # ─── Database — DB_* only. Each service makes its async URL (postgresql+asyncpg://) from these
+  #     itself. We deliberately do NOT export DATABASE_URL:
   #     a plain `postgresql://` would force SQLAlchemy onto the psycopg2 (sync) driver, which lite does
   #     not install (asyncpg only). For an external managed DB, set DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASSWORD.
   export DB_HOST="${DB_HOST:-localhost}"
