@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
+from vexa_meeting_api.bots.lifecycle.transcript_gaps import service_gaps
 from vexa_meeting_api.machinery.infra.env_flags import env_flag
 
 
@@ -24,7 +25,8 @@ def transcription_outcome_of(provider: Any, data: Dict[str, Any]) -> str:
 
     A run with no segments is ``failed`` when a fault was reported (``stt_fault``, or a finalize that
     did not complete) and ``no_output`` when none was. A run that HAS segments and a fault, or holes
-    the bot reported (``transcript_gaps``), is ``partial`` where the deployment turned that value on
+    the bot reported (``transcript_gaps``, but for stretches answered with no text, which the service
+    did transcribe), is ``partial`` where the deployment turned that value on
     (``partial_outcome_enabled``): a transcript was delivered, and the fault stays in ``data`` as
     detail. Elsewhere any fault reads ``failed``, whatever was delivered.
     """
@@ -33,9 +35,9 @@ def transcription_outcome_of(provider: Any, data: Dict[str, Any]) -> str:
     faulted = bool(data.get("stt_fault") or data.get("transcript_finalize_failed"))
     if faulted and not partial_outcome_enabled():
         return "failed"
-    gaps = data.get("transcript_gaps")
+    gaps = service_gaps(data.get("transcript_gaps"))
     if _segments_captured(data) > 0:
-        if faulted or (gaps and isinstance(gaps, list) and partial_outcome_enabled()):
+        if faulted or (gaps and partial_outcome_enabled()):
             return "partial"
         return "served"
     return "failed" if faulted else "no_output"

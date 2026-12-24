@@ -188,3 +188,16 @@ def test_asking_on_a_meeting_without_gaps_returns_an_empty_list():
     mid = _seed(store, gaps=None, native="room-b")
     r = _client(store).get(f"/transcripts/by-id/{mid}?include_gaps=true", headers={"X-User-Id": str(USER)})
     assert r.status_code == 200 and r.json()["gaps"] == []
+
+
+def test_a_stretch_answered_with_no_text_is_labelled_so_and_sent_to_nobody():
+    from vexa_meeting_api.outputs.transcripts.gaps import render_gaps
+    heard = [
+        {"start": START_EPOCH + 5.0, "end": START_EPOCH + 7.5, "reason": "voice heard, no text kept"},
+        {"start": START_EPOCH + 9.0, "end": START_EPOCH + 11.0, "reason": "voice heard, its text cut as over silence"},
+        GAPS[0],
+    ]
+    labels = [g["label"] for g in render_gaps(heard, START)]
+    assert labels == ["gap 00:05–00:08 (voice heard, no text)", "gap 00:09–00:11 (voice heard, no text)",
+                      "gap 01:15–01:51 (not transcribed)"]
+    assert "transcript_gaps" not in clean_meeting_data({"transcript_gaps": heard, "title": "t"})

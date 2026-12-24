@@ -14,6 +14,20 @@ MAX_TRANSCRIPT_GAPS = 500
 # The only keys of a gap that are kept, so the field cannot carry arbitrary data into the row.
 GAP_KEYS = ("start", "end", "absolute_start_time", "absolute_end_time", "speaker", "reason")
 
+# The bot's reasons for a stretch that was sent and answered and held a voice, but got no text. The
+# service ran: such a gap is shown to a reader who asks, and nothing else is decided by it alone.
+HEARD_WITHOUT_TEXT = frozenset({"voice heard, no text kept", "voice heard, its text cut as over silence"})
+
+
+def heard_without_text(gap: Any) -> bool:
+    """Whether a stored gap is a stretch that was answered with no text (`HEARD_WITHOUT_TEXT`)."""
+    return isinstance(gap, dict) and gap.get("reason") in HEARD_WITHOUT_TEXT
+
+
+def service_gaps(gaps: Any) -> List[Dict[str, Any]]:
+    """The gaps that are audio the service did not transcribe: every gap but those answered with no text."""
+    return [g for g in gaps if not heard_without_text(g)] if isinstance(gaps, list) else []
+
 
 def sanitize_transcript_gaps(raw: Any) -> List[Dict[str, Any]]:
     """The well-formed gaps of a bot's report, at most `MAX_TRANSCRIPT_GAPS`, known keys only.
