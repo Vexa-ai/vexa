@@ -23,8 +23,11 @@ export function wireBackendMeeting(
   given: MeetingBackend,
 ): WiredSession {
   const sound = given.sound ?? 'per_person';
-  // No lane takes any other sound: such a meeting fails before anything joins.
-  const backend = SOUNDS.includes(sound) ? given : unavailableSource(given.name, 'sound_not_supported');
+  // No lane takes any other sound: such a meeting fails before anything joins. So does one to be transcribed with no
+  // speech-to-text service to send its sound to.
+  const backend = !SOUNDS.includes(sound) ? unavailableSource(given.name, 'sound_not_supported')
+    : inv.transcribeEnabled !== false && !inv.transcriptionServiceUrl ? unavailableSource(given.name, 'transcription_not_configured', 'invalid')
+    : given;
   const { plane, health, language } = parts;
   const people = new Map<number, Participant>();
   const keys = new Map<number, string>();      // fixed at a channel's first frame

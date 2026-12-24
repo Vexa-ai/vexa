@@ -10,6 +10,7 @@ import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/index
 import { wireBackendMeeting } from '../backend-meeting.js';
 import type { SessionParts } from '../session.js';
 import { createLifecycleReporter } from '../../orchestrator/lifecycle-reporter.js';
+import { OUTCOME_FAIL } from '../../orchestrator/join-failure.js';
 import type { LifecycleEvent } from '../../config/index.js';
 
 let failed = 0;
@@ -37,7 +38,7 @@ function meeting(sound: unknown, more: Partial<Invocation> = {}) {
     join: { async join() { joined++; return { outcome: 'admitted' }; }, onRemoval: () => () => { /* */ } },
     async startCapture(c: BackendCapture) { capture = c; return async () => { /* */ }; },
   } as unknown as MeetingBackend;
-  const inv = { platform: 'teams', meetingUrl: null, botName: 'Vexa', redisUrl: 'redis://test', ...more } as Invocation;
+  const inv = { platform: 'teams', meetingUrl: null, botName: 'Vexa', redisUrl: 'redis://test', transcriptionServiceUrl: 'http://stt.test', ...more } as Invocation;
   const session = wireBackendMeeting(inv, {}, parts, backend);
   return { session, published, joins: () => joined, capture: () => capture! };
 }
@@ -118,6 +119,18 @@ function meeting(sound: unknown, more: Partial<Invocation> = {}) {
   const ended = await lastEvent(told, [['active', {}], ['completed', { completion_reason: 'stopped', reason: stops[0] }]]);
   check('a notice that could not be posted, with recording asked, keeps chat_notice_not_posted as the reason',
     ended.reason === 'chat_notice_not_posted' && ended.recording_fault?.kind === 'not_supported', JSON.stringify(ended));
+}
+{
+  // Started without meeting-api, a backend may be given no speech-to-text service.
+  const none = meeting('per_person', { transcriptionServiceUrl: undefined });
+  const verdict = await none.session.join.join(() => { /* */ });
+  check('a meeting to be transcribed with no speech-to-text service fails before anything joins, as a launch that lacks a setting',
+    JSON.stringify(verdict) === '{"outcome":"invalid","reason":"invented: transcription_not_configured"}' && none.joins() === 0, JSON.stringify(verdict));
+  check('and it ends as validation_error, which no retry takes up',
+    (OUTCOME_FAIL as Record<string, string>)[(verdict as { outcome: string }).outcome] === 'validation_error', JSON.stringify(verdict));
+  const off = meeting('per_person', { transcriptionServiceUrl: undefined, transcribeEnabled: false });
+  await off.session.join.join(() => { /* */ });
+  check('one not to be transcribed needs none', off.joins() === 1);
 }
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nbackend-meeting: all passed');

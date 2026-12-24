@@ -14,6 +14,7 @@ export const OUTCOME_FAIL: Record<Exclude<JoinOutcome, 'admitted'>, CompletionRe
   blocked: 'join_failure',
   auth_missing: 'auth_session_missing',
   not_found: 'meeting_not_found',
+  invalid: 'validation_error',
   error: 'join_failure',
 };
 
