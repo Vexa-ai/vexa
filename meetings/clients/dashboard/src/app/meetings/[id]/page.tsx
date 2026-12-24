@@ -1713,6 +1713,11 @@ export default function MeetingDetailPage() {
               playbackAbsoluteTime={playbackAbsoluteTime}
               isPlaybackActive={isPlaybackActive}
               onSegmentClick={canUseSegmentPlayback ? handleSegmentClick : undefined}
+              canTranscribe={
+                runtimeConfig?.canTranscribe === true &&
+                (currentMeeting.status === "completed" || currentMeeting.status === "failed") &&
+                hasRecordingAudio
+              }
               canRetranscribe={
                 runtimeConfig?.canRetranscribe === true &&
                 (currentMeeting.status === "completed" || currentMeeting.status === "failed") &&
