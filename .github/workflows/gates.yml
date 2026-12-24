@@ -85,6 +85,8 @@ jobs:
       - run: pnpm gate:runtime-parity
       - run: node shared/checks/gates.mjs execution-env
       - run: node shared/checks/gates.mjs lite-makefile
+      # The brain's closed core and its broker are what their seals say. Plain python3, no database.
+      - run: python3 brain/shared/checks/gates/seal check
       # The Helm chart's fences: the NetworkPolicies, which workloads hold which token, the broker's
       # key split. They render offline (`helm template`, no cluster). They used to run only in
       # release-images.yml, at tag push, after a PR that broke one had already merged.

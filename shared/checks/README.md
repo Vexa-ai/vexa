@@ -50,6 +50,7 @@ Seals are not here: a contract or a database is sealed in the system it belongs 
 | the database changes only with its seal, and a new column has its migration | `gates.mjs db-schema` |
 | what a machine must have to run us is written down | `tree/host-demands.mjs` |
 | nothing internal and no credential in a public file | `words/` |
+| the brain's closed core and its broker change only with their seals | `brain/shared/checks/gates/seal check` (in `full` and `gates.yml`: it takes a quarter of a minute) |
 | the version is the same everywhere | `release/version.mjs`, `release/product-version.mjs` |
 | no licence we may not ship | `gates.mjs licenses`, `release/python-licenses.mjs` |
 | every commit is signed off | `release/dco-range.mjs` |
