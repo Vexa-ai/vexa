@@ -1,6 +1,11 @@
 import type { TranscriptSegment } from './types';
 import { parseUTCTimestamp } from './timestamps';
 
+/** A segment's absolute end time, or its start time when the end is missing. */
+function endTimeOf<T extends TranscriptSegment>(seg: T): string {
+  return seg.absolute_end_time || seg.absolute_start_time;
+}
+
 function normalizeText(t: string): string {
   let s = (t || '').trim().toLowerCase();
   // Strip trailing punctuation with a scan: transcript text is model output of
@@ -49,9 +54,9 @@ export function deduplicateSegments<T extends TranscriptSegment>(segments: T[]):
 
     // Same speaker — apply dedup heuristics
     const segStart = parseUTCTimestamp(seg.absolute_start_time).getTime();
-    const segEnd = parseUTCTimestamp(seg.absolute_end_time).getTime();
+    const segEnd = parseUTCTimestamp(endTimeOf(seg)).getTime();
     const lastStart = parseUTCTimestamp(last.absolute_start_time).getTime();
-    const lastEnd = parseUTCTimestamp(last.absolute_end_time).getTime();
+    const lastEnd = parseUTCTimestamp(endTimeOf(last)).getTime();
 
     const segStartSec = segStart / 1000;
     const segEndSec = segEnd / 1000;
@@ -59,7 +64,13 @@ export function deduplicateSegments<T extends TranscriptSegment>(segments: T[]):
     const lastEndSec = lastEnd / 1000;
 
     const sameText = (seg.text || '').trim() === (last.text || '').trim();
-    const overlaps = Math.max(segStartSec, lastStartSec) < Math.min(segEndSec, lastEndSec);
+    // A segment with no end time is a single instant: it overlaps a span it falls inside.
+    const segOpen = !seg.absolute_end_time;
+    const lastOpen = !last.absolute_end_time;
+    const overlaps =
+      Math.max(segStartSec, lastStartSec) < Math.min(segEndSec, lastEndSec) ||
+      (segOpen && segStartSec >= lastStartSec && segStartSec <= lastEndSec) ||
+      (lastOpen && lastStartSec >= segStartSec && lastStartSec <= segEndSec);
     const gapSec = (segStart - lastEnd) / 1000;
 
     // Adjacent duplicate: same text within 1s gap
@@ -150,10 +161,10 @@ function preferSeg<T extends TranscriptSegment>(seg: T, last: T): boolean {
   if (seg.completed && !last.completed) return true;
   if (!seg.completed && last.completed) return false;
   const segDur =
-    parseUTCTimestamp(seg.absolute_end_time).getTime() -
+    parseUTCTimestamp(endTimeOf(seg)).getTime() -
     parseUTCTimestamp(seg.absolute_start_time).getTime();
   const lastDur =
-    parseUTCTimestamp(last.absolute_end_time).getTime() -
+    parseUTCTimestamp(endTimeOf(last)).getTime() -
     parseUTCTimestamp(last.absolute_start_time).getTime();
   return segDur > lastDur;
 }

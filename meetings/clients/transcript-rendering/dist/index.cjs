@@ -45,6 +45,9 @@ function parseUTCTimestamp(timestamp) {
 }
 
 // src/dedup.ts
+function endTimeOf(seg) {
+  return seg.absolute_end_time || seg.absolute_start_time;
+}
 function normalizeText(t) {
   let s = (t || "").trim().toLowerCase();
   let end = s.length;
@@ -65,15 +68,17 @@ function deduplicateSegments(segments) {
       continue;
     }
     const segStart = parseUTCTimestamp(seg.absolute_start_time).getTime();
-    const segEnd = parseUTCTimestamp(seg.absolute_end_time).getTime();
+    const segEnd = parseUTCTimestamp(endTimeOf(seg)).getTime();
     const lastStart = parseUTCTimestamp(last.absolute_start_time).getTime();
-    const lastEnd = parseUTCTimestamp(last.absolute_end_time).getTime();
+    const lastEnd = parseUTCTimestamp(endTimeOf(last)).getTime();
     const segStartSec = segStart / 1e3;
     const segEndSec = segEnd / 1e3;
     const lastStartSec = lastStart / 1e3;
     const lastEndSec = lastEnd / 1e3;
     const sameText = (seg.text || "").trim() === (last.text || "").trim();
-    const overlaps = Math.max(segStartSec, lastStartSec) < Math.min(segEndSec, lastEndSec);
+    const segOpen = !seg.absolute_end_time;
+    const lastOpen = !last.absolute_end_time;
+    const overlaps = Math.max(segStartSec, lastStartSec) < Math.min(segEndSec, lastEndSec) || segOpen && segStartSec >= lastStartSec && segStartSec <= lastEndSec || lastOpen && lastStartSec >= segStartSec && lastStartSec <= segEndSec;
     const gapSec = (segStart - lastEnd) / 1e3;
     if (!overlaps && sameText && gapSec >= 0 && gapSec <= 1) {
       if (preferSeg(seg, last)) {
@@ -132,8 +137,8 @@ function deduplicateSegments(segments) {
 function preferSeg(seg, last) {
   if (seg.completed && !last.completed) return true;
   if (!seg.completed && last.completed) return false;
-  const segDur = parseUTCTimestamp(seg.absolute_end_time).getTime() - parseUTCTimestamp(seg.absolute_start_time).getTime();
-  const lastDur = parseUTCTimestamp(last.absolute_end_time).getTime() - parseUTCTimestamp(last.absolute_start_time).getTime();
+  const segDur = parseUTCTimestamp(endTimeOf(seg)).getTime() - parseUTCTimestamp(seg.absolute_start_time).getTime();
+  const lastDur = parseUTCTimestamp(endTimeOf(last)).getTime() - parseUTCTimestamp(last.absolute_start_time).getTime();
   return segDur > lastDur;
 }
 function upsertSegments(existing, incoming) {

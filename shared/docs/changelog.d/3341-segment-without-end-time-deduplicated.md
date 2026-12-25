@@ -1,0 +1,1 @@
+- **The dashboard merges a repeated transcript line that arrives without an end time.** Such a line was left out when repeats of the same words were merged, so both copies could stay on screen; its start time now stands in for the missing end, and a copy that starts inside an earlier line with the same words is merged into it.

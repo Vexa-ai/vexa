@@ -6,7 +6,8 @@ interface TranscriptSegment {
     text: string;
     speaker?: string;
     absolute_start_time: string;
-    absolute_end_time: string;
+    /** May be missing or null on a segment that is still open; the start time then stands for it. */
+    absolute_end_time?: string | null;
     completed?: boolean;
     /** Stable segment identity (e.g., "speakerA:3" or "inject-0-10.5") */
     segment_id?: string;

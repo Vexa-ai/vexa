@@ -113,6 +113,26 @@ describe('deduplicateSegments', () => {
     expect(result[0].completed).toBe(true);
   });
 
+  it('adjacent duplicate: an earlier segment with no end time counts as ending at its start', () => {
+    const input = sortSegments([
+      seg('Alice', 0, 0, 'hello', { absolute_end_time: null }),
+      seg('Alice', 0.5, 2, 'hello', { completed: false }),
+    ]);
+    const result = deduplicateSegments(input);
+    expect(result).toHaveLength(1);
+    expect(result[0].completed).toBe(true);
+  });
+
+  it('same text: a segment with no end time inside an earlier one is a duplicate', () => {
+    const input = sortSegments([
+      seg('Alice', 0, 2, 'hello'),
+      seg('Alice', 0.5, 0.5, 'hello', { absolute_end_time: null }),
+    ]);
+    const result = deduplicateSegments(input);
+    expect(result).toHaveLength(1);
+    expect(result[0].absolute_end_time).toBeTruthy();
+  });
+
   it('preserves all 7 speakers from panel-20 dataset', () => {
     // Simulates the 43-segment panel-20 core output with 7 speakers
     const speakers = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
