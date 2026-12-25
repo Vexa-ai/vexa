@@ -43,6 +43,70 @@ SHARE_MAX_TTL_SEC = 30 * 24 * 60 * 60           # 30d — a capability, not a se
 SHARE_MAX_ALLOWED_EMAILS = 200
 
 
+def _share_payload(payload) -> "tuple[str, list, int]":
+    """mode | allowed_emails | ttl out of a share-mint body, defaulted and VALIDATED the same
+    way for both address shapes.
+
+    `restricted` + allowed_emails is what makes a forwarded mail grant nothing — and that is
+    exactly why `mode` has to be checked against the closed set. `validate_transcript_grant`
+    gates on `mode == "restricted"` and nothing else, so ANY other string — `"Restricted"`,
+    `"restrcted"`, `""` — is stored verbatim and read back as an OPEN share. A typo in a caller
+    minted a link anyone authenticated could redeem, silently, while the caller believed they
+    had restricted it. Refusing an unknown mode is the whole fix; the caller finds out at mint
+    time instead of the recipient finding out later.
+
+    The other two are denial-of-service shaped rather than disclosure shaped, and both used to
+    be unbounded: a non-numeric `expires_in_sec` raised inside `int()` and became a 500 (an
+    unhandled exception on a public route), and neither the TTL nor `allowed_emails` had a
+    ceiling, so one request could plant a share lasting a century or a JSONB grant with a
+    million addresses in it — on the meeting row every read of that meeting loads."""
+    if not isinstance(payload, dict):
+        payload = {}
+
+    mode = str(payload.get("mode", "open")).strip() or "open"
+    if mode not in SHARE_MODES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"'mode' must be one of {sorted(SHARE_MODES)} — got {mode!r}",
+        )
+
+    emails = payload.get("allowed_emails")
+    if emails is None or emails == "":
+        emails = []
+    if not isinstance(emails, list):
+        raise HTTPException(status_code=422, detail="'allowed_emails' must be a list")
+    if len(emails) > SHARE_MAX_ALLOWED_EMAILS:
+        raise HTTPException(
+            status_code=422,
+            detail=(f"'allowed_emails' holds {len(emails)} entries; the maximum is "
+                    f"{SHARE_MAX_ALLOWED_EMAILS} — the list is stored on the meeting row and "
+                    "read back on every access check"),
+        )
+    emails = [str(e).strip() for e in emails if str(e).strip()]
+    # ONE ADDRESS PER ENTRY: an entry is matched against a verified address and may be
+    # the recipient of a mail, so a value that could expand into several recipients — a comma,
+    # a semicolon, whitespace, angle brackets, a control character — is refused, not stored.
+    bad = [e for e in emails if not _ONE_ADDRESS.fullmatch(e)]
+    if bad:
+        raise HTTPException(status_code=422,
+                            detail=f"'allowed_emails' entries must each be one address — refused {bad[0]!r}")
+
+    raw_ttl = payload.get("expires_in_sec", SHARE_DEFAULT_TTL_SEC)
+    if raw_ttl in (None, ""):
+        raw_ttl = SHARE_DEFAULT_TTL_SEC
+    if isinstance(raw_ttl, bool):    # `True` is an int in python and is not a duration
+        raise HTTPException(status_code=422, detail="'expires_in_sec' must be a number")
+    try:
+        ttl = int(raw_ttl)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="'expires_in_sec' must be a number")
+    # CLAMPED, not refused: an out-of-range TTL is a caller asking for something we will not
+    # give, not a malformed request, and the safe direction is the shorter link. The floor
+    # keeps a share usable long enough to be redeemed at all.
+    ttl = max(SHARE_MIN_TTL_SEC, min(ttl, SHARE_MAX_TTL_SEC))
+    return mode, emails, ttl
+
+
 def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], reader_email: Optional[Callable] = None) -> APIRouter:
     """The routes. Mounted before the other meeting routes: `{id}/viewers/{person}` has the length of `{platform}/{native}/docs`."""
     router = APIRouter()
@@ -153,69 +217,6 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
             fields={"workspace_id": workspace_id},
         )
         return JSONResponse(content={"workspace_id": bound})
-
-    def _share_payload(payload) -> "tuple[str, list, int]":
-        """mode | allowed_emails | ttl out of a share-mint body, defaulted and VALIDATED the same
-        way for both address shapes.
-
-        `restricted` + allowed_emails is what makes a forwarded mail grant nothing — and that is
-        exactly why `mode` has to be checked against the closed set. `validate_transcript_grant`
-        gates on `mode == "restricted"` and nothing else, so ANY other string — `"Restricted"`,
-        `"restrcted"`, `""` — is stored verbatim and read back as an OPEN share. A typo in a caller
-        minted a link anyone authenticated could redeem, silently, while the caller believed they
-        had restricted it. Refusing an unknown mode is the whole fix; the caller finds out at mint
-        time instead of the recipient finding out later.
-
-        The other two are denial-of-service shaped rather than disclosure shaped, and both used to
-        be unbounded: a non-numeric `expires_in_sec` raised inside `int()` and became a 500 (an
-        unhandled exception on a public route), and neither the TTL nor `allowed_emails` had a
-        ceiling, so one request could plant a share lasting a century or a JSONB grant with a
-        million addresses in it — on the meeting row every read of that meeting loads."""
-        if not isinstance(payload, dict):
-            payload = {}
-
-        mode = str(payload.get("mode", "open")).strip() or "open"
-        if mode not in SHARE_MODES:
-            raise HTTPException(
-                status_code=422,
-                detail=f"'mode' must be one of {sorted(SHARE_MODES)} — got {mode!r}",
-            )
-
-        emails = payload.get("allowed_emails")
-        if emails is None or emails == "":
-            emails = []
-        if not isinstance(emails, list):
-            raise HTTPException(status_code=422, detail="'allowed_emails' must be a list")
-        if len(emails) > SHARE_MAX_ALLOWED_EMAILS:
-            raise HTTPException(
-                status_code=422,
-                detail=(f"'allowed_emails' holds {len(emails)} entries; the maximum is "
-                        f"{SHARE_MAX_ALLOWED_EMAILS} — the list is stored on the meeting row and "
-                        "read back on every access check"),
-            )
-        emails = [str(e).strip() for e in emails if str(e).strip()]
-        # ONE ADDRESS PER ENTRY: an entry is matched against a verified address and may be
-        # the recipient of a mail, so a value that could expand into several recipients — a comma,
-        # a semicolon, whitespace, angle brackets, a control character — is refused, not stored.
-        bad = [e for e in emails if not _ONE_ADDRESS.fullmatch(e)]
-        if bad:
-            raise HTTPException(status_code=422,
-                                detail=f"'allowed_emails' entries must each be one address — refused {bad[0]!r}")
-
-        raw_ttl = payload.get("expires_in_sec", SHARE_DEFAULT_TTL_SEC)
-        if raw_ttl in (None, ""):
-            raw_ttl = SHARE_DEFAULT_TTL_SEC
-        if isinstance(raw_ttl, bool):    # `True` is an int in python and is not a duration
-            raise HTTPException(status_code=422, detail="'expires_in_sec' must be a number")
-        try:
-            ttl = int(raw_ttl)
-        except (TypeError, ValueError):
-            raise HTTPException(status_code=422, detail="'expires_in_sec' must be a number")
-        # CLAMPED, not refused: an out-of-range TTL is a caller asking for something we will not
-        # give, not a malformed request, and the safe direction is the shorter link. The floor
-        # keeps a share usable long enough to be redeemed at all.
-        ttl = max(SHARE_MIN_TTL_SEC, min(ttl, SHARE_MAX_TTL_SEC))
-        return mode, emails, ttl
 
     # --- POST /meetings/{meeting_id}/share → the SAME mint, addressed by the ROW's primary key.
     #
