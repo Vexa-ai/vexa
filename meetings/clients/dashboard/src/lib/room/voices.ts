@@ -93,7 +93,7 @@ export async function tellVoicesApart(part: Part, wait = (ms: number) => new Pro
 const VOICE = /^Voice \d+( and Voice \d+)*$/;
 
 /** What the page shows beside a line once the voices are told apart; null when the line has none. */
-export function labelOf(line: Pick<TranscriptSegment, "speaker">, voices: Voices | null): string | null {
+export function labelOf(line: { speaker?: TranscriptSegment["speaker"] | null }, voices: Voices | null): string | null {
   if (voices?.state !== "done" || !line.speaker) return null;
   if (VOICE.test(line.speaker) || Object.values(voices.names).includes(line.speaker)) return line.speaker;
   return null;
