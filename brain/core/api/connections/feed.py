@@ -16,9 +16,25 @@ FEEDS, FEEDS_LK = {}, threading.Lock()  # type: ignore[var-annotated]
 
 class Feed:
     """one upstream stream call for (connection, owner, call, args) in this process; readers join it"""
-    def __init__(s, key, resp):
+    def __init__(s, key, resp, after=None, slot=None):
         s.key, s.resp, s.lines, s.readers, s.cv, s.over = key, resp, [], 0, threading.Condition(), False
+        s.kept_from = mark_of(after)   # every line above this mark is kept; the upstream reads no mark as 0
+        s.need = {}                    # each reader -> the last mark it has; a line a reader still needs is not dropped
+        if slot is not None: s.need[slot] = mark_of(after)
         threading.Thread(target=s.pump, daemon=True, name="feed").start()
+
+    def take(s, slot, after):
+        """count in a reader whose lines start after `after`: True when every one of them is here, else False and it is not counted"""
+        with s.cv:
+            if s.over or mark_of(after) < s.kept_from: return False
+            s.need[slot] = mark_of(after); return True
+
+    def done(s, slot, mark=None):
+        """the reader has every line up to `mark`; with no mark, it has left"""
+        with s.cv:
+            if mark is None: s.need.pop(slot, None)
+            else: s.need[slot] = mark
+            s.cv.notify_all()
 
     def pump(s):
         try:
@@ -27,7 +43,9 @@ class Feed:
                 except ValueError: continue
                 if not (isinstance(x, dict) and isinstance(x.get("mark"), int) and isinstance(x.get("line"), str)): continue
                 with s.cv:
-                    s.lines.append((x["mark"], x["line"])); del s.lines[:-FEED_KEEP]; s.cv.notify_all()
+                    s.lines.append((x["mark"], x["line"])); s.cv.notify_all()
+                    while len(s.lines) > FEED_KEEP and any(m < s.lines[0][0] for m in s.need.values()): s.cv.wait(FEED_RECHECK_S)
+                    while len(s.lines) > FEED_KEEP: s.kept_from = s.lines.pop(0)[0]
         except Exception: pass
         finally:
             with s.cv: s.over = True; s.cv.notify_all()
@@ -45,9 +63,10 @@ def feed_join(h, me, owner, tid, d, call, args, after):
     application/x-ndjson lines {mark, line}; its right to the node is asked again every FEED_RECHECK_S; a reader whose right
     ended is dropped; the last reader leaving ends the upstream call."""
     key = (d["connection"], owner, call, json.dumps(args, sort_keys=True, separators=(",", ":")))
-    f, st, r = feed_get(key, owner, d, call, args, after)
+    slot = object()
+    f, st, r = feed_get(key, owner, d, call, args, after, slot)
     if f is None: return h.send(st, r)
-    mark = after if isinstance(after, int) else -1
+    mark = mark_of(after)
     try:
         h.send_response(200)
         for k, v in (("Content-Type", "application/x-ndjson"), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
@@ -62,31 +81,43 @@ def feed_join(h, me, owner, tid, d, call, args, after):
                 over = f.over
             for mk, line in new:
                 h.wfile.write(json.dumps({"mark": mk, "line": line}, separators=(",", ":")).encode() + b"\n"); mark = mk
-            if new: h.wfile.flush()
+            if new: h.wfile.flush(); f.done(slot, mark)
             if over and not new: break
             if time.monotonic() - checked >= FEED_RECHECK_S:
                 checked = time.monotonic()
                 if not feed_right(me, tid, d, owner, call, args): break   # the reader's right ended, or the node now binds other args: dropped
     except (OSError, ValueError): pass
     finally:
+        f.done(slot)
         with FEEDS_LK:
             f.readers -= 1
             last = f.readers <= 0
+            if last and FEEDS.get(f.key) is f: del FEEDS[f.key]   # under the same lock: a reader coming now opens a new feed
         if last: f.end()
 
 
-def feed_get(key, owner, d, call, args, after):
-    """the feed for key with this reader counted -> (feed, None, None), or (None, status, answer) when the upstream refused"""
+def mark_of(after):
+    """the mark a reader's lines start after: no mark is 0, as the upstream reads it"""
+    return after if isinstance(after, int) and not isinstance(after, bool) and after >= 0 else 0
+
+
+def feed_get(key, owner, d, call, args, after, slot=None):
+    """the feed for key with this reader counted -> (feed, None, None), or (None, status, answer) when the upstream refused. A reader
+    whose mark lies below what the open feed keeps gets an upstream call of its own, which is not entered in FEEDS"""
     with FEEDS_LK:
         f = FEEDS.get(key)
-        if f: f.readers += 1
+        if f and f.take(slot, after): f.readers += 1
+        else: f = None
     if not f:
         st, r = broker.door_stream(owner, d["connection"], call, args, d["automation"], d["broker"], after)
         if st != 200: return None, st, r
         with FEEDS_LK:
             f = FEEDS.get(key)
-            if f: f.readers += 1; r.close()
-            else: f = FEEDS[key] = Feed(key, r); f.readers = 1
+            if f and f.take(slot, after): f.readers += 1; r.close()
+            else:
+                mine = Feed(key, r, after, slot); mine.readers = 1
+                if not f: FEEDS[key] = mine
+                f = mine
     return f, None, None
 
 

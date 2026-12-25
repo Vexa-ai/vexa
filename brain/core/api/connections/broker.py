@@ -37,10 +37,14 @@ def signed(path, body):
     import os
     url = os.environ.get("BRAIN_BROKER_URL")
     if not url: raise NoBroker("no broker is configured")
-    from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey
+    from cryptography.exceptions import UnsupportedAlgorithm
     try: key, pq = _signing_key(), _signing_key(True)
-    except (OSError, ValueError, TypeError): key = None   # a path to a missing, unreadable or malformed key file: refused, never a crash
-    if key is None or not isinstance(pq, (MLDSA65PrivateKey, type(None))): raise NoBroker("the core has no broker signing key")
+    except (OSError, ValueError, TypeError, UnsupportedAlgorithm): key = pq = None   # a missing, unreadable, malformed or unknown key: refused, never a crash
+    pq_ok = pq is None
+    if not pq_ok:                                         # ML-DSA-65 is imported only when that key is set
+        try: from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey; pq_ok = isinstance(pq, MLDSA65PrivateKey)
+        except ImportError: pass                          # a cryptography build without it can use no such key
+    if key is None or not pq_ok: raise NoBroker("the core has no broker signing key")
     raw = json.dumps(body, separators=(",", ":"), sort_keys=True).encode()
     sig = base64.urlsafe_b64encode(key.sign(raw)).rstrip(b"=").decode()
     h = {"Content-Type": "application/json", "Brain-Signature": "ed25519=" + sig}

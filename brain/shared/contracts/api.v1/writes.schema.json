@@ -80,7 +80,7 @@
   "W.do_OPTIONS": "595b54057ec67007",
   "W.route": "14c099e2879812e7",
   "connections.calls.configure": "73aaf3a2cf00be1a",
-  "connections.feed.feed_get": "58962bb4df8e31d0",
+  "connections.feed.feed_get": "e44b846c1d16cd85",
   "connections.feed.feed_right": "375c8bec3769371b",
   "connections.grants.press_key": "daae44aca4f05f62",
   "connections.hooks.answer_body": "52381f09ee58d6f6",

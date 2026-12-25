@@ -54,7 +54,9 @@ class ChatTest(unittest.TestCase):
         _, _, sent = self.loop([dict(method="tools/call", name="read", arguments={})],
                                lambda name=None, args=None: [{"name": "read"}] if name is None else {"text": "x" * 20000})
         content = sent[-1][-1]["content"][0]["content"]
-        self.assertTrue(content.endswith("[truncated, request fewer fields]") and len(content) < 16100)
+        self.assertTrue(content.startswith("{") and content.endswith("]") and len(content) < 16300)
+        self.assertIn("[truncated at 16000 characters: request fewer fields;", content)
+        self.assertTrue(all(w in content[16000:] for w in ("get_node", "max_bytes", "body_from", "body_next", "one field in fields")), content[16000:])
 
     def test_a_refused_request_is_read_once(self):
         calls, tool = [], ["tool"]

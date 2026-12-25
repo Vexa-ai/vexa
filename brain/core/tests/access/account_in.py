@@ -241,10 +241,32 @@ def refuse(caller, ops, post=None):
     if caller == Yp: raise RuntimeError("refused")
     return _w(caller, ops, post)
 Shim.write = staticmethod(refuse); grants.DECLARED[0] = None
-r5 = grants.declared_pass(); d5 = grants.DECLARED[0]
+r5 = grants.declared_pass(); w5 = dict(getattr(grants, "REFUSED", {}))
 Shim.write = staticmethod(_w)
-C.add("8 refused: each refused write counts in failed (2), the pass is not marked applied, and Y's next pass makes both",
-      r5 and r5["failed"] == 2 and r5["made"] == 0 and d5 is None and (grants.declared_pass() or {}).get("made") == 2, r5)
+waits = grants.declared_pass()                                        # within the wait: nobody is tried again
+if hasattr(grants, "REFUSED"): grants.REFUSED[str(Yp)] = (1, 0.0)     # the wait is over
+r5b = grants.declared_pass()
+C.add("8 refused: each refused write counts in failed (2), Y alone waits to be tried again, and Y's next pass, Y's alone, makes both",
+      r5 and r5["failed"] == 2 and r5["made"] == 0 and list(w5) == [str(Yp)] and waits is None
+      and r5b and r5b["people"] == 1 and r5b["made"] == 2 and not grants.REFUSED, (r5, w5, waits, r5b))
+import contextlib, io
+_m = new_account.missing_entries
+def miss_refused(p, es):
+    if p == str(Yp): raise RuntimeError("refused")
+    return _m(p, es)
+new_account.missing_entries = miss_refused; grants.DECLARED[0] = None
+with contextlib.redirect_stdout(io.StringIO()) as said: r8 = grants.declared_pass()
+new_account.missing_entries = _m
+_op = calls._operator
+def no_operator(): raise RuntimeError("the database is not reachable")
+calls._operator = no_operator; grants.DECLARED[0] = None
+try: grants.declared_pass(); failed_whole = False
+except RuntimeError: failed_whole = True
+calls._operator = _op
+r9 = grants.declared_pass()
+C.add("8 a pass that fails as a whole is run again on the next tick", failed_whole and r9 is not None and r9["people"] > 1, (failed_whole, r9))
+C.add("8 a Person refused by an error: counted, and no line the pass prints names it", r8 and r8["failed"] == 1 and "refused" in said.getvalue()
+      and str(Yp) not in said.getvalue(), (r8, said.getvalue()))
 
 # ---- 9: more account.new keys than one core_account_rights call takes (8) ------------------------------------------
 GM = group(OP, "many:group")                                          # a setup names only a group it holds
