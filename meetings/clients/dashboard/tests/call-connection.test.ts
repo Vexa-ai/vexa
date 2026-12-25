@@ -5,12 +5,20 @@ import { CONNECT_TRIES, openConnection, whyNotConnected } from "@/hooks/use-call
 const timedOut = () => ConnectionError.internal("could not establish pc connection");
 const refused = (message: string, status = 403) => ConnectionError.notAllowed(message, status);
 
-/** A connect that fails with the given errors in turn, then succeeds; it counts its calls. */
+/** Rooms whose connect fails with the given errors in turn, then succeeds. It counts the connects and keeps each try's
+ * room. */
 function connects(...errors: unknown[]) {
-  const made = { calls: 0 };
-  const connect = async () => {
-    const error = errors[made.calls++];
-    if (error) throw error;
+  const made = { calls: 0, rooms: [] as object[], tries: [] as number[] };
+  const connect = (tried: number) => {
+    const room = {
+      connect: async () => {
+        const error = errors[made.calls++];
+        if (error) throw error;
+      },
+    };
+    made.rooms.push(room);
+    made.tries.push(tried);
+    return room;
   };
   return { made, connect };
 }
@@ -41,6 +49,13 @@ describe("opening the connection", () => {
     expect(await openConnection(connect, always)).toBe("in");
     expect(made.calls).toBe(2);
   });
+  it("gives the second try a room of its own", async () => {
+    const { made, connect } = connects(timedOut());
+    await openConnection(connect, always);
+    expect(made.tries).toEqual([1, 2]);
+    expect(made.rooms).toHaveLength(2);
+    expect(made.rooms[0]).not.toBe(made.rooms[1]);
+  });
   it("says the connection was lost when every try failed", async () => {
     const { made, connect } = connects(...Array.from({ length: CONNECT_TRIES }, timedOut));
     expect(await openConnection(connect, always)).toBe("lost");
@@ -54,9 +69,9 @@ describe("opening the connection", () => {
   it("stops when the page no longer wants the call", async () => {
     let wanted = true;
     const { made, connect } = connects(timedOut());
-    const failing = async () => {
+    const failing = (tried: number) => {
       wanted = false;
-      await connect();
+      return connect(tried);
     };
     expect(await openConnection(failing, () => wanted)).toBeNull();
     expect(made.calls).toBe(1);
