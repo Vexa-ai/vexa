@@ -61,10 +61,14 @@ is owed; other bots (calls, voice notes, meeting backends) wait first and leave 
 service has a request out, each counted from when it was sent or from the end of the client's last hold of an
 overloaded service, and taken as lost once it is out longer than the request timeout (`BOT_STT_TIMEOUT_SEC`, else
 90 s), or, while the client holds requests back, longer than that and 120 s more; then until 25 s after the last
-answer; at most 2 min, after which the stop gets 2 s more. Whatever is still owed when the wait ends is recorded as
-missing. After a stop command meeting-api removes
-the bot 45–125 s later, and its termination signal then cuts the wait. The meeting stays active until the bot reports
-it completed, so a wait after a call that ended by itself counts as the meeting's time. A meeting that ended by itself has no such removal:
+answer; at most 2 min, after which the stop gets 2 s more. A bot that waits in the call does not wait when a person
+ended the meeting (a stop command or its signal, the stop word or a participant's no in the chat, the host's removal):
+it stops listening and leaves at once, and words still owed are lost. Whatever is still owed when the wait ends is
+recorded as missing. After a stop command meeting-api removes the bot 45–125 s later, and its termination signal then
+cuts the wait. The end is stamped with when the bot left the call: a bot that left first is not counted for the wait;
+one that waits in the call is counted for it, at most 2 min. Until the bot reports it completed, the meeting is shown
+as running, holds its place among the account's bots at once, and the per-minute questions to a billing service go on;
+the final sum runs to the stamp. A meeting that ended by itself has no such removal:
 each signal tape part then gets its upload timeout plus its size at 256 KiB/s (about 17 minutes for 250 MB). The bot's
 seat on the node stays taken until it ends.
 
