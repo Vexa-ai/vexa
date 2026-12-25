@@ -920,7 +920,7 @@ published; what is left of them is listed here.
   `v0.13.3`, rename any image overrides, and add the new repositories to a registry mirror. See
   [Image names from v0.13.3](/upgrade-image-names).
 
-- **Calls on your own media server (#1783).** `POST /bots {"platform":"vexa_call"}` starts an audio or video
+- **Calls on your own media server, experimental and off until you set it up (#1783).** `POST /bots {"platform":"vexa_call"}` starts an audio or video
   call on the deployment's own LiveKit server, an optional module (Compose profile `calls`, Helm
   `livekit.enabled`; not in Lite). Your application gives each participant a room token. A listener without a
   browser transcribes each participant's own audio, so attribution comes from the track, and the call is kept

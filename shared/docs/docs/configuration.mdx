@@ -232,9 +232,11 @@ one on every boot and needs nothing set.
 
 ## Bot participant name
 
-`DEFAULT_BOT_NAME` on meeting-api names the bot, and compose, Lite and helm ship it as `Vexa`. To
-rename the bot, set it in `.env` (compose/Lite) or `meetingApi.defaultBotName` (helm) and restart
-meeting-api and the dashboard. On Compose the dashboard fills it into its join form only when `.env` sets it. Blank the variable and meeting-api falls back to `VexaBot-{random}`.
+A bot takes the `bot_name` of its request. Without one, it takes the name the account saved with
+[`PUT /user/calendar`](/api/calendar) (`bot_name`), else `Vexa`. `DEFAULT_BOT_NAME` on meeting-api
+(`.env` on compose/Lite, `meetingApi.defaultBotName` on helm) is the name the dashboard's join form
+starts from: on Compose only when `.env` sets it. meeting-api itself uses it, then `VexaBot-{random}`,
+only when the identity service cannot be reached. Restart meeting-api and the dashboard after a change.
 
 An explicit `bot_name` in a `POST /bots` request takes precedence, which is also how a calendar
 connection applies its own per-calendar bot name. Direct `joinMeeting` callers read
@@ -451,7 +453,7 @@ still boots.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DEFAULT_BOT_NAME` | `Vexa` | The bot's display name in the meeting. The dashboard's join form starts from it when `.env` sets it; an explicit `bot_name` still wins. Blank it and meeting-api falls back to `VexaBot-{random}`. |
+| `DEFAULT_BOT_NAME` | `Vexa` | The name the dashboard's join form starts from, when `.env` sets it; an explicit `bot_name` still wins. A request without `bot_name` takes the account's saved name, else `Vexa`; this value, then `VexaBot-{random}`, only when the identity service cannot be reached. |
 | `AUTO_JOIN_SWEEP_INTERVAL_S` | `30` | How often scheduled meetings are checked for a due start. |
 | `AUTO_JOIN_LEAD_S` | `120` | The bot is sent this many seconds *before* the scheduled time, so it is already standing in the lobby when the meeting starts. |
 | `VEXA_LOBBY_BUDGET_S` | `900` | How long a spawned bot waits for admission before giving up (`automatic_leave.waitingRoomTimeout`). The reconciler's pre-active grace derives from this, so raising it never leaves a waiting bot reaped early. |
@@ -598,14 +600,14 @@ switch. Nothing it stored is deleted while it is off.
 | `recording_retranscribe` | transcribing a recording again and replacing the transcript the meeting has ([`"replace": true`](/api/meetings#transcribe-again)); needs `recording_transcribe` |
 | `meeting_upload` | uploading a recording as a meeting ([`POST /meetings/upload`](/api/meetings#upload-a-recording)) |
 | `public_profiles` | public profiles: a person publishes their own profile field by field (name, photo, role, company, links, bio) and can withdraw it; the directory finds published profiles; company domain verification. Not included in `all`: switched on only by name |
-| `rooms` | the calendar file of a planned meeting ([`GET /meetings/{meeting_id}/ics`](/api/meetings)). Not included in `all`: switched on only by name |
+| `rooms` | planned meetings tied to a room: the fields `room`, `agenda`, `calendar_event_ref`, `end_at` and `cancelled_at` on `POST`/`PATCH /meetings`, and the calendar file of a planned meeting ([`GET /meetings/{meeting_id}/ics`](/api/meetings)). Not included in `all`: switched on only by name |
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `VEXA_FEATURES` | (empty: all of the above off) | The install's answer: `all`, a comma list (`calls,notifications`), or `all,-calls`. Read by identity, the MCP service, meeting-api and the dashboard. |
+| `VEXA_FEATURES` | (empty: all of the above off) | The install's answer: `all`, a comma list (`browser_bots,meeting_upload`), or `all,-browser_bots`. Read by identity, the MCP service, meeting-api and the dashboard. |
 
 **How it works.** Each service reads `VEXA_FEATURES` with the same rules. When a feature is off:
-- its routes answer `403` with `{"status": "refused", "reason": "feature_disabled", "feature": "<name>"}`;
+- its routes answer `403` with `{"detail": {"status": "refused", "reason": "feature_disabled", "feature": "<name>", "instruction": …, "tell_your_person": …}}`;
 - its tools are not in the tool list the MCP service builds when it starts.
 
 A name nobody registered is off.
@@ -626,6 +628,8 @@ Host ports the compose stack publishes on `127.0.0.1` (override any of them in `
 | `RUNTIME_API_PORT` | `18090` | runtime |
 | `DASHBOARD_PORT` | `13000` | dashboard |
 | `STORAGE_HOST_PORT` | `18900` | storage (versitygw) S3 API; no web console |
+| `MCP_HOST_PORT` | `18010` | mcp |
+| `POSTGRES_HOST_PORT` | `5458` | postgres |
 
 `RUNTIME_BOT_CPU`, `RUNTIME_BOT_MEMORY_MB` and their per-platform forms limit bots on Kubernetes only: under Docker (Compose) and in Lite no CPU or memory limit is enforced, and the runtime names the ones you set in its log at start.
 

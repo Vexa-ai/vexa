@@ -159,7 +159,8 @@ curl -X POST "$API_BASE/user/calendars/$CALENDAR_ID/sync" \
 A feed fetch or parse problem is a successful HTTP response with a non-null `last_error`; the
 connection exists and the sync attempt was recorded. An unknown or deleted connection
 returns **404 Not Found**. A deployment with
-calendar sync unwired returns **503 Service Unavailable**.
+calendar sync unwired returns **503 Service Unavailable**; so does a sync, with `Retry-After`, when the
+calendar configuration cannot be read right now.
 
 A **paused** connection (`enabled: false`) answers `200` and advances `last_sync`, but its feed is not
 fetched: the planned meetings only it supplied are removed (counted in `counts.cancelled`), so none
@@ -193,7 +194,7 @@ plural API above.
 
 | Endpoint | Behavior |
 |---|---|
-| `GET /user/calendar` | Returns the first active connection's masked URL, auto-join state and `paused`; `bot_name` is the legacy user-wide fallback. |
+| `GET /user/calendar` | Returns the first connection that is not deleted (it may be paused), with its masked URL, auto-join state and `paused`; `bot_name` is the legacy user-wide fallback. |
 | `PUT /user/calendar` | Creates or updates the first active connection. A new address keeps a pause; only `PATCH /user/calendars/{id}` with `enabled: true` lifts it. `ics_url: null` disconnects it. `bot_name` also updates the legacy user-wide fallback. `auto_join_block` sets your [auto-join block list](#auto-join-block-list). |
 | `GET /user/calendar/sync` | Returns the aggregate last-sync stamp across active connections, or `{}` before a sync. |
 | `POST /user/calendar/sync` | Synchronizes all active connections and returns aggregate counts plus a `calendars` array of per-connection stamps. |
@@ -264,4 +265,4 @@ See [What Vexa stores](/how-to/calendar-sync#what-vexa-stores) for the complete 
 | `404` | update, delete, or POST sync | Calendar unknown or deleted, or no singular feed connected. |
 | `409` | create | Ten active connections already exist. |
 | `422` | create/update/singular put | Invalid name, bot name, ICS URL (including an internal address the operator has not allowed), or `auto_join_block` entry. |
-| `503` | sync endpoints | Calendar sync is not wired in this deployment. |
+| `503` | sync endpoints | Calendar sync is not wired in this deployment, or (with `Retry-After`) the calendar configuration cannot be read right now. |

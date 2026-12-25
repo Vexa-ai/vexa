@@ -90,8 +90,8 @@ transcription backend, and webhook delivery, stored per key owner.
 Every route requires a scope. A key that holds none of the scopes a route accepts gets `403`,
 whichever route it is.
 
-Keys are prefixed by their primary scope — `vxa_bot_…`, `vxa_tx_…`, `vxa_browser_…`. A key without a
-recognized scope is rejected.
+Keys are prefixed by their primary scope — `vxa_bot_…`, `vxa_tx_…`, `vxa_browser_…`. A key that
+holds none of `bot`, `tx` and `browser` is refused with `403` on every route.
 
 ## Rotating and revoking
 

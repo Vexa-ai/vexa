@@ -1,6 +1,6 @@
 ---
 title: "Kubernetes (Helm)"
-description: "Deploy Vexa on Kubernetes or OpenShift with the Helm chart — a Pod per bot, scalable to thousands of users."
+description: "Deploy Vexa on Kubernetes or OpenShift with the Helm chart — a Pod per bot, so capacity is your cluster's."
 ---
 
 The Helm chart at [`meetings/shared/deploy/helm/charts/vexa`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/deploy/helm)
@@ -150,7 +150,8 @@ helm install vexa meetings/shared/deploy/helm/charts/vexa -n vexa \
   --set storage.s3.existingSecret=vexa-s3
 ```
 
-Keep these three secret values: every later `helm upgrade` must pass the same ones (or use `--reuse-values`).
+Keep `secrets.internalApiSecret`: every later `helm upgrade` must pass the same value (or use
+`--reuse-values`). The admin token is kept from the chart's own Secret when left empty.
 `secrets.nextauthSecret` may also be left out: the chart then keeps the
 value its own Secret already holds, or generates one on first install. It refuses a value shorter than
 32 bytes or one published in this repository. When a GitOps tool renders the chart with `helm template`
@@ -416,8 +417,8 @@ limits and the start. It holds no environment value and no credential.
 
 ### Scheduling spawned Pods on a tainted / dedicated pool
 
-A spawned bot Pod is created with `kubectl run` — it is **not** a child of the runtime
-Deployment, so it does **not** inherit `global.nodeSelector` / `global.tolerations`. On a cluster
+A spawned bot Pod is created by the runtime itself, which posts a complete Pod manifest to the API
+server. It is **not** a child of the runtime Deployment, so it does **not** inherit `global.nodeSelector` / `global.tolerations`. On a cluster
 whose nodes are all tainted (the standard pool-segregation pattern — dedicated, spot/temp, or GPU
 node pools), a spawned Pod with no tolerations sits `Pending` forever (`untolerated taint(s)`) and
 the meeting silently fails while the runtime itself — a Deployment that *does* apply those
@@ -504,9 +505,9 @@ drops a spec's `RUNTIME_K8S_*` env keys.
 
 <Warning>
 **Spawned-workload commands must exist in the target image under k8s (entrypoint-replace)
-semantics.** A runtime profile may carry a `command`; the k8s backend passes it as
-`kubectl run --command -- …`, which **replaces** the image `ENTRYPOINT` (it becomes the Pod's
-`argv[0]`). So a command path that is not present in the image `StartError`s **every** spawn on
+semantics.** A runtime profile may carry a `command`; the k8s backend writes it as
+the container's `command` in the Pod manifest, which **replaces** the image `ENTRYPOINT` (it becomes
+the Pod's `argv[0]`). So a command path that is not present in the image `StartError`s **every** spawn on
 k8s — even though the Docker backend, which *appends* the command to the entrypoint as arguments,
 silently ignores the same bad path. The meeting-bot profile therefore carries **no** command: the
 bot image's own `ENTRYPOINT` (`/app/entrypoint.sh`) boots it on every backend. At release time an
@@ -526,7 +527,10 @@ on a large node with a small limit transcripts could stall.
 ### Namespace LimitRange defaults
 
 A spawned bot Pod carries the size in `runtime.workloadResources.meetingBot`: by default 1 CPU and
-2048 MiB, each as request and limit. Set its `cpu` and `memoryMb` to `""` and the Pod declares none;
+2048 MiB, each as request and limit. The 2048 MiB default is sized for a small test cluster: for real
+meetings, Microsoft Teams above all, set `runtime.workloadResources.meetingBot.memoryMb` to `2560` or
+more (see the warning below). `runtime.workloadResources.meetingBot.cpuLimit` gives a CPU limit above
+the request, so a bot can use a node's idle cores; the Pod is then Burstable, not Guaranteed. Set its `cpu` and `memoryMb` to `""` and the Pod declares none;
 in a **quota-controlled namespace** a `LimitRange` then supplies the defaults, and whatever it says is
 what the bot gets.
 
@@ -767,7 +771,8 @@ reach it with `kubectl port-forward` during evaluation, or enable the Ingress ab
 
 ## Calls (optional)
 
-[Calls](/how-to/calls) run on a self-hosted LiveKit media server. It is off by default:
+[Calls](/how-to/calls) are experimental. They run on a self-hosted LiveKit media server and are off
+unless you set `livekit.enabled`:
 
 ```bash
 helm upgrade --install vexa meetings/shared/deploy/helm/charts/vexa -n vexa \
@@ -970,7 +975,7 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 | N4 | DNS (TCP/UDP 53) to the cluster DNS Pods only: kube-dns/CoreDNS in `kube-system` by default, `openshift-dns` on 53 and 5353 with `values-openshift.yaml` | every chart Pod and spawned Pod | Name resolution | Yes | Nothing to avoid. A cluster whose DNS runs elsewhere sets `networkPolicy.dns.to` and `.ports`. |
 | N5 | Meeting bots reach the public internet on any port (private ranges refused) | meeting bots (`bot-egress`) | Meeting platforms carry media over UDP and TCP on ports and addresses they choose per call. | Yes | For an on-premises Jitsi, name its host in `VEXA_MEETING_HOST_ALLOW`. |
 | N7 | The endpoints you configure, and only those: your speech-to-text URL (empty by default); SMTP for mail; the webhook URLs users add (private addresses refused unless allowed) | meeting-api, bots, dashboard | Each is a feature you turn on by configuring it. | Only for the features you use | Leave it unset. On Kubernetes each one is reachable only once listed in `networkPolicy.controlPlane.egress` (N3). |
-| N10 | LiveKit on the node's network, with its UDP media range open (`livekit.hostNetwork`, on when calls are on) | calls (`livekit.enabled`, opt-in) | WebRTC media to browsers outside the cluster | Only with calls | Leave calls off. With `livekit.hostNetwork: false` you expose the UDP range yourself ([Calls](#calls-optional)). |
+| N10 | LiveKit on the node's network, with its UDP media range open (`livekit.hostNetwork`, on when calls are on) | calls (`livekit.enabled`, opt-in, experimental) | WebRTC media to browsers outside the cluster | Only with calls | Leave calls off. With `livekit.hostNetwork: false` you expose the UDP range yourself ([Calls](#calls-optional)). |
 
 **Filesystem and nodes**
 
@@ -987,7 +992,7 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 | ID | Requirement | Who needs it | Why | Strictly needed? | How to avoid it |
 |---|---|---|---|---|---|
 | S1 | A Secret with your object-storage keys (`storage.s3.existingSecret`), created by you | meeting-api, runtime | Recordings live in your bucket | Yes | — |
-| S2 | Generated Secrets (gateway signing key, admin token, internal secret, database password, credential-broker keys), kept across upgrades with `lookup` | the chart | Each service's own credential | Yes | Each has an `existingSecret` value to bring your own ([Secrets the chart generates](#secrets-the-chart-generates)). Under GitOps or `helm template`, where `lookup` returns nothing, set them explicitly. |
+| S2 | Generated Secrets (gateway signing key, admin token, database password, credential-broker keys), kept across upgrades with `lookup`; `secrets.internalApiSecret` is not generated, you set it | the chart | Each service's own credential | Yes | Each has an `existingSecret` value to bring your own ([Secrets the chart generates](#secrets-the-chart-generates)). Under GitOps or `helm template`, where `lookup` returns nothing, set them explicitly. |
 
 **Images**
 
@@ -1013,7 +1018,7 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 | ID | Requirement | Who needs it | Why | Strictly needed? | How to avoid it |
 |---|---|---|---|---|---|
 | C1 | Control plane requests: the sum of each component's `resources` in `values.yaml`; gateway, admin-api, meeting-api and dashboard run two replicas each | the chart's Deployments | Two replicas keep a rolling upgrade available | The floor: yes | `replicaCount` and `resources` per component. |
-| C2 | Each meeting bot: 1 CPU and 2 GiB, Guaranteed | spawned Pods | A browser per meeting | Yes | `runtime.workloadScheduling` per class; see [Bot CPU limit](#bot-cpu-limit-and-speech-segmentation-threads). |
+| C2 | Each meeting bot: 1 CPU and 2 GiB by default, Guaranteed unless `cpuLimit` is set; raise memory to 2560 MiB for real meetings ([Namespace LimitRange defaults](#namespace-limitrange-defaults)) | spawned Pods | A browser per meeting | Yes | `runtime.workloadScheduling` per class; see [Bot CPU limit](#bot-cpu-limit-and-speech-segmentation-threads). |
 
 **Compose and Lite, where they differ**
 

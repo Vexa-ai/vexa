@@ -41,7 +41,7 @@ Pass one of these as `platform`:
 | Nextcloud Talk | `nextcloud_talk` † |
 | Discord voice channel | `discord` ‡ |
 | Voice note (no meeting) | `voice_note` |
-| Call (a LiveKit room on this deployment) | `vexa_call` |
+| Call (a LiveKit room on this deployment) | `vexa_call` § |
 
 The bot joins like any participant — no plugins, no host configuration (except Nextcloud Talk, †, and Discord, ‡).
 
@@ -57,7 +57,7 @@ A **`vexa_call`** is a room meeting-api creates on the deployment's LiveKit serv
 `native_meeting_id`. `session_id` (optional) must be a session id of the form `s-…` (anything else is a `422`); it is kept in the room's metadata. `transcribe`
 (optional boolean, default `true`) may be `false` only when the deployment sets
 `CALL_TRANSCRIPTION_SWITCHABLE=true`; otherwise `false` answers `422`. A deployment without a LiveKit
-server answers `503` with `{"error": "calls_not_deployed"}`. See [Calls](/how-to/calls#how-it-works).
+server answers `503` with `{"detail": {"error": "calls_not_deployed", …}}`. See [Calls](/how-to/calls#how-it-works).
 With `livekit_room` it is instead the room of that name on the [LiveKit server you saved](/how-to/own-livekit), and the
 `native_meeting_id` is `lk-…`.
 
@@ -72,6 +72,8 @@ them attributed to a speaker ([#883](https://github.com/Vexa-ai/vexa/issues/883)
 the high-performance backend). It needs deployment configuration: see [Send a bot](/how-to/send-a-bot).
 
 ‡ **Community-contributed: written by a contributor, off until you turn it on.** See [Discord voice channels](/how-to/discord).
+
+§ **Experimental, off until the deployment sets up a LiveKit server.** Without one, the request answers `503` (`calls_not_deployed`).
 
 For `teams`, a meeting is addressed either by its **numeric meeting ID** (10–17 digits, the one
 Teams prints beside a passcode) or by its full `…/l/meetup-join/19:meeting_…@thread.v2/0?context=…`
@@ -510,7 +512,7 @@ request/response schemas, compatibility endpoints, error statuses, and metadata 
 <ParamField body="native_meeting_id" type="string">The meeting id from the join URL (e.g. `abc-defg-hij`). Required for `google_meet` and `teams` unless `meeting_url` is sent. Optional for `voice_note`: omitted, a `vn-…` id is minted and returned. Refused with `422` for `vexa_call`, whose id is always minted.</ParamField>
 <ParamField body="meeting_url" type="string">The full join link. Required for `zoom` and `jitsi`. Refused with `422` for `voice_note` and `vexa_call`.</ParamField>
 <ParamField body="livekit_room" type="string">For `vexa_call` only: the name of a room on [your own LiveKit server](/how-to/own-livekit).</ParamField>
-<ParamField body="bot_name" type="string">Display name the bot uses in the call, at most 100 characters (longer is a `422`). Defaults to the deployment's `DEFAULT_BOT_NAME` (`Vexa` on Compose, Lite and Helm); where that is unset, `VexaBot-{random}`.</ParamField>
+<ParamField body="bot_name" type="string">Display name the bot uses in the call, at most 100 characters (longer is a `422`). Defaults to the bot name the account saved with [`PUT /user/calendar`](/api/calendar) (`bot_name`), else `Vexa`. The deployment's `DEFAULT_BOT_NAME`, then `VexaBot-{random}`, is used only when the identity service cannot be reached.</ParamField>
 <ParamField body="language" type="string">Language code (e.g. `de`). **Set** = every STT call is pinned
 to this code and every segment carries it. `"auto"` = each window's language is detected independently,
 overriding the person's and the deployment's default. **Omitted** = the person's default (Settings), then
