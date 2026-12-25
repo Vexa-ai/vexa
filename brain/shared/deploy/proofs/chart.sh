@@ -45,6 +45,7 @@ $K get secret brain-pg >/dev/null 2>&1 || $K create secret generic brain-pg --fr
 g() { $K get secret brain-pg -o jsonpath="{.data.$1}" | base64 -d; }
 $K create secret generic brain-app --from-literal=dsn="host=brain-pg dbname=state user=core_app password=$(g state)" --dry-run=client -o yaml | $K apply -f - >/dev/null
 $K create secret generic brain-migrate --from-literal=dsn="host=brain-pg dbname=state user=postgres password=$(g postgres)" --dry-run=client -o yaml | $K apply -f - >/dev/null
+$K create secret generic brain-cursor --from-literal=cursor.key=$($PY -c 'from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())') --dry-run=client -o yaml | $K apply -f - >/dev/null
 $K create secret generic brain-signer --from-file=signer.pub=$KEYS/signer.pub --from-file=signer.mldsa65.pub=$KEYS/signer.mldsa65.pub --dry-run=client -o yaml | $K apply -f - >/dev/null
 $K create secret generic brain-dev --from-file=signer.key=$KEYS/signer.key --from-file=signer.mldsa65.key=$KEYS/signer.mldsa65.key --dry-run=client -o yaml | $K apply -f - >/dev/null
 $K apply -f shared/deploy/proofs/postgres-local.yaml >/dev/null
@@ -53,7 +54,7 @@ PGP=$($K get pod -l app=brain-pg -o name | head -1)
 i4=$($K exec $PGP -- psql -U postgres -Atc "SELECT string_agg(datname||':'||has_database_privilege('public',datname,'CONNECT')::text, ' ' ORDER BY datname) FROM pg_database WHERE datname IN ('identity','meetings','state','postgres','template1'); SELECT string_agg(rolname||'='||rolconnlimit, ' ' ORDER BY rolname) FROM pg_roles WHERE rolname LIKE '%_app'" | tr '\n' ' ')
 echo "$i4" | grep -q true && rec i4 false "$i4" || rec i4 true "$i4"
 
-VALS="--set image.repository=$IMG --set secrets.appDsn.name=brain-app --set secrets.migrateDsn.name=brain-migrate --set secrets.signerPub.name=brain-signer \
+VALS="--set image.repository=$IMG --set secrets.appDsn.name=brain-app --set secrets.migrateDsn.name=brain-migrate --set secrets.signerPub.name=brain-signer --set secrets.cursorKey.name=brain-cursor \
  --set devMockSignin.enabled=true --set devMockSignin.signerKey.name=brain-dev --set migrate.bootstrapFixture=true \
  --set api.panelOrigin=http://localhost:18740 --set devMockSignin.webappOrigin=http://localhost:18741"
 case "${PQ_MODE:-off}" in off) ;; accept) VALS="$VALS --set api.pqMode=$PQ_MODE --set secrets.signerPubPq.name=brain-signer --set devMockSignin.signerKey.pqKey=signer.mldsa65.key"

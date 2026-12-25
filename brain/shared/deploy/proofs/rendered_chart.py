@@ -13,7 +13,7 @@ DIGEST = "sha256:" + "0" * 64
 OPERATOR = "11111111-1111-4111-8111-111111111111"
 BASE = {
     "fullname": "brain", "image.digest": DIGEST, "api.panelOrigin": "https://brain.example.com", "secrets.appDsn.name": "app",
-    "secrets.migrateDsn.name": "owner", "secrets.signerPub.name": "signer", "migrate.firstAdmin": OPERATOR,
+    "secrets.migrateDsn.name": "owner", "secrets.signerPub.name": "signer", "secrets.cursorKey.name": "cursor", "migrate.firstAdmin": OPERATOR,
     "networkPolicy.enabled": "true", "networkPolicy.dbCidr": "10.0.0.1/32"}
 BROKER = {
     "googleSignin.enabled": "true", "googleSignin.clientId": "client", "googleSignin.allow": "ann@example.com",
@@ -189,6 +189,19 @@ class FirstInstall(unittest.TestCase):
         self.assertTrue(ok, later)
         self.assertIn("helm.sh/hook: pre-install,pre-upgrade", later)
         self.assertIn("name: brain-migrate\n", later)
+
+
+class CursorKey(unittest.TestCase):
+    def test_more_than_one_api_pod_needs_the_one_cursor_key(self):
+        out, ok = render(BASE, {"secrets.cursorKey.name": None})
+        self.assertFalse(ok, out)
+        self.assertIn("secrets.cursorKey", out)
+        out, ok = render(BASE, {"secrets.cursorKey.name": None, "api.replicas": "1"})
+        self.assertTrue(ok, out)
+        self.assertNotIn("BRAIN_CURSOR_KEY", out)
+        out, ok = render(BASE)
+        self.assertTrue(ok, out)
+        self.assertIn("secretKeyRef: {name: cursor, key: cursor.key}", out)
 
 
 class Migrate(unittest.TestCase):

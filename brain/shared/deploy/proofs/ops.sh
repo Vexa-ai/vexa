@@ -18,7 +18,7 @@ rec() { echo "{\"at\":\"$(date -u +%FT%TZ)\",\"step\":\"$1\",\"ok\":$2,\"note\":
         echo "   -> $1: $([ $2 = true ] && echo OK || echo FAIL) $3"; }
 PGP() { $K get pod -l app=${1:-brain-pg} -o name | head -1; }
 PSQL() { local pod=$(PGP $1); shift; $K exec -i $pod -- psql -U postgres -X -q -At -v ON_ERROR_STOP=1 "$@"; }
-VALS="--set image.repository=$IMG --set secrets.appDsn.name=brain-app --set secrets.migrateDsn.name=brain-migrate --set secrets.signerPub.name=brain-signer \
+VALS="--set image.repository=$IMG --set secrets.appDsn.name=brain-app --set secrets.migrateDsn.name=brain-migrate --set secrets.signerPub.name=brain-signer --set secrets.cursorKey.name=brain-cursor \
  --set devMockSignin.enabled=true --set devMockSignin.signerKey.name=brain-dev --set migrate.bootstrapFixture=true \
  --set api.panelOrigin=http://localhost:18740 --set devMockSignin.webappOrigin=http://localhost:18741"
 counts() { PSQL "$1" -d state -c "SELECT string_agg(t||'='||n, ' ' ORDER BY t) FROM (SELECT relname t, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) c FROM %I.%I', schemaname, relname), false, true, '')))[1]::text n FROM pg_stat_user_tables WHERE schemaname IN ('public','brain_deploy') AND relname NOT LIKE 'link\_%') x"; }

@@ -184,7 +184,7 @@ secrets:
   migrateDsn: {name: "", key: dsn}         # MIGRATE_DSN / VERIFY_DSN: a role that may install the core (no superuser needed: shared/deploy/README.md)
   signerPub:  {name: "", key: signer.pub}  # identity's Ed25519 public key (BRAIN_PUBKEY)
   cursorKey:  {name: "", key: cursor.key}  # BRAIN_CURSOR_KEY (Fernet): one key for every API pod, so a stream/walk cursor from one
-                                           # pod is good at another and across restarts. Empty = per pod: cursors die on the next pod
+                                           # pod is good at another and across restarts. Required when api.replicas > 1; empty = per pod: cursors die on a restart
   brokerToken: {name: "", key: ""}       # the broker's own core token (Secret brain-broker-token, written by the root tool brain-broker-token,
                                          # same shape as brain-worker-token); needed with broker.hookFacts or broker.identity; key empty = the default file name
   verifyDsn:  {name: "", key: dsn}         # VERIFY_DSN for the verify CronJob; empty = migrateDsn (see docs/rollout.md § verify login)

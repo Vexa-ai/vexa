@@ -77,6 +77,7 @@ spec:
         - {name: BRAIN_LISTEN_SSLROOTCERT, value: /keys/dbca/{{ .Values.secrets.dbCa.key }}}
         {{- end }}
         {{- include "brain.apiDbTlsEnv" . | nindent 8 }}
+        {{- if and (gt (int .Values.api.replicas) 1) (not .Values.secrets.cursorKey.name) }}{{ fail "secrets.cursorKey: more than one API pod needs one cursor key for all of them" }}{{ end }}
         {{- if .Values.secrets.cursorKey.name }}
         - name: BRAIN_CURSOR_KEY
           valueFrom: {secretKeyRef: {name: {{ .Values.secrets.cursorKey.name }}, key: {{ .Values.secrets.cursorKey.key }}}}
