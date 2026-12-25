@@ -24,7 +24,7 @@ BEGIN
   END IF;
   a := (NEW.body->>'use')::bigint;
   IF a IS NULL THEN RETURN NEW; END IF;
-  UPDATE public.meter SET used = used + a WHERE node = NEW.node AND key = k AND used + a <= lim;   -- waits for the row lock, then re-checks
+  UPDATE public.meter SET used = used + a WHERE node = NEW.node AND key = k AND (used + a <= lim OR (lim IS NULL AND a <= 0));   -- waits for the row lock, then re-checks
   IF NOT FOUND THEN
     SELECT used, lim INTO u, l FROM public.meter WHERE node = NEW.node AND key = k;
     IF l IS NULL THEN RAISE EXCEPTION 'no limit declared for meter %', k USING ERRCODE = 'VX002'; END IF;

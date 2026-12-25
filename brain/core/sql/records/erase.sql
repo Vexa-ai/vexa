@@ -153,7 +153,7 @@ CREATE FUNCTION core_creator_pass(gone uuid[]) RETURNS bigint LANGUAGE sql SET s
 
 -- Records whose maker was erased and still has the place while somebody could take it on. Nothing calls the repair: it changes who may end a
 -- right, so whoever runs this brain decides, after the check.
-CREATE FUNCTION core_creator_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+CREATE FUNCTION core_creator_count() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT count(*) FROM public.core_creator c WHERE c.node <> c.holder
      AND (NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = c.holder)
           OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = c.holder AND f.source = 'erase' AND f.body->>'op' = 'erase'))
@@ -177,19 +177,27 @@ CREATE FUNCTION core_changed_by_someone(n uuid) RETURNS boolean LANGUAGE sql STA
                              AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = c.src)
                              AND NOT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = c.src AND f.source = 'erase' AND f.body->>'op' = 'erase')))) $$;
 
--- Whether record n is one an erase left that nobody may change for good: its maker's place is a tombstone's, and nobody may change it.
+-- Whether record n is one an erase left that nobody may change for good: its maker's place is a tombstone's, or no lasting right to change
+-- it is left but a tombstone's, and nobody may change it.
 CREATE FUNCTION core_erase_locked(n uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder <> n
+  SELECT (EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder <> n
                     AND EXISTS (SELECT 1 FROM public.fact e WHERE e.node = c.holder AND e.source = 'erase' AND e.body->>'op' = 'erase'))
+          OR (EXISTS (SELECT 1 FROM public.fact e WHERE e.source = 'erase' AND e.body->>'op' = 'erase')
+              AND NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = n AND c.kind = 3 AND c.until IS NULL
+                                 AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = c.src AND e.source = 'erase' AND e.body->>'op' = 'erase'))))
+     AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = n AND e.source = 'erase' AND e.body->>'op' = 'erase')
      AND NOT public.core_changed_by_someone(n) $$;
 
 -- Records an erase left that nobody may change for good: still read by whom they were, changed by nobody: those whose maker is a tombstone,
--- and those a tombstone still holds a right to change on.
+-- those a tombstone still holds a right to change on, and, once anyone was erased, those with no lasting right to change left on them.
 -- locked counts them; timed, those of them nobody reads but by rights that end, so that no one reads them once the last runs out.
 CREATE FUNCTION core_stranded() RETURNS TABLE (locked bigint, timed bigint) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WITH gone AS (SELECT DISTINCT e.node FROM public.fact e WHERE e.source = 'erase' AND e.body->>'op' = 'erase'),
        s AS (SELECT x.n FROM (SELECT l.dst AS n FROM public.link l JOIN gone g ON g.node = l.src WHERE l.kind = 3 AND l.dst <> l.src
-                               UNION SELECT c.node FROM public.core_creator c JOIN gone g ON g.node = c.holder WHERE c.node <> c.holder) x
+                               UNION SELECT c.node FROM public.core_creator c JOIN gone g ON g.node = c.holder WHERE c.node <> c.holder
+                               UNION SELECT o.id FROM public.node o WHERE EXISTS (SELECT 1 FROM gone)
+                                        AND NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = o.id AND c.kind = 3 AND c.until IS NULL
+                                                           AND c.src NOT IN (SELECT node FROM gone))) x
               WHERE x.n NOT IN (SELECT node FROM gone) AND NOT public.core_changed_by_someone(x.n))
   SELECT count(*), count(*) FILTER (WHERE
            EXISTS (SELECT 1 FROM public.link r WHERE r.kind IN (2, 3) AND r.until > now() AND r.src NOT IN (SELECT node FROM gone)

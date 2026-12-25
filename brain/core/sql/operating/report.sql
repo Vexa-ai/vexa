@@ -32,6 +32,8 @@ BEGIN
   name := 'core_stranded_timed_count'; faults := m; RETURN NEXT;
   -- and what was given under rights that have run out since, and still stands
   name := 'core_lapse_count'; faults := public.core_lapse_count(); RETURN NEXT;
+  -- a number, not a fault: places of makers an erase took that a living holder of change could take, for core_creator_repair
+  name := 'core_creator_count'; faults := public.core_creator_count(); RETURN NEXT;
 END$$;
 
 GRANT USAGE ON SCHEMA core_report TO core_verify;
