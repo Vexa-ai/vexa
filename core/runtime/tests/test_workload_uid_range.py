@@ -1,0 +1,56 @@
+"""L2: the uid range a workload with no subject (a meeting bot) takes its uid from — runtime_kernel.isolation.
+
+A runtime inside a rootless container maps only 65,536 ids, so the default range above 1.5e9 cannot be switched
+to there (EINVAL on every spawn). ``RUNTIME_WORKLOAD_UID_BASE`` / ``RUNTIME_WORKLOAD_UID_SLOTS`` name a range
+inside the mapped one. Offline: the range is read from a mapping, and WorkloadUids hands out uids from it.
+"""
+from __future__ import annotations
+
+import pytest
+
+from runtime_kernel import isolation as iso
+from runtime_kernel.isolation import WorkloadUids, workload_uid_range
+
+
+def test_default_range_is_unchanged():
+    assert workload_uid_range({}) == (iso.WORKLOAD_UID_BASE, iso.WORKLOAD_UID_SLOTS)
+
+
+def test_blank_values_mean_the_default():
+    assert workload_uid_range({"RUNTIME_WORKLOAD_UID_BASE": " ", "RUNTIME_WORKLOAD_UID_SLOTS": ""}) == (
+        iso.WORKLOAD_UID_BASE, iso.WORKLOAD_UID_SLOTS)
+
+
+def test_a_range_inside_a_rootless_namespace():
+    assert workload_uid_range({"RUNTIME_WORKLOAD_UID_BASE": "40000", "RUNTIME_WORKLOAD_UID_SLOTS": "20000"}) == (40000, 20000)
+
+
+@pytest.mark.parametrize("env", [
+    {"RUNTIME_WORKLOAD_UID_BASE": "forty"},
+    {"RUNTIME_WORKLOAD_UID_BASE": "-5"},
+    {"RUNTIME_WORKLOAD_UID_BASE": "999"},
+    {"RUNTIME_WORKLOAD_UID_SLOTS": "0"},
+    {"RUNTIME_WORKLOAD_UID_BASE": "4294967000", "RUNTIME_WORKLOAD_UID_SLOTS": "1000"},
+])
+def test_a_bad_range_is_refused_not_clamped(env):
+    with pytest.raises(ValueError):
+        workload_uid_range(env)
+
+
+def test_workload_uids_take_the_configured_range(monkeypatch):
+    monkeypatch.setenv("RUNTIME_WORKLOAD_UID_BASE", "40000")
+    monkeypatch.setenv("RUNTIME_WORKLOAD_UID_SLOTS", "3")
+    live = {40000}
+    uids = WorkloadUids(live_uids=lambda: live)
+    assert uids.acquire("bot-a") == 40001          # 40000 is still held by a live process
+    assert uids.acquire("bot-b") == 40002
+    with pytest.raises(iso.IsolationRefused):
+        uids.acquire("bot-c")                      # the range is full: refused, never a uid outside it
+    uids.release("bot-a")
+    assert uids.acquire("bot-c") == 40001
+
+
+def test_explicit_arguments_still_win(monkeypatch):
+    monkeypatch.setenv("RUNTIME_WORKLOAD_UID_BASE", "40000")
+    uids = WorkloadUids(base=iso.WORKLOAD_UID_BASE, slots=2, live_uids=lambda: set())
+    assert uids.acquire("bot") == iso.WORKLOAD_UID_BASE

@@ -1,0 +1,116 @@
+"""Chat consent on POST /bots: ``chat_notice`` and ``chat_stop_words`` reach the bot's invocation.v1.
+
+The bot posts the notice into the meeting chat the moment it is admitted and leaves on a stop line
+(services/bot/src/chat-consent.ts). Here: the route checks both fields, the invocation carries them only
+when they are set (an older bot refuses an invocation that carries them), and the result conforms to the
+sealed invocation.v1. OFFLINE, over the in-memory fakes, like test_bot_spawn.py.
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
+
+from meeting_api.bot_spawn import build_invocation, build_router, mint_meeting_token
+from meeting_api.bot_spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
+from meeting_api.bot_spawn.invocation import conforms_invocation
+from meeting_api.bot_spawn.router import chat_consent_fields
+
+SECRET = "test-admin-token"
+USER = 7
+HEADERS = {"x-user-id": str(USER)}
+NOTICE = "Anna's notes is taking notes. Write stop to end it."
+WORDS = ["stop", "sluta", "inga anteckningar"]
+
+
+def _base():
+    token = mint_meeting_token(1, USER, "google_meet", "abc-defg-hij", secret=SECRET, session_uid="conn-1")
+    return dict(meeting_id=1, platform="google_meet", meeting_url="https://meet.google.com/abc-defg-hij",
+                bot_name="Anna's notes", token=token, native_meeting_id="abc-defg-hij",
+                connection_id="conn-1", redis_url="redis://redis:6379/0")
+
+
+def _client(repo, runtime):
+    app = FastAPI()
+    app.include_router(build_router(repo, runtime))
+    return TestClient(app)
+
+
+# ── unit: the field check ─────────────────────────────────────────────────────────────────────────
+
+def test_fields_absent_are_none():
+    assert chat_consent_fields(None, None) == (None, None)
+
+
+def test_fields_are_trimmed():
+    assert chat_consent_fields(f"  {NOTICE} ", [" stop ", "sluta"]) == (NOTICE, ["stop", "sluta"])
+
+
+@pytest.mark.parametrize("notice", ["", "   ", 12, ["x"], "x" * 2001])
+def test_bad_notice_is_422(notice):
+    with pytest.raises(HTTPException) as e:
+        chat_consent_fields(notice, None)
+    assert e.value.status_code == 422
+
+
+@pytest.mark.parametrize("words", ["stop", [], [""], ["  "], [3], ["x" * 65], ["w"] * 21])
+def test_bad_stop_words_are_422(words):
+    with pytest.raises(HTTPException) as e:
+        chat_consent_fields(None, words)
+    assert e.value.status_code == 422
+
+
+# ── unit: the invocation ──────────────────────────────────────────────────────────────────────────
+
+def test_invocation_carries_both_and_conforms():
+    inv = build_invocation(**_base(), chat_notice=NOTICE, chat_stop_words=WORDS)
+    conforms_invocation(inv)
+    assert inv["chatNotice"] == NOTICE
+    assert inv["chatStopWords"] == WORDS
+
+
+def test_invocation_omits_both_when_unset():
+    """Negative control: an older bot refuses the fields, so nothing ships unless the caller set it."""
+    inv = build_invocation(**_base())
+    assert "chatNotice" not in inv and "chatStopWords" not in inv
+
+
+def test_schema_refuses_an_overlong_stop_word():
+    with pytest.raises(Exception):
+        conforms_invocation(build_invocation(**_base(), chat_stop_words=["x" * 65]))
+
+
+# ── route: POST /bots → the spawned bot's BOT_CONFIG ─────────────────────────────────────────────
+
+def test_post_bots_forwards_chat_consent(monkeypatch):
+    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.example")
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    r = _client(repo, runtime).post("/bots", headers=HEADERS, json={
+        "platform": "google_meet", "native_meeting_id": "abc-defg-hij",
+        "chat_notice": NOTICE, "chat_stop_words": WORDS})
+    assert r.status_code == 201, r.text
+    inv = json.loads(runtime.specs[0]["env"]["BOT_CONFIG"])
+    assert inv["chatNotice"] == NOTICE and inv["chatStopWords"] == WORDS
+
+
+def test_post_bots_without_chat_consent_sends_neither(monkeypatch):
+    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.example")
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    r = _client(repo, runtime).post("/bots", headers=HEADERS, json={
+        "platform": "google_meet", "native_meeting_id": "abc-defg-hij"})
+    assert r.status_code == 201, r.text
+    inv = json.loads(runtime.specs[0]["env"]["BOT_CONFIG"])
+    assert "chatNotice" not in inv and "chatStopWords" not in inv
+
+
+def test_post_bots_bad_chat_consent_is_422_and_spawns_nothing(monkeypatch):
+    monkeypatch.setenv("ADMIN_TOKEN", SECRET)
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    r = _client(repo, runtime).post("/bots", headers=HEADERS, json={
+        "platform": "google_meet", "native_meeting_id": "abc-defg-hij", "chat_stop_words": "stop"})
+    assert r.status_code == 422
+    assert runtime.specs == []

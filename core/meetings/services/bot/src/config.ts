@@ -132,6 +132,11 @@ export interface Invocation {
   /** the operator's meeting-host allowance (meeting-api VEXA_MEETING_HOST_ALLOW): exact host names and
    *  CIDRs the browser's navigations may also reach when they resolve privately */
   meetingHostAllow?: string[];
+  // ── chat consent (chat-consent.ts; google_meet and jitsi, the platforms with a chat sender) ──
+  /** posted once into the meeting chat the moment the bot is admitted */
+  chatNotice?: string;
+  /** whole chat lines from another participant that make the bot leave (`completed`, reason `chat_stop:<word>`) */
+  chatStopWords?: string[];
 }
 
 /** Thrown when VEXA_BOT_CONFIG is missing / not JSON / off-contract. The composition root

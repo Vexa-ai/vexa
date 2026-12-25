@@ -40,6 +40,7 @@ import { describeGaps, mergeDegraded, transcriptGapsReport } from './transcript-
 import { createSttFaultReporter } from './stt-faults.js';
 import { withNavigationRefusal } from './meeting-navigation.js';
 import { launchBrowser, startCaptureBridge, startRecording, restartMixedCapture, createSpeakController, createChatSender, type BrowserSession } from './capture-bridge.js';
+import { createChatConsent, CHAT_STOP_REASON_PREFIX, type ChatConsent } from './chat-consent.js';
 import { createActDispatch } from './act-dispatch.js';
 import { createDeafLaneMonitor, createRemoteAudioActivityTap, deafLaneFault, createSilenceAlonenessSource, resolveAloneSilenceWindowMs } from './aloneness.js';
 import { installSignalHandlers } from './signals.js';
@@ -279,6 +280,10 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   // browser that went away without Stop ends it `left_alone` after the idle timeout. ──
   let voiceStreamClient: LiveRedisStreamClient | null = null;
   let endVoiceNote: ((reason: 'stopped' | 'left_alone') => void) | null = null;
+  // Chat consent (chat-consent.ts): the notice on admission, the stop on a stop line. Bound to the
+  // orchestrator once it exists; until then a stop line is remembered and applied at once.
+  let chatConsent: ChatConsent | null = null;
+  let stopByChat: ((word: string) => void) | null = null;
   let aloneHook: (() => void) | null = null;
   let callStats: (() => unknown) | null = null;
   if (isVoiceNote && inv.voiceNote) {
@@ -375,7 +380,18 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     // speaker, the wall clock is the timing (epoch seconds, like the audio lanes), and
     // `completed` is immediate — a chat line has no draft phase.
     let chatSeq = 0;
+    const chatSender = createChatSender(session.page, inv);
+    if (inv.chatNotice || inv.chatStopWords?.length) {
+      chatConsent = createChatConsent({
+        notice: inv.chatNotice,
+        stopWords: inv.chatStopWords,
+        send: (t) => chatSender.send(t),
+        stop: (word) => stopByChat?.(word),
+      });
+    }
+    const consent = chatConsent;
     const publishChat = (sender: string, text: string): void => {
+      consent?.onChat(sender, text);
       const nowMs = Date.now();
       void transcript.publish({
         segment_id: `${inv.connectionId ?? 'session'}:chat:${nowMs}:${chatSeq++}`,
@@ -395,7 +411,9 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     // each failure surfaces LOUD via onFault (console with a full-fidelity serr(e)) instead of
     // throwing into the orchestrator's leave-on-fail backstop (which would hang the bot up).
     pipeline = createLivePipeline({
-      startCapture: () => startCaptureBridge(sess.page, inv, bp, signalRecorder?.sink, publishChat, remoteAudioActivity),   // on the live meeting page
+      // on the live meeting page; the chat notice goes out once capture (and so the chat reader) is up
+      startCapture: () => startCaptureBridge(sess.page, inv, bp, signalRecorder?.sink, publishChat, remoteAudioActivity)
+        .then((r) => { if (consent) void consent.announce(); return r; }),
       startRecording: rec ? () => startRecording(sess.page, inv, rec) : undefined,          // MediaRecorder → recording.v1
       engine: bp,
       onFault: (stage, e) => {
@@ -408,7 +426,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
     // control.
     const inMeeting = createActDispatch({
       speak: createSpeakController(session.page, inv),
-      chat: createChatSender(session.page, inv),
+      chat: chatSender,
       report: (r) => liveTranscript.chatSendResult(r),
     });
     acts = teeActs(liveActs, { 'in-meeting': inMeeting, 'transcription-language': languageActs });
@@ -463,6 +481,8 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   // force-exit watchdog in signals.ts (<25s, inside the runtime's SIGTERM→SIGKILL stop grace) so
   // a wedged teardown can never ride a `docker stop` all the way to a silent 137 (the incident's
   // exit code on BOTH orphaned bots). Wire before run(); release the listeners after.
+  stopByChat = (word) => orchestrator.stop('stopped', `${CHAT_STOP_REASON_PREFIX}${word}`);
+  if (chatConsent?.stoppedBy) stopByChat(chatConsent.stoppedBy);
   endVoiceNote = (reason) => {
     if (reason === 'left_alone') aloneHook?.();
     else orchestrator.stop('stopped');

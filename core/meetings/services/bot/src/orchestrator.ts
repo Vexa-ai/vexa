@@ -249,6 +249,9 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
 
   // The end signal: a `leave` act, host removal, or a timeout all resolve the active phase.
   let signalEnd: ((r: CompletionReason) => void) | null = null;
+  // The reason TEXT a caller of stop() gave (today: a chat stop's `chat_stop:<word>`), carried onto the
+  // completed event beside the sealed completion_reason — the liberal reason-text path, no seal bump.
+  let endReasonText: string | undefined;
   const ended = new Promise<CompletionReason>((res) => { signalEnd = res; });
 
   // The PRE-ACTIVE abort signal (Bug 2 — the waiting-room-orphan fix): a stop/SIGTERM that arrives
@@ -442,7 +445,7 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
 
     console.error(`[bot] orchestrator: emitting completed (reason=${reason}, from=${cur})`);
     try {
-      await emit('completed', { completion_reason: reason, exit_code: 0 });
+      await emit('completed', { completion_reason: reason, exit_code: 0, ...(endReasonText ? { reason: endReasonText } : {}) });
       console.error('[bot] orchestrator: completed emitted + flushed');
     } catch (e) {
       console.error(`[bot] orchestrator: completed emit THREW: ${String(e)}`);
@@ -456,7 +459,8 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
    *  completed). If it is still PRE-ACTIVE (`joining`/`awaiting_admission`, blocked in the lobby),
    *  it instead aborts the join so `run()` WITHDRAWS the waiting-room request rather than being
    *  SIGKILLed into a lobby orphan (Bug 2). After the run ended both are no-ops (resolvers fired). */
-  function stop(reason: CompletionReason = 'stopped'): void {
+  function stop(reason: CompletionReason = 'stopped', reasonText?: string): void {
+    if (reasonText && endReasonText === undefined) endReasonText = reasonText;
     if (cur === 'active') {
       signalEnd?.(reason);
     } else {
