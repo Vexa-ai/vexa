@@ -63,7 +63,7 @@ def build_router(watch: Optional[PipelineWatch] = None,
         # not the process.
         body = {"status": "ok", "service": "meeting-api", "capabilities": await capability_rows.read()}
         if database is not None and database.lost is not None:
-            body["database"] = f"serving, but deletions are refused: {database.lost}"
+            body["database"] = f"serving, but writes that ask the legal hold are refused (503): {database.lost}"
         if watch is not None:
             pipeline, degraded = await pipeline_health(watch)
             body["pipeline"] = pipeline
@@ -112,7 +112,7 @@ class _DatabaseAnswer:
 
     A process that has never been able to serve deletions stays not ready, so a roll stops where it can be seen
     while the processes before it serve. One that has served and then loses what deletions need (a right taken
-    away) stays in service for everything else: deletions are refused on their own path, the loss is logged as
+    away) stays in service for everything else: writes that ask the legal hold are refused (503) on their own path, the loss is logged as
     an error and ``lost`` says it, which /health shows. A database that does not answer is not ready either way."""
 
     def __init__(self, ask: Callable[[], Awaitable[None]]):
@@ -139,7 +139,7 @@ class _DatabaseAnswer:
                         log_event("ready_database", audience="operator", span="health.ready", fields={"ready": True})
                     elif self.lost:
                         log_event("deletions_refused_database", level="error", audience="operator",
-                                  span="health.ready", fields={"ready": True, "deletions": "refused",
+                                  span="health.ready", fields={"ready": True, "legal_hold_writes": "refused",
                                                                "reason": reason})
                     else:
                         log_event("not_ready_database", level="warning", audience="operator", span="health.ready",

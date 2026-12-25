@@ -36,15 +36,15 @@ the right, the object and the statement to give, for example `GRANT TRIGGER ON m
 given by the owner of `meetings`.
 
 In the transaction that makes `legal_holds` and `retention_policies`, and only on the tables that transaction made, the
-start gives them to each login that can delete a meeting: deleting one updates a finished meeting's row and deletes a
-plan's row, so such a login holds both UPDATE and DELETE on `meetings` (from that table's own grants, its owner
-included). It gives only the rights that login holds on `meetings`: `legal_holds` at most SELECT, INSERT, UPDATE and its id sequence; `retention_policies` at most
-SELECT, INSERT, UPDATE, DELETE. A login that only reads or only updates `meetings` gets nothing, and PUBLIC nothing. A later
+start gives them to each login that can delete a meeting: one that may DELETE `meetings` (a plan's row), or that may
+UPDATE `meetings` and DELETE `transcriptions` (a finished meeting's words removed, its row kept); from that table's own
+grants, its owner included. It gives only the rights that login holds on `meetings`: `legal_holds` at most SELECT, INSERT, UPDATE and its id sequence; `retention_policies` at most
+SELECT, INSERT, UPDATE, DELETE. A login that only reads `meetings`, or updates them and deletes no words, gets nothing, and PUBLIC nothing. A later
 start gives nothing, so a right taken away stays taken away. Tables made by an earlier start that gave no rights
 keep none: meeting-api's `/ready` then answers 503 with the statements their owner gives (read_log's too), no wider than the start would give, and is ready once given.
 
-A meeting-api process that has once been ready and then loses a right on these tables stays in service: deletions are
-refused (503), the loss is logged as an error, and `/health` says it. A process that has never been able to read them
+A meeting-api process that has once been ready and then loses a right on these tables stays in service: writes that ask
+the legal hold are refused (503), the loss is logged as an error, and `/health` says it. A process that has never been able to read them
 stays not ready, and so does one that restarts after the right was lost, until the right is given back.
 
 To take the schema out as well, in this order, because the trigger needs the functions and they need the table:

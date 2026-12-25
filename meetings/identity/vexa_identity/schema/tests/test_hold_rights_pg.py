@@ -13,7 +13,7 @@ from conftest import requires_docker
 
 pytestmark = requires_docker
 
-LOGINS = ("hr_idn", "hr_mapi", "hr_ro", "hr_upd")
+LOGINS = ("hr_idn", "hr_mapi", "hr_ro", "hr_upd", "hr_del", "hr_tomb")
 NEW = ("legal_holds", "retention_policies", "read_log")
 
 
@@ -38,7 +38,7 @@ def logins(pg_url):
         _run(root, f"DROP ROLE IF EXISTS {name}")
         _run(root, f"CREATE ROLE {name} LOGIN PASSWORD 'pw' NOSUPERUSER")
     _run(root, "GRANT CREATE, USAGE ON SCHEMA public TO hr_idn")
-    _run(root, "GRANT USAGE ON SCHEMA public TO hr_mapi, hr_ro, hr_upd")
+    _run(root, "GRANT USAGE ON SCHEMA public TO hr_mapi, hr_ro, hr_upd, hr_del, hr_tomb")
     url = make_url(pg_url)
     engines = {name: create_engine(url.set(username=name, password="pw")) for name in LOGINS}
     engines["root"] = root
@@ -59,7 +59,10 @@ def _older_database(engines):
         _run(engines["hr_idn"], f"DROP TABLE {t}")
     _run(engines["hr_idn"], "GRANT SELECT, INSERT, UPDATE, DELETE ON meetings TO hr_mapi")
     _run(engines["hr_idn"], "GRANT SELECT ON meetings TO hr_ro")
-    _run(engines["hr_idn"], "GRANT SELECT, INSERT, UPDATE ON meetings TO hr_upd")   # writes meetings, deletes none
+    _run(engines["hr_idn"], "GRANT SELECT, INSERT, UPDATE ON meetings TO hr_upd")   # writes meetings, deletes no words
+    _run(engines["hr_idn"], "GRANT SELECT, DELETE ON meetings TO hr_del")            # deletes plans only
+    _run(engines["hr_idn"], "GRANT SELECT, INSERT, UPDATE ON meetings TO hr_tomb")   # meeting-api without DELETE
+    _run(engines["hr_idn"], "GRANT SELECT, DELETE ON transcriptions TO hr_tomb")     # on meetings: words, kept row
 
 
 def test_rights_follow_meetings_and_a_reader_gains_nothing(logins):
@@ -72,6 +75,11 @@ def test_rights_follow_meetings_and_a_reader_gains_nothing(logins):
                     "read_log": ["DELETE", "INSERT", "SELECT"]}
     for t in NEW:
         assert not [g for g, _ in acl[t] if g in ("hr_ro", "hr_upd", "-", "PUBLIC")]
+    of = lambda who: {t: sorted(p for g, p in acl[t] if g == who) for t in NEW}  # noqa: E731
+    assert of("hr_del") == {"legal_holds": ["SELECT"], "retention_policies": ["DELETE", "SELECT"],
+                            "read_log": ["DELETE", "SELECT"]}
+    assert of("hr_tomb") == {"legal_holds": ["INSERT", "SELECT", "UPDATE"],
+                             "retention_policies": ["INSERT", "SELECT", "UPDATE"], "read_log": ["INSERT", "SELECT"]}
     sequence = _run(logins["root"], "SELECT pg_get_serial_sequence('legal_holds', 'id')")[0][0]
     assert _run(logins["root"], "SELECT has_sequence_privilege('hr_mapi', :s, 'USAGE'), "
                                 "has_sequence_privilege('hr_ro', :s, 'USAGE')", s=sequence)[0] == (True, False)
@@ -131,7 +139,8 @@ def test_tables_made_without_rights_stay_so_and_readiness_names_the_statement(lo
     assert tuple(_run(logins["hr_mapi"], HOLD_TABLES_READABLE)[0]) == (True, None)
     assert tuple(_run(logins["hr_ro"], HOLD_TABLES_READABLE)[0])[0] is False
     ready, reason = _run(logins["hr_upd"], HOLD_TABLES_READABLE)[0]
-    assert ready is False and "is given none" in reason and "GRANT" not in reason
+    assert ready is False and "gave it none" in reason
+    assert "GRANT SELECT, INSERT, UPDATE ON legal_holds TO hr_upd" in reason
     assert _run(logins["root"], "SELECT has_table_privilege('hr_mapi', 'read_log', 'INSERT')")[0][0] is True
 
 

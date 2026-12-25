@@ -7,10 +7,10 @@ whoever holds it gives; the transaction is rolled back and nothing is changed.
 
 ``grant_hold_tables`` runs in the transaction that makes the tables, and gives rights only on the tables that
 transaction made. It gives each login the rights it already holds on ``meetings``, read from that table's own
-ACL with its owner, limited to the logins that can delete a meeting: deleting one UPDATEs a finished meeting's
-row into a tombstone and DELETEs a plan's row (meeting-api ``meeting/record/sql_delete.py``), so such a login
-holds both UPDATE and DELETE on ``meetings``. A login that only reads meetings, or only updates them for another
-purpose, gets nothing, since these tables show who read what and decide what is held. PUBLIC never gets a
+ACL with its owner, limited to the logins that can delete a meeting: deleting one removes a finished meeting's
+words and keeps its row (UPDATE on ``meetings``, DELETE on ``transcriptions``), or DELETEs a plan's row
+(meeting-api ``meeting/record/sql_delete.py``). A login that only reads meetings, or updates them and deletes no
+words, gets nothing, since these tables show who read what and decide what is held. PUBLIC never gets a
 right. A start that finds the tables made grants nothing, so a right an operator took away stays taken away;
 of two starts at once, only the one whose transaction made a table grants on it.
 """
@@ -40,9 +40,23 @@ TABLE_RIGHTS = {
     "read_log": ("SELECT", "INSERT", "DELETE"),
 }
 
-#: Logins on ``meetings`` that can delete a meeting (UPDATE and DELETE), each with the rights it holds there,
-#: its owner included. Grantee 0 is PUBLIC and is left out.
+#: Logins on ``meetings`` that can delete a meeting, each with the rights it holds there, its owner included: a
+#: login that may DELETE meetings (a plan's row), or that may UPDATE meetings and DELETE transcriptions (a finished
+#: meeting's words removed and its row kept, meeting-api ``meeting/record/sql_delete.py``). Grantee 0 is PUBLIC
+#: and is left out.
 _MEETINGS_GRANTEES = """
+WITH m AS (SELECT relowner, relacl FROM pg_class WHERE oid = to_regclass('meetings')),
+acl AS (SELECT a.grantee, a.privilege_type FROM m, aclexplode(COALESCE(m.relacl, acldefault('r', m.relowner))) a
+        UNION SELECT m.relowner, p FROM m, unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) p)
+SELECT r.rolname, array_agg(DISTINCT acl.privilege_type)
+FROM acl JOIN pg_roles r ON r.oid = acl.grantee
+WHERE acl.grantee <> 0
+GROUP BY r.rolname, r.oid
+HAVING bool_or(acl.privilege_type = 'DELETE')
+    OR (bool_or(acl.privilege_type = 'UPDATE') AND to_regclass('transcriptions') IS NOT NULL
+        AND has_table_privilege(r.oid, to_regclass('transcriptions'), 'DELETE'))
+ORDER BY r.rolname
+"""
 WITH m AS (SELECT relowner, relacl FROM pg_class WHERE oid = to_regclass('meetings')),
 acl AS (SELECT a.grantee, a.privilege_type FROM m, aclexplode(COALESCE(m.relacl, acldefault('r', m.relowner))) a
         UNION SELECT m.relowner, p FROM m, unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) p)
@@ -95,8 +109,8 @@ def check_rights(conn: Connection) -> None:
             + "\n  - ".join(missing))
 
 
-#: The tables this transaction made: the row type made with a table is written once, by the transaction that
-#: makes it (a later ALTER rewrites the table's pg_class row, not its type's).
+#: The tables this transaction made, told by the xmin of the row type made with each table: an ADD or DROP
+#: COLUMN rewrites the table's pg_class row and leaves its type's row as it was.
 _MADE_HERE = """
 SELECT c.relname FROM pg_class c JOIN pg_type ty ON ty.oid = c.reltype
 WHERE c.oid IN (SELECT to_regclass(t) FROM unnest(CAST(:tables AS text[])) t)

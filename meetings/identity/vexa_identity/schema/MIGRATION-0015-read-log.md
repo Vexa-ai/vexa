@@ -34,10 +34,10 @@ release's admin-api makes the table, the function and the triggers again, empty.
 
 ## Who may use the table
 
-`read_log` is given, by the transaction that makes it, to each login that can delete a meeting (UPDATE and DELETE on `meetings`),
+`read_log` is given, by the transaction that makes it, to each login that can delete a meeting (DELETE on `meetings`, or UPDATE on `meetings` with DELETE on `transcriptions`),
 with at most SELECT, INSERT and DELETE as that login holds them on `meetings`. DELETE is the expiry's
 (`DELETE FROM read_log WHERE ... keep_until <= now()`, when `READ_LOG_KEEP_DAYS` is set); the triggers still refuse
-any row removed before its `keep_until`. A login that only reads or only updates `meetings` gets nothing. A later start gives
+any row removed before its `keep_until`. A login that only reads `meetings`, or updates them and deletes no words, gets nothing. A later start gives
 nothing. A login that only adds rows is given INSERT by hand.
 
 | Rule | How | Enforced by |
