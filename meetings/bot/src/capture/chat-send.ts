@@ -14,6 +14,9 @@ export interface ChatSender {
 
 /** How long a sent line may take to show in the message list before the send is a failure. */
 const LAND_WAIT_MS = Number(process.env.VEXA_GMEET_CHAT_LAND_WAIT_MS || 8000);
+/** How much longer than the landing wait one whole send may take: a page that stops answering ends that send, so the
+ *  lines after it are not held for the rest of the meeting. */
+const SEND_STEPS_MS = 30_000;
 
 /** A platform whose chat is written in a field of the page. The names are functions of the page's capture script. */
 interface PanelSender {
@@ -129,15 +132,17 @@ function sendThroughJitsi(meeting: Page, text: string, landWaitMs: number): Prom
  * sendTextMessage and waits for the line to come back (postJitsiChatMessage). Not gated on voiceAgentEnabled: chat is a
  * text act, not a voice one. Every other platform reports `unsupported_platform`.
  *
- * One line at a time: a second one waits until the first is out, as both are typed in one field.
+ * One line at a time: a second one waits until the first is out, as both are typed in one field. A send that takes
+ * longer than the landing wait and SEND_STEPS_MS is a `page_error`, and the next one goes.
  *
  * The outcome is logged here (`chat_send: sent …` once the line is in the meeting, else
  * `chat_send_failed reason=<ChatSendFailure>`; never the text) and returned; the act handler (act-dispatch.ts) reports
  * it to meeting-api when the act carried an `id`.
  */
-export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs?: number } = {}): ChatSender {
+export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs?: number; stepsMs?: number } = {}): ChatSender {
   const { platform } = inv;
   const landWaitMs = opts.landWaitMs ?? LAND_WAIT_MS;
+  const boundMs = landWaitMs + (opts.stepsMs ?? SEND_STEPS_MS);
   const panel = PANEL_SENDERS[platform];
 
   const deliver = async (asked: string): Promise<ChatSendResult> => {
@@ -160,7 +165,11 @@ export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs
   return {
     send(text: string): Promise<ChatSendResult> {
       const sending = before.then(async () => {
-        const r = await deliver(text);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const outOfTime = new Promise<ChatSendResult>((resolve) => {
+          timer = setTimeout(() => resolve({ sent: false, reason: 'page_error' }), boundMs);
+        });
+        const r = await Promise.race([deliver(text), outOfTime]).finally(() => clearTimeout(timer));
         if (r.sent) console.log(`[bot] chat_send: sent via ${r.via}, chars=${text.length}`);
         else console.error(`[bot] chat_send_failed reason=${r.reason} platform=${platform} chars=${text.length}`);
         return r;
