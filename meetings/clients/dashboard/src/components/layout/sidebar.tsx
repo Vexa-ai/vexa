@@ -224,7 +224,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           {/* Navigation - scrollable area */}
           <ScrollArea className="flex-1">
             <nav className="space-y-1 p-4">
-              {navigation.map((item) => {
+              {navigation.filter((item) => item.href !== "/room" || config?.roomRecording).map((item) => {
                 const isActive =
                   item.href === "/"
                     ? pathname === "/"

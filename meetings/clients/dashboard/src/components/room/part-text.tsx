@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRuntimeConfig } from "@/hooks/use-runtime-config";
 import { useLiveTranscripts } from "@/hooks/use-live-transcripts";
 import { vexaAPI, type TranscriptGap } from "@/lib/api";
 import { useRoomRecording } from "@/lib/room/recorder";
@@ -107,6 +108,7 @@ const ASK_MS = 3_000;
 
 /** A part that ended: its text, asked for until the last words are in it; then its voices, when switched on. */
 export function EndedPart({ note }: { note: Note }) {
+  const voicesHere = useRuntimeConfig().config?.roomVoices === true;
   const [lines, setLines] = useState<TranscriptSegment[]>([]);
   const [gaps, setGaps] = useState<TranscriptGap[]>([]);
   const [status, setStatus] = useState("");
@@ -130,7 +132,7 @@ export function EndedPart({ note }: { note: Note }) {
         if (left) return;
         ended = ["completed", "failed"].includes(status);
         // Voices are told apart once, after the end, from the whole of the part.
-        if (status === "completed" && count && switchIsOn() && !asked.current) {
+        if (status === "completed" && count && voicesHere && switchIsOn() && !asked.current) {
           asked.current = true;
           setVoices({ state: "working" });
           const told = await tellVoicesApart(note);
@@ -145,7 +147,7 @@ export function EndedPart({ note }: { note: Note }) {
     };
     void ask();
     return () => { left = true; clearTimeout(timer); };
-  }, [note, read]);
+  }, [note, read, voicesHere]);
   // A name changes the lines on the server: read them again.
   const named = (next: Voices) => { setVoices(next); void read().catch(() => {}); };
   const time = (at?: string | null) => (at ? new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "?");

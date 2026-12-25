@@ -10,7 +10,7 @@ A person setting of identity, in the closed vocabulary of `GET`/`PUT /user/setti
 
 | Key | Values | Meaning |
 |---|---|---|
-| `in_person` | `""` (off, the default) or `"in-person.v1"` | the person switched recording in a room on and confirmed text v1 below |
+| `in_person` | `""` (off, the default), `"in-person.v2"` or `"in-person.v1"` | the person switched recording in a room on and confirmed text v2 (words only, what the page asks now) or v1 (words and voices) |
 
 - Only the person changes it, with their own credential (like `presence`). A service may only switch it off.
 - The page offers the room recording only while it is `"in-person.v1"`. Turning it off is `""`.
@@ -22,6 +22,10 @@ A person setting of identity, in the closed vocabulary of `GET`/`PUT /user/setti
   > not use it for people in Illinois, Texas or Colorado.
 
 A new text is a new value (`in-person.v2`); an old value then counts as off.
+
+The page itself shows only where the operator names `room_recording` in the dashboard's `VEXA_FEATURES`. It
+shows nothing of voices, names or renaming unless the dashboard's `/api/config` says `roomVoices`, which it does
+not today: a voice note keeps no sound for the separator to read, so the page asks for and promises only words.
 
 ## 2. Telling the voices of a note apart
 

@@ -78,7 +78,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     if (url === "/api/auth/me") return Response.json({ user: { id: me } });
     if (url === "/api/auth/logout") return Response.json({});
-    if (url === "/api/vexa/user/settings") return Response.json({ settings: { in_person: switchedOn ? "in-person.v1" : "" } });
+    if (url === "/api/vexa/user/settings") return Response.json({ settings: { in_person: switchedOn ? "in-person.v2" : "" } });
     if (init?.method === "DELETE" && url.includes("/voices")) {
       if (voicesAnswer.status === 200) deleted.push(url);
       return Response.json(voicesAnswer.body, { status: voicesAnswer.status });

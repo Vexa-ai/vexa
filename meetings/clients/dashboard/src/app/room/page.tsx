@@ -10,6 +10,7 @@ import {
   startRecording, stopRecording,
   useRoomRecording, withdrawAllVoices, type RoomRecording, type Trace,
 } from "@/lib/room/recorder";
+import { useRuntimeConfig } from "@/hooks/use-runtime-config";
 import { CONFIRMATION, readSwitch, setSwitch } from "@/lib/room/voices";
 import { BetaMark } from "@/components/ui/beta-mark";
 import { useAuthStore } from "@/stores/auth-store";
@@ -35,9 +36,8 @@ function Notice() {
     <section className="rounded-lg border p-4">
       <h2 className="font-semibold">Tell everyone first</h2>
       <blockquote className="mt-2 border-l-2 pl-3 text-lg">
-        &ldquo;I would like this phone to write down what we say, with Vexa. The sound goes to a speech service.
-        After we finish, Vexa may tell our voices apart as Voice 1, Voice 2, for this recording only, and keeps no
-        voice print. The text is saved in my Vexa account. Is everyone fine with that?&rdquo;
+        &ldquo;I would like this phone to write down what we say, with Vexa, as we talk. The sound goes to a speech
+        service. The text is saved in my Vexa account. Is everyone fine with that?&rdquo;
       </blockquote>
       <p className="mt-3 text-sm text-muted-foreground">
         If anyone says no, do not start. If anyone changes their mind, or someone new comes in and does not agree, anyone
@@ -76,7 +76,6 @@ function Ready({ problem }: { problem: string | null }) {
         <li>
           This is a beta. Words may be missing, most of all when two people talk at once or speak far from the phone.
         </li>
-        <li>Who said what comes after the recording ends, as Voice 1, Voice 2. Voices can be mixed up; you can rename them.</li>
       </ul>
       <SwitchOff />
     </div>
@@ -216,7 +215,7 @@ function Text({ state }: { state: RoomRecording }) {
   return (
     <section aria-label="Text" className="space-y-2 leading-relaxed">
       <p className="text-sm text-muted-foreground">
-        {phase === "done" ? "Words may be missing, most of all where two talked at once." : "Voices may be told apart after the recording ends."}
+        {phase === "done" ? "Words may be missing, most of all where two talked at once." : "Words come as you talk, and the whole text at the end."}
       </p>
       {parts.map((note) => note === live ? <LivePart key={note.id} note={note} /> : <EndedPart key={note.id} note={note} />)}
     </section>
@@ -240,12 +239,11 @@ function SwitchOn({ onOn }: { onOn: () => void }) {
     <section className="space-y-4 rounded-lg border p-4">
       <h2 className="font-semibold">Switch on recording a room</h2>
       <p className="text-sm">
-        This phone&apos;s microphone hears everyone in the room. Vexa writes down what is said, live, and after the
-        recording may tell the voices apart as Voice 1, Voice 2. It is off until you switch it on.
+        This phone&apos;s microphone hears everyone in the room. Vexa writes down what is said, live, and gives the
+        whole text when the recording ends. It is off until you switch it on.
       </p>
       <p className="text-sm text-muted-foreground">
-        A beta: words may be missing, most of all when two people talk at once or far from the phone, and voices can
-        be mixed up.
+        A beta: words may be missing, most of all when two people talk at once or far from the phone.
       </p>
       <label className="flex gap-3 rounded-lg bg-muted p-3 text-sm">
         <input type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
@@ -285,6 +283,7 @@ function NoVoices({ parts }: Pick<RoomRecording, "parts">) {
 }
 
 export default function RoomPage() {
+  const { config } = useRuntimeConfig();
   const state = useRoomRecording();
   const { phase, parts, problem, missed, unconfirmedSec, refused } = state;
   // Null until read. A recording already open stays shown whatever the switch says.
@@ -297,9 +296,14 @@ export default function RoomPage() {
   return (
     <div className="mx-auto max-w-xl space-y-4">
       <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">Record a room <BetaMark /></h1>
+      {config && !config.roomRecording && phase === "idle" && (
+        <p className="text-sm">Recording a room is not switched on in this Vexa. Its operator switches it on.</p>
+      )}
+      {(!config || config.roomRecording || phase !== "idle") && <>
       {phase === "idle" && on === null && <p className="text-sm text-muted-foreground">Loading…</p>}
       {phase === "idle" && on === false && <SwitchOn onOn={() => setOn(true)} />}
       {phase === "idle" && on === true && <Ready problem={problem} />}
+      </>}
       {phase === "done" && refused && (
         <div className="space-y-3">
           <Refused refused={refused} deleteLater={state.deleteLater} problem={problem} />
@@ -320,7 +324,7 @@ export default function RoomPage() {
               ))}
             </p>
           </section>
-          <NoVoices parts={parts} />
+          {config?.roomVoices && <NoVoices parts={parts} />}
           <Button size="lg" className="h-14 w-full" onClick={newRecording}>New recording</Button>
         </div>
       )}

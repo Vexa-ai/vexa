@@ -83,5 +83,9 @@ export async function GET(request: NextRequest) {
       featureOn(name, process.env.VEXA_FEATURES)
     ),
     botAccounts: featureOn("browser_bots", process.env.VEXA_FEATURES),
+    // Recording a room with a phone (beta): shown only where the operator names it.
+    roomRecording: featureOn("room_recording", process.env.VEXA_FEATURES),
+    // Its voices are never told apart here: a voice note keeps no sound for the separator to read.
+    roomVoices: false,
   });
 }

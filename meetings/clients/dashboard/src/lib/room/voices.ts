@@ -8,9 +8,9 @@ import { withBasePath } from "@/lib/base-path";
 import type { TranscriptSegment } from "@/types/vexa";
 
 /** The person setting's value: switched on with the confirmation below. A new text is a new value. */
-export const IN_PERSON = "in-person.v1";
+export const IN_PERSON = "in-person.v2";
 export const CONFIRMATION = [
-  "I will tell everyone in the room, before I start, that Vexa writes down what is said and tells the voices apart for this recording only, and I will record only when they have agreed.",
+  "I will tell everyone in the room, before I start, that Vexa writes down what is said, and I will record only when they have agreed.",
   "I will not use it for people in Illinois, Texas or Colorado.",
 ];
 export const MAX_NAME = 64;

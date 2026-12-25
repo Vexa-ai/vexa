@@ -68,9 +68,10 @@ VOCAB: Dict[str, Tuple[Any, str, str]] = {
     # Recording a talk in a room with a phone (a beta). The value names the confirmation text the
     # person agreed to; a newer text is a new value, and an older one counts as off.
     "in_person":    ("", "choice",
-                     "recording a room with a phone, and telling its voices apart after: in-person.v1 "
-                     "(they confirmed that everyone in the room is told and agrees, and that it is not "
-                     "for rooms in Illinois, Texas or Colorado), or empty for off"),
+                     "recording a room with a phone: in-person.v2 (they confirmed that everyone in the room is "
+                     "told that Vexa writes down what is said and agrees, and that it is not for rooms in "
+                     "Illinois, Texas or Colorado), in-person.v1 (the same, and that the voices are told apart "
+                     "after), or empty for off"),
 }
 
 #: Settings only the person changes, with their own credential — a worker acting for them, even
@@ -92,7 +93,7 @@ DEFAULTS = {k: v[0] for k, v in VOCAB.items()}
 #: The values a "choice" setting takes ("" = unset: the next tier decides).
 CHOICES: Dict[str, Tuple[str, ...]] = {
     "guest_prelobby_failure": ("retry_signed_in", "guest_retry", "fail"),
-    "in_person": ("in-person.v1",),
+    "in_person": ("in-person.v1", "in-person.v2"),
 }
 
 _TRUE = ("on", "true", "yes", "1")
