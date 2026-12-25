@@ -371,12 +371,16 @@ SET search_path = pg_catalog, pg_temp SET jit = off AS $$
 
 CREATE FUNCTION core_release_uncounted(fit jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce(jsonb_agg(f - 'records' ORDER BY o), '[]') FROM jsonb_array_elements(fit) WITH ORDINALITY x(f, o) $$;
+-- What changes, by key. A version whose setup stood here already and is not in force comes into force with everything that is filed in it, though
+-- not a letter of it changes: each such record is said, as each is said of a version whose filings are new.
 CREATE FUNCTION core_release_changes(pkg text, recs public.core_release_record[], p jsonb) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce(jsonb_agg(jsonb_build_object('package', pkg, 'key', z.key, 'change', z.change) ORDER BY z.o, z.n), '[]') FROM (
     SELECT r.sent AS key, CASE WHEN e->>'state' = 'create' OR (e->>'unend')::boolean THEN 'new' ELSE 'changed' END AS change, 0 AS o, r.o AS n
       FROM jsonb_array_elements((p->'plan') || (p->'beside')) e JOIN unnest(recs) r ON r.id::text = e->>'id'
      WHERE e->>'state' <> 'same' OR (e->>'unend')::boolean OR e->'links' <> '[]' OR e->'grants' <> '[]'
+        OR ((p->>'landing')::boolean AND EXISTS (SELECT 1 FROM jsonb_array_elements(p->'plan') s WHERE s->>'id' = p->>'setup' AND s->>'state' <> 'create')
+            AND (e->>'id' = p->>'setup' OR EXISTS (SELECT 1 FROM public.link l WHERE l.src = (e->>'id')::uuid AND l.dst = (p->>'setup')::uuid AND l.kind = 5)))
     UNION ALL SELECT coalesce(e->>'key', e->>'id'), 'gone', 1, n FROM jsonb_array_elements(p->'ended') WITH ORDINALITY x(e, n)) z $$;
 
 -- ---- The call
