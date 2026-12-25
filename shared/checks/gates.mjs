@@ -2005,8 +2005,8 @@ function gateDocsLinks() {
 }
 
 // gate:fact-parity (P23 — one writer per fact) — the generalisation of the ONE control case in this
-// repository. `config_preflight.py` is vendored byte-identically into seven packages and has never
-// drifted, because check 2 of gate:config-contract fails the build on byte-inequality. Every other
+// repository. `config_preflight.py` is vendored byte-identically into the credential broker and has
+// never drifted, because check 2 of gate:config-contract fails the build on byte-inequality. Every other
 // multiply-written fact in the tree either has drifted or is one edit away — the 2026-09-03 SSOT
 // survey found an entity slug with three implementations that already resolve a non-ASCII name to
 // two different filenames, a "live meeting" status set with ten declarations and four memberships,

@@ -19,8 +19,3 @@ description: "Generated map: each modularity rule and the check script that read
 | **P23** | One writer per data carrier; a reader never re-derives a producer's data (data-flow ownership, shared/docs/calm/architecture.calm.json). | `gate:dataflow` | 121 nodes · 86 edges · 16 carriers · complete + sealed (P23) | ✅ |
 
 **Modularity verdict: all of these checks are green.**
-
-Per-service module structure (each a front-doored brick, independently testable): `meeting-api` =
-`{boot · doors · bots · meeting · outputs · schedule · events · machinery · maintenance}`; `runtime` =
-the kernel (imports nothing above); `gateway`/`identity` per their domains. The test lane is
-gated too (`gate:test-isolation`) — a test cannot reach across a module boundary where prod imports can't.

@@ -51,7 +51,9 @@ def definitions(path: Path) -> dict:
 def differences() -> list:
     found = []
     for contract, library in PAIRS.items():
-        if not (ROOT / contract).exists() or not (ROOT / library).is_dir():
+        missing = [path for path in (contract, library) if not (ROOT / path).exists()]
+        if missing:
+            found.append(f"{' and '.join(missing)} not found: name where the pair stands now")
             continue
         ours: dict = {}
         for path in sorted((ROOT / library).glob("*.py")):

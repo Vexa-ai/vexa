@@ -7,10 +7,9 @@
  *
  *   node shared/checks/tree/arch-viz.mjs                          # list selectors
  *   node shared/checks/tree/arch-viz.mjs cluster:meetings         # a concern bundle + the carriers its members touch
- *   node shared/checks/tree/arch-viz.mjs cluster:terminal --lod=2 # terminal internals, more detail
- *   node shared/checks/tree/arch-viz.mjs flow:transcript-flow     # a data path, contract on each hop
+ *   node shared/checks/tree/arch-viz.mjs cluster:identity --lod=2 # identity internals, more detail
+ *   node shared/checks/tree/arch-viz.mjs flow:live-transcript-flow # a data path, contract on each hop
  *   node shared/checks/tree/arch-viz.mjs path:tc-stream           # a carrier: its writers + readers
- *   node shared/checks/tree/arch-viz.mjs type:service             # every node of a kind
  *   node shared/checks/tree/arch-viz.mjs all                       # regenerate every cluster + flow view
  *
  * Flags: --lod=0..3 (detail)  --scale=0.6..2  --no-contracts  --no-owners
@@ -47,6 +46,7 @@ const visibleAt = (t) => (t === "service" || t === "system" || t === "webclient"
 const isCarrier = (id) => ["data-asset", "database"].includes(byId.get(id)?.["node-type"]);
 const ownerOf = (id) => (byId.get(id)?.controls?.ownership?.requirements?.[0]?.config?.writers || []).join("+");
 const contractOf = (id) => (byId.get(id)?.metadata || []).find((m) => m.contract)?.contract;
+const fail = (message) => { console.error(message); process.exitCode = 1; };
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 // ── svg primitives (scale-aware) ───────────────────────────────────────────────
@@ -73,7 +73,7 @@ function out(name, content) {
 // ── CLUSTER: a composed-of container + members (LOD-filtered) + the carriers they touch ────────────
 function cluster(id) {
   const c = composed.find((x) => x.container === id);
-  if (!c) return console.error(`no cluster '${id}'`);
+  if (!c) return fail(`no cluster '${id}'`);
   let members = c.nodes.filter((m) => byId.has(m) && visibleAt(byId.get(m)["node-type"]));
   members.sort((a, b) => (TIER[byId.get(a)["node-type"]] - TIER[byId.get(b)["node-type"]]) || a.localeCompare(b));
   const mset = new Set([id, ...members]);
@@ -99,7 +99,7 @@ function cluster(id) {
   if (carriers.length) b.push(text(px(16), cY - px(8), "data carriers", { size: F.sub, fo: 0.6 }));
   carriers.forEach((cr, i) => {
     const x = px(12) + i * (dw + px(10)), y = cY, ct = contractOf(cr);
-    b.push(box(x, y, dw, px(48), { dash: true, fo: 0.03, accent: cr === "proc-stream" }));
+    b.push(box(x, y, dw, px(48), { dash: true, fo: 0.03 }));
     b.push(text(x + dw / 2, y + px(18), byId.get(cr)?.name || cr, { anchor: "middle", size: F.sub }));
     if (showOwners) b.push(text(x + dw / 2, y + px(31), "writer: " + (ownerOf(cr) || "—"), { anchor: "middle", size: px(9), fo: 0.55 }));
     if (showContracts && ct) b.push(text(x + dw / 2, y + px(43), ct, { anchor: "middle", size: px(9), fill: "#1d4ed8" }));
@@ -112,7 +112,7 @@ function cluster(id) {
 // ── FLOW: an ordered path; each carrier hop labelled with its contract ──────────────────────────────
 function flow(id) {
   const f = flows.find((x) => x["unique-id"] === id);
-  if (!f) return console.error(`no flow '${id}'`);
+  if (!f) return fail(`no flow '${id}'`);
   const steps = [...f.transitions].sort((a, b) => a["sequence-number"] - b["sequence-number"]);
   const order = [];
   for (const t of steps) { const c = relById.get(t["relationship-unique-id"])?.["relationship-type"]?.connects; if (!c) continue; for (const n of [c.source.node, c.destination.node]) if (!order.includes(n)) order.push(n); }
@@ -120,7 +120,7 @@ function flow(id) {
   const center = new Map(), b = [text(px(14), px(20), `flow: ${f.name}  ·  lod ${LOD}`, { size: F.head })];
   order.forEach((n, i) => {
     const x = pad + i * (bw + gp), y = px(64), carrier = isCarrier(n), ct = contractOf(n);
-    b.push(box(x, y, bw, px(60), { dash: carrier, accent: n === "proc-stream", fo: carrier ? 0.03 : 0.05 }));
+    b.push(box(x, y, bw, px(60), { dash: carrier, fo: carrier ? 0.03 : 0.05 }));
     b.push(text(x + bw / 2, y + px(24), byId.get(n)?.name || n, { anchor: "middle", size: F.sub }));
     if (showOwners && carrier) b.push(text(x + bw / 2, y + px(40), "writer: " + (ownerOf(n) || "—"), { anchor: "middle", size: px(9), fo: 0.55 }));
     if (showContracts && carrier && ct) b.push(text(x + bw / 2, y + px(54), ct, { anchor: "middle", size: px(9), fill: "#1d4ed8" }));
@@ -139,7 +139,7 @@ function flow(id) {
 
 // ── PATH (carrier-centric): one carrier + its writers and readers, with the contract ───────────────
 function carrierPath(id) {
-  if (!isCarrier(id)) return console.error(`'${id}' is not a data carrier`);
+  if (!isCarrier(id)) return fail(`'${id}' is not a data carrier`);
   const writers = connects.filter((e) => e.dst === id && e.write).map((e) => e.src).sort();
   const readers = connects.filter((e) => e.dst === id && !e.write).map((e) => e.src).sort();
   const colW = px(190), bh = px(40), gp = px(12), pad = px(16);
@@ -149,7 +149,7 @@ function carrierPath(id) {
   const colX = (i) => pad + i * (colW + px(40));
   const place = (list, ci, label) => { b.push(text(colX(ci), px(54), label, { size: F.sub, fo: 0.6 })); return list.map((n, i) => { const x = colX(ci), y = px(64) + i * (bh + gp); b.push(box(x, y, colW, bh)); b.push(text(x + colW / 2, y + px(25), byId.get(n)?.name || n, { anchor: "middle", size: F.sub })); return { x, y: y + bh / 2, w: colW }; }); };
   const wpos = place(writers, 0, "writers"); const cy = px(64);
-  b.push(box(colX(1), cy, colW, bh, { dash: true, accent: id === "proc-stream" }));
+  b.push(box(colX(1), cy, colW, bh, { dash: true }));
   b.push(text(colX(1) + colW / 2, cy + px(18), byId.get(id)?.name || id, { anchor: "middle", size: F.sub }));
   if (showContracts && contractOf(id)) b.push(text(colX(1) + colW / 2, cy + px(33), contractOf(id), { anchor: "middle", size: px(9), fill: "#1d4ed8" }));
   const cpos = { x: colX(1), y: cy + bh / 2, w: colW };
@@ -171,4 +171,4 @@ else if (view.startsWith("cluster:")) cluster(view.slice(8));
 else if (view.startsWith("domain:")) cluster(view.slice(7));
 else if (view.startsWith("flow:")) flow(view.slice(5));
 else if (view.startsWith("path:")) carrierPath(view.slice(5));
-else console.error(`unknown selector '${view}' — run with no args for the list`);
+else fail(`unknown selector '${view}' — run with no args for the list`);

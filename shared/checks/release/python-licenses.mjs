@@ -38,6 +38,7 @@ import { join, dirname, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
+import { isDockerfile, trackedFiles } from "./pinned-images.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = join(HERE, "..", "..", "..");
@@ -47,10 +48,9 @@ export const REFRESH = "node shared/checks/release/python-licenses.mjs --refresh
 
 // ── image recipes ───────────────────────────────────────────────────────────────────────────────
 
-function trackedDockerfiles(root) {
-  const out = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" });
-  return out.split("\0").filter((p) => /(^|\/)Dockerfile[^/]*$/.test(p) && !/\.(md|dockerignore)$/.test(p)).sort();
-}
+// Every recipe the image checks read, and Dockerfile-<x> / Dockerfile_<x> as well.
+const trackedDockerfiles = (root) => trackedFiles(root, { all: true })
+  .filter((p) => isDockerfile(p) || /(^|\/)Dockerfile[-_][^/]*$/.test(p) && !/\.(md|dockerignore)$/.test(p)).sort();
 
 // Docker's logical lines: comments dropped (also inside a continued RUN), backslash continuations joined.
 export function logicalLines(text) {
