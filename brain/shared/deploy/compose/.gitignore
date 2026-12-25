@@ -1,0 +1,4 @@
+secrets/
+.env
+.env.*
+docker-compose.override.yml
