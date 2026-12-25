@@ -186,6 +186,7 @@ export class TeamsCsrcGmeetPipeline {
   recordTransportEvent(event: TransportEvent): void {
     this.namer.setTrackActive(String(event.csrc), event.active, event.tMs);
     this.ownership.record(event);
+    this.rows.ownershipChanged(event.csrc);
     this.channelizer.recordTransportEvent(event);
   }
 
