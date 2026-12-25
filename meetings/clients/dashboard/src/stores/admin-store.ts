@@ -86,7 +86,9 @@ export const useAdminStore = create<AdminState>((set, get) => ({
   fetchTokens: async (userId: string) => {
     try {
       const tokens = await adminAPI.listTokens(userId);
-      set({ tokens: tokens.filter((t) => !t.sign_in), tokensError: null });
+      // Only keys the answer says are no sign-in's: an identity that does not say lists none, so a
+      // signed-in browser's key is never shown as one to revoke.
+      set({ tokens: tokens.filter((t) => t.sign_in === false), tokensError: null });
     } catch (error) {
       set({ tokens: [], tokensError: (error as Error).message });
     }
