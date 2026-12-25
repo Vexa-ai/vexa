@@ -371,11 +371,17 @@ def grant_now(person, gid):
     return (json.loads(row[0]) if isinstance(row[0], str) else row[0]), row[1]
 
 
-def calls_as_declared(person, written, d):
+def narrower(held, want):
+    """want (declared calls, or None for every call) allows nothing the held Grant's calls (None: every call) do not"""
+    return want is not None and (held is None or set(want) <= set(held))
+
+
+def calls_as_declared(person, written, d, widen=False):
     """after a Grant write that found the person's Grant there already (an earlier write's, `existing`): its calls are made the
     declared ones, as the person, at its revision, so a Grant written before the declaration named calls (or other ones) allows what
-    a new Grant would, no more and no less. One already so is left as it is. A fault is logged and changes nothing else: the next write
-    of that Grant tries again. -> whether it was edited"""
+    a new Grant would. widen: only after the person's consent to this account (account_grant_write); at sign-in a Grant is only
+    narrowed, and a declaration that would let it do more waits for that consent. One already so is left as it is. A fault is logged
+    and changes nothing else: the next write of that Grant tries again. -> whether it was edited"""
     r = written[0] if isinstance(written, list) and written and isinstance(written[0], dict) else {}
     if not r.get("existing"): return False
     try:
@@ -384,6 +390,7 @@ def calls_as_declared(person, written, d):
         body, rev = now
         want = d.get("calls")
         if body.get("calls") == want or (not want and "calls" not in body): return False
+        if not widen and not narrower(body.get("calls"), want): return False
         batch.write(person, [dict({"op": "edit", "id": r["id"], "rev": rev}, **({"set": {"calls": want}} if want else {"unset": ["calls"]}))])
         return True
     except Exception as e:
@@ -409,7 +416,7 @@ def account_grant_write(cfg, person, session, provider, cid):
                                    {"op": "link", "src": d["broker"], "dst": "t", "kind": "change"},
                                    {"op": "link", "src": str(op), "dst": "t", "kind": "see"}])
         gid = str(written[0]["id"])
-        calls_as_declared(person, written, d)
+        calls_as_declared(person, written, d, widen=True)   # the person consented to this account just now
         grant_sight(person, d["connection"], d["automation"])   # the Grant's holder sees what it is a Grant on, while it is live
         st, a = calls.call(cfg, "human", person, session, "POST", "/api/connections/%s/grant" % cid,
                      json.dumps({"grant": gid}, separators=(",", ":")).encode())
