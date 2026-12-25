@@ -14,7 +14,7 @@ for (const name of readdirSync(SRC)) {
   if (!/\.c?js$/.test(name)) continue;
   files++;
   const src = readFileSync(join(SRC, name), 'utf8');
-  for (const m of src.matchAll(/require\(\s*['"]([^'"]+)['"]\s*\)|import\(\s*['"]([^'"]+)['"]\s*\)|from\s+['"]([^'"]+)['"]/g)) {
+  for (const m of src.matchAll(/require\(\s*['"]([^'"]+)['"]\s*\)|import\(\s*['"]([^'"]+)['"]\s*\)|(?:from|import)\s+['"]([^'"]+)['"]/g)) {
     const spec = m[1] || m[2] || m[3];
     if (spec.startsWith('.')) continue;
     if (spec.startsWith('node:') || builtins.has(spec)) continue;   // node:test exists only with the prefix
