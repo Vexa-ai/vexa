@@ -273,7 +273,7 @@ def test_what_a_bot_run_writes_on_the_row_is_kept_or_erased_on_purpose():
 
     written = set(re.findall(r'd\["([a-z_]+)"\] =', inspect.getsource(MeetingRecord.data.fget))) | {"status_transition"}
     assert written - KEPT_FIELDS == {"last_error", "reason", "bot_logs", "bot_logs_truncated",
-                                      "retained_context"}
+                                      "retained_context", "audio_levels"}
 
 
 async def test_an_erase_leaves_no_free_text():
