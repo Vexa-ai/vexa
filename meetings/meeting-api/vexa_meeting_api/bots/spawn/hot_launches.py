@@ -53,7 +53,7 @@ def archive_hot_launch(data: dict, status: str) -> dict:
 
 def claim_earlier_run(data: dict) -> dict:
     """A plan (``idle``/``scheduled``) a launch claims can hold a run that ended before PUT …/intent made it a plan again.
-    Called by both ``create_meeting_guarded`` claims: that run is kept as ``reopen_meeting`` keeps it, and the launch that
+    Called by every claim of a plan, started or queued: that run is kept as ``reopen_meeting`` keeps it, and the launch that
     claims the row starts without its choice, its report or its ending, so what the bot reports next is of this launch."""
     archive_hot_launch(data, _run_status(data, "idle"))
     data.pop("bot_hot", None)

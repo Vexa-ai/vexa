@@ -11,7 +11,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from vexa_meeting_api.bots.spawn.errors import (
     DuplicateMeeting, MaxBotsExceeded, MeetingStopped, stopped_reopen_detail,
 )
-from vexa_meeting_api.bots.spawn.hot_launches import mark_trail, merge_data
+from vexa_meeting_api.bots.spawn.hot_launches import claim_earlier_run, mark_trail, merge_data
 from vexa_meeting_api.bots.spawn.planned_claim import claimed_plan_data
 from vexa_meeting_api.bots.spawn.ports.seats import SEAT_STATUSES
 from vexa_meeting_api.bots.spawn.sql.meeting_rows import _row_to_dict
@@ -74,6 +74,7 @@ class SqlAdmissionQueue:
                 kept = dict(planned.data) if isinstance(planned.data, dict) else {}
                 kept.pop("stop_requested", None)
                 kept.pop(STOP_REQUESTED_AT, None)
+                claim_earlier_run(kept)
                 planned.status = "queued"
                 planned.end_time = None
                 planned.bot_container_id = None

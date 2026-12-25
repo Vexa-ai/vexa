@@ -9,7 +9,7 @@ from vexa_meeting_api.bots.spawn.errors import (
 )
 from vexa_meeting_api.bots.spawn.fakes.meeting_rows import MeetingTable
 from vexa_meeting_api.bots.spawn.fakes.seats import end_stale_in_room, require_free_seat
-from vexa_meeting_api.bots.spawn.hot_launches import mark_trail, merge_data
+from vexa_meeting_api.bots.spawn.hot_launches import claim_earlier_run, mark_trail, merge_data
 from vexa_meeting_api.bots.spawn.planned_claim import claimed_plan_data
 from vexa_meeting_api.bots.spawn.ports.seats import SEAT_STATUSES
 from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT
@@ -54,6 +54,7 @@ class InMemoryAdmissionQueue:
             kept = dict(row["data"])
             kept.pop("stop_requested", None)
             kept.pop(STOP_REQUESTED_AT, None)
+            claim_earlier_run(kept)
             row.update(status="queued", end_time=None, bot_container_id=None,
                        data=claimed_plan_data(
                            kept, dict(data or {}), claimed_at=claimed_at,
