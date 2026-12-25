@@ -88,7 +88,7 @@ def started(st):
     w.autos = {AUTO: {"id": AUTO, "rev": 1, "by": OP, "facts": [], "body": json.dumps({
         "kind": "Automation", "name": "on each", "run_as": OP, "scope": OP, "trigger": {"on": "create", "kind": "n"},
         "steps": [{"action": "write_fact", "on": "record", "body": {"kind": "seen"}}]})}}
-    def fire(me, evs, autos=None):
+    def fire(me, evs, autos=None, skip=None):
         for e in evs:
             if st.crash is not None and len(st.fired) == st.crash: st.crash = None; raise SystemError("the process ends here")
             st.fired.append(e["id"])
