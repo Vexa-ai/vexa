@@ -80,6 +80,8 @@ def tool_node(tool, where, find_type, find_link_code, seed_key=None):
                 raise Refused(where + ": do.create(own_key=...) needs the Tool's own key (tool:<pkg>/<name>), which the package gives")
             call["key"] = own_tool_key(seed_key, call.pop("own_key"))
     made_here(calls)
+    if tool.on and any(c["op"] == "edit" and c["id"] != OPEN_RECORD_ID for c in calls):   # the core refuses such a Tool when it is
+        raise Refused(where + ": a tool with on edits only the open record: do.edit(on=it, ...)")   # written (tools/problems.py)
     # two records edited in one call are at two revisions: each edit takes its own, <the record's input>_rev (edit_brief could never save, its one rev held against both)
     by_id = [c for c in calls if c["op"] == "edit" and c.get("rev") == {"$in": "rev"}]
     if len({c["id"]["$in"] for c in by_id}) > 1:
