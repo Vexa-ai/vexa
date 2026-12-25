@@ -137,6 +137,35 @@ services:
     volumes:
       - ./secrets/admin/signer.key:/run/brain/signer.key:ro
 
+  # Not started by `up`: `./brain packages` installs packages as the operator, from the copy of brain/ that ./brain wrote
+  # into .packages/ at the commit this clone stands at. It reaches brain-api on its own loopback.
+  packages:
+    <<: *brain
+    profiles: [tools]
+    depends_on: []
+    networks: !reset []
+    network_mode: service:brain-api
+    working_dir: /src/brain/installer
+    entrypoint: [/bin/sh, -c]
+    command:
+      - |
+        set -e
+        python -B -m pkg.released_copy "$$PKG_BUILD"
+        PYTHONPATH=/src/brain python -B -c 'import os; from core.api.request import caller_tokens as t; print(t.mint(t.load_key("/run/brain/signer.key"), None, os.environ["SUB"], 900))' > /tmp/operator.token
+        python -B -m pkg try install --brain http://127.0.0.1:8080 --token-file /tmp/operator.token $$PKG_NAMES
+        python -B -m pkg install --brain http://127.0.0.1:8080 --token-file /tmp/operator.token $$PKG_NAMES
+        rm -f /tmp/operator.token
+    environment:
+      SUB: ${BRAIN_OPERATOR:-}
+      PKG_BUILD: ${PKG_BUILD:-}
+      PKG_NAMES: ${PKG_NAMES:-base shell starter}
+      PKG_PACKAGES: /src/brain/packages
+      PYTHONPATH: /src/brain/installer
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./.packages/brain:/src/brain
+      - ./secrets/admin/signer.key:/run/brain/signer.key:ro
+
   # Not started by `up`: makes the signing key pair into ./secrets, once, on the first install.
   keys:
     <<: *brain

@@ -3,6 +3,7 @@
 #
 #   ./brain install <your address>   make the secrets (first time only), start everything, wait until it answers
 #   ./brain token [person id]        a token for the API and /mcp, valid one hour; the operator's when no id is given
+#   ./brain packages [names]          install packages as the operator (base shell starter when none are named)
 #   ./brain status                   what runs, and whether the Brain answers
 #   ./brain stop                     stop everything; the data stays
 #   ./brain uninstall --yes          stop everything and delete the data and the secrets of this install
@@ -51,7 +52,7 @@ install() {
   local uid gid; uid=$(id -u); gid=$(id -g)
   if [ "$uid" = 0 ]; then uid=10001; gid=10001; fi
 
-  say "1/5 secrets, made here and kept in $here/secrets (never sent anywhere)"
+  say "1/6 secrets, made here and kept in $here/secrets (never sent anywhere)"
   mkdir -p secrets/db secrets/api secrets/admin
   chmod 700 secrets secrets/db secrets/api secrets/admin
   put secrets/db/postgres.password "$(random_hex)"
@@ -77,13 +78,13 @@ install() {
   google
   if [ "$(id -u)" = 0 ]; then chown -R 10001:10001 secrets; fi
 
-  say "2/5 the signing key of this Brain's tokens"
+  say "2/6 the signing key of this Brain's tokens"
   if [ ! -s secrets/admin/signer.key ]; then dc --profile tools run --rm --no-deps keys >/dev/null; fi
   [ -s secrets/admin/signer.pub ] || die "the signing key was not made (secrets/admin/signer.pub is missing)"
   cp -p secrets/admin/signer.pub secrets/api/signer.pub
   if [ "$(id -u)" = 0 ]; then chown -R 10001:10001 secrets; fi
 
-  say "3/5 PostgreSQL and the schema"
+  say "3/6 PostgreSQL and the schema"
   dc up -d --wait postgres
   dc run --rm migrate | sed 's/^/    /'
   local op
@@ -91,11 +92,20 @@ install() {
   [[ "$op" =~ ^[0-9a-f-]{36}$ ]] || die "the database names no operator; see: docker compose logs migrate"
   setting BRAIN_OPERATOR "$op"
 
-  say "4/5 brain-api and Edge"
+  say "4/6 brain-api and Edge"
   dc up -d --wait --remove-orphans postgres brain-api edge
 
-  say "5/5 a request through Edge"
+  say "5/6 a request through Edge"
   check_edge || die "Edge does not answer on https://$host:$port: see ./brain status and docker compose logs edge"
+
+  say "6/6 the example packages: the page, people, companies, deals and meetings"
+  if [ -z "$(value BRAIN_PACKAGES_INSTALLED)" ]; then
+    packages base shell starter | sed 's/^/    /'
+    [ "${PIPESTATUS[0]}" = 0 ] || die "the packages were not installed; the Brain runs. Try again: ./brain packages"
+    setting BRAIN_PACKAGES_INSTALLED "$(date -u +%Y-%m-%dT%H:%MZ)"
+  else
+    say "    installed already ($(value BRAIN_PACKAGES_INSTALLED)); ./brain packages installs them again"
+  fi
 
   say ""
   say "The Brain runs at $(value BRAIN_ORIGIN)"
@@ -152,6 +162,21 @@ token() {
   SUB=$sub dc --profile tools run --rm --no-deps -e SUB="$sub" token
 }
 
+packages() {   # installs packages as the operator, from this clone's own commit
+  [ -f .env ] || die "not installed here: ./brain install <your address>"
+  command -v git >/dev/null || die "git is needed: the packages are taken from this clone's commit"
+  local top commit names=${*:-base shell starter}
+  top=$(git -C "$here" rev-parse --show-toplevel) || die "this folder is not in a git clone"
+  commit=$(git -C "$top" rev-parse HEAD)
+  [ -z "$(git -C "$top" status --porcelain -- brain)" ] || say "note: brain/ has changes that are not committed; they are not installed"
+  rm -rf .packages; mkdir -p .packages
+  git -C "$top" archive "$commit" brain | tar x -C .packages
+  if [ "$(id -u)" = 0 ]; then chown -R 10001:10001 .packages; fi
+  PKG_BUILD=$commit PKG_NAMES=$names dc --profile tools run --rm --no-deps -e PKG_BUILD="$commit" -e PKG_NAMES="$names" packages
+  rm -rf .packages
+  say "installed: $names. Open $(value BRAIN_ORIGIN)/panel"
+}
+
 status() {
   [ -f .env ] || die "not installed here: ./brain install <your address>"
   dc ps
@@ -161,6 +186,7 @@ status() {
 case "${1:-}" in
   install) shift; install "$@";;
   token) shift; token "$@";;
+  packages) shift; packages "$@";;
   status) status;;
   stop) dc down;;
   uninstall)
