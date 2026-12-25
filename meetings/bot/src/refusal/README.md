@@ -22,8 +22,8 @@ closes for the rest of the meeting, before the bot leaves:
 - the stop line itself, and any line after it, is not published.
 
 **When the meeting has to be told first** (`chat_notice_first`) the gate starts `waiting`. The capture is attached, so
-that a stop word is read before anything is kept, but its sound and captions and the chat are dropped, and no recording
-starts. The gate opens when the notice was seen in the meeting's chat. If it was not, or if the chat reader did not
+that a stop word is read before anything is kept, but its sound and captions, when somebody spoke, and the chat are
+dropped, and no recording starts. The gate opens when the notice was seen in the meeting's chat. If it was not, or if the chat reader did not
 start, the gate closes and the bot leaves. Who is in the meeting may be noted while it waits.
 
 What was already sent before the stop word stays. The meeting's owner can delete it with the meeting.

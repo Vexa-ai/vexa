@@ -71,16 +71,24 @@ export async function startCaptureBridge(
   };
   // mixed lane "who is lit" hint (Zoom/Teams active-speaker → the namer's time window).
   // Epoch-clock-guarded + counted; see makeSpeakerHintSink for the clock contract.
+  const otherSpeaking = (name: string, isEnd?: boolean): void => {
+    // Teams adds to a guest's name ("Name (Unverified)", "Name 2"): the bot is its own name, so decorated.
+    const bot = normalizeNameForIdentity(inv.botName ?? '');
+    const own = bot !== '' && normalizeNameForIdentity(name) === bot;
+    if (inv.platform === 'teams' && !isEnd && !own) activity?.observeOtherSpeaking?.();
+  };
   const { sink: onSpeakerHint, crossed: hintsBridgeCrossed } = makeSpeakerHintSink(
     pipeline, undefined, telemetry,
     (name, tMs, isEnd) => {
       if (gate.state === 'open') participants?.speaking(name, tMs, isEnd);
-      // Teams adds to a guest's name ("Name (Unverified)", "Name 2"): the bot is its own name, so decorated.
-      const bot = normalizeNameForIdentity(inv.botName ?? '');
-      const own = bot !== '' && normalizeNameForIdentity(name) === bot;
-      if (inv.platform === 'teams' && !isEnd && !own) activity?.observeOtherSpeaking?.();
+      otherSpeaking(name, isEnd);
     },
   );
+  // Before the meeting is told, a hint says only that somebody else is there: the tape and the lane get none of it.
+  const onHint = (name: string, tMs?: number, isEnd?: boolean): void => {
+    if (gate.state === 'open') onSpeakerHint(name, tMs, isEnd);
+    else otherSpeaking(name, isEnd);
+  };
   // Teams live captions: Teams' own ASR names the speaker, which is a second, independent naming
   // source beside the voice-level outline. The AUTHOR (never the text) is now offered to the lane
   // as evidence for a transport TRACK — still not to pipeline.recordHint, because a caption is not
@@ -97,6 +105,9 @@ export async function startCaptureBridge(
     mixed ? (ev) => pipeline.recordTransportEvent?.(ev) : undefined,
     activity,
   );
+  // The same for a transport edge: before the meeting is told, it tells only the aloneness watch that a source sounds.
+  const { sink: onCsrcUntold } = makeCsrcSink(undefined, undefined, undefined, activity);
+  const onEdge: typeof onCsrc = (...edge) => (gate.state === 'open' ? onCsrc : onCsrcUntold)(...edge);
   // Every typed observation the capture path produces, teed to the fixture instead of dying with
   // the pod. Page-side producers call __vexaObservation alongside their existing log line; the
   // Node-side ones (the caption-enable outcome) call this sink directly.
@@ -121,7 +132,7 @@ export async function startCaptureBridge(
     if (!String(e.message).includes('already registered')) throw e;
   });
   await page.exposeFunction('__vexaNamedAudioData', onNamedAudio).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaSpeakerHint', untilClosed(onSpeakerHint)).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaSpeakerHint', untilClosed(onHint)).catch(() => { /* optional */ });
   // The meeting record's observations: who the page shows in the room (every platform), and gmeet's tile
   // glow. Neither reaches the pipeline, so what is recorded never changes how a voice is named.
   await page.exposeFunction('__vexaParticipantSeen', untilClosed((name: string): void => {
@@ -133,7 +144,7 @@ export async function startCaptureBridge(
   await page.exposeFunction('__vexaTeamsCaption', (...args: Parameters<typeof onTeamsCaption>): void => {
     if (gate.state === 'open') onTeamsCaption(...args);
   }).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaCsrc', untilClosed(onCsrc)).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaCsrc', untilClosed(onEdge)).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaObservation', untilClosed((source: string, observation: unknown, tMs?: number): void => {
     observe(source, observation, tMs);
     try { onPageObservation?.(source, observation); } catch { /* never breaks capture */ }
