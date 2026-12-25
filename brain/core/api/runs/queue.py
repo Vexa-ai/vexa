@@ -188,8 +188,10 @@ class Queue:
     def run_one(s, c):
         """One claimed item. While the core is busy and no step of the run has begun, it is tried again after each pause of BUSY_WAITS, by
         the runner that has its key, so the items of one key keep their order; after the last pause it is filed as failed. Once the lease
-        is lost it is left to the run that has the item now, which files what happened."""
-        for wait in runs_state.BUSY_WAITS:
+        is lost it is left to the run that has the item now, which files what happened. Within BUSY_SHORT_S of an item that was busy past
+        its last pause, the core is taken as overloaded: an item gets only the first BUSY_STEP pauses, so the runners do not all sleep."""
+        waits = runs_state.BUSY_WAITS if time.monotonic() >= s.busy_short_till else runs_state.BUSY_WAITS[:runs_state.BUSY_STEP]
+        for wait in waits:
             try: return s.run_once(c)
             except NotBegun:
                 runs_state.bump("retried")
@@ -229,6 +231,7 @@ class Queue:
             except Exception as e:
                 busy = isinstance(e, errors.Fail) and errors.for_now(e)
                 if busy and not (last or item in s.begun): raise NotBegun from e
+                if busy: s.busy_short_till = time.monotonic() + runs_state.BUSY_SHORT_S   # busy past its pauses: the next items wait less
                 runs_state.bump("errors"); runs_state.bump("failed"); traceback.print_exc()
                 res = {"failed": outcomes.BUSY % e.status if busy else "internal error (%s)" % type(e).__name__}
                 # with the lease lost, the run that holds the item now files what happened

@@ -109,6 +109,7 @@ LEASE_S, RENEW_S = 60, 20.0      # everywhere: a claim holds this long and is re
 # What the core refused for now is tried again after each of these pauses (seconds): all of them while a run has not begun its steps, the
 # first BUSY_STEP for a read inside a step (tuning).
 BUSY_WAITS, BUSY_STEP = (0.5, 1.0, 2.0, 4.0, 8.0, 15.0, 30.0), 3
+BUSY_SHORT_S = 60.0   # after an item busy past its last pause, how long the next items get only the first BUSY_STEP pauses (tuning)
 LIST_BUSY_TRIES = 8   # a minute apart: how often a schedule slot's listing may be refused for now before the slot is filed as refused (tuning)
 FIRE_BUSY_TRIES = 8   # turns in a row an event may be refused for now for one automation before that automation's run is filed as refused (tuning)
 HANDED = object()   # claim_one's answer for an item handed to the runner that holds its order key

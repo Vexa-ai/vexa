@@ -53,6 +53,7 @@ class Worker(loading.Loading, triggers.Triggers, schedules.Schedules, fan_out.Fa
         s.more = False; s.next_read = 0.0; s.again_due = False
         # fire_busy: (event id, run_as) -> how many turns in a row it was refused for now, and the automations left out (busy_past)
         s.fire_busy = {}; s.firing = None
+        s.busy_short_till = 0.0   # until then an item refused for now gets only the first BUSY_STEP pauses (queue.run_one)
         s.list_busy = {}   # automation -> (the slot whose listing was refused for now, how many times in a row): not_listed
         # where the operator kept the stream place, read while the worker has kept none of its own
         s.place_op = records_keys.key_id(operator, "worker:place")
