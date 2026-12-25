@@ -71,8 +71,18 @@ $$;
 --   · the operator's group is its members' to change, not whoever may change the group's node
 --   · a bounded caller adds no grant, membership or filing, and ends only its own links
 -- The reason names the law, never what was found: a caller learns from it no link and no maker it could not read.
+-- The latest end of the caller's right to change x, by every route it has: its own link, a group it is in, a collection x is filed in.
+-- 'infinity' when one of them lasts; NULL when it has none.
+CREATE FUNCTION core_change_end(x uuid) RETURNS timestamptz LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT max(coalesce(a.until, 'infinity'::timestamptz)) FROM public.link a
+   WHERE a.dst = ANY (ARRAY[x] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = x AND c.kind = 5))
+     AND a.kind = 3 AND (a.until IS NULL OR a.until > now())
+     AND COALESCE(a.src, a.src) = ANY (ARRAY(SELECT public.core_caller() UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = public.core_caller() AND c.kind = 1
+                                             UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid)) $$;
+
 CREATE FUNCTION core_laws(op text, l public.link) RETURNS public.core_answer LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE told boolean := false; me uuid := public.core_caller(); adding boolean := op <> 'end'; ok boolean; why text; opg boolean := false; g uuid; passed boolean := false;
+        e timestamptz;
         everyone CONSTANT uuid := '00000000-0000-0000-0000-000000000001';
 BEGIN
   IF op = 'make' THEN
@@ -179,6 +189,20 @@ BEGIN
      AND (l.src = me OR (EXISTS (SELECT 1 FROM public.closure c WHERE c.node = me AND c.kind = 1 AND c.anc = l.src)
                          AND NOT public.core_changes_apart(me, l.src, l.kind, l.dst))) THEN
     ok := false; why := 'nobody moves the end of a right they hold to a later time';
+  END IF;
+  -- a right to change with an end gives no more time than it has: what its holder gives on the record ends by then; it adds nobody to a
+  -- group, and files the record nowhere
+  IF ok AND op = 'add' AND l.kind IN (1, 2, 3, 5) THEN
+    e := public.core_change_end(CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END);
+    IF e < 'infinity'::timestamptz THEN
+      IF l.kind IN (2, 3) AND (l.until IS NULL OR l.until > e) THEN
+        ok := false; told := true; why := 'a right to change that ends gives no right that lasts longer than it';
+      ELSIF l.kind = 1 THEN
+        ok := false; told := true; why := 'a right to change a group that ends adds nobody to it';
+      ELSIF l.kind = 5 THEN
+        ok := false; told := true; why := 'a right to change a record that ends files it nowhere';
+      END IF;
+    END IF;
   END IF;
   -- a bounded caller gives up its own grant or leaves; it adds none, and removes nobody else's. What it may add is its own person
   -- node's first change link, which the core writes

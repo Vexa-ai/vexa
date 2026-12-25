@@ -122,6 +122,11 @@ BEGIN
   ELSE
     a := public.core_decide(op, r, pg_trigger_depth() = 1, true);
   END IF;
+  -- a right to change with an end makes no right on the record last longer than it
+  IF a.allowed AND TG_OP = 'UPDATE' AND op = 'renew' AND r.kind IN (2, 3) AND public.core_change_end(r.dst) < 'infinity'::timestamptz
+     AND (NEW.until IS NULL OR NEW.until > public.core_change_end(r.dst)) THEN
+    RAISE EXCEPTION 'a right to change that ends gives no right that lasts longer than it' USING ERRCODE = '42501';
+  END IF;
   IF NOT a.allowed THEN
     IF a.told THEN RAISE EXCEPTION '%', a.reason USING ERRCODE = '42501'; END IF;
     RAISE EXCEPTION 'caller % may not % this link (% -%-> %)', me, CASE WHEN op = 'end' THEN 'end' ELSE 'add' END, r.src, r.kind, r.dst
