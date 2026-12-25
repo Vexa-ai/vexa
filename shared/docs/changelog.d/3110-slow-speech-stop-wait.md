@@ -1,5 +1,7 @@
-- **The last words of a call are kept when the speech service is slow.** A bot whose call ended, or that was
-  stopped through the API, gave up 25 s after the stop on what the speech service still owed and reported it
-  missing. It now waits while the service answers or has a request on its way, and ends 25 s after the last
-  answer; a termination signal still cuts the wait, and what it cuts is reported missing. A bot of a call that
-  ended may stay up about as long as the service takes to answer what is owed.
+- **The last words of a call are kept when the speech service is slow.** A bot that stopped with no termination
+  signal (a stop word, the time cap, a stop through the API, or a call that ended) gave up 25 s after the stop on
+  what the speech service still owed and reported it missing. It now leaves the meeting at once and then waits while
+  the service has a request on its way, ending 25 s after the last answer; a termination signal still cuts the wait,
+  and what it cuts is reported missing. After a stop through the API, meeting-api removes the bot 45-125 s later, so
+  a service slower than that still loses those words. The meeting stays active, and its time counts, until the wait
+  ends.
