@@ -744,9 +744,18 @@ mv deploy/transcription/.env meetings/transcription/deploy/.env
 
 ### Check that it works
 
+Docker Compose and Helm (the port your gateway publishes, 18056 unless you changed it):
+
 ```bash
 curl -f http://localhost:18056/health
 curl -H "X-API-Key: $VEXA_API_KEY" http://localhost:18056/meetings            # your earlier meetings are listed
+```
+
+Vexa Lite answers on port 8056:
+
+```bash
+curl -f http://localhost:8056/health
+curl -H "X-API-Key: $VEXA_API_KEY" http://localhost:8056/meetings             # your earlier meetings are listed
 ```
 
 Send a bot to a test meeting, read its transcript, and play a recording made before the upgrade.
@@ -1144,6 +1153,18 @@ The chart no longer runs an object store. It stops before it changes anything wh
 
 Do what [Check that it works](#check-that-it-works) says, and play a recording made **before** the upgrade. Only then stop what is left of MinIO:
 on Lite `docker rm -f vexa-lite-minio`, which keeps its volume.
+
+On Lite, the old volume `vexa-lite-miniodata` still holds every file the copy took from it. Deleting a meeting after the
+upgrade removes its files from the new storage only; its copied files stay in `vexa-lite-miniodata` until you remove that
+volume. Remove it once the copy ended with `VERIFIED`, recordings made before the upgrade play, and you will not [go back](#go-back)
+to a version with MinIO, which reads only that volume:
+
+```bash
+docker ps -a --filter volume=vexa-lite-miniodata --format '{{.Names}}'   # nothing listed: no container uses it
+docker volume rm vexa-lite-miniodata
+```
+
+The copy of it you made [before you started](#before-you-start), `"$B/vexa-lite-miniodata.tgz"`, holds the same files: delete it too.
 
 ## Go back
 
