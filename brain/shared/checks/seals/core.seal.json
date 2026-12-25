@@ -184,7 +184,7 @@
   "core/api/tools/call.py": "7d097a4d735d4b984cfdbf60f4b8437846b9cb16261460928d3dbb20fe0e4c48",
   "core/api/tools/declared_tools.py": "6f44ea431a7c081571d88073e18de54e1d691efd74aa04c394a71a6708c050d5",
   "core/api/tools/generic_tools.py": "7a3052a6dbc20d43ed3b3443342b549d4da5197082903fbfad2eaeb519195afd",
-  "core/api/tools/inbox.py": "bec1f128be157163d52a1f87cf9d065863073377f91a91516025bedd3b30788e",
+  "core/api/tools/inbox.py": "642784fe4d349c59ec89d9fa81ad65768337ff4fc8f98d99c549e31bfae868ec",
   "core/api/tools/input_keys.py": "2283ace1244d61c06f960cd9799b980687e5a91a904e42aed9d768c9358c6e4c",
   "core/api/tools/offer.py": "13b31dc6cf4b1d9dd4241f5eb55745570db4655c96bad8588400ef2ed5b29dba",
   "core/api/tools/problems.py": "c73413d47298c993f4d67382b0eba4da99944840db5d829eea2340641c079f36",
