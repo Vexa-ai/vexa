@@ -31,6 +31,12 @@ _ROWS_LEFT = text("SELECT count(*) FROM api_tokens WHERE token_hash IS NULL AND 
 _INDEX_STATE = text("SELECT indisvalid, indisunique FROM pg_index WHERE indexrelid = to_regclass(:name)")
 
 
+#: What the step reads of the index: done, and the one state no try here can repair, which only an operator can
+#: replace.
+UNIQUE = "valid and unique"
+NOT_UNIQUE = "valid but not unique"
+
+
 @dataclass(frozen=True)
 class KeyHashes:
     """How far the step is. ``rows_left`` is None when the database could not be read."""
@@ -39,7 +45,7 @@ class KeyHashes:
 
     @property
     def complete(self) -> bool:
-        return self.rows_left == 0 and self.index == "valid and unique"
+        return self.rows_left == 0 and self.index == UNIQUE
 
     def __str__(self) -> str:
         rows = "an unknown number of" if self.rows_left is None else self.rows_left
@@ -54,12 +60,12 @@ def _read(conn: Connection) -> KeyHashes:
     elif not row.indisvalid:
         index = "INVALID"
     else:
-        index = "valid and unique" if row.indisunique else "valid but not unique"
+        index = UNIQUE if row.indisunique else NOT_UNIQUE
     return KeyHashes(conn.execute(_ROWS_LEFT).scalar(), index)
 
 
 def _try_again(conn: Connection, left: KeyHashes) -> None:
-    sync.after_commit(conn, [] if left.index == "valid and unique" else [INDEX])
+    sync.after_commit(conn, [] if left.index == UNIQUE else [INDEX])
 
 
 async def _run(engine, step, *args):
@@ -73,8 +79,6 @@ async def _run(engine, step, *args):
         return None
 
 
-#: An index of that name that no try here can make unique: only an operator can replace it.
-NOT_UNIQUE = "valid but not unique"
 
 
 def _replace_by_hand() -> str:
