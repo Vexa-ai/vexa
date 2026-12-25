@@ -131,3 +131,11 @@ def test_a_sound_longer_than_the_longest_is_refused_before_the_model_runs():
 def test_the_longest_sound_is_a_voice_note_unless_the_operator_says_otherwise():
     assert read_voices_settings({}).longest_s == 1800.0
     assert read_voices_settings({"VOICES_LONGEST_S": "600"}).longest_s == 600.0
+
+
+def test_a_voice_note_takes_no_slot_kept_for_live_meetings():
+    settings = Settings(api_token=TOKEN, model=ModelSettings(device="cpu"), decoding=DecodingSettings(),
+                        load=LoadSettings(max_active=1, realtime_reserved=1))
+    app = create_app(settings, WhisperTranscriber(settings.model, slots=1), separator=Stand)
+    r = TestClient(app, headers={"X-API-Key": TOKEN}).post("/v1/audio/voices", files={"file": ("a.wav", wav(), "audio/wav")})
+    assert r.status_code == 503
