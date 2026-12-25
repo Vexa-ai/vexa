@@ -1,5 +1,5 @@
 import { Page } from "playwright";
-import { log } from "../_host";
+import { log, joinPolicy } from "../_host";
 import { BotConfig } from "../_host";
 import { jitsiPasswordInputSelector } from "./selectors";
 import { redactMeetingUrl } from "../shared/url-redaction";
@@ -13,22 +13,24 @@ import { addLandedHost, findJitsiFrame, isMeetingFrame, jitsiFrame } from "./fra
 // appeared late). Lives in its own module because join.ts already imports from
 // admission.ts (a join.ts import from admission.ts would be a cycle).
 
-// Pages whose password dialog we already filled+submitted — the fill is
+// Pages whose password dialog we already filled+submitted, with the time of the submit — the fill is
 // idempotent per page: if the dialog is still (or again) visible on a later
 // poll, we do NOT resubmit the same passcode (a reappearing dialog after a
 // submit means the passcode was wrong; looping the submit would spam the
 // deployment and mask the failure).
-const submittedPages = new WeakSet<object>();
+const submittedPages = new WeakMap<object, number>();
 const withheldPages = new WeakSet<object>();   // the withholding is logged once per page
 
-export type PasswordFillResult = "absent" | "submitted" | "already-submitted";
+/** "wrong": the dialog is still up join_policy jitsi.passwordPromptTimeoutMs after the passcode was submitted. */
+export type PasswordFillResult = "absent" | "submitted" | "already-submitted" | "wrong";
 
 /**
  * Fill + submit the room-password dialog IF it is currently present.
  * Instantaneous presence check (no long wait) — safe to call on every
  * admission-poll iteration. Throws the structured `password_required` error
  * when the dialog is up but no passcode was supplied (fail fast: the dialog
- * never self-dismisses).
+ * never self-dismisses). Answers "wrong" when the dialog is still up a full
+ * password-prompt window after the submit: the room did not take the passcode.
  *
  * The password is typed only into a frame of the meeting's own host or of a known Jitsi host
  * (frame.ts `isMeetingFrame`): any other frame can show the same dialog. One that does is logged
@@ -47,7 +49,10 @@ export async function fillPasswordPromptIfPresent(
     frame = await jitsiFrame(page);
     if (isMeetingFrame(page, frame) || !(await isUp(frame))) return "absent";
   }
-  if (submittedPages.has(page as unknown as object)) return "already-submitted";
+  const submittedAt = submittedPages.get(page as unknown as object);
+  if (submittedAt !== undefined) {
+    return Date.now() - submittedAt >= joinPolicy().jitsi.passwordPromptTimeoutMs ? "wrong" : "already-submitted";
+  }
 
   const passcode = botConfig.passcode || "";
   if (!passcode) {
@@ -68,7 +73,7 @@ export async function fillPasswordPromptIfPresent(
   await pwField.fill(passcode);
   // Submit: Enter is the universal dialog confirm across jitsi versions.
   await pwField.press("Enter");
-  submittedPages.add(page as unknown as object);
+  submittedPages.set(page as unknown as object, Date.now());
   log("[Jitsi] Submitted room password");
   return "submitted";
 }

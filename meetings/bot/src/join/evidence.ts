@@ -158,6 +158,8 @@ const PLATFORM_POLICY_MARKERS = [
   'captcha',
   'bot detection',
   'bot-detection',
+  // @vexa/join: Meet showed an error page instead of the meeting. No host refused.
+  'google_meet_error_page',
   'unusual traffic',
   // @vexa/join GoogleJoinRefusedError: Meet answered the knock with "You can't join this video call"
   // (CreateMeetingDevice 403). No request reached the host.
@@ -167,8 +169,8 @@ const PLATFORM_POLICY_MARKERS = [
 ];
 
 /** Markers that identify a refusal the caller's own launch caused (@vexa/join: the meeting asks for a passcode the
- *  launch did not give). No host decided it. */
-const USER_ACTION_MARKERS = ['passcode_required'];
+ *  launch did not give, or a Jitsi room does not take the password the launch gave). No host decided it. */
+const USER_ACTION_MARKERS = ['passcode_required', 'password_wrong'];
 
 /** Markers that identify the platform's own failed join (@vexa/join: Teams showed "Connection failed" or the like).
  *  Nobody refused, and when it came says nothing of who did: what failed is not known. */

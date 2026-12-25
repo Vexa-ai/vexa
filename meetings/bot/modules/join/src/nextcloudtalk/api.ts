@@ -49,8 +49,22 @@ async function ocs(page: Page, method: "GET" | "DELETE", url: string): Promise<{
   }, { method, url });
 }
 
+// The call each page joined. The page's own address names the call only while the page is on it; a page
+// that moved to another page of the same server still has its call here.
+const joinedCalls = new WeakMap<object, TalkCall>();
+
+/** Remember the call this page joins; the room reads and the leave use it from then on. */
+export function rememberTalkCall(page: Page, call: TalkCall): void {
+  joinedCalls.set(page as unknown as object, call);
+}
+
+/** The call the page joined, or the one its address names when it joined none here. */
+function callOf(page: Page): TalkCall {
+  return joinedCalls.get(page as unknown as object) ?? parseTalkCallUrl(page.url());
+}
+
 export async function getTalkRoom(page: Page): Promise<TalkRoomState> {
-  const call = parseTalkCallUrl(page.url());
+  const call = callOf(page);
   const res = await ocs(page, "GET", `${call.origin}/ocs/v2.php/apps/spreed/api/v4/room/${call.token}`);
   if (res.status !== 200) return { status: res.status };
   const data = res.data ?? {};
@@ -65,7 +79,7 @@ export async function getTalkRoom(page: Page): Promise<TalkRoomState> {
 
 /** Leave the call server-side; idempotent. */
 export async function leaveTalkCall(page: Page): Promise<number> {
-  const call = parseTalkCallUrl(page.url());
+  const call = callOf(page);
   return (await ocs(page, "DELETE", `${call.origin}/ocs/v2.php/apps/spreed/api/v4/call/${call.token}`)).status;
 }
 

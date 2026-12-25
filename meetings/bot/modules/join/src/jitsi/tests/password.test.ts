@@ -10,6 +10,8 @@
 
 import { fillPasswordPromptIfPresent } from "../password";
 import { waitForJitsiMeetingAdmission } from "../admission";
+import { AdmissionError } from "../../shared/admission";
+import { resetEscalation } from "../../shared/escalation";
 
 let passed = 0;
 let failed = 0;
@@ -30,8 +32,9 @@ function check(name: string, ok: boolean, detail?: string) {
  *    N waitForTimeout ticks (simulating the XMPP-delayed prompt).
  *  - filling + Enter marks the room joined (APP.conference.isJoined → true) and
  *    hides the dialog — the real deployment behavior on a correct passcode.
+ *  - `roomPassword`: when set, only that passcode opens the room; any other leaves the dialog up.
  */
-function makePageStub(opts: { dialogVisibleAfterPolls: number }) {
+function makePageStub(opts: { dialogVisibleAfterPolls: number; roomPassword?: string }) {
   const state = {
     ticks: 0,
     filled: [] as string[],
@@ -46,7 +49,8 @@ function makePageStub(opts: { dialogVisibleAfterPolls: number }) {
     async press(key: string) {
       if (key === "Enter" && state.filled.length > 0) {
         state.enters++;
-        state.joined = true; // correct passcode → conference goes live
+        // correct passcode → conference goes live
+        state.joined = opts.roomPassword === undefined || state.filled[state.filled.length - 1] === opts.roomPassword;
       }
     },
     async waitFor(_o?: any) { if (!state.dialogUp()) throw new Error("timeout"); },
@@ -128,6 +132,27 @@ async function main() {
     catch (e: any) { err = String(e.message); }
     check("late dialog without passcode → fail fast with password_required",
       err.includes("password_required"));
+  }
+
+  {
+    // A wrong passcode: the dialog stays up after the submit. The bot ends the join as a refusal,
+    // which is not tried again, instead of waiting out the lobby budget.
+    const realNow = Date.now;
+    let now = 1_000_000;
+    Date.now = () => now;
+    resetEscalation();
+    const { page, state } = makePageStub({ dialogVisibleAfterPolls: 0, roomPassword: "right" });
+    page.waitForTimeout = async (ms: number) => { state.ticks++; now += ms; };
+    (globalThis as any).APP = { conference: { isJoined: () => state.joined } };
+    const started = now;
+    let err: any;
+    try { await waitForJitsiMeetingAdmission(page, 600_000, { passcode: "wrong" } as any); }
+    catch (e) { err = e; }
+    Date.now = realNow;
+    check("wrong passcode → submitted once, then a password_wrong denial well inside the lobby budget",
+      err instanceof AdmissionError && err.outcome === "denial" && String(err.message).includes("password_wrong")
+        && state.enters === 1 && now - started < 30_000,
+      `${err?.outcome ?? ""} ${err?.message ?? err} after ${now - started}ms, enters=${state.enters}`);
   }
 
   delete (globalThis as any).APP;

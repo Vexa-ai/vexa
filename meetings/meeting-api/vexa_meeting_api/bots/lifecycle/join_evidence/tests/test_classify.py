@@ -249,6 +249,13 @@ def test_a_passcode_the_launch_did_not_give_is_the_callers_not_the_hosts():
     ) is JoinFailureAttribution.USER_ACTION
 
 
+def test_a_password_the_room_did_not_take_is_the_callers_not_the_hosts():
+    assert attribute_join_failure(
+        JoinFailureReason.AWAITING_ADMISSION_REJECTED,
+        detail="[Jitsi] password_wrong: the room did not take the password the bot was given",
+    ) is JoinFailureAttribution.USER_ACTION
+
+
 def test_platform_policy_refusal_is_exogenous_not_the_hosts_doing():
     assert attribute_join_failure(
         JoinFailureReason.AWAITING_ADMISSION_REJECTED,
@@ -260,6 +267,11 @@ def test_platform_policy_refusal_is_exogenous_not_the_hosts_doing():
     ) is JoinFailureAttribution.EXOGENOUS_PLATFORM
     assert attribute_join_failure(
         JoinFailureReason.AWAITING_ADMISSION_REJECTED, detail="reCAPTCHA challenge presented",
+    ) is JoinFailureAttribution.EXOGENOUS_PLATFORM
+    assert attribute_join_failure(
+        JoinFailureReason.AWAITING_ADMISSION_REJECTED,
+        detail="google_meet_error_page: Google Meet showed an error page instead of the meeting; "
+               "no refusal by the host was seen",
     ) is JoinFailureAttribution.EXOGENOUS_PLATFORM
 
 

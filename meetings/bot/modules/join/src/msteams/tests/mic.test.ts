@@ -38,9 +38,9 @@ check('legacy #microphone-button is still found', firstMatch(`<button id="microp
 check('the options buttons alone match nothing', firstMatch(decoys), null);
 
 // ── muting after "Join now": the shortcut is a toggle, so what the button shows decides ──
-async function muteWith(label: string | null): Promise<{ presses: number; label: string | null }> {
+async function muteWith(label: string | null, others = ''): Promise<{ presses: number; label: string | null }> {
   let now = label, presses = 0;
-  const shownOff = () => new JSDOM(now === null ? '' : `<button aria-label="${now}"></button>`)
+  const shownOff = () => new JSDOM(`${others}${now === null ? '' : `<button aria-label="${now}"></button>`}`)
     .window.document.querySelector(teamsMicOffSelector) !== null;
   const page = {
     locator: () => ({ first: () => ({ isVisible: async () => shownOff() }) }),
@@ -56,6 +56,11 @@ async function muting(): Promise<void> {
   const off = await muteWith('Unmute mic');
   check('mic already off: not pressed, and it stays off', `${off.presses} ${off.label}`, '0 Unmute mic');
   check('no button on the page: pressed once', (await muteWith(null)).presses, 1);
+  const roster = '<button aria-label="Unmute Alex"></button><button aria-label="Ask to unmute"></button>';
+  const beside = await muteWith('Mute mic', roster);
+  check('mic on, other buttons offer to unmute someone: pressed once, and it ends off', `${beside.presses} ${beside.label}`, '1 Unmute mic');
+  check('a toggle labelled just "Unmute" is read as off', (await muteWith('Unmute', roster)).presses, 0);
+  check('a legacy toggle shown off is read as off', (await muteWith(null, '<button id="microphone-button" aria-label="Unmute"></button>')).presses, 0);
 }
 
 muting().then(() => {
