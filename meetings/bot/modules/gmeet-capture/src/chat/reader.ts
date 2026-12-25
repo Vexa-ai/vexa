@@ -65,6 +65,10 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
   let lastOpenAttempt = -Infinity;
   let lastLook = -Infinity;
   let linesStanding = 0;
+  let lastLineKey = '';
+  // What the look before priming saw. The toggle says "open" before the list is drawn, so the lines on screen are
+  // taken as standing only once two looks in a row see the same lines.
+  let lookBefore: string | null = null;
   const pollMs = opts.pollMs ?? 2000;
 
   const textOf = (el: Element | null): string => normalize(el?.textContent || '');
@@ -120,6 +124,7 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
     const same = new Map<string, number>();
     const lines = messageNodes(root).flatMap((node) => extract(node, same) ?? []);
     linesStanding = lines.length;
+    lastLineKey = lines.length ? lines[lines.length - 1].key : '';
     const lastStanding = lines.map((l) => standingKeys.has(l.key)).lastIndexOf(true);
     for (const [i, got] of lines.entries()) {
       if (seenKeys.has(got.key)) continue;
@@ -166,6 +171,8 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
     }
     scan();
     lastLook = Date.now();
+    const look = `${linesStanding}\u0000${lastLineKey}`;
+    if (!primed && look !== lookBefore) { lookBefore = look; return; }
     if (!primed) { primed = true; log(`chat primed (${seenKeys.size} message(s) already on screen; composer via ${matchedComposer ?? 'none'})`); opts.onFirstLook?.(linesStanding); }
   };
 

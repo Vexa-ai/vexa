@@ -133,6 +133,7 @@ const chats: Array<{ sender: string; text: string }> = [];
 const stop = await startCaptureBridge(page, inv('google_meet'), pipeline, createRefusalGate(), undefined,
   { onLine: (sender, text) => { chats.push({ sender, text }); } });
 check('the gmeet branch started the chat reader from the bundle', !!g.__vexaGmeetChat);
+tick();   // the reader takes the lines on screen as standing once two looks in a row agree
 check('history on screen at start is not delivered', chats.length === 0, JSON.stringify(chats));
 
 // 1. READ

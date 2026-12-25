@@ -125,9 +125,31 @@ async function main() {
     const read: JitsiChatMessage[] = [];
     const fallback = createJitsiChat({ pollMs: 10, onMessage: (m) => read.push(m) });
     check("page: a line there at the first look is standing", read.length === 1 && read[0].standing === true && read[0].at === undefined, JSON.stringify(read));
+    await sleep(40);
     lines.push(line("Ada", "stop"));
     await sleep(40);
     check("page: the same words by the same person again are a new line, once", read.length === 2 && !read[1].standing, JSON.stringify(read));
+    fallback.destroy();
+    (globalThis as any).APP = app;
+    (globalThis as any).document = before;
+  }
+
+  // ── the page, while its list is still drawn at the first look ──
+  {
+    const el = (selectors: Record<string, any>) => ({ querySelector: (s: string) => selectors[s] ?? null });
+    const line = (sender: string, text: string) => el({ [jitsiChatSenderSelectors[0]]: { textContent: sender }, [jitsiChatTextSelectors[0]]: { textContent: text } });
+    const lines: any[] = [];
+    const app = (globalThis as any).APP, before = (globalThis as any).document;
+    (globalThis as any).APP = undefined;
+    (globalThis as any).document = el({ [jitsiChatContainerSelectors[0]]: { querySelectorAll: (s: string) => (s === jitsiChatMessageSelectors[0] ? lines : []) } });
+    const read: JitsiChatMessage[] = [];
+    const fallback = createJitsiChat({ pollMs: 10, onMessage: (m) => read.push(m) });
+    lines.push(line("Ada", "stop"));
+    await sleep(40);
+    check("page: a line drawn just after the first look is standing too", read.length === 1 && read[0].standing === true, JSON.stringify(read));
+    lines.push(line("Bo", "hello"));
+    await sleep(40);
+    check("page: a line written once the list stands is not", read.length === 2 && !read[1].standing, JSON.stringify(read));
     fallback.destroy();
     (globalThis as any).APP = app;
     (globalThis as any).document = before;

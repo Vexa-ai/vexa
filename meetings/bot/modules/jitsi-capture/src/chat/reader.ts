@@ -67,6 +67,9 @@ export function createJitsiChat(opts: JitsiChatOptions): JitsiChat {
   let mode: "redux" | "dom" | null = null;
   let domContainer: Element | null = null;
   let looked = false;
+  // What the page showed at the look before. The list may still be drawn at the first look, so its lines count as
+  // standing until two looks in a row see the same lines.
+  let pageBefore: string | null = null;
   const firstLook = (lines: number) => { if (!looked) { looked = true; opts.onFirstLook?.(lines); } };
 
   const emit = (msg: JitsiChatMessage, key: string) => {
@@ -137,6 +140,7 @@ export function createJitsiChat(opts: JitsiChatOptions): JitsiChat {
     if (!domContainer) return;
     const standing = !looked;
     let lines = 0;
+    let lastKey = "";
     // The page gives a message no id: it is told by its words and how many above say the same.
     const same = new Map<string, number>();
     for (const sel of jitsiChatMessageSelectors) {
@@ -150,10 +154,13 @@ export function createJitsiChat(opts: JitsiChatOptions): JitsiChat {
         const words = `${sender}\u0000${text}`;
         const above = same.get(words) ?? 0;
         same.set(words, above + 1);
-        emit({ sender, text, ...(standing ? { standing } : {}) }, `dom:${words}\u0000${above}`);
+        lastKey = `dom:${words}\u0000${above}`;
+        emit({ sender, text, ...(standing ? { standing } : {}) }, lastKey);
       });
       break;
     }
+    const page = `${lines}\u0000${lastKey}`;
+    if (!looked && page !== pageBefore) { pageBefore = page; return; }
     firstLook(lines);
   };
 

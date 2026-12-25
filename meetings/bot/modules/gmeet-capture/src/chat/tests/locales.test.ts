@@ -118,6 +118,7 @@ for (const c of CASES) {
   // Reader.
   const got: GmeetChatMessage[] = [];
   const chat = createGmeetChat({ selfName: 'Vexa', onMessage: (m) => got.push(m) });
+  intervalCb?.();   // the lines on screen stand once two looks agree
   check(`${c.lang}: history on screen is primed, not emitted`, chat.getState().primed && got.length === 0, JSON.stringify(chat.getState()));
   byFx('list').append(group(doc, c.person, `${c.lang}-1`, c.line));
   await flush();
