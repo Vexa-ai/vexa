@@ -11,11 +11,11 @@
  *              the whole call, then speech alone and speech over another voice
  *   completeness ground-truth word recall in the final transcript, and the lane's word loss
  *   attribution share of matched words published under the right speaker
+ *   lean       this process's CPU seconds and peak RSS (the lane only — no browser)
  *
  * A verdict rests on `words`. `completeness.in_order_coverage` and `attribution` come from the same alignment
  * (right words; right names among the matched words), as runs recorded before `words` existed report them, so
  * that a new run can be set beside an old one.
- *   lean       this process's CPU seconds and peak RSS (the lane only — no browser)
  *
  *   STT_URL=… STT_TOKEN=… npx tsx eval/guarantee.ts --fixture <dir> --platform google_meet --fault none
  *
