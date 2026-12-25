@@ -149,6 +149,11 @@ spec:
               value: {{ .Values.runtime.videoHwaccel | default "" | quote }}
             - name: RETAIN_PARTICIPANTS
               value: {{ .Values.runtime.retainParticipants | default "" | quote }}
+            {{- if include "vexa.browserSessionsOn" . }}
+            # The headless Service a sign-in browser Pod is published under (runtime/service-browser-sessions.yaml).
+            - name: RUNTIME_BROWSER_SESSION_SUBDOMAIN
+              value: {{ include "vexa.browserSessionsService" . | quote }}
+            {{- end }}
             # The runtime caller credential: every route but /health and /live requires it as a bearer. The
             # runtime refuses to boot without it.
             - name: RUNTIME_API_TOKEN

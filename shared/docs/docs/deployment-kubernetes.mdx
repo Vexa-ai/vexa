@@ -23,7 +23,7 @@ deploys the same control plane as the Compose stack, with the runtime pointed at
 | credential broker | Deployment + PVC (1Gi by default), on by default (`credentialBroker.enabled`): saved bot accounts and connections |
 | bot seccomp profile | DaemonSet writing the profile into the kubelet's seccomp directory on bot nodes (`runtime.botSandbox.installer`) |
 | postgres password | hook Job that moves the bundled Postgres off a published password |
-| NetworkPolicy for meeting-api, the runtime and spawned Pods | on by default (`networkPolicy.enabled`): only the gateway, the MCP service, the runtime and meeting bots reach meeting-api; an external flows engine reaches only the gateway's service door (below); only meeting-api reaches the runtime. Spawned bots take no inbound connection and reach only DNS, addresses outside `networkPolicy.workloads.privateCidrs`, meeting-api and redis. **An STT service, S3 or proxy your bots reach on a private address must be added** with `networkPolicy.workloads.bot.extraEgress`. Spawned Pods mount no ServiceAccount token. Needs a CNI that enforces NetworkPolicy |
+| NetworkPolicy for meeting-api, the runtime and spawned Pods | on by default (`networkPolicy.enabled`): only the gateway, the MCP service, the runtime and meeting bots reach meeting-api; an external flows engine reaches only the gateway's service door (below); only meeting-api reaches the runtime. Spawned bots take no inbound connection, but for the browser a person signs a bot account in through: with `browser_bots` in `features`, bot accounts in the credential broker and the `k8s` runtime, meeting-api reaches it on 6080 under the headless Service `<release>-vexa-bs`. Spawned bots reach only DNS, addresses outside `networkPolicy.workloads.privateCidrs`, meeting-api and redis. **An STT service, S3 or proxy your bots reach on a private address must be added** with `networkPolicy.workloads.bot.extraEgress`. Spawned Pods mount no ServiceAccount token. Needs a CNI that enforces NetworkPolicy |
 
 The gateway, admin-api, meeting-api (and the migrations Job), MCP and dashboard images run as
 uid 10001, and their pods set `runAsNonRoot` with that uid and `fsGroup`. So does the runtime on the
@@ -71,6 +71,7 @@ What the chart allows its own Pods:
 | postgres | admin-api, meeting-api, pgbouncer, the migrations Job, `networkPolicy.postgres.extraFrom` | nothing |
 | redis | the chart's Pods and the Pods the runtime spawns | nothing |
 | spawned bots | nothing | their own policies (see the table above) |
+| sign-in browser (with `browser_bots`, bot accounts in the broker and the `k8s` runtime) | meeting-api, on 6080 | as spawned bots |
 
 The settings, all under `networkPolicy`:
 

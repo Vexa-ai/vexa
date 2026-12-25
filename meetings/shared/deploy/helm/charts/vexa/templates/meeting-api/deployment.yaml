@@ -334,6 +334,12 @@ spec:
             - name: VEXA_BOT_SIGNIN_EXTRA_HOSTS
               value: {{ .Values.credentialBroker.botSigninExtraHosts | default "" | quote }}
             {{- end }}
+            {{- if include "vexa.browserSessionsOn" . }}
+            # Where a sign-in browser is reached: its Pod name under the headless Service the runtime
+            # puts it in (runtime/service-browser-sessions.yaml).
+            - name: VEXA_BOT_ACCOUNTS_WORKLOAD_HOST
+              value: {{ printf "vexa-{workload_id}.%s.%s.svc.%s" (include "vexa.browserSessionsService" .) .Release.Namespace .Values.global.clusterDomain | quote }}
+            {{- end }}
             {{- if include "vexa.flowsApiUrl" . }}
             # The publish edge to flows (config.v1 publish-edge): meeting.started, meeting.completed and meeting.shared, best-effort,
             # authenticated with the flows operator key, as under compose.

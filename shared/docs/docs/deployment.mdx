@@ -53,8 +53,10 @@ is off: `VEXA_CAPTURE_SIGNAL_DEFAULT=false` in `meetings/shared/deploy/compose/.
 
 **Nothing to record yet?** [Try a transcript without a call](/how-to/voice-notes#try-it-without-a-call).
 
-**Removing it:** `make down` stops the stack and keeps its data. `make destroy DESTROY=yes` also deletes the database, the
-recordings and the Redis data, for good. The settings stay in `meetings/shared/deploy/compose/.env`, and the images stay with Docker.
+**Removing it:** `make down` stops the stack and keeps its data. `make destroy DESTROY=yes` also deletes every volume of the
+stack, for good: the database, the recordings, the Redis data, the credential broker's store of saved bot accounts and
+connections, and the keys the stack generated for its services. The settings stay in `meetings/shared/deploy/compose/.env`,
+and the images stay with Docker.
 
 ## The stack
 

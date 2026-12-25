@@ -24,17 +24,22 @@ class Slots:
         self._free = asyncio.Semaphore(load.max_active)
         self.active = {"realtime": 0, "deferred": 0}
         self.waiting = 0
+        self._deferred_waiting = 0
 
     @asynccontextmanager
     async def take(self, tier: Tier) -> AsyncIterator[None]:
         """Hold one slot for the block and give it back however the block ends. 503 with `Retry-After`
-        when the tier has no room, when busy under `fail_fast`, or when `max_waiting` already wait."""
+        when the tier has no room, when busy under `fail_fast`, or when `max_waiting` already wait. A deferred
+        request that waits keeps its place in the tier's room, so it never waits for a slot it may not use."""
         self._admit(tier)
+        deferred = int(tier == "deferred")
         self.waiting += 1
+        self._deferred_waiting += deferred
         try:
             await self._free.acquire()
         finally:
             self.waiting -= 1
+            self._deferred_waiting -= deferred
         self.active[tier] += 1
         try:
             yield
@@ -53,7 +58,8 @@ class Slots:
 
     def _room_for_deferred(self) -> bool:
         limit = max(0, self._load.max_active - self._load.realtime_reserved)
-        return self.active["deferred"] < limit and sum(self.active.values()) < self._load.max_active
+        return (self.active["deferred"] + self._deferred_waiting < limit
+                and sum(self.active.values()) < self._load.max_active)
 
     def _busy(self, why: str) -> HTTPException:
         return HTTPException(status_code=503, detail=why,
