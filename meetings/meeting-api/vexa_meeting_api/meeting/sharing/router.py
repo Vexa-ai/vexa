@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Header, Query, Request
 from fastapi.responses import JSONResponse
 
-from vexa_meeting_api.doors.inbound.caller import resolve_user_id
+from vexa_meeting_api.doors.inbound.caller import json_body, resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import require_person
 from vexa_meeting_api.doors.inbound.workspace_write import require_writable
 from vexa_meeting_api.meeting.record.row_selection import selected_row
@@ -148,10 +148,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
     async def set_share_access(meeting_id: int, request: Request,
                                x_user_id: Optional[str] = Header(default=None)):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         recording = payload.get("recording") if isinstance(payload, dict) else None
         if not isinstance(recording, bool):
             raise HTTPException(status_code=422, detail="'recording' must be true or false")
@@ -196,10 +193,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
         meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         workspace_id = str(payload.get("workspace_id", "")).strip() if isinstance(payload, dict) else ""
         if not workspace_id:
             raise HTTPException(status_code=422, detail="'workspace_id' is required")
@@ -320,10 +314,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
         x_user_email: Optional[str] = Header(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         token = str(payload.get("token", "")).strip() if isinstance(payload, dict) else ""
         if not token:
             raise HTTPException(status_code=422, detail="'token' is required")

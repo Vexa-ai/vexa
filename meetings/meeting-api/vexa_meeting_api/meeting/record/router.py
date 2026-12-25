@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException, Header, Query, Request
 from fastapi.responses import JSONResponse
 
-from vexa_meeting_api.doors.inbound.caller import instant_param, resolve_user_id
+from vexa_meeting_api.doors.inbound.caller import instant_param, json_body, resolve_user_id
 from vexa_meeting_api.meeting.record.projection import own_row, project_response_data
 from vexa_meeting_api.meeting.record.retained_context import detail_fields
 from vexa_meeting_api.meeting.record.row_selection import resolve_owned_native, selected_row
@@ -223,10 +223,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         x_user_id: Optional[str] = Header(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         title, metadata = _annotation_from(payload)
         row = await store.annotate_meeting(user_id, meeting_id, title=title, metadata=metadata)
         return _annotate_result(row, user_id, meeting_id, title, metadata)
@@ -275,10 +272,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         title, metadata = _annotation_from(payload)
 
         meeting_id = await selected_row(store, user_id, platform, native_meeting_id, meeting_id)
@@ -389,10 +383,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         if not isinstance(payload, dict):
             raise HTTPException(status_code=422, detail="body must be an object")
         path = str(payload.get("path", "")).strip()

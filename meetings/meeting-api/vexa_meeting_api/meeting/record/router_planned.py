@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Callable, Optional
 from fastapi import APIRouter, Depends, HTTPException, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
 
-from vexa_meeting_api.doors.inbound.caller import resolve_user_id
+from vexa_meeting_api.doors.inbound.caller import json_body, resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import require_person
 from vexa_meeting_api.doors.inbound.workspace_write import require_writable
 from vexa_meeting_api.doors.outbound.meeting_url import strip_host_tokens
@@ -49,10 +49,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         x_user_id: Optional[str] = Header(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         if not isinstance(payload, dict):
             raise HTTPException(status_code=422, detail="body must be an object")
 
@@ -125,10 +122,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         user_id = resolve_user_id(x_user_id)
         if not _room_plan.switched_on(headers=request.headers):
             raise HTTPException(status_code=403, detail=_room_plan.refusal())
-        try:
-            body = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        body = await json_body(request)
         if not isinstance(body, dict) or not isinstance(body.get("event_id"), str) or body.get("status") not in ("updated", "cancelled"):
             raise HTTPException(status_code=422, detail="event_id and status (updated|cancelled) are required")
         synced, changes = [], []
@@ -180,10 +174,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         x_user_id: Optional[str] = Header(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         row = await patch_planned_row(store, redis, log_event, user_id, meeting_id, payload, request.headers)
         return JSONResponse(content=row)
 
@@ -215,10 +206,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         meeting_id = await selected_row(store, user_id, platform, native_meeting_id, meeting_id)
         if meeting_id is None:
             meeting_id = await resolve_owned_native(store, user_id, platform, native_meeting_id)
@@ -277,10 +265,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         if not isinstance(payload, dict):
             raise HTTPException(status_code=422, detail="body must be an object")
         intent = payload.get("intent")
