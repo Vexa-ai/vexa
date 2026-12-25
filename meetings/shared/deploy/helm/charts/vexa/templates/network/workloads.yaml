@@ -7,8 +7,11 @@ THE RUNTIME AND THE PODS IT SPAWNS.
   Nothing else: the runtime starts Pods on its caller's word, so no workload and no other component
   may reach it (it also requires its caller credential, RUNTIME_API_TOKEN).
 
-  Spawned workloads (runtime.managed=true) take no inbound connection at all, and reach only what
-  a meeting bot needs:
+  Spawned workloads (runtime.managed=true) take no inbound connection, but for one: while a sign-in
+  browser can be opened (the Kubernetes runtime, bot accounts in the broker, `browser_bots` on), the
+  Pods the runtime puts under the browser-sessions Service take meeting-api on 6080, the screen a
+  person signs in through, and meeting-api may connect to them there.
+  They reach only what a meeting bot needs:
              meeting-api (lifecycle callbacks, recording uploads), redis (transcript stream, commands),
              the LiveKit server when calls are on, DNS, and addresses outside the private ranges
              (meeting platforms and their media, STT)
@@ -57,6 +60,57 @@ spec:
       runtime.managed: "true"
   policyTypes: [Ingress]
 ---
+{{- if include "vexa.browserSessionsOn" . }}
+{{- $bs := include "vexa.browserSessionsService" . }}
+{{- $bsPort := include "vexa.browserSessionsPort" . | int }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "vexa.componentName" (list . "browser-sessions-ingress") }}
+  labels:
+    {{- include "vexa.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      runtime.managed: "true"
+      runtime.subdomain: {{ $bs | quote }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - port: {{ $bsPort }}
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              {{- $sel | nindent 14 }}
+              app.kubernetes.io/component: meeting-api
+---
+{{- if .Values.networkPolicy.defaultDeny.enabled }}
+{{- /* Only beside the namespace default: a Pod named by any egress policy is closed to everything else. */}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "vexa.componentName" (list . "browser-sessions-egress") }}
+  labels:
+    {{- include "vexa.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- $sel | nindent 6 }}
+      app.kubernetes.io/component: meeting-api
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              runtime.managed: "true"
+              runtime.subdomain: {{ $bs | quote }}
+      ports:
+        - port: {{ $bsPort }}
+          protocol: TCP
+---
+{{- end }}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

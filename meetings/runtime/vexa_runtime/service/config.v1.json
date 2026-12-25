@@ -466,6 +466,13 @@
       "targets": []
     },
     {
+      "key": "RUNTIME_BROWSER_SESSION_SUBDOMAIN",
+      "class": "defaulted",
+      "default": "vexa-bs",
+      "description": "k8s backend: the headless Service a sign-in browser session Pod (workload id bs-…) is published under, as its subdomain and the value of its runtime.subdomain label, so meeting-api reaches it at <pod>.<this>.<namespace>.svc. No other workload gets one. Empty reads as the default",
+      "targets": []
+    },
+    {
       "key": "RUNTIME_K8S_BOT_PACKING_WEIGHT",
       "type": "integer",
       "minimum": 0,
