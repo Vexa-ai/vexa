@@ -4,8 +4,8 @@ let fails = 0; const ok = (n, c, why) => { console.log((c ? "ok  " : "FAIL") + "
 const same = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want), { got: got, want: want });
 const A = "11111111-1111-4111-8111-111111111111", B = "22222222-2222-4222-8222-222222222222", asked = [];
 let found = ["x1", "x2"], some = false, dead = false;
-const accts = { x1: { kind: "Account", domain: "larkfield.test", plan: "seedling", transcribed: 3, last_use: "2026-12-01T00:00:00Z" },
-                x2: { kind: "Account", domain: "larkfield.test", plan: "orchard", transcribed: 4, last_use: "2026-12-10T00:00:00Z" } };
+const accts = { x1: { kind: "Account", domain: "larkfield.test", plan: "example_plan", transcribed: 3, last_use: "2026-12-01T00:00:00Z" },
+                x2: { kind: "Account", domain: "larkfield.test", plan: "other_plan", transcribed: 4, last_use: "2026-12-10T00:00:00Z" } };
 const f = (u) => { asked.push(u); const j = (b) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(b) });
   if (dead) return Promise.reject(new Error("down"));
   if (u === "/v1/find?kind=Account&lim=1") return j({ results: some ? [{ id: "x9" }] : [] });
@@ -13,12 +13,12 @@ const f = (u) => { asked.push(u); const j = (b) => Promise.resolve({ ok: true, s
   if (u.includes("&ends=1")) return j({ nodes: [] });
   if (u.startsWith("/v1/nodes?ids=")) return j({ nodes: found.map((id) => ({ id, body: JSON.stringify(accts[id]) })) });
   return Promise.reject(new Error(u)) };
-const spec = { kind: "Account", by: "domain", match: "domain", columns: [{ key: "plan", field: "plan", words: { seedling: "Seedling" } },
+const spec = { kind: "Account", by: "domain", match: "domain", columns: [{ key: "plan", field: "plan", words: { example_plan: "Example plan" } },
   { key: "n", field: "transcribed", as: "number" }, { key: "used", field: "last_use", as: "when" }] };
 const recs = [{ id: A, body: JSON.stringify({ kind: "Company", domain: "larkfield.test" }) }, { id: B, body: { kind: "Company" } }];
 (async () => {
   let brain = host.makeBrain(f, () => {}), j = await brain.joinedOf(spec, recs);
-  ok("numbers add up, the newest moment wins, words said once each", j && JSON.stringify(j[A]) === JSON.stringify({ plan: "Seedling, orchard", n: 7, used: shellWhen.day("2026-12-10T00:00:00Z") }), j);
+  ok("numbers add up, the newest moment wins, words said once each", j && JSON.stringify(j[A]) === JSON.stringify({ plan: "Example plan, other_plan", n: 7, used: shellWhen.day("2026-12-10T00:00:00Z") }), j);
   ok("a row nothing names has none", j && j[B] === undefined, j);
   ok("only the rows shown are asked of", decodeURIComponent(asked[0]).includes('"value":["larkfield.test"]') || decodeURIComponent(asked[1]).includes('"value":["larkfield.test"]'), asked);
   found = ["x2"]; delete accts.x2.plan; brain = host.makeBrain(f, () => {}); j = await brain.joinedOf(spec, recs);
@@ -31,7 +31,7 @@ const recs = [{ id: A, body: JSON.stringify({ kind: "Company", domain: "larkfiel
   ok("a read that fails leaves the list as it is", await brain.joinedOf(spec, recs) === null);
   ok("no row to ask of, nothing asked", await brain.joinedOf(spec, [recs[1]]) === null);
   // the rows' own links, in one read: all there is where a record names its row by id; told early where it names it by a field
-  dead = false; found = ["x1", "x2"]; accts.x2.plan = "orchard";
+  dead = false; found = ["x1", "x2"]; accts.x2.plan = "other_plan";
   const pa = { p1: { id: "p1", body: JSON.stringify({ kind: "Account", person: A, transcribed: 5 }) }, p2: { id: "p2", body: JSON.stringify({ kind: "Account", person: A, transcribed: 2 }) } };
   const idSpec = Object.assign({}, spec, { by: "person", match: "id" }); let cut = false, lk = [], scans = 0;
   const h = (u) => { lk.push(u); const j = (b) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(b) });
