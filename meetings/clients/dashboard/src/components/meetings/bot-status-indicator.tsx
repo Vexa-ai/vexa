@@ -13,7 +13,6 @@ import { DocsLink } from "@/components/docs/docs-link";
 // Timeout in seconds before showing a warning
 const REQUESTED_TIMEOUT_SECONDS = 30;
 const JOINING_TIMEOUT_SECONDS = 60; // Give more time for joining state
-// Removed BOT_CHECK_INTERVAL_MS - no longer polling, using WebSocket for real-time updates
 
 interface BotStatusIndicatorProps {
   status: MeetingStatus;
@@ -55,7 +54,6 @@ const STATUS_ORDER: Record<string, number> = {
 export function BotStatusIndicator({ status, platform, meetingId, createdAt, updatedAt, errorMessage, transcribeEnabled = true, onRetry, onStopped }: BotStatusIndicatorProps) {
   const [dots, setDots] = useState("");
   const [isTimedOut, setIsTimedOut] = useState(false);
-  const [isBotRunning, setIsBotRunning] = useState<boolean | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isStopping, setIsStopping] = useState(false);
 
@@ -116,18 +114,15 @@ export function BotStatusIndicator({ status, platform, meetingId, createdAt, upd
     return () => clearInterval(interval);
   }, [status, createdAt, updatedAt]);
 
-  // Removed polling - WebSocket now handles status updates in real-time
-  // No need to check bot status via REST API when WebSocket provides live updates
-
   const currentStep = STATUS_ORDER[status] ?? -1;
   const isEarlyState = currentStep >= 0 && currentStep < 3;
 
   if (!isEarlyState) return null;
 
-  // Show timeout warning if bot has been stuck too long and is not running
-  const isStuckAndNotRunning = isTimedOut && (status === "requested" || status === "joining") && isBotRunning === false;
+  // Show a warning when the bot has been starting or joining for too long
+  const isStuck = isTimedOut && (status === "requested" || status === "joining");
 
-  if (isStuckAndNotRunning) {
+  if (isStuck) {
     const isJoiningStuck = status === "joining";
     return (
       <Card className="border-orange-500/50 bg-orange-500/5">
@@ -137,12 +132,12 @@ export function BotStatusIndicator({ status, platform, meetingId, createdAt, upd
               <AlertTriangle className="h-8 w-8 text-orange-500" />
             </div>
             <h2 className="text-xl font-semibold mb-2 text-orange-600 dark:text-orange-400">
-              {isJoiningStuck ? "Bot Connection Lost" : "Bot Failed to Start"}
+              {isJoiningStuck ? "Bot Still Joining" : "Bot Still Starting"}
             </h2>
             <p className="text-sm text-muted-foreground max-w-sm mb-2">
               {isJoiningStuck
-                ? `The bot has been trying to join for ${elapsedSeconds} seconds but the connection was lost.`
-                : `The bot has been waiting for ${elapsedSeconds} seconds but the container never started.`
+                ? `The bot has been trying to join for ${elapsedSeconds} seconds.`
+                : `The bot has been starting for ${elapsedSeconds} seconds.`
               }
             </p>
             <p className="text-xs text-muted-foreground max-w-sm mb-4">

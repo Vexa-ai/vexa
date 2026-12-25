@@ -1,0 +1,1 @@
+- **The meeting page tells you when a bot has been starting or joining for too long, and offers to stop it.** The card never appeared before; it now says how long the bot has been at it, without guessing a cause.
