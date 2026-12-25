@@ -11,10 +11,9 @@ import type {
   ChatMessage,
 } from "@/types/vexa";
 import { useMeetingsStore } from "@/stores/meetings-store";
-import { useAuthStore } from "@/stores/auth-store";
 import { vexaAPI } from "@/lib/api";
-import { withBasePath } from "@/lib/base-path";
 import { openLiveSocket } from "@/lib/live-socket";
+import { reconnectDelay, socketAddress } from "@/hooks/use-vexa-websocket";
 
 interface UseLiveTranscriptsOptions {
   platform: Platform;
@@ -33,10 +32,6 @@ interface UseLiveTranscriptsReturn {
 
 // Configuration
 const PING_INTERVAL = 25000; // 25 seconds
-const INITIAL_RECONNECT_DELAY = 1000; // 1 second
-const MAX_RECONNECT_DELAY = 30000; // 30 seconds
-// The gateway closes with these when the key may not follow the meeting; asking again cannot help.
-const REFUSED_CLOSE_CODES = new Set([4401, 4403]);
 
 /**
  * Hook for managing live transcript updates via WebSocket.
@@ -73,9 +68,6 @@ export function useLiveTranscripts(
   // Store refs for stable callbacks
   const onStatusChangeRef = useRef(onStatusChange);
   onStatusChangeRef.current = onStatusChange;
-
-  // Auth token from store (client-side, more reliable than httpOnly cookie via /api/config)
-  const storeToken = useAuthStore((state) => state.token);
 
   // Store actions (stable references from Zustand)
   const bootstrapTranscripts = useMeetingsStore((state) => state.bootstrapTranscripts);
@@ -134,17 +126,6 @@ export function useLiveTranscripts(
     }
   }, [platform, nativeId, bootstrapTranscripts]);
 
-  // Calculate reconnect delay with exponential backoff
-  const getReconnectDelay = useCallback((attempt: number) => {
-    const delay = Math.min(
-      INITIAL_RECONNECT_DELAY * Math.pow(2, attempt),
-      MAX_RECONNECT_DELAY
-    );
-    // Add jitter (±20%)
-    const jitter = delay * 0.2 * (Math.random() - 0.5);
-    return Math.round(delay + jitter);
-  }, []);
-
   // Cleanup all intervals and connections
   const cleanup = useCallback(() => {
     if (pingIntervalRef.current) {
@@ -179,28 +160,7 @@ export function useLiveTranscripts(
     setIsConnecting(true);
     setConnectionError(null);
 
-    // Fetch WebSocket URL from runtime config API
-    // Auth token comes from the client-side auth store (more reliable than httpOnly cookie)
-    let wsUrl: string;
-    try {
-      const configResponse = await fetch(withBasePath("/api/config"));
-      const config = await configResponse.json();
-      wsUrl = config.wsUrl;
-    } catch (error) {
-      // Fallback to default (runtime config should always be available)
-      console.error("[WS] Failed to fetch config for WebSocket URL:", error);
-      wsUrl = `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws`;
-    }
-
-    // Use auth token from the Zustand store, fall back to config endpoint token
-    let authToken = storeToken;
-    if (!authToken) {
-      try {
-        const configResp = await fetch(withBasePath("/api/config"));
-        const configData = await configResp.json();
-        authToken = configData.authToken || null;
-      } catch {}
-    }
+    const { wsUrl, authToken } = await socketAddress();
 
     console.log("[LiveTranscripts] Connecting to:", wsUrl);
 
@@ -389,19 +349,19 @@ export function useLiveTranscripts(
 
         staleRef.current = true;
 
-        if (REFUSED_CLOSE_CODES.has(event.code)) {
+        if (event.code === 4401 || event.code === 4403) {
           shouldReconnectRef.current = false;
           setConnectionError("This key may not follow the meeting live.");
           return;
         }
 
-        // Auto-reconnect if not intentionally closed, for as long as the page is open
-        if (shouldReconnectRef.current && event.code !== 1000) {
+        // Reconnect for as long as the page is open, unless closed on purpose
+        const delay = shouldReconnectRef.current ? reconnectDelay(event.code, reconnectAttemptsRef.current) : null;
+        if (delay !== null) {
           reconnectAttemptsRef.current += 1;
           const attempts = reconnectAttemptsRef.current;
           setReconnectAttempts(attempts);
 
-          const delay = getReconnectDelay(attempts);
           console.log(`[LiveTranscripts] Reconnecting in ${delay}ms (attempt ${attempts})`);
 
           reconnectTimeoutRef.current = setTimeout(() => {
@@ -422,12 +382,10 @@ export function useLiveTranscripts(
     platform,
     nativeId,
     meetingId,
-    storeToken,
     convertWebSocketSegment,
     upsertTranscriptSegments,
     updateMeetingStatus,
     addChatMessage,
-    getReconnectDelay,
     reloadFromRest,
     cleanup,
   ]);
