@@ -31,7 +31,7 @@ for v in v1 v2; do
     ctx=$(mktemp -d); tar -c --exclude=./results --exclude=./.venv --exclude=./spikes . | tar -x -C $ctx
     rm -rf $ctx/core/sql && cp -r "$V1_SQL" $ctx/core/sql
   fi
-  docker build -q --memory 2g -f "$(ls $ctx/core/Dockerfile $ctx/shared/deploy/Dockerfile 2>/dev/null | head -1)" --build-arg BRAIN_BUILD=$v -t $IMG:$v $ctx >$OUT/build-$v.log 2>&1 || { cat $OUT/build-$v.log; exit 1; }
+  docker build -q --memory 2g -f $ctx/core/Dockerfile --build-arg BRAIN_BUILD=$v -t $IMG:$v $ctx >$OUT/build-$v.log 2>&1 || { cat $OUT/build-$v.log; exit 1; }
   [ "$ctx" != . ] && rm -rf "$ctx"
   kind load docker-image $IMG:$v --name $CL >/dev/null
 done
@@ -119,15 +119,16 @@ for t in core/tests/api/records/test_flow.py core/tests/api/server/test_account.
 $K delete job verify-v2 --ignore-not-found >/dev/null; $K create job verify-v2 --from=cronjob/brain-verify >/dev/null
 $K wait --for=condition=complete job/verify-v2 --timeout=120s >/dev/null; rc=$?
 $K logs job/verify-v2 >$OUT/verify-v2.log; rec verify-v2 $([ $rc = 0 ] && echo true || echo false) "$(tr '\n' ' ' <$OUT/verify-v2.log)"
-SQ=$($K exec $PGP -- psql -U postgres -d state -Atc "SELECT string_agg(seq||':'||sql_sha||':'||compat_min, ' ' ORDER BY seq) FROM brain_deploy.schema_version; SELECT position('7005' in prosrc)>0 FROM pg_proc WHERE proname='cgrant_keep'; SELECT count(*) FROM pg_proc WHERE proname IN ('core_erase_self','core_join','core_walk_step','core_claim','core_stream_mark'); SELECT position('fast pass' in prosrc)>0 FROM pg_proc WHERE proname='core_search'" | tr '\n' ' ')
-rec schema-steps $(echo "$SQ" | grep -q " t 5 t" && echo true || echo false) "recorded: $SQ (t = cgrant_keep carries the 7005 lock; then the count of the 5 new functions of step 2; t = core_search is step 3s merge)"
+SQ=$($K exec $PGP -- psql -U postgres -d state -Atc "SELECT seq||' '||sql_sha FROM brain_deploy.schema_version ORDER BY seq DESC LIMIT 1")
+rec schema-steps $([ "$SQ" = "$(tail -1 core/sql/steps/ledger)" ] && echo true || echo false) "recorded: $SQ, the ledger's last step: $(tail -1 core/sql/steps/ledger)"
 
 step "forward-only: a database ahead of the image is refused"
-$K exec $PGP -- psql -U postgres -d state -qc "INSERT INTO brain_deploy.schema_version(seq,sql_sha,build) VALUES (99,'x','test-ahead')"
+AHEAD=$(( $(tail -1 core/sql/steps/ledger | cut -d' ' -f1) + 1 ))   # one step past the image's last: the database is ahead of it
+$K exec $PGP -- psql -U postgres -d state -qc "INSERT INTO brain_deploy.schema_version(seq,sql_sha,build) VALUES ($AHEAD,'x','test-ahead')"
 $K delete pod fwd --ignore-not-found >/dev/null 2>&1
 $K run fwd --image=$IMG:v1 --image-pull-policy=Never --restart=Never --overrides='{"spec":{"containers":[{"name":"fwd","image":"'$IMG':v1","imagePullPolicy":"Never","args":["migrate"],"env":[{"name":"MIGRATE_DSN","valueFrom":{"secretKeyRef":{"name":"brain-migrate","key":"dsn"}}}]}]}}' >/dev/null
 sleep 2; $K wait --for=jsonpath='{.status.phase}'=Failed pod/fwd --timeout=90s >/dev/null; FW=$($K logs fwd | tail -1)
-$K exec $PGP -- psql -U postgres -d state -qc "DELETE FROM brain_deploy.schema_version WHERE seq=99"; $K delete pod fwd >/dev/null
+$K exec $PGP -- psql -U postgres -d state -qc "DELETE FROM brain_deploy.schema_version WHERE seq=$AHEAD AND build='test-ahead'"; $K delete pod fwd >/dev/null
 echo "$FW" | grep -q "no downgrade" && rec forward-only true "$FW" || rec forward-only false "$FW"
 
 step "rollback v2 -> v1 under load"
