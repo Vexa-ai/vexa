@@ -141,3 +141,20 @@ def test_without_a_place_to_keep_the_key_nothing_is_saved(monkeypatch, names, br
     for answer in (client.put("/calls/server", headers=USER, json=SERVER), client.post("/bots", headers=USER, json=START)):
         assert answer.status_code == 503, answer.text
         assert answer.json()["detail"]["error"] == "own_server_unavailable"
+
+
+async def test_an_account_is_forgotten_by_a_store_from_before_own_servers():
+    from vexa_meeting_api.bots.bot_accounts.errors import BrokerError, BrokerNotFound
+    from vexa_meeting_api.meeting.calls.customer_server import forget
+    from vexa_meeting_api.meeting.calls.errors import OwnServerUnavailable
+
+    class Store:
+        def __init__(self, error):
+            self.error = error
+
+        async def livekit_server(self, user_id, action, **fields):
+            raise self.error
+
+    await forget(Store(BrokerNotFound("no such route")), 7)
+    with pytest.raises(OwnServerUnavailable):
+        await forget(Store(BrokerError("did not answer")), 7)

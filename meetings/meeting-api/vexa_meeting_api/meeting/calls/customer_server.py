@@ -16,7 +16,7 @@ import re
 from dataclasses import replace
 from typing import Any, Optional
 
-from vexa_meeting_api.bots.bot_accounts.errors import BrokerError
+from vexa_meeting_api.bots.bot_accounts.errors import BrokerError, BrokerNotFound
 from vexa_meeting_api.bots.spawn.meeting_host import MEETING_HOST_ALLOW_ENV, meeting_host_allowance
 from vexa_meeting_api.meeting.calls.errors import CallRequestRefused, OwnServerUnavailable
 from vexa_meeting_api.meeting.calls.limits import CallLimits
@@ -54,9 +54,16 @@ async def read(servers: Optional[LiveKitServers], user_id: int) -> dict:
 
 
 async def forget(servers: Optional[LiveKitServers], user_id: int) -> None:
-    """Destroy the saved key. Nothing to do where none can be kept."""
-    if servers is not None:
-        await _ask(servers, user_id, "delete")
+    """Destroy the saved key. Nothing to do where none can be kept, nor where the store does not know the request: a
+    store from before own servers never kept such a key."""
+    if servers is None:
+        return
+    try:
+        await servers.livekit_server(user_id, "delete")
+    except BrokerNotFound:
+        return
+    except BrokerError as e:
+        raise OwnServerUnavailable(str(e)) from None
 
 
 async def prepare_own_room(servers: Optional[LiveKitServers], *, user_id: int, room: Any,
