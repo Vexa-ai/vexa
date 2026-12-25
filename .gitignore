@@ -54,3 +54,4 @@ core/meetings/services/bot/runtime/native-meeting/**/*.so
 core/meetings/services/bot/runtime/native-meeting/**/*.so.*
 core/meetings/services/bot/runtime/native-meeting/**/*.tar.*
 # <<< native-sdk-exclusion
+integrations/graph-meetings/
