@@ -51,18 +51,31 @@ def _conforms(obj: Dict[str, Any], shape: str) -> None:
     ).validate(obj)
 
 
-def derive_event_id(connection_id: Any, event_type: str, new_status: Any) -> str:
-    """The stable id of one logical event: a hash of session, event type and new status.
+def derive_event_id(connection_id: Any, event_type: str, new_status: Any, occurrence: int = 1) -> str:
+    """The stable id of one logical event: a hash of session, event type, new status and, from the
+    second time a run enters that status, which time it is.
 
     Delivery is at-least-once; every resend of the same event must carry the same id so a
-    receiver can drop the repeat.
+    receiver can drop the repeat. A run may enter one status again (`needs_help`, then
+    `awaiting_admission`, then `needs_help`): that is a new event with an id of its own.
     """
     key = f"{connection_id}|{event_type}|{new_status}"
+    if occurrence > 1:
+        key += f"|{occurrence}"
     return "evt_" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
 
 
 def _new_status_value(change: StatusChange) -> Any:
     return change.new_status.value if change.new_status is not None else None
+
+
+def _occurrence(change: StatusChange) -> int:
+    """Which time this run entered the change's new status, read from the record's trail. A run begins
+    at its last `joining`: a continued or restarted meeting keeps the trail of the runs before it."""
+    to = _new_status_value(change)
+    trail = [e for e in change.record.status_transition or [] if isinstance(e, dict)]
+    start = max((i for i, e in enumerate(trail) if e.get("to") == BotStatus.JOINING.value), default=0)
+    return max(1, sum(1 for entry in trail[start:] if entry.get("to") == to))
 
 
 def build_status_change_envelope(
@@ -80,7 +93,8 @@ def build_status_change_envelope(
         meeting = _minimal_meeting_projection(change)
     envelope = {
         "event_id": event_id
-        or derive_event_id(change.record.connection_id, "meeting.status_change", _new_status_value(change)),
+        or derive_event_id(change.record.connection_id, "meeting.status_change", _new_status_value(change),
+                           _occurrence(change)),
         "event_type": "meeting.status_change",
         "api_version": WEBHOOK_API_VERSION,
         "created_at": created_at
@@ -187,17 +201,6 @@ def typed_event_type(change: StatusChange) -> Optional[str]:
     return TYPED_EVENT_BY_STATUS.get(change.new_status)
 
 
-def _typed_event_id(change: StatusChange, event_type: str) -> str:
-    """One id per logical event. A wait in the waiting room is told once: its id names which wait of the
-    session it is, so a resend repeats it and a second wait after the bot asked for help is a new one."""
-    if event_type != "bot.waiting_for_admission":
-        return derive_event_id(change.record.connection_id, event_type, _new_status_value(change))
-    waits = sum(1 for entry in change.record.status_transition
-                if entry.get("to") == BotStatus.AWAITING_ADMISSION.value)
-    return derive_event_id(change.record.connection_id, event_type,
-                           f"{BotStatus.AWAITING_ADMISSION.value}#{max(waits, 1)}")
-
-
 def _waiting(change: StatusChange, row_data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """`{since, until}`: when the bot reached the waiting room, and the latest it waits there when the meeting
     states its waiting limit; `until` is null otherwise."""
@@ -256,7 +259,8 @@ def build_typed_envelope(
         data["waiting"] = _waiting(change, row_data)
         _conforms(data["waiting"], "Waiting")
     envelope = {
-        "event_id": event_id or _typed_event_id(change, event_type),
+        "event_id": event_id
+        or derive_event_id(change.record.connection_id, event_type, _new_status_value(change), _occurrence(change)),
         "event_type": event_type,
         "api_version": WEBHOOK_API_VERSION,
         "created_at": ts,
