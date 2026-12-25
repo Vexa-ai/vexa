@@ -112,8 +112,9 @@ class _DatabaseAnswer:
 
     A process that has never been able to serve deletions stays not ready, so a roll stops where it can be seen
     while the processes before it serve. One that has served and then loses what deletions need (a right taken
-    away) stays in service for everything else: writes that ask the legal hold are refused (503) on their own path, the loss is logged as
-    an error and ``lost`` says it, which /health shows. A database that does not answer is not ready either way."""
+    away) stays in service for everything else: writes that ask the legal hold are refused (503) on their own
+    path, the loss is logged as an error and ``lost`` says it, which /health shows. A database that does not
+    answer is not ready either way."""
 
     def __init__(self, ask: Callable[[], Awaitable[None]]):
         self._ask, self._lock = ask, asyncio.Lock()
