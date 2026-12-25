@@ -194,6 +194,21 @@ const check = (name: string, cond: boolean, detail?: string) => {
   chat.destroy();
 }
 
+// ── A chat that keeps moving is read once the reader has waited three settles from its first look ──
+{
+  const got: GmeetChatMessage[] = [];
+  const list = e('div', { jsname: 'xySENc' }, []);
+  const { area } = composerArea();
+  setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list, area])]));
+  const chat = createGmeetChat({ onMessage: (m) => got.push(m) });
+  for (let i = 0; i < 4; i++) { list.append(group('Ann', [[`b${i}`, `busy ${i}`]]).el); mutate(); tick(); }
+  check('a chat that changes at every look is read after the cap', chat.getState().primed, JSON.stringify(chat.getState()));
+  list.append(group('Bob', [['b9', 'stop']]).el);
+  mutate();
+  check('and a line written then is passed on', got.some((m) => m.text === 'stop'), JSON.stringify(got));
+  chat.destroy();
+}
+
 // ── Two empty looks in a row are not yet a drawn list ──
 {
   const got: GmeetChatMessage[] = [];

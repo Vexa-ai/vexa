@@ -32,6 +32,9 @@ export interface JitsiChatOptions {
   pollMs?: number;
   /** How long (ms) the page's list must look the same before its lines are taken as standing. Default 2000. */
   settleMs?: number;
+  /** The longest (ms) the reader waits for the page's list to settle, counted from its first look: a chat that keeps
+   *  moving is read from then on. Default three times settleMs. */
+  settleCapMs?: number;
 }
 
 export interface JitsiChat {
@@ -75,6 +78,8 @@ export function createJitsiChat(opts: JitsiChatOptions): JitsiChat {
   let pageBefore: string | null = null;
   let pageSince = 0;
   const settleMs = opts.settleMs ?? 2000;
+  const settleCapMs = opts.settleCapMs ?? 3 * settleMs;
+  let pageFirstAt: number | undefined;
   const firstLook = (lines: number) => { if (!looked) { looked = true; opts.onFirstLook?.(lines); } };
 
   const emit = (msg: JitsiChatMessage, key: string) => {
@@ -173,8 +178,10 @@ export function createJitsiChat(opts: JitsiChatOptions): JitsiChat {
       break;
     }
     const page = `${lines}\u0000${lastKey}`;
-    if (!looked && page !== pageBefore) { pageBefore = page; pageSince = Date.now(); return; }
-    if (!looked && Date.now() - pageSince < settleMs) return;
+    pageFirstAt ??= Date.now();
+    const waited = Date.now() - pageFirstAt >= settleCapMs;
+    if (!looked && !waited && page !== pageBefore) { pageBefore = page; pageSince = Date.now(); return; }
+    if (!looked && !waited && Date.now() - pageSince < settleMs) return;
     firstLook(lines);
   };
 

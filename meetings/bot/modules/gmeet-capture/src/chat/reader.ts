@@ -33,6 +33,9 @@ export interface GmeetChatOptions {
   reopenMs?: number;
   /** How long (ms) the list must look the same before its lines are taken as standing. Default 2000. */
   settleMs?: number;
+  /** The longest (ms) the reader waits for the list to settle, counted from its first look: a chat that keeps
+   *  moving is read from then on. Default three times settleMs. */
+  settleCapMs?: number;
 }
 
 export interface GmeetChat {
@@ -74,6 +77,8 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
   let lookBefore: string | null = null;
   let lookSince = 0;
   const settleMs = opts.settleMs ?? 2000;
+  const settleCapMs = opts.settleCapMs ?? 3 * settleMs;
+  let firstLookAt: number | undefined;
   const pollMs = opts.pollMs ?? 2000;
 
   const textOf = (el: Element | null): string => normalize(el?.textContent || '');
@@ -177,8 +182,10 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
     scan();
     lastLook = Date.now();
     const look = `${linesStanding}\u0000${lastLineKey}`;
-    if (!primed && look !== lookBefore) { lookBefore = look; lookSince = Date.now(); return; }
-    if (!primed && Date.now() - lookSince < settleMs) return;
+    firstLookAt ??= Date.now();
+    const waited = Date.now() - firstLookAt >= settleCapMs;
+    if (!primed && !waited && look !== lookBefore) { lookBefore = look; lookSince = Date.now(); return; }
+    if (!primed && !waited && Date.now() - lookSince < settleMs) return;
     if (!primed) { primed = true; log(`chat primed (${seenKeys.size} message(s) already on screen; composer via ${matchedComposer ?? 'none'})`); opts.onFirstLook?.(linesStanding); }
   };
 
