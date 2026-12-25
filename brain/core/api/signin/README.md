@@ -33,6 +33,7 @@ signin/
   confirm.py              The page where a person's own press makes an answer theirs
   credentials.py          The record of a person's identity at a provider
   end_to_end_person.py    The person that end-to-end tests sign in as
+  link.py                 A sign-in link the operator prints on the brain's own machine, short-lived and used once
   new_account.py          What a person's first sign-in makes: their person, their group and what it holds
   own_delete.py           A person deletes themselves, from their own browser session
   owned_people.py         A person another person signs in for: made, bound and signed in only by its owner
