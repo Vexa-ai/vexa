@@ -114,7 +114,7 @@
       "library": "vexa_shared.outbound_url",
       "canonical": "meetings/shared/contracts/outbound-url.v1/golden/outbound-url-vectors.json",
       "how_to_agree": "edit the contract's golden table and copy it VERBATIM over every other site; both test suites must stay green",
-      "why": "The bot's guard is TypeScript and cannot import ssrf.py; a byte comparison across languages means nothing, so the two share a vector table instead: the golden of outbound-url.v1. The Python suite (meeting-api tests/test_outbound_url_vectors.py) and the TypeScript suite (@vexa/transcribe-whisper src/url-guard.test.ts) each read their own copy, and this fact keeps the copies one table (ADR-0044).",
+      "why": "The bot's guard is TypeScript and cannot import ssrf.py; a byte comparison across languages means nothing, so the two share a vector table instead: the golden of outbound-url.v1. The Python suite (meeting-api vexa_meeting_api/events/webhooks/tests/test_outbound_url_vectors.py) and the TypeScript suite (@vexa/transcribe-whisper src/url-guard.test.ts) each read their own copy, and this fact keeps the copies one table (ADR-0044).",
       "sites": [
         {
           "path": "meetings/shared/contracts/outbound-url.v1/golden/outbound-url-vectors.json"
