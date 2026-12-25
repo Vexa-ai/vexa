@@ -438,18 +438,34 @@ class SqlAlchemyTranscriptStore(
                 pipe.expire(retracted_key(meeting_id), RETRACTED_TTL_SEC)
                 await pipe.execute()
 
-    async def upsert_segments(self, meeting_id, segments) -> None:
+    async def upsert_segments(self, meeting_id, segments) -> bool:
         """The db-writer's durable sink — UPSERT a batch of flushed segments into ``transcriptions``
         on the segment identity ``(meeting_id, segment_id)`` (the partial unique index
         ``ix_transcription_meeting_segment`` in the admin-api authoritative schema), exactly the
         parent db-writer's ON CONFLICT statement: idempotent, a re-flushed rewrite lands as an
-        UPDATE, never a duplicate row."""
+        UPDATE, never a duplicate row.
+
+        The write holds a key-share lock on the meeting row and reads its deletion stamp in the same
+        transaction. The transcript delete holds that row ``FOR UPDATE`` while it deletes the rows and
+        stamps the meeting, so the two never interleave: a write that comes first is deleted with the
+        rest, and one that waits finds the stamp and writes nothing. Returns False when the meeting's
+        transcript is deleted and nothing was written."""
         rows = segment_upsert_rows(meeting_id, segments)
         if not rows:
-            return
+            return True
+        from sqlalchemy import text as sql_text  # lazy: not needed for the in-memory fakes
+
         async with self._session_factory() as db:
+            data = (await db.execute(
+                sql_text("SELECT data FROM meetings WHERE id = :mid FOR KEY SHARE"), {"mid": int(meeting_id)},
+            )).scalar()
+            if isinstance(data, dict) and data.get("artifact_deletion"):
+                await db.rollback()
+                self._erased.add(int(meeting_id))
+                return False
             await write_segment_rows(db, rows)
             await db.commit()
+        return True
 
     async def settle_finalize_retry(self, meeting_id) -> bool:
         """After the db-writer drained a meeting's hash: a row that carries

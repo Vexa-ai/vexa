@@ -50,8 +50,8 @@ async def reconcile_stale_nonterminal_sweep(
             stop_grace=stop_grace, active_grace=active_grace,
             preactive_grace=active_grace if preactive_grace is None else preactive_grace,
         )
-    except Exception:  # noqa: BLE001
-        log.exception("nonterminal-reconcile: list_stale_nonterminal failed")
+    except Exception as e:  # noqa: BLE001
+        log.error("nonterminal-reconcile: list_stale_nonterminal failed: %s", type(e).__name__)
         return 0
     reconciled = 0
     tracker = UNTRACKED_SINCE if untracked_since is None else untracked_since
@@ -107,8 +107,9 @@ async def reconcile_stale_nonterminal_sweep(
             reconciled += 1
             log.info("nonterminal-reconcile %s meeting %s (status %s, session %s) → %s",
                      event["status"], meeting_id, status, session_uid, result)
-        except Exception:  # noqa: BLE001
-            log.exception("nonterminal-reconcile failed for meeting %s (status %s)", meeting_id, status)
+        except Exception as e:  # noqa: BLE001
+            log.error("nonterminal-reconcile failed for meeting %s (status %s): %s",
+                      meeting_id, status, type(e).__name__)
 
     forget_tracked_again(tracker, seen_untracked)
     return reconciled

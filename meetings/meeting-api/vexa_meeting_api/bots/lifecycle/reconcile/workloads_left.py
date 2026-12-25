@@ -14,8 +14,8 @@ async def workloads_left_sweep(repo: Any, runtime: Any, *, log: Any) -> int:
         return 0
     try:
         left = await repo.list_workloads_left()
-    except Exception:  # noqa: BLE001
-        log.exception("workloads-left: list failed")
+    except Exception as e:  # noqa: BLE001
+        log.error("workloads-left: list failed: %s", type(e).__name__)
         return 0
     gone = 0
     for meeting_id, workload in left:
@@ -26,6 +26,6 @@ async def workloads_left_sweep(repo: Any, runtime: Any, *, log: Any) -> int:
                 pass
             await repo.merge_meeting_data(meeting_id, {WORKLOAD_LEFT: None}, quiet=True)
             gone += 1
-        except Exception:  # noqa: BLE001
-            log.exception("workloads-left: workload of meeting %s is not deleted yet", meeting_id)
+        except Exception as e:  # noqa: BLE001
+            log.error("workloads-left: workload of meeting %s is not deleted yet: %s", meeting_id, type(e).__name__)
     return gone

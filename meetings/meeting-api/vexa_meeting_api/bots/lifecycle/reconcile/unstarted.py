@@ -25,8 +25,8 @@ async def unstarted_sweep(
         return 0
     try:
         found = await repo.list_unstarted()
-    except Exception:  # noqa: BLE001
-        log.exception("unstarted-reconcile: list_unstarted failed")
+    except Exception as e:  # noqa: BLE001
+        log.error("unstarted-reconcile: list_unstarted failed: %s", type(e).__name__)
         return 0
     if not end_old:
         _log_left_alone(len(found), UNSTARTED_LAST if last is None else last, log)
@@ -36,8 +36,8 @@ async def unstarted_sweep(
         try:
             if await _end(repo, runtime, meeting_id, workload):
                 ended += 1
-        except Exception:  # noqa: BLE001
-            log.exception("unstarted-reconcile failed for meeting %s", meeting_id)
+        except Exception as e:  # noqa: BLE001
+            log.error("unstarted-reconcile failed for meeting %s: %s", meeting_id, type(e).__name__)
     if ended:
         log.warning("unstarted-reconcile: ended %d old `requested` rows with no session", ended)
     return ended

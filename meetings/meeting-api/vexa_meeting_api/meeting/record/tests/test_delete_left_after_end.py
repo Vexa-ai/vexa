@@ -44,6 +44,19 @@ def test_a_delete_whose_try_at_the_end_failed_is_finished_by_the_retry():
     assert asyncio.run(app.state.complete_left_deferred()) == 0, "a finished delete is not tried again"
 
 
+def test_a_delete_asked_while_the_bot_ran_is_done_when_the_bot_reports_a_failed_end():
+    mid, repo, store, storage, app, client = _world()
+    _ask_delete(client)
+    store._meetings[mid]["status"] = "failed"
+    r = client.post("/bots/internal/callback/lifecycle",
+                    json={"connection_id": "sess-41", "status": "failed", "exit_code": 1,
+                          "completion_reason": "join_failure",
+                          "timestamp": "2026-10-14T10:05:00.000Z"})
+    assert r.status_code == 200, r.text
+    assert _deleted(store, storage, mid)
+    assert asyncio.run(app.state.complete_left_deferred()) == 0, "nothing is left for the retry"
+
+
 def test_a_meeting_a_stop_ended_without_a_bot_is_deleted_by_the_retry():
     mid, repo, store, storage, app, client = _world()
     _ask_delete(client)

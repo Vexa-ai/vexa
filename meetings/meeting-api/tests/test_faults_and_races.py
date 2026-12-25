@@ -658,6 +658,28 @@ async def test_runtime_callback_noop_for_non_terminal_state_or_unknown_workload(
     assert driven == []
 
 
+async def test_runtime_callback_failures_log_the_error_class_and_none_of_its_text(caplog):
+    """An error's text can quote what the meeting's end was writing; the log keeps only its class."""
+    from vexa_meeting_api.bots.lifecycle.reconcile import synthesize_failed_for_dead_workload
+
+    class RepoDown:
+        async def find_by_container(self, *, bot_container_id):
+            raise RuntimeError("lookup failed, parameters: private words")
+
+    async def drive_failed(ev):
+        raise RuntimeError("insert failed, parameters: private words")
+
+    repo = _ContainerRepo({"mtg-8-x": {"meeting_id": 8, "status": "joining", "session_uid": "sess-8"}})
+    with caplog.at_level("DEBUG"):
+        assert await synthesize_failed_for_dead_workload(repo, "mtg-8-x", "destroyed", drive_failed,
+                                                         log=_cc5_log()) is False
+        assert await synthesize_failed_for_dead_workload(RepoDown(), "mtg-8-x", "destroyed", drive_failed,
+                                                         log=_cc5_log()) is False
+    assert "synthetic terminal POST failed for mtg-8-x: RuntimeError" in caplog.text
+    assert "find_by_container failed for mtg-8-x: RuntimeError" in caplog.text
+    assert "private words" not in caplog.text
+
+
 async def test_fake_find_by_container_roundtrip():
     """The InMemory fake's find_by_container resolves a spawned meeting by its workload id (so the CC5
     seam test and the SQL adapter agree on the contract)."""
