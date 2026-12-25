@@ -125,6 +125,8 @@ def default_registry() -> ProfileRegistry:
             "BOT_STT_HOTWORDS",
             "BOT_STT_PROMPT",
             "BOT_LANGUAGE_RECHECK_SEC",
+            # The runtime's own stop grace: the bot's watchdog ends the process 2 s under it, before the kill.
+            "RUNTIME_STOP_GRACE_SEC",
             # Google Meet knock policy (2 Nov 2026): Meet refuses a share of anonymous knocks at random;
             # how many knocks, the extra wait between them and the guest-state wipe are deployment
             # settings, so they change without a new bot image (meetings/bot/modules/join refusal.ts).

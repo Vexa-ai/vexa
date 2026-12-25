@@ -73,6 +73,13 @@ def test_meeting_bot_forwards_the_transcription_hints_only_when_set(monkeypatch)
     assert [base_env[name] for name in names] == ["Robin, review queue", "A meeting about the project."]
 
 
+def test_meeting_bot_is_given_the_stop_grace_the_runtime_kills_it_after(monkeypatch):
+    monkeypatch.delenv("RUNTIME_STOP_GRACE_SEC", raising=False)
+    assert "RUNTIME_STOP_GRACE_SEC" not in default_registry().get("meeting-bot").base_env
+    monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "20")
+    assert default_registry().get("meeting-bot").base_env["RUNTIME_STOP_GRACE_SEC"] == "20"
+
+
 def test_discord_bot_uses_discord_bot_image_from_env(monkeypatch):
     monkeypatch.setenv("DISCORD_BOT_IMAGE", "registry.example.com/vexa-discord-bot:0.12")
     reg = default_registry()
