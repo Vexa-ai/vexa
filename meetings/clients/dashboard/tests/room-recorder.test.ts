@@ -19,6 +19,8 @@ let me = 7;
 let notes = 0;
 /** The person's switch for recording a room, as Vexa answers it. */
 let switchedOn = true;
+/** Vexa no longer answers on the sound socket. */
+let silent = false;
 /** How long Vexa takes to make a note. */
 let postDelay = 0;
 /** What Vexa answers when the voices of a part are withdrawn. */
@@ -44,6 +46,7 @@ class FakeSocket implements SocketLike {
   say(message: object) { this.onmessage?.({ data: JSON.stringify(message) }); }
   close() {}
   send(data: string | ArrayBuffer) {
+    if (silent) return;
     if (typeof data !== "string") {
       if (++this.got % 10 === 0) setTimeout(() => this.say({ type: "progress", received_sec: this.got / 10 }), 10);
       return;
@@ -63,7 +66,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   Object.assign(mic, { open: [], refused: false, opensIn: 0 });
   deletes = [];
-  me = 7; notes = 0; switchedOn = true; postDelay = 0; voicesAnswer = { status: 200, body: {} }; sockets = []; deleted.length = 0; stored.clear();
+  me = 7; notes = 0; switchedOn = true; postDelay = 0; silent = false; voicesAnswer = { status: 200, body: {} }; sockets = []; deleted.length = 0; stored.clear();
   status = { status: "active", data: {} };
   segments = [];
   page = newPage();
@@ -367,6 +370,21 @@ describe("a room recording", () => {
     // No sound reached it, but it would stay in the list of meetings.
     expect(deleted).toContain("/api/vexa/bots/voice_note/vn-1");
     expect(deleted).toContain("/api/vexa/meetings/voice_note/vn-1?meeting_id=1");
+  });
+
+  it("ends by itself after four hours, and keeps what the stop had to say", async () => {
+    await start();
+    await talk(2);
+    room.pauseRecording();
+    silent = true;
+    await vi.advanceTimersByTimeAsync(4 * 3_600_000);
+    for (let i = 0; i < 20 && state().phase !== "finishing"; i++) await vi.advanceTimersByTimeAsync(1_000);
+    expect(state().phase).toBe("finishing");
+    room.discardUnsent("You chose not to wait.");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(state().phase).toBe("done");
+    expect(state().problem).toContain("four hours");
+    expect(state().problem).toContain("You chose not to wait.");
   });
 
   it("does not call it deleted when another person has signed in in another tab", async () => {

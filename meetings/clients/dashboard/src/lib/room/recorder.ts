@@ -226,7 +226,12 @@ async function keepAwake(s: Session) {
 function look(s: Session) {
   const now = Date.now();
   if (["recording", "paused"].includes(get().phase) && now - get().startedAt > LONGEST_MS) {
-    void stopRecording().then(() => set({ problem: "The recording ended by itself after four hours." }));
+    const { startedAt } = get();
+    // Said beside what the stop itself had to say, such as seconds that were thrown away.
+    void stopRecording().then(() => {
+      if (get().startedAt !== startedAt) return;
+      set({ problem: ["The recording ended by itself after four hours.", get().problem].filter(Boolean).join(" ") });
+    });
     return;
   }
   set(s.sender.state());
