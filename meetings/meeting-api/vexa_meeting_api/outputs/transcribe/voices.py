@@ -12,7 +12,7 @@ reaches this service: only times and voice numbers, valid within the one recordi
   ``BOTH_SHARE`` of it is shown under both («Voice 1 and Voice 2»); a line in which no voice is heard enough keeps its speaker.
 - One «no» (``refuse_voices``) puts back the speakers the lines had at once, and no labels are made for that
   meeting again. A run still working when the «no» comes cannot write (``transcription_run.holds``).
-- A recording that is deleted, was not kept, or is from before today (UTC) gives no labels.
+- A recording that is deleted, was not kept, or ended more than ``KEPT_FOR`` (24 hours) ago gives no labels.
 - When the separator fails, the lines stay as they are, ``voices.state`` is ``failed`` and the answer says so.
 """
 from __future__ import annotations

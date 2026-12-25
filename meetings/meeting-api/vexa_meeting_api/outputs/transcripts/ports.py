@@ -529,7 +529,7 @@ class TranscriptStore(Protocol):
 
     async def refuse_voices(self, user_id: int, meeting_id: int) -> Optional[dict]:
         """Someone in the room said no to voices: in one transaction under the row's lock, the lines a voice
-        labelled get back the speaker they had, ``meeting.data.voices`` becomes ``refused`` and no run that
+        labelled get back the speaker they had, ``meeting.data.voices`` becomes ``withdrawn`` and no run that
         started before it may write (``voices_record``). ``{"lines_restored"}``, or None when the caller owns
         no such meeting."""
         ...
