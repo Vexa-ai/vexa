@@ -11,9 +11,7 @@ import type { MeetingResult } from '../orchestrator/run.js';
 import type { Orchestrator } from '../orchestrator/index.js';
 import type { HotLaunch } from '../hot/env.js';
 import type { createBotRecordingSink } from '../recording/chunk-sink.js';
-import {
-  createBotPipeline, createTranscribe, EmptyTranscriptWatch, type BotPipeline, type Transcribe,
-} from '../transcription/index.js';
+import { createBotPipeline, createTranscribe, type BotPipeline, type Transcribe } from '../transcription/index.js';
 import type { RefusalGate } from '../refusal/gate.js';
 import { transcribeUntilRefused } from '../refusal/after-refusal.js';
 import { laneThatForgets } from '../refusal/lane-that-forgets.js';
@@ -61,27 +59,23 @@ export function engineFor(
 ): BotPipeline {
   const { watch = (t: Transcribe) => t, gate, ...rest } = opts;
   const onError = (e: unknown): void => { parts.health.sttFaults.record(e); console.error(`[bot] pipeline fault: ${String(e)}`); };
-  const empty = new EmptyTranscriptWatch(inv.platform);
   const makeLane = (sink: TranscriptSink, alive: () => boolean): BotPipeline => {
     const maySend = gate && (() => gate.state !== 'closed' && alive());
     const send = createTranscribe(inv, parts.language.control, undefined, process.env, maySend);
     // The gate stands inside the tape's tap, so an answer that comes after a refusal is not taped either.
     const transcribe = gate && maySend ? transcribeUntilRefused(send, gate, () => !maySend()) : send;
     return createBotPipeline(inv, sink, {
-      transcribe: empty.transcribe(watch(parts.telemetry.tapTranscribe(transcribe))),
+      transcribe: watch(parts.telemetry.tapTranscribe(transcribe)),
       languageControl: parts.language.control,
       config: parts.laneConfig,
       onError,
       ...rest,
     });
   };
-  const sink = empty.sink(parts.telemetry.transcript);
-  const lane = gate && inv.chatLeaveOutWords?.length
+  const sink = parts.telemetry.transcript;
+  const engine = gate && inv.chatLeaveOutWords?.length
     ? laneThatForgets(makeLane, sink, gate, onError)
     : makeLane(sink, () => true);
-  // A meeting that is not transcribed ends without words by design.
-  const transcribing = inv.transcribeEnabled !== false && !!inv.transcriptionServiceUrl;
-  const engine = transcribing ? empty.lane(lane) : lane;
   parts.health.setEngine(engine);
   return engine;
 }

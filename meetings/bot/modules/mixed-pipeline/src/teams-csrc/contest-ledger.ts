@@ -2,7 +2,8 @@
  * The evidence the contest detector needs, kept bounded, and the count of phrases currently
  * contested between two lanes.
  *
- * Telemetry only: it changes no row. Which lane keeps a phrase is decided in `doubled-words.ts`.
+ * Telemetry only. It changes no row and chooses no owner: both lanes may hold identical audio,
+ * so anything that could pick one could pick the wrong speaker.
  */
 import {
   detectTeamsWordContest,
@@ -35,21 +36,6 @@ export class ContestLedger {
     const floorMs = endMs - CONTEST_EVIDENCE_RETENTION_MS;
     this.spans = this.spans.filter((span) => span.endMs >= floorMs);
     this.submissions = this.submissions.filter(({ observedAtMs }) => observedAtMs === undefined || observedAtMs >= floorMs);
-  }
-
-  /** Turns an offset in the audio a lane was given from `startMs` on into the time it was heard. The
-   *  lane's audio has no gaps; the time between two routed spans does not count. */
-  clock(csrc: number, startMs: number): (offsetMs: number) => number {
-    const spans = this.spans.filter((span) => span.csrc === csrc && span.endMs > startMs)
-      .map((span) => ({ startMs: Math.max(startMs, span.startMs), endMs: span.endMs }));
-    return (offsetMs) => {
-      let left = offsetMs;
-      for (const span of spans) {
-        if (left <= span.endMs - span.startMs) return span.startMs + left;
-        left -= span.endMs - span.startMs;
-      }
-      return (spans.at(-1)?.endMs ?? startMs) + left;
-    };
   }
 
   /** A transcription result for a turn, kept for its word times. */

@@ -1,5 +1,5 @@
 import {
-  ownershipMisfit,
+  spanFitsCsrcOwnership,
   TeamsCsrcGmeetPipeline,
   type TeamsCsrcTranscriptSegment,
 } from '../index.js';
@@ -45,21 +45,19 @@ const pipeline = new TeamsCsrcGmeetPipeline({
   },
 });
 
-const tiny = [{ startMs: 18_211, endMs: 19_053 }];
-const tinyTurn = { startMs: 17_611, endMs: 19_100 };
 check('a transcript extending far past a tiny CSRC interval is rejected',
-  ownershipMisfit(tiny, tinyTurn, 18_301, 19_837)?.reason === 'ends-after-source');
+  !spanFitsCsrcOwnership([{ startMs: 18_211, endMs: 19_053 }], 18_301, 19_837));
 check('the tiny flicker still fails with the Teams ownership tolerances',
-  ownershipMisfit(tiny, tinyTurn, 18_301, 19_837, 1200, 600)?.overMs === 184);
+  !spanFitsCsrcOwnership([{ startMs: 18_211, endMs: 19_053 }], 18_301, 19_837, 1200, 600));
 check('a 951ms Teams activation lag is accepted without widening the routed-audio lookback',
-  !ownershipMisfit([{ startMs: 110_951 }], { startMs: 110_351, endMs: 120_788 }, 110_000, 120_788, 1200));
+  spanFitsCsrcOwnership([{ startMs: 110_951 }], 110_000, 120_788, 1200));
 check('a 565ms Whisper end overhang is accepted for an otherwise owned turn',
-  !ownershipMisfit([{ startMs: 110_951, endMs: 123_551 }], { startMs: 110_351, endMs: 123_600 }, 110_000, 124_116, 1200, 600));
-const paused = [{ startMs: 65_141, endMs: 67_089 }, { startMs: 68_600, endMs: 82_650 }];
-check('every pause the turn spans is owned with it',
-  !ownershipMisfit(paused, { startMs: 64_541, endMs: 82_700 }, 66_675, 82_971));
-check('an interval the turn never touched gives it nothing',
-  ownershipMisfit(paused, { startMs: 68_000, endMs: 82_700 }, 65_200, 82_600)?.reason === 'starts-before-source');
+  spanFitsCsrcOwnership([{ startMs: 110_951, endMs: 123_551 }], 110_000, 124_116, 1200, 600));
+check('short false/true gaps are one continuous ownership interval',
+  spanFitsCsrcOwnership([
+    { startMs: 65_141, endMs: 67_089 },
+    { startMs: 67_248, endMs: 82_650 },
+  ], 66_675, 82_971));
 
 pipeline.recordTransportEvent({ csrc: 201, active: true, tMs: 0 });
 for (let index = 0; index < 4; index++) {
@@ -246,13 +244,13 @@ check('every live publication callback keeps contest diagnostics out of transcri
       && !segment.text.includes('⟦') && !segment.text.includes('↔'))
     && contestedTextCallbacks.every((segment) => segment.csrc === 201
       ? segment.text === 'ask amazing amazing like really good'
-      : segment.csrc === 840 && segment.text === (segment.completed ? 'answer' : 'amazing amazing like really good answer')),
+      : segment.csrc === 840 && segment.text === 'amazing amazing like really good answer'),
   JSON.stringify(contestedCallbacks));
-check('a phrase both lanes have is confirmed once, on the lane that heard its sentence begin',
+check('actual Teams pipeline keeps confirmed public text verbatim when it detects a contest',
   contestedRows.some((segment) => segment.csrc === 201
     && segment.text === 'ask amazing amazing like really good')
     && contestedRows.some((segment) => segment.csrc === 840
-      && segment.text === 'answer')
+      && segment.text === 'amazing amazing like really good answer')
     && contestedRows.every((segment) => !segment.text.includes('{CSRC ') && !segment.text.includes('⟦')),
   JSON.stringify(contestedRows));
 check('the pipeline health still exposes the unresolved pair without mutating transcript text', contestedPipeline.health().contestedPairs === 1,

@@ -7,7 +7,7 @@
  */
 import { tuningOf, type GmeetCompatibleBufferConfig, type ResolvedConfig, type WindowTuning } from './config.js';
 import {
-  appendAudio, dropConfirmedAudio, fullReset, newSpeakerWindow, trimTailAfter, windowAudio, windowEndMs,
+  dropConfirmedAudio, fullReset, newSpeakerWindow, trimTailAfter, windowAudio, windowEndMs,
   type SpeakerWindow, type WhisperSegment,
 } from './speaker-window.js';
 import { dueOnInterval, dueOnRequest, rms, type GmeetCompatibleSubmissionTrigger } from './submit.js';
@@ -113,9 +113,11 @@ export class GmeetCompatibleBuffer {
         && atMs - windowEndMs(window, this.config.sampleRate) > INPUT_GAP_MS) {
       this.closeBeforeGap(window);
     }
-    const nowMs = this.config.now();
-    appendAudio(window, audioData, atMs, this.config.sampleRate, nowMs);
-    window.lastAudioTimestamp = nowMs;
+    if (window.totalSamples === 0) window.windowStartMs = atMs ?? this.config.now();
+
+    window.chunks.push(audioData);
+    window.totalSamples += audioData.length;
+    window.lastAudioTimestamp = this.config.now();
     window.idleSubmitted = false;
   }
 
@@ -368,7 +370,9 @@ export class GmeetCompatibleBuffer {
       }
       publishSpan(window, text, window.windowStartMs, at(segment.end), out);
     }
-    this.advance(window, segments[segments.length - 1].end);
+    const endSec = segments[segments.length - 1].end;
+    this.advance(window, endSec);
+    window.windowStartMs = at(endSec);
   }
 
   private advance(window: SpeakerWindow, segmentEndSec?: number): void {

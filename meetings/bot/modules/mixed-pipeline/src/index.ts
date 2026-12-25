@@ -24,12 +24,12 @@ export type {
   HintKind, HintEvent,
 } from './naming/index.js';
 export {
-  TeamsCsrcChannelizer, TeamsCsrcGmeetPipeline, detectTeamsWordContest, markTeamsWordContests, ownershipMisfit,
+  TeamsCsrcChannelizer, TeamsCsrcGmeetPipeline, detectTeamsWordContest, markTeamsWordContests, spanFitsCsrcOwnership,
 } from './teams-csrc/index.js';
 export type {
   TeamsCsrcChannelizerHealth, TeamsCsrcChannelizerOptions, TeamsCsrcVirtualFrame,
   TeamsContestConfig, TeamsContestRow, TeamsContestSubmission, TeamsRoutedSpan, TeamsWordContest,
-  CsrcOwnershipInterval, OwnershipMisfit, TeamsCsrcGmeetPipelineHealth, TeamsCsrcGmeetPipelineOptions, TeamsCsrcTranscriptSegment,
+  CsrcOwnershipInterval, TeamsCsrcGmeetPipelineHealth, TeamsCsrcGmeetPipelineOptions, TeamsCsrcTranscriptSegment,
 } from './teams-csrc/index.js';
 export { VirtualClock } from './replay/index.js';
 export type { VirtualClockOptions } from './replay/index.js';

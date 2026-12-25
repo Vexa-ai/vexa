@@ -85,8 +85,7 @@ export class CoincidenceLedger {
 
   // ── what the two sides said ───────────────────────────────────────────────────────────────────
 
-  /** The transport says a source became audible or went quiet. A source that is still audible counts
-   *  as audible in every slice the sweep reaches before it goes quiet. */
+  /** The transport says a source became audible or went quiet. */
   setTrackActive(trackId: string, active: boolean, tMs: number): void {
     this.noteTime(tMs);
     this.noteOrigin(tMs);
