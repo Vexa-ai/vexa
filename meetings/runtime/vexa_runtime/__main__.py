@@ -1,13 +1,10 @@
-"""``python -m vexa_runtime`` — the production runtime API (P4 compose CMD).
+"""``python -m vexa_runtime`` — the production runtime API.
 
 Serves ``vexa_runtime.app.create_app(Runtime(backend=<env-selected>, profiles=default_registry()))``
 — the runtime.v1 operation surface that spawns the workloads. The backend is chosen by
 ``RUNTIME_BACKEND`` (default ``docker``): ``docker`` talks to the host socket API (compose mounts
 ``/var/run/docker.sock``), ``k8s`` spawns Pods through the API server under the runtime's ServiceAccount/RBAC
 (meetings/shared/deploy/helm), ``process`` runs child processes. Images come from env (BROWSER_IMAGE / SIGNED_IN_BROWSER_IMAGE).
-
-Exposed via ``app`` (PEP 562, built on first access) so ``uvicorn vexa_runtime.app:app`` /
-``python -m vexa_runtime`` both resolve it without constructing the app at mere import time.
 """
 from __future__ import annotations
 
