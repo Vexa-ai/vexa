@@ -46,7 +46,7 @@ def create_app(
     storage: Optional["_recordings.Storage"] = None,
     # transcribe port (#525) — None calls the STT backend the caller's own bots would use
     stt: Optional["object"] = None,
-    # the voice separator of a voice note's voices — None asks the service beside the caller's speech backend
+    # the voice separator of a voice note's voices — None asks the service at VOICES_SERVICE_URL
     voices_separator: Optional["object"] = None,
     # whether a person switched recording in a room on (outputs/transcribe/voices.py) — None asks identity's
     # admin-api from ADMIN_API_URL / INTERNAL_API_SECRET

@@ -52,7 +52,7 @@ def switched_on(env: Optional[Mapping[str, str]] = None) -> bool:
 
 
 def build_voices_router(store, separator_for, every_master, switch) -> APIRouter:
-    """``separator_for(user_id)`` answers the ``Separator`` beside that caller's speech backend; ``switch(user_id)``
+    """``separator_for(user_id)`` answers the ``Separator`` at ``VOICES_SERVICE_URL``; ``switch(user_id)``
     whether the owner's ``in_person`` setting names the confirmation text."""
     router = APIRouter()
 
