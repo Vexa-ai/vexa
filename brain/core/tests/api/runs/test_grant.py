@@ -239,9 +239,16 @@ check("bug 1: the door's own request under an ended Grant is refused too (door_g
 # A Grant that holds but whose calls leave the call out is no missing connection: connecting again writes the same calls
 _g = grant_node(); _b = json.loads(_g["body"]); _b["calls"] = ["meta"]; _g["body"] = json.dumps(_b)
 world(group=False); NODES[GID] = _g; SENT.clear()
+dc0 = grants.declared_covers; grants.declared_covers = lambda c, a, call: False
 got = broker.door_request(PERSON, "vexa-meetings", "lines", {}, ME, BRK)
-check("door: a call the person's Grant does not cover: 403 not_covered, naming the call, nothing sent",
+grants.declared_covers = dc0
+check("door: a call the person's Grant does not cover and no declaration names: 403 not_covered, naming the call, nothing sent",
       got == (403, {"status": "refused", "reason": "not_covered: this connection does not allow lines"}) and SENT == [], (got, SENT))
+dc0 = grants.declared_covers; grants.declared_covers = lambda c, a, call: True   # the declaration names the call now: a consent widens the Grant
+world(group=False); NODES[GID] = _g; SENT.clear()
+got = broker.door_request(PERSON, "vexa-meetings", "lines", {}, ME, BRK)
+grants.declared_covers = dc0
+check("door: ...but a call the declaration names now is 409 connect first: a new consent widens the Grant", got == (409, {"status": "refused", "reason": "connect first"}), got)
 world(group=False); SENT.clear()
 got = broker.door_request(PERSON, "vexa-meetings", "lines", {}, ME, BRK)
 check("door: no Grant at all: 409 connect first, nothing sent", got == (409, {"status": "refused", "reason": "connect first"}) and SENT == [], (got, SENT))

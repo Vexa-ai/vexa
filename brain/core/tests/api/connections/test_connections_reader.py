@@ -79,7 +79,7 @@ C.add("a lim past 500 falls back to 200", len(reader.reader_read(ME, NODE, "tran
 C.add("a pick that names no list is refused", fails(lambda: reader.reader_read(ME, NODE, "transcript.get", "/id"), 404))
 C.add("a pick that is not a pointer is refused", fails(lambda: reader.reader_read(ME, NODE, "transcript.get", "segments[0]"), 400))
 # the broker's refusal comes back as the core's
-broker.door_request = lambda *x, **k: (409, {"status": "refused", "reason": "connect first"})
+broker.door_request = lambda *x, **k: (409, broker.DoorRefusal(status="refused", reason="connect first"))
 C.add("no Grant: the door's 409 comes back", fails(lambda: reader.reader_read(ME, NODE, "transcript.get"), 409))
 def words(f):
     try: f()
@@ -88,6 +88,11 @@ C.add("no Grant: the refusal says why", words(lambda: reader.reader_read(ME, NOD
 broker.door_request = lambda *x, **k: (409, {"status": "refused", "reason": "grant_call_undeclared"})
 C.add("the broker's own refusal word reaches the node's owner", words(lambda: reader.reader_read(OWNER, NODE, "transcript.get")) == "grant_call_undeclared")
 C.add("...but not another reader: the owner's connection state is the owner's", words(lambda: reader.reader_read(ME, NODE, "transcript.get")) == "the connection refused")
+broker.door_request = lambda *x, **k: (403, broker.DoorRefusal(status="refused", reason="not_covered: this connection does not allow transcript.get"))
+C.add("the owner's Grant leaving the call out is the owner's: another reader is told only that the connection refused",
+      words(lambda: reader.reader_read(ME, NODE, "transcript.get")) == "the connection refused")
+broker.door_request = lambda *x, **k: (409, {"status": "refused", "reason": "connect first"})
+C.add("a broker answer that only reads like the door's is not the door's", words(lambda: reader.reader_read(ME, NODE, "transcript.get")) == "the connection refused")
 broker.door_request = lambda *x, **k: (502, {"status": "failed", "reason": "the broker did not answer (TimeoutError)"})
 C.add("a broker fault is named only as a fault", words(lambda: reader.reader_read(ME, NODE, "transcript.get")) == "the connection failed")
 # connections off: nothing at all
