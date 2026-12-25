@@ -74,7 +74,8 @@ export class TranscriptRows {
   /** Completed rows with the time of each word, by id. */
   private readonly heard = new Map<string, HeardRow>();
   private readonly sent = new Map<string, TeamsCsrcTranscriptSegment>();
-  private rejected = 0;
+  /** Rows refused and not published since, by id. */
+  private readonly refused = new Set<string>();
   private promoted = 0;
 
   constructor(private readonly opts: TranscriptRowsOptions) {}
@@ -183,9 +184,8 @@ export class TranscriptRows {
     }
   }
 
-  /** Completed rows refused because their time did not fit their source, over the meeting. A row is judged again only
-   *  when its turn confirms it, its text grows, or what its source owned changes, so one row is not counted per frame. */
-  rejectedOwnership(): number { return this.rejected; }
+  /** Rows refused because their time did not fit their source, and not published since. */
+  rejectedOwnership(): number { return this.refused.size; }
 
   /** Drafts persisted by the timeout. */
   timeoutPromotions(): number { return this.promoted; }
@@ -196,7 +196,7 @@ export class TranscriptRows {
    * Publish one row, or refuse it.
    *
    * The end is clipped to the last audio the turn received. A completed row with text must fit
-   * what its source owned (`ownershipMisfit`); a refused one is reported, and an ordinary
+   * what its source owned (`ownershipMisfit`); a refused one is reported once, and an ordinary
    * draft under the same id is cleared. Returns whether the row was published.
    */
   private publish(sourceKey: string, row: Draft, endMs: number, completed: boolean): boolean {
@@ -214,11 +214,15 @@ export class TranscriptRows {
       ? ownershipMisfit(owned, { startMs: audioStartMs, endMs: audioEndMs }, startMs, end, opts.ownershipLookbackMs, opts.ownershipSlackMs)
       : undefined;
     if (misfit) {
-      this.rejected++;
-      opts.onRejectedOwnership?.(segment({ text, endMs: end, completed }), owned, misfit);
+      // An overdue draft is tried again on every frame.
+      if (!this.refused.has(segmentId)) {
+        this.refused.add(segmentId);
+        opts.onRejectedOwnership?.(segment({ text, endMs: end, completed }), owned, misfit);
+      }
       if (!turn.persisted.has(segmentId)) this.emit(segment({ text: '', endMs: startMs, completed: false }));
       return false;
     }
+    if (completed) this.refused.delete(segmentId);
     this.emit(segment({ text, endMs: end, completed }));
     return true;
   }
