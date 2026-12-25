@@ -431,7 +431,7 @@ async function main(): Promise<void> {
     const gate = createRefusalGate({ stampedWhenFull: true, onePersonAtATime: { filter: createOnePersonFilter } });
     const inv = { platform: 'google_meet', ...TOLD, chatLeaveOutWords: ['not me'], participantAudio: { url, secret: SECRET } } as unknown as Invocation;
     const feed = createParticipantAudio(inv, gate, chatIsRead, { dial: async (u, headers) => new WebSocket(u, { headers }), log: () => { /* quiet */ }, retryMs: 20 })!;
-    feed.notice(true);
+    await tell(feed);
     await until(() => got.states.at(-1)?.on === true);
     const start = Date.now() + 1000;
     const offer = (channel: number, name: string | undefined, tsMs: number) => gate.offer({ channel, name, nameSource: 'inferred', pcm: PCM, tsMs });

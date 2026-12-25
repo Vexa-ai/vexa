@@ -227,7 +227,7 @@ mutate(); tick();
   };
   let looks = 0;
   const slowPage = { ...page, locator: () => field, evaluate: async (_fn: unknown, arg: unknown) =>
-    (typeof arg === 'string' ? { composer: 'c', send: 's', before: looks++ } : true) } as never;
+    ((arg as { name?: string }).name === 'prepareGmeetChatSend' ? { composer: 'c', send: 's', before: looks++ } : true) } as never;
   const two = createChatSender(slowPage, inv('google_meet'), { lineLimitMs: 100 });
   const [a, b] = await Promise.all([two.send('first'), two.send('second')]);
   check('two lines at once: the second waits for the first', a.sent && b.sent && typed.join() === 'first,sent,second,sent', typed.join());
@@ -245,7 +245,7 @@ mutate(); tick();
   };
   let looks = 0;
   const slowPage = { ...page, locator: () => field, evaluate: async (_fn: unknown, arg: unknown) =>
-    (typeof arg === 'string' ? { composer: 'c', send: 's', before: looks++ } : true) } as never;
+    ((arg as { name?: string }).name === 'prepareGmeetChatSend' ? { composer: 'c', send: 's', before: looks++ } : true) } as never;
   const sender = createChatSender(slowPage, inv('google_meet'), { lineLimitMs: 100 });
   const [late, next] = await Promise.all([sender.send('slow'), sender.send('next')]);
   check('a line past its limit is a failure, and the next is typed only once it has ended',

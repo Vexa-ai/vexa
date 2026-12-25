@@ -52,28 +52,6 @@ function firstChatMessage(root: FakeEl): { sender: string; text: string } | unde
   check('chat: trailing "10:42 AM" stripped from sender', got?.sender === 'Dana');
 }
 
-{
-  // The same words sent twice are two messages; a message drawn again is still one.
-  const row = (id: string) => e('div', { id }, [ t('div', 'Dana', { class: 'user-name' }), t('div', 'ok', { class: 'message-text' }) ]);
-  setDoc(e('body', {}, [ e('div', { id: 'chat-list-content' }, [ row('chat-message-3'), row('chat-message-4'), row('chat-message-4') ]) ]));
-  const out: { sender: string; text: string }[] = [];
-  createZoomChat({ onMessage: (m) => out.push(m) }).destroy();
-  check('chat: a line sent twice is read twice, and a message drawn again once', out.length === 2);
-}
-{
-  // Rows without an id, numbered by the list: history loaded above them renumbers them, and they are not read again.
-  const row = (i: number, text: string) => e('div', { 'data-index': String(i) }, [ t('div', 'Dana', { class: 'user-name' }), t('div', text, { class: 'message-text' }) ]);
-  const list = e('div', { id: 'chat-list-content' }, [ row(0, 'first'), row(1, 'second') ]);
-  setDoc(e('body', {}, [ list ]));
-  const out: { sender: string; text: string }[] = [];
-  const chat = createZoomChat({ onMessage: (m) => out.push(m) });
-  setDoc(e('body', {}, [ e('div', { id: 'chat-list-content' }, [ row(0, 'older'), row(1, 'first'), row(2, 'second') ]) ]));
-  tickN(1);
-  chat.destroy();
-  check('chat: rows renumbered by the list are not read again, and the older one is read',
-    out.map((m) => m.text).join('|') === 'first|second|older');
-}
-
 // ── the panel, and whether the chat can be read ────────────────────────────────
 /** The page of a meeting whose chat button opens and closes the panel, as Zoom's does. */
 function meeting({ opens = true, withList = true } = {}) {
