@@ -9,6 +9,7 @@ What a release brings, and when it is in force. The rules are in [`core/sql/pack
 - `land_one_read.py`: several kinds put in force together read the records once
 - `land_scan.py`: putting a refusing kind in force names only misses the caller may see
 - `operator_tools.py`: a tool counts as the operators' when one of them wrote its present version
+- `release_asks_once.py`: an install asks each record once whether it fits a new kind, and answers what it did when it asked twice (`fit_asked_twice.sql`)
 - `release_checks.py`: a release goes in when nothing stands in its way, and says everything that does
 - `release_whole.py`: a release compared as a whole gets the answer it got record by record (`release_one_by_one.sql`)
 - `release_written.py`: a release written in one call leaves what the API's record by record write leaves
