@@ -192,7 +192,7 @@
   "core/api/tools/session.py": "77dc7ce7a0b318681fa62e003a1aed7ee7a0e0bf1c82a908cdcbf3f7916a70c4",
   "core/api/tools/tool_list.py": "d16982ce1409273b562c5ca596ea02bfc3138dfab8f7e4bf6764f743cbac08d4",
   "core/api/tools/usage.py": "4e5a621fa7dd7dda3ac0353e7b6a77fca5df58183d2f133acc1c769e71601e90",
-  "core/install.sh": "a06dec5aafb3081380d2ffaa30e2014f48ed783e24c7e11747bb9bf8f767eef1",
+  "core/install.sh": "aba7d77f75b827f269cd98117b949452f43880a664e54a6950d261acfba5aa5b",
   "core/sql/README.md": "88ba57eeeaae4b82d6e0c24e36fb093b334cffa6012b8899f2dd927be01d5b05",
   "core/sql/access/README.md": "51ff10738ed8822edab6307f6ef30341b1544118eaf3932c8a533c318121f48d",
   "core/sql/access/caller.sql": "ed3185baea873ebfc1c50799d1ce78ee4f2b1e1765dfc730cd38b44c557b9506",

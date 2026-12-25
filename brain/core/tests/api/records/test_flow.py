@@ -1,4 +1,5 @@
-"""Slice d over HTTP: the same steps core/flow.md does with clicks, through the same calls the panel frame makes.
+"""One flow over HTTP, through the calls the panel makes: a person signs in, takes the starter setup, creates a note and shares it; the
+second person sees it, a third does not.
   BRAIN_API=http://127.0.0.1:18640 BRAIN_SIGNER_KEY=results/api-keys/signer.key BRAIN_SEED=results/seed.json .venv/bin/python core/tests/api/records/test_flow.py
 Needs a seeded stand (core/api/stand-up.sh seed). Tokens come from the dev mock sign-in (/dev/token), as the panel gets them."""
 
