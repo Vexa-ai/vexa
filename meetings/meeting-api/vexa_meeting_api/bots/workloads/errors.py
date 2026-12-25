@@ -9,8 +9,8 @@ from vexa_meeting_api.doors.outbound import runtime_fault
 class QuotaExceeded(Exception):
     """The runtime kernel rejected the spawn for owner quota (429) — surfaced as HTTP 429.
 
-    The defense-in-depth BACKSTOP for the per-user concurrency cap: meeting-api pre-checks the cap
-    (``MaxBotsExceeded``), and the kernel re-checks it via its ``owner_quota`` (this)."""
+    The runtime checks an owner quota only when it is built with one (``owner_quota``), and the runtime
+    service sets none: the per-user concurrency cap is meeting-api's own check (``MaxBotsExceeded``)."""
 
 
 class SpawnFailed(Exception):

@@ -54,6 +54,9 @@ INSTANCE_ENV = "RUNTIME_K8S_INSTANCE"
 #: Pod phases after which the workload will not run again.
 TERMINAL_PHASES = ("Succeeded", "Failed")
 
+#: How many observed exits are kept for later polls; the oldest go first.
+EXITS_KEPT = 10_000
+
 #: Seconds past its deletion deadline after which a Pod that is still there is taken as ended. Only the
 #: kubelet of the Pod's node confirms an end, so a Pod on a node that stopped answering keeps its last
 #: phase for ever; ``deletionTimestamp`` already holds the Pod's grace period. Whether the container still
@@ -379,13 +382,13 @@ class K8sBackend:
             if name in self._stopping:
                 # This backend deleted it to stop it: its going is the stop it was asked for.
                 self._stopping.discard(name)
-                self._exited[name] = 0
+                self._keep_exit(name, 0)
                 return 0
             # Gone with no exit seen: a lost node, or a delete by someone else (another runtime instance
             # during a rollout too). Whether it finished its work cannot be known, so it does not read as
             # a clean exit.
             log.info("pod %s is gone and its exit was never observed; it is taken as failed", name)
-            self._exited[name] = 1
+            self._keep_exit(name, 1)
             return 1
         if code_http != 200:
             # A 5xx or a refusal says nothing about the Pod: reporting it gone (exit 0) would end a
@@ -400,7 +403,7 @@ class K8sBackend:
             log.warning("pod %s, deletion deadline %s, is still there at %s; its node has not confirmed "
                         "the end, and it is taken as ended", name, pod["metadata"]["deletionTimestamp"],
                         time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-            self._exited[name] = 1
+            self._keep_exit(name, 1)
             return 1
         code = 0
         if phase == "Failed":
@@ -414,10 +417,19 @@ class K8sBackend:
                     break
         # The exit is now observed (the kernel records it from this answer): the finished Pod is
         # removed so finished workloads do not pile up, and its code is kept for later polls.
-        self._exited[name] = code
+        self._keep_exit(name, code)
         self._stopping.discard(name)
         self._delete_pod(name)
         return code
+
+    def _keep_exit(self, name: str, code: int) -> None:
+        """Keep an observed exit for later polls, at most ``EXITS_KEPT`` of them."""
+        self._exited.pop(name, None)
+        self._exited[name] = code
+        while len(self._exited) > EXITS_KEPT:
+            oldest = next(iter(self._exited))
+            del self._exited[oldest]
+            self._oom.discard(oldest)
 
     def oom_killed(self, h: WorkloadHandle) -> bool:
         """The exit that ``exit_code`` observed was the kernel killing the container over its memory limit."""
@@ -434,3 +446,5 @@ class K8sBackend:
     def cleanup(self, h: WorkloadHandle) -> None:
         self._stopping.discard(h._impl)  # type: ignore[attr-defined]
         self._delete_pod(h._impl, grace_sec=0, refused_raises=True)  # type: ignore[attr-defined]
+        self._exited.pop(h._impl, None)  # type: ignore[attr-defined]
+        self._oom.discard(h._impl)  # type: ignore[attr-defined]

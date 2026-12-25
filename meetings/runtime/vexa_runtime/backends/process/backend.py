@@ -217,8 +217,9 @@ class ProcessBackend:
         return h._impl  # type: ignore[attr-defined]
 
     def _release(self, workload_id: str) -> None:
-        """Give back what the child held: its workload uid and its HOME."""
-        state = self._capture.get(workload_id) or {}
+        """Give back what the child held: its workload uid and its HOME, and forget it."""
+        state = self._capture.pop(workload_id, None) or {}
+        self._children.pop(workload_id, None)
         home = state.pop("home", None)
         if home:
             remove_home(home, homes_root=self._homes_root)
@@ -235,9 +236,9 @@ class ProcessBackend:
             # observation (teardown is guaranteed here, not hoped for). The leader
             # is gone, so its children are already orphaned; SIGKILL the group with no grace. The
             # one-shot guard mirrors the failure-report pattern: exit_code is polled repeatedly.
-            self._reap_group_once(h)
             if code != 0:
                 self._report_failure(h.id, code)
+            self._reap_group_once(h)
         return code
 
     def _reap_group_once(self, h: WorkloadHandle) -> None:
