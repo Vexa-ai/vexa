@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "urn:brain:contract:worker.v1",
  "title": "worker.v1 · the stream, as the worker reads it in process",
- "$comment": "Three Python calls of core/api/records/changes.py: the arguments of each by name (<name>_call) and its answer as JSON (<name>_answer; a tuple is a list). shared/checks/gates/contractgoldens checks both against it.",
+ "$comment": "Five Python calls of core/api/records/changes.py: the arguments of each by name (<name>_call) and its answer as JSON (<name>_answer; a tuple is a list). shared/checks/gates/contractgoldens checks both against it.",
  "$defs": {
   "id": {
    "type": "string",
@@ -181,6 +181,101 @@
    ],
    "items": false,
    "minItems": 3
+  },
+  "cut_call": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "caller",
+    "tx",
+    "after",
+    "lim"
+   ],
+   "properties": {
+    "caller": {
+     "$ref": "#/$defs/id"
+    },
+    "tx": {
+     "$ref": "#/$defs/position",
+     "description": "one transaction, below the h that mark answers"
+    },
+    "after": {
+     "type": "integer",
+     "description": "a fact id of that transaction; 0: its start"
+    },
+    "lim": {
+     "type": "integer",
+     "description": "below 1 reads as 1, above 1000 as 1000"
+    }
+   }
+  },
+  "cut_answer": {
+   "anyOf": [
+    {
+     "type": "integer",
+     "minimum": 1
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "description": "the id of the lim-th fact of tx above after, where a piece of tx ends; null when fewer are left. An id only, never a fact"
+  },
+  "part_call": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "caller",
+    "lo",
+    "after",
+    "upto",
+    "nodes",
+    "lim"
+   ],
+   "properties": {
+    "caller": {
+     "$ref": "#/$defs/id",
+     "description": "only facts this identity may see are answered"
+    },
+    "lo": {
+     "$ref": "#/$defs/position",
+     "description": "one transaction"
+    },
+    "after": {
+     "type": "integer",
+     "description": "only facts numbered above it"
+    },
+    "upto": {
+     "type": "integer",
+     "description": "and at most it: an answer of cut"
+    },
+    "nodes": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/id"
+       }
+      }
+     ],
+     "description": "only facts on these nodes; null or empty: on every node"
+    },
+    "lim": {
+     "type": "integer",
+     "description": "at most this many facts; below 1 reads as 1, above 1000 as 1000"
+    }
+   }
+  },
+  "part_answer": {
+   "type": "array",
+   "maxItems": 1000,
+   "items": {
+    "$ref": "#/$defs/event"
+   },
+   "description": "oldest first"
   }
  }
 }

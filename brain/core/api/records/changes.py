@@ -55,6 +55,37 @@ def window(caller, lo, hi, t, after, nodes, lim):
     with transaction.tx(caller) as cn: return _events(cn, lo, hi, t, after, [transaction.U(x, "nodes") for x in nodes] if nodes else None, lim)
 
 
+def part(caller, lo, after, upto, nodes, lim):
+    """window()'s read of one piece of one transaction, lo: its events with after < id <= upto (upto from cut()) that caller may see,
+    oldest first, at most lim"""
+    nodes = [transaction.U(x, "nodes") for x in nodes] if nodes else None
+    with transaction.tx(caller) as cn:
+        rows = cn.execute("SELECT id, node, body, source, by, at FROM core_stream_part(%s::numeric, %s, %s, %s::uuid[], %s)",
+                          (lo, after, upto, nodes, lim)).fetchall()
+    return [{"id": r[0], "node": str(r[1]), "body": r[2], "source": r[3], "by": str(r[4]), "at": r[5].isoformat()} for r in rows]
+
+
+# One transaction may hold more facts than a statement can read in its bound (an install, an import or an erase of a million records). A
+# window [lo, hi) cannot end inside a transaction, so such a window would be read whole on every page. The worker's window may therefore
+# begin and end inside one transaction: its place is (transaction, fact id). core_stream_cut finds where a piece ends by the index of
+# (tx, id) alone; core_stream_part reads the piece with core_stream's own filter of what the caller may see. Nothing is skipped (a committed
+# transaction's facts no longer change) and nothing is read twice (the next piece begins after the last id of this one). The worker does not
+# run on a database without these two (NEEDS), or where it may not run them: it says so at its start.
+NEEDS = ("core_stream_cut(numeric, bigint, integer)", "core_stream_part(numeric, bigint, bigint, uuid[], integer)")
+
+
+def has_needs(cn):
+    """False when the database lacks a function of NEEDS or this login may not run it; asked once, at the worker's start"""
+    return cn.execute("SELECT coalesce(has_function_privilege(to_regprocedure('core_stream_cut(numeric, bigint, integer)'), 'EXECUTE'), false)"
+                      " AND coalesce(has_function_privilege(to_regprocedure('core_stream_part(numeric, bigint, bigint, uuid[], integer)'),"
+                      " 'EXECUTE'), false)").fetchone()[0]
+
+
+def cut(caller, tx, after, lim):
+    """the id of the lim-th fact of transaction tx after the fact id `after`, or None when fewer are left: where a piece of it ends"""
+    with transaction.tx(caller) as cn: return cn.execute("SELECT core_stream_cut(%s::numeric, %s, %s)", (tx, after, lim)).fetchone()[0]
+
+
 def top(caller, lo, lim):
     """-> (h, t, more): the top of a window from lo with about lim facts below it, never past now; more = it stopped before now"""
     with transaction.tx(caller) as cn: h, t, more = cn.execute("SELECT h::text, t, more FROM core_stream_top(%s::numeric, %s)", (lo, lim)).fetchone()

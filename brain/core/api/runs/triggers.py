@@ -146,6 +146,17 @@ def see_enough(tr, held, ctx, person):
     return bool(held) and bool(tr.get("grant") or fe.get("grant")) and held == (ctx.get("trigger") or {}).get("person") == person
 
 
+
+def frm_of(w):
+    """the last fact id read of the window's first transaction where the window begins inside it, else 0"""
+    return int(w.get("frm") or 0)
+
+
+def next_window(w):
+    """the window after w: at w's top, or, where w ended inside its transaction, after w's last fact there"""
+    if w.get("upto") is not None: return {"lo": w["lo"], "frm": w["upto"], "t": w["th"], "hi": None}
+    return {"lo": w["hi"], "frm": 0, "t": w["th"], "hi": None}
+
 class Triggers:
 
     def per_minute(s, by, take=False):
@@ -337,8 +348,7 @@ class Triggers:
         with s.lk: s.more = False
         if getattr(s, "tc", None) is None: s.tc = figures.new_tc()   # a window read outside triggers() has its own breakdown
         if s.win is None:   # first: from the saved place, else from now
-            lo, t = changes.mark(s.op); p = s.kept_place()
-            s.win = {"lo": p if p and int(p) <= int(lo) else lo, "t": t, "hi": None}
+            s.win = s.first_window()
         w = s.win
         # "reading" is set last of what begins a window. A beginning that failed leaves none: the next turn begins the window again from the
         # same place, and tick() has the automations read again.
@@ -346,6 +356,7 @@ class Triggers:
             tq = time.monotonic()
             # about LIM facts a window, so a backlog is read window by window
             w["hi"], w["th"], w["full"] = changes.top(s.op, w["lo"], runs_state.LIM)
+            s.cut_window(w)
             figures.trig_ms(s.tc, "top", tq); tq = time.monotonic()
             s.tc["windows"] += 1
             w["seen"] = 0
@@ -354,7 +365,7 @@ class Triggers:
             except Exception: lv = s.live   # a failed read is no change: the next window reads again
             if lv != s.live and not d: d, why = True, "setup"
             if not d:   # worker:automations, "all" or a live Setup moved in the window
-                ev = changes.window(s.op, w["lo"], w["hi"], w["t"], 0, [s.coll, loading.EVERYONE] + sorted(s.live or ()), 1)
+                ev = s.read_window(s.op, w, frm_of(w), [s.coll, loading.EVERYONE] + sorted(s.live or ()), 1)
                 if ev: d, why = True, "other" if ev[0].get("node") == s.coll else "setup"
             if not d: why = s.moved(w); d = why is not None   # a revision or an end of an automation or an identity
             if d: s.load(why)
@@ -362,7 +373,7 @@ class Triggers:
                 with runs_state.CL: runs_state.LOADS["skipped"] += 1
             ids = sorted({records_nodes.body_of(a)["run_as"] for a in evented(s.autos)})
             # read: a heap of (fact id, run_as, n, event), not fired yet
-            w["after"] = {me: 0 for me in ids}; w["reading"] = set(ids); w["read"] = []
+            w["after"] = {me: frm_of(w) for me in ids}; w["reading"] = set(ids); w["read"] = []
             figures.trig_ms(s.tc, "prep", tq)
         tq = time.monotonic()
         hooks = [a for a in evented(s.autos) if records_nodes.body_of(a)["trigger"].get("on") == "fact" and records_nodes.body_of(a)["trigger"].get("fact_kind") == "hook"]
@@ -400,7 +411,7 @@ class Triggers:
                 return False
             me = min(w["reading"], key=lambda x: (w["after"][x], x))   # the identity keeping the frontier lowest reads next
             tq = time.monotonic()
-            evs = changes.window(me, w["lo"], w["hi"], w["t"], w["after"][me], None, runs_state.LIM)
+            evs = s.read_window(me, w, w["after"][me], None, runs_state.LIM)
             figures.trig_ms(s.tc, "read", tq)
             s.tc["reads"] += 1; s.tc["events"] += len(evs); s.tc["outside"] += sum(1 for e in evs if e.get("source") not in ("worker", "queue"))
             # An event no automation can match is never kept to fire. The batch is sorted out first and then queued whole, so nothing raises
@@ -415,7 +426,7 @@ class Triggers:
             # Only a full read counts against READS_PER_TICK: a quiet window is read whole in one turn, however many identities there are.
             if len(evs) == runs_state.LIM: w["after"][me] = evs[-1]["id"]; reads += 1
             else: w["reading"].discard(me)
-        s.win = {"lo": w["hi"], "t": w["th"], "hi": None}   # every identity's share is read and fired: the next window starts at its top
+        s.win = next_window(w)   # every identity's share is read and fired
         tq = time.monotonic()
         if w["seen"] and time.monotonic() >= s.next_save: s.keep_place()
         figures.trig_ms(s.tc, "place", tq)
@@ -439,28 +450,63 @@ class Triggers:
             if not diff: return None
             return "identity" if diff <= s.idents else "automation"
         own = lambda e: e.get("source") in ("worker", "queue") and str(e.get("by")) == str(s.wid)
-        nodes, after = sorted((s.known - set(s.live or ())) | set(s.autos)), 0   # the operator reads facts only on its own configuration
+        nodes, after = sorted((s.known - set(s.live or ())) | set(s.autos)), frm_of(w)   # the operator reads facts only on its own configuration
         if not nodes: return None
         for _ in range(runs_state.READS_PER_TICK):
-            evs = changes.window(s.op, w["lo"], w["hi"], w["t"], after, nodes, runs_state.LIM)
+            evs = s.read_window(s.op, w, after, nodes, runs_state.LIM)
             for e in evs:
                 if not own(e): return "automation"
             if len(evs) < runs_state.LIM: return None
             after = evs[-1]["id"]
         return "automation"   # more than READS_PER_TICK pages of the worker's own facts: read again
 
+    def first_window(s):
+        """the first window of a process: from the kept place (a transaction, and the last fact id read of it where a window ended inside
+        it), else from now"""
+        lo, t = changes.mark(s.op); p, frm = s.kept_at()
+        if p and int(p) <= int(lo): return {"lo": p, "frm": frm, "t": t, "hi": None}
+        return {"lo": lo, "frm": 0, "t": t, "hi": None}
+
+    def cut_window(s, w):
+        """Where a window just begun ends. One that begins inside a transaction (frm: the last fact id read of it), or whose first
+        transaction alone fills a window, ends inside it: the window is that transaction, up to the LIM-th fact after frm (upto), and the
+        next window begins there. Otherwise a full window whose last transaction alone holds a window of facts or more leaves it to the
+        next window, which is then that transaction alone."""
+        w["upto"] = None
+        lo, frm, one = int(w["lo"]), frm_of(w), str(int(w["lo"]) + 1)
+        if frm or (w["full"] and int(w["hi"]) == lo + 1):
+            more = w["full"] or int(w["hi"]) > lo + 1
+            w["hi"] = one
+            w["upto"] = changes.cut(s.op, w["lo"], frm, runs_state.LIM)
+            w["full"] = more or w["upto"] is not None
+        elif w["full"] and int(w["hi"]) - 1 > lo and changes.cut(s.op, str(int(w["hi"]) - 1), 0, runs_state.LIM) is not None:
+            w["hi"] = str(int(w["hi"]) - 1)
+
+    def read_window(s, caller, w, after, nodes, lim):
+        """one read of the window as caller, ended inside its transaction where cut_window cut it"""
+        if w.get("upto") is None: return changes.window(caller, w["lo"], w["hi"], w["t"], after, nodes, lim)
+        return changes.part(caller, w["lo"], after, w["upto"], nodes, lim)
+
     # The newest stream_place on the worker's worker:place; while it has none, the operator's last, from before the worker had its own
     # identity. None only when neither was ever kept: a read refused for now raises, as starting from now would skip what changed since.
-    def kept_place(s):
+    def kept_place(s): return s.kept_at()[0]
+
+    def kept_at(s):
+        """(the kept place's transaction, the last fact id read of it, 0 when the window began at the transaction's start), or (None, 0). A
+        place kept before windows were cut has no `after`: it begins at its transaction's start"""
         ok = lambda by: (lambda f: f["source"] == "worker" and f.get("by") == by and str(f["body"].get("lo", "")).isdigit())
         f = s.newest(s.place, "stream_place", ok(s.wid), s.wid) or s.newest(s.place_op, "stream_place", ok(s.op))
-        return f["body"]["lo"] if f else None
+        if not f: return None, 0
+        a = f["body"].get("after")
+        return f["body"]["lo"], a if type(a) is int and a > 0 else 0
 
     def keep_place(s):   # Makes worker:place once, then records the next window's bottom. A failure is counted, never raised.
         try:
             if not s.place_made:
                 runs_steps.act(s.wid, [{"op": "node", "key": "worker:place", "body": {"kind": "StreamPlace", "name": "Worker stream place"}}]); s.place_made = True
-            loading.record(s.wid, s.place, {"kind": "stream_place", "lo": s.win["lo"]}, None)
+            at = {"kind": "stream_place", "lo": s.win["lo"]}
+            if s.win.get("frm"): at["after"] = s.win["frm"]   # the window begins inside its transaction, after this fact
+            loading.record(s.wid, s.place, at, None)
         except Exception as e:
             runs_state.bump("errors"); print("worker: the stream place was not kept (%s)" % type(e).__name__, flush=True)
             s.next_save = time.monotonic() + runs_state.CLAIM_S; return

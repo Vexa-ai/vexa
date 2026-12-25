@@ -15,6 +15,7 @@ import uuid
 
 from core.api.connections import calls
 from core.api.language import clock
+from core.api.records import changes
 from core.api.records import keys as records_keys
 from core.api.records import listener
 from core.api.records import nodes as records_nodes
@@ -117,7 +118,8 @@ class Worker(loading.Loading, triggers.Triggers, schedules.Schedules, fan_out.Fa
     def on(s):
         """Whether automations run: the core setting worker_on is exactly true, the operator's Limits record is valid, BRAIN_OPERATOR is the
         database's operator, and the database's worker identity is the operator's seed key core:worker, which can read itself. The
-        identities are checked once in a process; a mismatch is refused loudly and holds until the process ends. A brain whose worker
+        identities, and that the database has the stream functions the worker reads with (changes.NEEDS), are checked once in a process;
+        a mismatch is refused loudly and holds until the process ends. A brain whose worker
         identity is not made yet gets it from core_worker_ensure() first."""
         try: s.vals = {k: settings.core_setting(k) for k in ("worker_on", "broker_identity")}
         except Exception: s.vals = {}; return False
@@ -133,11 +135,17 @@ class Worker(loading.Loading, triggers.Triggers, schedules.Schedules, fan_out.Fa
                 if c.execute("SELECT to_regprocedure('core_worker_ensure()') IS NOT NULL").fetchone()[0]: c.execute("SELECT core_worker_ensure()")
                 op, w = c.execute("SELECT CASE WHEN to_regprocedure('core_operator()') IS NULL THEN NULL ELSE core_operator() END, "
                                   "CASE WHEN to_regprocedure('core_worker()') IS NULL THEN NULL ELSE core_worker() END").fetchone()
+                whole = changes.has_needs(c) is not False
             want = records_keys.key_id(s.op, "core:worker")
             n = records_nodes.node_or_none(want, want) if w is not None and str(w) == want else None   # an identity reads itself
             s.op_ok = op is not None and str(op) == s.op and bool(n)
             if s.op_ok: s.wid, s.since = want, n["at"]   # never edited, so `at` is when it was made
             if not s.op_ok: print("worker: REFUSING to run: BRAIN_OPERATOR %s and worker identity %s are not the database's (%s, %s)" % (s.op, want, op, w), flush=True)
+            if not whole:   # the window would end inside no transaction: no automation runs rather than some read half
+                print("worker: REFUSING to run: the database lacks %s, or this login may not run them; the worker reads the change"
+                      " stream with them, so no automation runs"
+                      " until a process starts on a database that has them" % " and ".join(changes.NEEDS), flush=True)
+                s.op_ok = False
         return s.op_ok
 
     def leads(s):
