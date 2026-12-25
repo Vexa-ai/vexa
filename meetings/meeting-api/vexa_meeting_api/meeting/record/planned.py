@@ -1,7 +1,7 @@
 """Changes to a planned meeting's row."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Callable, Optional
 
 from fastapi import HTTPException
 
@@ -36,41 +36,53 @@ def stored_planned_time(value, field: str):
     return text if text.endswith(("Z", "+00:00")) else iso(at)
 
 
+def plan_title(value) -> "Optional[str]":
+    """A plan's title as stored: trimmed, at most 512 characters, None for none."""
+    if value is not None and not isinstance(value, str):
+        raise HTTPException(status_code=422, detail="'title' must be a string")
+    return (value or "").strip()[:512] or None
+
+
+def plan_link(value) -> "tuple[str, Optional[str], Optional[str]]":
+    """``(platform, native_meeting_id, meeting_url)`` of a plan's link, ``("unknown", None, None)`` for none.
+    A host-only token (Zoom's `zak`) is never stored: the bot joins as a guest."""
+    if value is not None and not isinstance(value, str):
+        raise HTTPException(status_code=422, detail="'meeting_url' must be a string")
+    meeting_url = strip_host_tokens((value or "").strip()) or None
+    if not meeting_url:
+        return "unknown", None, None
+    parsed = parse_meeting_url(meeting_url)
+    if parsed is None:
+        raise HTTPException(status_code=422, detail="unrecognized 'meeting_url'")
+    platform, native_id = parsed
+    return platform, native_id, meeting_url
+
+
+def plan_workspace(value, headers) -> "Optional[str]":
+    """The workspace a plan is put in, None for none; only one the caller may write to (403 otherwise)."""
+    if value is not None and not isinstance(value, str):
+        raise HTTPException(status_code=422, detail="'workspace_id' must be a string")
+    workspace_id = (value or "").strip() or None
+    require_writable(workspace_id, headers)
+    return workspace_id
+
+
 async def patch_planned_row(store: TranscriptStore, redis: RedisBus, log_event: Callable[..., dict], user_id: int, meeting_id: int, payload, headers) -> dict:
     if not isinstance(payload, dict):
         raise HTTPException(status_code=422, detail="body must be an object")
 
     updates: dict = {}
     if "title" in payload:
-        title = payload["title"]
-        if title is not None and not isinstance(title, str):
-            raise HTTPException(status_code=422, detail="'title' must be a string")
-        updates["title"] = (title or "").strip()[:512] or None
+        updates["title"] = plan_title(payload["title"])
     if "scheduled_at" in payload:
         updates["scheduled_at"] = stored_planned_time(payload["scheduled_at"], "scheduled_at")
         # The person's own time: calendar sync keeps it until the event itself gets another one.
         updates["scheduled_at_user_set"] = True
     if "meeting_url" in payload:
-        meeting_url = payload["meeting_url"]
-        if meeting_url is not None and not isinstance(meeting_url, str):
-            raise HTTPException(status_code=422, detail="'meeting_url' must be a string")
-        meeting_url = strip_host_tokens((meeting_url or "").strip()) or None
-        if meeting_url:
-            parsed = parse_meeting_url(meeting_url)
-            if parsed is None:
-                raise HTTPException(status_code=422, detail="unrecognized 'meeting_url'")
-            updates["platform"], updates["native_meeting_id"] = parsed
-            updates["constructed_meeting_url"] = meeting_url
-        else:
-            updates["platform"] = "unknown"
-            updates["native_meeting_id"] = None
-            updates["constructed_meeting_url"] = None
+        (updates["platform"], updates["native_meeting_id"],
+         updates["constructed_meeting_url"]) = plan_link(payload["meeting_url"])
     if "workspace_id" in payload:
-        workspace_id = payload["workspace_id"]
-        if workspace_id is not None and not isinstance(workspace_id, str):
-            raise HTTPException(status_code=422, detail="'workspace_id' must be a string")
-        updates["workspace_id"] = (workspace_id or "").strip() or None
-        require_writable(updates["workspace_id"], headers)
+        updates["workspace_id"] = plan_workspace(payload["workspace_id"], headers)
     if "auto_join" in payload:
         if not isinstance(payload["auto_join"], bool):
             raise HTTPException(status_code=422, detail="'auto_join' must be a boolean")

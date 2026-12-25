@@ -8,12 +8,11 @@ from fastapi.responses import JSONResponse
 
 from vexa_meeting_api.doors.inbound.caller import json_body, resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import require_person
-from vexa_meeting_api.doors.inbound.workspace_write import require_writable
-from vexa_meeting_api.doors.outbound.meeting_url import strip_host_tokens
 from vexa_meeting_api.meeting.record import room_plan as _room_plan
 from vexa_meeting_api.meeting.record.delete import MeetingDeletion, scheduled_body
-from vexa_meeting_api.meeting.record.meeting_link import parse_meeting_url
-from vexa_meeting_api.meeting.record.planned import patch_planned_row, stored_planned_time
+from vexa_meeting_api.meeting.record.planned import (
+    patch_planned_row, plan_link, plan_title, plan_workspace, stored_planned_time,
+)
 from vexa_meeting_api.meeting.record.projection import own_row
 from vexa_meeting_api.meeting.record.row_selection import resolve_owned_native, selected_row
 from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_status
@@ -53,30 +52,10 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         if not isinstance(payload, dict):
             raise HTTPException(status_code=422, detail="body must be an object")
 
-        title = payload.get("title")
-        if title is not None and not isinstance(title, str):
-            raise HTTPException(status_code=422, detail="'title' must be a string")
-        title = (title or "").strip()[:512] or None
-
+        title = plan_title(payload.get("title"))
         scheduled_at = stored_planned_time(payload.get("scheduled_at"), "scheduled_at")
-
-        meeting_url = payload.get("meeting_url")
-        if meeting_url is not None and not isinstance(meeting_url, str):
-            raise HTTPException(status_code=422, detail="'meeting_url' must be a string")
-        # a host-only token (Zoom's `zak`) is never stored — the bot joins as a guest
-        meeting_url = strip_host_tokens((meeting_url or "").strip()) or None
-        platform, native_id = "unknown", None
-        if meeting_url:
-            parsed = parse_meeting_url(meeting_url)
-            if parsed is None:
-                raise HTTPException(status_code=422, detail="unrecognized 'meeting_url'")
-            platform, native_id = parsed
-
-        workspace_id = payload.get("workspace_id")
-        if workspace_id is not None and not isinstance(workspace_id, str):
-            raise HTTPException(status_code=422, detail="'workspace_id' must be a string")
-        workspace_id = (workspace_id or "").strip() or None
-        require_writable(workspace_id, request.headers)
+        platform, native_id, meeting_url = plan_link(payload.get("meeting_url"))
+        workspace_id = plan_workspace(payload.get("workspace_id"), request.headers)
 
         auto_join = payload.get("auto_join", True)
         if not isinstance(auto_join, bool):
