@@ -28,7 +28,9 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
     const text = await response.text();
     try {
       const json = JSON.parse(text);
-      details = json.detail || json.message || json.error || text;
+      const found = json.detail || json.message || json.error || text;
+      // FastAPI answers a validation error with a list of objects; the caller shows details as text.
+      details = typeof found === "string" ? found : JSON.stringify(found);
     } catch {
       details = text;
     }
