@@ -19,13 +19,13 @@ class PrepJob(StepTemplate):
 
 
 class PrepByHand(StepTemplate):
-    """The prep job a tool makes for a Meeting, linked About it: first it stops when a prep is already on its way, or the call is
+    """The prep job a tool makes for a Meeting, linked About it: first it stops when a prep is already asked for, or the call is
     already prepped and this is no redo. The goal goes on the job, which is the person's own, never on the Meeting, which a Space
     may show to others."""
     meeting = Param()
     goal = Param()
     steps = [do.use(PrepJob, handle="job", about=meeting, fields={"wanted": goal}, more=(
              " First, if another AgentJob titled Prep this call About the same Meeting was created before this one and is "
-             "waiting or claimed, finish_agent_job saying a prep is already on its way, and stop. When the Meeting's prep is "
+             "waiting or claimed, finish_agent_job saying a prep is already asked for, and stop. When the Meeting's prep is "
              "ready, or it already has a Brief linked About it and this is not a redo (its prep_ask has no slash), "
              "finish_agent_job saying it is already prepped, and stop."), link=About)]

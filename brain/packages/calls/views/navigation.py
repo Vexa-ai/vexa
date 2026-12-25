@@ -70,7 +70,7 @@ class MeetingsEntry(Entry):
                          # Settings (no press here: the calendar's connect is no Connection a package may name)
                          "empty": "Nothing planned in the next two weeks. Calls on your calendar with a video link show here once it is connected in Settings.",
                          "past_empty": "Nothing yet. Once {brand} has been to a call, it shows here."},
-            "about": "Every call {brand} joins, with its recap, who was there and what was agreed.",
+            "about": "Every call {brand} joins, with its transcript and who was there. Your own agent writes the recap.",
             # with no meeting at all, the first step over the list, a real press: the bot sent to a link now (the list's own Start a
             # meeting, drawn in the card); Upcoming opens while both tabs are empty
             "first": {"title": "Get your first meeting in",

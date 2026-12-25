@@ -751,7 +751,7 @@ function brainOf(rec, view) {
   const ended = new Date(Date.now() - 600e3).toISOString(), oldEnd = new Date(Date.now() - 86400e3).toISOString();
   const F = function (f) { return { read: "it", of: "/fields/" + f } };
   const lPage = { v: "composition.v1", reads: { it: { call: "read", args: { key: { subject: true } } } }, page: { c: "frame", p: { title: "L", solo: "on" }, kids: [
-    { c: "section", p: { title: "Finishing up", when: F("status"), among: "stopping|completed", unless: F("summary"), recent: F("ended") }, kids: [{ c: "steps", p: { items: [
+    { c: "section", p: { title: "So far", when: F("status"), among: "stopping|completed", unless: F("summary"), recent: F("ended") }, kids: [{ c: "steps", p: { items: [
       { label: "Transcript", value: F("segments") }, { label: "Exchange", value: F("turns") }, { label: "People", value: F("people") }] } }] },
     { c: "section", p: { title: "Told", when: F("status"), among: "active", unless: F("turns") }, kids: [{ c: "thread", p: { items: F("turns"), empty: "Listening", look: "cards", ghost: "on" } }] }] } };
   const st = async function (f) { return (await draw(doc, lPage, CONTRACT, recBrain({ name: "L", fields: Object.assign({ summary: [], turns: [], people: [] }, f) }), KEY)).el };
@@ -761,7 +761,7 @@ function brainOf(rec, view) {
   const fin = await st({ status: "completed", ended: ended, segments: 28, turns: T1 }), fs = fin.all("shell-section");
   ok("states: just ended, finishing up shows; the listening place is gone", fs[0].hidden !== true && fs[1].hidden === true);
   ok("states: a part with something is ticked with its count, an empty one is not", fin.all("shell-step-done").length === 2 && fin.all("shell-step-count").map(function (x) { return x.textContent }).join(",") === "28,1", fin.all("shell-step-count").map(function (x) { return x.textContent }));
-  ok("states: once the recap is written, finishing up is gone", (await st({ status: "completed", ended: ended, summary: [{ text: "r" }] })).all("shell-section")[0].hidden === true);
+  ok("states: once the recap is written, the after-call steps are gone", (await st({ status: "completed", ended: ended, summary: [{ text: "r" }] })).all("shell-section")[0].hidden === true);
   ok("states: a call that ended long ago shows no finishing up", (await st({ status: "completed", ended: oldEnd })).all("shell-section")[0].hidden === true);
   ok("recap: solo puts nothing in the rail", rEl.all("shell-rail")[0].childNodes.length === 0);
   ok("meeting page: a quiet empty section is not drawn", dEl.all("shell-section").every(function (x) { return x.hidden === true }));

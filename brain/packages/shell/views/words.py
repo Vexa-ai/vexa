@@ -647,7 +647,7 @@ class ShellWords(Words):
         "onboard_next": "Try next",
         "onboard_next_skip": "Next tip",
         "onboard_tips_done": "That's all the tips. Everything else is in the menu.",
-        "onboard_tip_call": "Send {brand} to a call: paste a Zoom, Google Meet or Teams link on your meetings list. It joins, and the transcript lands here for your agent to recap.",
+        "onboard_tip_call": "Send {brand} to a call: paste a Zoom, Google Meet or Teams link on your meetings list. It joins, and the transcript lands here; your own agent, once connected, writes the recap.",
         "onboard_tip_open": "Open {list}",
         "onboard_tip_calendar": "Connect your calendar, and {brand} sees your calls ahead and who is coming to them.",
         "onboard_tip_research": "Ask your agent to research someone in your brain. Paste this into its chat:",
