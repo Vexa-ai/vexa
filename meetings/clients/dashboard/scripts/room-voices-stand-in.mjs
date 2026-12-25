@@ -223,7 +223,7 @@ const server = http.createServer(async (req, res) => {
     const asked = await body(req);
     if (asked.platform !== "voice_note") return json(res, 422, { detail: "stand-in: voice notes only" });
     const id = ++lastId;
-    const m = { id, native: `vn-${id}`, status: "active", start: now(), startMs: Date.now(), end: null, data: {},
+    const m = { id, native: `vn-${crypto.randomBytes(6).toString("hex")}`, status: "active", start: now(), startMs: Date.now(), end: null, data: {},
       segments: [], sound: [], soundAt: null, receivedFrames: 0, voices: null, deleted: false };
     meetings.set(id, m);
     return json(res, 201, raw(m));
