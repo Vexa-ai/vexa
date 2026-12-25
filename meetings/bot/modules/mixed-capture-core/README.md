@@ -1,6 +1,6 @@
 # @vexa/mixed-capture-core
 
-**One idea:** for a meeting client that plays everyone through one mixed stream, turn that stream into 16 kHz PCM with an honest clock, and expose what the WebRTC transport says about it. No names: who is speaking comes from the platform's own capture module (`zoom-capture`, `teams-capture`, `jitsi-capture`).
+**One idea:** for a meeting client that plays everyone through one mixed stream, turn that stream into 16 kHz PCM with an honest clock, and expose what the WebRTC transport says about it. No names from the mix: who is speaking comes from the platform's own capture module (`zoom-capture`, `teams-capture`, `jitsi-capture`); where each participant plays a track of their own, `tile-track-namer.ts` names it.
 
 Page code: no Node, no Playwright, no imports from outside the package.
 
@@ -26,7 +26,7 @@ No `capture.ts` and no `chat/`: the host composes the stream, and a mix has no c
 The extension's offscreen document and the bot both use it.
 
 ## Reading order
-`audio.ts` → `capture-clock.ts` → `mix-watch.ts` → `remote-audio-hook.ts` → `csrc-poll.ts` → `teams/main-audio.ts` → `teams/codec-guard.ts` → `teams/codec-watch.ts`.
+`audio.ts` → `capture-clock.ts` → `mix-watch.ts` → `remote-audio-hook.ts` → `quiet-receiver.ts` → `csrc-poll.ts` → `tile-track-namer.ts` → `teams/main-audio.ts` → `teams/codec-guard.ts` → `teams/codec-watch.ts`.
 
 ## Dependencies point inward
 `remote-audio-hook.ts` and `capture-clock.ts` import nothing. `quiet-receiver.ts`, `csrc-poll.ts` and `teams/codec-watch.ts` read the hook's registry. `teams/codec-watch.ts` reads the guard's counters; the guard knows nothing of the watch.

@@ -16,7 +16,7 @@ Platforms: Google Meet, Microsoft Teams, the Zoom web client, Jitsi Meet, Nextcl
 
 ```
 join/
-  package.json            three entry points: ".", "./node", "./url-redaction"
+  package.json            four entry points: ".", "./node", "./url-redaction", "./screenshot-dir"
   Dockerfile.env          the environment a join runs in (browser, display, input); the bot's image builds FROM it
   Makefile                watch a real join live: make debug / debug-cloud / debug-rate / check
   debug/                  the live debug harness, never shipped
