@@ -32,9 +32,19 @@ DROP FUNCTION IF EXISTS read_log_keep_rows();
 A login made for adding rows is dropped separately: `DROP OWNED BY <login>; DROP ROLE <login>;`. The next start of this
 release's admin-api makes the table, the function and the triggers again, empty.
 
+## Who may use the table
+
+`read_log` is given, in the transaction that first makes it, to each login that may update or delete `meetings`,
+with at most SELECT, INSERT and DELETE as that login holds them on `meetings`. DELETE is the expiry's
+(`DELETE FROM read_log WHERE ... keep_until <= now()`, when `READ_LOG_KEEP_DAYS` is set); the triggers still refuse
+any row removed before its `keep_until`. A login that may only read `meetings` gets nothing. A later start gives
+nothing. A login that only adds rows is given INSERT by hand.
+
 | Rule | How | Enforced by |
 |---|---|---|
 | a row is not changed, nor removed before its age | the two triggers | `tests/test_read_log_pg.py` |
+| rights only to logins that change meetings, once, and none by a later start | `hold_rights.grant_hold_tables` | `tests/test_hold_rights_pg.py` |
+| a missing right stops the start before any change | `hold_rights.check_rights` | `tests/test_hold_rights_pg.py` |
 | running the step again changes nothing | `CREATE OR REPLACE`; a trigger only when it is missing | `tests/test_read_log_pg.py` |
 | a login with `INSERT` alone can add a row | the row's id is the writer's, no sequence is used | `tests/test_read_log_pg.py` |
 | no unreviewed DB change | `meetings/shared/checks/seals/schema.json` re-sealed | `gate:db-schema` |
