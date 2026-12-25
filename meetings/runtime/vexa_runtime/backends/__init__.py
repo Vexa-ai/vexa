@@ -1,5 +1,5 @@
 """How a workload actually runs: three backends behind one port. Each backend is imported here when its name
-is first asked for; the kernel (`workload.runtime`) imports the process backend itself, as its default.
+is first asked for; the Runtime (`workload.runtime`) imports the process backend itself, as its default.
 """
 from __future__ import annotations
 
