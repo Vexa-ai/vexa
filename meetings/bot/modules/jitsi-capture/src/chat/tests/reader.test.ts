@@ -83,6 +83,20 @@ async function main() {
   check("posted once the bot's own line shows", await postJitsiChatMessage("notice", 500) === "shown");
   answer("error");
   check("a line the server refuses is not posted", await postJitsiChatMessage("notice", 500) === "not_landed");
+  let sends = 0;
+  room.sendTextMessage = (t: string) => {
+    sends++;
+    setTimeout(() => {
+      fakeState["features/chat"].messages = [...fakeState["features/chat"].messages,
+        { id: `e${Math.random()}`, message: "another line was refused", messageType: "error", timestamp: 9 }];
+    }, 5);
+    setTimeout(() => {
+      fakeState["features/chat"].messages = [...fakeState["features/chat"].messages,
+        { id: `a${Math.random()}`, displayName: "Vexa", message: t, messageType: "local", timestamp: 9 }];
+    }, 400);
+  };
+  check("an error about another line does not make the bot's own line a failure",
+    await postJitsiChatMessage("notice", 2000) === "shown" && sends === 1, `sends=${sends}`);
   room.sendTextMessage = () => {};
   check("a line that never shows is not posted, whatever an earlier one did", await postJitsiChatMessage("notice", 30) === "not_landed");
   room.sendTextMessage = plainSend;

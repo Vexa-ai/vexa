@@ -68,6 +68,10 @@ class ExpectedRooms(Protocol):
         """True once for each conference: a meeting somebody stopped is not started again by itself."""
         ...
 
+    async def start_again(self, server_id: str, conference: str) -> None:
+        """The conference's start did not happen: the next ``first_start`` is True again."""
+        ...
+
 
 async def drop_unless_expected(rooms: ExpectedRooms, writer: AudioStreamWriter, server_id: str, room: str,
                                run: str) -> None:
@@ -100,6 +104,9 @@ class InMemoryExpectedRooms:
         self.started.add(key)
         return True
 
+    async def start_again(self, server_id: str, conference: str) -> None:
+        self.started.discard((server_id, conference))
+
 
 _FORGET = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0"
 
@@ -122,6 +129,9 @@ class RedisExpectedRooms:
 
     async def first_start(self, server_id: str, conference: str) -> bool:
         return bool(await self._r.set(_key("started", server_id, conference), "1", nx=True, ex=EXPECTED_TTL_SEC))
+
+    async def start_again(self, server_id: str, conference: str) -> None:
+        await self._r.delete(_key("started", server_id, conference))
 
 
 def _key(what: str, server_id: str, name: str) -> str:

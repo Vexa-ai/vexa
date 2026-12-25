@@ -55,7 +55,7 @@ def test_a_name_that_jitsis_page_cannot_make_is_no_room(node):
 
 
 class OneRedis:
-    """The three commands the adapter uses."""
+    """The four commands the adapter uses."""
 
     def __init__(self):
         self.keys = {}
@@ -73,6 +73,9 @@ class OneRedis:
     async def eval(self, _script, _count, key, value):
         return self.keys.pop(key, None) if self.keys.get(key) == value else 0
 
+    async def delete(self, key):
+        return 1 if self.keys.pop(key, None) is not None else 0
+
 
 @pytest.mark.parametrize("make", [InMemoryExpectedRooms, lambda: RedisExpectedRooms(OneRedis())])
 async def test_a_room_belongs_to_its_newest_run(make):
@@ -85,3 +88,5 @@ async def test_a_room_belongs_to_its_newest_run(make):
     await rooms.forget("office", "weekly", "2:b")
     assert await rooms.run_for("office", "weekly") is None
     assert [await rooms.first_start("office", "c1"), await rooms.first_start("office", "c1")] == [True, False]
+    await rooms.start_again("office", "c1")
+    assert [await rooms.first_start("office", "c1"), await rooms.first_start("office", "c2")] == [True, True]

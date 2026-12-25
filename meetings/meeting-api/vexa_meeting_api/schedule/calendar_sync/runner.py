@@ -8,6 +8,7 @@ for a single user. Both callers get the identical stamp shape that lands in redi
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
 
@@ -16,6 +17,11 @@ from vexa_meeting_api.schedule.calendar_sync.fetch import fetch_ics
 from vexa_meeting_api.schedule.calendar_sync.ics import parse_ics
 from vexa_meeting_api.schedule.calendar_sync.stamps import store_stamp
 from vexa_meeting_api.schedule.calendar_sync.sync import sync_user
+
+log = logging.getLogger(__name__)
+
+UNREADABLE_FEED = "the feed couldn't be parsed as an ICS calendar"
+FAILED_ON_OUR_SIDE = "the sync failed on our side; it is tried again on the next pass"
 
 
 async def run_user_sync(
@@ -48,10 +54,14 @@ async def run_user_sync(
             if text is None:
                 stamp["last_error"] = fetch_err or "fetch failed"
                 return stamp
-            # In a thread: a calendar of many years takes seconds to parse.
-            parsed = await asyncio.to_thread(
-                parse_ics, text, now=moment, redact_values=(cfg.get("ics_url") or "",),
-                changeover=local_time_changeover())
+            try:
+                # In a thread: a calendar of many years takes seconds to parse.
+                parsed = await asyncio.to_thread(
+                    parse_ics, text, now=moment, redact_values=(cfg.get("ics_url") or "",),
+                    changeover=local_time_changeover())
+            except Exception:  # noqa: BLE001 - whatever the parser trips on is in the feed
+                stamp["last_error"] = UNREADABLE_FEED
+                return stamp
         # The owner's CURRENT edit rights, read once per run: a series occurrence inherits its
         # workspace only while they may still write there. None → may write nowhere.
         if writable_of is None:
@@ -67,12 +77,17 @@ async def run_user_sync(
                                  legacy=bool(cfg.get("legacy")),
                                  rows=rows)
         stamp["counts"] = result.get("counts")
-        if publish is not None:
+    except Exception as e:  # noqa: BLE001 - the person reads the stamp; the text may hold a feed's address or titles
+        log.error("calendar sync failed on our side for user %s: %s", user_id, type(e).__name__)
+        stamp["last_error"] = FAILED_ON_OUR_SIDE
+        return stamp
+    if publish is not None:
+        try:
             for entry in (result.get("created", []) + result.get("updated", [])
                           + result.get("cancelled", [])):
                 await publish(user_id, entry)
-    except Exception:
-        stamp["last_error"] = "the feed couldn't be parsed as an ICS calendar"
+        except Exception as e:  # noqa: BLE001 - the rows are written; live lists catch up on their next read
+            log.warning("calendar sync: live update failed for user %s: %s", user_id, type(e).__name__)
     return stamp
 
 

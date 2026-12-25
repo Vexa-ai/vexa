@@ -12,6 +12,10 @@ from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
 from vexa_meeting_api.outputs.voice_notes import InMemoryAudioStreamWriter
 from vexa_meeting_api.platforms.jitsi_bridge import InMemoryExpectedRooms, servers_from_env
+from vexa_meeting_api.bots.spawn.errors import MaxBotsExceeded, MeetingStopped, StartsBusy
+from vexa_meeting_api.bots.workloads.errors import SpawnFailed
+from vexa_meeting_api.platforms.jitsi_bridge import start as start_module
+from vexa_meeting_api.platforms.jitsi_bridge.servers import DeclaredServers, read_servers
 from vexa_meeting_api.platforms.jitsi_bridge.start import room_starter
 from vexa_meeting_api.platforms.jitsi_bridge.tests.bridge_stand_in import (
     CONFERENCE, OWNER, SECRET, SESSION_END, media, server, start,
@@ -43,8 +47,10 @@ class Service:
         self.grants = JitsiBridgeGrants(servers_from_env(), self.rooms, self.writer)
         of_kind = {"jitsi_bridge": self.grants}
 
+        self.context = context
+
         async def bot_context(_user):
-            return context
+            return self.context
 
         self.client = TestClient(create_app(
             meeting_repo=self.repo, runtime=self.runtime, token_secret=ADMIN, voice_note_writer=self.writer,
@@ -111,6 +117,57 @@ def test_nothing_starts_by_itself_past_the_owners_limits_or_block_list(monkeypat
     with service.bridge() as ws, pytest.raises(WebSocketDisconnect) as gone:
         ws.receive_text()
     assert gone.value.code == 4404 and service.runtime.specs == []
+
+
+def test_a_room_whose_start_failed_starts_on_the_next_connection(monkeypatch):
+    service = Service(monkeypatch, context=None, starts_by_itself=True)
+    with service.bridge() as ws, pytest.raises(WebSocketDisconnect) as gone:
+        ws.receive_text()
+    assert gone.value.code == 4404 and service.runtime.specs == []
+    service.context = {"max_concurrent": 3}
+    with service.bridge() as ws:
+        assert send_and_end(ws) == 1000
+    assert service.launched()["meetingUrl"] == "https://meet.example.org/weekly"
+
+
+def test_a_room_the_owner_blocked_is_not_tried_again(monkeypatch):
+    service = Service(monkeypatch, context={"max_concurrent": 3, "auto_join_block": ["example.org"]},
+                      starts_by_itself=True)
+    for _ in range(2):
+        with service.bridge() as ws, pytest.raises(WebSocketDisconnect) as gone:
+            ws.receive_text()
+        assert gone.value.code == 4404
+    service.context = {"max_concurrent": 3}
+    with service.bridge() as ws, pytest.raises(WebSocketDisconnect) as gone:
+        ws.receive_text()
+    assert gone.value.code == 4404 and service.runtime.specs == []
+
+
+def test_a_launch_that_failed_after_its_meeting_was_written_is_not_tried_again(monkeypatch):
+    service = Service(monkeypatch, context={"max_concurrent": 3}, starts_by_itself=True)
+    service.runtime._fail = True
+    for _ in range(2):
+        with service.bridge() as ws, pytest.raises(WebSocketDisconnect) as gone:
+            ws.receive_text()
+        assert gone.value.code == 4404
+    assert len(service.runtime.specs) == 1 and len(service.repo._meetings) == 1
+
+
+@pytest.mark.parametrize("raised, again", [
+    (MaxBotsExceeded(OWNER, 1), True), (StartsBusy("busy"), True),
+    (MeetingStopped("stopped while it started"), False), (SpawnFailed(), False), (RuntimeError("bug"), False)])
+async def test_only_a_start_that_wrote_no_meeting_is_tried_again(monkeypatch, raised, again):
+    async def request_bot(*_a, **_k):
+        raise raised
+
+    monkeypatch.setattr(start_module, "request_bot", request_bot)
+
+    async def bot_context(_user):
+        return {"max_concurrent": 3}
+
+    start_room = start_module.room_starter(None, None, authority=None, bot_context=bot_context)
+    jitsi = DeclaredServers(read_servers(json.dumps([server(starts_by_itself=True)]))).proven("office", SECRET)
+    assert await start_room(jitsi, "weekly") is (not again)
 
 
 async def test_a_grant_empties_the_stream_and_is_taken_back(monkeypatch):

@@ -1,7 +1,7 @@
 /**
  * Write a message into the conference chat through the conference's own `sendTextMessage`, and see whether it came back:
  * the conference shows a line, the sender's own too, only once its server sent it round. A refused line comes back as an
- * error instead.
+ * error with its text instead; an error about anything else says nothing of this line.
  */
 import { rawReduxMessages } from './reader.js';
 
@@ -30,9 +30,9 @@ export async function postJitsiChatMessage(text: string, waitMs = 8000): Promise
   if (rawReduxMessages() === null) return 'unseen';
   const deadline = Date.now() + waitMs;
   for (;;) {
-    const fresh = (rawReduxMessages() ?? []).filter((m) => !before.has(m));
-    if (fresh.some((m) => m?.messageType === 'local' && m.message === text)) return 'shown';
-    if (Date.now() >= deadline || fresh.some((m) => m?.messageType === 'error')) return 'not_landed';
+    const fresh = (rawReduxMessages() ?? []).filter((m) => !before.has(m) && m?.message === text);
+    if (fresh.some((m) => m.messageType === 'local')) return 'shown';
+    if (Date.now() >= deadline || fresh.some((m) => m.messageType === 'error')) return 'not_landed';
     await sleep(Math.min(150, Math.max(1, deadline - Date.now())));
   }
 }
