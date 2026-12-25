@@ -73,6 +73,11 @@ BRAIN_PACKAGES="base shell jobs people sales" brain/shared/deploy/compose/brain 
 The list is read at the first install only. A Brain that has Starter takes no People: for a desk, start a new Brain
 (`./brain uninstall --yes`, which deletes this one's records, then `install` with the list).
 
+People and the desks are used signed in: what a person makes is kept in their own account, and a person of another account sees
+none of it until they share it. The image that `images.env` names today is older than this text: sign-in by link and records
+kept in one's own account come with the next one. Calls' `extract_records`, which sends in a call recorded elsewhere, needs
+Meetings, which is not here yet (below): without it that one tool is refused.
+
 ## Sign-in
 
 The page needs sign-in. The image that `images.env` names was made before sign-in by link, so with it `install` says the image

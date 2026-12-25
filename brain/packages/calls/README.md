@@ -12,6 +12,8 @@ points, people and topics).
 | `setup/` | the collection and the seeded practices |
 
 It runs nothing by itself: `prep_call` files a prep job, and Meetings files the recap job of a call that ended.
+`extract_records`, which sends in a call recorded elsewhere, files it in the person's own Meetings collection, so it needs
+Meetings: without it that one tool is refused.
 
 A `Transcript` holds no words: seeing it is the right to read them. A `Brief`, with the goal in it, an `ActionPoint` and
 `CallGuests` are records of their own, so sharing a call never shares them. A `Topic` is its maker's own too. A topic, person or
