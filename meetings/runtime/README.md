@@ -48,7 +48,8 @@ jobs, undelivered events, limits, workloads that ended by themselves, and the re
 
 [`vexa_runtime/`](vexa_runtime/README.md) is the package. Each folder in it has a page that says why every file exists.
 `tests/` holds the tests. The `Dockerfile` is run from the repository's root, since the image also holds the shared
-library.
+library. `remove-stack-bots.sh` removes the bot containers of one Compose stack, found by the runtime's labels and that
+stack's networks; the root `make destroy` runs it before it removes the stack.
 
 ## Doors and seams
 

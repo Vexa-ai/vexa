@@ -55,8 +55,12 @@ is off: `VEXA_CAPTURE_SIGNAL_DEFAULT=false` in `meetings/shared/deploy/compose/.
 
 **Removing it:** `make down` stops the stack and keeps its data. `make destroy DESTROY=yes` also deletes every volume of the
 stack, for good: the database, the recordings, the Redis data, the credential broker's store of saved bot accounts and
-connections, and the keys the stack generated for its services. The settings stay in `meetings/shared/deploy/compose/.env`,
-and the images stay with Docker.
+connections, and the keys the stack generated for its services. It first removes the containers of the stack's meeting
+bots, which keep the sound and words of their meetings; another stack's bots on the same machine stay. The settings stay in
+`meetings/shared/deploy/compose/.env`, and the images stay with Docker. Run it while the stack's containers are still there,
+running or stopped: after `make down` the bots can no longer be told from another stack's, and are left. `destroy` run inside
+`meetings/shared/deploy/compose` leaves them too; `DESTROY=yes sh meetings/runtime/remove-stack-bots.sh
+meetings/shared/deploy/compose` removes them first.
 
 ## The stack
 

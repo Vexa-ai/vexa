@@ -13,6 +13,9 @@
 
 `_caller.py` and `_profiles.py` are shared helpers.
 
+`remove-stack-bots.test.sh` runs `remove-stack-bots.sh` against a real Docker host, with two stacks made of plain
+containers and networks: only the named stack's bots go. `bash meetings/runtime/tests/remove-stack-bots.test.sh`
+
 ```bash
 cd meetings/runtime && uv run pytest -q
 ```
