@@ -93,5 +93,27 @@ raised, calls = seed_against("https://brain.vexa.ai", stand_env="https://brain.v
 check("seed.py against brain.vexa.ai with the env naming brain.vexa.ai itself: refused before any call",
       isinstance(raised, SystemExit) and "is not a stand" in str(raised) and calls == [], (raised, calls))
 
+
+def written_when(**looked):
+    """how many writes seed.install_packages() sends when the brain's look answers `looked`, the rest of it empty"""
+    import types
+    writes = []
+    answer = types.SimpleNamespace(**{"in_the_way": [], "changes": [], "access": [], "marked": [], "digest": "d", **looked})
+    fake_send = types.SimpleNamespace(HttpBrain=lambda *a, **k: "brain", look=lambda brain, changes: answer,
+                                      write=lambda brain, changes, digest: writes.append(digest),
+                                      Refused=Exception, NoAnswer=Exception)
+    fake_install = types.SimpleNamespace(changes_for=lambda *a: [types.SimpleNamespace(package="base", version="1")])
+
+    def ask(seed):
+        seed.send, seed.install = fake_send, fake_install
+        seed.install_packages()
+        return len(writes)
+    return seed_against("http://127.0.0.1:18640", ask=ask)
+
+
+for looked, want in ((dict(), 0), (dict(changes=["a"]), 1), (dict(access=["a"]), 1), (dict(marked=["a"]), 1)):
+    got = written_when(**looked)
+    check("seed.py writes %d time(s) when the look answers %s, as `pkg install` does" % (want, looked or "nothing"), got == want, got)
+
 print("%d failed" % failures)
 sys.exit(1 if failures else 0)
