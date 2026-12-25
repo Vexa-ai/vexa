@@ -15,6 +15,7 @@ import re
 import sqlite3
 import threading
 import time
+import weakref
 from contextlib import closing
 from pathlib import Path
 from typing import Any, Optional
@@ -73,8 +74,14 @@ class Broker:
         self.root = Path(settings.state_dir)
         self.root.mkdir(parents=True, exist_ok=True)
         self.db_path = self.root / "metadata.sqlite"
+        # `lock` orders the broker's own state and is never held across a call to a provider.
+        # `connection_lock(cid)` orders one connection's credential (read, refresh, store) and may be;
+        # it is taken before `lock`, never while holding it.
         self.lock = threading.RLock()
-        #: hooks/facts.HookFacts when the deployment declares hooks whose events go to the brain (main.py)
+        # One lock per connection id while anyone holds it; an id nobody holds keeps none.
+        self._connection_locks: weakref.WeakValueDictionary = weakref.WeakValueDictionary()
+        self._connection_locks_guard = threading.Lock()
+        #: hook_facts.HookFacts when the deployment declares hooks whose events go to the brain (main.py)
         self.hook_facts: Any = None
         #: what main.py read from the core: the `credential.oauth2` of each, for a person's grants (oauth)
         self.nodes = None
@@ -137,6 +144,20 @@ class Broker:
             self.fault("store", "missing")
             raise store_unavailable()
         return record.data
+
+    def kept(self) -> dict:
+        """What the state directory holds, for the start line: numbers only, never whose or which. A broker on an empty directory, or
+        with another store key, starts like any other, and then answers 404 or 503 to each hook; here that is seen at once.
+
+        ``hooks``: live ones. ``records``: what the store holds, of every kind, and ``other_key``: how many of them were written with
+        another store key; both None where the store does not count (OpenBao). None for all: the files could not be read."""
+        try:
+            hooks = self.sql("SELECT COUNT(*) AS n FROM hooks WHERE revoked=0", one=True)["n"]
+            count = getattr(self.store, "count", None)
+            records, other = count() if count is not None else (None, None)
+        except (sqlite3.Error, StoreUnavailable):
+            hooks = records = other = None
+        return {"hooks": hooks, "records": records, "other_key": other}
 
     def remove(self, path: str) -> None:
         """Destroy every stored version of ``path``."""
@@ -253,7 +274,8 @@ class Broker:
 
     def connection(self, who: dict, cid: str) -> dict:
         """The caller's live connection ``cid``. One they deleted answers 410 — naming the
-        connection they created in its place when there is one (`successor`) — never a bare 404, so a caller with the old id is told the new one. Another
+        connection they created in its place when there is one (`successor`) — never a bare 404
+        (Vexa-ai/vexa#1783: the agent kept calling a re-created connection by its old id). Another
         person's id, deleted or not, is 404: nothing is said about it."""
         row = self.sql("SELECT * FROM connections WHERE id=? AND actor=?", (cid, who["actor"]), one=True)
         if not row:
@@ -356,6 +378,15 @@ class Broker:
         """A new access grant for the stored one, from the row's provider."""
         node, o, client = self.oauth(row["provider"])
         return providers.refresh(o, client, value, ceiling=self.ceiling(node), unechoed=self.unechoed(node))
+
+    def connection_lock(self, cid: str) -> threading.RLock:
+        """The lock that orders reads, refreshes and writes of connection ``cid``'s credential, and of
+        no other connection's."""
+        with self._connection_locks_guard:
+            lock = self._connection_locks.get(cid)
+            if lock is None:
+                lock = self._connection_locks[cid] = threading.RLock()
+            return lock
 
     def refreshed(self, who, cid, row, value, operation) -> dict:
         """A fresh access grant, rotated in the store, when the stored one is near expiry (made by the engine of the row's provider)."""

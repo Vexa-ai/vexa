@@ -23,9 +23,12 @@ This contract gives each its source and body, and the function that writes it.
 | consent_used | `consent-used` | `{consent_used, group}` | link_rights (access/guard.sql) |
 | write_rules_off, write_rules_set | `core:write-rules` | `{kind:"WriteRulesEnforce", op:"off"\|"set", before, after, reason?}`, on the operator's group | none now: written by core_write_enforce_off and core_setting_set before 1.0, kept in the history (`x-history`) |
 | erase | `erase` | `{op:"erase", hash, nodes, links, facts, acts_by_others}` | core_erase_self (records/erase.sql) |
+| erase_tombstone | `erase` | `{op:"erase", hash}`, on a node that went with the caller and stays as a tombstone, because a record that stays names it | core_erase_self (records/erase.sql) |
+| erased | `core:erase` | `{op:"removed", facts}`, on each record that stays: how many facts the erase took out of it | core_erased_rec (records/erase.sql), called by core_erase_self |
+| erase_use | `meter` | `{meter, use}`, on a record that stays: the sum of what the erased person used there; none when that is 0 | core_erase_self (records/erase.sql) |
 | lease | `queue` | `{op:"lease", lease, until}` | core_claim_next (work/queue.sql) |
 | done | `queue` | `{op:"done", lease, result}` | core_done (work/queue.sql) |
-| landed | `landed:<setup> v<n>` | `{meter, limit}` | b2_land (packages/kinds.sql) |
+| landed | `landed:<setup> v<n>` | `{meter, limit}`; `limit` is null where the newer version no longer sets it | b2_land (packages/kinds.sql) |
 | release_changed | `install: <package>@<version>` | `{kind:"changed", what, why, where, version?}`, on a record people edit whose package field a release moved | core_release_say (packages/release.sql), called by core_release_do |
 | release_retired | `install:<package>@<version>` | `{kind:"retired", release, says}`, on an Automation or a Contribution that a release ends | core_release_say (packages/release.sql), called by core_release_do |
 | release_marked | `install: ...` | `{kind:"substrate", stage, why}`, on a record of somebody else that a release moves one stage on | core_release_say (packages/release.sql), called by core_release_do |

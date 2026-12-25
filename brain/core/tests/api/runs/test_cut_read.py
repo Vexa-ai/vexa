@@ -196,6 +196,16 @@ stuck = Core(scope=[busy() for _ in range(4 * TRIES)]); w = started(stuck); n = 
 check("fire: a scope always refused for now: each event is left after FIRE_BUSY_TRIES turns, filed as refused, and the place moves on",
       stuck.items == [] and stuck.places[-1] == "200" and n == 2 * (TRIES - 1) and [r["state"] for r in stuck.runs] == ["refused", "refused"]
       and all(r.get("reason") == "core refused" for r in stuck.runs), {"queued": stuck.items, "places": stuck.places, "failed turns": n, "runs": stuck.runs})
+# the event's own node refused past its last try: only the automations the event could fire are filed, never one it rules out itself
+shared = Core(); w = started(shared); filed = []
+w.last_run = lambda aid, *_a, **_k: filed.append(aid)
+on = lambda i, t: {"id": u(i), "rev": 1, "body": {"kind": "Automation", "trigger": t}}
+can, cannot, fact = on(0xB1, {"on": "create", "kind": "Card"}), on(0xB2, {"on": "change", "kind": "Card"}), on(0xB3, {"on": "fact", "fact_kind": "note", "kind": "Card"})
+ev = {"id": 9, "node": CARD, "source": "core", "by": None, "body": {"op": "node.create"}}
+w.firing, w.firing_node = can, True
+got = [w.busy_past((9, ME), ME, ev, busy(), [can, cannot, fact]) for _ in range(TRIES)]
+check("fire: a shared node refused past its last try files only the automations the event could fire (not a change or a fact trigger)",
+      got[-1] is True and filed == [can["id"]], {"filed": filed, "got": got})
 gone = Core(card=[Fail(404), Fail(404)]); w = started(gone); n = turns(w)
 check("fire: a node that run_as may not see fires nothing, and the worker goes on", gone.items == [] and n == 0 and w.win["lo"] == "200", (gone.items, n))
 

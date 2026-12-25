@@ -49,12 +49,23 @@ BEGIN
 END$$;
 
 -- ---- A new account's nodes and rights
--- For one person, each declared right that is missing on a node of theirs is added, as that person; none is taken away. A right names
--- its group by the operator's key or by id.
+-- The rights core_account_rights gave: the link it wrote, by its number (link.seq). A link somebody gave by hand is not in it, not even one
+-- given again after this one ended, as that has a number of its own. No login reads it.
+CREATE TABLE core_declared_right (
+  node   uuid NOT NULL,                   -- no key to node: the erase takes a deleted record's rows out itself (records/erase.sql)
+  holder uuid NOT NULL,
+  kind   smallint NOT NULL,
+  link   bigint NOT NULL,
+  PRIMARY KEY (node, holder, kind));
+ALTER TABLE core_declared_right ENABLE ROW LEVEL SECURITY;
+
+-- For one person, as that person: each declared right that is missing on a node of theirs is added. One this function gave that the entry
+-- no longer declares stays, and is counted in a notice. A right somebody gave by hand stays, declared or not. A right names its group by the
+-- operator's key or by id. -> how many rights were added
 CREATE FUNCTION core_account_rights(person uuid, entries jsonb) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE op uuid := public.core_operator(); was text := current_setting('core.caller', true); g uuid; n uuid; e jsonb; r jsonb;
-        holder uuid; k smallint; added integer := 0;
+        holder uuid; k smallint; s bigint; declared text[]; whole boolean; changed integer := 0; kept integer := 0;
 BEGIN
   IF op IS NULL OR NOT public.core_is_operator(public.core_caller()) THEN
     RAISE EXCEPTION 'only the operator applies the settings to an account' USING ERRCODE = '42501';
@@ -69,9 +80,10 @@ BEGIN
     g := public.core_key_id('account-group:' || person::text);
     n := public.core_space_key_id(g, e->>'key');
     CONTINUE WHEN NOT EXISTS (SELECT 1 FROM public.node WHERE id = n);
+    declared := '{}'; whole := true;
     FOR r IN SELECT x FROM jsonb_array_elements(e->'rights') x LOOP
       k := CASE r->>'kind' WHEN 'see' THEN 2 WHEN 'change' THEN 3 END;
-      CONTINUE WHEN k IS NULL OR jsonb_typeof(r->'group') IS DISTINCT FROM 'string';
+      IF k IS NULL OR jsonb_typeof(r->'group') IS DISTINCT FROM 'string' THEN whole := false; CONTINUE; END IF;
       IF r->>'group' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
         holder := (r->>'group')::uuid;                            -- the Group's id, as a landed declaration names it
       ELSE
@@ -79,16 +91,22 @@ BEGIN
         holder := public.core_key_id(r->>'group');                -- in an older brain: the operator's node at that key
         PERFORM set_config('core.caller', person::text, true);
       END IF;
+      declared := declared || (holder || ' ' || k);
       CONTINUE WHEN EXISTS (SELECT 1 FROM public.link l WHERE l.src = holder AND l.dst = n AND l.kind = k AND (l.until IS NULL OR l.until > now()));
       BEGIN
-        INSERT INTO public.link (src, dst, kind) VALUES (holder, n, k);   -- as the Person: the rules judge it as at sign-in
-        added := added + 1;
+        INSERT INTO public.link (src, dst, kind) VALUES (holder, n, k) RETURNING seq INTO s;   -- as the Person: the rules judge it as at sign-in
+        INSERT INTO public.core_declared_right VALUES (n, holder, k, s)
+          ON CONFLICT ON CONSTRAINT core_declared_right_pkey DO UPDATE SET link = excluded.link;
+        changed := changed + 1;
       EXCEPTION WHEN OTHERS THEN NULL;                             -- refused (the rules, a Group not seeded): left as it is
       END;
     END LOOP;
-  END LOOP;
+    CONTINUE WHEN NOT whole;                                       -- an entry that cannot be read in full is not counted
+    kept := kept + (SELECT count(*) FROM public.core_declared_right d WHERE d.node = n AND d.holder || ' ' || d.kind <> ALL (declared));
+  END LOOP;                                                        -- a right the entry no longer declares is counted and stays
+  IF kept > 0 THEN RAISE NOTICE 'declared rights kept that the declaration no longer names: %', kept; END IF;
   PERFORM set_config('core.caller', coalesce(was, ''), true);
-  RETURN added;
+  RETURN changed;
 END$$;
 
 -- A new account's node is filed in a collection its declaration names, which the person may not change. It is allowed only when the

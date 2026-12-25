@@ -174,7 +174,7 @@ END$$;
 
 -- ---- core_own_linked: the caller's own nodes linked to x, with their bodies, in one indexed read
 -- Only nodes the caller created and linked. When somebody else wrote the current revision the body is NULL but the row is there: whoever
--- sums such nodes must learn that one was changed.
+-- sums such nodes must learn that one was changed. The API does not call it: it is the owner's.
 CREATE FUNCTION core_own_linked(x uuid, k smallint) RETURNS TABLE (id uuid, body text, mine boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
   WITH me AS (SELECT nullif(current_setting('core.caller', true), '')::uuid AS me)
@@ -187,5 +187,5 @@ $$;
 -- ---- Who may call these
 GRANT EXECUTE ON FUNCTION
   core_tally(text, jsonb, text[], text, int, int, jsonb, int, int, int, text[], text, text[], int, int, text[]),
-  core_sum(uuid, smallint, boolean, text, uuid, text), core_own_linked(uuid, smallint)
+  core_sum(uuid, smallint, boolean, text, uuid, text)
  TO core_app;

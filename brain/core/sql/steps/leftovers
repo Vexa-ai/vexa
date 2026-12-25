@@ -14,3 +14,5 @@
 119 function link_public()
 119 function link_no_group_in()
 119 function link_life_add()
+121 table core_write_rule
+121 function core_xid_full(xid, xid8)

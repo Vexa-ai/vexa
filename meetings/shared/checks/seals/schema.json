@@ -90,6 +90,11 @@
       "updated": "REAL NOT NULL",
       "value": "TEXT NOT NULL"
     },
+    "recap_use": {
+      "amount": "INTEGER NOT NULL",
+      "day": "TEXT NOT NULL PRIMARY KEY",
+      "who": "TEXT NOT NULL PRIMARY KEY"
+    },
     "sensor_grants": {
       "actor": "TEXT NOT NULL",
       "connection": "TEXT NOT NULL",

@@ -21,17 +21,25 @@ def erased(person):
 # request ask for them (sign-in, a bearer credential and the owner it acts for, not_erased, not_ended). Kept only while
 # server/caller.py decides who calls (AGENT.seen is a dict there and None everywhere else): what a door does after it (an erase, an end) is
 # read fresh, and an erase or an end stops the very next request, on every replica.
-PERSON_STATE = "SELECT EXISTS (" + ERASED + "), core_caller_ended()"
+# a person whose erase has begun (core_erase_stop) is refused as ended until the erase runs or the stop is taken back
+STOPPED = ("(SELECT body->>'op' FROM fact WHERE node = %s::uuid AND source = 'erase' AND body->>'op' IN ('begin', 'resume')"
+           " ORDER BY id DESC LIMIT 1) IS NOT DISTINCT FROM 'begin'")
+PERSON_STATE = "SELECT EXISTS (" + ERASED + "), core_caller_ended() OR " + STOPPED
 
 
 def person_state(person):
     """(erased, ended) of a person, read as itself in one transaction; inside a request each person is read once"""
     seen = getattr(context.AGENT, "seen", None); k = str(person)
     if seen is not None and k in seen: return seen[k]
-    with transaction.tx(person) as c: r = c.execute(PERSON_STATE, (person,)).fetchone()
+    with transaction.tx(person) as c: r = c.execute(PERSON_STATE, (person, person)).fetchone()
     r = (bool(r[0]), bool(r[1]))
     if seen is not None: seen[k] = r
     return r
+
+
+def stopped(person):
+    """True while the person's erase has begun and not run (core_erase_stop): read as the person, fresh"""
+    with transaction.tx(person) as c: return bool(c.execute("SELECT " + STOPPED, (person,)).fetchone()[0])
 
 
 def not_erased(me):

@@ -48,7 +48,7 @@ C.add("another account: its own nodes only (1 added on Q's items; P's untouched)
 C.add("an identity with no account: 0, nothing written", one(OP, "SELECT core_account_rights(%s, %s::jsonb)", (X, json.dumps(ENT))) == 0)
 C.add("a node that is not an identity: 0", one(OP, "SELECT core_account_rights(%s, %s::jsonb)", (GA, json.dumps(ENT))) == 0)
 w.unlink(P, GB, nP["notes"], SEE) if False else None
-C.add("only added, never removed: a right not declared stays (a:group change on P's items)", has(GA, nP["items"], CHANGE))
+C.add("a right it did not give stays, declared or not (a:group change on P's items)", has(GA, nP["items"], CHANGE))
 C.refused("more than 8 entries are refused", lambda: run(OP, "SELECT core_account_rights(%s, %s::jsonb)", (P, json.dumps([ENT[0]] * 9))), "at most 8")
 bad = [{"key": "items", "rights": [{"group": "a:group", "kind": "member"}, {"group": 7, "kind": "see"}]}, {"key": 5, "rights": []}]
 C.add("a malformed right or entry is skipped (0)", one(OP, "SELECT core_account_rights(%s, %s::jsonb)", (P, json.dumps(bad))) == 0)

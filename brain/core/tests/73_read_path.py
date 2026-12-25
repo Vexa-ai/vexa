@@ -1,6 +1,6 @@
 """the read path's per-request cost, as server.py serves it.
-1. PERSON_STATE, the one statement H.caller now reads a person's erase receipt and end with, answers exactly what its two parts
-   answer when asked apart (ERASED, then core_caller_ended() in a second transaction), for a live person, an ended identity, an erased
+1. PERSON_STATE, the one statement H.caller now reads a person's erase receipt and end with, answers exactly what its parts
+   answer when asked apart (ERASED, then core_caller_ended() and STOPPED in other transactions), for a live person, an ended identity, an erased
    person, and a stranger with no node; read as core_app with core.caller set, as brain-api reads.
 2. tx() turns JIT off in the statement that sets the caller (no extra round trip), and it holds for that transaction only.
 3. The memo is kept only while H.caller decides (AGENT.seen None after it), so a door's own erase or end is read fresh.
@@ -14,11 +14,12 @@ import lc
 src = api_text("request", "records", "server")
 K = {n.targets[0].id: n.value for n in ast.parse(src).body if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)}
 ERASED = K["ERASED"].value
-PERSON_STATE = "SELECT EXISTS (" + ERASED + "), core_caller_ended()"
+STOPPED = K["STOPPED"].value
+PERSON_STATE = "SELECT EXISTS (" + ERASED + "), core_caller_ended() OR " + STOPPED
 J = json.dumps
 C = Checks()
-C.add("server.py builds PERSON_STATE from ERASED and core_caller_ended() in one statement",
-      'PERSON_STATE = "SELECT EXISTS (" + ERASED + "), core_caller_ended()"' in src)
+C.add("server.py builds PERSON_STATE from ERASED, core_caller_ended() and STOPPED in one statement",
+      'PERSON_STATE = "SELECT EXISTS (" + ERASED + "), core_caller_ended() OR " + STOPPED' in src)
 
 su, app = fresh_db("core_read_path"); w = World("core_read_path", su, app)
 w.mk(ALL, "INSERT INTO node (id, body) VALUES (%s, %s)", (ALL, "all"))
@@ -33,9 +34,10 @@ S = str(uuid.uuid4())                                         # a signed strange
 def old(who):
     with As(app, who) as c: e = bool(c.execute(ERASED, (who,)).fetchone())
     with As(app, who) as c: n = bool(c.execute("SELECT core_caller_ended()").fetchone()[0])
+    with As(app, who) as c: n = n or bool(c.execute("SELECT " + STOPPED, (who,)).fetchone()[0])
     return e, n
 def new(who):
-    with As(app, who) as c: r = c.execute(PERSON_STATE, (who,)).fetchone()
+    with As(app, who) as c: r = c.execute(PERSON_STATE, (who, who)).fetchone()
     return bool(r[0]), bool(r[1])
 want = {P: (False, False), X: (False, True), Z: (True, None), S: (False, False)}
 for who, (e, n) in want.items():

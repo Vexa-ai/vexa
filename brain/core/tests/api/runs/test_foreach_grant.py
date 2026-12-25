@@ -103,7 +103,7 @@ class Store:
 
 st = Store()
 S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP,
-                          AGENT=types.SimpleNamespace(v=None), kind_of=lambda k: k, erased=lambda p: False,
+                          AGENT=types.SimpleNamespace(v=None), kind_of=lambda k: k, erased=lambda p: False, stopped=lambda p: False,
                           reads=types.SimpleNamespace(walk=st.walk, find=st.find),
                           connections=types.SimpleNamespace(new_account=lambda **_k: [{"key": KEY}, {"key": "papers"}]))
 sys.path.insert(0, os.path.join(BRAIN, "shared", "stand")); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)

@@ -33,6 +33,7 @@ MODELS = {
     "SensorGrantRequest": shared.SensorGrantBody,
     "MailCredentialRequest": models.MailCredentialBody,
     "DefaultCredentialRequest": bodies.DefaultCredentialBody,
+    "LiveKitServerRequest": bodies.LiveKitServerBody,
 }
 
 

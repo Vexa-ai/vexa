@@ -27,7 +27,7 @@ from typing import Callable
 
 
 from . import brain_gmail as g
-from ..connections.grants import CoreWriter, ended as _ended
+from ..connections.grants import CoreWriter, ended as _ended  # noqa: F401 — moved to grants.py for every Connection (step 8)
 from ..obs import log_event
 
 STATE_SECONDS = 600

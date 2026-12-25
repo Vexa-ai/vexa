@@ -3,12 +3,15 @@
     python -m vexa_broker.bots.carry --from-state DIR --from-key FILE --to-state DIR --to-key FILE [--replace]
 
 Needed only when two brokers become one or one becomes two: a broker that keeps its state directory and store key reads its
-accounts as they are. Both brokers are stopped while it runs. The source is only read. A target that already holds accounts is
+accounts as they are. Both brokers are stopped while it runs. The source's records are only read; opening a
+store adds the index of its keys when the store takes it, and goes on without it when not. A target that already holds accounts is
 refused, unless `--replace` says the source is the newer one: then the target ends with exactly the source's accounts, which is
 also the way back. A source without accounts is refused, so a wrong directory empties nothing, and so is a store key that did
 not write what the target holds. The index is written after the profiles, so a run that stops halfway lists no account it did not
 carry; run again, it ends the work, and no profile stays that no account names.
-Nothing but counts is printed. Both stores are the local encrypted one; brokers on one OpenBao mount share it already.
+It carries bot accounts and the default per platform only: a person's own LiveKit server (bots/livekit.py) is not
+carried: the run counts those left in the source (`livekit_left`), each person saves their server again at the broker that now
+serves them, and the source state is destroyed once the carry is read back, so no key stays where no broker serves it. Nothing but counts is printed. Both stores are the local encrypted one; brokers on one OpenBao mount share it already.
 """
 from __future__ import annotations
 
@@ -31,7 +34,7 @@ def accounts(store) -> dict:
 
 
 def carry(source, target, *, replace: bool = False) -> dict:
-    """{"carried": accounts copied, "removed": profiles the target alone held}; every record is read back before the index names it."""
+    """{"carried": accounts copied, "removed": profiles the target alone held, "livekit_left": LiveKit servers not carried}; every record is read back before the index names it."""
     if not target.opens_what_it_holds():
         raise ValueError("the target holds records written with another store key; nothing was written")
     ours, theirs = accounts(source), accounts(target)
@@ -55,7 +58,7 @@ def carry(source, target, *, replace: bool = False) -> dict:
     gone = set(target.paths(FOLDER)) - {record_path(account_id) for account_id in ours}
     for path in sorted(gone):
         target.delete(path)
-    return {"carried": len(ours), "removed": len(gone)}
+    return {"carried": len(ours), "removed": len(gone), "livekit_left": len(source.paths("livekit"))}
 
 
 def open_store(state: str, key: str, *, must_exist: bool) -> LocalEncryptedStore:
@@ -80,7 +83,8 @@ def main(argv=None) -> int:
         why = f"a store refused ({e.kind})" if isinstance(e, StoreUnavailable) else str(e)
         print(f"not carried: {why}", file=sys.stderr)
         return 1
-    print(f"{done['carried']} bot account(s) carried and read back, {done['removed']} removed")
+    print(f"{done['carried']} bot account(s) carried and read back, {done['removed']} removed, "
+          f"{done['livekit_left']} LiveKit server(s) left in the source: each person saves theirs again")
     return 0
 
 

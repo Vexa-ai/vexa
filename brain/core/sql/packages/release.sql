@@ -208,10 +208,11 @@ SET search_path = pg_catalog, pg_temp SET jit = off AS $$
 
 -- ---- One release
 -- {plan, beside, dropped, ended, marks, fit, base, landing, ways, held}: all that one release would do, read before any of it is written. ways: why the
--- database could not even compare it; held: the records of others that cannot be marked, for the right their maker has or gave is the maker's to end.
+-- database could not even compare it; held: the records of others that cannot be marked, for the right their maker has or gave is the maker's to end;
+-- passed: the records of others an erase left that nobody may change (records/erase.sql): they are said, not marked, and hold nothing.
 CREATE FUNCTION core_release_plan(me uuid, pkg text, ver text, recs public.core_release_record[]) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-DECLARE st public.core_release_record; own public.core_release_record[]; rel jsonb; rname text; d jsonb := '{}'; f jsonb; ended jsonb := '[]'; moved jsonb := '[]'; marks jsonb; again jsonb := '[]'; bad jsonb;
+DECLARE st public.core_release_record; own public.core_release_record[]; rel jsonb; rname text; d jsonb := '{}'; f jsonb; ended jsonb := '[]'; moved jsonb := '[]'; marks jsonb; passed jsonb; again jsonb := '[]'; bad jsonb;
         everyone CONSTANT uuid := '00000000-0000-0000-0000-000000000001';
 BEGIN
   SELECT r.* INTO st FROM unnest(recs) r WHERE r.body->>'kind' = 'Setup';
@@ -247,8 +248,11 @@ BEGIN
   END IF;
   SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') INTO f FROM public.core_release_fit(recs) x;
   marks := public.core_release_marks(recs, f, rname);
+  SELECT coalesce(jsonb_agg(m || '{"stage": "passed by", "why": ["nobody may change it since an erase"]}'::jsonb) FILTER (WHERE public.core_erase_locked((m->>'id')::uuid)), '[]'),
+         coalesce(jsonb_agg(m) FILTER (WHERE NOT public.core_erase_locked((m->>'id')::uuid)), '[]')
+    INTO passed, marks FROM jsonb_array_elements(marks) m;
   RETURN jsonb_build_object('ways', '[]'::jsonb, 'plan', coalesce(d->'items', '[]'), 'base', d->'base', 'landing', coalesce(d->'landing', 'false'), 'setup', d->'setup', 'ended', ended, 'moved', moved,
-    'beside', public.core_release_beside(public.core_release_rest(recs)), 'dropped', CASE WHEN rel IS NULL THEN '[]' ELSE public.core_release_dropped(me, pkg, ver, rel) END, 'again', again, 'fit', f, 'marks', marks,
+    'beside', public.core_release_beside(public.core_release_rest(recs)), 'dropped', CASE WHEN rel IS NULL THEN '[]' ELSE public.core_release_dropped(me, pkg, ver, rel) END, 'again', again, 'fit', f, 'marks', marks, 'passed', passed,
     'held', (SELECT coalesce(jsonb_agg(jsonb_build_object('package', pkg, 'what', 'misfits', 'name', m->>'id', 'why', format('%s does not fit (%s), and only who made it may take back the rights on it', m->>'id', m#>>'{why,0}')) ORDER BY m->>'id'), '[]')
                FROM jsonb_array_elements(marks) m WHERE NOT public.core_may_change((m->>'id')::uuid) OR (m->>'stage' = 'substrate' AND EXISTS (
                  SELECT 1 FROM public.link l JOIN public.core_creator c ON c.node = l.dst AND c.holder <> me WHERE l.dst = (m->>'id')::uuid AND l.kind = 3 AND l.src <> me AND c.holder IN (l.src, l.by)))),
@@ -441,7 +445,7 @@ BEGIN
       access := access || public.core_release_access(me, recs, p);
       fit := fit || coalesce((SELECT jsonb_agg(jsonb_build_object('kind', f->'kind', 'records', f->'records', 'misfits', jsonb_array_length(f->'misfits'), 'why', f#>'{misfits,0,why,0}') ORDER BY f->>'kind')
                                 FROM jsonb_array_elements(p->'fit') f), '[]');
-      marked := marked || coalesce((SELECT jsonb_agg(jsonb_build_object('package', r.pkg, 'record', m->'id', 'stage', m->'stage', 'why', m->'why') ORDER BY o) FROM jsonb_array_elements(p->'marks') WITH ORDINALITY x(m, o)), '[]');
+      marked := marked || coalesce((SELECT jsonb_agg(jsonb_build_object('package', r.pkg, 'record', m->'id', 'stage', m->'stage', 'why', m->'why') ORDER BY o) FROM jsonb_array_elements(p->'marks' || coalesce(p->'passed', '[]')) WITH ORDINALITY x(m, o)), '[]');
       -- not said, and part of the digest: the texts, the revisions they replace and every link. How many records a kind has is said and no
       -- part of it: a record saved meanwhile that fits changes nothing here
       deeper := deeper || jsonb_build_object('plan', p || jsonb_build_object('fit', public.core_release_uncounted(p->'fit')), 'texts', (SELECT jsonb_agg(encode(sha256(convert_to(x.said, 'UTF8')), 'hex') ORDER BY x.o) FROM unnest(recs) x JOIN jsonb_array_elements((p->'plan') || (p->'beside')) e
@@ -480,7 +484,7 @@ BEGIN
       USING ERRCODE = '23514', CONSTRAINT = 'apply_in_the_way', DETAIL = answer::text;
   ELSIF only_these IS NOT NULL THEN
     kinds := ARRAY(SELECT DISTINCT k FROM (SELECT x->>'change' FROM jsonb_array_elements(changes) x UNION SELECT x->>'moves' FROM jsonb_array_elements(access) x
-                                           UNION SELECT 'misfits' WHERE jsonb_array_length(marked) > 0) z(k) WHERE k <> ALL (only_these) ORDER BY 1);
+                                           UNION SELECT 'misfits' WHERE marked @? '$[*] ? (@.stage != "passed by")') z(k) WHERE k <> ALL (only_these) ORDER BY 1);
     IF cardinality(kinds) > 0 THEN
       RAISE EXCEPTION 'more would happen than was named: %', array_to_string(kinds, ', ') USING ERRCODE = '23514', CONSTRAINT = 'apply_not_only_these', DETAIL = answer::text;
     END IF;

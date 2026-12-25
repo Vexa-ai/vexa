@@ -113,6 +113,7 @@ def stream_calls(root):
     at = datetime.datetime.fromisoformat
     rows = {"mark": lambda v: [(v[0], at(v[1]))], "top": lambda v: [(v[0], at(v[1]), v[2])],
             "window": lambda v: [(e["id"], uuid.UUID(e["node"]), e["body"], e["source"], uuid.UUID(e["by"]), at(e["at"])) for e in v]}
+    rows["part"], rows["cut"] = rows["window"], lambda v: [(v,)]
     bad, n = [], 0
     for call in rows:
         n += 1

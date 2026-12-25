@@ -1698,6 +1698,18 @@
    ]
   },
   {
+   "unique-id": "brain-recap.v1",
+   "node-type": "contract",
+   "name": "recap.v1",
+   "description": "recap.v1 \u2014 the recap of one call the core has the broker make with the operator's own model key",
+   "metadata": [
+    {
+     "path": "broker/contracts/recap.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
    "unique-id": "brain-agent-jobs.v1",
    "node-type": "contract",
    "name": "agent-jobs.v1",
@@ -3328,6 +3340,7 @@
       "credential-broker.v1",
       "brain-e2e-runner.v1",
       "brain-held-connections.v1",
+      "brain-recap.v1",
       "brain-agent-jobs.v1",
       "brain-inference.v1"
      ]

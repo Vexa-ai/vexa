@@ -495,12 +495,13 @@ NOT_COVERED = "the grant does not cover %s"   # grant_problem's word for a call 
 
 
 def declared_covers(connection, automation, call):
-    """a declared Grant on this connection and automation (the first one, or one for a provider) allows the call: it names no
-    calls, or names this one, so the person's next consent widens a Grant that leaves it out. Declarations not read now: True."""
+    """a Grant declared for a provider's accounts (account.grant:<provider>) on this connection and automation allows the call: it names
+    no calls, or names this one, so the person's next consent to that account widens a Grant that leaves it out. The first Grant
+    (account.first_grant) is not counted: sign-in only narrows it, and only a consent widens. Declarations not read now: True."""
     try: d = calls.declared_now()
     except Exception: return True
     for k, v in (d or {}).items():
-        if not (k == "account.first_grant" or k.startswith("account.grant:")) or not isinstance(v, dict): continue
+        if not k.startswith("account.grant:") or not isinstance(v, dict): continue
         if v.get("connection") != connection or v.get("automation") != automation: continue
         k_ = v.get("calls")
         if not isinstance(k_, list) or call in k_: return True
@@ -515,6 +516,7 @@ def grant_problem(g, facts, person, connection, automation, broker, call=None):
     if not g or str(g.get("by")) != str(person): return "no grant from this person for this automation on %s" % connection
     if g.get("ended"): return "the grant was revoked or expired: its node is ended (C6)"   # the same word as for a revoked one
     if erase.erased(str(person)): return "the person's account was erased: no grant of theirs holds"
+    if erase.stopped(str(person)): return "the person's account is being erased: no grant of theirs holds"
     gb = nodes.body_of(g)
     if check.check("broker.schema.json#/$defs/grant", gb) or gb.get("connection") != connection or gb.get("person") != person or gb.get("automation") != automation:
         return "the grant does not name this connection, person and automation"

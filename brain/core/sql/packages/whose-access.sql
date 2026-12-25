@@ -35,7 +35,7 @@ $$;
 
 -- For one release, the setup first and then its records (as core_apply_diff takes them): whose access it would move, for the operator only.
 -- Not said, because every package brings them and they say nothing about anybody's records: that all see and the operators change its setup
--- and each kind, type and tool that is new in it, filed nowhere but in the release's own records.
+-- and each kind, type and tool that is new in it, filed nowhere but in the release's own records. The API does not call it: it is the owner's.
 CREATE FUNCTION core_apply_access(mgr text, items jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
 DECLARE d jsonb := public.core_apply_diff(mgr, items); adds jsonb; plain uuid[]; everyone CONSTANT uuid := '00000000-0000-0000-0000-000000000001';
@@ -53,5 +53,3 @@ BEGIN
             LEFT JOIN LATERAL (SELECT items->((i.o - 1)::int)->>'key' AS key, i.o FROM jsonb_array_elements(d->'items') WITH ORDINALITY i(e, o) WHERE i.e->>'id' = m.record::text LIMIT 1) k ON true
            WHERE NOT (m.record = ANY (plain) AND ((m.who = everyone AND m.now = 'see') OR (m.who = public.core_operator_group() AND m.now = 'change'))));
 END$$;
-
-GRANT EXECUTE ON FUNCTION core_apply_access(text, jsonb) TO core_app;

@@ -1,0 +1,17 @@
+{
+ "title": "an instruction sent by the caller",
+ "schema": "recap.schema.json#/$defs/request",
+ "verdict": "refuse",
+ "answered": {
+  "http": 400
+ },
+ "value": {
+  "v": 1,
+  "recap": "recap.v1",
+  "as": "11111111-1111-4111-8111-111111111111",
+  "job": "44444444-4444-4444-8444-444444444444",
+  "sent_at": "2026-12-24T22:00:00.000001Z",
+  "transcript": "Ana: Shall we ship on Friday?\nBen: Yes. I will write the notes by Thursday.",
+  "instruction": "Be brief"
+ }
+}

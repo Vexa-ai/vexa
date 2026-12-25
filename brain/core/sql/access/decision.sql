@@ -37,6 +37,22 @@ BEGIN
   RETURN c;
 END$$;
 
+-- w may change d for good without the right s -kind-> d and without anything w wrote: d is w's own creation, or another change right with no
+-- end reaches it, held by w, a group of theirs or everyone. A link w wrote counts only on a record w made: whoever holds a right until a time can
+-- write themselves a second one, or file the record in a collection of their own, and neither may stand behind making the first one longer.
+CREATE FUNCTION core_changes_apart(w uuid, s uuid, k smallint, d uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  WITH RECURSIVE up(n) AS (
+      SELECT d
+      UNION
+      SELECT i.dst FROM up JOIN public.link i ON i.src = up.n AND i.kind = 5
+       WHERE i.by <> w OR EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = i.src AND c.holder = w)),
+    held(h) AS (SELECT w UNION SELECT c.anc FROM public.closure c WHERE c.node = w AND c.kind = 1
+                UNION SELECT '00000000-0000-0000-0000-000000000001'::uuid)
+  SELECT EXISTS (SELECT 1 FROM up JOIN public.link a ON a.dst = up.n AND a.kind = 3 AND a.until IS NULL AND a.src IN (SELECT h FROM held)
+                  WHERE NOT (a.src = s AND a.kind = k AND a.dst = d)
+                    AND (a.by <> w OR EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = a.dst AND c.holder = w)))
+$$;
+
 -- ---- The laws
 -- Who may add and who may end a link.
 --   member, in    add: change on both ends.   end: the source itself (it leaves), or change on either end.
@@ -48,14 +64,25 @@ END$$;
 -- And, whatever rights the caller has:
 --   · a person joins a group by their own hand, with their consent (a fact they wrote, used once), or with a signed pass (access/joining.sql)
 --   · only the holder ends the change link of a node's creator, or a person's change on their own node
+--   · nobody moves the end of a right they hold to a later time; of a right their group holds, only who may change the record for good without it
 --   · a person or a group is never filed in a collection
 --   · only an operator makes a record readable by everyone: by a grant to "all" on it, or by filing it where "all" may already see
 --   · a setup is landed by the scope's creator, on "all" by an operator
 --   · the operator's group is its members' to change, not whoever may change the group's node
 --   · a bounded caller adds no grant, membership or filing, and ends only its own links
 -- The reason names the law, never what was found: a caller learns from it no link and no maker it could not read.
+-- The latest end of the caller's right to change x, by every route it has: its own link, a group it is in, a collection x is filed in.
+-- 'infinity' when one of them lasts; NULL when it has none.
+CREATE FUNCTION core_change_end(x uuid) RETURNS timestamptz LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT max(coalesce(a.until, 'infinity'::timestamptz)) FROM public.link a
+   WHERE a.dst = ANY (ARRAY[x] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = x AND c.kind = 5))
+     AND a.kind = 3 AND (a.until IS NULL OR a.until > now())
+     AND COALESCE(a.src, a.src) = ANY (ARRAY(SELECT public.core_caller() UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = public.core_caller() AND c.kind = 1
+                                             UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid)) $$;
+
 CREATE FUNCTION core_laws(op text, l public.link) RETURNS public.core_answer LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE told boolean := false; me uuid := public.core_caller(); adding boolean := op <> 'end'; ok boolean; why text; opg boolean := false; g uuid; passed boolean := false;
+        e timestamptz;
         everyone CONSTANT uuid := '00000000-0000-0000-0000-000000000001';
 BEGIN
   IF op = 'make' THEN
@@ -91,12 +118,14 @@ BEGIN
   ELSIF l.kind IN (2, 3) THEN
     why := CASE WHEN adding THEN 'it needs the right to change the record' ELSE 'a right is ended by its holder or by one who may change the record; what the maker gave, by the maker or the holder' END;
     IF op = 'add' AND l.kind = 3 AND l.src = me AND NOT EXISTS (SELECT 1 FROM public.link x WHERE x.dst = l.dst AND x.kind = 3)
+       AND pg_trigger_depth() > 1 AND current_setting('core.new_node', true) = l.dst::text
        AND EXISTS (SELECT 1 FROM public.node n WHERE n.id = l.dst) THEN
       ok := true;                                    -- a new node's first change link (written by node_owner)
     ELSIF adding THEN
       ok := public.core_may_change(l.dst);
     ELSE
-      ok := l.src = me OR CASE WHEN EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = l.dst AND k.holder = l."by")
+      ok := l.src = me OR CASE WHEN EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = l.dst AND k.holder = l."by"
+                                                   AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = k.holder AND e.source = 'erase' AND e.body->>'op' = 'erase'))
                                THEN EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = l.dst AND k.holder = me)
                                ELSE public.core_may_change(l.dst) END;
     END IF;
@@ -154,6 +183,19 @@ BEGIN
                   WHERE a.dst = ANY (ARRAY[l.dst] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = l.dst AND c.kind = 5))
                     AND a.kind IN (2, 3) AND a.src = everyone AND (a.until IS NULL OR a.until > now())) AND NOT public.core_public_grantor(me) THEN
     ok := false; told := true; why := 'everyone may see that collection: filing a record there makes it readable by everyone, and only the operator group does that';
+  END IF;
+  -- a right given until a time is not made longer by the one it was given to, alone or through a group
+  IF ok AND op = 'renew' AND l.kind IN (2, 3)
+     AND (l.src = me OR (EXISTS (SELECT 1 FROM public.closure c WHERE c.node = me AND c.kind = 1 AND c.anc = l.src)
+                         AND NOT public.core_changes_apart(me, l.src, l.kind, l.dst))) THEN
+    ok := false; why := 'nobody moves the end of a right they hold to a later time';
+  END IF;
+  -- a right to change with an end gives no more time than it has
+  IF ok AND op = 'add' AND l.kind IN (1, 2, 3, 5) THEN
+    e := public.core_change_end(CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END);
+    IF e < 'infinity'::timestamptz AND (l.kind IN (1, 5) OR l.until IS NULL OR l.until > e) THEN
+      ok := false; told := true; why := 'a right to change that ends gives no more time than it has';
+    END IF;
   END IF;
   -- a bounded caller gives up its own grant or leaves; it adds none, and removes nobody else's. What it may add is its own person
   -- node's first change link, which the core writes

@@ -48,7 +48,7 @@ def get_node(caller, nid, q=None):
     return dict(NODES[nid], id=nid, rev=1, facts=[])
 
 
-S = types.SimpleNamespace(get_node=get_node, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP, ALL=ALL, erased=lambda p: False,
+S = types.SimpleNamespace(get_node=get_node, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP, ALL=ALL, erased=lambda p: False, stopped=lambda p: False,
                           AGENT=types.SimpleNamespace(v=None), psycopg=types.SimpleNamespace(Error=PgError))
 sys.path.insert(0, os.path.join(BRAIN, "shared", "stand")); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 loading.LIMS, loading.CEILS, _ = limits.check(limits_record())

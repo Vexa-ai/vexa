@@ -48,17 +48,16 @@ def build(b: Broker, read=None) -> APIRouter:
         if str(who["actor"]) != body.owner:
             raise HTTPException(403, "A sensor reads only the person its request is signed for")
         operation = uuid.uuid4().hex
-        with b.lock:
-            cid = body.connection_id or sensor_grants.granted_connection(b, body.owner)
-            if cid:
-                row = b.sql("SELECT * FROM connections WHERE id=? AND actor=? AND status='ready' AND "
-                            "provider='google_calendar'", (cid, body.owner), one=True)
-            else:
-                row = b.sql("SELECT * FROM connections WHERE actor=? AND status='ready' AND "
-                            "provider='google_calendar' ORDER BY created DESC", (body.owner,), one=True)
+        cid = body.connection_id or sensor_grants.granted_connection(b, body.owner)
+        if not cid:
+            newest = b.sql("SELECT id FROM connections WHERE actor=? AND status='ready' AND "
+                           "provider='google_calendar' ORDER BY created DESC", (body.owner,), one=True)
+            cid = newest["id"] if newest else ""
+        with b.connection_lock(cid):
+            row = b.sql("SELECT * FROM connections WHERE id=? AND actor=? AND status='ready' AND "
+                        "provider='google_calendar'", (cid, body.owner), one=True)
             if not row:
                 raise HTTPException(409, "No ready calendar connection for this person")
-            cid = row["id"]
             grant = sensor_grants.latest(b, body.owner, cid)
             state = sensor_grants.status(grant) if grant else "none"
             if state != "active":

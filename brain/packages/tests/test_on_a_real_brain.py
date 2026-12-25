@@ -46,7 +46,8 @@ def installed_copy(brain, git):
     os.chmod(python, 0o755)
     if git:
         env["PATH"] = programs + os.pathsep + env["PATH"]
-        for words in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "t"]):
+        for words in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "t"],
+                      ["update-ref", "refs/remotes/origin/main", "HEAD"]):   # as a clone has it: the commit is on the shared branch
             brain.run("git", "-C", top, *words, env=env)
     else:
         env["PATH"] = programs

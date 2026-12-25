@@ -45,7 +45,7 @@ def get_node(caller, nid, q=None):
                  "facts": n.get("facts", [])}, **{k: n[k] for k in ("at", "ended") if k in n})   # at, ended: a Grant node's (requests below)
 
 
-S = types.SimpleNamespace(get_node=get_node, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP, ALL=ALL, erased=lambda p: False,
+S = types.SimpleNamespace(get_node=get_node, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP, ALL=ALL, erased=lambda p: False, stopped=lambda p: False,
                           AGENT=types.SimpleNamespace(v=None), psycopg=types.SimpleNamespace(Error=Exception))
 sys.path.insert(0, os.path.join(BRAIN, "shared", "stand")); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 loading.LIMS, loading.CEILS, _ = limits.check(limits_record())
@@ -278,6 +278,20 @@ check("race: run_as's change on the item's node taken back between a send and it
       r.startswith("refused: ") and len(calls) == 1 and outcomes.reason_word(r[9:], "refused") == "no rights", (r, len(calls)))
 r, calls = race(lambda: None)
 check("race control: nothing changes between the two sends: the retry goes out and the step is done", r == "done" and len(calls) == 2, (r, len(calls)))
+
+# declared_covers itself: only a provider's declared Grant widens at a consent; the first Grant, which sign-in only narrows, does not
+_dn = grants.calls.declared_now
+_c, _a = "vexa-meetings", "00000000-0000-4000-8000-0000000000aa"
+grants.calls.declared_now = lambda: {"account.first_grant": {"connection": _c, "automation": _a, "days": 30, "calls": ["meta", "lines"]}}
+check("covers: a call only the first Grant's declaration names is not widened by any consent: not covered", grants.declared_covers(_c, _a, "lines") is False)
+grants.calls.declared_now = lambda: {"account.first_grant": {"connection": _c, "automation": _a, "days": 30, "calls": ["meta"]},
+                                     "account.grant:google": {"connection": _c, "automation": _a, "days": 30, "calls": ["meta", "lines"]}}
+check("covers: a provider's declared Grant on the same connection and automation names it: a consent widens", grants.declared_covers(_c, _a, "lines") is True)
+check("covers: ...but not a call it leaves out", grants.declared_covers(_c, _a, "other") is False)
+def _busy(): raise RuntimeError("busy")
+grants.calls.declared_now = _busy
+check("covers: declarations not read now: taken as covered (connect first, never a false refusal)", grants.declared_covers(_c, _a, "lines") is True)
+grants.calls.declared_now = _dn
 
 for b in BAD: print("  RED", b)
 print("worker grant: %d/%d" % (OK[0], OK[0] + len(BAD)))

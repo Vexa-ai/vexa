@@ -186,7 +186,7 @@ dd = 0
 for caller in callers[:8]:
     for x in nodes:
         a1 = rows(caller, "SELECT id, kind, dir FROM core_link_list(%s, NULL, NULL, NULL, NULL, NULL, 1000, false)", (x,))
-        a2 = rows(caller, "SELECT id, kind, dir FROM core_node_links(%s, NULL, NULL, NULL, NULL, NULL, 1000)", (x,))
+        a2 = w.run_owner(caller, "SELECT id, kind, dir FROM core_node_links(%s, NULL, NULL, NULL, NULL, NULL, 1000)", (x,))
         g1 = sorted((str(h), k) for h, k in rows(caller, "SELECT holder, kind FROM core_grant_list(%s, false, false, NULL, NULL, NULL, 1000)", (x,)))
         g2 = sorted((str(s), k) for s, k, u in rows(caller, "SELECT src, kind, until FROM link WHERE dst = %s AND kind BETWEEN 2 AND 3", (x,)) if u is None or u > NOW())
         dd += a1 != a2 or (may_see(caller, x) and g1 != g2)

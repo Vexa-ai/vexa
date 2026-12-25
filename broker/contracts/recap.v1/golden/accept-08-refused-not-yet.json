@@ -1,0 +1,12 @@
+{
+ "title": "refused, the time from which recaps are made has not come",
+ "schema": "recap.schema.json#/$defs/response",
+ "verdict": "accept",
+ "value": {
+  "http": 409,
+  "body": {
+   "status": "refused",
+   "reason": "not_yet"
+  }
+ }
+}

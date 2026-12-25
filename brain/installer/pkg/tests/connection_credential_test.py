@@ -122,7 +122,7 @@ except Refused as e:
     why = str(e)
 check("a provider a Connection in force names under another name is refused at install",
       why == "Feed's Connection example-diary names the credential provider example_calendar, which the Connection old-diary in force names: "
-             "the broker runs one Connection a provider", why)
+             "the broker runs one Connection a provider; end one of the two packages first", why)
 ours = Held([other], {"installed:feed": {"release": "Feed@1.0.0"}, "release:Feed@1.0.0": {"names": {"Connection": ["old-diary"]}}})
 check("unless that Connection is the package's own, in the release this one replaces", checks.refuse_shared_provider(ours, made) is None)
 check("the same Connection in force again is no clash", checks.refuse_shared_provider(Held([dict(other, name="example-diary")]), made) is None)

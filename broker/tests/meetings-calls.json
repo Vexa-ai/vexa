@@ -1,0 +1,119 @@
+{
+ "transcript.by_id": {
+  "method": "GET",
+  "path": "/transcripts/by-id/{meeting_id}",
+  "args": [
+   "meeting_id"
+  ],
+  "money": false,
+  "cap": {
+   "n": 60,
+   "per": "minute"
+  },
+  "keep": [
+   "id",
+   "platform",
+   "native_meeting_id",
+   "constructed_meeting_url",
+   "status",
+   "start_time",
+   "end_time",
+   "created_at",
+   "updated_at",
+   "data.name",
+   "data.title",
+   "data.participants",
+   "data.languages",
+   "segments.start",
+   "segments.end",
+   "segments.text",
+   "segments.language",
+   "segments.speaker",
+   "segments.completed",
+   "segments.absolute_start_time",
+   "segments.absolute_end_time",
+   "segments.segment_id",
+   "data.recordings.id",
+   "data.recordings.media_files.id",
+   "data.recordings.media_files.type",
+   "data.recordings.media_files.format",
+   "data.recordings.media_files.duration_seconds",
+   "data.recordings.media_files.capture_started_at_ms"
+  ]
+ },
+ "bot.start": {
+  "method": "POST",
+  "path": "/bots",
+  "args": [
+   "platform",
+   "native_meeting_id",
+   "meeting_url",
+   "passcode",
+   "teams_base_host",
+   "bot_name",
+   "language",
+   "recording_enabled",
+   "transcribe_enabled",
+   "bot_account",
+   "chat_notice",
+   "chat_stop_words"
+  ],
+  "money": false,
+  "cap": {
+   "n": 20,
+   "per": "hour"
+  },
+  "keep": [
+   "id",
+   "user_id",
+   "platform",
+   "native_meeting_id",
+   "constructed_meeting_url",
+   "status",
+   "start_time",
+   "end_time",
+   "created_at",
+   "updated_at",
+   "data.name",
+   "data.title",
+   "data.participants",
+   "data.languages"
+  ]
+ },
+ "recap.words": {
+  "method": "GET",
+  "path": "/transcripts/by-id/{meeting_id}",
+  "args": [
+   "meeting_id"
+  ],
+  "money": false,
+  "cap": {
+   "n": 60,
+   "per": "minute"
+  },
+  "keep": [
+   "status",
+   "start_time",
+   "segments.speaker",
+   "segments.text",
+   "data.reason",
+   "data.status_transition.reason",
+   "data.chat_leave_out_words"
+  ]
+ },
+ "recap.still_there": {
+  "method": "GET",
+  "path": "/transcripts/by-id/{meeting_id}",
+  "args": [
+   "meeting_id"
+  ],
+  "money": false,
+  "cap": {
+   "n": 60,
+   "per": "minute"
+  },
+  "keep": [
+   "status"
+  ]
+ }
+}

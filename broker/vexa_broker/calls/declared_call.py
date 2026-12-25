@@ -1,6 +1,6 @@
-"""declared_call.py · one call a Connection lists, made with a person's key.
+"""declared_call.py · one call a Connection lists, made with a person's key (steps 5 and 6).
 
-Nothing here is written for one Connection. The rules:
+Nothing here is written for one Connection. The rules (item 29's design, point 5):
 
 * Arguments fill the path's `{name}` places first (URL-encoded; a value may not hold `/` or `..`); the rest, with the call's
   `fixed` values, are query values on GET and DELETE and a JSON body otherwise, a dotted name making a nested field.
@@ -238,9 +238,20 @@ def keep(value: Any, paths) -> Any:
     return out if out is not None else {}
 
 
-def _status(code: int, headers) -> None:
+def _deleted(raw: bytes) -> bool:
+    """whether a 410 says that what was asked for is deleted. A 410 alone does not: a calendar's sync token that ran out answers it too,
+    and the reader of a calendar starts afresh at `provider_refused`."""
+    try:
+        return json.loads(raw)["detail"]["error"] == "transcript_deleted"
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return False
+
+
+def _status(code: int, headers, raw: bytes = b"") -> None:
     if 200 <= code < 300:
         return
+    if code == 410 and _deleted(raw):
+        raise Refused("gone")
     if code == 404:
         raise Refused("not_found")
     if code == 429:
@@ -392,7 +403,7 @@ def call(connection: dict, name: str, args: dict, key: Optional[str], *, person:
         del headers, kw
     if drafts:
         return keep(_made(code, rh, raw), c.get("keep"))
-    _status(code, rh)
+    _status(code, rh, raw)
     if not raw:
         return keep({}, c.get("keep"))
     try:

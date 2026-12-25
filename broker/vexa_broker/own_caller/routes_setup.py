@@ -136,7 +136,7 @@ def build(b: Broker) -> APIRouter:
         except (ValueError, secret_service.ServiceError) as e:
             # Both raise only fixed sentences of this package's own (connection_setup, secret_service).
             raise HTTPException(422, f"Invalid setup specification: {e}") from None
-        with b.lock:
+        with b.connection_lock(cid), b.lock:
             current = b.connection(who, cid)
             previous = json.loads(current["setup_spec"] or "{}")
             if previous.get("oauth") and not spec.get("oauth"):
@@ -191,7 +191,7 @@ def build(b: Broker) -> APIRouter:
             config, host = custom_config(value, spec, body)
         except secret_service.ServiceError as e:
             raise HTTPException(400, str(e)) from None
-        with b.lock:
+        with b.connection_lock(cid), b.lock:
             current = b.connection(who, cid)
             if current["setup_spec"] and (body.setup_request != current["setup_request"] or current["setup_spec"] != row["setup_spec"]):
                 raise HTTPException(409, "Setup changed; review the updated form and save again")
@@ -205,7 +205,7 @@ def build(b: Broker) -> APIRouter:
     @router.post("/api/connections/{cid}/oauth-application")
     def save_oauth_application(cid: str, request: Request, body: OAuthApplicationBody):
         who = b.identity(request, {"human"})
-        with b.lock:
+        with b.connection_lock(cid), b.lock:
             row = b.connection(who, cid)
             spec = json.loads(row["setup_spec"] or "{}")
             if row["provider"] != "custom_secret" or not spec.get("oauth"):

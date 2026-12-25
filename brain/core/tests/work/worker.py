@@ -46,7 +46,7 @@ w.run_owner(ADMIN, "UPDATE core_worker_id SET id = %s", (OTHER,))
 C.add("2 core_worker_id set by the owner to another identity: the check counts 2 (extra and missing)", w.one("SELECT core_worker_check()") == 2)
 C.add("2 core_worker_repair() answers 2, then the check reads 0", w.run_owner(ADMIN, "SELECT core_worker_repair()")[0][0] == 2 and w.one("SELECT core_worker_check()") == 0)
 G = w.run(ADMIN, "SELECT core_node_new(%s)::text", (J({"kind": "Group"}),))[0][0]
-w.run(ADMIN, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, 3, now() + interval '1 hour')", (WK, G))   # the join stand-in (lib.World.join)
+w.run(ADMIN, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, 3, NULL)", (WK, G))   # the join stand-in (lib.World.join)
 w.run(WK, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 1)", (WK, G))
 C.add("2 a membership of the worker in any group: the check counts 1", w.one("SELECT core_worker_check()") == 1)
 su2, app2 = fresh_db("core_worker_id2"); w2 = World("core_worker_id2", su2, app2)

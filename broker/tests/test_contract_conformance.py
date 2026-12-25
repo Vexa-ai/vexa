@@ -33,6 +33,7 @@ MODELS = {
     "HookEventsRequest": models.HookEventsBody,
     "BotAccountRequest": bot_bodies.BotAccountBody,
     "DefaultCredentialRequest": bot_bodies.DefaultCredentialBody,
+    "LiveKitServerRequest": bot_bodies.LiveKitServerBody,
 }
 #: The request shapes of the deleted routes: their goldens stay in the shared contract.
 DELETED_SHAPES = {"PrepareRequest", "CustomSecretRequest", "OAuthApplicationRequest", "AccountReadRequest",
@@ -44,7 +45,7 @@ BROKER_V1 = {("POST", "/request"), ("POST", "/stream"), ("POST", "/bytes"), ("PO
 #: held-connections.v1 (contracts/held-connections.v1, held/door.py), served beside both.
 HELD = {("POST", "/held/list"), ("POST", "/held/secret"), ("POST", "/held/state"), ("POST", "/held/ticket"), ("POST", "/held/redeem")}
 #: services a person connects themself (connect/own_key.py): the page's two routes and the core's signed one
-OWN = {("POST", "/api/own/{rid}/view"), ("POST", "/api/own/{rid}/connect"), ("POST", "/own"),
+OWN = {("POST", "/api/own/{rid}/view"), ("POST", "/api/own/{rid}/connect"), ("POST", "/own"), ("POST", "/recap"),
        ("POST", "/api/own/callback"), ("POST", "/api/own/{rid}/disconnect")}      # connect/own_app.py
 #: the bot-account door (bots/)
 BOTS = {("POST", p) for p in BOT_PATHS}

@@ -16,6 +16,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Optional
 
+from ..obs import log_event
 from .port import KEEP_VERSIONS, Record, StoreUnavailable, check_path
 
 
@@ -43,6 +44,7 @@ class LocalEncryptedStore:
         self._key_id = hashlib.sha256(b"vexa-credential-store-key-id\0" + key).hexdigest()[:16]
         self._db = Path(db_path)
         self._lock = threading.Lock()
+        self._mixed_logged = False
         try:
             with closing(self._connect()) as c:
                 c.execute(
@@ -52,6 +54,17 @@ class LocalEncryptedStore:
                 )
         except sqlite3.Error:
             raise StoreUnavailable("config") from None
+        self._index()
+
+    def _index(self) -> None:
+        """the readiness check asks which keys the rows are under; this index answers it without reading the rows. A store
+        that cannot take it now (read only, full, or held by another writer) opens without it and is read as before"""
+        try:
+            with closing(self._connect()) as c:
+                c.execute("PRAGMA busy_timeout=1000")
+                c.execute("CREATE INDEX IF NOT EXISTS secret_versions_key_id ON secret_versions(key_id)")
+        except sqlite3.Error:
+            log_event("broker_fault", level="warning", fields={"source": "store", "kind": "index_not_made"})
 
     def _connect(self) -> sqlite3.Connection:
         c = sqlite3.connect(self._db, timeout=10, isolation_level=None)
@@ -140,6 +153,15 @@ class LocalEncryptedStore:
         except sqlite3.Error:
             raise StoreUnavailable("transport") from None
 
+    def count(self) -> tuple[int, int]:
+        """How many records are here, and how many of them were last written with another key. Nothing is decrypted."""
+        try:
+            with closing(self._connect()) as c:
+                return c.execute("SELECT COUNT(*), COALESCE(SUM(key_id<>?), 0) FROM secret_versions AS s WHERE version="
+                                 "(SELECT MAX(version) FROM secret_versions WHERE path=s.path)", (self._key_id,)).fetchone()
+        except sqlite3.Error:
+            raise StoreUnavailable("transport") from None
+
     def paths(self, folder: str) -> list[str]:
         """Every path under ``folder``."""
         try:
@@ -150,9 +172,21 @@ class LocalEncryptedStore:
         return sorted(path for (path,) in held if path.startswith(folder + "/"))
 
     def healthy(self) -> bool:
+        """True when the store is empty or holds a row written under this key. A store whose every
+        row was written under another key was opened with the wrong key: ``integrity``, so the
+        broker is not ready rather than failing each stored connection and writing new rows that
+        the right key cannot read. Rows of another key beside rows of this one stay unreadable on
+        their own paths and do not take the others down; the store stays ready and logs one
+        ``integrity_mixed`` fault line per process, since either key may be the wrong one."""
         try:
             with closing(self._connect()) as c:
-                c.execute("SELECT 1 FROM secret_versions LIMIT 1").fetchall()
-            return True
+                ours = c.execute("SELECT 1 FROM secret_versions WHERE key_id=? LIMIT 1", (self._key_id,)).fetchone()
+                other = c.execute("SELECT 1 FROM secret_versions WHERE key_id<>? LIMIT 1", (self._key_id,)).fetchone()
         except sqlite3.Error:
             return False
+        if other is not None and ours is None:
+            raise StoreUnavailable("integrity")
+        if other is not None and not self._mixed_logged:
+            self._mixed_logged = True
+            log_event("broker_fault", level="warning", fields={"source": "store", "kind": "integrity_mixed"})
+        return True

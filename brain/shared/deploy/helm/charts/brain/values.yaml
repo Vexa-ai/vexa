@@ -54,8 +54,6 @@ googleSignin:
   sessionKey: {name: "", key: state.key}                # Secret holding >= 32 random bytes (BRAIN_SESSION_KEY_FILE), one for every pod
   sessionSeconds: 43200
   epoch: ""                                            # BRAIN_SESSION_EPOCH: set per release (a new value ends every session); required when enabled
-  # a person signed in by link has a member's standing; people who signed in with Google before are new, empty persons here;
-  # the broker's Gmail and Calendar consent then needs broker.calendarClient (README.md, step 5)
   open: ""                                             # BRAIN_OPEN_SIGNIN: "" (unset: off, the core's default 0), "0", "invited" (only the operator's invite list) or "1" (every Google-verified address outside hd); needs enabled
   # More OpenID Connect providers beside it, each with its own client (BRAIN_SIGNIN_PROVIDERS; shared/deploy/signin/README.md). [] (default): none.
   # - {id: acme, name: Acme ID, issuer: https://id.example.com, authUrl: https://id.example.com/authorize, tokenUrl: https://id.example.com/token,

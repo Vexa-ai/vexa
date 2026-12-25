@@ -186,7 +186,8 @@ def test_no_source_names_a_deleted_sender():
 BOTS_KEY = "VEXA_CONNECTIONS_BOTS_KEY_FILE"
 EVERY_KEY = (BOTS_KEY, "VEXA_CONNECTIONS_GIT_KEY_FILE", "VEXA_CONNECTIONS_SENSORS_KEY_FILE")
 PROBES = {("GET", "/health"), ("GET", "/ready")}
-BOT_ACCOUNTS = {("POST", "/api/internal/bot-account"), ("POST", "/api/internal/default-credential")}
+BOT_ACCOUNTS = {("POST", "/api/internal/bot-account"), ("POST", "/api/internal/default-credential"),
+                ("POST", "/api/internal/livekit-server")}
 BRAIN = {
     ("GET", "/health"),
     ("GET", "/ready"),
@@ -221,7 +222,7 @@ BRAIN = {
     ("POST", "/api/own/{rid}/connect"),
     ("POST", "/api/own/callback"),
     ("POST", "/api/own/{rid}/disconnect"),
-    ("POST", "/own"),
+    ("POST", "/own"), ("POST", "/recap"),
 }
 
 

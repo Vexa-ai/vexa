@@ -106,7 +106,8 @@ def test_the_image_pins_each_connection_to_the_host_and_header_it_uses():
     assert {n: {k: v for k, v in p.items() if k not in ("hook", "calls", "provider", "body")} for n, p in pins.items() if "service" not in p and "public" not in p} == {
         "vexa-meetings": {"host": "api.cloud.vexa.ai", "key_header": "X-API-Key", "relay": {
             "transcript.live": "/ws", "transcript.get": "/transcripts/{platform}/{native_meeting_id}",
-            "recording.media": "/recordings/{recording_id}/media/{media_file_id}/raw"}},
+            "recording.media": "/recordings/{recording_id}/media/{media_file_id}/raw"},
+            "unkept": ["recap.words", "recap.still_there"]},
         "google-calendar": {"host": "www.googleapis.com", "key_header": None},
         "gmail": {"host": "gmail.googleapis.com", "key_header": None},
         "browser-profile": {"host": None, "key_header": None, "hand_out_to": ["browser-host"]}}

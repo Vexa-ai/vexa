@@ -12,4 +12,5 @@ Every way a key is used lies in one folder, so one can read all of them.
 | `file.py` | an answer that is a file, passed on as it comes |
 | `lines.py` | an answer that stays open |
 | `feed.py` | one line to the service, any number of readers |
+| `recap.py` | `POST /recap`: a call's words made into a recap with the operator's own key; off by default |
 | `model.py` | a paid call of a model: agreed to, reserved, settled |

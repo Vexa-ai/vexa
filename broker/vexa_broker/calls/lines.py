@@ -1,4 +1,4 @@
-"""broker.v1 `POST /stream`: one feed of a Connection, held open under the owner's Grant.
+"""broker.v1 `POST /stream`: one feed of a Connection, held open under the owner's Grant (step 1).
 
 1. the body is a broker.v1 `stream` and its Ed25519 signature is the core's (as routes_request.Door.verify: the exact bytes,
    `sent_at` within 60 s, a signature seen once);

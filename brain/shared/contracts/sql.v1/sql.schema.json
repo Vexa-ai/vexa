@@ -169,13 +169,6 @@
    "sql": "packages/release.sql",
    "writes": []
   },
-  "core_apply_access(text, jsonb)": {
-   "caller": "any",
-   "refuses": [],
-   "returns": "jsonb",
-   "sql": "packages/whose-access.sql",
-   "writes": []
-  },
   "core_apply_diff(text, jsonb)": {
    "caller": "operator",
    "refuses": [
@@ -326,6 +319,18 @@
    "sql": "records/erase.sql",
    "writes": []
   },
+  "core_erase_stop(boolean)": {
+   "caller": "any",
+   "refuses": [
+    "23514",
+    "42501"
+   ],
+   "returns": "boolean",
+   "sql": "records/erase.sql",
+   "writes": [
+    "fact insert"
+   ]
+  },
   "core_erase_self(text)": {
    "caller": "any",
    "refuses": [
@@ -337,8 +342,10 @@
    "writes": [
     "node update",
     "node delete",
+    "link insert",
     "link delete",
     "fact insert",
+    "fact update",
     "fact delete"
    ]
   },
@@ -598,13 +605,6 @@
     "node insert"
    ]
   },
-  "core_node_links(uuid, integer, text[], text, smallint, uuid, integer)": {
-   "caller": "any",
-   "refuses": [],
-   "returns": "TABLE(id uuid, kind smallint, dir text)",
-   "sql": "reading/links.sql",
-   "writes": []
-  },
   "core_node_new(text)": {
    "caller": "any",
    "refuses": [],
@@ -683,13 +683,6 @@
    "refuses": [],
    "returns": "boolean",
    "sql": "access/operator.sql",
-   "writes": []
-  },
-  "core_own_linked(uuid, smallint)": {
-   "caller": "any",
-   "refuses": [],
-   "returns": "TABLE(id uuid, body text, mine boolean)",
-   "sql": "reading/count.sql",
    "writes": []
   },
   "core_receipt(text, text, jsonb)": {
@@ -829,10 +822,28 @@
    "sql": "reading/changes.sql",
    "writes": []
   },
+  "core_stream_cut(numeric, bigint, integer)": {
+   "caller": "any",
+   "refuses": [
+    "22023"
+   ],
+   "returns": "bigint",
+   "sql": "reading/changes.sql",
+   "writes": []
+  },
   "core_stream_mark()": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(h numeric, t timestamp with time zone)",
+   "sql": "reading/changes.sql",
+   "writes": []
+  },
+  "core_stream_part(numeric, bigint, bigint, uuid[], integer)": {
+   "caller": "any",
+   "refuses": [
+    "22023"
+   ],
+   "returns": "TABLE(id bigint, node uuid, body jsonb, source text, by uuid, at timestamp with time zone)",
    "sql": "reading/changes.sql",
    "writes": []
   },
@@ -935,13 +946,6 @@
    "sql": "packages/tools.sql",
    "writes": []
   },
-  "core_vouched_now(uuid)": {
-   "caller": "any",
-   "refuses": [],
-   "returns": "boolean",
-   "sql": "packages/tools.sql",
-   "writes": []
-  },
   "core_walk_step(uuid, smallint, boolean, uuid, integer, integer)": {
    "caller": "any",
    "refuses": [],
@@ -975,15 +979,6 @@
    "writes": [
     "fact insert"
    ]
-  },
-  "core_write_decisions()": {
-   "caller": "operator",
-   "refuses": [
-    "42501"
-   ],
-   "returns": "TABLE(class text, kind smallint, op text, rules text, core text, n bigint, first_at timestamp with time zone, last_at timestamp with time zone)",
-   "sql": "access/rules.sql",
-   "writes": []
   },
   "core_write_enforce_off(text[], text)": {
    "caller": "operator",

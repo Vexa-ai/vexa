@@ -33,13 +33,13 @@ from fastapi.responses import JSONResponse
 from .door import assertion, identity_token
 from . import assemble, bots, routes as route_table
 from .connect import accounts as routes_connections, grant, own_key as own_keys
-from .google import routes_sensors
+from .google import providers, routes_sensors
 from .held import door as routes_held
 from .hooks import receive as routes_hooks
 from . import own_caller
-from .calls import request as routes_request
+from .calls import recap as routes_recap, request as routes_request
 from .broker import Broker, route_of, shared, signed_session, unwatched
-from .outside.faults import ProviderError, UpstreamFault
+from .outside.faults import UpstreamFault
 from .obs import TraceMiddleware, log_event, set_session
 from .door.refusals import OWN_ROUTE, ReasonedError, refusal_reason
 from .store import StoreUnavailable
@@ -56,9 +56,9 @@ HOOK_PATH = re.compile(r"^/hooks/hk_[0-9a-f]{32}$")
 
 def _signed_in_the_call(method: str, path: str) -> bool:
     """A brain's routes whose only credential is a signature in the call, checked by the route: the core's Ed25519 one over the body
-    (`calls/request.py`, `calls/lines.py`, `held/door.py`), or a sender's to a hook. ``path`` is the raw scope path, the one the
+    (`calls/request.py`, `calls/lines.py`, `calls/recap.py`, `held/door.py`), or a sender's to a hook. ``path`` is the raw scope path, the one the
     router matches (`request.url.path` is rebuilt and loses \\t\\r\\n)."""
-    return method == "POST" and (path in ("/request", "/stream", "/bytes", own_keys.PATH, *routes_held.PATHS.values())
+    return method == "POST" and (path in ("/request", "/stream", "/bytes", own_keys.PATH, routes_recap.PATH, *routes_held.PATHS.values())
                                  or HOOK_PATH.fullmatch(path) is not None)
 
 
@@ -82,7 +82,7 @@ def create_app(broker: Broker, routes: str, door=None) -> FastAPI:
         # `reason` is the caller's to act on (`door/refusals.py`); `detail` stays the person's sentence.
         return JSONResponse({"detail": exc.detail, "reason": exc.reason}, exc.status_code)
 
-    @app.exception_handler(ProviderError)
+    @app.exception_handler(providers.ProviderError)
     async def provider_refusal(request, exc):
         # The person can act on it (reconnect, grant a permission, fix an argument).
         b.refused("provider", "refused", route_of(request.url.path))
@@ -120,7 +120,7 @@ def create_app(broker: Broker, routes: str, door=None) -> FastAPI:
             person = {}
             if claims["role"] in ("agent", "git"):
                 person = b.person_signed(request.headers.get(identity_token.HEADER, "").strip(), claims["actor"])
-            # The session is the gateway's word. A worker's signed identity names
+            # THE SESSION IS THE GATEWAY'S WORD (Vexa-ai/vexa#1783). A worker's signed identity names
             # the unit its delegation was minted for; the assertion must audit under that unit and no
             # other, so `audit.session` joins to the logs of the chat or job that used the credential.
             unit = signed_session(person)
@@ -161,7 +161,8 @@ def create_app(broker: Broker, routes: str, door=None) -> FastAPI:
         """Readiness: the credential store answers THIS broker (`Store.healthy`, an authenticated
         check). 503 while it does not, so no traffic is sent to a broker that would refuse every
         credential operation; the answer and the fault line name the kind (`config` for a store
-        that refuses the broker's credential, `transport` for one that does not answer)."""
+        that refuses the broker's credential, `transport` for one that does not answer,
+        `integrity` for a local store opened with another key)."""
         body = {"service": "credential-broker", "store": b.store.name}
         outside = getattr(app.state, "outside_list", None)
         if outside is not None:
@@ -186,6 +187,7 @@ def create_app(broker: Broker, routes: str, door=None) -> FastAPI:
     elif bots_door is not None:
         app.include_router(bots.accounts.build(b))
         app.include_router(bots.defaults.build(b))
+        app.include_router(bots.livekit.build(b))      # takes delete alone unless VEXA_CONNECTIONS_LIVEKIT_SERVERS=on
     given = {"VEXA_CONNECTIONS_BOTS_KEY_FILE": b.settings.bots_key_file, "VEXA_CONNECTIONS_GIT_KEY_FILE": b.settings.git_key_file,
              "VEXA_CONNECTIONS_SENSORS_KEY_FILE": b.settings.key_files.get("sensors")}
     # exactly the owned list, or no app (`routes.py`)
@@ -217,3 +219,4 @@ def _brain_routes(app: FastAPI, b: Broker, door) -> None:
     own = own_keys.build(b, door)                 # services a person connects themself, with their own key
     app.include_router(own)
     app.state.own_keys = own.own
+    app.include_router(routes_recap.build(b, door, own_keys._holds))

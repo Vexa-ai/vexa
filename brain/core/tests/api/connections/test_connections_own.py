@@ -114,7 +114,7 @@ def world(me=ME, g="ok", settings=None):
     calls.door_session = lambda h: (me, "s", None, None, None) if h.headers.get("Cookie") else None
     stand_in(types.SimpleNamespace(write=lambda *a, **k: WRITES.append(a), tx=lambda *a, **k: WRITES.append(("tx",) + a), long_lived=lambda: None, unheld=lambda h: None))
     GRANT[0] = grant() if g == "ok" else g
-    stand_in(types.SimpleNamespace(erased=lambda p: False, seedkeys=types.SimpleNamespace(OPERATOR="op"),
+    stand_in(types.SimpleNamespace(erased=lambda p: False, stopped=lambda p: False, seedkeys=types.SimpleNamespace(OPERATOR="op"),
                                 write=lambda *a, **k: WRITES.append(a)))
     grants.grant_of = lambda person, conn, auto: GID
     nodes.node_or_none = lambda caller, nid, kinds=None: GRANT[0] if nid == GID else None

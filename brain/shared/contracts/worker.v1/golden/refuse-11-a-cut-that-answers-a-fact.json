@@ -1,0 +1,8 @@
+{
+ "title": "a cut that answers a fact",
+ "schema": "worker.schema.json#/$defs/cut_answer",
+ "verdict": "refuse",
+ "value": {
+  "id": 7
+ }
+}

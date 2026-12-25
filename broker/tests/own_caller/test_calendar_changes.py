@@ -92,13 +92,71 @@ def test_a_notified_change_leaves_its_own_audit_row(signed, calendar, broker):
     recorded as its own act — which change, how many attendees — beside the change itself."""
     cid = calendar()
     policy = {"notify_attendees": True, "calendars": None, "attendee_domains": None}
-    with patch.object(providers, "write_calendar_event", return_value={**CREATED, "notified": True}):
+    def created(*args, recipients=None, **kwargs):
+        recipients.update(kwargs["fields"]["attendees"] if kwargs["notify"] else [])
+        return {**CREATED, "notified": kwargs["notify"]}
+
+    with patch.object(providers, "write_calendar_event", side_effect=created):
         assert signed("agent", "POST", path(cid), {**CREATE, "notify": True, "policy": policy}).status_code == 200
         quiet = {**CREATE, "request_id": "fixture-event-0002", "policy": policy}
         assert signed("agent", "POST", path(cid), quiet).status_code == 200
     rows = broker.sql("SELECT action, outcome, operation_id FROM audit WHERE connection=? AND "
                       "action='calendar.attendees_notified'", (cid,), rows=True)
     assert [(r["outcome"], r["operation_id"]) for r in rows] == [("sent:1", "fixture-event-0001")]
+
+
+def _notified_through_the_route(signed, calendar, broker, action, event, extra):
+    """The route's audit row for a notified change, with Google mocked behind the real adapter."""
+    cid = calendar()
+    real = providers.write_calendar_event
+
+    def respond(req):
+        if req.method == "GET":
+            return httpx.Response(200, json=event)
+        if req.method == "DELETE":
+            return httpx.Response(204)
+        sent = json.loads(req.content).get("attendees")
+        # Google's answer marks the person and rooms among the attendees it holds after the change.
+        held = event.get("attendees", []) if sent is None else [
+            {"email": a["email"], **({"self": True} if a["email"] == "me@example.test" else {}),
+             **({"resource": True} if a["email"].endswith("@resource.test") else {})} for a in sent]
+        return httpx.Response(200, json={"id": "0a1b2c3d4e", "attendees": held})
+
+    def against_google(*args, **kwargs):
+        with httpx.Client(transport=httpx.MockTransport(respond)) as c:
+            return real(*args, **{**kwargs, "http": c})
+
+    policy = {"notify_attendees": True, "calendars": None, "attendee_domains": None}
+    body = {"request_id": "fixture-event-0003", "action": action, "event_id": "0a1b2c3d4e", "notify": True,
+            "policy": policy, **extra}
+    with patch.object(providers, "write_calendar_event", side_effect=against_google):
+        r = signed("agent", "POST", path(cid), body)
+    assert r.status_code == 200, r.text
+    rows = broker.sql("SELECT outcome FROM audit WHERE connection=? AND action='calendar.attendees_notified'",
+                      (cid,), rows=True)
+    return [row["outcome"] for row in rows]
+
+
+GUESTS = [{"email": "me@example.test", "self": True, "organizer": True}, {"email": "ada@example.test"},
+          {"email": "bo@example.test"}, {"email": "cy@example.test"}, {"email": "room@resource.test", "resource": True}]
+
+
+def test_a_notified_cancel_counts_the_events_attendees(signed, calendar, broker):
+    own = {"id": "0a1b2c3d4e", "status": "confirmed", "organizer": {"self": True}, "attendees": GUESTS}
+    assert _notified_through_the_route(signed, calendar, broker, "calendar.event.cancel", own, {}) == ["sent:3"]
+
+
+def test_a_notified_update_counts_the_attendees_before_and_after_once(signed, calendar, broker):
+    own = {"id": "0a1b2c3d4e", "status": "confirmed", "organizer": {"self": True}, "attendees": GUESTS}
+    after = {"attendees": ["ADA@example.test", "dee@example.test"]}
+    assert _notified_through_the_route(signed, calendar, broker, "calendar.event.update", own, after) == ["sent:4"]
+
+
+def test_a_notified_create_naming_the_person_and_a_room_counts_neither(signed, calendar, broker):
+    named = {"attendees": ["me@example.test", "ada@example.test", "room@resource.test"]}
+    create = {k: CREATE[k] for k in ("title", "start", "end")}
+    body = {**named, **create, "event_id": ""}
+    assert _notified_through_the_route(signed, calendar, broker, "calendar.event.create", {}, body) == ["sent:1"]
 
 
 def _worker(regime="autonomous"):

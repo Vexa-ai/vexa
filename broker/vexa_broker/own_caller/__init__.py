@@ -1,6 +1,6 @@
 """A caller of its own: the connection, Git and mail routes of a deployment whose own service signs the calls (README.md)."""
 from ..broker import Broker as Core
-from ..bots import accounts, defaults
+from ..bots import accounts, defaults, livekit
 from ..google import routes_sensors
 from . import providers, routes_git, routes_mail, routes_setup, routes_use
 from .broker import Broker
@@ -21,6 +21,7 @@ def mount(app, b: Core) -> None:
     app.include_router(routes_sensors.build(b, lambda value, cursor: providers.calendar_changes(value, cursor)))
     app.include_router(accounts.build(b))
     app.include_router(defaults.build(b, frozenset(b.key_files()) - PERSON_ROLES))
+    app.include_router(livekit.build(b))
     if b.settings.git_key_file:
         app.include_router(routes_git.build(b))
     if b.settings.key_files.get("sensors"):

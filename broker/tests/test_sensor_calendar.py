@@ -181,3 +181,70 @@ def test_links_keep_the_candidate_order_dedupe_and_cap():
     assert len(got) == 20 and len(set(got)) == 20 and got[3] == "https://h0.example-meet.test/x"
     assert all(len(u) <= 500 for u in links({"description": "https://example-meet.test/" + "a" * 900}, HOSTS))
     assert links({"summary": "lunch"}, HOSTS) == []
+
+
+def test_a_read_that_runs_out_of_pages_resumes_where_it_stopped(monkeypatch):
+    from vexa_broker.google import calendar_sync
+    monkeypatch.setattr(calendar_sync, "PAGES_MAX", 2)
+    seen = []
+
+    def respond(req):
+        params = dict(req.url.params)
+        seen.append(params)
+        page = params.get("pageToken", "p1")
+        body = {"items": [{"id": "e-" + page, "status": "confirmed", "summary": page}]}
+        body.update({"p1": {"nextPageToken": "p2"}, "p2": {"nextPageToken": "p3"}, "p3": {"nextSyncToken": "tok-9"}}[page])
+        return httpx.Response(200, json=body)
+    now = datetime(2027, 3, 1, tzinfo=timezone.utc)
+    with httpx.Client(transport=httpx.MockTransport(respond)) as c:
+        first = calendar_changes({"access_token": "x"}, None, http=c, now=now, hosts=HOSTS)
+        second = calendar_changes({"access_token": "x"}, first["cursor"], http=c, hosts=HOSTS)
+    assert [e["event_id"] for e in first["items"]] == ["e-p1", "e-p2"] and not first["resync_required"]
+    assert first["cursor"] and len(first["cursor"]) <= 4096
+    assert [e["event_id"] for e in second["items"]] == ["e-p3"] and second["cursor"] == "tok-9"
+    resumed = seen[2]
+    assert resumed["pageToken"] == "p3" and "syncToken" not in resumed
+    assert (resumed["timeMin"], resumed["timeMax"]) == (seen[0]["timeMin"], seen[0]["timeMax"])
+
+
+def test_a_read_of_changes_that_runs_out_of_pages_resumes_under_its_sync_token(monkeypatch):
+    from vexa_broker.google import calendar_sync
+    monkeypatch.setattr(calendar_sync, "PAGES_MAX", 1)
+    seen = []
+
+    def respond(req):
+        params = dict(req.url.params)
+        seen.append(params)
+        if "pageToken" in params:
+            return httpx.Response(200, json={"items": [], "nextSyncToken": "tok-2"})
+        return httpx.Response(200, json={"items": [], "nextPageToken": "p2"})
+    with httpx.Client(transport=httpx.MockTransport(respond)) as c:
+        first = calendar_changes({"access_token": "x"}, "tok-1", http=c, hosts=HOSTS)
+        second = calendar_changes({"access_token": "x"}, first["cursor"], http=c, hosts=HOSTS)
+    assert first["cursor"].startswith("page:") and second["cursor"] == "tok-2"
+    assert (seen[1]["syncToken"], seen[1]["pageToken"]) == ("tok-1", "p2")
+
+
+def test_a_resume_cursor_that_cannot_be_read_asks_for_a_new_read():
+    def respond(req):
+        raise AssertionError("nothing is read for a cursor that cannot be read")
+    with httpx.Client(transport=httpx.MockTransport(respond)) as c:
+        for cursor in ("page:", "page:not-base64!", "page:" + "e30="):
+            assert calendar_changes({"access_token": "x"}, cursor, http=c, hosts=HOSTS) == {
+                "items": [], "cursor": None, "resync_required": True}
+
+
+def test_a_page_token_google_no_longer_takes_asks_for_a_new_read(monkeypatch):
+    from vexa_broker.google import calendar_sync
+    monkeypatch.setattr(calendar_sync, "PAGES_MAX", 1)
+
+    def respond(req):
+        if "pageToken" in req.url.params:
+            return httpx.Response(400, json={"error": {"message": "Invalid page token"}})
+        return httpx.Response(200, json={"items": [], "nextPageToken": "p2"})
+    with httpx.Client(transport=httpx.MockTransport(respond)) as c:
+        first = calendar_changes({"access_token": "x"}, None, http=c, now=datetime(2027, 3, 1, tzinfo=timezone.utc),
+                                 hosts=HOSTS)
+        again = calendar_changes({"access_token": "x"}, first["cursor"], http=c, hosts=HOSTS)
+    assert first["cursor"].startswith("page:")
+    assert again == {"items": [], "cursor": None, "resync_required": True}
