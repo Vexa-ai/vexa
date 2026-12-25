@@ -403,6 +403,7 @@ services:
       - RUNTIME_DISCORD_BOT_MEMORY_MB
       - SIGNED_IN_BROWSER_IMAGE
       - RUNTIME_BOT_SECRET_FILE
+      - RUNTIME_BROWSER_SESSION_SUBDOMAIN
       - VEXA_BOT_FAILURE_LOGS
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Spawned workloads never join the control-plane network. A meeting bot joins `bots`
