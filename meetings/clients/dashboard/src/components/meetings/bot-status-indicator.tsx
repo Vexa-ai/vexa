@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
 import { vexaAPI } from "@/lib/api";
 import { toast } from "sonner";
-import type { MeetingStatus, Platform } from "@/types/vexa";
+import type { MeetingData, MeetingStatus, Platform } from "@/types/vexa";
 import { DocsLink } from "@/components/docs/docs-link";
 
 // Timeout in seconds before showing a warning
@@ -18,8 +18,8 @@ interface BotStatusIndicatorProps {
   status: MeetingStatus;
   platform: string;
   meetingId: string;
-  createdAt?: string;
-  updatedAt?: string;
+  /** When the bot entered its current status, as the meeting's status history says. */
+  statusSince?: string;
   errorMessage?: string;
   transcribeEnabled?: boolean;
   onRetry?: () => void;
@@ -51,10 +51,18 @@ const STATUS_ORDER: Record<string, number> = {
   failed: -1,
 };
 
-export function BotStatusIndicator({ status, platform, meetingId, createdAt, updatedAt, errorMessage, transcribeEnabled = true, onRetry, onStopped }: BotStatusIndicatorProps) {
+/** When a meeting's bot entered `status`: the time of the row's last transition, when that transition led there. */
+export function statusEnteredAt(status: MeetingStatus, data?: MeetingData): string | undefined {
+  const transitions = data?.status_transition ?? [];
+  const last = transitions[transitions.length - 1];
+  return last && last.to === status ? last.timestamp : undefined;
+}
+
+export function BotStatusIndicator({ status, platform, meetingId, statusSince, errorMessage, transcribeEnabled = true, onRetry, onStopped }: BotStatusIndicatorProps) {
   const [dots, setDots] = useState("");
-  const [isTimedOut, setIsTimedOut] = useState(false);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const timeoutSeconds = status === "requested" ? REQUESTED_TIMEOUT_SECONDS : status === "joining" ? JOINING_TIMEOUT_SECONDS : null;
+  const [elapsed, setElapsed] = useState({ status, seconds: 0 });
+  const elapsedSeconds = elapsed.status === status ? elapsed.seconds : 0;
   const [isStopping, setIsStopping] = useState(false);
 
   const handleStopBot = useCallback(async () => {
@@ -84,35 +92,16 @@ export function BotStatusIndicator({ status, platform, meetingId, createdAt, upd
     }
   }, [status]);
 
-  // Track elapsed time and check for timeout (for both requested and joining states)
+  // Count the seconds since the bot entered its status: from the row's own last transition into it, or
+  // else from when this page saw the status begin.
   useEffect(() => {
-    const isEarlyState = status === "requested" || status === "joining";
-    if (!isEarlyState || !createdAt) {
-      setIsTimedOut(false);
-      setElapsedSeconds(0);
-      return;
-    }
-
-    const timeoutSeconds = status === "requested" ? REQUESTED_TIMEOUT_SECONDS : JOINING_TIMEOUT_SECONDS;
-    // For joining status, use updatedAt (when it transitioned to joining) if available
-    const referenceTime = status === "joining" && updatedAt ? updatedAt : createdAt;
-
-    const checkTimeout = () => {
-      // Parse timestamp as UTC (API returns timestamps without timezone suffix)
-      const reference = parseUTCTimestamp(referenceTime).getTime();
-      const now = Date.now();
-      const elapsed = Math.floor((now - reference) / 1000);
-      setElapsedSeconds(elapsed);
-
-      if (elapsed >= timeoutSeconds) {
-        setIsTimedOut(true);
-      }
-    };
-
-    checkTimeout();
-    const interval = setInterval(checkTimeout, 1000);
+    if (timeoutSeconds === null) return;
+    const since = statusSince ? parseUTCTimestamp(statusSince).getTime() : Date.now();
+    const tick = () => setElapsed({ status, seconds: Math.max(0, Math.floor((Date.now() - since) / 1000)) });
+    tick();
+    const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
-  }, [status, createdAt, updatedAt]);
+  }, [status, statusSince, timeoutSeconds]);
 
   const currentStep = STATUS_ORDER[status] ?? -1;
   const isEarlyState = currentStep >= 0 && currentStep < 3;
@@ -120,7 +109,7 @@ export function BotStatusIndicator({ status, platform, meetingId, createdAt, upd
   if (!isEarlyState) return null;
 
   // Show a warning when the bot has been starting or joining for too long
-  const isStuck = isTimedOut && (status === "requested" || status === "joining");
+  const isStuck = timeoutSeconds !== null && elapsedSeconds >= timeoutSeconds;
 
   if (isStuck) {
     const isJoiningStuck = status === "joining";
@@ -141,10 +130,7 @@ export function BotStatusIndicator({ status, platform, meetingId, createdAt, upd
               }
             </p>
             <p className="text-xs text-muted-foreground max-w-sm mb-4">
-              {isJoiningStuck
-                ? "This can happen due to Google's security checks or meeting access issues. Stop this bot to free up your slot and try again."
-                : "This may be due to server issues or resource limits. Stop this bot to free up your slot and try again."
-              }
+              Stop this bot to free up your slot and try again.
             </p>
             <div className="flex gap-2">
               <Button

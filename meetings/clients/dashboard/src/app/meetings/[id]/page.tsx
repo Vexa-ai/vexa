@@ -47,7 +47,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ErrorState } from "@/components/ui/error-state";
 import { TranscriptViewer } from "@/components/transcript/transcript-viewer";
-import { BotStatusIndicator, BotFailedIndicator } from "@/components/meetings/bot-status-indicator";
+import { BotStatusIndicator, BotFailedIndicator, statusEnteredAt } from "@/components/meetings/bot-status-indicator";
 import { PlatformIcon } from "@/components/meetings/platform-icon";
 import { WsEventLog, RestTranscriptsPreview, RestRecordingsPreview } from "@/components/meetings/ws-event-log";
 // ChatPanel removed — chat messages now render inline in TranscriptViewer
@@ -1614,8 +1614,7 @@ export default function MeetingDetailPage() {
               status={currentMeeting.status}
               platform={currentMeeting.platform}
               meetingId={currentMeeting.platform_specific_id}
-              createdAt={currentMeeting.created_at}
-              updatedAt={currentMeeting.updated_at}
+              statusSince={statusEnteredAt(currentMeeting.status, currentMeeting.data)}
               transcribeEnabled={currentMeeting.data?.transcribe_enabled !== false}
               onStopped={() => {
                 fetchMeeting(meetingId);
