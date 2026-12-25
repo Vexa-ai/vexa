@@ -214,7 +214,7 @@ A key names one node for every member of its space, and the node keeps its id.
 - **alias.** The batch op `alias` {key, node, space?}: the key, in `space` (a group's key space, for a member) or else in the caller's own space, now names `node`, on which the caller needs change. It answers `{alias, node}` (record.v1 `key_alias`). Refused: 403 `not_allowed` when the caller is not in the space or may not change the node (404 `not_found` when it does not see it); 409 `exists` while another node sits at the key's own id, or when the key already names a node by alias. An alias is never taken back.
 - **A keyed create finds the alias first.** A keyed `node` op at an aliased key answers the aliased node as `existing` and writes nothing.
 - **id_or_key** (the brain tools) reads a key in the caller's own space, then in each group the caller is in, then the operator's: in each, the alias first, then the key's own id. Only a node the caller may see answers; a hidden node answers like none (404). Two groups that name different nodes: 409 `key_ambiguous`, and the caller names the node by id.
-- **`GET /v1/nodes?key=`** reads each key in its one named space (`of` or `space`): the alias first in a space the caller reads (its own, the operator's, a group it is in), else only the key's own id.
+- **`GET /v1/nodes?key=`** reads each key in its one named space (`of` or `space`): the alias first in a space the caller reads (its own, the operator's, a group it is in), else only the key's own id. Two keys that name one node (an alias and the node's own key) each get their own entry, carrying its `key`.
 
 ## A declared tool from the signed-in site (`POST /v1/tool`)
 
