@@ -70,7 +70,7 @@ beforeEach(async () => {
     if (url === "/api/auth/me") return Response.json({ user: { id: me } });
     if (url === "/api/auth/logout") return Response.json({});
     if (init?.method === "DELETE") {
-      const answer = url.includes("/meetings/") ? deletes.shift() ?? 200 : 200;
+      const answer = url.includes("/meetings/") && !url.includes("/voices") ? deletes.shift() ?? 200 : 200;
       if (answer === 200) deleted.push(url);
       return Response.json({}, { status: answer });
     }
@@ -285,7 +285,9 @@ describe("a room recording", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     await all;
     expect(state().refused).toBe("deleted");
-    expect(deleted.filter((url) => url.includes("/meetings/"))).toEqual(["/api/vexa/meetings/voice_note/vn-1"]);
+    expect(deleted.filter((url) => url.includes("/meetings/") && !url.includes("/voices"))).toEqual(["/api/vexa/meetings/voice_note/vn-1"]);
+    // The voices of what was said are withdrawn too, whether or not the text is deleted.
+    expect(deleted).toContain("/api/vexa/meetings/voice_note/vn-1/voices?meeting_id=1");
     expect(sockets[0].got).toBe(sent);
   });
 
@@ -296,7 +298,7 @@ describe("a room recording", () => {
     me = 8;
     await room.deleteRefused();
     expect(state().refused).toBe("failed");
-    expect(deleted.filter((url) => url.includes("/meetings/"))).toEqual([]);
+    expect(deleted.filter((url) => url.includes("/meetings/") && !url.includes("/voices"))).toEqual([]);
   });
 
   it("shows nothing of an ended recording to the next person", async () => {
