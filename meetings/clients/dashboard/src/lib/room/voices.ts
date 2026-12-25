@@ -79,9 +79,13 @@ export async function tellVoicesApart(part: Part, wait = (ms: number) => new Pro
       return { state: "done", count: Math.max(0, Number(voices) || 0), names: {} };
     } catch (error) {
       const { status, reason } = error as VexaAPIError & { reason?: string };
-      if (reason && NOT_YET.has(reason) && left > 1) { await wait(AGAIN_MS); continue; }
+      if (reason && NOT_YET.has(reason)) {
+        if (left > 1) { await wait(AGAIN_MS); continue; }
+        return { state: "none", why: "Vexa is still telling the voices apart: open this recording again in a minute." };
+      }
       if (status === 403 || status === 404) return { state: "none", why: "" };
-      if (reason === "switch_off" || reason === "no_segments") return { state: "none", why: "" };
+      if (reason === "switch_off" || reason === "no_segments" || reason === "not_one_microphone") return { state: "none", why: "" };
+      if (reason === "own_backend") return { state: "none", why: "Voices are told apart only by Vexa's own speech service, and this account uses its own." };
       if (reason === "withdrawn") return { state: "none", why: "Someone said no: voices are not told apart in this recording." };
       if (reason === "not_kept") return { state: "none", why: "Voices could not be told apart: the sound of this part is not kept." };
       return { state: "none", why: "The voices could not be told apart this time." };

@@ -26,8 +26,8 @@ A new text is a new value (`in-person.v2`); an old value then counts as off.
 ## 2. Telling the voices of a note apart
 
 For a `voice_note` meeting from one microphone. Nothing changes while the note is live; text never
-waits for voices. The server may do it by itself when a note ends; the page also asks once, after the
-end, and waits for the answer:
+waits for voices. The server does it by itself when a note ends, where the operator switched it on; the page also asks
+once, after the end, and waits for the answer (a note the server already labelled is labelled again):
 
 `POST /meetings/voice_note/{native_id}/voices?meeting_id={id}` →
 `200 {"meeting_id", "voices": <count>, "lines_labelled", "two_at_once", "beta": true}`.
@@ -38,10 +38,11 @@ Refusals carry `detail: {"reason", "message"}`:
 |---|---|---|
 | `403` | (feature off) | shows nothing about voices |
 | `404` | `not_found` | shows nothing about voices |
-| `409` | `switch_off`, `no_segments` | shows nothing about voices |
+| `409` | `switch_off`, `no_segments`, `not_one_microphone` | shows nothing about voices |
+| `409` | `own_backend` | says voices are told apart only by Vexa's own speech service |
 | `409` | `withdrawn` | says someone said no |
 | `409` | `not_kept` | says the sound of this part is not kept |
-| `409`/`429` | `not_completed`, `already_running`, `changed`, `busy` | asks again a few seconds later |
+| `409`/`429` | `not_completed`, `already_running`, `changed`, `busy` | asks again a few seconds later, ten times; then says Vexa is still at it |
 | `502` | `voices_failed` | says the voices could not be told apart this time; the lines are unchanged |
 
 Once labelled, each line's `speaker` is `"Voice N"` (numbered in this note only), `"Voice 1 and Voice 2"`
@@ -55,7 +56,8 @@ characters on one line after trimming, or `{"name": null}` to go back to «Voice
 
 - Owner only: `404` for anyone else, as for the meeting itself.
 - `200 {"voices": ...}`; the lines of that voice carry the name at once.
-- `409 not_done` while the voices are not told apart; `422 bad_name`.
+- `409 not_done` while the voices are not told apart; `422 bad_name`; `422` with a plain `detail` when `name` is
+  neither a string nor null.
 - The name stays on this meeting's lines only. It is never put on any voice data.
 
 ## 4. «No»: withdraw the labels
@@ -65,6 +67,9 @@ Every line's speaker goes back to what it was, the names are dropped, and the no
 apart again. It is taken at any time, also where the feature is off, while the note is live, or
 before voices were asked for. The page sends it for every part of a recording when someone in the
 room says no, during the recording or after.
+
+Switched on in two places: the operator names `room_voices` in meeting-api's `VEXA_FEATURES` (`all` does not
+include it) and sets `VOICES_MODEL_DIR` on the transcription service; the person sets `in_person`.
 
 ## 5. What is never kept
 

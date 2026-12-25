@@ -74,11 +74,21 @@ describe("what the page sends", () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
+  it("says Vexa is still at it when the part stays busy through every try", async () => {
+    const fetch = vi.fn().mockImplementation(refusal("already_running"));
+    vi.stubGlobal("fetch", fetch);
+    expect(await tellVoicesApart(part, noWait)).toEqual({
+      state: "none", why: "Vexa is still telling the voices apart: open this recording again in a minute." });
+    expect(fetch).toHaveBeenCalledTimes(10);
+  });
+
   it("says plainly why there are no voices, and says nothing where it is switched off", async () => {
     const cases: [ReturnType<typeof answer>, string][] = [
       [answer({ detail: "off" }, 403), ""],
       [refusal("switch_off"), ""],
       [refusal("no_segments"), ""],
+      [refusal("not_one_microphone"), ""],
+      [refusal("own_backend"), "Voices are told apart only by Vexa's own speech service, and this account uses its own."],
       [refusal("withdrawn"), "Someone said no: voices are not told apart in this recording."],
       [refusal("not_kept"), "Voices could not be told apart: the sound of this part is not kept."],
       [refusal("voices_failed", 502), "The voices could not be told apart this time."],
