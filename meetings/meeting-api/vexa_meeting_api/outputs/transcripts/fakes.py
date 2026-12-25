@@ -133,15 +133,16 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
         }
 
     async def get_transcript(self, user_id, platform, native_meeting_id, since=None) -> Optional[dict]:
-        mid = self._find(user_id, platform, native_meeting_id)
-        if mid is None:
-            return None
-        deletion = (self._meetings[mid].get("data") or {}).get("artifact_deletion") or {}
-        if deletion and deletion.get("state", "completed") == "completed":
-            return None
-        # ``_find`` matches on ``m["user_id"] == user_id`` (mirroring the real store's SQL), so a row
-        # reached by the native-keyed path is always the caller's own.
-        return await self._transcript_doc(mid, viewer_is_owner=True, since=since)
+        # The newest of the caller's own meetings on the link whose transcript is not deleted, as the
+        # real store's SQL picks it; a row reached by the native-keyed path is always the caller's own.
+        newest_first = sorted(self._meetings.items(), key=lambda kv: (kv[1].get("created_at") or "", kv[0]),
+                              reverse=True)
+        for mid, m in newest_first:
+            if (share_access.owns(m["user_id"], m.get("data"), user_id) and m.get("platform") == platform
+                    and m.get("native_meeting_id") == native_meeting_id
+                    and not share_access.deleted(m.get("data"))):
+                return await self._transcript_doc(mid, viewer_is_owner=True, since=since)
+        return None
 
     async def get_transcript_by_id(self, user_id, meeting_id, member_workspaces=None,
                                    since=None) -> Optional[dict]:
