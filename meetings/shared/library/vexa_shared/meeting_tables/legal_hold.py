@@ -53,25 +53,39 @@ END $fn$
 """
 
 #: Whether this login can serve deletions: the functions every deletion asks are made, and it can read the holds
-#: and the ages. Two columns: ready, and when not, one plain reason naming what is missing and the statement that
-#: gives it. A service that deletes is not ready before: it would refuse every deletion meanwhile. Catalog reads
-#: only; the question takes no lock and reads no row.
+#: and the ages. Two columns: ready, and when not, one plain reason naming what is missing and the statements that
+#: give it. The statements give no more than identity's start gives a login (MIGRATION-0014): only to a login
+#: that can delete a meeting (UPDATE and DELETE on meetings), and on each table only the rights it holds on
+#: meetings, read_log's included. Catalog reads only; the question takes no lock and reads no row.
 HOLD_TABLES_READABLE = """
-WITH t AS (SELECT to_regclass('legal_holds') AS holds, to_regclass('retention_policies') AS ages),
+WITH t AS (SELECT to_regclass('legal_holds') AS holds, to_regclass('retention_policies') AS ages,
+                  to_regclass('read_log') AS reads, to_regclass('meetings') AS m),
+r AS (SELECT t.*, (SELECT string_agg(p, ', ' ORDER BY o) FROM unnest(ARRAY['SELECT','INSERT','UPDATE']) WITH ORDINALITY x(p, o)
+                   WHERE has_table_privilege(t.m, p)) AS on_holds,
+              (SELECT string_agg(p, ', ' ORDER BY o) FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) WITH ORDINALITY x(p, o)
+                   WHERE has_table_privilege(t.m, p)) AS on_ages,
+              (SELECT string_agg(p, ', ' ORDER BY o) FROM unnest(ARRAY['SELECT','INSERT','DELETE']) WITH ORDINALITY x(p, o)
+                   WHERE has_table_privilege(t.m, p)) AS on_reads
+      FROM t),
 why AS (SELECT CASE
     WHEN to_regprocedure('meeting_held(integer,integer,text)') IS NULL OR to_regprocedure('account_held(integer)') IS NULL
-         OR t.holds IS NULL OR t.ages IS NULL
+         OR holds IS NULL OR ages IS NULL
         THEN 'the legal hold functions or tables are not made yet; identity''s start makes them (MIGRATION-0014)'
-    WHEN NOT has_table_privilege(t.holds, 'SELECT') OR NOT has_table_privilege(t.ages, 'SELECT')
-        THEN format('the login %1$s cannot read %2$s; the owner of the tables gives: '
-                    'GRANT SELECT, INSERT, UPDATE ON legal_holds TO %1$I; '
-                    'GRANT SELECT, INSERT, UPDATE, DELETE ON retention_policies TO %1$I; '
-                    'GRANT USAGE, SELECT ON SEQUENCE %3$s TO %1$I',
-                    current_user,
-                    concat_ws(' and ', CASE WHEN NOT has_table_privilege(t.holds, 'SELECT') THEN 'legal_holds' END,
-                                       CASE WHEN NOT has_table_privilege(t.ages, 'SELECT') THEN 'retention_policies' END),
-                    pg_get_serial_sequence('legal_holds', 'id'))
-    END AS reason FROM t)
+    WHEN has_table_privilege(holds, 'SELECT') AND has_table_privilege(ages, 'SELECT')
+        THEN NULL
+    WHEN NOT (has_table_privilege(m, 'UPDATE') AND has_table_privilege(m, 'DELETE'))
+        THEN format('the login %s cannot read legal_holds and retention_policies, and is given none: it cannot '
+                    'delete meetings (MIGRATION-0014)', current_user)
+    ELSE format('the login %1$s cannot read %2$s; the owner of the tables gives: '
+                'GRANT %3$s ON legal_holds TO %1$I; GRANT %4$s ON retention_policies TO %1$I%5$s%6$s',
+                current_user,
+                concat_ws(' and ', CASE WHEN NOT has_table_privilege(holds, 'SELECT') THEN 'legal_holds' END,
+                                   CASE WHEN NOT has_table_privilege(ages, 'SELECT') THEN 'retention_policies' END),
+                on_holds, on_ages,
+                CASE WHEN position('INSERT' IN on_holds) > 0
+                     THEN format('; GRANT USAGE, SELECT ON SEQUENCE %s TO %I', pg_get_serial_sequence('legal_holds', 'id'), current_user) END,
+                CASE WHEN reads IS NOT NULL THEN format('; GRANT %s ON read_log TO %I', on_reads, current_user) END)
+    END AS reason FROM r)
 SELECT reason IS NULL, reason FROM why
 """
 

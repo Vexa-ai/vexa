@@ -122,11 +122,17 @@ def test_tables_made_without_rights_stay_so_and_readiness_names_the_statement(lo
     assert ready is False
     assert "cannot read legal_holds and retention_policies" in reason
     statements = reason.split("gives: ", 1)[1].split("; ")
-    assert statements[0] == "GRANT SELECT, INSERT, UPDATE ON legal_holds TO hr_mapi"
+    assert statements == ["GRANT SELECT, INSERT, UPDATE ON legal_holds TO hr_mapi",
+                          "GRANT SELECT, INSERT, UPDATE, DELETE ON retention_policies TO hr_mapi",
+                          "GRANT USAGE, SELECT ON SEQUENCE public.legal_holds_id_seq TO hr_mapi",
+                          "GRANT SELECT, INSERT, DELETE ON read_log TO hr_mapi"]
     for statement in statements:
         _run(logins["hr_idn"], statement)
     assert tuple(_run(logins["hr_mapi"], HOLD_TABLES_READABLE)[0]) == (True, None)
     assert tuple(_run(logins["hr_ro"], HOLD_TABLES_READABLE)[0])[0] is False
+    ready, reason = _run(logins["hr_upd"], HOLD_TABLES_READABLE)[0]
+    assert ready is False and "is given none" in reason and "GRANT" not in reason
+    assert _run(logins["root"], "SELECT has_table_privilege('hr_mapi', 'read_log', 'INSERT')")[0][0] is True
 
 
 def test_only_the_transaction_that_made_a_table_grants_on_it(logins):
