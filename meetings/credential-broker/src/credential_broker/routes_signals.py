@@ -1,8 +1,8 @@
 """The signal-model key route (credential-broker.v1 `/api/internal/signals/model-key`, role `signals`).
 
-The transcript-signals service scores live transcript lines with a model the COMPANY picked
-(`_global/POLICIES.md` `model_signals`). Its key is a company secret, so it lives here and nowhere
-else: the policy names it (`secret_ref: broker:signals/<name>`), the operator stores it once with
+The transcript-signals service scores live transcript lines with a model the COMPANY picked in its
+signal model settings. Its key is a company secret, so it lives here and nowhere
+else: the settings name it (`secret_ref: broker:signals/<name>`), the operator stores it once with
 `python -m credential_broker.signals_key put <name>` (the value on stdin, never an argument), and
 the signals service reads it with its own role key. Nothing in signals' environment holds it.
 

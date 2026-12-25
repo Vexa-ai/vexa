@@ -12,12 +12,9 @@ from typing import Dict, Optional
 
 import mcp.types as mcp_types
 
+from .tool_models import DEPLOYMENT_ENABLED as _DEPLOYMENT_ENABLED
+from .tool_models import NEVER_STARTED as _NEVER_STARTED
 from .tool_models import VALID_PLATFORMS
-
-# A bot is started on every platform but these three, which are read here and never started.
-_NEVER_STARTED = ("voice_note", "vexa_call", "upload")
-# These two take a bot only where the deployment enables them (a shared login, a declared host).
-_DEPLOYMENT_ENABLED = ("discord", "nextcloud_talk")
 _BOT_PLATFORMS = (" | ".join(p for p in VALID_PLATFORMS if p not in _NEVER_STARTED)
                   + f" ({' and '.join(_DEPLOYMENT_ENABLED)} only where this deployment enables them)")
 _ALL_PLATFORMS = " | ".join(VALID_PLATFORMS)

@@ -13,7 +13,7 @@ from .gateway import Gateway
 from .link_parser import ParseMeetingLinkResponse, parse_meeting_url
 from .paths import path_segment
 from .tool_models import (_DB_ID_DESC, _DELETE_ASKED_DESC, _DELETE_REFUSED, _ID_DESC, _LEGACY_ID_DESC,
-                          _LEGACY_PLATFORM_DESC, _PLATFORM_DESC, VALID_PLATFORMS, AnnotateMeeting,
+                          _LEGACY_PLATFORM_DESC, _PLATFORM_DESC, _PLATFORM_FILTER_DESC, VALID_PLATFORMS, AnnotateMeeting,
                           OpenBrowserSession, ParseMeetingLinkRequest, RequestMeetingBot, SpeakInMeeting,
                           UpdateBotConfig, VerifyBotAccount)
 
@@ -213,7 +213,7 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
         limit: Optional[int] = Query(20, ge=1, le=100, description="Max meetings to return (default 20)"),
         offset: Optional[int] = Query(0, ge=0, description="Number of meetings to skip"),
         status: Optional[str] = Query(None, description="Filter by status: active, completed, failed"),
-        platform: Optional[str] = Query(None, description="Filter by platform: google_meet, teams, zoom"),
+        platform: Optional[str] = Query(None, description=_PLATFORM_FILTER_DESC),
         metadata_filter: Optional[str] = Query(
             None,
             description=(

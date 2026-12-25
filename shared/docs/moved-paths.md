@@ -1781,6 +1781,8 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `shared/docs/docs/workspace-identity.mdx` | left: a page about the agent, the terminal or the signals, which left |
 | `shared/docs/licenses/mediapipe-selfie-segmenter.LICENSE.txt` | left: the licence of a part of the terminal client |
 | `shared/docs/licenses/valkey-8.1.9.COPYING.txt` | `shared/docs/licenses/valkey-8.1.13.COPYING.txt` |
+| `shared/docs/test-scenarios/README.md` | left: notes of a past test campaign; each check they listed is described beside its own test |
+| `shared/docs/test-scenarios/meeting-seams.md` | left: notes of a past test campaign; each check they listed is described beside its own test |
 | `shared/docs/test-scenarios/terminal-seams.md` | left: a page about the agent, the terminal or the signals, which left |
 | `shared/docs/views/flow-dispatch-flow.mmd` | left: a drawing of the agent's dispatch |
 
@@ -2947,8 +2949,8 @@ The last release before 0.15. A file that is not here is where it was.
 | `docs/docs/troubleshooting/` | `shared/docs/docs/troubleshooting/` |
 | `docs/docs/vexa-mcp.mdx` | `shared/docs/docs/vexa-mcp.mdx` |
 | `docs/docs/webhooks.mdx` | `shared/docs/docs/webhooks.mdx` |
-| `docs/test-scenarios/README.md` | `shared/docs/test-scenarios/README.md` |
-| `docs/test-scenarios/meeting-seams.md` | `shared/docs/test-scenarios/meeting-seams.md` |
+| `docs/test-scenarios/README.md` | left: notes of a past test campaign; each check they listed is described beside its own test |
+| `docs/test-scenarios/meeting-seams.md` | left: notes of a past test campaign; each check they listed is described beside its own test |
 | `docs/test-scenarios/terminal-seams.md` | left: a page about the agent, the terminal or the signals, which left |
 | `docs/views/README.md` | `shared/docs/views/README.md` |
 | `docs/views/architecture.dsl` | `shared/docs/views/architecture.dsl` |
