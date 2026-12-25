@@ -1,0 +1,1 @@
+- **The dashboard can record a room with a phone.** **Record a room** writes down a conversation as people speak, with the phone's own microphone: no bot, no call, nothing to install. Speakers are not told apart. See [Voice notes](/how-to/voice-notes#record-a-room-with-a-phone).

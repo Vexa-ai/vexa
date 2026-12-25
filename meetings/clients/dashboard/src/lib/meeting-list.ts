@@ -1,4 +1,6 @@
 // Orders the list of meetings exactly as the server does, and leaves deleted ones out.
+import { format } from "date-fns";
+import { parseUTCTimestamp } from "@/lib/utils";
 import type { Meeting, Platform } from "@/types/vexa";
 
 export const MEETINGS_PAGE_SIZE = 50;
@@ -37,6 +39,14 @@ export function mapRawMeeting(raw: RawMeeting): Meeting {
     created_at: raw.created_at,
     updated_at: raw.updated_at,
   };
+}
+
+/** What a meeting is called. A voice note has no address that says anything, so it goes by its time. */
+export function meetingTitle({ data, platform, platform_specific_id, start_time, created_at }: Meeting): string {
+  const given = data?.name || data?.title;
+  if (given) return given;
+  const time = start_time || created_at;
+  return platform === "voice_note" && time ? `Voice note, ${format(parseUTCTimestamp(time), "MMM d, HH:mm")}` : platform_specific_id;
 }
 
 export function isHiddenDeletedMeeting(meeting: Meeting): boolean {

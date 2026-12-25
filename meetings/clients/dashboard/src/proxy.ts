@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { requiredAccess, underLiveView } from "@/lib/access";
+import { requiredAccess, underKeyedSocket } from "@/lib/access";
 import { ADMIN_COOKIE_NAME, checkAdminSessionValue } from "@/lib/admin-session";
 import { getAuthCookieName, getUserInfoCookieName } from "@/lib/auth-cookies";
-import { mayOpenLiveView } from "@/lib/live-view-socket";
+import { mayOpenKeyedSocket } from "@/lib/keyed-sockets";
 import { checkSessionToken, type SessionCheck } from "@/lib/session";
 
 /**
@@ -56,11 +56,11 @@ function refuseUpgrade(request: NextRequest): NextResponse {
   return NextResponse.rewrite(url);
 }
 
-/** Pass the live view's socket on with the person's key, and nothing else that comes to its address. */
-function liveView(request: NextRequest, token: string): NextResponse {
+/** Pass one of these sockets on with the person's key, and nothing else that comes to its address. */
+function keyedSocket(request: NextRequest, token: string): NextResponse {
   const { pathname } = request.nextUrl;
   const gateway = process.env.VEXA_API_URL;
-  if (gateway && mayOpenLiveView(pathname, request.headers)) {
+  if (gateway && mayOpenKeyedSocket(pathname, request.headers)) {
     const headers = new Headers(request.headers);
     headers.set("x-api-key", token);
     headers.delete("cookie");
@@ -91,7 +91,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const token = request.cookies.get(getAuthCookieName())?.value;
   const check = token ? await checkSession(token) : null;
   if (token && check?.status === "valid") {
-    return underLiveView(request.nextUrl.pathname) ? liveView(request, token) : NextResponse.next();
+    return underKeyedSocket(request.nextUrl.pathname) ? keyedSocket(request, token) : NextResponse.next();
   }
 
   if (request.headers.has("upgrade")) return refuseUpgrade(request);

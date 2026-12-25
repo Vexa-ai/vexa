@@ -1,7 +1,7 @@
 // The shapes of the API's answers, as the dashboard reads them.
 // Vexa API Types
 
-export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk" | "discord" | "browser_session";
+export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk" | "discord" | "browser_session" | "voice_note";
 
 export type MeetingStatus =
   | "idle"
@@ -275,6 +275,14 @@ export function getSpeakerColor(speaker: string, speakerList: string[]): Speaker
 
 // Platform display helpers
 export const PLATFORM_CONFIG = {
+  voice_note: {
+    name: "Voice note",
+    color: "bg-red-500",
+    textColor: "text-red-700",
+    bgColor: "bg-red-50",
+    icon: "mic",
+    placeholder: "",
+  },
   google_meet: {
     name: "Google Meet",
     color: "bg-green-500",

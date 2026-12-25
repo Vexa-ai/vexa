@@ -7,6 +7,23 @@ A voice note is a recording with no meeting platform involved: your application 
 transcribes it as it arrives, by the same pipeline a meeting's bot uses. It is kept as a meeting, so its
 status, transcript, sharing, export and deletion all work like any other.
 
+## Record a room with a phone
+
+Open the dashboard on the phone, choose **Record a room**, tell everyone in the room, and press **Start recording**. The text
+appears on the page as people speak, and stays in your meetings. Nothing is installed.
+
+- Keep the page open and in front. A call, another app or a locked screen can stop the microphone; the page then says that it
+  hears nothing, and lists the times it missed.
+- When the network goes, the phone keeps up to 30 minutes of sound and sends it later. Do not close the page before that.
+- A recording longer than the limit below continues as the next part, a meeting of its own.
+- After 5 minutes without the microphone, or 15 without speech, the recording pauses until someone presses **Resume**.
+- **Someone said no** ends the recording at once, throws away the sound that was not sent, and offers to delete the text.
+  Words that had already reached Vexa may be written down until you delete it.
+- The text does not say who spoke.
+- The dashboard must be served over HTTPS: browsers give no microphone to a page without it.
+
+In many places you may not record people without telling them, or without everyone's consent. Check what applies to you.
+
 ## Record one
 
 1. **Start the note.** This makes the meeting and its bot:
