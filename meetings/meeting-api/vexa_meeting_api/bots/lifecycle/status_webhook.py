@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -26,7 +26,10 @@ TYPED_EVENT_BY_STATUS: Dict[BotStatus, str] = {
     BotStatus.ACTIVE: "meeting.started",
     BotStatus.COMPLETED: "meeting.completed",
     BotStatus.FAILED: "bot.failed",
+    BotStatus.AWAITING_ADMISSION: "bot.waiting_for_admission",
 }
+#: The meeting's own leave time that bounds a wait in the waiting room, in milliseconds.
+WAIT_LIMIT_KEY = "max_wait_for_admission"
 
 
 def _load_webhook_schema() -> dict:
@@ -184,16 +187,55 @@ def typed_event_type(change: StatusChange) -> Optional[str]:
     return TYPED_EVENT_BY_STATUS.get(change.new_status)
 
 
+def _typed_event_id(change: StatusChange, event_type: str) -> str:
+    """One id per logical event. A wait in the waiting room is told once: its id names which wait of the
+    session it is, so a resend repeats it and a second wait after the bot asked for help is a new one."""
+    if event_type != "bot.waiting_for_admission":
+        return derive_event_id(change.record.connection_id, event_type, _new_status_value(change))
+    waits = sum(1 for entry in change.record.status_transition
+                if entry.get("to") == BotStatus.AWAITING_ADMISSION.value)
+    return derive_event_id(change.record.connection_id, event_type,
+                           f"{BotStatus.AWAITING_ADMISSION.value}#{max(waits, 1)}")
+
+
+def _waiting(change: StatusChange, row_data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """`{since, until}`: when the bot reached the waiting room, and the latest it waits there when the meeting
+    states its waiting limit; `until` is null otherwise."""
+    trail = change.record.status_transition
+    since = trail[-1].get("timestamp") if trail and trail[-1].get("to") == change.new_status.value else None
+    if not isinstance(since, str):
+        since = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return {"since": since, "until": _wait_ends(since, row_data)}
+
+
+def _wait_ends(since: str, row_data: Optional[Dict[str, Any]]) -> Optional[str]:
+    leave = (row_data or {}).get("leave_times")
+    limit_ms = leave.get(WAIT_LIMIT_KEY) if isinstance(leave, dict) else None
+    if isinstance(limit_ms, bool) or not isinstance(limit_ms, int) or limit_ms <= 0:
+        return None
+    try:
+        start = datetime.fromisoformat(since.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if start.tzinfo is None:
+        return None
+    end = (start + timedelta(milliseconds=limit_ms)).astimezone(timezone.utc)
+    return end.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def build_typed_envelope(
     change: StatusChange,
     *,
     meeting: Optional[Dict[str, Any]] = None,
+    row_data: Optional[Dict[str, Any]] = None,
     event_id: Optional[str] = None,
     created_at: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    """`meeting.started`, `meeting.completed` or `bot.failed` for the move; None when it has none.
+    """`meeting.started`, `meeting.completed`, `bot.failed` or `bot.waiting_for_admission` for the move; None
+    when it has none.
 
-    `meeting.completed` carries the meeting alone; the other two also carry the move.
+    `meeting.completed` carries the meeting alone; the others also carry the move, and
+    `bot.waiting_for_admission` also `waiting`, read with `row_data`, the meeting row's stored data.
     """
     event_type = typed_event_type(change)
     if event_type is None:
@@ -210,9 +252,11 @@ def build_typed_envelope(
             "timestamp": ts,
             "transition_source": change.transition_source.value,
         }
+    if event_type == "bot.waiting_for_admission":
+        data["waiting"] = _waiting(change, row_data)
+        _conforms(data["waiting"], "Waiting")
     envelope = {
-        "event_id": event_id
-        or derive_event_id(change.record.connection_id, event_type, _new_status_value(change)),
+        "event_id": event_id or _typed_event_id(change, event_type),
         "event_type": event_type,
         "api_version": WEBHOOK_API_VERSION,
         "created_at": ts,

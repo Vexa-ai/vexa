@@ -32,7 +32,9 @@ async def announce(parts: CallbackParts, change: StatusChange, status_change: di
     """Send one real move to every recipient. `row` is None when no row has the session or the store refused
     the write: then only the operator's targets hear of it. A move whose store could not be reached is not sent
     here: the sender sends it again, and it is sent once it is stored."""
-    typed = build_typed_envelope(change, meeting=meeting_projection(row) if row is not None else None)
+    row_data = row.get("data") if row is not None and isinstance(row.get("data"), dict) else None
+    typed = build_typed_envelope(change, meeting=meeting_projection(row) if row is not None else None,
+                                 row_data=row_data)
     if typed is not None:
         parts.recent.typed.append(typed)
     await _publish_to_events_api(typed, row)

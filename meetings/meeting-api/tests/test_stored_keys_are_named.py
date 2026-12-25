@@ -45,7 +45,7 @@ SHOWN = frozenset({
 
 #: Found by the reading below, but written on something else than a meeting's ``data``.
 NOT_ON_A_MEETING = frozenset({
-    "meeting", "status_change",                                         # an event's payload
+    "meeting", "status_change", "waiting",                              # an event's payload
     "sessions",                                                         # the answer to a start
     "room", "url", "session_id", "transcribed", "transcription_switchable", "max_duration_sec",  # a call's own part
     "listener_state", "listener_ts", "listener_mode", "listener_noted_index", "listener_noted_ts",  # `metadata`

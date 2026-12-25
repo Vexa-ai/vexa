@@ -9,6 +9,7 @@ import { vexaAPI } from "@/lib/api";
 import { toast } from "sonner";
 import type { MeetingStatus, Platform } from "@/types/vexa";
 import { DocsLink } from "@/components/docs/docs-link";
+import { AtTheDoor } from "@/components/meetings/at-the-door";
 
 // Timeout in seconds before showing a warning
 const REQUESTED_TIMEOUT_SECONDS = 30;
@@ -21,6 +22,8 @@ interface BotStatusIndicatorProps {
   meetingId: string;
   createdAt?: string;
   updatedAt?: string;
+  /** When the bot reached the waiting room, for the time it has waited there. */
+  waitingSince?: string;
   errorMessage?: string;
   transcribeEnabled?: boolean;
   onRetry?: () => void;
@@ -52,7 +55,7 @@ const STATUS_ORDER: Record<string, number> = {
   failed: -1,
 };
 
-export function BotStatusIndicator({ status, platform, meetingId, createdAt, updatedAt, errorMessage, transcribeEnabled = true, onRetry, onStopped }: BotStatusIndicatorProps) {
+export function BotStatusIndicator({ status, platform, meetingId, createdAt, updatedAt, waitingSince, errorMessage, transcribeEnabled = true, onRetry, onStopped }: BotStatusIndicatorProps) {
   const [dots, setDots] = useState("");
   const [isTimedOut, setIsTimedOut] = useState(false);
   const [isBotRunning, setIsBotRunning] = useState<boolean | null>(null);
@@ -211,8 +214,6 @@ export function BotStatusIndicator({ status, platform, meetingId, createdAt, upd
         return transcribeEnabled ? "Starting transcription bot" : "Starting recording bot";
       case "joining":
         return "Joining the meeting";
-      case "awaiting_admission":
-        return "Please admit the bot to the meeting";
       default:
         return "Preparing";
     }
@@ -239,18 +240,20 @@ export function BotStatusIndicator({ status, platform, meetingId, createdAt, upd
             </div>
           </div>
 
-          <h2 className="text-xl font-semibold mb-2">
-            {getStatusMessage()}
-            <span className="inline-block w-6 text-left">{dots}</span>
-          </h2>
+          {status === "awaiting_admission" ? (
+            <AtTheDoor status={status} since={waitingSince} />
+          ) : (
+            <>
+              <h2 className="text-xl font-semibold mb-2">
+                {getStatusMessage()}
+                <span className="inline-block w-6 text-left">{dots}</span>
+              </h2>
 
-          <p className="text-sm text-muted-foreground max-w-sm">
-            {status === "awaiting_admission" ? (
-              <>Look for <span className="font-medium text-foreground">Vexa Bot</span> in your meeting&apos;s waiting room and click admit</>
-            ) : (
-              "This usually takes a few seconds"
-            )}
-          </p>
+              <p className="text-sm text-muted-foreground max-w-sm">
+                This usually takes a few seconds
+              </p>
+            </>
+          )}
         </div>
 
         {/* Progress steps */}

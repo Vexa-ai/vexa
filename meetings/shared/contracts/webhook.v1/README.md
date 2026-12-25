@@ -23,6 +23,10 @@ this shape.
 - **Two events per FSM advance.** One advance (e.g. → `active`) emits both `meeting.status_change`
   and the typed `meeting.started`; these are DISTINCT logical events with DISTINCT `event_id`s
   (`event_type` is part of the identity).
+- **One `bot.waiting_for_admission` per wait.** It is sent when the bot reaches the meeting's waiting room, beside
+  that move's `meeting.status_change`, only to a subscriber that turned it on. Its `event_id` names the session and
+  which wait of that session it is: a resend carries the same id, and a second wait of the same session (after the
+  bot asked for a person's help) gets a new one. A bot let in without waiting sends none.
 - **Retention.** Retain seen `event_id`s ≥ 48h (the retry schedule tops out at 24h, `retry.py`, plus
   slack) to dedupe a late redelivery.
 - **Completion carries frozen service facts.** `meeting.completed.data.meeting.service_provenance`
@@ -78,7 +82,11 @@ and expect it back unchanged.
 - **`MeetingData`** — `data.meeting.data` of a `meeting.*` or `bot.failed` event: the rule above. Open but for the
   keys that are never sent.
 - **`EventType`** — the delivered event vocabulary (`meeting.started · meeting.status_change ·
-  meeting.completed · bot.failed · recording.ready · transcription.ready`).
+  meeting.completed · bot.failed · bot.waiting_for_admission · recording.ready · transcription.ready`).
+- **`Waiting`** — `data.waiting` of `bot.waiting_for_admission`: `since`, when the bot reached the waiting room, and
+  `until`, the latest it waits there (`since` plus the meeting's `max_wait_for_admission`), or null when the meeting
+  states no limit. The platform may end the wait earlier: Google Meet ends an unanswered request after about 10
+  minutes.
 - **`SignatureHeaders`** — the headers a verifier recomputes. The signature is
   `sha256=<hmac_sha256(secret, "<X-Webhook-Timestamp>." + raw_body)>` — **timestamp-then-payload**,
   bounding replay. `Authorization: Bearer <secret>` rides alongside for legacy back-compat.

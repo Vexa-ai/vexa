@@ -26,6 +26,7 @@ export const DEFAULT_WEBHOOK_EVENTS: Record<string, boolean> = {
   "meeting.completed": true,
   "meeting.started": false,
   "bot.failed": false,
+  "bot.waiting_for_admission": false,
   "meeting.status_change": false,
 };
 
