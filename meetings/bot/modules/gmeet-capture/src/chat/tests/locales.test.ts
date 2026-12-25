@@ -42,6 +42,11 @@ const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const g = globalThis as any;
 let intervalCb: (() => void) | null = null;
 g.setInterval = (cb: () => void) => { intervalCb = cb; return 1; };
+// The page's clock runs on; a look made through `settled` comes after the reader's settle time.
+const realNow = Date.now.bind(Date);
+let ahead = 0;
+Date.now = () => realNow() + ahead;
+const settled = () => { ahead += 2500; intervalCb?.(); };
 g.clearInterval = () => { intervalCb = null; };
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));   // jsdom MutationObserver callbacks are microtasks
 
@@ -118,7 +123,7 @@ for (const c of CASES) {
   // Reader.
   const got: GmeetChatMessage[] = [];
   const chat = createGmeetChat({ selfName: 'Vexa', onMessage: (m) => got.push(m) });
-  intervalCb?.();   // the lines on screen stand once two looks agree
+  settled();   // the lines on screen stand once the list has looked the same for a while
   check(`${c.lang}: history on screen is primed, not emitted`, chat.getState().primed && got.length === 0, JSON.stringify(chat.getState()));
   byFx('list').append(group(doc, c.person, `${c.lang}-1`, c.line));
   await flush();

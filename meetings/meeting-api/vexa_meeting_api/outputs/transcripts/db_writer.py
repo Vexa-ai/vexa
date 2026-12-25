@@ -68,6 +68,8 @@ async def flush_meeting_segments(
         await _leave_if_drained(redis_c, hash_key, meeting_id)
         return 0
     batch, done_fields = _settled(raw, threshold, now or datetime.now(timezone.utc))
+    # Whether this flush took the words that were left, stored or refused: either way none wait any more.
+    took_words = bool(batch)
     if batch:
         # A check that cannot answer raises, which leaves the hash for the next tick.
         erased = getattr(sink, "transcript_erased", None)
@@ -82,7 +84,7 @@ async def flush_meeting_segments(
         await _drop_withdrawn(redis_c, sink, meeting_id, batch, raw)
     if done_fields:
         await _remove_unchanged(redis_c, hash_key, raw, done_fields)
-    if await _leave_if_drained(redis_c, hash_key, meeting_id) and batch:
+    if await _leave_if_drained(redis_c, hash_key, meeting_id) and took_words:
         await _settle_finalize_retry(sink, meeting_id)
     return len(batch)
 

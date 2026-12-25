@@ -689,3 +689,18 @@ async def test_a_batch_the_store_refuses_is_not_counted_as_stored(redis_c):
     await redis_c.hset(segments_hash_key(1), "s1", json.dumps(_seg("s1", 1.0, "late words")))
     assert await flush_meeting_segments(redis_c, Closed(), 1, now=later()) == 0
     assert await redis_c.hlen(segments_hash_key(1)) == 0
+
+
+async def test_a_refused_last_batch_still_clears_a_failed_finalize(redis_c):
+    settled = []
+
+    class Closed:
+        async def upsert_segments(self, meeting_id, segments):
+            return False
+
+        async def settle_finalize_retry(self, meeting_id):
+            settled.append(meeting_id)
+
+    await redis_c.hset(segments_hash_key(1), "s1", json.dumps(_seg("s1", 1.0, "late words")))
+    await flush_meeting_segments(redis_c, Closed(), 1, now=later())
+    assert settled == [1]
