@@ -282,30 +282,32 @@ export const googleSpeakingIndicators: string[] = [
   '.OgVli'   // Additional speaking class
 ];
 
-// Google Meet removal/error state indicators
+// Google Meet removal/error state indicators.
+// NOTE (mirroring #600 on Teams): no generic role/class catch-alls (`[role="alert"]`,
+// `[role="alertdialog"]`, `.error-message`, `.connection-error`, `.meeting-error`) or
+// transient `Reconnecting` copy here. Routine Google Meet toasts and reconnect banners
+// match those selectors mid-call and would trip a false removal -> self-leave ->
+// `completed(evicted)`. Keep this list strictly to explicit terminal text signals.
 export const googleRemovalIndicators: string[] = [
-  // Meeting ended messages
-  'text="Meeting ended"',
-  'text=Meeting ended',
-  'text="Call ended"',
-  'text=Call ended',
-  'text="You left the meeting"',
-  'text=You left the meeting',
+  // Explicit removal / eviction messages
+  'text="You\'ve been removed from the meeting"',
+  'text="You’ve been removed from the meeting"',
+  'text="You were removed from the meeting"',
+  'text="Someone removed you from the meeting"',
+  'text="Removed from the meeting"',
 
-  // Connection issues
+  // Meeting / call ended messages
+  'text="Meeting ended"',
+  'text="The call ended"',
+  'text="Call ended"',
+  'text="This call has ended"',
+  'text="Your call has ended"',
+  'text="You left the meeting"',
+  'text="You returned to the home screen"',
+
+  // Permanent connection loss (never transient Reconnecting or generic alerts)
   'text="Connection lost"',
-  'text=Connection lost',
-  'text="Unable to connect"',
-  'text=Unable to connect',
-  'text="Reconnecting"',
-  'text=Reconnecting',
-  
-  // Generic error patterns
-  '[role="alert"]',
-  '[role="alertdialog"]',
-  '.error-message',
-  '.connection-error',
-  '.meeting-error'
+  'text="Unable to connect"'
 ];
 
 // Google Meet UI interaction selectors.

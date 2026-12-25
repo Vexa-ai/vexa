@@ -2,15 +2,34 @@ import { Page } from "playwright";
 import { log } from "../_host";
 import { googleRemovalIndicators } from "./selectors";
 
+const ACTIVE_CALL_LEAVE_SELECTOR =
+  'button[aria-label*="Leave call"], button[aria-label*="Leave meeting"]';
+
 // Function to check if bot has been removed from the meeting
 export async function checkForGoogleRemoval(page: Page): Promise<boolean> {
   try {
+    // Active-call guard: if the Leave button is still visible, only explicit eviction copy counts.
+    let inActiveCall = false;
+    try {
+      inActiveCall = await page.locator(ACTIVE_CALL_LEAVE_SELECTOR).first().isVisible();
+    } catch {
+      inActiveCall = false;
+    }
+
     // Check for removal indicators
     for (const selector of googleRemovalIndicators) {
       try {
         const element = await page.locator(selector).first();
         if (await element.isVisible()) {
-          log(`🚨 Google Meet removal detected: Found removal indicator "${selector}"`);
+          let snippet = "";
+          try {
+            snippet = ((await element.innerText()) || "").replace(/\s+/g, " ").trim().slice(0, 120);
+          } catch {}
+          if (inActiveCall && !/removed/i.test(selector)) {
+            log(`Ignoring non-eviction indicator "${selector}" while Leave call button is still visible (text="${snippet}")`);
+            continue;
+          }
+          log(`🚨 Google Meet removal detected: Found removal indicator "${selector}" (inActiveCall=${inActiveCall}, text="${snippet}")`);
           return true;
         }
       } catch (e) {
@@ -29,11 +48,24 @@ export async function checkForGoogleRemoval(page: Page): Promise<boolean> {
 export function startGoogleRemovalMonitor(page: Page, onRemoval?: () => void | Promise<void>): () => void {
   log("Starting periodic Google Meet removal monitoring...");
   let removalDetected = false;
-  
+  let consecutiveHits = 0;
+  let pollInFlight = false;
+
   const removalCheckInterval = setInterval(async () => {
+    if (pollInFlight || removalDetected) return;
+    pollInFlight = true;
     try {
       const isRemoved = await checkForGoogleRemoval(page);
-      if (isRemoved && !removalDetected) {
+      if (!isRemoved) {
+        consecutiveHits = 0;
+        return;
+      }
+      consecutiveHits += 1;
+      if (consecutiveHits < 2) {
+        log(`Google Meet removal indicator seen once (${consecutiveHits}/2); confirming on next poll...`);
+        return;
+      }
+      if (!removalDetected) {
         removalDetected = true; // Prevent duplicate detection
         log("🚨 Google Meet removal detected from Node.js side. Initiating graceful shutdown...");
         clearInterval(removalCheckInterval);
@@ -66,6 +98,8 @@ export function startGoogleRemovalMonitor(page: Page, onRemoval?: () => void | P
       }
     } catch (error: any) {
       log(`Error during Google Meet removal check: ${error.message}`);
+    } finally {
+      pollInFlight = false;
     }
   }, 1500);
 
