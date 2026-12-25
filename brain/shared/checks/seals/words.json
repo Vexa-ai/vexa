@@ -5012,7 +5012,7 @@
    "who": 1
   },
   "core/sql/reading/one-record.sql": {
-   "ask": 1,
+   "ask": 2,
    "asked": 1,
    "ends": 4,
    "page": 6,
@@ -5397,6 +5397,13 @@
    "row": 1,
    "rule": 1,
    "seen": 7,
+   "who": 1
+  },
+  "core/sql/steps/126.sql": {
+   "ask": 2,
+   "changes": 1,
+   "page": 2,
+   "row": 1,
    "who": 1
   },
   "core/sql/steps/13.sql": {

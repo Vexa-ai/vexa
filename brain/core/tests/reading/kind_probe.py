@@ -30,6 +30,38 @@ for who, name in ((A, "the owner"), (R, "a reader who may only see")):
 
 rare, plan = buffers(su, A, N, ["early"], 1)
 C.add("a rare kind behind 40,000 newer facts is read in a few buffers (the kind index), not by walking the node's facts", rare is not None and rare < 60, (rare, plan[:400]))
+
+# the same facts from the read of several nodes, and the newest fact of a kind that a condition is judged on
+MANY = """SELECT facts FROM core_nodes_read(ARRAY[%(n)s]::uuid[], %(before)s::bigint, %(kinds)s::text[], %(flim)s, NULL, NULL, NULL, NULL, NULL, 1,
+          false, false, false, NULL, NULL, NULL, 1)"""
+for who, name in ((A, "the owner"), (R, "a reader who may only see")):
+    for what, kinds, before, flim in cases:
+        a = {"n": N, "before": before, "kinds": kinds, "flim": flim}
+        got, ref = read(who, MANY, a), read(who, REF, a, su)
+        C.add("%s, %s: several nodes in one call give the same facts" % (name, what), got == ref, (got[:200], ref[:200]))
+NEWEST = "SELECT core_rec_facts('{}'::jsonb, %(n)s, ARRAY['run', 'early', 'nope'], %(chg)s, ARRAY(SELECT r.source FROM core_reserved_source r)) -> 'facts'"
+for chg in (True, False):
+    got = su.execute(NEWEST, {"n": N, "chg": chg}).fetchone()[0]
+    ref = {k: su.execute("""SELECT f.body->'i' FROM fact f WHERE f.node = %s AND f.body->>'kind' = %s
+                              AND (%s OR NOT core_fact_change_only(f.source, f.body, ARRAY(SELECT r.source FROM core_reserved_source r)))
+                            ORDER BY f.at DESC, f.id DESC LIMIT 1""", (N, k, chg)).fetchone()[0] for k in ("run", "early")}
+    C.add("the newest fact of each kind for a condition, %s" % ("all facts" if chg else "without the change-only ones"), {k: v["i"] for k, v in got.items()} == ref, (got, ref))
+
+# a kind the node has 20,000 facts of: its newest is read without reading them all. Among many records of a few facts each,
+# as in a real database: the planner then takes this node for one of them
+su.execute("SET session_replication_role = replica")
+su.execute("""INSERT INTO fact (node, body, source, by) SELECT n, jsonb_build_object('kind', CASE WHEN i %% 4 = 0 THEN 'run' ELSE 'mark' || i END), 'plain', %s
+              FROM (SELECT gen_random_uuid() n, g FROM generate_series(1, 30000) g) x, generate_series(1, 4) i""", (A,))
+su.execute("SET session_replication_role = origin"); su.execute("ANALYZE fact")
+def touched(sql, a):
+    with As(su, A) as c:
+        c.execute(sql, a).fetchall()   # warm
+        p = c.execute("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + sql, a).fetchone()[0][0]["Plan"]
+    return p["Shared Hit Blocks"] + p["Shared Read Blocks"]
+one = {"n": N, "before": None, "kinds": ["run"], "flim": 1, "chg": True}
+common = {name: touched(sql, one) for name, sql in (("core_node_page", PAGE), ("core_nodes_read", MANY), ("core_rec_facts", NEWEST))}
+for name, most in (("core_node_page", 120), ("core_nodes_read", 160), ("core_rec_facts", 40)):
+    C.add("%s reads the newest of 20,000 facts of a kind in at most %d buffers" % (name, most), common[name] <= most, common)
 su.close(); app.close()
 finish("kind_probe", C, "kind probe: a node read naming fact kinds answers as the reference statement does and reads a rare kind through the kind index (%s buffers behind 40,000 facts)" % rare,
-       {"rare_buffers": rare}, "one node of 40,000 facts")
+       {"rare_buffers": rare, "common_buffers": common}, "one node of 40,000 facts")
