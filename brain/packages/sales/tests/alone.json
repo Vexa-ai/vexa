@@ -1,0 +1,28 @@
+{
+ "records": {
+  "larkfield": {"kind": "Company", "name": "Larkfield", "domain": "larkfield.example"},
+  "northgate": {"kind": "Company", "name": "Northgate Data", "domain": "northgate.example"},
+  "bo": {"kind": "Person", "name": "Bo Lind", "title": "Head of Operations"},
+  "pilot": {"kind": "Deal", "name": "Larkfield pilot", "stage": "proposal", "monthly_value": 1200, "currency": "USD", "next_step": "Send the offer"},
+  "rollout": {"kind": "Deal", "name": "Northgate Data rollout", "stage": "qualified", "monthly_value": 3400, "currency": "USD", "next_step": "Book the security review"},
+  "audit": {"kind": "Deal", "name": "Northgate Data audit", "stage": "lead", "currency": "USD", "next_step": ""},
+  "trial": {"kind": "Deal", "name": "Larkfield trial", "stage": "won", "monthly_value": 800, "currency": "USD", "next_step": ""}
+ },
+ "links": [["pilot", 103, "larkfield"], ["trial", 103, "larkfield"], ["rollout", 103, "northgate"], ["audit", 103, "northgate"], ["pilot", 134, "bo"]],
+ "outside": {},
+ "pages": {
+  "pilot": {
+   "companies": [{"key": "larkfield", "name": "Larkfield", "sub": "larkfield.example"}],
+   "contacts": [{"key": "bo", "name": "Bo Lind", "sub": "Head of Operations"}]
+  },
+  "audit": {
+   "companies": [{"key": "northgate", "name": "Northgate Data", "sub": "northgate.example"}],
+   "contacts": []
+  }
+ },
+ "tools": [
+  {"as": "ann", "on": "rollout", "tool": "propose_pipeline", "with": {}, "leaves": {"kind": "Deal", "stage": "proposal"}},
+  {"as": "ann", "on": "pilot", "tool": "win_pipeline", "with": {}, "leaves": {"kind": "Deal", "stage": "won"}},
+  {"as": "ann", "on": "audit", "tool": "lose_pipeline", "with": {"from": "lead"}, "leaves": {"kind": "Deal", "stage": "lost"}}
+ ]
+}
