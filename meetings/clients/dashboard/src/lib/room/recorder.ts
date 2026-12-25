@@ -41,12 +41,14 @@ export interface RoomRecording {
   refused: null | "kept" | "deleting" | "deleted" | "failed";
   /** Someone said no to voices: no part of this recording shows them. */
   voicesWithdrawn: boolean;
+  /** Vexa took the deletion and does it itself once the recording has stopped. */
+  deleteLater: boolean;
 }
 
 const IDLE: RoomRecording = {
   phase: "idle", startedAt: 0, heardSec: 0, loudSec: 0, parts: [], missed: [], hearing: true, level: 0,
   connected: false, waitingSec: 0, trouble: null, problem: null, awake: false,
-  unconfirmedSec: 0, refused: null, voicesWithdrawn: false,
+  unconfirmedSec: 0, refused: null, voicesWithdrawn: false, deleteLater: false,
 };
 export const useRoomRecording = create<RoomRecording>()(() => IDLE);
 const set = useRoomRecording.setState;
@@ -396,15 +398,18 @@ export async function deleteRefused(): Promise<void> {
       try {
         // For another person Vexa answers that there is no such meeting, and it would seem deleted.
         if (!(await sameOwner(whose))) return false;
-        if (await vexaAPI.deleteMeeting("voice_note", nativeId, id)) return true;
+        // A 202: Vexa deletes it itself once the note has stopped.
+        return (await vexaAPI.deleteMeeting("voice_note", nativeId, id)) ? "now" : "later";
       } catch (error) {
-        if (error instanceof VexaAPIError && [404, 410].includes(error.status)) return true;
+        if (error instanceof VexaAPIError && [404, 410].includes(error.status)) return "now";
       }
       await new Promise((again) => setTimeout(again, DELETE_AGAIN_MS));
     }
     return false;
   }));
-  if (get().startedAt === startedAt) set({ refused: all.every(Boolean) ? "deleted" : "failed" });
+  if (get().startedAt === startedAt) {
+    set({ refused: all.every(Boolean) ? "deleted" : "failed", deleteLater: all.includes("later") });
+  }
 }
 
 export function newRecording() {

@@ -164,7 +164,7 @@ function Recording({ state }: { state: RoomRecording }) {
 }
 
 /** After "Someone said no". */
-function Refused({ refused, problem }: { refused: RoomRecording["refused"]; problem: string | null }) {
+function Refused({ refused, deleteLater, problem }: Pick<RoomRecording, "refused" | "deleteLater"> & { problem: string | null }) {
   return (
     <section className="space-y-3 rounded-lg border p-4" role="status">
       <h2 className="font-semibold">Recording ended: someone said no</h2>
@@ -173,8 +173,11 @@ function Refused({ refused, problem }: { refused: RoomRecording["refused"]; prob
         reached Vexa may still be written down: only deleting removes them.
       </p>
       {problem && <p className="text-sm">{problem}</p>}
-      {refused === "deleted" && <p className="text-sm font-medium">What was written down is deleted.</p>}
-      {refused === "deleting" && <p className="text-sm font-medium">Deleting. This takes up to a minute; keep this page open.</p>}
+      {refused === "deleted" && !deleteLater && <p className="text-sm font-medium">What was written down is deleted.</p>}
+      {refused === "deleted" && deleteLater && (
+        <p className="text-sm font-medium">Vexa deletes what was written down as soon as the recording has stopped. You can close this page.</p>
+      )}
+      {refused === "deleting" && <p className="text-sm font-medium">Deleting. Keep this page open until it says it is done.</p>}
       {refused === "failed" && (
         <Warning><p>Not everything is deleted yet. Try again, or delete it in your <Link href="/meetings" className="underline">meetings</Link>.</p></Warning>
       )}
@@ -295,7 +298,7 @@ export default function RoomPage() {
       {phase === "idle" && on === true && <Ready problem={problem} />}
       {phase === "done" && refused && (
         <div className="space-y-3">
-          <Refused refused={refused} problem={problem} />
+          <Refused refused={refused} deleteLater={state.deleteLater} problem={problem} />
           {refused !== "deleting" && <Button size="lg" variant="outline" className="h-14 w-full" onClick={newRecording}>New recording</Button>}
         </div>
       )}

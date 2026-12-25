@@ -324,7 +324,7 @@ describe("a room recording", () => {
   it("ends for everybody when someone says no, and deletes what was written once Vexa lets it", async () => {
     await start();
     await talk(5);
-    deletes = [409, 202];
+    deletes = [409];
     room.refuseRecording();
     expect(mic.open[0].closed).toBe(true);
     expect(state()).toMatchObject({ phase: "done", refused: "kept" });
@@ -334,11 +334,24 @@ describe("a room recording", () => {
     expect(state().refused).toBe("deleting");
     await vi.advanceTimersByTimeAsync(10_000);
     await all;
-    expect(state().refused).toBe("deleted");
+    expect(state()).toMatchObject({ refused: "deleted", deleteLater: false });
     expect(deleted.filter((url) => url.includes("/meetings/") && !url.includes("/voices"))).toEqual(["/api/vexa/meetings/voice_note/vn-1?meeting_id=1"]);
     // The voices of what was said are withdrawn too, whether or not the text is deleted.
     expect(deleted).toContain("/api/vexa/meetings/voice_note/vn-1/voices?meeting_id=1");
     expect(sockets[0].got).toBe(sent);
+  });
+
+  it("lets the page close once Vexa has taken the deletion for after the end", async () => {
+    await start();
+    await talk(5);
+    deletes = [202];
+    room.refuseRecording();
+    const all = room.deleteRefused();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await all;
+    // Vexa deletes it itself once the note has stopped: nothing waits on this page.
+    expect(state()).toMatchObject({ refused: "deleted", deleteLater: true });
+    expect(deletes).toEqual([]);
   });
 
   it("does not call it deleted when another person has signed in in another tab", async () => {
