@@ -297,6 +297,10 @@ class SettingsCheck:
         http = spec.get("http") or {}
         refresh = http.get("model_refresh")
         hit = self._probes.get(name)
+        audio = spec
+        # A model list that refused the key was settled by audio; audio at the declared interval stands for the
+        # list after it, so a backend that keeps its list behind other rights is not asked for it again.
+        list_refused = bool((hit or {}).get("list_refused"))
         # A redirect that lost the audio or the key stands until audio has passed: a model list can be read where a
         # meeting's audio is lost, and an answer that never came says nothing of the redirect.
         redirect = (hit or {}).get("redirect")
@@ -306,7 +310,7 @@ class SettingsCheck:
         # fault that audio found stands until audio is sent again: a model list can be read with a token that
         # cannot pay for audio.
         elif (refresh and not force and values.text(env, refresh["mode_key"]).lower() == "models"
-              and not _audio_found_a_fault(hit)):
+              and not _audio_found_a_fault(hit) and not list_refused):
             model = (env.get(refresh["model_key"]) or "").strip() or http.get("payload_model") or "whisper-1"
             ttl = min(ttl, 60)
             spec = {**spec, "timeout_s": min(float(spec.get("timeout_s") or 2), 3),
@@ -320,13 +324,19 @@ class SettingsCheck:
         result = run_probe(spec, env)
         if "discover_model" in (spec.get("http") or {}):
             result = {**result, "check": "models"}
+            if result.get("kind") in CONFIG_FAULT_KINDS and not result.get("ok"):
+                # The list says the key or the path is wrong. Audio decides: a key that transcribes refuses nothing,
+                # and one that is revoked or cannot pay refuses starts as the audio check at boot would.
+                list_refused = True
+                result = run_probe(audio, env)
         if result.get("kind") == "redirected":
             redirect = result
         elif result.get("ok"):
             redirect = None
         elif redirect and result.get("kind") not in CONFIG_FAULT_KINDS:
             result = redirect
-        self._probes[name] = {"at": now, "result": result, "redirect": redirect, "life": life}
+        self._probes[name] = {"at": now, "result": result, "redirect": redirect, "life": life,
+                              "list_refused": list_refused}
         return result
 
 

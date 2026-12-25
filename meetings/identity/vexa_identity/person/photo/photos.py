@@ -228,7 +228,7 @@ async def fetch_image(url: str, headers: Optional[dict] = None, *, transport: An
     from vexa_shared.outbound_url import SSRFError, build_pinned_transport, validate_url
 
     try:
-        validate_url(url, what="photo URL")
+        url = validate_url(url, what="photo URL").url
     except SSRFError:
         return None
     try:

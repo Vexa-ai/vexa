@@ -144,3 +144,37 @@ def test_the_hanging_publish_returns_within_its_own_bound(monkeypatch):
 def test_a_publish_that_cannot_connect_is_swallowed(monkeypatch):
     monkeypatch.setenv(events_mod.FLOWS_API_URL_ENV, "http://127.0.0.1:9")  # nothing listens
     assert asyncio.run(events_mod.publish("onboarding.completed", "onboarding-1", {})) is False
+
+
+
+@pytest.mark.parametrize("answer", [httpx.Response(503), httpx.ConnectError("refused")])
+def test_a_publish_that_does_not_land_is_a_warning_with_ids_only(monkeypatch, answer):
+    """Nothing sends the fact again, so the service's own log says it was lost, at warning, with the event and
+    its id — never the address, the operator key or the refs."""
+    from vexa_identity import logs as obs
+
+    real = httpx.AsyncClient
+
+    def handler(request):
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(httpx, "AsyncClient",
+                        lambda *a, **kw: real(*a, **{**kw, "transport": httpx.MockTransport(handler)}))
+    monkeypatch.setenv(events_mod.FLOWS_API_URL_ENV, "http://flows.example")
+    monkeypatch.setenv("VEXA_FLOWS_API_KEY", "op-key-never-logged")
+    lines = []
+    obs.capture(lines)
+    try:
+        landed = asyncio.run(events_mod.publish(
+            events_mod.EVENT_ONBOARDING_COMPLETED, "onboarding-7",
+            events_mod.onboarding_refs(7, "org-never-logged", events_mod.DEFAULT_SEAT)))
+    finally:
+        obs.capture(None)
+    assert landed is False
+    (line,) = [x for x in lines if x["event"] == "flows_publish_not_landed"]
+    assert line["level"] == "warning" and line["audience"] == "system"
+    assert line["fields"]["event_type"] == "onboarding.completed" and line["fields"]["source_event_id"] == "onboarding-7"
+    text = json.dumps(line)
+    assert "flows.example" not in text and "op-key" not in text and "org-never-logged" not in text

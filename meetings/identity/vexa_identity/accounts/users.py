@@ -98,7 +98,7 @@ async def create(db: AsyncSession, user_in: UserCreate) -> Tuple[User, bool]:
 
     The onboarding fact is told here and nowhere else, because every path that onboards somebody ends here.
     Its stamp is written in the same transaction as the account, so the record survives an announcement that
-    never lands and a sweep can replay from it."""
+    never lands. Nothing sends a lost one again; `events.publish` logs it as a warning."""
     existing = await find_by_email(db, user_in.email)
     if existing:
         return existing, False

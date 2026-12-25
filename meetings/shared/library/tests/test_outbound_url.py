@@ -34,6 +34,13 @@ def test_url(row):
         assert outbound_url.validate_url(row["url"], resolver=resolver).url == row["url"]
 
 
+@pytest.mark.parametrize("resolve", [True, False])
+def test_the_answer_is_the_address_that_was_checked(resolve):
+    pinned = outbound_url.validate_url("  https://hooks.example.com/x \n", lambda host: ["93.184.216.34"],
+                                       resolve=resolve)
+    assert pinned.url == str(pinned) == "https://hooks.example.com/x"
+
+
 def test_every_request_is_dialled_at_the_checked_address():
     dialled = []
 
