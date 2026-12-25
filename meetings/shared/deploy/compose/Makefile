@@ -278,14 +278,14 @@ migrate-storage:
 	TOOLS_DIR=$(REPO_ROOT)/meetings/shared/deploy/storage NAME_PREFIX=$(PROJECT) RETRY_HINT="make -C meetings/shared/deploy/compose migrate-storage" \
 	COPY_ARGS="$(COPY_ARGS)" $(REPO_ROOT)/meetings/shared/deploy/storage/migrate-from-minio.sh
 
-## down — remove containers and the network; keep all data volumes.
+## down — remove containers and the networks, the calls profile's LiveKit included; keep all data volumes.
 down:
-	$(COMPOSE) down --remove-orphans
+	$(COMPOSE) --profile calls down --remove-orphans
 
 ## destroy — explicitly delete this stack's data volumes, including the database and recordings.
 destroy:
 ifeq ($(DESTROY),yes)
-	$(COMPOSE) down -v --remove-orphans
+	$(COMPOSE) --profile calls down -v --remove-orphans
 	@echo "Deleted every volume of the stack ($(PROJECT)_*): the database, recordings and Redis data, the connection broker's state and keys, and the identity and ticket signing keys."
 else
 	@echo "Refusing to delete data volumes. Use make destroy DESTROY=yes to delete every volume of the stack: the database, recordings and Redis data, the connection broker's state and keys, and the identity and ticket signing keys."
