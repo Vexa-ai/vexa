@@ -152,7 +152,7 @@ class Schedules:
 
     def not_listed(s, aid, e, slot, t0, x):
         """A listing raised x: the slot is marked. When the core was busy it is not: the same share of it is listed again, not before a
-        minute, until its slot ends. The listings refused for now are counted across slots until one answers: -> True while the count is
+        minute, until its slot is over. The listings refused for now are counted across slots until one answers: -> True while the count is
         under LIST_BUSY_TRIES (nothing is said yet), False past it (the refusal is said, once a slot) or when the slot is marked."""
         if errors.for_now(x):
             n = s.list_busy.get(aid, 0) + 1; s.list_busy[aid] = n; s.retry_at[aid] = t0 + 60

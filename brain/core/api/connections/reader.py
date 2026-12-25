@@ -154,8 +154,7 @@ def reader_read(me, tid, call, pick=None, after=None, lim=None, args=None):
 
 
 def door_word(a):
-    """the answer is the connections door's own "connect first" (a broker.DoorRefusal, which a broker's answer never is), the one
-    refusal another reader is told"""
+    """the answer is the door's own first refusal, given by the door itself (a DoorRefusal), the one refusal another reader is told"""
     return isinstance(a, broker.DoorRefusal) and a.get("reason") == "connect first"
 
 

@@ -115,7 +115,7 @@ def door_grant(person, connection, automation, broker, call=None):
 
 
 class DoorRefusal(dict):
-    """an answer the connections door gives itself, never one a broker sent: it reads as the plain answer it holds"""
+    """an answer the connections door gives itself, never one passed on from upstream: it reads as the plain answer it holds"""
 
 
 def not_granted(why, call, connection=None, automation=None):

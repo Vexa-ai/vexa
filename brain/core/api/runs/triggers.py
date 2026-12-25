@@ -494,7 +494,7 @@ class Triggers:
         """fire() refused for now on the event k = (event id, run_as) -> True when it has now been refused FIRE_BUSY_TRIES turns running
         and for FIRE_BUSY_S since its first refusal: the automation it was matching (every automation left, when the read refused was the
         event's own node, which they share) gets a run filed as refused by the core, and the event is fired again at once without it.
-        Else False, and the event is fired again on the next turn. So a short overload loses no event, and one read that is always past
+        Else False, and the event is fired again on the next turn. So an overload of seconds loses no event, and one read that is always past
         its bound keeps the stream back a bounded time, not for good."""
         if not errors.for_now(f): return False
         now = time.monotonic()
@@ -502,7 +502,7 @@ class Triggers:
         b["n"] += 1
         a = s.firing
         if b["n"] < runs_state.FIRE_BUSY_TRIES or now - b["since"] < runs_state.FIRE_BUSY_S or a is None or a["id"] in b["skip"]: return False
-        left = [x for x in autos if x["id"] not in b["skip"]] if s.shared else [a]
+        left = [x for x in autos if x["id"] not in b["skip"]] if s.firing_node else [a]
         b["n"] = 0
         for x in left:
             b["skip"].add(x["id"]); runs_state.bump("refused")
@@ -519,7 +519,7 @@ class Triggers:
         refused for now raises, with s.firing the automation it was matching, and the event is fired again on the next turn: it is not taken
         for a node that does not match (busy_past bounds how often)."""
         if autos is None: autos = evented(s.autos, me)
-        s.firing, s.shared = None, False
+        s.firing, s.firing_node = None, False
         for ev in evs if autos else []:
             b = ev["body"] if isinstance(ev["body"], dict) else {}
             cz = b.get("cause") if isinstance(b.get("cause"), dict) else {}
@@ -540,7 +540,7 @@ class Triggers:
                 if t["on"] == "fact" and t["fact_kind"] == "hook" and not s.from_hook(ev["source"], ev["by"]): continue
                 if t["on"] == "fact" and language_when.fact_only(ab.get("when")) and not when_at_read(ab["when"], b):
                     runs_state.bump("when_at_read"); continue   # the trigger fact decides it and is never edited: no work item
-                if n is None: s.shared = True; n = records_nodes.node_or_none(me, ev["node"]) or {}; s.shared = False   # read for all automations
+                if n is None: s.firing_node = True; n = records_nodes.node_or_none(me, ev["node"]) or {}; s.firing_node = False   # read for all automations
                 if records_nodes.body_of(n).get("kind") != t["kind"]: continue
                 # the worker's own items fire nothing, nor the operator's from before the worker had its own identity
                 if records_nodes.body_of(n).get("kind") == "Work" and n.get("by") in (s.wid, s.op): continue
