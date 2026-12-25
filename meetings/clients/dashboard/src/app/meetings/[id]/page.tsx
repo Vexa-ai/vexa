@@ -61,6 +61,7 @@ import type { MeetingStatus, Meeting, Platform, RecordingData } from "@/types/ve
 import { StatusHistory } from "@/components/meetings/status-history";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
 import { vexaAPI } from "@/lib/api";
+import { meetingTitle } from "@/lib/meeting-list";
 import { withBasePath } from "@/lib/base-path";
 import { liveCallRoom } from "@/lib/meeting-list";
 import { audioDownloads } from "@/lib/audio-download";
@@ -1008,7 +1009,7 @@ export default function MeetingDetailPage() {
             <div className="flex items-center gap-3 min-w-0">
               <div className="flex items-center gap-2 group min-w-0">
                 <h1 className="text-xl font-bold tracking-tight truncate">
-                  {currentMeeting.data?.name || currentMeeting.data?.title || currentMeeting.platform_specific_id}
+                  {meetingTitle(currentMeeting)}
                 </h1>
                 <Button
                   size="icon"
@@ -1342,7 +1343,7 @@ export default function MeetingDetailPage() {
                   }}
                 >
                   <span className="text-xs font-semibold truncate">
-                    {currentMeeting.data?.name || currentMeeting.data?.title || currentMeeting.platform_specific_id}
+                    {meetingTitle(currentMeeting)}
                   </span>
                   <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 text-muted-foreground" />
                 </div>

@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from vexa_transcription.app import create_app
 from vexa_transcription.model import WhisperTranscriber
 from vexa_transcription.settings import ConfigError, check, read_settings
+from vexa_transcription.voices import read_voices_settings, separator_from
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,9 @@ def production_app(env: Optional[Mapping[str, str]] = None) -> FastAPI:
     """The app on the real model, which loads when the app starts."""
     settings = read_settings(env)
     logger.info(f"Quality params - {settings.decoding}")
-    return create_app(settings, WhisperTranscriber(settings.model, slots=settings.load.max_active))
+    voices = read_voices_settings(env)
+    return create_app(settings, WhisperTranscriber(settings.model, slots=settings.load.max_active),
+                      separator=separator_from(voices), voices_longest_s=voices.longest_s)
 
 
 def log_format(worker_id: str) -> str:

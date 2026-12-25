@@ -22,6 +22,12 @@ interface TranscribeResult {
   language: string | null;
 }
 
+/** Sound that arrived and was never written down. Known when the meeting has ended. */
+export interface TranscriptGap {
+  absolute_start_time?: string | null;
+  absolute_end_time?: string | null;
+}
+
 class VexaAPIError extends Error {
   constructor(
     message: string,
@@ -121,11 +127,12 @@ export const vexaAPI = {
   async getMeetingWithTranscripts(
     platform: Platform,
     nativeId: string,
-    meetingId?: string
-  ): Promise<{ meeting: Meeting; segments: TranscriptSegment[]; recordings: RecordingData[] }> {
-    const transcriptPath = meetingId
+    meetingId?: string,
+    withGaps = false
+  ): Promise<{ meeting: Meeting; segments: TranscriptSegment[]; recordings: RecordingData[]; gaps: TranscriptGap[] }> {
+    const transcriptPath = (meetingId
       ? `/api/vexa/transcripts/by-id/${encodeURIComponent(meetingId)}`
-      : `/api/vexa/transcripts/${platform}/${nativeId}`;
+      : `/api/vexa/transcripts/${platform}/${nativeId}`) + (withGaps ? "?include_gaps=true" : "");
     const response = await fetch(withBasePath(transcriptPath));
     interface RawSegment {
       start: number;
@@ -137,6 +144,8 @@ export const vexaAPI = {
       absolute_end_time: string;
       created_at: string;
       segment_id?: string | null;
+      speaker_key?: string | null;
+      speaker_from?: string | null;
     }
     interface RawTranscriptResponse {
       id: number;
@@ -152,6 +161,7 @@ export const vexaAPI = {
       failure_reason?: string;
       segments: RawSegment[];
       recordings?: RecordingData[];
+      gaps?: TranscriptGap[];
     }
     const data = await handleResponse<RawTranscriptResponse>(response);
 
@@ -188,12 +198,14 @@ export const vexaAPI = {
       session_uid: "",
       created_at: seg.created_at,
       segment_id: seg.segment_id || undefined,
+      speaker_key: seg.speaker_key ?? null,
+      speaker_from: seg.speaker_from ?? null,
     }));
 
     // Extract recordings from response (populated from meeting.data.recordings by backend)
     const recordings: RecordingData[] = data.recordings || [];
 
-    return { meeting, segments, recordings };
+    return { meeting, segments, recordings, gaps: data.gaps || [] };
   },
 
   // Create short-lived public transcript URL (for ChatGPT "Read from URL")
@@ -206,6 +218,16 @@ export const vexaAPI = {
     });
     const raw = await handleResponse<RawMeeting>(response);
     return mapRawMeeting(raw);
+  },
+
+  /** Starts a meeting with nothing to join: its sound comes over the note's own socket. */
+  async createVoiceNote(speakerName: string): Promise<Meeting> {
+    const response = await fetch(withBasePath("/api/vexa/bots"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ platform: "voice_note", speaker_name: speakerName }),
+    });
+    return mapRawMeeting(await handleResponse<RawMeeting>(response));
   },
 
   async stopBot(platform: Platform, nativeId: string): Promise<void> {
@@ -292,7 +314,8 @@ export const vexaAPI = {
     return mapRawMeeting(raw);
   },
 
-  async deleteMeeting(platform: Platform, nativeId: string, meetingId: string): Promise<void> {
+  /** False when Vexa will delete it later, once the bot has left. */
+  async deleteMeeting(platform: Platform, nativeId: string, meetingId: string): Promise<boolean> {
     const response = await fetch(withBasePath(`/api/vexa/meetings/${platform}/${nativeId}${meetingQuery(meetingId)}`), {
       method: "DELETE",
     });
@@ -309,6 +332,7 @@ export const vexaAPI = {
       }
       throw new VexaAPIError(message, response.status, errorText);
     }
+    return response.status !== 202;
   },
 
   // The bot speaks text in the meeting, and stops speaking

@@ -42,7 +42,7 @@ _VALUES = {"session_uid": "sess", "part": "stt", "platform": "google_meet", "nat
            "session_id": "0123456789abcdef0123456789abcdef",
            "account_id": "fedcba9876543210fedcba9876543210", "path": "app/ui.js",
            "name": "playlist.m3u8", "room": "call-0123456789ab", "identity": "guest-1",
-           "hold_id": "7", "scope": "workspace", "target": "w1"}
+           "hold_id": "7", "scope": "workspace", "target": "w1", "voice": "1"}
 
 
 def _fill(template: str, **override: str) -> str:

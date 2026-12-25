@@ -165,6 +165,7 @@ GONE_FIELDS = frozenset({
     # what was planned, written, said and recorded, and who was there
     "title", "name", "agenda", "notes", "docs", "metadata", "attendees", "participants", "retained_context", "speaker_events",
     "chat_messages", "recordings", "processed", "transcription_run", "gap_fill", "audio_levels",
+    "voices", "voices_lines",
     # whose words were taken out or refused, and the silencing of one person in the recording
     "speakers_erased", "refused_speakers", "recording_silencing", "recording_silencing_times", "chat_leave_out_words",
     # who may read it
@@ -513,8 +514,9 @@ class TranscriptStore(Protocol):
         ...
 
     async def speech_rows(self, meeting_id: int) -> dict:
-        """What a replacement removes: ``{"rows", "started_at", "run"}``, the stored speech rows with every
-        field that is written back, the meeting's start in epoch seconds, and its ``transcription_run``."""
+        """What a replacement removes: ``{"rows", "started_at", "run", "voices"}``, the stored speech rows with every
+        field that is written back, the meeting's start in epoch seconds, its ``transcription_run`` and its
+        ``voices`` record. An ``outcome`` of ``replace_transcript`` that holds ``voices`` writes that record."""
         ...
 
     async def replace_transcript(self, meeting_id: int, run_id: str, segments: list, *, replaced: list,
@@ -523,6 +525,13 @@ class TranscriptStore(Protocol):
         transaction; captured chat rows stay. None when done. Nothing is written and a reason returned when
         the run no longer holds the meeting (``not_found``) or its rows are not ``replaced`` any more
         (``changed``)."""
+        ...
+
+    async def refuse_voices(self, user_id: int, meeting_id: int) -> Optional[dict]:
+        """Someone in the room said no to voices: in one transaction under the row's lock, the lines a voice
+        labelled get back the speaker they had, ``meeting.data.voices`` becomes ``refused`` and no run that
+        started before it may write (``voices_record``). ``{"lines_restored"}``, or None when the caller owns
+        no such meeting."""
         ...
 
     async def meetings_with_gaps(self, ended_after, now, *, most: int = 20) -> list:

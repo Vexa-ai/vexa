@@ -46,6 +46,11 @@ def create_app(
     storage: Optional["_recordings.Storage"] = None,
     # transcribe port (#525) — None calls the STT backend the caller's own bots would use
     stt: Optional["object"] = None,
+    # the voice separator of a voice note's voices — None asks the service beside the caller's speech backend
+    voices_separator: Optional["object"] = None,
+    # whether a person switched recording in a room on (outputs/transcribe/voices.py) — None asks identity's
+    # admin-api from ADMIN_API_URL / INTERNAL_API_SECRET
+    voices_switch: Optional["object"] = None,
     # lifecycle store
     meeting_store: Optional[MeetingStore] = None,
     token_secret: Optional[str] = None,
@@ -228,9 +233,14 @@ def create_app(
     # router (mounted below) owns that deletion, so the hook reaches it through this late binding.
     _deferred_delete: list = []
 
+    # A voice note that ended is told apart by voice where its owner switched it on; bound below.
+    _voices_after_end: list = []
+
     async def _meeting_ended(user_id, meeting_id):
         if _deferred_delete and user_id is not None:
             await _deferred_delete[0](int(user_id), int(meeting_id))
+        if _voices_after_end and user_id is not None:
+            _voices_after_end[0](int(user_id), int(meeting_id))
 
     # A call's meeting ended: its room is marked ended (and removed when nobody is in it), so the
     # session's next start makes a fresh meeting (meeting/calls/end.py). None without calls.
@@ -540,6 +550,33 @@ def create_app(
         _transcribe.every_master_resolver(recording_repo, storage),
         earlier_transcripts,
         authority_configured=_authority_configured))
+
+    # --- voices: /meetings/voice_note/{native_meeting_id}/voices — who spoke when in a voice note (beta) ---
+    import asyncio as _asyncio
+    import os as _os
+
+    from vexa_meeting_api.outputs.transcribe import voices as _voices
+    from vexa_meeting_api.outputs.transcribe.voices_router import build_voices_router, switched_on as _voices_on
+
+    async def _voices_separator(user_id: int):
+        return voices_separator if voices_separator is not None else _voices.separator_from_env()
+
+    _switch = voices_switch or _voices.IdentitySwitch(_os.getenv("ADMIN_API_URL") or "",
+                                                      _os.getenv("INTERNAL_API_SECRET") or "")
+    _every_master = _transcribe.every_master_resolver(recording_repo, storage)
+    app.include_router(build_voices_router(transcript_store, _voices_separator, _every_master, _switch))
+    _voices_running: set = set()
+
+    def _voices_when_ended(user_id: int, meeting_id: int) -> None:
+        if not _voices_on():
+            return
+        task = _asyncio.get_running_loop().create_task(_voices.after_note_ends(
+            store=transcript_store, separator_for=_voices_separator, every_master=_every_master, switch=_switch,
+            user_id=user_id, meeting_id=meeting_id))
+        _voices_running.add(task)
+        task.add_done_callback(_voices_running.discard)
+
+    _voices_after_end.append(_voices_when_ended)
 
     route_scopes.require_every_route_listed(app)
     return app

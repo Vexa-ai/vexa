@@ -43,4 +43,10 @@ describe("vexaAPI.getMeetingWithTranscripts", () => {
       "/api/vexa/transcripts/zoom/89000000037"
     );
   });
+
+  it("asks for the times that were not written down only when told to", async () => {
+    const result = await vexaAPI.getMeetingWithTranscripts("voice_note", "vn-0123456789ab", "5", true);
+    expect(fetch).toHaveBeenCalledWith("/api/vexa/transcripts/by-id/5?include_gaps=true");
+    expect(result.gaps).toEqual([]);
+  });
 });

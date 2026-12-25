@@ -17,6 +17,10 @@ interface RuntimeConfig {
   canTranscribe?: boolean;
   canRetranscribe?: boolean;
   botAccounts?: boolean;
+  /** Recording a room with a phone (beta) is switched on by the operator. */
+  roomRecording?: boolean;
+  /** The voices of a room recording can be told apart here. */
+  roomVoices?: boolean;
 }
 
 // Global cache to avoid refetching on every component mount

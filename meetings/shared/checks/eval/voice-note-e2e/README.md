@@ -1,4 +1,4 @@
-# voice-note-e2e — a voice note, end to end, through the socket Minutes uses
+# voice-note-e2e — a voice note, end to end
 
 _meetings eval · on a Docker host · #1783._
 
@@ -20,24 +20,22 @@ bot's workspace dependencies in this checkout, `espeak-ng`, `ffmpeg`, Docker for
 `client.py` alone needs none of these: against any running Vexa it reads the transcript through the API, as
 [Voice notes](../../../../../shared/docs/docs/how-to/voice-notes.mdx) shows.
 
-## Through a real browser — `browser.mjs`
+## Through a phone's browser — `room.mjs`
 
-`client.py` drives the socket itself, so it never exercises the microphone, the AudioWorklet, the
-terminal server's cookie-to-key relay or the UI. `browser.mjs` does: Playwright Chromium with a fake
-microphone playing a speech WAV, signed in to a running Minutes with a one-time sign-in link, starts a
-note from the empty chat's *Record a voice note* suggestion as a person does (or, with `START=agent`,
-by asking the agent, whose `record_voice_note` tool opens the recorder), records for `RECORD_SEC`, presses Stop in the
-meeting controls and reads the finished transcript. It reports frames and seconds sent, seconds
-meeting-api acknowledged, transcript lines that arrived **while recording**, and the seconds
-transcribed; it fails unless audio was acknowledged, a line arrived live and Stop completed the note.
+`client.py` drives the socket itself, so it never exercises a microphone, the dashboard's relay or its page. `room.mjs`
+does, against a running stack with the dashboard and a speech service: Playwright's Chromium with a phone's screen and a
+fake microphone that plays a speech WAV signs in with a one-time link, chooses *Record a room* from the menu, starts, loses
+the network for `OUTAGE_SEC`, looks at another page, pauses, resumes, stops, and opens the text from the list of meetings.
+It fails unless text came while recording, the page said that it was not connected, every sentence is in the text, the ones
+said without a network too, and nothing was missed.
 
 ```bash
-# in the Playwright image (mcr.microsoft.com/playwright, same version as the `playwright` package)
-SIGNIN_LINK_FILE=link.txt WAV=speech.wav RECORD_SEC=30 node browser.mjs
-MOBILE=1 ...                 # a phone profile: the chat list is a drawer, opened as a person would
-STALE_PARENT_COOKIE=1 ...    # an older sign-in cookie of the same name on the parent domain, sent first
-START=agent ...              # ask the agent "Record a voice note for me." instead of pressing the suggestion
-SHOTS=dir ...                # screenshots of the empty chat (suggestions and their icons) and of the recording
+# in the Playwright image (mcr.microsoft.com/playwright, same version as the `playwright` package),
+# where TARGET is the dashboard and its NEXTAUTH_URL is http://localhost:<a free port of the script's own>
+SIGNIN_LINK_FILE=link.txt WAV=speech.wav TARGET=127.0.0.1:13000 node room.mjs
+SHOTS=dir ...                # screenshots of every step
 ```
 
-The sign-in link is a credential: it is read from the file and never printed.
+`speech.wav` is `speech.txt` spoken slowly and quiet noise after it: a microphone never gives exact silence, and the page
+takes exact silence for a microphone that was taken away. The sign-in link is a credential: it is read from the file and
+never printed.
