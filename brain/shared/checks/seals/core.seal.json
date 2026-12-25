@@ -396,7 +396,7 @@
   "shared/checks/parts": "836da8a8da5b5b94be1590b0f0b7bd11b491ff128a74728fb5b52488f33899de",
   "shared/checks/seals/README.md": "298d53a4976dd1265907508b6233a031a75192f7299230232503203f71d086ca",
   "shared/checks/seals/schema.seal.json": "618526f2c87363733cf884e8960b651709d9726bbd9c88f68f4cf73381307add",
-  "shared/checks/seals/words.json": "0f562f38d4961eddeda565a63153106793ad3deb6a145490830c14eecb6a3370",
+  "shared/checks/seals/words.json": "bb69eb41696cf4b8bc3f5a1a2941c4fba0923b132bb722a357966a61df1e9cea",
   "shared/checks/settings/README.md": "181d078541e6126bfe0cda660ffaf97c11fe89cb1fc387bbe68b91176becb37f",
   "shared/checks/settings/coremin.json": "acbd69d1fc73337db0ed10dee8970a2fceea8d9b56b7cbed058a35a5a64a74d4",
   "shared/checks/settings/quality.json": "8ce727d6b09310ca3733698acfd81a95441c387b63c0f3d80c4522c451c004cf",

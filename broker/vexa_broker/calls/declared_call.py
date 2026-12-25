@@ -1,6 +1,6 @@
-"""declared_call.py · one call a Connection lists, made with a person's key (steps 5 and 6).
+"""declared_call.py · one call a Connection lists, made with a person's key.
 
-Nothing here is written for one Connection. The rules (item 29's design, point 5):
+Nothing here is written for one Connection. The rules:
 
 * Arguments fill the path's `{name}` places first (URL-encoded; a value may not hold `/` or `..`); the rest, with the call's
   `fixed` values, are query values on GET and DELETE and a JSON body otherwise, a dotted name making a nested field.

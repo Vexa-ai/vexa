@@ -1,7 +1,6 @@
 """The one route table (`broker-routes.v1.json`): every route this broker mounts, classed and owned.
 
-Every send or credential hand-out route nothing owns was deleted from
-the code, not switched off. What is left is listed in `broker-routes.v1.json`, each route with its class
+Every route is listed in `broker-routes.v1.json`, each route with its class
 (`send`, `credential-handout`, `other`) and its owner; a send or hand-out route also names the
 ruling that allows it. `check_app` refuses an app whose route table differs from the list, or a
 list with an unowned route, so a route added in code without a reviewed line here stops the boot

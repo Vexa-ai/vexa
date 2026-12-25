@@ -120,7 +120,7 @@ def create_app(broker: Broker, routes: str, door=None) -> FastAPI:
             person = {}
             if claims["role"] in ("agent", "git"):
                 person = b.person_signed(request.headers.get(identity_token.HEADER, "").strip(), claims["actor"])
-            # THE SESSION IS THE GATEWAY'S WORD (Vexa-ai/vexa#1783). A worker's signed identity names
+            # The session is the gateway's word. A worker's signed identity names
             # the unit its delegation was minted for; the assertion must audit under that unit and no
             # other, so `audit.session` joins to the logs of the chat or job that used the credential.
             unit = signed_session(person)

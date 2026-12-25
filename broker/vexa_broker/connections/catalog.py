@@ -1,6 +1,6 @@
-"""connections/catalog.py · the Connections the broker runs, read from the brain core (step 4).
+"""connections/catalog.py · the Connections the broker runs, read from the brain core.
 
-A Connection is the body of a node `in` one Collection (broker.v1 `connection`; item 29's design, rev 6). One setting gives that
+A Connection is the body of a node `in` one Collection (broker.v1 `connection`). One setting gives that
 Collection's id (VEXA_CONNECTIONS_COLLECTION). The broker lists the Collection (api.v1 GET /v1/walk, kind `in`, dir `in`) and reads
 each node (GET /v1/node/<id>) as its own identity, the way it reads a Grant, at start and every 60 s on the follower thread.
 

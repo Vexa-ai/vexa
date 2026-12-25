@@ -1,4 +1,4 @@
-"""grants.py · broker.v1 Grants for any Connection the broker reads (steps 7 and 8).
+"""grants.py · broker.v1 Grants for any Connection the broker reads.
 
 The two refusal classes every broker.v1 answer is made from, the Grant check, and the following of a kept key's Grant. Nothing
 here is written for one Connection: a Connection is the body of a vouched Connection node (connections/catalog.py).
@@ -169,7 +169,7 @@ class CoreWriter:
 
 
 class KeptKeys:
-    """The persons' keys kept under their Grants' ids, and the follower that ends them (step 8)."""
+    """The persons' keys kept under their Grants' ids, and the follower that ends them."""
 
     def __init__(self, broker, *, grants, kept=None, now: Optional[Callable[[], datetime]] = None, pending=None):
         from datetime import timezone  # noqa: PLC0415

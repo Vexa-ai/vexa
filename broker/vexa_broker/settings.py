@@ -54,7 +54,7 @@ class Settings:
     pq_mode: str = "off"
     identity_pq_public_key_file: str = ""
     # broker.v1 Connections (connections/catalog.py): the id of the one Collection whose vouched Connection nodes the broker runs.
-    # Unset: no Connection is read, and the request door serves Gmail's mailboxes only, as before.
+    # Unset: no Connection is read, and the request door serves Gmail's mailboxes only.
     connections_collection: str = ""
     # internal_gateway.py: the one address inside this deployment a person's own key may be sent to. None: public addresses only.
     internal_gateway: Optional[InternalGateway] = None

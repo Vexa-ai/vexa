@@ -74,7 +74,7 @@ class Broker:
         self.root.mkdir(parents=True, exist_ok=True)
         self.db_path = self.root / "metadata.sqlite"
         self.lock = threading.RLock()
-        #: hook_facts.HookFacts when the deployment declares hooks whose events go to the brain (main.py)
+        #: hooks/facts.HookFacts when the deployment declares hooks whose events go to the brain (main.py)
         self.hook_facts: Any = None
         #: what main.py read from the core: the `credential.oauth2` of each, for a person's grants (oauth)
         self.nodes = None
@@ -253,8 +253,7 @@ class Broker:
 
     def connection(self, who: dict, cid: str) -> dict:
         """The caller's live connection ``cid``. One they deleted answers 410 — naming the
-        connection they created in its place when there is one (`successor`) — never a bare 404
-        (Vexa-ai/vexa#1783: the agent kept calling a re-created connection by its old id). Another
+        connection they created in its place when there is one (`successor`) — never a bare 404, so a caller with the old id is told the new one. Another
         person's id, deleted or not, is 404: nothing is said about it."""
         row = self.sql("SELECT * FROM connections WHERE id=? AND actor=?", (cid, who["actor"]), one=True)
         if not row:

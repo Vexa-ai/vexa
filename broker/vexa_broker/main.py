@@ -69,7 +69,7 @@ def _check_own_caller(env: Mapping[str, str], profile: str) -> None:
 def _check_role_keys(settings: Settings, profile: str) -> None:
     # credential-broker.v1: a role key file holding a fixture key from the contract's goldens would
     # accept assertions anybody can sign, so it stops the boot. Any other unusable role key is still
-    # refused per use, as before.
+    # refused per use.
     given = {**settings.key_files, "bots": settings.bots_key_file}
     if profile == "own":
         given["git"] = settings.git_key_file

@@ -1,4 +1,4 @@
-"""sign_in.py · a Grant's sign-in for any Connection with a sign-in block (steps 12 and 13).
+"""sign_in.py · a Grant's sign-in for any Connection with a sign-in block.
 
 Start (POST /api/broker-grants/<gid>/authorize, role human, the person who wrote the Grant): the Grant is checked as gmail_connect.py checks one (written by this person, a Connection the broker read, not ended,
 not active, within the Connection's longest life). The answer is Google's sign-in address (brain_gmail.AUTHORIZE_URL, the one
