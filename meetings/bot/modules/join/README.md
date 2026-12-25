@@ -108,7 +108,7 @@ rollout that names it, so update meeting-api before publishing one:
 | | `prejoinReadyTimeoutMs` | 45000 | wait for the pre-join page to be ready |
 | | `nameInputTimeoutMs` | 5000 | wait for the name field (`msteams/prejoin-setup.ts`) |
 | | `joinNowEnableTimeoutMs` | 10000 | wait for "Join now" to become usable (`msteams/join-now.ts`) |
-| | `joinNowRetryTimeoutMs` | 10000 | time limit of the second press of "Join now" |
+| | `joinNowRetryTimeoutMs` | 10000 | time limit of a repeated press of "Join now", also the one after Teams' audio/video question |
 | | `admissionPollMs` | 2000 | time between two reads of the page while in the lobby (`msteams/admission.ts`) |
 | | `transitionTimeoutMs` | 30000 | wait for the lobby or the meeting to show after "Join now" |
 | `zoom` | `permissionDialogTries` | 3 | permission dialog attempts (`zoom/join.ts`) |

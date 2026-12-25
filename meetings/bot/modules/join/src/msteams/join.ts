@@ -56,8 +56,8 @@ export async function joinMicrosoftTeams(
   await setDisplayName(page, botName);
   await selectComputerAudio(page);
 
-  const pressFailed = await pressJoinNow(page, botName);
-  await clearAvConfirmAfterJoinNow(page);
-  if (pressFailed) await assertLeftPreJoin(page, botName);
+  const trouble = await pressJoinNow(page, botName);
+  const pressedAgain = await clearAvConfirmAfterJoinNow(page);
+  if (trouble) await assertLeftPreJoin(page, botName, trouble.pressed || pressedAgain);
   await muteMicrophone(page);
 }
