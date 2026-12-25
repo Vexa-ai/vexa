@@ -15,10 +15,11 @@ export interface ChatSender {
 /** How long a sent line may take to show in the message list before the send is a failure. */
 const LAND_WAIT_MS = Number(process.env.VEXA_GMEET_CHAT_LAND_WAIT_MS || 8000);
 
-/** The longest one line may take, at least: a send may wait for its line to land twice, once per path, so the limit
- *  grows with the land wait. The next line waits for it, since all of them go through the page's one text field. */
+/** The longest one line may take, at least: a send may wait for its line to land three times (the trusted path, its
+ *  check again after a step threw, then the page-side sender), so the limit grows with the land wait. The next line
+ *  waits for it, since all of them go through the page's one text field. */
 const LINE_LIMIT_MS = 45_000;
-const lineLimitFor = (landWaitMs: number): number => Math.max(LINE_LIMIT_MS, 2 * landWaitMs + 20_000);
+export const lineLimitFor = (landWaitMs: number): number => Math.max(LINE_LIMIT_MS, 3 * landWaitMs + 20_000);
 
 /** A platform whose chat is written in a field of the page. The names are functions of the page's capture script. */
 interface PanelSender {

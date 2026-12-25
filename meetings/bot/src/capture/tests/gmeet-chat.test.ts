@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { startCaptureBridge } from '../bridge.js';
 import { createRefusalGate } from '../../refusal/gate.js';
-import { createChatSender } from '../chat-send.js';
+import { createChatSender, lineLimitFor } from '../chat-send.js';
 import type { Invocation } from '../../config/index.js';
 import type { BotPipeline } from '../../transcription/lane.js';
 
@@ -227,7 +227,7 @@ mutate(); tick();
   };
   let looks = 0;
   const slowPage = { ...page, locator: () => field, evaluate: async (_fn: unknown, arg: unknown) =>
-    (typeof arg === 'string' ? { composer: 'c', send: 's', before: looks++ } : true) } as never;
+    ((arg as { name?: string }).name === 'prepareGmeetChatSend' ? { composer: 'c', send: 's', before: looks++ } : true) } as never;
   const two = createChatSender(slowPage, inv('google_meet'), { lineLimitMs: 100 });
   const [a, b] = await Promise.all([two.send('first'), two.send('second')]);
   check('two lines at once: the second waits for the first', a.sent && b.sent && typed.join() === 'first,sent,second,sent', typed.join());
@@ -245,12 +245,16 @@ mutate(); tick();
   };
   let looks = 0;
   const slowPage = { ...page, locator: () => field, evaluate: async (_fn: unknown, arg: unknown) =>
-    (typeof arg === 'string' ? { composer: 'c', send: 's', before: looks++ } : true) } as never;
+    ((arg as { name?: string }).name === 'prepareGmeetChatSend' ? { composer: 'c', send: 's', before: looks++ } : true) } as never;
   const sender = createChatSender(slowPage, inv('google_meet'), { lineLimitMs: 100 });
   const [late, next] = await Promise.all([sender.send('slow'), sender.send('next')]);
   check('a line past its limit is a failure, and the next is typed only once it has ended',
     !late.sent && next.sent && typed.join() === 'slow,sent,next,sent', typed.join());
 }
+
+// ── A line's limit holds three land waits: the trusted path's, its check after a step threw, and the page-side one. ──
+check('the default land wait keeps the 45 s line limit', lineLimitFor(8_000) === 45_000, String(lineLimitFor(8_000)));
+check('a long land wait gets a limit past three of them', lineLimitFor(45_000) > 3 * 45_000, String(lineLimitFor(45_000)));
 
 
 // 3. jitsi + unsupported platforms
