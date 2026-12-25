@@ -80,7 +80,7 @@ class Assignment:
                 self.verify_effect(kind, item, op)
         for key, rev in latest.items():
             node = self.agent.get(key)
-            if node["id"] != key or node["rev"] != rev or not node.get("body") or node.get("body_next") or node.get("left_out"):
+            if node["id"] != key or node["rev"] < rev or not node.get("body") or node.get("body_next") or node.get("left_out"):
                 raise ListenerRefused("incomplete")
         if not self.receipt and any(not item.get("existing") and not item.get("replayed") and
                (kind not in ("end","unend") or item.get(kind)) for kind,item,_ in self.effects):

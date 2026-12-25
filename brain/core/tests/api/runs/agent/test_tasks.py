@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from core.api.runs.agent.assignment import Assignment
 from core.api.runs.agent.model_door import ListenerRefused
 from core.api.runs.agent.tasks import CloudTask
 
@@ -174,6 +175,20 @@ class TaskTest(unittest.TestCase):
         with self.assertRaises(ListenerRefused):
             self.execute(ready=False)
         self.assertFalse(self.seen)
+
+    def test_edit_read_back_after_a_later_write(self):
+        for now, holds in ((2, True), (3, True), (1, False)):
+            assignment = Assignment(self.agent, "task", "target", self.policy, lambda *a: None)
+            assignment.receipt = False
+            assignment.effects = [("edit", dict(id="a", rev=2), dict(op="edit", id="a"))]
+            self.agent.get = lambda key, now=now: dict(id=key, rev=now, body=dict(title="a"))
+            with self.subTest(rev=now):
+                if holds:
+                    assignment.verify()
+                    self.assertTrue(assignment.saved)
+                else:
+                    with self.assertRaises(ListenerRefused):
+                        assignment.verify()
 
     def test_wrong_lease(self):
         self.core.toolsession.lease_of = lambda *a: {"job":"another"}

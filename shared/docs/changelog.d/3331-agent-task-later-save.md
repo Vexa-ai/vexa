@@ -1,0 +1,1 @@
+- **A cloud agent task no longer ends as «Task incomplete» when its record is saved again right after the agent's change.** The agent read its change back and took any newer revision for a lost write; it now accepts a revision at or after its own, so the task finishes.
