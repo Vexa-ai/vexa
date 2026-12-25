@@ -156,12 +156,15 @@ const code = [join(HERE, '..', '..'), ...['mixed-pipeline', 'gmeet-pipeline', 'w
     && speakerLaneConfig('google_meet', {})?.byLanguage === undefined, JSON.stringify(lane));
 }
 {
-  const env: NodeJS.ProcessEnv = { BOT_ALONE_SILENCE_WINDOW_MS: '900000' };
-  const { r } = apply({ schema: 'bot-hot.v1', settings: { capture: { aloneSilenceWindowMs: 600000, csrcDeathMs: 30000 } } }, env);
+  const env: NodeJS.ProcessEnv = { BOT_ALONE_SILENCE_WINDOW_MS: '900000', BOT_PEOPLE_STILL_HERE_WINDOW_MS: '0' };
+  const { r } = apply({ schema: 'bot-hot.v1', settings: { capture: {
+    aloneSilenceWindowMs: 600000, peopleStillHereWindowMs: 600000, csrcDeathMs: 30000,
+  } } }, env);
   check('a value the table keeps for the deployment is never taken from a launch, in bounds or not',
-    env.BOT_ALONE_SILENCE_WINDOW_MS === '900000' && env.VEXA_CSRC_DEATH_MS === '30000'
-    && r.problems.some((p) => p.includes('aloneSilenceWindowMs')) && r.settings.capture?.aloneSilenceWindowMs === undefined, r.problems.join());
-  check('the table marks it so', table.capture.aloneSilenceWindowMs.hot === false);
+    env.BOT_ALONE_SILENCE_WINDOW_MS === '900000' && env.BOT_PEOPLE_STILL_HERE_WINDOW_MS === '0' && env.VEXA_CSRC_DEATH_MS === '30000'
+    && r.problems.some((p) => p.includes('aloneSilenceWindowMs')) && r.settings.capture?.aloneSilenceWindowMs === undefined
+    && r.problems.some((p) => p.includes('peopleStillHereWindowMs')) && r.settings.capture?.peopleStillHereWindowMs === undefined, r.problems.join());
+  check('the table marks them so', table.capture.aloneSilenceWindowMs.hot === false && table.capture.peopleStillHereWindowMs.hot === false);
 }
 {
   const dir = join(HERE, '..', '..', '..', '..', 'shared', 'contracts', 'bot-hot.v1');

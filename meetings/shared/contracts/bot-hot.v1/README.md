@@ -91,7 +91,7 @@ bot-hot rollback --key …          bot-hot off --key …          bot-hot statu
 deployment's own step. Before it signs, it checks every value against the bounds tables of the checkout it runs in, and
 refuses one out of bounds or one a table marks `hot: false` (a value that changes what a customer is billed or limited
 to, what is recorded or kept, or what people in a meeting are told). The exceptions change billed time and are hot all the same:
-`capture.maxActiveMs`, `capture.neverHeardWindowMs` and `capture.peopleStillHereWindowMs` ([how](../../../bot/hot/README.md)), and the eight join-policy
+`capture.maxActiveMs` and `capture.neverHeardWindowMs` ([how](../../../bot/hot/README.md)), and the eight join-policy
 values that say when a bot counts as removed from the call: `google_meet.removalReads`, `zoom.removalMisses`,
 `zoom.removalGraceMs`, `jitsi.removalMisses`, `jitsi.notJoinedReads`, `jitsi.removalGraceMs`,
 `nextcloud_talk.removalReads` and `nextcloud_talk.removalGraceMs`. meeting-api refuses such a rollout too, and the bot,

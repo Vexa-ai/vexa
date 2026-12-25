@@ -103,7 +103,7 @@
     "csrcInactiveMs": { "env": "VEXA_CSRC_INACTIVE_MS", "type": "int", "default": 800, "min": 200, "max": 3000 },
     "aloneSilenceWindowMs": { "env": "BOT_ALONE_SILENCE_WINDOW_MS", "type": "int", "default": 600000, "min": 120000, "max": 3600000, "hot": false },
     "neverHeardWindowMs": { "env": "BOT_NEVER_HEARD_WINDOW_MS", "type": "int", "default": 900000, "min": 600000, "max": 14400000 },
-    "peopleStillHereWindowMs": { "env": "BOT_PEOPLE_STILL_HERE_WINDOW_MS", "type": "int", "default": 0, "off": 0, "min": 600000, "max": 7200000 },
+    "peopleStillHereWindowMs": { "env": "BOT_PEOPLE_STILL_HERE_WINDOW_MS", "type": "int", "default": 0, "off": 0, "min": 600000, "max": 7200000, "hot": false },
     "maxActiveMs": { "env": "BOT_MAX_ACTIVE_MS", "type": "int", "default": 14400000, "min": 3600000, "max": 28800000 }
   }
 }
