@@ -159,6 +159,12 @@ function checkWebhook(root, errs) {
       const event = { ...completed, event_type: "transcript.speaker_erased", data: golden };
       const bad = sent(shape, golden) || sent("Envelope", event) || kept(event);
       if (bad) errs.push(`${at}: the broker's hook does not take the event that carries it: ${bad}`);
+    } else if (shape === "Waiting") {
+      // Never delivered alone: it is the `data.waiting` of a bot.waiting_for_admission Envelope.
+      const waiting = readJson(root, `${WEBHOOK}/golden/Envelope.bot-waiting-for-admission.json`);
+      const event = { ...waiting, data: { ...waiting.data, waiting: golden } };
+      const bad = sent(shape, golden) || sent("Envelope", event) || kept(event);
+      if (bad) errs.push(`${at}: the broker's hook does not take the event that carries it: ${bad}`);
     } else if (shape === "SignatureHeaders") {
       for (const [field, format] of Object.entries(SHA256_TS))
         if (!format.test(header(golden, spec[field]) ?? ""))
