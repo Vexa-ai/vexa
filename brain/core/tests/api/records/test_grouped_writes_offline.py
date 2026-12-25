@@ -8,7 +8,6 @@ import sys
 BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 sys.path.insert(0, BRAIN)
 
-from core.api.records import above
 from core.api.records import grouped_writes
 from core.api.records import operations
 from core.api.request import transaction
@@ -32,7 +31,6 @@ def shared():
 
 transaction.shared = shared
 transaction.act_as = lambda c, who: None
-above.declared_tools.before_write = lambda *a, **k: None
 def op_fact(c, op, made):
     RAN.append(op["n"])
     if op["n"] == 2: raise psycopg.errors.LockNotAvailable("lock timeout")
