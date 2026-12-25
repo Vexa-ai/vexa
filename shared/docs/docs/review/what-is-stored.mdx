@@ -37,7 +37,7 @@ Backups of any of these are yours, and so is how long they live.
 | Saved sign-ins of the person's bot accounts | credential store | the account, if the Meeting API has the address of the credential broker |
 | Services the person connected to the assistant | credential store | **not** the account: delete each connection first |
 | Who opened which meeting, as account numbers, if you switch the read log on | `read_log` | **not** the account: the age you set for the log, or never |
-| Who placed or lifted a legal hold, and why | `legal_holds` | nothing. It is the proof of who decided |
+| Who placed or lifted a legal hold, and why | `legal_holds` | nothing. It is the record of who decided through Vexa; whoever has the database can still change it |
 | Who set the present age, and when | `retention_policies` | the age: a new one replaces the row, taking it away deletes it. No reason is kept. Who set earlier ones stands only in the log, as `retention_age_set` |
 
 [Deleting an account](/authentication#delete-an-account) removes every meeting of that person and the rows that go with the account. That section also lists what stays in other people's meetings.

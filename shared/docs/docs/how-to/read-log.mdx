@@ -29,6 +29,7 @@ writes the row.
 
 **How long a row is kept.** The age is written on each row when it is added. A new value of `READ_LOG_KEEP_DAYS` is for
 later rows only: rows added without an age are never removed, and nobody can shorten the age of a row through Vexa.
+Whoever runs the deployment and has its database can still change or delete rows: the log is no proof against them.
 
 ## What a row says
 

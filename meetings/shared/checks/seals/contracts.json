@@ -10,7 +10,7 @@
   "brain/shared/contracts/limits.v1": "62770e9ccc55dd51fe3e4939d30216a02db4afcbf5abe5277387c75b407fd700",
   "brain/shared/contracts/mapping.v1": "0aacfff71e3c771ca119724f4bf232280b29897c9b77b7d344fd58fb99372069",
   "brain/shared/contracts/predicate.v1": "a8ef432df561c29b6aa0a2436cfbbb21840273066f5692aaa826933b27243311",
-  "brain/shared/contracts/record.v1": "c95dea8f43190244a63de221cee0c90354cbeebd3db00c59f48494a0df931cce",
+  "brain/shared/contracts/record.v1": "a136199cd6c2476e80391f1e93a24d815a3968c0fd44f6cdb999c76d4d0c07ff",
   "brain/shared/contracts/sql.v1": "879bf533f09cfe45595553fe61b375a26381b9c85750b05b6b5a4fb098e75e25",
   "brain/shared/contracts/toolstep.v1": "65f26158462e8fd58b5f6037aa372bf73f91a4817fcacc3642af99bc58c4830b",
   "brain/shared/contracts/worker.v1": "c94359b542691682019ccd212c7c62f7ec94fcf1cf19cd80ef2edafda2c24d4b",

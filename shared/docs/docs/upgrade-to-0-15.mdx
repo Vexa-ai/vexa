@@ -1170,6 +1170,9 @@ docker volume rm vexa-lite-miniodata
 
 The copy of it you made [before you started](#before-you-start), `"$B/vexa-lite-miniodata.tgz"`, holds the same files: delete it too.
 
+On Compose the same holds for the old volume `vexa-v012_minio-data`: it keeps the files of meetings deleted after the upgrade until you
+remove it, under the same conditions, with `docker volume rm vexa-v012_minio-data`. Its copy is `"$B/minio-data.tgz"`.
+
 ## Go back
 
 This is the only description of the way back, for every version and every way of running Vexa. It leads to the version you came from. Do it with no

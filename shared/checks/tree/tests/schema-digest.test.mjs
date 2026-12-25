@@ -45,7 +45,7 @@ test("an index whose unique flag is dropped reds the gate", () => {
 });
 
 test("a SQLite index that is dropped reds the gate", () => {
-  withEdited("meetings/credential-broker/src/credential_broker/metadata.py",
+  withEdited("broker/vexa_broker/store/metadata.py",
     "CREATE INDEX IF NOT EXISTS sensor_grants_by_person ON sensor_grants(actor, connection);", "", () => {
       const r = dbSchema();
       assert.equal(r.green, false, r.out);
@@ -67,7 +67,7 @@ test("an annotated __table_args__ is read as a plain one", () => {
 });
 
 test("a SQLite table constraint that is added reds the gate", () => {
-  withEdited("meetings/credential-broker/src/credential_broker/metadata.py",
+  withEdited("broker/vexa_broker/store/metadata.py",
     "created REAL NOT NULL, expires REAL NOT NULL, revoked REAL NOT NULL DEFAULT 0, issued_via TEXT NOT NULL DEFAULT '');",
     "created REAL NOT NULL, expires REAL NOT NULL, revoked REAL NOT NULL DEFAULT 0, issued_via TEXT NOT NULL DEFAULT '', UNIQUE (actor, connection));", () => {
       const r = dbSchema();
