@@ -206,6 +206,25 @@ CREATE FUNCTION core_stranded() RETURNS TABLE (locked bigint, timed bigint) LANG
                       AND r.dst = ANY (ARRAY(SELECT s.n UNION ALL SELECT a.anc FROM public.closure a WHERE a.node = s.n AND a.kind = 5))))
     FROM s $$;
 
+-- An erase stops the person first, in a transaction of its own, before anything outside the brain is told to end what is theirs: from the
+-- mark 'begin' on, every door of the API refuses them as ended, so no connection, hook or sign-in is made between those calls and the erase.
+-- 'resume' takes the stop back when the erase did not run. Only the person marks themselves; the erase itself reads neither.
+CREATE FUNCTION core_erase_stop(stop boolean) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller(); now_op text;
+BEGIN
+  IF me IS NULL OR me = '00000000-0000-0000-0000-000000000001'::uuid THEN RAISE EXCEPTION 'only a person stops themselves for an erase' USING ERRCODE = '42501'; END IF;
+  IF me = public.core_operator() THEN
+    RAISE EXCEPTION 'this brain''s operator cannot be erased: "all" keeps a live operator' USING ERRCODE = '23514'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.node WHERE id = me) THEN RAISE EXCEPTION 'the caller is not a node' USING ERRCODE = '42501'; END IF;
+  IF EXISTS (SELECT 1 FROM public.fact WHERE node = me AND source = 'erase' AND body->>'op' = 'erase') THEN RETURN false; END IF;
+  now_op := (SELECT f.body->>'op' FROM public.fact f WHERE f.node = me AND f.source = 'erase' AND f.body->>'op' IN ('begin', 'resume')
+              ORDER BY f.id DESC LIMIT 1);
+  IF (now_op = 'begin') = stop THEN RETURN false; END IF;
+  IF NOT stop AND now_op IS NULL THEN RETURN false; END IF;
+  INSERT INTO public.fact (node, body, source) VALUES (me, jsonb_build_object('op', CASE WHEN stop THEN 'begin' ELSE 'resume' END), 'erase');
+  RETURN true;
+END$$;
+
 CREATE FUNCTION core_erase_self(act_hash text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE me uuid := public.core_caller(); t uuid[]; named uuid[]; n uuid; acts jsonb; nn bigint; nl bigint; nf bigint; nf2 bigint; r jsonb;
 BEGIN
@@ -297,4 +316,4 @@ BEGIN
 END$$;
 
 -- ---- Who may call these
-GRANT EXECUTE ON FUNCTION core_erase_self(text), core_erase_hooks() TO core_app;
+GRANT EXECUTE ON FUNCTION core_erase_self(text), core_erase_hooks(), core_erase_stop(boolean) TO core_app;

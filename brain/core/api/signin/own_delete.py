@@ -254,9 +254,9 @@ def run_one(person, h, qdue):
             return False
     if st != "deleting": return False
     if not claim(person, h, quick): return False
-    above.hooks.erase_hooks(person)   # as in a signed erase (records/signed.py): no hook outlives its maker
-    above.hooks.erase_connections(person)                       # nor a connection its holder
-    with transaction.tx(person) as c: c.execute("SELECT core_erase_self(%s)", (h,)).fetchone()
+    def run():
+        with transaction.tx(person) as c: c.execute("SELECT core_erase_self(%s)", (h,)).fetchone()
+    above.hooks.erase_stopped(person, run)   # as in a signed erase (records/signed.py): stopped first, no hook or connection outlives it
     queue({"kind": "delete-done", "person": person, "hash": h})
     return True
 

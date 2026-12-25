@@ -248,6 +248,9 @@
   "core_erase_hooks": {"file": "records/erase.sql", "takes": "", "gives": "TABLE(node uuid, hook text)", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "anna", "call": [], "gives": []}
   ]},
+  "core_erase_stop": {"file": "records/erase.sql", "takes": "stop boolean", "gives": "boolean", "by": "any", "refuses": ["23514", "42501"], "writes": ["fact"], "examples": [
+    {"as": "eve", "call": [true], "gives": true}
+  ]},
   "core_erase_self": {"file": "records/erase.sql", "takes": "act_hash text", "gives": "jsonb", "by": "any", "refuses": ["23514", "42501", "54000"], "writes": ["node", "link", "fact"], "examples": [
     {"as": "eve", "call": ["<64 hex>"], "gives": {"op": "erase", "hash": "0000000000000000000000000000000000000000000000000000000000000000", "facts": 4, "links": 0, "nodes": 0, "acts_by_others": []}},
     {"as": "olga", "call": ["<64 hex>"], "refuses": "23514"}

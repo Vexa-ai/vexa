@@ -128,9 +128,9 @@ def erase_test(me, tp, door):
     ah = hashlib.sha256(act.encode()).hexdigest()
     end_to_end_person.end(me, tp)   # asked as the test person, so before the erase ends its credentials
     try:
-        above.hooks.erase_hooks(tp)   # as in a signed erase: no hook outlives its maker
-        above.hooks.erase_connections(tp)                              # nor a connection its holder
-        with transaction.tx(tp) as c: r = c.execute("SELECT core_erase_self(%s)", (ah,)).fetchone()[0]
+        def run():
+            with transaction.tx(tp) as c: return c.execute("SELECT core_erase_self(%s)", (ah,)).fetchone()[0]
+        r = above.hooks.erase_stopped(tp, run)   # as in a signed erase: stopped first, no hook or connection outlives it
     except Exception: return 503, {"error": "the test account could not be deleted"}
     # written once the erase has returned, so a failed erase leaves no fact saying deleted; the erase receipt stands either way
     try: batch.write(me, [{"op": "fact", "node": me, "body": {"kind": "test-account-deleted", "person": tp, "hash": ah}, "source": TEST_SOURCE}])

@@ -377,6 +377,36 @@
    "x-sql": "records/erase.sql",
    "x-writer": "core_erase_self"
   },
+  "erase_stop": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "enum": [
+        "begin",
+        "resume"
+       ]
+      }
+     },
+     "required": [
+      "op"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "erase"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": "records/erase.sql",
+   "x-writer": "core_erase_stop"
+  },
   "erase_tombstone": {
    "additionalProperties": false,
    "properties": {

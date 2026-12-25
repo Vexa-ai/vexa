@@ -320,6 +320,18 @@
    "sql": "records/erase.sql",
    "writes": []
   },
+  "core_erase_stop(boolean)": {
+   "caller": "any",
+   "refuses": [
+    "23514",
+    "42501"
+   ],
+   "returns": "boolean",
+   "sql": "records/erase.sql",
+   "writes": [
+    "fact insert"
+   ]
+  },
   "core_erase_self(text)": {
    "caller": "any",
    "refuses": [

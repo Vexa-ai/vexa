@@ -515,6 +515,7 @@ def grant_problem(g, facts, person, connection, automation, broker, call=None):
     if not g or str(g.get("by")) != str(person): return "no grant from this person for this automation on %s" % connection
     if g.get("ended"): return "the grant was revoked or expired: its node is ended (C6)"   # the same word as for a revoked one
     if erase.erased(str(person)): return "the person's account was erased: no grant of theirs holds"
+    if erase.stopped(str(person)): return "the person's account is being erased: no grant of theirs holds"
     gb = nodes.body_of(g)
     if check.check("broker.schema.json#/$defs/grant", gb) or gb.get("connection") != connection or gb.get("person") != person or gb.get("automation") != automation:
         return "the grant does not name this connection, person and automation"

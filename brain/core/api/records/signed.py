@@ -96,10 +96,11 @@ def sign(caller, a, rid=None, dry=False):
 
 def erase_signed(signer, d, h, rid=None, dry=False):
     if d.get("who") != signer: raise errors.Fail(403, "a person erases only themselves (who must be the signer); any other erase is OPEN")
-    if not (dry or getattr(context.AGENT, "dry", False)): above.hooks.erase_hooks(signer)    # no group webhook outlives its group or its maker
-    if not (dry or getattr(context.AGENT, "dry", False)): above.hooks.erase_connections(signer)   # nor a connection its holder
-    try: return requests.once(signer, lambda c: {"signer": signer, "hash": h, "receipt": c.execute("SELECT core_erase_self(%s)", (h,)).fetchone()[0]}, rid, dry, h)
-    except psycopg.Error as e: raise errors.db_fail(e, signer) from e
+    def run():
+        try: return requests.once(signer, lambda c: {"signer": signer, "hash": h, "receipt": c.execute("SELECT core_erase_self(%s)", (h,)).fetchone()[0]}, rid, dry, h)
+        except psycopg.Error as e: raise errors.db_fail(e, signer) from e
+    if dry or getattr(context.AGENT, "dry", False): return run()
+    return above.hooks.erase_stopped(signer, run)   # stopped first; then no group webhook outlives its group or its maker, nor a connection its holder
 
 
 def join(a, rid=None, dry=False):
