@@ -34,8 +34,10 @@ In `observe` mode no deny is written: the minute is booked as debt, as for an un
 about again.
 
 `"continue"` (the default) keeps the bot only while the authority is unreachable: no connection, a timeout or a
-5xx (`ServiceAuthorityUnreachable`). An answer that cannot be trusted (malformed, stale, bound to
-another request, or any other status that is not 2xx) stops it as before. A meeting whose requests
+5xx (`ServiceAuthorityUnreachable`), or while it refuses the call itself with 401, 403, 404 or 429
+(`ServiceAuthorityNoVerdict`, logged as an error with its status only): that is no decision on the customer. A
+new bot is refused in both cases. An answer that cannot be trusted (malformed, stale, bound to another request,
+or any other status that is not 2xx) stops it as before. A meeting whose requests
 always end in a 5xx keeps its bot, its minutes unsettled, for as long as that lasts.
 
 An authority that answers later than `timeout_ms`, or whose answer is lost, has decided the minute and stored
