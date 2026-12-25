@@ -26,6 +26,7 @@ MAX_QUERY_CHARS = 2048
 
 async def run_jitsi_relay(ws: WebSocket, server_id: str, door: str, *, dialer: SocketDialer,
                           upstream_base: str) -> None:
+    """Relay one socket a declared Jitsi server opens to the Meeting API, which checks the server's secret."""
     if env_truthy(os.getenv("GUARD_WS_ENABLED")):
         from vexa_gateway.admission.address_guard import guard_ws  # noqa: PLC0415 - only the service has its library
         try:
