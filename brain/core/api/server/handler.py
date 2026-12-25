@@ -116,15 +116,21 @@ class H(caller.Caller, sites.Sites, calls.Calls, BaseHTTPRequestHandler):
         s.send(204, raw=b"", headers=[("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Methods", "GET, POST"),
                                      ("Access-Control-Allow-Headers", "Content-Type")])
 
-    def route(s, m):
-        """every request on this origin: counted per call name and logged as one JSON line (counters.py)"""
+    def begin(s, timing=True):
+        """the state every request starts from, on either origin: the caller's identity and rights, cleared; the request's
+        one time bound from now; statement timing only where `timing` is on. Returns the start time."""
         s._rid, s._status, t0 = counters.new_rid(), 0, time.monotonic(); s._agent = None; context.AGENT.v = None; context.AGENT.bound = None; context.AGENT.limited = None; context.AGENT.cred = None; context.AGENT.elevated = None; context.AGENT.klass = None
         context.AGENT.t0 = s._t0 = t0   # the request's one time bound runs from here (left(), Slot)
         context.AGENT.tool = None   # a tools/call names its tool on the log line
         context.AGENT.session = None; context.AGENT.roles = ()   # the tool session (its lease stamps the cause), the caller's roles (inbox)
         context.AGENT.db = [0.0, 0]   # its database time and transactions (db_time), on its log line
-        context.AGENT.stmts = {}; context.AGENT.signed = False           # statement timing: its statements by name (stmt_time), and whether caller() signed it in
-        context.AGENT.timed = {} if getattr(s, "headers", None) is not None and statement_times.timing_wanted(s.headers) else None   # db_timed
+        context.AGENT.stmts = {} if timing else None; context.AGENT.signed = False   # statement timing: its statements by name (stmt_time), and whether caller() signed it in
+        context.AGENT.timed = {} if timing and getattr(s, "headers", None) is not None and statement_times.timing_wanted(s.headers) else None   # db_timed
+        return t0
+
+    def route(s, m):
+        """every request on this origin: counted per call name and logged as one JSON line (counters.py)"""
+        s.begin()
         try: s._route(m)
         finally:
             if s.later is None: s.noted()
