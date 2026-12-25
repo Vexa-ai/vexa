@@ -23,20 +23,21 @@ class Feed:
         s.kept_from = mark_of(after)   # every line above this mark is kept; the upstream reads no mark as 0
         s.need = {}                    # each reader -> the last mark it has; a line a reader still needs is not dropped
         s.cut = set()                  # readers that fell behind for FEED_LAG_S: their answer ends, and a new read with their mark opens its own
-        if slot is not None: s.need[slot] = mark_of(after)
+        s.moved = {}                   # each reader -> when its mark last moved (or it joined): one that has not moved for FEED_RECHECK_S has stopped
+        if slot is not None: s.need[slot] = mark_of(after); s.moved[slot] = time.monotonic()
         threading.Thread(target=s.pump, daemon=True, name="feed").start()
 
     def take(s, slot, after):
         """count in a reader whose lines start after `after`: True when every one of them is here, else False and it is not counted"""
         with s.cv:
             if s.over or mark_of(after) < s.kept_from: return False
-            s.need[slot] = mark_of(after); return True
+            s.need[slot] = mark_of(after); s.moved[slot] = time.monotonic(); return True
 
     def done(s, slot, mark=None):
         """the reader has every line up to `mark`; with no mark, it has left"""
         with s.cv:
-            if mark is None: s.need.pop(slot, None)
-            else: s.need[slot] = mark
+            if mark is None: s.need.pop(slot, None); s.moved.pop(slot, None)
+            else: s.need[slot] = mark; s.moved[slot] = time.monotonic()
             s.cv.notify_all()
 
     def pump(s):
@@ -48,13 +49,17 @@ class Feed:
                 with s.cv:
                     s.lines.append((x["mark"], x["line"])); s.cv.notify_all()
                     until = time.monotonic() + FEED_LAG_S
-                    # A reader behind keeps the lines it still needs while every reader is behind (catching up from a mark), at most
-                    # FEED_LAG_S; once one reader has every line but the newest, it waits for no one, and those behind are cut off at once.
+                    # A reader behind keeps the lines it still needs at most FEED_LAG_S while it reads on. One that has stopped (its mark
+                    # has not moved for FEED_RECHECK_S) is cut off at once when another reader has every line but the newest.
                     while len(s.lines) > FEED_KEEP and any(m < s.lines[0][0] for m in s.need.values()):
-                        left = until - time.monotonic()
-                        if left <= 0 or any(m >= s.lines[-2][0] for m in s.need.values()):
-                            for k in [k for k, m in s.need.items() if m < s.lines[0][0]]: del s.need[k]; s.cut.add(k)
-                            break
+                        now = time.monotonic(); left = until - now
+                        lag = [k for k, m in s.need.items() if m < s.lines[0][0]]
+                        if left > 0 and any(m >= s.lines[-2][0] for m in s.need.values()):
+                            lag = [k for k in lag if now - s.moved.get(k, 0.0) >= FEED_RECHECK_S]
+                        elif left > 0: lag = []
+                        for k in lag: del s.need[k]; s.moved.pop(k, None); s.cut.add(k)
+                        if left <= 0: break
+                        if lag: continue
                         s.cv.wait(min(left, FEED_RECHECK_S))
                     while len(s.lines) > FEED_KEEP: s.kept_from = s.lines.pop(0)[0]
         except Exception: pass
