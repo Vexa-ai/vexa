@@ -46,6 +46,7 @@ import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ErrorState } from "@/components/ui/error-state";
+import { MeetingDeleted } from "@/components/meetings/meeting-deleted";
 import { TranscriptViewer } from "@/components/transcript/transcript-viewer";
 import { BotStatusIndicator, BotFailedIndicator, statusEnteredAt } from "@/components/meetings/bot-status-indicator";
 import { waitingSince } from "@/components/meetings/at-the-door";
@@ -113,6 +114,7 @@ export default function MeetingDetailPage() {
     isLoadingTranscripts,
     isUpdatingMeeting,
     error,
+    meetingDeleted,
     fetchMeeting,
     refreshMeeting,
     fetchTranscripts,
@@ -818,6 +820,10 @@ export default function MeetingDetailPage() {
     }
     return null;
   }, [playbackTime, isPlaybackActive, recordingFragments, sessionStartMsBySessionUid]);
+
+  if (meetingDeleted) {
+    return <MeetingDeleted />;
+  }
 
   if (error) {
     return (

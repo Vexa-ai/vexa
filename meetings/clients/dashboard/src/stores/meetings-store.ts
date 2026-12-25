@@ -2,6 +2,7 @@
 import { create } from "zustand";
 import type { Meeting, TranscriptSegment, Platform, MeetingStatus, RecordingData, ChatMessage } from "@/types/vexa";
 import { VexaAPIError, vexaAPI } from "@/lib/api";
+import { isMeetingDeleted } from "@/lib/meeting-deleted";
 import {
   type TranscriptManager,
   createTranscriptManager,
@@ -84,6 +85,8 @@ interface MeetingsState {
 
   // Error states
   error: string | null;
+  // The open meeting was deleted by its owner: its page says so instead of showing an error.
+  meetingDeleted: boolean;
   subscriptionRequired: boolean;
 
   // Filters (server-side)
@@ -146,6 +149,7 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
   isLoadingTranscripts: false,
   isUpdatingMeeting: false,
   error: null,
+  meetingDeleted: false,
   subscriptionRequired: false,
 
   hydrateMeetings: (initialPage) => {
@@ -247,7 +251,7 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
     const { silent = false } = options || {};
 
     if (!silent) {
-      set({ isLoadingMeeting: true, error: null });
+      set({ isLoadingMeeting: true, error: null, meetingDeleted: false });
     }
 
     try {
@@ -336,6 +340,10 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
         set({ subscriptionRequired: true, ...(silent ? {} : { isLoadingTranscripts: false, error: null }) });
         return;
       }
+      if (isMeetingDeleted(error)) {
+        set({ meetingDeleted: true, ...(silent ? {} : { isLoadingTranscripts: false, error: null }) });
+        return;
+      }
       if (!silent) {
         set({
           error: (error as Error).message,
@@ -402,7 +410,7 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
 
   clearCurrentMeeting: () => {
     set({
-      currentMeeting: null, transcripts: [], recordings: [], chatMessages: [],
+      currentMeeting: null, transcripts: [], recordings: [], chatMessages: [], meetingDeleted: false,
       _manager: createTranscriptManager(),
     });
   },
