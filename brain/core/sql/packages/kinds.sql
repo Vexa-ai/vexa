@@ -7,8 +7,7 @@
 --   3  copies what the setup carries into landed and landed_kind: a later edit of the setup's nodes changes nothing until a newer
 --      version lands
 --   4  freezes the kinds the older version declared and the newer one drops: still readable, no longer written
---   5  writes the limit fact of a gate that carries a fixed limit, and takes away the limit of a gate the newer version drops, when that is
---      still the limit in force (work/limits.sql)
+--   5  writes the limit fact of a gate that carries a fixed limit (work/limits.sql)
 --   6  on "all", copies its declarations too (packages/declarations.sql)
 -- A landing is never ended: history stays as links, and landed names the current version.
 --
@@ -383,11 +382,6 @@ BEGIN
       UPDATE public.core_setting SET val = (db->>'value')::int WHERE key = 'in_depth';
     END IF;
   END LOOP;
-  INSERT INTO public.fact (node, body, source)
-    SELECT NEW.src, jsonb_build_object('meter', x.k, 'limit', NULL), 'landed:' || NEW.dst || ' v' || v
-      FROM (SELECT DISTINCT ON (f.body->>'meter') f.body->>'meter' AS k, f.body->>'limit' AS lim, f.source FROM public.fact f
-             WHERE f.node = NEW.src AND f.body ? 'meter' AND f.body ? 'limit' ORDER BY f.body->>'meter', f.id DESC) x
-     WHERE x.lim IS NOT NULL AND x.source = 'landed:' || prev.setup || ' v' || prev.version;
   INSERT INTO public.landed (scope, name, setup, version, by) VALUES (NEW.src, nm, NEW.dst, v, public.core_caller())
     ON CONFLICT (scope, name) DO UPDATE SET setup = EXCLUDED.setup, version = EXCLUDED.version, by = EXCLUDED.by, at = now();
   RETURN NEW;

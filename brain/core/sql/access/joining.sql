@@ -52,8 +52,8 @@ END$$;
 -- The rights core_account_rights gave: the link it wrote, by its number (link.seq). A link somebody gave by hand is not in it, not even one
 -- given again after this one ended, as that has a number of its own. No login reads it.
 CREATE TABLE core_declared_right (
-  node   uuid NOT NULL REFERENCES node ON DELETE CASCADE,
-  holder uuid NOT NULL REFERENCES node ON DELETE CASCADE,
+  node   uuid NOT NULL,                   -- no key to node: the erase takes a deleted record's rows out itself (records/erase.sql)
+  holder uuid NOT NULL,
   kind   smallint NOT NULL,
   link   bigint NOT NULL,
   PRIMARY KEY (node, holder, kind));

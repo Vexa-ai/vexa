@@ -17,11 +17,10 @@
 --              how many facts went. None of the three names the person: they stand in the name of "all"
 --              STOPPED first: an erase marks the person 'begin' in a transaction of its own before the broker is told, and every door refuses
 --              them as ended from then on; 'resume' takes it back when the erase did not run (core_erase_stop, the person's own only)
--- Use          a use given back (zero or less) on a meter whose limit a newer setup dropped goes through, so long as the sum stays at zero or more
 -- Speed        the tools landed for the caller are found by the records' heads, and only a record with no head is read for its kind
 -- Way back     a new step with the functions of step 122; the functions this step adds are then called by nothing. Going back to 122 opens nothing
 --              that 122 closes: the first right to change a record and a right that ends stay as 122 keeps them
--- from_sql: 3e9678674fc20e19
+-- from_sql: 4f71bbb5bd072a3d
 -- compat_min: 56
 SET ROLE core_owner;
 
@@ -393,6 +392,7 @@ BEGIN
   DELETE FROM public.tool_session WHERE caller = me OR caller = ANY (t) OR open_node = ANY (t);   -- its sessions, and any with an erased node open
   DELETE FROM public.landed WHERE scope = ANY (t) OR scope = me;            -- what was in force on what goes
   DELETE FROM public.landed_kind WHERE scope = ANY (t) OR scope = me;
+  DELETE FROM public.core_declared_right WHERE (node = ANY (t) AND node <> ALL (named)) OR (holder = ANY (t) AND holder <> ALL (named));
   DELETE FROM public.node WHERE id = ANY (t) AND id <> ALL (named);
 
   PERFORM public.core_creator_pass(t || me);
@@ -650,26 +650,6 @@ BEGIN
   END IF;
   IF locked THEN PERFORM public.core_statistics(); END IF;
   RETURN answer;
-END$$;
-
-CREATE OR REPLACE FUNCTION fact_meter() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE k text := NEW.body->>'meter'; a bigint; u bigint; l bigint;
-BEGIN
-  IF k IS NULL THEN RETURN NEW; END IF;
-  IF NEW.body ? 'limit' THEN
-    INSERT INTO public.meter (node, key, lim) VALUES (NEW.node, k, (NEW.body->>'limit')::bigint)
-      ON CONFLICT (node, key) DO UPDATE SET lim = EXCLUDED.lim;
-    RETURN NEW;
-  END IF;
-  a := (NEW.body->>'use')::bigint;
-  IF a IS NULL THEN RETURN NEW; END IF;
-  UPDATE public.meter SET used = used + a WHERE node = NEW.node AND key = k AND (used + a <= lim OR (lim IS NULL AND a <= 0));   -- waits for the row lock, then re-checks
-  IF NOT FOUND THEN
-    SELECT used, lim INTO u, l FROM public.meter WHERE node = NEW.node AND key = k;
-    IF l IS NULL THEN RAISE EXCEPTION 'no limit declared for meter %', k USING ERRCODE = 'VX002'; END IF;
-    RAISE EXCEPTION 'over limit: used % + % > limit %', u, a, l USING ERRCODE = 'VX001';
-  END IF;
-  RETURN NEW;
 END$$;
 
 -- the health report: the numbers of what an erase left that nobody may change, and of makers' places that could pass on

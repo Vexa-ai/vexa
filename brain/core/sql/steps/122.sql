@@ -9,23 +9,21 @@
 --              a declared right of an account is not taken away when a later declaration no longer names it: the pass counts it, and it stays
 --              a right to change that ends gives no more time than it has
 --              a new record's first right to change comes only from its own making
+--              the erase takes out the declared rights of a record it deletes, as the record and as the holder
 --              nobody gives up the last right to change a record when only an erased person would hold one
 --              sight given through a permission ends in the same transaction as the permission
 --              an automation or a setup that has ended vouches for no identity in a release
---              a limit that a newer version of a setup drops is taken away: a use of that meter is refused, as of any meter without a limit
 -- Way back     a new step with the functions of step 121, without the triggers permission_ended and permission_revoked and the index
---              fact_sight_through. core_declared_right and lapse_sweep may stay, emptied, since nothing else keeps them; meter.lim may stay
---              without its NOT NULL. A later run of this step finds the two tables, the index and the triggers there and makes each only where
---              it is not
+--              fact_sight_through. core_declared_right and lapse_sweep may stay, emptied, since nothing else keeps them. A later run of this
+--              step finds the two tables, the index and the triggers there and makes each only where it is not
 -- from_sql: 4658bcde66ba8e41
 -- compat_min: 56
--- locks_alone: meter
 -- locks_shared: fact node_end
 SET ROLE core_owner;
 
 CREATE TABLE IF NOT EXISTS core_declared_right (
-  node   uuid NOT NULL REFERENCES node ON DELETE CASCADE,
-  holder uuid NOT NULL REFERENCES node ON DELETE CASCADE,
+  node   uuid NOT NULL,
+  holder uuid NOT NULL,
   kind   smallint NOT NULL,
   link   bigint NOT NULL,
   PRIMARY KEY (node, holder, kind));
@@ -41,8 +39,6 @@ CREATE TABLE IF NOT EXISTS lapse_sweep (
 );
 ALTER TABLE lapse_sweep ENABLE ROW LEVEL SECURITY;
  ALTER TABLE lapse_sweep FORCE ROW LEVEL SECURITY;
-
-ALTER TABLE meter ALTER COLUMN lim DROP NOT NULL;
 
 CREATE OR REPLACE FUNCTION core_lapse_due(lim int) RETURNS TABLE (lapsed int, next_due timestamptz) LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE r record; n int := 0; k uuid; w_until timestamptz; w_tx xid8 := pg_snapshot_xmin(pg_current_snapshot());   -- w_tx: the stream position this call reads up to
@@ -466,65 +462,62 @@ BEGIN
   RETURN t;
 END$$;
 
-CREATE OR REPLACE FUNCTION b2_land() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE sb jsonb; nm text; v int; prev public.landed; d record; db jsonb; lim bigint;
+CREATE OR REPLACE FUNCTION core_erase_self(act_hash text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller(); t uuid[]; acts jsonb; nn bigint; nl bigint; nf bigint; nf2 bigint; r jsonb;
 BEGIN
-  IF TG_OP = 'DELETE' THEN
-    IF OLD.kind = 110 THEN RAISE EXCEPTION 'a landing is never taken back: land a newer version' USING ERRCODE = '23514'; END IF;
-    RETURN OLD;
+  IF me = '00000000-0000-0000-0000-000000000001'::uuid THEN RAISE EXCEPTION '"all" cannot be erased' USING ERRCODE = '42501'; END IF;
+  IF me = public.core_operator() THEN
+    RAISE EXCEPTION 'this brain''s operator cannot be erased: "all" keeps a live operator' USING ERRCODE = '23514'; END IF;
+  -- locks first (taking them after reads could deadlock with another erase). SHARE ROW EXCLUSIVE, as ALTER TABLE ... DISABLE TRIGGER
+  -- needs anyway: writers and other erases wait for it, readers do not and see the state before this transaction until it
+  -- commits (ACCESS EXCLUSIVE stopped every read of fact and link in the brain)
+  LOCK TABLE public.link, public.fact IN SHARE ROW EXCLUSIVE MODE;
+  IF NOT EXISTS (SELECT 1 FROM public.node WHERE id = me) THEN RAISE EXCEPTION 'the caller is not a node' USING ERRCODE = '42501'; END IF;
+  IF EXISTS (SELECT 1 FROM public.fact WHERE node = me AND source = 'erase' AND body->>'op' = 'erase') THEN
+    RAISE EXCEPTION 'already erased' USING ERRCODE = '23514';
   END IF;
-  IF TG_OP = 'UPDATE' THEN   -- an end date on a landing is taking it back too (the walls already hide 110 from UPDATE: link_upd)
-    IF OLD.kind = 110 OR NEW.kind = 110 THEN RAISE EXCEPTION 'a landing is never taken back: land a newer version' USING ERRCODE = '23514'; END IF;
-    RETURN NEW;
+
+  t := public.core_erase_set(me);
+  nn := cardinality(t);
+
+  -- the receipt's audit list: acts by others on what is erased, without content
+  SELECT coalesce(jsonb_agg(jsonb_build_object('by', f.by, 'op', coalesce(f.body->>'op', 'fact'), 'kind', f.body->'kind', 'at', f.at) ORDER BY f.at), '[]')
+    INTO acts FROM public.fact f WHERE (f.node = ANY (t) OR f.node = me) AND f.by <> me;
+
+  ALTER TABLE public.fact DISABLE TRIGGER fact_no_change;
+  ALTER TABLE public.link DISABLE TRIGGER link_last_change;
+  ALTER TABLE public.link DISABLE TRIGGER link_rights;
+  ALTER TABLE public.link DISABLE TRIGGER rules_land;       -- a landing is never taken back, but by the erase of one of its ends
+
+  DELETE FROM public.link WHERE (src = ANY (t) OR dst = ANY (t) OR src = me OR dst = me) AND NOT (src = me AND dst = me AND kind = 3);
+  GET DIAGNOSTICS nl = ROW_COUNT;
+  IF NOT EXISTS (SELECT 1 FROM public.link WHERE src = me AND dst = me AND kind = 3 AND until IS NULL) THEN
+    RAISE EXCEPTION 'the caller''s node has no lasting change on itself; erase refused' USING ERRCODE = '23514';
   END IF;
-  IF NEW.kind <> 110 THEN RETURN NEW; END IF;
-  IF NOT public.core_may_see(NEW.dst) THEN
-    RAISE EXCEPTION 'the caller may not see that setup' USING ERRCODE = '42501';
-  END IF;
-  SELECT public.b2_json(body) INTO sb FROM public.node WHERE id = NEW.dst FOR SHARE;   -- the body as it is once any end or edit still open is over
-  nm := sb->>'name';
-  v := CASE WHEN jsonb_typeof(sb->'version') = 'number' THEN (sb->>'version')::int END;
-  IF sb IS NULL OR sb->>'kind' NOT IN ('Setup', 'Collection') OR nm IS NULL OR v IS NULL THEN
-    RAISE EXCEPTION 'only a setup with a name and a numeric version can land' USING ERRCODE = '23514';
-  END IF;
-  IF NOT public.b2_shape_known(sb->>'shape') THEN
-    RAISE EXCEPTION 'unknown shape % on the setup', sb->>'shape' USING ERRCODE = '23514';
-  END IF;
-  PERFORM pg_advisory_xact_lock(7110);
-  -- an ended setup does not land. Its row is held (above): nobody ends it or brings it back until this landing is over
-  IF EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = NEW.dst) THEN
-    RAISE EXCEPTION 'setup % version % is ended: bring it back, then land it', nm, v USING ERRCODE = '23514';
-  END IF;
-  SELECT * INTO prev FROM public.landed WHERE scope = NEW.src AND name = nm FOR UPDATE;
-  IF FOUND AND v <= prev.version THEN
-    RAISE EXCEPTION 'forward only: % version % is landed here, version % is not newer', nm, prev.version, v USING ERRCODE = '23514';
-  END IF;
-  -- what the setup carries: the nodes directly in it
-  FOR d IN SELECT n.id, public.b2_json(n.body) AS b FROM public.link l JOIN public.node n ON n.id = l.src
-           WHERE l.dst = NEW.dst AND l.kind = 5 LOOP
-    IF NOT public.b2_shape_known(d.b->>'shape') THEN
-      RAISE EXCEPTION 'unknown shape % in setup %', d.b->>'shape', nm USING ERRCODE = '23514';
-    END IF;
-  END LOOP;
-  PERFORM public.b2_land_kinds(NEW.src, NEW.dst, prev.setup, nm);   -- the kinds it carries
-  PERFORM public.b2_land_decls(NEW.src, NEW.dst, nm);   -- on "all": the declarations it carries (packages/declarations.sql)
-  -- gates with a fixed limit, and global's depth
-  FOR db IN SELECT public.b2_json(n.body) FROM public.link l JOIN public.node n ON n.id = l.src WHERE l.dst = NEW.dst AND l.kind = 5 LOOP
-    IF db->>'kind' = 'Gate' AND jsonb_typeof(db->'limit') = 'number' AND db->>'meter' IS NOT NULL THEN
-      INSERT INTO public.fact (node, body, source)
-        VALUES (NEW.src, jsonb_build_object('meter', db->>'meter', 'limit', (db->>'limit')::bigint), 'landed:' || NEW.dst || ' v' || v);
-    ELSIF db->>'kind' = 'GlobalDeclaration' AND db->>'key' = 'D-depth' AND NEW.src = '00000000-0000-0000-0000-000000000001' THEN
-      UPDATE public.core_setting SET val = (db->>'value')::int WHERE key = 'in_depth';
-    END IF;
-  END LOOP;
-  INSERT INTO public.fact (node, body, source)
-    SELECT NEW.src, jsonb_build_object('meter', x.k, 'limit', NULL), 'landed:' || NEW.dst || ' v' || v
-      FROM (SELECT DISTINCT ON (f.body->>'meter') f.body->>'meter' AS k, f.body->>'limit' AS lim, f.source FROM public.fact f
-             WHERE f.node = NEW.src AND f.body ? 'meter' AND f.body ? 'limit' ORDER BY f.body->>'meter', f.id DESC) x
-     WHERE x.lim IS NOT NULL AND x.source = 'landed:' || prev.setup || ' v' || prev.version;
-  INSERT INTO public.landed (scope, name, setup, version, by) VALUES (NEW.src, nm, NEW.dst, v, public.core_caller())
-    ON CONFLICT (scope, name) DO UPDATE SET setup = EXCLUDED.setup, version = EXCLUDED.version, by = EXCLUDED.by, at = now();
-  RETURN NEW;
+  -- the tombstone (node_edit checks the caller's own change and the revision; node_rec records the old body, deleted next)
+  UPDATE public.node SET body = '{"kind":"Erased"}', rev = rev + 1 WHERE id = me;
+  DELETE FROM public.fact WHERE node = ANY (t) OR node = me;
+  GET DIAGNOSTICS nf = ROW_COUNT;
+  DELETE FROM public.fact WHERE by = me AND source <> 'core' AND left(source, 5) <> 'core:';
+  GET DIAGNOSTICS nf2 = ROW_COUNT;
+  DELETE FROM public.search_idx WHERE node = ANY (t);
+  DELETE FROM public.node_end WHERE node = ANY (t);     -- side tables keyed by node, as search_idx and meter
+  DELETE FROM public.core_carry WHERE node = ANY (t);
+  DELETE FROM public.meter WHERE node = ANY (t) OR node = me;
+  DELETE FROM public.tool_session WHERE caller = me OR open_node = ANY (t);   -- its sessions, and any with an erased node open
+  DELETE FROM public.landed WHERE scope = ANY (t) OR scope = me;            -- what was in force on what goes
+  DELETE FROM public.landed_kind WHERE scope = ANY (t) OR scope = me;
+  DELETE FROM public.core_declared_right WHERE node = ANY (t) OR holder = ANY (t);   -- the declared rights of a record that goes
+  DELETE FROM public.node WHERE id = ANY (t);
+
+  ALTER TABLE public.link ENABLE TRIGGER rules_land;
+  ALTER TABLE public.link ENABLE TRIGGER link_rights;
+  ALTER TABLE public.link ENABLE TRIGGER link_last_change;
+  ALTER TABLE public.fact ENABLE TRIGGER fact_no_change;
+
+  r := jsonb_build_object('op', 'erase', 'hash', act_hash, 'nodes', nn, 'links', nl, 'facts', nf + nf2, 'acts_by_others', acts);
+  INSERT INTO public.fact (node, body, source) VALUES (me, r, 'erase');
+  RETURN r;
 END$$;
 
 CREATE OR REPLACE FUNCTION core_apply_adoptable(x uuid, mgr text, k text) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -578,26 +571,6 @@ BEGIN
                       AND (e.op = 'link.remove' OR e.writer IS DISTINCT FROM public.core_operator() OR e.caused))
    ORDER BY l.dst LIMIT 1;
   RETURN CASE WHEN s IS NOT NULL THEN jsonb_build_object('by', 'setup', 'setup', s) END;
-END$$;
-
-CREATE OR REPLACE FUNCTION fact_meter() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE k text := NEW.body->>'meter'; a bigint; u bigint; l bigint;
-BEGIN
-  IF k IS NULL THEN RETURN NEW; END IF;
-  IF NEW.body ? 'limit' THEN
-    INSERT INTO public.meter (node, key, lim) VALUES (NEW.node, k, (NEW.body->>'limit')::bigint)
-      ON CONFLICT (node, key) DO UPDATE SET lim = EXCLUDED.lim;
-    RETURN NEW;
-  END IF;
-  a := (NEW.body->>'use')::bigint;
-  IF a IS NULL THEN RETURN NEW; END IF;
-  UPDATE public.meter SET used = used + a WHERE node = NEW.node AND key = k AND used + a <= lim;   -- waits for the row lock, then re-checks
-  IF NOT FOUND THEN
-    SELECT used, lim INTO u, l FROM public.meter WHERE node = NEW.node AND key = k;
-    IF l IS NULL THEN RAISE EXCEPTION 'no limit declared for meter %', k USING ERRCODE = 'VX002'; END IF;
-    RAISE EXCEPTION 'over limit: used % + % > limit %', u, a, l USING ERRCODE = 'VX001';
-  END IF;
-  RETURN NEW;
 END$$;
 
 CREATE INDEX IF NOT EXISTS fact_sight_through ON fact ((body->>'grant')) WHERE source = 'grant-sight';
