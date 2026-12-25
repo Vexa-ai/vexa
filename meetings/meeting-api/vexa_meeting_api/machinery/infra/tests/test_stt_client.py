@@ -43,7 +43,7 @@ async def asked(patience, *answers):
 
 @pytest.mark.parametrize("first,while_a_caller_waits,in_a_background_job", [
     (httpx.Response(503), "asks again", "asks again"),
-    (httpx.Response(429), "refused", "asks again"),
+    (httpx.Response(429), "asks again", "asks again"),
     (httpx.Response(500), "refused", "asks again"),
     (httpx.ConnectError, "unavailable", "asks again"),
     (httpx.Response(400), "refused", "refused"),
