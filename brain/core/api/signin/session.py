@@ -161,15 +161,15 @@ def session_caller(h):
 def answer(h, m, p, q):
     """the auth routes: /api/auth/providers, signin_path(), callback_path(), /api/auth/signout, the test-person and own-delete paths"""
     cfg = config.CFG
+    own = link.headers() if p == link.PATH else OWN                    # the link's path: kept by no cache, whatever the answer
     bad = strict(h)
-    if bad: h.close_connection = True; return h.send(bad[0], {"error": bad[1]}, headers=OWN + [("Connection", "close")])
+    if bad: h.close_connection = True; return h.send(bad[0], {"error": bad[1]}, headers=own + [("Connection", "close")])
     n = int(h.headers.get("Content-Length") or 0)
-    if n > config.BODY_CAP: h.close_connection = True; return h.send(413, {"error": "too large"}, headers=OWN + [("Connection", "close")])
+    if n > config.BODY_CAP: h.close_connection = True; return h.send(413, {"error": "too large"}, headers=own + [("Connection", "close")])
     if n: h.rfile.read(n)                                              # no path here reads a body
     want = {"/api/auth/signout": "POST", "/api/auth/test/new": "POST", "/api/auth/test/switch": "POST",
             "/api/auth/test/back": "POST", "/api/auth/test/delete": "POST", "/api/auth/delete/cancel": "POST"}.get(p, "GET")
     if p in ("/api/auth/test/enter", "/api/auth/delete", link.PATH) and m in ("GET", "POST"): want = m   # enter's page, then its press; delete: its state, then its start
-    own = link.headers() if p == link.PATH else OWN                    # the link's path: kept by no cache, whatever the answer
     if m != want: return h.send(405, {"error": "%s only" % want}, headers=own + [("Allow", want)])
     if p == "/api/auth/test/enter" and m == "GET": return accounts_for_tests.test_redeem(cfg, h, q)
     if cfg.get("link"):                                                  # sign-in by link: no provider, no round trip

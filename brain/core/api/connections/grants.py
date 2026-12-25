@@ -495,12 +495,13 @@ NOT_COVERED = "the grant does not cover %s"   # grant_problem's word for a call 
 
 
 def declared_covers(connection, automation, call):
-    """a declared Grant on this connection and automation (the first one, or one for a provider) allows the call: it names no
-    calls, or names this one, so the person's next consent widens a Grant that leaves it out. Declarations not read now: True."""
+    """a Grant declared for a provider's accounts (account.grant:<provider>) on this connection and automation allows the call: it names
+    no calls, or names this one, so the person's next consent to that account widens a Grant that leaves it out. The first Grant
+    (account.first_grant) is not counted: sign-in only narrows it, and only a consent widens. Declarations not read now: True."""
     try: d = calls.declared_now()
     except Exception: return True
     for k, v in (d or {}).items():
-        if not (k == "account.first_grant" or k.startswith("account.grant:")) or not isinstance(v, dict): continue
+        if not k.startswith("account.grant:") or not isinstance(v, dict): continue
         if v.get("connection") != connection or v.get("automation") != automation: continue
         k_ = v.get("calls")
         if not isinstance(k_, list) or call in k_: return True

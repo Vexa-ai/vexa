@@ -75,7 +75,7 @@ def refuse_shared_provider(brain, made):
         if provider in coming and body.get("name") not in names:
             package, name = coming[provider]
             raise Refused("%s's Connection %s names the credential provider %s, which the Connection %s in force names: the broker runs "
-                          "one Connection a provider" % (package, name, provider, body.get("name")))
+                          "one Connection a provider; end one of the two packages first" % (package, name, provider, body.get("name")))
 
 
 def refuse_crowding(brain, made):
