@@ -1,10 +1,10 @@
 """The voices of a voice note (``voices.py``), beta, by the note's platform and native id with ``?meeting_id=``:
 
-- ``POST   /meetings/voice_note/{native_id}/voices``: tell the voices apart now (also done by itself when a note
+- ``POST   /meetings/voice_note/{native_meeting_id}/voices``: tell the voices apart now (also done by itself when a note
   ends, where its owner switched it on).
-- ``PUT    /meetings/voice_note/{native_id}/voices/{n}`` ``{"name": "Anna"}``: a name for «Voice N», this meeting
+- ``PUT    /meetings/voice_note/{native_meeting_id}/voices/{n}`` ``{"name": "Anna"}``: a name for «Voice N», this meeting
   only; ``null`` puts «Voice N» back. ``409`` until the voices are told apart.
-- ``DELETE /meetings/voice_note/{native_id}/voices``: someone in the room said no. The labels go at once and none
+- ``DELETE /meetings/voice_note/{native_meeting_id}/voices``: someone in the room said no. The labels go at once and none
   come again. Taken at any time, also where the feature is off.
 
 Owner only: ``404`` for anyone else. Switched on by naming ``room_voices`` in ``VEXA_FEATURES``; ``all`` alone
@@ -60,10 +60,10 @@ def build_voices_router(store, separator_for, every_master, switch) -> APIRouter
     whether the owner's ``in_person`` setting names the confirmation text."""
     router = APIRouter()
 
-    async def _meeting(user_id: int, native_id: str, meeting_id: int) -> None:
+    async def _meeting(user_id: int, native_meeting_id: str, meeting_id: int) -> None:
         rows = await store.list_meetings(user_id, meeting_id=meeting_id, slim=True)
         row = rows[0] if rows else None
-        if row is None or row.get("shared") or row.get("native_meeting_id") != native_id:
+        if row is None or row.get("shared") or row.get("native_meeting_id") != native_meeting_id:
             raise HTTPException(status_code=404, detail={"reason": "not_found", "message": "no such voice note"})
 
     def _refuse(fault: TranscribeFault, user_id: int, meeting_id: int):
@@ -80,14 +80,14 @@ def build_voices_router(store, separator_for, every_master, switch) -> APIRouter
         if not switched_on():
             raise HTTPException(status_code=403, detail=features.refusal(FEATURE, SUMMARY))
 
-    @router.post(f"/meetings/{PLATFORM}/{{native_id}}/voices")
-    async def label_voices(native_id: str, meeting_id: int = Query(...),
+    @router.post(f"/meetings/{PLATFORM}/{{native_meeting_id}}/voices")
+    async def label_voices(native_meeting_id: str, meeting_id: int = Query(...),
                            x_user_id: Optional[str] = Header(default=None)):
         """Beta: label a finished voice note's lines by voice, where its owner switched recording in a room on.
         Only times and voice numbers leave the separator."""
         user_id = resolve_user_id(x_user_id)
         _on()
-        await _meeting(user_id, native_id, meeting_id)
+        await _meeting(user_id, native_meeting_id, meeting_id)
         try:
             result = await make_labels(store=store, separator=await separator_for(user_id),
                                        every_master=every_master, switch=switch, user_id=user_id,
@@ -98,13 +98,13 @@ def build_voices_router(store, separator_for, every_master, switch) -> APIRouter
                   fields={"voices": result["voices"], "lines": result["lines_labelled"]})
         return result
 
-    @router.delete(f"/meetings/{PLATFORM}/{{native_id}}/voices")
-    async def no_voices(native_id: str, meeting_id: int = Query(...),
+    @router.delete(f"/meetings/{PLATFORM}/{{native_meeting_id}}/voices")
+    async def no_voices(native_meeting_id: str, meeting_id: int = Query(...),
                         x_user_id: Optional[str] = Header(default=None)):
         """Someone in the room said no: the labels already made are removed now, and none are made again.
         Answered whether or not the feature is switched on, so a «no» is never refused."""
         user_id = resolve_user_id(x_user_id)
-        await _meeting(user_id, native_id, meeting_id)
+        await _meeting(user_id, native_meeting_id, meeting_id)
         try:
             result = await refuse_voices(store=store, user_id=user_id, meeting_id=meeting_id)
         except TranscribeFault as fault:
@@ -113,13 +113,13 @@ def build_voices_router(store, separator_for, every_master, switch) -> APIRouter
                   meeting_id=str(meeting_id), fields={"lines": result["lines_restored"]})
         return result
 
-    @router.put(f"/meetings/{PLATFORM}/{{native_id}}/voices/{{voice}}")
-    async def name_voice(native_id: str, voice: str, meeting_id: int = Query(...),
+    @router.put(f"/meetings/{PLATFORM}/{{native_meeting_id}}/voices/{{voice}}")
+    async def name_voice(native_meeting_id: str, voice: str, meeting_id: int = Query(...),
                          body: Optional[dict] = Body(default=None), x_user_id: Optional[str] = Header(default=None)):
         """A name for «Voice N» in this meeting only, or ``null`` for «Voice N» again."""
         user_id = resolve_user_id(x_user_id)
         _on()
-        await _meeting(user_id, native_id, meeting_id)
+        await _meeting(user_id, native_meeting_id, meeting_id)
         name = (body or {}).get("name")
         if name is not None and not isinstance(name, str):
             raise HTTPException(status_code=422, detail="'name' is a string or null")

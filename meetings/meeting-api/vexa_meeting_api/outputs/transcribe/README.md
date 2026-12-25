@@ -32,7 +32,7 @@ transcription service's separator (`/v1/audio/voices`, times and voice numbers o
 `room_voices` in `VEXA_FEATURES` and the owner's identity setting `in_person` is `in-person.v1`. Only the speaker of
 a line changes, through `replace_transcript`; the record is `outputs/transcripts/voices_record.py` (`data.voices`
 for readers, `data.voices_lines` kept inside). `DELETE .../voices` puts the speakers back at once and no run that
-started before it may write. Routes: `/meetings/voice_note/{native_id}/voices[/{n}]?meeting_id=`. Tests:
+started before it may write. Routes: `/meetings/voice_note/{native_meeting_id}/voices[/{n}]?meeting_id=`. Tests:
 `tests/test_voices.py`, and `tests/postgres/test_room_voices.py` over Postgres.
 
 ## Front door

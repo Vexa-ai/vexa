@@ -480,7 +480,7 @@ def create_app(
         _transcribe.every_master_resolver(recording_repo, storage), _transcribe.PreviousTranscripts(storage),
         authority_configured=_authority_configured))
 
-    # --- voices: /meetings/voice_note/{native_id}/voices — who spoke when in a voice note (beta) ---
+    # --- voices: /meetings/voice_note/{native_meeting_id}/voices — who spoke when in a voice note (beta) ---
     import asyncio as _asyncio
     import os as _os
 
