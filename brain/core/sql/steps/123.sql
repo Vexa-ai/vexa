@@ -701,6 +701,9 @@ BEGIN
   -- a number, not a fault: places of makers an erase took that a living holder of change could take, for core_creator_repair
   name := 'core_creator_count'; faults := public.core_creator_count(); RETURN NEXT;
 END$$;
+
+-- the stop before an erase is the person's own call, as the erase is
+GRANT EXECUTE ON FUNCTION core_erase_stop(boolean) TO core_app;
 RESET ROLE;
 
 -- these write the core's own source, so they belong to core_rec (records/writers.sql)
