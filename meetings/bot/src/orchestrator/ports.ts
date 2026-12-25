@@ -108,7 +108,9 @@ export type JoinEvidenceBuilder = (
  *  no-op that records start/stop. */
 export interface Pipeline {
   start(): Promise<void>;
-  stop(): Promise<void>;
+  /** With `budgetMs`, the stop takes at most that long: audio the engine has not transcribed by then is recorded
+   *  as missing. Without it, the engine's own budget holds. */
+  stop(budgetMs?: number): Promise<void>;
 }
 
 /** transcript.v1 egress — the engine pushes speaker-attributed segments here; the real
@@ -194,7 +196,8 @@ export interface AlonenessSource {
 /** recording.v1 sink — accumulates capture chunks and assembles the master. The real
  *  adapter is @vexa/recording's assembler → upload; the orchestrator only signals close. */
 export interface RecordingSink {
-  close(key: string): void;
+  /** End the recording. What it returns settles once every chunk handed to it is delivered or given up. */
+  close(key: string): void | Promise<void>;
 }
 
 /** One captured-signal.v1 frame as it crosses the capture-bridge tap — the VERBATIM raw

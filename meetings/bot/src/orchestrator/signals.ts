@@ -7,11 +7,11 @@
  * mid-capture. Two halves fix that: the entrypoint FORWARDS the signal to node (entrypoint.sh —
  * bash as PID 1 forwarded nothing), and this module makes the handling BOUNDED:
  *
- *   1. a termination signal triggers the orchestrator's graceful end (`stop('stopped')`): leave
- *      the meeting → stop the pipeline → flush the recording → POST the terminal lifecycle
- *      callback → exit 0 through the normal run() path (the orchestrator already caps the
- *      platform leave itself at 8s);
- *   2. a force-exit WATCHDOG is armed (default 20s — inside the runtime's SIGTERM→SIGKILL stop
+ *   1. a termination signal triggers the orchestrator's graceful end with the watchdog's deadline
+ *      (`stop('stopped', endBy)`): stop the pipeline within what the deadline leaves → flush the
+ *      recording → leave the meeting → POST the terminal lifecycle callback → exit 0 through the
+ *      normal run() path (the orchestrator caps the platform leave itself at 8s);
+ *   2. a force-exit WATCHDOG is armed (default 28s — inside the runtime's SIGTERM→SIGKILL stop
  *      grace, RUNTIME_STOP_GRACE_SEC=30): if the graceful path wedges (a hung browser teardown,
  *      a stuck upload), exit 1 — honest (the leave did NOT complete) but with the terminal
  *      callback given every chance, instead of the silent 137.
@@ -21,14 +21,20 @@
  * hangs AFTER run() resolved still cannot outlive the grace.
  */
 
-export const DEFAULT_SIGTERM_GRACE_MS = 20_000;
+export const DEFAULT_SIGTERM_GRACE_MS = 28_000;
 const SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 
-/** The bounded grace for a signal-triggered leave (<25s, under the runtime's 30s stop grace).
- *  Override with BOT_SIGTERM_GRACE_MS (ms). */
+/** What the watchdog leaves of the runtime's stop grace for the process to exit. */
+const EXIT_MARGIN_MS = 2_000;
+
+/** The bounded grace for a signal-triggered leave: BOT_SIGTERM_GRACE_MS (ms) when set; else 2 s under the runtime's
+ *  stop grace when the bot is given it (RUNTIME_STOP_GRACE_SEC); else 28 s, under the runtime's default of 30 s. */
 export function sigtermGraceMs(env: NodeJS.ProcessEnv = process.env): number {
   const raw = Number(env.BOT_SIGTERM_GRACE_MS);
-  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_SIGTERM_GRACE_MS;
+  if (Number.isFinite(raw) && raw > 0) return raw;
+  const runtimeSec = Number(env.RUNTIME_STOP_GRACE_SEC);
+  if (Number.isFinite(runtimeSec) && runtimeSec > 0) return Math.max(1_000, runtimeSec * 1000 - EXIT_MARGIN_MS);
+  return DEFAULT_SIGTERM_GRACE_MS;
 }
 
 /** The slice of `process` the handler needs — injectable so tests drive a fake. */
@@ -39,9 +45,10 @@ export interface SignalTarget {
 }
 
 export interface SignalOptions {
-  /** The graceful end — the orchestrator's `stop` (resolves run() → completed(stopped) → exit 0). */
-  stop: (reason: 'stopped') => void;
-  /** Force-exit bound in ms; defaults to BOT_SIGTERM_GRACE_MS / 20s. */
+  /** The graceful end — the orchestrator's `stop` (resolves run() → completed(stopped) → exit 0). `endBy` is when
+   *  the watchdog ends the process (epoch ms): the leave and the report must be done before it. */
+  stop: (reason: 'stopped', endBy: number) => void;
+  /** Force-exit bound in ms; defaults to BOT_SIGTERM_GRACE_MS / 28s. */
   graceMs?: number;
   /** Injectable process stand-in (tests); defaults to the real `process`. */
   proc?: SignalTarget;
@@ -65,7 +72,7 @@ export function installSignalHandlers(opts: SignalOptions): () => void {
     signalled = true;
     log(`[bot] termination signal — triggering graceful leave (force-exit watchdog ${graceMs}ms)`);
     try {
-      opts.stop('stopped');
+      opts.stop('stopped', Date.now() + graceMs);
     } finally {
       if (watchdog == null) {
         watchdog = setTimeout(() => {

@@ -13,7 +13,7 @@ import { createLifecycleReporter } from './lifecycle-reporter.js';
 import { passReachabilityGate } from './reachability-gate.js';
 import { joinAndAwaitAdmission } from './join-phase.js';
 import { runActivePhase } from './active-phase.js';
-import { tearDown } from './teardown.js';
+import { tearDown, type Deadline } from './teardown.js';
 
 export interface Orchestrator {
   /** Drive the meeting to a terminal status. */
@@ -23,6 +23,10 @@ export interface Orchestrator {
   /** End the meeting from outside, whatever phase it is in. A second call does nothing. `reasonText` rides
    *  on the `completed` event beside the completion reason (a chat stop's `chat_stop:<word>`). */
   stop(reason?: CompletionReason, reasonText?: string): void;
+  /** `stop('stopped')` for a process that will be ended at `endBy` (epoch ms), as on a termination signal: the
+   *  teardown gives the engine only what is left after the leave and the terminal report. A deadline set while the
+   *  teardown already runs cuts its waits the same way. */
+  stopBy(endBy: number): void;
   /** The meeting page died under an active bot. Nothing else reports it: the removal watch reads that page,
    *  and the meeting would stay open until the silence rule or the time cap ended it. Before `active` the join
    *  itself throws. A page that dies after the meeting has begun to end changes nothing. */
@@ -40,6 +44,9 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps): Orc
   const abort = deferred<CompletionReason>();
   const end = deferred<CompletionReason>();
   let stopText: string | undefined;
+  let endBy: number | undefined;
+  let moved = deferred<void>();
+  const deadline: Deadline = { at: () => endBy, moved: () => moved.promise };
   let crashText: string | undefined;
 
   async function run(opts: RunOptions = {}): Promise<MeetingResult> {
@@ -57,7 +64,7 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps): Orc
       if (active.failed) return active.failed;
 
       unsubscribe();
-      await tearDown(deps, { ...active, pageDied: crashText !== undefined }, recordingKey);
+      await tearDown(deps, { ...active, pageDied: crashText !== undefined }, recordingKey, deadline);
       return await reportEnd(active.reason);
     } finally {
       unsubscribe();
@@ -99,7 +106,17 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps): Orc
     end.resolve('left_alone');
   }
 
-  return { run, handle, stop, crash };
+  function stopBy(at: number): void {
+    if (endBy === undefined || at < endBy) {
+      endBy = at;
+      const was = moved;
+      moved = deferred<void>();
+      was.resolve();
+    }
+    stop('stopped');
+  }
+
+  return { run, handle, stop, crash, stopBy };
 }
 
 const REQUIRED_PORTS = ['lifecycle', 'join', 'evidence', 'pipeline', 'acts', 'aloneness'] as const;

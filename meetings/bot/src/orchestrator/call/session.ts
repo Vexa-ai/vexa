@@ -5,6 +5,7 @@
 import type { Invocation } from '../../config/index.js';
 import type { JoinDriver, Pipeline } from '../ports.js';
 import type { CallSource } from './source.js';
+import { stopSourceThenEngine } from '../bounded.js';
 
 /** Nobody admits a hidden listener: the call is active the moment the room is joined (the pipeline's
  *  start does the joining). */
@@ -25,9 +26,8 @@ export function createCallPipeline(deps: { source: Pick<CallSource, 'start' | 's
       await deps.engine.start();
       await deps.source.start();
     },
-    async stop() {
-      await deps.source.stop().catch(() => { /* best-effort */ });
-      await deps.engine.stop().catch(() => { /* best-effort */ });
+    async stop(budgetMs?: number) {
+      await stopSourceThenEngine(() => deps.source.stop(), deps.engine, budgetMs);
     },
   };
 }

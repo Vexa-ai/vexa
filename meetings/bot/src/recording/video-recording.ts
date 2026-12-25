@@ -53,8 +53,8 @@ export interface VideoRecording {
   discard(): Promise<void>;
 }
 
-/** The playlist, closed, with only the segments in `sent`. */
-export function playlistOf(text: string, sent: ReadonlySet<string>): string {
+/** The playlist with only the segments in `sent`; closed unless `closed` is false. */
+export function playlistOf(text: string, sent: ReadonlySet<string>, closed = true): string {
   const out: string[] = [];
   let entry: string[] = [];            // the tags that belong to the next segment
   for (const line of text.split(/\r?\n/)) {
@@ -62,7 +62,7 @@ export function playlistOf(text: string, sent: ReadonlySet<string>): string {
     else if (/^chunk-\d+\.m4s$/.test(line)) { if (sent.has(line)) out.push(...entry, line); entry = []; }
     else if (line && line !== '#EXT-X-ENDLIST') (entry.length ? entry : out).push(line);
   }
-  return [...out, '#EXT-X-ENDLIST', ''].join('\n');
+  return [...out, ...(closed ? ['#EXT-X-ENDLIST'] : []), ''].join('\n');
 }
 
 /** Start recording the screen. */
@@ -85,7 +85,11 @@ export function startVideoRecording(inv: Invocation, deps: VideoRecordingDeps): 
       if (Date.now() > giveUpAt) return;
       for (let attempt = 1; ; attempt++) {
         try {
-          const data = await fs.promises.readFile(absPath);
+          const file = await fs.promises.readFile(absPath);
+          // A playlist names only the segments the server has: one that was given up is not listed.
+          const data = name === 'playlist.m3u8'
+            ? Buffer.from(playlistOf(file.toString('utf8'), sent, isFinal || file.includes('#EXT-X-ENDLIST')))
+            : file;
           if (discarded) return;
           await upload(data, name, isFinal, capture.getStartTime());
           sent.add(name);

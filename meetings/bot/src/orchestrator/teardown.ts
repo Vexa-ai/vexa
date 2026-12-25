@@ -4,7 +4,6 @@
  */
 import type { CompletionReason } from '../config/index.js';
 import type { OrchestratorDeps } from './run.js';
-import { bounded } from './bounded.js';
 
 /** The longest the teardown waits for the engine to stop. The engine's own budget is shorter; this only cuts
  *  a stop that never settles. */
@@ -14,14 +13,64 @@ export const PIPELINE_STOP_BOUND_MS = 60_000;
  *  the `completed` report past the process's stop grace. */
 export const LEAVE_BOUND_MS = 8000;
 
+/** The longest the teardown waits, after the leave, for the recording's chunks to reach storage. meeting-api keeps
+ *  a stopping meeting open 45 s past the bot's last upload, and at most 125 s past the stop; when it then removes
+ *  the bot, its termination signal sets the deadline that cuts this wait short of the report. */
+export const RECORDING_DRAIN_BOUND_MS = 90_000;
+
+/** What a teardown with a deadline keeps for the `completed` report after the leave. */
+export const REPORT_RESERVE_MS = 4000;
+
+/** How long the engine may take to stop: at most PIPELINE_STOP_BOUND_MS, and with a deadline (epoch ms) only
+ *  what is left of it after the leave and the report. */
+export function pipelineStopMs(endBy: number | undefined, now: number = Date.now()): number {
+  if (endBy === undefined) return PIPELINE_STOP_BOUND_MS;
+  return Math.max(0, Math.min(PIPELINE_STOP_BOUND_MS, endBy - now - LEAVE_BOUND_MS - REPORT_RESERVE_MS));
+}
+
+/** When the process will be ended, if it will. A termination signal sets it, also one that comes while the teardown
+ *  runs. */
+export interface Deadline {
+  /** Epoch ms; undefined while none is set. */
+  at(): number | undefined;
+  /** Settles when the deadline is set or moved earlier. */
+  moved(): Promise<void>;
+}
+
 export async function tearDown(
   deps: Pick<OrchestratorDeps, 'join' | 'pipeline' | 'recording'>,
   active: { reason: CompletionReason; pageDied: boolean; release(): void },
   recordingKey: string,
+  deadline?: Deadline,
 ): Promise<void> {
   active.release();
-  await bounded(deps.pipeline.stop(), PIPELINE_STOP_BOUND_MS);
-  deps.recording?.close(recordingKey);
+  const endBy = deadline?.at();
+  // Given the budget, the engine records what it could not transcribe in time as missing before it is cut.
+  const stop = deps.pipeline.stop(endBy === undefined ? undefined : pipelineStopMs(endBy));
+  await within(stop, PIPELINE_STOP_BOUND_MS, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
+  const delivered = deps.recording?.close(recordingKey);
   // A dead meeting page leaves nothing to press Leave on.
-  if (!active.pageDied) await bounded(deps.join.leave(active.reason), LEAVE_BOUND_MS);
+  if (!active.pageDied) await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline);
+  // The process ends after the report: chunks still waiting on storage go before it.
+  if (delivered) await within(delivered, RECORDING_DRAIN_BOUND_MS, REPORT_RESERVE_MS, deadline);
+}
+
+/** Wait for `work` at most `boundMs`, and with a deadline, also one set while waiting, only until `reserveMs` before
+ *  it. A rejection is swallowed: a step on the way out never changes why the meeting ended. */
+export async function within(work: Promise<void>, boundMs: number, reserveMs: number, deadline?: Deadline): Promise<void> {
+  const bound = Date.now() + boundMs;
+  const done = work.then(() => 'done' as const, () => 'done' as const);
+  for (;;) {
+    const at = deadline?.at();
+    const left = Math.min(bound, at === undefined ? Infinity : at - reserveMs) - Date.now();
+    if (left <= 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const outcome = await Promise.race([
+      done,
+      new Promise<'time'>((r) => { timer = setTimeout(() => r('time'), left); }),
+      ...(deadline ? [deadline.moved().then(() => 'moved' as const)] : []),
+    ]);
+    clearTimeout(timer);
+    if (outcome !== 'moved') return;
+  }
 }

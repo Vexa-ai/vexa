@@ -96,7 +96,10 @@ export function createTeamsBotPipeline(
 
   return {
     async start() { /* lane is ready synchronously and begins on its first routed frame */ },
-    async stop() { await boundedDispose(() => transcriber.dispose(), stopBudgetMs, (reason) => transcriber.abandon?.(reason)); },
+    async stop(budgetMs?: number) {
+      const ms = Math.min(stopBudgetMs, budgetMs ?? stopBudgetMs);
+      await boundedDispose(() => transcriber.dispose(), ms, (reason) => transcriber.abandon?.(reason));
+    },
     feedAudio() { /* Teams supplies one decoded mixed stream */ },
     feedMixedAudio: (pcm, tsMs) => transcriber.feedMixedAudio(pcm, tsMs),
     recordHint: (name, tMs, isEnd) => {

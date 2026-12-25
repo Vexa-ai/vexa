@@ -41,11 +41,11 @@ export function createGmeetBotPipeline(
   });
   return {
     async start() { /* lane is lazy — begins on the first fed frame */ },
-    async stop() {
+    async stop(budgetMs?: number) {
       finishing = true;
       const now = lane.progress();
       report({ backlog_s: now.backlogSec, silence_s: now.silentForSec < 0 ? null : now.silentForSec });
-      await boundedDispose(() => lane.dispose(), stopBudgetMs, () => lane.abandon());
+      await boundedDispose(() => lane.dispose(), Math.min(stopBudgetMs, budgetMs ?? stopBudgetMs), () => lane.abandon());
       finishing = false;
     },
     feedAudio: (channel, glowName, pcm, tsMs) => lane.feedAudio(channel, glowName, pcm, tsMs),

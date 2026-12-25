@@ -104,8 +104,11 @@ export function createBotPipeline(
 ): BotPipeline {
   const lane = createLane(inv, sink, opts);
   const stopLane = lane.stop.bind(lane);
-  lane.stop = async () => {
-    try { await stopLane(); } finally { await sink.settle?.(STOP_DELIVER_BUDGET_MS); }
+  // A stop with a budget leaves the last part of it to delivery.
+  lane.stop = async (budgetMs?: number) => {
+    const deliverMs = budgetMs === undefined ? STOP_DELIVER_BUDGET_MS : Math.min(STOP_DELIVER_BUDGET_MS, budgetMs);
+    try { await stopLane(budgetMs === undefined ? undefined : budgetMs - deliverMs); }
+    finally { await sink.settle?.(deliverMs); }
   };
   return lane;
 }
