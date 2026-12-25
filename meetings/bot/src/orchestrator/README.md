@@ -5,8 +5,9 @@ decides when the meeting is over. It knows no browser, no Redis and no HTTP. Eve
 is a port in `ports.ts`, so the whole flow runs with stand-ins.
 
 ```
-joining -> [awaiting_admission -> (needs_help) ->] active -> completed
-any step before active may end in failed
+joining -> [awaiting_admission <-> needs_help ->] active -> completed
+needs_help may also come straight from joining
+any step may end in failed
 ```
 
 | File | Why it exists |
