@@ -614,7 +614,7 @@ class ShellWords(Words):
         # Onboard me (?p=onboard): the person's own agent fills their brain, asking their yes in its chat for each source
         "onboard_title": "Onboard me onto the brain",
         "onboard_lede": "Your own AI agent fills your brain: the people you meet, their companies and what was said, from your calls, calendar and email. It asks your yes before it reads each one.",
-        "onboard_no_agent": "No AI agent yet? You can still start: {brand} joins your calls and keeps their transcripts. A recap is written by your own agent, or with a model key you add.",
+        "onboard_no_agent": "No AI agent yet? You can still start: {brand} joins your calls and keeps their transcripts. Once your own agent is connected, it writes their recaps.",
         "onboard_no_agent_go": "Send {brand} to a call",
         "onboard_connect": "Connect your agent",
         "onboard_connect_how": "Add this brain to the AI agent you use, once.",
