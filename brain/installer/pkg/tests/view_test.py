@@ -127,6 +127,9 @@ check("links(kind=\"<Type>\"): by name, the same ends_kinds and the same $ends a
 by_name = links_read("kind=Deal)", 'kind="Space")')
 check("links(kind=\"Space\"): a Type only another package declares, by name, with no import",
       by_name[0].get("ends") == ["Space"] and "ends_any" not in by_name[0] and by_name[1]["kind"] == "Space", by_name)
+core_kind = links_read("kind=Deal)", 'kind="Collection")')
+check("links(kind=\"Collection\"): one of the core's own kinds, which no package declares a Type of, is taken by its name",
+      core_kind[0].get("ends") == ["Collection"] and core_kind[1]["kind"] == "Collection", core_kind)
 kindless = links_read(", kind=Deal)", ")")
 check("links(...) with no kind: every end (ends_any), no kinds", kindless[0].get("ends_any") is True and kindless[0].get("ends") == []
       and "kind" not in kindless[1], kindless)
