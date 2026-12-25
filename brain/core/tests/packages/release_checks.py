@@ -138,7 +138,7 @@ def main():
     B.write(gone, [{"op": "link", "src": op, "dst": left, "kind": "see"}, {"op": "link", "src": p1, "dst": left, "kind": "see"}]); st, _ = erase_self(w, gone)
     done = put("5 a record an erase left that nobody may change does not fit", v("1.3.3"))
     C.add("5 it is said, passed by and not marked", st == "done" and {"record": left, "stage": "passed by"}.items() <= next((m for m in done.get("marked", []) if m["record"] == left), {}).items()
-          and not says(left, "substrate") and link(gone, left, 3) and not link(op, left, 3) and link(op, left, 2), (st, done.get("marked")))
+          and not says(left, "substrate") and not link(gone, left, 3) and not link(op, left, 3) and link(op, left, 2), (st, done.get("marked")))
     refusing = lambda ver: v(ver, setup={"kinds": ["Slip"]}); slip = {"kind": "Kind", "name": "Slip", "shape": "Kind/2", "mode": "refuse", "fields": {"n": {"type": "number", "required": True}}}
     def with_slip(ver):
         r = refusing(ver); r["records"].append({"key": "kind:Slip", "body": slip, "links": [{"kind": "in", "dst_key": "setup:notes/" + ver}], "grants": [SEE_ALL]}); return r

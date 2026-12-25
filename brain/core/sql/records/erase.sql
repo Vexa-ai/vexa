@@ -7,8 +7,8 @@
 --           a node that goes but wrote on a record that stays leaves a tombstone too, for the same reason: no link, no text, one `erase` fact
 --           a setup of theirs that others put in force on their own group or collection: its rules stay in force there, from the copy the
 --           database made then (packages/kinds.sql), and only the link to the setup goes
---           a record nobody else may change for good: it stays readable to whom it is now and changeable by nobody, the caller's tombstone
---           keeping its right to change it, and nobody gets a new right; the health report counts such records (core_stranded_count)
+--           a record nobody else may change for good: it stays readable to whom it is now and changeable by nobody, with no link to the
+--           caller left on it, and nobody gets a new right; the health report counts such records (core_stranded_count)
 --   open    text the caller wrote into other people's nodes is not redacted
 -- It takes SHARE ROW EXCLUSIVE on fact and link: the append-only trigger is lifted for this transaction only. The first operator is refused.
 SET ROLE core_owner;
@@ -177,14 +177,14 @@ CREATE FUNCTION core_changed_by_someone(n uuid) RETURNS boolean LANGUAGE sql STA
                              AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = c.src)
                              AND NOT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = c.src AND f.source = 'erase' AND f.body->>'op' = 'erase')))) $$;
 
--- Whether record n is one an erase left that nobody may change for good: a tombstone's right to change it, and nobody else's.
+-- Whether record n is one an erase left that nobody may change for good: its maker's place is a tombstone's, and nobody may change it.
 CREATE FUNCTION core_erase_locked(n uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT EXISTS (SELECT 1 FROM public.link l WHERE l.dst = n AND l.kind = 3 AND l.src <> n
-                    AND EXISTS (SELECT 1 FROM public.fact e WHERE e.node = l.src AND e.source = 'erase' AND e.body->>'op' = 'erase'))
+  SELECT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder <> n
+                    AND EXISTS (SELECT 1 FROM public.fact e WHERE e.node = c.holder AND e.source = 'erase' AND e.body->>'op' = 'erase'))
      AND NOT public.core_changed_by_someone(n) $$;
 
--- Records an erase left that nobody may change for good: still read by whom they were, changed by nobody: those with a tombstone's right to
--- change them, and those an erase before this rule left, whose maker is a tombstone.
+-- Records an erase left that nobody may change for good: still read by whom they were, changed by nobody: those whose maker is a tombstone,
+-- and those a tombstone still holds a right to change on.
 -- locked counts them; timed, those of them nobody reads but by rights that end, so that no one reads them once the last runs out.
 CREATE FUNCTION core_stranded() RETURNS TABLE (locked bigint, timed bigint) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WITH gone AS (SELECT DISTINCT e.node FROM public.fact e WHERE e.source = 'erase' AND e.body->>'op' = 'erase'),
@@ -199,7 +199,7 @@ CREATE FUNCTION core_stranded() RETURNS TABLE (locked bigint, timed bigint) LANG
     FROM s $$;
 
 CREATE FUNCTION core_erase_self(act_hash text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE me uuid := public.core_caller(); t uuid[]; named uuid[]; held uuid[]; n uuid; acts jsonb; nn bigint; nl bigint; nf bigint; nf2 bigint; r jsonb;
+DECLARE me uuid := public.core_caller(); t uuid[]; named uuid[]; n uuid; acts jsonb; nn bigint; nl bigint; nf bigint; nf2 bigint; r jsonb;
 BEGIN
   IF me = '00000000-0000-0000-0000-000000000001'::uuid THEN RAISE EXCEPTION '"all" cannot be erased' USING ERRCODE = '42501'; END IF;
   IF me = public.core_operator() THEN
@@ -238,7 +238,6 @@ BEGIN
     UPDATE public.node SET body = '{"kind":"Erased"}', rev = rev + 1 WHERE id = n;
   END LOOP;
 
-  held := ARRAY(SELECT DISTINCT l.dst FROM public.link l WHERE (l.src = me OR l.src = ANY (t)) AND l.kind = 3 AND l.dst <> me AND l.dst <> ALL (t));
   PERFORM set_config('core.sweep', '1', true);              -- no sweep yet: below, once a record's last change right is guarded again
   DELETE FROM public.link WHERE (src = ANY (t) OR dst = ANY (t) OR src = me OR dst = me) AND NOT (src = me AND dst = me AND kind = 3);
   GET DIAGNOSTICS nl = ROW_COUNT;
@@ -246,12 +245,6 @@ BEGIN
     RAISE EXCEPTION 'the caller''s node has no lasting change on itself; erase refused' USING ERRCODE = '23514';
   END IF;
   PERFORM set_config('core.sweep', '', true);
-  -- a record nobody else may change for good keeps the tombstone's right to change it: nobody can act as a tombstone, and nobody may take
-  -- the record as a new record's first right to change it
-  INSERT INTO public.link (src, dst, kind)
-    SELECT me, g.dst, 3 FROM unnest(held) g(dst) WHERE NOT public.core_changed_by_someone(g.dst)
-       OR NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = g.dst AND c.kind = 3 AND c.src <> me)
-    ON CONFLICT (src, kind, dst) DO UPDATE SET until = NULL;
   -- what the caller gave on others' records ends as when a right is lost, but never the last right to change one
   ALTER TABLE public.link ENABLE TRIGGER link_last_change;
   PERFORM public.core_sweep(me);
