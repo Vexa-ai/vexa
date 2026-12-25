@@ -104,7 +104,7 @@ loading.setups = lambda op: {}; loading.live_ids = lambda op: frozenset(); loadi
 stand_in(types.SimpleNamespace(
     seedkeys=types.SimpleNamespace(key_id=lambda op, k: COLL if k == "worker:automations" else WID if k == "core:worker" else QUEUE),
     core_setting=lambda k: VALS.get(k), tx=Tx, ALL=str(uuid.UUID(int=0xA)), Fail=Fail,
-    reads=types.SimpleNamespace(walk=walk), flow=types.SimpleNamespace(mark=mark, top=top, window=window, claim=claim, done=lambda *a: None),
+    reads=types.SimpleNamespace(walk=walk), flow=types.SimpleNamespace(mark=mark, top=top, window=window, can_cut=lambda op: False, claim=claim, done=lambda *a: None),
     get_node=get_node, write=write, op_writer=lambda by: by == OP,
     listen=LISTEN, os=os, AGENT=threading.local(), limits=types.SimpleNamespace(read=lambda: (loading.LIMS, loading.CEILS, None), KEY="operator:limits")))
 state.CLAIM_S = 1.0

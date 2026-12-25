@@ -50,9 +50,42 @@ def mark(caller):
     return h, t.isoformat()
 
 
-def window(caller, lo, hi, t, after, nodes, lim):
-    """stream()'s read of one window, as caller: the events of [lo, hi) with id > after that caller may see, oldest first, at most lim"""
-    with transaction.tx(caller) as cn: return _events(cn, lo, hi, t, after, [transaction.U(x, "nodes") for x in nodes] if nodes else None, lim)
+def window(caller, lo, hi, t, after, nodes, lim, upto=None):
+    """stream()'s read of one window, as caller: the events of [lo, hi) with id > after that caller may see, oldest first, at most lim.
+    upto: the window is one transaction, lo, and ends inside it at this fact id (cut()); only a database that can_cut() is given one"""
+    nodes = [transaction.U(x, "nodes") for x in nodes] if nodes else None
+    with transaction.tx(caller) as cn:
+        if upto is None: return _events(cn, lo, hi, t, after, nodes, lim)
+        rows = cn.execute("SELECT id, node, body, source, by, at FROM core_stream_part(%s::numeric, %s, %s, %s::uuid[], %s)",
+                          (lo, after, upto, nodes, lim)).fetchall()
+    return [{"id": r[0], "node": str(r[1]), "body": r[2], "source": r[3], "by": str(r[4]), "at": r[5].isoformat()} for r in rows]
+
+
+# One transaction may hold more facts than a statement can read in its bound (an install, an import or an erase of a million records). A
+# window [lo, hi) cannot end inside a transaction, so such a window would be read whole on every page. Where the database has
+# core_stream_cut and core_stream_part, the worker's window may begin and end inside one transaction: its place is (transaction, fact id),
+# and each piece is read by the index of (tx, id) alone. Nothing is skipped (a committed transaction's facts no longer change) and
+# nothing is read twice (the next piece begins after the last id of this one).
+CUTS = [None, 0.0]    # whether this database can cut a transaction, and when that was asked
+CUTS_ASK_S = 60.0     # a database without them is asked again this often (a step may bring them while the process runs)
+
+
+def can_cut(caller):
+    """whether the database has core_stream_cut and core_stream_part; a database that could not be asked now counts as not, for this
+    window only: the window is then read whole, as before"""
+    if CUTS[0] or time.monotonic() - CUTS[1] < CUTS_ASK_S: return bool(CUTS[0])
+    try:
+        with transaction.tx(caller) as cn:
+            ok = cn.execute("SELECT to_regprocedure('core_stream_cut(numeric, bigint, integer)') IS NOT NULL"
+                            " AND to_regprocedure('core_stream_part(numeric, bigint, bigint, uuid[], integer)') IS NOT NULL").fetchone()[0]
+    except Exception: return False
+    CUTS[0], CUTS[1] = ok is True, time.monotonic()
+    return CUTS[0]
+
+
+def cut(caller, tx, after, lim):
+    """the id of the lim-th fact of transaction tx after the fact id `after`, or None when fewer are left: where a piece of it ends"""
+    with transaction.tx(caller) as cn: return cn.execute("SELECT core_stream_cut(%s::numeric, %s, %s)", (tx, after, lim)).fetchone()[0]
 
 
 def top(caller, lo, lim):
