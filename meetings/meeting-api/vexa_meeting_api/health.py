@@ -62,6 +62,8 @@ def build_router(watch: Optional[PipelineWatch] = None,
         # `capabilities` never changes `status`: an unconfigured capability costs a feature,
         # not the process.
         body = {"status": "ok", "service": "meeting-api", "capabilities": await capability_rows.read()}
+        if database is not None and database.lost is not None:
+            body["database"] = f"serving, but deletions are refused: {database.lost}"
         if watch is not None:
             pipeline, degraded = await pipeline_health(watch)
             body["pipeline"] = pipeline
@@ -87,44 +89,61 @@ def build_router(watch: Optional[PipelineWatch] = None,
     return router
 
 
-async def _answers(ask: Callable[[], Awaitable[None]]) -> Optional[str]:
-    """None when the database answers that this process can serve; otherwise the reason, safe to show: the
-    database's own words only when it gave them as a reason (``NotReady``), never a driver error's text."""
+async def _answers(ask: Callable[[], Awaitable[None]]) -> "tuple[Optional[str], bool]":
+    """``(None, False)`` when the database answers that this process can serve; otherwise the reason, safe to
+    show, and whether the database answered and said what it lacks (``NotReady``). A driver error's text is
+    never the reason."""
     from vexa_meeting_api.machinery.infra.db import NotReady  # noqa: PLC0415
 
     try:
         await asyncio.wait_for(ask(), timeout=PROBE_TIMEOUT_S)
-        return None
+        return None, False
     except NotReady as e:
-        return str(e)
+        return str(e), True
     except asyncio.TimeoutError:
-        return "the database did not answer in time"
+        return "the database did not answer in time", False
     except Exception:  # noqa: BLE001 — any failure is the answer
-        return "the database did not answer"
+        return "the database did not answer", False
 
 
 class _DatabaseAnswer:
     """The last answer, asked again only after ``DATABASE_ANSWER_KEPT_S``, by one caller at a time. A change of
-    answer is logged once, with its reason."""
+    answer is logged once, with its reason.
+
+    A process that has never been able to serve deletions stays not ready, so a roll stops where it can be seen
+    while the processes before it serve. One that has served and then loses what deletions need (a right taken
+    away) stays in service for everything else: deletions are refused on their own path, the loss is logged as
+    an error and ``lost`` says it, which /health shows. A database that does not answer is not ready either way."""
 
     def __init__(self, ask: Callable[[], Awaitable[None]]):
         self._ask, self._lock = ask, asyncio.Lock()
         self._at: Optional[float] = None
         self._reason: Optional[str] = None
         self._logged: object = ...
+        self._served = False
+        self.lost: Optional[str] = None
 
     async def read(self) -> Optional[str]:
         async with self._lock:
             now = time.monotonic()
             if self._at is None or now - self._at >= DATABASE_ANSWER_KEPT_S:
-                self._reason, self._at = await _answers(self._ask), now
-                if self._reason != self._logged:
-                    self._logged = self._reason
-                    if self._reason is None:
+                reason, lacks = await _answers(self._ask)
+                self._at = now
+                self._served = self._served or reason is None
+                self.lost = reason if (lacks and self._served) else None
+                self._reason = None if self.lost else reason
+                said = (reason, self.lost is not None)
+                if said != self._logged:
+                    self._logged = said
+                    if reason is None:
                         log_event("ready_database", audience="operator", span="health.ready", fields={"ready": True})
+                    elif self.lost:
+                        log_event("deletions_refused_database", level="error", audience="operator",
+                                  span="health.ready", fields={"ready": True, "deletions": "refused",
+                                                               "reason": reason})
                     else:
                         log_event("not_ready_database", level="warning", audience="operator", span="health.ready",
-                                  fields={"ready": False, "reason": self._reason})
+                                  fields={"ready": False, "reason": reason})
             return self._reason
 
 

@@ -119,3 +119,32 @@ def test_the_service_asks_for_the_hold_functions_before_it_serves():
     from vexa_meeting_api.boot import wiring
 
     assert "serves_when=HOLD_TABLES_READABLE" in inspect.getsource(wiring)
+
+
+def test_a_right_lost_after_serving_keeps_the_process_in_service_and_says_so(monkeypatch):
+    from vexa_meeting_api.machinery.infra.db import NotReady
+
+    monkeypatch.setattr(health, "DATABASE_ANSWER_KEPT_S", 0.0)
+    state = {"lacks": None}
+
+    async def database():
+        if state["lacks"]:
+            raise NotReady(state["lacks"])
+
+    client = TestClient(create_app(database_answers=database))
+    assert client.get("/ready").status_code == 200
+    state["lacks"] = "the login m cannot read legal_holds; the owner of the tables gives: GRANT ..."
+    assert client.get("/ready").status_code == 200
+    assert "cannot read legal_holds" in client.get("/health").json()["database"]
+    state["lacks"] = None
+    assert client.get("/ready").status_code == 200 and "database" not in client.get("/health").json()
+
+
+def test_a_process_that_never_could_stays_not_ready():
+    from vexa_meeting_api.machinery.infra.db import NotReady
+
+    async def database():
+        raise NotReady("the login m cannot read legal_holds")
+
+    client = TestClient(create_app(database_answers=database))
+    assert client.get("/ready").status_code == 503 and "database" not in client.get("/health").json()

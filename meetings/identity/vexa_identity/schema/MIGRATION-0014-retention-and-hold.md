@@ -43,6 +43,10 @@ SELECT, INSERT, UPDATE, DELETE. A login that only reads or only updates `meeting
 start gives nothing, so a right taken away stays taken away. Tables made by an earlier start that gave no rights
 keep none: meeting-api's `/ready` then answers 503 with the statements their owner gives (read_log's too), no wider than the start would give, and is ready once given.
 
+A meeting-api process that has once been ready and then loses a right on these tables stays in service: deletions are
+refused (503), the loss is logged as an error, and `/health` says it. A process that has never been able to read them
+stays not ready, and so does one that restarts after the right was lost, until the right is given back.
+
 To take the schema out as well, in this order, because the trigger needs the functions and they need the table:
 
 ```sql
