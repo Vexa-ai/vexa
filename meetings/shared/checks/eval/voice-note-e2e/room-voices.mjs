@@ -100,6 +100,14 @@ try {
   check("one no removes the labels", gone && !(await page.getByText("Anna:").first().isVisible().catch(() => false)), await text());
   await shot("7-no-voices", true);
   report.text = await text();
+
+  // The way back for one person: switched off, the page asks for the confirmation again before it records.
+  await page.getByRole("button", { name: "New recording" }).click();
+  await page.getByRole("button", { name: "Switch recording a room off" }).click();
+  await page.getByText("Switched off.").waitFor();
+  await page.reload();
+  const off = await until("the switch screen again", 20, () => page.getByText("Switch on recording a room").isVisible());
+  check("switched off, it asks again before recording", off && !(await page.getByRole("button", { name: "Start recording" }).isVisible()), null);
 } catch (error) {
   report.errors.push(String(error).split("\n").slice(0, 3).join(" "));
   await shot("error", true).catch(() => {});
