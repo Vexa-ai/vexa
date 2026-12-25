@@ -110,8 +110,9 @@ def packages_only(roots):
                 if (re.fullmatch(r"[a-z][a-z0-9_]*", name) and not os.path.islink(folder)
                         and not os.path.islink(manifest) and os.path.isfile(manifest)):
                     plain.add(name)
-        other = [x for x in changed if not is_package_file(x, mine, plain)]   # core, pkg itself (it judges a release),
-        if other:                                       # schema, deploy and CI go through review and a release; pkg itself installs nothing
+        # Anything else (the core, the installer itself, schema, deploy, CI) goes through review and a release, never through an install.
+        other = [x for x in changed if not is_package_file(x, mine, plain)]
+        if other:
             raise NotMain("%s: an install takes package files only; %d other paths differ from its base %s (first: %s)"
                           % (top, len(other), base[:12], other[0]))
 

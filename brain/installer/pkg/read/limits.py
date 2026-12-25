@@ -6,9 +6,6 @@ from pkg.corepath import OPEN
 from .values import Refused
 
 
-# The most conditions one all/any list of a where or a when may hold: the core's own limit, MAX_CONDITIONS in core/api/language/forms.py,
-# read from the pinned core (never a number of pkg's own). Every condition list the compiler emits is held to it at build time, so
-# a package the core would refuse never ships (Documents 1.6.0 shipped a view.hide of 24 values, refused by the core until 1.6.1).
 def core_automations():
     """what the installer asks of the pinned core's own language (core/api/language): its checks, its needs rule and its cap"""
     if OPEN not in sys.path:
@@ -24,6 +21,8 @@ def core_max_conditions(core=None):
     return getattr(core, "MAX_CONDITIONS", 16)   # 16: the cap of every core that names no constant
 
 
+# Every condition list the compiler emits is held to the core's MAX_CONDITIONS (core/api/language/forms.py), so a package the core would
+# refuse never ships.
 def cap_conditions(owner, what, count, unit="values"):
     """refused when a list the compiler turns into one condition list holds more than the core takes"""
     most = core_max_conditions()
