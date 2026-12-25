@@ -48,7 +48,7 @@ class Rename(unittest.TestCase):
     def setUpClass(cls):
         cls.server = FreshBrain()
         cls.addClassCleanup(cls.server.close)
-        cls.ann, cls.bo = Person(cls.server, "ann"), Person(cls.server, "bo")
+        cls.ann, cls.bo = Person(cls.server, "priya"), Person(cls.server, "tom")
 
     def kind(self):
         return "Loan" + uuid.uuid4().hex[:8]                               # of this test alone: the brain is one for all tests
