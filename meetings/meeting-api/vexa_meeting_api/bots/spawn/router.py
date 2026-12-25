@@ -27,7 +27,9 @@ from vexa_meeting_api.bots.authority import (
     ServiceAuthorityDenied,
     ServiceAuthorityUnavailable,
 )
-from vexa_meeting_api.bots.spawn.errors import ChatConsentRefused, ParticipantAudioRefused, ParticipantAudioUnknown
+from vexa_meeting_api.bots.spawn.errors import (
+    ChatConsentRefused, ParticipantAudioRefused, ParticipantAudioUnknown, RoomStillLeaving,
+)
 from vexa_meeting_api.bots.spawn.meeting_host import MeetingHostRefused
 from vexa_meeting_api.bots.spawn.ports import (
     DuplicateMeeting,
@@ -332,6 +334,9 @@ def build_router(
             # request asked to CONTINUE a stopped meeting. 409 (conflicting state), not 5xx: nothing
             # is broken, and the detail names the request that works.
             raise HTTPException(status_code=409, detail=str(e))
+        except RoomStillLeaving as e:
+            raise HTTPException(status_code=409, detail=str(e),
+                                headers={"Retry-After": str(RoomStillLeaving.RETRY_AFTER_S)})
         except DuplicateMeeting as e:
             raise HTTPException(status_code=409, detail=str(e))
         except StartsBusy as e:
