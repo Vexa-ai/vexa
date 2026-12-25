@@ -94,5 +94,10 @@ export function createLivePipeline(deps: LivePipelineDeps): Pipeline {
       if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
       await stopSourceThenEngine(detach, engine, budgetMs);
     },
+    async stopCapture(): Promise<void> {
+      stopped = true;
+      if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+      await detach();
+    },
   };
 }

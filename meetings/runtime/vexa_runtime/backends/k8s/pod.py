@@ -337,8 +337,9 @@ def build_pod(
         "apiVersion": "v1",
         "kind": "Pod",
         "metadata": metadata,
-        # The same stop grace whoever ends the Pod (the runtime, a node drain, an eviction): the workload plans its end
-        # inside it (a meeting bot's watchdog stands 2 s under it).
+        # The same stop grace for every Pod this builds, whoever deletes it gracefully (the runtime, a node drain, an
+        # API eviction, a preemption): the workload plans its end inside it (a meeting bot's watchdog stands 2 s under
+        # it). A kubelet eviction under node pressure does not wait for it.
         "spec": {"containers": [container], "restartPolicy": "Never",
                  "automountServiceAccountToken": False, "enableServiceLinks": False,
                  "terminationGracePeriodSeconds": stop_grace_sec()},

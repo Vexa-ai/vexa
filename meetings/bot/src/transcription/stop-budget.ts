@@ -1,10 +1,11 @@
 /**
  * How long a stopping bot waits for its lane. With no termination signal it waits for the words still owed while the
- * speech service answers or has a request out that has not failed; a service that only fails, holds a request past
- * the speech client's own request ceiling, or answers nothing for a stop budget, ends the wait. A termination signal's budget cuts the wait. Either way, audio still owed at the end is
+ * speech service answers or has a request out, not held past the speech client's own request ceiling; once nothing is
+ * on its way (a dead service fails its requests or holds them past that ceiling) it waits one stop budget more. A termination signal's budget cuts the wait. Either way, audio still owed at the end is
  * recorded as missing and the stop goes on.
  */
 import { DEFAULT_STT_REQUEST_TIMEOUT_MS } from '@vexa/transcribe-whisper';
+import type { SttPressure } from '@vexa/transcribe-whisper';
 import type { Transcribe } from './lane.js';
 
 /** How long a stopping bot waits for its transcription lane with nothing on its way from the speech service, and the
@@ -17,44 +18,45 @@ export const STOP_TRANSCRIBE_BUDGET_MS = 25_000;
  *  bot's own Redis user ends with the terminal callback, so this is their last chance. */
 export const STOP_DELIVER_BUDGET_MS = 5_000;
 
-/** What the speech service is doing for a lane: requests out and since when, and when one was last answered or last
- *  failed. A request out longer than `heldMs` (by default the speech client's own ceiling for one request) is not on
- *  its way: the service holding it is taken as dead. */
+/** What the speech service is doing for a lane: requests out and since when, and when one was last answered. A
+ *  request out longer than `heldMs` (the speech client's ceiling for one request), counted from when it was sent or
+ *  from the end of the client's last hold of an overloaded service, whichever is later, is not on its way: the service
+ *  holding it is taken as dead. Time the client holds requests back is never read as a slow service. */
 export class SttActivity {
   private readonly sent = new Map<number, number>();
   private next = 0;
   private answeredAt = 0;
-  private failedAt = 0;
+  private pressure?: SttPressure;
 
   constructor(private readonly heldMs = DEFAULT_STT_REQUEST_TIMEOUT_MS) {}
 
-  /** The same call, watched. */
-  watch(transcribe: Transcribe): Transcribe {
-    return async (...args) => {
+  /** The same call, watched; what the call carries (its client's back-pressure) goes with it. */
+  watch(transcribe: Transcribe & { sttPressure?: SttPressure }): Transcribe {
+    this.pressure = transcribe.sttPressure;
+    const watched = async (...args: Parameters<Transcribe>) => {
       const id = this.next++;
       this.sent.set(id, Date.now());
       try {
         const result = await transcribe(...args);
         this.answeredAt = Date.now();
         return result;
-      } catch (e) {
-        this.failedAt = Date.now();
-        throw e;
       } finally {
         this.sent.delete(id);
       }
     };
+    return Object.assign(watched, transcribe) as Transcribe;
   }
 
   /** When a request was last answered; `since` when none was after it. */
   lastAnswer(since: number): number { return Math.max(since, this.answeredAt); }
 
-  /** A request is out and not held past `heldMs`, and none has failed since the last answer or `since`: the words
-   *  owed are on their way. */
+  /** A request is out and not held past `heldMs`: the words owed are on their way. */
   answering(since: number): boolean {
-    if (this.failedAt >= this.lastAnswer(since)) return false;
+    void since;
     const now = Date.now();
-    for (const at of this.sent.values()) if (now - at < this.heldMs) return true;
+    const holdEnd = this.pressure?.lastBackoffEndMs() ?? 0;
+    if (this.sent.size > 0 && this.pressure?.backingOff()) return true;
+    for (const at of this.sent.values()) if (now - Math.max(at, holdEnd) < this.heldMs) return true;
     return false;
   }
 }
