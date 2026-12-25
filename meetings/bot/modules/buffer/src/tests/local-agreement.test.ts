@@ -6,7 +6,7 @@
 import {
   words, longestCommonWordPrefix, commonWordPrefix, localAgreement,
   type AgreementSegment,
-} from "../index.js";
+} from "../local-agreement.js";
 
 let failed = 0;
 const check = (name: string, cond: boolean, detail = "") => {

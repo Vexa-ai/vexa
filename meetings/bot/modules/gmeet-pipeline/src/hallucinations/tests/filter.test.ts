@@ -1,6 +1,6 @@
 /**
  * Hallucination-filter golden — pins the phrase-list + structural junk rules.
- * Run: npm test  (chained)  or  npx tsx src/hallucination-filter.test.ts
+ * Run: npm test  (chained)  or  npx tsx src/hallucinations/tests/filter.test.ts
  */
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";

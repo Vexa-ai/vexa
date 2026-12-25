@@ -18,13 +18,12 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { Ajv, ValidateFunction } from 'ajv';
 import addFormatsDefault from 'ajv-formats';
 import { readFileSync } from 'node:fs';
-
-// verbatimModuleSyntax (tsconfig.base): the CJS default export of ajv-formats isn't
-// synthesized as callable, so bind its call signature explicitly. Runtime is unchanged.
-const addFormats = addFormatsDefault as unknown as (ajv: Ajv) => Ajv;
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settingProblem } from './language-setting.js';
+
+// ajv-formats is CommonJS: under verbatimModuleSyntax its default export is not typed as callable.
+const addFormats = addFormatsDefault as unknown as (ajv: Ajv) => Ajv;
 
 // 'discord' is here only because the type mirrors invocation.v1: its bot is a service of its own
 // (meetings/discord-bot).

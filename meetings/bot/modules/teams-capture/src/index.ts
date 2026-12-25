@@ -1,29 +1,17 @@
 /**
- * @vexa/teams-capture — MS Teams' contribution to the mixed lane.
- *
- * Like Zoom, Teams delivers one mixed audio stream (captured by
- * @vexa/mixed-capture-core); this module provides the WHO signal:
- *   - createTeamsSpeakers: watches Teams' voice-level "blue-square" outline to
- *     detect the active speaker → a mixed-capture.v1 `hint` (kind 'dom-outline').
- *   - createTeamsChat: opens and reads the meeting's main chat; prepareTeamsChatSend and
- *     awaitTeamsChatLanded let the host write a line into it.
- *   - createTeamsCaptions: reads Teams' live closed captions when they are ON —
- *     an ALTERNATIVE speaker-attribution SOURCE (Teams attributes each caption to
- *     a named participant itself). Best-effort and DIAGNOSTIC in this iteration:
- *     it feeds neither the transcript nor the mixed-pipeline name binder.
+ * The front door of @vexa/teams-capture. Teams gives one mixed audio stream (from
+ * @vexa/mixed-capture-core); this module says who speaks and what is written.
+ *   - createTeamsSpeakers: a hint when a participant's voice-level outline starts or stops.
+ *   - createTeamsChat: each new chat message once; prepareTeamsChatSend and awaitTeamsChatLanded let the
+ *     host write a line into the chat.
+ *   - createTeamsCaptions: Teams' live captions, for diagnostics only; they feed neither the
+ *     transcript nor the naming.
  */
 export { createTeamsSpeakers } from './speakers/watcher.js';
-export {
-  extractTeamsSpeakerName,
-  isSelfParticipantSurface,
-  teamsNameFromStream,
-  plausibleNameFromLeaves,
-} from './speakers/tile-name.js';
-export { isTeamsDisplayNameCandidate } from './speakers/name-guard.js';
+export { teamsNameFromStream, plausibleNameFromLeaves } from './speakers/tile-name.js';
 export {
   teamsParticipantSelectors,
   teamsNameSelectors,
-  teamsParticipantIdSelectors,
   teamsMeetingContainerSelectors,
 } from './speakers/selectors.js';
 export type { TeamsSpeakers, TeamsSpeakersOptions } from './speakers/watcher.js';

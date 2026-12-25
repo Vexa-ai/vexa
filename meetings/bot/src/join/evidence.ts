@@ -1,11 +1,9 @@
 /**
- * Typed join-failure evidence, produced AT THE SOURCE (#1059, #1058).
+ * Typed join-failure evidence, produced AT THE SOURCE.
  *
- * The bot is the only party that ever sees the platform. It holds the DOM verdict, the message the
- * join layer threw, and the clock that tells a twenty-second refusal apart from a thirteen-minute
- * wait nobody answered. By the time the control plane reads the row, all of it is gone — which is how
- * 83 consecutive production join failures came to carry `reason: None`, and how a Teams refusal and
- * a Meet lobby expiry ended up sharing one label.
+ * The bot is the only party that sees the platform: the page's verdict, the message the join layer
+ * threw, and the clock that tells a twenty-second refusal from a thirteen-minute wait nobody answered.
+ * The control plane sees none of it.
  *
  * So the classification happens HERE, on the evidence, and rides the terminal lifecycle.v1 event as
  * `join_evidence`. The control plane mirrors this taxonomy (`vexa_meeting_api/bots/lifecycle/join_evidence/`)
@@ -240,7 +238,7 @@ function matches(text: string | undefined, markers: readonly string[]): boolean 
  *     browser that never loaded the page can die at any stage.
  *  3. Reached the lobby: the only exits without admission are a denial (case 1) or the budget
  *     expiring. Burned ≥ `LOBBY_EXPIRY_FRACTION` of the issued budget ⇒ expiry; out well inside it
- *     with no denial ⇒ the platform ended our wait — the #1058 split, read off the timing signature.
+ *     with no denial ⇒ the platform ended our wait, read off the timing signature.
  *  4. Never reached the lobby but was on the page ⇒ no admission signal ever appeared.
  *  5. Otherwise `unknown`, with the detail preserved.
  */

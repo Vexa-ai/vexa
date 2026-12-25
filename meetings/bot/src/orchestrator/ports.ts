@@ -1,41 +1,37 @@
 /**
- * The bot's PORTS (hexagonal) — the seams the orchestrator core depends on, so the whole
- * control flow is offline-provable (L2). The core NEVER imports Playwright / redis / http /
- * a browser; it speaks only these interfaces + the contract types. The real transports are
- * ADAPTERS injected at the composition root (src/index.ts):
+ * The bot's ports: the seams the orchestrator core depends on, so the whole control flow can be
+ * proved offline. The core never imports Playwright, redis, http or a browser; it speaks only these
+ * interfaces and the contract types. The real transports are adapters injected at the composition
+ * root (src/index.ts and wiring/):
  *
  *   JoinDriver      → @vexa/join + @vexa/remote-browser   (a real browser joins the meeting)
  *   Pipeline        → @vexa/{gmeet,mixed}-pipeline + @vexa/transcribe-whisper + @vexa/recording
  *   TranscriptSink  → redis stream / bus (transcript.v1 egress)
  *   LifecycleSink   → HTTP callback to meeting-api (lifecycle.v1)
  *   ActsSource      → redis pub/sub subscriber (acts.v1)
- *   RecordingSink   → @vexa/recording assembler → upload
+ *   RecordingSink   → recording/chunk-sink.ts: each chunk uploaded as it is made; meeting-api assembles the recording
  *
- * The L2 harness substitutes in-memory FAKES for every one of these (no client libs needed).
+ * A test's stand-ins replace every one of these in memory (no client libraries needed).
  */
 import type { BotStatus, FailureStage, LifecycleEvent, Act, ActAction, TranscriptSegment } from '../config/index.js';
 
-/** The outcome of the join+admission attempt (an Anti-Corruption verdict, P5 — the
- *  platform's many failure modes translated into the bot's vocabulary). `invalid`: the launch lacks a setting the
+/** The outcome of the join and admission attempt: the platform's many failure modes translated into
+ *  the bot's vocabulary. `invalid`: the launch lacks a setting the
  *  meeting needs, so no attempt can pass until the launch changes. */
 export type JoinOutcome = 'admitted' | 'rejected' | 'timeout' | 'blocked' | 'auth_missing' | 'not_found' | 'invalid' | 'error';
 
-/** A join verdict that CARRIES its human reason text. A non-admitted platform failure is born with
- *  a message (the @vexa/join AdmissionError text: "auth_required: …", "host did not start …") — but
- *  the bare `JoinOutcome` enum throws that message away, so the orchestrator's terminal `failed`
- *  used to arrive with `completion_reason` set and `reason` NULL, and meeting-api synthesized the
- *  uninformative "Bot exited with code N; reason: None" (#926). A driver MAY return this instead of
- *  a bare outcome to pass the real cause all the way to the lifecycle row. */
+/** A join verdict with its reason text (the @vexa/join AdmissionError message, e.g. "auth_required: …"),
+ *  which rides onto lifecycle.v1 `reason`. A driver may return a bare outcome instead. */
 export interface JoinResult {
   outcome: JoinOutcome;
   /** The human cause text (e.g. the AdmissionError message). Rides onto lifecycle.v1 `reason`. */
   reason?: string;
-  /** The measurements + platform signal behind the verdict (#1059/#1058). Optional: a driver that
+  /** The measurements and platform signal behind the verdict. Optional: a driver that
    *  supplies none still produces a classified terminal, just a less precise one. */
   signals?: JoinSignals;
 }
 
-/** What the join attempt OBSERVED, as opposed to what it concluded (#1059, #1058).
+/** What the join attempt OBSERVED, as opposed to what it concluded.
  *
  *  The verdict enum alone cannot tell a ~20s platform refusal from a ~13min lobby expiry — both
  *  arrive as a non-admission — so the two production populations collapsed into one label. These
@@ -49,7 +45,7 @@ export interface JoinSignals {
   timeToLobbyMs?: number;
   /** ms spent waiting in the lobby before the verdict landed. */
   timeInLobbyMs?: number;
-  /** ms from join start to the verdict — the "time to death" #1058 measured in production. */
+  /** ms from join start to the verdict. */
   totalMs?: number;
   /** The lobby budget the control plane ISSUED for this run (`automaticLeave.waitingRoomTimeout`).
    *  A wait is only an expiry relative to the deadline we ourselves handed the bot. */
@@ -74,17 +70,17 @@ export type JoinReport = (s: BotStatus, detail?: { reason?: string }) => void | 
 export interface JoinDriver {
   /** Join + await admission. `report` fires on each intermediate lifecycle state
    *  (awaiting_admission / needs_help / active). Resolves with the verdict — a bare `JoinOutcome`
-   *  or a `JoinResult` that also carries the failure's human reason text (#926). */
+   *  or a `JoinResult` that also carries the failure's human reason text. */
   join(report: JoinReport): Promise<JoinOutcome | JoinResult>;
   /** Watch for being removed from the meeting while active; returns a stop fn. */
   onRemoval(cb: () => void): () => void;
   /** Leave the meeting (best-effort; never throws fatally). */
   leave(reason: string): Promise<void>;
-  /** Withdraw a PENDING join request from the waiting room / pre-join screen (Bug 2): cancel the
+  /** Withdraw a PENDING join request from the waiting room / pre-join screen: cancel the
    *  ask-to-join (Teams/Meet have a Cancel affordance) and, as a guaranteed drop, close the page so
    *  the request is abandoned even where no cancel button is reachable. Best-effort; never throws. */
   withdraw(reason: string): Promise<void>;
-  /** The `JoinSignals` as of the last join attempt's exit (#1059). OPTIONAL — a driver that does not
+  /** The `JoinSignals` as of the last join attempt's exit. OPTIONAL — a driver that does not
    *  measure simply reports less. It exists because the two paths that lose a `JoinResult` entirely
    *  still need evidence: a non-`AdmissionError` THROW (its stack unwinds past every return) and a
    *  pre-active ABORT (the user stopped us mid-lobby, so the join never returns at all). MUST NOT
@@ -104,7 +100,7 @@ export type JoinEvidenceBuilder = (
 ) => LifecycleEvent['join_evidence'] | undefined;
 
 /** The capture → lane → STT → transcript/recording engine. The orchestrator starts/stops
- *  it; the real impl wires @vexa/{gmeet,mixed}-pipeline + capture + STT; the L2 fake is a
+ *  it; the real impl wires @vexa/{gmeet,mixed}-pipeline + capture + STT; a test's stand-in is a
  *  no-op that records start/stop. */
 export interface Pipeline {
   start(): Promise<void>;
@@ -153,26 +149,26 @@ export interface TranscriptionProgressReport {
   finishing: boolean;
 }
 
-/** The reachability verdict of the FIRST (load-bearing) lifecycle emit (#530). `reachable` iff
+/** The reachability verdict of the FIRST (load-bearing) lifecycle emit. `reachable` iff
  *  the primary control-plane channel answered AT ALL — a 2xx OR a non-2xx HTTP response both
- *  prove the channel is up (P18's "can I reach my dependency?" answered yes); only when EVERY
+ *  prove the channel is up; only when EVERY
  *  attempt fails at the network layer (no response — the CNI-programming-lag signature) is it
  *  `unreachable`. */
 export type PrimaryReachability = 'reachable' | 'unreachable';
 
 /** lifecycle.v1 egress — the orchestrator emits one status report per transition. The real
- *  adapter POSTs to meeting-api's callback; the L2 fake records the sequence to assert. */
+ *  adapter POSTs to meeting-api's callback; a test's stand-in records the sequence to assert. */
 export interface LifecycleSink {
   emit(event: LifecycleEvent): Promise<void>;
   /** Emit the LOAD-BEARING first `joining` event AND report whether the primary control-plane
-   *  channel is reachable — the reachability gate (#530, P18). Reachable ⇒ the orchestrator
+   *  channel is reachable — the reachability gate. Reachable ⇒ the orchestrator
    *  proceeds with ZERO added latency (the secondary channel is never probed). OPTIONAL: sinks
    *  that don't implement it (the console/self-host sink, most test fakes) are treated as always
    *  reachable — no gate, so nothing that lacks a control plane is ever blocked from joining. */
   emitReachable?(event: LifecycleEvent): Promise<PrimaryReachability>;
 }
 
-/** The SECONDARY control-plane channel probe (#530) — consulted ONLY when the first `joining`
+/** The SECONDARY control-plane channel probe — consulted ONLY when the first `joining`
  *  emit is `unreachable` on the primary channel. The live adapter PINGs redis; `true` iff up.
  *  Either-channel-up ⇒ the bot can still report ⇒ proceed; BOTH down ⇒ refuse to join. */
 export interface ControlPlaneProbe {
@@ -182,7 +178,7 @@ export interface ControlPlaneProbe {
 }
 
 /** acts.v1 ingress — the control plane's command bus. The real adapter subscribes to the
- *  redis pub/sub channel; the L2 fake lets the test drive acts directly. Returns an
+ *  redis pub/sub channel; a test's stand-in lets the test drive acts directly. Returns an
  *  unsubscribe fn. */
 export interface ActsSource {
   subscribe(handler: (act: Act) => void | Promise<void>): () => void;
@@ -193,8 +189,7 @@ export interface AlonenessSource {
   onAlone(callback: () => void): () => void;
 }
 
-/** recording.v1 sink — accumulates capture chunks and assembles the master. The real
- *  adapter is @vexa/recording's assembler → upload; the orchestrator only signals close. */
+/** The meeting recording. Each chunk is uploaded as it is made (recording/chunk-sink.ts); the orchestrator only closes it. */
 export interface RecordingSink {
   /** End the recording. What it returns settles once every chunk handed to it is delivered or given up. */
   close(key: string): void | Promise<void>;
@@ -203,7 +198,7 @@ export interface RecordingSink {
 /** One captured-signal.v1 frame as it crosses the capture-bridge tap — the VERBATIM raw
  *  signal a live bug rides on, BEFORE it enters the pipeline. Mirrors the `@vexa/capture-codec`
  *  binary frame shape (the JSONL tape's per-frame record), so a stored stream replays through
- *  the EXACT pipeline offline (O-TEL-2). `pcm` is base64 of the Float32 PCM bytes (little-endian),
+ *  the EXACT pipeline offline. `pcm` is base64 of the Float32 PCM bytes (little-endian),
  *  exactly what the codec puts on the wire. `lane` distinguishes the gmeet per-channel path from
  *  the single mixed stream. The sink derives `seq`/`rms` if the bridge doesn't supply them. */
 export interface CapturedFrame {
@@ -239,8 +234,8 @@ export interface TelemetrySink {
   /** Tee one raw capture frame. MUST NOT throw into the capture path (the bridge calls it
    *  fire-and-forget); the adapter swallows + logs its own faults. */
   captureFrame(frame: CapturedFrame): void;
-  /** Tee one out-of-band speaker hint. OPTIONAL so older sinks keep compiling; a recorder that
-   *  omits it stores a mixed-lane session that can never reproduce attribution. Same
+  /** Tee one out-of-band speaker hint. Optional: a sink without it cannot replay how a mixed-lane
+   *  session named its speakers. Same
    *  fire-and-forget contract as captureFrame. */
   captureHint?(hint: HintEvent): void;
 }

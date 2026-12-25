@@ -4,7 +4,7 @@
  *   capture.v1 (audio frames: CHANNEL index + glow NAME bound at the source)
  *        ──►  transcript.v1 (named segments + live drafts)
  *
- * The combination of main's overlap engine + glow naming. Google Meet delivers
+ * Google Meet delivers
  * each active speaker on a SEPARATE channel, so audio is routed by CHANNEL: two
  * speakers talking at once land on separate per-channel streams and are
  * transcribed INDEPENDENTLY — no muddling, onsets intact. The glow names each

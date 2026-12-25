@@ -7,7 +7,7 @@ zero-dep, drift-gated — bot-captured and extension-captured fixtures are
 byte-identical. This contract is the source of truth; the rest of this page is
 the **validation index** — the one place that says where every piece is proven.
 
-The codec lives in [`../index.ts`](../index.ts). Two frame kinds cross the seam:
+The codec lives in [`../audio-frame.ts`](../audio-frame.ts) and [`../event-frame.ts`](../event-frame.ts). Two frame kinds cross the seam:
 a **binary audio frame** and a **text event frame**. (The `REC1` recording-chunk
 frame also rides this same ingest WS, but it belongs to `recording.v1` and is
 golden-pinned in `modules/recording` — it is NOT part of this contract.)
@@ -78,8 +78,8 @@ struct, so `encode(input)` is asserted byte-identical to the golden bytes AND
 | level | home | command | proves |
 |-------|------|---------|--------|
 | **contract** | `golden/generate.mjs` | `npx tsx src/contracts/golden/generate.mjs --check` | the committed vectors *are* what the codec emits (tamper-evident, reproducible) |
-| **module** | `src/capture-v1-golden.test.ts` | `pnpm --filter @vexa/capture-codec test` | `encode`/`decode` ≡ vectors (base64 + sha256 + len + struct round-trip) |
-| **module** · REC1 framing | `src/recording-chunk.test.ts` | same `test` | the `recording.v1` `REC1` frame round-trips and is disambiguated from audio (recording.v1's delta, not capture.v1) |
+| **module** | `src/tests/capture-v1-golden.test.ts` | `pnpm --filter @vexa/capture-codec test` | `encode`/`decode` ≡ vectors (base64 + sha256 + len + struct round-trip) |
+| **module** · REC1 framing | `src/tests/recording-chunk.test.ts` | same `test` | the `recording.v1` `REC1` frame round-trips and is disambiguated from audio (recording.v1's delta, not capture.v1) |
 
 Enforced in CI by `.github/workflows/gates.yml` → `pnpm test` (turbo runs each
 package's `test` script, including this one).
@@ -95,7 +95,7 @@ package's `test` script, including this one).
 
 The vectors are the spec. To change a frame layout:
 
-1. Edit the codec ([`../index.ts`](../index.ts)).
+1. Edit the codec ([`../audio-frame.ts`](../audio-frame.ts), [`../event-frame.ts`](../event-frame.ts)).
 2. Regenerate: `npx tsx src/contracts/golden/generate.mjs` (rewrites the JSON).
 3. Review the new `sha256`/`len`/`bytes` in the diff — they are the proof the
    change is intentional. `--check` fails in CI until the committed vectors

@@ -12,7 +12,7 @@
  *   - createTrackNameResolver: on the PER-TRACK lane (Zoom's audio arrives as one WebRTC track per
  *     participant, so mixed-capture-core's mix is bypassed), the pure channel↔name correlator that
  *     turns those flaky active-speaker names into a stable binding per track. No DOM, no audio —
- *     golden-testable offline, like GmeetChannelBinder and TrackNamer.
+ *     tested offline (tests/naming.golden.test.ts).
  */
 export { createZoomSpeakers } from './speakers.js';
 export type { ZoomSpeakers } from './speakers.js';

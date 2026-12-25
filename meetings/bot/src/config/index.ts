@@ -50,6 +50,7 @@ export {
   type ActAction,
   ACT_ACTIONS,
   actsChannel,
+  meetingChannelId,
   parseAct,
   type Source,
   type TranscriptSegment,

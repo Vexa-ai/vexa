@@ -11,20 +11,14 @@
  * rendering as speaking, emits debounced start/stop HINTS per name, and exposes
  * litNames() (who is lit now). It NEVER itself attaches a name to audio. Two
  * consumers use the signal:
- *  - gmeet (capture.v1): gmeet-capture-v1 stamps the lit name onto each audio
+ *  - gmeet (capture.v1): the capture stamps the lit name onto each audio
  *    chunk AT THE SOURCE — binding identity to audio, not to a segment.
  *  - mixed (zoom/teams): the downstream ClusterNameBinder resolves clusters to
  *    these `dom-active` hints (cluster-vote, hysteresis), cross-validated vs audio.
  *
- * Speaking detection — NO auto-learn:
- *  The previous self-healing "learn a CSS class after the known ones go silent
- *  10s" heuristic was REMOVED. It mislearned a busy non-speaking class and stuck
- *  every channel to one name (the all-one-speaker collapse). Obfuscated class
- *  matching is a known-bad foundation we're replacing. For now detection uses the
- *  known classes ONLY (no learning ⇒ worst case a tile reads as not-speaking and
- *  stays provisional `ch-N`, never *wrongly* named). `probeDom()` dumps the live
- *  DOM structure so the robust, non-obfuscated signal can be designed from real
- *  data (audio-element ↔ participant-id linkage, aria/role speaking markers).
+ * Speaking is read from the known classes only: a tile with none reads as not speaking and stays
+ * provisional (`ch-N`), never wrongly named. `probeDom()` dumps the live DOM for designing a sturdier
+ * signal (audio-element ↔ participant-id linkage, aria/role speaking markers).
  */
 
 export interface GmeetSpeakersOptions {

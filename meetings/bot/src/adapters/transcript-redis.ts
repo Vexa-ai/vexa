@@ -17,7 +17,7 @@
  * and drops an entry whose signature fails or whose `meeting_id` is not the token's.
  *
  * L3-testable via an INJECTED minimal `client` ({ xAdd, publish }) — no real redis. The factory
- * `redisClientFrom(url)` wraps node-redis v4 into that minimal interface for the composition root.
+ * `redisTranscriptClientFrom(url)` wraps node-redis v4 into that minimal interface for the composition root.
  */
 import { createHmac } from 'node:crypto';
 import type { TranscriptSegment } from '../config/index.js';
@@ -58,10 +58,9 @@ export interface RedisTranscriptSinkOptions {
   /** The session's MeetingToken — signs every stream entry (`entryAuth`). Without it the collector
    *  admits nothing this sink writes. */
   token?: string;
-  /** Live WebSocket envelope. `speaker-snapshot` is the Dashboard's GMeet-compatible contract:
-   * each message replaces the complete pending set for one stable speaker key while confirmed
-   * rows remain additive. Keep the legacy one-segment envelope as the default for every platform
-   * until its migration is proved independently. */
+  /** Live WebSocket envelope. `segment` (the default) sends each segment; `speaker-snapshot` sends a
+   *  speaker's whole pending set, replacing the last, while confirmed rows still add up. Only Teams
+   *  sends `speaker-snapshot` (wiring/control-plane.ts); every other platform stays on `segment`. */
   liveEnvelope?: 'segment' | 'speaker-snapshot';
   /** How finished segments that Redis did not take are tried again. */
   outbox?: OutboxOptions;
@@ -253,7 +252,7 @@ export type LiveRedisTranscriptClient = RedisTranscriptClient & {
 /** Wrap node-redis v4 (`createClient`) into the minimal `RedisTranscriptClient`. Lazily
  *  connects on first use so the composition root can construct it before redis is reachable
  *  (the connection error surfaces on the first publish, not at construction). */
-export function redisClientFrom(redisUrl: string, opts: BotRedisOptions = {}): LiveRedisTranscriptClient {
+export function redisTranscriptClientFrom(redisUrl: string, opts: BotRedisOptions = {}): LiveRedisTranscriptClient {
   const { client, lazy } = openBotRedis(redisUrl, 'transcript', opts);
   return {
     async xAdd(key, id, fields) {

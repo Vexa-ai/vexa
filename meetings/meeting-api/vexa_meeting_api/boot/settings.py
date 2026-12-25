@@ -254,7 +254,8 @@ def check_transcription_language(env: Mapping[str, str] = os.environ) -> None:
 
 def check_bot_hot_source() -> None:
     """``VEXA_BOT_HOT_SOURCE`` that is named and cannot be loaded refuses the start. A source that cannot
-    be read later does not: the last good rollout serves. Unset, hot bots are off."""
+    be read later does not: the last good rollout serves. Unset, hot bots are off. It also creates the
+    deployment's one HotBots (``hot.at_boot``), which every launch then reads."""
     try:
         at_boot()
     except Exception as e:  # noqa: BLE001 — whatever the named source raises, the service does not start

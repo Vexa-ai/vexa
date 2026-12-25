@@ -91,7 +91,7 @@ written once its row is committed. A starting meeting-api asks for the newest of
   holds to a row of its own.
 - A rollout no bot was launched on is not remembered across a restart. An older one can then be accepted, as if the newer had
   not been published yet.
-- The row is raised under its lock (`merge_data` in `bots/spawn/ports.py`): of two processes that launch one room at once, the newer rollout stays.
+- The row is raised under its lock (`merge_data` in `bots/spawn/hot_launches.py`): of two processes that launch one room at once, the newer rollout stays.
 - **A revision signed too high** makes every process that used it refuse all normal ones, after a restart too. the publisher signs only
   the next one, so this takes a signature made another way. The way back, in this order: `VEXA_BOT_HOT_SOURCE` unset; every process that used it ended;
   `data.bot_hot_used` of that revision removed from the meetings, which is a write to customers' rows; then on again.

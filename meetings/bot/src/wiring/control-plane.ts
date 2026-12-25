@@ -6,10 +6,10 @@
  * meeting then ends in a clean `failed`.
  */
 import { createClient } from 'redis';
-import type { Invocation, LifecycleEvent } from '../config/index.js';
+import { meetingChannelId, type Invocation, type LifecycleEvent } from '../config/index.js';
 import type { ActReport, ActsSource, ChatSendReport, ControlPlaneProbe, LifecycleSink } from '../orchestrator/ports.js';
 import { createHttpLifecycleSink } from '../adapters/lifecycle-http.js';
-import { createRedisTranscriptSink, redisClientFrom } from '../adapters/transcript-redis.js';
+import { createRedisTranscriptSink, redisTranscriptClientFrom } from '../adapters/transcript-redis.js';
 import { createRedisActsSource, redisActsClientFrom } from '../adapters/acts-redis.js';
 import { createSessionEnd, type SessionEnd } from '../adapters/redis-session-end.js';
 import { createSignInEvidence, observeLifecycle } from '../session/sign-in-evidence.js';
@@ -24,7 +24,7 @@ export interface ControlPlane {
   /** What became of a command goes back on the transcript's signed stream. */
   actAnswers: { report(r: ChatSendReport): Promise<void>; answer(r: ActReport): Promise<void> };
   /** Only under a control plane (a callback URL is set): the first `joining` report must then arrive, and if the
-   *  callback is unreachable redis is probed before the join is refused (#530). */
+   *  callback is unreachable redis is probed before the join is refused. */
   reachability?: ControlPlaneProbe;
   /** Whether the bot got past sign-in: only then does a signed-in bot write its profile back. */
   signIn: ReturnType<typeof createSignInEvidence>;
@@ -48,7 +48,7 @@ export function wireControlPlane(inv: Invocation, hotLaunch: HotLaunch): Control
 
   const meetingId = meetingChannelId(inv);
   const redisSession = createSessionEnd();
-  const transcriptClient = redisClientFrom(inv.redisUrl, { session: redisSession });
+  const transcriptClient = redisTranscriptClientFrom(inv.redisUrl, { session: redisSession });
   const actsClient = redisActsClientFrom(inv.redisUrl, { session: redisSession });
   const transcript = createRedisTranscriptSink({
     client: transcriptClient,
@@ -76,20 +76,13 @@ export function wireControlPlane(inv: Invocation, hotLaunch: HotLaunch): Control
   };
 }
 
-/** The meeting id that keys the redis transcript/acts channels (0.11 control-plane convention:
- *  the numeric `meeting_id`). Falls back to the platform native id / connection id when the
- *  numeric id is absent (e.g. self-host paths), so the channels are always well-formed. */
-function meetingChannelId(inv: Invocation): string | number {
-  return inv.meeting_id ?? inv.nativeMeetingId ?? inv.connectionId ?? 'session';
-}
-
 /** A lifecycle sink that only logs: used without a callback URL, and before the invocation is valid. */
 export function consoleLifecycleSink(): LifecycleSink {
   return { async emit(e: LifecycleEvent) { console.log(`[bot] lifecycle.v1 ${e.status}${e.completion_reason ? ` (${e.completion_reason})` : ''}${e.failure_stage ? ` @${e.failure_stage}` : ''}`); } };
 }
 
 /**
- * Probe the SECONDARY control-plane channel (redis) for the reachability gate (#530). A fresh,
+ * Probe the SECONDARY control-plane channel (redis) for the reachability gate. A fresh,
  * short-lived connection with a bounded connect timeout and NO reconnection — a single yes/no on
  * whether redis answers a PING. Never throws: any fault resolves to `false` (unreachable). Uses a
  * throwaway client (not the lazy transcript/acts clients) so the probe can't disturb their state.

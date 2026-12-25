@@ -7,16 +7,16 @@ from vexa_meeting_api.doors.outbound import runtime_fault
 
 
 class QuotaExceeded(Exception):
-    """The runtime kernel rejected the spawn for owner quota (429) — surfaced as HTTP 429.
+    """The runtime rejected the spawn for owner quota (429) — surfaced as HTTP 429.
 
     The runtime checks an owner quota only when it is built with one (``owner_quota``), and the runtime
     service sets none: the per-user concurrency cap is meeting-api's own check (``MaxBotsExceeded``)."""
 
 
 class SpawnFailed(Exception):
-    """The runtime kernel could not start the workload (non-201, non-429) — meeting → failed.
+    """The runtime could not start the workload (non-201, non-429) — meeting → failed.
 
-    ALSO raised (ROB3) when a post-spawn DB write fails AFTER the workload was created: the orphaned
+    ALSO raised when a post-spawn DB write fails AFTER the workload was created: the orphaned
     workload is torn down (``RuntimeClient.delete_workload``) and the spawn is re-raised as this, so
     the route maps it to 502 and no inconsistent half-spawned state is left behind.
 

@@ -4,7 +4,7 @@
 
 Page code: no Node, no Playwright, no imports from outside the package.
 
-## Layout (the same in every capture module)
+## Layout
 
 | Role | File | What it holds |
 |---|---|---|

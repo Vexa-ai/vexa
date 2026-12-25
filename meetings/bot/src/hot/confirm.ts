@@ -15,7 +15,7 @@
  */
 import { bundleOf, type HotBundleSpec, type HotLaunch } from './env.js';
 import { readJoinPolicy, type JoinPolicyBound } from './join-policy.js';
-import type { HotValues } from './types.js';
+import { isObject, type HotValues } from './types.js';
 
 export type ConfirmStatus = 'same' | 'changed' | 'unanswered';
 
@@ -61,8 +61,6 @@ export function confirmUrl(callbackUrl: string | undefined): string | null {
   u.search = '';
   return u.toString();
 }
-
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** What this launch runs: `launch` (from the environment) as meeting-api confirms it now. */
 export async function confirmHotLaunch(launch: HotLaunch, opts: ConfirmOptions): Promise<ConfirmedLaunch> {

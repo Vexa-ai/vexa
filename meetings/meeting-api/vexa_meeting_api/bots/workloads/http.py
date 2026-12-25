@@ -16,7 +16,7 @@ CREATE_TIMEOUT_S = 20.0
 
 
 class HttpRuntimeClient:
-    """``RuntimeClient`` over the runtime.v1 HTTP kernel (``POST /workloads``). 429 → QuotaExceeded;
+    """``RuntimeClient`` over the runtime.v1 HTTP API (``POST /workloads``). 429 → QuotaExceeded;
     non-201 → SpawnFailed (parent ``_spawn_via_runtime_api``)."""
 
     def __init__(self, client, runtime_api_url: str):
@@ -34,9 +34,9 @@ class HttpRuntimeClient:
                               reference=spec["workloadId"], status=resp.status_code,
                               text_length=len(resp.content))
         body = resp.json()
-        # Belt-and-suspenders (#718 C2): even a 201 must be a workload that actually STARTED. A kernel
+        # Even a 201 must be a workload that actually STARTED. A runtime
         # that answers 201 with a dead body (state=stopped/destroyed, e.g. start_failed) is dead on
-        # arrival — refuse it here too, so the adapter never trusts any kernel version's optimism.
+        # arrival — refuse it here too, so the adapter never trusts any runtime version's optimism.
         state = body.get("state")
         if state in ("stopped", "destroyed"):
             raise SpawnFailed(reference=spec["workloadId"], status=resp.status_code,
@@ -46,15 +46,15 @@ class HttpRuntimeClient:
     async def delete_workload(self, workload_id: str) -> None:
         """Tear down a workload (``DELETE /workloads/{id}``) — teardown must be CONFIRMED.
 
-        A 2xx means the kernel destroyed the workload (with kernel re-adoption that reaches the
-        real container even across a runtime restart). A 404 raises ``WorkloadUnknown``: the kernel
+        A 2xx means the runtime destroyed the workload (with the runtime's re-adoption that reaches the
+        real container even across a runtime restart). A 404 raises ``WorkloadUnknown``: the runtime
         does not know the workload, so termination is UNCONFIRMED — a container may still be live
         (the orphaned-live-bot incident treated exactly this 404 as success). Any other error
         raises ``SpawnFailed``. Callers log loud and retry/backstop; they must never report a stop
         as done on these."""
         resp = await self._client.delete(
             f"{self._url}/workloads/{workload_id}",
-            timeout=60.0,  # the kernel's graceful teardown can hold the request for its stop grace
+            timeout=60.0,  # the runtime's graceful teardown can hold the request for its stop grace
         )
         if resp.status_code == 404:
             raise WorkloadUnknown(workload_id)
@@ -63,7 +63,7 @@ class HttpRuntimeClient:
                               status=resp.status_code, text_length=len(resp.content))
 
     async def get_workload(self, workload_id: str) -> Optional[dict]:
-        """Liveness probe (``GET /workloads/{id}``). 404 → the kernel does not TRACK the workload →
+        """Liveness probe (``GET /workloads/{id}``). 404 → the runtime does not TRACK the workload →
         ``None`` — which is NOT evidence the bot is gone (a recreated runtime forgets live bots);
         the reconcile sweep treats it as 'untracked: fail loud, do not reap'. Any other non-200
         raises (caller treats it as 'unknown, do not reap' — fail safe toward NOT killing a

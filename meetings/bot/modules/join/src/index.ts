@@ -98,7 +98,7 @@ declare const __JOIN_BUNDLE_VERSION__: string | undefined;
 export const JOIN_BUNDLE_VERSION: string =
   typeof __JOIN_BUNDLE_VERSION__ === "string" ? __JOIN_BUNDLE_VERSION__ : "baked";
 
-/** The in-meeting microphone control's selectors on `platform` (#1866), for a voice bot that READS
+/** The in-meeting microphone control's selectors on `platform`, for a voice bot that READS
  *  the mic's state before it clicks it. Zoom's join leaves a voice bot's mic on (Zoom grants audio only
  *  then), and its toolbar is hidden most of the time: read its button whether or not it is visible. */
 export function micButtonSelectors(platform: string): string[] {

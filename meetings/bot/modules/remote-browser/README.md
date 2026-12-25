@@ -28,7 +28,7 @@ remote-browser/
       preferences.ts              the Preferences file made safe: no old tabs reopened, no password manager
       real-dir.ts                 refuses a path that passes through a symlink
       s3-store.ts                 the durable copy in S3: restore (bot) and upload (operator sign-in)
-      local-store.ts              the durable copy in a local folder (desktop, development)
+      local-store.ts              the sign-in's backup copy in a local folder (provisionLogin's backupDir)
       profile-dir.ts              the live profile folder: one per browser, stale ones swept, locks cleared
       errors.ts                   SessionSyncError: which step failed, restore or save
       tests/                      the tests of session/

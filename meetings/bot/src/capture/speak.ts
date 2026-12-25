@@ -9,12 +9,12 @@ import { createSpeakQueue, micStateFromControl, type MicPort, type MicState, typ
 import { meetingFrame } from './meeting-frame.js';
 
 /**
- * The SPEAK path — inject TTS audio into the bot's mic.  // L4 (O6/VM).
+ * The SPEAK path — inject TTS audio into the bot's mic.
  *
  * A PulseAudio chain `tts_sink → virtual_mic` is what Chromium captures as its microphone
  * (entrypoint.sh, Lite's vexa-bot-launch). The queue and its rules — one utterance at a time, a
  * capped queue, stop clears it, the meeting-UI mic READ before it is clicked, ids on every line — are
- * speak-controller.ts (#1866 C3). This half supplies its two ports: the page's mic control (the join
+ * speak-controller.ts. This half supplies its two ports: the page's mic control (the join
  * module's per-platform selectors, read in the page, judged by `micStateFromControl`) and the TTS
  * player (tts-playback.ts). Speaking is gated on inv.voiceAgentEnabled.
  */

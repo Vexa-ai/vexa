@@ -1,14 +1,7 @@
-"""The ``POST /bots`` route — mounts the bot-spawn flow onto the unified meeting-api app.
-
-A mountable ``APIRouter`` (the modular-monolith composition, P2). The caller's identity arrives in
-the ``x-user-id`` header the gateway injects after it resolves ``x-api-key`` (the gateway strips any
-client-supplied identity header first — anti-spoofing). The route maps the spawn outcomes onto the
-HTTP status the gateway forwards verbatim:
-
-  * 201 + ``api.v1`` MeetingResponse on success,
-  * 409 when the user already has an active meeting for (platform, native_id),
-  * 429 when the runtime kernel rejects the spawn for owner quota,
-  * 502 when the kernel could not start the workload.
+"""``POST /bots``: read the request in order, refuse what cannot start before any row is written, and
+answer each failure with its status: 401 without an identity, a chosen bot account's refusal with its
+own status (404 among them), and the rest by the table at the end of ``create_bot`` (201, 202, 403,
+409, 422, 429, 502, 503). The caller is who the gateway's signed headers name (gateway-identity.v1).
 """
 from __future__ import annotations
 
@@ -64,6 +57,9 @@ from vexa_meeting_api.bots.spawn.source import SourceGrantFailed, SourceRefused,
 from vexa_meeting_api.bots.spawn.steps import (
     CALL_PLATFORM, VOICE_NOTE_PLATFORM, construct_meeting_url, resolve_bot_account,
 )
+
+
+log = logging.getLogger(__name__)
 
 
 def build_router(
@@ -145,12 +141,9 @@ def build_router(
             target = resolve_target(target)
             check_address(target)
             platform, native_meeting_id, meeting_url = target.platform, target.native_meeting_id, target.meeting_url
-            # Reject a platform the meeting-bot flow cannot invoke, up front (→ 422) and BEFORE any DB
-            # write. Without this, a platform outside the sealed invocation.v1 enum but WITH a
-            # meeting_url (api.v1 seals more platforms than invocation.v1 — `browser_session`, #816)
-            # sailed past the constructibility guard below, wrote its `requested` meeting row, and then
-            # died inside build_invocation's schema validation: a 500, plus an ORPHANED active row that
-            # 409s the user's retry on the dedup guard. The refusal names the real state of the world.
+            # A platform no bot can be started for is refused here, before any row is written (422):
+            # api.v1 names more platforms than invocation.v1 (`browser_session`), and such a request
+            # would otherwise leave an active row behind that refuses the caller's retry.
             request.state.bot_platform = platform    # the launch metric's label (metrics.py bounds it)
             if platform not in SPAWNABLE_PLATFORMS or platform_is_off(platform):
                 supported = ", ".join(sorted(p for p in SPAWNABLE_PLATFORMS if not platform_is_off(p)))
@@ -232,7 +225,7 @@ def build_router(
             spawn_language, language_note = legacy_spawn_language(
                 body.get("language"), body.get("allowed_languages"))
             if language_note:
-                logging.getLogger(__name__).info("legacy_spawn_language: %s", language_note)
+                log.info("legacy_spawn_language: %s", language_note)
         except Exception:
             if prepared_call is not None:
                 from vexa_meeting_api.meeting.calls import discard_call
@@ -302,7 +295,7 @@ def build_router(
                 # tell an unnamed room from a named one.
                 meeting = {**meeting, "room_named": await record_meeting(calls, prepared_call, int(meeting["id"]))}
             if room_principal is not None:
-                logging.getLogger(__name__).info(
+                log.info(
                     "room bot: meeting=%s keyed to payer=%s for principal=%s workspace=%s",
                     meeting.get("id"), user_id, room_principal["principal"],
                     room_principal["principal_workspace"])
@@ -322,7 +315,7 @@ def build_router(
             raise HTTPException(status_code=503, detail=AUTH_SESSION_SENTENCE)
         except AuthSessionBusy as e:
             # One stored session, one live bot: the second concurrent authenticated spawn is
-            # refused naming the conflicting meeting (per-identity serialization, #725).
+            # refused naming the conflicting meeting.
             raise HTTPException(status_code=409, detail=str(e))
         except ServiceAuthorityDenied as e:
             # `code` and `reason` are for a program to branch on; `message` and `action_url` are
