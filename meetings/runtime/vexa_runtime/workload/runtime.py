@@ -15,7 +15,9 @@ the runtime may set, its mount set checked against the runtime's own workspace s
 from __future__ import annotations
 
 import logging
+import threading
 import time
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Callable, Optional
@@ -69,6 +71,9 @@ class Runtime:
         self._handles: dict[str, WorkloadHandle] = {}
         # Why each workload in `stopping` is being stopped, for when its end is seen later.
         self._stop_reasons: dict[str, StopReason] = {}
+        # One create at a time for each workload id: workloadId → [lock, creates holding or waiting].
+        self._creating: dict[str, list] = {}
+        self._creating_guard = threading.Lock()
 
     def _now(self) -> str:
         return datetime.fromtimestamp(self.clock.now(), timezone.utc).isoformat()
@@ -160,8 +165,31 @@ class Runtime:
             adopted += 1
         return adopted
 
+    @contextmanager
+    def _one_create(self, workload_id: str):
+        """Hold the workload id's create lock: a second create of the same id waits, then finds the first."""
+        with self._creating_guard:
+            entry = self._creating.setdefault(workload_id, [threading.Lock(), 0])
+            entry[1] += 1
+        try:
+            with entry[0]:
+                yield
+        finally:
+            with self._creating_guard:
+                entry[1] -= 1
+                if entry[1] == 0:
+                    del self._creating[workload_id]
+
     # ── runtime.v1 operations ────────────────────────────────────────────────
     def create(self, spec: WorkloadSpec) -> WorkloadStatus:
+        return self.create_or_touch(spec)[0]
+
+    def create_or_touch(self, spec: WorkloadSpec) -> tuple[WorkloadStatus, bool]:
+        """`create`, and whether the workload was already starting or running (a touch: nothing started)."""
+        with self._one_create(spec.workloadId):
+            return self._create(spec)
+
+    def _create(self, spec: WorkloadSpec) -> tuple[WorkloadStatus, bool]:
         # runtime.v1: workloadId is the caller-assigned IDEMPOTENCY KEY (ADR 0027). A create for a
         # workload that is still starting/running is a TOUCH — return the live status unchanged: no
         # respawn (the docker backend's name-conflict path would force-delete the RUNNING container,
@@ -170,14 +198,15 @@ class Runtime:
         # get() reflects a self-exited workload to stopped (and re-derives the handle across a
         # runtime restart via backend.find), so a stale "running" record falls through to the spawn
         # path, where the backend's stale-name replace reclaims the exited container. `starting` is
-        # touched too — the truthful read of a concurrent create mid-spawn; a record crashed stuck
-        # in `starting` was already unrecoverable-by-create before this (stop/destroy clears it).
+        # touched too: in this process a create of the same id waits for the one before it, so a
+        # record still `starting` here is a create running on another runtime instance, or one that
+        # crashed mid-spawn, which stop or destroy clears.
         try:
             existing = self.get(spec.workloadId)
         except KeyError:
             existing = None
         if existing is not None and existing.state in (RuntimeState.starting, RuntimeState.running):
-            return existing
+            return existing, True
 
         profile = self.profiles.get(spec.profile)
         if profile is None:
@@ -236,7 +265,7 @@ class Runtime:
         status.ports = {}
         self._persist(spec, status)
         self._emit(spec.workloadId, RuntimeState.running, ports={})
-        return status
+        return status, False
 
     def get(self, workload_id: str) -> WorkloadStatus:
         record = self._record(workload_id)

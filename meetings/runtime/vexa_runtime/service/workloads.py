@@ -31,11 +31,12 @@ class Handlers:
 
     def create(self, spec: WorkloadSpec):
         """Logs `workload_spawned`, `workload_spawn_failed` or `workload_quota_exceeded`, and counts the
-        outcome. `workload_spawned` is logged only for a workload that did start."""
+        outcome. `workload_spawned` is logged only for a workload that did start; a create of a workload
+        that is already starting or running is counted as `touched`."""
         labels = self._metric_labels(spec)
         began = time.monotonic()
         try:
-            status = self.runtime.create(spec)
+            status, touched = self.runtime.create_or_touch(spec)
         except StartFailed as e:
             _log("workload_spawn_failed", spec, audience="system", level="error", error=str(e))
             metrics.workload_started(*labels, "start_failed")
@@ -47,6 +48,9 @@ class Handlers:
         except ValueError as e:
             metrics.workload_started(*labels, "invalid")
             raise HTTPException(status_code=400, detail=str(e))
+        if touched:
+            metrics.workload_started(*labels, "touched")
+            return _answer(status)
         metrics.workload_started(*labels, "started", time.monotonic() - began)
         _log("workload_spawned", spec, audience="system")
         return _answer(status)
