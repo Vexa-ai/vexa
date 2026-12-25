@@ -2186,7 +2186,7 @@
    "moved": 10
   },
   "core/api/connections/grants.py": {
-   "account": 56,
+   "account": 59,
    "address": 3,
    "ask": 4,
    "asked": 1,
@@ -2766,17 +2766,19 @@
    "takes": 1
   },
   "core/api/records/changes.py": {
-   "ask": 3,
-   "asked": 1,
+   "ask": 4,
+   "asked": 2,
    "changes": 1,
-   "ends": 2,
-   "hold": 2,
+   "ends": 4,
+   "hold": 3,
+   "install": 1,
    "join": 1,
    "min": 2,
    "never": 4,
    "our": 1,
-   "page": 2,
-   "row": 2,
+   "page": 3,
+   "part": 5,
+   "row": 4,
    "rule": 1,
    "url": 1,
    "waiting": 2,
@@ -3500,16 +3502,19 @@
    "ask": 1,
    "asked": 1,
    "broker": 8,
-   "changes": 7,
-   "hold": 3,
+   "changes": 8,
+   "ends": 2,
+   "hold": 4,
    "makes": 1,
    "min": 2,
    "moved": 5,
-   "never": 11,
+   "never": 12,
    "page": 1,
+   "part": 1,
+   "rule": 1,
    "seen": 3,
    "takes": 3,
-   "triggers": 13,
+   "triggers": 15,
    "who": 6
   },
   "core/api/runs/upkeep.py": {
@@ -3520,10 +3525,11 @@
    "ask": 3,
    "asked": 1,
    "broker": 7,
-   "changes": 1,
+   "changes": 5,
    "context": 2,
    "ends": 9,
    "hold": 8,
+   "join": 1,
    "moved": 1,
    "never": 3,
    "release": 1,
@@ -9088,14 +9094,29 @@
   },
   "shared/contracts/worker.v1/README.md": {
    "changes": 5,
-   "never": 3
+   "ends": 1,
+   "hold": 1,
+   "never": 4,
+   "part": 2
+  },
+  "shared/contracts/worker.v1/golden/accept-13-a-piece-of-one-transaction.json": {
+   "part": 1
+  },
+  "shared/contracts/worker.v1/golden/accept-14-a-piece-answers-two-facts-oldest-first.json": {
+   "part": 1
+  },
+  "shared/contracts/worker.v1/golden/refuse-12-a-piece-with-no-end.json": {
+   "part": 1
   },
   "shared/contracts/worker.v1/worker.schema.json": {
    "changes": 1,
-   "description": 20,
+   "description": 31,
    "draft": 1,
+   "ends": 1,
    "min": 2,
-   "ref": 16
+   "never": 1,
+   "part": 2,
+   "ref": 22
   }
  },
  "clean": {
