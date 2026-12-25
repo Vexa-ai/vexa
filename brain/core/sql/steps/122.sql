@@ -13,12 +13,13 @@
 --              an automation or a setup that has ended vouches for no identity in a release
 --              a limit that a newer version of a setup drops is taken away: a use of that meter is refused, as of any meter without a limit
 -- Way back     a new step with the functions of step 121, without the triggers permission_ended and permission_revoked. core_declared_right and
---              lapse_sweep may stay, nothing else reads them; meter.lim may stay without its NOT NULL
+--              lapse_sweep may stay, emptied, since nothing else keeps them; meter.lim may stay without its NOT NULL. A later run of
+--              this step finds the two tables there and makes them only where they are not
 -- from_sql: 4658bcde66ba8e41
 -- compat_min: 56
 SET ROLE core_owner;
 
-CREATE TABLE core_declared_right (
+CREATE TABLE IF NOT EXISTS core_declared_right (
   node   uuid NOT NULL REFERENCES node ON DELETE CASCADE,
   holder uuid NOT NULL REFERENCES node ON DELETE CASCADE,
   kind   smallint NOT NULL,
@@ -26,7 +27,7 @@ CREATE TABLE core_declared_right (
   PRIMARY KEY (node, holder, kind));
 ALTER TABLE core_declared_right ENABLE ROW LEVEL SECURITY;
 
-CREATE TABLE lapse_sweep (
+CREATE TABLE IF NOT EXISTS lapse_sweep (
   src    uuid NOT NULL,                    -- who held the right
   dst    uuid NOT NULL,                    -- the record it was on
   at     timestamptz NOT NULL DEFAULT now(),
