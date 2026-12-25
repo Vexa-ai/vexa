@@ -13,7 +13,7 @@ from sqlalchemy.future import select
 from vexa_identity import allow_list
 from vexa_identity import db as app_db
 from vexa_identity.bot_limits import limits
-from vexa_identity.bot_limits.capture_signal import capture_signal_default
+from vexa_identity.bot_limits.capture_signal import capture_signal_default, capture_signal_terms
 from vexa_identity.deployment_settings.settings import read_platform_setting
 from vexa_identity.events import FLOWS_API_URL_ENV, deprecated_flows_url_env_in_use
 from vexa_identity.person.calendars import feed_allowance
@@ -36,7 +36,7 @@ def refuse_malformed_settings() -> None:
     problems = limits.boot_problems()
     if problems:
         raise ConfigError("admin-api refuses to boot: " + "; ".join(problems))
-    for read in (capture_signal_default, feed_allowance):
+    for read in (capture_signal_default, capture_signal_terms, feed_allowance):
         try:
             read()
         except ValueError as e:

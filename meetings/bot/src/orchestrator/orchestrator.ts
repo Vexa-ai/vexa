@@ -57,7 +57,7 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps): Orc
     // in the lobby must be heard.
     const unsubscribe = once(deps.acts.subscribe(handle));
     try {
-      const failed = await joinAndAwaitAdmission(reporter, deps, abort.promise);
+      const failed = await joinAndAwaitAdmission(reporter, deps, abort.promise, () => stopText);
       if (failed) return failed;
 
       const active = await runActivePhase(reporter, deps, end, recordingKey, opts);

@@ -5,6 +5,7 @@
  * is handed to the watcher to observe. "Who is in the room": every name read from a tile or from
  * the participants panel is reported as a roster name, with how complete that roster is.
  */
+import { teamsChatListSelectors, teamsChatLooseListSelector } from '../chat/selectors.js';
 import type { Coverage, Diagnostics } from './diagnostics.js';
 import type { IndicatorDetector } from './indicators.js';
 import type { TeamsRosterScan } from './observations.js';
@@ -18,6 +19,10 @@ import { extractTeamsSpeakerName, isSelfParticipantSurface } from './tile-name.j
 
 /** Where a participant may be: the tile selectors, and the menu items of a collapsed roster. */
 export const PARTICIPANT_SURFACE_SELECTORS: string[] = [...teamsParticipantSelectors, '[role="menuitem"]'];
+
+/** The chat's list. Its lines are list items with a person's name in them, and no participants. */
+const CHAT_LIST = [...teamsChatListSelectors, teamsChatLooseListSelector].join(',');
+const isInChat = (element: Element): boolean => !!(element as any).closest?.(CHAT_LIST);
 
 export interface ScannerOptions {
   selfName?: string;
@@ -132,13 +137,13 @@ export function createScanner(opts: ScannerOptions): Scanner {
   };
 }
 
-/** Every canonical participant surface under `root` (root included), each once. */
+/** Every canonical participant surface under `root` (root included), each once, but for what stands in the chat. */
 export function participantSurfacesIn(root: ParentNode): HTMLElement[] {
   const surfaces = new Set<HTMLElement>();
   for (const selector of PARTICIPANT_SURFACE_SELECTORS) {
-    if (matchesSelector(root as HTMLElement, selector)) surfaces.add(canonicalParticipantSurface(root as HTMLElement));
+    if (matchesSelector(root as HTMLElement, selector) && !isInChat(root as HTMLElement)) surfaces.add(canonicalParticipantSurface(root as HTMLElement));
     root.querySelectorAll(selector).forEach((element) => {
-      if (element instanceof HTMLElement) surfaces.add(canonicalParticipantSurface(element));
+      if (element instanceof HTMLElement && !isInChat(element)) surfaces.add(canonicalParticipantSurface(element));
     });
   }
   return [...surfaces];

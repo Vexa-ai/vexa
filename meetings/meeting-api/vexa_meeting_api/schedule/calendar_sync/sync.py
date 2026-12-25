@@ -57,6 +57,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from vexa_meeting_api.meeting.retention.hold import PLAN_CONTENT, HoldRefusal
 from vexa_meeting_api.schedule.calendar_sync.occurrences import as_utc, parse_iso
 from vexa_meeting_api.schedule.calendar_sync.past_runs import (
     TERMINAL, attempt_reset, finished_row, follows_a_finished, is_later, is_over, spent_attempt,
@@ -119,6 +120,14 @@ def _waits(data: dict) -> bool:
 def _remembered(data: dict) -> dict:
     """The link a waiting plan gets back; empty for a calendar's own row, whose feed says it."""
     return (data["auto_join_waiting"].get("link") or {}) if _waits(data) else {}
+async def _update_plan(store, user_id: int, meeting_id: int, updates: dict) -> Optional[dict]:
+    """Bring a plan in line with its event. Under a legal hold its title and its people stay as they are, and the
+    rest, its time and its link, still follows the calendar. None when that leaves nothing to write."""
+    try:
+        return await store.update_planned_meeting(user_id, meeting_id, updates)
+    except HoldRefusal:
+        allowed = {key: value for key, value in updates.items() if key not in PLAN_CONTENT}
+        return await store.update_planned_meeting(user_id, meeting_id, allowed) if allowed else None
 
 
 async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: bool = True,
@@ -239,7 +248,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
         return None not in (at, since) and at < since
 
     async def release(holder: dict, waiting: Optional[dict]) -> Any:
-        return await store.update_planned_meeting(user_id, holder["id"], {
+        return await _update_plan(store, user_id, holder["id"], {
             "platform": "unknown", "native_meeting_id": None, "constructed_meeting_url": None,
             "auto_join_waiting": waiting,
         })
@@ -264,7 +273,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                 if not isinstance(released, dict) or released.get("error"):
                     continue
                 record_update(released)
-            returned = await store.update_planned_meeting(user_id, plan["id"], dict(link))
+            returned = await _update_plan(store, user_id, plan["id"], dict(link))
             if isinstance(returned, dict) and not returned.get("error"):
                 record_update(returned)
 
@@ -351,7 +360,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                 updates["attendees"] = ev.get("attendees") or []
             if not updates:
                 continue
-            updated = await store.update_planned_meeting(user_id, row["id"], updates)
+            updated = await _update_plan(store, user_id, row["id"], updates)
             if isinstance(updated, dict) and not updated.get("error"):
                 index_link(updated)
                 record_update(updated)
@@ -392,7 +401,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                 if manual_data.get("scheduled_at") != ev["scheduled_at"]:
                     source_patch["scheduled_at"] = ev["scheduled_at"]
                     source_patch.update(attempt_reset(manual_data, ev["scheduled_at"]))
-                adopted = await store.update_planned_meeting(user_id, manual["id"], source_patch)
+                adopted = await _update_plan(store, user_id, manual["id"], source_patch)
                 if isinstance(adopted, dict) and not adopted.get("error"):
                     index_link(adopted)
                     _remember(rows, adopted)
@@ -503,8 +512,8 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                 )
                 if not remaining and not managed:
                     patch.pop("auto_join", None)
-                updated = await store.update_planned_meeting(
-                    user_id, row["id"], patch,
+                updated = await _update_plan(
+                    store, user_id, row["id"], patch,
                 )
                 if isinstance(updated, dict) and not updated.get("error"):
                     _remember(rows, updated)
@@ -518,7 +527,10 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             # wants no bot for it. So it stays until its time is over.
             if still_ahead:
                 continue
-        deleted = await store.delete_planned_meeting(user_id, row["id"])
+        try:
+            deleted = await store.delete_planned_meeting(user_id, row["id"])
+        except HoldRefusal:
+            continue        # the plan stays while a legal hold covers it; a later sync cancels it
         if deleted:
             _forget(rows, row["id"])
             out["cancelled"].append({"id": row["id"], "native": row.get("native_meeting_id"),

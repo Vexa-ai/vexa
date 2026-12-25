@@ -27,6 +27,7 @@ from vexa_meeting_api.bots.lifecycle.callbacks.ports import (
     MeetingEnded,
     OperatorWebhooks,
     SourceEnded,
+    TapeEnded,
     TranscriptFinalizer,
     VoiceNoteDrop,
 )
@@ -55,6 +56,7 @@ def mount_lifecycle(
     meeting_ended: Optional[MeetingEnded] = None,
     call_ended: Optional[CallEnded] = None,
     source_ended: Optional[SourceEnded] = None,
+    tape_ended: Optional[TapeEnded] = None,
     runtime: Optional[Workloads] = None,
 ) -> None:
     """Register the three routes on `app`, and put the entry they share on `app.state.apply_lifecycle_event`.
@@ -76,6 +78,7 @@ def mount_lifecycle(
         meeting_ended=meeting_ended,
         call_ended=call_ended,
         source_ended=source_ended,
+        tape_ended=tape_ended,
         runtime=runtime,
     )
     bot_door = BotDoor(callback_secret, internal_secret, open=open_callbacks)

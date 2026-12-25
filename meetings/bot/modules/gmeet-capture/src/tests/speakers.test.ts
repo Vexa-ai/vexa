@@ -98,6 +98,19 @@ const tile = (id: string, name: string, opts: { speaking?: boolean; self?: boole
   sp.destroy();
 }
 {
+  // Every scan tells who is lit, one entry for each tile, and how many lit tiles have no readable name. Never the bot.
+  const scans: { lit: string[]; unnamed: number; all: string[] }[] = [];
+  setDoc(e('body', {}, [
+    tile('me', 'Host', { self: true, speaking: true }), tile('p1', 'Alice', { speaking: true }),
+    tile('p2', 'Alice', { speaking: true }), tile('p3', 'Bob'), tile('p4', '', { speaking: true }),
+  ]));
+  const sp = createGmeetSpeakers({ pollMs: 10, onScan: (lit, unnamed, all) => scans.push({ lit, unnamed, all }) });
+  tick(); tick();
+  check('a scan names each lit tile and counts the nameless ones', JSON.stringify(scans.at(-1)) === '{"lit":["Alice","Alice"],"unnamed":1,"all":["Alice","Alice","Bob"]}', JSON.stringify(scans.at(-1)));
+  check('it is told again although nothing changed', scans.length >= 2);
+  sp.destroy();
+}
+{
   // Junk names ("Google Participant (…", caption phrases) are filtered out.
   const hints: { name: string }[] = [];
   const junk = e('div', { 'data-participant-id': 'j1', class: 'Oaajhc' }, [ t('span', 'Google Participant (guest)', { class: 'notranslate' }) ]);

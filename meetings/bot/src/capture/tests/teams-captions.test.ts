@@ -41,9 +41,10 @@ const check = (name: string, cond: boolean, detail?: string) => {
 {
   const stored: TeamsCaptionRecord[] = [];
   const warnings: string[] = [];
+  const logged: string[] = [];
   const sink = makeTeamsCaptionSink(
     { captureFrame() { /* unused */ }, captureCaption: (c) => stored.push(c) } as CaptionCapableSink,
-    () => { /* quiet */ },
+    (m) => logged.push(m),
     (m) => warnings.push(m),
   );
   const t = Date.now();
@@ -52,6 +53,9 @@ const check = (name: string, cond: boolean, detail?: string) => {
     stored.length === 1 && stored[0].type === 'caption' && stored[0].platform === 'teams'
     && stored[0].lane === 'mixed' && stored[0].name === 'Priya Nair'
     && stored[0].text === 'we should ship the CC lane' && stored[0].stable === true, JSON.stringify(stored));
+  check('sink: the log says that the speaker is named and the length, never who or what was said',
+    logged.length === 1 && logged[0].includes('author=named') && logged[0].includes('chars=26')
+    && !logged[0].includes('Priya') && !logged[0].includes('ship'), JSON.stringify(logged));
   // A page emitting performance.now() instead of epoch ms would store captions against a clock
   // nothing else shares — re-stamped, and said out loud.
   sink.sink('Sven Olsen', 'relative clock', 42, true);

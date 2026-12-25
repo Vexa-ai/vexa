@@ -9,7 +9,9 @@ What was said in a meeting: taken from the bot's stream, stored, and read back.
 | `ingest.py`, `stream_worker.py`, `db_writer.py` | an entry of the stream to the live rows; the loop that reads the stream; the live rows to Postgres |
 | `segment_entry.py` | the signer of a stream entry, a copy of the contract's (`signed_entry` at the door) |
 | `ports.py` | `TranscriptStore`, `RedisBus`, `PubSub` |
-| `sql.py` | the store over the tables, with `sql_segments.py`, `sql_search.py`, `sql_import.py`; a meeting's own parts are in `meeting/record` and `meeting/sharing` |
+| `sql.py` | the store over the tables, with `sql_segments.py`, `sql_search.py`, `sql_import.py`, `sql_speaker.py`, `sql_silencing.py`, `sql_refusals.py`; a meeting's own parts are in `meeting/record` and `meeting/sharing` |
+| `one_speaker.py` | which rows are one person's, when they may be taken out, and what else on the row names them; both stores decide by it |
+| `refusals.py` | who asked in the chat to be left out, kept until what they said before is erased; both stores decide by it |
 | `redis_bus.py` | the Redis side |
 | `fakes.py` | `InMemoryTranscriptStore` and `FakeRedisBus` |
 | `import_.py`, `gaps.py`, `cursor.py`, `open_drafts.py`, `segment_time.py` | a transcript brought in; what is missing; `?since=`; drafts left open; times of a segment |

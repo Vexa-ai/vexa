@@ -33,6 +33,14 @@ export class FakeEl {
   get textContent(): string { let t = this.ownText; for (const k of this.kids) t += k.textContent; return t; }
   getAttribute(n: string): string | null { return n in this.attrs ? this.attrs[n] : null; }
   get classList() { const s = new Set((this.attrs['class'] || '').split(/\s+/).filter(Boolean)); return { contains: (c: string) => s.has(c) }; }
+  setAttribute(n: string, v: string): void { this.attrs[n] = v; }
+  removeAttribute(n: string): void { delete this.attrs[n]; }
+  onclick: (() => void) | null = null;
+  /** What a key pressed in the element does. */
+  onkey: ((key: string) => void) | null = null;
+  dispatchEvent(event: { type?: string; key?: string }): boolean { if (event.type === 'keydown') this.onkey?.(event.key ?? ''); return true; }
+  click(): void { this.onclick?.(); }
+  append(k: FakeEl): FakeEl { k.parentElement = this; this.kids.push(k); return k; }
   matches(sel: string): boolean { return compile(sel)(this); }
   private desc(): FakeEl[] { const out: FakeEl[] = []; const w = (e: FakeEl) => { for (const k of e.kids) { out.push(k); w(k); } }; w(this); return out; }
   querySelector(sel: string): FakeEl | null { const c = compile(sel); for (const d of this.desc()) if (c(d)) return d; return null; }

@@ -93,3 +93,14 @@ def test_a_meeting_that_just_ended_is_left_to_its_own_end():
     store._meetings[mid]["updated_at"] = datetime.now(timezone.utc).isoformat()
     assert asyncio.run(app.state.complete_left_deferred()) == 0
     assert storage.blobs
+
+
+def test_a_deletion_that_waits_for_a_legal_hold_is_not_tried_again_each_pass():
+    """The retention sweep finishes it once the hold is lifted; trying it here would only be refused, each pass."""
+    from vexa_meeting_api.outputs.transcripts.ports import WAITS_FOR_HOLD, deferred_delete_left
+
+    asked = {"delete_when_ended": {"requested_at": "2026-12-24T10:00:00Z"}}
+    assert deferred_delete_left("completed", asked)
+    held = {"delete_when_ended": {**asked["delete_when_ended"], WAITS_FOR_HOLD: True}}
+    assert not deferred_delete_left("completed", held)
+    assert not deferred_delete_left("failed", {**held, "artifact_deletion": {"state": "pending"}})

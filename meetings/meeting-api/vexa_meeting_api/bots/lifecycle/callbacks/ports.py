@@ -89,6 +89,8 @@ CallEnded = Callable[[dict], Awaitable[Any]]
 BotAccountTerminal = Callable[[dict, Optional[str]], Awaitable[Optional[dict]]]
 #: Tells an official source that a run (its session id) of its meeting is over; answers the row without the mark.
 SourceEnded = Callable[[dict, str], Awaitable[dict]]
+#: Settles the raw copy a run had sent parts of: (the row, its session id, why it ended in the bot's words).
+TapeEnded = Callable[[dict, str, Optional[str]], Awaitable[Any]]
 #: Finishes a delete that waited for the meeting's end: (user id, meeting id).
 MeetingEnded = Callable[[Any, int], Awaitable[Any]]
 
@@ -118,6 +120,7 @@ class CallbackParts:
     meeting_ended: Optional[MeetingEnded] = None
     call_ended: Optional[CallEnded] = None
     source_ended: Optional[SourceEnded] = None
+    tape_ended: Optional[TapeEnded] = None
     runtime: Optional[Workloads] = None
     recent: RecentEnvelopes = field(default_factory=RecentEnvelopes)
     #: Sends nothing waits on, held so that they are not collected before they finish.

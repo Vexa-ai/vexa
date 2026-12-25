@@ -1,4 +1,5 @@
-"""``meetings``, ``transcriptions`` and ``meeting_sessions``, declared once.
+"""``meetings``, ``transcriptions`` and ``meeting_sessions``, declared once, with the two tables that say how
+long a meeting is kept: ``legal_holds`` and ``retention_policies``.
 
 Recordings and notes live in ``meetings.data``; there is no recordings table.
 """
@@ -112,3 +113,36 @@ class MeetingSession(Base):
     __table_args__ = (
         UniqueConstraint("meeting_id", "session_uid", name="_meeting_session_uc"),
     )
+
+
+class LegalHold(Base):
+    """A decision that nothing of a meeting, an account or a workspace may be deleted. In force until
+    ``lifted_at`` is set; the row stays after that, as the record of who held what, and when."""
+
+    __tablename__ = "legal_holds"
+
+    id = Column(Integer, primary_key=True)
+    scope = Column(String(16), nullable=False)                 # meeting, account or workspace
+    target = Column(Text, nullable=False)                      # the meeting's, account's or workspace's id
+    reason = Column(Text, nullable=False)
+    placed_by = Column(Integer, nullable=False)                # the user id of the person who placed it
+    placed_as = Column(String(16), nullable=False)             # operator or owner
+    placed_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    lifted_by = Column(Integer, nullable=True)
+    lifted_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("ix_legal_holds_in_force", "scope", "target", postgresql_where=text("lifted_at IS NULL")),
+    )
+
+
+class RetentionPolicy(Base):
+    """After how many days the meetings of an account or a workspace are erased. No row, no age."""
+
+    __tablename__ = "retention_policies"
+
+    scope = Column(String(16), primary_key=True)               # account or workspace
+    target = Column(Text, primary_key=True)
+    days = Column(Integer, nullable=False)
+    set_by = Column(Integer, nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

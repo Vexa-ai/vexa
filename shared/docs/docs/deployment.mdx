@@ -293,7 +293,8 @@ meeting-api. On Compose, only LiveKit and meeting-api hold the API secret. The r
 
 ## No egress
 
-Meeting data can stay inside your perimeter, and one setting decides it: `TRANSCRIPTION_SERVICE_URL`. With your own unit there,
+Meeting data can stay inside your perimeter. `TRANSCRIPTION_SERVICE_URL` decides most of it; the rest is what you or your people set up,
+listed below. With your own unit there,
 everything that handles it runs with you: gateway + services + redis/postgres/storage on your host, the
 [transcription unit](#transcription-the-separate-gpu-unit) on your own GPU or CPU,
 recordings in your object storage.
@@ -306,9 +307,13 @@ chosen. See https://vexa.ai/legal/subprocessors. To keep the sound inside your o
 What still goes out:
 
 - **The call itself.** The bot joins it at Google, Microsoft, Zoom or the Jitsi server you name.
-- **Gravatar.** Sign-in asks it for a person's photo, by a hash of the email address. `VEXA_PERSON_GRAVATAR=false` stops it.
-- **What you set up yourself:** a mail relay, webhooks, a calendar address, sign-in with Google or Microsoft.
+- **What you or your people set up:** a mail relay, webhooks, a calendar address, sign-in with Google or Microsoft, an AI provider, a
+  receiver of live sound, a speech-to-text service of a person's own.
+- **Gravatar,** only where a sign-in service of your own reports sign-ins to admin-api: it is asked for a person's photo, by a hash of
+  the email address. `VEXA_PERSON_GRAVATAR=false` stops it.
 - **Images and models,** downloaded when you install or upgrade.
+
+A longer list, with what goes to each, is in [What is stored, and where](/review/what-is-stored#what-leaves-the-install).
 
 Every
 requirement Vexa places on a host is listed in the

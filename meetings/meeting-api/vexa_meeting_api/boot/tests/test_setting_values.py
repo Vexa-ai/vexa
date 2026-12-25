@@ -60,7 +60,8 @@ ON_BY_DEFAULT = {"TRANSCRIBE_ENABLED", "RECORDING_ENABLED", "MEETING_API_FTS_BOO
                  "CALL_TRANSCRIBE_SHARED_SCREEN"}
 #: Switches no earlier release had.
 NEW = {"VEXA_TRANSCRIPTION_OUTCOME_PARTIAL", "VEXA_RETRY_UNASKED_STOP", "VEXA_LIVE_FULL_DRAFTS",
-       "VEXA_CHECK_SAVED_STT", "VEXA_PARTICIPANT_AUDIO", "VEXA_BOT_VOICE", "CALL_OWN_SERVERS"}
+       "VEXA_CHECK_SAVED_STT", "VEXA_PARTICIPANT_AUDIO", "VEXA_BOT_VOICE", "CALL_OWN_SERVERS", "VEXA_ZOOM_LEAVE_OUT",
+       "READ_LOG_ENABLED", "READ_LOG_STRICT"}
 WRONG = {"boolean": "perhaps-planted", "integer": "planted-3.5", "number": "planted-2m",
          "word": "planted", "address": "planted.example.test:8080"}
 

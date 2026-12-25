@@ -1,0 +1,18 @@
+{
+  "path": "/internal/recordings/upload",
+  "fields": {},
+  "metadata": {
+    "meeting_id": 1,
+    "session_uid": "conn-abc",
+    "media_type": "signal",
+    "media_format": "jsonl",
+    "part": "captured-signal.0001",
+    "file_size_bytes": 10,
+    "can_say_no": true
+  },
+  "file": {
+    "filename": "captured-signal.0001.jsonl",
+    "content_type": "application/x-ndjson",
+    "body": "{\"seq\":0}\n"
+  }
+}

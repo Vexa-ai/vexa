@@ -1,3 +1,16 @@
+CREATE TABLE legal_holds (
+	id SERIAL NOT NULL,
+	scope VARCHAR(16) NOT NULL,
+	target TEXT NOT NULL,
+	reason TEXT NOT NULL,
+	placed_by INTEGER NOT NULL,
+	placed_as VARCHAR(16) NOT NULL,
+	placed_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	lifted_by INTEGER,
+	lifted_at TIMESTAMP WITH TIME ZONE,
+	PRIMARY KEY (id)
+);
+CREATE INDEX ix_legal_holds_in_force ON legal_holds (scope, target) WHERE lifted_at IS NULL;
 CREATE TABLE meetings (
 	id SERIAL NOT NULL,
 	user_id INTEGER NOT NULL,
@@ -25,6 +38,14 @@ CREATE INDEX ix_meetings_platform_specific_id ON meetings (platform_specific_id)
 CREATE INDEX ix_meetings_status ON meetings (status);
 CREATE INDEX ix_meetings_user_id ON meetings (user_id);
 CREATE UNIQUE INDEX uq_meeting_active_user_platform_native ON meetings (user_id, platform, platform_specific_id) WHERE status NOT IN ('completed', 'failed');
+CREATE TABLE retention_policies (
+	scope VARCHAR(16) NOT NULL,
+	target TEXT NOT NULL,
+	days INTEGER NOT NULL,
+	set_by INTEGER NOT NULL,
+	updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	PRIMARY KEY (scope, target)
+);
 CREATE TABLE meeting_sessions (
 	id SERIAL NOT NULL,
 	meeting_id INTEGER NOT NULL,

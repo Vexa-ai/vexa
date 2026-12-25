@@ -1,0 +1,117 @@
+---
+title: "What is stored, and where"
+description: "Every store of an install you run yourself: what is in it, how long it stays, who reads it and what deletes it."
+---
+
+For a security or privacy review of an install you run yourself. What a single meeting leaves, with the switch for each part, is
+in [Security & compliance](/security-compliance#what-is-stored-and-by-what-default). This page adds everything else.
+
+## The stores
+
+| Store | What is in it | How long |
+|---|---|---|
+| **PostgreSQL** | accounts, keys, meetings, transcripts, chat, calendar entries, settings, legal holds; the [read log](/how-to/read-log), if you switch it on | until deleted, see below |
+| **Object storage** | recordings, screen recordings, raw copies, screenshots of failed joins, earlier transcripts, profile photos; the saved sign-in of a bot, where you set `BOT_USERDATA_S3_PATH` | until deleted. Raw copies can have [an age and a mark that keeps one longer](/configuration#captured-signal-tapes); together they take at most 50 GiB, or more while `SIGNAL_TAPE_KEEP_DAYS` protects them. The sound of a long meeting may lie in numbered parts |
+| **Redis: the running meeting** (Redis is written to disk too) | the live transcript, the bots' stream | the live transcript goes to PostgreSQL within about a minute. The stream is cut to the last hour (`STREAM_RETENTION_S`), and its newest entries can stay longer while no others come |
+| **Redis: a second copy of every transcript** | `tc:meeting:<id>`: each line with speaker and text as it came in, drafts too, for apps that follow a meeting | **no age**: until the meeting is deleted. After one speaker is erased the whole copy goes |
+| **Redis: what the read log has just counted** | account and meeting numbers, so that a read in pieces is one row; only while the log is on | 30 minutes |
+| **Redis: a voice note being recorded** | its sound | goes when the note ends, and by itself a few minutes after the last sound |
+| **Redis: webhook deliveries** | those waiting for another try, with the address, the secret and the whole message; those given up on, with the address and the whole message; for each account, the outcome of each delivery and the host it went to | waiting: at most a day. Given up on: **no age**; the newest 1000 stay, for each receiver the operator set a list of its own. Outcomes: the newest 100 of each account |
+| **Credential store** of the credential broker, encrypted | saved sign-ins of bot accounts, and credentials of connected services | until the connection is deleted. The one before the present is kept too |
+| **Container logs** | ids and outcomes. A bot's log names speakers and says when they spoke, not what they said. The dashboard logs the email address of a sign-in that failed or was refused. If a participant writes a word that stops the bot, the bot logs that word without a name. Two things are logged as they came: the error answer of a speech-to-text or AI service, and lines the meeting's own page writes about errors and streams. PostgreSQL's log can quote a row it refused. **Earlier versions** also wrote pieces of what was said, in the logs of bots, of the meetings API and of the dashboard | your container platform decides. Vexa sets no limit |
+| **Finished bot containers**, Docker Compose only | the bot's raw copy, and pictures of the page while it joined on Google Meet | until removed: set `RUNTIME_STOPPED_RETENTION_SEC` |
+
+Backups of any of these are yours, and so is how long they live.
+
+## Who a person is
+
+| What | Where | Goes with |
+|---|---|---|
+| Email address, name, picture address | `users` | the account |
+| Webhook address and secret, preferences | `users` | the account |
+| Which version of your terms was accepted, and when, if your site records it | `users` | the account |
+| API keys and browser sign-ins, each with **its readable value** beside the hash it is found by | `api_tokens` | the key, or the account. See [below](#keys-are-stored-readable-until-you-erase-them) |
+| Profile photo | object storage | the account |
+| Places in workspaces and rooms, workspace invitations they sent or were named in | `memberships`, `invites` | the account |
+| Access to meetings that others shared with them | `meetings` | the account, with [exceptions](/authentication#delete-an-account) |
+| Saved sign-ins of the person's bot accounts | credential store | the account, if the Meeting API has the address of the credential broker |
+| Services the person connected to the assistant | credential store | **not** the account: delete each connection first |
+| Who opened which meeting, as account numbers, if you switch the read log on | `read_log` | **not** the account: the age you set for the log, or never |
+| Who placed or lifted a legal hold, and why | `legal_holds` | nothing. It is the proof of who decided |
+| Who set the present age, and when | `retention_policies` | the age: a new one replaces the row, taking it away deletes it. No reason is kept. Who set earlier ones stands only in the log, as `retention_age_set` |
+
+[Deleting an account](/authentication#delete-an-account) removes every meeting of that person and the rows that go with the account. That section also lists what stays in other people's meetings.
+
+### Keys are stored readable until you erase them
+
+Whoever gets hold of the database or a backup of it can use every key and browser sign-in in it. They stay readable so that the
+release before can still be put back. Once you will not go back, run this in the admin-api container:
+
+```bash
+python -m admin_api.erase_key_values --apply
+```
+
+It has no way back. Backups made before it still hold the values.
+
+## Who reads it
+
+- **The owner** of a meeting, with their own key or sign-in, and whoever the owner [shares](/how-to/share-a-meeting) it with.
+- **Members of a workspace** a meeting belongs to, as far as the workspace allows.
+- **An instance admin** can fetch a raw copy of any meeting through the API, and only with a row in the read log.
+- **Whoever holds `ADMIN_TOKEN`** can create a key for any account, and so can read anything in the install. Give it to few people.
+- The [read log](/how-to/read-log) writes down who opened a meeting, transcript or recording through the API. It is off until you switch it on, and
+  has no row for lists or for whoever reads the database or the storage directly.
+- **Whoever runs the servers** can read the database, the storage and Redis. Vexa does not encrypt what it stores in these three: encrypt
+  the disks and the bucket yourself.
+
+## What deletes it
+
+| Way | What it reaches |
+|---|---|
+| [Delete a meeting](/api/meetings) | its transcript, chat, people and files. The entry stays, with title, link and times |
+| [An age](/how-to/retention#set-an-age) | the same, for meetings older than that. Off until you set one |
+| [Erase what one person said](/how-to/retention#erase-what-one-person-said) | that person's lines and, if you ask, their voice in the recording |
+| [Leave one person out](/how-to/send-a-bot#leave-one-person-out-on-google-meet) (experimental) | what that person said before they asked, after the meeting |
+| [Delete an account](/authentication#delete-an-account) | the account with all its meetings |
+| [A stop word](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop) in the meeting | the raw copy of that bot, if the Meeting API can be reached. The transcript and recording made before it stay |
+| [The ages of raw copies](/configuration#captured-signal-tapes) | raw copies only, each set apart from the age above. Off until you set them |
+
+If you upgraded from an earlier version, meetings deleted before may still have their second copy in Redis. A
+[one-time command](/deployment#one-time-steps-after-upgrading) removes it.
+
+A [legal hold](/how-to/retention#legal-hold) stops them all. The [parts](/configuration#a-long-meeting-in-parts) of a raw copy that a stop word ended are deleted once the hold is lifted. None of them reaches:
+
+- backups, container logs and the read log;
+- the bots' stream in Redis, which keeps its last entries until newer ones push them out;
+- copies that already left by a webhook, an export or an answer to an API call;
+- **webhook deliveries that were given up on.** The names and email addresses in them stay in Redis after the meeting or the account is
+  deleted, until 1000 newer ones push them out. To remove them, delete the lists `webhook:dead_letter`, `webhook:system:dead_letter` and
+  `webhook:system:<receiver>:dead_letter`;
+- the outcomes of an account's deliveries, `webhook:deliveries:<account>`. They hold no name and no text.
+
+## What leaves the install
+
+Vexa has these ways out. Most are open only when somebody switches the feature on. **Bold** marks those that carry what was said in a meeting.
+
+| To | When | What goes |
+|---|---|---|
+| Google Meet, Microsoft Teams, Zoom, Jitsi, Discord, Nextcloud Talk | a bot joins | what any participant sends: its name, and speech or chat you ask for |
+| **The speech-to-text service** you set, or the one a person set for their own meetings | transcription is on | the meeting's sound. It stays inside when you [run it yourself](/deployment#transcription-the-separate-gpu-unit) and nobody sets their own |
+| **An address that takes each participant's live sound** | a person [saves one](/how-to/participant-audio) | the sound of each participant, while they speak, and who it is |
+| **The AI provider** the dashboard's assistant asks (`AI_MODEL`) | you set one, and somebody asks about a meeting | the transcript and the question |
+| **Services and agents that read by the API** | somebody gives them a key | what that key can read |
+| Webhook addresses people set, and those the operator sets (`VEXA_SYSTEM_WEBHOOK_URL`, `VEXA_SYSTEM_WEBHOOK_TARGETS`) | an event happens | the meeting's entry: title, notes, your own fields, and from the calendar the description, the organiser and everyone invited, with email addresses. With `VEXA_BOT_FAILURE_LOGS=true` also the last log lines of a bot that failed, which can name speakers. Transcript text is not in it. Receivers in `VEXA_SYSTEM_WEBHOOK_TARGETS` get only ids, times and outcomes |
+| Calendars people connect | on each sync | the request for the feed |
+| Services people connect through the credential broker | an app or agent uses the connection | what it sends there |
+| The text-to-speech service (`TTS_SERVICE_URL`) | a bot is told to speak | the text it is to say |
+| A flows engine (`VEXA_FLOWS_API_URL`), where it is not in the install | an event happens | the event: ids, and with a meeting that is shared its title and the email address of who was invited |
+| A place for tickets (`VEXA_TICKET_SINK_URL`) | an agent reports a fault | what the agent wrote, which can quote a meeting |
+| Sign-in and mail services you set | somebody signs in | what that service needs, the email address among it |
+| A service that decides whether a bot may run (`VEXA_SERVICE_AUTHORITY_CONFIG`) | a bot starts, and each minute it runs | the account's number, how many of its bots run, ids of the request and of the run, which kind of speech-to-text it uses, times |
+| A bucket with code and settings for the bots (`VEXA_BOT_HOT_SOURCE`) | a bot starts | the request |
+| ChatGPT or Perplexity | a person presses that button in the dashboard | the person's prompt, in the address their browser opens. The transcript goes to their clipboard, and further only if they paste it |
+| Gravatar | a sign-in service of your own reports a sign-in to admin-api. The dashboard does not | the SHA-256 of the email address. `VEXA_PERSON_GRAVATAR=false` stops it |
+| PostgreSQL, Redis and object storage, where you use a provider's | always | everything that is stored |
+| Registries of images and models | you install or upgrade | the request |
+
+The list was made by reading the code, and a way out may be missing from it. A test on a network that is cut off, which would show what is really sent, does not exist yet.

@@ -12,6 +12,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from vexa_meeting_api.machinery.infra.logs import fault_trace
 from vexa_meeting_api.outputs.transcripts.open_drafts import is_csrc
 from vexa_meeting_api.outputs.transcripts.pipeline_settings import SETTINGS
 
@@ -40,8 +41,8 @@ async def db_writer_tick(
             total += await flush_meeting_segments(
                 redis_c, sink, meeting_id, immutability_threshold=immutability_threshold, now=now,
             )
-        except Exception:  # noqa: BLE001 — the next tick retries
-            log.exception("db-writer flush failed for meeting %s", meeting_id)
+        except Exception as e:  # noqa: BLE001 — the next tick retries
+            log.error("db-writer flush failed for meeting %s: %s", meeting_id, fault_trace(e))
     await _trim_segments_stream_logged(redis_c, now)
     return total
 
@@ -220,8 +221,8 @@ async def _settle_finalize_retry(sink, meeting_id: int) -> None:
         return
     try:
         await settle(meeting_id)
-    except Exception:  # noqa: BLE001
-        log.exception("db-writer: settling the finalize retry failed for meeting %s", meeting_id)
+    except Exception as e:  # noqa: BLE001
+        log.error("db-writer: settling the finalize retry failed for meeting %s: %s", meeting_id, fault_trace(e))
 
 
 async def _leave_active_set(redis_c, meeting_id: int) -> None:

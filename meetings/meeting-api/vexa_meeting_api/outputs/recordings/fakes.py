@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from vexa_meeting_api.meeting.retention.fakes import InMemoryHoldCheck
 from vexa_meeting_api.outputs.recordings.errors import MeetingErased, MeetingNotTerminal
 
 
@@ -31,8 +32,8 @@ class InMemoryStorage:
         self._clock = 0.0
         self.deleted: list[str] = []
 
-    async def upload(self, key: str, data: bytes, *, content_type: str) -> None:
-        self.blobs[key] = data
+    async def upload(self, key: str, data, *, content_type: str) -> None:
+        self.blobs[key] = data if isinstance(data, bytes) else data.read()
         self.content_types[key] = content_type
         self._clock += 1.0
         self.mtimes[key] = self._clock
@@ -81,13 +82,14 @@ class InMemoryStorage:
         return key in self.blobs
 
 
-class InMemoryRecordingRepo:
+class InMemoryRecordingRepo(InMemoryHoldCheck):
     """A dict-backed ``RecordingRepo``. ``seed`` plants a meeting + its bot session."""
 
     def __init__(self):
         # meeting_id -> {user_id, recordings: [...]}; session_uid -> meeting_id
         self._meetings: dict[int, dict] = {}
         self._sessions: dict[str, int] = {}
+        self._holds: list[dict] = []
 
     def seed(
         self, *, meeting_id: int, user_id: int, session_uid: str, status: str = "active",
@@ -165,6 +167,15 @@ class InMemoryRecordingRepo:
 
         return self._meetings.get(meeting_id, {}).get("status") in ENDED_STATUSES
 
+    async def how_it_ended(self, session_uid: str) -> Optional[dict]:
+        mid = self._sessions.get(session_uid)
+        meeting = self._meetings.get(mid)
+        newest = [s for s, m in self._sessions.items() if m == mid][-1:]
+        if (meeting is None or newest != [session_uid] or self._erased(mid)
+                or meeting["status"] not in ("completed", "failed")):
+            return None
+        return {"status": meeting["status"], "data": meeting["data"], "words": bool(meeting["data"].get("words"))}
+
     async def prepare_recording_deletion(self, user_id: int, recording_id: int) -> Optional[dict]:
         for meeting_id, meeting in self._meetings.items():
             if meeting.get("user_id") != user_id:
@@ -176,6 +187,7 @@ class InMemoryRecordingRepo:
                 continue
             if meeting.get("status") not in ("completed", "failed"):
                 raise MeetingNotTerminal()
+            self._assert_not_held(user_id, meeting_id)
             prepared = {**recording, "deletion_pending": True, "meeting_id": meeting_id}
             meeting["recordings"] = [
                 prepared if r.get("id") == recording_id else r

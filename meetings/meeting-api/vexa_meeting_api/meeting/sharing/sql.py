@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from vexa_meeting_api.meeting.retention.hold import LegalHoldActive, assert_not_held, leaves_workspace
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.meeting.sharing.grant import build_share_grant, secret_hash, validate_transcript_grant
 
@@ -45,6 +46,8 @@ class SqlShareStore:
             if not meeting:
                 return None
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+            if leaves_workspace(data, workspace_id):
+                await assert_not_held(db, meeting)
             data["workspace_id"] = workspace_id
             meeting.data = data
             flag_modified(meeting, "data")
@@ -229,6 +232,39 @@ class SqlShareStore:
                 return None
             return share_access.access_view(data, meeting_id=m.id, owner_id=m.user_id)
         return await self._owned_row_edit(user_id, meeting_id, edit)
+
+    async def forget_viewer(self, user_id) -> dict:
+        from sqlalchemy import func, literal_column, select
+        from sqlalchemy.dialects.postgresql import JSONB
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from vexa_meeting_api.outputs.transcripts.models import Meeting
+
+        # The expression of ix_meeting_transcript_viewers_gin, with its literal key.
+        viewers = Meeting.data.op("->", return_type=JSONB)(literal_column("'transcript_viewers'"))
+        shared = viewers.op("@>")(func.to_jsonb(int(user_id)))
+        async with self._session_factory() as db:
+            ids = (await db.execute(
+                select(Meeting.id).where(shared, Meeting.user_id != user_id).order_by(Meeting.id))).scalars().all()
+        done = {"left": 0, "held": 0}
+        for meeting_id in ids:
+            async with self._session_factory() as db:
+                meeting = (await db.execute(
+                    select(Meeting).where(Meeting.id == meeting_id).with_for_update())).scalars().first()
+                if meeting is None:
+                    continue
+                try:
+                    await assert_not_held(db, meeting)
+                except LegalHoldActive:
+                    done["held"] += 1
+                    continue
+                data = dict(meeting.data)
+                share_access.forget_viewer(data, int(user_id))
+                meeting.data = data
+                flag_modified(meeting, "data")
+                await db.commit()
+                done["left"] += 1
+        return done
 
     async def set_share_settings(self, user_id, meeting_id, *, recording: bool) -> "Optional[dict]":
         """OWNER-scoped: whether people this meeting is shared with may play its recording."""

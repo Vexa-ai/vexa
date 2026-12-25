@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Header, Query, Request
 from fastapi.responses import JSONResponse
 
 from vexa_meeting_api.doors.inbound.caller import instant_param, resolve_user_id
+from vexa_meeting_api.machinery import read_log
 from vexa_meeting_api.meeting.record.projection import own_row
 from vexa_meeting_api.meeting.record.row_selection import resolve_owned_native, selected_row
 from vexa_meeting_api.machinery.infra.instants import iso
@@ -179,6 +180,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         meeting = next((m for m in meetings if m.get("id") == meeting_id), None)
         if meeting is None:
             return JSONResponse(status_code=404, content={"detail": "Meeting not found"})
+        await read_log.note_read(request, read_log.MEETING, read_log.What(meeting_id))
         # Full `data` minus the raw ICS event snapshot: the projection happens HERE, at the
         # response edge, because the same store call feeds calendar sync — which reads the
         # snapshot and writes it back, so a strip inside the store would erase it.
@@ -323,6 +325,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
     # observed roster (#861); the sources stay side by side. ---
     @router.get("/meetings/{platform}/{native_meeting_id}/participants")
     async def get_meeting_participants(
+        request: Request,
         platform: str,
         native_meeting_id: str,
         x_user_id: Optional[str] = Header(default=None),
@@ -340,6 +343,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
                 detail=f"Meeting not found for platform {platform} and ID {native_meeting_id}",
             )
 
+        await read_log.note_read(request, read_log.PARTICIPANTS, read_log.What(found["meeting_id"]))
         participants: list[dict] = []
         for entry in found.get("invited") or []:
             # An invitee given through the API is stored as its address alone.

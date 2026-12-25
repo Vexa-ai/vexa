@@ -50,6 +50,7 @@ from vexa_meeting_api.bots.transcription_language import LanguageRefused, legacy
 from vexa_meeting_api.bots.spawn.request_bot import request_bot
 from vexa_meeting_api.bots.spawn.request_options import (
     chat_consent_fields,
+    chat_leave_out_field,
     chat_notice_first_field,
     read_bot_account_choice, read_bot_name, read_caller, read_webhook_events, read_workspace,
     resolve_automatic_leave, resolve_max_concurrent, resolve_participant_audio, resolve_recording_enabled,
@@ -201,7 +202,10 @@ def build_router(
             transcribe_enabled = resolve_transcribe_enabled(body.get("transcribe_enabled"))
             chat_notice, chat_stop_words = chat_consent_fields(
                 body.get("chat_notice"), body.get("chat_stop_words"), platform, source=source)
-            chat_notice_first = chat_notice_first_field(body.get("chat_notice_first"), chat_notice)
+            chat_notice_first = chat_notice_first_field(body.get("chat_notice_first"), chat_notice, platform)
+            chat_leave_out_words = chat_leave_out_field(
+                body.get("chat_leave_out_words"), platform=platform, notice_first=chat_notice_first,
+                stop_words=chat_stop_words, recording=body.get("recording_enabled"))
             voice_agent_enabled = resolve_voice_agent_enabled(body.get("voice_agent_enabled"))
             participant_audio = resolve_participant_audio(
                 body.get("participant_audio"), platform,
@@ -254,7 +258,7 @@ def build_router(
                     allowed_languages=body.get("allowed_languages"),
                     task=body.get("task"),
                     transcription_tier=body.get("transcription_tier", "realtime"),
-                    recording_enabled=resolve_recording_enabled(body.get("recording_enabled")),
+                    recording_enabled=chat_leave_out_words is None and resolve_recording_enabled(body.get("recording_enabled")),
                     transcribe_enabled=transcribe_enabled,
                     voice_agent_enabled=voice_agent_enabled,
                     automatic_leave=resolve_automatic_leave(body.get("automatic_leave")),
@@ -283,6 +287,7 @@ def build_router(
                     chat_notice=chat_notice,
                     chat_notice_first=chat_notice_first,
                     chat_stop_words=chat_stop_words,
+                    chat_leave_out_words=chat_leave_out_words,
                     participant_audio=participant_audio,
                     source={"kind": source} if source else None,
                     source_grants=source_grants,

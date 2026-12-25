@@ -26,7 +26,7 @@ function meeting(sound: unknown, more: Partial<Invocation> = {}) {
   let capture: BackendCapture | undefined;
   const parts = {
     plane: { acts: { subscribe: () => () => { /* */ } }, actAnswers: {} },
-    telemetry: { transcript: { publish: async (s: Record<string, unknown>) => { published.push(s); } },
+    telemetry: { dropTapeUnlessOpen: () => {}, transcript: { publish: async (s: Record<string, unknown>) => { published.push(s); } },
       tapTranscribe: () => async (pcm: Float32Array) => ({ text: 'one two three', language: 'en', duration: pcm.length / 16000,
         segments: [{ start: 0, end: pcm.length / 16000, text: 'one two three' }] }) },
     language: { control: createLanguageControl({}), onAct: async () => { /* */ } },

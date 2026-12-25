@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from vexa_meeting_api.bots.hot.run_shape import Run
-from vexa_meeting_api.bots.hot.storable import is_storable_phrase
+from vexa_meeting_api.machinery.infra.storable import is_storable_phrase
 
 
 def _table(*rel: str) -> dict:

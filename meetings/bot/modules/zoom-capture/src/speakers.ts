@@ -24,6 +24,10 @@ export interface ZoomSpeakersOptions {
   /** Per-track naming (multi-channel mode): fired when a track index is mapped/
    *  locked to a participant name via active-speaker voting. */
   onName?: (index: number, name: string) => void;
+  /** What the page shows at every poll, before a change is confirmed: who the active-speaker tile names, how many such
+   *  tiles have no readable name, and the names of all other tiles, one entry for each. The bot's own tile is in none of
+   *  them. Not called for a poll that could not read the page. */
+  onScan?: (lit: string[], unnamed: number, tiles: string[]) => void;
   log?: (msg: string) => void;
   /** Poll interval (ms). Default 250 — matches the bot. */
   pollMs?: number;
@@ -169,6 +173,34 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
     return null;
   }
 
+  /** The page as it is now, for `onScan`. The large active-speaker tile is a second picture of somebody, so it is no
+   *  entry in `tiles`. Containers that name different people are all reported. */
+  function readScan(): { lit: string[]; unnamed: number; tiles: string[] } {
+    const anyActive = ACTIVE_CONTAINER_SELECTORS.join(',');
+    const lit: string[] = [], tiles: string[] = [];
+    let unnamed = 0;
+    document.querySelectorAll(anyActive).forEach((container) => {
+      if (container.parentElement?.closest(anyActive)) return;   // a part of one already read
+      const names = Array.from(container.querySelectorAll(NAME_FOOTER_SELECTOR)).map(nameFromFooter);
+      if (!names.length) unnamed++;
+      for (const name of names) {
+        if (!name) unnamed++;
+        else if (!isSelf(name)) lit.push(name);
+      }
+    });
+    document.querySelectorAll(NAME_FOOTER_SELECTOR).forEach((footer) => {
+      const name = footer.closest(anyActive) ? null : nameFromFooter(footer);
+      if (name && !isSelf(name)) tiles.push(name);
+    });
+    return { lit, unnamed, tiles };
+  }
+
+  function reportScan(): void {
+    let scan: ReturnType<typeof readScan>;
+    try { scan = readScan(); } catch { return; /* DOM in flux: a poll without a scan */ }
+    try { opts.onScan?.(scan.lit, scan.unnamed, scan.tiles); } catch { /* consumer error */ }
+  }
+
   // Re-assert the current speaker every ~2s even without a change, so a consumer
   // that started mid-turn (a reconnected WS, a restarted pipeline with an empty
   // name-binder) learns who's talking WITHOUT waiting for the next speaker change.
@@ -191,6 +223,7 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
 
   // One poll cycle: read the lit speaker; emit on change, or periodically re-assert.
   function tick(): void {
+    if (opts.onScan) reportScan();
     let name: string | null = null;
     try { name = readActiveSpeaker(); } catch { /* DOM in flux */ return; }
     if (!name && !active) { if (++_diagNullPolls % _DIAG_EVERY === 0) _diagDump(); } else { _diagNullPolls = 0; }

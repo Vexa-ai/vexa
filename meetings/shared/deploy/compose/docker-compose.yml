@@ -225,6 +225,7 @@ services:
       # Whether a bot also keeps the raw sound, captions and speaker events of its meeting in the bucket,
       # recorded or not (see .env.example). Empty = it does.
       - VEXA_CAPTURE_SIGNAL_DEFAULT=${VEXA_CAPTURE_SIGNAL_DEFAULT:-}
+      - VEXA_CAPTURE_SIGNAL_TERMS=${VEXA_CAPTURE_SIGNAL_TERMS:-}
       # Unproven features (VEXA_FEATURES): identity answers `public_profiles` (by name only; `all` does not).
       - VEXA_FEATURES=${VEXA_FEATURES:-}
       # identity resolves a delegation token (vxd_, delegation.v1) in /internal/validate, so the gateway
@@ -337,6 +338,7 @@ services:
       - BOT_LANGUAGE_RECHECK_SEC=${BOT_LANGUAGE_RECHECK_SEC:-}
       - VEXA_MISSED_OPEN_MS=${VEXA_MISSED_OPEN_MS:-}
       - VEXA_CAPTURE_SIGNAL_MAX_BYTES=${VEXA_CAPTURE_SIGNAL_MAX_BYTES:-}
+      - VEXA_CAPTURE_SIGNAL_PART_BYTES=${VEXA_CAPTURE_SIGNAL_PART_BYTES:-}
       - VEXA_SCREENSHOT_DIR=${VEXA_SCREENSHOT_DIR:-}
       - VEXA_GOOGLE_JOIN_MAX_KNOCKS=${VEXA_GOOGLE_JOIN_MAX_KNOCKS:-}
       - VEXA_GOOGLE_REKNOCK_BACKOFF_MS=${VEXA_GOOGLE_REKNOCK_BACKOFF_MS:-}
@@ -463,6 +465,7 @@ services:
       # As on admin-api: whether a bot also keeps the raw sound, captions and speaker events of its meeting in the bucket,
       # recorded or not (see .env.example). Empty = it does.
       - VEXA_CAPTURE_SIGNAL_DEFAULT=${VEXA_CAPTURE_SIGNAL_DEFAULT:-}
+      - VEXA_CAPTURE_SIGNAL_TERMS=${VEXA_CAPTURE_SIGNAL_TERMS:-}
       # The background sweeps' internal lookups: auto-join fetches per-user spawn context
       # (/internal/users/{id}/bot-context) and calendar sync discovers connected ICS feeds
       # (/internal/calendar-configs). Unset -> calendar sync no-ops, and auto-join starts no bot unless
@@ -472,6 +475,13 @@ services:
       - VEXA_CALENDAR_FEED_ALLOW=${VEXA_CALENDAR_FEED_ALLOW:-}
       - CALENDAR_MAX_ICS_BYTES=${CALENDAR_MAX_ICS_BYTES:-10485760}
       - VEXA_AUTO_JOIN_BLOCK=${VEXA_AUTO_JOIN_BLOCK:-}
+      # After how many days a finished meeting is erased (see .env.example). Empty: never.
+      - MEETING_RETENTION_DAYS=${MEETING_RETENTION_DAYS:-}
+      - SIGNAL_TAPE_MAX_AGE_DAYS=${SIGNAL_TAPE_MAX_AGE_DAYS:-}
+      - SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS=${SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS:-}
+      - SIGNAL_TAPE_KEEP_DAYS=${SIGNAL_TAPE_KEEP_DAYS:-}
+      - SIGNAL_TAPE_FAULT_DAYS=${SIGNAL_TAPE_FAULT_DAYS:-}
+      - VEXA_CAPTURE_SIGNAL_NOTICE=${VEXA_CAPTURE_SIGNAL_NOTICE:-}
       # Internal meeting hosts/networks a bot may join (an on-prem Jitsi; see .env.example).
       - VEXA_MEETING_HOST_ALLOW=${VEXA_MEETING_HOST_ALLOW:-}
       # Who may send a bot to a Discord voice channel (see .env.example). Empty: Discord is off.
@@ -534,6 +544,7 @@ services:
       - CALL_FIRST_JOIN_TIMEOUT_SEC=${CALL_FIRST_JOIN_TIMEOUT_SEC:-30}
       - CALL_MAX_PARTICIPANTS=${CALL_MAX_PARTICIPANTS:-50}
       - VEXA_PARTICIPANT_AUDIO=${VEXA_PARTICIPANT_AUDIO:-false}
+      - VEXA_ZOOM_LEAVE_OUT=${VEXA_ZOOM_LEAVE_OUT:-false}
       - CALL_TRANSCRIPTION_SWITCHABLE=${CALL_TRANSCRIPTION_SWITCHABLE:-false}
       - CALL_TRANSCRIBE_SHARED_SCREEN=${CALL_TRANSCRIBE_SHARED_SCREEN:-true}
       - CALL_OWN_SERVERS=${CALL_OWN_SERVERS:-false}
@@ -544,6 +555,11 @@ services:
       - VEXA_SYSTEM_WEBHOOK_TIMEOUT_S=${VEXA_SYSTEM_WEBHOOK_TIMEOUT_S:-10}
       - VEXA_SYSTEM_WEBHOOK_TARGETS=${VEXA_SYSTEM_WEBHOOK_TARGETS:-}
       - VEXA_SYSTEM_WEBHOOK_TARGET_SECRETS=${VEXA_SYSTEM_WEBHOOK_TARGET_SECRETS:-}
+      # Who read which meeting, transcript or recording (see .env.example). Off unless it is switched on.
+      - READ_LOG_ENABLED=${READ_LOG_ENABLED:-false}
+      - READ_LOG_STRICT=${READ_LOG_STRICT:-false}
+      - READ_LOG_KEEP_DAYS=${READ_LOG_KEEP_DAYS:-}
+      - READ_LOG_DATABASE_URL=${READ_LOG_DATABASE_URL:-}
       # The longest time a bot stays in a meeting: a longer time in a request's automatic_leave is shortened to it.
       - BOT_MAX_ACTIVE_MS=${BOT_MAX_ACTIVE_MS:-}
       # Voice notes (/minutes/voice-notes): the longest note in seconds of audio, and the idle wait.

@@ -8,8 +8,9 @@ what it logs is masked in `doors/outbound`.
 |---|---|
 | `__init__.py` | the door |
 | `db.py` | the one way to open the Postgres pool, so every engine keeps the same per-pod ceiling |
-| `logs.py` | the one logger (logevent.v1) and the trace id every line of a request shares |
-| `metrics.py` | the metric families of bot launches and hot bot rollouts, and the calls that count |
+| `logs.py` | the one logger (logevent.v1), the trace id every line of a request shares, and what a line may say of a failed write |
+| `storable.py` | what text a database row can hold: the one place that knows |
+| `metrics.py` | the metric families of bot launches, hot bot rollouts and the read log, and the calls that count |
 | `env_flags.py` | a boolean flag read so that an empty value never inverts its default |
 | `removed_config.py` | retired keys, named at boot while one is still set |
 | `single_flight.py` | one runner per interval across replicas, and the `AdvisoryLock` port |

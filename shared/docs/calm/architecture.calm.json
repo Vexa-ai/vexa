@@ -1453,7 +1453,7 @@
    "unique-id": "customer-webhook",
    "node-type": "service",
    "name": "customer webhook",
-   "description": "a subscriber URL a customer registers for webhook.v1 deliveries (meeting.*, bot.failed, recording.ready, transcription.ready). Every delivery passes the outbound URL guard (vexa_shared.outbound_url): the host is resolved, every address is checked against the refused ranges, and the connection is pinned to the checked address",
+   "description": "a subscriber URL a customer registers for webhook.v1 deliveries (meeting.*, bot.failed, recording.ready, transcription.ready, transcript.speaker_erased). Every delivery passes the outbound URL guard (vexa_shared.outbound_url): the host is resolved, every address is checked against the refused ranges, and the connection is pinned to the checked address",
    "interfaces": [
     {
      "unique-id": "customer-webhook-endpoint",
@@ -3079,7 +3079,7 @@
      }
     }
    },
-   "description": "the bot's calls back: every lifecycle.v1 event to POST /bots/internal/callback/lifecycle, the start-time bot-hot.v1 confirm of a launch that names a hot bundle to POST /bots/internal/hot/launch (which run to load now: the recorded one, the default's, or none), and every recording chunk to POST /internal/recordings/upload, each with Authorization: Bearer <MeetingToken> (invocation.v1 token), bound to the bot's own session; meeting-api refuses another session's token with 401. An authenticated bot's session write-back is the third call, on its own edge (bot-session-writeback)",
+   "description": "the bot's calls back: every lifecycle.v1 event to POST /bots/internal/callback/lifecycle, the start-time bot-hot.v1 confirm of a launch that names a hot bundle to POST /bots/internal/hot/launch (which run to load now: the recorded one, the default's, or none), every recording chunk and raw-copy part to POST /internal/recordings/upload, and POST /internal/recordings/signal/settle with what becomes of the raw copy, whole or in parts, each with Authorization: Bearer <MeetingToken> (invocation.v1 token), bound to the bot's own session; meeting-api refuses another session's token with 401. An authenticated bot's session write-back has its own edge (bot-session-writeback)",
    "protocol": "HTTP",
    "metadata": [
     {
@@ -3343,7 +3343,7 @@
      }
     }
    },
-   "description": "signed webhook.v1 delivery of meeting lifecycle, recording and transcription-ready events to the customer's registered URL",
+   "description": "signed webhook.v1 delivery of meeting lifecycle, recording, transcription-ready and speaker-erased events to the customer's registered URL",
    "protocol": "HTTPS",
    "metadata": [
     {

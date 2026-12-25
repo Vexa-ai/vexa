@@ -57,6 +57,13 @@ is active.
   the lifecycle is terminal; while the meeting is in flight it answers `409` (the default), or, with
   `VEXA_MEETING_DELETE_LIVE=stop`, asks the bot to leave and returns `202` (`deletion_scheduled`), and
   the deletion completes when the meeting ends.
+- A legal hold refuses every deletion of the meeting, and a change that would take something said, noted or planned in it, with `409` and
+  `code: "legal_hold"`. `503` with `code: "legal_hold_unreadable"` means that the holds could not be read: nothing
+  was deleted, try again. See [Retention and legal hold](/how-to/retention).
+- `POST /meetings/{id}/speakers/erase` → `409` with a `code` while the meeting runs or when the name is not one person's, or
+  the recording cannot be silenced; see
+  [Erase one speaker](/api/meetings#erase-one-speaker). Afterwards `POST /meetings/{id}/transcribe` and
+  `POST /meetings/{id}/transcript-import` answer `409` for that meeting.
 - `POST /bots` → `409` when a bot is already active on that link (a *planned* record on the link is
   fine — the spawn claims it); `429` past your concurrency limit, or `202` with `status: "queued"` where the deployment queues such
   requests; `403` where a service authority decides (below).

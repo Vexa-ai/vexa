@@ -23,6 +23,7 @@ from vexa_meeting_api.bots.lifecycle.reconcile.workload_probe import (
 )
 from vexa_meeting_api.bots.lifecycle.status import dominant_completion_reason
 from vexa_meeting_api.bots.spawn.ports import is_leaving
+from vexa_meeting_api.machinery.infra.logs import fault_trace
 from vexa_meeting_api.meeting.tables.statuses import PRE_ACTIVE_STATUSES
 
 
@@ -49,8 +50,8 @@ async def reconcile_stale_nonterminal_sweep(
             stop_grace=stop_grace, active_grace=active_grace,
             preactive_grace=active_grace if preactive_grace is None else preactive_grace,
         )
-    except Exception:  # noqa: BLE001
-        log.exception("nonterminal-reconcile: list_stale_nonterminal failed")
+    except Exception as error:  # noqa: BLE001
+        log.error("nonterminal-reconcile: list_stale_nonterminal failed: %s", fault_trace(error))
         return 0
     reconciled = 0
     tracker = UNTRACKED_SINCE if untracked_since is None else untracked_since
@@ -106,8 +107,8 @@ async def reconcile_stale_nonterminal_sweep(
             reconciled += 1
             log.info("nonterminal-reconcile %s meeting %s (status %s, session %s) → %s",
                      event["status"], meeting_id, status, session_uid, result)
-        except Exception:  # noqa: BLE001
-            log.exception("nonterminal-reconcile failed for meeting %s (status %s)", meeting_id, status)
+        except Exception as error:  # noqa: BLE001
+            log.error("nonterminal-reconcile failed for meeting %s (status %s): %s", meeting_id, status, fault_trace(error))
 
     forget_tracked_again(tracker, seen_untracked)
     return reconciled

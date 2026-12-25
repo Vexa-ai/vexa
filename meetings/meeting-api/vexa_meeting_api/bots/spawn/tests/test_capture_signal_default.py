@@ -78,3 +78,48 @@ def test_a_typo_in_the_switch_refuses_the_boot(raw):
         capture_signal_default(raw)
     with pytest.raises(ConfigError, match="VEXA_CAPTURE_SIGNAL_DEFAULT"):
         check_capture_signal_default({"VEXA_CAPTURE_SIGNAL_DEFAULT": raw})
+
+
+TOLD = "A copy is kept for 30 days to repair faults."
+
+
+async def _launch(monkeypatch, slug, *, capture=True, **ask):
+    from vexa_meeting_api.bots.spawn import bot_context
+
+    async def fake_ctx(_user_id):
+        return {"capture_signal": capture}
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
+    monkeypatch.setenv("VEXA_CAPTURE_SIGNAL_NOTICE", TOLD)
+    monkeypatch.setattr(bot_context, "fetch_bot_context", fake_ctx)
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    await request_bot(repo, runtime, user_id=USER, platform="google_meet", native_meeting_id=f"told-{slug}",
+                      redis_url="redis://redis:6379/0", token_secret=SECRET, **ask)
+    return json.loads(runtime.specs[0]["env"]["BOT_CONFIG"])
+
+
+async def test_with_a_sentence_a_told_and_recorded_meeting_is_taped_and_hears_it(monkeypatch):
+    bot = await _launch(monkeypatch, "yes", recording_enabled=True, chat_notice="This call is recorded.", chat_notice_first=True)
+    assert bot["captureSignalEnabled"] is True and bot["chatNotice"] == f"This call is recorded. {TOLD}"
+
+
+@pytest.mark.parametrize("slug,ask", [
+    ("unrecorded", {"recording_enabled": False, "chat_notice": "Hello.", "chat_notice_first": True}),
+    ("later", {"recording_enabled": True, "chat_notice": "Hello."}),
+    ("silent", {"recording_enabled": True}),
+    ("long", {"recording_enabled": True, "chat_notice": "x" * 470, "chat_notice_first": True}),
+    ("off", {"capture": False, "recording_enabled": True, "chat_notice": "Hello.", "chat_notice_first": True}),
+])
+async def test_with_a_sentence_no_other_meeting_is_taped_and_its_notice_stays(monkeypatch, slug, ask):
+    bot = await _launch(monkeypatch, slug, **ask)
+    assert bot["captureSignalEnabled"] is False and bot.get("chatNotice") == ask.get("chat_notice")
+
+
+def test_while_a_tape_needs_accepted_terms_no_answer_from_identity_means_no_tape(monkeypatch):
+    from vexa_meeting_api.bots.spawn.bot_context import capture_signal_from_context
+
+    monkeypatch.setenv("VEXA_CAPTURE_SIGNAL_DEFAULT", "true")
+    monkeypatch.setenv("VEXA_CAPTURE_SIGNAL_TERMS", "2027-01-15")
+    assert capture_signal_from_context({}) is False
+    assert capture_signal_from_context({"capture_signal": True}) is True
+    monkeypatch.setenv("VEXA_CAPTURE_SIGNAL_TERMS", " ")
+    assert capture_signal_from_context({}) is True

@@ -70,8 +70,27 @@ requires_pg = pytest.mark.skipif(
 )
 
 #: The tables the production adapter reads/writes, in FK-safe truncation order.
-_TABLES = ("transcriptions", "meeting_sessions", "meetings")
+_TABLES = ("transcriptions", "meeting_sessions", "meetings", "legal_holds", "retention_policies")
 
+
+def legal_holds_with_the_tables() -> None:
+    """Wherever a test makes the meeting tables, the legal hold's functions and trigger are made with them, as the
+    schema step makes them."""
+    try:
+        from sqlalchemy import event, text
+    except ImportError:
+        return
+    from vexa_shared.meeting_tables import Base
+    from vexa_shared.meeting_tables.legal_hold import HOLD_FUNCTIONS, HOLD_TRIGGER, HOLD_TRIGGER_NAME
+
+    @event.listens_for(Base.metadata, "after_create")
+    def _made(_metadata, connection, **_):
+        if connection.dialect.name == "postgresql":
+            for statement in (*HOLD_FUNCTIONS, f"DROP TRIGGER IF EXISTS {HOLD_TRIGGER_NAME} ON meetings", HOLD_TRIGGER):
+                connection.execute(text(statement))
+
+
+legal_holds_with_the_tables()
 
 #: The event-order indexes on `meetings` are expressions over this function; the schema sync creates
 #: it before the tables, so the fixture does too.

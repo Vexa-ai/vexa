@@ -50,9 +50,12 @@ Those marked *community-contributed* were written by a contributor and are off u
 | See why a bot could not join | Google Meet, Microsoft Teams, Zoom, Jitsi | Always | [Guide](/troubleshooting/completion-reasons) |
 | Send a new bot into the same meeting record | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `continue_meeting` | [Guide](/api/meetings) |
 | Read the meeting chat (*experimental*) | Google Meet, Jitsi | Always | [Guide](/api/meetings) |
-| Send a message to the meeting chat (*experimental*) | Google Meet, Jitsi | Always | [Guide](/api/meetings) |
-| Tell the meeting chat that a bot is there (*experimental*) | Google Meet, Jitsi | Off; turn on with `chat_notice` | [Guide](/how-to/send-a-bot) |
-| Let anyone in the meeting stop the bot by chat (*experimental*) | Google Meet, Jitsi | Off; turn on with `chat_stop_words` | [Guide](/how-to/send-a-bot) |
+| Send a message to the meeting chat (*experimental*) | Google Meet, Microsoft Teams, Zoom, Jitsi | Always | [Guide](/api/meetings) |
+| Tell the meeting chat that a bot is there (*experimental*) | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `chat_notice` | [Guide](/how-to/send-a-bot) |
+| Let anyone in the meeting stop the bot by chat (*experimental*) | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `chat_stop_words` | [Guide](/how-to/send-a-bot) |
+| Leave one person out who asks for it in the chat (*experimental*) | Google Meet | Off; turn on with `chat_leave_out_words` | [Guide](/how-to/send-a-bot) |
+| Leave one person out who asks for it in the chat, on Zoom (*experimental*) | Zoom | Off; turn on with `VEXA_ZOOM_LEAVE_OUT` | [Guide](/how-to/send-a-bot) |
+| Erase what a person said before they asked to be left out (*experimental*) | Google Meet, Zoom | Off; turn on with `chat_leave_out_words` | [Guide](/how-to/send-a-bot) |
 | Limit how many bots a person can run at once | Google Meet, Microsoft Teams, Zoom, Jitsi | Always, `max_concurrent_bots` | [Guide](/api/settings) |
 | Queue bots over the limit instead of refusing (with VEXA_BOT_ADMISSION_MODE=on) | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_ADMISSION_QUEUE` | [Guide](/api/meetings) |
 | Update bots without a release, on some or all | Google Meet, Microsoft Teams, Zoom, Jitsi | Off; turn on with `VEXA_BOT_HOT_SOURCE` | [Guide](/configuration) |
@@ -165,12 +168,17 @@ Those marked *community-contributed* were written by a contributor and are off u
 | Create, change and delete users by API |  | Always | [Guide](/authentication) |
 | Share a meeting by link or with chosen people |  | Always | [Guide](/how-to/share-a-meeting) |
 | See who has access and take it back |  | Always | [Guide](/how-to/share-a-meeting) |
+| See who read a meeting, transcript or recording |  | Off; turn on with `READ_LOG_ENABLED` | [Guide](/how-to/read-log) |
 | Choose who may sign in to the dashboard |  | Off; turn on with `ALLOWED_EMAIL_DOMAINS` | [Guide](/authentication) |
 | Sign in by a one-time link from an email |  | Off; turn on with `SMTP_HOST` | [Guide](/authentication) |
 | Get a Vexa key from a Google sign-in |  | Off; turn on with `VEXA_CONNECT_GOOGLE_CLIENT_IDS` |  |
 | Set your profile photo |  | Always |  |
 | Publish a profile colleagues can see (*experimental*) |  | Off; turn on with `VEXA_FEATURES: public_profiles` | [Guide](/configuration) |
 | Limit request rate and block addresses |  | On; change with `GUARD_ENABLED` | [Guide](/configuration) |
+| Erase meetings after a set number of days |  | Off; turn on with `MEETING_RETENTION_DAYS` | [Guide](/how-to/retention) |
+| Erase what one person said in a finished meeting |  | Always | [Guide](/how-to/retention) |
+| Silence one person in the recording when their words are erased (*experimental*) |  | When you set it up | [Guide](/how-to/retention) |
+| Hold meetings so that nobody can delete them |  | When you set it up | [Guide](/how-to/retention) |
 | Erase recordings and files with the account |  | On; change with `MEETING_API_URL` | [Guide](/authentication) |
 | Delete API keys that have expired |  | Always | [Guide](/authentication) |
 

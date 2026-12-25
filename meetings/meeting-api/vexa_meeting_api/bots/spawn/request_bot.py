@@ -156,6 +156,7 @@ async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: d
             chat_notice=replay.get("chat_notice"),
             chat_notice_first=replay.get("chat_notice_first"),
             chat_stop_words=replay.get("chat_stop_words"),
+            chat_leave_out_words=replay.get("chat_leave_out_words"),
             participant_audio=replay.get("participant_audio"),
             workspace_id=data.get("workspace_id"),
             room_principal=data.get("room_principal"),

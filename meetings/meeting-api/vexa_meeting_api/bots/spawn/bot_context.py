@@ -9,7 +9,7 @@ import httpx
 import os
 from typing import Awaitable, Callable, Optional
 
-from vexa_meeting_api.bots.spawn.env_flags import capture_signal_default
+from vexa_meeting_api.bots.spawn.env_flags import capture_signal_unanswered
 from vexa_meeting_api.machinery.infra.logs import log_event
 
 #: How often one start asks identity before it goes on without an answer.
@@ -94,11 +94,12 @@ def capture_signal_from_context(ctx: dict) -> bool:
     as on compose and Lite, because there prod meetings are the fixture source and an identity blip
     must not silently turn collection off; OFF where the operator set it so, as the Helm chart does,
     because there a blip must not silently turn it ON. A string is not an answer (contract drift).
+    While a tape needs accepted terms (``VEXA_CAPTURE_SIGNAL_TERMS``) no answer means no tape.
     """
     answer = ctx.get("capture_signal")
     if isinstance(answer, bool):
         return answer
-    return capture_signal_default()
+    return capture_signal_unanswered()
 
 
 def bot_name_from_context(ctx: dict) -> Optional[str]:

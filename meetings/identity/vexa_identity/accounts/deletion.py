@@ -7,6 +7,9 @@ outlives a restart of either service. One attempt has the Meeting API erase the 
 
 An attempt acts on one account and one request. It reads both again under the row's lock after the Meeting
 API has answered: a request withdrawn meanwhile removes no row, and an account number is never enough.
+
+A legal hold on the account or on any meeting of it refuses the request, and nothing is recorded. One placed
+while a request is pending makes every attempt fail until it is lifted; the attempt after that deletes.
 """
 from __future__ import annotations
 
@@ -23,6 +26,7 @@ from vexa_identity import db as app_db
 from vexa_identity.accounts import erasure
 from vexa_identity.logs import log_event
 from vexa_identity.membership import orgs as orgs_mod
+from vexa_identity.membership.leave import leave_everywhere
 from vexa_identity.people import pending_deletion
 from vexa_identity.person.photo import storage as photo_storage_mod
 from vexa_identity.schema.models import APIToken, Meeting, MeetingSession, PersonPhoto, Transcription, User
@@ -37,9 +41,11 @@ TRIED_AGAIN = ("The account is closed and its deletion is tried again until it s
 async def delete_now(db: AsyncSession, user_id: int) -> None:
     """The operator's request: stamp the account and make the first attempt. Asking again while one is
     pending makes another attempt at the same request. 404 for no such account; 503 with nothing recorded
-    where nothing says how to reach the Meeting API; 409 or 502 for an attempt that failed."""
+    where nothing says how to reach the Meeting API; 409 with nothing recorded under a legal hold; 409 or 502
+    for an attempt that failed."""
     if (await _user(db, user_id)) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
+    await erasure.refuse_if_held(db, user_id)
     erasure.meeting_api_to_ask(has_meetings=bool(await _meeting_ids(db, user_id)))
     request = await _stamp_attempt(db, await _user(db, user_id, lock=True))
     if request is None:
@@ -159,7 +165,11 @@ async def _erase_then_remove(db: AsyncSession, user_id: int, request: str) -> No
     on Compose and Helm) would fail the delete after it.
 
     The rows go explicitly and in the order of their references, because nothing cascades:
-    `meetings.user_id` is a plain Integer with no ForeignKey to `users`."""
+    `meetings.user_id` is a plain Integer with no ForeignKey to `users`.
+
+    A legal hold is looked for before the Meeting API is asked, and again in the transaction that deletes:
+    one may be placed in between."""
+    await erasure.refuse_if_held(db, user_id)
     known = await _meeting_ids(db, user_id)
     await db.rollback()   # ends the read's transaction; nothing was written
     if erasure.meeting_api_to_ask(has_meetings=bool(known)):
@@ -171,6 +181,7 @@ async def _erase_then_remove(db: AsyncSession, user_id: int, request: str) -> No
     if (pending_deletion.pending(user.data) or {}).get("requested_at") != request:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             detail="the deletion was withdrawn while it ran; the account was not deleted")
+    await erasure.refuse_if_held(db, user_id)
     meeting_ids = await _meeting_ids(db, user_id)
     if meeting_ids - known:
         # Added while the Meeting API was erasing: deleting these rows would leave their files behind.
@@ -182,6 +193,7 @@ async def _erase_then_remove(db: AsyncSession, user_id: int, request: str) -> No
         await db.execute(delete(MeetingSession).where(MeetingSession.meeting_id.in_(meeting_ids)))
         await db.execute(delete(Meeting).where(Meeting.id.in_(meeting_ids)))
     await orgs_mod.remove_personal(db, user)
+    await leave_everywhere(db, user)
     await db.execute(delete(APIToken).where(APIToken.user_id == user_id))
     await db.execute(delete(PersonPhoto).where(PersonPhoto.user_id == user_id))
     await db.delete(user)

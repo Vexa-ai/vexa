@@ -71,8 +71,10 @@ The only thing that changes between platforms is the `platform` value.
     ```bash
     curl -X POST "$API_BASE/bots" \
       -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
-      -d '{"platform":"zoom","native_meeting_id":"81234567890","bot_name":"Vexa"}'
+      -d '{"platform":"zoom","meeting_url":"https://zoom.us/j/81234567890?pwd=...","bot_name":"Vexa"}'
     ```
+
+    Zoom needs the whole `meeting_url`; the number alone is a `422`.
 
     Zoom joins via the **web client**; the native SDK / OBF-token path is not
     carried and returns with the Zoom track — see [Roadmap → Status](/roadmap/status).
@@ -256,8 +258,9 @@ join. Re-authenticate the browser profile and retry.
 
 ## Let the room know, and let it say stop
 
-On Google Meet and Jitsi (the platforms whose bot can write in the meeting chat), two optional fields on
-`POST /bots` make the bot announce itself and honour a stop from the room, with no further call from you:
+On Google Meet, Jitsi, Microsoft Teams and Zoom, optional fields on `POST /bots` make the bot announce itself in the
+meeting chat and honour a stop from the room, with no further call from you. On [Teams](#notice-and-stop-words-on-teams)
+and [Zoom](#notice-and-stop-words-on-zoom) this is an experiment, not yet tried in a live meeting:
 
 ```json
 {
@@ -281,20 +284,203 @@ On Google Meet and Jitsi (the platforms whose bot can write in the meeting chat)
   `don't stop` does not — the bot leaves at once. The meeting completes with `completion_reason: stopped` and
   `reason: chat_stop:<the word>`, on its status and its `meeting.completed` webhook, so your app can tell a
   stop from the room from one of your own.
+- **Which lines count.** A line written after the bot was let in, whether or not the bot posted a notice. A meeting's chat
+  may hold lines from before that, and those never stop the bot. Where the page gives a line's time (Jitsi, Teams), the time
+  decides, with 5 seconds of slack for clocks that differ. Where it does not (Google Meet, Zoom), a line that is already
+  in the chat when the bot first looks does not count, and one that appears below it later does. The bot
+  looks a few seconds after it is let in: **a stop word written in those seconds can be taken for an old line. Write
+  it again.** The bot's log says how many seconds it took.
 - **What stops with a stop word.** As soon as the bot reads the line, before it leaves, it keeps and sends no more sound:
   speech not yet transcribed is dropped, the last seconds of the recording are not stored, and the line itself does
-  not appear in the transcript. What was kept before the line stays until you delete the meeting. A
+  not appear in the transcript. What was kept before the line stays until you delete the meeting, but for the
+  [raw copy](/configuration#captured-signal-tapes), of which
+  this bot keeps nothing: [parts it had sent](/configuration#a-long-meeting-in-parts) are deleted
+  too, or a day later when the service could not be reached at that moment. If it could not be reached while the bot was already
+  sending a copy whole, at the end of the meeting, what had arrived stays until its age, the size budget or you delete it. A
   [screen recording](/how-to/recordings#screen-recording) ends at the same time, without the part that was not sent yet,
   and so does the [live sound of each participant](/how-to/participant-audio).
-  The bot cannot leave out one person and go on with the others.
-- The bot's own lines never count: the chat readers skip what the bot wrote.
+  A stop word ends it for everybody.
+- **`chat_leave_out_words`** (*experimental*, the same limits as `chat_stop_words`): whoever writes one of these lines is
+  left out, and the bot goes on with the others. On [Google Meet](#leave-one-person-out-on-google-meet), and on
+  [Zoom](#leave-one-person-out-on-zoom) where the server has switched it on.
+- The bot's own lines never stop it. On Google Meet and Jitsi the chat readers skip what is written under its name, so give
+  the bot a name nobody in the meeting has. Teams marks the bot's own lines; where it does not, the bot goes by the name
+  there too. On Zoom every line counts, whoever's name it is under. On Teams and Zoom the bot does not write a line that is
+  itself one of the stop words or leave-out words (`reason: stop_word` on `POST …/chat`).
 - On a server that runs signed-in bots on an image of their own (`VEXA_SIGNED_IN_BOT_PROFILE`), a request for a
   signed-in bot that names any of these fields is a `422`: that image cannot carry them out. A bot that turns out to
   be signed in later (from the queue, or after Google Meet refused the guest) joins without them, and
   `data.chat_unavailable` on the meeting names what was asked for and not done, so you can tell the room yourself. One
   that asked for the notice first does not join.
-- A malformed value is a `422`, and so is any of them on a platform other than Google Meet and Jitsi. Leave them
-  out and nothing changes.
+- **Chat lines in the transcript.** On Google Meet and Jitsi the lines people write are part of the transcript
+  (`source: chat`). On Teams and Zoom they are too, but only when `chat_stop_words` is set, or on Zoom
+  `chat_leave_out_words`: without them the bot does not read the chat.
+- A malformed value is a `422`. So is any of the three on a platform other than Google Meet, Jitsi, Teams and
+  Zoom. Leave them out and nothing changes.
+
+### Notice and stop words on Teams
+
+<Warning>
+This is experimental: it has not been tried in a live Teams meeting yet. Teams' web page changes, and the bot finds the
+chat by what that page looks like. Try it in a meeting of your own before you rely on it.
+</Warning>
+
+The request is the same, with `"platform": "teams"`.
+
+- **The notice is one line.** A line break in it would send what stands before it, so the bot puts a space there. The same
+  holds for `POST …/chat`.
+- **With stop words, nothing is kept before the chat can be read.** Teams has the chat in its page only while the chat
+  panel is open. Once it is let in, the bot opens the panel, and transcribes and records nothing until it can read the chat.
+- **A bot that cannot read the chat leaves.** If that takes longer than about 30 seconds, at the start or later, the
+  meeting completes with `completion_reason: stopped` and `reason: chat_not_readable`. An organisation can switch the
+  meeting chat off or close it to guests, and a bot joins as a guest.
+- **Send a notice together with stop words.** In a chat where nobody has written yet, Teams may show a field to write in and
+  no list of messages. The bot then posts its notice after those 30 seconds and looks for the list again. With no notice
+  to post it leaves.
+- **When the notice cannot be posted** the bot stays and nobody was told, unless you asked for `chat_notice_first`. Its log
+  says why, for example `no_composer` when the chat takes no line from it.
+- With `chat_notice` alone the bot opens the panel to write, and it stays open. It does not read the chat then.
+- The panel takes the place of the list of participants in the bot's own window. The bot reads the names of speakers from
+  their tiles, not from that list.
+- In a breakout room the bot cannot always tell the room's chat from the meeting's.
+
+### Notice and stop words on Zoom
+
+<Warning>
+This is experimental: it has not been tried in a live Zoom meeting yet. Zoom's web page changes, and the bot finds the
+chat by what that page looks like. Try it in a meeting of your own before you rely on it.
+</Warning>
+
+```json
+{
+  "platform": "zoom",
+  "meeting_url": "https://zoom.us/j/123456789?pwd=...",
+  "bot_name": "Anna's notes",
+  "chat_notice": "Anna's notes is taking notes. Write stop to end it.",
+  "chat_stop_words": ["stop", "no notes"]
+}
+```
+
+- **The notice goes to everyone or not at all.** Zoom can send a line to one person. The bot looks whom the next line goes
+  to and chooses everyone. When the host does not allow that, or the page says it in words the bot does not know, it
+  sends nothing. In a meeting whose chat goes on after it ("Meeting Group Chat"), people of that chat who are not in the
+  meeting see the line too.
+- **When the notice cannot be posted**, for example because the host closed the chat, the bot stays and nobody was told.
+  Ask for `chat_notice_first` if it should leave instead. Its log says why: `chat_restricted` when the chat is closed or a
+  line to everyone is not allowed, `no_composer` when it found no field to write in.
+- **With stop words, nothing is kept before the chat can be read.** Zoom has the chat in its page only while the chat panel is open. Once it
+  is let in, the bot opens the panel and looks for the messages. Until it finds them, nothing is transcribed or
+  recorded.
+- **A bot that cannot read the chat leaves.** If that takes longer than about 30 seconds, for example because there
+  is no chat panel or Zoom changed its page, the bot leaves, and the meeting completes with
+  `completion_reason: stopped` and `reason: chat_not_readable`. If the panel closes during the meeting the bot opens it
+  again and reads the messages the panel then shows; if the chat stays unreadable that long, it leaves the same way.
+- The bot looks at the chat half a second after it finds it, so that the messages are drawn. Lines from before that are not
+  put in the transcript, nor are the bot's own.
+- With `chat_notice` alone the bot opens the panel to write, and it stays open. It does not read the chat then.
+- The bot reads what Zoom shows it: messages to everyone and messages sent to the bot, not those between other people.
+- A bot that runs on [your own Zoom SDK image](/deployment-zoom-sdk) has no chat. Asked for stop words, it does not ask to
+  join, and the meeting fails with `completion_reason: stopped` and `reason: chat_not_readable`.
+- **What the bot may not see.** A host who lets nobody write leaves people no way to say stop, and the bot may not notice.
+  Zoom keeps only part of a long chat in its page, so in a burst of messages a line can go unread.
+- With [screen recording](/how-to/recordings#screen-recording) on, the open chat panel is in the picture, with messages sent
+  to the bot alone.
+
+### Leave one person out on Google Meet
+
+*Experimental: not yet measured in live meetings. Use a stop word where you must be sure.*
+
+```json
+{
+  "platform": "google_meet",
+  "native_meeting_id": "abc-defg-hij",
+  "chat_notice": "Anna's notes is taking notes. Write \"not me\" to be left out, or stop to end it for all.",
+  "chat_notice_first": true,
+  "chat_leave_out_words": ["not me"],
+  "chat_stop_words": ["stop"]
+}
+```
+
+When somebody writes one of the words, from then on:
+
+- the bot passes on sound only while Google Meet shows one other person, alone, as speaking. The sound of the person who
+  asked is dropped, their chat lines do not appear, and the meeting's list of people no longer names them;
+- sound whose speaker is in doubt is dropped too: when two people speak at once, when Google Meet shows nobody or
+  somebody without a name as speaking, and for one to two seconds around each change of speaker. The others lose words;
+- while the page does not show exactly one tile of that name, **nobody** is transcribed, as the bot could not tell when
+  they speak. That is so in a large meeting that hides their tile, when somebody of the same name comes in, and also
+  after they have left;
+- what the others were saying at that very moment is lost, as the bot throws away all sound it still holds, and so is
+  about the last second before the bot leaves;
+- the [live sound of each participant](/how-to/participant-audio), if you asked for it, goes on for the others only.
+
+The request cannot be taken back during the meeting.
+
+**What they said before the line is erased after the meeting**, by itself: the lines under that name and the chat
+messages they wrote, as if you had asked to [erase one speaker](/how-to/retention#erase-what-one-person-said). It begins about
+two minutes after the meeting ends, and your [webhook](/webhooks) is told `transcript.speaker_erased`. The same happens when the
+bot could not tell the person apart and left. Until then the lines are in the transcript, and copies that were already taken,
+by a webhook, an export or an open page, are out of Vexa's reach. What also stays:
+
+- speech that the transcript gives to nobody or to somebody else by name, and text that quotes the person, such as notes;
+- everything, while a [legal hold](/how-to/retention#legal-hold) is in force. It is erased when the hold is lifted;
+- lines under another name than the one the chat shows. Letters' size and blanks do not matter;
+- their voice in a recording that an earlier bot made of the same meeting. As the times at which they spoke are erased with
+  their lines, it cannot be [silenced](/how-to/retention#silence-the-person-in-the-recording) later: delete that recording;
+- the earlier words of whoever asks after 256 different names have asked in one meeting. They are left out from then on.
+
+The chat shows a name and does not prove who wrote. Somebody who takes the name of another person before the meeting's end can
+so have that person's lines erased, and nobody is asked first. If two people have the name, the lines of both go.
+
+The bot goes by the name Google Meet shows. If the page shows nobody or two people of the writer's name at that moment, it
+leaves, as with a stop word. Somebody who comes back under another name is a new person.
+
+**It holds for this bot only.** A bot you send again, to the same meeting too, does not know who asked: it posts the notice
+again, and the person has to write the word again. While the meeting runs, the API does not tell you that somebody was left out. A bot that joins
+from a calendar never leaves one person out, and may record, so do not let one join the same meeting.
+
+Whoever is heard through somebody else's microphone, such as one device for a whole room, cannot be left out: Google Meet
+shows the other name. If others name the person, or repeat what they said, that is in the transcript.
+
+A recording holds everybody's voice, so this option needs one that is off: `recording_enabled: true` is a `422`, and when
+you leave it out nothing is recorded. No [raw copy](/configuration#captured-signal-tapes) is kept either. It needs a
+`chat_notice` and `chat_notice_first: true`, as people have to know the word before they are heard.
+
+### Leave one person out on Zoom
+
+<Warning>
+This is experimental, and how well it works has **not been measured** in live meetings. Somebody who asked to be left out may
+still be transcribed. Use a stop word where you must be sure.
+</Warning>
+
+It is switched off. Whoever runs the server switches it on with `VEXA_ZOOM_LEAVE_OUT=true` on the meetings API (Helm:
+`meetingApi.zoomLeaveOut: "true"`). Without it the request is a `422` that names the setting. The request is the same as on
+[Google Meet](#leave-one-person-out-on-google-meet), with `"platform": "zoom"`, and what stands there about the notice, the
+recording, the raw copy, a bot sent again and a bot from a calendar holds here too. So does what stands about
+[the chat on Zoom](#notice-and-stop-words-on-zoom): the bot leaves when it cannot read it.
+
+Zoom gives the bot a sound track for each person who speaks, but not whose it is. The bot works that out from the
+active speaker Zoom shows, which comes late and is sometimes the wrong one. When somebody writes one of the words, from
+then on:
+
+- a track the bot takes for that person's is dropped, their chat lines do not appear, and the meeting's list of people no
+  longer names them;
+- **the others are transcribed only once the bot is sure which track is theirs.** For that Zoom has to turn to them three
+  times shortly after they alone began to speak. What they say before that is lost. Somebody who speaks once, or always
+  together with others, may never appear. The bot counts from the start of the meeting, so it may know some of them already;
+- somebody whose name was never seen on the page beside the name of the person who asked is not transcribed, as it could be
+  the same person under a new name. Two people of one name are not transcribed either;
+- while the bot cannot see who is speaking, nobody is transcribed;
+- text comes about 3.5 seconds later, and what was said in the last seconds before the bot leaves is lost, as is what the
+  others were saying at the very moment of the request.
+
+**What cannot be split.** Several people at one room device are one track with one name, and so are several people on one
+phone line. If one of them asks, all of them are left out when the name they write under is the name of that device, and
+otherwise none. Somebody who only dialled in cannot write in the chat. Whoever is heard through another person's microphone is
+on that person's track.
+
+If the page shows nobody or two people of the writer's name at that moment, the bot leaves, as with a stop word. In both
+cases [what they said before](#leave-one-person-out-on-google-meet) is erased after the meeting.
 
 ## When the bot leaves on its own
 

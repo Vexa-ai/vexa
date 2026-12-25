@@ -16,7 +16,7 @@ from vexa_meeting_api.bots.spawn.planned_claim import claimed_plan_data
 from vexa_meeting_api.bots.spawn.ports.seats import SEAT_STATUSES
 from vexa_meeting_api.bots.spawn.sql.meeting_rows import _row_to_dict
 from vexa_meeting_api.bots.spawn.sql.seats import (
-    account_lock, end_stale_in_room, refuse_busy_sign_in, require_free_seat,
+    account_lock, end_stale_in_room, refuse_busy_sign_in, refuse_lossy_claim, require_free_seat,
 )
 from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT
 from vexa_meeting_api.meeting.tables.models import Meeting, new_session
@@ -75,6 +75,7 @@ class SqlAdmissionQueue:
             )).scalars().first()
             if planned is not None:
                 kept = dict(planned.data) if isinstance(planned.data, dict) else {}
+                await refuse_lossy_claim(db, planned, kept, data)
                 kept.pop("stop_requested", None)
                 kept.pop(STOP_REQUESTED_AT, None)
                 claim_earlier_run(kept)

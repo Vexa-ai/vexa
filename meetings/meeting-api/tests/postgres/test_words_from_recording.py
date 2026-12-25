@@ -118,3 +118,54 @@ def test_a_deleted_meeting_gets_no_transcription():
         assert await _sources(store, mid) == []
 
     asyncio.run(_with_meeting(check))
+
+
+async def _set(sf, mid, key: str, value) -> None:
+    from sqlalchemy import text
+
+    async with sf() as db:
+        await db.execute(text("UPDATE meetings SET data = data || jsonb_build_object(CAST(:key AS text), "
+                              "CAST(:value AS jsonb)) WHERE id = :mid"),
+                         {"key": key, "value": value, "mid": mid})
+        await db.commit()
+
+
+@pytest.mark.parametrize("key, value", [("speakers_erased", '[{"at": "2027-01-15T09:00:00Z", "segments": 1}]'),
+                                        ("refused_speakers", '["Ann"]')])
+def test_a_meeting_with_somebody_left_out_gets_no_words_from_the_recording(key, value):
+    """The recording still has their voice, and its words carry no name: an erase by name would leave them."""
+    async def check(store, sf, meeting, now, start):
+        mid = await meeting()
+        await _set(sf, mid, key, value)
+        assert mid not in [m["id"] for m in await store.meetings_with_gaps(now - timedelta(days=1), now)]
+        assert await store.start_gap_fill(mid, now, lease_sec=720) is None
+        assert await _sources(store, mid) == []
+
+    asyncio.run(_with_meeting(check))
+
+
+@pytest.mark.parametrize("key, value", [("speakers_erased", '[{"at": "2027-01-15T09:00:00Z", "segments": 1}]'),
+                                        ("refused_speakers", '["Ann"]')])
+def test_a_step_at_work_when_somebody_is_left_out_stores_nothing(key, value):
+    async def check(store, sf, meeting, now, start):
+        mid = await meeting()
+        run = await store.start_gap_fill(mid, now, lease_sec=720)
+        assert run is not None
+        await _set(sf, mid, key, value)          # the erase, or the person's no, commits while the step works
+        assert not await _fill(store, mid, run, start)
+        assert await _sources(store, mid) == []
+
+    asyncio.run(_with_meeting(check))
+
+
+def test_a_transcription_at_work_when_somebody_asks_to_be_left_out_stores_nothing():
+    async def check(store, sf, meeting, now, start):
+        mid = await meeting()
+        held = await store.start_transcription_run(7, mid, lease_sec=720, counted=False)
+        await _set(sf, mid, "refused_speakers", '["Ann"]')
+        assert await store.replace_transcript(mid, held["run_id"], [_row("deferred", 1.0)], replaced=[],
+                                              outcome={}) == "speaker_refused"
+        assert await _sources(store, mid) == []
+        assert await store.start_transcription_run(7, mid, lease_sec=720, counted=False) == {"refused": "speaker_refused"}
+
+    asyncio.run(_with_meeting(check))

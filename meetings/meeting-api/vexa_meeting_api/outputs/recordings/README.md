@@ -9,7 +9,7 @@ and stamps the JSONB media-file.
 
 ## Front door
 - `build_router(repo, storage)` — the mountable routes (the unified app mounts them): POST
-  `/internal/recordings/upload`, GET `/recordings`, GET `/recordings/{id}/master`.
+  `/internal/recordings/upload`, POST `/internal/recordings/signal/settle`, GET `/recordings`, GET `/recordings/{id}/master`.
 - `upload_chunk(...)` / `finalize_master(...)` — the flow core (callable directly in tests).
 - `apply_chunk_to_recording` / `chunk_storage_key` / `master_storage_key` /
   `new_recording_numeric_id` / `session_recording_numeric_id` — the pure JSONB record materializers (no IO/DB).
@@ -33,6 +33,9 @@ and stamps the JSONB media-file.
 | `record.py` | the recording's entry in the row, and what a chunk changes in it |
 | `storage_keys.py`, `media.py` | object keys and stores; formats and content types |
 | `signal_tapes.py`, `signal_tape_budget.py` | the tapes of what a bot heard, and how much of them is kept |
+| `signal_tape_marks.py` | which tapes are kept longer, why and until when, and which faults of a call the service marks by itself |
+| `signal_tape_withdrawal.py` | the last word on a tape in parts: kept, taken back because the meeting said no, or never said |
+| `signal_tape_doors.py` | reading a tape: an instance admin only, and only with a row in the read log; setting its mark |
 | `deletion.py`, `shared_access.py` | deleting a recording; whose recordings a person may also read |
 | `codec.py`, `media_metadata.py` | joining chunks; making the result seekable |
 

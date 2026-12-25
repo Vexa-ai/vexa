@@ -46,7 +46,7 @@ are public.
 | `VEXA_MISSED_OPEN_MS` | `12000` | Teams and Zoom, where a meeting is one mixed audio stream: how many milliseconds of speech may pass without a detected start of a turn before the bot opens the turn itself. Forwarded to spawned bots. Helm: `runtime.speakerStream.missedOpenMs`. |
 | `VEXA_SCREENSHOT_DIR` | `/app/storage/screenshots` | The folder in the bot container for the pictures a join takes, where the bot also looks for the picture of a failed join. It must be writable for the bot. Forwarded to spawned bots. Helm: `runtime.screenshotDir`. |
 | `BOT_HIDE_AUTOMATION` | on | Whether a meeting bot's browser hides from the page that it is automated: it masks `navigator.webdriver` and other automation signs, and reports an Intel graphics card instead of the software renderer. `false` launches a plain browser; Google Meet may then refuse more guest bots. The bot always shows its own name in the meeting. Forwarded to spawned bots. |
-| `VEXA_TEAMS_SECOND_ENTRY` | on | Microsoft Teams, bots that join as a guest: when the page shows others speaking for 45 seconds but gives no sound stream, the bot asks once more to enter, on a second page, and keeps its first seat until it is let in. `off` or `false`: it does not. It needs 900 MiB of free memory in the bot's container. Forwarded to spawned bots. Helm: `runtime.teamsSecondEntry`. |
+| `VEXA_TEAMS_SECOND_ENTRY` | on | Microsoft Teams, bots that join as a guest: when the page shows others speaking for 45 seconds but gives no sound stream, the bot asks once more to enter, on a second page, and keeps its first seat until it is let in. `off` or `false`: it does not. A bot with stop words has to read the chat on the second page too, or it leaves with `chat_not_readable`. It needs 900 MiB of free memory in the bot's container. Forwarded to spawned bots. Helm: `runtime.teamsSecondEntry`. |
 | `VEXA_CSRC_INACTIVE_MS` | `800` | Microsoft Teams: how long the transport sensor holds a contributing source active after its last observed contribution before it synthesizes a deactivation. Forwarded to spawned bots. Range `100`–`10000`; another value stops the start of the runtime. |
 | `RECORD_VIDEO` | (unset) | `true` = every meeting that is recorded also gets a **screen recording**: the bot's display and the meeting's sound, as HLS, beside the audio recording, which is unchanged. Its address is `playback_url.hls` on the recording. It costs CPU and storage per bot; tell the people in the meeting. |
 | `RECORD_VIDEO_CODEC` | `h264` | `h264` plays in every browser. `hevc`, `vp9` and `av1` are smaller and play in fewer. |
@@ -372,16 +372,74 @@ when `meetingApi.extraEnv` also sets one of them.
 A bot also keeps a raw copy of its meeting, the sound, captions and speaker events as it captured them, so that a
 transcription fault can be replayed. **It writes the sound even when recording is off** (`recording_enabled: false`). The
 copy lies in the storage bucket under `signal/`, and is deleted with the meeting, or earlier when all copies together
-pass 50 GiB: the oldest go first.
+pass 50 GiB: the oldest go first. With `SIGNAL_TAPE_KEEP_DAYS` they may pass it. You can also set an age, after which a copy is deleted even when there is room.
+No copy is kept of a meeting that the bot left because somebody wrote a stop word, or because it could not post its
+notice or read the chat it had to read. Nor is one kept when it was not let in before it could do that. A copy that an earlier
+bot of the same meeting has already stored stays.
 
 It is on by default in Compose and Lite, and off in the Helm chart. To switch it off, set `VEXA_CAPTURE_SIGNAL_DEFAULT=false`:
 in `.env` for Compose, with `-e` for Lite. An administrator's setting and an account's own setting come before it. Bots
 already in a meeting go on as they started, and copies already in the bucket stay until you delete them or their meeting.
 
+To keep copies only of meetings that were told so, set `VEXA_CAPTURE_SIGNAL_NOTICE` to the sentence that says it. A bot then
+keeps a copy only when the meeting is recorded and was asked for with `chat_notice` and `chat_notice_first`, and it adds your
+sentence to that notice. Everyone else's meetings go on without a copy. People who join later, or by phone, may not see the chat.
+
+To keep copies only for accounts that accepted your terms, set `VEXA_CAPTURE_SIGNAL_TERMS` to their version, and
+[record each acceptance](/api/settings#accepted-terms-admin-tier). An account without it gets no copy, whatever its own setting or the
+platform's says. This is about the account whose bot it is; the other people in the meeting are told by the notice above.
+
+An instance admin fetches a copy through the API, and [each fetch is written down](/how-to/read-log#raw-copies). With the read log off
+the API hands out none.
+
+**Before you go back to an older version, switch the copies off** (`VEXA_CAPTURE_SIGNAL_DEFAULT=false`, and the settings of the
+platform and of accounts). The older version does not know the sentence, the terms or the ages: it copies every meeting, told or not, and
+deletes none by age. It keeps a marked copy with no end, too. Keep the bot image and meeting-api on one version for the same reason.
+
+#### A long meeting in parts
+
+A bot sends its copy when the meeting is over, and stops copying at `VEXA_CAPTURE_SIGNAL_MAX_BYTES`. So a long meeting is copied
+only in part, and a bot that dies leaves nothing. With `VEXA_CAPTURE_SIGNAL_PART_BYTES` the bot sends the sound in numbered parts
+while the meeting goes on (`captured-signal.0001`, `captured-signal.0002`, …) and deletes each from its own disk once it is stored.
+The size limit then holds only for what is not sent yet. Each part can be read by itself. The first is of a random smaller size, so that bots started
+together do not all send at the same moment. A meeting shorter than its first part
+is still sent whole, at the end.
+
+- **The copy says whether it is whole.** Its `observations` part ends with `tape-parts`: how many parts there are, and the names of
+  those that could not be sent. Numbered parts without that line are from a bot that died, or that was stopped before it could finish.
+- **When somebody writes a stop word, the parts already sent are deleted too**, at once and not at the end of the meeting. A part
+  that arrives late is refused. Under a [legal hold](/how-to/retention) the parts stay until the hold is lifted, and the next sweep
+  then deletes them; meanwhile the API shows none of them.
+- **Parts are kept only once the bot has said that the meeting ended and nobody said no.** If that word does not come, because the
+  bot died, because it was stopped before it had sent everything, or because nothing could be reached when it left, meeting-api cannot know whether somebody had said no. It then deletes the parts
+  a day after the last one came, and the API shows none of them until then. So in a meeting with stop words a bot that dies
+  leaves no copy, or one for a day.
+- **A copy sent whole has no such wait.** Somebody may write a stop word in the moments while the bot is sending it, after the
+  meeting. The bot then asks meeting-api to delete what has arrived. If meeting-api cannot be reached at that moment, the bot ends
+  and what had arrived stays: delete the meeting to remove it.
+- **Where the bot was given no stop words, a bot that dies leaves the parts it had sent**, and what the captions, the speech service
+  and its log had said up to the last of them. What it heard since is lost, up to one part and whatever had not been sent.
+  Meetings joined through a source other than the browser count as meetings with stop words, because there the permission can be
+  taken back.
+
+meeting-api has to be on this version before you set it: an older one refuses the parts, and the sound of a long meeting is lost.
+Before you go back to an older meeting-api, take the setting out and wait a day, and where a legal hold keeps
+such parts, until the hold is lifted and the next sweep has deleted them: the older one knows neither that a copy
+is not to be kept nor that its deletion waits for a legal hold, and shows such parts to an instance admin.
+
+#### Settings
+
 | Variable | Default | Purpose |
 |---|---|---|
 | `VEXA_CAPTURE_SIGNAL_DEFAULT` | `true` (unset); the Helm chart sets `false` | Whether a bot tapes its raw captured signal (audio, captions, speaker events) to the bucket under `signal/`, when neither the account nor the platform setting `diagnostics.capture_signal` says otherwise. Read by admin-api (the last tier of its answer) and by meeting-api (its fallback when identity gives no answer). Accepts `true`/`1`/`yes`/`on` and `false`/`0`/`no`/`off`; anything else stops both services at boot. Empty or unset, as in Compose and Lite, means `true`. Helm: `diagnostics.captureSignal` (default `"false"`). See [Captured-signal tapes](/deployment-kubernetes#captured-signal-tapes-off-by-default). |
-| `VEXA_CAPTURE_SIGNAL_MAX_BYTES` | `262144000` (250 MiB) | The size at which a bot stops writing its tape. Forwarded to spawned bots. Helm: `runtime.captureSignalMaxBytes`. |
+| `VEXA_CAPTURE_SIGNAL_NOTICE` | empty (a copy does not depend on a notice) | meeting-api: the sentence that tells a meeting about its copy. While it is set, only a recorded meeting whose notice is posted before anything is heard is taped. No copy is kept where the notice and the sentence together pass 500 characters. In Lite the sentence must not hold a double quote. Helm: `diagnostics.captureSignalNotice`. |
+| `VEXA_CAPTURE_SIGNAL_TERMS` | empty (a copy does not depend on it) | The version of your terms an account must have accepted before a copy of its meetings is kept. Set it on admin-api and meeting-api alike. Letters, digits, `.`, `_` and `-`, at most 40; anything else stops admin-api at boot. Helm: `diagnostics.captureSignalTerms`. |
+| `SIGNAL_TAPE_MAX_AGE_DAYS` | empty (no age) | meeting-api: a copy is deleted this many days after it was stored. Copies that are already older go at the first sweep, within 15 minutes. One under a legal hold stays, and so does one [marked to be kept](/how-to/read-log#keep-one-longer), which has the age of the next row. Helm: `diagnostics.captureSignalMaxAgeDays`. |
+| `SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS` | empty (no age) | meeting-api: the same for a copy marked to be kept, by an object named `PROMOTED` beside it. Its age also counts from when it was stored. Helm: `diagnostics.captureSignalPromotedMaxAgeDays`. |
+| `SIGNAL_TAPE_KEEP_DAYS` | empty (the budget may take any copy) | meeting-api: for this many days after a copy was stored, the size budget (`SIGNAL_TAPE_BUDGET_BYTES`, 50 GiB) does not delete it. The bucket may then grow past the budget; the log says so (`signal_tape_budget_unreclaimable`). The two ages above and a deletion somebody asks for still delete it. Helm: `diagnostics.captureSignalKeepDays`. |
+| `SIGNAL_TAPE_FAULT_DAYS` | empty (none is marked) | meeting-api: the copy of a call that ended with a fault is [marked to be kept](/how-to/read-log#keep-one-longer) for this many days, at most 366, **also when that is longer than `SIGNAL_TAPE_MAX_AGE_DAYS`**. If you told people how long a copy is kept, tell them this number too, or set `SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS`. Helm: `diagnostics.captureSignalFaultDays`. |
+| `VEXA_CAPTURE_SIGNAL_MAX_BYTES` | `262144000` (250 MiB) | The size at which a bot stops writing its tape: about 50 minutes of one sound stream, less where each participant has a stream of their own. In the copy of a longer meeting the sound, the captions and the speaker events stop there, and its `observations` part says so (`tape-capped`) with the time. **The answers of the speech service, the transcript and the bot's log in the same copy go on to the end of the meeting.** With parts (below) it is what may lie in the bot unsent, not the length of the meeting. Forwarded to spawned bots. Helm: `runtime.captureSignalMaxBytes`. |
+| `VEXA_CAPTURE_SIGNAL_PART_BYTES` | empty (the copy is sent whole, at the end) | The size of the [parts](#a-long-meeting-in-parts) in which a bot sends the sound of its copy while the meeting goes on: a number of bytes, at least `1048576` (1 MiB) and less than `VEXA_CAPTURE_SIGNAL_MAX_BYTES`. Anything else means empty, and the bot's log says so (`capture_signal.part_size_invalid`). Forwarded to spawned bots. Helm: `runtime.captureSignalPartBytes`. |
 
 ## Auto-join & calendar sync
 
@@ -405,7 +463,13 @@ still boots.
 | `VEXA_CALENDAR_LOCAL_TIME_FROM` | empty (always the event's own time zone) | meeting-api: only for an install that planned repeating calendar events by stepping them in UTC. An ISO-8601 time with an offset (`2027-01-01T04:00:00Z`): calls before it keep the time that gave them, calls from it on have the event's own. Every replica needs it ten minutes before that time. Do not change it once it has passed. Anything else refuses the boot. |
 | `VEXA_CALENDAR_LOCAL_TIME_UNTIL` | empty (for good) | meeting-api: the way back from `VEXA_CALENDAR_LOCAL_TIME_FROM`. Calls from this time on are stepped in UTC again. Set without the other, it refuses the boot. |
 | `VEXA_MEETING_HOST_ALLOW` | empty (every meeting host must resolve publicly) | meeting-api: meeting servers inside your network a bot may join, as exact host names and CIDRs (`jitsi.corp.example,10.20.0.0/16`) — an on-prem Jitsi, or a Zoom front door on the corporate network. A bot's `meeting_url` must be on its platform's hosts (Meet `meet.google.com`; Teams `teams.microsoft.com`, `teams.live.com`, the government clouds; Zoom `zoom.us` and its subdomains), or, for Jitsi and Zoom front doors, on a host of the organisation's choosing; every address the host resolves to must be public unless it is listed here. A listed name is also accepted as a Jitsi or Zoom host, and a bot types a room's password into a Jitsi room embedded from it over https: list only hosts you trust with both. The bot's browser holds every navigation and redirect to the same rule. Loopback, link-local/cloud metadata and reserved ranges are never admitted; an entry covering them, a wildcard, a URL or a malformed name refuses the boot. Helm: `meetingApi.meetingHostAllow`. |
+| `READ_LOG_ENABLED` | `false` | meeting-api: write a row when somebody opens a meeting, transcript or recording. Lists are [not in it](/how-to/read-log#not-in-the-log). See [Read log](/how-to/read-log). |
+| `READ_LOG_STRICT` | `false` | meeting-api: refuse a read whose row cannot be written, with `503`. Off, the read is served and the failure is logged and counted. On without `READ_LOG_ENABLED`, meeting-api refuses to start. |
+| `READ_LOG_KEEP_DAYS` | empty (no row is ever removed) | meeting-api: after how many days a row is removed. It is written on each row as it is added, so a change is for later rows only. |
+| `READ_LOG_DATABASE_URL` | empty (the service's own login) | meeting-api: `postgresql://` address of a database login that may only add rows to `read_log`. A secret. |
 | `VEXA_AUTO_JOIN_BLOCK` | empty (no deployment-wide block) | meeting-api: domains (with subdomains) and exact addresses the auto-join sweep never joins, for every account, matched on organiser, invitees and the meeting link's host. Each person's own `auto_join_block` applies on top. A malformed entry refuses the boot. Manual `POST /bots` is not affected. Helm: `calendar.autoJoinBlock`. |
+| `MEETING_RETENTION_DAYS` | empty (nothing is erased by age) | meeting-api: a meeting's transcript, recordings and raw capture are erased this many days after it ended. Meetings that are already older go first, from the first sweep on. An account's or a workspace's own age comes first, and a meeting under a legal hold stays: see [Retention and legal hold](/how-to/retention). Helm: `meetingApi.retentionDays`. |
+| `MEETING_RETENTION_SWEEP_INTERVAL_S` | `3600` | How often meetings past their age are looked for. |
 | `ADMIN_API_URL` | — | admin-api base URL for the sweeps' internal lookups (spawn context, calendar configs). |
 
 ## Hot bots

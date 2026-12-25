@@ -76,6 +76,8 @@ def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) 
         data["voice_agent_enabled"] = True
     if ask.chat_notice_first:        # who asked for it, countable before a release that does not know it is put back
         data["chat_notice_first"] = True
+    if ask.chat_leave_out_words:     # somebody may be left out: no summary is made of the meeting; the words stay unstored
+        data[LEAVE_OUT_MARK] = True
     if facts.chat_unavailable:
         data["chat_unavailable"] = facts.chat_unavailable
     if ask.room_principal:
@@ -94,6 +96,16 @@ def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) 
     data.update(_sound_hosts(facts, {}))
     data.update(_webhook(ask))
     return data
+
+
+#: ``meeting.data`` key: a bot of this meeting was sent with words that leave their writer out. Once set it stays for the
+#: meeting, also after a later bot without them; the words themselves are not kept.
+LEAVE_OUT_MARK = "chat_leave_out_words"
+
+
+def _leave_out_mark(ask: SpawnRequest) -> dict:
+    """The mark for a run sent with leave-out words; nothing for one without, so an earlier run's mark stays."""
+    return {LEAVE_OUT_MARK: True} if ask.chat_leave_out_words else {}
 
 
 def _longest(ask: SpawnRequest) -> Optional[int]:
@@ -151,6 +163,7 @@ def continued_row(ask: SpawnRequest, facts: RunFacts, reused: dict) -> dict:
         "gap_fill": None,
         **(facts.hot_used or {}),
         **_sound_hosts(facts, before),
+        **_leave_out_mark(ask),
     }
     if facts.signed_in.userdata_path:
         patch["auth_userdata_path"] = facts.signed_in.userdata_path
@@ -171,7 +184,7 @@ def respawned_row(ask: SpawnRequest, facts: RunFacts, respawn_of: dict) -> dict:
     """The change to a row whose bot is started again: this run's admission, account and hot choice."""
     before = respawn_of.get("data") or {}
     patch: dict[str, Any] = {"service_authority": facts.authority, "leave_times": recorded_leave_times(ask),
-                             **_sound_hosts(facts, before)}
+                             **_sound_hosts(facts, before), **_leave_out_mark(ask)}
     if (longest := _longest(ask)) is not None:
         patch["max_bot_time"] = longest
     if facts.leave_times_held:

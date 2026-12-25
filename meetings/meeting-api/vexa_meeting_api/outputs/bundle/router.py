@@ -14,6 +14,7 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 
 from vexa_meeting_api.doors.inbound.caller import resolve_user_id
+from vexa_meeting_api.machinery import read_log
 from vexa_meeting_api.outputs.bundle.archive import (
     MAX_BUNDLE_BYTES, MAX_PARTS_BYTES, BundleRefused, IntakeSlots, read_parts, spool,
 )
@@ -80,11 +81,12 @@ def build_router(
     @router.get(EXPORT_PATH)
     async def export_meeting_bundle(
         meeting_id: int,
+        request: Request,
         media: bool = Query(default=True, description="Include recordings (false: transcript and metadata only)."),
         x_user_id: Optional[str] = Header(default=None),
         x_user_workspaces: Optional[str] = Header(default=None),
     ):
-        return await export(meeting_id, media, x_user_id, x_user_workspaces)
+        return await export(request, meeting_id, media, x_user_id, x_user_workspaces)
 
     @router.post(EXPORT_PATH)
     async def export_meeting_bundle_with_parts(
@@ -104,9 +106,10 @@ def build_router(
         except BundleRefused as refused:
             raise _refused(refused, span="meetings.bundle.export", user_id=user_id,
                            meeting_id=meeting_id, fields={"parts": True})
-        return await export(meeting_id, media, x_user_id, x_user_workspaces, parts=parts)
+        return await export(request, meeting_id, media, x_user_id, x_user_workspaces, parts=parts)
 
-    async def export(meeting_id: int, media: bool, x_user_id, x_user_workspaces, parts=None) -> Response:
+    async def export(request: Request, meeting_id: int, media: bool, x_user_id, x_user_workspaces,
+                     parts=None) -> Response:
         """Run one export and answer the zip as a download, never cached. Logs
         ``meeting_bundle_exported`` or ``meeting_bundle_export_failed``. The caller's workspaces
         are read so a member who can see the meeting is told it is not theirs to export, not
@@ -124,6 +127,7 @@ def build_router(
                       span="meetings.bundle.export", user_id=user_id, meeting_id=str(meeting_id),
                       fields={"status": status, "detail": e.detail})
             raise HTTPException(status_code=status, detail=e.detail)
+        await read_log.note_read(request, read_log.EXPORT, read_log.What(meeting_id))
         log_event("meeting_bundle_exported", audience="user", span="meetings.bundle.export",
                   user_id=user_id, meeting_id=str(meeting_id),
                   fields={"bytes": len(archive), "media": media,

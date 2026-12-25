@@ -20,9 +20,11 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from vexa_meeting_api.meeting.record.fakes import InMemoryMeetings
+from vexa_meeting_api.meeting.retention.fakes import InMemoryRetention
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.meeting.sharing.fakes import InMemoryShares
 from vexa_meeting_api.outputs.transcripts.cursor import changed_after, changed_since, iso
+from vexa_meeting_api.outputs.transcripts.ports import SPEAKERS_ERASED_FIELD, takes_no_more_words
 from vexa_meeting_api.outputs.transcripts.segment_time import in_time_order
 
 
@@ -40,7 +42,7 @@ def _segment_to_api(seg: dict) -> dict:
     return out
 
 
-class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
+class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings, InMemoryRetention):
     """A dict-backed ``TranscriptStore``. Owner-scoped by ``user_id`` (the authorization
     boundary). Keyed internally by the synthetic ``meeting_id``.
 
@@ -55,11 +57,15 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
         #                data, segments: {segment_id: seg}}
         self._meetings: dict[int, dict] = {}
         self._next_id = 1
+        self._holds: list[dict] = []
+        self._ages: dict[tuple[str, str], int] = {}
         # {meeting_id: {segment_id: when}}: the withdrawn segments ``?since=`` reports.
         self._retracted: dict[int, dict[str, str]] = {}
         # Optional live-segment redis (fakeredis in tests) — mirrors the prod adapter's split
         # between the in-flight hash (redis) and the durable rows (the dict standing in for PG).
         self._redis = redis_client
+        self._to_silence: set[int] = set()
+        self._refused_in: set[int] = set()
 
     async def get_transcript_gaps(self, meeting_id) -> list:
         """Mirror of the real store: the stored ``transcript_gaps`` report of a row, ``[]`` when none."""
@@ -75,8 +81,7 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
             m = self._meetings.get(int(meeting_id))
         except (TypeError, ValueError):
             return False
-        data = (m or {}).get("data")
-        return isinstance(data, dict) and bool(data.get("artifact_deletion"))
+        return takes_no_more_words((m or {}).get("data"))
 
     async def erased_meeting_ids(self) -> list:
         return sorted(mid for mid, m in self._meetings.items()
@@ -324,14 +329,18 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
         for sid in ids:
             segs.pop(sid, None)
 
-    async def upsert_segments(self, meeting_id, segments) -> None:
+    async def upsert_segments(self, meeting_id, segments) -> bool:
         """The db-writer's durable sink (the dict stands in for the ``transcriptions`` table):
-        upsert by ``segment_id`` — idempotent, a re-flush updates in place."""
+        upsert by ``segment_id`` — idempotent, a re-flush updates in place. False when the transcript takes no
+        more words."""
         m = self._row_or_placeholder(meeting_id)
+        if takes_no_more_words(m.get("data")):
+            return False
         for seg in segments:
             sid = seg.get("segment_id")
             if sid:
                 m["segments"][sid] = dict(seg)
+        return True
 
     async def settle_finalize_retry(self, meeting_id) -> bool:
         """Mirror of the SqlAlchemy store's settle: clear ``transcript_finalize_failed`` on a
@@ -398,11 +407,13 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
         }
 
     async def replace_transcript(self, meeting_id, run_id, segments, *, replaced, outcome) -> Optional[str]:
+        from vexa_meeting_api.outputs.transcripts import transcription_run
+
         m = self._meetings.get(int(meeting_id))
         if m is not None and (await self.speech_rows(meeting_id))["rows"] != replaced:
             return "changed"
         if not self._finish_transcription_run(meeting_id, run_id, state="done", segments=len(segments), **outcome):
-            return "not_found"
+            return transcription_run.lost_because(m["data"]) if m is not None else "not_found"
         chat = {sid: s for sid, s in m["segments"].items() if s.get("source") == "chat"}
         m["segments"] = {**chat, **{s["segment_id"]: dict(s) for s in segments}}
         self._remember_withdrawn(meeting_id, [r["segment_id"] for r in replaced if r["segment_id"] not in m["segments"]])
@@ -456,6 +467,130 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
         m["segments"].update({r["segment_id"]: dict(r) for r in rows})
         m["data"] = data
         return True
+    async def _erasable(self, user_id, meeting_id, name, all_with_this_name, account):
+        from vexa_meeting_api.outputs.transcripts import one_speaker
+        from vexa_meeting_api.outputs.transcripts.db_writer import segments_hash_key
+
+        m = self._meetings.get(int(meeting_id))
+        if m is None or not share_access.deletable(m.get("user_id"), m.get("data"), user_id, account):
+            return "not_found"
+        refused = one_speaker.refusal(m["status"], m["data"], datetime.now(timezone.utc), name,
+                                      all_with_this_name=all_with_this_name)
+        if refused is None:
+            self._assert_not_held(user_id, int(meeting_id))
+            if self._redis is not None and await self._redis.hlen(segments_hash_key(meeting_id)):
+                return "unsaved"
+        return refused
+
+    async def begin_speaker_erase(self, user_id, meeting_id, name, *, all_with_this_name, silence=None,
+                                  account=False) -> dict:
+        from vexa_meeting_api.outputs.silence import record
+
+        refused = await self._erasable(user_id, meeting_id, name, all_with_this_name, account)
+        if refused:
+            return {"refused": refused}
+        m = self._meetings[int(meeting_id)]
+        begun = {"run": dict(m["data"].get("transcription_run") or {})}
+        if silence is None:
+            return begun
+        rows = [s for s in m["segments"].values() if s.get("source") != "chat"]
+        m["data"], answer = record.planned(m["data"], rows, silence["earlier"], name, silence["store"],
+                                           datetime.now(timezone.utc))
+        return answer if answer.get("refused") else {**begun, **answer}
+
+    async def erase_speaker(self, user_id, meeting_id, name, *, all_with_this_name, run, versions,
+                            version_segments, scrubbed_before, silencing=None, account=False) -> dict:
+        from vexa_meeting_api.outputs.silence import record
+        from vexa_meeting_api.outputs.transcripts import one_speaker
+
+        refused = await self._erasable(user_id, meeting_id, name, all_with_this_name, account)
+        if refused:
+            return {"refused": refused}
+        mid = int(meeting_id)
+        m = self._meetings[mid]
+        if (m["data"].get("transcription_run") or {}) != run:
+            return {"refused": "changed"}
+        data = record.after_words_erased(m["data"], datetime.now(timezone.utc), silencing)
+        if data is None:
+            return {"refused": "changed"}
+        rows = list(m["segments"].values())
+        theirs = [s for s in rows if one_speaker.is_said_by(name, s)]
+        before = {"id": mid, "user_id": m["user_id"], "platform": m["platform"],
+                  "native_meeting_id": m["native_meeting_id"], "data": m["data"]}
+        m["data"], answer = one_speaker.outcome(
+            data, rows, theirs, datetime.now(timezone.utc), name=name, versions=versions,
+            version_segments=version_segments, scrubbed_before=scrubbed_before)
+        m["segments"] = {sid: s for sid, s in m["segments"].items() if not one_speaker.is_said_by(name, s)}
+        return {**answer, "row": before, "silencing": record.shown(m["data"])}
+
+    async def change_silencing(self, meeting_id, change, *, destroys=False):
+        m = self._meetings.get(int(meeting_id))
+        if m is None:
+            return None
+        if destroys:
+            self._assert_not_held(m["user_id"], int(meeting_id))
+        m["data"], result = change(m["data"])
+        return result
+
+    async def note_silencing(self, meeting_id) -> None:
+        self._to_silence.add(int(meeting_id))
+
+    async def silencing_settled(self, meeting_id) -> None:
+        self._to_silence.discard(int(meeting_id))
+
+    async def silencings_noted(self) -> list:
+        return sorted(self._to_silence)
+
+    async def find_silencings(self) -> list:
+        from vexa_meeting_api.outputs.silence.record import UNFINISHED
+
+        return sorted(mid for mid, m in self._meetings.items()
+                      if (m["data"].get("recording_silencing") or {}).get("state") in UNFINISHED)
+
+    async def remember_refusal(self, meeting_id, name) -> None:
+        from vexa_meeting_api.outputs.transcripts import refusals
+
+        m = self._meetings.get(int(meeting_id))
+        if m is not None:
+            m["data"] = refusals.remembered(m["data"], name)
+        self._refused_in.add(int(meeting_id))
+
+    async def forget_refusal(self, meeting_id, name) -> None:
+        from vexa_meeting_api.outputs.transcripts import refusals
+
+        m = self._meetings[int(meeting_id)]
+        m["data"] = refusals.forgotten(m["data"], name)
+
+    async def refusals_noted(self, *, search=False) -> list:
+        kept = {mid for mid, m in self._meetings.items() if "refused_speakers" in m["data"]} if search else set()
+        return sorted(self._refused_in | kept)
+
+    async def refusals_settled(self, meeting_id) -> None:
+        self._refused_in.discard(int(meeting_id))
+
+    async def refusals_of(self, meeting_id) -> "dict | None":
+        from vexa_meeting_api.outputs.transcripts import refusals
+
+        m = self._meetings.get(int(meeting_id))
+        if m is None:
+            return None
+        ended = datetime.fromisoformat(m["end_time"].replace("Z", "+00:00")) if m.get("end_time") else None
+        return {"user_id": m["user_id"], "status": m["status"], "names": refusals.names(m["data"]),
+                "seen": refusals.seen_names(m["data"]) | {s.get("speaker") for s in m["segments"].values()},
+                "ended_s_ago": None if ended is None else (datetime.now(timezone.utc) - ended).total_seconds()}
+
+    async def forget_live_transcript(self, meeting_id, segment_ids) -> None:
+        from vexa_meeting_api.outputs.transcripts.cursor import retracted_key
+        from vexa_meeting_api.outputs.transcripts.ports import erased_meeting_cache_keys
+
+        if self._redis is not None:
+            await self._redis.delete(
+                *(k for k in erased_meeting_cache_keys(meeting_id) if k != retracted_key(meeting_id)))
+            await self._redis.srem("active_meetings", str(meeting_id))
+        self._remember_withdrawn(meeting_id, segment_ids)
+
+    async def speaker_was_erased(self, meeting_id) -> bool:
+        return bool((self._meetings.get(int(meeting_id)) or {}).get("data", {}).get(SPEAKERS_ERASED_FIELD))
 
     async def fail_upload(self, meeting_id, fault):
         from datetime import datetime, timezone
@@ -509,6 +644,10 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
             }
         if m["status"] in IN_FLIGHT_STATUSES:
             return {"error": "conflict", "status": m["status"]}
+        if data.get(SPEAKERS_ERASED_FIELD):
+            return {"error": "speaker_erased"}
+        if m["status"] in ("completed", "failed"):
+            self._assert_not_held(user_id, mid)
 
         written = 0
         for seg in segments:

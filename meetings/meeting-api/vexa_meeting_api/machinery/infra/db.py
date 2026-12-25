@@ -45,13 +45,14 @@ def _force_custom_plans(dbapi_connection, _record) -> None:
     dbapi_connection.run_async(lambda conn: conn.execute("SET plan_cache_mode = force_custom_plan"))
 
 
-def build_engine(database_url: str):
-    """Construct the async engine with the env-steered pool (the single seam)."""
+def build_engine(database_url: str, **pool):
+    """Construct the async engine with the env-steered pool (the single seam). ``pool`` replaces pool settings
+    for a login that serves one small task."""
     from sqlalchemy import event
     from sqlalchemy.ext.asyncio import create_async_engine
 
-    # An error of a statement is logged without its values: they can be what somebody said.
-    engine = create_async_engine(database_url, hide_parameters=True, **engine_pool_kwargs())
+    # hide_parameters: a failed statement's error, and so the log, never quotes what somebody said.
+    engine = create_async_engine(database_url, hide_parameters=True, **{**engine_pool_kwargs(), **pool})
     event.listen(engine.sync_engine, "connect", _force_custom_plans)
     return engine
 

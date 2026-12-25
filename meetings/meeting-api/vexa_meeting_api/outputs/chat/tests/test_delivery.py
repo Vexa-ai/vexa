@@ -183,15 +183,16 @@ def test_a_posted_result_reads_posted(rig, redis, admin_token):
     SEND_STATUS.validate(r.json())
 
 
-def test_a_failed_result_reads_failed_with_the_bots_reason(rig, redis, admin_token):
+@pytest.mark.parametrize("why", ["not_landed", "chat_restricted", "not_typed", "stop_word"])
+def test_a_failed_result_reads_failed_with_the_bots_reason(rig, redis, admin_token, why):
     client, repo, _pub = rig
     m = _seed(repo)
     rid = _send(client)["request_id"]
-    data = _result(m["id"], rid, posted=False, reason="not_landed")
+    data = _result(m["id"], rid, posted=False, reason=why)
     RESULT.validate(data)
     _bot_reports(redis, data)
     r = _status(client, rid)
-    assert r.json() == {"request_id": rid, "status": "failed", "reason": "not_landed",
+    assert r.json() == {"request_id": rid, "status": "failed", "reason": why,
                         "meeting_id": m["id"], "native_meeting_id": NATIVE}
     SEND_STATUS.validate(r.json())
 

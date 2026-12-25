@@ -122,6 +122,11 @@ The repo-root `.env` (auto-seeded from `meetings/shared/deploy/compose/.env` if 
 | `TRANSCRIPTION_MODEL` | — | STT model id sent on every request — required by backends that validate it (Groq `whisper-large-v3-turbo`, vLLM's served name). Unset → `whisper-1` |
 | `DEFAULT_TRANSCRIPTION_LANGUAGE` | — | The language bots transcribe in when neither the request nor the person says (e.g. `de`). See [Transcription language](https://docs.vexa.ai/how-to/transcription-language) |
 | `DEFAULT_TRANSCRIPTION_ALLOWED_LANGUAGES` | — | Codes detection is restricted to, comma-separated, no spaces (e.g. `de,en`) |
+| `MEETING_RETENTION_DAYS` | — | Erase a meeting's transcript, recordings and raw capture this many days after it ended. Unset → nothing is erased by age. See [Retention and legal hold](https://docs.vexa.ai/how-to/retention) |
+| `SIGNAL_TAPE_MAX_AGE_DAYS` / `SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS` | — | Delete a raw copy, or one marked to be kept, this many days after it was stored. Unset → only the size budget deletes |
+| `SIGNAL_TAPE_KEEP_DAYS` / `SIGNAL_TAPE_FAULT_DAYS` | — | For how many days the size budget deletes no raw copy, and for how many the copy of a call that ended with a fault is marked to be kept. Unset → the budget takes the oldest, and nothing is marked |
+| `VEXA_CAPTURE_SIGNAL_NOTICE` | — | The sentence that tells a meeting about its raw copy. Set → only a recorded meeting whose notice is posted first is copied. See [Captured-signal tapes](https://docs.vexa.ai/configuration#captured-signal-tapes) |
+| `VEXA_CAPTURE_SIGNAL_TERMS` | — | The version of your terms an account must have accepted before a raw copy of its meetings is kept. See [Captured-signal tapes](https://docs.vexa.ai/configuration#captured-signal-tapes). |
 | `ADMIN_TOKEN` | minted per boot | admin API token (the stack's shared admin secret). It used to default to the published literal `changeme`; the entrypoint now mints a random one per boot when you set none, and admin-api/meeting-api refuse any published placeholder outright. Set it when something OUTSIDE the container has to present it. |
 | `ADMIN_API_HOST` | `127.0.0.1` | where admin-api (`:8001`) listens. `0.0.0.0` lets another container on a private network create users and keys; plain HTTP, never publish it |
 | `RUNTIME_WORKLOAD_UID_BASE` / `_SLOTS` | `1500000000` / `1000000` | the uids meeting bots run as. In a rootless container name a range it maps, e.g. `40000` / `20000` |
@@ -132,6 +137,7 @@ The repo-root `.env` (auto-seeded from `meetings/shared/deploy/compose/.env` if 
 | `RUNTIME_CALLBACK_SECRET` | a given `RUNTIME_API_TOKEN`, else minted per boot | what the runtime signs its events to meeting-api with; rendered into the environment of those two only |
 | `MEETING_TOKEN_SECRET` | the given admin token, else minted | signs the token each bot carries. `make up` mints one of its own beside a new `ADMIN_TOKEN`. In the environment of meeting-api only |
 | `BOT_REDIS_PASSWORD_SECRET` | the given admin token, else minted | each bot's own Redis password is derived from it; minted and held like the one above |
+| `READ_LOG_ENABLED` | `false` | write down who read which meeting, transcript or recording. With `READ_LOG_STRICT`, `READ_LOG_KEEP_DAYS` and `READ_LOG_DATABASE_URL`: see [Read log](https://docs.vexa.ai/how-to/read-log) |
 
 `make` variables (not `.env`) for the bundled local STT: `LOCAL_STT=1` (off by default),
 `WHISPER_MODEL` (`Systran/faster-whisper-tiny.en`), `WHISPER_IMAGE`, `HOST_STT_PORT` (`8083`),

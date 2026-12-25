@@ -6,6 +6,7 @@ import uuid
 from typing import Optional
 
 from vexa_meeting_api.bots.spawn.bot_context import capture_signal_from_context
+from vexa_meeting_api.bots.spawn.env_flags import notice_with_tape
 from vexa_meeting_api.bots.spawn.invocation import (
     build_invocation, build_workload_spec, max_active_env, mint_meeting_token, token_seconds,
 )
@@ -60,9 +61,9 @@ def bot_invocation(ask: SpawnRequest, *, meeting_id: int, session_uid: str, redi
         bot_name=ask.bot_name or os.getenv("DEFAULT_BOT_NAME") or f"VexaBot-{uuid.uuid4().hex[:6]}",
         task=ask.task,
         voice_agent_enabled=True if ask.voice_agent_enabled else None,
-        chat_notice=None if ask.no_browser else ask.chat_notice,
         chat_notice_first=None if ask.no_browser else ask.chat_notice_first,
         chat_stop_words=None if ask.no_browser else ask.chat_stop_words,
+        chat_leave_out_words=None if ask.no_browser else ask.chat_leave_out_words,
         participant_audio=participant_audio,
         meeting_host_allow=(allowance_entries() or None) if _reaches_a_given_address(ask) else None,
         # no everyoneLeftTimeout unless the caller set one: the bot has its own default for silence
@@ -75,7 +76,7 @@ def bot_invocation(ask: SpawnRequest, *, meeting_id: int, session_uid: str, redi
         transcription_service_token=backend.token,
         transcription_model=backend.model,
         transcription_service_owner=backend.owner,
-        **_recording(ask, bot_context),
+        **_recording_and_notice(ask, bot_context),
         **_sign_in(ask, signed_in, session_uid),
         voice_note=_voice_note(ask, meeting_id) if ask.is_voice_note else None,
         call=ask.call_invocation if ask.is_call else None,
@@ -107,13 +108,21 @@ def _reaches_a_given_address(ask) -> bool:
     return not ask.no_page or bool(ask.is_call and ask.call_invocation.get("ownServer"))
 
 
-def _recording(ask: SpawnRequest, bot_context: dict) -> dict:
-    """The recording, and the tape of the captured signal, which does not depend on it: a meeting nobody
-    asked to record may still be taped. Both go to one upload route."""
+def _recording_and_notice(ask: SpawnRequest, bot_context: dict) -> dict:
+    """The recording, the tape of the captured signal, and the chat notice, which names the tape where the deployment
+    has a sentence for it. The tape does not depend on the recording unless there is such a sentence
+    (``notice_with_tape``). Both go to one upload route. Both hold everybody's voice, so neither is kept where one
+    person can ask to be left out."""
+    leaves_out = bool(ask.chat_leave_out_words)
+    recording = ask.recording_enabled and not leaves_out
+    notice = None if ask.no_browser else ask.chat_notice
+    taped = not leaves_out and capture_signal_from_context(bot_context)
+    told = notice_with_tape(notice, notice_first=bool(ask.chat_notice_first), recorded=bool(recording)) if taped else None
     return {
-        "recording_enabled": ask.recording_enabled,
-        "capture_modes": ["audio", "video"] if ask.recording_enabled else None,
-        "capture_signal_enabled": capture_signal_from_context(bot_context),
+        "recording_enabled": recording,
+        "capture_modes": ["audio", "video"] if recording else None,
+        "capture_signal_enabled": told is not None,
+        "chat_notice": told or notice,
         "recording_upload_url": f"{_meeting_api(ask)}/internal/recordings/upload",
     }
 

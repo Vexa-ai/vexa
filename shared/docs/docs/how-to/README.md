@@ -10,9 +10,11 @@ index is [`overview.mdx`](overview.mdx); nav order lives in `../docs.json`.
 | `stream-transcript.mdx` | consume the live transcript stream |
 | `participant-audio.mdx` | receive each participant's live audio on your server |
 | `recordings.mdx` | retrieve recordings and post-meeting artifacts |
+| `retention.mdx` | erase meetings after a set number of days, and keep some from being erased |
 | `plan-a-meeting.mdx` | plan a meeting ahead and have the bot join at its start |
 | `calendar-sync.mdx` | import meetings from a calendar feed |
 | `share-a-meeting.mdx` | give other people a meeting's transcript |
+| `read-log.mdx` | see who read which meeting, transcript or recording |
 | `move-a-meeting.mdx` | move a meeting between deployments as one file |
 | `calls.mdx` | hold a call on your own deployment |
 | `own-livekit.mdx` | transcribe a room on a LiveKit server you run |

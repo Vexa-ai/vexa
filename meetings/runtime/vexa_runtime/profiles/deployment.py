@@ -133,10 +133,11 @@ def default_registry() -> ProfileRegistry:
             "VEXA_GOOGLE_REKNOCK_WIPE",
             # Whether bots accept, for the operator, that Google Meet records or transcribes the call.
             "VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE",
-            # The longest a mixed call waits for a turn's first words, the size one signal tape may reach,
-            # and the folder a bot writes its join pictures to.
+            # The longest a mixed call waits for a turn's first words, the size one signal tape may reach and
+            # the size of the parts its sound is sent in, and the folder a bot writes its join pictures to.
             "VEXA_MISSED_OPEN_MS",
             "VEXA_CAPTURE_SIGNAL_MAX_BYTES",
+            "VEXA_CAPTURE_SIGNAL_PART_BYTES",
             "VEXA_SCREENSHOT_DIR",
             # A failed bot's last console lines on its terminal callback (bot log-ring.ts).
             "VEXA_BOT_FAILURE_LOGS",

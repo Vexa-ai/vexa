@@ -295,6 +295,13 @@
    "targets": ["compose", "helm"]
   },
   {
+   "key": "VEXA_CAPTURE_SIGNAL_TERMS",
+   "class": "defaulted",
+   "default": "(empty — a tape does not depend on the terms)",
+   "targets": ["compose", "helm"],
+   "description": "the version of the operator's terms an account must have accepted (POST /admin/users/{id}/terms) before its bots may tape their raw captured signal. While it is set, an account without it is not taped, whatever its own, the platform's or the deployment's capture setting says. A value that is no version refuses the boot"
+  },
+  {
    "key": "VEXA_CAPTURE_SIGNAL_DEFAULT",
    "type": "boolean",
    "class": "defaulted",

@@ -241,6 +241,7 @@ What that means in practice:
   chosen. See https://vexa.ai/legal/subprocessors. To keep the sound inside your own network,
   [run your own speech service](https://docs.vexa.ai/deployment#transcription-the-separate-gpu-unit).
   Small calls still go out either way, such as this one: sign-in looks up a photo at Gravatar (`VEXA_PERSON_GRAVATAR=false` stops it).
+  What can still go out, and to whom, is [listed](https://docs.vexa.ai/review/what-is-stored#what-leaves-the-install).
 - **Adaptive** — your engineers implement requirements directly: domain vocabulary, underserved
   languages, custom workflows. No vendor feature queue.
 - **Owned, not rented** — deploy once, extend without asking permission. No per-seat tax.
@@ -282,7 +283,7 @@ at `/mcp` for agent clients ([docs](https://docs.vexa.ai/vexa-mcp)). Full refere
 
 While a bot is in a meeting, `PUT /bots/{…}/config` changes its transcription language, `POST /bots/{…}/speak` says a
 text aloud (a bot started with `voice_agent_enabled`, on a deployment with a text-to-speech service),
-`POST /bots/{…}/chat` writes to the meeting chat on Google Meet and Jitsi (`422` on Teams and Zoom), and `/ws` streams
+`POST /bots/{…}/chat` writes to the meeting chat on Google Meet, Jitsi, Teams and Zoom, and `/ws` streams
 transcripts, meeting status and chat. See [Interactive bots](https://docs.vexa.ai/interactive-bots).
 
 ---
@@ -319,13 +320,13 @@ How many abilities each area has. The full list, with settings and guides, is on
 | Area | Works | Experimental |
 |---|---|---|
 | Meeting platforms | 13 | 9 |
-| The meeting bot | 19 | 6 |
+| The meeting bot | 19 | 9 |
 | Recording | 9 | 5 |
 | Transcription | 19 | 0 |
 | Speakers | 4 | 2 |
 | Calendar | 7 | 0 |
 | API and integrations | 20 | 0 |
-| Users and access | 11 | 1 |
+| Users and access | 15 | 2 |
 | Dashboard, extension and desktop | 12 | 0 |
 | Brain | 0 | 26 |
 | Installing and running | 17 | 0 |

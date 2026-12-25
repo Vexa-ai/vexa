@@ -27,7 +27,7 @@ from vexa_meeting_api.outputs.chat.ports import ChatRows
 from vexa_meeting_api.outputs.chat.rate_limit import ChatRateLimit
 
 # The platforms whose bot can type into the meeting's chat.
-CHAT_PLATFORMS = frozenset({"google_meet", "jitsi"})
+CHAT_PLATFORMS = frozenset({"google_meet", "jitsi", "teams", "zoom"})
 
 # The longest line handed to a bot, so one call cannot type a megabyte into somebody's meeting.
 MAX_CHAT_CHARS = 2000

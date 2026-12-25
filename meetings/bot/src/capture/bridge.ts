@@ -8,9 +8,10 @@
 import type { Page } from '@vexa/remote-browser';
 import { askFrame, framesOf, talkTileNameSelector, talkTileSelector } from '@vexa/join';
 import { normalizeNameForIdentity } from '@vexa/mixed-pipeline';
-import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from '../config/index.js';
+import { isMixedLanePlatform, isPerTrackLanePlatform, readsChatFirst, type Invocation } from '../config/index.js';
 import type { BotPipeline } from '../transcription/index.js';
 import type { ParticipantObserver } from '../orchestrator/retained-context.js';
+import type { ChatLineFacts } from '../orchestrator/chat-consent.js';
 import type { TelemetrySink } from '../orchestrator/ports.js';
 import type { RemoteAudioActivityTap, RosterScan } from '../orchestrator/aloneness/index.js';
 import type { RefusalGate } from '../refusal/gate.js';
@@ -29,14 +30,31 @@ import { startTransportSensor } from './page/transport-sensor.js';
 import { startTeamsSignals } from './page/teams-signals.js';
 import { startJitsiSignals } from './page/jitsi-signals.js';
 import { startRosterWatch } from './page/roster-watch.js';
+import { startTeamsChat } from './page/teams-chat.js';
+import { startZoomChat } from './page/zoom-chat.js';
 import { stopPageCapture } from './page/stop.js';
 
 /** The longest a stopped capture still takes sound from its page. */
 const PAGE_STOP_LIMIT_MS = 5_000;
 
+/** Where the chat's lines go. */
+export interface ChatSink {
+  /** Each line, with what the reader knows of it. The composition root publishes it as a transcript.v1 `source:'chat'` segment. */
+  onLine?: (sender: string, text: string, facts?: ChatLineFacts) => void;
+  /** The reader's first look, with how many lines stood there. */
+  onFirstLook?: (lines: number) => void;
+  /** From when a line counts as written after the bot was let in, in epoch milliseconds, for a reader that judges it itself. */
+  readonly countsFrom?: number;
+  /** The page shows a field to write in and no list of lines. Resolves whether the bot posted a line, which may bring one. */
+  noList?: () => Promise<boolean>;
+  /** The chat had to be readable first, was, and no longer is. */
+  lost?: () => void;
+}
+
 /**
  * Wire the page's capture to the lane: expose the functions the page calls, start the page capture of the platform's
- * lane, and return the function that stops it.
+ * lane, and return the function that stops it. When the chat has to be readable first (`readsChatFirst`), its reader is
+ * started before anything else, and this throws when it cannot read.
  */
 export async function startCaptureBridge(
   page: Page,
@@ -45,9 +63,8 @@ export async function startCaptureBridge(
   /** Decides which sound may go on. Whoever else wants sound reads it from here (refusal/README.md). */
   gate: RefusalGate,
   telemetry?: TelemetrySink,
-  /** In-meeting chat sink (google_meet + jitsi) — each captured chat message crosses here;
-   *  the composition root publishes it as a transcript.v1 `source:'chat'` segment. */
-  onChat?: (sender: string, text: string) => void,
+  /** What the meeting's chat reader sees (google_meet, jitsi, and teams and zoom when they have stop words or leave-out words). */
+  chat: ChatSink = {},
   /** Active-phase silence signal. It remains unavailable until page capture reports ready. */
   activity?: RemoteAudioActivityTap,
   /** Who is in the room and who the platform shows speaking, for the meeting record. */
@@ -64,10 +81,13 @@ export async function startCaptureBridge(
   const { onPerSpeakerAudio, onNamedAudio, stop: stopIntake } = createFrameIntake({
     gate, pipeline, useMix, observe: makeRemoteAudioEnergyTap(activity), tape: makeTelemetryTap(lane, telemetry),
   });
-  // Names, captions and speaking times are no sound, but they too say who said what: they end with the gate. Names pass
-  // while it waits, as the page reports some of them only once; what was said, and when somebody spoke, does not.
+  // Names, captions and speaking times are no sound, but they too say who said what: they end with the gate. While it
+  // waits only names pass, as the page reports some of them only once; what was said, and when somebody spoke, does not.
   const untilClosed = <A extends unknown[]>(sink: (...args: A) => void) => (...args: A): void => {
     if (gate.state !== 'closed') sink(...args);
+  };
+  const whileOpen = <A extends unknown[]>(sink: (...args: A) => void) => (...args: A): void => {
+    if (gate.state === 'open') sink(...args);
   };
   // mixed lane "who is lit" hint (Zoom/Teams active-speaker → the namer's time window).
   // Epoch-clock-guarded + counted; see makeSpeakerHintSink for the clock contract.
@@ -84,9 +104,10 @@ export async function startCaptureBridge(
       otherSpeaking(name, isEnd);
     },
   );
-  // Before the meeting is told, a hint says only that somebody else is there: the tape and the lane get none of it.
+  // Before the meeting is told, and for a person left out, a hint says only that somebody else is there: the tape and
+  // the lane get none of it.
   const onHint = (name: string, tMs?: number, isEnd?: boolean): void => {
-    if (gate.state === 'open') onSpeakerHint(name, tMs, isEnd);
+    if (gate.state === 'open' && !gate.isOut({ name })) onSpeakerHint(name, tMs, isEnd);
     else otherSpeaking(name, isEnd);
   };
   // Teams live captions: Teams' own ASR names the speaker, which is a second, independent naming
@@ -136,14 +157,18 @@ export async function startCaptureBridge(
   // The meeting record's observations: who the page shows in the room (every platform), and gmeet's tile
   // glow. Neither reaches the pipeline, so what is recorded never changes how a voice is named.
   await page.exposeFunction('__vexaParticipantSeen', untilClosed((name: string): void => {
-    participants?.seen(name, Date.now());
+    if (!gate.isOut({ name })) participants?.seen(name, Date.now());
   })).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaParticipantSpeaking', (name: string, isEnd: boolean): void => {
-    if (gate.state === 'open') participants?.speaking(name, Date.now(), isEnd === true);
+    if (gate.state === 'open' && !gate.isOut({ name })) participants?.speaking(name, Date.now(), isEnd === true);
   }).catch(() => { /* optional */ });
-  await page.exposeFunction('__vexaTeamsCaption', (...args: Parameters<typeof onTeamsCaption>): void => {
-    if (gate.state === 'open') onTeamsCaption(...args);
+  // gmeet and zoom: who is on the page and who of them is shown speaking, at every scan. The gate reads it to leave one
+  // person out.
+  await page.exposeFunction('__vexaLit', (lit: string[], unnamed: number, tiles: string[], tMs: number): void => {
+    gate.shown({ lit, unnamed, tiles, tMs });
   }).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaTracksRestarted', (): void => gate.captureRestarted()).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaTeamsCaption', whileOpen(onTeamsCaption)).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaCsrc', untilClosed(onEdge)).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaObservation', untilClosed((source: string, observation: unknown, tMs?: number): void => {
     observe(source, observation, tMs);
@@ -166,15 +191,28 @@ export async function startCaptureBridge(
   await page.exposeFunction('__vexaRosterScan', (scan: RosterScan): void => activity?.observeRosterScan?.(scan)).catch((e: Error) => {
     if (!String(e.message).includes('already registered')) throw e;
   });
-  // In-meeting chat (google_meet + jitsi readers) → the embedder's sink (a transcript.v1 `chat`
+  // In-meeting chat (google_meet, jitsi, teams and zoom readers) → the embedder's sink (a transcript.v1 `chat`
   // segment at the composition root).
-  await page.exposeFunction('__vexaChatMessage', (sender: string, text: string): void => {
-    try { onChat?.(sender, text); } catch (e) { console.error(`[bot] chat sink rejected: ${String(e)}`); }
+  await page.exposeFunction('__vexaChatMessage', (sender: string, text: string, facts?: ChatLineFacts): void => {
+    try { chat.onLine?.(sender, text, facts); } catch (e) { console.error(`[bot] chat sink rejected: ${String(e)}`); }
   }).catch(() => { /* optional */ });
+  await page.exposeFunction('__vexaChatLooked', (lines: number): void => chat.onFirstLook?.(lines)).catch(() => { /* optional */ });
 
+  const chatFirst = readsChatFirst(inv);
+  if (chatFirst) {
+    await page.exposeFunction('__vexaChatLost', (): void => chat.lost?.()).catch(() => { /* the reader then refuses to start */ });
+    await page.exposeFunction('__vexaChatNoList', async (): Promise<boolean> => await chat.noList?.() ?? false).catch(() => { /* optional */ });
+    // The readers of Teams and Zoom are the ones that say whether they can read.
+    const readable = inv.platform === 'zoom' ? await target.evaluate(startZoomChat)
+      : inv.platform === 'teams' && await target.evaluate(startTeamsChat, { selfName: inv.botName, admittedAt: chat.countsFrom });
+    if (!readable) {
+      await target.evaluate(stopPageCapture).catch(() => { /* page already gone */ });
+      throw new Error('the meeting chat cannot be read');
+    }
+  }
   await startPageCapture(target, inv, !!participants).catch((e) => {
     console.error(`[bot] capture bridge: page-side start failed: ${String(e)}`);
-    if (gate.state === 'waiting') throw e;   // no chat reader: nobody could say no
+    if (gate.state === 'waiting' && !chatFirst) throw e;   // no chat reader: nobody could say no
   });
 
   // Captions are OFF by default now: the bot does not touch the meeting's UI to get a name source
@@ -218,12 +256,12 @@ async function startPageCapture(target: Page, inv: Invocation, keepRoster: boole
   const { platform, botName } = inv;
   const isTeams = platform === 'teams', isZoom = platform === 'zoom', isJitsi = platform === 'jitsi';
   if (!isMixedLanePlatform(platform)) {
-    await target.evaluate(startPerChannelCapture, { botName });
+    await target.evaluate(startPerChannelCapture, { botName, tellLit: !!inv.chatLeaveOutWords?.length });
     return;
   }
   if (isPerTrackLanePlatform(platform)) {
     await target.evaluate(startPerTrackCapture, {
-      isTeams, isZoom, botName,
+      isTeams, isZoom, botName, tellLit: isZoom && !!inv.chatLeaveOutWords?.length,
       talkTiles: platform === 'nextcloud_talk' ? { tileSelector: talkTileSelector, nameSelector: talkTileNameSelector } : null,
     });
   } else {

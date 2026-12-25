@@ -2,7 +2,7 @@
 import { createRefusalGate, type Frame } from '../gate.js';
 
 let failed = 0;
-const check = (name: string, cond: boolean): void => { console.log(`  ${cond ? '✅' : '❌'} ${name}`); if (!cond) failed++; };
+const check = (name: string, cond: boolean, detail = ''): void => { console.log(`  ${cond ? '✅' : '❌'} ${name}${cond ? '' : `  — ${detail}`}`); if (!cond) failed++; };
 const frame = (tsMs: number): Frame => ({ channel: 1, name: 'Ada', nameSource: 'inferred', pcm: new Float32Array(4), tsMs });
 
 {
@@ -47,11 +47,12 @@ const frame = (tsMs: number): Frame => ({ channel: 1, name: 'Ada', nameSource: '
   const gate = createRefusalGate({ waiting: true });
   const got: number[] = [];
   gate.onPass((f) => got.push(f.channel));
-  const frame = (channel: number) => ({ channel, pcm: new Float32Array(1), tsMs: 1, nameSource: 'platform' as const });
+  const frame = (channel: number) => ({ channel, pcm: new Float32Array(160), tsMs: 1000, nameSource: 'platform' as const });
   gate.offer(frame(1));
-  gate.open();
+  gate.open(1000);
+  gate.offer({ ...frame(8), tsMs: 999 });
   gate.offer(frame(2));
-  check('waiting: what is offered is dropped, not kept for later', got.join() === '2' && gate.state === 'open', got.join());
+  check('waiting: what is offered is dropped, not kept for later, nor what began then', got.join() === '2' && gate.state === 'open', got.join());
   gate.closeAll('participant_refused');
   gate.open();
   gate.offer(frame(3));
@@ -78,6 +79,17 @@ const frame = (tsMs: number): Frame => ({ channel: 1, name: 'Ada', nameSource: '
   gate.closeAll('participant_refused');
   gate.letBackIn('ada'); from('ada');
   check('nobody comes back through a closed gate', got.length === 6 && gate.isOut({ key: 'lin' }));
+}
+{
+  // The Google Meet page stamps a frame when it is full: 4096 samples are 256 ms, taken before the stamp.
+  const gate = createRefusalGate({ waiting: true, stampedWhenFull: true }), got: number[] = [];
+  gate.onPass((f) => got.push(f.tsMs));
+  gate.open(1000);
+  for (const tsMs of [1000, 1255, 1256, 1512]) gate.offer({ ...frame(tsMs), pcm: new Float32Array(4096) });
+  check('a frame full after the opening, but begun before it, is dropped', got.join() === '1256,1512', got.join());
+  gate.open(5000);
+  gate.offer({ ...frame(1768), pcm: new Float32Array(4096) });
+  check('opening twice moves nothing', got.length === 3);
 }
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log('\nrefusal gate: all passed');

@@ -218,8 +218,8 @@ curl -X DELETE "$API_BASE/meetings/12345" -H "X-API-Key: $API_KEY"
 
 - For an `idle`/`scheduled` plan, it deletes the plan row.
 - For a `completed`/`failed` meeting, it deletes durable transcript rows, transcript-derived
-  notes/shares, the retained participants and speaker events, recording objects from primary object
-  storage, recording metadata, the kept log of a failed bot, which can name people, and from the same storage the raw
+  notes/shares, the retained participants, invitees and speaker events, `metadata`, document links, the calendar
+  event's text, recording objects from primary object storage, recording metadata, the kept log of a failed bot, which can name people, and from the same storage the raw
   copies, the screenshot of a failed join and earlier transcripts. The files are read back: while one is still there the
   answer is `502`, the entry stays, and the same call can be made again. The terminal meeting row remains as lifecycle
   evidence, with its link, times, settings and how the bot's visit went. Its title, the calendar invitation with the people
@@ -247,7 +247,7 @@ Use it when you address meetings by their join-link identity rather than the rec
 <Warning>
 Deletion confirms erasure from the live Postgres/Redis state and configured primary object storage.
 It does **not** claim immediate erasure from database snapshots, object-store version history, or
-other backups; those residuals expire under the operator's deployment retention policy.
+other backups. Those copies stay until the operator of the deployment removes them; Vexa sets no end for them.
 </Warning>
 
 ### Several meetings on one link
@@ -342,9 +342,9 @@ native_meeting_id)` keying a 0.10 client uses is served by this release:
 | `GET /bots/status` | **Yes** — body carries both `running_bots` (0.10) and `running`/`count` (0.12). |
 | `POST /transcripts/{platform}/{native_meeting_id}/share` | **Aliased** to the moved `POST /meetings/{platform}/{native_meeting_id}/share` mint. The response is the capability-token share (`{id, token, mode, expires_at}`), not the 0.10 public-URL `TranscriptShareResponse` — the public-URL-share backend is not in the 0.12 core. |
 | `GET /recordings/{recording_id}/media/{media_file_id}/download` | **Aliased** to the `.../raw` master byte stream (Range-capable). |
-| `GET /bots/{platform}/{native_meeting_id}/chat` | **Yes** — the chat the bot captured in your newest owned meeting on that link, oldest first, as `{messages: [{sender, text, timestamp, is_from_bot}]}` (`timestamp` in epoch milliseconds). It is the transcript's `source: "chat"` segments, so it holds only what the platform's chat reader captured (Google Meet and Jitsi). `is_from_bot` is always `false`; the bot's own lines are not captured. Each new line also arrives live over `/ws` as `{"type": "chat_message", "meeting": {id, native_id, platform}, sender, text, timestamp, is_from_bot}`. |
-| `POST /bots/{platform}/{native_meeting_id}/chat` | **Yes, on Google Meet and Jitsi** — body `{"text": "…"}`, at most 2000 characters; only the meeting's owner can send. Hands the line to your bot in that meeting and answers `200 {"status": "queued", "request_id", "meeting_id", "native_meeting_id"}`: the bot received it. Whether the line then showed in the meeting's chat is read with `request_id` from the route below. `404` with no live meeting, `409` before the bot is admitted or when no bot is listening, `429` past 10 messages in 10 seconds to one meeting (whoever sends them; the `Retry-After` header says when to retry, and nothing was sent), `422` for empty or too-long `text`, an unknown platform, or a platform whose bot cannot send chat (Zoom, Teams), `503` when the command bus is down (nothing was sent, retry). |
-| `GET /bots/{platform}/{native_meeting_id}/chat/{request_id}` | **Yes** — whether one line sent with the route above posted: `{"request_id", "status", "reason"?, "meeting_id", "native_meeting_id"}`. `status` is `queued` until the bot reports, then `posted` once the line shows in the meeting's chat, or `failed` with `reason` (`no_composer`: no chat box; `not_landed`: sent but never appeared; `no_chat_api` or `page_error`: the page could not send; `unsupported_platform`; `empty_text`; `unknown`). A line still `queued` 60 seconds after it was sent reads `unconfirmed`: the bot's answer is not coming (a bot older than this release never answers). Only the sender can read it, for one hour; any other id, or this one under another meeting, is `404`. |
+| `GET /bots/{platform}/{native_meeting_id}/chat` | **Yes** — the chat the bot captured in your newest owned meeting on that link, oldest first, as `{messages: [{sender, text, timestamp, is_from_bot}]}` (`timestamp` in epoch milliseconds). It is the transcript's `source: "chat"` segments, so it holds only what the platform's chat reader captured (Google Meet and Jitsi; Microsoft Teams for a bot started with `chat_stop_words`, and Zoom for one started with `chat_stop_words` or `chat_leave_out_words`, from the moment it could read the chat). `is_from_bot` is always `false`; the bot's own lines are not captured. Each new line also arrives live over `/ws` as `{"type": "chat_message", "meeting": {id, native_id, platform}, sender, text, timestamp, is_from_bot}`. |
+| `POST /bots/{platform}/{native_meeting_id}/chat` | **Yes, on Google Meet, Jitsi, Microsoft Teams and Zoom** (not yet tried in a live Teams or Zoom meeting; on Teams a line break becomes a space) — body `{"text": "…"}`, at most 2000 characters; only the meeting's owner can send. Hands the line to your bot in that meeting and answers `200 {"status": "queued", "request_id", "meeting_id", "native_meeting_id"}`: the bot received it. Whether the line then showed in the meeting's chat is read with `request_id` from the route below. `404` with no live meeting, `409` before the bot is admitted or when no bot is listening, `429` past 10 messages in 10 seconds to one meeting (whoever sends them; the `Retry-After` header says when to retry, and nothing was sent), `422` for empty or too-long `text`, an unknown platform, or a platform whose bot cannot send chat, `503` when the command bus is down (nothing was sent, retry). |
+| `GET /bots/{platform}/{native_meeting_id}/chat/{request_id}` | **Yes** — whether one line sent with the route above posted: `{"request_id", "status", "reason"?, "meeting_id", "native_meeting_id"}`. `status` is `queued` until the bot reports, then `posted` once the line shows in the meeting's chat, or `failed` with `reason` (`no_composer`: no chat box; `not_landed`: sent but never appeared; `no_chat_api` or `page_error`: the page could not send; `chat_restricted`: the chat is closed or a line to everyone is not allowed, nothing was sent; `not_typed`: the chat box did not take the whole text, nothing was sent; `stop_word`: the line is one of the bot's own stop words or leave-out words, on Zoom and Microsoft Teams; `unsupported_platform`; `empty_text`; `unknown`). A line still `queued` 60 seconds after it was sent reads `unconfirmed`: the bot's answer is not coming (a bot older than this release never answers). Only the sender can read it, for one hour; any other id, or this one under another meeting, is `404`. |
 | `POST /meetings/{meeting_id}/transcribe` | **Served** (row-id keyed, no native-id form). See [Transcribe a recording](#transcribe-a-recording). |
 
 <Note>
@@ -381,6 +381,10 @@ typed (`{"detail": {"reason": …, "message": …}}`); a switched-off feature's 
 - `403 feature_disabled`: `recording_transcribe` is off in
   [`VEXA_FEATURES`](/configuration#feature-switches). It is off by default. `403` also where a service
   authority admits this deployment's bots.
+- `409 speaker_erased`: [one person's words were erased](/how-to/retention#erase-what-one-person-said) from this
+  meeting, and transcribing its recording would bring them back. `replace` does not change that.
+- `409 speaker_refused`: somebody in the meeting asked to be left out, and their words are not erased yet. Try again
+  in a minute.
 - `409 already_transcribed`: the meeting already has transcript rows; a second run is refused
   unless you [ask to replace it](#transcribe-again). Chat lines the bot captured do not count.
 - `409 not_completed` / `already_running`: the meeting has not ended, or a run of it is in progress.
@@ -533,7 +537,7 @@ code). Scope `bot` or `tx`. Details:
 <ParamField body="transcribe_enabled" type="boolean">Whether this spawn should request transcription. **Resolution:** an explicit value wins; else the deployment env `TRANSCRIBE_ENABLED`; else `true`. Non-boolean values (other than the common string forms `true`/`false`/`1`/`0`/`yes`/`no`/`on`/`off`) are refused with `422` (`transcribe_enabled must be a boolean`). When the resolved value is `true` and no STT backend is configured, `POST /bots` answers **503** and says so (`The bot was not started: transcription is not set up on this server. …`). Set one for the deployment, or for yourself with [`PUT /user/transcription`](/api/settings#transcription-backend); that save is checked against the endpoint itself and answers `422` (`transcription_endpoint_rejected`) when it rejects the token, can't pay or has a wrong path, so a bot is never sent to an endpoint that was broken when it was saved. Set `false` for **capture-only** (bot may still join; no STT client is constructed).</ParamField>
 <ParamField body="recording_enabled" type="boolean">Whether this spawn should persist an **audio** recording (see [Recordings](/how-to/recordings)). Where the deployment sets `RECORD_VIDEO`, such a meeting also gets a [screen recording](/how-to/recordings#screen-recording). Same resolution pattern as `transcribe_enabled` against env `RECORDING_ENABLED` (default `true` at the env resolver; the service default when callers omit it follows the request/env chain). Capture-only (`transcribe_enabled=false`) is **not** the same as recorded — recording is gated separately. With recording off, a [raw copy of the sound](/security-compliance#what-is-stored-and-by-what-default) may still be kept; see [Capture now, transcribe later](/how-to/deferred-transcription).</ParamField>
 
-<ParamField body="participant_audio" type="boolean">`true` sends each participant's live sound to the address your account saved ([how](/how-to/participant-audio)). Default `false`. Google Meet only, and only together with `chat_stop_words` and `chat_notice`. No sound goes out before the notice is in the chat, or while the bot cannot read the chat. Refused with `422`: Zoom, where a participant cannot refuse through the bot yet, and Microsoft Teams, which gives the bot one mixed sound. A server that has not switched it on (`VEXA_PARTICIPANT_AUDIO`) refuses it with `422` too.</ParamField>
+<ParamField body="participant_audio" type="boolean">`true` sends each participant's live sound to the address your account saved ([how](/how-to/participant-audio)). Default `false`. Google Meet only, and only together with `chat_stop_words` and `chat_notice`. No sound goes out before the notice is in the chat, or while the bot cannot read the chat. Refused with `422`: Zoom, where the bot does not check while sound goes out that a participant can still refuse in the chat, and Microsoft Teams, which gives the bot one mixed sound. A server that has not switched it on (`VEXA_PARTICIPANT_AUDIO`) refuses it with `422` too.</ParamField>
 
 ```bash POST /bots
 curl -X POST "$API_BASE/bots" \
@@ -1223,6 +1227,39 @@ List rows (`GET /meetings`, `GET /bots`) carry `participant_count`, `speaker_eve
 `retained_context_truncated` instead, and only when a context was recorded. Webhooks do not carry it.
 Whoever may read the transcript may read it, and deleting the meeting's artifacts deletes it.
 
+## Erase one speaker
+
+```bash POST /meetings/{meeting_id}/speakers/erase
+curl -X POST "$API_BASE/meetings/42/speakers/erase" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"speaker": "Ann Example"}'
+```
+
+Takes what one person said out of a finished meeting's transcript, and silences them in the recording if you ask for it.
+[Erase what one person said](/how-to/retention#erase-what-one-person-said) lists what is removed, what stays and the
+answer's fields.
+
+<ParamField body="speaker" type="string" required>The name exactly as the transcript shows it, at most 512 characters.</ParamField>
+<ParamField body="all_with_this_name" type="boolean">`true` erases the words of everybody with this name when the bot saw more than one. Default `false`.</ParamField>
+<ParamField body="recordings" type="string">`"silence"` also [silences the person in the recording](/how-to/retention#silence-the-person-in-the-recording), in the background. Left out, the recording stays as it is.</ParamField>
+<ParamField body="raw_capture" type="string">`"delete"` also deletes all raw capture of the meeting. Left out, it stays.</ParamField>
+
+With `recordings` the answer has `recording`, the state of the silencing: `{"recording_id": 9001, "state": "waiting", ...}`.
+Later it is in `data.recording_silencing` of `GET /meetings/{meeting_id}`. With `raw_capture` it has
+`raw_capture_files_deleted`.
+
+Only the owner may ask, and asking twice is safe. A refusal has a `code`:
+
+- `404`: no such meeting, or not yours.
+- `409`: `not_completed` (the meeting has not ended), `already_running` (its recording is being transcribed), `unsaved` (its
+  last words are still being stored; try again in a minute), `changed` (another transcript was put in place meanwhile; try
+  again), `ambiguous_speaker`, or `legal_hold`. With `recordings`, also the
+  [reasons why a recording cannot be cut](/how-to/retention#silence-the-person-in-the-recording); nothing was changed then.
+- `410 deleted`: the transcript and recordings were deleted.
+- `422`: the body is not as above. The answer does not repeat it.
+- `503`: `storage_unavailable` (the transcript was not changed), `live_copy_left` (the words are out of the transcript, their
+  copy in Redis is not), `raw_capture_left` (the words are out, the raw capture is not deleted) or `legal_hold_unreadable`. Send the same request again.
+
 ## Recordings
 
 The meeting's **audio recording** is uploaded to object storage — on a self-host, storage you run (Lite and
@@ -1246,7 +1283,8 @@ ids; `409` while the meeting is in flight) and removes all discovered
 chunks/masters from configured primary object storage before removing the recording metadata. If
 storage deletion fails, metadata is retained so the same request can be retried safely. This route
 does not delete the meeting transcript; use `DELETE /meetings/{meeting_id}` after completion to erase
-the meeting's transcript and all of its recordings together.
+the meeting's transcript and all of its recordings together. Both answer `409` with `code: "legal_hold"` while a
+[legal hold](/how-to/retention#legal-hold) covers the meeting.
 
 ```bash Master metadata (finalize-on-read) — GET /recordings/{recording_id}/master?type=audio
 curl -H "X-API-Key: $API_KEY" "$API_BASE/recordings/42/master?type=audio"

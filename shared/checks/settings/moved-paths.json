@@ -65,6 +65,10 @@
   ],
   "rules": [
     {
+      "from": "^meetings/bot/modules/teams-capture/src/chat\\.ts$",
+      "to": "meetings/bot/modules/teams-capture/src/chat/"
+    },
+    {
       "from": "^clients/terminal/no-image-backend/package\\.json$",
       "to": "meetings/clients/dashboard/no-image-backend/package.json"
     },

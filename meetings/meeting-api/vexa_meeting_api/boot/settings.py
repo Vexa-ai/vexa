@@ -98,11 +98,26 @@ class LoopSettings:
     signal_tape_janitor_interval: float     # SIGNAL_TAPE_JANITOR_INTERVAL_S
     signal_tape_min_age: float              # SIGNAL_TAPE_MIN_AGE_S
     signal_tape_budget_bytes: int           # SIGNAL_TAPE_BUDGET_BYTES
+    signal_tape_max_age_days: Optional[int]  # SIGNAL_TAPE_MAX_AGE_DAYS; None: no age
+    signal_tape_promoted_max_age_days: Optional[int]  # SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS; None: no age
+    signal_tape_keep_days: Optional[int]    # SIGNAL_TAPE_KEEP_DAYS; None: the budget may take any
+    retention_days: Optional[int]           # MEETING_RETENTION_DAYS; None: no age of the install's own
+    retention_sweep_interval: float         # MEETING_RETENTION_SWEEP_INTERVAL_S
     bot_redis_restore_interval: float       # BOT_REDIS_RESTORE_INTERVAL_S
     bot_accounts_reaper_interval: float     # BOT_ACCOUNTS_REAPER_INTERVAL_S
     pipeline_tick_stale: float              # PIPELINE_TICK_STALE_S
     pipeline_lag_alarm: int                 # PIPELINE_LAG_ALARM
     pipeline_pending_alarm: int             # PIPELINE_PENDING_ALARM
+
+
+@dataclass(frozen=True)
+class ReadLogSettings:
+    """Whether reads are written down, and what happens when a row cannot be written."""
+
+    enabled: bool                   # READ_LOG_ENABLED
+    strict: bool                    # READ_LOG_STRICT: a read that cannot be written down is refused
+    keep_days: Optional[int]        # READ_LOG_KEEP_DAYS; None: no row is ever removed
+    database_url: Optional[str]     # READ_LOG_DATABASE_URL, a login that may only add rows; None: the service's own
 
 
 @dataclass(frozen=True)
@@ -113,6 +128,7 @@ class Settings:
     stores: Stores
     credentials: Credentials
     loops: LoopSettings
+    read_log: ReadLogSettings
     redis_workload_acl: str     # REDIS_WORKLOAD_ACL: per-workload or shared
     auto_join_block: object     # VEXA_AUTO_JOIN_BLOCK, parsed
 
@@ -154,6 +170,7 @@ def read_settings(env: Mapping[str, str] = os.environ) -> Settings:
             meeting_token_ttl_s=settings.integer("MEETING_TOKEN_TTL_SECONDS", 18000, env),
         ),
         loops=loop_settings(env),
+        read_log=read_log_settings(env),
         redis_workload_acl=workload_acl,
         auto_join_block=block,
     )
@@ -343,12 +360,43 @@ def loop_settings(env: Mapping[str, str] = os.environ) -> LoopSettings:
         signal_tape_janitor_interval=number("SIGNAL_TAPE_JANITOR_INTERVAL_S", 900),
         signal_tape_min_age=number("SIGNAL_TAPE_MIN_AGE_S", 600),
         signal_tape_budget_bytes=integer("SIGNAL_TAPE_BUDGET_BYTES", DEFAULT_BUDGET_BYTES),
+        signal_tape_max_age_days=integer("SIGNAL_TAPE_MAX_AGE_DAYS", None),
+        signal_tape_promoted_max_age_days=integer("SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS", None),
+        signal_tape_keep_days=integer("SIGNAL_TAPE_KEEP_DAYS", None),
+        retention_days=integer("MEETING_RETENTION_DAYS", None),
+        retention_sweep_interval=number("MEETING_RETENTION_SWEEP_INTERVAL_S", 3600),
         bot_redis_restore_interval=number("BOT_REDIS_RESTORE_INTERVAL_S", 1),
         bot_accounts_reaper_interval=number("BOT_ACCOUNTS_REAPER_INTERVAL_S", 30),
         pipeline_tick_stale=number("PIPELINE_TICK_STALE_S", 120),
         pipeline_lag_alarm=integer("PIPELINE_LAG_ALARM", 500),
         pipeline_pending_alarm=integer("PIPELINE_PENDING_ALARM", 100),
     )
+
+
+def read_log_settings(env: Mapping[str, str] = os.environ) -> ReadLogSettings:
+    """The read log's settings. ``READ_LOG_STRICT`` without the log refuses the start: an operator who asked
+    that no read goes unrecorded must not run a service that records none."""
+    read_log = ReadLogSettings(
+        enabled=settings.boolean("READ_LOG_ENABLED", False, env),
+        strict=settings.boolean("READ_LOG_STRICT", False, env),
+        keep_days=settings.integer("READ_LOG_KEEP_DAYS", None, env),
+        database_url=_asyncpg_address(env.get("READ_LOG_DATABASE_URL") or ""))
+    if read_log.strict and not read_log.enabled:
+        raise ConfigError("meeting-api refuses to boot: READ_LOG_STRICT is on and READ_LOG_ENABLED is not; "
+                          "switch the read log on too, or READ_LOG_STRICT off")
+    return read_log
+
+
+def _asyncpg_address(address: str) -> Optional[str]:
+    """``READ_LOG_DATABASE_URL`` with the driver this service uses; the message never quotes the value."""
+    scheme, sep, rest = address.strip().partition("://")
+    if not scheme:
+        return None
+    if not sep or scheme not in ("postgresql", "postgres", "postgresql+asyncpg"):
+        raise ConfigError("meeting-api refuses to boot: READ_LOG_DATABASE_URL must be a postgresql:// address")
+    if "sslmode=" in rest.partition("?")[2]:
+        raise ConfigError("meeting-api refuses to boot: READ_LOG_DATABASE_URL takes 'ssl=require', not 'sslmode='")
+    return f"postgresql+asyncpg://{rest}"
 
 
 def _parsed(read, value):
