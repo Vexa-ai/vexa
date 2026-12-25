@@ -178,7 +178,7 @@ def apply_chunk_to_recording(
     first_chunk_at = prior_first_chunk_at or now_iso()
     media_files = [mf for mf in prior_media_files if mf.get("type") != media_type]
 
-    # Pack U.7 — preserve a finalized master path against a late-chunk overwrite.
+    # A finalized master's path is kept against a late chunk's overwrite.
     prior_sp = (prior_same_type or {}).get("storage_path") or ""
     prior_is_final = bool((prior_same_type or {}).get("is_final"))
     master_finalized = (
