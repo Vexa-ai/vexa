@@ -311,7 +311,7 @@ A published `.vN` is frozen. Back-compatible change: `shared/checks/gates/seal s
 interpreter over the Types' data, are no longer in the core, and the schema no longer accepts them. That is a breaking change made
 in v1 and not as a v2, for this reason: no package of the open Brain or of its own packages names either action, so a v2 would move
 every reader and every seal of the contract for a shape nobody uses. What it means for an automation that still names one: the worker never
-fires it, and files a refused run on it once per revision, "contract refused: ... no such action" (core/api/runs/loading.py, unfit).
+fires it, and files a refused run on it once per revision while the worker runs (again after it starts again), "contract refused: ... no such action" (core/api/runs/loading.py, unfit).
 Every other part of v1 is as it was. A later narrowing has no such exception: it is `automation.v2`.
 
 - **reduce** (13 Dec 2026, back-compatible: a new action). The result is over what run_as can see, and nothing else: everything
