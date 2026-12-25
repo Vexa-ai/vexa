@@ -10,10 +10,13 @@ Storage, all under the broker's one lock:
 
 * ``bot/<id>`` — ``{account, files}``, sealed with ``account.owner`` (every read names that owner).
 * ``bot-index`` — ``{accounts: {id: BotAccount}}``, the metadata every list reads; it is the
-  authority for an account's state, so a state change does not rewrite the profile.
+  authority for an account's state, so a state change does not rewrite the profile. The profile is
+  written first: a get that finds it written after its index entry (an index write that failed)
+  puts the profile's account into the index.
 
-A put with ``if_verified_at`` is a bot's write-back: it stores only while the account is ``ok`` and
-its ``verified_at`` is still that value (412 otherwise, nothing written), and keeps ``verified_at``,
+A put with ``if_verified_at`` is a bot's write-back: it stores only while the account is ``ok``, its
+``verified_at`` is still that value and the stored profile is from no later sign-in (412 otherwise,
+nothing written), and keeps ``verified_at``,
 so every bot started from one sign-in can rotate its cookies and none from an older sign-in can
 overwrite a newer one.
 
@@ -57,6 +60,13 @@ def build(b: Broker) -> APIRouter:
         # CAS on the version just read: an external writer racing the lock is refused, not merged.
         b.put(INDEX, {"accounts": accounts}, cas=stored.version if stored else 0)
 
+    def signed_in_after(account: dict, verified_at: str) -> bool:
+        """The stored profile comes from a sign-in later than ``verified_at``. The profile is written
+        before the index, so after an index write that failed it is the newer of the two."""
+        stored = b.get(record_path(account["id"]), owner=account["owner"])
+        profile = (stored.data.get("account") or {}) if stored else {}
+        return (profile.get("verified_at") or "") > verified_at
+
     @router.post("/api/internal/bot-account")
     def bot_account(request: Request, body: BotAccountBody):
         """meeting-api's bot-account store: list · get · put · state · delete."""
@@ -84,6 +94,12 @@ def build(b: Broker) -> APIRouter:
                     # The index names a profile the store does not hold: a fault, never an empty profile.
                     b.fault("store", "missing", route="/api/internal/bot-account")
                     raise store_unavailable()
+                profile = record.data.get("account") or {}
+                if (profile.get("updated_at") or "") > (account.get("updated_at") or ""):
+                    account = {**account, **{k: profile[k] for k in ("display_name", "state", "verified_at", "updated_at")
+                                             if k in profile}}
+                    accounts[body.id] = account
+                    write_index(accounts, stored_index)
                 files = list(record.data.get("files") or [])
                 version = record.version
                 result = [account]
@@ -98,6 +114,8 @@ def build(b: Broker) -> APIRouter:
                         or existing.get("verified_at") != body.if_verified_at):
                     # A bot's write-back from an older sign-in, or onto a signed-out account, never
                     # replaces the stored profile (ADR-0049, review C1).
+                    raise HTTPException(412, "Bot account was signed in again or signed out since this bot started")
+                if body.if_verified_at is not None and signed_in_after(existing, body.if_verified_at):
                     raise HTTPException(412, "Bot account was signed in again or signed out since this bot started")
                 now = _now()
                 account = {

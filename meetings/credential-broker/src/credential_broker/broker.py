@@ -3,8 +3,8 @@
 `Broker` owns the metadata database and the credential store port, verifies the caller (the role
 assertion's replay memory, the gateway's signed identity), writes the audit trail before the action
 it records, logs faults as typed lines, and holds the OAuth helpers the consent routes use. The
-routes (`routes_connections.py`, `routes_git.py`) and the app factory (`app.py`) call into it; it
-knows nothing about HTTP routing.
+routes (the `routes_*.py` modules) and the app factory (`app.py`) call into it; it knows nothing
+about HTTP routing.
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import re
 import sqlite3
 import threading
 import time
+import weakref
 from contextlib import closing
 from pathlib import Path
 from typing import Optional
@@ -93,7 +94,13 @@ class Broker:
         self.root = Path(settings.state_dir)
         self.root.mkdir(parents=True, exist_ok=True)
         self.db_path = self.root / "metadata.sqlite"
+        # `lock` orders the broker's own state and is never held across a call to a provider.
+        # `connection_lock(cid)` orders one connection's credential (read, refresh, store) and may be;
+        # it is taken before `lock`, never while holding it.
         self.lock = threading.RLock()
+        # One lock per connection id while anyone holds it; an id nobody holds keeps none.
+        self._connection_locks: weakref.WeakValueDictionary = weakref.WeakValueDictionary()
+        self._connection_locks_guard = threading.Lock()
         with closing(self.db()) as c, c:
             metadata.open_schema(c)
         self.hmac_key = metadata.state_key(self.root / "state-hmac.key")
@@ -200,6 +207,15 @@ class Broker:
                 self.sql("INSERT OR REPLACE INTO broker_meta(key, value) VALUES ('owners_sealed', ?)",
                          (str(time.time()),))
             self._owners_sealed = True
+
+    def connection_lock(self, cid: str) -> threading.RLock:
+        """The lock that orders reads, refreshes and writes of connection ``cid``'s credential, and of
+        no other connection's."""
+        with self._connection_locks_guard:
+            lock = self._connection_locks.get(cid)
+            if lock is None:
+                lock = self._connection_locks[cid] = threading.RLock()
+            return lock
 
     # ── identity ──────────────────────────────────────────────────────────────────────────
     def key_for(self, role: str) -> bytes:

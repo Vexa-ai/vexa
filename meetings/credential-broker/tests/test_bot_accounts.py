@@ -177,6 +177,72 @@ def test_writeback_from_an_older_sign_in_is_412_and_writes_nothing(signed, monke
     assert got["files"] == fresh and got["accounts"][0]["verified_at"] == "2026-11-17T11:00:00Z"
 
 
+def test_writeback_after_a_sign_in_whose_index_write_failed_is_412(signed, store, monkeypatch):
+    from credential_broker import routes_bots
+    from credential_broker.store import StoreUnavailable
+    monkeypatch.setattr(routes_bots, "_now", lambda: "2026-11-17T10:00:00Z")
+    put(signed)
+    monkeypatch.setattr(routes_bots, "_now", lambda: "2026-11-17T11:00:00Z")
+    fresh = [{"path": "Default/Cookies", "data": base64.b64encode(b"fresh-sign-in").decode()}]
+    real_put = store.put
+
+    def index_down(path, data, *, cas=None):
+        if path == "bot-index":
+            raise StoreUnavailable("unreachable")
+        return real_put(path, data, cas=cas)
+
+    monkeypatch.setattr(store, "put", index_down)
+    assert put(signed, files=fresh).status_code == 503                # the profile is written, the index is not
+    monkeypatch.setattr(store, "put", real_put)
+    assert writeback(signed, "2026-11-17T10:00:00Z").status_code == 412
+    assert store.rows["bot/" + A][-1]["files"] == fresh
+
+
+def test_a_bot_started_after_a_failed_index_write_carries_the_new_sign_in(signed, store, monkeypatch):
+    from credential_broker import routes_bots
+    from credential_broker.store import StoreUnavailable
+    monkeypatch.setattr(routes_bots, "_now", lambda: "2026-11-17T10:00:00Z")
+    put(signed)
+    monkeypatch.setattr(routes_bots, "_now", lambda: "2026-11-17T11:00:00Z")
+    fresh = [{"path": "Default/Cookies", "data": base64.b64encode(b"fresh-sign-in").decode()}]
+    real_put = store.put
+
+    def index_down(path, data, *, cas=None):
+        if path == "bot-index":
+            raise StoreUnavailable("unreachable")
+        return real_put(path, data, cas=cas)
+
+    monkeypatch.setattr(store, "put", index_down)
+    assert put(signed, files=fresh).status_code == 503
+    monkeypatch.setattr(store, "put", real_put)
+    got = call(signed, {"action": "get", "id": A}).json()
+    assert got["files"] == fresh and got["accounts"][0]["verified_at"] == "2026-11-17T11:00:00Z"
+    listed = call(signed, {"action": "list", "owners": ["user:42"]}).json()["accounts"]
+    assert [a["verified_at"] for a in listed] == ["2026-11-17T11:00:00Z"]
+    monkeypatch.setattr(routes_bots, "_now", lambda: "2026-11-17T12:00:00Z")
+    assert writeback(signed, got["accounts"][0]["verified_at"], files=FILES).status_code == 200
+    assert store.rows["bot/" + A][-1]["files"] == FILES
+
+
+def test_a_get_after_a_state_change_keeps_the_index(signed, monkeypatch):
+    from credential_broker import routes_bots
+    monkeypatch.setattr(routes_bots, "_now", lambda: "2026-11-17T10:00:00Z")
+    put(signed)
+    monkeypatch.setattr(routes_bots, "_now", lambda: "2026-11-17T11:00:00Z")
+    call(signed, {"action": "state", "id": A, "state": "signed_out"})
+    assert call(signed, {"action": "get", "id": A}).json()["accounts"][0]["state"] == "signed_out"
+
+
+def test_writeback_after_the_state_is_set_ok_again_is_stored(signed, monkeypatch):
+    from credential_broker import routes_bots
+    monkeypatch.setattr(routes_bots, "_now", lambda: "2026-11-17T10:00:00Z")
+    put(signed)
+    monkeypatch.setattr(routes_bots, "_now", lambda: "2026-11-17T11:00:00Z")
+    call(signed, {"action": "state", "id": A, "state": "signed_out"})
+    verified_at = call(signed, {"action": "state", "id": A, "state": "ok"}).json()["accounts"][0]["verified_at"]
+    assert writeback(signed, verified_at).status_code == 200
+
+
 def test_writeback_onto_a_signed_out_or_missing_account_is_412(signed):
     signed_in = put(signed).json()["accounts"][0]["verified_at"]
     call(signed, {"action": "state", "id": A, "state": "signed_out"})

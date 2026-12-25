@@ -11,8 +11,8 @@ connection metadata and its audit trail (metadata.sqlite), the credential store 
 the OAuth state that binds a consent to the browser session that started it.
 
 This module wires the assertion middleware, the error handlers and the probes, and includes
-the routes (`routes_connections.py`, `routes_git.py`, `routes_bots.py`); the shared state and checks are `broker.py`,
-the request bodies `models.py`.
+the routes (the `routes_*.py` modules); the shared state and checks are `broker.py`, the request
+bodies `models.py`.
 
 No route returns a stored credential to the `agent` or `human` roles; `git` and `bots` read back only
 their own kind (Git credentials, bot-account profiles). Errors are fixed sentences
