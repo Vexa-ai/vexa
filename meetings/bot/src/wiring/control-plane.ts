@@ -24,7 +24,7 @@ export interface ControlPlane {
   /** What became of a command goes back on the transcript's signed stream. */
   actAnswers: { report(r: ChatSendReport): Promise<void>; answer(r: ActReport): Promise<void> };
   /** Only under a control plane (a callback URL is set): the first `joining` report must then arrive, and if the
-   *  callback is unreachable redis is probed before the join is refused (#530). */
+   *  callback is unreachable redis is probed before the join is refused. */
   reachability?: ControlPlaneProbe;
   /** Whether the bot got past sign-in: only then does a signed-in bot write its profile back. */
   signIn: ReturnType<typeof createSignInEvidence>;
@@ -82,7 +82,7 @@ export function consoleLifecycleSink(): LifecycleSink {
 }
 
 /**
- * Probe the SECONDARY control-plane channel (redis) for the reachability gate (#530). A fresh,
+ * Probe the SECONDARY control-plane channel (redis) for the reachability gate. A fresh,
  * short-lived connection with a bounded connect timeout and NO reconnection — a single yes/no on
  * whether redis answers a PING. Never throws: any fault resolves to `false` (unreachable). Uses a
  * throwaway client (not the lazy transcript/acts clients) so the probe can't disturb their state.

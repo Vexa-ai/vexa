@@ -1,5 +1,5 @@
 /**
- * The MOCK BOT composition root (Lane A) — the worker entrypoint baked into `mock-bot:dev`.
+ * The mock bot's composition root — the worker entrypoint baked into `mock-bot:dev`.
  *
  * Mirrors the real bot's `src/index.ts` wiring, but swaps ONLY the two heavy ports for the scenario
  * fakes (`fakeJoinDriver` / `fakePipeline`). Everything the BACKEND observes is the REAL thing:
@@ -7,7 +7,7 @@
  *   • transcript.v1 → the REAL redis stream → the collector → postgres → /ws
  *   • acts.v1 → the REAL redis subscription (a `leave` ends the run; a `speak` is acked)
  *   • recording → a real multipart chunk POSTed to the backend's /internal/recordings/upload
- * So this proves the control plane at L3 with no browser/STT/GPU. Scenario via env `MOCK_SCENARIO`.
+ * So this tests the control plane with no browser, STT or GPU. Scenario via env `MOCK_SCENARIO`.
  */
 import { loadInvocation, InvocationError, meetingChannelId, type Invocation, type Act, type LifecycleEvent } from '../src/config/index.js';
 import { createOrchestrator } from '../src/orchestrator/index.js';
