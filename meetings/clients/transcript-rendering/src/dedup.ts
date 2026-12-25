@@ -1,5 +1,5 @@
 import type { TranscriptSegment } from './types';
-import { parseUTCTimestamp } from './timestamps';
+import { compareTimestamps, parseUTCTimestamp } from './timestamps';
 
 /** A segment's absolute end time, or its start time when the end is missing. */
 function endTimeOf<T extends TranscriptSegment>(seg: T): string {
@@ -249,11 +249,11 @@ export function upsertSegments<T extends TranscriptSegment>(
 }
 
 /**
- * Sort segments by absolute_start_time (string comparison, ISO format).
+ * Sort segments by absolute_start_time, as instants in time.
  */
 export function sortSegments<T extends TranscriptSegment>(segments: T[]): T[] {
   return [...segments].sort((a, b) =>
-    a.absolute_start_time.localeCompare(b.absolute_start_time)
+    compareTimestamps(a.absolute_start_time, b.absolute_start_time)
   );
 }
 
@@ -264,15 +264,15 @@ export function sortSegments<T extends TranscriptSegment>(segments: T[]): T[] {
  * `absolute_start_time` reflects when the buffer was processed, which can be
  * out of order for different speakers with independent audio buffers.
  *
- * Falls back to `absolute_start_time` string comparison for segments with the
- * same `start_time`.
+ * Falls back to `absolute_start_time`, as instants in time, for segments with
+ * the same `start_time`.
  */
 export function sortByStartTime<T extends TranscriptSegment>(segments: T[]): T[] {
   return [...segments].sort((a, b) => {
     const aStart = a.start_time ?? 0;
     const bStart = b.start_time ?? 0;
     if (aStart !== bStart) return aStart - bStart;
-    return a.absolute_start_time.localeCompare(b.absolute_start_time);
+    return compareTimestamps(a.absolute_start_time, b.absolute_start_time);
   });
 }
 

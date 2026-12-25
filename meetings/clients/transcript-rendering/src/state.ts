@@ -1,5 +1,5 @@
 import type { TranscriptSegment, TranscriptState } from './types';
-import { parseUTCTimestamp } from './timestamps';
+import { compareTimestamps, instantOf } from './timestamps';
 
 /**
  * Create an empty transcript state container.
@@ -127,8 +127,8 @@ interface TimeSpan {
 
 /** A segment's absolute time span in ms; a missing or unreadable end time counts as the start. */
 function timeSpan<T extends TranscriptSegment>(seg: T): TimeSpan {
-  const start = parseUTCTimestamp(seg.absolute_start_time).getTime();
-  const end = seg.absolute_end_time ? parseUTCTimestamp(seg.absolute_end_time).getTime() : NaN;
+  const start = instantOf(seg.absolute_start_time);
+  const end = seg.absolute_end_time ? instantOf(seg.absolute_end_time) : NaN;
   return { start, end: Number.isNaN(end) ? start : end };
 }
 
@@ -187,7 +187,7 @@ export function recomputeTranscripts<T extends TranscriptSegment>(
     }
   }
 
-  all.sort((a, b) => a.absolute_start_time.localeCompare(b.absolute_start_time));
+  all.sort((a, b) => compareTimestamps(a.absolute_start_time, b.absolute_start_time));
   return all;
 }
 

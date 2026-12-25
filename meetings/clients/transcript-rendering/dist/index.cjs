@@ -43,6 +43,25 @@ function parseUTCTimestamp(timestamp) {
   const hasZone = /[zZ]$/.test(timestamp) || /[+-]\d{2}:\d{2}$/.test(timestamp);
   return new Date(hasZone ? timestamp : `${timestamp}Z`);
 }
+var instants = /* @__PURE__ */ new Map();
+var INSTANTS_MAX = 1e5;
+function instantOf(timestamp) {
+  let at = instants.get(timestamp);
+  if (at === void 0) {
+    if (instants.size >= INSTANTS_MAX) instants.clear();
+    at = parseUTCTimestamp(timestamp).getTime();
+    instants.set(timestamp, at);
+  }
+  return at;
+}
+function compareTimestamps(a, b) {
+  const ta = instantOf(a);
+  const tb = instantOf(b);
+  const na = Number.isNaN(ta), nb = Number.isNaN(tb);
+  if (na !== nb) return na ? 1 : -1;
+  if (!na && ta !== tb) return ta - tb;
+  return a.localeCompare(b);
+}
 
 // src/dedup.ts
 function endTimeOf(seg) {
@@ -189,7 +208,7 @@ function upsertSegments(existing, incoming) {
 }
 function sortSegments(segments) {
   return [...segments].sort(
-    (a, b) => a.absolute_start_time.localeCompare(b.absolute_start_time)
+    (a, b) => compareTimestamps(a.absolute_start_time, b.absolute_start_time)
   );
 }
 function sortByStartTime(segments) {
@@ -197,7 +216,7 @@ function sortByStartTime(segments) {
     const aStart = a.start_time ?? 0;
     const bStart = b.start_time ?? 0;
     if (aStart !== bStart) return aStart - bStart;
-    return a.absolute_start_time.localeCompare(b.absolute_start_time);
+    return compareTimestamps(a.absolute_start_time, b.absolute_start_time);
   });
 }
 function deduplicateByIdentity(segments) {
@@ -222,7 +241,7 @@ function groupSegments(segments, options = {}) {
   const getGroupKey = options.getGroupKey ?? defaultGetGroupKey;
   const maxChars = options.maxCharsPerGroup ?? DEFAULT_MAX_CHARS;
   const sorted = [...segments].sort(
-    (a, b) => a.absolute_start_time.localeCompare(b.absolute_start_time)
+    (a, b) => compareTimestamps(a.absolute_start_time, b.absolute_start_time)
   );
   const rawGroups = [];
   let current = null;
@@ -331,8 +350,8 @@ function retractSegments(state, segmentIds) {
   return recomputeTranscripts(state);
 }
 function timeSpan(seg) {
-  const start = parseUTCTimestamp(seg.absolute_start_time).getTime();
-  const end = seg.absolute_end_time ? parseUTCTimestamp(seg.absolute_end_time).getTime() : NaN;
+  const start = instantOf(seg.absolute_start_time);
+  const end = seg.absolute_end_time ? instantOf(seg.absolute_end_time) : NaN;
   return { start, end: Number.isNaN(end) ? start : end };
 }
 var OVERLAP_SLACK_MS = 1e3;
@@ -366,7 +385,7 @@ function recomputeTranscripts(state) {
       all.push(seg);
     }
   }
-  all.sort((a, b) => a.absolute_start_time.localeCompare(b.absolute_start_time));
+  all.sort((a, b) => compareTimestamps(a.absolute_start_time, b.absolute_start_time));
   return all;
 }
 function addSegment(segments, segment) {

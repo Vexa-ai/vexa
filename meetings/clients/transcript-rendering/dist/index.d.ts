@@ -105,7 +105,7 @@ declare function deduplicateSegments<T extends TranscriptSegment>(segments: T[])
  */
 declare function upsertSegments<T extends TranscriptSegment>(existing: Map<string, T>, incoming: T[]): Map<string, T>;
 /**
- * Sort segments by absolute_start_time (string comparison, ISO format).
+ * Sort segments by absolute_start_time, as instants in time.
  */
 declare function sortSegments<T extends TranscriptSegment>(segments: T[]): T[];
 /**
@@ -115,8 +115,8 @@ declare function sortSegments<T extends TranscriptSegment>(segments: T[]): T[];
  * `absolute_start_time` reflects when the buffer was processed, which can be
  * out of order for different speakers with independent audio buffers.
  *
- * Falls back to `absolute_start_time` string comparison for segments with the
- * same `start_time`.
+ * Falls back to `absolute_start_time`, as instants in time, for segments with
+ * the same `start_time`.
  */
 declare function sortByStartTime<T extends TranscriptSegment>(segments: T[]): T[];
 /**

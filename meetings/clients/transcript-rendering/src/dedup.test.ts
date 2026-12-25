@@ -203,6 +203,14 @@ describe('upsertSegments', () => {
   });
 });
 
+describe('sortSegments', () => {
+  it('orders by time when whole and fractional seconds are mixed', () => {
+    const later = { ...seg('Bob', 0, 1, 'later'), absolute_start_time: '2026-03-21T12:00:25.5Z' };
+    const earlier = { ...seg('Alice', 0, 1, 'earlier'), absolute_start_time: '2026-03-21T12:00:25Z' };
+    expect(sortSegments([later, earlier]).map(s => s.text)).toEqual(['earlier', 'later']);
+  });
+});
+
 describe('sortByStartTime', () => {
   it('sorts by start_time (speech time)', () => {
     const input = [
