@@ -61,7 +61,7 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps): Orc
     try {
       const failed = await joinAndAwaitAdmission(reporter, deps, abort.promise, () => stopText);
       if (failed) return failed;
-      const admittedAt = Date.now();
+      const admittedAt = performance.now();
 
       const active = await runActivePhase(reporter, deps, end, recordingKey, opts);
       if (active.failed) return active.failed;
@@ -70,7 +70,7 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps): Orc
       const leftAt = await tearDown(deps, { ...active, pageDied: crashText !== undefined }, recordingKey, deadline);
       // The end is stamped with when the bot left the call, never before its admission nor after the report: the
       // reporter's time now, less how long ago the bot left.
-      const nowMs = Date.now();
+      const nowMs = performance.now();
       const ago = nowMs - Math.min(nowMs, Math.max(admittedAt, leftAt));
       return await reportEnd(active.reason, new Date(Date.parse(stamp()) - ago).toISOString());
     } finally {

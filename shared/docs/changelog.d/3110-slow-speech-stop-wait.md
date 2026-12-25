@@ -1,8 +1,11 @@
 - **The last words of a call are kept when the speech service is slow.** A bot that stopped with no termination
-  signal (a stop word, the time cap, a stop through the API, or a call that ended) gave up 25 s after the stop on
-  what the speech service still owed and reported it missing. In a browser meeting it now leaves at once (other bots
-  leave after the wait), and it waits while the service has a request on its way, ending 25 s after the last answer
-  and at most 10 min after the stop; a termination signal still cuts the wait, and whatever is cut is reported
-  missing. After a stop through the API, meeting-api removes the bot 45-125 s later, so a service slower than that
-  still loses those words. The meeting is shown as running, and holds its place among the
-  account's bots at once, until the wait ends; its time in the meeting ends when the bot left.
+  signal gave up 25 s after the stop on what the speech service still owed and reported it missing. It now waits
+  while the service has a request on its way, ending 25 s after the last answer and at most 2 min after the stop. A
+  bot in a browser meeting leaves first and then waits. Other bots (calls, voice notes, meeting backends) wait in the
+  call only for an end nobody asked for (an empty room, the time cap); when a person ends it (a stop through the API,
+  the stop word or a participant's no in the chat, the host's removal) they stop listening and leave at once, and
+  words still owed are lost. A termination signal still cuts the wait, and whatever is cut is reported missing. The
+  end is stamped with when the bot left the call: a bot that left first is not counted for the wait; one that waits
+  in the call is counted for it, at most 2 minutes. Until the bot reports, the meeting is shown as running, holds its
+  place among the account's bots at once, and the per-minute questions to a billing service go on; the final sum
+  runs to the stamp.

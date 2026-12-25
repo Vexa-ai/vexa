@@ -63,12 +63,12 @@ async function main(): Promise<void> {
   check('after the leave, that budget keeps back only the report', (during.budgets[1] ?? 0) >= 25_000, JSON.stringify(during.budgets));
 
   const stuck = await run(undefined, true);
-  check('a stop that outlives the 10 min bound is given a last budget, so what is owed is recorded as missing',
+  check('a stop that outlives the 2 min bound is given a last budget, so what is owed is recorded as missing',
     stuck.budgets.length === 2 && typeof stuck.budgets[1] === 'number' && stuck.at('cut') !== undefined
-    && (stuck.at('done') ?? Infinity) <= 610_000, JSON.stringify(stuck));
+    && (stuck.at('done') ?? Infinity) <= 130_000, JSON.stringify(stuck));
 
   // A real lane whose speech service answers nothing while the client keeps holding requests back: the teardown ends
-  // the stop at 10 min and the words owed are named as missing.
+  // the stop at 2 min and the words owed are named as missing.
   {
     const inv = { platform: 'google_meet', meetingUrl: 'https://meet.example.test/a', botName: 'Vexa', redisUrl: 'redis://none',
       transcribeEnabled: true, transcriptionServiceUrl: 'http://stt.example.test' } as Invocation;
@@ -85,8 +85,8 @@ async function main(): Promise<void> {
       { reason: 'stopped', pageDied: false, release() { /* */ } }, 'k', deadlineAt());
     const took = Date.now() - stopAt;
     const missing = engine.missingRanges?.() ?? [];
-    check('a speech service that answers nothing: the bot leaves at once and the stop ends at 10 min, the words owed named as missing',
-      left >= 0 && left <= 10_000 && took >= 600_000 && took <= 605_000 && missing.length > 0, JSON.stringify({ left, took, missing }));
+    check('a speech service that answers nothing: the bot leaves at once and the stop ends at 2 min, the words owed named as missing',
+      left >= 0 && left <= 10_000 && took >= 120_000 && took <= 125_000 && missing.length > 0, JSON.stringify({ left, took, missing }));
   }
 
   const signalled = await run('before');
