@@ -65,10 +65,10 @@ class MeetingsEntry(Entry):
                      "from": ["status_at", "started_at", "requested_at"],
                      "stop": {"label": "Remove bot", "connection": "vexa-meetings", "call": "bot.stop", "args": ["platform", "native_meeting_id"]}},
             "upcoming": {"field": "status", "among": ["scheduled"], "from": "started_at", "within": 1209600, "switch": {"field": "bots_join"}, "blank": "prep",
-                         "about": "{brand} joins every call with a video link. Switch one off to skip it.",
-                         # each tab says what shows there when it holds nothing, Upcoming how it fills: the calendar, connected in
-                         # Settings (no press here: the calendar's connect is no Connection a package may name)
-                         "empty": "Nothing planned in the next two weeks. Calls on your calendar with a video link show here once it is connected in Settings.",
+                         "about": "Calls planned ahead. Where a calendar package sends {brand}, switch one off to skip it.",
+                         # each tab says what shows there when it holds nothing, Upcoming how it fills: a planned Meeting, filed by
+                         # the person's own agent or by a calendar package; none of the packages here plans calls from a calendar
+                         "empty": "Nothing planned in the next two weeks. A planned call shows here once your own agent, or a calendar package, files it.",
                          "past_empty": "Nothing yet. Once {brand} has been to a call, it shows here."},
             "about": "Every call {brand} joins, with its transcript and who was there. Your own agent writes the recap.",
             # with no meeting at all, the first step over the list, a real press: the bot sent to a link now (the list's own Start a
