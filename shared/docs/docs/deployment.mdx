@@ -67,6 +67,8 @@ and the images stay with Docker.
 | **meeting-api** | bots, transcripts, **recordings** (to object storage) |
 | **runtime** | spawns bot **containers** on demand (via the Docker socket) |
 | **dashboard** (`:13000`) | the web client — sign-in, bots, transcripts, recordings, keys, webhooks |
+| **mcp** | the MCP server; the gateway serves it at `/mcp` |
+| **credential-broker** | saved bot accounts and connections, stored encrypted |
 | redis (Valkey) · postgres · **storage** (versitygw) | bus + scheduler · metadata · recordings, stored as plain files in the `storage-data` volume |
 
 The **bot is not a long-running service** — the [runtime](/core/runtime) spawns a browser container per
@@ -107,7 +109,9 @@ runs GPU-free and anywhere, and the STT service is its own deploy unit at
 is the brick — faster-whisper / CTranslate2 behind an OpenAI-compatible `/v1/audio/transcriptions`).
 Language is detected per transcription window and stamped on each segment; force a single language
 via the bot request's `language` (see [Send a bot](/how-to/send-a-bot)). After-the-fact
-transcription of a recording (`POST /meetings/{id}/transcribe`) runs on the service's **deferred
+transcription of a recording (`POST /meetings/{id}/transcribe`) is off until the operator adds
+`recording_transcribe` to [`VEXA_FEATURES`](/configuration#feature-switches); until then the route
+answers `403 feature_disabled`. When it is on, it runs on the service's **deferred
 tier**, which is capacity-reserved behind live meetings: on a busy deployment those requests are
 answered `503` + `Retry-After` and meeting-api waits and retries, so live transcription never starves.
 
