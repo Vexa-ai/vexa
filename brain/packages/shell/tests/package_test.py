@@ -102,8 +102,8 @@ check("tools: none grants, signs or erases", not any(c["op"] in ("sign", "erase"
 check("Shell declares two Types, Contribution and PanelPresence", sorted(p for p in parts if p.startswith("types/") and not p.endswith(".seed.json"))
       == ["types/Contribution.json", "types/PanelPresence.json"], sorted(p for p in parts if p.startswith("types/")))
 contribution = json.loads(parts["types/Contribution.json"])
-check("Contribution: one kind, a slot field (columns, section), written by the install alone", contribution.get("written_by") == "install"
-      and contribution["fields"]["slot"].get("values") == ["columns", "section"]
+check("Contribution: one kind, a slot field (columns, section, home), written by the install alone", contribution.get("written_by") == "install"
+      and contribution["fields"]["slot"].get("values") == ["columns", "section", "home"]
       and {"slot", "on", "part", "package", "layer", "release"} <= set(contribution["fields"]), contribution)
 
 

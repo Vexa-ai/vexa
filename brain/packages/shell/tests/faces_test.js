@@ -143,7 +143,7 @@ async function at(loc, groups, log) {
   check("never sight: the face reads exactly what the Shell reads without it, and nothing of a group's",
         JSON.stringify(logFace.filter(function (x) { return x.indexOf("workspaceFacts") !== 0 }).sort()) === JSON.stringify(logPlain.filter(function (x) { return x.indexOf("workspaceFacts") !== 0 }).sort())
         && logFace.filter(function (x) { return x.indexOf("workspaceFacts") === 0 }).length === 0, [logPlain, logFace]);
-  const rest = function (m) { const o = Object.assign({}, m); delete o.frame; delete o.entries; delete o.ordered; delete o.unpinned; return JSON.stringify(o) };
+  const rest = function (m) { const o = Object.assign({}, m); delete o.frame; delete o.entries; delete o.ordered; delete o.unpinned; delete o.reach; return JSON.stringify(o) };   // reach: the packages in view, as entries
   check("never a press: the account's pins, groups, theme, use and Types as without the face", rest(fm) === rest(plain), [rest(fm), rest(plain)]);
   const same = function (e) { const o = Object.assign({}, e); delete o.at; return JSON.stringify(o) };   // at: its place among those drawn, nothing more
   const byKey = {}; plain.entries.forEach(function (e) { byKey[e.label] = same(e) });
