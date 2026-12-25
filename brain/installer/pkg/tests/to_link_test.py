@@ -214,6 +214,21 @@ class Write(unittest.TestCase):
         done = to_link.write(b, plan)
         self.assertEqual((done["written"], [left["id"] for left in done["left"]]), ([b.sid("l6")], [b.sid("l1")]))
 
+    def test_a_record_the_brain_was_busy_for_is_left_to_be_written_again(self):
+        b = brain()
+        plan = to_link.dry_run(b, MOVE)
+        real = b.write
+
+        def busy(ops):
+            if any(op["src"] == b.sid("l1") for op in ops):
+                raise Refused("lock_wait", "another write stood in the way")
+            return real(ops)
+        b.write = busy
+        done = to_link.write(b, plan)
+        self.assertEqual((done["written"], [left["id"] for left in done["left"]]), ([b.sid("l6")], [b.sid("l1")]))
+        self.assertIn("busy", done["left"][0]["why"])
+        self.assertIn("run the same --write again", done["left"][0]["why"])
+
     def test_it_writes_in_small_batches(self):
         b = brain()
         for n in range(45):

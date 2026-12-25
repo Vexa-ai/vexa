@@ -9,7 +9,8 @@ from pkg.words import add, seed
 
 
 def add_files(package, parts):
-    """the files the package names (code the Shell runs, for one), carried as they are; a file sent but not named is refused"""
+    """the files the package names (code the Shell runs, for one), carried as they are; a file sent but not named is refused, and so
+    is one that is not UTF-8 text, since the release keeps its files as text"""
     named = set()
     for pattern in package.line.get("files") or ():
         hits = sorted(path for path in package.files if fnmatch.fnmatch(path, pattern))
@@ -30,6 +31,11 @@ def add_files(package, parts):
         raise Refused("%s: files sent that the package does not name: %s" % (package.dir, ", ".join(stray)))
     for path in sorted(named):
         content = package.files[path]
+        if isinstance(content, bytes):
+            try:
+                content.decode()
+            except UnicodeDecodeError:
+                raise Refused("%s: files %s is not UTF-8 text: a package carries text files only" % (package.dir, path)) from None
         parts[path] = content.encode() if isinstance(content, str) else content
 
 

@@ -3,6 +3,7 @@ from open/. Small fixtures first: what --write may refresh (hashes), and what it
 package declares, another host, key header or identity, a call nobody pinned asks for). Then the list the broker's image ships."""
 import copy
 import json
+import shutil
 import os
 import sys
 import tempfile
@@ -95,6 +96,52 @@ with tempfile.TemporaryDirectory() as top:
 check("--write refreshes one Connection and leaves the one a reviewer must settle, with exit 1",
       code == 1 and after["gone"] == both["connections"]["gone"]
       and after["example"]["service"]["callers"][AUTO]["sha256"] == pins.digest(changed), said)
+
+ASKS = '''"""Asks: the feed's list read, as a step another package may use"""
+from pkg import StepTemplate, do, Package
+from feed import Feed, FeedItems
+
+
+class ReadFeed(StepTemplate):
+    """the feed's own list read"""
+    steps = [do.request(connection=Feed, call="items.list", as_="self", mapping=FeedItems)]
+
+
+package = Package("Asks", "1.0.0", uses={"Feed": "^1.0"})
+'''
+READS = '''"""Reads: an automation whose only step is another package's template"""
+from pkg import Automation, every, do, Package
+from feed import Inbox
+from asks import ReadFeed
+
+
+class ReadAgain(Automation):
+    """the feed's list read again through a template"""
+    scope = Inbox
+    trigger = every(3600)
+    steps = [do.use(ReadFeed)]
+    interval = 3600
+
+
+package = Package("Reads", "1.0.0", uses={"Feed": "^1.0", "Asks": "^1.0"})
+'''
+with tempfile.TemporaryDirectory() as root:
+    HERE = os.path.dirname(os.path.abspath(__file__))
+    for folder, at in (("0_base", os.path.join(pins.REPO, "packages", "base")), ("0_shell", os.path.join(pins.REPO, "packages", "shell")),
+                       ("1_feed", os.path.join(HERE, "packages", "feed"))):
+        shutil.copytree(at, os.path.join(root, folder))
+    for folder, source in (("2_asks", ASKS), ("3_reads", READS)):
+        os.makedirs(os.path.join(root, folder))
+        with open(os.path.join(root, folder, "package.py"), "w") as f:
+            f.write(source)
+    connections, records = pins.declared(root, ME)
+    reads = [one for one in records.values() if one.get("name") == "the feed's list read again through a template"]
+    feed = pins.show("example-feed", connections, records) if "example-feed" in connections else {"callers": {}}
+    caller = {"run_as": OTHER, "callers": feed["callers"], "calls": feed.get("calls", {})}   # each caller names its own run_as
+    pin = {"host": feed.get("host"), "key_header": feed.get("key_header"), "service": caller}
+check("an automation whose request comes from another package's template is read, and its pin compares clean",
+      len(reads) == 1 and sorted(c["name"] for c in feed["callers"].values()) == sorted([reads[0]["name"], "the feed's own list read again, so a missed event is corrected"])
+      and pins.compare({"example-feed": pin}, connections, records, set()) == ([], []), (len(reads), feed))
 
 said = []
 check("the list the image ships agrees with the packages here", pins.main([], out=said.append) == 0 and said == [], said)

@@ -11,6 +11,7 @@ from .sign_in import SignedIn
 
 WAIT = 60                  # seconds for the one answer: the brain ends every transaction at 30
 AGAIN = (2, 5, 10)         # seconds before a request the brain had no room for, or a read it did not answer, is sent again
+TOO_LONG = "bound"         # the brain's reason for a transaction that ran past its time bound
 AT_ONCE = 50               # records in one answer
 BODY_BYTES = 1 << 20
 LONGEST = 4000             # characters of a refusal's sentence
@@ -29,10 +30,14 @@ class HttpBrain:
 
     def apply(self, request):
         """One POST to /v1/apply. A refusal is Refused, with the answer's `reason` and `error`; 503 is sent again, since nothing was
-        written; an answer that never came whole is NoAnswer, and request.py settles it."""
+        written. One that ran past the brain's time bound is sent once more only: the bound counts the wait for a connection too, so
+        a busy brain may answer so to a small request, but a request that is itself too long would run as long again and hold the
+        same locks; an answer that never came whole is NoAnswer, and request.py settles it."""
+        too_long = 0
         for wait in (*AGAIN, None):
             status, body = self.ask("POST", "/v1/apply", request)
-            if status != 503 or wait is None:
+            too_long += status == 503 and isinstance(body, dict) and body.get("reason") == TOO_LONG
+            if status != 503 or wait is None or too_long == 2:
                 break
             time.sleep(wait)
         if status != 200:

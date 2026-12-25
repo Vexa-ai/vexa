@@ -18,7 +18,7 @@ __all__ = ["Colors", "Words", "Seeded", "text_file", "Node", "Field", "List", "R
            "Flow", "Stage", "Move", "Connection", "Automation", "Mapping",
            "record", "prev", "fact", "answer", "failure", "copy", "seed", "own_identity", "exists", "missing", "past", "future", "isin",
            "contains", "starts_with", "create_on", "change_on", "fact_on", "end_on", "unlink_on", "every",
-           "Tool", "do", "arg", "it", "now", "field", "keyed", "keyed_by", "period", "View", "each", "links", "facts", "at", "view", "ui", "connection", "row", "mine", "own", "total", "older", "Component", "Text", "Items", "Type", "Entry", "Columns", "PagePart", "Declaration", "Group", "StepTemplate", "Param", "Package", "Key"]
+           "Tool", "do", "arg", "it", "now", "field", "keyed", "keyed_by", "period", "View", "each", "links", "facts", "at", "view", "ui", "connection", "row", "mine", "own", "total", "older", "Component", "Text", "Items", "Type", "Entry", "Columns", "PagePart", "Declaration", "Group", "Grant", "StepTemplate", "Param", "Package", "Key"]
 
 
 # ── Shape: what can exist ──────────────────────────────────────────────────────────────────────────────────────────────────

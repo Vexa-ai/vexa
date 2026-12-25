@@ -72,6 +72,11 @@ class OneForm(unittest.TestCase):
                 with self.subTest(both), self.assertRaisesRegex(Refused, "keep one"):
                     compiled(**{place: both})
 
+    def test_a_package_py_may_import_it_outside_the_compiler_too(self):
+        namespace = {}
+        exec("from pkg import Grant", namespace)
+        self.assertIn("Grant", namespace)
+
 
 if __name__ == "__main__":
     unittest.main()

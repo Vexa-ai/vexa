@@ -185,7 +185,9 @@ def alternatives(spec):
             raise Refused("%s: each any_of set is a list of do.require(...): a guard, writing nothing" % spec.where)
         lines = {k: v for k, v in spec.lines.items() if k != "any_of"}
         lines["steps"] = ast.List(elts=list(guards.elts) + list(steps.elts), ctx=ast.Load())
-        doc = spec.doc if not suffix else "%s · %s" % (spec.doc[:120 - 3 - len(suffix) + 1].rsplit(" ", 1)[0].rstrip(",.:;"), suffix)
+        room = 120 - 3 - len(suffix)                                  # a name is at most 120 characters: the doc, " · " and the suffix
+        head = spec.doc if len(spec.doc) <= room else spec.doc[:room + 1].rsplit(" ", 1)[0]
+        doc = spec.doc if not suffix else "%s · %s" % (head.rstrip(",.:;"), suffix)
         out[spec.class_name + suffix] = AutomationSpec(spec.class_name + suffix, doc, lines, spec.where)
     return out
 
@@ -401,7 +403,8 @@ def pattern_refusal(body):
                 return "%s: a create keyed by a new id makes a second record when the same thing arrives again; key it by what it is" % part
     trigger = body.get("trigger", {})
     if "every" in trigger and "for_each" not in trigger:
-        acting = [s.get("action") for s in body.get("steps", []) if s.get("action") not in OUTSIDE + ("require",)
+        steps = [s.get("step", s) if isinstance(s, dict) and "when" in s and "step" in s else s for s in body.get("steps", [])]
+        acting = [s.get("action") for s in steps if s.get("action") not in OUTSIDE + ("require",)
                   and not (s.get("action") == "create" and is_period(s.get("key")))]   # a create keyed by its slot: one record per slot
         if acting:
             return ("a schedule with no for_each acts on its slot, so a missed slot is lost; read the records with for_each, "

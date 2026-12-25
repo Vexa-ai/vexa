@@ -53,7 +53,7 @@ def http(method, url, body=None, headers=None, form=False, timeout=120, resend=N
             end = time.monotonic() + timeout      # one deadline for the whole answer, not per read: a body that trickles in ends too
             with opener.open(request, timeout=timeout) as response:
                 return response.status, dict(response.headers), unzipped(response.headers, read_by(response, end, url))
-        except (urllib.error.URLError, OSError, Deadline, HTTPException) as e:
+        except (urllib.error.URLError, OSError, Deadline, HTTPException, Unparsed) as e:   # Unparsed: a zipped body cut or added to
             if attempt == 3 or not (resend or never_connected(e)):
                 if isinstance(e, HTTPException):       # its text holds what the server sent
                     raise Unparsed("the answer broke off, or is not one of HTTP (%s)" % type(e).__name__) from None
@@ -68,7 +68,8 @@ def never_connected(e):
 
 
 def unzipped(headers, body):
-    """The body as sent, unzipped when the answer says it is zipped; one that unzips to more than ANSWER_MAX is never held whole"""
+    """The body as sent, unzipped when the answer says it is zipped; one that unzips to more than ANSWER_MAX is never held whole, and
+    one that is cut before its end, or has anything after it, is not taken as a whole answer"""
     if (headers.get("Content-Encoding") or "").strip().lower() == "gzip" and body:
         unzip = zlib.decompressobj(16 + zlib.MAX_WBITS)
         try:
@@ -77,6 +78,8 @@ def unzipped(headers, body):
             raise Unparsed(str(error)) from error
         if unzip.unconsumed_tail:
             raise Unparsed("the answer unzips past %d bytes" % ANSWER_MAX)
+        if not unzip.eof or unzip.unused_data:
+            raise Unparsed("the zipped answer is cut before its end, or more follows it")
         return out
     return body
 

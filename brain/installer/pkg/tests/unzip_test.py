@@ -20,5 +20,13 @@ try:
 except transport.Unparsed:
     check("an answer unzipping past ANSWER_MAX is refused", True)
 
+for what, body in (("cut before its end", gzip.compress(b'{"a": 1}')[:-8]), ("followed by a second part", gzip.compress(b"{}") * 2),
+                   ("followed by other bytes", gzip.compress(b"{}") + b"more")):
+    try:
+        transport.unzipped({"Content-Encoding": "gzip"}, body)
+        check("a zipped answer %s is refused" % what, False)
+    except transport.Unparsed:
+        check("a zipped answer %s is refused" % what, True)
+
 print("unzip: %d failed" % failures)
 sys.exit(1 if failures else 0)
