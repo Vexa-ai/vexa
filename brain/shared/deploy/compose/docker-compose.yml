@@ -157,6 +157,7 @@ services:
     command:
       - |
         set -e
+        umask 077
         python -B -m pkg.released_copy "$$PKG_BUILD"
         PYTHONPATH=/src/brain python -B -c 'import os; from core.api.request import caller_tokens as t; print(t.mint(t.load_key("/run/brain/signer.key"), None, os.environ["SUB"], 900))' > /tmp/operator.token
         python -B -m pkg try install --brain http://127.0.0.1:8080 --token-file /tmp/operator.token $$PKG_NAMES
@@ -169,6 +170,7 @@ services:
       PKG_PACKAGES: /src/brain/packages
       PYTHONPATH: /src/brain/installer
       PYTHONDONTWRITEBYTECODE: "1"
+      HOME: /tmp
     volumes:
       - ./.packages/brain:/src/brain
       - ./secrets/admin/signer.key:/run/brain/signer.key:ro
