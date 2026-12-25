@@ -488,8 +488,8 @@ def test_06a_start_then_stop(stack):
     driven by destroying the runtime workload (docker stop) → the bot exits → terminal."""
     out = stack.exec(
         "meeting-api", "python", "-c",
-        "from vexa_meeting_api.bots.lifecycle.stop.user_stop import leave_command_channel, leave_command_payload; "
-        "print(leave_command_channel(123))",
+        "from vexa_meeting_api.bots.commands.channel import bot_command_channel; "
+        "print(bot_command_channel(123))",
     )
     assert out.strip().endswith("bot_commands:meeting:123"), f"leave-command channel wiring: {out!r}"
     print(f"\n[6a/stop] leave-command channel wiring present: {out.strip()}")
