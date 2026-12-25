@@ -4196,11 +4196,11 @@
    "url": 2
   },
   "core/api/signin/new_account.py": {
-   "account": 23,
+   "account": 24,
    "address": 12,
    "ask": 1,
    "asked": 1,
-   "broker": 5,
+   "broker": 6,
    "budget": 13,
    "changes": 1,
    "connect": 5,
