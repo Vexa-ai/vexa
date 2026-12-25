@@ -55,10 +55,13 @@ join** and terminate fast with a typed, attributed outcome instead of an opaque 
 8 s), then it waits up to 90 s for the recording's last chunks to reach storage; all of it ends within the signal grace:
 `BOT_SIGTERM_GRACE_MS`, else 2 s under the runtime's `RUNTIME_STOP_GRACE_SEC`, else 28 s, and the engine records what it
 could not transcribe in time as missing. Stopped any other way (a stop word, the time cap, a stop command, the call
-ended), the bot stops listening and leaves the meeting at once, and only then waits for the words it is owed: while the
-speech service has a request out, each counted from when it was sent or from the end of the client's last hold of an
+ended), a bot in a browser meeting stops listening and leaves the meeting at once, and only then waits for the words it
+is owed; other bots (calls, voice notes, meeting backends) wait first and leave after. The wait lasts while the speech
+service has a request out, each counted from when it was sent or from the end of the client's last hold of an
 overloaded service, and taken as lost once it is out longer than the request timeout (`BOT_STT_TIMEOUT_SEC`, else
-90 s); 25 s after the last answer once nothing is on its way; at most 10 min. After a stop command meeting-api removes
+90 s), or, while the client holds requests back, longer than that and 120 s more; then until 25 s after the last
+answer; at most 10 min, after which the stop gets 2 s more. Whatever is still owed when the wait ends is recorded as
+missing. After a stop command meeting-api removes
 the bot 45–125 s later, and its termination signal then cuts the wait. The meeting stays active until the bot reports
 it completed, so a wait after a call that ended by itself counts as the meeting's time. A meeting that ended by itself has no such removal:
 each signal tape part then gets its upload timeout plus its size at 256 KiB/s (about 17 minutes for 250 MB). The bot's
