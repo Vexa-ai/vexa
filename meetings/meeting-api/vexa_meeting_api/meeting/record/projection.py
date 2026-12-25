@@ -171,6 +171,9 @@ OPT_IN_KEYS = frozenset({
     "stop_requested_at", "bot_wrote_at",
     # A runtime workload still to be deleted (``bots.spawn.ports``).
     "workload_left",
+    # The bot sessions whose recording its owner deleted, so a late chunk does not bring it back
+    # (``outputs.recordings.record``).
+    "recording_deleted_sessions",
     # What a start heard of its workload (``bots.spawn.ports``).
     "start_heard",
     # The roster and speaker timeline (#861): a typed top-level field of the single-meeting response,

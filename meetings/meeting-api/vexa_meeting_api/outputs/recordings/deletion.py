@@ -137,7 +137,7 @@ async def delete_owned_recording(
         return remaining, len(remaining) != len(current)
 
     try:
-        await repo.mutate_recordings(meeting_id, _remove)
+        await repo.mutate_recordings(meeting_id, _remove, deleting=True)
     except MeetingErased:
         # The whole meeting's recordings are being deleted too. That delete owns the metadata now
         # and removes this entry with the rest; this recording's objects are already gone.

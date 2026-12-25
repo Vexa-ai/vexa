@@ -78,10 +78,14 @@ class RecordingRepo(Protocol):
         ...
 
     async def mutate_recordings(self, meeting_id: int, mutator: RecordingsMutator, *,
-                                by_bot: bool = False):
+                                by_bot: bool = False, deleting: bool = False):
         """Read, change and write ``meeting.data['recordings']`` under one row lock, so concurrent
         chunk uploads and finalizing cannot lose each other's change. The only write of the list. Returns ``result``. ``by_bot`` is the bot's own chunk: after a stop it
         is what keeps the bot's teardown waiting (``bots.spawn.ports.quiet_since``).
+
+        ``deleting`` is an owner's delete: the sessions whose bot recording it removes are kept
+        (``record.DELETED_SESSIONS``), and a later ``by_bot`` write that would make a recording for one of
+        them again raises ``RecordingDeleted`` and writes nothing.
 
         Raises ``MeetingErased`` — without calling ``mutator`` — when the locked row is gone or
         carries an ``ArtifactDeletion`` stamp."""

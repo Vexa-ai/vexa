@@ -146,7 +146,7 @@ class InMemoryRecordingRepo(InMemoryHoldCheck):
     async def get_recordings(self, meeting_id: int) -> list[dict]:
         return list(self._meetings.get(meeting_id, {}).get("recordings", []))
 
-    async def mutate_recordings(self, meeting_id: int, mutator, *, by_bot: bool = False):
+    async def mutate_recordings(self, meeting_id: int, mutator, *, by_bot: bool = False, deleting: bool = False):
         # Read the LIVE list, apply, write back — synchronously (no await), so it is atomic within the
         # event loop (mirrors the SQL adapter's row-locked read→modify→write; G3).
         # An erased meeting refuses the write before the mutator runs (``MeetingErased``), as the SQL
@@ -156,6 +156,10 @@ class InMemoryRecordingRepo(InMemoryHoldCheck):
             raise MeetingErased(meeting_id)
         recordings = list(self._meetings[meeting_id].get("recordings", []))
         new_recordings, result = mutator(recordings)
+        from vexa_meeting_api.outputs.recordings.record import settle_deleted_sessions
+
+        settle_deleted_sessions(self._meetings[meeting_id], recordings, list(new_recordings),
+                                by_bot=by_bot, deleting=deleting)
         self._meetings[meeting_id]["recordings"] = list(new_recordings)
         return result
 

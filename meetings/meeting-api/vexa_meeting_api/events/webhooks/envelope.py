@@ -28,6 +28,8 @@ INTERNAL_DATA_KEYS = frozenset({
     "stop_requested_at", "bot_wrote_at",
     # A runtime workload still to be deleted, and what a start heard of its workload (`bots.spawn`).
     "workload_left", "start_heard",
+    # The bot sessions whose recording its owner deleted (`outputs.recordings`).
+    "recording_deleted_sessions",
     # Which hot code and values the bot ran (`bots.hot`): the operator's, not the customer's.
     "bot_hot", "bot_hot_ran", "bot_hot_used", "bot_hot_before",
     # The booking stamp the auto-join sweep writes for the capacity reserve.

@@ -14,7 +14,7 @@ from vexa_meeting_api.meeting.retention.hold import assert_not_held
 from vexa_meeting_api.meeting.retention.sql import SqlHoldCheck
 from vexa_meeting_api.meeting.tables.models import Meeting, MeetingSession, Transcription
 from vexa_meeting_api.outputs.recordings.errors import MeetingErased, MeetingNotTerminal
-from vexa_meeting_api.outputs.recordings.record import ENDED_STATUSES
+from vexa_meeting_api.outputs.recordings.record import ENDED_STATUSES, settle_deleted_sessions
 from vexa_meeting_api.outputs.recordings.shared_access import may_read_shared_recording
 from vexa_meeting_api.outputs.transcripts.ports import meeting_is_erased
 
@@ -50,7 +50,7 @@ class SqlAlchemyRecordingRepo(SqlHoldCheck):
             data = m.data if isinstance(m.data, dict) else {}
             return list(data.get("recordings", []))
 
-    async def mutate_recordings(self, meeting_id, mutator, *, by_bot=False):
+    async def mutate_recordings(self, meeting_id, mutator, *, by_bot=False, deleting=False):
         """Lock the row, refuse an erased meeting, run the mutator, write, commit. The lock is held
         from the read to the commit, so uploads and finalizing serialize. A bot's chunk on a
         stopping meeting also stamps ``BOT_WROTE_AT``, which holds the bot's teardown."""
@@ -59,6 +59,7 @@ class SqlAlchemyRecordingRepo(SqlHoldCheck):
             data = writable_meeting_data(m)
             recordings = list(data.get("recordings", []))
             new_recordings, result = mutator(recordings)
+            settle_deleted_sessions(data, recordings, list(new_recordings), by_bot=by_bot, deleting=deleting)
             data["recordings"] = list(new_recordings)
             if by_bot and m.status == "stopping":
                 data[BOT_WROTE_AT] = datetime.now(timezone.utc).isoformat()

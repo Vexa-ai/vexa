@@ -19,6 +19,30 @@ ENDED_STATUSES = ("completed", "failed")
 
 _SOURCE_BOT = "bot"
 
+#: The meeting ``data`` key that names the bot sessions whose recording its owner deleted.
+DELETED_SESSIONS = "recording_deleted_sessions"
+
+
+def bot_sessions(recordings: list) -> set:
+    """The sessions of the bot recordings in ``recordings``."""
+    return {r.get("session_uid") for r in recordings
+            if isinstance(r, dict) and r.get("source") == _SOURCE_BOT and r.get("session_uid")}
+
+
+def settle_deleted_sessions(data: dict, before: list, after: list, *, by_bot: bool, deleting: bool) -> None:
+    """Keep in ``data`` the sessions whose bot recording a delete removed, and refuse a bot's write that would
+    make a recording for one of them again: a chunk that lands after the delete finished must not bring the
+    recording back. Raises ``RecordingDeleted``."""
+    from vexa_meeting_api.outputs.recordings.errors import RecordingDeleted
+
+    deleted = set(data.get(DELETED_SESSIONS) or [])
+    if by_bot and bot_sessions(after) & deleted:
+        raise RecordingDeleted
+    if deleting:
+        gone = bot_sessions(before) - bot_sessions(after)
+        if gone - deleted:
+            data[DELETED_SESSIONS] = sorted(deleted | gone)
+
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
