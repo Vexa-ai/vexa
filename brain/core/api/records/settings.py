@@ -7,6 +7,8 @@ from core.api.request import context
 from core.api.request import errors
 from core.api.request import transaction
 
+PANEL_ORIGIN = ""  # the panel's origin, set at start (server/app.py)
+
 # What brain-api serves and how a new account starts are read only from the declarations a Setup landed on "all" carries
 # (core_declarations()), never from a node a package wrote at a fixed key. Nothing declared: every served path 404s, a new account gets
 # nothing, no sensor is forwarded (fails closed). Kept in this process DECL_TTL_S at most, and dropped when the change listener names
@@ -75,4 +77,3 @@ def seed():
     return {"shell": sh if isinstance(sh, dict) else None,
             "paths": {k[9:]: v for k, v in d.items() if k.startswith("web.path:") and isinstance(v, str)},
             "routes": {k[10:]: v for k, v in d.items() if k.startswith("web.route:") and isinstance(v, dict)}}
-PANEL_ORIGIN = ""  # the panel's origin, set at start (server/app.py)

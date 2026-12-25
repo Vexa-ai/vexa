@@ -7,6 +7,10 @@ import threading
 from core.api.request import above
 from core.api.request import caller_tokens
 
+BROKER_IDENTITY_ENV = os.environ.get("BRAIN_BROKER_IDENTITY") or None   # the deploy's own broker, for when no setting names one
+BROWSER_CLAIM = "browser"   # the `agent` claim a session's calls carry (AGENT.v): its refusals are the agent refusals
+LOCAL = threading.local()
+CONNECTOR_CLAIM = "connector"
 SESSION_WORKERS: dict = {}
 
 
@@ -122,8 +126,3 @@ def task_bound(token):
     left = (t - datetime.datetime.now(datetime.timezone.utc)).total_seconds()
     return t.isoformat() if 0 < left <= BOUND_MAX_S else None
 
-
-BROKER_IDENTITY_ENV = os.environ.get("BRAIN_BROKER_IDENTITY") or None   # the deploy's own broker, for when no setting names one
-BROWSER_CLAIM = "browser"   # the `agent` claim a session's calls carry (AGENT.v): its refusals are the agent refusals
-LOCAL = threading.local()
-CONNECTOR_CLAIM = "connector"

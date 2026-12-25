@@ -13,6 +13,9 @@ from core.api.runs import loading
 from core.api.runs import outcomes
 from core.api.runs import steps as runs_steps
 
+REDUCE_BATCH = 50   # ids in one read of linked nodes: records/nodes.py NODES_MAX
+
+
 class TotalSteps:
 
     def tally(s, st, ctx, me, cause):
@@ -119,8 +122,8 @@ class TotalSteps:
         w = st["where"]; ps = [w["age_over"]["time"], w["age_over"]["span"]] if "age_over" in w else [w["path"]]
         fs = sorted({p.split(".")[0] for p in ps + [st[k] for k in ("detail", "take") if k in st]})
         out = {}
-        for k in range(0, len(ids), outcomes.REDUCE_BATCH):
-            chunk = ids[k:k + outcomes.REDUCE_BATCH]
+        for k in range(0, len(ids), REDUCE_BATCH):
+            chunk = ids[k:k + REDUCE_BATCH]
             got = records_nodes.get_nodes(me, {"ids": [",".join(chunk)], "include": ["body"], "fields": [",".join(fs)]})
             if got.get("unread"): raise outcomes.Refused("the linked nodes are more than one step reads (unread)")
             for x in got.get("nodes") or []: out[x["id"]] = "ended" if x.get("ended") else records_nodes.body_of(x)

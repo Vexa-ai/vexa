@@ -16,10 +16,9 @@ URL_IN_TEXT = re.compile(r"https://[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:/[^\s<
 # epoch_ms: whole thousandths of a second since 1970 (a number or a digit string) as an RFC 3339 UTC time.
 # link: {copy, as: "link", hosts: [1..8 names], path_prefix?}: the first https link, in order, in the texts under the path whose host is
 # one of hosts or under one, and whose path starts with path_prefix (default "/") and goes on past it. Anything else is absent: no guess.
-# at_host: {copy, as: "at_host"}: the text after a text's one @, lowercased, when it is a host name (AT_HOST); anything else (no @, two,
+# at_host: {copy, as: "at_host"}: the text after a text's one @, lowercased, when it is a host name (LINK_HOST); anything else (no @, two,
 # nothing before it, a space before it, not a text) is absent.
 CONVERT = ("epoch_ms", "link", "at_host")
-AT_HOST = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){1,8}$")
 
 
 def at_host(x):
@@ -27,7 +26,7 @@ def at_host(x):
     if not isinstance(x, str) or len(x) > 254 or x.count("@") != 1: return None
     before, host = x.strip().split("@")
     host = host.lower()
-    return host if before and not any(c.isspace() for c in before) and AT_HOST.match(host) else None
+    return host if before and not any(c.isspace() for c in before) and LINK_HOST.match(host) else None
 
 
 def texts(x, out=None, depth=0):

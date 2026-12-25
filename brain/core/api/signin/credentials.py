@@ -16,6 +16,9 @@ from core.api.signin import admit
 from core.api.signin import pair
 from core.api.signin import session
 
+CREDENTIAL = "credential:"   # a sign-in's record: this prefix and the sha256 of its issuer and subject, a key in the operator's namespace
+CLIVE: dict = {}                   # (k, person) -> (checked, live): credential_live's answers, kept PAIR_REVOKE_TTL seconds
+
 # ---- one person, several sign-ins ---------------------------------------------------------------------------------------
 # A sign-in is a credential of a person: the issuer's subject (iss, sub). A credential with no record signs in as the person its subject
 # makes (admit.person_of, open_id, after_erase). A record sends it to one person instead: written only by the operator, once, when that
@@ -87,5 +90,3 @@ def unused(cfg, mode, e, sub, k):
         if not p or p == op: return False
         with transaction.tx(p) as c: return not c.execute("SELECT 1 FROM node WHERE id = %s", (p,)).fetchone()
     except Exception: return False
-CREDENTIAL = "credential:"   # a sign-in's record: this prefix and the sha256 of its issuer and subject, a key in the operator's namespace
-CLIVE: dict = {}                   # (k, person) -> (checked, live): credential_live's answers, kept PAIR_REVOKE_TTL seconds
