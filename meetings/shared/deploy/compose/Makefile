@@ -206,8 +206,8 @@ bot:
 	   echo "✓ built $(BOT_IMAGE) — set BROWSER_IMAGE=$(BOT_IMAGE) in .env, then: make all"; \
 	 fi
 
-## _bot_check — FAIL LOUD if the meeting bot image isn't built locally. The bot is built here, never
-## pulled (the published vexaai/vexa-bot:dev is the old 0.10 line). Without this the failure was silent:
+## _bot_check — FAIL LOUD if the meeting bot image isn't on this host: `up` pulls vexaai/vexa-bot:$IMAGE_TAG, `dev`
+## and `bot` build it here (the published vexaai/vexa-bot:dev is the old 0.10 line). Without this the failure was silent:
 ## bots sat in `requested` and the meeting was reaped to `completed`/0-segments. Now it is screamingly visible.
 ##
 ## BOT_CHECK_STRICT=1 turns the warning into a non-zero EXIT (used by `dev` — an aborted build must never
@@ -231,8 +231,9 @@ _bot_check:
 	   if [ -n "$(BOT_CHECK_STRICT)" ]; then exit 1; fi; \
 	 fi
 
-## _creds_check — WARN (never fail) when .env leaves a capability unconfigured: empty STT creds mean
-## bots join + record but produce NO transcript.
+## _creds_check — WARN (never fail) when .env leaves a capability unconfigured: with empty STT creds a
+## bot asked for a transcript is refused (503) unless its person saved an endpoint of their own;
+## TRANSCRIBE_ENABLED=false starts bots that record only.
 _creds_check:
 	@_envv() { grep -E "^$$1=" .env 2>/dev/null | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$$//; s/[[:space:]]+$$//'; }; \
 	 stt=1; [ -n "$$(_envv TRANSCRIPTION_SERVICE_URL)" ] && [ -n "$$(_envv TRANSCRIPTION_SERVICE_TOKEN)" ] && stt=0; \
@@ -241,7 +242,8 @@ _creds_check:
 	   echo "═══════════════════════════════════════════════════════════"; \
 	   echo "  ⚠️  transcription is NOT configured (TRANSCRIPTION_SERVICE_URL /"; \
 	   echo "      TRANSCRIPTION_SERVICE_TOKEN empty in .env)."; \
-	   echo "      Bots will join and record but produce NO transcript."; \
+	   echo "      A bot asked for a transcript is refused (503); set"; \
+	   echo "      TRANSCRIBE_ENABLED=false for bots that record only."; \
 	   echo "      Get a free token at https://vexa.ai/account (or self-host"; \
 	   echo "      meetings/transcription/deploy), set both, then: make all"; \
 	   echo "═══════════════════════════════════════════════════════════"; \
@@ -284,16 +286,16 @@ down:
 destroy:
 ifeq ($(DESTROY),yes)
 	$(COMPOSE) down -v --remove-orphans
-	@echo "Deleted stack volumes: $(PROJECT)_redis-data $(PROJECT)_postgres-data $(PROJECT)_storage-data"
+	@echo "Deleted every volume of the stack ($(PROJECT)_*): the database, recordings and Redis data, the connection broker's state and keys, and the identity and ticket signing keys."
 else
-	@echo "Refusing to delete data volumes. Use make destroy DESTROY=yes to delete the database, recordings and Redis data."
+	@echo "Refusing to delete data volumes. Use make destroy DESTROY=yes to delete every volume of the stack: the database, recordings and Redis data, the connection broker's state and keys, and the identity and ticket signing keys."
 	@exit 1
 endif
 
 help:
 	@echo "  make up                         # pull and start the stack"
 	@echo "  make down                       # stop/remove containers; keep data volumes"
-	@echo "  make destroy DESTROY=yes        # delete stack data volumes (database, recordings, Redis)"
+	@echo "  make destroy DESTROY=yes        # delete every stack volume (database, recordings, Redis, broker state, keys)"
 	@echo "  make migrate-storage            # copy and verify recordings from an older MinIO install"
 
 ## _access — wait for admin-api, mint the self-host API key, print it + the URLs (used by `up`).
@@ -317,7 +319,7 @@ _access:
 	      echo "                  make -s -C meetings/shared/deploy/compose provision-token ADMIN_TOKEN=<your ADMIN_TOKEN>"; fi; \
 	 echo "    Sign in     : make -C meetings/shared/deploy/compose signin-link EMAIL=$(EMAIL)"; \
 	 STT=1; [ -n "$$(_envv TRANSCRIPTION_SERVICE_URL)" ] && [ -n "$$(_envv TRANSCRIPTION_SERVICE_TOKEN)" ] && STT=0; \
-	 if [ $$STT -eq 1 ]; then echo "    ⚠ transcription: not configured — bots record, NO transcript"; fi; \
+	 if [ $$STT -eq 1 ]; then echo "    ⚠ transcription: not configured — bots asked for a transcript are refused"; fi; \
 	 echo "═══════════════════════════════════════════════════════════"
 build:
 	$(COMPOSE) build

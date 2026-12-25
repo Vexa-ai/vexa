@@ -66,7 +66,7 @@ if grep -q 'admin_api.migrate' <<< "$MIG" && grep -q 'vexa-admin-api' <<< "$MIG"
 else
   echo "  FAIL: migrations Job does not run admin_api.migrate from the admin-api image before the upgrade"; fail=1
 fi
-# #656: meeting-api MUST get ADMIN_API_URL or calendar sync no-ops and auto-join spawns uncapped.
+# #656: meeting-api MUST get ADMIN_API_URL or calendar sync no-ops and auto-join starts no bot.
 # It rides the gateway env too; assert >=2 (gateway + meeting-api).
 need 2 'name: ADMIN_API_URL'   "ADMIN_API_URL set on gateway AND meeting-api"
 # #673: the runtime (backend=k8s) MUST carry its own scheduling constraints as env, or every SPAWNED

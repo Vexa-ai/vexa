@@ -1,8 +1,8 @@
 name: vexa-v012
-# v0.12 control plane (P4). The carved analog of meetings/shared/deploy/compose/docker-compose.yml (0.11):
-# postgres:17 + valkey:8 + storage (versitygw) + storage-init infra, then the four long-running Python services —
-# admin-api · runtime · meeting-api · gateway — each building its own slim uv-based image.
-# Improvement over 0.11: EVERY service carries a healthcheck and depends_on waits on
+# The meeting services on one host: postgres:17 + valkey:8 + storage (versitygw) + storage-init infra, then
+# the services — admin-api · runtime · meeting-api · gateway · mcp · dashboard · credential-broker · livekit —
+# and the one-shot jobs that migrate the schema and make the keys.
+# EVERY service carries a healthcheck and depends_on waits on
 # `condition: service_healthy` so the bring-up is ordered + observable.
 #
 # Bot is NOT a compose service: runtime spawns vexaai/vexa-bot:v012 (BROWSER_IMAGE) on demand via the
@@ -464,7 +464,8 @@ services:
       - VEXA_CAPTURE_SIGNAL_DEFAULT=${VEXA_CAPTURE_SIGNAL_DEFAULT:-}
       # The background sweeps' internal lookups: auto-join fetches per-user spawn context
       # (/internal/users/{id}/bot-context) and calendar sync discovers connected ICS feeds
-      # (/internal/calendar-configs). Unset -> calendar sync no-ops, auto-join spawns uncapped.
+      # (/internal/calendar-configs). Unset -> calendar sync no-ops, and auto-join starts no bot unless
+      # AUTO_JOIN_ALLOW_UNCAPPED=1.
       - ADMIN_API_URL=http://admin-api:8001
       # Internal calendar-feed hosts/networks, and the deployment's auto-join block list (see .env.example).
       - VEXA_CALENDAR_FEED_ALLOW=${VEXA_CALENDAR_FEED_ALLOW:-}
