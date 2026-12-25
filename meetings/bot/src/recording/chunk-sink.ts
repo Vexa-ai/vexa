@@ -1,21 +1,13 @@
 /**
- * RecordingSink adapter (2b) — the recording.v1 PER-CHUNK durable upload path, behind the
- * orchestrator's RecordingSink port (`close(key)`).
- *
- * recording.v1 has TWO halves (both in @vexa/recording): ACQUIRE (the browser MediaRecorder tap →
- * timeslice chunks, capture/recording-tap.ts) and DELIVER (this file). #491/#412: the 0.12
- * bot ACCUMULATED every chunk in Node memory (createRecordingAssembler) and uploaded ONE master at
- * graceful close — so a SIGKILL/OOM mid-meeting lost the WHOLE recording (V2/#412), and a multi-hour
- * master rode one 30s-timeout POST that fails permanently on a slow link. This sink instead uploads
- * EACH timeslice the moment it is produced via RecordingService.uploadChunk (retry+backoff), so a
- * crash leaves every FINISHED part durable in object storage; the master is assembled SERVER-SIDE on
- * the first GET /recordings/{id}/master or …/raw (meeting-api finalize-on-read). No meeting-length
- * blob ever sits in Node memory or rides one long POST.
+ * The meeting recording, delivered chunk by chunk behind the orchestrator's RecordingSink (`close(key)`).
+ * The page's MediaRecorder (capture/recording-tap.ts) makes a chunk every timeslice; this file uploads
+ * each the moment it exists via RecordingService.uploadChunk (retry and backoff), so a crash loses only
+ * the chunk under way, and meeting-api assembles the recording when it is first read
+ * (GET /recordings/{id}/master or …/raw). No meeting-length blob sits in Node memory or rides one long POST.
  *
  * Contract that must hold (or the recording 404s / splits / never completes):
  *   • session_uid == inv.connectionId — the eager-created MeetingSession the server resolves the
- *     upload against (bots/spawn). NOT nativeMeetingId / a master key (the old uploadMaster fallbacks
- *     would 404 SessionNotFound or fold into the wrong recording).
+ *     upload against (bots/spawn), not nativeMeetingId or a master key.
  *   • the empty is_final chunk is the COMPLETED signal — forward it (do NOT drop it).
  *   • close(key) is the final-signal FALLBACK: the live Stop race routinely drops the trailing
  *     is_final MediaRecorder chunk (the WS closes before it flushes), so on close we POST one empty
@@ -28,11 +20,8 @@
  *     dead at the end are reported as `gaps` on every later upload (RecordingContinuity), so the
  *     recording's record reads incomplete instead of merely short.
  *
- * L4-gated: the full page→Node→HTTP loss path is proven only by a live compose run. The SINK half
- * (per-chunk upload, correct seq/isFinal/session_uid, the close fallback) is offline-provable
- * (recording/tests/chunk-sink.test.ts) — the P22/#224-class regression pin the 0.12 in-memory bot lacked. The
- * assembler stays in @vexa/recording (the desktop composition root still uses it) — only the cloud
- * bot's wiring changes.
+ * The upload is tested without a browser (recording/tests/chunk-sink.test.ts); the page-to-upload path
+ * only in a live run.
  */
 import { redactUrlsIn } from '@vexa/join/url-redaction';
 import { RecordingService, type RecordingContinuity, type RecordingMasterFormat } from '@vexa/recording';
