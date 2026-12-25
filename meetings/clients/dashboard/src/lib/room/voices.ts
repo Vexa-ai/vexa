@@ -89,12 +89,12 @@ export function cleanName(name: string | null): string | null {
   return trimmed || null;
 }
 
-const where = (nativeId: string, meetingId: string) =>
+const where = (nativeId: string) =>
   `/api/vexa/meetings/voice_note/${encodeURIComponent(nativeId)}/voices`;
 const which = (meetingId: string) => `?meeting_id=${encodeURIComponent(meetingId)}`;
 
 export async function renameVoice(nativeId: string, meetingId: string, n: string, name: string | null): Promise<Voices | null> {
-  const body = await ask<{ voices?: unknown }>(`${where(nativeId, meetingId)}/${encodeURIComponent(n)}${which(meetingId)}`, {
+  const body = await ask<{ voices?: unknown }>(`${where(nativeId)}/${encodeURIComponent(n)}${which(meetingId)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: cleanName(name) }),
@@ -104,5 +104,5 @@ export async function renameVoice(nativeId: string, meetingId: string, n: string
 
 /** Someone said no: the labels of this note are removed, and it is never told apart again. */
 export async function withdrawVoices(nativeId: string, meetingId: string): Promise<void> {
-  await ask(`${where(nativeId, meetingId)}${which(meetingId)}`, { method: "DELETE" });
+  await ask(`${where(nativeId)}${which(meetingId)}`, { method: "DELETE" });
 }
