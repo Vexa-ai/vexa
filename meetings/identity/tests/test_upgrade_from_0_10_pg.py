@@ -36,7 +36,8 @@ def old(pg_url):
               (1, 'One@example.test', 'One', 1, '{"webhook_url": "https://hooks.example.test/a"}'),
               (2, 'two@example.test', 'Two', 5, '{}');
             INSERT INTO api_tokens (user_id, token, scopes) VALUES
-              (1, 'vxa_bot_fixture', '{bot}'), (2, 'legacyfixture', '{bot,tx}');
+              (1, 'vxa_bot_fixture', '{bot}'), (2, 'legacyfixture', '{bot,tx}'),
+              (2, 'unscopedfixture', '{}');
             INSERT INTO meetings (id, user_id, platform, platform_specific_id, status, data) VALUES
               (1, 1, 'google_meet', 'aaa-bbbb-ccc', 'completed', '{"recordings": [{"id": 7}]}'),
               (2, 1, 'google_meet', 'aaa-bbbb-ccc', 'active', '{}'),
@@ -82,6 +83,7 @@ def test_the_default_run_reads_and_changes_nothing(old, pg_async_url, caplog):
     assert _tables(old) == before
     assert INDEX not in {i["name"] for i in inspect(old).get_indexes("meetings")}
     assert INDEX in caplog.text and "--apply" in caplog.text
+    assert "API keys with no scopes: 1." in caplog.text
 
 
 def test_apply_reaches_this_schema_and_keeps_every_row(old, pg_async_url, caplog):
@@ -130,3 +132,14 @@ def test_an_interrupted_index_build_is_named_not_dropped(old, pg_async_url, capl
     assert _run(pg_async_url, apply=True) == 2
     assert f"DROP INDEX CONCURRENTLY {INDEX};" in caplog.text
     assert INDEX in {i["name"] for i in inspect(old).get_indexes("meetings")}
+
+
+def test_keys_with_no_scopes_are_counted_and_left_as_they_are(old, pg_async_url, caplog):
+    with old.connect() as conn:
+        report = tool.read(conn)
+    assert report.unscoped_keys == 1 and not report.blocked
+    with caplog.at_level(logging.INFO):
+        assert _run(pg_async_url, apply=True) == 0
+    assert "API keys with no scopes: 1." in caplog.text and "unscopedfixture" not in caplog.text
+    with old.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM api_tokens WHERE cardinality(scopes) = 0")).scalar() == 1
