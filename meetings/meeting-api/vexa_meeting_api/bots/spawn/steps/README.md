@@ -9,6 +9,7 @@ to check a request before the start begins.
 | `spawn_request.py` | one request for a bot, as every step reads it: every argument of `request_bot`, and what each platform cannot do |
 | `meeting_url.py` | the link the bot opens: checked when the caller sent it, built from the id when they did not |
 | `hot_choice.py` | what this launch runs: the join code, capture code and values the signed rollout chose for it |
+| `leave_times.py` | the times a caller asks for in `automatic_leave`, held to the longest this launch may last |
 | `transcription.py` | where the bot sends audio to be transcribed, and in which language |
 | `sign_in.py` | whether the bot joins signed in, and as whom: a bot account, the deployment's session, or a guest; and whether that bot can use the meeting chat |
 | `participant_audio.py` | where the bot sends each participant's live sound, when the caller asked for it, and why it may not |

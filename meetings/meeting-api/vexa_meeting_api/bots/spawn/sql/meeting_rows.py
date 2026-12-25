@@ -240,9 +240,9 @@ class SqlMeetingRows:
         unstarted_only: bool = False,
         workload: Optional[str] = None,
     ) -> Optional[dict]:
-        """Mark a meeting ``failed`` BY ID (no session needed) — the spawn-time failure path (#718).
+        """Mark a meeting ``failed`` BY ID (no session needed) — the spawn-time failure path.
 
-        A workload dead on arrival (kernel ``start_failed``) is refused BEFORE the ``MeetingSession``
+        A workload dead on arrival (runtime ``start_failed``) is refused BEFORE the ``MeetingSession``
         exists, so the session-keyed ``update_meeting_status`` cannot reach the row; this fails it
         directly, stamping the reason into ``data`` so ``GET /meetings`` and the terminal show WHY
         instead of leaving a ``requested`` row for the 5-minute reaper to flip reason-less. Row-locked;
