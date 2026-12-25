@@ -119,6 +119,7 @@ export class ChunkedTranscriber {
 
   /** The platform lit or unlit a participant's tile. It may name the open turn or a recent one. */
   recordHint(name: string, kind: HintKind, tMs: number, isEnd = false): void {
+    if (this.disposed) return;
     this.naming.recordHint(name, kind, tMs, isEnd, this.verdictMoved(name, tMs, isEnd));
   }
 
