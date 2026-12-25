@@ -120,9 +120,10 @@ The bot sees a joining when Google Meet shows it, so a second or two of sound ca
   connection, if there is one, lists only the streams that go on.
 - Sound you already received cannot be recalled: delete it yourself.
 
-**If your server is slow or away**, the bot keeps the last 5 seconds, drops what is older and tells you how much in a
-`gap`. It reconnects until the meeting ends, also when your server has not answered a WebSocket ping for 30 seconds; WebSocket
-libraries answer pings on their own. The meeting and the transcript never wait for your server.
+**If your server is slow or away**, the bot keeps the last 5 seconds (at most 2 MiB), drops what is older and tells you
+how much in a `gap`. It reconnects until the meeting ends, also when your server has not answered a WebSocket ping for 30
+seconds; WebSocket libraries answer pings on their own. But if your receiver fails to prove the secret three times, the bot
+gives up for the rest of that meeting. The meeting and the transcript never wait for your server.
 
 ## On your own server
 
