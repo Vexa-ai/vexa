@@ -279,13 +279,13 @@ describe("a room recording", () => {
     expect(mic.open[0].closed).toBe(true);
     expect(state()).toMatchObject({ phase: "done", refused: "kept" });
     const sent = sockets[0].got;
-    expect(deleted).toEqual(["/api/vexa/bots/voice_note/vn-1"]);
+    expect(deleted.filter((url) => !url.includes("/voices"))).toEqual(["/api/vexa/bots/voice_note/vn-1"]);
     const all = room.deleteRefused();
     expect(state().refused).toBe("deleting");
     await vi.advanceTimersByTimeAsync(10_000);
     await all;
     expect(state().refused).toBe("deleted");
-    expect(deleted.filter((url) => url.includes("/meetings/") && !url.includes("/voices"))).toEqual(["/api/vexa/meetings/voice_note/vn-1"]);
+    expect(deleted.filter((url) => url.includes("/meetings/") && !url.includes("/voices"))).toEqual(["/api/vexa/meetings/voice_note/vn-1?meeting_id=1"]);
     // The voices of what was said are withdrawn too, whether or not the text is deleted.
     expect(deleted).toContain("/api/vexa/meetings/voice_note/vn-1/voices?meeting_id=1");
     expect(sockets[0].got).toBe(sent);
