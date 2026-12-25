@@ -441,13 +441,7 @@ export default function MeetingDetailPage() {
         task: "transcribe",
       });
       setCurrentLanguage(newLanguage);
-      updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, currentMeeting.id, {
-        transcription_language: {
-          language: newLanguage === "auto" ? null : newLanguage,
-          allowed_languages: [],
-          source: "meeting",
-        },
-      });
+      fetchMeeting(meetingId);
       toast.success("Language updated successfully");
     } catch (error) {
       toast.error("Failed to update language", {
@@ -456,7 +450,7 @@ export default function MeetingDetailPage() {
     } finally {
       setIsUpdatingConfig(false);
     }
-  }, [currentMeeting, updateMeetingData]);
+  }, [currentMeeting, fetchMeeting, meetingId]);
 
 
   const handleDeleteMeeting = useCallback(async () => {
