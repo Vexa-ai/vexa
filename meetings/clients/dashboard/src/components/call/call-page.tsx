@@ -4,13 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
-import { CallError, ROOM, callDoors, callLink, type CallNotice, type JoinedCall } from "@/lib/call/doors";
+import { CallError, NEW_CALL as NEW, ROOM, callDoors, callLink, callToJoin, type CallNotice, type JoinedCall } from "@/lib/call/doors";
 import { withBasePath } from "@/lib/base-path";
 import type { Devices, Left } from "@/hooks/use-call";
 import { CallRoom } from "./call-room";
 import { Lobby, type LobbyChoice } from "./lobby";
 
-const NEW = "new";
 
 /** What the page needs before it can offer to join. */
 interface Opened {
@@ -88,11 +87,11 @@ export function CallPage({ room }: { room: string }) {
   const join = async (choice: LobbyChoice) => {
     if (!opened) return;
     let call = opened;
-    if (call.room === NEW) {
-      const started = await callDoors.start();
-      call = { ...call, room: started, invite: await callDoors.link(started) };
-      openHere(call.room, call.invite);
-      setOpened(call);
+    if (call.room === NEW || !call.invite) {
+      call = { ...call, ...await callToJoin(call, (room, invite) => {
+        if (invite) openHere(room, invite);
+        setOpened({ ...opened, room, invite });
+      }) };
     }
     const joined = await callDoors.join(call.room, !!call.me, {
       invite: call.invite, name: choice.name, transcribe: choice.transcribe, seat: seats.of(call.room),
