@@ -19,6 +19,8 @@ let me = 7;
 let notes = 0;
 /** The person's switch for recording a room, as Vexa answers it. */
 let switchedOn = true;
+/** How long Vexa takes to make a note. */
+let postDelay = 0;
 /** What Vexa answers when the voices of a part are withdrawn. */
 let voicesAnswer: { status: number; body: object } = { status: 200, body: {} };
 /** The answers to the next requests to delete; 200 after them. */
@@ -61,7 +63,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   Object.assign(mic, { open: [], refused: false, opensIn: 0 });
   deletes = [];
-  me = 7; notes = 0; switchedOn = true; voicesAnswer = { status: 200, body: {} }; sockets = []; deleted.length = 0; stored.clear();
+  me = 7; notes = 0; switchedOn = true; postDelay = 0; voicesAnswer = { status: 200, body: {} }; sockets = []; deleted.length = 0; stored.clear();
   status = { status: "active", data: {} };
   segments = [];
   page = newPage();
@@ -83,7 +85,7 @@ beforeEach(async () => {
       if (answer === 200) deleted.push(url);
       return Response.json({}, { status: answer });
     }
-    if (init?.method === "POST") notes++;
+    if (init?.method === "POST") { notes++; if (postDelay) await new Promise((made) => setTimeout(made, postDelay)); }
     return Response.json({ id: notes, platform: "voice_note", native_meeting_id: `vn-${notes}`, created_at: "2026-01-01T10:00:00Z", segments, ...status });
   });
   vi.resetModules();
@@ -352,6 +354,19 @@ describe("a room recording", () => {
     // Vexa deletes it itself once the note has stopped: nothing waits on this page.
     expect(state()).toMatchObject({ refused: "deleted", deleteLater: true });
     expect(deletes).toEqual([]);
+  });
+
+  it("deletes a part that Vexa made only after someone said no", async () => {
+    postDelay = 2_000;
+    const started = room.startRecording();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(notes).toBe(1);
+    room.refuseRecording();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await started;
+    // No sound reached it, but it would stay in the list of meetings.
+    expect(deleted).toContain("/api/vexa/bots/voice_note/vn-1");
+    expect(deleted).toContain("/api/vexa/meetings/voice_note/vn-1?meeting_id=1");
   });
 
   it("does not call it deleted when another person has signed in in another tab", async () => {

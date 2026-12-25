@@ -138,7 +138,23 @@ async function createNote(owner: string, wanted: () => boolean): Promise<Note> {
   const at = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   void vexaAPI.updateMeetingData("voice_note", note.nativeId, note.id, { name: `Room recording (beta), ${at}` }).catch(() => {});
   if (wanted()) set({ parts: [...get().parts, note] });
+  else void dropStray(owner, note);
   return note;
+}
+
+/** A part made after its recording ended: no sound reached it, and nothing of it stays in the list of meetings. */
+async function dropStray(whose: string, { id, nativeId }: Note): Promise<void> {
+  await vexaAPI.stopBot("voice_note", nativeId).catch(() => {});
+  for (let left = DELETE_TRIES; left > 0; left--) {
+    try {
+      if (!(await sameOwner(whose))) return;
+      await vexaAPI.deleteMeeting("voice_note", nativeId, id);
+      return;
+    } catch (error) {
+      if (error instanceof VexaAPIError && [404, 410].includes(error.status)) return;
+    }
+    await new Promise((again) => setTimeout(again, DELETE_AGAIN_MS));
+  }
 }
 
 async function noteState({ id }: Note) {
