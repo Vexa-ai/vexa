@@ -42,8 +42,9 @@ export interface GmeetPipelineOptions {
   /** How often (ms) a pinned language is put to the test: one window of the speaker goes out without
    *  the pin. A sure answer in another language is used as it is, and a second one from different audio
    *  moves the pin; an unsure one is asked again with the pin, so a check costs at most one request
-   *  more. Without it a speaker who changes language, or the next person on a reused channel, stays
-   *  pinned to the first language. 0 or absent: a pin never moves. */
+   *  more. Without it a speaker who changes language stays pinned to the first language. The next
+   *  person on a reused browser channel has a pin of their own when the turn is named; a turn with no
+   *  name starts without one. 0 or absent: a pin never moves. */
   languageRecheckMs?: number;
   /** Where transcript.v1 segments + drafts land (consumer = collector/rendering). */
   sink: TranscriptSink;
@@ -168,7 +169,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
 
   // Each request carries its number back, so several requests for one speaker (a stalled one and the
   // window sent again beside it) are told apart and only the newest valid answer is used.
-  // Per channel (successive turns share it): the pinned language, or the streak towards one.
+  // Per voice (`voiceOf`): the pinned language, or the streak towards one.
   type ChannelLanguage = {
     pinned?: string; last?: string; streak: number;
     /** When the pin was set or last tested. */
@@ -177,10 +178,22 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     doubt?: { lang: string; key: string; samples: number; asked: number };
   };
   const langs = new Map<string, ChannelLanguage>();
-  const channelOf = (key: string) => key.replace(/#\d+$/, '').replace(/:\d+$/, '');
+  /** Per stream key, the name its turn is bound to. */
+  const chanName = new Map<string, string>();
+  const streamOf = (key: string) => key.replace(/#\d+$/, '');
+  const channelOf = (key: string) => streamOf(key).replace(/:\d+$/, '');
+  /** Whose words a stream carries. A host's own channel identity (`channelKey`) is one person already. A
+   *  browser channel is handed from one person to the next: there it is the turn's bound name on that
+   *  channel, or the stream itself while the turn has none. Its language and reconfirmation context are
+   *  that voice's; a name misbound on one channel touches no other. */
+  const voiceOf = (key: string): string => {
+    if (opts.channelKey) return JSON.stringify(['channel', channelOf(key)]);
+    const name = chanName.get(streamOf(key));
+    return name && name !== UNKNOWN ? JSON.stringify(['name', channelOf(key), name]) : JSON.stringify(['stream', streamOf(key)]);
+  };
   /** The pin a request carries: none while the pin is in doubt. */
   const pinOf = (key: string): { language: string } | undefined => {
-    const st = langs.get(channelOf(key));
+    const st = langs.get(voiceOf(key));
     return st?.pinned && !st.doubt ? { language: st.pinned } : undefined;
   };
   const RECHECK_MS = Math.max(0, opts.languageRecheckMs ?? 0);
@@ -192,7 +205,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   const transcribeWindow = async (key: string, pcm: Float32Array, prompt: string | undefined, quiet: boolean): Promise<TranscriptionResult | undefined> => {
     const send = async (pin: { language: string } | undefined) =>
       judged(await opts.transcribe(pcm, prompt, quiet ? { ...pin, quietVoiceOnly: true } : pin), quiet, pcm.length / 16_000);
-    const st = langs.get(channelOf(key));
+    const st = langs.get(voiceOf(key));
     const due = RECHECK_MS > 0 && !!st?.pinned && pcm.length >= RECHECK_MIN_SAMPLES
       && (!!st.doubt || Date.now() - (st.checkedAt ?? 0) >= RECHECK_MS);
     if (!st || !due) return send(pinOf(key));
@@ -227,12 +240,12 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     const lang = langOf(r.language);
     const words = (r.text || '').trim().split(/\s+/).filter(Boolean).length;
     if (!lang || words < 3 || (r.language_probability !== undefined && r.language_probability > 0 && r.language_probability < 0.7)) return;
-    const st = langs.get(channelOf(key)) ?? { streak: 0 };
+    const st = langs.get(voiceOf(key)) ?? { streak: 0 };
     if (st.pinned) return;
     st.streak = st.last === lang ? st.streak + 1 : 1;
     st.last = lang;
     if (st.streak >= 2) { st.pinned = lang; st.checkedAt = Date.now(); log(`[gmeet-pipeline] language pinned for ${channelOf(key)}: ${lang}`); }
-    langs.set(channelOf(key), st);
+    langs.set(voiceOf(key), st);
   };
   /** The answer to a request sent only for a quiet voice, as the STT client judges it (TranscribeOptions),
    *  judged here again: only segments that lie in the audio, hold words and carry a good score, none
@@ -285,10 +298,11 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   const givenTo = new Map<string, number>();
   const overlaps = (list: Span[] | undefined, a: number, b: number) => (list ?? []).some((x) => x.startMs < b && x.endMs > a);
   const remember = (m: Map<string, Span[]>, key: string, x: Span) => { const l = m.get(key) ?? []; l.push(x); if (l.length > 64) l.shift(); m.set(key, l); };
+  /** A draft goes out only to a sink that takes drafts: elsewhere the fragment waits for its group's one
+   *  confirmed segment (reconfirmed, or confirmed as it is), so nothing is published twice. */
   const publishFrag = (key: string, f: Frag, completed: boolean) =>
     completed ? opts.sink.segment(segOf(f.name, key, f.text, f.startMs, f.endMs, true, f.lang))
-      : opts.sink.draft ? opts.sink.draft({ ...segOf(f.name, key, f.text, f.startMs, f.endMs, false, f.lang), confidence: 0 })
-        : opts.sink.segment(segOf(f.name, key, f.text, f.startMs, f.endMs, true, f.lang));
+      : opts.sink.draft?.({ ...segOf(f.name, key, f.text, f.startMs, f.endMs, false, f.lang), confidence: 0 });
   /** Confirm a group's drafts as they are (back-pressure past the hold, a failed or empty answer, one that
    *  leaves out words they hold). */
   const promote = (g: Group, why: string) => {
@@ -343,7 +357,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     if (overloaded()) { promote(g, 'stt backing off'); return; }
     try {
       reconfirmCalls++;
-      const prompt = lastReconfirmed.get(channelOf(g.key));
+      const prompt = lastReconfirmed.get(voiceOf(g.key));
       const r = await opts.transcribe(pcm, prompt || undefined, pinOf(g.key));
       if (g.settled) return;                    // abandoned while in flight: the drafts were confirmed
       let text = (r?.text ?? '').replace(/\s+/g, ' ').trim();
@@ -366,7 +380,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       const name = chanName.get(g.key) ?? first.name;
       opts.sink.segment(segOf(name, g.key, text, first.startMs, rest, true, langOf(r?.language) ?? first.lang));
       for (const f of g.frags.slice(1)) opts.sink.draft?.({ ...segOf(name, g.key, '', f.startMs, f.endMs, false, f.lang), confidence: 0 });
-      lastReconfirmed.set(channelOf(g.key), text.slice(-200));
+      lastReconfirmed.set(voiceOf(g.key), text.slice(-200));
     } catch (e) {
       opts.onError?.(e);
       promote(g, 'stt fault');
@@ -387,7 +401,6 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     void p.finally(() => inflight.delete(p));
   };
   const lastReconfirmed = new Map<string, string>();
-  const chanName = new Map<string, string>();
   const sweep = RECONFIRM_MS > 0 ? setInterval(() => {
     const now = Date.now();
     for (const [key, g] of [...groups]) if (now - g.lastAt >= RECONFIRM_IDLE && mgr.isSettled(key)) closeGroup(key);
@@ -441,7 +454,13 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
         closeGroup(key);
         mgr.removeSpeaker(key);
         const t2 = setTimeout(() => {
-          if (![...pending].some((g) => g.key === key) && !groups.has(key)) { audio.delete(key); givenTo.delete(key); quietSpans.delete(key); heardSpans.delete(key); }
+          if (![...pending].some((g) => g.key === key) && !groups.has(key)) {
+            audio.delete(key); givenTo.delete(key); quietSpans.delete(key); heardSpans.delete(key);
+            // An unnamed turn's voice ends with its stream.
+            const voice = voiceOf(key);
+            if (voice === JSON.stringify(['stream', key])) { langs.delete(voice); lastReconfirmed.delete(voice); }
+            chanName.delete(key);
+          }
         }, RECONFIRM_HOLD + 120_000);
         (t2 as { unref?: () => void }).unref?.();
         return;
@@ -508,10 +527,10 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
         mgr.updateSpeakerName(st.key, glowName);
       }
       st.lastMs = tsMs;
+      chanName.set(st.key, st.name);
       const laneMs = mgr.feedAudio(st.key, pcm, tsMs);
       // A frame the lane did not buffer has no place on its clock and is never heard again.
       if (RECONFIRM_MS > 0 && laneMs !== undefined) {
-        chanName.set(st.key, st.name);
         const fr = audio.get(st.key) ?? [];
         fr.push({ ts: laneMs, pcm: pcm.slice() });
         // Bound: never more than 3 groups' worth of audio per stream.
