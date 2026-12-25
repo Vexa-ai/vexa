@@ -172,7 +172,7 @@ CREATE FUNCTION core_changed_by_someone(n uuid) RETURNS boolean LANGUAGE sql STA
                          OR EXISTS (SELECT 1 FROM public.closure m WHERE m.anc = c.src AND m.kind = 1
                                        AND EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = m.node)
                                        AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = m.node)
-                                       AND NOT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = m.node AND f.source = 'erase' AND f.body->>'op' = 'erase')))
+                                       AND NOT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = m.node AND f.source = 'erase' AND f.body->>'op' = 'erase'))
                          OR (EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = c.src)
                              AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = c.src)
                              AND NOT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = c.src AND f.source = 'erase' AND f.body->>'op' = 'erase')))) $$;
