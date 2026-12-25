@@ -69,7 +69,8 @@ GENERIC = {
                  if "rev" in a else nodes.get_node(me, one_id(me, a), dict(tool_bytes(), **as_query(a, ("id", "key", "of", "space"))))),
     "get_nodes": ("Several nodes in one call: ids (comma-separated, or a list) or keys (with of or space, as get_node), at most 50, each with "
                   "get_node's include, fields, facts and links inputs; max_bytes counts the whole answer (default tool_get_bytes). A node "
-                  "that comes back cut stops the call: what was not read is in unread, in the order given; hidden or absent in missing.",
+                  "that comes back cut stops the call: what was not read is in unread, in the order given; hidden or absent in missing. Two keys "
+                  "that name one node each get their own entry, carrying its key.",
                   {"ids": {"type": ["string", "array"]}, "keys": {"type": "array", "items": {"type": "string"}}, "of": {"type": "string"},
                    "space": {"type": "string"}, "include": {"type": "string"}, "fields": {"type": "string"}, "max_bytes": {"type": "integer"},
                    "facts_limit": {"type": "integer"}, "fact_kinds": {"type": "string"}, "links_limit": {"type": "integer"},

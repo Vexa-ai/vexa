@@ -154,7 +154,8 @@ def register(cfg, h, q):
     am = d.get("token_endpoint_auth_method", "none")
     if am != "none": return oerr(h, 400, "invalid_client_metadata", "token_endpoint_auth_method: none (a public client, PKCE)")
     gt = d.get("grant_types", ["authorization_code", "refresh_token"])
-    if not isinstance(gt, list) or not set(gt) <= {"authorization_code", "refresh_token"}: return oerr(h, 400, "invalid_client_metadata", "grant_types")
+    if not isinstance(gt, list) or not all(isinstance(x, str) for x in gt) or not set(gt) <= {"authorization_code", "refresh_token"}:
+        return oerr(h, 400, "invalid_client_metadata", "grant_types")
     name = "".join(c for c in str(d.get("client_name") or "")[:80] if c.isprintable())
     now = int(time.time())
     cid = auth_tokens.seal(cfg, "c", {"r": r, "n": name, "i": now, "s": secrets.token_urlsafe(9)})   # each registration its own id
@@ -275,9 +276,13 @@ def _grant_refresh(cfg, h, d, cid):
     return h.send(200, tokens(cfg, r["p"], r["e"], r["hd"], cid, r["a"], r["gi"], r.get("k"), who(r.get("m"), r.get("u"))), headers=JSON_HDR)
 
 
+TOKEN_PARAMS = ("client_secret", "client_id", "resource", "grant_type", "code", "redirect_uri", "code_verifier", "refresh_token")   # what token reads; a null is not judged here
+
+
 def token(cfg, h, q):
     d = body_of(h)
     if d is None: return oerr(h, 400, "invalid_request", "a form-encoded body, each parameter once")
+    if any(d.get(k) is not None and not isinstance(d[k], str) for k in TOKEN_PARAMS): return oerr(h, 400, "invalid_request", "each parameter is text")
     if d.get("client_secret"): return oerr(h, 401, "invalid_client", "a public client sends no secret")
     cid = d.get("client_id")
     if not auth_clients.client_of(cfg, cid): return oerr(h, 401, "invalid_client", "this client is not registered here")

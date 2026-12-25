@@ -326,6 +326,7 @@ def call_tool(me, name, args, coll=None, session=None, *, guard=None):
     """one tool call. request_id: one per call, sent again on a retry: its writes apply once (write() numbers them <id>:<n> and hashes
     the call's name and arguments). dry_run: its writes run and roll back. call_tool(name, args) is the declared tool it names (unwrap)."""
     name, args = unwrap(name, args)
+    if args is not None and not isinstance(args, dict): raise errors.Fail(400, "arguments is an object")
     args = dict(args or {})
     rid, dry = args.pop("request_id", None), args.pop("dry_run", False)
     if rid is not None and not (isinstance(rid, str) and re.fullmatch(r"[A-Za-z0-9._:-]{8,120}", rid)): raise errors.Fail(400, "request_id: 8 to 120 of A-Z a-z 0-9 . _ : -")

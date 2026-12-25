@@ -169,4 +169,12 @@ C.add("one named constant for the key prefix", grants.CONNECTION_KEY == "connect
 _q = re.sub(r"'[^']*'", "''", grants.NET_SQL)
 C.add("the net's statement closes every parenthesis it opens (the fake above does not parse SQL)",
       _q.count("(") == _q.count(")") and all(_q[:i].count("(") >= _q[:i].count(")") for i in range(len(_q) + 1)), _q)
+# an expiry is read as UTC, whatever the process's own zone, summer time included
+_tz = os.environ.get("TZ")
+os.environ["TZ"] = "Europe/Berlin"; time.tzset()
+C.add("an expiry in summer, in a zone with summer time, is its UTC second", grants._when("2026-07-01T12:00:00Z") == 1782907200)
+C.add("an expiry in winter, in a zone with summer time, is its UTC second", grants._when("2026-01-01T12:00:00Z") == 1767268800)
+if _tz is None: del os.environ["TZ"]
+else: os.environ["TZ"] = _tz
+time.tzset()
 C.done("grant_sight")

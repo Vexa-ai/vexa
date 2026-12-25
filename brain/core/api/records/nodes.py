@@ -1,5 +1,6 @@
 """One record or several, with their links and facts, read as the caller."""
 
+import copy
 import hashlib
 import hmac
 import json
@@ -362,19 +363,23 @@ def get_nodes(caller, q=None):
     with ends=1 (each end read carries up to 8 MiB); a repeated id is read once. Each node is read with the room max_bytes still has
     (fit); once a node comes back cut, the room is used, or NODES_SECONDS pass, the remaining ids are not read and come back in
     `unread`, in the order asked, to ask again. key=<key> (repeated) instead of ids: the nodes those keys name (key_ids, with `of` or
-    `space`); `missing` and `unread` then list keys, and each node carries its `key`. Missing ids count toward max_bytes; unread, like
+    `space`); `missing` and `unread` then list keys, and each node carries its `key`; two keys that name one record (an alias and
+    the record's own key) each get their own entry, the record read once. Missing ids count toward max_bytes; unread, like
     left_out, comes on top."""
     q = q or {}
     raw, keys = id_list(q.get("ids", [""])[0]), [str(k) for k in q.get("key", []) if k]
     if bool(raw) == bool(keys): raise errors.Fail(400, "ids (comma-separated) or key (repeated), one of them")
-    named = dict(zip(records_keys.key_ids(caller, keys, q.get("of", [None])[0], q.get("space", [None])[0]), keys, strict=False)) if keys else {}
-    ids = list(named) if keys else list(dict.fromkeys(transaction.U(k, "ids") for k in raw))
+    if keys:                                                           # (id, key) for each key asked, a repeated key once
+        keys = list(dict.fromkeys(keys))
+        order = list(zip(records_keys.key_ids(caller, keys, q.get("of", [None])[0], q.get("space", [None])[0]), keys, strict=False))
+    else: order = [(i, None) for i in dict.fromkeys(transaction.U(k, "ids") for k in raw)]
+    ids = list(dict.fromkeys(i for i, _ in order))                     # each record read once, whatever keys name it
     cap = NODES_ENDS_MAX if q.get("ends", [None])[0] == "1" else NODES_MAX
-    if len(ids) > cap: raise errors.Fail(400, "ids: at most %d (%s)" % (cap, "with ends=1" if cap == NODES_ENDS_MAX else "per request"))
+    if len(order) > cap: raise errors.Fail(400, "ids: at most %d (%s)" % (cap, "with ends=1" if cap == NODES_ENDS_MAX else "per request"))
     most = budget.limit("get_bytes"); room = query.number(q, "max_bytes", 1, most, most) - answer_size.answer_bytes({"nodes": [], "missing": []})
     one = {k: v for k, v in q.items() if k not in ("ids", "key", "of", "space", "max_bytes")}
     nodes, missing, cut, t0 = [], [], False, time.monotonic()
-    def rest(k): return {"nodes": nodes, "missing": missing, "unread": [named.get(x, str(x)) for x in ids[k:]]}
+    def rest(k): return {"nodes": nodes, "missing": missing, "unread": [ky if keys else str(i) for i, ky in order[k:]]}
     # Every id is read in ONE transaction (one pooled connection, one caller set, one snapshot), not in one each: a transaction costs a
     # checkout, BEGIN, set_config and COMMIT around each read. The query is checked for every id before any read; the answers are then
     # fitted in order, so the room for the whole answer cuts the same places however they were read.
@@ -388,15 +393,16 @@ def get_nodes(caller, q=None):
             for k, i in enumerate(ids):
                 if k and time.monotonic() - t0 > NODES_SECONDS: break      # past NODES_SECONDS: the rest is not read
                 got[i] = _node_read(c, qs[i])
-    for k, i in enumerate(ids):
-        kb = answer_size.entry_bytes("key", named[i]) if keys else 0               # the node's key, counted in its room
+    twice = {i for i in ids if sum(1 for j, _ in order if j == i) > 1}    # read once, answered under each of its keys
+    for k, (i, ky) in enumerate(order):
+        kb = answer_size.entry_bytes("key", ky) if keys else 0                      # the node's key, counted in its room
         if (k and room - kb <= 0) or cut or i not in got or time.monotonic() - t0 > NODES_SECONDS: return rest(k)   # a budget for the whole answer: the rest is not read
         if got[i] is None:                                             # missing, or not the caller's to see: the one-node read's 404
-            if k and answer_size.answer_bytes(named.get(i, str(i))) + 2 > room: return rest(k)
-            missing.append(named.get(i, str(i))); room -= answer_size.answer_bytes(missing[-1]) + 2; continue
+            if k and answer_size.answer_bytes(ky if keys else str(i)) + 2 > room: return rest(k)
+            missing.append(ky if keys else str(i)); room -= answer_size.answer_bytes(missing[-1]) + 2; continue
         qs[i]["room"] = max(1, room - kb)  # the first id is always answered, its head at least
-        n = _node_done(qs[i], got[i])
-        if keys: n["key"] = named[i]
+        n = _node_done(qs[i], copy.deepcopy(got[i]) if i in twice else got[i])   # _node_done changes what it is given
+        if keys: n["key"] = ky
         b = answer_size.answer_bytes({x: v for x, v in n.items() if x != "left_out"})
         if k and b > room: return rest(k)                              # past the room even cut (its head): not answered, as the rest
         nodes.append(n); room -= b + 2; cut = "left_out" in n

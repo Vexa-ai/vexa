@@ -220,6 +220,19 @@ try:
           and gat["aud"] == "https://brain.example.com/mcp" and gat["c"] == GPT and gat["p"] == pa and st[1]["refresh_token"].startswith("vxr."), st[:2])
     st = gtok(grant_type="refresh_token", code=None, code_verifier=None, redirect_uri=None, refresh_token=(st[1] or {}).get("refresh_token"))
     C.add("ChatGPT refresh: a new pair", st[0] == 200 and st[1].get("access_token", "").startswith("vxa."), st[:2])
+    def posted(door, body):
+        h = _H(json.dumps(body).encode()); h.headers["Content-Type"] = "application/json"
+        try: door(cfg, h, {})
+        except Exception as e: return (type(e).__name__,)
+        return h.sent
+    for k, v in (("refresh_token", 123), ("resource", 1), ("code", ["x"]), ("client_id", {"a": 1})):
+        f = {"grant_type": "refresh_token", "client_id": GPT, "refresh_token": "vxr.x"}; f[k] = v
+        st = posted(auth.token, f)
+        C.add("token: %s that is not text is refused 400 invalid_request" % k, st[0] == 400 and st[1].get("error") == "invalid_request", st[:2])
+    st = posted(auth.token, {"grant_type": "refresh_token", "client_id": GPT, "refresh_token": "vxr.x", "resource": None, "scope": None, "foo": 1})
+    C.add("token: a null parameter is absent, and one the door does not read is not judged", st[0] == 400 and st[1].get("error") == "invalid_grant", st[:2])
+    st = posted(auth.register, {"redirect_uris": [auth_clients.CLAUDE[0]], "token_endpoint_auth_method": "none", "grant_types": [[1]]})
+    C.add("register: grant_types holding a non-text item is refused 400 invalid_client_metadata", st[0] == 400 and st[1].get("error") == "invalid_client_metadata", st[:2])
 finally:
     auth_clients.FETCH = None; auth_clients.CIMD_CACHE.clear()
 

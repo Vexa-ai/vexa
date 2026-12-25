@@ -5,7 +5,9 @@ flight are taken together into the next transaction:
   * each write runs in its own SAVEPOINT, with its own caller named (transaction.act_as) and through the same
     op_fact as an unbatched write: the same visibility/right checks, the same gate trigger in the database, the same walls.
     The gate's exactness is the trigger's; batching only changes how many writes share one COMMIT.
-  * one write's refusal (VX001 over the limit) or error rolls back only its savepoint; the others go on.
+  * one write's refusal (VX001 over the limit) or error rolls back only its savepoint; the others go on. A write that waited on the
+    node's lock until lock_timeout leaves no time to wait again: the writes after it in the batch get the same error without running,
+    so those before it commit.
   * every caller gets its reply only after COMMIT returned (so with synchronous_commit on, only after the flush). If COMMIT fails,
     every caller in that batch gets an error and none is acknowledged.
   * a node with no transaction in flight starts one at once (a batch of 1: no added wait); different nodes never wait on each other.
@@ -77,9 +79,11 @@ def _lead(node, me):
 
 def _run(batch):
     res = [None] * len(batch)
+    waited = None                                             # a write that waited on the node's lock until lock_timeout
     try:
         with transaction.shared() as c:                       # inside the leading request's bound, cancelled at it
             for i, it in enumerate(batch):
+                if waited is not None: res[i] = ("err", waited); continue   # the same lock, and no time left to wait: the same answer
                 try:
                     with c.transaction():                 # a savepoint for each caller
                         transaction.act_as(c, it.caller)
@@ -87,6 +91,7 @@ def _run(batch):
                         res[i] = ("ok", operations.op_fact(c, it.op, {})[0])
                 except (errors.Fail, psycopg.Error) as e:
                     res[i] = ("err", e)
+                    if isinstance(e, psycopg.errors.LockNotAvailable): waited = e
         # COMMIT has returned here (the transaction exited without error)
         stats["batches"] += 1; stats["writes"] += len(batch)
         for it, (k, v) in zip(batch, res, strict=False):
