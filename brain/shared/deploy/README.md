@@ -23,6 +23,10 @@ which proves install, seed, tests, upgrade, rollback in a local, resource-limite
 
 - `image.repository`, `image.tag`
 - Secret `secrets.appDsn` (key `dsn`): libpq conninfo of `core_app` on the state database.
+- The login `core_app` with that password, made before the first migrate by the role `secrets.migrateDsn` names, as step 1 of
+  `helm/charts/brain/README.md` makes it: `CREATE ROLE core_app LOGIN CONNECTION LIMIT 60;`, then `\password core_app` (so the plain
+  password is in no history or log), and CONNECT on the state database only. Migrate makes `core_app` without a password when
+  it is missing (`core/sql/logins.sql`), and brain-api then cannot sign in and never becomes ready.
 - Secret `secrets.migrateDsn` (key `dsn`): a role that may install the core. Today a superuser: `core/sql/logins.sql` creates roles and changes the database owner. Also used by verify (the check functions are not granted to core_app).
 - Secret `secrets.signerPub` (key `signer.pub`): identity's Ed25519 public key.
 - `api.panelOrigin`: the panel's public origin.
