@@ -14,6 +14,9 @@ What was said in a meeting: taken from the bot's stream, stored, and read back.
 | `fakes.py` | `InMemoryTranscriptStore` and `FakeRedisBus` |
 | `import_.py`, `gaps.py`, `cursor.py`, `open_drafts.py`, `segment_time.py` | a transcript brought in; what is missing; `?since=`; drafts left open; times of a segment |
 | `obs.py` | the log lines and trace id of this part |
+| `gap_fill.py`, `transcription_run.py` | the records on `meeting.data` that filling missing sound and transcribing on request work from |
+| `pipeline_settings.py` | how long words wait in Redis before they are stored, and when one replica takes over from another |
+| `models.py` | the service's one SQLAlchemy mirror (`meeting/tables/models.py`), named here for the store that reads it |
 
 ## The stream
 Only an entry signed with a token of the meeting it writes for is taken (transcript.v1 `StreamEntry`); any other is
