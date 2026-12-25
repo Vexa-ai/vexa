@@ -86,10 +86,5 @@ def changes(w, who, n):
     return w.one("SELECT core_changes_as(%s, %s)", (who, n))
 
 
-def verify_faults(w):
-    """the sum of every core_*check that verify runs (core_report.verify_report), synchronous_commit left out (the stand runs it off)"""
-    return w.one("SELECT coalesce(sum(faults), 0) FROM core_report.verify_report() WHERE name <> 'synchronous_commit'")
-
-
 def num(expected, actual):
     return "expected %s, actual %s" % (expected, actual)
