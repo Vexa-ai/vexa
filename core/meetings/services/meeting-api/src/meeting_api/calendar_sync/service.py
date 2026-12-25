@@ -33,7 +33,8 @@ terminal, leaves this module's index, and the very next sweep of the same feed f
 and creates a sibling that is due on sight — a fresh bot every sync interval until the grace window
 closes (live 2026-08-17, user 13820). So the replacement row CARRIES that spent attempt forward
 (``_spent_attempt``), scoped to the OCCURRENCE and not the UID: a weekly meeting whose bot failed
-today still sends one tomorrow.
+today still sends one tomorrow. The attempt stamps belong to that occurrence, so a row sync moves to
+another occurrence drops them (``_attempt_reset``).
 
 A **SERVED** or **USER_STOPPED** occurrence is finished, and recreating it hands the sweep a row to
 send a second bot on. That is exactly what happened on stage rev 192: meeting 26312 was deliberately
@@ -415,6 +416,20 @@ def _same_occurrence(left: Any, right: Any) -> bool:
     return abs((a - b).total_seconds()) <= OCCURRENCE_MATCH_S
 
 
+# What the auto-join sweep stamps about ONE occurrence: the refusal, the dispatch attempt, the backoff.
+_ATTEMPT_KEYS = ("auto_join_error", "auto_join_last_attempt", "auto_join_next_retry")
+
+
+def _attempt_reset(data: dict, scheduled_at: Any) -> dict:
+    """The ``update_planned_meeting`` patch that drops a row's auto-join attempt stamps when sync
+    moves it to ANOTHER occurrence. A nudge inside ``OCCURRENCE_MATCH_S`` is the same occurrence and
+    keeps them — the backoff is still owed. All three keys go, not only those in ``data``: the sweep
+    may stamp the row between this tick's read and the store's locked write."""
+    if _same_occurrence(data.get("scheduled_at"), scheduled_at):
+        return {}
+    return dict.fromkeys(_ATTEMPT_KEYS)
+
+
 def _finished_row(row: Optional[dict], ev: dict) -> Optional[dict]:
     """The terminal row that already FINISHED this event's occurrence, or ``None``.
 
@@ -608,6 +623,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                 updates["title"] = ev["title"]
             if data.get("scheduled_at") != ev["scheduled_at"]:
                 updates["scheduled_at"] = ev["scheduled_at"]
+                updates.update(_attempt_reset(data, ev["scheduled_at"]))
             # link updates only when the feed CARRIES a link — a link-less event never strips an
             # armed row's link (and never churns the row back to 'unknown' every sweep)
             if ev["platform"] and (row.get("native_meeting_id") != ev["native_meeting_id"] or row.get("platform") != ev["platform"]):
@@ -653,6 +669,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                 adopted = await store.update_planned_meeting(user_id, manual["id"], {
                     **source_patch,
                     "scheduled_at": ev["scheduled_at"],
+                    **_attempt_reset(manual_data, ev["scheduled_at"]),
                 })
                 if isinstance(adopted, dict) and not adopted.get("error"):
                     by_uid_row = dict(adopted)

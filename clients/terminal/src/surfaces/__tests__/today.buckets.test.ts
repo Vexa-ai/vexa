@@ -94,11 +94,16 @@ describe("deviationPhrase (the one-phrase law)", () => {
   it("live wins", () => {
     expect(deviationPhrase(g([m({ live_status: "active", status: "live", native_id: "x" })]))?.tone).toBe("live");
   });
-  it("import failure is loud", () => {
-    expect(deviationPhrase(g([m({ live_status: "scheduled", auto_join_error: "no link" })]))?.tone).toBe("danger");
+  it("auto-join failure is loud and carries its reason", () => {
+    const dev = deviationPhrase(g([m({ live_status: "scheduled", native_id: "x", auto_join_error: "bot workload failed to start" })]));
+    expect(dev?.text).toBe("bot couldn’t join");
+    expect(dev?.tone).toBe("danger");
+    expect(dev?.title).toBe("bot workload failed to start");
   });
   it("link-less plan is loud", () => {
-    expect(deviationPhrase(g([m({ live_status: "scheduled" })]))?.tone).toBe("danger");
+    const dev = deviationPhrase(g([m({ live_status: "scheduled" })]));
+    expect(dev?.text).toBe("no meeting link");
+    expect(dev?.tone).toBe("danger");
   });
   it("unbound workspace nudges toward the brief", () => {
     expect(deviationPhrase(g([m({ live_status: "scheduled", native_id: "x" })]))?.text).toBe("no brief yet");

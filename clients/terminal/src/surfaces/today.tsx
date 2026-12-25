@@ -7,8 +7,8 @@
  *    past feed    — reverse-chron day-grouped rows below: faces · title · one state phrase.
  *
  *  RENDERING LAW (binding): a meeting row is ONE line — title + time (+ faces on past rows).
- *  The ONLY extra ink is ONE inline deviation phrase (`in meeting →` · `couldn't import` ·
- *  `no brief yet` · `recap ready`), each deep-linking to the right page. A prepared meeting is
+ *  The ONLY extra ink is ONE inline deviation phrase (`in meeting →` · `bot couldn't join` ·
+ *  `no meeting link` · `no brief yet` · `recap ready`), each deep-linking to the right page. A prepared meeting is
  *  the quiet default and carries NO phrase. Depth lives on the per-state pages, not here.
  *  Supersedes the v4 zones (NOW/NEXT/THIS WEEK/LATER/TO REVIEW) — same intent, less vocabulary. */
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -114,10 +114,10 @@ export function pastFeed(groups: MeetingGroup[], cap: number = PAST_CAP): PastDa
 /** ONE deviation phrase per row (the rendering law) — or null for the quiet default.
  *  `hasOwnBrief`: an unbound meeting whose brief lives as this meeting's note in the user's OWN
  *  workspace (frame-6 flow) is PREPARED — quiet, same as a bound workspace. */
-export function deviationPhrase(g: MeetingGroup, hasOwnBrief = false): { text: string; tone: "live" | "danger" | "accent" } | null {
+export function deviationPhrase(g: MeetingGroup, hasOwnBrief = false): { text: string; tone: "live" | "danger" | "accent"; title?: string } | null {
   const m = g.current;
   if (g.phase === "live") return { text: "in meeting →", tone: "live" };
-  if (m.auto_join_error) return { text: "couldn’t import — no meeting link", tone: "danger" };
+  if (m.auto_join_error) return { text: "bot couldn’t join", tone: "danger", title: m.auto_join_error };
   if (!m.native_id && !m.meeting_url) return { text: "no meeting link", tone: "danger" };
   if (!m.workspace_id && !hasOwnBrief) return { text: "no brief yet", tone: "accent" };
   return null;
@@ -184,7 +184,7 @@ function EventRow({ g, ownTree }: { g: MeetingGroup; ownTree: string[] | null })
       <span className="t-sm fw-500 c-1" style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label(m)}</span>
       <span className="f-mono t-xs c-3" style={{ flex: "none" }}>{timeShort(m.scheduled_at)}</span>
       {dev && (
-        <span className="t-xs" style={{ color: toneColor[dev.tone], borderBottom: `1px dotted ${toneColor[dev.tone]}`, flex: "none" }}>
+        <span className="t-xs" title={dev.title} style={{ color: toneColor[dev.tone], borderBottom: `1px dotted ${toneColor[dev.tone]}`, flex: "none" }}>
           {dev.text}
         </span>
       )}
