@@ -30,10 +30,10 @@ esac
 case "${1:-}" in
   db)
     docker rm -fv $C >/dev/null 2>&1 || true
-    docker run -d --rm --name $C --label stand=core-state-1120 --cpus 2 --memory 2g --memory-swap 2g --shm-size 256m \
+    id=$(docker run -d --rm --name $C --label stand=core-state-1120 --cpus 2 --memory 2g --memory-swap 2g --shm-size 256m \
       -e POSTGRES_USER=spike -e POSTGRES_PASSWORD=spike -p 127.0.0.1:$PGPORT:5432 ${PGIMAGE:-postgres:16} \
-      -c shared_buffers=256MB -c max_connections=100 -c synchronous_commit=off >/dev/null
-    ( nohup sh -c "sleep $MAXLIFE; docker rm -fv $C" >/dev/null 2>&1 & )
+      -c shared_buffers=256MB -c max_connections=100 -c synchronous_commit=off)
+    ( nohup sh -c "sleep $MAXLIFE; docker rm -fv $id" >/dev/null 2>&1 & )   # this container only: a later db of the same name stays
     mkdir -p "$RUN"
     echo "stand db $C expires $(date -u -d @$(( $(date +%s) + MAXLIFE )) +%Y-%m-%dT%H:%MZ)" | tee "$RUN/stand-expiry"
     ok=0; for i in $(seq 1 90); do

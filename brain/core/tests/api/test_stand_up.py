@@ -1,5 +1,6 @@
-"""core/api/stand-up.sh with docker stood in for: an own stand (STAND_NAME) keeps its own files and leaves the shared stand alone.
-Runs a copy of the script in a temporary root; nothing of a real stand is touched. Needs bash and GNU date.
+"""core/api/stand-up.sh with docker stood in for: an own stand (STAND_NAME) keeps its own files and leaves the shared stand alone,
+and a stand database's self-delete timer removes only the container it was set for.
+Runs a copy of the script in a temporary root; nothing of a real stand is touched. Needs bash, GNU date and a temporary folder (TMPDIR) that allows running files.
   python3 core/tests/api/test_stand_up.py"""
 
 import os
@@ -44,5 +45,17 @@ C.add("an own stand's down ends its own API", r.returncode == 0 and not alive(ow
 C.add("and leaves the shared stand's API up", alive(shared))
 for p in (shared, own):
     if alive(p): p.kill()
+
+for stub in ("core/install.sh", "shared/stand/fixtures/core-company/load.sh"):   # what db runs after the container is up
+    os.makedirs(os.path.dirname(os.path.join(ROOT, stub)), exist_ok=True)
+    with open(os.path.join(ROOT, stub), "w") as f: f.write("#!/bin/bash\nexit 0\n")
+    os.chmod(os.path.join(ROOT, stub), 0o755)
+open(LOG, "w").close()
+r1, r2 = stand("db", MAXLIFE="4"), stand("db", MAXLIFE="4")
+time.sleep(6)
+rm = [l.split()[-1] for l in open(LOG).read().splitlines() if l.startswith("rm -fv")]
+C.add("db twice: each self-delete timer removes the container it made, by its id", r1.returncode == 0 and r2.returncode == 0
+      and "id-1" in rm and "id-2" in rm, (r1.returncode, r2.returncode, r1.stderr[-300:], rm))
+C.add("and only db itself removes a container by the stand's name, once before each start", rm.count("core-state-1120-api-x") == 2, rm)
 shutil.rmtree(ROOT, ignore_errors=True)
 C.done("stand-up")
