@@ -1,9 +1,10 @@
 /**
  * How long a stopping bot waits for its lane. With no termination signal it waits for the words still owed while the
- * speech service answers or has a request out that has not failed; a service that only fails, or answers nothing for a
- * stop budget, ends the wait. A termination signal's budget cuts the wait. Either way, audio still owed at the end is
+ * speech service answers or has a request out that has not failed; a service that only fails, holds a request past
+ * the speech client's own request ceiling, or answers nothing for a stop budget, ends the wait. A termination signal's budget cuts the wait. Either way, audio still owed at the end is
  * recorded as missing and the stop goes on.
  */
+import { DEFAULT_STT_REQUEST_TIMEOUT_MS } from '@vexa/transcribe-whisper';
 import type { Transcribe } from './lane.js';
 
 /** How long a stopping bot waits for its transcription lane with nothing on its way from the speech service, and the
@@ -16,16 +17,22 @@ export const STOP_TRANSCRIBE_BUDGET_MS = 25_000;
  *  bot's own Redis user ends with the terminal callback, so this is their last chance. */
 export const STOP_DELIVER_BUDGET_MS = 5_000;
 
-/** What the speech service is doing for a lane: requests out, and when one was last answered or last failed. */
+/** What the speech service is doing for a lane: requests out and since when, and when one was last answered or last
+ *  failed. A request out longer than `heldMs` (by default the speech client's own ceiling for one request) is not on
+ *  its way: the service holding it is taken as dead. */
 export class SttActivity {
-  private out = 0;
+  private readonly sent = new Map<number, number>();
+  private next = 0;
   private answeredAt = 0;
   private failedAt = 0;
+
+  constructor(private readonly heldMs = DEFAULT_STT_REQUEST_TIMEOUT_MS) {}
 
   /** The same call, watched. */
   watch(transcribe: Transcribe): Transcribe {
     return async (...args) => {
-      this.out++;
+      const id = this.next++;
+      this.sent.set(id, Date.now());
       try {
         const result = await transcribe(...args);
         this.answeredAt = Date.now();
@@ -34,7 +41,7 @@ export class SttActivity {
         this.failedAt = Date.now();
         throw e;
       } finally {
-        this.out--;
+        this.sent.delete(id);
       }
     };
   }
@@ -42,8 +49,14 @@ export class SttActivity {
   /** When a request was last answered; `since` when none was after it. */
   lastAnswer(since: number): number { return Math.max(since, this.answeredAt); }
 
-  /** A request is out, and none has failed since the last answer or `since`: the words owed are on their way. */
-  answering(since: number): boolean { return this.out > 0 && this.failedAt < this.lastAnswer(since); }
+  /** A request is out and not held past `heldMs`, and none has failed since the last answer or `since`: the words
+   *  owed are on their way. */
+  answering(since: number): boolean {
+    if (this.failedAt >= this.lastAnswer(since)) return false;
+    const now = Date.now();
+    for (const at of this.sent.values()) if (now - at < this.heldMs) return true;
+    return false;
+  }
 }
 
 /**
@@ -73,7 +86,7 @@ export function createLaneStop(
         const signalled = cutAt !== undefined && cutAt <= now;
         const reason = signalled
           ? `stt had not transcribed it when the bot was told to end (stop budget ${Math.round((cutAt! - start) / 1000)}s)`
-          : `stt had not transcribed it when the meeting stopped (no answer for ${Math.round(budgetMs / 1000)}s)`;
+          : `stt had not transcribed it when the meeting stopped (stop budget ${Math.round(budgetMs / 1000)}s with nothing on its way)`;
         console.error(`[bot] transcription stop budget spent with audio still owed — recording it as missing (${reason})`);
         try { abandon?.(reason); } catch { /* a report must never block the stop */ }
         return;

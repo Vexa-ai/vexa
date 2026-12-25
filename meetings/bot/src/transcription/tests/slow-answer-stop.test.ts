@@ -1,7 +1,8 @@
 /**
  * A call that ends with nobody pressing (the speaker left, or a stop asked through the API) keeps its words when
  * speech-to-text is slow: the stop waits for the answers still owed while they are on their way. Only a termination
- * signal's budget cuts, and what it cuts is recorded as missing. A dead speech service still lets the stop end.
+ * signal's budget cuts, and what it cuts is recorded as missing. A dead speech service, or one that never answers,
+ * still lets the stop end.
  * Both lanes, per channel and mixed; the speech-to-text and the speaker model's scores are stand-ins.
  *   npx tsx src/transcription/tests/slow-answer-stop.test.ts
  */
@@ -29,11 +30,12 @@ function speech(samples: number): Float32Array {
   });
 }
 
-type Service = 'slow' | 'dead';
-/** The speech-to-text: `slow` answers every request after 60 s; `dead` refuses each at once. */
+type Service = 'slow' | 'dead' | 'held';
+/** The speech-to-text: `slow` answers every request after 60 s; `dead` refuses each at once; `held` never answers. */
 const service = (kind: Service, counts: { requests: number }) => async (pcm: Float32Array) => {
   counts.requests++;
   if (kind === 'dead') throw Object.assign(new Error('stt unavailable (HTTP 503): down'), { source: 'stt', kind: 'unavailable', status: 503, retryable: true });
+  if (kind === 'held') await new Promise(() => { /* never answered */ });
   await sleep(60_000);
   const duration = pcm.length / SR;
   return { text: WORDS, language: 'en', language_probability: 1, duration,
@@ -106,6 +108,10 @@ async function main(): Promise<void> {
     const dead = await call(lane, 'dead');
     check(`${lane}: a dead service still lets the stop end, and the audio is recorded as missing`,
       dead.took <= 60_000 && dead.missing.length > 0 && dead.requests > 0, JSON.stringify(dead));
+
+    const held = await call(lane, 'held');
+    check(`${lane}: a service that never answers still lets the stop end, and the audio is recorded as missing`,
+      held.took <= 120_000 && held.missing.length > 0 && held.requests > 0, JSON.stringify(held));
   }
   if (failed) { quiet(`\n❌ slow-answer stop: ${failed} check(s) failed`); process.exit(1); }
   quiet('\n✅ slow-answer stop: words owed are waited for unless a signal cuts');
