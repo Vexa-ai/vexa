@@ -27,6 +27,7 @@ def start(core):
         if person == core.seedkeys.OPERATOR:
             raise ValueError("personal account required")
         people.append(person)
+    for person in people:   # each entry is checked before any thread starts
         threading.Thread(target=Listener(core, person).poll, daemon=True).start()
         threading.Thread(target=Research(core, person).poll, daemon=True).start()
         threading.Thread(target=Dialogue(core, person).poll, daemon=True).start()
