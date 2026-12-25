@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse
 
 from .. import events as _flows_events
 from .. import meeting_token
+from ..retained_context import with_sanitized_context
 from .machine import LifecycleSink
 
 if TYPE_CHECKING:
@@ -147,6 +148,7 @@ def mount_lifecycle(
         call removes the network hop entirely, so the synthetic terminal advances the SAME FSM
         instance deterministically. ``force_terminal_on_destroy`` rides through to the sink so a
         runtime-confirmed destroy can force the terminal edge from a stale non-terminal state."""
+        body = with_sanitized_context(body)
         try:
             conforms(body, "LifecycleEvent")
         except jsonschema.ValidationError as e:

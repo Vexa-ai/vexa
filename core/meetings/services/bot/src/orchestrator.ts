@@ -60,6 +60,9 @@ export interface OrchestratorDeps {
    *  additionalProperties:true, so this is additive.
    *  Returns `undefined` when nothing degraded. MUST NOT throw. */
   degraded?: () => Record<string, unknown> | undefined;
+  /** Optional — who was in the meeting and when they were shown speaking (retained-context.ts).
+   *  Consulted once, when a TERMINAL event is built. A fault in it never changes the exit path. */
+  retainedContext?: () => Pick<LifecycleEvent, 'retained_context'> | undefined;
   /** The cluster node this pod runs on (VEXA_NODE_NAME). Rides every pre-active `join_evidence`, so
    *  the control plane can place a retry on another node. Empty/absent ⇒ not reported. */
   nodeName?: string;
@@ -223,12 +226,17 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps) {
     if (isTerminal(status) && deps.degraded) {
       try { degraded = deps.degraded(); } catch { degraded = undefined; }
     }
+    let retained: Pick<LifecycleEvent, 'retained_context'> | undefined;
+    if (isTerminal(status) && deps.retainedContext) {
+      try { retained = deps.retainedContext(); } catch { retained = undefined; }
+    }
     await deps.lifecycle.emit(redactEvent({
       ...base,
       status,
       timestamp: extra.timestamp ?? eventTime(),
       ...extra,
       ...(degraded ?? {}),
+      ...(retained ?? {}),
     }));
   };
 

@@ -47,6 +47,7 @@ def _fixture(*, status: str = "completed", storage_cls=InMemoryStorage):
             "notes": "derived summary",
             "share_grants": [{"id": "share"}],
             "transcript_viewers": [OTHER],
+            "retained_context": {"participants": [{"display_name": "Alice Example"}], "speaker_events": []},
         },
         segments=[{
             "segment_id": "s1", "start": 0, "end": 1,
@@ -82,6 +83,9 @@ def test_owner_deletes_completed_artifacts_but_terminal_meeting_row_survives():
     assert "recordings" not in meeting["data"]
     assert "processed" not in meeting["data"]
     assert "notes" not in meeting["data"]
+    assert "Alice Example" not in json.dumps(meeting["data"])
+    detail = client.get(f"/meetings/{MEETING_ID}", headers={"x-user-id": str(OWNER)}).json()
+    assert detail["retained_context"] is None
     assert meeting["data"]["artifact_deletion"]["backup_residuals"] == (
         "expire_under_deployment_retention_policy"
     )

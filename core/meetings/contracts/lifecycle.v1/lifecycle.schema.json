@@ -15,6 +15,59 @@
       "description": "Furthest stage reached, for `failed` attribution.",
       "enum": ["requested", "joining", "awaiting_admission", "active"]
     },
+    "UtcTime": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$"
+    },
+    "ParticipantKey": {
+      "description": "Opaque, stable inside one meeting, unlinkable across meetings. Never a platform identifier.",
+      "type": "string",
+      "pattern": "^p_[0-9a-f]{24}$"
+    },
+    "RetainedParticipant": {
+      "description": "One connection to the meeting under the display name the platform showed (NFC, trimmed). A connection is not a person: a meeting room is one participant and several voices.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["participant_key", "display_name", "identity_quality", "first_seen_at", "last_seen_at"],
+      "properties": {
+        "participant_key": { "$ref": "#/$defs/ParticipantKey" },
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "identity_quality": {
+          "description": "platform_id: the key stands for one platform participant id. ephemeral: the platform gave no stable id, the key stands for the display name, and two people of one name share it.",
+          "enum": ["platform_id", "ephemeral"]
+        },
+        "first_seen_at": { "$ref": "#/$defs/UtcTime" },
+        "last_seen_at": { "$ref": "#/$defs/UtcTime", "description": "the last observation; a turn without an end lasted no longer than this" }
+      }
+    },
+    "SpeakerEvent": {
+      "description": "The platform lit or unlit a participant's tile.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "participant_key", "kind", "at", "source"],
+      "properties": {
+        "seq": { "type": "integer", "minimum": 1, "description": "strictly increasing; a jump is where dropped events were" },
+        "participant_key": { "$ref": "#/$defs/ParticipantKey" },
+        "kind": { "enum": ["started_speaking", "stopped_speaking"] },
+        "at": { "$ref": "#/$defs/UtcTime" },
+        "source": { "enum": ["dom-active", "dom-outline"] }
+      }
+    },
+    "RetainedMeetingContext": {
+      "description": "Bounded: 256 participants, 1024 events, 128 KiB serialized. What was dropped is counted.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "participants", "speaker_events", "truncated", "participants_dropped", "speaker_events_dropped"],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "participants": { "type": "array", "maxItems": 256, "items": { "$ref": "#/$defs/RetainedParticipant" } },
+        "speaker_events": { "type": "array", "maxItems": 1024, "items": { "$ref": "#/$defs/SpeakerEvent" } },
+        "truncated": { "type": "boolean" },
+        "participants_dropped": { "type": "integer", "minimum": 0 },
+        "speaker_events_dropped": { "type": "integer", "minimum": 0 }
+      }
+    },
     "LifecycleEvent": {
       "description": "One status report. connection_id + status always present; the rest are state-dependent (forensics on terminal states). LIBERAL ingestion (additionalProperties:true): the control plane validates the core shape but TOLERATES extra fields the real bot emits, matching main's pydantic ignore-extras — the carve's earlier additionalProperties:false rejected the bot's real callbacks.",
       "type": "object",
@@ -37,7 +90,7 @@
             "cpu_usage_usec": { "type": "integer" }
           }
         },
-        "speaker_events": { "type": "array" },
+        "retained_context": { "$ref": "#/$defs/RetainedMeetingContext", "description": "terminal only: who was in the meeting and when the platform showed them speaking; absent when nobody was observed" },
         "timestamp": { "type": "string", "description": "ISO8601 emit time — the real bot sends it on every callback" },
         "error_details": { "type": "string", "description": "terminal: free-text error context from the bot" }
       }
