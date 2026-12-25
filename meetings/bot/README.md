@@ -52,12 +52,14 @@ join** and terminate fast with a typed, attributed outcome instead of an opaque 
 | `1` | join / runtime failure (`join_failure`, `validation_error`, admission rejected/timeout) |
 | `3` | **control plane unreachable** — both the meeting-api callback and redis were unreachable at boot; the bot refused to join (`failed`, `failure_stage: requested`, `infra_fault: control_plane_unreachable`). Distinguishes a **broken node** from a **broken join** in one `kubectl describe`. |
 
-**How long a stopping bot lives.** Stopped by a termination signal, the bot ends within its signal grace:
-`BOT_SIGTERM_GRACE_MS`, else 2 s under the runtime's `RUNTIME_STOP_GRACE_SEC`, else 28 s. Stopped any other way (a stop
-command, the meeting's end, being alone), nothing outside sets it a deadline: after the leave it gives the last
-transcription pass up to 60 s and the recording's last chunks up to 90 s, so that what was said and recorded is
-delivered, and each signal tape part gets its upload timeout plus its size at 256 KiB/s (about 17 minutes for
-250 MB). Its seat on the node stays taken until then.
+**How long a stopping bot lives.** The engine stops first, then the bot leaves (up to 8 s), then it waits up to 90 s for
+the recording's last chunks to reach storage. Stopped by a termination signal, all of it ends within the signal grace:
+`BOT_SIGTERM_GRACE_MS`, else 2 s under the runtime's `RUNTIME_STOP_GRACE_SEC`, else 28 s, and the engine records what it
+could not transcribe in time as missing. Stopped any other way, the engine waits for the words it is owed while the
+speech service answers or has a request out, and ends 25 s after the last answer once nothing is on its way. After a stop command meeting-api removes the
+bot 45–125 s later, and its termination signal then sets the end. A meeting that ended by itself has no such removal:
+each signal tape part then gets its upload timeout plus its size at 256 KiB/s (about 17 minutes for 250 MB). The bot's
+seat on the node stays taken until it ends.
 
 ## The image's browser policy
 

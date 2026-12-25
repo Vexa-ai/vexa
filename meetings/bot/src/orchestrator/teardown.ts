@@ -5,9 +5,14 @@
 import type { CompletionReason } from '../config/index.js';
 import type { OrchestratorDeps } from './run.js';
 
-/** The longest the teardown waits for the engine to stop. The engine's own budget is shorter; this only cuts
- *  a stop that never settles. */
+/** The longest the teardown waits for the engine to stop under a termination signal. The engine's own budget is
+ *  shorter; this only cuts a stop that never settles. */
 export const PIPELINE_STOP_BOUND_MS = 60_000;
+
+/** The longest the teardown waits for an engine stopped with no termination signal. The engine waits as long as the
+ *  speech service answers the words it is owed, and ends by itself once it answers nothing; this only cuts a stop that
+ *  never settles. */
+export const UNSIGNALLED_STOP_BOUND_MS = 600_000;
 
 /** The longest the teardown waits for the platform leave, so a slow one cannot push the recording flush and
  *  the `completed` report past the process's stop grace. */
@@ -45,9 +50,19 @@ export async function tearDown(
 ): Promise<void> {
   active.release();
   const endBy = deadline?.at();
-  // Given the budget, the engine records what it could not transcribe in time as missing before it is cut.
+  // Given the budget, the engine records what it could not transcribe in time as missing before it is cut. With no
+  // termination signal it waits for the words it is owed; a signal that comes meanwhile gives it its budget then.
   const stop = deps.pipeline.stop(endBy === undefined ? undefined : pipelineStopMs(endBy));
-  await within(stop, PIPELINE_STOP_BOUND_MS, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
+  let stopping = true;
+  if (endBy === undefined && deadline) {
+    void deadline.moved().then(() => {
+      const at = deadline.at();
+      if (stopping && at !== undefined) void deps.pipeline.stop(pipelineStopMs(at)).catch(() => { /* best-effort */ });
+    });
+  }
+  await within(stop, endBy === undefined ? UNSIGNALLED_STOP_BOUND_MS : PIPELINE_STOP_BOUND_MS,
+    LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
+  stopping = false;
   const delivered = deps.recording?.close(recordingKey);
   // A dead meeting page leaves nothing to press Leave on.
   if (!active.pageDied) await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline);

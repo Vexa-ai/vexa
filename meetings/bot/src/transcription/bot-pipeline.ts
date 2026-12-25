@@ -17,7 +17,7 @@ import { pinnedLanguage, type LanguageControl } from './language.js';
 import { createGmeetBotPipeline } from './lanes/per-channel.js';
 import { createTeamsBotPipeline, type TeamsTranscriberFactory } from './lanes/teams.js';
 import { createMixedBotPipeline, type MixedTranscriberFactory } from './lanes/mixed.js';
-import { STOP_DELIVER_BUDGET_MS, STOP_TRANSCRIBE_BUDGET_MS } from './stop-budget.js';
+import { STOP_DELIVER_BUDGET_MS, STOP_TRANSCRIBE_BUDGET_MS, SttActivity } from './stop-budget.js';
 import { createTranscribe, hearsQuietVoice, languageControlFrom } from './stt.js';
 
 /** Each platform's TRUE hint kind — the binder's lag correction is per-kind
@@ -89,8 +89,9 @@ export function createBotPipeline(
     /** The live transcription-language setting (reconfigure acts apply to it). Seeded from the
      *  invocation when absent. */
     languageControl?: LanguageControl;
-    /** How long stop() waits for the lane's final pass before recording what is still owed as
-     *  missing. Default STOP_TRANSCRIBE_BUDGET_MS. */
+    /** How long a stop waits for the lane with nothing on its way from the speech service, and the most a
+     *  termination signal's budget gives it, before what is still owed is recorded as missing. Default
+     *  STOP_TRANSCRIBE_BUDGET_MS. */
     stopBudgetMs?: number;
     /** Show fast, then reconfirm (per-channel lane): seconds of speech a reconfirmation covers at
      *  most. Default `reconfirmSecFromEnv()` (BOT_TRANSCRIPT_RECONFIRM_SEC, 10; 0 = off). */
@@ -119,11 +120,13 @@ function createLane(
 ): BotPipeline {
   const stopBudgetMs = opts.stopBudgetMs ?? STOP_TRANSCRIBE_BUDGET_MS;
   const languageControl = opts.languageControl ?? languageControlFrom(inv);
-  const transcribe = opts.transcribe ?? createTranscribe(inv, languageControl);
+  // What the speech service does decides how long a stop with no termination signal waits for the words owed.
+  const stt = new SttActivity();
+  const transcribe = stt.watch(opts.transcribe ?? createTranscribe(inv, languageControl));
   if (inv.platform === 'teams' && !opts.sound) {
     return createTeamsBotPipeline(
       transcribe, sink, opts.onError, opts.createTeamsTranscriber, opts.onObservation, inv.botName, stopBudgetMs,
-      () => pinnedLanguage(languageControl.get()),
+      () => pinnedLanguage(languageControl.get()), stt,
     );
   }
   // Zoom rides the per-channel (gmeet) lane per-track; Jitsi remains on the legacy mixed
@@ -133,13 +136,13 @@ function createLane(
     return createMixedBotPipeline(
       transcribe, sink, mix ? 'dom-active' : hintKindForPlatform(inv.platform),
       () => pinnedLanguage(languageControl.get()), opts.onError, opts.createMixedTranscriber, opts.onObservation,
-      inv.botName, stopBudgetMs, !mix && hintIsVerdictFor(inv.platform),
+      inv.botName, stopBudgetMs, !mix && hintIsVerdictFor(inv.platform), stt,
     );
   }
   return createGmeetBotPipeline(
     transcribe, sink, perChannelLaneConfig(inv.platform, opts.config?.byLanguage
       ? { ...opts.config, language: () => pinnedLanguage(languageControl.get()) } : opts.config, opts.sound), opts.onError,
     perChannelOnsetGapMs(inv.platform, opts.sound),
-    stopBudgetMs, opts.reconfirmSec ?? reconfirmSecFromEnv(), opts.channelKey,
+    stopBudgetMs, opts.reconfirmSec ?? reconfirmSecFromEnv(), opts.channelKey, stt,
   );
 }

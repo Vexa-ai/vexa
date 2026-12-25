@@ -9,6 +9,7 @@ import re
 from typing import Mapping, Optional
 
 from vexa_runtime.backends.k8s import affinity, placement as pod_scheduling
+from vexa_runtime.backends.stop_grace import stop_grace_sec
 from vexa_runtime.backends.k8s.secrets import (
     CRED_VOLUME_PREFIX,
     EXTRA_CA_ENV,
@@ -336,8 +337,11 @@ def build_pod(
         "apiVersion": "v1",
         "kind": "Pod",
         "metadata": metadata,
+        # The same stop grace whoever ends the Pod (the runtime, a node drain, an eviction): the workload plans its end
+        # inside it (a meeting bot's watchdog stands 2 s under it).
         "spec": {"containers": [container], "restartPolicy": "Never",
-                 "automountServiceAccountToken": False, "enableServiceLinks": False},
+                 "automountServiceAccountToken": False, "enableServiceLinks": False,
+                 "terminationGracePeriodSeconds": stop_grace_sec()},
     }
     if subdomain:
         # ``name`` is already a DNS-1123 label (k8s_name), so it is a valid hostname as it stands.
