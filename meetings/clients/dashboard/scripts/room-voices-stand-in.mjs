@@ -40,17 +40,16 @@ function raw(m) {
   return {
     id: m.id, platform: "voice_note", native_meeting_id: m.native, platform_specific_id: m.native, status: m.status,
     start_time: m.start, end_time: m.end, created_at: m.start, constructed_meeting_url: null,
-    data: { ...m.data, ...(m.voices ? { voices: m.voices } : {}) },
+    data: { ...m.data },
   };
 }
 
-/** The lines as the contract has them once voices are done: numbered in turn, a given name first. */
+/** The lines as readers get them: once voices are told apart, each line's speaker is «Voice N» or its given name. */
 function lines(m) {
+  if (m.voices?.state !== "done") return m.segments;
   return m.segments.map((s, i) => {
-    if (m.voices?.state !== "done") return { ...s, speaker_key: null, speaker_from: null };
     const n = String((i % 2) + 1);
-    const name = m.voices.names[n];
-    return { ...s, speaker_key: `voice:${n}`, speaker: name ?? `Voice ${n}`, speaker_from: name ? "person" : "voice" };
+    return { ...s, speaker: m.voices.names[n] ?? `Voice ${n}` };
   });
 }
 
@@ -120,11 +119,6 @@ async function end(m, reason, stopRequested) {
   m.end = now();
   m.data.completion_reason = reason;
   broadcast(m, { type: "meeting.status", payload: { status: "completed" } });
-  // Voices are told apart only after the end, and only with the person's switch on.
-  if (settings.in_person === "in-person.v1" && m.voices?.state !== "withdrawn") {
-    m.voices = { state: "working", names: {} };
-    setTimeout(() => { if (m.voices?.state === "working") m.voices = { state: "done", names: {} }; }, 4_000);
-  }
 }
 
 // ---- sockets (RFC 6455, enough for text and binary messages from a browser) -------------------------------------
@@ -252,15 +246,27 @@ const server = http.createServer(async (req, res) => {
   }
   if ((match = path.match(/^\/meetings\/voice_note\/([^/]+)\/voices(?:\/([^/]+))?$/))) {
     const m = meetings.get(Number(url.searchParams.get("meeting_id")));
-    if (!m || m.deleted || m.native !== match[1]) return json(res, 404, { detail: "Meeting not found" });
+    const refuse = (status, reason) => json(res, status, { detail: { reason, message: reason } });
+    if (!m || m.deleted || m.native !== match[1]) return refuse(404, "not_found");
     if (method === "DELETE" && !match[2]) {
       m.voices = { state: "withdrawn", names: {} };
-      return json(res, 200, { voices: m.voices });
+      return json(res, 200, { voices: m.voices, lines_restored: m.segments.length });
+    }
+    if (method === "POST" && !match[2]) {
+      if (settings.in_person !== "in-person.v1") return refuse(409, "switch_off");
+      if (m.status !== "completed") return refuse(409, "not_completed");
+      if (m.voices?.state === "withdrawn") return refuse(409, "withdrawn");
+      if (!m.segments.length) return refuse(409, "no_segments");
+      // Not a listener: the stand-in numbers the lines in turn, so the page has two voices to show and rename.
+      const count = Math.min(2, m.segments.length);
+      m.voices = { state: "done", names: m.voices?.names ?? {}, voices: count };
+      return json(res, 200, { meeting_id: m.id, voices: count, lines_labelled: m.segments.length, two_at_once: 0, beta: true });
     }
     if (method === "PUT" && match[2]) {
-      if (m.voices?.state !== "done") return json(res, 409, { detail: "voices are not told apart yet" });
+      if (m.voices?.state !== "done") return refuse(409, "not_done");
       const { name } = await body(req);
-      const clean = typeof name === "string" ? name.trim().slice(0, 64) : "";
+      const clean = typeof name === "string" ? name.trim() : "";
+      if (clean.length > 64) return refuse(422, "bad_name");
       if (clean) m.voices.names[match[2]] = clean; else delete m.voices.names[match[2]];
       return json(res, 200, { voices: m.voices });
     }

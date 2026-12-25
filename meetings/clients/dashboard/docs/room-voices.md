@@ -12,10 +12,10 @@ A person setting of identity, in the closed vocabulary of `GET`/`PUT /user/setti
 |---|---|---|
 | `in_person` | `""` (off, the default) or `"in-person.v1"` | the person switched recording in a room on and confirmed text v1 below |
 
-- Only the person changes it, with their own credential (like `presence`).
+- Only the person changes it, with their own credential (like `presence`). A service may only switch it off.
 - The page offers the room recording only while it is `"in-person.v1"`. Turning it off is `""`.
-- The voices job reads it with `GET /internal/users/{id}/settings` when a note ends, and tells voices
-  apart only when it is `"in-person.v1"` then.
+- The voices side reads it with `GET /internal/users/{id}/settings` and tells voices apart only while it
+  is `"in-person.v1"`.
 - Text v1, shown word for word before the switch turns on:
   > I will tell everyone in the room, before I start, that Vexa writes down what is said and tells
   > the voices apart for this recording only, and I will record only when they have agreed. I will
@@ -23,59 +23,60 @@ A person setting of identity, in the closed vocabulary of `GET`/`PUT /user/setti
 
 A new text is a new value (`in-person.v2`); an old value then counts as off.
 
-## 2. Voices on the lines of a note
+## 2. Telling the voices of a note apart
 
-For a `voice_note` meeting whose owner had the switch on when it ended. Nothing changes while the
-note is live; text never waits for voices.
+For a `voice_note` meeting from one microphone. Nothing changes while the note is live; text never
+waits for voices. The server may do it by itself when a note ends; the page also asks once, after the
+end, and waits for the answer:
 
-`meeting.data.voices` (read with the meeting):
+`POST /meetings/voice_note/{native_id}/voices?meeting_id={id}` →
+`200 {"meeting_id", "voices": <count>, "lines_labelled", "two_at_once", "beta": true}`.
 
-```json
-{ "state": "working" | "done" | "failed" | "withdrawn", "names": { "1": "Anna" } }
-```
+Refusals carry `detail: {"reason", "message"}`:
 
-Absent: voices were not asked for (switch off, or an older note). `names` holds only names a person
-gave; a voice with no name is shown as «Voice N».
+| Status | `reason` | The page |
+|---|---|---|
+| `403` | (feature off) | shows nothing about voices |
+| `404` | `not_found` | shows nothing about voices |
+| `409` | `switch_off`, `no_segments` | shows nothing about voices |
+| `409` | `withdrawn` | says someone said no |
+| `409` | `not_kept` | says the sound of this part is not kept |
+| `409`/`429` | `not_completed`, `already_running`, `changed`, `busy` | asks again a few seconds later |
+| `502` | `voices_failed` | says the voices could not be told apart this time; the lines are unchanged |
 
-Each segment of the transcript, once `state` is `done`:
-
-| Field | Value |
-|---|---|
-| `speaker_key` | `"voice:1"`, `"voice:2"`, … numbered by first appearance in this note; `"voice:both"` for a line where two talk at once; `null` when not told |
-| `speaker` | the given name, else `"Voice N"`; `"Two at once"` for `voice:both` |
-| `speaker_from` | `"voice"`, or `"person"` when a person named it |
-
-A line cut where the voice changes is withdrawn and sent again as two lines with new `segment_id`s;
-the words of a settled line never change, only its label.
+Once labelled, each line's `speaker` is `"Voice N"` (numbered in this note only), `"Voice 1 and Voice 2"`
+for a line where two talk at once, or the name a person gave that voice. The words of a line never
+change, only its label. The voices record itself is not part of the meeting's answer.
 
 ## 3. Rename
 
 `PUT /meetings/voice_note/{native_id}/voices/{n}?meeting_id={id}` with `{"name": "Anna"}`, 1 to 64
-characters after trimming, or `{"name": null}` to go back to «Voice N».
+characters on one line after trimming, or `{"name": null}` to go back to «Voice N».
 
-- Only someone who may edit that transcript. `404` for anyone else, as for the meeting itself.
-- `200` with the new `meeting.data.voices`; the segments of that voice carry the name at once.
-- `409` while `state` is not `done`.
+- Owner only: `404` for anyone else, as for the meeting itself.
+- `200 {"voices": ...}`; the lines of that voice carry the name at once.
+- `409 not_done` while the voices are not told apart; `422 bad_name`.
 - The name stays on this meeting's lines only. It is never put on any voice data.
 
 ## 4. «No»: withdraw the labels
 
-`DELETE /meetings/voice_note/{native_id}/voices?meeting_id={id}` → `200`, `state: "withdrawn"`.
-Every `speaker_key` of the note goes back to `null`, `speaker` to the note's own speaker name, and
-the names are dropped. The note is never told apart again. It is taken at any time, also while the
-note is live or before voices were asked for: then `voices` becomes `{"state": "withdrawn"}` and the
-job never runs for it. The page sends it for every part of a recording when someone in the room
-says no, during the recording or after.
+`DELETE /meetings/voice_note/{native_id}/voices?meeting_id={id}` → `200 {"voices", "lines_restored"}`.
+Every line's speaker goes back to what it was, the names are dropped, and the note is never told
+apart again. It is taken at any time, also where the feature is off, while the note is live, or
+before voices were asked for. The page sends it for every part of a recording when someone in the
+room says no, during the recording or after.
 
 ## 5. What is never kept
 
-- The numbers that describe a voice live in the memory of one job and die with it: never on disk,
-  in a log, a queue, a backup or a crash report, never compared between two meetings.
+- The numbers that describe a voice live in the memory of one run and die with it: never on disk,
+  in a log, a queue, a backup or a crash report, never compared between two meetings. Only times
+  and voice numbers leave the separator.
 - No face, no voice print, no matching a person in another meeting.
-- Sound of a note is kept only as the account's own recording setting says, and never past the end
-  of the day it was recorded (UTC). Voices are told apart only while it is there.
+- Sound of a note is kept only as the account's own recording setting says, and voices are told
+  apart only on the day of the recording (UTC), while it is there.
 
 ## 6. The stand-in
 
-Until the server side stands, `meetings/clients/dashboard/scripts/room-voices-stand-in.mjs` answers
-sections 2 to 4 for the page's own test, with invented lines only.
+Until the server side stands in a test stack, `meetings/clients/dashboard/scripts/room-voices-stand-in.mjs`
+answers sections 2 to 4 for the page's own test. It does not listen to voices: it numbers the lines
+in turn, which is enough to show the labels, the renaming and the «no».

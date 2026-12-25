@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLiveTranscripts } from "@/hooks/use-live-transcripts";
 import { vexaAPI, type TranscriptGap } from "@/lib/api";
 import { useRoomRecording } from "@/lib/room/recorder";
 import type { Note } from "@/lib/room/sender";
 import { useMeetingsStore } from "@/stores/meetings-store";
-import { labelOf, MAX_NAME, renameVoice, voiceNumbers, voicesOf, type Voices } from "@/lib/room/voices";
+import { labelOf, MAX_NAME, renameVoice, switchIsOn, tellVoicesApart, type Voices } from "@/lib/room/voices";
 import type { TranscriptSegment } from "@/types/vexa";
 
 function Lines({ lines, voices = null }: { lines: TranscriptSegment[]; voices?: Voices | null }) {
@@ -25,17 +25,21 @@ function Lines({ lines, voices = null }: { lines: TranscriptSegment[]; voices?: 
 }
 
 /** A name for each voice of this part, for this part only. */
-function VoiceNames({ note, voices, numbers, onChange }: {
-  note: Note; voices: Voices; numbers: string[]; onChange: (voices: Voices) => void;
+function VoiceNames({ note, voices, onChange }: {
+  note: Note; voices: Extract<Voices, { state: "done" }>; onChange: (voices: Voices) => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const numbers = Array.from({ length: voices.count }, (_, i) => String(i + 1));
   const save = async (n: string, name: string | null) => {
     setProblem(null);
     try {
-      const next = await renameVoice(note.nativeId, note.id, n, name);
-      if (next) onChange(next);
+      await renameVoice(note, n, name);
+      const names = { ...voices.names };
+      const clean = (name ?? "").trim();
+      if (clean) names[n] = clean; else delete names[n];
+      onChange({ ...voices, names });
       setEditing(null);
     } catch {
       setProblem("The name was not saved. Try again.");
@@ -100,50 +104,55 @@ export function LivePart({ note }: { note: Note }) {
 }
 
 const ASK_MS = 3_000;
-/** About a minute after the end, a note with no voices has none coming. */
-const VOICES_WAITS = 20;
 
-/** A part that ended: its text, asked for until the last words are in it. */
+/** A part that ended: its text, asked for until the last words are in it; then its voices, when switched on. */
 export function EndedPart({ note }: { note: Note }) {
   const [lines, setLines] = useState<TranscriptSegment[]>([]);
   const [gaps, setGaps] = useState<TranscriptGap[]>([]);
   const [status, setStatus] = useState("");
   const [voices, setVoices] = useState<Voices | null>(null);
+  const withdrawn = useRoomRecording((state) => state.voicesWithdrawn);
+  const asked = useRef(false);
+  const read = useCallback(async () => {
+    const { meeting, segments, gaps } = await vexaAPI.getMeetingWithTranscripts("voice_note", note.nativeId, note.id, true);
+    setLines(segments);
+    setGaps(gaps);
+    setStatus(meeting.status);
+    return { status: meeting.status, count: segments.length };
+  }, [note]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     let left = false;
-    let waits = 0;
     const ask = async () => {
       let ended = false;
       try {
-        const { meeting, segments, gaps } = await vexaAPI.getMeetingWithTranscripts("voice_note", note.nativeId, note.id, true);
+        const { status, count } = await read();
         if (left) return;
-        setLines(segments);
-        setGaps(gaps);
-        setStatus(meeting.status);
-        const told = voicesOf(meeting.data);
-        setVoices(told);
-        // Voices come after the end: ask on while they are being told apart.
-        // A note may end a moment before its voices are asked for: look a while longer.
-        if (["completed", "failed"].includes(meeting.status) && !told) waits++;
-        ended = ["completed", "failed"].includes(meeting.status) && told?.state !== "working" && (told !== null || waits > VOICES_WAITS);
+        ended = ["completed", "failed"].includes(status);
+        // Voices are told apart once, after the end, from the whole of the part.
+        if (status === "completed" && count && switchIsOn() && !asked.current) {
+          asked.current = true;
+          setVoices({ state: "working" });
+          const told = await tellVoicesApart(note);
+          if (left) return;
+          setVoices(told);
+          if (told.state === "done") await read();
+        }
       } catch { /* ask again */ }
       if (!ended && !left) timer = setTimeout(ask, ASK_MS);
     };
     void ask();
     return () => { left = true; clearTimeout(timer); };
-  }, [note]);
+  }, [note, read]);
+  // A name changes the lines on the server: read them again.
+  const named = (next: Voices) => { setVoices(next); void read().catch(() => {}); };
   const time = (at?: string | null) => (at ? new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "?");
-  const withdrawn = useRoomRecording((state) => state.voicesWithdrawn);
-  const numbers = voiceNumbers(lines);
   const shown = withdrawn ? null : voices;
   return (
     <>
-      {shown?.state === "done" && numbers.length > 0 && (
-        <VoiceNames note={note} voices={shown} numbers={numbers} onChange={setVoices} />
-      )}
+      {shown?.state === "done" && shown.count > 0 && <VoiceNames note={note} voices={shown} onChange={named} />}
       {shown?.state === "working" && <p className="text-sm text-muted-foreground">Telling the voices apart…</p>}
-      {shown?.state === "failed" && <p className="text-sm text-muted-foreground">The voices could not be told apart this time.</p>}
+      {shown?.state === "none" && shown.why && <p className="text-sm text-muted-foreground">{shown.why}</p>}
       <Lines lines={lines} voices={shown} />
       {status === "failed" && (
         <p role="alert" className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm">

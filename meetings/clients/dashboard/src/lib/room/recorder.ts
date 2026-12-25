@@ -358,7 +358,7 @@ export async function withdrawAllVoices(parts: Note[]): Promise<boolean> {
   const all = await Promise.all(parts.map(async ({ id, nativeId }) => {
     for (let left = WITHDRAW_TRIES; left > 0; left--) {
       try {
-        await withdrawVoices(nativeId, id);
+        await withdrawVoices({ id, nativeId });
         return true;
       } catch (error) {
         if (error instanceof VexaAPIError && error.status === 404) return true;

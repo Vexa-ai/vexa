@@ -1,108 +1,115 @@
 /**
- * The room page's side of room-voices.v1 (docs/room-voices.md): the person's switch, and the voices
- * told apart after a note ended. The page keeps no voice data: it shows labels and sends names.
+ * The room page's side of the voices of a recording (docs/room-voices.md): the person's switch, and the lines of an
+ * ended part told apart as «Voice 1», «Voice 2». The page keeps no voice data: it asks for labels, shows them on the
+ * lines, and sends names.
  */
 import { VexaAPIError } from "@/lib/api";
 import { withBasePath } from "@/lib/base-path";
 import type { TranscriptSegment } from "@/types/vexa";
 
-/** The confirmation text the switch names. A new text is a new value, and the old one counts as off. */
+/** The person setting's value: switched on with the confirmation below. A new text is a new value. */
 export const IN_PERSON = "in-person.v1";
 export const CONFIRMATION = [
   "I will tell everyone in the room, before I start, that Vexa writes down what is said and tells the voices apart for this recording only, and I will record only when they have agreed.",
   "I will not use it for people in Illinois, Texas or Colorado.",
 ];
-
-export type VoicesState = "working" | "done" | "failed" | "withdrawn";
-export interface Voices { state: VoicesState; names: Record<string, string> }
-
 export const MAX_NAME = 64;
+
+let switchedOn = false;
+/** The switch as last read or set in this tab. */
+export const switchIsOn = () => switchedOn;
 
 async function ask<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(withBasePath(path), init);
   const text = await response.text();
   if (!response.ok) {
     let message = `Vexa answered ${response.status}`;
+    let reason: string | undefined;
     try {
       const body = JSON.parse(text) as { detail?: unknown; error?: unknown };
-      if (typeof body.detail === "string") message = body.detail;
+      const detail = body.detail as { reason?: string; message?: string } | string | undefined;
+      if (typeof detail === "string") message = detail;
+      else if (detail && typeof detail === "object") { reason = detail.reason; if (detail.message) message = detail.message; }
       else if (typeof body.error === "string") message = body.error;
     } catch { /* not JSON */ }
-    throw new VexaAPIError(message, response.status, text);
+    throw Object.assign(new VexaAPIError(message, response.status, text), { reason });
   }
   return (text ? JSON.parse(text) : {}) as T;
 }
 
+const json = (method: string, body: unknown): RequestInit => ({
+  method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+
 /** Whether this person switched recording a room on, with the text the page shows now. */
 export async function readSwitch(): Promise<boolean> {
   const { settings } = await ask<{ settings?: Record<string, unknown> }>("/api/vexa/user/settings");
-  return settings?.in_person === IN_PERSON;
+  return (switchedOn = settings?.in_person === IN_PERSON);
 }
 
 export async function setSwitch(on: boolean): Promise<boolean> {
-  const { settings } = await ask<{ settings?: Record<string, unknown> }>("/api/vexa/user/settings", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ setting: "in_person", value: on ? IN_PERSON : "" }),
-  });
-  return settings?.in_person === IN_PERSON;
+  const { settings } = await ask<{ settings?: Record<string, unknown> }>(
+    "/api/vexa/user/settings", json("PUT", { setting: "in_person", value: on ? IN_PERSON : "" }));
+  return (switchedOn = settings?.in_person === IN_PERSON);
 }
 
-/** `meeting.data.voices`, or null when voices were not asked for. */
-export function voicesOf(data: unknown): Voices | null {
-  const raw = (data as { voices?: unknown } | null | undefined)?.voices as Partial<Voices> | undefined;
-  if (!raw || typeof raw !== "object") return null;
-  const states: VoicesState[] = ["working", "done", "failed", "withdrawn"];
-  if (!states.includes(raw.state as VoicesState)) return null;
-  const names: Record<string, string> = {};
-  for (const [n, name] of Object.entries(raw.names ?? {})) if (typeof name === "string" && name.trim()) names[n] = name.trim();
-  return { state: raw.state as VoicesState, names };
-}
+/** What the page shows about the voices of one part. */
+export type Voices =
+  | { state: "working" }
+  | { state: "done"; count: number; names: Record<string, string> }
+  | { state: "none"; why: string };
 
-/** The voice number of a line, "both" for two at once, or null when the line has no voice. */
-export function voiceOf(line: Pick<TranscriptSegment, "speaker_key">): string | null {
-  const match = /^voice:(\d+|both)$/.exec(line.speaker_key ?? "");
-  return match ? match[1] : null;
-}
+/** A part of a recording: its meeting id and its note's id. */
+type Part = { id: string; nativeId: string };
 
-/** What the page shows beside a line: the given name, else «Voice N». */
-export function labelOf(line: Pick<TranscriptSegment, "speaker_key">, voices: Voices | null): string | null {
-  const n = voiceOf(line);
-  if (!n || voices?.state !== "done") return null;
-  if (n === "both") return "Two at once";
-  return voices.names[n] ?? `Voice ${n}`;
-}
+const where = ({ nativeId }: Part) =>
+  `/api/vexa/meetings/voice_note/${encodeURIComponent(nativeId)}/voices`;
+const query = ({ id }: Part) => `?meeting_id=${encodeURIComponent(id)}`;
 
-/** The voices of a note in the order they first speak. */
-export function voiceNumbers(lines: Pick<TranscriptSegment, "speaker_key">[]): string[] {
-  const seen: string[] = [];
-  for (const line of lines) {
-    const n = voiceOf(line);
-    if (n && n !== "both" && !seen.includes(n)) seen.push(n);
+/** Answers that mean «not yet»: the part is still being finished, or Vexa is already telling it apart. */
+const NOT_YET = new Set(["not_completed", "already_running", "busy", "changed"]);
+const TRIES = 10;
+const AGAIN_MS = 3_000;
+
+/** Asks Vexa to tell the voices of an ended part apart. The answer comes when the lines are labelled. */
+export async function tellVoicesApart(part: Part, wait = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<Voices> {
+  for (let left = TRIES; ; left--) {
+    try {
+      const { voices } = await ask<{ voices?: number }>(where(part) + query(part), { method: "POST" });
+      return { state: "done", count: Math.max(0, Number(voices) || 0), names: {} };
+    } catch (error) {
+      const { status, reason } = error as VexaAPIError & { reason?: string };
+      if (reason && NOT_YET.has(reason) && left > 1) { await wait(AGAIN_MS); continue; }
+      if (status === 403 || status === 404) return { state: "none", why: "" };
+      if (reason === "switch_off" || reason === "no_segments") return { state: "none", why: "" };
+      if (reason === "withdrawn") return { state: "none", why: "Someone said no: voices are not told apart in this recording." };
+      if (reason === "not_kept") return { state: "none", why: "Voices could not be told apart: the sound of this part is not kept." };
+      return { state: "none", why: "The voices could not be told apart this time." };
+    }
   }
-  return seen;
 }
 
-/** A name for this note's voice only; null or blank goes back to «Voice N». */
+/** «Voice 1», «Voice 1 and Voice 2», or a name given in this view. */
+const VOICE = /^Voice \d+( and Voice \d+)*$/;
+
+/** What the page shows beside a line once the voices are told apart; null when the line has none. */
+export function labelOf(line: Pick<TranscriptSegment, "speaker">, voices: Voices | null): string | null {
+  if (voices?.state !== "done" || !line.speaker) return null;
+  if (VOICE.test(line.speaker) || Object.values(voices.names).includes(line.speaker)) return line.speaker;
+  return null;
+}
+
+/** A name for this part's voice only; blank goes back to «Voice N». */
 export function cleanName(name: string | null): string | null {
   const trimmed = (name ?? "").trim().slice(0, MAX_NAME);
   return trimmed || null;
 }
 
-const where = (nativeId: string) =>
-  `/api/vexa/meetings/voice_note/${encodeURIComponent(nativeId)}/voices`;
-const which = (meetingId: string) => `?meeting_id=${encodeURIComponent(meetingId)}`;
-
-export async function renameVoice(nativeId: string, meetingId: string, n: string, name: string | null): Promise<Voices | null> {
-  const body = await ask<{ voices?: unknown }>(`${where(nativeId)}/${encodeURIComponent(n)}${which(meetingId)}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: cleanName(name) }),
-  });
-  return voicesOf(body);
+export async function renameVoice(part: Part, n: string, name: string | null): Promise<void> {
+  await ask(`${where(part)}/${encodeURIComponent(n)}${query(part)}`, json("PUT", { name: cleanName(name) }));
 }
 
-/** Someone said no: the labels of this note are removed, and it is never told apart again. */
-export async function withdrawVoices(nativeId: string, meetingId: string): Promise<void> {
-  await ask(`${where(nativeId)}${which(meetingId)}`, { method: "DELETE" });
+/** Someone said no: the labels of this part are removed, and it is never told apart again. */
+export async function withdrawVoices(part: Part): Promise<void> {
+  await ask(where(part) + query(part), { method: "DELETE" });
 }

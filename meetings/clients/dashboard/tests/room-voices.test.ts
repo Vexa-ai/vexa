@@ -1,37 +1,28 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  cleanName, CONFIRMATION, IN_PERSON, labelOf, readSwitch, renameVoice, setSwitch, voiceNumbers, voiceOf, voicesOf,
-  withdrawVoices,
+  cleanName, CONFIRMATION, IN_PERSON, labelOf, readSwitch, renameVoice, setSwitch, tellVoicesApart, withdrawVoices,
 } from "@/lib/room/voices";
 
-const line = (speaker_key: string | null) => ({ speaker_key });
+const done = (names: Record<string, string> = {}) => ({ state: "done" as const, count: 2, names });
+const part = { id: "17", nativeId: "ab c" };
+const answer = (body: unknown, status = 200) =>
+  vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
+const refusal = (reason: string, status = 409) => answer({ detail: { reason, message: reason } }, status);
+const noWait = async () => {};
 
 describe("voices of a room recording", () => {
-  it("reads only the states the contract names", () => {
-    expect(voicesOf({})).toBeNull();
-    expect(voicesOf({ voices: { state: "guessing" } })).toBeNull();
-    expect(voicesOf({ voices: { state: "done", names: { "1": " Anna ", "2": "  ", "3": 7 } } })).toEqual({ state: "done", names: { "1": "Anna" } });
-    expect(voicesOf({ voices: { state: "withdrawn" } })).toEqual({ state: "withdrawn", names: {} });
+  it("shows a voice label, a two-at-once label and a name given here", () => {
+    expect(labelOf({ speaker: "Voice 1" }, done())).toBe("Voice 1");
+    expect(labelOf({ speaker: "Voice 1 and Voice 2" }, done())).toBe("Voice 1 and Voice 2");
+    expect(labelOf({ speaker: "Anna" }, done({ "2": "Anna" }))).toBe("Anna");
   });
 
-  it("labels a line by its voice, a given name first", () => {
-    const voices = { state: "done" as const, names: { "2": "Anna" } };
-    expect(labelOf(line("voice:1"), voices)).toBe("Voice 1");
-    expect(labelOf(line("voice:2"), voices)).toBe("Anna");
-    expect(labelOf(line("voice:both"), voices)).toBe("Two at once");
-    expect(labelOf(line("csrc:4"), voices)).toBeNull();
-    expect(labelOf(line(null), voices)).toBeNull();
-  });
-
-  it("shows no label unless the voices are done", () => {
-    for (const state of ["working", "failed", "withdrawn"] as const) expect(labelOf(line("voice:1"), { state, names: {} })).toBeNull();
-    expect(labelOf(line("voice:1"), null)).toBeNull();
-  });
-
-  it("lists voices in the order they first speak, without the overlap", () => {
-    expect(voiceNumbers([line("voice:2"), line("voice:both"), line("voice:1"), line("voice:2"), line(null)])).toEqual(["2", "1"]);
-    expect(voiceOf(line("voice:10"))).toBe("10");
-    expect(voiceOf(line("voice:x"))).toBeNull();
+  it("shows nothing for another speaker, or before the voices are done", () => {
+    expect(labelOf({ speaker: "Someone" }, done())).toBeNull();
+    expect(labelOf({ speaker: null }, done())).toBeNull();
+    expect(labelOf({ speaker: "Voice 1" }, { state: "working" })).toBeNull();
+    expect(labelOf({ speaker: "Voice 1" }, { state: "none", why: "" })).toBeNull();
+    expect(labelOf({ speaker: "Voice 1" }, null)).toBeNull();
   });
 
   it("trims a name, keeps it short, and takes blank as no name", () => {
@@ -44,9 +35,6 @@ describe("voices of a room recording", () => {
 
 describe("what the page sends", () => {
   afterEach(() => vi.unstubAllGlobals());
-
-  const answer = (body: unknown, status = 200) =>
-    vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
 
   it("counts the switch on only for the text it shows now", async () => {
     vi.stubGlobal("fetch", answer({ settings: { in_person: IN_PERSON } }));
@@ -62,26 +50,62 @@ describe("what the page sends", () => {
     vi.stubGlobal("fetch", fetch);
     await setSwitch(true);
     await setSwitch(false);
-    const bodies = fetch.mock.calls.map((call) => JSON.parse(String((call as unknown[])[1] && ((call as unknown[])[1] as RequestInit).body)));
+    const bodies = (fetch.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)));
     expect(bodies).toEqual([{ setting: "in_person", value: IN_PERSON }, { setting: "in_person", value: "" }]);
     expect(CONFIRMATION.join(" ")).toMatch(/Illinois, Texas or Colorado/);
+  });
+
+  it("asks once after the end and takes the count of voices", async () => {
+    const fetch = answer({ meeting_id: 17, voices: 2, lines_labelled: 9, two_at_once: 1, beta: true });
+    vi.stubGlobal("fetch", fetch);
+    expect(await tellVoicesApart(part, noWait)).toEqual({ state: "done", count: 2, names: {} });
+    const [[url, init]] = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(url).toMatch(/\/api\/vexa\/meetings\/voice_note\/ab%20c\/voices\?meeting_id=17$/);
+    expect(init.method).toBe("POST");
+  });
+
+  it("asks again while the part is still being finished or told apart", async () => {
+    const fetch = vi.fn()
+      .mockImplementationOnce(refusal("not_completed"))
+      .mockImplementationOnce(refusal("already_running"))
+      .mockImplementationOnce(answer({ voices: 3 }));
+    vi.stubGlobal("fetch", fetch);
+    expect(await tellVoicesApart(part, noWait)).toEqual({ state: "done", count: 3, names: {} });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("says plainly why there are no voices, and says nothing where it is switched off", async () => {
+    const cases: [ReturnType<typeof answer>, string][] = [
+      [answer({ detail: "off" }, 403), ""],
+      [refusal("switch_off"), ""],
+      [refusal("no_segments"), ""],
+      [refusal("withdrawn"), "Someone said no: voices are not told apart in this recording."],
+      [refusal("not_kept"), "Voices could not be told apart: the sound of this part is not kept."],
+      [refusal("voices_failed", 502), "The voices could not be told apart this time."],
+    ];
+    for (const [fetch, why] of cases) {
+      vi.stubGlobal("fetch", fetch);
+      expect(await tellVoicesApart(part, noWait)).toEqual({ state: "none", why });
+    }
   });
 
   it("renames one voice of one meeting, and withdraws them all", async () => {
     const fetch = answer({ voices: { state: "done", names: { "1": "Anna" } } });
     vi.stubGlobal("fetch", fetch);
-    expect(await renameVoice("ab c", "17", "1", " Anna ")).toEqual({ state: "done", names: { "1": "Anna" } });
-    await withdrawVoices("ab c", "17");
-    const [[renameUrl, rename], [withdrawUrl, withdraw]] = fetch.mock.calls as unknown as [string, RequestInit][];
-    expect(renameUrl).toMatch(/\/api\/vexa\/meetings\/voice_note\/ab%20c\/voices\/1\?meeting_id=17$/);
-    expect(rename.method).toBe("PUT");
-    expect(JSON.parse(String(rename.body))).toEqual({ name: "Anna" });
-    expect(withdrawUrl).toMatch(/\/api\/vexa\/meetings\/voice_note\/ab%20c\/voices\?meeting_id=17$/);
-    expect(withdraw.method).toBe("DELETE");
+    await renameVoice(part, "1", " Anna ");
+    await renameVoice(part, "1", "  ");
+    await withdrawVoices(part);
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0][0]).toMatch(/\/api\/vexa\/meetings\/voice_note\/ab%20c\/voices\/1\?meeting_id=17$/);
+    expect(calls[0][1].method).toBe("PUT");
+    expect(JSON.parse(String(calls[0][1].body))).toEqual({ name: "Anna" });
+    expect(JSON.parse(String(calls[1][1].body))).toEqual({ name: null });
+    expect(calls[2][0]).toMatch(/\/api\/vexa\/meetings\/voice_note\/ab%20c\/voices\?meeting_id=17$/);
+    expect(calls[2][1].method).toBe("DELETE");
   });
 
   it("says why a rename was refused", async () => {
-    vi.stubGlobal("fetch", answer({ detail: "voices are not done" }, 409));
-    await expect(renameVoice("n", "1", "1", "Anna")).rejects.toMatchObject({ status: 409, message: "voices are not done" });
+    vi.stubGlobal("fetch", refusal("not_done"));
+    await expect(renameVoice(part, "1", "Anna")).rejects.toMatchObject({ status: 409, reason: "not_done" });
   });
 });
