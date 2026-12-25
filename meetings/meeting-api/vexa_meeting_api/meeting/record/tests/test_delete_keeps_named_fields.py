@@ -195,3 +195,15 @@ def test_a_late_step_of_the_run_brings_nothing_back():
 def test_the_default_operator_target_is_not_told_of_a_deletion():
     """It gets a meeting's whole ``data``; the targets that do hear of it get an allow-list."""
     assert "meeting.status_change" not in DEFAULT_TARGET_EVENTS
+
+
+def test_every_key_a_bot_s_record_writes_is_named_kept_or_gone():
+    from vexa_meeting_api.bots.lifecycle.record import MeetingRecord
+
+    record = MeetingRecord(
+        connection_id="c1", reason="r", error_details="e", bot_logs=["l"], bot_resources={},
+        stt_fault={}, recording_fault={}, transcript_gaps=[{}], audio_levels={"lanes": []},
+        retained_context={}, join_evidence={}, bot_hot_ran={}, stop_requested=True,
+    )
+    assert set(record.data) - KEPT_FIELDS - GONE_FIELDS == set()
+

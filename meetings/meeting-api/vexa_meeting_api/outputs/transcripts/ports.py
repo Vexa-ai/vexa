@@ -149,6 +149,8 @@ GONE_FIELDS = frozenset({
     # what a run needed while it ran, and what was sent for it
     "source", "source_keep", "queued_request", "leave_times", "leave_times_held", "chat_notice_first", "chat_unavailable",
     "webhook_delivery", "webhook_deliveries", "transcript_finalize_retried_at",
+    # how loud the call was
+    "audio_levels",
     # the key its webhooks were signed with: the last one is sent from the row as it was read before the erase
     "webhook_secret",
 })
