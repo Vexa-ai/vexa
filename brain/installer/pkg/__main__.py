@@ -19,18 +19,21 @@ operator's group who has just signed in again. So `try`, `install`, `back` and `
 
 import argparse
 import json
+import signal
 import sys
 import time
 import traceback
 
 from pkg import install, read, schema, send
+from pkg.send.request import UNKNOWN
 
 VERBS = ("build", "try", "install", "back", "end", "signin")
 KINDS = ("new", "changed", "gone", "gains", "loses")     # misfits are looked at first: how many of a kind is for a person to accept
 
 
 def main(args, brain=None):
-    """Exit code: 0 done, or nothing had to change; 1 refused, here or by the brain; 2 the command was not understood."""
+    """Exit code: 0 done, or nothing had to change; 1 refused, here or by the brain; 2 the command was not understood. A stop by
+    Ctrl-C or SIGTERM goes up as KeyboardInterrupt, carrying in `written` what is known of the write."""
     verb, names, options = parse(args)
     if verb == "build":
         for _, parts in install.releases(names):
@@ -51,16 +54,23 @@ def main(args, brain=None):
     if verb == "install":
         send.tell(*schema.of_changes(changes), file=sys.stderr)      # a signal: it refuses nothing
 
+    logged, written = [], "nothing was written"
+
     def ended(answer, how, code):
-        send.log(send.home(), changes, answer, how, time.monotonic() - started)
+        if not logged:                                   # one line for one request, also when a stop comes while it is written
+            logged.append(how)
+            send.log(send.home(), changes, answer, how, time.monotonic() - started)
         return code
 
     try:
         if options.only and not looking:
             send.say_before(changes)
+            written = UNKNOWN
             answer = send.write_only(brain, changes, options.only)
+            written = "it was written"
+            ended(answer, "written", 0)
             send.say(answer, changes, names_after(brain, answer, changes))
-            return ended(answer, "written", 0)
+            return 0
         answer = send.look(brain, changes)
         send.say(answer, changes, send.names_in(brain, answer, changes))
         many = send.too_many_misfits(answer, options.accept_misfits)
@@ -72,13 +82,19 @@ def main(args, brain=None):
             send.tell("digest " + answer.digest)
         if looking or not (answer.changes or answer.access or answer.marked):
             return ended(answer, "looked", 0)
+        written = UNKNOWN
         send.write(brain, changes, options.digest or answer.digest)
+        written = "it was written"
         return ended(answer, "written", 0)
     except send.Refused as refused:
         ended(None, refused.reason, 1)
         raise
     except send.NoAnswer:
         ended(None, "no answer", 1)
+        raise
+    except KeyboardInterrupt as stop:
+        ended(None, "interrupted", 1)
+        stop.written = written
         raise
 
 
@@ -131,6 +147,9 @@ def run(args):
         if not isinstance(end.code, str):
             raise
         send.tell(end.code, file=sys.stderr)
+    except KeyboardInterrupt as stop:                    # Ctrl-C, or SIGTERM through on_term: the shell's codes for them
+        send.tell("stopped: " + getattr(stop, "written", "nothing was written"), file=sys.stderr)
+        return 143 if stop.args == ("SIGTERM",) else 130
     except OSError as error:                             # a file, or a sign-in with nobody there
         send.tell("cannot go on: %s" % error, file=sys.stderr)
     except Exception as fault:                           # its text may hold what a server sent, so it is shown as all else is
@@ -140,5 +159,11 @@ def run(args):
     return 1
 
 
+def on_term(signum, frame):
+    """SIGTERM stops the command as Ctrl-C does, so the request is logged and a write that may have been done is said"""
+    raise KeyboardInterrupt("SIGTERM")
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, on_term)
     sys.exit(run(sys.argv[1:]))

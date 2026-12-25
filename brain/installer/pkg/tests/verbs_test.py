@@ -4,8 +4,10 @@ import io
 import json
 import os
 import shutil
+import signal
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -196,8 +198,48 @@ class Verbs(unittest.TestCase):
         self.assertIn("it is not known whether this was written", out)
         self.assertEqual(self.logged()[-1]["ended"], "no answer")
 
+    def test_a_stop_during_the_write_is_logged_once_and_said_as_not_known(self):
+        before = signal.signal(signal.SIGTERM, command.on_term)
+        self.addCleanup(signal.signal, signal.SIGTERM, before)
+
+        def ctrl_c():
+            raise KeyboardInterrupt
+
+        def term():
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(5)
+
+        for stop, status in ((ctrl_c, 130), (term, 143)):
+            class Stopped(StandInBrain):
+                def apply(self, request):
+                    if "dry_run" in request:
+                        return super().apply(request)
+                    stop()
+            self.brain, lines = Stopped(), len(self.logged())
+            code, out = self.run_it("install", "base")
+            self.assertEqual(code, status, out)
+            self.assertIn("stopped: it is not known whether this was written", out)
+            self.assertEqual([line["ended"] for line in self.logged()[lines:]], ["interrupted"], stop.__name__)
+
+    def test_a_stop_after_the_write_or_before_it_says_which(self):
+        self.run_it("install", *OPEN)
+        gains = send.Answer("0", (), ({"who": self.brain.sid("ann"), "may": "see", "record": self.brain.sid("type:Deal"), "moves": "gains"},), (), ())
+        self.brain.apply = lambda request: gains
+        lines = len(self.logged())
+        with mock.patch.object(command.send, "say", side_effect=KeyboardInterrupt):
+            code, out = self.run_it("install", "base", "--only", "new")
+        self.assertEqual((code, out.endswith("stopped: it was written\n")), (130, True), out)
+        self.assertEqual([line["ended"] for line in self.logged()[lines:]], ["written"])
+        with mock.patch.object(command.send, "look", side_effect=KeyboardInterrupt):
+            code, out = self.run_it("install", "base")
+        self.assertEqual((code, out.endswith("stopped: nothing was written\n")), (130, True), out)
+        self.assertEqual([line["ended"] for line in self.logged()[lines:]], ["written", "interrupted"])
+
     def logged(self):
-        with open(os.path.join(send.home(), "installs.jsonl")) as f:
+        path = os.path.join(send.home(), "installs.jsonl")
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
             return [json.loads(line) for line in f]
 
     def test_a_refusal_ends_with_1_and_one_sentence(self):
