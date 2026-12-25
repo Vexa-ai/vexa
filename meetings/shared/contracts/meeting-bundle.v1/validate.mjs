@@ -175,7 +175,6 @@ export function readBundle(buf) {
     if (data.length !== f.bytes || createHash("sha256").update(data).digest("hex") !== f.sha256) refuse("hash_mismatch", `${p}`);
     blobs.set(p, data);
   }
-  if (blobs.has("notes.md")) checkNotes(blobs.get("notes.md"));
   const meeting = json("meeting.json", blobs.get("meeting.json"));
   const transcript = json("transcript.json", blobs.get("transcript.json"));
   const annotations = blobs.has("annotations.json") ? json("annotations.json", blobs.get("annotations.json")) : { metadata: {}, notes: null };
@@ -192,6 +191,7 @@ export function readBundle(buf) {
   }
   const undelivered = [...declared.keys()].filter((p) => !listed.has(p));
   if (undelivered.length) refuse("manifest_mismatch", `undelivered media ${undelivered}`);
+  if (blobs.has("notes.md")) checkNotes(blobs.get("notes.md"));
   return { bundle_id: manifest.bundle_id, segments: transcript.segments.length, media: meeting.media.length, files: listed.size };
 }
 

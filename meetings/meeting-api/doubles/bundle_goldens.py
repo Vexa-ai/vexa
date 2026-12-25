@@ -186,6 +186,10 @@ def refused_bundle(name: str) -> bytes:
     if name == "notes-not-text":
         notes = ("notes.md", "notes", b"\x89PNG\r\n\x1a\n\x00\x00 binary, not a page")
         return _archive(parts + [notes])
+    if name == "media-refused-before-notes":
+        notes = ("notes.md", "notes", b"\x89PNG\r\n\x1a\n\x00\x00 binary, not a page")
+        undeclared = ("media/recording-1-audio.webm", "media", b"\x1a\x45\xdf\xa3 not declared in meeting.json")
+        return _archive(parts + [notes, undeclared])
     if name == "parts-foreign-entry":
         return _zip([("notes.md", NOTES_PAGE, {}), ("meeting.json", b"{}", {})])
     if name == "parts-zip-slip":
@@ -211,6 +215,7 @@ REFUSED = {
     "fake-media": ("unsafe_media", "a media part whose bytes are not the container its name claims"),
     "deployment-bound-field": ("invalid_part", "meeting.json carrying a user id and a storage path"),
     "notes-not-text": ("invalid_part", "a notes.md part that is binary, not UTF-8 text"),
+    "media-refused-before-notes": ("manifest_mismatch", "an undeclared media part beside a binary notes.md: notes.md is checked last"),
 }
 
 #: Parts archives an export must refuse (golden/parts/refused.json).
