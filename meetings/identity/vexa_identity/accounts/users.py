@@ -9,7 +9,7 @@ disagree about which duplicate is the person put the desk on one account and the
 import time
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,10 +21,21 @@ from vexa_identity.schema.models import User
 from vexa_identity.signin import admin_account
 
 
+#: The longest name an account keeps: the length of ``users.name``.
+NAME_MAX = User.__table__.c.name.type.length
+
+
 class UserCreate(BaseModel):
     email: str
     name: Optional[str] = None
     max_concurrent_bots: int = 3
+
+    @field_validator("name")
+    @classmethod
+    def fit_name(cls, name: Optional[str]) -> Optional[str]:
+        """A longer name is cut to what the column holds: a sign-in must not fail on the name it was given. A cut
+        that ends between two words drops the space it leaves at the end."""
+        return name[:NAME_MAX].rstrip() if name and len(name) > NAME_MAX else name
 
 
 class PlatformBillingDataPatch(BaseModel):
