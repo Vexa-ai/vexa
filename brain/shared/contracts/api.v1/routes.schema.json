@@ -3981,7 +3981,7 @@
    "pins": {
     "H.at_api": "5a0283820388c558",
     "H.pair": "820ba360b20cf708",
-    "H.shell": "8930c8be60aa0c28",
+    "H.shell": "1c58b28720e06694",
     "signin.attach.attach_bind": "bcacaf995249ff00",
     "signin.attach.attach_proof": "fbe74a0f2f5e3b33",
     "signin.attach.attach_seen": "eefd98d3804c6472",
@@ -4178,7 +4178,7 @@
    ],
    "pins": {
     "H.own_page": "3faffbc63795f7e2",
-    "H.shell": "8930c8be60aa0c28",
+    "H.shell": "1c58b28720e06694",
     "connections.calls.call": "b709c387146adbc7",
     "connections.calls.door_session": "35797f2572c97184",
     "connections.own_keys._door_key": "9ff300f12de0d836",

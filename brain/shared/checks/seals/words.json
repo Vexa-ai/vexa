@@ -3707,15 +3707,15 @@
    "broker": 1,
    "connect": 6,
    "google": 1,
-   "install": 1,
-   "map": 6,
+   "install": 3,
+   "map": 7,
    "mcp": 3,
    "never": 3,
    "page": 9,
    "panel": 10,
    "part": 1,
    "sandbox": 1,
-   "shell": 18,
+   "shell": 20,
    "token": 12
   },
   "core/api/server/waiting.py": {
