@@ -1,9 +1,9 @@
 """An install asks once whether a record fits a kind that is about to refuse (sql/packages/release-checks.sql, core_release_fit), and answers letter by
 letter what it answered when it asked twice (fit_asked_twice.sql), on the same database, digest and all.
   1 every record fits; one in thirty, and one in three, does not; only the type is not met; a record the caller may not see; a kind in force;
-    a batch that changes nothing; a kind that is written once
+    a batch that changes nothing; a kind that is written once; a record that is ended, and one an erase locked; several packages in one request
   2 each record is asked once of the kind, where it was asked twice
-  3 the function has the owner, the grants and the settings it had"""
+  3 the three functions this came with keep owner, rights, SECURITY DEFINER and settings when either text replaces the other"""
 import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -19,21 +19,20 @@ def main():
     name = "core_release_fit(core_release_record[])"
     new = w.one("SELECT pg_get_functiondef(%s::regprocedure)", (name,))
     with open(os.path.join(HERE, "fit_asked_twice.sql")) as f: old = f.read()
-    looks = lambda: w.rows("SELECT prosecdef, provolatile, proconfig, proowner::regrole::text, proacl::text, pg_get_function_result(oid) FROM pg_proc WHERE oid = %s::regprocedure", (name,))
 
     def use(text): w.su.execute("SET ROLE core_owner"); w.su.execute(text); w.su.execute("RESET ROLE")
 
-    def slips(ver, fields=None, strict=None, **more):
-        """a release with the refusing kind Slip, and with a strict type of that name when strict is given"""
-        inside = [{"kind": "in", "dst_key": "setup:notes/" + ver}]
-        recs = [dict({"key": "kind:Slip", "body": dict(KIND, fields=fields or KIND["fields"]), "links": inside, "grants": [SEE_ALL]}, **more)]
-        if strict: recs.append({"key": "type:Slip", "body": {"kind": "Type", "name": "Slip", "strict": True, "fields": strict}, "links": inside, "grants": [SEE_ALL, OPERATORS]})
-        return package(ver=ver, more=recs, setup={"kinds": ["Slip"]})
+    def slips(ver, fields=None, strict=None, kind="Slip", pkg="Notes", **more):
+        """a release with a refusing kind, and with a strict type of that name when strict is given"""
+        inside = [{"kind": "in", "dst_key": "setup:%s/%s" % (pkg.lower(), ver)}]
+        recs = [dict({"key": "kind:" + kind, "body": dict(KIND, name=kind, fields=fields or KIND["fields"]), "links": inside, "grants": [SEE_ALL]}, **more)]
+        if strict: recs.append({"key": "type:" + kind, "body": {"kind": "Type", "name": kind, "strict": True, "fields": strict}, "links": inside, "grants": [SEE_ALL, OPERATORS]})
+        return package(pkg, ver, more=recs, setup={"kinds": [kind]})
 
-    def same(said, release, fit):
-        """the look answers the same with either function, and what is expected of its fit: [(records, misfits)] of Slip"""
-        a = B.apply([release]); use(old); b = B.apply([release]); use(new)
-        got = [(f["records"], f["misfits"]) for f in a["fit"] if f["kind"] == "Slip"] if isinstance(a, dict) else a
+    def same(said, release, fit, kind="Slip"):
+        """the look answers the same with either function, and what is expected of its fit: [(records, misfits)] of the kind"""
+        asked = release if isinstance(release, list) else [release]; a = B.apply(asked); use(old); b = B.apply(asked); use(new)
+        got = [(f["records"], f["misfits"]) for f in a["fit"] if f["kind"] == kind] if isinstance(a, dict) else a
         C.add("1 %s: the same answer" % said, isinstance(a, dict) and a == b, (a, b)); C.add("1 %s: what fits" % said, got == fit, got)
         return a
 
@@ -76,8 +75,33 @@ def main():
     same("the next version with that kind: a warning", slips("1.0.1", fields=other), [])
     same("the next version", slips("1.0.1", strict=typed), [(N, 0)])
 
+    # ---- 1, records that are not there for everybody, against a kind that is in force nowhere
+    waits = lambda: w.run_owner(op, "SELECT core_release_waits(%s::jsonb)", (J(dict(KIND, name="Slab")),))[0][0]
+    for i in range(4): B.node(op, "slab:%d" % i, {"kind": "Slab", "n": i})
+    slabs = lambda **more: slips("1.0.0", kind="Slab", pkg="Tasks", **more)
+    same("several packages in one request", [slips("1.0.1", strict=typed), slabs(strict=typed)], [(N, 0)])
+    same("several packages, the other one's kind", [slips("1.0.1", strict=typed), slabs(strict=typed)], [(4, 0)], "Slab")
+    over = B.node(op, "slab:over", {"kind": "Slab", "n": "x"}); w.run_owner(op, "SELECT core_end(%s, 'by hand')", (over,))
+    C.add("1 a misfit that is ended keeps the kind from refusing", waits() == 1, waits())
+    same("a misfit that is ended", slabs(), [], "Slab"); same("a misfit that is ended is not counted", slabs(strict=typed), [(4, 0)], "Slab")
+    gone = w.person(9971, J({"kind": "Person", "name": "p9"})); left = B.node(gone, "left", {"kind": "Slab", "n": "x"})
+    B.write(gone, [{"op": "link", "src": op, "dst": left, "kind": "see"}]); st, _ = erase_self(w, gone)
+    C.add("1 a misfit that an erase locked keeps it from refusing too", st == "done" and w.one("SELECT core_erase_locked(%s)", (left,)) and waits() == 2, (st, waits()))
+    same("a misfit that an erase locked", slabs(), [], "Slab"); a = same("and with a type it is counted", slabs(strict=typed), [(5, 1)], "Slab")
+    C.add("1 and said, and passed by", [(m["record"], m["stage"]) for m in a["marked"]] == [(left, "passed by")], a["marked"])
+    same("both, and several packages", [slips("1.0.1", strict=typed), slabs(strict=typed)], [(5, 1)], "Slab")
+
     # ---- 3
-    had = looks(); use(old); C.add("3 owner, grants and settings are the same", looks() == had and had[0][0] and had[0][3] == "core_owner", (had, looks())); use(new)
+    three = {name: ["search_path=pg_catalog, pg_temp", "jit=off"], "core_release_changes(text, core_release_record[], jsonb)": ["search_path=pg_catalog, pg_temp"],
+             "core_apply(json, text, boolean, text[])": ["search_path=pg_catalog, pg_temp", "jit=off"]}
+    looks = lambda: {f: w.rows("SELECT oid, prosecdef, provolatile, proconfig, proowner::regrole::text, proacl::text, pg_get_function_result(oid), pg_get_function_arguments(oid) FROM pg_proc WHERE oid = %s::regprocedure", (f,))[0] for f in three}
+    text = lambda: {f: w.one("SELECT pg_get_functiondef(%s::regprocedure)", (f,)) for f in three}
+    with open(os.path.join(HERE, "release_before.sql")) as f: before = f.read()
+    had, now = looks(), text()
+    C.add("3 each is the core owner's, SECURITY DEFINER, with its settings", all(x[1] and x[3] == three[f] and x[4] == "core_owner" for f, x in had.items()), had)
+    use(old); use(before); C.add("3 the texts before them change none of that", looks() == had and all(text()[f] != now[f] for f in three), looks())
+    for f in three: use(now[f])
+    C.add("3 nor do the new ones put back", looks() == had and text() == now, looks())
 
 
 if __name__ == "__main__":

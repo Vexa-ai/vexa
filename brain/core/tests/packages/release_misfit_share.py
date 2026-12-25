@@ -5,7 +5,7 @@ said and not marked.
   2 one in ten: it goes in, says the record and marks nothing
   3 what is sent again changes nothing, and is refused for nothing
   4 one that would be marked is refused however few they are, as before
-  5 a kind that takes none of its records"""
+  5 a kind that takes none of its records; and the other packages of the request wait with it"""
 import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -51,6 +51,8 @@ def main():
     n = [B.node(op, "slip:%d" % i, {"kind": "Slip", "n": "x"}) for i in range(3)]
     slip = lambda ver: package(ver=ver, more=[{"key": "type:Slip", "body": {"kind": "Type", "name": "Slip", "strict": True, "fields": {"n": {"type": "string", "max": 0}}}, "links": [{"kind": "in", "dst_key": "setup:notes/" + ver}], "grants": [SEE_ALL, OPERATORS]}])
     a = B.apply([slip("1.0.4")], only=EVERY); C.add("5 a kind that takes none of its three records is refused", stopped(a) and [(f["records"], f["misfits"]) for f in a[3]["fit"] if f["kind"] == "Slip"] == [(3, 3)], a[:3] if isinstance(a, tuple) else a)
+    was = B.last(); a = B.apply([package("Tasks"), slip("1.0.4")], only=EVERY); C.add("5 a package beside it does not go in either", stopped(a) and B.last() == was, a[:3] if isinstance(a, tuple) else a)
+    a = B.apply([package("Tasks")], only=EVERY); C.add("5 and goes in alone", isinstance(a, dict) and len(a["changes"]) == 8, a)
 
 
 def says_of(w, n): return w.one("SELECT count(*) FROM fact WHERE node = %s AND body->>'kind' = 'substrate'", (n,))

@@ -8,6 +8,7 @@
 -- a write in one call stops where a person who had read `fit` would be asked. A look writes everything and takes it back, so what the write would
 -- meet, the look meets too. The answer:
 --   changes      [{package, key, change}]        new, changed or gone
+--                a key may stand for a record that the release does not name: one that goes, or one that others filed in a setup that waited
 --   access       [{who, may, record, moves}]     who gains or loses see, change or member
 --   fit          [{kind, records, misfits, why}] the records people have, against the kinds the releases describe
 --   marked       [{package, record, stage, why}] the records of others that are moved one stage on, below
@@ -372,16 +373,24 @@ SET search_path = pg_catalog, pg_temp SET jit = off AS $$
 CREATE FUNCTION core_release_uncounted(fit jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce(jsonb_agg(f - 'records' ORDER BY o), '[]') FROM jsonb_array_elements(fit) WITH ORDINALITY x(f, o) $$;
 -- What changes, by key. A version whose setup stood here already and is not in force comes into force with everything that is filed in it, though
--- not a letter of it changes: each such record is said, as each is said of a version whose filings are new.
+-- not a letter of it changes: the landing takes every record filed there, whoever filed it and ended ones too. So each is said, those of the
+-- release as each is said of a version whose filings are new, and the others by the key they have in the caller's names, else by their id; of
+-- those the caller may not see, only how many there are.
 CREATE FUNCTION core_release_changes(pkg text, recs public.core_release_record[], p jsonb) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-  SELECT coalesce(jsonb_agg(jsonb_build_object('package', pkg, 'key', z.key, 'change', z.change) ORDER BY z.o, z.n), '[]') FROM (
+  WITH waits AS MATERIALIZED (SELECT DISTINCT l.src AS id FROM public.link l WHERE l.dst = (p->>'setup')::uuid AND l.kind = 5 AND (p->>'landing')::boolean
+                  AND EXISTS (SELECT 1 FROM jsonb_array_elements(p->'plan') s WHERE s->>'id' = p->>'setup' AND s->>'state' <> 'create')),
+  others AS MATERIALIZED (SELECT w.id, public.core_may_see(w.id) AS seen FROM waits w WHERE NOT EXISTS (SELECT 1 FROM unnest(recs) r WHERE r.id = w.id))
+  SELECT coalesce(jsonb_agg(jsonb_build_object('package', pkg, 'key', z.key, 'change', z.change) ORDER BY z.o, z.n, z.key), '[]') FROM (
     SELECT r.sent AS key, CASE WHEN e->>'state' = 'create' OR (e->>'unend')::boolean THEN 'new' ELSE 'changed' END AS change, 0 AS o, r.o AS n
       FROM jsonb_array_elements((p->'plan') || (p->'beside')) e JOIN unnest(recs) r ON r.id::text = e->>'id'
      WHERE e->>'state' <> 'same' OR (e->>'unend')::boolean OR e->'links' <> '[]' OR e->'grants' <> '[]'
-        OR ((p->>'landing')::boolean AND EXISTS (SELECT 1 FROM jsonb_array_elements(p->'plan') s WHERE s->>'id' = p->>'setup' AND s->>'state' <> 'create')
-            AND (e->>'id' = p->>'setup' OR EXISTS (SELECT 1 FROM public.link l WHERE l.src = (e->>'id')::uuid AND l.dst = (p->>'setup')::uuid AND l.kind = 5)))
-    UNION ALL SELECT coalesce(e->>'key', e->>'id'), 'gone', 1, n FROM jsonb_array_elements(p->'ended') WITH ORDINALITY x(e, n)) z $$;
+        OR r.id IN (SELECT w.id FROM waits w) OR (e->>'id' = p->>'setup' AND (p->>'landing')::boolean)
+    UNION ALL SELECT coalesce((SELECT f.body->>'key' FROM public.fact f WHERE f.node = x.id AND f.source = 'core' AND f.body->>'op' = 'node.create'
+                                  AND public.core_release_key(public.core_caller(), f.body->>'key') = x.id AND NOT EXISTS (SELECT 1 FROM unnest(recs) r WHERE r.sent = f.body->>'key') LIMIT 1), x.id::text),
+                     'changed', 1, 0 FROM others x WHERE x.seen
+    UNION ALL SELECT 'records filed in it that you may not see: ' || count(*), 'changed', 2, 0 FROM others x WHERE NOT x.seen HAVING count(*) > 0
+    UNION ALL SELECT coalesce(e->>'key', e->>'id'), 'gone', 3, n FROM jsonb_array_elements(p->'ended') WITH ORDINALITY x(e, n)) z $$;
 
 -- ---- The call
 CREATE FUNCTION core_apply(releases json, looked_at text DEFAULT NULL, only_try boolean DEFAULT false, only_these text[] DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
@@ -454,7 +463,9 @@ BEGIN
       marked := marked || coalesce((SELECT jsonb_agg(jsonb_build_object('package', r.pkg, 'record', m->'id', 'stage', m->'stage', 'why', m->'why') ORDER BY o) FROM jsonb_array_elements(p->'marks' || coalesce(p->'passed', '[]')) WITH ORDINALITY x(m, o)), '[]');
       -- not said, and part of the digest: the texts, the revisions they replace and every link. How many records a kind has is said and no
       -- part of it: a record saved meanwhile that fits changes nothing here
-      deeper := deeper || jsonb_build_object('plan', p || jsonb_build_object('fit', public.core_release_uncounted(p->'fit')), 'texts', (SELECT jsonb_agg(encode(sha256(convert_to(x.said, 'UTF8')), 'hex') ORDER BY x.o) FROM unnest(recs) x JOIN jsonb_array_elements((p->'plan') || (p->'beside')) e
+      -- And what is filed already in a setup that comes into force, whoever may see it: which records, and which revision of each
+      deeper := deeper || jsonb_build_object('filed', (SELECT jsonb_agg(DISTINCT jsonb_build_array(n.id, n.rev)) FROM public.link l JOIN public.node n ON n.id = l.src WHERE l.dst = (p->>'setup')::uuid AND l.kind = 5 AND (p->>'landing')::boolean),
+                                             'plan', p || jsonb_build_object('fit', public.core_release_uncounted(p->'fit')), 'texts', (SELECT jsonb_agg(encode(sha256(convert_to(x.said, 'UTF8')), 'hex') ORDER BY x.o) FROM unnest(recs) x JOIN jsonb_array_elements((p->'plan') || (p->'beside')) e
                                                                     ON e->>'id' = x.id::text AND e->>'state' IN ('create', 'edit')));
       CONTINUE WHEN jsonb_array_length(ways) > 0;                                      -- judged to the end, and written no further
       IF NOT locked AND (p->'plan' @? '$[*] ? (@.state != "same" || @.unend == true || @.links.size() > 0 || @.grants.size() > 0)' OR p->'beside' @? '$[*] ? (@.state != "same" || @.unend == true || @.links.size() > 0 || @.grants.size() > 0)'
