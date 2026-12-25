@@ -183,13 +183,14 @@ CREATE FUNCTION core_erase_locked(n uuid) RETURNS boolean LANGUAGE sql STABLE SE
                     AND EXISTS (SELECT 1 FROM public.fact e WHERE e.node = l.src AND e.source = 'erase' AND e.body->>'op' = 'erase'))
      AND NOT public.core_changed_by_someone(n) $$;
 
--- Records an erase left that nobody may change for good: still read by whom they were, changed by nobody, the tombstone's right on them.
+-- Records an erase left that nobody may change for good: still read by whom they were, changed by nobody: those with a tombstone's right to
+-- change them, and those an erase before this rule left, whose maker is a tombstone.
 -- locked counts them; timed, those of them nobody reads but by rights that end, so that no one reads them once the last runs out.
 CREATE FUNCTION core_stranded() RETURNS TABLE (locked bigint, timed bigint) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WITH gone AS (SELECT DISTINCT e.node FROM public.fact e WHERE e.source = 'erase' AND e.body->>'op' = 'erase'),
-       s AS (SELECT DISTINCT l.dst AS n FROM public.link l JOIN gone g ON g.node = l.src
-              WHERE l.kind = 3 AND l.dst <> l.src AND l.dst NOT IN (SELECT node FROM gone)
-                AND NOT public.core_changed_by_someone(l.dst))
+       s AS (SELECT x.n FROM (SELECT l.dst AS n FROM public.link l JOIN gone g ON g.node = l.src WHERE l.kind = 3 AND l.dst <> l.src
+                               UNION SELECT c.node FROM public.core_creator c JOIN gone g ON g.node = c.holder WHERE c.node <> c.holder) x
+              WHERE x.n NOT IN (SELECT node FROM gone) AND NOT public.core_changed_by_someone(x.n))
   SELECT count(*), count(*) FILTER (WHERE
            EXISTS (SELECT 1 FROM public.link r WHERE r.kind IN (2, 3) AND r.until > now() AND r.src NOT IN (SELECT node FROM gone)
                       AND r.dst = ANY (ARRAY(SELECT s.n UNION ALL SELECT a.anc FROM public.closure a WHERE a.node = s.n AND a.kind = 5)))
