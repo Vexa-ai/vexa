@@ -22,9 +22,9 @@ lines below name some of them and what each shows.
     node brain/packages/shell/tests/foot_test.js      an Entry's view.foot: a quiet line under its list, dated by its rows' latest day; load.py refuses a bad foot
     node brain/packages/shell/tests/stagelabel_test.js  a list's stage tabs say the view's own words for its stages
     node brain/packages/shell/tests/boardowner_test.js  a board's owner tabs by the owing record's id (list_view.board.owner)
+    node brain/packages/shell/tests/unpin_test.js       a pinned page's cross in the sidebar unpins it
     node brain/packages/shell/tests/named_test.js     brain.named: q finds per name at once, the exact find only for the rest
     node brain/packages/shell/tests/sources_test.js   view.reads (each source's last read, rows, ok / failed / late) and view.summary (a count a stage, stuck apart), from run facts
     python3 brain/packages/shell/tests/layers_test.py  one framework: each layer declares nothing a lower one has; no fact kind in the Shell
     node brain/packages/shell/tests/badge_test.js     a source's badge and the source list, and the rules of shell.css that draw them
     node brain/packages/shell/tests/tooldoor_test.js  a declared tool pressed on a page: one POST to /v1/tool, and what comes back
-    node brain/packages/shell/tests/spaceshare_test.js  the guest's Join page for an invite to one record

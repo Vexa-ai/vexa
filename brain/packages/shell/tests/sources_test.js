@@ -197,10 +197,14 @@ const run = (id, h, more) => ({ id: id, at: iso(h), body: Object.assign({ kind: 
     "    except Exception as e: out[nm] = 'refused: ' + str(e)[:120]",
     "print(json.dumps(out))"].join("\n")], { cwd: BRAIN }).toString();
   const got = JSON.parse(py), noConnections = /no package connections/.test(got.connections);
-  if (noConnections) console.log("skip load.py: Connections' reads: that package is not beside this one");
   ok("load.py: Job runs' summary builds", got.jobs === "built", got);
-  ok("load.py: Connections' reads build", noConnections || got.connections === "built", got);
-  ok("load.py: a summary or reads of the wrong shape is refused", ["stuck not a word", "stages not a dict"].concat(noConnections ? [] : ["reads missing a word", "reads source not a field"]).every((k) => /^refused/.test(got[k])), got);
+  ok("load.py: a summary of the wrong shape is refused", ["stuck not a word", "stages not a dict"].every((k) => /^refused/.test(got[k])), got);
+  // a package not in this tree is not shown: said as skipped, never counted as ok
+  if (noConnections) console.log("skip load.py: Connections' reads, and reads of the wrong shape: that package is not in this tree, so this is not shown");
+  else {
+    ok("load.py: Connections' reads build", got.connections === "built", got);
+    ok("load.py: reads of the wrong shape are refused", ["reads missing a word", "reads source not a field"].every((k) => /^refused/.test(got[k])), got);
+  }
 
   console.log(failed ? failed + " failed" : "all passed");
   process.exit(failed ? 1 : 0);

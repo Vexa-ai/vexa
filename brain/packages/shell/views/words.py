@@ -120,13 +120,6 @@ class ShellWords(Words):
     copy = "Copy"             # a drawer's lines as plain text, to the clipboard
     copied = "Copied"         # and said so, for a moment
     copy_link = "Copy link"   # Share and Join: a link to send, to the clipboard
-    share_with = "Invite"   # Share: opens the invite
-    share_address = "Their email"   # Share: the address an invite is for
-    share_make = "Make link"   # Share: writes the invite, shows its link
-    share_let_in = "Let in"   # Share: a guest's link back, opened here: see on this record alone
-    share_not_now = "Not now"   # Share: that offer put away, nothing written
-    share_who = "Shared with"   # Share: the people this record is shared with
-    join_ask = "Join"   # the guest's Join page: makes their link back
     open_actions = "Open actions" # a record page's box of open actions: “Open actions · 3”
     last_call = "Last call"   # a record page's card of the last call with this record
     live = "Live"             # a drawer whose call is going on now
@@ -296,12 +289,6 @@ class ShellWords(Words):
         "test_mark_on": "Mark as test user",
         "test_mark_off": "Unmark",
         "test_mark_none": "None marked yet.",
-        "share_how": "Type their email, then send them the link. When they open it and sign in, they send you a link back: open it to let them in.",   # Share
-        "share_asks": "asks to see this",   # Share: after the address the invite is for
-        "join_title": "Join",   # the guest's Join page (?p=join)
-        "join_lede": "You were invited to see something shared with you.",
-        "join_back": "Send this link back to the person who invited you. Once they let you in, it shows in your sidebar.",
-        "join_bad": "This invite link is not complete. Ask for a new one.",
         "live_waiting": "Waiting for your agent",   # Live: the job is filed, no agent has it yet
         "live_updating": "Updating: {said}",        # Live: the agent's last beat is fresh; {said} its one line
         "live_failed": "Agent couldn't finish",     # Live: the job failed; Retry beside it
@@ -619,18 +606,18 @@ class ShellWords(Words):
         "due_late_days": "{n} days late",
         "no_word": "No word yet",
         "start_lede": "Your calls, remembered. Your agent, informed. Each step takes a minute, and you can skip any.",
-        "start_calendar": "So {brand} shows up on its own, and your agent can prepare a brief before each call.",
+        "start_calendar": "So your agent can see who is coming and prepare a brief before each call. With a calendar package, {brand} also joins them on its own.",
         "start_agent": "{brand} works best inside the AI agent you already use: it reads your meetings, preps you and follows up.",
         "codex_line": "codex mcp add vexa --url {mcp} && codex mcp login vexa",   # Onboard me and Set up: Codex CLI's two commands as one line; {mcp}: this brain's MCP address
         "start_agent_how": "In Claude, open Settings, then Connectors, then Add custom connector, and paste this address. Sign in when Claude asks, with the account you use here.",
-        "start_first": "Send {brand} to a call from Meetings, or let it join your next calendar meeting. Then try these in your agent.",
+        "start_first": "Send {brand} to a call from Meetings: paste its link. Then try these in your agent.",
         "try_tomorrow": "What meetings do I have tomorrow, and what should I prepare?",
         "try_prep": "Prep me for my next call.",
         "check_agent": "Ask your agent: Who am I in Vexa?",
         # Onboard me (?p=onboard): the person's own agent fills their brain, asking their yes in its chat for each source
         "onboard_title": "Onboard me onto the brain",
         "onboard_lede": "Your own AI agent fills your brain: the people you meet, their companies and what was said, from your calls, calendar and email. It asks your yes before it reads each one.",
-        "onboard_no_agent": "No AI agent yet? You can still start: {brand} joins your calls and keeps their transcripts. A recap is written by your own agent, or with a model key you add.",
+        "onboard_no_agent": "No AI agent yet? You can still start: {brand} joins your calls and keeps their transcripts. Once your own agent is connected, it writes their recaps.",
         "onboard_no_agent_go": "Send {brand} to a call",
         "onboard_connect": "Connect your agent",
         "onboard_connect_how": "Add this brain to the AI agent you use, once.",
@@ -650,9 +637,9 @@ class ShellWords(Words):
         "onboard_next": "Try next",
         "onboard_next_skip": "Next tip",
         "onboard_tips_done": "That's all the tips. Everything else is in the menu.",
-        "onboard_tip_call": "Send {brand} to a call: paste a Zoom, Google Meet or Teams link on your meetings list. It joins, and the transcript lands here for your agent to recap.",
+        "onboard_tip_call": "Send {brand} to a call: paste a Zoom, Google Meet or Teams link on your meetings list. It joins, and the transcript lands here; your own agent, once connected, writes the recap.",
         "onboard_tip_open": "Open {list}",
-        "onboard_tip_calendar": "Connect your calendar, and {brand} sees your calls ahead and who is coming to them.",
+        "onboard_tip_calendar": "Connect your calendar, and your agent can read your calls ahead and who is coming to them. With a calendar package, {brand} joins them on its own.",
         "onboard_tip_research": "Ask your agent to research someone in your brain. Paste this into its chat:",
         "onboard_tip_research_line": "Research {name} in my brain: find what is public about them and write each finding there with its source.",
         "onboard_done": "Done \u2713 Your brain is filled.",
@@ -688,16 +675,16 @@ class ShellWords(Words):
         "selfhost_lede": "The whole product, workspace and API, on your servers with your model. Audio and records stay in your network.",
         "w_sh_compose": "Docker Compose",
         "sh_compose": "A pilot in an afternoon, on one machine.",
-        "sh_compose_code": "git clone https://github.com/Vexa-ai/vexa && cd vexa && docker compose -f deploy/compose/docker-compose.yml up -d --build",
-        "link_sh_compose": "https://github.com/Vexa-ai/vexa/tree/main/deploy/compose",
+        "sh_compose_code": "git clone -b 1.0 https://github.com/Vexa-ai/vexa && cd vexa && docker compose -f meetings/shared/deploy/compose/docker-compose.yml up -d --build",
+        "link_sh_compose": "https://github.com/Vexa-ai/vexa/tree/1.0/meetings/shared/deploy/compose",
         "w_sh_helm": "Kubernetes (Helm)",
         "sh_helm": "Your cluster, your ingress, your storage.",
-        "sh_helm_code": "helm upgrade --install vexa deploy/helm/charts/vexa -n vexa --create-namespace",
-        "link_sh_helm": "https://github.com/Vexa-ai/vexa/tree/main/deploy/helm",
+        "sh_helm_code": "helm upgrade --install vexa meetings/shared/deploy/helm/charts/vexa -n vexa --create-namespace",
+        "link_sh_helm": "https://github.com/Vexa-ai/vexa/tree/1.0/meetings/shared/deploy/helm",
         "w_sh_openshift": "OpenShift",
-        "sh_openshift": "The same chart with its OpenShift profile (restricted-v2), a ReadWriteMany storage class, and Postgres outside the cluster.",
-        "sh_openshift_code": "helm install vexa deploy/helm/charts/vexa -f deploy/helm/charts/vexa/values-openshift.yaml -f my-values.yaml --set agentApi.workspaces.storageClassName=<a ReadWriteMany class>",
-        "link_sh_openshift": "https://github.com/Vexa-ai/vexa/tree/main/deploy/helm/charts/vexa#openshift-and-multi-node-clusters",
+        "sh_openshift": "The same chart with its OpenShift profile, for clusters whose Pod Security is restricted.",
+        "sh_openshift_code": "helm install vexa meetings/shared/deploy/helm/charts/vexa -f meetings/shared/deploy/helm/charts/vexa/values-openshift.yaml -f my-values.yaml",
+        "link_sh_openshift": "https://github.com/Vexa-ai/vexa/tree/1.0/meetings/shared/deploy/helm/charts/vexa#openshift-and-multi-node-clusters",
         "w_sh_review": "Before your security review",
         "sh_licence": "Licence: Apache 2.0, the whole stack.",
         "sh_records": "Where each record lands: Postgres for records and transcripts, S3-compatible storage for recordings, Redis for the live feed, all in your network.",

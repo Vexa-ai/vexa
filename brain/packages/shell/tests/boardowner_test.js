@@ -30,5 +30,9 @@ ok("owners not read: the copied names, as before", old.length === 6 && old.some(
 // the owner's name is read off its record by name first: a Person's title is their job
 ok("an owner with a name and a job title is named by its name", host.ownerName({ kind: "Person", name: "Ben Example", title: "Head of Examples" }) === "Ben Example");
 ok("an owner with no name, by its title; with neither, none", host.ownerName({ title: "Ops desk" }) === "Ops desk" && host.ownerName({}) === null && host.ownerName(null) === null);
+// a card whose name field is empty still draws, named by the missing mark, and the board around it stands
+{ let pg = null, err = null; try { pg = host.boardPage("Actions", flow, [rec("b1", {}), rec("b2", { title: "Named" })], bv, "ActionPoint", {}, {}, null, "ActionPoint", null, null, {}, null) } catch (e) { err = String(e) }
+  const items = pg ? pg.page.kids[0].kids[0].p.items : [];
+  ok("a card with no name draws with the missing mark, and the board stands", !err && items.length === 2 && items[0].name === shellWords().MISSING && items[1].name === "Named", err || items); }
 console.log(failed ? failed + " failed" : "boardowner all passed");
 process.exit(failed ? 1 : 0);

@@ -114,8 +114,8 @@ class Checked(Tool):
 
 class RecapAgain(Tool):
     """Start a recap of a call by hand, now: a waiting AgentJob "Recap this call" About the Meeting, the same job a completed call
-    gets on its own. Find first: when an AgentJob titled Recap this call About it is waiting or claimed, say it is on its way
-    instead. The job is yours: a runner signed in as you takes it."""
+    gets on its own. Find first: when an AgentJob titled Recap this call About it is waiting or claimed, say it is asked for
+    already: a waiting one is taken once the person's own agent runs, a claimed one is being written. The job is yours: a runner signed in as you takes it."""
     meeting = Ref(Meeting, required=True)
     steps = [do.use(MakeAgentJob, title=RecapPractice.job, about=arg.meeting, practice="Meeting", role="meetings", handle="job", link=About)]
 

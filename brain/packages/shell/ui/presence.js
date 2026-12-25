@@ -67,10 +67,10 @@
   // the presence record: made once at its key (the core answers an existing one with its id and rev, writing nothing), then edited
   function makeOp(group, body) { var o = { op: "node", key: KEY, body: body }; if (group) o.space = group; return o }
   function editOp(rec, body) { return { op: "edit", id: rec.id, rev: rec.rev, body: body } }
-  // the viewer's sign-ins group: the group whoami lists whose body says sign_ins: true (sidebar.js signInsGroup)
-  function signIns(who) {
-    var g = ((who && who.groups) || []).filter(function (x) { var b = x && x.body; if (typeof b === "string") { try { b = JSON.parse(b) } catch (e) { b = null } } return isObj(b) && b.sign_ins === true })[0];
-    return g ? String(g.id) : null;
+  // the viewer's sign-ins group, as pages.js finds it
+  function signIns(brain) {
+    var pages = typeof module === "object" && module.exports ? require("./pages.js") : typeof shellPages === "object" ? shellPages : null;
+    return pages && typeof pages.signIns === "function" ? pages.signIns(brain) : Promise.resolve(null);
   }
   // The newest record navigation or table proposal. A proposal keeps the server's author, never one from its body.
   function showOf(facts) {
@@ -99,7 +99,7 @@
       // read the record first: a sign-in that may not file in the group's key space (the core's rule for an open person) still
       // edits the one there; made only when none is found, and a refusal stops the writes until the page loads again
       var make = function () {
-        return (space !== undefined ? Promise.resolve(space) : Promise.resolve(brain.whoami()).then(function (w) { return (space = signIns(w)) }))
+        return (space !== undefined ? Promise.resolve(space) : signIns(brain).then(function (g) { return (space = g) }))
           .then(function (g) {
             // with a sign-ins group, presence lives only in its key space, where panel_now reads it: that record is made by the
             // person's MCP side (panel_now's first use; the core lets that sign-in file there, not this one), and until it is there

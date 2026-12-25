@@ -75,7 +75,7 @@ const S = WORDS.sentences;
   ok("body: each section's text is paragraphs under its heading", body.childNodes[1].className.indexOf("shell-text-long") >= 0 && body.childNodes[3].all("p").length === 2
      && body.childNodes[1].all("p")[0].textContent.indexOf("Northgate Data took") === 0, body.childNodes.map(function (c) { return c.tagName + "." + c.className }));
   const sups = body.all("shell-cite").map(function (s) { return s.childNodes[0].getAttribute("href") });
-  ok("body: [n] in a section links its source as the lead's does, else its line in References (#r<n>)", sups.join("|") === "/?o=" + S1 + "&t=90|https://example.org/plan", sups);
+  ok("body: [n] in a section links its source as the lead's does, else its line in References (#r<n>)", sups.join("|") === "/?o=" + S1 + "&at=90|https://example.org/plan", sups);
   ok("body: a [[Title]] in a section is a red link that makes an Article", body.all("shell-wl-red").length === 1 && body.all("shell-wl-red")[0].textContent === "Labs");
   const eo = (await draw(doc, page([{ c: "text", p: { items: SECTIONS } }]), CONTRACT, brain, KEY)).el;
   ok("body: with no order_by the rows keep the order they come in", eo.all("shell-article-head").map(function (h) { return h.textContent }).join("|") === "The planting plan|Joining|Our beds|The name");
@@ -105,7 +105,9 @@ const S = WORDS.sentences;
      ef.all("shell-citation-kind").map(function (k) { return k.textContent }).join() === [S.cite_call, S.cite_doc, S.cite_email, S.cite_record, S.cite_read].join() && S.cite_read === "Read",
      ef.all("shell-citation-kind").map(function (k) { return k.textContent }));
   const lk = ef.all("shell-citation-title").map(function (t) { return String(t.getAttribute("href")) });
-  ok("references: its link: the call at its second, https as given, a record by id, none when it has none", lk.join("|") === "/?o=" + S1 + "&t=90|https://example.org/plan|null|/?o=" + S2 + "|null", lk);
+  ok("references: its link: the call at its second, https as given, a record by id, none when it has none", lk.join("|") === "/?o=" + S1 + "&at=90|https://example.org/plan|null|/?o=" + S2 + "|null", lk);
+  { global.shellWords = global.shellWords || require("../ui/words.js").shellWords; const r = require("../ui/host.js").route(lk[0].slice(1));
+    ok("references: the call's link opens that call at that second, as the address is read", !!r && r.record === S1 && r.at === 90, r) }
   ok("references: whether it still holds, a changed one marked", ef.all("shell-citation-state").map(function (x) { return x.textContent }).join("|") === "holds|one statement no longer holds"
      && li[4].className.indexOf("shell-citation-stale") >= 0 && li[3].className.indexOf("shell-citation-stale") < 0);
   const ec3 = (await draw(doc, page([{ c: "text", p: { value: "A claim long enough to need its source here, cited [2].", cite: "on", cites: [{ n: "2", title: "Name change" }] } }]), CONTRACT, brain, KEY)).el;

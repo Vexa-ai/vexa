@@ -13,7 +13,7 @@ installer writes through the brain's own API.
 | [`core/`](core/) | The SQL core (`sql/`) and brain-api over it (`api/`): the HTTP calls under `/v1/`, the MCP tools at `/mcp`, and the worker that runs automations |
 | [`../broker/`](../broker/) | The credential broker: it holds the keys a person or the deployment connects and answers with results, never with a key |
 | [`installer/`](installer/) | `pkg`: reads a package, checks it, plans what it changes and writes that in one batch |
-| [`packages/`](packages/) | Three example packages that turn an empty brain into one a person can use |
+| [`packages/`](packages/) | The packages that turn an empty brain into one a person can use: Base, Shell and Starter to try, and the seven of the full way |
 | [`edge/`](edge/) | The web server in front, as an image; its configuration is in the chart |
 | [`shared/`](shared/) | What the parts share: contracts, the image and chart, the checks, and the stand the tests run on |
 

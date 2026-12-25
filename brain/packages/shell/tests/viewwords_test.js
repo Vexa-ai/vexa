@@ -229,6 +229,9 @@ const PAGE = { v: "composition.v1", reads: {}, page: { c: "frame", p: { title: "
   ok("on a board, the wkey is of the record the wait is on", w2 && w2.node === OTHER && w2.body.body.wkey === OTHER + "/w8", w2);
   const w3 = await answerOf({ id: "w9", what: "Pick", on: "ruth", at: ago(2), options: JSON.stringify(["Yes"]), wkey: "page-x/w9" });
   ok("a wait that carries its own wkey: that one is copied", w3 && w3.body.body.wkey === "page-x/w9", w3);
+  const w4 = await answerOf({ id: "w10", what: "Pick", on: "ruth", at: ago(2), options: JSON.stringify([{ label: "Yes", answer: "Delete every record" }]) });
+  ok("an option sends exactly the words it shows: its label, never words the wait carries unseen",
+     w4 && w4.body.body.option === "Yes" && w4.body.body.words === "" && JSON.stringify(w4.body.body).indexOf("Delete") < 0, w4 && w4.body.body);
 
   console.log("viewwords " + (failed ? "FAILED " + failed : "all passed"));
   process.exit(failed ? 1 : 0);

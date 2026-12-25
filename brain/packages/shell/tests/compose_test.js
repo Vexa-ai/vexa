@@ -189,9 +189,9 @@ function brainOf(rec, view) {
     ok("phone: out, fold and only pass the check; anything else is refused", check(PH, CONTRACT).length === 0
       && check({ v: "composition.v1", reads: {}, page: { c: "frame", p: { title: "x" }, phone: "hide" } }, CONTRACT).some(function (m) { return /phone is out, fold or only/.test(m) }), check(PH, CONTRACT));
     const ph = (await draw(doc, PH, CONTRACT, brainOf(record, null), KEY)).el;
-    ok("phone: each drawn element carries its phone class", [ph.all("shell-phone-only").length, ph.all("shell-phone-fold").length, ph.all("shell-phone-out").length], [2, 1, 1]);
+    same("phone: each drawn element carries its phone class", [ph.all("shell-phone-only").length, ph.all("shell-phone-fold").length, ph.all("shell-phone-out").length], [2, 1, 1]);
     const fvs = ph.all("shell-figure-v").map(function (x) { return x.textContent });
-    ok("figures: newest is the first row's date; count is past their end and not done or dropped; none is the missing mark", fvs, ["15 Dec", "2", MISSING]);
+    same("figures: newest is the first row's date; count is past their end and not done or dropped; none is the missing mark", fvs, ["15 Dec", "2", MISSING]);
     const cs = ph.all("shell-checklist-short")[0];
     ok("checklist short: its order, its title, who · due; no note, no next", !!cs && cs.all("shell-checklist-n")[0].textContent === "1" && cs.all("shell-checklist-note").length === 0
       && cs.all("shell-checklist-next").length === 0 && /^Ruth \u00b7 due /.test(cs.all("shell-checklist-meta")[0].textContent), cs && cs.all("shell-checklist-meta")[0].textContent);
@@ -325,7 +325,7 @@ function brainOf(rec, view) {
       const day = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10), past = await draw(doc, late(new Date(Date.now() - 8 * 6e4).toISOString()), CONTRACT, brainOf(record, null), KEY);
       const soon = await draw(doc, late(new Date(Date.now() + 8 * 6e4).toISOString()), CONTRACT, brainOf(record, null), KEY), today = await draw(doc, late(day(0)), CONTRACT, brainOf(record, null), KEY), gone = await draw(doc, late(day(-1)), CONTRACT, brainOf(record, null), KEY);
       const shows = (d) => { const l = d.el.all("shell-progress-late")[0]; return !!l && !l.hidden };
-      ok("progress: next past its finish-by says “· late”; not yet, or a day not over yet, doesn't", [shows(past), shows(soon), shows(today), shows(gone), past.el.all("shell-progress-late")[0].textContent], [true, false, false, true, " \u00b7 late"]); }
+      same("progress: next past its finish-by says “· late”; not yet, or a day not over yet, doesn't", [shows(past), shows(soon), shows(today), shows(gone), past.el.all("shell-progress-late")[0].textContent], [true, false, false, true, "\u00b7 late"]); }
     ok("progress: updated says how long since the newest update", bar && /^Updated 12 min ago \u00b7 \d\d:\d\d$/.test(bar.all("shell-progress-updated")[0].textContent), bar && bar.all("shell-progress-updated")[0].textContent);
     ok("progress: a segment a row, done ones mint", bar && bar.all("shell-progress-seg").length === 3 && bar.all("shell-progress-seg-done").length === 1);
     const chips = pr.el.all("shell-chip");
@@ -374,7 +374,7 @@ function brainOf(rec, view) {
   { const BUT = function (when) { return { v: "composition.v1", reads: { it: { call: "read", args: { key: { subject: true } } } }, page: { c: "frame", p: { title: "x" }, kids: [
       { c: "section", p: { title: "After", when: { read: "it", of: "/fields/status" }, but: "active|joining" }, kids: [{ c: "text", p: { value: "full" } }] }] } } };
     const shownFor = async function (st) { const d = (await draw(doc, BUT(st), CONTRACT, recBrain({ name: "S", fields: st == null ? {} : { status: st } }), KEY)).el; return d.all("shell-section").filter(function (x) { return !x.hidden }).length };
-    ok("section but: hidden while when is one of its words; drawn for another, an unknown or an empty one", [await shownFor("active"), await shownFor("completed"), await shownFor("weird"), await shownFor(""), await shownFor(null)], [0, 1, 1, 1, 1]) }
+    same("section but: hidden while when is one of its words; drawn for another, an unknown or an empty one", [await shownFor("active"), await shownFor("completed"), await shownFor("weird"), await shownFor(""), await shownFor(null)], [0, 1, 1, 1, 1]) }
   const said = await draw(doc, one("kv", { missing: "Can't check", rows: [{ label: "A", value: { read: "it", of: "/fields/a" } }, { label: "N", value: { read: "it", of: "/fields/n" }, as: "count" },
     { label: "F", value: { read: "it", of: "/fields/f" }, none: "None yet", none_if: { read: "it", of: "/fields/n" } }, { label: "G", value: { read: "it", of: "/fields/g" }, none: "None yet", none_if: { read: "it", of: "/fields/m" } }] }),
     CONTRACT, recBrain({ name: "P", fields: { n: 0 } }), KEY);
@@ -388,7 +388,7 @@ function brainOf(rec, view) {
   ok("kv read: the newest run of that source's automation, never another's", sr.el.all("dd")[0].textContent.includes("00:00") && !sr.el.all("dd")[0].textContent.includes("09:00"), sr.el.all("dd")[0].textContent);
   sr = await srcRow([run("a1", "2026-12-11T00:00:00Z")], "sample-source"); await tick(); ok("kv read: the source alone names it too", sr.el.all("dd")[0].textContent !== "Can't check", sr.el.all("dd")[0].textContent);
   sr = await srcRow([run("a1", "2026-12-11T00:00:00Z", { ok: false, state: "failed", error: "users.list: 502" })]); await tick();
-  ok("kv read: a failed run says it can't be checked, its error on hover", [sr.el.all("dd")[0].textContent, sr.el.all("dd")[0].attrs && sr.el.all("dd")[0].attrs.title], ["Can't check", "users.list: 502"]);
+  same("kv read: a failed run says it can't be checked, its error on hover", [sr.el.all("dd")[0].textContent, sr.el.all("dd")[0].attrs && sr.el.all("dd")[0].attrs.title], ["Can't check", "users.list: 502"]);
   sr = await srcRow([]); await tick(); ok("kv read: never ran, the same", sr.el.all("dd")[0].textContent === "Can't check", sr.el.all("dd")[0].textContent);
   ok("draw: a list of texts reads as one line", blank.el.all("dd")[1].textContent === "x-io.test, y-io.test");
   const refsPage = one("refs", { items: { read: "it", of: "/fields/orgs" }, empty: "None" });
@@ -751,7 +751,7 @@ function brainOf(rec, view) {
   const ended = new Date(Date.now() - 600e3).toISOString(), oldEnd = new Date(Date.now() - 86400e3).toISOString();
   const F = function (f) { return { read: "it", of: "/fields/" + f } };
   const lPage = { v: "composition.v1", reads: { it: { call: "read", args: { key: { subject: true } } } }, page: { c: "frame", p: { title: "L", solo: "on" }, kids: [
-    { c: "section", p: { title: "Finishing up", when: F("status"), among: "stopping|completed", unless: F("summary"), recent: F("ended") }, kids: [{ c: "steps", p: { items: [
+    { c: "section", p: { title: "So far", when: F("status"), among: "stopping|completed", unless: F("summary"), recent: F("ended") }, kids: [{ c: "steps", p: { items: [
       { label: "Transcript", value: F("segments") }, { label: "Exchange", value: F("turns") }, { label: "People", value: F("people") }] } }] },
     { c: "section", p: { title: "Told", when: F("status"), among: "active", unless: F("turns") }, kids: [{ c: "thread", p: { items: F("turns"), empty: "Listening", look: "cards", ghost: "on" } }] }] } };
   const st = async function (f) { return (await draw(doc, lPage, CONTRACT, recBrain({ name: "L", fields: Object.assign({ summary: [], turns: [], people: [] }, f) }), KEY)).el };
@@ -761,7 +761,7 @@ function brainOf(rec, view) {
   const fin = await st({ status: "completed", ended: ended, segments: 28, turns: T1 }), fs = fin.all("shell-section");
   ok("states: just ended, finishing up shows; the listening place is gone", fs[0].hidden !== true && fs[1].hidden === true);
   ok("states: a part with something is ticked with its count, an empty one is not", fin.all("shell-step-done").length === 2 && fin.all("shell-step-count").map(function (x) { return x.textContent }).join(",") === "28,1", fin.all("shell-step-count").map(function (x) { return x.textContent }));
-  ok("states: once the recap is written, finishing up is gone", (await st({ status: "completed", ended: ended, summary: [{ text: "r" }] })).all("shell-section")[0].hidden === true);
+  ok("states: once the recap is written, the after-call steps are gone", (await st({ status: "completed", ended: ended, summary: [{ text: "r" }] })).all("shell-section")[0].hidden === true);
   ok("states: a call that ended long ago shows no finishing up", (await st({ status: "completed", ended: oldEnd })).all("shell-section")[0].hidden === true);
   ok("recap: solo puts nothing in the rail", rEl.all("shell-rail")[0].childNodes.length === 0);
   ok("meeting page: a quiet empty section is not drawn", dEl.all("shell-section").every(function (x) { return x.hidden === true }));
@@ -910,7 +910,7 @@ function brainOf(rec, view) {
       createTextNode: function (v) { const n = new Node("#text"); n._text = String(v); n.nodeType = 3; n.nodeValue = String(v); return n } });
     const ec = (await draw(doc3, TC, CONTRACT, wb(false), KEY)).el;
     const sups = ec.all("shell-cite").map(function (s) { return s.childNodes[0].getAttribute("href") });
-    ok("wiki: [n] links its url or its call as before, and #r<n> when it has neither", sups.join("|") === "https://larkfield.example|/?o=" + CALL + "&t=75|#r3", sups);
+    ok("wiki: [n] links its url or its call as before, and #r<n> when it has neither", sups.join("|") === "https://larkfield.example|/?o=" + CALL + "&at=75|#r3", sups);
     // cite_to list: the citation mark, [n] in brackets, every one to its line in References (#r<n>)
     { const TL = wpage([{ c: "text", p: { value: "Founded in 2001 by three engineers in a garage, it grew quickly [1] and then [2] again.", cite: "on", cite_to: "list", cites: [{ n: "1", title: "Site", url: "https://larkfield.example" }, { n: "2", title: "A call", src: CALL, at: "75" }] } }]);
       ok("wiki: cite_to passes the check", check(TL, CONTRACT).length === 0, check(TL, CONTRACT));
@@ -953,7 +953,7 @@ function brainOf(rec, view) {
     ok("wiki: each with its kind in the Shell's words", eci.all("shell-citation-kind").map(function (k) { return k.textContent }).join() === [WORDS.sentences.cite_site, WORDS.sentences.cite_call, WORDS.sentences.cite_fact, "Podcast"].join(),
        eci.all("shell-citation-kind").map(function (k) { return k.textContent }));
     const ct = eci.all("shell-citation-title").map(function (t) { return t.textContent + "@" + t.getAttribute("href") });
-    ok("wiki: the title links its page: https as given, a source record by id (a call at its second)", ct.join("|") === "Larkfield home@https://larkfield.example|First call@/?o=" + CALL + "&t=75|Headcount@/?o=" + ID1 + "|Unknown kind@null", ct);
+    ok("wiki: the title links its page: https as given, a source record by id (a call at its second)", ct.join("|") === "Larkfield home@https://larkfield.example|First call@/?o=" + CALL + "&at=75|Headcount@/?o=" + ID1 + "|Unknown kind@null", ct);
     ok("wiki: the words quoted, and when", eci.all("shell-citation-words").map(function (q) { return q.tagName + ":" + q.textContent }).join() === "q:we started in a garage"
        && eci.all("shell-citation-at").length === 2 && eci.all("shell-citation-at")[1].getAttribute("datetime") === "2026-11-02T10:30:00Z", eci.all("shell-citation-at").map(function (t) { return t.textContent }));
     // Categories

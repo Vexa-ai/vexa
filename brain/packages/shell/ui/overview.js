@@ -64,7 +64,7 @@ var shellOverview = (function () {
         doc.removeEventListener("pointerdown",outside);
         doc.removeEventListener("focusin",outside);
       });
-      for (const {el,kind,current} of tabs) {
+      for (const {el,kind} of tabs) {
         if (!primary.includes(kind)) continue;
         brain.v1("/tally?kind="+encodeURIComponent(kind)).then(data => {
           const bucket = data.buckets?.[0];

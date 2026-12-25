@@ -688,8 +688,6 @@
     if (q.get("p") === "use") return { use: true };   // what the workspace is set up for
     if (q.get("p") === "dev") return { dev: true };
     if (q.get("p") === "onboard") return { onboard: true };   // Onboard me: the viewer's own agent fills their brain
-    // the guest's Join page (ui/share.js drawJoin): the core attests the guest's verified address (who-attest)
-    if (q.get("p") === "join") return { join: { s: String(q.get("s") || ""), c: String(q.get("c") || "") } };
     if (q.get("p") === "selfhost") return { selfhost: true };   // run Vexa inside your own network
     if (o && ID.test(o)) { var ra = { record: o.toLowerCase() }, at0 = q.get("at"); if (at0 && /^\d{1,6}$/.test(at0)) ra.at = +at0; return ra }
     if (t && TYPE.test(t)) {
@@ -1012,7 +1010,7 @@
   }
   function boardPage(label, flow, recs, bv, kind, more, titles, owner, type, from, create, whens, owners) {
     if (typeof from === "string" && typeof bv.src === "string") recs = recs.filter(function (rec) { var b = parse(rec.body) || {}; return b[bv.src] === from });   // only the cards from that record
-    var L = shellWords().LABELS, open = Object.keys(flow.stages).filter(function (s) { return flow.stages[s] && (flow.stages[s].kind !== "final" || s === bv.done || s === bv.fold) });
+    var L = shellWords().LABELS, MISSING = shellWords().MISSING, open = Object.keys(flow.stages).filter(function (s) { return flow.stages[s] && (flow.stages[s].kind !== "final" || s === bv.done || s === bv.fold) });
     // the owner filter: everyone, then each owner the open cards name, most cards first; a press narrows the board to theirs
     // owner (board key): the field holding the id of the record that owes the card; a tab is that record, named by it, so one
     // Person is one tab however its name was copied, and two people who share a name stay two; no id read: the copied name (sub)
@@ -2755,22 +2753,6 @@
         return fetchFn("/v1/who?person=" + encodeURIComponent(String(id)), { headers: { Accept: "application/json" }, credentials: "same-origin", cache: "no-store" })
           .then(function (r) { return r.status === 200 ? r.json() : null }).then(function (j) { return j && typeof j === "object" ? j : null }, function () { return null });
       },
-      // the signed-in viewer's own statement that a sign-in verified this address for them, bound to one record and a ctx, for 24 h
-      // (core GET /v1/who-attest: {statement, exp}); a refusal throws with the core's words. Never kept
-      whoAttest: function (email, record, ctx) {
-        return fetchFn("/v1/who-attest?email=" + encodeURIComponent(String(email)) + "&record=" + encodeURIComponent(String(record)) + "&ctx=" + encodeURIComponent(String(ctx)),
-          { headers: { Accept: "application/json" }, credentials: "same-origin", cache: "no-store" }).then(function (r) {
-          if (r.status === 401) { onSignedOut(); throw new Error("401") }
-          return r.json().then(null, function () { return null }).then(function (j) { if (!r.ok) { var bad = new Error(j && j.error ? String(j.error) : String(r.status)); bad.status = r.status; throw bad } return j });
-        });
-      },
-      // whether a statement is genuine, unexpired, bound to this record, and the viewer looking may change it (core POST
-      // /v1/who-verify: {genuine, person, email, ctx}); anything else, or no answer, is {genuine: false}
-      whoVerify: function (statement, record) {
-        return send("/v1/who-verify", { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" }, credentials: "same-origin", cache: "no-store",
-          body: JSON.stringify({ statement: String(statement), record: String(record) }) })
-          .then(function (r) { return r.status === 200 ? r.json() : null }).then(function (j) { return j && j.genuine === true ? j : { genuine: false } }, function () { return { genuine: false } });
-      },
       // a list's own search: every record of the kind that holds the words, not only the rows read so far: in a field the list
       // shows, as whole words anywhere in it, and, of calls, in the name of someone who was there
       listSearch: function (kind, q, fields) {
@@ -3277,7 +3259,7 @@
       // another field the links may miss some: what they give is told early (soon), and the search through that kind goes on
       linkedOf: function (spec, recs) {   // {rowId: {field: value}} for these rows, Can't check where no read proves one
         var ids = recs.map(function (rec) { return String(rec.id) }).filter(function (id, i, a) { return ID.test(id) && a.indexOf(id) === i }), kinds = {}, reads = [];
-        var cant = shellWords().LABELS.cant_check || MISSING, self = this;
+        var cant = shellWords().LABELS.cant_check || shellWords().MISSING, self = this;
         Object.keys(spec).forEach(function (k) { kindsOf(spec[k]).forEach(function (t) { kinds[t] = true }) });
         // a column with its own words: whether the reader reads any record of its kind at all, and their connections, asked once
         var worded = Object.keys(spec).filter(function (k) { return saysOf(spec[k]) && typeof spec[k].kind === "string" });
@@ -4045,7 +4027,7 @@
         var turn = ++pageTurn, current = function () { return turn === pageTurn };
         if (win.document.body && typeof win.document.body.removeAttribute === "function") win.document.body.removeAttribute("data-shell-home");
         brain.onSent = null;   // the list's own (drawList sets it): no other page is read again for it
-        var place = r.overview ? href(r) : r.activity ? "activity" : r.lost ? "lost" : r.guess ? "o:" + r.guess : r.settings ? "settings" : r.start ? "start" : r.use ? "use" : r.dev ? "dev" : r.onboard ? "onboard" : r.selfhost ? "selfhost" : r.join ? "join" : r.record ? "o:" + r.record : "t:" + String(r.type || "") + ":" + String(r.stage || "") + (r.list ? ":" + r.list : "");
+        var place = r.overview ? href(r) : r.activity ? "activity" : r.lost ? "lost" : r.guess ? "o:" + r.guess : r.settings ? "settings" : r.start ? "start" : r.use ? "use" : r.dev ? "dev" : r.onboard ? "onboard" : r.selfhost ? "selfhost" : r.record ? "o:" + r.record : "t:" + String(r.type || "") + ":" + String(r.stage || "") + (r.list ? ":" + r.list : "");
         if (placeOf !== null && place !== placeOf && win.document && typeof win.document.dispatchEvent === "function" && typeof win.CustomEvent === "function") {
           try { win.document.dispatchEvent(new win.CustomEvent("shell-leave")) } catch (e) {}
           unpeek();
@@ -4093,12 +4075,6 @@
             kids: e0 ? [{ c: "section", p: { look: "plain", title: "", more: Lw.go_to + " " + e0.label, more_href: HERE }, kids: [] }] : [] } }, null, null);   // the way home alone: no heading over an empty block
         }
         if (r.lost) return lost();
-        if (r.join) {   // the guest's Join page: reads only their own sign-in, writes nothing (ui/share.js drawJoin)
-          var jw = (typeof module !== "undefined" ? require("./share.js") : { drawJoin: drawJoin, shareWords: shareWords });
-          win.document.title = jw.shareWords("").join_title;
-          return !current() ? null : Promise.resolve(frame.show({ v: "composition.v1", reads: {}, page: { c: "frame", p: { title: jw.shareWords("").join_title }, kids: [] } }, null, null)).then(function () {
-            var main = win.document.querySelector(".shell-frame") || win.document.querySelector("main"); if (main && current()) jw.drawJoin(win.document, brain, r.join.s, r.join.c, main) });
-        }
         if (r.guess) {   // an id in a link of another shape: its record, at its own address, when there is one
           return recordPage(r.guess).then(function (z) {
             if (!current()) return null;
@@ -4485,7 +4461,7 @@
       win.addEventListener("popstate", function () { open(route(win.location.search, win.location.pathname)) });
       var r = route(win.location.search, win.location.pathname);
       return Promise.race([entriesP, modelP]).then(function (m) {   // the early entries say where to land (its use and first list)
-        if (!r.record && !r.guess && !r.lost && !r.type && !r.settings && !r.start && !r.use && !r.dev && !r.overview && !r.activity && !r.onboard && !r.selfhost && !r.join) {   // the Join page is a page too: never rewritten to the first list
+        if (!r.record && !r.guess && !r.lost && !r.type && !r.settings && !r.start && !r.use && !r.dev && !r.overview && !r.activity && !r.onboard && !r.selfhost) {   // the Join page is a page too: never rewritten to the first list
           var h0 = m && m.frame ? wsHome(m) : null;   // a workspace: its first top item or prim, never the onboarding of the product beneath it
           if (h0) { r = { type: h0.kind, stage: h0.stage }; win.history.replaceState(null, "", href(r)); return open(r, visit0) }
           // a first sign-in asks nothing first: it lands on the first list, whose empty view draws its first

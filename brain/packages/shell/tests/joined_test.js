@@ -1,10 +1,11 @@
 // node brain/packages/shell/tests/joined_test.js · host.js joinedOf(): a list's columns from another kind's records
 global.shellWhen = { day: function (v) { return String(v).slice(0, 10) } }; const host = require("../ui/host.js");
 let fails = 0; const ok = (n, c, why) => { console.log((c ? "ok  " : "FAIL") + " " + n + (c ? "" : " " + JSON.stringify(why))); if (!c) fails++ };
+const same = (n, got, want) => ok(n, JSON.stringify(got) === JSON.stringify(want), { got: got, want: want });
 const A = "11111111-1111-4111-8111-111111111111", B = "22222222-2222-4222-8222-222222222222", asked = [];
 let found = ["x1", "x2"], some = false, dead = false;
-const accts = { x1: { kind: "Account", domain: "larkfield.test", plan: "seedling", transcribed: 3, last_use: "2026-12-01T00:00:00Z" },
-                x2: { kind: "Account", domain: "larkfield.test", plan: "orchard", transcribed: 4, last_use: "2026-12-10T00:00:00Z" } };
+const accts = { x1: { kind: "Account", domain: "larkfield.test", plan: "example_plan", transcribed: 3, last_use: "2026-12-01T00:00:00Z" },
+                x2: { kind: "Account", domain: "larkfield.test", plan: "other_plan", transcribed: 4, last_use: "2026-12-10T00:00:00Z" } };
 const f = (u) => { asked.push(u); const j = (b) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(b) });
   if (dead) return Promise.reject(new Error("down"));
   if (u === "/v1/find?kind=Account&lim=1") return j({ results: some ? [{ id: "x9" }] : [] });
@@ -12,12 +13,12 @@ const f = (u) => { asked.push(u); const j = (b) => Promise.resolve({ ok: true, s
   if (u.includes("&ends=1")) return j({ nodes: [] });
   if (u.startsWith("/v1/nodes?ids=")) return j({ nodes: found.map((id) => ({ id, body: JSON.stringify(accts[id]) })) });
   return Promise.reject(new Error(u)) };
-const spec = { kind: "Account", by: "domain", match: "domain", columns: [{ key: "plan", field: "plan", words: { seedling: "Seedling" } },
+const spec = { kind: "Account", by: "domain", match: "domain", columns: [{ key: "plan", field: "plan", words: { example_plan: "Example plan" } },
   { key: "n", field: "transcribed", as: "number" }, { key: "used", field: "last_use", as: "when" }] };
 const recs = [{ id: A, body: JSON.stringify({ kind: "Company", domain: "larkfield.test" }) }, { id: B, body: { kind: "Company" } }];
 (async () => {
   let brain = host.makeBrain(f, () => {}), j = await brain.joinedOf(spec, recs);
-  ok("numbers add up, the newest moment wins, words said once each", j && JSON.stringify(j[A]) === JSON.stringify({ plan: "Seedling, orchard", n: 7, used: shellWhen.day("2026-12-10T00:00:00Z") }), j);
+  ok("numbers add up, the newest moment wins, words said once each", j && JSON.stringify(j[A]) === JSON.stringify({ plan: "Example plan, other_plan", n: 7, used: shellWhen.day("2026-12-10T00:00:00Z") }), j);
   ok("a row nothing names has none", j && j[B] === undefined, j);
   ok("only the rows shown are asked of", decodeURIComponent(asked[0]).includes('"value":["larkfield.test"]') || decodeURIComponent(asked[1]).includes('"value":["larkfield.test"]'), asked);
   found = ["x2"]; delete accts.x2.plan; brain = host.makeBrain(f, () => {}); j = await brain.joinedOf(spec, recs);
@@ -30,7 +31,7 @@ const recs = [{ id: A, body: JSON.stringify({ kind: "Company", domain: "larkfiel
   ok("a read that fails leaves the list as it is", await brain.joinedOf(spec, recs) === null);
   ok("no row to ask of, nothing asked", await brain.joinedOf(spec, [recs[1]]) === null);
   // the rows' own links, in one read: all there is where a record names its row by id; told early where it names it by a field
-  dead = false; found = ["x1", "x2"]; accts.x2.plan = "orchard";
+  dead = false; found = ["x1", "x2"]; accts.x2.plan = "other_plan";
   const pa = { p1: { id: "p1", body: JSON.stringify({ kind: "Account", person: A, transcribed: 5 }) }, p2: { id: "p2", body: JSON.stringify({ kind: "Account", person: A, transcribed: 2 }) } };
   const idSpec = Object.assign({}, spec, { by: "person", match: "id" }); let cut = false, lk = [], scans = 0;
   const h = (u) => { lk.push(u); const j = (b) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(b) });
@@ -94,11 +95,10 @@ const recs = [{ id: A, body: JSON.stringify({ kind: "Company", domain: "larkfiel
   const ru = host.route && host.route("?t=Company&l=" + A);
   if (ru) ok("a saved list has its own link", ru.list === A && host.href(ru).includes("&l=" + A), ru);
   const R = host.route, X = "0a1b2c3d-0000-4000-8000-00000000abcd";
-  ok("a panel link of another shape opens the record its id names", [R("?n=" + X).guess, R("", "/panel/o/" + X).guess, R("?o=" + X).record], [X, X, X]);
-  ok("the guest's Join page is a route of its own (never lost, never a list)", [R("?p=join&s=" + X + "&c=0123456789abcdef0123456789abcdef").join.s, !!R("?p=join").lost], [X, false]);
-  ok("a link no route reads says so, and never lands on a list", [R("?o=nope").lost, R("?n=1").lost, R("?t=lower").lost, R("?p=nowhere").lost], [true, true, true, true]);
-  ok("the panel's own addresses, and keys no route owns, still open home", [R(""), R("", "/"), R("", "/panel"), R("", "/app/"), R("?utm_source=x"), R("?gclid=x", "/panel"), R("?fbclid=x&utm_source=y")].map((r) => JSON.stringify(r)), ["{}", "{}", "{}", "{}", "{}", "{}", "{}"]);
-  ok("a path below the panel's with no id opens nothing", [R("", "/panel/o/nope").lost, R("?s=name").lost], [true, true]);
+  same("a panel link of another shape opens the record its id names", [R("?n=" + X).guess, R("", "/panel/o/" + X).guess, R("?o=" + X).record], [X, X, X]);
+  same("a link no route reads says so, and never lands on a list", [R("?o=nope").lost, R("?n=1").lost, R("?t=lower").lost, R("?p=nowhere").lost], [true, true, true, true]);
+  same("the panel's own addresses, and keys no route owns, still open home", [R(""), R("", "/"), R("", "/panel"), R("", "/app/"), R("?utm_source=x"), R("?gclid=x", "/panel"), R("?fbclid=x&utm_source=y")].map((r) => JSON.stringify(r)), ["{}", "{}", "{}", "{}", "{}", "{}", "{}"]);
+  same("a path below the panel's with no id opens nothing", [R("", "/panel/o/nope").lost, R("?s=name").lost], [true, true]);
   // newest first by a since column (Joined: a row's earliest account): a row stands at that account, never at a newer one of its own
   const SU = { s1: ["x.test", "2026-12-12T10:00:00Z"], s2: ["y.test", "2026-12-10T06:00:00Z"], s3: ["z.test", "2026-12-09T14:00:00Z"], s4: ["x.test", "2026-05-01T10:00:00Z"], s5: ["example.com", "2026-12-11T09:00:00Z"] };
   const CZ = { [A]: "x.test", [B]: "y.test", "33333333-3333-4333-8333-333333333333": "z.test" }, su = [];

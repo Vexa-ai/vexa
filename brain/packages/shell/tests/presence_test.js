@@ -13,7 +13,6 @@ ok("here: open, its page, record, heading and the records on screen, each id onc
 ok("here: the page is the panel's own link alone: a sign-in callback's code and state never go in", [P.here({ search: "?code=x&state=y&o=" + A.toUpperCase() }).page, P.here({ search: "?t=Meeting&token=abc" }).page, P.here({ search: "?code=x" }).page, P.here({ search: "?t=<script>" }).page], ["?o=" + A, "?t=Meeting", "/", "/"]);
 ok("here: closed says only that", P.here({ search: "?o=" + A }, false), { kind: "PanelPresence", open: false });
 ok("here: no record and no heading are left out, never null", P.here({ search: "?t=Meeting" }), { kind: "PanelPresence", open: true, page: "?t=Meeting", view: [] });
-ok("signIns: the group whose body says sign_ins", P.signIns({ groups: [{ id: "g1", body: "{\"kind\":\"Group\"}" }, { id: "g2", body: { kind: "Group", sign_ins: true } }] }), "g2");
 ok("here: at most 20 records on screen", P.here({ view: Array.from({ length: 30 }, (_, i) => "00000000-0000-4000-8000-" + String(i).padStart(12, "0")) }).view.length, 20);
 ok("showOf: the newest show by fact id; others and pages that are no record id are passed over",
   P.showOf([{ id: 5, at: "2026-12-13T10:00:00Z", body: { kind: "show", page: A, label: "old" } }, { id: 9, at: "2026-12-13T10:01:00Z", body: JSON.stringify({ kind: "show", page: B, highlight: A, label: "look here" }) },
@@ -54,7 +53,7 @@ function world(pins) {
     addEventListener: (k, f) => { listeners[k] = f }, removeEventListener: () => {} };
   const writes = [], gone = [], quiet = [];
   let facts = [], watcher = null, node = null;   // node: the PanelPresence the fake core holds
-  const brain = { whoami: async () => ({ groups: [{ id: "G", body: { kind: "Group", sign_ins: true } }] }),
+  const brain = { whoami: async () => ({ caller: "ME", groups: [{ id: "G", body: { kind: "Group", sign_ins: true } }] }), byId: async (id) => id === "G" ? { id: "G", by: "ME" } : null,
     write: async (ops, opt) => {
       quiet.push(!!(opt && opt.quiet)); writes.push(ops); const o = ops[0];
       if (o.op === "node") { if (node) return { results: [{ id: node.id, rev: node.rev, existing: true }] }; node = { id: "P1", rev: 1, body: o.body, space: o.space, key: o.key }; return { results: [{ id: "P1", rev: 1 }] } }
@@ -68,6 +67,15 @@ function world(pins) {
 }
 
 (async () => {
+  { const sb = (groups, by, members) => ({ whoami: async () => ({ caller: "ME", groups: groups }), byId: async (id) => ({ id: id, by: by }), members: async () => members });
+    const FLAG = [{ id: "g1", body: "{\"kind\":\"Group\"}" }, { id: "g2", body: { kind: "Group", sign_ins: true } }];
+    ok("signIns: the group pages.js finds", await P.signIns(sb(FLAG, "ME", ["ME"])), "g2");
+    ok("signIns: a group pages.js does not find: none", await P.signIns(sb(FLAG, "OTHER", ["ME", "OTHER"])), null);
+    const tw = world(PINS); tw.brain.byId = async (id) => ({ id: id, by: "OTHER" }); tw.brain.members = async () => ["ME", "OTHER"];
+    const ts = P.start({ doc: tw.doc, win: tw.win, brain: tw.brain, pins: tw.pins, where: () => ({ search: "?o=" + A, record: A, title: "Here", view: [] }), go: async () => {} });
+    ts.seen(); await tw.run(P.WAIT + 10);
+    ok("no group found: the panel's presence goes into no group's key space", tw.writes.filter((o) => o[0].space === "G").length, 0);
+    ts.stop && ts.stop(); }
   let w = world(PINS), where = { search: "?o=" + A, record: A, title: "Larkfield", view: [B] };
   let s = P.start({ doc: w.doc, win: w.win, brain: w.brain, pins: w.pins, where: () => where, go: async (id) => { w.gone.push(id) } });
   s.seen(); await w.run(1000);

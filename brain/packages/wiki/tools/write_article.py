@@ -91,7 +91,7 @@ class SetHatnote(Tool):
 
 class LinkArticle(Tool):
     """Record a [[link]] from one article to another, so the other's "what links here" lists it. Find the target with
-    search_wiki; write it in the text as [[its id|its title]]."""
+    search_wiki; write it in the text as [[its title|its id]]."""
     article = Ref(Article, required=True, note="the article whose text holds the link")
     to = Ref(Article, required=True, note="the article it links to")
     steps = [do.link(LinksTo, frm=arg.article, to=arg.to)]

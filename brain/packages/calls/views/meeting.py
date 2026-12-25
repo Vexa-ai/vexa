@@ -141,7 +141,7 @@ class MeetingView(View):
                     ui.state(key="failed", one="{brand} did not get into this call.", phase="ended"),
                     ui.state(key="left_silent", tag="Ended", one="{brand} left the call.", more="It heard no speech, so there are no notes.", off="busy", busy_quiet="on", phase="ended", verb="start", word="send_back"),
                     ui.state(key="no_words", one="{brand} was in this call and heard no speech.", phase="ended"),
-                    ui.state(key="left", tag="Ended", one="{brand} left the call.", more="Writing the notes.", off="busy", busy_quiet="on", phase="ended", verb="start", word="send_back"),
+                    ui.state(key="left", tag="Ended", one="{brand} left the call.", more="The transcript is here. A recap comes from your own agent, once one is connected.", off="busy", busy_quiet="on", phase="ended", verb="start", word="send_back"),
                     ui.state(key="over", one="{brand} was in this call.", phase="ended"),
                     # the plan's own states, before a bot is sent; {t} the engine's time
                     ui.state(key="will", one="{brand} will join at {t}", more="Not sent yet. It has the link from the invite and goes in about a minute before the start.", busy_more="Asking…", steps=[{"word": "Scheduled"}, {"word": "Sent"}, {"word": "Let in"}, {"word": "Recording"}], at="0", act_send="Send {brand} now", act_off="Don’t send"),
@@ -193,7 +193,7 @@ class MeetingView(View):
                     ui.statebar(state=it.status, key="left", connection="vexa-meetings", stop="bot.stop", start="bot.start", since=it.started_at, asked=it.status_at, ended=it.ended_at,
                         done=view.summary, url=it.meeting_url, sub=it.platform, reason=it.completion_reason, shut="awaiting_admission_rejected|awaiting_admission_timeout",
                         args=[{"name": "platform", "value": it.platform}, {"name": "native_meeting_id", "value": it.native_meeting_id}], kids=[
-                        ui.state(key="left", tag="Ended", one="{brand} left the call.", more="Writing the notes.", off="busy", busy_quiet="on", phase="ended", verb="start", word="send_back")])]),
+                        ui.state(key="left", tag="Ended", one="{brand} left the call.", more="The transcript is here. A recap comes from your own agent, once one is connected.", off="busy", busy_quiet="on", phase="ended", verb="start", word="send_back")])]),
                 ui.section(title="", look="bare", when=it.transcription_outcome, among="no_output", kids=[
                     ui.statebar(state=it.status, key="left_silent", connection="vexa-meetings", stop="bot.stop", start="bot.start", since=it.started_at, asked=it.status_at, ended=it.ended_at,
                         done=view.summary, url=it.meeting_url, sub=it.platform, reason=it.completion_reason, shut="awaiting_admission_rejected|awaiting_admission_timeout",
@@ -344,8 +344,9 @@ class MeetingView(View):
                     ui.list(items=view.brief["/0/watch_out"], look="bullets", tags="act|dont|know", only="dont", split=" — ", source="Learned:", limit="3", more="Show all")]),
                 ui.section(title="Agenda", quiet="on", look="plain", when=it.status, among="active", kids=[
                     ui.list(items=view.brief["/0/agenda"], look="numbered", box="on", split=" — |: ", mark="you|You speak")]),
-                # once the call ended and until the recap is written: what the agent has finished so far, each part ticked as it lands
-                ui.section(title="Finishing up", look="plain", when=it.status, among="stopping|completed", unless=view.summary, recent=it.ended_at, kids=[ui.steps(items=[
+                # once the call ended and until a recap is written: what is there so far, each part ticked as it lands; the parts
+                # after the transcript come only from the person's own agent
+                ui.section(title="So far", look="plain", when=it.status, among="stopping|completed", unless=view.summary, recent=it.ended_at, kids=[ui.steps(items=[
                     {"label": "Transcript", "value": it.segments}, {"label": "Exchange", "value": view.exchange},
                     {"label": "Action points", "value": view.actions}, {"label": "People", "value": view.people}])]),
                 # while the bot is in the call and no turn is written yet, the turns' place waits, listening

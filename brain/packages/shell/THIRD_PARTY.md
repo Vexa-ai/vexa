@@ -16,7 +16,6 @@ publishes it.
 | chat | `ui/compose.js` `ICONS.chat` | Lucide, `messages-square` (an earlier version) |
 | camera | `ui/compose.js` `ICONS.camera` | its body is that of Lucide, `video`; the lens is the Shell's |
 | link (record shortcuts) | `ui/shortcuts.js` `link` | follows Feather, `link` |
-| share | `ui/sidebar.js`, the share press | follows Feather and Lucide, `share-2` |
 | mail | `ui/compose.js` `ICONS.mail` | Tabler Icons, `mail` |
 | play | `ui/compose.js` `ICONS.play` | Tabler Icons, `player-play` |
 

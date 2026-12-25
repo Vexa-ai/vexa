@@ -56,7 +56,7 @@ class Section(Component):
     when = Text()    # with among: drawn only while this value is one of among's words (split on |), as Command's
     among = Text()
     but = Text()     # with when: not drawn while this value is one of but's words (split on |); any other value, an empty one too, draws it (a call's sections after it: not live)
-    unless = Text()  # a list read: not drawn once it holds a row (Finishing up, gone once the recap is written)
+    unless = Text()  # a list read: not drawn once it holds a row (the after-call steps, gone once a recap is written)
     recent = Text()  # a time: drawn only within three hours after it (work that follows a call's end, not every old call)
     ahead = Text()   # a time: drawn only until an hour after it (a call's prep)
     behind = Text()  # a time: drawn only from an hour after it (a call that passed)

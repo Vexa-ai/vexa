@@ -55,6 +55,8 @@ function world(pinFacts, pinLinks, extra) {
   records["page:2"] = { id: "page-2", by: ME, body: { kind: "Card", title: "Launch" } };
   records["page:3"] = { id: "page-3", by: ME, body: { kind: "Card", title: "Old" }, facts: [{ by: OP, body: { kind: "substrate", stage: "substrate" } }] };
   records["page:4"] = { id: "page-4", by: ME, body: { kind: "Orphan", name: "Stray" } };
+  records["group:S"] = { id: "S", by: ME, body: { kind: "Group", sign_ins: true } };     // a group made by the person
+  records["group:T"] = { id: "T", by: OP, body: { kind: "Group", sign_ins: true } };     // a group made by someone else
   const pins = { id: "pins", rev: 1, body: { kind: "Collection", name: "Pins" }, facts: pinFacts,
                  links: pinLinks.map(function (l) { return Object.assign({ by: ME }, l) }) };
   const waitingOn = [{ id: "w1", group: "A" }, { id: "w2", group: "B" }];      // the core's index: one record from each group
@@ -229,6 +231,12 @@ function words(n) { return [n.textContent].filter(Boolean).concat(...n.kids.map(
           !bLoads.entries.some(function (e) { return e.id === "page-1" }) && JSON.stringify(bLoads.carry) === JSON.stringify([{ op: "unlink", src: "pins", dst: "page-1", kind: IN }]), [bLoads.entries.map(function (e) { return e.id }), bLoads.carry]);
     const again = pinOps(bLoads.pins, "page-1", bLoads);
     check("sign-ins: pinned again, it is no longer dropped", again.length === 2 && JSON.stringify(again[1].body) === JSON.stringify({ kind: "dropped_pins", ids: [] }), again);
+    const TEAM = { id: "T", body: "{\"kind\":\"Group\",\"name\":\"Team\",\"sign_ins\":true}" };
+    let teamAsked = null;
+    const team = await sidebar(world([], [{ dir: "out", kind: IN, id: "page-1" }], { whoami: async function () { return { caller: ME, groups: [TEAM] } },
+      inSpace: async function (key, space) { teamAsked = space; return null } }));
+    check("sign-ins: a group pages.js does not find: their own Pins, nothing read or carried elsewhere",
+          teamAsked === null && team.pins === "pins" && team.carry === null, [teamAsked, team.pins, team.carry]);
     const lone = await sidebar(world([], [], {}));
     check("no sign-ins group: the person's own Pins, as before, and nothing to carry", lone.pins === "pins" && lone.carry === null);
   }

@@ -19,7 +19,7 @@
 ## The app frame: `shellFrame.mount`
 
 Start at `host.html`, the page's entry: it links `colors.css`, `shell.css` and `overview.css`, then loads `words.js`, `when.js`,
-`drawable.js`, `board.js`, `tally.js`, `statements.js`, `sentences.js`, `boxes.js`, `pages.js`, `head.js`, `share.js`, `intake.js`,
+`drawable.js`, `board.js`, `tally.js`, `statements.js`, `sentences.js`, `boxes.js`, `pages.js`, `head.js`, `intake.js`,
 `catalog.js`, `compose.js`, `presence.js`, `activity.js`, `overview.js`, `shortcuts.js`, `sidebar.js` and `host.js`, in that order.
 
 ```js

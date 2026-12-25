@@ -33,7 +33,7 @@ python3 -m pkg try install --brain https://brain.example.com --token-file "$HOME
 python3 -m pkg install --brain https://brain.example.com --token-file "$HOME/operator.token" base shell starter
 ```
 
-`try` says what would change and for whom, and writes nothing. `install` says it again and writes it: all three packages, or none.
+`try` says what would change and for whom, and writes nothing. `install` says it again and writes it: every package named, or none.
 
 For the full way, name `base shell jobs people calls wiki meetings` in both commands instead.
 
@@ -82,7 +82,7 @@ From the top of the repository:
 ```bash
 python3 brain/packages/tests/test_packages.py               # Starter's three, the full seven, and the installer's test packages
 python3 brain/installer/alone.py base shell starter         # each package's own tests/alone.json
-python3 brain/packages/shell/tests/layers_test.py           # the Shell alone draws, and holds no word or colour of its own
+python3 brain/packages/shell/tests/layers_test.py           # the Shell alone draws; its ui files write no word or colour, each comes from its declarations
 node brain/packages/shell/tests/compose_test.js             # a page checked and drawn; every *_test.js there runs like this
 python3 brain/packages/tests/test_on_a_real_brain.py        # the install above on a new brain, then every tool; needs PostgreSQL
 ```
