@@ -145,6 +145,30 @@ class SignIn(unittest.TestCase):
             self.signed_in()
         self.assertFalse(os.path.exists(stored.store_path(self.brain)))
 
+    def test_an_answer_that_is_no_sign_in_answer_ends_in_words_naming_it(self):
+        here = self.brain + "/api/oauth"
+        metadata = json.dumps({"authorization_endpoint": here + "/authorize", "token_endpoint": here + "/token",
+                               "registration_endpoint": here + "/register"}).encode()
+        for answers, which in (([(200, {}, b"<html>a front page</html>")], "authorization-server metadata"),
+                               ([(200, {}, b"[]")], "authorization-server metadata"),
+                               ([(200, {}, metadata), (201, {}, b"{}")], "registration answer")):
+            with mock.patch.object(transport, "http", side_effect=answers):
+                with self.assertRaisesRegex(SystemExit, "^the sign-in to %s stopped: the brain's %s lacks a part" % (self.brain, which)):
+                    send.sign_in(self.brain, Browser(), timeout=10)
+
+    def test_a_token_answer_that_lacks_a_part_ends_in_words(self):
+        for tokens in ({"access_token": "a"}, {"access_token": "a", "refresh_token": "r", "expires_in": "soon"},
+                       {"access_token": "a", "refresh_token": "r", "expires_in": 1e400}):
+            real = transport.http
+
+            def answered(method, url, *args, **kwargs):
+                if url.endswith("/token"):
+                    return 200, {}, json.dumps(tokens).encode()
+                return real(method, url, *args, **kwargs)
+            with mock.patch.object(transport, "http", side_effect=answered):
+                with self.assertRaisesRegex(SystemExit, "^the sign-in to %s stopped: the brain's token answer" % self.brain):
+                    self.signed_in()
+
     def test_a_front_that_refuses_a_librarys_name_is_given_our_own(self):
         _, _, body = transport.http("GET", self.brain + "/agent")
         self.assertEqual(json.loads(body)["agent"], transport.USER_AGENT)

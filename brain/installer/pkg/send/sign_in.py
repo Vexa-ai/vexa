@@ -103,7 +103,7 @@ def register(origin, open_browser, timeout):
     status, _, body = transport.http("GET", origin + "/.well-known/oauth-authorization-server/api/oauth")
     if status != 200:
         raise SystemExit("this brain offers no MCP sign-in (%s on its authorization-server metadata)" % status)
-    endpoints = json.loads(body)
+    endpoints = answer_of(origin, body, "authorization-server metadata")
     for name in ("token_endpoint", "registration_endpoint", "authorization_endpoint"):
         posts_only_to(origin, endpoints.get(name), name.replace("_", " "))
 
@@ -115,7 +115,7 @@ def register(origin, open_browser, timeout):
         "grant_types": ["authorization_code", "refresh_token"]})
     if status != 201:
         raise SystemExit("registration refused: %s %s" % (status, body[:200].decode(errors="replace")))
-    client_id = json.loads(body)["client_id"]
+    client_id = answer_of(origin, body, "registration answer", "client_id")["client_id"]
 
     verifier, state = secrets.token_urlsafe(48), secrets.token_urlsafe(24)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
@@ -140,10 +140,24 @@ def register(origin, open_browser, timeout):
         "code_verifier": verifier, "resource": origin + "/mcp"}, form=True)
     if status != 200:
         raise SystemExit("token exchange refused: %s" % why_not(status, body))
-    tokens = json.loads(body)
+    tokens = answer_of(origin, body, "token answer", "refresh_token", "access_token")
+    try:
+        expires = int(time.time()) + int(tokens.get("expires_in", 3600)) - 60
+    except (ValueError, TypeError, OverflowError):
+        raise SystemExit("the sign-in to %s stopped: the brain's token answer says no lifetime it can be kept for" % origin) from None
     stored.save_store(origin, {"client_id": client_id, "token_endpoint": endpoints["token_endpoint"],
-                               "refresh_token": tokens["refresh_token"], "access_token": tokens["access_token"],
-                               "expires": int(time.time()) + int(tokens.get("expires_in", 3600)) - 60})
+                               "refresh_token": tokens["refresh_token"], "access_token": tokens["access_token"], "expires": expires})
+
+
+def answer_of(origin, body, what, *fields):
+    """An answer of the sign-in as JSON, with these text fields; else the sign-in stops, saying which answer it was"""
+    try:
+        answer = json.loads(body)
+    except ValueError:
+        answer = None
+    if not isinstance(answer, dict) or any(not isinstance(answer.get(field), str) for field in fields):
+        raise SystemExit("the sign-in to %s stopped: the brain's %s lacks a part, or is no such answer at all" % (origin, what))
+    return answer
 
 
 def callback_handler(answer):
