@@ -30,10 +30,9 @@ from guard import (
 from starlette.exceptions import WebSocketException
 
 from vexa_gateway import declared_settings
-from vexa_gateway.declared_settings import ConfigError
+from vexa_gateway.declared_settings import ConfigError, env_truthy
 from vexa_gateway.logs.scrub import CREDENTIAL_PARAMS
 from vexa_gateway.logs import log_event
-from vexa_gateway.admission.ratelimit import env_truthy
 
 if TYPE_CHECKING:
     from fastapi import FastAPI, WebSocket

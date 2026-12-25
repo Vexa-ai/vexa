@@ -6,7 +6,8 @@ import pytest
 
 from vexa_gateway import declared_settings
 from vexa_gateway.admission.address_guard import _env_bool, build_guard_config
-from vexa_gateway.admission.ratelimit import env_truthy, rate_limiter_from_env
+from vexa_gateway.admission.ratelimit import rate_limiter_from_env
+from vexa_gateway.declared_settings import env_truthy
 from vexa_gateway.service_door.app import door_port
 
 REQUIRED = {"INTERNAL_API_SECRET": "a-real-secret",

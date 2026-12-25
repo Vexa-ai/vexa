@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 from fastapi import WebSocket
 from starlette.exceptions import WebSocketException
 
-from vexa_gateway.admission.ratelimit import env_truthy
+from vexa_gateway.declared_settings import env_truthy
 from vexa_gateway.forward.voice_relay import SocketDialer, _pump
 from vexa_gateway.logs import TRACE_HEADER, get_trace_id, log_event
 
