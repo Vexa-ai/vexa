@@ -13,7 +13,7 @@ import { loadInvocation, InvocationError, type Invocation, type Act, type Lifecy
 import { createOrchestrator } from '../src/orchestrator/index.js';
 import { buildJoinEvidence } from '../src/join/evidence.js';
 import { createHttpLifecycleSink } from '../src/adapters/lifecycle-http.js';
-import { createRedisTranscriptSink, redisClientFrom } from '../src/adapters/transcript-redis.js';
+import { createRedisTranscriptSink, redisTranscriptClientFrom } from '../src/adapters/transcript-redis.js';
 import { createRedisActsSource, redisActsClientFrom } from '../src/adapters/acts-redis.js';
 import type { ActsSource, LifecycleSink, TranscriptSink } from '../src/orchestrator/ports.js';
 import { getScenario, fakeJoinDriver, fakePipeline, mockSegment } from './scenarios.js';
@@ -94,7 +94,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   const lifecycle: LifecycleSink = inv.meetingApiCallbackUrl
     ? createHttpLifecycleSink({ callbackUrl: inv.meetingApiCallbackUrl, token: inv.token })
     : consoleLifecycleSink();
-  const transcriptClient = redisClientFrom(inv.redisUrl);
+  const transcriptClient = redisTranscriptClientFrom(inv.redisUrl);
   const actsClient = redisActsClientFrom(inv.redisUrl);
   const transcript: TranscriptSink = createRedisTranscriptSink({ client: transcriptClient, meetingId, token: inv.token });
   const liveActs = createRedisActsSource({ client: actsClient, meetingId });

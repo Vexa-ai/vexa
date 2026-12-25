@@ -9,7 +9,7 @@ import { createClient } from 'redis';
 import type { Invocation, LifecycleEvent } from '../config/index.js';
 import type { ActReport, ActsSource, ChatSendReport, ControlPlaneProbe, LifecycleSink } from '../orchestrator/ports.js';
 import { createHttpLifecycleSink } from '../adapters/lifecycle-http.js';
-import { createRedisTranscriptSink, redisClientFrom } from '../adapters/transcript-redis.js';
+import { createRedisTranscriptSink, redisTranscriptClientFrom } from '../adapters/transcript-redis.js';
 import { createRedisActsSource, redisActsClientFrom } from '../adapters/acts-redis.js';
 import { createSessionEnd, type SessionEnd } from '../adapters/redis-session-end.js';
 import { createSignInEvidence, observeLifecycle } from '../session/sign-in-evidence.js';
@@ -48,7 +48,7 @@ export function wireControlPlane(inv: Invocation, hotLaunch: HotLaunch): Control
 
   const meetingId = meetingChannelId(inv);
   const redisSession = createSessionEnd();
-  const transcriptClient = redisClientFrom(inv.redisUrl, { session: redisSession });
+  const transcriptClient = redisTranscriptClientFrom(inv.redisUrl, { session: redisSession });
   const actsClient = redisActsClientFrom(inv.redisUrl, { session: redisSession });
   const transcript = createRedisTranscriptSink({
     client: transcriptClient,

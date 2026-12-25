@@ -14,7 +14,7 @@ import '../../../scripts/test-clock.mjs';
 import net from 'node:net';
 import { botReconnectStrategy, createSessionEnd, isRedisAuthError } from '../redis-session-end.js';
 import { redisStreamClientFrom } from '../voice-note-redis.js';
-import { redisClientFrom } from '../transcript-redis.js';
+import { redisTranscriptClientFrom } from '../transcript-redis.js';
 import { redisActsClientFrom } from '../acts-redis.js';
 import { makeLazyConnect } from '../redis-lazy-connect.js';
 
@@ -96,7 +96,7 @@ console.log('\n=== the transcript writer and acts subscriber end the same way ==
   const redis = await revokedRedis();
   const session = createSessionEnd();
   session.end();
-  const tx = redisClientFrom(redis.url, { session });
+  const tx = redisTranscriptClientFrom(redis.url, { session });
   const acts = redisActsClientFrom(redis.url, { session });
   check('a publish after completion settles', (await within(tx.publish('tc:meeting:7', '{}'), 2000)).startsWith('rejected'));
   check('a subscribe after completion settles', (await within(acts.subscribe('bot_commands:meeting:7', () => {}), 2000)).startsWith('rejected'));

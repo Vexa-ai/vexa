@@ -17,7 +17,7 @@
  * and drops an entry whose signature fails or whose `meeting_id` is not the token's.
  *
  * L3-testable via an INJECTED minimal `client` ({ xAdd, publish }) — no real redis. The factory
- * `redisClientFrom(url)` wraps node-redis v4 into that minimal interface for the composition root.
+ * `redisTranscriptClientFrom(url)` wraps node-redis v4 into that minimal interface for the composition root.
  */
 import { createHmac } from 'node:crypto';
 import type { TranscriptSegment } from '../config/index.js';
@@ -241,7 +241,7 @@ export type LiveRedisTranscriptClient = RedisTranscriptClient & {
 /** Wrap node-redis v4 (`createClient`) into the minimal `RedisTranscriptClient`. Lazily
  *  connects on first use so the composition root can construct it before redis is reachable
  *  (the connection error surfaces on the first publish, not at construction). */
-export function redisClientFrom(redisUrl: string, opts: BotRedisOptions = {}): LiveRedisTranscriptClient {
+export function redisTranscriptClientFrom(redisUrl: string, opts: BotRedisOptions = {}): LiveRedisTranscriptClient {
   const { client, lazy } = openBotRedis(redisUrl, 'transcript', opts);
   return {
     async xAdd(key, id, fields) {
