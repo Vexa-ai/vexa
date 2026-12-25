@@ -68,6 +68,8 @@ async def flush_meeting_segments(
         await _leave_active_set(redis_c, meeting_id)
         return 0
     batch, done_fields = _settled(raw, threshold, now or datetime.now(timezone.utc))
+    # Whether this flush took the words that were left, stored or refused: either way none wait any more.
+    took_words = bool(batch)
     if batch:
         # A check that cannot answer raises, which leaves the hash for the next tick.
         erased = getattr(sink, "transcript_erased", None)
@@ -84,7 +86,7 @@ async def flush_meeting_segments(
         await _remove_unchanged(redis_c, hash_key, raw, done_fields)
     if not await redis_c.hlen(hash_key):
         await _leave_active_set(redis_c, meeting_id)
-        if batch:
+        if took_words:
             await _settle_finalize_retry(sink, meeting_id)
     return len(batch)
 
