@@ -51,11 +51,12 @@ def namespace() -> str:
 
 
 def call(method: str, path: str, *, body: Optional[object] = None,
-         params: Optional[dict] = None, content_type: Optional[str] = None) -> tuple[int, dict]:
+         params: Optional[dict] = None, content_type: Optional[str] = None,
+         timeout: float = API_TIMEOUT_S) -> tuple[int, dict]:
     """One call to the API server: (HTTP status, the decoded JSON body, {} when there is none). An
     error status is returned, not raised: each caller decides what it means. A call that never got an
     answer (connection, TLS, timeout) raises. ``content_type`` names a PATCH's kind (merge or JSON
-    patch); the body is JSON either way."""
+    patch); the body is JSON either way. ``timeout`` bounds the call (connect + read)."""
     import requests                                      # the image's HTTP client (uv.lock)
 
     with open(os.path.join(SA_DIR, "token")) as f:
@@ -69,7 +70,7 @@ def call(method: str, path: str, *, body: Optional[object] = None,
     with requests.Session() as session:
         session.trust_env = False
         try:
-            r = session.request(method, _api_base() + path, json=body, params=params, timeout=API_TIMEOUT_S,
+            r = session.request(method, _api_base() + path, json=body, params=params, timeout=timeout,
                                 verify=os.path.join(SA_DIR, "ca.crt"), headers=headers)
         except requests.RequestException as exc:
             raise RuntimeError(f"k8s API {method} {path}: {exc}") from exc

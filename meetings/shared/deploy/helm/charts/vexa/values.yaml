@@ -558,7 +558,9 @@ meetingApi:
   podLabels: {}
   defaultBotName: "Vexa"    # the bot's display name; used when a request omits bot_name, so this is what
                             # participants see. Blank it to get the service's VexaBot-{random}.
-  transcriptionServiceUrl: ""   # STT endpoint the spawned bot transcribes against (empty ⇒ capture only)
+  transcriptionServiceUrl: ""   # STT endpoint the spawned bot transcribes against (empty: a bot asked for a
+                                # transcript is refused with 503 unless its person saved an endpoint of
+                                # their own; a request with transcribe_enabled=false records only)
   # The deployment's default transcription language (docs: /how-to/transcription-language). Used by
   # every bot whose request and person set none. transcriptionLanguage: one code ("de"), or "" for
   # none. transcriptionAllowedLanguages: the codes detection is restricted to (["de", "en"]); when

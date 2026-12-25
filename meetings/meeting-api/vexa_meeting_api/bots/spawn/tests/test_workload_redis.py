@@ -34,6 +34,7 @@ class FakeAsyncRedis:
         self.users: dict[str, list[str]] = {}
         self.index: dict[str, str] = {}
         self.run_id = "r1"
+        self.keys: dict[str, str] = {}
 
     async def info(self, section):
         assert section == "server"
@@ -50,6 +51,12 @@ class FakeAsyncRedis:
         if args[:2] == ("ACL", "GETUSER"):
             return self.users.get(args[2])
         raise AssertionError(f"unexpected command {args}")
+
+    async def set(self, key, value):
+        self.keys[key] = value
+
+    async def exists(self, key):
+        return int(key in self.keys or (key == INDEX_KEY and bool(self.index)))
 
     async def hset(self, key, field, value):
         assert key == INDEX_KEY
@@ -130,6 +137,65 @@ async def test_a_redis_restart_is_noticed_on_the_next_tick():
     r.run_id = "r2"                                         # a restart
     assert await users.restore_if_restarted() == 1
     assert user_for("conn-a") in r.users
+
+
+async def test_a_redis_that_came_back_empty_defines_the_running_sessions_users_again():
+    """Redis restarted without its data: the index went with the users, so the users of the
+    sessions the meetings table holds as running are defined again, with the same password."""
+    r = FakeAsyncRedis()
+    url = await _users(r).grant("conn-a", 42)
+    r.users.clear()
+    r.index.clear()
+    r.keys.clear()                                  # Redis lost all its data
+
+    async def running():
+        return [("conn-a", 42)]
+
+    users = BotRedisUsers(r, SERVICE_URL, secret=SECRET, max_age_sec=3600, now=lambda: 2000.0,
+                          running_sessions=running)
+    assert await users.restore() == 1
+    assert r.users[user_for("conn-a")] == acl_rules(42, urlsplit(url).password)
+    assert r.index[user_for("conn-a")] == "conn-a|42|2000"
+    assert await users.restore() == 0
+
+
+async def test_a_redis_that_kept_its_data_takes_no_user_from_the_meetings_table():
+    """A start or a restart with Redis's data intact: a user the age sweep removed stays removed."""
+    r = FakeAsyncRedis()
+    await _users(r).grant("conn-a", 42)
+    await _users(r).revoke("conn-a")
+    asked = []
+
+    async def running():
+        asked.append(1)
+        return [("conn-a", 42)]
+
+    users = BotRedisUsers(r, SERVICE_URL, secret=SECRET, max_age_sec=3600, running_sessions=running)
+    assert await users.restore() == 0
+    assert asked == [] and r.users == {} and r.index == {}
+
+
+async def test_a_session_that_ends_during_the_rebuild_keeps_no_user():
+    r = FakeAsyncRedis()
+    answers = [[("conn-a", 42), ("conn-b", 43)], [("conn-b", 43)]]
+
+    async def running():
+        return answers.pop(0)
+
+    users = BotRedisUsers(r, SERVICE_URL, secret=SECRET, max_age_sec=3600, running_sessions=running)
+    await users.restore()
+    assert set(r.users) == {user_for("conn-b")} and set(r.index) == {user_for("conn-b")}
+
+
+async def test_the_running_sessions_are_the_newest_of_each_running_meeting():
+    repo = InMemoryMeetingRepo()
+    live = await repo.create_meeting(user_id=1, platform="google_meet", native_meeting_id="a", data={})
+    done = await repo.create_meeting(user_id=1, platform="google_meet", native_meeting_id="b", data={})
+    repo._meetings[done["id"]]["status"] = "completed"
+    await repo.create_session(meeting_id=live["id"], session_uid="old")
+    await repo.create_session(meeting_id=live["id"], session_uid="new")
+    await repo.create_session(meeting_id=done["id"], session_uid="ended")
+    assert await repo.list_running_sessions() == [("new", live["id"])]
 
 
 # ── the spawn and the session's end ─────────────────────────────────────────────────────────────

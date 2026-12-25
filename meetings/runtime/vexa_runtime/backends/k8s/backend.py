@@ -292,7 +292,8 @@ class K8sBackend:
             return None
         return WorkloadHandle(id=workload_id, impl=name)
 
-    def list_workload_containers(self, workload_id: Optional[str] = None) -> list[dict]:
+    def list_workload_containers(self, workload_id: Optional[str] = None, running_only: bool = False,
+                                 timeout_s: Optional[float] = None) -> Optional[list[dict]]:
         """Discover the workload Pods THIS backend spawned — for boot re-adoption. Label-selected
         only (``runtime.managed=true`` and this runtime's ``runtime.instance``): a name-prefix
         fallback is unsafe in a shared namespace (the chart's own service Pods can share the prefix),
@@ -303,7 +304,9 @@ class K8sBackend:
         as this runtime's (find/stop reach it), so adoption takes it too — otherwise meeting-api
         sees the live bot as untracked and, after its escalation window, fails the meeting under it.
         ``RUNTIME_K8S_ADOPT_UNLABELLED=false`` leaves them out (two releases sharing a namespace
-        across an upgrade). ``workload_id`` narrows both selectors to that workload's label."""
+        across an upgrade). ``workload_id`` narrows both selectors to that workload's label.
+        ``running_only`` keeps the Pods that may still run, and returns None when the API server did
+        not answer, so an empty list means that none runs."""
         selectors = [f"{MANAGED_LABEL}=true,{INSTANCE_LABEL}={k8s_label_value(self._instance)}"]
         if adopt_unlabelled():
             selectors.append(f"{MANAGED_LABEL}=true,!{INSTANCE_LABEL}")
@@ -312,17 +315,24 @@ class K8sBackend:
         out: list[dict] = []
         seen: set[str] = set()
         for selector in selectors:
-            for item in self._list_by_selector(selector):
-                if item["name"] not in seen:
+            listed = self._list_by_selector(selector, timeout_s)
+            if listed is None:
+                if running_only:
+                    return None
+                continue
+            for item in listed:
+                if item["name"] not in seen and (item["running"] or not running_only):
                     seen.add(item["name"])
                     out.append(item)
         return out
 
-    def _list_by_selector(self, selector: str) -> list[dict]:
+    def _list_by_selector(self, selector: str, timeout_s: Optional[float] = None) -> Optional[list[dict]]:
+        """The Pods the selector names; None when the API server did not answer."""
+        wait = {"timeout": timeout_s} if timeout_s else {}
         try:
-            status, listed = api_server.call("GET", self._path("pods"), params={"labelSelector": selector})
+            status, listed = api_server.call("GET", self._path("pods"), params={"labelSelector": selector}, **wait)
             if status != 200:
-                return []
+                return None
             out = []
             for pod in listed.get("items") or []:
                 meta = pod.get("metadata", {})
@@ -353,7 +363,7 @@ class K8sBackend:
                 })
             return out
         except Exception:  # noqa: BLE001 — discovery is a boot aid; it must never crash the boot
-            return []
+            return None
 
     def exit_code(self, h: WorkloadHandle) -> Optional[int]:
         name = h._impl  # type: ignore[attr-defined]

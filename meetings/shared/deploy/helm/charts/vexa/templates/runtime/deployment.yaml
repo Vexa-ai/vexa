@@ -149,7 +149,7 @@ spec:
               value: {{ .Values.runtime.videoHwaccel | default "" | quote }}
             - name: RETAIN_PARTICIPANTS
               value: {{ .Values.runtime.retainParticipants | default "" | quote }}
-            # The runtime caller credential: every route but /health requires it as a bearer. The
+            # The runtime caller credential: every route but /health and /live requires it as a bearer. The
             # runtime refuses to boot without it.
             - name: RUNTIME_API_TOKEN
               valueFrom:
@@ -247,7 +247,7 @@ spec:
             {{- with include "vexa.extraCA.mounts" . }}{{ . | trim | nindent 12 }}{{ end }}
           startupProbe:
             httpGet:
-              path: /health
+              path: /live
               port: http
             periodSeconds: 5
             failureThreshold: 40
@@ -261,7 +261,7 @@ spec:
             timeoutSeconds: 5
           livenessProbe:
             httpGet:
-              path: /health
+              path: /live
               port: http
             initialDelaySeconds: 30
             periodSeconds: 20

@@ -20,7 +20,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
-from vexa_runtime.backends.port import Backend, TellsOomKill, WorkloadHandle
+from vexa_runtime.backends.port import Backend, ListsWorkloads, TellsOomKill, WorkloadHandle
 from vexa_runtime.backends.process.backend import ProcessBackend
 from vexa_runtime.profiles.deployment import default_registry
 from vexa_runtime.profiles.registry import ProfileRegistry
@@ -262,15 +262,14 @@ class Runtime:
 
     def notice_ended(self) -> list[str]:
         """Look for running workloads that have ended by themselves, so that their event goes out without
-        anyone asking for them; return their ids. One listing of the substrate names the few to look at,
-        and `get` decides about each. A listing that found nothing says nothing: the substrate may not have
-        answered."""
+        anyone asking for them; return their ids. One listing of the running workloads on the substrate
+        names the few to look at, and `get` decides about each. A substrate that did not answer names
+        none; one that answered that none runs names them all."""
         running = [r.spec.workloadId for r in self.store.list() if r.status.state is RuntimeState.running]
-        lister = getattr(self.backend, "list_workload_containers", None)
-        if lister is not None and running:
-            listed = lister()
-            alive = {info.get("workload_id") for info in listed if info.get("running")}
-            running = [workload_id for workload_id in running if workload_id not in alive] if listed else []
+        if isinstance(self.backend, ListsWorkloads) and running:
+            listed = self.backend.list_workload_containers(running_only=True)
+            alive = {info.get("workload_id") for info in listed or ()}
+            running = [workload_id for workload_id in running if workload_id not in alive] if listed is not None else []
         ended = []
         for workload_id in running:
             try:

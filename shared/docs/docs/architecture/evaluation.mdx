@@ -116,7 +116,8 @@ and meeting bots are ephemeral Pods on top: neither is in the table.
 
 **Configuration surface.** `make all` seeds `.env` from `meetings/shared/deploy/compose/.env.example`, and
 the stack comes up on the defaults for all but one credential block you supply yourself: transcription
-(`TRANSCRIPTION_SERVICE_URL` + `_TOKEN` — without it bots join and record but produce no transcript).
+(`TRANSCRIPTION_SERVICE_URL` + `_TOKEN` — without it a bot asked for a transcript is refused with `503`, and
+`TRANSCRIBE_ENABLED=false` starts bots that record only).
 `make all` warns loudly about it rather than failing quietly.
 
 **Is it working?** `make probe` runs a full-journey smoke in **nine stages** — S0 ready, spawn,

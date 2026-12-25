@@ -173,11 +173,11 @@ class Substrate:
         self.exits[workload_id] = None
         return WorkloadHandle(id=workload_id, impl=workload_id)
 
-    def list_workload_containers(self, workload_id=None):
+    def list_workload_containers(self, workload_id=None, running_only=False, timeout_s=None):
         if not self.answers:
-            return []
+            return None if running_only else []
         return [{"workload_id": w, "name": w, "running": code is None, "exit_code": code}
-                for w, code in self.exits.items() if code != "gone"]
+                for w, code in self.exits.items() if code != "gone" and (code is None or not running_only)]
 
     def exit_code(self, handle):
         self.asked.append(handle.id)
@@ -205,7 +205,15 @@ def test_only_the_one_the_listing_does_not_show_running_is_looked_at(substrate, 
     assert [(e.workloadId, e.exitCode) for e in seen] == [("b", code)]
 
 
-def test_a_substrate_that_lists_nothing_ends_nothing(substrate):
+def test_workloads_all_gone_from_a_substrate_that_answered_are_looked_at(substrate):
+    runtime, backend, seen = substrate
+    for workload_id in ("a", "b", "c"):
+        backend.exits[workload_id] = "gone"
+    assert runtime.notice_ended() == ["a", "b", "c"]
+    assert [(e.workloadId, e.state.value) for e in seen] == [("a", "stopped"), ("b", "stopped"), ("c", "stopped")]
+
+
+def test_a_substrate_that_does_not_answer_ends_nothing(substrate):
     runtime, backend, seen = substrate
     backend.answers = False
     assert runtime.notice_ended() == [] and backend.asked == [] and seen == []

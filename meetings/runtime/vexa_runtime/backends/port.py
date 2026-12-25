@@ -65,3 +65,16 @@ class TellsOomKill(Protocol):
     def oom_killed(self, h: WorkloadHandle) -> bool:
         """The exit that ``exit_code`` observed was the kernel killing the workload over its memory."""
         ...
+
+
+@runtime_checkable
+class ListsWorkloads(Protocol):
+    """What a backend adds when it can list the workloads it spawned (docker, k8s)."""
+
+    def list_workload_containers(self, workload_id: Optional[str] = None, running_only: bool = False,
+                                 timeout_s: Optional[float] = None) -> Optional[list[dict]]:
+        """``[{workload_id, name, running, exit_code, annotations}, …]`` of this backend's workloads.
+        ``running_only`` lists only those that may still run, asks nothing of each, and answers None
+        when the substrate did not answer, so that an empty list means that none runs. ``timeout_s``
+        bounds each call to the substrate (its own default when None)."""
+        ...
