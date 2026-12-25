@@ -64,11 +64,6 @@ def _golden_dir() -> Path:
     return _repo_root() / "meetings" / "shared" / "contracts" / "lifecycle.v1" / "golden"
 
 
-def load_golden(name: str) -> Dict[str, Any]:
-    """Load a lifecycle.v1 golden by `LifecycleEvent.<case>` stem."""
-    return json.loads((_golden_dir() / f"{name}.json").read_text())
-
-
 # --- ws.v1 golden (the SHARED user-channel meeting.status contract) ---------------------
 # Producer (meeting-api) and both consumers (gateway, terminal) pin to this ONE sealed frame:
 #   meetings/shared/contracts/ws.v1/golden/MeetingStatus.scheduled.json
