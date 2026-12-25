@@ -136,10 +136,11 @@ def create_app(settings: Settings, transcriber: Transcriber, *, slots: Optional[
         """`{duration, voices, pieces: [{start, end, voice}]}` for one microphone's sound: when each voice
         speaks, numbered within this sound only. 404 where this service does not tell voices apart, 400 for
         audio it cannot read, 413 for a sound longer than the longest taken. One sound at a time, decoded in its
-        turn, so waiting calls hold no decoded sound; the log gets its length and counts, nothing else."""
+        turn, so waiting calls hold no decoded sound; the log gets its length and counts, nothing else. It takes a
+        deferred slot, so live meetings keep the room reserved for them."""
         if separator is None:
             raise HTTPException(status_code=404, detail="voices_off")
-        async with voices_turn:
+        async with slots.take("deferred"), voices_turn:
             audio = await asyncio.to_thread(decode, await file.read())
             if len(audio) / 16000 > voices_longest_s:
                 del audio
