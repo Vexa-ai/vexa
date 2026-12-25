@@ -15,7 +15,6 @@ x-brain: &brain
   tmpfs: [/tmp:size=64m]
   labels: &labels
     vexa.stack: ${BRAIN_STACK_LABEL:-brain}
-  networks: [brain]
 
 services:
   postgres:
@@ -45,6 +44,7 @@ services:
   # Installs the schema on the empty database, or moves it forward to the image's step. Runs once and ends.
   migrate:
     <<: *brain
+    networks: [brain]
     depends_on:
       postgres: {condition: service_healthy}
     entrypoint: [/bin/sh, -c]
@@ -63,6 +63,7 @@ services:
 
   brain-api:
     <<: *brain
+    networks: [brain]
     restart: unless-stopped
     depends_on:
       postgres: {condition: service_healthy}
@@ -128,6 +129,7 @@ services:
   # Not started by `up`: `./brain token` mints a short token for the operator with the signing key, which no service holds.
   token:
     <<: *brain
+    network_mode: none
     profiles: [tools]
     depends_on: []
     entrypoint: [python, -B, -c]
@@ -149,7 +151,6 @@ services:
     <<: *brain
     profiles: [tools]
     depends_on: []
-    networks: !reset []
     network_mode: service:brain-api
     working_dir: /src/brain/installer
     entrypoint: [/bin/sh, -c]
@@ -175,6 +176,7 @@ services:
   # Not started by `up`: makes the signing key pair into ./secrets, once, on the first install.
   keys:
     <<: *brain
+    network_mode: none
     profiles: [tools]
     depends_on: []
     read_only: false
