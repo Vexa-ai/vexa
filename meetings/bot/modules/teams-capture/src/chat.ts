@@ -137,12 +137,17 @@ export function createTeamsChat(opts: TeamsChatOptions): TeamsChat {
       return `${e.tagName.toLowerCase()}${tid ? '[tid=' + tid + ']' : ''}${cls ? '.' + cls : ''}${aria ? '[al=' + aria.slice(0, 30) + ']' : ''}${t ? ' »' + t : ''}`;
     });
 
+  // Teams' own message id, on the message or the row around it. With the text it keys a message, so
+  // the same words sent twice are two messages and an edited message is read again.
+  const messageId = (node: Element): string => node.closest('[data-mid]')?.getAttribute('data-mid') || '';
+
   const emit = (node: Element) => {
     if (seenNodes.has(node)) return;
     seenNodes.add(node);
     const msg = extract(node);
     if (!msg) return;
-    const hash = `${msg.sender} ${msg.text}`;
+    const id = messageId(node);
+    const hash = `${id} ${msg.sender} ${msg.text}`;
     if (seenHashes.has(hash)) return; // virtualized list re-renders the same item on scroll
     seenHashes.add(hash);
     recent.push(msg);

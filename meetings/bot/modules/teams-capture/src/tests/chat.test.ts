@@ -41,4 +41,17 @@ function firstChatMessage(root: FakeEl): { sender: string; text: string } | unde
   check('chat: text intact', got?.text === 'the actual message text');
 }
 
+{
+  // The same words sent twice are two messages; a message drawn again is still one.
+  const row = (mid: string, text = 'ok') => e('div', { 'data-mid': mid }, [
+    t('div', 'Priya Nair', { 'data-tid': 'message-author-name' }),
+    t('div', text, { 'data-tid': 'messageBodyContent' }),
+  ]);
+  setDoc(e('body', {}, [ e('div', { 'data-tid': 'chat-pane-list' }, [ row('m1'), row('m2'), row('m2'), row('m2', 'ok, edited') ]) ]));
+  const out: { sender: string; text: string }[] = [];
+  createTeamsChat({ onMessage: (m) => out.push(m) }).destroy();
+  check('chat: a line sent twice is read twice, a message drawn again once, and its edit again',
+    out.map((m) => m.text).join('|') === 'ok|ok|ok, edited', JSON.stringify(out));
+}
+
 finish('teams chat');
