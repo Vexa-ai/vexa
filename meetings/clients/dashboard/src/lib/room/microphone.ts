@@ -49,9 +49,13 @@ export async function openMicrophone(onChunk: (chunk: Chunk) => void, closed: Ab
     }
     const url = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }));
     await context.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
-    const listener = new AudioWorkletNode(context, "listener", { numberOfOutputs: 0 });
+    const listener = new AudioWorkletNode(context, "listener", { numberOfOutputs: 1 });
     listener.port.onmessage = (event: MessageEvent<Chunk>) => onChunk(event.data);
     source.connect(listener);
+    // Some browsers run only nodes that lead to the speaker: it leads there, silent.
+    const silent = context.createGain();
+    silent.gain.value = 0;
+    listener.connect(silent).connect(context.destination);
     if (context.state !== "running") await context.resume();
   } catch (error) {
     close();
