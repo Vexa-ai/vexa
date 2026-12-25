@@ -1,6 +1,6 @@
 apiVersion: v2
 appVersion: v1
-description: brain-api, brain-worker, brain-migrate, brain-verify. Generic; every
+description: brain-api, brain-migrate, brain-verify. Generic; every
   address and secret comes from values.
 name: brain
 type: application

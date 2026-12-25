@@ -71,7 +71,7 @@ do_backup() {
   pwp=$($K get secret brain-pg -o jsonpath='{.data.postgres}' | base64 -d)
   $K create secret generic brain-migrate-r --from-literal=dsn="host=brain-pgr dbname=state user=postgres password=$pwp" --dry-run=client -o yaml | $K apply -f - >/dev/null
   $H upgrade --install brain-r shared/deploy/helm/charts/brain $VALS --set image.tag=ops-a --set secrets.appDsn.name=brain-app-r --set secrets.migrateDsn.name=brain-migrate-r \
-     --set api.replicas=1 --set worker.enabled=false --wait --timeout 5m >$OUT/ops-restore-api.log 2>&1
+     --set api.replicas=1 --wait --timeout 5m >$OUT/ops-restore-api.log 2>&1
   # the seed loader in report-only mode (--check, writes nothing) against the source and the copy: the copy must report exactly
   # what the source reports. A drift already on the source (a test edited a seed node) is not the restore's doing; see docs/core-gaps.md.
   $K port-forward svc/brain-r-api 18750:8080 >$OUT/pfr.log 2>&1 & echo $! >$OUT/pfr.pid
