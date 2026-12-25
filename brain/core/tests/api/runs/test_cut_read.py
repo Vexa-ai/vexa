@@ -5,7 +5,7 @@ and each event fires exactly once. Run for real in the worker (triggers.tick) ag
   place   the kept place not read now is not "no place": the worker does not start from now
   list    automations not read now are not "none": the window waits for them
   fire    a node, a scope, an account's declarations or a Grant not read now is not "does not match"; one refused for now turn after
-          turn is filed as refused after FIRE_BUSY_TRIES turns, and the stream goes on
+          turn is filed as refused after FIRE_BUSY_TRIES turns and FIRE_BUSY_S, and the stream goes on
 
 What a queued run does with the same refusal: test_busy_run.py.
 
@@ -187,6 +187,11 @@ for what in ("scope", "collection", "grant", "declarations"):
 # a read that is always past its bound holds the stream back a bounded number of turns, never for good: the automation's run is filed as
 # refused by the core, and the stream goes on
 TRIES = getattr(state, "FIRE_BUSY_TRIES", 8)
+# a short overload loses no event: many more turns than FIRE_BUSY_TRIES within FIRE_BUSY_S, then the read answers again
+brief = Core(scope=[busy() for _ in range(3 * TRIES)]); w = started(brief); n = turns(w, 3 * TRIES + 4)
+check("fire: refused for now many turns within FIRE_BUSY_S: nothing is filed as refused, and each card is queued once it answers",
+      brief.items == ["work:%s/create/%d" % (AUTO, i) for i in (7, 8)] and brief.runs == [], {"queued": brief.items, "runs": brief.runs, "failed turns": n})
+state.FIRE_BUSY_S = 0.0   # below: only the turns count
 stuck = Core(scope=[busy() for _ in range(4 * TRIES)]); w = started(stuck); n = turns(w, 3 * TRIES)
 check("fire: a scope always refused for now: each event is left after FIRE_BUSY_TRIES turns, filed as refused, and the place moves on",
       stuck.items == [] and stuck.places[-1] == "200" and n == 2 * (TRIES - 1) and [r["state"] for r in stuck.runs] == ["refused", "refused"]

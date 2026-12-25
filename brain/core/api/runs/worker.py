@@ -52,7 +52,7 @@ class Worker(loading.Loading, triggers.Triggers, schedules.Schedules, fan_out.Fa
         # named.
         s.more = False; s.next_read = 0.0; s.again_due = False
         # fire_busy: (event id, run_as) -> how many turns running it was refused for now, and the automations left out (busy_past)
-        s.fire_busy = {}; s.firing = None
+        s.fire_busy = {}; s.firing = None; s.shared = False
         s.busy_cut_till = 0.0   # until then an item refused for now gets only the first BUSY_STEP pauses (queue.run_one)
         s.list_busy = {}   # automation -> (the slot whose listing was refused for now, how many times running): not_listed
         # where the operator kept the stream place, read while the worker has kept none of its own
