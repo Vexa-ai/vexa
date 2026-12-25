@@ -6,12 +6,18 @@
  */
 import '../../../scripts/test-clock.mjs';
 import type { Invocation, LifecycleEvent } from '../../config/index.js';
-import type { MeetingBackend } from '../../sources/port.js';
+import type { BackendCapture, MeetingBackend } from '../../sources/port.js';
 import type { CallRoom, CallRoomHandlers } from '../../orchestrator/call/index.js';
 import { createLanguageControl } from '../../transcription/language.js';
 import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/index.js';
 import { createOrchestrator } from '../../orchestrator/index.js';
 import { buildJoinEvidence } from '../../join/evidence.js';
+import { installSignalHandlers } from '../../orchestrator/signals.js';
+import { createRefusalGate } from '../../refusal/gate.js';
+import { feedUntilRefused } from '../../refusal/after-refusal.js';
+import { createLivePipeline } from '../../transcription/live-pipeline.js';
+import { wireMeetingChat } from '../meeting-chat.js';
+import { engineFor } from '../session.js';
 import { wireBackendMeeting } from '../backend-meeting.js';
 import { wireCall } from '../call.js';
 import { wireVoiceNote } from '../voice-note.js';
@@ -54,7 +60,7 @@ function world() {
 }
 
 async function drive(label: string, session: WiredSession, w: ReturnType<typeof world>, inv: Invocation,
-  end: (run: ReturnType<typeof createOrchestrator>) => void, speak: () => void) {
+  end: (run: ReturnType<typeof createOrchestrator>) => void, speak: () => void, wordsOwed = true) {
   const events: Array<LifecycleEvent & { at: number }> = [];
   const run = createOrchestrator(inv, {
     lifecycle: { async emit(e: LifecycleEvent) { events.push({ ...e, at: Date.now() }); } },
@@ -62,23 +68,27 @@ async function drive(label: string, session: WiredSession, w: ReturnType<typeof 
     aloneness: session.aloneness, maxActiveMs: session.maxActiveMs, recording: session.recording,
   } as never);
   session.onReady?.(run as never);
-  const done = run.run();
+  const done = run.run({ maxActiveMs: session.maxActiveMs });
   await sleep(1_000);
   speak();
   await sleep(2_000);
   end(run);
-  await done;
+  // A run that never ends is a finding: it is reported, not waited out.
+  const ended = await Promise.race([done.then(() => true), sleep(900_000).then(() => false)]);
+  check(`${label}: the run ends`, ended);
+  if (!ended) return;
   const last = events[events.length - 1];
   const stamp = Date.parse(String(last.timestamp));
   check(`${label}: out and deaf at once, before it waits (${w.deafAt - w.stopAt} ms after the stop)`,
     w.deafAt >= 0 && w.deafAt - w.stopAt <= 1_000 && w.words.every((t) => t > w.deafAt), JSON.stringify({ deaf: w.deafAt, stop: w.stopAt, words: w.words }));
-  check(`${label}: the words owed arrive`, w.words.length > 0 && w.words.every((t) => t >= w.stopAt + 5_000), JSON.stringify(w.words));
+  if (wordsOwed) check(`${label}: the words owed arrive`, w.words.length > 0 && w.words.every((t) => t >= w.stopAt + 5_000), JSON.stringify(w.words));
   check(`${label}: the end is stamped when it left`, last.status === 'completed' && Math.abs(stamp - w.deafAt) <= 1_000 && last.at - stamp >= 4_000,
     JSON.stringify({ status: last.status, stamp, deaf: w.deafAt, reported: last.at }));
 }
 
 // A call, through the real call wiring over an invented room.
-async function call(label: string, how: 'api' | 'empty' | 'cap' | 'stop word') {
+let exited = false;
+async function call(label: string, how: 'api' | 'empty' | 'cap' | 'stop word' | 'signal') {
   const w = world();
   let h: CallRoomHandlers | undefined;
   const room: CallRoom = {
@@ -91,6 +101,13 @@ async function call(label: string, how: 'api' | 'empty' | 'cap' | 'stop word') {
   const session = await wireCall(inv, inv.call!, w.parts, room);
   await drive(label, session, w, inv, (run) => {
     if (how === 'api' || how === 'stop word') { w.stopping(); run.stop('stopped'); }
+    else if (how === 'signal') {
+      // A termination signal 1 s into the wait, through the bot's own signal handler.
+      w.stopping(); run.stop('stopped');
+      const handlers = new Map<string, () => void>();
+      const proc = { on(e: string, h: () => void) { handlers.set(e, h); }, off() { /* */ }, exit() { exited = true; } };
+      setTimeout(() => { installSignalHandlers({ proc, stop: (r, endBy) => run.stop(r, endBy as never), graceMs: 28_000, log() { /* */ } }); handlers.get('SIGTERM')?.(); }, 1_000);
+    }
     else if (how === 'empty') { h!.participantLeft({ identity: 'p1', name: 'Ada', left: 'leave' }); setTimeout(() => w.stopping(), 1_000); }
     else setTimeout(() => w.stopping(), 3_000);
   }, () => {
@@ -125,6 +142,54 @@ async function voiceNote() {
   check('voice note: its connection is closed before the report', quitAt >= 0, String(quitAt));
 }
 
+// A meeting backend, through the real wiring, stopped through the API.
+async function backend(label: string, removedByHost = false, leaveThrows = false) {
+  const w = world();
+  let capture: BackendCapture | undefined;
+  let remove: () => void = () => { /* */ };
+  const backendImpl = {
+    name: 'invented', sound: 'per_person', channelKey: (c: number) => `channel-${c}`,
+    join: { async join() { return 'admitted'; }, onRemoval: (cb: () => void) => { remove = cb; return () => { /* */ }; },
+      leave() { if (leaveThrows) throw new Error('leave failed at once'); return Promise.resolve(); }, async withdraw() { /* */ } },
+    async startCapture(c: BackendCapture) { capture = c; return async () => { w.deaf(); }; },
+  } as unknown as MeetingBackend;
+  const inv = { platform: 'teams', meetingUrl: null, botName: 'Vexa', redisUrl: 'redis://test', connectionId: label,
+    transcriptionServiceUrl: 'http://stt.test', nativeMeetingId: label } as Invocation;
+  const session = wireBackendMeeting(inv, {}, w.parts, backendImpl);
+  await drive(label, session, w, inv, (run) => { w.stopping(); if (removedByHost) remove(); else run.stop('stopped'); }, () => {
+    capture!.person({ channel: 1, key: 'person-a', name: 'Ada' });
+    for (let i = 0; i < 100; i++) capture!.audio(1, undefined, Float32Array.from({ length: 320 }, (_, n) => tone(n, i)), 1_000_000 + i * 20);
+  });
+}
+
+// The meeting's real chat reader (wiring/meeting-chat.ts) over a capture and the real lane, as the browser meeting puts
+// them together (wiring/browser-meeting.ts:91-104, 196) without its page: a line in the chat ends the meeting.
+async function chatStop(label: string, line: string) {
+  const w = world();
+  const inv = { platform: 'google_meet', meetingUrl: 'https://meet.example.test/x', botName: 'Vexa', redisUrl: 'redis://test',
+    connectionId: `chat-${line}`, transcriptionServiceUrl: 'http://stt.test', nativeMeetingId: `chat-${line}`,
+    chatStopWords: ['stop vexa'], chatLeaveOutWords: ['leave me out'] } as unknown as Invocation;
+  const gate = createRefusalGate();
+  gate.open();
+  const engine = engineFor(inv, w.parts, { gate });
+  feedUntilRefused(gate, engine);
+  const chat = wireMeetingChat(inv, w.parts.telemetry.transcript, { send: async () => ({ sent: true }) } as never, gate);
+  let leftAt = -1;
+  const session = {
+    join: { async join(report: (s: string) => Promise<void>) { await report('active'); chat.letIn(); return 'admitted'; },
+      onRemoval: () => () => { /* */ }, async leave() { leftAt = Date.now(); }, async withdraw() { /* */ } },
+    pipeline: createLivePipeline({ startCapture: async () => async () => { w.deaf(); }, engine, onFault() { /* */ } }),
+    acts: { subscribe: () => () => { /* */ } }, aloneness: { onAlone: () => () => { /* */ } }, maxActiveMs: 0,
+    onReady(run: never) { chat.onReady(run); },
+  } as unknown as WiredSession;
+  // What a refusal closes is not kept: words owed after it are not asked for, so none are counted here.
+  await drive(label, session, w, inv, () => { w.stopping(); chat.onLine('Bob', line); }, () => {
+    for (let i = 0; i < 100; i++) gate.offer({ channel: 1, name: 'Ada', nameSource: 'platform', key: 'ada', pcm: Float32Array.from({ length: 320 }, (_, n) => tone(n, i)), tsMs: Date.now() + i * 20 });
+  }, false);
+  check(`${label}: the bot left the meeting at once`, leftAt >= 0 && leftAt - w.stopAt <= 1_000, JSON.stringify({ leftAt, stop: w.stopAt }));
+  check(`${label}: the chat closed the gate`, gate.state === 'closed', gate.state);
+}
+
 // Told to post a notice first, a backend cannot and stops itself: its pipeline still stops capture first and passes
 // a stop's budget on.
 {
@@ -152,7 +217,15 @@ async function voiceNote() {
 await call('call stopped through the API', 'api');
 await call('call ended by the stop word (a stop asked of the run)', 'stop word');
 await call('call whose room emptied', 'empty');
+await call('call at its time cap', 'cap');
+await call('call stopped through the API, then a termination signal during the wait', 'signal');
+check('the signal: the run ended before its watchdog', !exited);
 await voiceNote();
+await backend('meeting backend stopped through the API');
+await backend('meeting backend whose host removed the bot', true);
+await backend('meeting backend whose leave throws at once', false, true);
+await chatStop('a stop word', 'stop vexa');
+await chatStop('a participant who says no and cannot be left out', 'leave me out');
 
 console.log(failed ? `\n❌ ${failed} failed` : '\n✅ all passed');
 process.exit(failed ? 1 : 0);
