@@ -11,10 +11,10 @@ from __future__ import annotations
 import asyncio
 import math
 from contextlib import asynccontextmanager
-from typing import Any, Awaitable, Callable, Optional
+from typing import Any, Optional
 
 from vexa_meeting_api.bots.spawn.language_catalog import CATALOG
-from vexa_meeting_api.outputs.transcribe.ports import EveryMaster, SttTranscriber, Versions
+from vexa_meeting_api.outputs.transcribe.ports import EveryMaster, MasterResolver, SttTranscriber, Versions
 from vexa_meeting_api.outputs.transcribe.speakers import with_names
 
 
@@ -106,7 +106,7 @@ async def transcribe_meeting(
     *,
     store: Any,
     stt: SttTranscriber,
-    resolve_master: Callable[[int], Awaitable[Optional[bytes]]],
+    resolve_master: MasterResolver,
     user_id: int,
     meeting_id: int,
     language: Optional[str] = None,
@@ -285,7 +285,7 @@ async def _transcribe_first(
     *,
     store: Any,
     stt: SttTranscriber,
-    resolve_master: Callable[[int], Awaitable[Optional[bytes]]],
+    resolve_master: MasterResolver,
     user_id: int,
     meeting_id: int,
     language: Optional[str],
