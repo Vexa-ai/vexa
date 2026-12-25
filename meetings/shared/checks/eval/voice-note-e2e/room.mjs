@@ -5,7 +5,7 @@
 //
 //   SIGNIN_LINK_FILE=link.txt WAV=speech.wav WORDS=speech.txt TARGET=127.0.0.1:13000 node room.mjs
 //
-// The dashboard must take http://localhost:<LISTEN> as its own address (NEXTAUTH_URL): the browser reaches
+// The dashboard must take http://localhost:<the sign-in link's port> as its own address (NEXTAUTH_URL): the browser reaches
 // it through a relay of this script, which cuts the network. The link is a credential: it is read from
 // the file and never printed. Prints one JSON report; exits non-zero when a check fails.
 import { chromium, devices } from "playwright";
