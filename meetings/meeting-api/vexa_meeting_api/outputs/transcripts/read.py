@@ -5,7 +5,7 @@ from typing import Callable, Optional
 
 from fastapi import HTTPException
 
-from vexa_meeting_api.doors.inbound.caller import instant_param
+from vexa_meeting_api.doors.inbound.caller import instant_param, member_workspaces_of
 from vexa_meeting_api.outputs.transcripts.cursor import Cursor
 from vexa_meeting_api.outputs.transcripts.ports import TranscriptStore
 
@@ -88,7 +88,7 @@ class TranscriptReads:
             # the link resolves to the caller's own rows only. The newest row on that link the caller
             # reads as a workspace member (or a transcript viewer) is read through the exact-row door,
             # which decides access again.
-            member_workspaces = {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
+            member_workspaces = member_workspaces_of(x_user_workspaces)
             mid = await self.store.authorize_subscribe(user_id, platform, native_meeting_id, member_workspaces)
             if mid is not None:
                 doc = await self.store.get_transcript_by_id(user_id, mid, member_workspaces, **since_arg(cursor))

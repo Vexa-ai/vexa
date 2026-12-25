@@ -6,7 +6,7 @@ from typing import Any, Callable, Optional
 from fastapi import APIRouter, HTTPException, Header, Query, Request
 from fastapi.responses import JSONResponse
 
-from vexa_meeting_api.doors.inbound.caller import json_body, resolve_user_id
+from vexa_meeting_api.doors.inbound.caller import json_body, member_workspaces_of, resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import shared_meeting_readable
 from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_status
 from vexa_meeting_api.outputs.transcripts.ports import RedisBus, TranscriptStore
@@ -42,7 +42,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, reads: TranscriptReads
         x_user_workspaces: Optional[str] = Header(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        member_workspaces = {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
+        member_workspaces = member_workspaces_of(x_user_workspaces)
         cursor = cursor_of(since)
         doc = await store.get_transcript_by_id(user_id, meeting_id, member_workspaces, **since_arg(cursor))
         if doc is None:
@@ -256,7 +256,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, reads: TranscriptReads
         user_id = resolve_user_id(x_user_id)
         # Lane A: the gateway-injected set of shared workspaces the caller is a member of — authorizes a
         # subscribe to any meeting BOUND to one of them (not just meetings they own). Comma-separated ids.
-        member_workspaces = {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
+        member_workspaces = member_workspaces_of(x_user_workspaces)
         payload = await json_body(request)
         meetings = payload.get("meetings") if isinstance(payload, dict) else None
         if not isinstance(meetings, list) or not meetings:

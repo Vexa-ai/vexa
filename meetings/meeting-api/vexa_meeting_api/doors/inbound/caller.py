@@ -20,6 +20,12 @@ def resolve_user_id(x_user_id: Optional[str]) -> int:
         raise HTTPException(status_code=401, detail="Invalid user identity")
 
 
+def member_workspaces_of(x_user_workspaces: Optional[str]) -> "set[str]":
+    """The shared workspaces the caller is a member of, from the gateway's ``x-user-workspaces``
+    header (comma-separated ids). An absent header is no workspace."""
+    return {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
+
+
 def instant_param(value: Optional[str], param: str) -> Optional[datetime]:
     """An ISO-8601 query parameter; one that cannot be read is a 422, never silently ignored."""
     if value is None:

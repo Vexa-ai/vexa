@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException, Header, Query, Request
 from fastapi.responses import JSONResponse
 
-from vexa_meeting_api.doors.inbound.caller import instant_param, json_body, resolve_user_id
+from vexa_meeting_api.doors.inbound.caller import instant_param, json_body, member_workspaces_of, resolve_user_id
 from vexa_meeting_api.meeting.record.projection import own_row, project_response_data
 from vexa_meeting_api.meeting.record.retained_context import detail_fields
 from vexa_meeting_api.meeting.record.row_selection import resolve_owned_native, selected_row
@@ -75,7 +75,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
     ):
         user_id = resolve_user_id(x_user_id)
         changed_after = instant_param(updated_after, "updated_after")
-        member_workspaces = {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
+        member_workspaces = member_workspaces_of(x_user_workspaces)
         status_filter = status if status is not None else (NOT_PLANNED_STATUSES if exclude_planned else None)
         metadata_filter = None
         if metadata:
@@ -168,7 +168,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         x_user_workspaces: Optional[str] = Header(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        member_workspaces = {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
+        member_workspaces = member_workspaces_of(x_user_workspaces)
         meetings = await store.list_meetings(
             user_id, meeting_id=meeting_id, member_workspaces=member_workspaces)
         meeting = next((m for m in meetings if m.get("id") == meeting_id), None)
