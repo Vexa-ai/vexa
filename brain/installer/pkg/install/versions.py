@@ -1,9 +1,9 @@
 """Versions and ranges, and the one line of package.py that says them."""
+import ast
 import re
 
 from pkg.read import Refused
-
-LINE = re.compile(rb'(package\s*=\s*Package\(\s*"[^"]+"\s*,\s*")([0-9]+(?:\.[0-9]+)*)(")')
+from pkg.read.line import is_package_line
 
 
 def numbers(version):
@@ -37,8 +37,29 @@ def satisfies(version, wanted):
 
 
 def with_version(files, version):
-    """A package's files, its version line saying this version"""
-    line = files["package.py"]
-    if not LINE.search(line):
+    """A package's files, its version line saying this version: the second argument of the `package = Package(...)` statement, and
+    nothing else, a docstring that shows such a line included"""
+    source = files["package.py"]
+    at = version_at(source)
+    if at is None:
         raise Refused("package.py says no version: package = Package(\"Name\", \"1.0.0\", ...)")
-    return dict(files, **{"package.py": LINE.sub(lambda m: m.group(1) + version.encode() + m.group(3), line, count=1)})
+    row, start, end = at
+    lines = source.splitlines(keepends=True)
+    literal = lines[row][start:end]
+    quote = literal[-1:]
+    lines[row] = lines[row][:start] + literal[:literal.index(quote) + 1] + version.encode() + quote + lines[row][end:]
+    return dict(files, **{"package.py": b"".join(lines)})
+
+
+def version_at(source):
+    """(line index, first byte, end byte) of the version's text in the package statement, or None when it has none on one line"""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):                 # ValueError: a NUL byte, on the Pythons that do not call it a syntax error
+        return None
+    for statement in tree.body:
+        if is_package_line(statement) and isinstance(statement.value, ast.Call) and len(statement.value.args) == 2:
+            value = statement.value.args[1]
+            if isinstance(value, ast.Constant) and isinstance(value.value, str) and value.lineno == value.end_lineno:
+                return value.lineno - 1, value.col_offset, value.end_col_offset
+    return None

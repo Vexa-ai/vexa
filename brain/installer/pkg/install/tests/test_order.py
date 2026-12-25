@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 from pkg.install.install import by_use                                  # noqa: E402
-from pkg.install.versions import above, next_patch, satisfies           # noqa: E402
+from pkg.install.versions import above, next_patch, satisfies, with_version   # noqa: E402
 from pkg.read import Refused                                            # noqa: E402
 
 
@@ -27,6 +27,14 @@ class Order(unittest.TestCase):
         self.assertTrue(above("1.10.0", "1.9.0"))
         self.assertEqual(next_patch("1.4.9"), "1.4.10")
         self.assertRaises(Refused, satisfies, "1.0.0", "~1.0")
+
+    def test_the_version_is_written_into_the_package_line_only(self):
+        source = ('"""Notes.\n\n    package = Package("Example", "9.9.9")\n"""\nfrom pkg import Package\n\n'
+                  'package = Package("Notes", "1.0.0", uses={})\n').encode()
+        written = with_version({"package.py": source}, "1.0.4")["package.py"]
+        self.assertEqual(written, source.replace(b'"Notes", "1.0.0"', b'"Notes", "1.0.4"'))
+        self.assertRaises(Refused, with_version, {"package.py": b'"""package = Package("A", "1.0.0")"""\n'}, "1.0.1")
+        self.assertRaises(Refused, with_version, {"package.py": b'package = Package("A", "1.0.0")\x00\n'}, "1.0.1")
 
 
 if __name__ == "__main__":
