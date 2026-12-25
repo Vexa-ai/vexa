@@ -1,0 +1,11 @@
+{
+ "title": "the stop an erase begins with",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "erase",
+  "body": {
+   "op": "begin"
+  }
+ }
+}
