@@ -173,6 +173,8 @@ async def test_a_deleted_meeting_on_a_link_gives_way_to_one_the_viewer_may_read(
     store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="abc-defg-hij",
                        data={"transcript_viewers": [9], **gone})
     assert await store.authorize_subscribe(9, "google_meet", "abc-defg-hij") == shared
+
+
 async def test_a_shared_meeting_reads_by_its_link_behind_many_newer_ones():
     from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
     from vexa_meeting_api.outputs.transcripts.read import TranscriptReads

@@ -144,7 +144,6 @@ def test_ledger_is_newest_first_and_capped():
     assert [r["event_id"] for r in rows] == ["evt_4", "evt_3", "evt_2"]  # newest first
 
 
-
 async def test_a_retry_that_delivers_is_the_newest_row_of_the_history(fake_redis):
     """The first send answers 500 and is queued; the retry answers 200. The owner's history, in the Redis
     ledger production uses, ends with the event delivered."""

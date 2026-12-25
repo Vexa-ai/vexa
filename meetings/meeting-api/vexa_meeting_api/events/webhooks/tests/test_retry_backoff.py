@@ -890,7 +890,6 @@ async def test_dead_letter_leaves_processing_empty(fake_redis):
     assert await fake_redis.llen(DEAD_LETTER_KEY) == 1, "it landed in the dead-letter list"
 
 
-
 async def test_a_silent_host_does_not_hold_up_another_hosts_retries(fake_redis):
     """Entries of a host that times out are put back unsent after its first timeout in a pass, as they
     were; another host's entry is sent in the same pass."""
