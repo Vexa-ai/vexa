@@ -126,9 +126,9 @@ def require_library_seam(mcp: Any, attribute: str,
     quietly. Without it the failure is an `AttributeError` from the middle of `create_app`, naming
     a line rather than the contract — and if anyone ever softened that to a `getattr` default, the
     service would boot and simply stop rendering refusals structurally, which is the silent version
-    of the same defect. `streamable_http` holds its three seams of the HTTP transport
-    (`handle_fastapi_request`, `_ensure_session_manager_started`, `_session_manager`) to the same
-    check, with its own ``purpose``.
+    of the same defect. `streamable_http` holds the seams it reads of the HTTP transport
+    (`TRANSPORT_SEAMS`) and the session manager's `_task_group` to the same check, with its own
+    ``purpose``.
     """
     if not hasattr(mcp, attribute):
         raise RuntimeError(

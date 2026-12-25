@@ -21,6 +21,7 @@ from typing import Any
 
 from fastapi import HTTPException, Request, Response
 from fastapi_mcp.transport.http import FastApiHttpSessionManager
+from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from starlette.types import Receive, Scope, Send
 
 from .tool_errors import require_library_seam
@@ -52,7 +53,7 @@ async def _manager_running(transport: FastApiHttpSessionManager) -> bool:
     busy process, or two that arrive together, are answered 500 ("Task group is not initialized")."""
     await transport._ensure_session_manager_started()
     deadline = time.monotonic() + MANAGER_START_S
-    while getattr(transport._session_manager, "_task_group", None) is None:
+    while transport._session_manager._task_group is None:
         if transport._manager_task is None or transport._manager_task.done() or time.monotonic() > deadline:
             return False
         await asyncio.sleep(0.01)
@@ -76,6 +77,11 @@ async def handle_fastapi_request_streaming(
     )
 
 
+#: What this service reads or replaces on fastapi-mcp's HTTP transport.
+TRANSPORT_SEAMS = ("handle_fastapi_request", "_ensure_session_manager_started", "_session_manager", "_manager_task",
+                   "mcp_server")
+
+
 def install_streaming_http_transport(mcp: Any) -> None:
     """Patch the mounted FastApiMCP HTTP transport so sessioned GET SSE can start (#921)."""
     http_transport = getattr(mcp, "_http_transport", None)
@@ -83,9 +89,13 @@ def install_streaming_http_transport(mcp: Any) -> None:
         raise RuntimeError("FastApiMCP has no _http_transport — call mount_http() first")
     # Setting an attribute the library no longer calls would succeed and change nothing: sessioned
     # GET /mcp would hang again with no error. Refuse to start instead.
-    for seam in ("handle_fastapi_request", "_ensure_session_manager_started", "_session_manager"):
+    for seam in TRANSPORT_SEAMS:
         require_library_seam(http_transport, seam,
                              "this service replaces the request handler so a sessioned GET /mcp can stream")
+    # The session manager is made on the first request; one made here, never run, shows that the SDK
+    # still names the task group that tells a running manager.
+    require_library_seam(StreamableHTTPSessionManager(app=http_transport.mcp_server), "_task_group",
+                         "this service waits for the session manager to run before it hands it a request")
 
     async def _handle(request: Request) -> Response:
         return await handle_fastapi_request_streaming(http_transport, request)
