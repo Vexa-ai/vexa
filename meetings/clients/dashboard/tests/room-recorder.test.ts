@@ -88,6 +88,8 @@ beforeEach(async () => {
       if (answer === 200) deleted.push(url);
       return Response.json({}, { status: answer });
     }
+    // A part's name is written by POST …/annotate; only the other POSTs start a part.
+    if (init?.method === "POST" && url.endsWith("/annotate")) return Response.json({});
     if (init?.method === "POST") { notes++; if (postDelay) await new Promise((made) => setTimeout(made, postDelay)); }
     return Response.json({ id: notes, platform: "voice_note", native_meeting_id: `vn-${notes}`, created_at: "2026-01-01T10:00:00Z", segments, ...status });
   });
