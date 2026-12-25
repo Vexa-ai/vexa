@@ -24,7 +24,7 @@ HEARD_WITHOUT_TEXT = frozenset({
 
 
 # Of those, the one whose audio the bot did not send at all.
-NOT_SENT = "voice heard, too quiet to send"
+TOO_QUIET = "voice heard, too quiet to send"
 
 
 def heard_without_text(gap: Any) -> bool:
