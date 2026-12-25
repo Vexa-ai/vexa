@@ -2,7 +2,7 @@
 /**
  * arch-report.mjs — generate shared/docs/docs/governance/arch-compliance.mdx: each MODULARITY principle → the CI gate(s) that
  * read it → what each printed on this tree. The architecture guide names, for each rule, what reads it
- * (ARCHITECTURE.md §2/§4, P9). This renders that map for the modularity rules P2·P3·P4·P6·P12·P23, so
+ * (P9, shared/docs/docs/governance/architecture.mdx). This renders that map for the modularity rules P2·P3·P4·P6·P12·P23, so
  * the page shows the scripts' own output instead of a hand-written claim.
  *
  *   node shared/checks/tree/arch-report.mjs           # (re)generate shared/docs/docs/governance/arch-compliance.mdx

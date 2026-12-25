@@ -1,5 +1,5 @@
 /**
- * gate:graph — acyclic dependency graph + the allowed-edges seam (ARCHITECTURE.md §3, P3).
+ * gate:graph — acyclic dependency graph + the allowed-edges seam (P3, shared/docs/docs/governance/architecture.mdx).
  * Invoked by shared/checks/gates.mjs once packages exist; the rules below are the machine form of
  * the dependency-rules block. Extend as domains land (Stage 1+).
  */

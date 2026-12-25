@@ -1,7 +1,7 @@
 # Default values for the Vexa Helm chart.
 #
-# The v0.12 carved control plane = 4 long-running services (gateway · admin-api · meeting-api ·
-# runtime) + infra (postgres · redis). Recordings go to YOUR S3-compatible bucket
+# The meeting services (gateway, admin-api, meeting-api, runtime, mcp, dashboard and more) and,
+# unless managed ones are set, postgres and redis. Recordings go to YOUR S3-compatible bucket
 # (`storage.s3`, required) — the chart runs no object store. The runtime
 # spawns the bot ON DEMAND (it is NOT a service here): with
 # runtime.backend=k8s it launches it as a Pod under its ServiceAccount/RBAC; with backend=docker

@@ -15,9 +15,8 @@ __pycache__/
 .recordings/
 meetings/shared/deploy/execution-targets.json
 deploy/execution-targets.json
-# local test/debug artifacts (Playwright MCP screenshots + snapshots). The rule was added AFTER a
-# June 2026 session had already committed 17 page dumps of the hosted dashboard; those were removed
-# in 0.12.27. An ignore rule never untracks what is already tracked — check `git ls-files` too.
+# local test and debug files (Playwright MCP screenshots and snapshots). An ignore rule does not
+# untrack a file git already tracks.
 .playwright-mcp/
 /*.png
 # local Claude Code settings + worktrees (per-machine, never committed)

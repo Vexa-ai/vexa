@@ -364,6 +364,9 @@ we'd love to hear about it.
 | `turbo.json` | the order in which the TypeScript packages compile and test |
 | `.claude-plugin/marketplace.json` | makes the repository a Claude Code plugin marketplace with one plugin, `meetings/clients/claude-plugin` |
 | `glama.json` | names the maintainer for the Glama directory of MCP servers |
+| `server.json` | Vexa's hosted MCP endpoint as listed in the MCP server registry |
+| `osv-scanner.toml` | the dependency advisories the scan accepts, each with reason and expiry |
+| `.gitguardian.yaml` | the files the secret scanner skips: content hashes, not secrets |
 
 ---
 

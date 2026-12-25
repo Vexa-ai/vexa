@@ -4,7 +4,7 @@
 > human contract review (`pnpm seal:contracts` re-pins the hash).
 
 Several images fetch URLs a person or a model supplied: customer webhooks and calendar feeds
-(meeting-api), the transcription endpoint check (admin-api), custom-service calls and OAuth exchanges (the
+(meeting-api), the transcription endpoint check (identity), custom-service calls and OAuth exchanges (the
 credential broker), and the bot's transcription client. Each must refuse a URL that reaches this
 deployment or its cloud: one rule, written here.
 
@@ -47,7 +47,7 @@ Where each service applies it:
 |---|---|---|
 | meeting-api (`vexa_shared.outbound_url`) | customer webhook, at send; calendar feed fetch | `events/webhooks/sink.py`, `events/webhooks/http_transport.py` (the pinned transport), `schedule/calendar_sync/adapters.py` |
 | identity (`vexa_shared.outbound_url`) | the saved address for each participant's live sound (`PUT /user/participant-audio`), as written | `person/participant_audio.py` |
-| admin-api (`app/ssrf.py`) | saved webhook (`PUT /user/webhook`), saved transcription endpoint (`PUT /user/transcription`), saved calendar feed | `app/main.py`, `app/calendars.py` |
+| identity (`vexa_shared.outbound_url`) | saved webhook (`PUT /user/webhook`), saved transcription endpoint (`PUT /user/transcription`), saved calendar feed | `person/webhook_doors.py`, `person/transcription_doors.py`, `person/calendars.py` |
 | credential broker (`ssrf.py`) | custom-service calls and OAuth exchanges: the host must resolve only to public addresses | `secret_service.py`, `service_oauth.py` |
 | bot (`@vexa/transcribe-whisper` `url-guard.ts`) | the person's own transcription endpoint, on every request (`publicOnly` when the endpoint's owner is the customer) | `transcription-client.ts` |
 | meeting-api (`vexa_shared.outbound_url`) | a bot's `meeting_url`: the host must be the platform's (or, for Jitsi and Zoom front doors, the organisation's own) and resolve only to public or operator-listed addresses | `bots/spawn/meeting_host.py` |
@@ -58,7 +58,7 @@ The deployment's own endpoints, such as its bundled transcription service, are o
 
 **The one operator exception: `OperatorAllowance`.** An operator may name internal hosts and
 networks that ONE kind of fetch may reach: calendar feeds served inside a corporate network
-(`VEXA_CALENDAR_FEED_ALLOW`, read by meeting-api's ICS fetch and admin-api's save check) and meeting servers inside it
+(`VEXA_CALENDAR_FEED_ALLOW`, read by meeting-api's ICS fetch and identity's save check) and meeting servers inside it
 (`VEXA_MEETING_HOST_ALLOW`, read by meeting-api's spawn check and handed to the bot as invocation.v1
 `meetingHostAllow`, where `url-guard.ts` `parseAllowance` applies the same rule).
 `parse_allowance` builds it from deployment configuration and refuses a wildcard, a URL, a malformed
@@ -95,7 +95,7 @@ Deny tests:
 |---|---|---|
 | meeting-api | `meetings/meeting-api/vexa_meeting_api/events/webhooks/tests/test_ssrf.py` | `test_blocked_urls`, `test_dns_rebinding_to_private_blocked`, `test_sink_blocks_ssrf_without_touching_transport`, `test_every_form_of_an_internal_address_is_refused`, `test_a_name_resolving_to_any_form_of_an_internal_address_is_refused`, `test_a_connect_time_rebind_to_a_transition_form_never_dials` |
 | meeting-api, the case table | `meetings/meeting-api/vexa_meeting_api/events/webhooks/tests/test_outbound_url_vectors.py` | `test_address`, `test_hostname`, `test_url` |
-| admin-api | `meetings/identity/vexa_identity/person/tests/test_saved_url_guard.py` | `test_an_internal_feed_is_refused`, `test_a_saved_url_is_checked_without_a_lookup` |
+| identity | `meetings/identity/vexa_identity/person/tests/test_saved_url_guard.py` | `test_an_internal_feed_is_refused`, `test_a_saved_url_is_checked_without_a_lookup` |
 | meeting-api, the operator allowance | `meetings/meeting-api/vexa_meeting_api/schedule/calendar_sync/tests/test_internal_feed_allow.py` | `test_everything_else_stays_refused_with_an_allowance`, `test_a_listed_host_that_rebinds_to_metadata_at_connect_is_never_dialled`, `test_the_allowance_never_reaches_customer_webhooks`, `test_an_unsafe_or_malformed_entry_refuses_the_boot` |
-| admin-api, the operator allowance | `meetings/identity/vexa_identity/person/tests/test_calendar_enterprise.py` | `test_with_an_allowance_everything_else_internal_is_still_refused`, `test_an_unsafe_allowance_entry_is_refused` |
+| identity, the operator allowance | `meetings/identity/vexa_identity/person/tests/test_calendar_enterprise.py` | `test_with_an_allowance_everything_else_internal_is_still_refused`, `test_an_unsafe_allowance_entry_is_refused` |
 | bot | `meetings/bot/modules/whisper/src/tests/url-guard.test.ts` | checks `address <addr>`, `url <url>` (every table row), `lookup refuses when any answer is internal`, `customer endpoint refused: …`, `the internal server was never reached` |

@@ -1,7 +1,6 @@
-# shared/checks/probe — the standing full-journey smoke probe (`make probe`)
+# shared/checks/probe — one bot's whole journey through a running install (`make probe`)
 
-The hot-loop entry point an agent or operator drops a debugging hypothesis into: ONE
-journey driven entirely through a surface's gateway front door — **spawn → schedule →
+Drives ONE journey entirely through a surface's gateway front door — **spawn → schedule →
 boot → join → transcribe → live-view → stop** — followed by a one-shot all-component
 log sweep (the parallel failure inventory). Each stage prints Expected / Actual /
 Verdict; any red fails the command (exit 1) after the sweep still runs. No real
@@ -26,7 +25,7 @@ command, and runs the ONE shared journey here.
 | File | Role |
 |---|---|
 | `journey.sh` | the shared journey: stages S0–S8, the one contract all surfaces fan into |
-| `ws_tail.py` | live `/ws` feed listener started BEFORE spawn (reuses `meetings/shared/deploy/compose/tests/_ws.py` — no new WS client) |
+| `ws_tail.py` | live `/ws` feed listener started BEFORE spawn (reuses `meetings/shared/deploy/compose/tests/_ws.py`) |
 | `link_tail.py` | follows the person's stream of calls, `GET /link/events`, from before the spawn; S6 asks it whether the probe's meeting was in it |
 
 ## Modes

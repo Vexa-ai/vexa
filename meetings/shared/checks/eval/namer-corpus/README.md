@@ -5,10 +5,8 @@ against the one sample guaranteed to agree with it. This harness replays **every
 tape reachable to the workspace** through two builds of `TrackNamer` and scores both against
 ground truth established independently of either.
 
-It exists because of meeting 26424, where a name was accepted at +35 s on 3.8 s of evidence and
-half a meeting printed under the wrong human's name (Vexa-ai/vexa#1221). The fix for that
-(Vexa-ai/vexa#1228) is correct on 26424 by construction. The question this harness answers is
-the other one: **what does it do to the twenty-four tapes it was not written for?**
+A naming fix is right by construction on the meeting it was written for; this harness asks
+**what it does to every other tape**.
 
 ## Why the namer replays without audio, and why that matters
 
@@ -53,8 +51,7 @@ not use**. Three lines are available; the first is primary and the others corrob
    away entirely. The premature-acceptance hazard has no window to fire in, so the names that
    come out are what the evidence says with the timing hazard removed.
 
-3. **Linguistic self-incrimination** — the vocative / self-identification judge of
-   Vexa-ai/vexa#1224, measured at flagged-precision 1.0 in Vexa-ai/vexa#1225. Carried per tape
+3. **Linguistic self-incrimination** — the vocative / self-identification judge. Carried per tape
    where a verdict exists.
 
 **A track whose truth cannot be established is listed as excluded with its reason**, and is

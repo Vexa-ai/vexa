@@ -105,7 +105,7 @@ function walkDirs(dir = ROOT, acc = []) {
     if (gitIgnoredDirs().has(p)) continue;
     let s; try { s = statSync(p); } catch { continue; }
     if (s.isDirectory()) {
-      if (existsSync(join(p, ".gateignore"))) continue;   // vendored subtree — opted out of the per-dir gates (refactor pending)
+      if (existsSync(join(p, ".gateignore"))) continue;   // a folder whose .gateignore says why it is out of the per-folder gates
       acc.push(p); walkDirs(p, acc);
     }
   }
@@ -342,7 +342,7 @@ function gateCapabilities() {
   return true;
 }
 
-// gate:schema (P4/P8) — schemas/*.v1 goldens conform on both languages (real in Stage 1)
+// gate:schema (P4/P8) — schemas/*.v1 goldens conform on both languages
 function gateSchema() {
   const contracts = walkDirs().filter(
     (d) => /(^|\/)contracts\/[^/]+\.v\d+$/.test(rel(d).replace(/\\/g, "/")) && existsSync(join(d, "validate.mjs"))
@@ -434,7 +434,7 @@ function gatePython() {
   return true;
 }
 
-// gate:stack — the Group-1 backing-stack evals (postgres·redis·admin-api). A stack-eval package
+// gate:stack — the backing-stack evals (postgres·redis·admin-api). A stack-eval package
 // is a Python package (pyproject + tests/) whose tests/ carries a `test_stack_*.py`. Runs them via
 // `uv run pytest`. AUTONOMOUS: the evals use testcontainers (ephemeral docker PG+Redis), no live
 // stack. Green-on-empty. Where docker is absent the evals self-skip (pytest exit 0) → green-or-skip;
@@ -475,7 +475,7 @@ function gateCompose() {
   return true;
 }
 
-// gate:compose-stress (A:V2) — the control plane under CONCURRENT load (N mock bots at once): enforcement
+// gate:compose-stress — the control plane under CONCURRENT load (N mock bots at once): enforcement
 // holds (max-bots never overspills), every FSM reaches terminal under contention. OPT-IN + green-or-skip:
 // runs ONLY when COMPOSE_STRESS=1 (heavy → not in the routine `all`; `all` skips it green). Set
 // MOCK_BOT=1 + BROWSER_IMAGE=mock-bot:dev too; delegates to the same real-stack runner (stress_test.py
@@ -488,7 +488,7 @@ function gateComposeStress() {
   return gateCompose();   // COMPOSE_STRESS=1 makes meetings/shared/deploy/compose/tests/stress_test.py run on the live stack
 }
 
-// gate:compose-chaos (A:V3) — the control plane RECOVERS from injected dependency faults (a redis/meeting-api
+// gate:compose-chaos (P18) — the control plane RECOVERS from injected dependency faults (a redis/meeting-api
 // blip via docker pause/unpause): the FSM still reaches a clean terminal (retry/backoff), never a silent
 // stall (P18). OPT-IN + green-or-skip: runs ONLY when COMPOSE_CHAOS=1 (heavy; not in the routine `all`).
 // Set MOCK_BOT=1 + BROWSER_IMAGE=mock-bot:dev; delegates to the same real-stack runner (chaos_test.py).
@@ -513,7 +513,7 @@ function gateNode() {
   return true;
 }
 
-// gate:eval-baseline (P19, Lane B / B:V2) — the WORKER-L4 eval is a standing, REUSABLE instrument: the
+// gate:eval-baseline (P19) — the live-meeting eval is a standing, REUSABLE instrument: the
 // bot-eval verdict oracle self-test (meetings/bot/eval/verify.sh — clean→PASS, misattr→FAIL→brick)
 // passes OFFLINE, and the recorded ground truth (meetings/shared/checks/eval/BASELINE.md) exists. This gates that the
 // instrument is ready + calibrated; the live L4 SCORING (the bot on a real meeting ≥ BASELINE) is the
@@ -920,7 +920,7 @@ function gateRuntimeParity() {
   return true;
 }
 
-// gate:health (P-ops) — every long-running HTTP service answers a conforming liveness /health.
+// gate:health (P18) — every long-running HTTP service answers a conforming liveness /health.
 // Discovers Python service packages that build a FastAPI app; each MUST ship tests/test_health.py
 // and it MUST pass (asserting GET /health → 200 {status:"ok", service}). A package with no
 // app is correctly out of scope. NOT green-on-empty for a service that has an app but
@@ -975,7 +975,6 @@ function gateAccess() {
 // The KNOWN_GAPS.json ledger is the audited exception path: adding a row is a deliberate, diff-visible
 // change in the sealed contracts dir (it is NOT a *.schema.json, so it does not move the api.v1 seal hash).
 // RED if the proof is absent — an ungated contract is the gap this closes.
-// L4 extension: live input-fuzzing (schemathesis vs the running OpenAPI) is the dynamic half.
 function gateContractConformance() {
   const pkgs = pyPackages().filter((d) => testsOf(d, /^test_contract_conformance\.py$/).length);
   if (!pkgs.length) return fail(["gate:contract-conformance — no test_contract_conformance.py (api.v1↔impl conformance is unproven)"]);
@@ -987,7 +986,7 @@ function gateContractConformance() {
   return true;
 }
 
-// gate:tracing (O-OBS-1) — a synthetic multi-service request threads ONE trace_id through every
+// gate:tracing (P18) — a synthetic multi-service request threads ONE trace_id through every
 // hop's STRUCTURED log; every line conforms to logevent.v1; a freeform/untraced line fails. The
 // logevent.v1 envelope must exist and the test_tracing.py eval must pass. RED if either is absent.
 function gateTracing() {
@@ -1003,7 +1002,7 @@ function gateTracing() {
   return true;
 }
 
-// gate:replay (O-TEL-2) — a stored captured-signal.v1/tape replays through the EXACT pipeline to
+// gate:replay (P8) — a stored captured-signal.v1/tape replays through the EXACT pipeline to
 // its expected transcript, deterministically (same in ⇒ same out). Discovers any package exposing a
 // `replay` script and runs it. RED if none — a replay loop with no proof is a gap. (Runs after
 // gate:node so the pipeline dist it imports is freshly built.)
@@ -1021,7 +1020,7 @@ function gateReplay() {
   return true;
 }
 
-// gate:telemetry (O-TEL-1/3) — captured-signal.v1 + flagged-issue.v1 exist (their goldens conform
+// gate:telemetry (P18) — captured-signal.v1 + flagged-issue.v1 exist (their goldens conform
 // via gate:schema), and the capture-bridge TelemetrySink tap is proven by src/telemetry/tests/telemetry.test.ts (a
 // fed frame reaches the sink, conforms, round-trips through @vexa/capture-codec). RED if a contract
 // or the tap test is absent. (Runs after gate:node for a fresh build.)
@@ -1039,7 +1038,7 @@ function gateTelemetry() {
   return true;
 }
 
-// gate:eval (P-completeness) — the umbrella enforcer: EVERY essential path (Groups 2–8) ships an
+// gate:eval (P19) — the umbrella enforcer: EVERY essential path ships an
 // offline eval harness. This is a PRESENCE/completeness check (a path with no harness is RED); the
 // harnesses' PASS/FAIL is enforced by the per-language + per-path runner gates above. Delete any
 // path's eval and this gate goes red — "the autonomous eval IS the bar" cannot silently regress.
@@ -1974,7 +1973,6 @@ function gateBankProfile() {
   console.log("  ✓ gate:bank-profile — bank profile green: install, posture and meeting");
   return true;
 }
-const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "product-version": gateProductVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, capabilities: gateCapabilities, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "image-sources": gateImageSources, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "brain-meetings": gateBrainMeetings, "brain-packages": gateBrainPackages, "brain-install": gateBrainInstall };
 // gate:image-sources — every path a Dockerfile copies from its context exists (release/image-sources.mjs).
 // Reads files, runs no docker: a COPY of a removed folder otherwise fails only when the image is made.
 function gateImageSources() {
@@ -2102,10 +2100,60 @@ function gateBrainMeetings() {
   return true;
 }
 
+const GATES = {
+  readme: gateReadme,
+  "lite-makefile": gateLiteMakefile,
+  "docs-version": gateDocsVersion,
+  "product-version": gateProductVersion,
+  "docs-links": gateDocsLinks,
+  dataflow: gateDataflow,
+  calm: gateCalm,
+  isolation: gateIsolation,
+  "isolation-py": gateIsolationPy,
+  exports: gateExports,
+  graph: gateGraph,
+  "graph-py": gateGraphPy,
+  schema: gateSchema,
+  "contract-version": gateContractVersion,
+  "config-contract": gateConfigContract,
+  "db-schema": gateDbSchema,
+  "db-budget": gateDbBudget,
+  python: gatePython,
+  stack: gateStack,
+  node: gateNode,
+  health: gateHealth,
+  access: gateAccess,
+  tracing: gateTracing,
+  replay: gateReplay,
+  telemetry: gateTelemetry,
+  eval: gateEval,
+  licenses: gateLicenses,
+  "image-licenses": gateImageLicenses,
+  "runtime-parity": gateRuntimeParity,
+  compose: gateCompose,
+  "execution-env": gateExecutionEnv,
+  "test-isolation": gateTestIsolation,
+  "arch-report": gateArchReport,
+  capabilities: gateCapabilities,
+  "compose-stress": gateComposeStress,
+  "compose-chaos": gateComposeChaos,
+  "bank-profile": gateBankProfile,
+  "eval-baseline": gateEvalBaseline,
+  "contract-conformance": gateContractConformance,
+  "domain-doors": gateDomainDoors,
+  "image-sources": gateImageSources,
+  "fact-parity": gateFactParity,
+  "vendor-payload": gateVendorPayload,
+  "host-demands": gateHostDemands,
+  "brain-meetings": gateBrainMeetings,
+  "brain-packages": gateBrainPackages,
+  "brain-install": gateBrainInstall,
+};
+
 const which = process.argv[2] || "all";
 
 // `seal` (not a gate) — (re)freeze the current published contracts into meetings/shared/checks/seals/contracts.json.
-// Run when sealing Stage 1 or when re-sealing a back-compatible change (contract review).
+// Run when re-sealing a back-compatible change (contract review).
 if (which === "seal") {
   const seal = {};
   for (const d of contractVersionDirs().sort()) seal[rel(d).replace(/\\/g, "/")] = schemaHash(d);
