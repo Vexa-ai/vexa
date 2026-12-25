@@ -20,10 +20,14 @@ import { RELEASE } from "@/lib/release-version";
  * staging displayed 0.12.18 while the cluster served 0.12.22-rc.3 — and it
  * could not be, because nothing failed when it drifted.
  *
- * When the gateway cannot be reached, `backend` is null and `backendStatus` is
- * "unreachable". The UI then says "unknown". It never substitutes a
- * remembered, configured or compiled-in value: a version string that is wrong
- * is worse than one that is absent, because a reader acts on it.
+ * When the gateway cannot be asked, `backend` is the release version set for
+ * this deployment in RELEASE_VERSION or PLATFORM_VERSION, if one is set:
+ * `backendStatus` is then "ok" and `versionSource` is "release-pin", so the UI
+ * can tell it apart. With neither, `backend` is null and `backendStatus` is
+ * "unreachable", or "unconfigured" when VEXA_API_URL is unset; the UI says
+ * "unknown". It never substitutes a remembered or compiled-in value: a version
+ * string that is wrong is worse than one that is absent, because a reader acts
+ * on it.
  */
 
 // Never prerendered, never cached: the whole point is that the answer can

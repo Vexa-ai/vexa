@@ -50,13 +50,14 @@ export default function MCPPage() {
     return `${key.slice(0, 8)}${"*".repeat(8)}${key.slice(-4)}`;
   };
 
-  const buildMCPConfig = (masked: boolean): string => {
+  // VS Code reads its servers under "servers"; Cursor and Claude Code under "mcpServers".
+  const buildMCPConfig = (masked: boolean, serversKey: "mcpServers" | "servers" = "mcpServers"): string => {
     const mcpUrl = getMCPUrl();
     const rawKey = config?.authToken || "<api-key>";
     const apiKey = masked && config?.authToken ? maskKey(rawKey) : rawKey;
 
     return JSON.stringify({
-      mcpServers: {
+      [serversKey]: {
         Vexa: {
           command: "npx",
           args: [
@@ -137,7 +138,7 @@ export default function MCPPage() {
       return;
     }
 
-    const configJson = copyableConfig();
+    const configJson = buildMCPConfig(false, "servers");
     copyToClipboard(configJson);
 
     const blob = new Blob([configJson], { type: "application/json" });
@@ -151,7 +152,7 @@ export default function MCPPage() {
     URL.revokeObjectURL(url);
 
     toast.success("Config downloaded and copied!", {
-      description: "Save the downloaded mcp.json to ~/.vscode/mcp.json (or merge into existing file).",
+      description: "Run MCP: Open User Configuration in VS Code and merge its servers entry into that file. It holds your key: keep it out of any project folder you commit.",
       duration: 10000,
     });
   };
@@ -173,7 +174,7 @@ export default function MCPPage() {
         <Card className="cursor-pointer hover:bg-muted/30 transition-colors" onClick={handleCursorInstall}>
           <CardContent className="pt-6 pb-6 flex items-center gap-4">
             <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center">
-              <Image src="/icons/cursor.svg" alt="Cursor" width={24} height={24} className="dark:invert" />
+              <Image src={withBasePath("/icons/cursor.svg")} alt="Cursor" width={24} height={24} className="dark:invert" />
             </div>
             <div>
               <p className="font-medium">Connect to Cursor</p>
@@ -184,7 +185,7 @@ export default function MCPPage() {
         <Card className="cursor-pointer hover:bg-muted/30 transition-colors" onClick={handleVSCodeInstall}>
           <CardContent className="pt-6 pb-6 flex items-center gap-4">
             <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center">
-              <Image src="/icons/vscode.svg" alt="VS Code" width={24} height={24} />
+              <Image src={withBasePath("/icons/vscode.svg")} alt="VS Code" width={24} height={24} />
             </div>
             <div>
               <p className="font-medium">Connect to VS Code</p>
@@ -232,16 +233,22 @@ export default function MCPPage() {
               <code className="bg-background px-1.5 py-0.5 rounded text-xs">~/.cursor/mcp.json</code>
             </p>
             <p>
-              <strong>VS Code:</strong>{" "}
-              <code className="bg-background px-1.5 py-0.5 rounded text-xs">~/.vscode/mcp.json</code>
+              <strong>VS Code:</strong> the user configuration (command{" "}
+              <code className="bg-background px-1.5 py-0.5 rounded text-xs">MCP: Open User Configuration</code>), with{" "}
+              <code className="bg-background px-1.5 py-0.5 rounded text-xs">servers</code> in place of{" "}
+              <code className="bg-background px-1.5 py-0.5 rounded text-xs">mcpServers</code> (the Connect to VS Code file has it so)
             </p>
             <p>
-              <strong>Claude Code:</strong>{" "}
-              <code className="bg-background px-1.5 py-0.5 rounded text-xs">~/.claude/mcp.json</code>
+              <strong>Claude Code:</strong> user scope,{" "}
+              <code className="bg-background px-1.5 py-0.5 rounded text-xs">claude mcp add-json --scope user Vexa &apos;&lt;the Vexa entry&gt;&apos;</code>
             </p>
             <p className="text-xs pt-2">
-              If you already have an mcp.json file, merge the Vexa entry into the existing{" "}
-              <code className="bg-background px-1.5 py-0.5 rounded text-xs">mcpServers</code> object.
+              The configuration holds your key. Keep it in these user-level places, not in a project folder you commit.
+            </p>
+            <p className="text-xs pt-2">
+              If the file already exists, merge the Vexa entry into its existing{" "}
+              <code className="bg-background px-1.5 py-0.5 rounded text-xs">mcpServers</code> (VS Code:{" "}
+              <code className="bg-background px-1.5 py-0.5 rounded text-xs">servers</code>) object.
             </p>
           </div>
         </CardContent>

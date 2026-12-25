@@ -582,15 +582,17 @@ export interface VexaUser {
   created_at: string;
 }
 
-export interface VexaUserWithTokens extends VexaUser {
-  api_tokens: APIToken[];
-}
-
-export interface APIToken {
-  id: string;
-  token: string; // Only visible once at creation
-  user_id: string;
-  created_at: string;
+/** A key as admin-api lists it: what it is, never its value, which is shown once when it is made. */
+export interface AdminKey {
+  id: number;
+  user_id: number;
+  scopes: string[];
+  name: string | null;
+  created_at: string | null;
+  last_used_at: string | null;
+  expires_at: string | null;
+  /** The key of a signed-in browser, not one the person made. */
+  sign_in: boolean;
 }
 
 export interface CreateUserRequest {
