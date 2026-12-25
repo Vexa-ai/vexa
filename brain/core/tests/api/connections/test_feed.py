@@ -139,4 +139,12 @@ feed.Feed.end = end
 C.add("a reader joining as the upstream ends gets a feed of its own, not the one that is over",
       JOINED and JOINED[0] is not None and JOINED[0] is not first and OPENED == [None, 1100], (OPENED, JOINED, first))
 
+# 5. a reader that stops reading holds the feed's lines at most FEED_LAG_S: then it is cut off, and the feed reads on for the others
+GATE.clear(); OPENED.clear(); feed.FEEDS.clear(); feed.FEED_LAG_S = 0.2
+stuck = object()                                                       # counted in at mark 0, and never reads a line
+f5 = feed.feed_get(("conn-a", "me", "stall", json.dumps({"m": 1}, sort_keys=True, separators=(",", ":"))), "me", D, "stall", {"m": 1}, None, stuck)[0]
+C.add("a stalled reader is cut off after FEED_LAG_S, and the feed reads every line on",
+      until(lambda: f5.lines and f5.lines[-1][0] == 1100) and stuck in f5.cut and stuck not in f5.need, (f5.lines[-1:], len(f5.cut)))
+GATE.set()
+
 C.done("test_feed")
