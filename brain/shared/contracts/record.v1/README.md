@@ -21,6 +21,7 @@ This contract gives each its source and body, and the function that writes it.
 | link_remove | `core` | `{op:"link.remove", lid, kind, side}` | link_rec (records/history.sql) |
 | node_key, key_alias | `core` | `{op:"node.key"}` or `{op:"key.alias"}`, with `key` and `space?` | core_key_rec (records/keys.sql) |
 | consent_used | `consent-used` | `{consent_used, group}` | link_rights (access/guard.sql) |
+| write_rules_off, write_rules_set | `core:write-rules` | `{kind:"WriteRulesEnforce", op:"off"\|"set", before, after, reason?}`, on the operator's group | none now: written by core_write_enforce_off and core_setting_set before 1.0, kept in the history (`x-history`) |
 | erase | `erase` | `{op:"erase", hash, nodes, links, facts, acts_by_others}` | core_erase_self (records/erase.sql) |
 | lease | `queue` | `{op:"lease", lease, until}` | core_claim_next (work/queue.sql) |
 | done | `queue` | `{op:"done", lease, result}` | core_done (work/queue.sql) |
@@ -43,4 +44,6 @@ instead (fact_cause). Source `core` is written by the role `core_rec` only (fact
 ## How it is checked
 
 `shared/checks/gates/contractcode`: every function of core/sql that inserts a fact is the writer of a shape, and every writer is such a
-function; a writer's body names the shape's source, op and required keys; every key a writer builds is in one of its shapes.
+function; a writer's body names the shape's source, op and required keys; every key a writer builds is in one of its shapes. A shape
+that no function writes any more stays, marked `x-history`, since its facts stay in the history a reader may meet: record.v1 only
+grows.

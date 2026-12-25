@@ -1,5 +1,5 @@
 {
- "$comment": "One shape per fact a function of core/sql writes: its source and body, the function (x-writer), its file (x-sql) and, where its caller hands it the body, that caller (x-called-by). A fact written inside an automation, or in a tool session with a lease, also carries cause, which fact_cause adds. shared/checks/gates/contractcode checks the writers against core/sql.",
+ "$comment": "One shape per fact a function of core/sql writes: its source and body, the function (x-writer), its file (x-sql) and, where its caller hands it the body, that caller (x-called-by). A fact written inside an automation, or in a tool session with a lease, also carries cause, which fact_cause adds. shared/checks/gates/contractcode checks the writers against core/sql. A shape with x-history in place of x-writer is one no function writes any more: it stays, as facts of its shape stay in the history.",
  "$defs": {
   "cap_limit": {
    "additionalProperties": false,
@@ -1354,6 +1354,104 @@
    "type": "object",
    "x-sql": "work/worker.sql",
    "x-writer": "core_worker_record"
+  },
+  "write_rules_off": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "after": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "before": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "kind": {
+       "const": "WriteRulesEnforce"
+      },
+      "op": {
+       "const": "off"
+      },
+      "reason": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind",
+      "op",
+      "before",
+      "after",
+      "reason"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core:write-rules"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-history": "written by core_write_enforce_off until the core of 1.0, which writes it no more; kept in the history of every brain that ran before, so a reader of the stream still meets it"
+  },
+  "write_rules_set": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "after": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "before": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "kind": {
+       "const": "WriteRulesEnforce"
+      },
+      "op": {
+       "const": "set"
+      }
+     },
+     "required": [
+      "kind",
+      "op",
+      "before",
+      "after"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core:write-rules"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-history": "written by core_setting_set until the core of 1.0, which writes it no more; kept in the history of every brain that ran before, so a reader of the stream still meets it"
   }
  },
  "$id": "urn:brain:contract:record.v1",
@@ -1375,6 +1473,12 @@
   },
   {
    "$ref": "#/$defs/consent_used"
+  },
+  {
+   "$ref": "#/$defs/write_rules_off"
+  },
+  {
+   "$ref": "#/$defs/write_rules_set"
   },
   {
    "$ref": "#/$defs/erase"
