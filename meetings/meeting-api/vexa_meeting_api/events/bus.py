@@ -1,4 +1,5 @@
-"""Meeting facts handed to an outside events API: a meeting started, completed, or was shared.
+"""Meeting facts handed to an outside events API (flows, at ``VEXA_FLOWS_API_URL``): a meeting started,
+completed, or was shared.
 
 A publish is a fact handed over, never a question: nothing a meeting does depends on whether it was
 heard, and a deployment with no events API configured runs meetings the same way. This serves an installation that runs an events engine
