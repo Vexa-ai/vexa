@@ -5,6 +5,9 @@
 //   node release/version.mjs set 0.13.4   write that version to package.json and every surface
 // gate:docs-version runs the check, so a surface left behind at a release cut reds CI.
 //
+// IMAGE_TAG may name a release candidate of the version (v0.13.4-rc.2): the images a checkout installs
+// before its release is published.
+//
 // Not listed here on purpose: the "minimum version" statements in contracts and docs ("a bot older
 // than v0.13.2 …") are facts about when something changed, and LEGACY_DUAL_PUSH_ENDS_AFTER in
 // image-names.mjs names the one release that renames the images. Neither follows the line's version.
@@ -16,7 +19,7 @@ const ROOT_DEFAULT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // Each surface: the file, a pattern whose group 1 is the version, and how to write a version back.
 export const SURFACES = [
-  { file: "deploy/compose/.env.example", re: /^IMAGE_TAG=v(\S+)$/m, write: (v) => `IMAGE_TAG=v${v}` },
+  { file: "deploy/compose/.env.example", re: /^IMAGE_TAG=v(\S+?)(?:-rc\.\d+)?$/m, write: (v) => `IMAGE_TAG=v${v}` },
   { file: "deploy/helm/charts/vexa/Chart.yaml", re: /^appVersion:\s*"([^"]+)"$/m, write: (v) => `appVersion: "${v}"` },
   { file: "docs/docs/changelog.mdx", re: /docs-reflects:\s*([0-9A-Za-z.\-]+)/, write: (v) => `docs-reflects: ${v}` },
   { file: "docs/docs/changelog.mdx", re: /These docs reflect Vexa `v([^`]+)`/, write: (v) => `These docs reflect Vexa \`v${v}\`` },

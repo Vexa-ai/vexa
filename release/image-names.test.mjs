@@ -112,7 +112,8 @@ test("compose installs the checkout's own release, an immutable tag", async () =
   const { readFileSync } = await import("node:fs");
   const env = readFileSync(new URL("../deploy/compose/.env.example", import.meta.url), "utf8");
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  assert.equal(/^IMAGE_TAG=(.*)$/m.exec(env)?.[1], `v${pkg.version}`);
+  const tag = /^IMAGE_TAG=(.*)$/m.exec(env)?.[1] ?? "";
+  assert.equal(tag.replace(/-rc\.\d+$/, ""), `v${pkg.version}`);
 });
 
 // Positive parity: compose and the chart run exactly the image-names set — every service image is
