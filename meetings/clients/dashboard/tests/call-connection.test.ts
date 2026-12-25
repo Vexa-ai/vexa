@@ -16,11 +16,7 @@ function connects(...errors: unknown[]) {
 }
 
 describe("why a connection to the call did not open", () => {
-  it("a full room is told as full", () => {
-    expect(whyNotConnected(refused("max participants exceeded"))).toBe("full");
-    expect(whyNotConnected(refused("room is full", 429))).toBe("full");
-  });
-  it("any other refusal by the server is a refusal", () => {
+  it("a refusal by the server is a refusal", () => {
     expect(whyNotConnected(refused("invalid token"))).toBe("refused");
     expect(whyNotConnected(refused("permissions denied", 401))).toBe("refused");
   });
@@ -49,11 +45,6 @@ describe("opening the connection", () => {
     const { made, connect } = connects(...Array.from({ length: CONNECT_TRIES }, timedOut));
     expect(await openConnection(connect, always)).toBe("lost");
     expect(made.calls).toBe(CONNECT_TRIES);
-  });
-  it("does not try again into a full call, and says it is full", async () => {
-    const { made, connect } = connects(refused("max participants exceeded"));
-    expect(await openConnection(connect, always)).toBe("full");
-    expect(made.calls).toBe(1);
   });
   it("does not try again when the server refused the person", async () => {
     const { made, connect } = connects(refused("invalid token"));

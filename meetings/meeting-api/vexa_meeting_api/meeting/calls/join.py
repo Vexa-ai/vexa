@@ -10,8 +10,9 @@ import secrets
 from typing import Any, Optional
 
 from vexa_meeting_api.meeting.calls.deployment import Calls
-from vexa_meeting_api.meeting.calls.errors import CallRequestRefused, NoSuchCall
+from vexa_meeting_api.meeting.calls.errors import CallFull, CallRequestRefused, NoSuchCall
 from vexa_meeting_api.meeting.calls.invite import invite_holds, invite_secret, link_number
+from vexa_meeting_api.meeting.calls.limits import CallLimits
 from vexa_meeting_api.meeting.calls.livekit_tokens import participant_token
 from vexa_meeting_api.meeting.calls.seat import IDENTITY_RE, account_identity, seat_for, seated_identity
 
@@ -53,6 +54,7 @@ async def join(calls: Calls, room: str, *, invite: Any, name: Any, transcribe: A
         seated = seated_identity(calls.config, room, seat)
         identity = seated if seated and seated.startswith("g:") else f"g:{secrets.token_hex(8)}"
         shown += GUEST_SUFFIX
+    await _seat_free(calls, room, identity)
     return {
         "room": room,
         "url": calls.config.url,
@@ -113,6 +115,17 @@ async def _invited(calls: Calls, room: str, invite: Any) -> dict:
     if not invite_holds(calls.config, room, notice, invite):
         raise NoSuchCall()
     return notice
+
+
+async def _seat_free(calls: Calls, room: str, identity: str) -> None:
+    """`CallFull` when the room already holds as many people as it takes. The media server refuses one more too, but
+    only by closing the connection, which a page cannot tell from a lost one. The listener is hidden and takes no
+    place; a person coming back takes their own place again."""
+    limit = CallLimits.from_env().max_participants
+    taken = [p for p in await calls.rooms.list_participants(room)
+             if p.get("identity") != identity and not (p.get("permission") or {}).get("hidden")]
+    if len(taken) >= limit:
+        raise CallFull()
 
 
 def _told(notice: dict) -> dict:

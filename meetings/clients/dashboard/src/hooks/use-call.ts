@@ -13,7 +13,7 @@ export interface Devices {
 }
 
 /** Why the page is no longer in the call. */
-export type Left = "you" | "ended" | "removed" | "elsewhere" | "lost" | "full";
+export type Left = "you" | "ended" | "removed" | "elsewhere" | "lost";
 
 const LEFT_FOR: Partial<Record<DisconnectReason, Left>> = {
   [DisconnectReason.CLIENT_INITIATED]: "you",
@@ -25,25 +25,22 @@ const LEFT_FOR: Partial<Record<DisconnectReason, Left>> = {
 /** How many times the page opens a connection to the call before it says the connection was lost. */
 export const CONNECT_TRIES = 2;
 
-/** Why a connection did not open: the call is full, the server refused this person, or the connection itself failed
- * (worth one more try on a fresh connection). */
-export function whyNotConnected(error: unknown): "full" | "refused" | "failed" {
-  if (!(error instanceof ConnectionError) || error.reason !== ConnectionErrorReason.NotAllowed) return "failed";
-  return /full|max(imum)? participants|participant limit/i.test(error.message) ? "full" : "refused";
+/** Why a connection did not open: the server refused this person's token, or the connection itself failed (worth one
+ * more try on a fresh connection). A full call is refused before, when the token is asked for. */
+export function whyNotConnected(error: unknown): "refused" | "failed" {
+  return error instanceof ConnectionError && error.reason === ConnectionErrorReason.NotAllowed ? "refused" : "failed";
 }
 
 /** Opens the connection, once more when the first one fails. "in", or why the page is not in the call; null when the
  * page stopped wanting it meanwhile. */
-export async function openConnection(connect: () => Promise<void>, wanted: () => boolean): Promise<"in" | "lost" | "full" | null> {
+export async function openConnection(connect: () => Promise<void>, wanted: () => boolean): Promise<"in" | "lost" | null> {
   for (let tried = 1; ; tried++) {
     try {
       await connect();
       return wanted() ? "in" : null;
     } catch (error) {
       if (!wanted()) return null;
-      const why = whyNotConnected(error);
-      if (why === "full") return "full";
-      if (why === "refused" || tried >= CONNECT_TRIES) return "lost";
+      if (whyNotConnected(error) === "refused" || tried >= CONNECT_TRIES) return "lost";
     }
   }
 }

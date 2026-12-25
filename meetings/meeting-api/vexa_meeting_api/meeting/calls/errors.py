@@ -23,6 +23,10 @@ class NoSuchCall(Exception):
     """The call has ended, never was, or was not opened to this caller. It does not say which."""
 
 
+class CallFull(Exception):
+    """As many people are in the call as it takes. Answered `409 call_full`."""
+
+
 class OwnServerUnavailable(RuntimeError):
     """A person's own LiveKit server cannot be kept or used: no credential broker, or it did not answer."""
 

@@ -223,3 +223,19 @@ async def test_the_room_service_reads_the_notice_and_tells_an_absent_person_from
         service, _ = _service(broken)
         with pytest.raises(LiveKitRefused):
             await service.remove_participant("call-a", "g:1")
+
+
+def test_a_full_call_says_so_before_it_gives_a_token(call, monkeypatch):
+    monkeypatch.setenv("CALL_MAX_PARTICIPANTS", "2")
+    call.enter(call.post("join", OWNER, invite=call.invite, name="Ann").json())
+    call.rooms.rooms[call.room]["participants"].append(
+        {"identity": f"vexa-listener-{call.room}", "permission": {"hidden": True}})
+    second = call.enter(call.post("guest", invite=call.invite, name="Bo").json())
+    r = call.post("guest", invite=call.invite, name="Cy")
+    assert r.status_code == 409, r.text
+    assert r.json()["detail"] == {"error": "call_full", "message": "This call is full. Try again when someone has left."}
+    # Somebody who is already in takes their own place again; the hidden listener takes none.
+    back = call.post("join", OWNER, invite=call.invite, name="Ann")
+    assert back.status_code == 200, back.text
+    call.rooms.rooms[call.room]["participants"].remove(second)
+    assert call.post("guest", invite=call.invite, name="Cy").status_code == 200

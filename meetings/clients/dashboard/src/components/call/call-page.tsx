@@ -32,7 +32,6 @@ const LEFT_WORDS: Record<Left, string> = {
   removed: "The host removed you from the call.",
   elsewhere: "You joined this call from another tab or device.",
   lost: "The connection to the call was lost.",
-  full: "This call is full. Try again when someone has left.",
 };
 
 /** The room's address holds its secret, so a reload and a copied address both open the same call. */

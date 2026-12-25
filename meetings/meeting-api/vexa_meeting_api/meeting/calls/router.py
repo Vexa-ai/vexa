@@ -15,13 +15,14 @@ from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.meeting.calls import customer_server, join as people
 from vexa_meeting_api.meeting.calls.deployment import Calls
 from vexa_meeting_api.meeting.calls.errors import (
-    CallRequestRefused, CallsMisconfigured, CallServerFailed, NoSuchCall, OwnServerUnavailable,
+    CallFull, CallRequestRefused, CallsMisconfigured, CallServerFailed, NoSuchCall, OwnServerUnavailable,
 )
 from vexa_meeting_api.meeting.calls.limits import CallLimits
 from vexa_meeting_api.meeting.calls.ports import LiveKitServers
 
 #: One answer for a wrong link, an ended call and a room that never was.
 NO_SUCH_CALL = {"error": "no_such_call", "message": "This call has ended, or the link is not valid."}
+CALL_FULL = {"error": "call_full", "message": "This call is full. Try again when someone has left."}
 NOT_DEPLOYED = {"error": "calls_not_deployed",
                 "message": "calls are not deployed here: no LiveKit server is configured"}
 
@@ -127,6 +128,8 @@ async def _answer(step: Awaitable[Any]) -> Any:
         raise HTTPException(status_code=404, detail=NO_SUCH_CALL)
     except CallRequestRefused as e:
         raise HTTPException(status_code=422, detail=str(e))
+    except CallFull:
+        raise HTTPException(status_code=409, detail=CALL_FULL)
     except OwnServerUnavailable as e:
         raise HTTPException(status_code=503, detail={"error": "own_server_unavailable", "message": str(e)})
     except CallServerFailed as e:
