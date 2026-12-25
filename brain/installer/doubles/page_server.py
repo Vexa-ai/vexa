@@ -53,9 +53,9 @@ def door(parts, case, ui):
     def one(key):
         if key not in records:
             return None
-        links = [{"kind": code, "dir": "out", "id": dst, "node": records[dst]} for src, code, dst in links if src == key]
-        links += [{"kind": code, "dir": "in", "id": src, "node": records[src]} for src, code, dst in links if dst == key]
-        return dict(records[key], facts=[], links=links, links_next=None)
+        ends = [{"kind": code, "dir": "out", "id": dst, "node": records[dst]} for src, code, dst in links if src == key]
+        ends += [{"kind": code, "dir": "in", "id": src, "node": records[src]} for src, code, dst in links if dst == key]
+        return dict(records[key], facts=[], links=ends, links_next=None)
 
     class Stand(BaseHTTPRequestHandler):
         def answer(self, body, status=200, kind="application/json", headers=()):
