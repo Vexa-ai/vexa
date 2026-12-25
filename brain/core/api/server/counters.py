@@ -47,7 +47,8 @@ def call_name(m, p):
     names = {("GET", "whoami"): "whoami", ("GET", "count"): "count", ("POST", "fact"): "add fact", ("POST", "batch"): "batch",
              ("POST", "link"): "put link", ("DELETE", "link"): "end link", ("GET", "search"): "search", ("GET", "walk"): "walk",
              ("GET", "stream"): "stream", ("POST", "claim"): "claim", ("POST", "done"): "done", ("POST", "sign"): "sign",
-             ("POST", "erase"): "erase", ("GET", "health"): "health", ("POST", "tool"): "tool"}
+             ("POST", "erase"): "erase", ("GET", "health"): "health", ("POST", "tool"): "tool", ("GET", "find"): "find", ("GET", "nodes"): "get nodes",
+             ("GET", "sum"): "sum", ("POST", "apply"): "apply"}
     if c == "node": return "get revision" if m == "GET" and n == 4 else {"GET": "get node", "POST": "put node", "PUT": "edit node"}.get(m, "other")
     if c == "bytes": return "get bytes" if m == "GET" else "put bytes" if m in ("PUT", "POST") else "other"
     return names.get((m, c), "other")
