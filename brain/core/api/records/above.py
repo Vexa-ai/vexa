@@ -7,5 +7,5 @@ hooks: Any = None   # connections/hooks.py: erase_connections, erase_hooks
 counters: Any = None   # server/counters.py: gate
 admit: Any = None   # signin/admit.py: writes_ok
 config: Any = None   # signin/config.py: CFG
-declared_tools: Any = None   # tools/declared_tools.py: after_write, before_write, grant_ops
+declared_tools: Any = None   # tools/declared_tools.py: after_write, grant_ops
 tool_list: Any = None   # tools/tool_list.py: tools_written

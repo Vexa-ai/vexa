@@ -13,12 +13,25 @@ from core.api.tools import generic_tools
 _cl = threading.Lock()
 COUNTS: dict = {}          # (tool name, day) -> {"calls", "errors", "retries", "lat": {bucket: n}}
 _last_err: dict = {}       # (caller, tool) -> monotonic time of the last error: a call within 60 s after it counts as a retry
+KEEP_DAYS = 90             # the days COUNTS keeps, today included: as far back as counts_for reads
+_DAY = [None]              # the day COUNTS was last pruned for
+NAMES_PER_DAY = 1000       # distinct tool names counted in one day: the name is the caller's, so a later new name counts as OTHER
+OTHER = "(other)"
+_NAMED: dict = {}          # day -> how many distinct names were counted that day
 BUCKETS = ((50, "<50ms"), (200, "<200ms"), (1000, "<1s"), (10 ** 9, ">=1s"))
 
 
 def count_call(me, name, ms, err):
     day = datetime.datetime.now(datetime.timezone.utc).date().isoformat(); now = time.monotonic()
     with _cl:
+        if day != _DAY[0]:                                                    # a new day: the days counts_for no longer reads go
+            first = (datetime.date.fromisoformat(day) - datetime.timedelta(days=KEEP_DAYS - 1)).isoformat()
+            for k in [k for k in COUNTS if k[1] < first]: del COUNTS[k]
+            for d in [d for d in _NAMED if d < first]: del _NAMED[d]
+            _DAY[0] = day
+        if (name, day) not in COUNTS:
+            if _NAMED.get(day, 0) >= NAMES_PER_DAY: name = OTHER
+            if (name, day) not in COUNTS: _NAMED[day] = _NAMED.get(day, 0) + 1
         r = COUNTS.setdefault((name, day), {"calls": 0, "errors": 0, "retries": 0, "lat": {}})
         r["calls"] += 1
         if now - _last_err.get((me, name), -1e9) < 60: r["retries"] += 1
@@ -31,7 +44,7 @@ def count_call(me, name, ms, err):
 def counts_for(me, a):
     names = set(generic_tools.GENERIC) | set(declared_tools.declared(me))               # only the tools this caller is offered
     if a.get("tool"): names &= {a["tool"]}
-    days = max(1, min(int(a.get("days") or 14), 90))
+    days = max(1, min(int(a.get("days") or 14), KEEP_DAYS))
     first = (datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=days - 1)).isoformat()
     with _cl: rows = [dict(v, tool=n, day=d, lat=dict(v["lat"])) for (n, d), v in COUNTS.items() if n in names and d >= first]
     return {"counts": sorted(rows, key=lambda r: (r["day"], r["tool"])), "kept": "in this brain-api process since it started"}

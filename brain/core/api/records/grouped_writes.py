@@ -87,7 +87,6 @@ def _run(batch):
                 try:
                     with c.transaction():                 # a savepoint for each caller
                         transaction.act_as(c, it.caller)
-                        above.declared_tools.before_write(c, it.caller, [it.op], {})  # as write() calls it, in this savepoint; it does nothing
                         res[i] = ("ok", operations.op_fact(c, it.op, {})[0])
                 except (errors.Fail, psycopg.Error) as e:
                     res[i] = ("err", e)

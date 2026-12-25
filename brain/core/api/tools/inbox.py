@@ -67,8 +67,8 @@ _CACHE: dict = {}                                 # (caller, roles, bound) -> (r
 _FLIGHT: dict = {}                                # key -> the Event of the read in flight for it
 _LK = threading.Lock()
 CACHE_MAX = 10000
-_SHOWN: dict = {}                                  # (caller, roles, bound) -> {item id: the rev it was shown at}
-SHOWN_MAX = 10000
+_SHOWN: dict = {}                                  # (caller, roles, bound) -> {item id: the rev it was shown at}; least recently shown first
+SHOWN_MAX = 10000                                  # past it the least recently shown keys go; the others keep their marks
 _UNSHOWN = object()
 
 
@@ -292,9 +292,10 @@ def marked(key, blk):
                 items.append(dict(item, new=was.get(item["id"], _UNSHOWN) != rev))
                 shown_now[item["id"]] = rev
             out.append(dict(one, items=items))
-        if len(_SHOWN) > SHOWN_MAX and key not in _SHOWN:
-            _SHOWN.clear()
+        _SHOWN.pop(key, None)
         _SHOWN[key] = shown_now                   # only what is due now: an item that leaves and comes back is new again
+        while len(_SHOWN) > SHOWN_MAX:
+            del _SHOWN[next(iter(_SHOWN))]
     cursor = hashlib.sha256(json.dumps(sorted(shown_now.items(), key=lambda x: x[0]), default=str).encode()).hexdigest()[:16]
     return out, cursor
 
