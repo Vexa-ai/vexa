@@ -3043,6 +3043,8 @@
    "never": 1,
    "our": 2,
    "primary": 1,
+   "resource": 1,
+   "resources": 1,
    "rule": 2
   },
   "core/api/request/held.py": {
