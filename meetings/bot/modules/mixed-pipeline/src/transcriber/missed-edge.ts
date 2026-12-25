@@ -24,7 +24,7 @@ export class MissedEdge {
   private fromMs: number | null = null;
   private toMs = 0;
   private audibleMs = 0;
-  /** Doubled each time a turn opened this way turned out to hold no speech. */
+  /** Doubled each time a turn opened this way turned out to hold no speech, up to four times missedOpenMs. */
   private neededMs: number;
 
   /** The quiet stretch being heard now, and the stretches with a voice in them not handed out yet. */
@@ -89,6 +89,6 @@ export class MissedEdge {
   /** The segmenter opened a turn, so it works. */
   sourceSpoke(): void { this.neededMs = this.settings.missedOpenMs; }
 
-  /** The turn opened here was noise. */
-  wasNoise(): void { this.neededMs *= 2; }
+  /** The turn opened here was noise: wait for twice as much next time, up to four times the setting. */
+  wasNoise(): void { this.neededMs = Math.min(this.neededMs * 2, 4 * this.settings.missedOpenMs); }
 }
