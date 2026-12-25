@@ -152,7 +152,7 @@ def test_the_code_gives_every_request_golden_its_verdict(path):
 def test_pin_file_parses_with_the_hand_out_line_and_old_pins_unchanged():
     pins = cx.load_pins()
     # `hook`: the sha256 of each Connection's hook block (test_declared_pins.py recomputes it); host and key header unchanged
-    assert {k: v for k, v in pins["vexa-meetings"].items() if k not in ("relay", "hook", "calls")} == {"host": "api.cloud.vexa.ai", "key_header": "X-API-Key"}
+    assert {k: v for k, v in pins["vexa-meetings"].items() if k not in ("relay", "hook", "calls", "unkept")} == {"host": "api.cloud.vexa.ai", "key_header": "X-API-Key"}
     assert {k: v for k, v in pins["google-calendar"].items() if k not in ("hook", "calls", "provider", "body")} == {"host": "www.googleapis.com", "key_header": None}
     assert pins["browser-profile"] == {"host": None, "key_header": None, "hand_out_to": ["browser-host"]}
     assert cx.hand_out_to("browser-profile") == ("browser-host",)

@@ -72,6 +72,13 @@
       "targets": ["compose", "helm"]
     },
     {
+      "key": "VEXA_CONNECTIONS_LIVEKIT_SERVERS",
+      "class": "defaulted",
+      "default": "`off`",
+      "description": "`on` opens /api/internal/livekit-server behind the bots role's key: meeting-api keeps a person's own LiveKit server here, and the broker signs a listener's token for one room with it, never answering the key pair. Needs VEXA_CONNECTIONS_BOTS_KEY_FILE. Off, the route takes delete alone (an account's erasure), and refuses save, read and listen",
+      "targets": []
+    },
+    {
       "key": "VEXA_CONNECTIONS_GIT_KEY_FILE",
       "class": "capability",
       "capability": "git_store",
@@ -196,6 +203,76 @@
       "class": "defaulted",
       "default": "(unset: a person's own service is reached at public addresses only)",
       "description": "the one gateway inside this deployment that a person's own key may be sent to, as `http(s)://<name>[:<port>]` with nothing after it. A person's connection whose host is exactly that name is called there, GET only and with no redirect; the name must resolve to private addresses alone. Over plain http the key crosses the deployment's own network unencrypted",
+      "targets": []
+    },
+    {
+      "key": "VEXA_CONNECTIONS_RECAP",
+      "class": "defaulted",
+      "default": "`off`",
+      "description": "`on` lets the brain core have recaps of calls made: the words of a call go to the model provider, and the operator's key pays. Off, the call is refused and nothing is sent",
+      "targets": []
+    },
+    {
+      "key": "VEXA_CONNECTIONS_RECAP_NOT_BEFORE",
+      "class": "defaulted",
+      "default": "(unset: no recap is made)",
+      "description": "the UTC time from which recaps are made, such as `2030-01-31T09:00:00Z`. Before it, or without it, nothing is sent although VEXA_CONNECTIONS_RECAP is `on`",
+      "targets": []
+    },
+    {
+      "key": "VEXA_CONNECTIONS_RECAP_REGION",
+      "class": "defaulted",
+      "default": "`us`",
+      "description": "where the provider may work on a recap: `us`, in the United States only, at 1.1 times the price, or `global`, anywhere",
+      "targets": []
+    },
+    {
+      "key": "VEXA_CONNECTIONS_RECAP_KEY_FILE",
+      "class": "defaulted",
+      "default": "(unset: a recap is refused)",
+      "description": "file holding the operator's own key at the model provider, read at each use and used for recaps alone. No other process needs it; no answer or log holds it",
+      "targets": []
+    },
+    {
+      "key": "VEXA_CONNECTIONS_RECAP_MODEL",
+      "class": "defaulted",
+      "default": "`claude-sonnet-5-6`",
+      "description": "the model recaps are made with: one whose price the broker knows (settings.py RECAP_PRICES). `claude-opus-5-6` needs an account at the provider that lets requests be kept for 30 days; without it every recap ends as request_refused",
+      "targets": []
+    },
+    {
+      "key": "VEXA_CONNECTIONS_RECAP_EFFORT",
+      "class": "defaulted",
+      "default": "`medium`",
+      "description": "how much work the model puts into a recap: `low`, `medium` or `high`. More work means more tokens written, its own thinking among them, so `high` may need a larger VEXA_CONNECTIONS_RECAP_TOKENS_OUT; an answer that reaches that limit ends as answer_cut",
+      "targets": []
+    },
+    {
+      "key": "VEXA_CONNECTIONS_RECAP_CHARACTERS",
+      "class": "defaulted",
+      "default": "`400000`",
+      "description": "the longest transcript, in characters (at most 1000000). One is also too long when its bytes, 4096 and VEXA_CONNECTIONS_RECAP_TOKENS_OUT together pass VEXA_CONNECTIONS_RECAP_TOKENS_PERSON",
+      "targets": []
+    },
+    {
+      "key": "VEXA_CONNECTIONS_RECAP_TOKENS_OUT",
+      "class": "defaulted",
+      "default": "`12000`",
+      "description": "the most tokens the model may write for one recap, its own thinking counted in (at most 32000)",
+      "targets": []
+    },
+    {
+      "key": "VEXA_CONNECTIONS_RECAP_TOKENS_PERSON",
+      "class": "defaulted",
+      "default": "`500000`",
+      "description": "the most tokens a day, UTC, in and out together, for the calls of one person. At most half of VEXA_CONNECTIONS_RECAP_TOKENS_ALL, or the boot is refused: one person alone never uses up the day of the whole deployment",
+      "targets": []
+    },
+    {
+      "key": "VEXA_CONNECTIONS_RECAP_TOKENS_ALL",
+      "class": "defaulted",
+      "default": "`5000000`",
+      "description": "the most tokens a day, UTC, in and out together, for the whole deployment. Divided by VEXA_CONNECTIONS_RECAP_TOKENS_PERSON it is how many people at their own limit use it up: 10 with the defaults, never fewer than 2. The log says `budget_nearly_spent` at 80 percent. When it is used up, recaps are refused for everyone until midnight UTC",
       "targets": []
     }
   ],

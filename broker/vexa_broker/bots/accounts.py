@@ -10,10 +10,13 @@ Storage, all under the broker's one lock:
 
 * ``bot/<id>`` — ``{account, files}``, sealed with ``account.owner`` (every read names that owner).
 * ``bot-index`` — ``{accounts: {id: BotAccount}}``, the metadata every list reads; it is the
-  authority for an account's state, so a state change does not rewrite the profile.
+  authority for an account's state, so a state change does not rewrite the profile. The profile is
+  written first: a get that finds it written after its index entry (an index write that failed)
+  puts the profile's account into the index.
 
-A put with ``if_verified_at`` is a bot's write-back: it stores only while the account is ``ok`` and
-its ``verified_at`` is still that value (412 otherwise, nothing written), and keeps ``verified_at``,
+A put with ``if_verified_at`` is a bot's write-back: it stores only while the account is ``ok``, its
+``verified_at`` is still that value and the stored profile is from no later sign-in (412 otherwise,
+nothing written), and keeps ``verified_at``,
 so every bot started from one sign-in can rotate its cookies and none from an older sign-in can
 overwrite a newer one.
 
@@ -24,7 +27,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import NamedTuple, Optional, cast
 
 from fastapi import APIRouter, HTTPException, Request
@@ -37,8 +40,28 @@ from .door import ACCOUNT, ROLE
 INDEX = "bot-index"
 
 
+STAMP = "%Y-%m-%dT%H:%M:%SZ"
+
+
 def _now() -> str:
-    return datetime.fromtimestamp(time.time(), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.fromtimestamp(time.time(), timezone.utc).strftime(STAMP)
+
+
+def _signed_in_at(index: "Index", existing: Optional[dict]) -> str:
+    """the verified_at of a new sign-in: now, or a second after the account's last sign-in when that is not earlier, so
+    two sign-ins in one second are told apart and a bot of the first never writes over the second. The last sign-in is the
+    later of the index's and the stored profile's, since the profile is written first and its index write may have failed"""
+    before = (existing or {}).get("verified_at") or ""
+    if existing is not None:
+        stored = index.broker.get(record_path(existing["id"]), owner=existing["owner"])
+        before = max(before, ((stored.data.get("account") or {}) if stored else {}).get("verified_at") or "")
+    now = _now()
+    if now > before:
+        return now
+    try:
+        return (datetime.strptime(before, STAMP) + timedelta(seconds=1)).strftime(STAMP)
+    except ValueError:
+        return now
 
 
 def record_path(account_id: str) -> str:
@@ -83,7 +106,24 @@ def _get(index: Index, body: BotAccountBody) -> Did:
         # The index names a profile the store does not hold: a fault, never an empty profile.
         b.fault("store", "missing", route=ACCOUNT)
         raise store_unavailable()
+    profile = record.data.get("account") or {}
+    if (profile.get("updated_at") or "") > (account.get("updated_at") or ""):
+        account = {**account, **{k: profile[k] for k in ("display_name", "state", "verified_at", "updated_at") if k in profile}}
+        index.accounts[account_id] = account
+        try:
+            index.write()
+        except HTTPException:
+            # the repair of the index waits for the next write; the reader still gets the profile it asked for
+            pass
     return Did([account], list(record.data.get("files") or []), record.version)
+
+
+def _signed_in_after(index: Index, account: dict, verified_at: str) -> bool:
+    """The stored profile comes from a sign-in later than ``verified_at``. The profile is written
+    before the index, so after an index write that failed it is the newer of the two."""
+    stored = index.broker.get(record_path(account["id"]), owner=account["owner"])
+    profile = (stored.data.get("account") or {}) if stored else {}
+    return (profile.get("verified_at") or "") > verified_at
 
 
 def _put(index: Index, body: BotAccountBody) -> Did:
@@ -92,7 +132,8 @@ def _put(index: Index, body: BotAccountBody) -> Did:
     if existing is not None and (existing["owner"] != spec.owner or existing["platform"] != spec.platform):
         raise HTTPException(409, "Bot account belongs to another owner or platform")
     if body.if_verified_at is not None and (
-            existing is None or existing.get("state") != "ok" or existing.get("verified_at") != body.if_verified_at):
+            existing is None or existing.get("state") != "ok" or existing.get("verified_at") != body.if_verified_at
+            or _signed_in_after(index, existing, body.if_verified_at)):
         # A bot's write-back from an older sign-in, or onto a signed-out account, never replaces the stored profile.
         raise HTTPException(412, "Bot account was signed in again or signed out since this bot started")
     now = _now()
@@ -100,7 +141,7 @@ def _put(index: Index, body: BotAccountBody) -> Did:
         "id": account_id, "owner": spec.owner, "platform": spec.platform,
         "display_name": spec.display_name, "state": "ok",
         # A sign-in stamps verified_at; a bot's write-back keeps the sign-in's.
-        "verified_at": body.if_verified_at or now,
+        "verified_at": body.if_verified_at or _signed_in_at(index, existing),
         "created_at": existing["created_at"] if existing else now,
         "created_by": existing["created_by"] if existing else spec.created_by,
         "updated_at": now,
@@ -114,7 +155,7 @@ def _put(index: Index, body: BotAccountBody) -> Did:
 
 def _state(index: Index, body: BotAccountBody) -> Did:
     account, now = index.named(body.id or ""), _now()
-    account = {**account, "state": body.state, "updated_at": now, **({"verified_at": now} if body.state == "ok" else {})}
+    account = {**account, "state": body.state, "updated_at": now, **({"verified_at": _signed_in_at(index, account)} if body.state == "ok" else {})}
     index.accounts[body.id] = account
     index.write()
     return Did([account])

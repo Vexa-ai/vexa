@@ -1,6 +1,7 @@
 """The request bodies every broker route accepts (credential-broker.v1).
 
-One pydantic model per request shape a mounted route takes, each `extra="forbid"`: a field the contract does not
+One pydantic model per request shape a mounted route takes (the bodies of the deleted routes
+went with them), each `extra="forbid"`: a field the contract does not
 name is refused before a route runs. The routes import these; `tests/test_contract_conformance.py`
 holds them to the contract's request goldens.
 """

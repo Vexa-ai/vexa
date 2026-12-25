@@ -58,7 +58,16 @@ and the assertion's session is recorded as sent.
 | `human` | the terminal's server routes, for a signed-in person | everything `agent` may, plus store a credential, save an OAuth application, start and complete consent, disconnect, delete |
 | `git` | agent-api's Git credential store, for the person in the forwarded `X-Vexa-Identity` | read and write that person's Git credentials (`pat/<person>`, `deploy/user-<person>.*`) and the deploy keys of the shared workspaces among the memberships signed with them (`deploy/ws-<id>.*`), nothing else |
 | `sensors` | flows' sensor pool, for the person whose sensor it is (no `X-Vexa-Identity`; actor `<uid>`) | `POST /api/internal/sensor/calendar-changes` under a live sensor grant that person issued; `POST /api/internal/mail/smtp-credential` (actor `flows-mail`); read the events of the person's incoming webhooks (`/api/internal/sensor/hook-events`); it cannot create or revoke one. It cannot issue a grant |
-| `bots` | meeting-api, for a bot (no `X-Vexa-Identity`; actor `user:<id>`, `company` or `meeting-api`) | `POST /api/internal/bot-account`: list, read, save, re-state and delete saved signed-in browser profiles (bot accounts); `POST /api/internal/default-credential`: which of them an owner uses by default. Its key opens no other route |
+| `bots` | meeting-api, for a bot (no `X-Vexa-Identity`; actor `user:<id>`, `company` or `meeting-api`) | `POST /api/internal/bot-account`: list, read, save, re-state and delete saved signed-in browser profiles (bot accounts); `POST /api/internal/default-credential`: which of them an owner uses by default; `POST /api/internal/livekit-server` where the broker switches it on (below). Its key opens no other route |
+
+## A person's own LiveKit server (role `bots`)
+
+`POST /api/internal/livekit-server` takes a `LiveKitServerRequest` and answers a `LiveKitServerResponse`. It is switched off unless
+the broker sets `VEXA_CONNECTIONS_LIVEKIT_SERVERS=on`: off, it takes **delete** alone, so erasing an account never waits for the
+switch, and refuses the rest with 403. One server per person: **save** replaces it, **read** shows it without the secret,
+**delete** destroys every stored version. The secret opens every room of that server, so no action answers it: **listen** signs a
+token here for one room, which hears and publishes nothing and is seen among the participants. The caller checks where the address
+leads before it saves or uses it. Audited as `livekit.server.<action>`.
 
 ## Bot accounts (role `bots`)
 

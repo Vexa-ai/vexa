@@ -116,6 +116,7 @@ system brain  # the state core: every record is a node with links and facts in P
   contract credential-broker.v1
   contract brain-e2e-runner.v1
   contract brain-held-connections.v1
+  contract brain-recap.v1
   contract brain-agent-jobs.v1
   contract brain-inference.v1
 

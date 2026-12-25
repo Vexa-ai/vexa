@@ -6,6 +6,7 @@ import hmac
 import json
 import time
 from contextlib import closing
+from types import SimpleNamespace
 
 import pytest
 
@@ -200,15 +201,17 @@ def test_a_rotated_stripe_secret_second_v1_matches(client, hook):
     assert client.post(h["path"], content=raw, headers={"Stripe-Signature": header}).status_code == 200
 
 
-@pytest.mark.parametrize("skew", [-301, 301])
-def test_a_stale_timestamp_is_refused_both_ways(client, hook, skew):
+@pytest.mark.parametrize("skew,code", [(-301, 401), (-300, 200), (300, 200), (301, 401)])
+def test_a_timestamp_is_taken_up_to_300_seconds_off_and_refused_beyond_both_ways(client, hook, monkeypatch, skew, code):
+    now = 1_800_000_000
+    monkeypatch.setattr(routes_hooks, "time", SimpleNamespace(time=lambda: float(now)))     # the broker's clock stands still
     raw_v, raw_s = vexa_event(), stripe_event()
     v = hook("vexa")
     s = hook("stripe", secret=STRIPE_SECRET)
-    at = int(time.time()) + skew
-    assert client.post(v["path"], content=raw_v, headers=vexa_headers(v["secret"], raw_v, at)).status_code == 401
+    at = now + skew
+    assert client.post(v["path"], content=raw_v, headers=vexa_headers(v["secret"], raw_v, at)).status_code == code
     assert client.post(s["path"], content=raw_s,
-                       headers={"Stripe-Signature": stripe_header(STRIPE_SECRET, raw_s, at)}).status_code == 401
+                       headers={"Stripe-Signature": stripe_header(STRIPE_SECRET, raw_s, at)}).status_code == code
 
 
 def test_bearer_alone_is_refused(client, hook):

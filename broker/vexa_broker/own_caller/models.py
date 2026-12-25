@@ -52,8 +52,8 @@ EVENT_ID = r"^[a-v0-9_]{5,1024}$"
 
 
 class ActionPolicy(Strict):
-    """The administrator's policy for this action, narrowed by the person, as the agent-role caller resolved it
-    from `_global/POLICIES.md`. The broker enforces it again; absent, the safe defaults below apply.
+    """The administrator's policy for this action, narrowed by the person, as the agent-role caller resolved
+    it. The broker enforces it again; absent, the safe defaults below apply.
     A list that is null means any."""
     unattended: bool = False
     notify_attendees: bool = False

@@ -107,6 +107,16 @@ def test_tokens_sanitized_and_scopes_checked():
         assert "secret" not in str(err.value)
 
 
+@pytest.mark.parametrize("refresh_token", [7, ["r"], {"r": 1}])
+def test_a_refresh_token_that_is_not_text_is_an_unusable_answer(refresh_token):
+    data = {"access_token": "a", "refresh_token": refresh_token, "token_type": "Bearer", "expires_in": 3600,
+            "scope": " ".join(ACME_OAUTH2["scopes"])}
+    http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=data)))
+    with pytest.raises(UpstreamFault) as err:
+        providers.tokens(ACME_OAUTH2, ACME_CLIENT, ceiling=ACME_OAUTH2["scopes"], code="fixture-code", http=http)
+    assert err.value.kind == "bad_answer"
+
+
 def test_refresh_rotation():
     seen = []
 

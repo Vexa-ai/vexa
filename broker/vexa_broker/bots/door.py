@@ -10,7 +10,8 @@ from ..door import assertion
 ROLE = "bots"
 ACCOUNT = "/api/internal/bot-account"
 DEFAULT = "/api/internal/default-credential"
-PATHS = (ACCOUNT, DEFAULT)
+LIVEKIT = "/api/internal/livekit-server"
+PATHS = (ACCOUNT, DEFAULT, LIVEKIT)
 
 
 class Door:

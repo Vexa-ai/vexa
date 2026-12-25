@@ -151,23 +151,35 @@ def _update(http, url, value, current, payload, params, conference, request_key)
     return _cal_request(http, "PATCH", url, value, params=params, payload=payload, unknown=UNKNOWN)
 
 
+def _guests(attendees) -> set:
+    """The addresses Google mails about an event: its attendees but the person and any room."""
+    return {str(a["email"]).lower() for a in attendees or []
+            if isinstance(a, dict) and a.get("email") and not a.get("self") and not a.get("resource")}
+
+
 def write_calendar_event(value, action: str, calendar_id: str, *, event_id="", fields=None, notify=False,
-                         conference=False, request_key="", http=None) -> dict:
+                         conference=False, request_key="", recipients=None, http=None) -> dict:
     """Create, update or cancel one event. ``fields`` are the CalendarEventBody fields the agent set
     (None = unchanged on update). Update and cancel require an event the person can change: they
-    organize it (cancel), or organize it or the event lets guests modify it (update)."""
+    organize it (cancel), or organize it or the event lets guests modify it (update).
+
+    With ``notify``, the addresses Google mails about the change are added to ``recipients`` (a set)
+    once it succeeds: the event's attendees before the change (update, cancel) and in Google's answer
+    after it (create, update), each once, without the person and rooms."""
     if CALENDAR_WRITE_SCOPE not in value.get("scope", "").split():
         raise ProviderError("Calendar change permission required")
     if http is None:
         with httpx.Client(timeout=20, follow_redirects=False) as session:
             return write_calendar_event(value, action, calendar_id, event_id=event_id, fields=fields, notify=notify,
-                                        conference=conference, request_key=request_key, http=session)
+                                        conference=conference, request_key=request_key, recipients=recipients,
+                                        http=session)
     params = {"sendUpdates": "all" if notify else "none"}
     events = _CAL + quote(calendar_id, safe="@.") + "/events"
     payload = _payload(fields or {})
     if action == "calendar.event.create":
         response = _create(http, events, value, payload, params, conference, request_key)
         status = "event_created"
+        current = {}
     else:
         current = calendar_event(value, calendar_id, event_id, http=http)
         if action == "calendar.event.cancel":
@@ -184,12 +196,19 @@ def write_calendar_event(value, action: str, calendar_id: str, *, event_id="", f
         raise ProviderError("Calendar change refused; check the event fields and account permissions")
     if response.status_code not in (200, 201, 204):
         raise _fault_for_status(response.status_code, UNKNOWN)
+    guests = _guests(current.get("attendees"))
     if status == "event_cancelled":
-        return {"status": status, "event_id": event_id, "calendar_id": calendar_id, "notified": bool(notify)}
-    try:
-        data = response.json()
-        return {"status": status, "event_id": data["id"], "calendar_id": calendar_id,
-                "html_link": data.get("htmlLink", ""), "meet_link": data.get("hangoutLink", ""),
-                "notified": bool(notify)}
-    except (ValueError, KeyError, TypeError):
-        raise UpstreamFault("provider", "bad_answer", UNKNOWN) from None
+        result = {"status": status, "event_id": event_id, "calendar_id": calendar_id, "notified": bool(notify)}
+    else:
+        try:
+            data = response.json()
+            result = {"status": status, "event_id": data["id"], "calendar_id": calendar_id,
+                      "html_link": data.get("htmlLink", ""), "meet_link": data.get("hangoutLink", ""),
+                      "notified": bool(notify)}
+            # The event as Google holds it after the change: its attendees carry `self` and `resource`.
+            guests |= _guests(data.get("attendees"))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise UpstreamFault("provider", "bad_answer", UNKNOWN) from None
+    if notify and recipients is not None:
+        recipients.update(guests)
+    return result

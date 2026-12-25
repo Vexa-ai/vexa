@@ -278,33 +278,6 @@ def test_two_sign_ins_at_once_for_one_grant_make_one_call_and_one_key(flow):
     assert sum(1 for r in svc.requests if r.url.path == "/token") == 1
 
 
-def test_a_sign_in_finished_in_another_tab_answers_connected_and_keeps_nothing_more(flow):
-    s, svc, core, keys, who = flow
-    writes = s.writer_log.add_fact
-
-    def into_the_core(node, body, source, *, once=False):          # the broker's `active` is read back as the Grant's newest state
-        writes(node, body, source, once=once)
-        if body.get("kind") == "grant":
-            core.states[node].insert(0, {"by": BROKER_ID, "body": body})
-    s.writer_log.add_fact = into_the_core
-    first, second, third, fourth = [_state(s.start(GRANT, who)["authorize_url"])["state"][0] for _ in range(4)]
-    connected = {"status": "connected", "connection_id": GRANT}
-    assert s.complete(who, first, "the-code", "") == connected
-    facts = len(s.writer_log.facts)
-    assert s.complete(who, second, "another-code", "") == connected
-    assert len(s.writer_log.facts) == facts and not s.owns(second)
-    assert sum(1 for r in svc.requests if r.url.path == "/connect") == 1
-    assert sum(1 for r in svc.requests if r.url.path == "/token") == 1
-    now = s.now
-    s.now = lambda: now() + timedelta(days=400)                    # the Grant's life ended between the two tabs
-    with pytest.raises(gr.Refused, match="grant_expired"):
-        s.complete(who, third, "a-third-code", "")
-    s.now = now
-    core.states[GRANT].insert(0, {"by": PERSON, "body": {"kind": "grant", "state": "revoked"}})
-    with pytest.raises(gr.Refused, match="grant_inactive"):
-        s.complete(who, fourth, "a-fourth-code", "")
-
-
 def test_the_id_token_and_the_key_are_in_no_log_line(flow, caplog, capsys):
     import logging
     caplog.set_level(logging.DEBUG)

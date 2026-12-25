@@ -351,7 +351,9 @@ def test_the_exchange_leaves_only_to_a_public_address(signed, connection, store,
         sent.append(r)
         return httpx.Response(200, json={})
     with egress(wire, ip=ip):
-        assert signed("human", "GET", path).json()["status"] == "refused"
+        answer = signed("human", "GET", path)
+    # nothing leaves and nothing is kept; the endpoint is not reached, so the answer is the fault to retry later, not the person's refusal
+    assert answer.status_code == 503 and answer.json()["reason"] == "provider_error"
     assert sent == [] and not store.puts(cid)
 
 

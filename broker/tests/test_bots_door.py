@@ -19,14 +19,15 @@ from vexa_broker.config_preflight import ConfigError
 SPEC = route_table.load()
 LIST = {"action": "list", "owners": ["company"]}
 READ = {"action": "read", "owner": "company"}
-BODY = dict(zip(PATHS, (LIST, READ), strict=True))
+SERVER = {"action": "read", "owner": "user:42"}
+BODY = dict(zip(PATHS, (LIST, READ, SERVER), strict=True))
 OTHERS = sorted(route_table.pairs(route_table.served(SPEC, "brain")) - {("GET", "/health"), ("GET", "/ready")})
 
 
 @pytest.fixture
 def open_door(settings, store, keys, acme_pinned):
-    """a brain's broker that was also given the bots key"""
-    return TestClient(create_app(Broker(replace(settings, bots_key_file=keys["bots"]), store), routes="brain"))
+    """a brain's broker that was also given the bots key, with LiveKit servers switched on"""
+    return TestClient(create_app(Broker(replace(settings, bots_key_file=keys["bots"], livekit_servers=True), store), routes="brain"))
 
 
 def send(client, key: bytes, role, path, body=None, method="POST"):
@@ -60,7 +61,7 @@ def test_the_bots_key_opens_no_other_route(open_door, keys, method, path):
 
 
 #: routes whose only credential is a signature or ticket in the call itself: with no core configured they answer 503, a hook 404
-OWN_SIGNATURE = {"/request", "/bytes", "/stream", "/own", "/held/list", "/held/secret", "/held/ticket", "/held/redeem", "/held/state",
+OWN_SIGNATURE = {"/request", "/bytes", "/stream", "/own", "/recap", "/held/list", "/held/secret", "/held/ticket", "/held/redeem", "/held/state",
                  "/hooks/{hook_id}"}
 
 

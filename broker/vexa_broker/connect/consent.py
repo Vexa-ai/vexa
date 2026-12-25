@@ -89,7 +89,7 @@ def finish(b: Broker, who: dict, state: str, code: str, error: str, *, exchange:
     pending = _taken(b, who, state)
     cid = pending["connection"]
     refused = {"connection_id": cid, "status": "refused"}
-    with b.lock:
+    with b.connection_lock(cid):
         row = b.connection(who, cid)
         if error or not code:
             b.audit(who, cid, "oauth.authorize", "refused")
@@ -97,18 +97,26 @@ def finish(b: Broker, who: dict, state: str, code: str, error: str, *, exchange:
         try:
             verifier, _ = b.pkce(state)
             value = exchange(row, verifier, pending.get("grant_name") or "")
-            saved = b.put(cid, {"value": value}, owner=who["actor"])
-            b.audit(who, cid, "oauth.authorize", "stored", receipt_id=saved.receipt, version=saved.version)
             account, permissions = describe(row, value)
-            b.sql("UPDATE connections SET status=?,version=?,account=?,grants=? WHERE id=?",
-                  ("ready", saved.version, account, permissions, cid))
-        except (ProviderError, HTTPException, *refusals):
+            with b.lock:
+                saved = b.put(cid, {"value": value}, owner=who["actor"])
+                b.audit(who, cid, "oauth.authorize", "stored", receipt_id=saved.receipt, version=saved.version)
+                b.sql("UPDATE connections SET status=?,version=?,account=?,grants=? WHERE id=?",
+                      ("ready", saved.version, account, permissions, cid))
+        except HTTPException as exc:
+            if exc.status_code < 500:
+                b.refused("oauth", "exchange_refused", CALLBACK)
+                b.audit(who, cid, "oauth.authorize", "refused")
+                return refused
+            # The store failed (503, store_unavailable), or the callback address is not set (503): an outage, answered as one.
+            b.audit(who, cid, "oauth.authorize", "failed")
+            raise
+        except (ProviderError, *refusals):
             b.refused("oauth", "exchange_refused", CALLBACK)
             b.audit(who, cid, "oauth.authorize", "refused")
             return refused
-        except UpstreamFault as exc:
-            # The consent did not complete because the token endpoint was down: a fault, typed.
-            b.fault(exc.source, exc.kind, route=CALLBACK)
+        except UpstreamFault:
+            # The token endpoint was down or answered unusably: the app's handler answers 503 or 502 and logs the fault.
             b.audit(who, cid, "oauth.authorize", "failed")
-            return refused
+            raise
     return {"connection_id": cid, "status": "connected"}

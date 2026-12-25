@@ -2,16 +2,17 @@
 
 Mounted only in the brain route profile. No X-Vexa-Assertion: the request's own Ed25519 signature
 (`Brain-Signature: ed25519=<base64url>` over the exact body bytes, the core's key) is its only
-credential, checked here like a hook's (`app._signed_in_the_call`). Then, in order:
+credential, checked here like a hook's (`app.REQUEST_PATH`). Then, in order:
 
 1. the body is a broker.v1 `request` (closed object, uuids, v=1) and `sent_at` is within 60 s;
-2. a kept answer for this request_id (ok or refused, 24 h) is answered again and nothing is called;
+2. a kept answer for this request_id (ok or refused, 24 h) is answered again and nothing is called; a call its pin names `unkept`
+   has none and runs again;
 3. the connection is a Connection the broker read from the core (connections/catalog.py; served first, through declared_call.py),
    or a declared Gmail mailbox, the call one of its four, `as` a person with a Grant;
 4. the Grant and ALL its grant_state facts are read from the core (`GrantSource`) and checked
    (brain_gmail.check_grant); the credential is the one kept under that Grant id;
 5. the call runs through the guarded client; ok and refused are kept (encrypted, in the store),
-   failed never is.
+   failed never is, nor any answer of an `unkept` call.
 
 Answers carry fixed reason words, never a credential, an address or mail text; logs carry the call
 name and the reason only.
@@ -131,7 +132,8 @@ class CoreGrantSource:
 
 class KeptAnswers:
     """ok and refused answers per request_id for 24 h, encrypted in the credential store
-    (`brain-answer-<rid>`), with one index record for the sweep and for revoke."""
+    (`brain-answer-<rid>`), with one index record for the sweep and for revoke. The index names an answer before it is written and
+    until it is deleted, so a write that breaks off leaves nothing the sweep does not find."""
 
     INDEX = "brain-answers-index"
 
@@ -165,9 +167,9 @@ class KeptAnswers:
                 oldest = min(index, key=lambda k: index[k][0])
                 self.b.store.delete("brain-answer-" + oldest)
                 index.pop(oldest)
-            self.b.store.put("brain-answer-" + rid, {"answer": answer, "fingerprint": fingerprint})
             index[rid] = [self.clock(), grant]
             self.b.store.put(self.INDEX, {"kept": index})
+            self.b.store.put("brain-answer-" + rid, {"answer": answer, "fingerprint": fingerprint})
 
     def _sweep(self, index: dict) -> dict:
         now = self.clock()
@@ -178,7 +180,10 @@ class KeptAnswers:
 
     def sweep(self) -> None:
         with self._lock:
-            self.b.store.put(self.INDEX, {"kept": self._sweep(self._index())})
+            index = self._index()
+            held = len(index)
+            if len(self._sweep(index)) < held:
+                self.b.store.put(self.INDEX, {"kept": index})
 
     def drop(self, rid: str) -> None:
         with self._lock:
@@ -278,17 +283,17 @@ class Door:
         self._seen_sigs: dict[str, float] = {}
         self._swept = 0.0
         self.connect: Any = None          # gmail_connect.GrantConnect, when connect is configured
-        self.connections: Any = None      # connections/catalog.Connections: the vouched Connections read from the core
+        self.connections: Any = None      # connections.Connections: the vouched Connections read from the core
         self.keys: Any = None             # grants.KeptKeys: persons' keys kept under their Grants' ids
         self.service_keys = ""       # the directory holding service Connections' own keys (calls/service.py); "": none, so each is refused
         self.sign_in: Any = None          # sign_in.SignIn: a Grant's sign-in for a Connection with a sign-in block
         self.hooks: Any = None            # connection_hooks.ConnectionHooks: the person's hook of a Connection, for a call's {hook.*} places
-        self.e2e: Any = None              # e2e/account.E2EAccounts: the operator's end-to-end test accounts; None: off
+        self.e2e: Any = None              # e2e_account.E2EAccounts: the operator's end-to-end test accounts; None: off
 
-    def verify(self, raw: bytes, header: str, pq: str = "") -> dict:
+    def verify(self, raw: bytes, header: str, pq: str = "", *, most: int = MAX_BODY) -> dict:
         from cryptography.exceptions import InvalidSignature
 
-        if not header.startswith("ed25519=") or len(raw) > MAX_BODY:
+        if not header.startswith("ed25519=") or len(raw) > most:
             raise PermissionError
         sig = header[8:]
         try:
@@ -477,7 +482,7 @@ class Door:
         if not isinstance(account, str) or not re.fullmatch(r"[a-f0-9]{32}", account):
             raise g.Refused("account_required")
         who = {"actor": person, "session": "", "role": "broker"}
-        with self.b.lock:
+        with self.b.connection_lock(account):
             row = self.b.sql("SELECT * FROM connections WHERE id=? AND actor=? AND status='ready' AND provider=?",
                              (account, person, provider), one=True)
             if not row:
@@ -583,11 +588,12 @@ class Door:
             return public_call.answer(self, req, rid, failed)   # keyless: no Grant, no key, status only
         if req.get("relay") is True:
             return self._relay(req, rid, failed)
+        unkept = cx.unkept(req["connection"], req["call"])
         try:
             if time.monotonic() - self._swept > 600:       # the 10-minute sweep of kept answers
                 self._swept = time.monotonic()
                 self.kept.sweep()
-            kept = self.kept.get(rid, fp)
+            kept = None if unkept else self.kept.get(rid, fp)
             if kept is not None:
                 return kept
         except g.Refused as e:                               # request_id_reused: never kept, never served
@@ -605,7 +611,7 @@ class Door:
         log_event("request_answered", fields={"call": req["call"], "status": answer["status"],
                                               "reason": answer.get("reason", "")})
         # already_drafted means an earlier try's answer was not kept: never keep a refusal for it
-        if answer["status"] != "failed" and answer.get("reason") != "already_drafted":
+        if not unkept and answer["status"] != "failed" and answer.get("reason") != "already_drafted":
             try:
                 self.kept.keep(rid, req.get("grant") or "", answer, fp)
             except StoreUnavailable:

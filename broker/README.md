@@ -18,12 +18,13 @@ to read what is kept here.
 
 | Direction | Neighbour | Via | What crosses |
 |---|---|---|---|
-| consumes | brain-api (`brain/core/api/connections/`) | `credential-broker.v1`, role `human` | connections started, listed, disconnected, deleted; a person's leave for a sensor |
+| consumes | brain-api (`brain/core/api/connections.py`) | `credential-broker.v1`, role `human` | connections started, listed, disconnected, deleted; a person's leave for a sensor |
 | consumes | brain-api and the worker | `broker.v1`, signed with the core's key | a call of a Connection under a person's Grant: the answer only |
+| consumes | brain-api (off by default) | `recap.v1`, signed with the core's key | the words of one call; the recap made of them with the operator's own model key |
 | consumes | brain-api, for an automation | `credential-broker.v1`, role `sensors` | the changes of a calendar a person gave leave for |
 | consumes | a service that keeps keys here | `held-connections.v1`, signed; a launched program's ticket | the kept key, to the service or program it belongs to |
 | consumes | another service, through the brain's edge | `POST /hooks/{hook}`, signed with that hook's secret | an event |
-| consumes | meeting-api (`bots/bot_accounts/`) | `credential-broker.v1`, role `bots` | bot accounts (ADR-0049): list by owner, get, put, state, delete, and the default per platform |
+| consumes | meeting-api (`bots/bot_accounts/`) | `credential-broker.v1`, role `bots` | bot accounts (ADR-0049): list by owner, get, put, state, delete, and the default per platform; a person's own LiveKit server: save, read without its secret, delete, and a listener's token for one room signed with it, all but delete switched off unless `VEXA_CONNECTIONS_LIVEKIT_SERVERS=on` |
 | consumes | a deployment's own service (`own` only) | `credential-broker.v1`, roles `agent`, `human`, `git`, `sensors` | a person's connections, made and used; Git credentials and the mail password, handed to one role each ([who may call](vexa_broker/own_caller/README.md#who-may-call)) |
 | calls | reviewed services | https to the hosts of the lists in `vexa_broker/outside/`; a person's own service at public addresses | a call with the key it is for |
 | calls | a runner of end-to-end test accounts, where the cluster has one | `e2e-runner.v1`: an object each way in one namespace | an ask for a test account, and its key |
@@ -45,8 +46,8 @@ What the callers' keys do and do not allow:
 - The `human` role's key belongs to whoever resolves the person from their sign-in: brain-api. The broker trusts it for that.
 - The `bots` role is bound to no person: whoever holds its key (`VEXA_CONNECTIONS_BOTS_KEY_FILE`) may read every bot account's
   profile, and meeting-api decides who may use which account. The key opens `/api/internal/bot-account` and
-  `/api/internal/default-credential` and nothing else, through a door of their own ([`vexa_broker/bots`](vexa_broker/bots/README.md)).
-  Without the key the two routes do not exist.
+  `/api/internal/default-credential` and `/api/internal/livekit-server` (switched off unless `VEXA_CONNECTIONS_LIVEKIT_SERVERS=on`; until then it takes delete alone), and nothing else, through a door of their own ([`vexa_broker/bots`](vexa_broker/bots/README.md)).
+  Without the key these routes do not exist.
 
 The inside, folder by folder: [`vexa_broker/README.md`](vexa_broker/README.md). Beside it, `guard.v1.json` holds the settings of the
 request guard that may stand in front (its limits and bans are off here), and `uv.lock` every Python package by version and hash, so

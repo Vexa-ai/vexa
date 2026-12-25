@@ -69,6 +69,15 @@ def test_other_records_of_the_target_stay(two):
     assert stores["b"].get("hooks/hk_1").data == {"secret": "kept"}
 
 
+def test_a_person_s_livekit_server_is_not_carried(two):
+    stores, args = two
+    fill(stores["a"], 1)
+    stores["a"].put("livekit/42", {"url": "wss://live.example.com", "api_key": "APIabc", "api_secret": "s" * 40})
+    assert run(args, "a", "b") == 0
+    assert stores["b"].get("livekit/42") is None and stores["a"].get("livekit/42") is not None
+    assert carry.carry(stores["a"], stores["b"], replace=True)["livekit_left"] == 1
+
+
 def test_a_source_without_a_profile_or_with_another_key_writes_nothing(two, capsys):
     stores, args = two
     fill(stores["a"], 1, 2)

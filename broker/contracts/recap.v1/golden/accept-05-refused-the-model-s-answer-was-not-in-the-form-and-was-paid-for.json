@@ -1,0 +1,19 @@
+{
+ "title": "refused, the model's answer was not in the form and was paid for",
+ "schema": "recap.schema.json#/$defs/response",
+ "verdict": "accept",
+ "value": {
+  "http": 409,
+  "body": {
+   "status": "refused",
+   "reason": "bad_form",
+   "usage": {
+    "model": "example-model",
+    "input_tokens": 900,
+    "output_tokens": 120,
+    "seconds": 4.2,
+    "micro_usd": 6000
+   }
+  }
+ }
+}

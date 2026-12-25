@@ -69,7 +69,7 @@ def _check_own_caller(env: Mapping[str, str], profile: str) -> None:
 def _check_role_keys(settings: Settings, profile: str) -> None:
     # credential-broker.v1: a role key file holding a fixture key from the contract's goldens would
     # accept assertions anybody can sign, so it stops the boot. Any other unusable role key is still
-    # refused per use.
+    # refused per use, as before.
     given = {**settings.key_files, "bots": settings.bots_key_file}
     if profile == "own":
         given["git"] = settings.git_key_file
@@ -138,6 +138,7 @@ def build_app(env: Optional[Mapping[str, str]] = None) -> FastAPI:
     if connections is not None:
         connections.refresh()                     # read at start; a core that does not answer leaves none run
     log_event("broker_started", fields={"store": store.name, "routes": profile,
+                                        "kept": broker.kept(),
                                         "connections": connections.names() if connections is not None else [],
                                         "mounted": sorted(f"{m} {p}" for m, p, *_ in route_table.table(app)), "screened": screened,
                                         "google_oauth": bool(settings.google_client_id and settings.product_redirect)})
@@ -168,6 +169,7 @@ def _start_followers(app, door, connections, outside=None) -> None:
         door.held.start(60)                       # kept items whose Grant ended are erased (held/door.py)
     if door is not None and door.connect is not None:
         door.connect.start(60)                    # the revoke/expiry follower (gmail_connect.py)
+        _every(60, [(door.kept.sweep, "kept_sweep_fault")])   # answers past their 24 h, whether or not a request comes (calls/request.py)
     if getattr(app.state, "own_keys", None) is not None:
         app.state.own_keys.start(60)              # a person's own keys: ended with their record (connect/own_key.py)
     if connections is not None:

@@ -11,6 +11,7 @@ No route returns a stored credential. Errors are fixed sentences and never echo 
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import threading
 import time
@@ -61,7 +62,7 @@ def build(b: Broker) -> APIRouter:
             asked[row["id"]] = now
             try:
                 conn, o, _ = b.oauth(row["provider"])
-                with b.lock:
+                with b.connection_lock(row["id"]):
                     value = b.must_get(row["id"], row["version"], owner=who["actor"])["value"]
                     value = b.refreshed(who, row["id"], row, value, uuid.uuid4().hex)
             except (providers.ProviderError, UpstreamFault, HTTPException):
@@ -148,7 +149,7 @@ def build(b: Broker) -> APIRouter:
     @router.post("/api/connections/{cid}/disconnect")
     def disconnect(cid: str, request: Request):
         who = b.identity(request, {"human"})
-        with b.lock:
+        with b.connection_lock(cid), b.lock:
             b.connection(who, cid)
             b.audit(who, cid, "connection.disconnect", "requested")
             # Every stored version of the account's credential is destroyed first; a store that
@@ -165,7 +166,7 @@ def build(b: Broker) -> APIRouter:
     @router.post("/api/connections/{cid}/delete")
     def delete_connection(cid: str, request: Request):
         who = b.identity(request, {"human"})
-        with b.lock:
+        with b.connection_lock(cid), b.lock:
             b.connection(who, cid)
             b.audit(who, cid, "connection.delete", "requested")
             # The credential and the OAuth application, every stored version, before the row says so.
@@ -184,8 +185,30 @@ def build(b: Broker) -> APIRouter:
         deletes one, and its grant is revoked at the provider after the lock (_revoke_ended). -> {ended: n}"""
         me = b.identity(request, {"human"})
         out = []
-        with b.lock:
-            found = b.sql("SELECT * FROM connections WHERE actor=? AND status<>'deleted'", (me["actor"],), rows=True)
+        held: set = set()
+        for _round in range(ERASE_ROUNDS):
+            listed = {r["id"] for r in b.sql("SELECT id FROM connections WHERE actor=? AND status<>'deleted'", (me["actor"],),
+                                             rows=True)}
+            stack = contextlib.ExitStack()
+            try:
+                # each of the person's connection locks, in one order, before the broker's lock
+                for cid in sorted(held | listed):
+                    stack.enter_context(b.connection_lock(cid))
+                stack.enter_context(b.lock)
+                found = b.sql("SELECT * FROM connections WHERE actor=? AND status<>'deleted'", (me["actor"],), rows=True)
+            except BaseException:
+                stack.close()
+                raise
+            if {c["id"] for c in found} <= held | listed:
+                break
+            # a connection set up while the locks were taken: list again, so that its lock is held too
+            stack.close()
+            held |= listed
+        else:
+            # connections kept appearing: nothing was ended; the caller retries the whole erase
+            b.fault("erase", "still_changing", route="/api/connections/erase")
+            raise HTTPException(503, "Connections kept changing during the erase; nothing was ended, try again")
+        with stack:
             for c in found:
                 cid = c["id"]
                 b.audit(me, cid, "connection.erase", "requested")
@@ -203,6 +226,10 @@ def build(b: Broker) -> APIRouter:
         return {"ended": len(found)}
 
     return router
+
+
+#: rounds of listing and locking an erase takes before it answers that the person's connections kept changing
+ERASE_ROUNDS = 5
 
 
 def _revoke_ended(b, provider: str, grant: list) -> None:

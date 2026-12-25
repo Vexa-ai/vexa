@@ -40,6 +40,7 @@ OPENS = {
     ("POST", "/api/sensor-grants/{grant_id}/revoke"): PEOPLE,
     ("POST", "/api/internal/sensor/calendar-changes"): {"sensors"},
     ("POST", MAIL): {"sensors"}, ("POST", GIT): {"git"}, ("POST", "/api/internal/bot-account"): {"bots"},
+    ("POST", "/api/internal/livekit-server"): {"bots"},
     ("POST", "/api/internal/default-credential"): {"git", "bots", "sensors"},
 }
 SPEC = json.loads((resources.files("vexa_broker") / "broker-routes.v1.json").read_text())

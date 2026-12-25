@@ -1,0 +1,13 @@
+{
+ "title": "refused, the person's tokens for today are used",
+ "schema": "recap.schema.json#/$defs/response",
+ "verdict": "accept",
+ "value": {
+  "http": 409,
+  "body": {
+   "status": "refused",
+   "reason": "person_budget_spent",
+   "retry_after": 7200
+  }
+ }
+}

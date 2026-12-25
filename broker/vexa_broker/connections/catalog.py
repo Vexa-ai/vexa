@@ -1,6 +1,6 @@
-"""connections/catalog.py · the Connections the broker runs, read from the brain core.
+"""connections/catalog.py · the Connections the broker runs, read from the brain core (step 4).
 
-A Connection is the body of a node `in` one Collection (broker.v1 `connection`). One setting gives that
+A Connection is the body of a node `in` one Collection (broker.v1 `connection`; item 29's design, rev 6). One setting gives that
 Collection's id (VEXA_CONNECTIONS_COLLECTION). The broker lists the Collection (api.v1 GET /v1/walk, kind `in`, dir `in`) and reads
 each node (GET /v1/node/<id>) as its own identity, the way it reads a Grant, at start and every 60 s on the follower thread.
 
@@ -310,6 +310,14 @@ def _relay_ok(p) -> bool:
         and not ("relay" in p and "hand_out_to" in p)
 
 
+def _check_unkept(name, p) -> None:
+    """`unkept` names calls the same pin lists, each once"""
+    un = p.get("unkept")
+    if "unkept" in p and not (isinstance(un, list) and 1 <= len(un) <= 16 and isinstance(p.get("calls"), dict)
+                              and all(isinstance(c, str) and c in p["calls"] for c in un) and len(set(un)) == len(un)):
+        raise ValueError("connection_pins.v1.json: bad unkept " + repr(name))
+
+
 def _check_pin(name, p) -> None:
     if isinstance(p, dict) and "public" in p and (set(p) != {"host", "key_header", "public"} or p["key_header"] is not None
                                                   or not _public_ok(p["public"])):
@@ -327,16 +335,18 @@ def _check_pin(name, p) -> None:
         raise ValueError("connection_pins.v1.json: bad calls " + repr(name))
     if "body" in p and ("calls" not in p or not _sha(p["body"])):
         raise ValueError("connection_pins.v1.json: bad body " + repr(name))
+    _check_unkept(name, p)
     if "provider" in p and ("calls" not in p or not (isinstance(p["provider"], str) and _PROVIDER.fullmatch(p["provider"]))):
         raise ValueError("connection_pins.v1.json: bad provider " + repr(name))
-    if not _pin_ok(name, {k: v for k, v in p.items() if k not in ("service", "relay", "hook", "public", "calls", "provider", "body")}):
+    if not _pin_ok(name, {k: v for k, v in p.items() if k not in ("service", "relay", "hook", "public", "calls", "provider", "body", "unkept")}):
         raise ValueError("connection_pins.v1.json: bad pin " + repr(name))
 
 
 def load_pins(path=PINS_FILE) -> dict:
-    """{name: {host, key_header[, hand_out_to][, service][, hook][, relay][, public][, calls][, provider][, body]}} from the image's pin file (a service's `key_from`: _lenders_ok); ValueError (the boot stops) when it is
+    """{name: {host, key_header[, hand_out_to][, service][, hook][, relay][, public][, calls][, provider][, body][, unkept]}} from the image's pin file (a service's `key_from`: _lenders_ok); ValueError (the boot stops) when it is
     not connection_pins.v1. relay (owner's relay doors, 8 Dec 2026): {call: path} on a call pin, the only calls a stream, a bytes call
-    or a relay request may make on that Connection, each with the one path it must declare; a Connection with no relay list makes none."""
+    or a relay request may make on that Connection, each with the one path it must declare; a Connection with no relay list makes none. unkept: the reads whose answers are never stored
+    (calls/request.py)."""
     return read_pins(json.loads(Path(path).read_text(encoding="utf-8")))
 
 
@@ -488,6 +498,12 @@ def held(body, clients: dict) -> str:
     if not all(isinstance(c, dict) and isinstance(c.get("path"), str) and under(c["path"], n["paths"]) for c in calls.values()):
         return "oauth2 path not allowed"
     return ""
+
+
+def unkept(name, call, pins=None) -> bool:
+    """whether the pin says that no answer of this call is stored: a repeat of the request reads again"""
+    p = (PINS if pins is None else pins).get(name)
+    return isinstance(p, dict) and call in p.get("unkept", ())
 
 
 def relay_pinned(conn, call, pins=None) -> str:

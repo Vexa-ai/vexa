@@ -5,7 +5,7 @@ broker-private HMAC key.
 idempotency rows (drafts and calendar changes), the drafts this broker created, each person's
 narrower connection-policy setting, the grants each person gave flows' sensors to read one
 calendar connection (`sensor_grants`), each person's incoming webhooks (`hooks`; their signing
-secrets live in the credential store) and the verified events they received (`hook_events`), the events still to be written to the brain as hook facts (`hook_facts`, hooks/facts.py), the assertion nonces the replay check remembers, and `broker_meta` (one-time
+secrets live in the credential store) and the verified events they received (`hook_events`), the events still to be written to the brain as hook facts (`hook_facts`, hooks/facts.py), the tokens recaps used in a day (`recap_use`, calls/recap.py), the assertion nonces the replay check remembers, and `broker_meta` (one-time
 upgrade steps the broker has completed). `open_schema` creates the
 tables and adds any column a database from an earlier release lacks; it never drops or rewrites one.
 """
@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS hook_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, h
 CREATE INDEX IF NOT EXISTS hook_events_by_hook ON hook_events(hook, seq);
 CREATE INDEX IF NOT EXISTS hooks_by_person ON hooks(actor);
 CREATE INDEX IF NOT EXISTS hook_events_by_received ON hook_events(received);
+CREATE TABLE IF NOT EXISTS recap_use (day TEXT NOT NULL, who TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY(day, who));
 CREATE TABLE IF NOT EXISTS hook_facts (hook TEXT NOT NULL, event_id TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, next_try REAL NOT NULL DEFAULT 0, queued REAL NOT NULL, PRIMARY KEY(hook, event_id));
 """
 # Columns the 0.13.2 development harness added one release at a time. Kept, with the same names and

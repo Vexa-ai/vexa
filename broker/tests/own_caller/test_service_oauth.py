@@ -92,3 +92,64 @@ def test_identical_setup_does_not_invalidate_approved_application(signed, connec
     broker.sql("UPDATE connections SET oauth_app_version=7 WHERE id=?", (cid,))
     assert signed("agent", "POST", f"/api/connections/{cid}/prepare", {"setup": SPEC}).status_code == 200
     assert broker.sql("SELECT oauth_app_version FROM connections WHERE id=?", (cid,), one=True)["oauth_app_version"] == 7
+
+
+def _answer(status, body):
+    conn = MagicMock()
+    conn.getresponse.return_value.status = status
+    conn.getresponse.return_value.read.return_value = body
+    return conn
+
+
+def _exchange(conn, **kw):
+    with patch.object(secret_service, "public_addresses", return_value=["93.184.216.34"]), \
+            patch.object(secret_service, "PinnedHTTPS", return_value=conn):
+        return service_oauth.exchange(SPEC, {"client_id": "id", "client_secret": "private"}, **kw)
+
+
+def test_a_revoked_refresh_token_asks_for_a_reconnect():
+    from vexa_broker.own_caller.refusals import refusal_reason
+    with pytest.raises(secret_service.ServiceError) as e:
+        _exchange(_answer(400, b'{"error": "invalid_grant", "error_description": "Token revoked"}'), refresh="old")
+    assert refusal_reason(str(e.value)) == "reconnect_required"
+
+
+@pytest.mark.parametrize("body,kw", [
+    (b'{"error": "invalid_client"}', {"refresh": "old"}),
+    (b'not json', {"refresh": "old"}),
+    (b'{"error": "invalid_grant"}', {"code": "CODE", "verifier": "v", "redirect": "https://x/cb"}),
+])
+def test_other_token_refusals_keep_the_credentials_sentence(body, kw):
+    from vexa_broker.own_caller.refusals import refusal_reason
+    with pytest.raises(secret_service.ServiceError) as e:
+        _exchange(_answer(400, body), **kw)
+    assert str(e.value).startswith("OAuth exchange failed") and refusal_reason(str(e.value)) == "provider_error"
+
+
+@pytest.mark.parametrize("body", [
+    b'[]',
+    b'"token"',
+    b'{"access_token": "a", "token_type": null}',
+    b'{"access_token": "a", "token_type": "bearer", "scope": ["read"]}',
+    b'{"access_token": "a", "token_type": "bearer", "refresh_token": 7}',
+    b'{"access_token": "a", "token_type": "bearer", "refresh_token": ["r"]}',
+])
+def test_an_unusable_token_answer_is_a_bad_answer_fault(body):
+    from vexa_broker.outside.faults import UpstreamFault
+    with pytest.raises(UpstreamFault) as e:
+        _exchange(_answer(200, body), refresh="old")
+    assert (e.value.source, e.value.kind) == ("service", "bad_answer")
+
+
+def test_an_unusable_token_answer_on_the_callback_is_recorded_as_failed(signed, connection, broker):
+    cid, row = prepared(signed, connection, broker)
+    signed("human", "POST", f"/api/connections/{cid}/oauth-application",
+           {"client_id": "id", "client_secret": "PRIVATE", "setup_request": row["setup_request"], "confirmed_host": "api.example.com"})
+    with patch.object(secret_service, "public_addresses", return_value=["93.184.216.34"]), \
+            patch.object(secret_service, "PinnedHTTPS", return_value=_answer(200, b"[]")):
+        r = signed("human", "POST", f"/api/connections/{cid}/authorize", {})
+        state = parse_qs(urlsplit(r.json()["authorize_url"]).query)["state"][0]
+        r = signed("human", "GET", "/api/auth/callback/google?" + urlencode({"state": state, "code": "CODE"}))
+    assert r.status_code == 502 and r.json()["reason"] == "provider_error"
+    audit = broker.sql("SELECT action, outcome FROM audit WHERE connection=? AND action='oauth.authorize'", (cid,), rows=True)
+    assert [a["outcome"] for a in audit] == ["requested", "failed"]

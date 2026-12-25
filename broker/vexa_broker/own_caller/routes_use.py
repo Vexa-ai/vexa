@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import sqlite3
 import time
 import uuid
 
@@ -36,7 +37,7 @@ def build(b: Broker) -> APIRouter:
         who = b.identity(request, {"agent", "human"}, unwatched_ok=True)
         action_policy.require_regime(who, action_policy.effective(body.policy), "/api/connections/{cid}/read")
         operation = uuid.uuid4().hex
-        with b.lock:
+        with b.connection_lock(cid):
             row = b.connection(who, cid)
             expected = "google_calendar" if body.action == "calendar.events" else "google_email"
             if row["provider"] != expected or row["status"] != "ready":
@@ -49,7 +50,7 @@ def build(b: Broker) -> APIRouter:
             except (providers.ProviderError, UpstreamFault, HTTPException):
                 b.audit(who, cid, body.action, "failed", operation=operation, version=row["version"])
                 raise
-        # Token rotation is serialized; independent account reads must not hold the global lock.
+        # Token rotation is serialized per connection; the read itself holds no lock.
         try:
             # The connected address comes from the broker's own row (Gmail's profile answer at
             # consent), never from the body: AccountReadBody forbids extra fields.
@@ -118,7 +119,11 @@ def build(b: Broker) -> APIRouter:
     def written(who, cid, kind, body, fingerprint, write) -> dict:
         """One write at the provider under its request id: recorded before it starts, its result after. A refusal frees the id; an
         unknown outcome keeps it, so a retry never writes twice."""
-        b.sql("INSERT INTO draft_requests VALUES (?,?,?,?,?)", (body.request_id, who["actor"], cid, fingerprint, ""))
+        try:
+            b.sql("INSERT INTO draft_requests VALUES (?,?,?,?,?)", (body.request_id, who["actor"], cid, fingerprint, ""))
+        except sqlite3.IntegrityError:
+            # A call with the same id on another connection reached this point first: a reuse.
+            raise HTTPException(409, "Request ID already used") from None
         try:
             result = write()
         except providers.ProviderError:
@@ -137,7 +142,7 @@ def build(b: Broker) -> APIRouter:
         # A write: never for a worker without a person in the loop, whatever policy it forwards.
         who = b.identity(request, {"agent", "human"})
         policy = action_policy.effective(body.policy)
-        with b.lock:
+        with b.connection_lock(cid):
             row = b.connection(who, cid)
             if row["provider"] != "google_email" or row["status"] != "ready":
                 raise HTTPException(409, "Gmail connection is not ready")
@@ -183,7 +188,7 @@ def build(b: Broker) -> APIRouter:
         who = b.identity(request, {"agent", "human"})
         policy = action_policy.effective(body.policy)
         unknown = "Calendar change outcome unknown; check your calendar before retrying"
-        with b.lock:
+        with b.connection_lock(cid):
             row = b.connection(who, cid)
             if row["provider"] != "google_calendar" or row["status"] != "ready":
                 raise HTTPException(409, "Google Calendar connection is not ready")
@@ -208,20 +213,21 @@ def build(b: Broker) -> APIRouter:
             if answer is not None:
                 return answer
             fields = body.model_dump(include={"title", "start", "end", "description", "location", "attendees"})
+            notified: set = set()
             result = written(who, cid, body.action, body, fingerprint, lambda: providers.write_calendar_event(
                 value, body.action, body.calendar_id, event_id=body.event_id, fields=fields, notify=body.notify,
-                conference=body.conference, request_key=who["actor"] + ":" + body.request_id))
+                conference=body.conference, request_key=who["actor"] + ":" + body.request_id, recipients=notified))
             b.audit(who, cid, body.action, "success", operation=body.request_id, version=row["version"])
             if body.notify:
                 # Mail sent in the person's name: its own row, with how many it went to.
-                b.audit(who, cid, "calendar.attendees_notified", f"sent:{len(body.attendees or [])}",
+                b.audit(who, cid, "calendar.attendees_notified", f"sent:{len(notified)}",
                         operation=body.request_id, version=row["version"])
             return result
 
     def oauth_config(who: dict, cid: str, operation: str) -> dict:
         """What one call to a custom OAuth service is made with, its token refreshed when it is near expiry. Single-use refresh
-        tokens require a fresh read under the shared lock."""
-        with b.lock:
+        tokens require a fresh read under the connection's lock."""
+        with b.connection_lock(cid):
             row = b.connection(who, cid)
             if row["status"] != "ready":
                 raise HTTPException(409, "Service connection is not ready")

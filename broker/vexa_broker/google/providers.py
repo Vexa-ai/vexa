@@ -19,8 +19,9 @@ from urllib.parse import urlencode
 import httpx
 
 from ..calls import declared_call
+from ..outside import address as ssrf
 from ..outside.faults import UpstreamFault
-# The pieces every adapter shares (`provider_base`), and the change-feed adapter of the sensor route,
+# The pieces every adapter shares (`provider_base`), and the change-feed adapter of the sensor route (until it retires),
 # re-exported: callers and tests address them as `providers.<name>`.
 from .provider_base import ProviderError, _NO_ANSWER, _address, _fault_for_status  # noqa: F401
 from ..calls.mail_form import decode_message as decode_message, draft_message as draft_message, gmail_web_url as gmail_web_url
@@ -52,6 +53,8 @@ def _kept(o: dict, result: dict, refresh, unechoed, ceiling, widened) -> dict:
         if widened is not None:
             widened([t for t in (result.get("refresh_token"), access) if isinstance(t, str) and t])
         raise ProviderError("Granted permission is wider than allowed")
+    if result.get("refresh_token") is not None and not isinstance(result["refresh_token"], str):
+        raise ValueError("refresh_token")
     return {"access_token": access, "refresh_token": result.get("refresh_token") or refresh,
             "expires_at": time.time() + max(0, int(result.get("expires_in", 0))),
             "scope": result.get("scope", "")}
@@ -81,7 +84,8 @@ def tokens(o: dict, client: dict, *, ceiling, unechoed=(), code=None, verifier=N
         if response.status_code != 200:
             raise ProviderError("Authorization failed; reconnect this account")
         return _kept(o, response.json(), refresh, unechoed, ceiling, widened)
-    except _NO_ANSWER:
+    except (*_NO_ANSWER, ssrf.SSRFError):
+        # an address outside the public ones is not reached at all: the endpoint cannot be reached, as a network fault
         raise UpstreamFault("provider", "unreachable", "Provider authorization is unavailable; try again later") from None
     except (httpx.HTTPError, ValueError, TypeError, AttributeError):
         raise UpstreamFault("provider", "bad_answer", "Provider authorization is unavailable; try again later") from None
