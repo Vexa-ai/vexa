@@ -318,7 +318,7 @@ class ReportIssue(BaseModel):
     )
     platform: Optional[str] = Field(
         None,
-        description="Platform of that meeting: 'google_meet', 'teams', 'zoom', 'jitsi', 'voice_note' or 'vexa_call'.",
+        description="Platform of that meeting: 'google_meet', 'teams', 'zoom', 'jitsi', 'voice_note', 'vexa_call' or 'upload'.",
     )
     severity: Optional[int] = Field(
         None,
@@ -378,7 +378,7 @@ class ReportIssue(BaseModel):
 # failed. The canonical names below are the ones every tool returns; the old spellings stay as
 # deprecated aliases so no existing client breaks.
 _PLATFORM_DESC = (
-    "Meeting platform: google_meet, teams, zoom, jitsi, voice_note (a note recorded in Minutes), or vexa_call (a call held in Minutes). Same value that request_meeting_bot, "
+    "Meeting platform: google_meet, teams, zoom, jitsi, voice_note (a note recorded in Minutes), vexa_call (a call held in Minutes), or upload (a recording uploaded as a meeting). Same value that request_meeting_bot, "
     "list_meetings and parse_meeting_link return as `platform`. Defaults to google_meet."
 )
 _ID_DESC = (
@@ -408,7 +408,8 @@ _DB_ID_DESC = (
 #: `voice_note` is a note a person recorded in Minutes (no meeting was joined): readable and searchable
 #: like a meeting, never started from here — its audio comes from the person's browser. `vexa_call` is
 #: a call held in Minutes on the deployment's own LiveKit server: likewise readable, never started here.
-VALID_PLATFORMS = ("google_meet", "teams", "zoom", "jitsi", "voice_note", "vexa_call")
+#: `upload` is a recording someone uploaded (POST /meetings/upload): readable, never started here.
+VALID_PLATFORMS = ("google_meet", "teams", "zoom", "jitsi", "voice_note", "vexa_call", "upload")
 
 
 

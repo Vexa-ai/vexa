@@ -1,4 +1,5 @@
-"""The meeting-bundle rows are relayed as streams, with their own deadline — and only they are.
+"""The meeting-bundle rows and the recording upload are relayed as streams, with their own deadline
+— and only they are.
 
 A bundle is one file of up to hundreds of MB. Through the buffered forward it would be read whole
 into this process and capped by the 30 s total timeout; these tests hold the three bundle rows to the
@@ -61,6 +62,17 @@ async def test_an_import_body_is_relayed_as_a_stream_with_the_bundle_deadline():
     assert down.opened["timeout"] is BUNDLE_TIMEOUT
     assert down.opened["params"] == {"dry_run": "true"}
     assert down.opened["headers"].get("content-type") == "application/zip"
+
+
+async def test_an_upload_body_is_relayed_as_a_stream_with_the_bundle_deadline():
+    payload = bytes(range(256)) * 8192          # 2 MiB of audio: past the structured-body cap
+    down = _Recording([b'{"id": 1}'], {"content-type": "application/json", "retry-after": "60"})
+    async with _client(down) as c:
+        r = await c.post("/meetings/upload?title=Call", content=payload,
+                         headers={"X-API-Key": VALID_KEY, "Content-Type": "application/octet-stream"})
+    assert r.status_code == 200 and r.headers["retry-after"] == "60"
+    assert down.opened["body"] == payload and down.opened["timeout"] is BUNDLE_TIMEOUT
+    assert down.opened["params"] == {"title": "Call"}
 
 
 async def test_an_export_is_relayed_chunk_by_chunk_with_its_file_headers():

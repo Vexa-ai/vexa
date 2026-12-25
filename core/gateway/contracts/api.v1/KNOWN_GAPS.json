@@ -21,7 +21,7 @@
     {
       "method": "POST",
       "path": "/meetings/{meeting_id}/transcribe",
-      "reason": "No on-demand re-transcribe orchestration exists in the 0.12 core (transcription is a live-pipeline concern). Left unimplemented + recorded rather than faked.",
+      "reason": "No on-demand re-transcribe of a recorded meeting exists in the 0.12 core: a bot transcribes its meeting live. Only an uploaded recording is transcribed after the fact (POST /meetings/upload, ADR-0051). Left unimplemented + recorded rather than faked.",
       "issue": "https://github.com/Vexa-ai/vexa/issues/591"
     },
     {

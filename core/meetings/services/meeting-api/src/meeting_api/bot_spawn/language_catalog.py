@@ -123,7 +123,7 @@ class HealthProbe:
         return model
 
 
-def _backend(bot_context: dict) -> tuple[Optional[str], Optional[str], Optional[str], bool]:
+def transcription_backend(bot_context: dict) -> tuple[Optional[str], Optional[str], Optional[str], bool]:
     """The backend a spawn for this caller would use: ``(url, token, configured model, owned)``.
     ``owned`` is whether this deployment operates it, and so may be asked about its model."""
     configured = bot_context.get("transcription")
@@ -137,7 +137,7 @@ def _backend(bot_context: dict) -> tuple[Optional[str], Optional[str], Optional[
 
 async def answer(user_id: int, bot_context: Callable[[int], Awaitable[dict]],
                  probe: ModelProbe) -> dict:
-    url, token, configured_model, owned = _backend(await bot_context(user_id))
+    url, token, configured_model, owned = transcription_backend(await bot_context(user_id))
     provider_model = await probe.model_of(url, token) if url and owned else None
     return catalog(provider_model, configured_model, tlang.deployment_tier())
 

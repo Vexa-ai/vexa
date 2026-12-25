@@ -552,7 +552,7 @@ class InMemoryTranscriptStore:
                                      calendar_source=None,
                                      workspace_source=None, attendees=None,
                                      auto_join_last_attempt=None,
-                                     auto_join_error=None, room_plan=None):
+                                     auto_join_error=None, room_plan=None, upload=None):
         if self._dup_non_terminal(user_id, platform, native_meeting_id):
             return {"error": "duplicate"}
         data: dict = {"auto_join": bool(auto_join)}
@@ -584,6 +584,8 @@ class InMemoryTranscriptStore:
         for key, value in (room_plan or {}).items():
             if key in ROOM_PLAN_KEYS and value:
                 data[key] = value
+        if upload:
+            data["upload"] = dict(upload)
         mid = self.seed_meeting(
             user_id=user_id, platform=platform, native_meeting_id=native_meeting_id,
             status="scheduled" if scheduled_at else "idle",
@@ -933,6 +935,26 @@ class InMemoryTranscriptStore:
             sid = seg.get("segment_id")
             if sid:
                 m["segments"][sid] = dict(seg)
+
+    async def fail_upload(self, meeting_id, fault):
+        from datetime import datetime, timezone
+
+        from .transcript_import import failed_upload
+
+        m = self._meetings.get(int(meeting_id))
+        data = failed_upload(m["platform"], m["status"], m["data"], fault) if m else None
+        if data is None:
+            return None
+        m.update(status="failed", data=data,
+                 end_time=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
+        return self._planned_row(int(meeting_id))
+
+    async def fail_overdue_uploads(self, now):
+        from .transcript_import import upload_overdue
+
+        overdue = [mid for mid, m in self._meetings.items()
+                   if m["platform"] == "upload" and m["status"] == "idle" and upload_overdue(m["data"], now)]
+        return [await self.fail_upload(mid, {"source": "upload", "kind": "interrupted"}) for mid in overdue]
 
     async def complete_transcript_import(self, user_id, meeting_id, *, segments, started_at,
                                         ended_at, source, session_uid):

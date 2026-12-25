@@ -924,6 +924,34 @@ def _attach_background_loops(
                 log.exception("signal tape janitor tick failed")
             await asyncio.sleep(signal_janitor_interval)
 
+    async def _upload_deadline_loop() -> None:
+        # An uploaded recording whose job died with its process (a restart, a rollout) is failed ten
+        # minutes past the deadline it was accepted with (upload/router.py): a job finishing on another
+        # replica's clock is not raced.
+        from datetime import datetime, timedelta, timezone
+
+        from .collector import publish_user_meeting_status
+        from .obs import log_event
+
+        async def _tick():
+            now = datetime.now(timezone.utc) - timedelta(minutes=10)
+            for row in await transcript_store.fail_overdue_uploads(now):
+                log_event("meeting_upload_failed", audience="user", level="warning", span="meetings.upload",
+                          user_id=row["user_id"], meeting_id=str(row["id"]),
+                          fields={"source": "upload", "kind": "interrupted"})
+                await publish_user_meeting_status(
+                    redis_client, user_id=row["user_id"], meeting_id=row["id"], native_id=row["native_meeting_id"],
+                    status="failed", when=row["end_time"], log_event=log_event)
+
+        while True:
+            try:
+                await _guarded("upload-deadline", _tick)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("upload deadline sweep failed")
+            await asyncio.sleep(60)
+
     async def _ensure_fts_index_once() -> None:
         """F191 / MIGRATION-0006 — ``ensure_fts_index`` (adapters.py, ``SqlAlchemyTranscriptStore``)
         built the transcript FTS GIN index and was never called from anywhere: it shipped defined,
@@ -987,6 +1015,7 @@ def _attach_background_loops(
             asyncio.create_task(_meet_respawn_loop(), name="meet-respawn"),
             asyncio.create_task(_calendar_sync_loop(), name="calendar-sync"),
             asyncio.create_task(_signal_tape_janitor_loop(), name="signal-tape-janitor"),
+            asyncio.create_task(_upload_deadline_loop(), name="upload-deadline"),
             *([asyncio.create_task(_bot_redis_restore_loop(), name="bot-redis-restore")]
               if bot_redis is not None else []),
             *([asyncio.create_task(_bot_accounts_reaper_loop(), name="bot-accounts-reaper")]

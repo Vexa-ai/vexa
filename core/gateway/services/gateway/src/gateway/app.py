@@ -166,7 +166,7 @@ def undeclared_routes(app: FastAPI, table=None, unscoped=None) -> List[Tuple[str
 #: A bot account's or sign-in session's id (ADR-0049): 32 lowercase hex, else the 422 before any forward.
 _HEX32 = r"^[a-f0-9]{32}$"
 
-MeetingPlatform = Literal["google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call"]
+MeetingPlatform = Literal["google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call", "upload"]
 
 # Default sentinel base URL. The DownstreamClient (real httpx or the fake ASGI transport) resolves
 # it; what matters is the PATH the gateway forwards to (verbatim from the route). v0.12 P2 folded
@@ -806,7 +806,7 @@ def create_app(
 
         up = upstream.headers
         relayed = {k: up[k] for k in ("content-length", "content-disposition", "x-content-type-options",
-                                     "cache-control") if k in up}
+                                     "cache-control", "retry-after") if k in up}
         return StreamingResponse(body(), status_code=upstream.status_code,
                                  media_type=up.get("content-type") or "application/json", headers=relayed)
 
@@ -959,6 +959,12 @@ def create_app(
     # it and writes nothing). A literal segment, so it is never matched as a row id.
     @app.post("/meetings/import")
     async def import_meeting_bundle(request: Request):
+        return await _forward_meeting_bundle(request)
+
+    # Upload a recording (the body is the audio file) as a new meeting the caller owns, streamed like
+    # an import. A literal segment, so it is never matched as a row id.
+    @app.post("/meetings/upload")
+    async def upload_meeting_recording(request: Request):
         return await _forward_meeting_bundle(request)
 
     # Single meeting — forwards to meeting-api's GET /meetings/{id} (the meeting-detail page reads it).

@@ -564,6 +564,7 @@ switch. Nothing it stored is deleted while it is off.
 | `calls` | calls in a chat (needs the `calls` profile / `livekit.enabled` too) |
 | `crm` | the CRM record page, the `crm_*` tools and crm-api (needs the `crm` profile / `crm.enabled` too) |
 | `browser_bots` | browser sessions and bot accounts |
+| `meeting_upload` | uploading a recording as a meeting ([`POST /meetings/upload`](/api/meetings#upload-a-recording)) |
 | `folder_drop` | dropping or picking a folder to make a workspace |
 | `chat_history_tools` | the agent's `chats_search` and `chat_read` |
 | `calendar_write` | calendar changes (creating, moving, cancelling events) and mail drafts (saving, editing; the "Enable drafts" setting) |
@@ -581,7 +582,7 @@ switch. Nothing it stored is deleted while it is off.
 
 **How it works.** agent-api decides, per request: `VEXA_FEATURES` first, then the
 `features: {name: on|off}` line in `_global/POLICIES.md`, which overrides it. `crm`,
-`browser_bots`, `desktop` and `desktop_cards` are decided by `VEXA_FEATURES` alone, because the services that serve them do not read
+`browser_bots`, `meeting_upload`, `desktop` and `desktop_cards` are decided by `VEXA_FEATURES` alone, because the services that serve them do not read
 `_global`. When a feature is off:
 - its routes answer `403` with `{"status": "refused", "reason": "feature_disabled", "feature": "<name>"}`;
 - its tools are not in the tool list the MCP service builds when it starts;

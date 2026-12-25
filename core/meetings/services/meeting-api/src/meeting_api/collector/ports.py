@@ -218,6 +218,17 @@ class TranscriptStore(Protocol):
         """
         ...
 
+    async def fail_upload(self, meeting_id: int, fault: dict) -> "Optional[dict]":
+        """End an uploaded recording's ``idle`` row ``failed`` with ``fault`` (``source``, ``kind``) in
+        ``data.upload.fault`` and in words in ``data.failure_reason``. Returns the row, or ``None``
+        for an unknown id or any row that is not an upload waiting for its transcript."""
+        ...
+
+    async def fail_overdue_uploads(self, now) -> list:
+        """Fail every ``idle`` upload row past its ``data.upload.deadline`` (its job died with its
+        process) with fault ``upload: interrupted``; returns the rows failed."""
+        ...
+
     async def redeem_transcript_share(
         self, user_id: int, user_email: "Optional[str]", token: str
     ) -> "Optional[dict]":
@@ -323,6 +334,7 @@ class TranscriptStore(Protocol):
         attendees: Optional[list] = None,
         auto_join_last_attempt: Optional[str] = None,
         auto_join_error: Optional[str] = None,
+        upload: Optional[dict] = None,
     ) -> dict:
         """Create a PLANNED meeting row — status ``scheduled`` (when ``scheduled_at`` is set) or
         ``idle`` — with NO bot spawned. Link-less plans use ``platform='unknown'`` +
