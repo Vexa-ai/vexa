@@ -19,9 +19,15 @@ async def reconcile_stale_stopping_sweep(
     stop_grace: float,
     log: Any,
 ) -> int:
-    """Run one sweep. Returns how many stale ``stopping`` meetings were completed."""
+    """Run one sweep. Returns how many stale ``stopping`` meetings were completed. A failed read of the rows is
+    logged and ends only this sweep: the sweeps after it in the pass still run."""
     reconciled = 0
-    for meeting_id, session_uid, bot_container_id in await repo.list_stale_stopping(older_than_seconds=stop_grace):
+    try:
+        stale = await repo.list_stale_stopping(older_than_seconds=stop_grace)
+    except Exception:  # noqa: BLE001
+        log.exception("stop-reconcile could not list the stopping meetings")
+        return 0
+    for meeting_id, session_uid, bot_container_id in stale:
         # Without the runtime's word the bot may still be in the room: the row stays `stopping` and the
         # next sweep asks again. The bounded wait for an unknown workload is nonterminal.py's.
         if await teardown_verdict(runtime, bot_container_id, meeting_id=meeting_id, log=log) != "confirmed":

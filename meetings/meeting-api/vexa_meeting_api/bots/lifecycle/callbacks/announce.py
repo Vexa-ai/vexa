@@ -79,19 +79,26 @@ async def _publish_to_events_api(typed: Optional[dict], row: Optional[dict]) -> 
     """Hand the start and the completion to the events API for the meeting's owner.
 
     The event ids are the ones a calendar meeting's own flow uses, so whichever arrives second is dropped
-    there. A publish that fails is dropped here: no meeting depends on it.
+    there. A publish that fails is dropped here, with a warning where an events API is configured: no meeting
+    depends on it.
     """
     meeting = (typed.get("data") or {}).get("meeting") if typed is not None and row is not None else None
     if not isinstance(meeting, dict) or meeting.get("user_id") is None:
         return
     who = (meeting.get("id"), meeting.get("native_meeting_id"), meeting.get("platform"), meeting["user_id"])
+    event_type = typed.get("event_type")
     try:
-        if typed.get("event_type") == "meeting.started":
-            await bus.publish_meeting_started(*who)
-        elif typed.get("event_type") == "meeting.completed":
-            await bus.publish_meeting_completed(*who, meeting.get("completion_reason"))
+        if event_type == "meeting.started":
+            landed = await bus.publish_meeting_started(*who)
+        elif event_type == "meeting.completed":
+            landed = await bus.publish_meeting_completed(*who, meeting.get("completion_reason"))
+        else:
+            return
     except Exception:  # noqa: BLE001
-        pass
+        landed = False
+    if not landed and bus.events_api_configured():
+        log_event("events_api_publish_failed", audience="system", level="warning", span=SPAN,
+                  meeting_id=str(meeting.get("id")), fields={"event_type": event_type})
 
 
 async def _deliver_to_operator(parts: CallbackParts, change: StatusChange, typed: Optional[dict],
