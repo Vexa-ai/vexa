@@ -79,7 +79,6 @@ export const zoomInMeetingMarkers = [
 
 // ---- Host-not-started / invalid meeting ----
 // When host hasn't started: title="Error - Zoom", text="This meeting link is invalid (3,001)"
-export const zoomInvalidMeetingText = 'This meeting link is invalid';
 export const zoomInvalidMeetingTitle = 'Error - Zoom';
 
 // ---- Self-refreshing hold page (instead of the pre-join) ----
