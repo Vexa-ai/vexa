@@ -136,9 +136,10 @@ class Records:
 
 
 def refused(status, answer):
-    """Refused only where the brain itself said no: 4xx, or that this is too much at once"""
+    """Refused only where the brain itself said no: 4xx, that this is too much at once, or that another write stood in its way and it
+    took this one back whole"""
     why, reason = answer.get("error") or "the brain answered %d" % status, answer.get("reason")
-    return Refused(reason or str(status), why) if 400 <= status < 500 or status == 503 and reason == TOO_MUCH else NoAnswer(why)
+    return Refused(reason or str(status), why) if 400 <= status < 500 or status == 503 and reason in (TOO_MUCH, *BUSY) else NoAnswer(why)
 
 
 def is_cut(node):

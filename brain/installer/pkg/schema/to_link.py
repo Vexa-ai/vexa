@@ -54,7 +54,7 @@ import os
 
 from pkg import send
 from pkg.send import HttpBrain, Refused
-from .records import Records
+from .records import BUSY, Records
 
 BATCH = 20                      # records in one write
 CODES = range(100, 1000)        # the links that give no sight
@@ -222,7 +222,8 @@ def write(brain, plan, batch=BATCH):
                         try:
                             put([one])
                         except Refused as refused:
-                            tell("left", one, "the brain refused it: %s" % refused)
+                            tell("left", one, "the brain was busy with other writes: run the same --write again"
+                                 if refused.reason in BUSY else "the brain refused it: %s" % refused)
     except (Exception, SystemExit) as error:            # whatever it was, what is done is said
         out["stopped"] = "%s: %s" % (type(error).__name__, error)
         out["unknown"] = [i for i in out["unknown"] if i in waiting]

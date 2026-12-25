@@ -94,8 +94,9 @@ class Writing(unittest.TestCase):
         busy = 503, {"reason": "lock_wait", "error": "busy"}
         self.assertEqual(Records(Http(busy, (200, {"results": []}))).write([LINK]), [])
         http = Http(busy, busy)
-        with self.assertRaises(NoAnswer):
+        with self.assertRaises(Refused) as caught:                      # the brain took it back both times: nothing is unknown
             Records(http).write([LINK])
+        self.assertEqual(caught.exception.reason, "lock_wait")
         self.assertEqual(len(http.asked), 2)
 
     def test_a_no_of_the_brain_is_final_and_anything_else_leaves_it_open(self):
