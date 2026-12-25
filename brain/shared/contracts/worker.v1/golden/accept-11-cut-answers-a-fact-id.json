@@ -1,0 +1,6 @@
+{
+ "title": "cut answers a fact id",
+ "schema": "worker.schema.json#/$defs/cut_answer",
+ "verdict": "accept",
+ "value": 507
+}

@@ -65,6 +65,7 @@ class Stream:
     def cut(s, op, tx, after, lim):
         xs = sorted(i for t, i in s.f if t == int(tx) and i > (after or 0))
         return xs[lim - 1] if len(xs) >= lim else None
+    def part(s, caller, lo, after, upto, nodes, lim): return s.window(caller, lo, str(int(lo) + 1), "t", after, nodes, lim, upto)
     def window(s, caller, lo, hi, t, after, nodes, lim, upto=None):
         if nodes: return []
         scanned = [(tx, i) for tx, i in s.f if int(lo) <= tx < int(hi) and i > after and (upto is None or i <= upto)]   # what the database reads

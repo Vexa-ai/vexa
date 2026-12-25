@@ -50,12 +50,16 @@ def mark(caller):
     return h, t.isoformat()
 
 
-def window(caller, lo, hi, t, after, nodes, lim, upto=None):
-    """stream()'s read of one window, as caller: the events of [lo, hi) with id > after that caller may see, oldest first, at most lim.
-    upto: the window is one transaction, lo, and ends inside it at this fact id (cut())"""
+def window(caller, lo, hi, t, after, nodes, lim):
+    """stream()'s read of one window, as caller: the events of [lo, hi) with id > after that caller may see, oldest first, at most lim"""
+    with transaction.tx(caller) as cn: return _events(cn, lo, hi, t, after, [transaction.U(x, "nodes") for x in nodes] if nodes else None, lim)
+
+
+def part(caller, lo, after, upto, nodes, lim):
+    """window()'s read of one piece of one transaction, lo: its events with after < id <= upto (upto from cut()) that caller may see,
+    oldest first, at most lim"""
     nodes = [transaction.U(x, "nodes") for x in nodes] if nodes else None
     with transaction.tx(caller) as cn:
-        if upto is None: return _events(cn, lo, hi, t, after, nodes, lim)
         rows = cn.execute("SELECT id, node, body, source, by, at FROM core_stream_part(%s::numeric, %s, %s, %s::uuid[], %s)",
                           (lo, after, upto, nodes, lim)).fetchall()
     return [{"id": r[0], "node": str(r[1]), "body": r[2], "source": r[3], "by": str(r[4]), "at": r[5].isoformat()} for r in rows]

@@ -480,7 +480,7 @@ class Triggers:
     def read_window(s, caller, w, after, nodes, lim):
         """one read of the window as caller, ended inside its transaction where cut_window cut it"""
         if w.get("upto") is None: return changes.window(caller, w["lo"], w["hi"], w["t"], after, nodes, lim)
-        return changes.window(caller, w["lo"], w["hi"], w["t"], after, nodes, lim, w["upto"])
+        return changes.part(caller, w["lo"], after, w["upto"], nodes, lim)
 
     # The newest stream_place on the worker's worker:place; while it has none, the operator's last, from before the worker had its own
     # identity. None only when neither was ever kept: a read refused for now raises, as starting from now would skip what changed since.
