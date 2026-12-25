@@ -60,15 +60,14 @@ def main():
     was = B.last(); a = B.apply([version("1.0.1", "Bb")], only=["new", "changed", "gone", "gains", "loses"]); C.add("2 sent again it changes nothing", isinstance(a, dict) and a["changes"] == [] and B.last() == was, a)
 
     # ---- 3
-    three = B.id("setup:notes/1.0.2"); written_only("1.0.2", "Cc"); w.run_owner(op, "SELECT core_end(%s, 'by hand')", (three,))
+    three = B.id("setup:notes/1.0.2"); written_only("1.0.2", "Cc"); w.run_owner(op, "SELECT core_end(%s, 'retired')", (three,))
     a = B.put([version("1.0.3", "Dd")]); C.add("3 the next version goes in, and the ended one stays ended", isinstance(a, dict) and in_force() == B.id("setup:notes/1.0.3") and ended(three), a)
     a = B.apply([version("1.0.1", "Bb")]); C.add("3 an older version is refused, though it is here", isinstance(a, dict) and "older" in {x["what"] for x in a["in_the_way"]} and B.put([version("1.0.1", "Bb")])[1] == "apply_in_the_way", a)
 
     # ---- 5
     written_only("1.0.4", "Ee"); four, p0, p1 = B.id("setup:notes/1.0.4"), B.people[0], B.people[1]; look = B.apply([version("1.0.4", "Ee")])
     own = [(k.replace("1.0.1", "1.0.4"), c) for k, c in filed]; C.add("5 the version waits", keys_of(look) == own, look)
-    B.write(op, [{"op": "link", "src": p0, "dst": group, "kind": "member"}])
-    byhand = B.node(p0, "kind:Slip", {"kind": "Kind", "name": "Byhand", "shape": "Kind/2", "fields": {"x": {"type": "string"}}}); w.link(p0, byhand, four, 5)
+    byhand = B.node(p0, "kind:Slip", {"kind": "Kind", "name": "Byhand", "shape": "Kind/2", "fields": {"x": {"type": "string"}}}); B.write(p0, [{"op": "link", "src": op, "dst": byhand, "kind": "change"}]); w.link(op, byhand, four, 5)
     a = B.apply([version("1.0.4", "Ee")], looked_at=look["digest"]); C.add("5 what another files there changes the digest", isinstance(a, tuple) and a[1] == "apply_changed_since", a[:3])
     look = B.apply([version("1.0.4", "Ee")]); C.add("5 and is said by its id, for its key is another's", keys_of(look) == sorted(own + [(byhand, "changed")]), look)
     B.write(p0, [{"op": "edit", "id": byhand, "rev": 1, "body": {"kind": "Kind", "name": "Byhand", "shape": "Kind/2", "fields": {"y": {"type": "string"}}}}])

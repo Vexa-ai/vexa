@@ -56,14 +56,16 @@ def main():
     B.write(p0, [{"op": "edit", "id": theirs, "rev": 1, "body": {"kind": "Slip", "n": 1}}])
     same("a record the caller may not see fits, and is not counted", slips("1.0.0", strict=typed), [(N, 0)])
     same("a kind that is written once", slips("1.0.0", once=True, owns=[]), [(N, 0)])
-    edit(1, {"n": "x"}); same("a kind that is written once, and a record it refuses", slips("1.0.0", once=True, owns=[]), [(N, 1)]); edit(1, {"n": 1, "t": "a"})
+    edit(1, {"n": "x"}); was_once = slips("1.0.0", once=True, owns=[]); a = B.apply([was_once]); use(old); b = B.apply([was_once]); use(new)
+    C.add("1 a kind that is written once, and a record it refuses: refused alike, by the landing", isinstance(a, tuple) and a == b and a[0] == "23514" and "Slip" in a[2], (a, b)); edit(1, {"n": 1, "t": "a"})
 
     # ---- 2, before the kind is in force
+    count = lambda x: x.execute("SELECT coalesce(sum(calls), 0)::int FROM pg_stat_xact_user_functions WHERE funcname = 'core_release_misses'").fetchone()[0]
     def asked(text):
         use(text)
         with As(w.su, op) as x:
-            x.execute("SET LOCAL track_functions = 'all'"); x.execute("SELECT core_apply(%s::json, only_try => true)", (J([slips("1.0.0")]),))
-            return x.execute("SELECT coalesce(sum(calls), 0)::int FROM pg_stat_xact_user_functions WHERE funcname = 'core_release_misses'").fetchone()[0]
+            x.execute("SET LOCAL track_functions = 'all'"); was = count(x); x.execute("SELECT core_apply(%s::json, only_try => true)", (J([slips("1.0.0")]),))
+            return count(x) - was
     twice, once = asked(old), asked(new); use(new)
     C.add("2 each record is asked once: %d for %d records, and was %d" % (once, N + 1, twice), once == N + 1 and twice == 2 * N + 1, (once, twice))   # the hidden one was asked once
 
@@ -81,11 +83,11 @@ def main():
     slabs = lambda **more: slips("1.0.0", kind="Slab", pkg="Tasks", **more)
     same("several packages in one request", [slips("1.0.1", strict=typed), slabs(strict=typed)], [(N, 0)])
     same("several packages, the other one's kind", [slips("1.0.1", strict=typed), slabs(strict=typed)], [(4, 0)], "Slab")
-    over = B.node(op, "slab:over", {"kind": "Slab", "n": "x"}); w.run_owner(op, "SELECT core_end(%s, 'by hand')", (over,))
+    over = B.node(op, "slab:over", {"kind": "Slab", "n": "x", "t": "too long"}); w.run_owner(op, "SELECT core_end(%s, 'retired')", (over,))
     C.add("1 a misfit that is ended keeps the kind from refusing", waits() == 1, waits())
     same("a misfit that is ended", slabs(), [], "Slab"); same("a misfit that is ended is not counted", slabs(strict=typed), [(4, 0)], "Slab")
-    gone = w.person(9971, J({"kind": "Person", "name": "p9"})); left = B.node(gone, "left", {"kind": "Slab", "n": "x"})
-    B.write(gone, [{"op": "link", "src": op, "dst": left, "kind": "see"}]); st, _ = erase_self(w, gone)
+    gone = w.person(9971, J({"kind": "Person", "name": "p9"})); left = B.node(gone, "left", {"kind": "Slab", "n": "x", "t": "too long"})
+    B.write(gone, [{"op": "link", "src": op, "dst": left, "kind": "see"}, {"op": "link", "src": p0, "dst": left, "kind": "see"}]); st, _ = erase_self(w, gone)
     C.add("1 a misfit that an erase locked keeps it from refusing too", st == "done" and w.one("SELECT core_erase_locked(%s)", (left,)) and waits() == 2, (st, waits()))
     same("a misfit that an erase locked", slabs(), [], "Slab"); a = same("and with a type it is counted", slabs(strict=typed), [(5, 1)], "Slab")
     C.add("1 and said, and passed by", [(m["record"], m["stage"]) for m in a["marked"]] == [(left, "passed by")], a["marked"])

@@ -18,7 +18,7 @@ def main():
     B = Brain("core_release_misfit_share"); w, op = B.w, B.op
     group = B.node(op, "operator:group", {"kind": "Group", "name": "operators"}); B.write(op, [{"op": "link", "src": op, "dst": group, "kind": "member"}])
     gone = w.person(9970, J({"kind": "Person", "name": "p9"})); left = B.node(gone, "left", {"kind": "Note"})
-    B.write(gone, [{"op": "link", "src": op, "dst": left, "kind": "see"}]); st, _ = erase_self(w, gone)
+    B.write(gone, [{"op": "link", "src": op, "dst": left, "kind": "see"}, {"op": "link", "src": B.people[1], "dst": left, "kind": "see"}]); st, _ = erase_self(w, gone)
     C.add("0 a record that nobody may change", st == "done" and w.one("SELECT core_erase_locked(%s)", (left,)), st)
     notes = [B.node(op, "note:%d" % i, {"kind": "Note", "title": "t"}) for i in range(8)]
 
