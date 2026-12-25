@@ -1,7 +1,7 @@
 // The page of a person's webhook, its secret and its deliveries.
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Webhook,
   Loader2,
@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import { useWebhookStore, webhookSettings, type WebhookDeliveryStatus } from "@/stores/webhook-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/lib/utils";
+import { storedDestinationKey } from "@/lib/webhook-form";
 
 const WEBHOOK_EVENTS = [
   { key: "meeting.completed", label: "meeting.completed", defaultEnabled: true },
@@ -127,12 +128,16 @@ export default function WebhooksPage() {
     return clearRevealedSecret;
   }, [clearRevealedSecret]);
 
-  // Sync webhook config to local state
+  // The form takes the stored address and events when they change on the server, and only then:
+  // rotating the secret answers with a new config whose address and events are the same, and the
+  // person's unsaved edits stay.
+  const shownDestination = useRef<string | null>(null);
   useEffect(() => {
-    if (webhookConfig) {
-      setWebhookUrl(webhookConfig.endpoint_url || "");
-      setWebhookEvents(webhookConfig.events || {});
-    }
+    const key = storedDestinationKey(webhookConfig);
+    if (!webhookConfig || key === shownDestination.current) return;
+    shownDestination.current = key;
+    setWebhookUrl(webhookConfig.endpoint_url || "");
+    setWebhookEvents(webhookConfig.events || {});
   }, [webhookConfig]);
 
   const handleTestWebhook = async () => {
