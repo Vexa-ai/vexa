@@ -291,7 +291,7 @@ st, r = share([{"op": "node", "as": "$x", "body": {"kind": "Item", "name": "x"}}
 C.add("12 not_allowed from after_write: a shared tool with a grant in its calls (403)", why(st, r) == (403, "not_allowed") and "grant" in r.get("error", ""), (st, r))
 consent(K, tk, OPS); client.call("POST", "/v1/link", {"src": K, "dst": OPS, "kind": "member"}, tok=top)
 st, r = share([{"op": "node", "body": {"kind": "Item", "name": {"$in": "t"}}}], "c3a_op_" + RUN, tk)
-C.add("12 not_allowed from before_write: a keeper also in the operator's group (403)", why(st, r) == (403, "not_allowed") and "operator's group" in r.get("error", ""), (st, r))
+C.add("12 not_allowed: a keeper also in the operator's group shares a tool (403)", why(st, r) == (403, "not_allowed") and "operator's group" in r.get("error", ""), (st, r))
 client.call("DELETE", "/v1/link", {"src": K, "dst": OPS, "kind": "member"}, tok=top)
 signed = press(ka, A, "batch", ops=[{"op": "node", "body": {"kind": "Item", "name": "signed"}}])
 client.call("POST", "/v1/sign", signed, tok=ta)

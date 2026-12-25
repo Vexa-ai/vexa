@@ -73,7 +73,6 @@ def _write(caller, ops, pre, post, rid, dry, sent, make, account_folders, valida
             kinds.write_locks(c, ops, alone)  # every lock of this write, first and in one order: no two writes wait in a circle
             if pre: pre(c)
             refs, out = {}, []
-            above.declared_tools.before_write(c, caller, ops, refs)  # a place for a check before the ops; it does nothing
             opn = context.fenced(caller)  # an open session writing as itself, not stepped up (request/context.py)
             for i, a in enumerate(ops):
                 f = operations.OPS.get(a.get("op"))

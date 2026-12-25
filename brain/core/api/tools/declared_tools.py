@@ -122,10 +122,6 @@ def grant_ops(calls):
 
 
 # ---- security: no grant operations in a shared tool ------------------------------------------------------------------------
-def before_write(c, me, ops, refs):
-    """in the write's own transaction, before its ops: a place for a check. It does nothing."""
-    return
-
 TOOL_FIELDS = {"name", "calls", "on", "when", "needs_change", "opens", "like_open", "lease", "input_schema"}
 
 
