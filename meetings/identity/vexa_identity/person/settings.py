@@ -66,7 +66,8 @@ VOCAB: Dict[str, Tuple[Any, str, str]] = {
                      "whether colleagues see that they were active (now / today, never a time) in "
                      "a chat or workspace they share"),
     # Recording a talk in a room with a phone (a beta). The value names the confirmation text the
-    # person agreed to; a newer text is a new value, and an older one counts as off.
+    # person agreed to; a newer text is a new value. Both texts are taken: the dashboard offers only the
+    # newest, and the voices side tells voices apart only for in-person.v1.
     "in_person":    ("", "choice",
                      "recording a room with a phone: in-person.v2 (they confirmed that everyone in the room is "
                      "told that Vexa writes down what is said and agrees, and that it is not for rooms in "
