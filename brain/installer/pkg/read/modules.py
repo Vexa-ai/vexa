@@ -5,7 +5,7 @@ import re
 from .values import Refused
 
 SECTIONS = {
-    "views": {"View", "Entry", "PagePart", "Columns", "Component", "Words", "Colors"},
+    "views": {"View", "Entry", "PagePart", "Columns", "HomeBox", "Component", "Words", "Colors"},
     "tools": {"Tool", "StepTemplate"},
     "automations": {"Automation"},
     "connections": {"Connection", "Mapping"},

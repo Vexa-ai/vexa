@@ -192,6 +192,7 @@ def type_body(packages, cls, package):
             + [x for k, x in (v.get("board") or {}).items() if k in ("name", "sub", "at", "src") and x] \
             + [x for k, x in (v.get("tree") or {}).items() if k in ("role", "sub") and x] \
             + ([v["avatar"]["field"]] if isinstance(v.get("avatar"), dict) else [])   # a row's photo or logo (its mark)
+        named += [v["bar"]] if v.get("bar") else []   # the field drawn as one bar over the list
         named += [x for k, d in (v.get("linked") or {}).items() for x in [k] + ([d["count"]] if d.get("count") else [])]   # the row's columns it fills
         named += [c["exists"] for c in (v.get("cuts") or {}).values()]   # a cut's field is the record's own
         drawn = linked_drawn(v.get("linked"))

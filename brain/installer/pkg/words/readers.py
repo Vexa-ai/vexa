@@ -6,7 +6,7 @@ from pkg.read import load
 from .automation import read_automation_class
 from .colors import read_colors_class
 from .connection import read_connection_class
-from .extension import read_columns_class, read_page_part_class
+from .extension import read_columns_class, read_home_box_class, read_page_part_class
 from .fields import read_node_fact, read_shape
 from .flow import read_flow_class
 from .group import VOCABULARY, read_group_class, read_vocabulary
@@ -34,6 +34,7 @@ READERS = {
     "Entry": read_entry_class,
     "Columns": read_columns_class,
     "PagePart": read_page_part_class,
+    "HomeBox": read_home_box_class,
     "Words": read_words_class,
     "Colors": read_colors_class,
     "Declaration": read_declaration_class,

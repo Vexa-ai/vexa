@@ -2,12 +2,13 @@
 import json
 
 from pkg.read import Refused
-from pkg.words import JOINED_MAX, contributions_of, names_of, section_titles_of
+from pkg.words import HOME_MAX, JOINED_MAX, contributions_of, names_of, section_titles_of
 
 
 def check_beside(manifest, parts, others_of, target_of):
     """the merged limits, against what other packages have contributed (add_contributions checked the target's own and this
-    package's): on one list at most JOINED_MAX joined columns and each key once; on one page each section title once. Read only
+    package's): on one list at most JOINED_MAX joined columns and each key once; on one page each section title once; on the home at
+    most HOME_MAX boxes, each key once. Read only
     when the release contributes, or draws a list or page others may contribute to.
     others_of(): {(slot, on): [(name, package)]} of every other package; target_of(on): the joined columns that Type's own list draws."""
     mine = contributions_of(parts)
@@ -39,8 +40,11 @@ def check_beside(manifest, parts, others_of, target_of):
         clash = sorted({n for n, _ in theirs if n in names})
         if clash:
             raise Refused("%s: %s %s on %s already contributed by %s: each is there once" % (
-                manifest["package"], "column" if slot == "columns" else "section", ", ".join(clash), on,
+                manifest["package"], {"columns": "column", "home": "home box"}.get(slot, "section"), ", ".join(clash), on,
                 ", ".join(sorted({p for n, p in theirs if n in clash}))))
+        if slot == "home" and len({n for n, _ in theirs}) + len(names) > HOME_MAX:
+            raise Refused("%s: the home would draw %d boxes (others' %d, this release's %d): at most %d" % (
+                manifest["package"], len({n for n, _ in theirs}) + len(names), len({n for n, _ in theirs}), len(names), HOME_MAX))
         if slot == "columns":
             target_own = target_of(on)
             total = len(target_own) + len(theirs) + len(names)

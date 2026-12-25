@@ -18,7 +18,7 @@ __all__ = ["Colors", "Words", "Seeded", "text_file", "Node", "Field", "List", "R
            "Flow", "Stage", "Move", "Connection", "Automation", "Mapping",
            "record", "prev", "fact", "answer", "failure", "copy", "seed", "own_identity", "exists", "missing", "past", "future", "isin",
            "contains", "starts_with", "create_on", "change_on", "fact_on", "end_on", "unlink_on", "every",
-           "Tool", "do", "arg", "it", "now", "field", "keyed", "keyed_by", "period", "View", "each", "links", "facts", "at", "view", "ui", "connection", "row", "mine", "own", "total", "older", "Component", "Text", "Items", "Type", "Entry", "Columns", "PagePart", "Declaration", "Group", "Grant", "StepTemplate", "Param", "Package", "Key"]
+           "Tool", "do", "arg", "it", "now", "field", "keyed", "keyed_by", "period", "View", "each", "links", "facts", "at", "view", "ui", "connection", "row", "mine", "own", "total", "older", "Component", "Text", "Items", "Type", "Entry", "Columns", "PagePart", "HomeBox", "Declaration", "Group", "Grant", "StepTemplate", "Param", "Package", "Key"]
 
 
 # ── Shape: what can exist ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -295,6 +295,18 @@ class PagePart:
     title="...", ...), ...]: titled sections only, view.<field> naming this part's own read. Compiled to one Contribution
     record (slot "section", on type:<Type>), filed in this package's Setup: ending the package ends the record. A section's title
     is unique on the merged page, the target's own sections and every contribution. Read and compiled by
+    pkg/words/extension.py."""
+
+
+class HomeBox:
+    """An extension point: a box a package adds to the Shell's home page, as data. kind = <a Type of this package or one it uses,
+    imported>; title = "..."; and, each may be left out: where = <a predicate.v1 condition over record.*, as GET /v1/find takes>,
+    number = "count" or {"sum": "<a number field>", "label": "..."}, split = "<a field>" (one press per value, each with its count),
+    rows = {"lim": 1..5, "order": "<one of the Type's list orders>", "-" before it Z to A, "right": ["<field>", ...]}, rank = 0..999 (after the Shell's own
+    boxes, lowest first), view = {"label": "...", "hides": ["<a home box key>", ...]} (a home view preset). Its key on the home is the
+    class name in small letters. The box opens the list of kind, a row its record; it names no address. Compiled to one
+    Contribution record (the Shell's Type, slot "home", on page:home), filed in this package's Setup: ending the package ends the
+    record. At most HOME_PER_PACKAGE a package and HOME_MAX on the home, each key once. Read and compiled by
     pkg/words/extension.py."""
 
 

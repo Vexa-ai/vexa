@@ -5,7 +5,7 @@ from .colors import check_colors, colors_css
 from .connection import add_connections
 from .creates import check_condition_lists
 from .extension import (
-    JOINED_MAX, KIND, add_contributions, contributions_of, names_of, section_titles_of,
+    HOME_MAX, JOINED_MAX, KIND, add_contributions, contributions_of, names_of, section_titles_of,
 )
 from .fields import shape_fields
 from .group import add_collections, add_groups, audiences_of, members_of
