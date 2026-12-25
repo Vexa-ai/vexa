@@ -8,7 +8,7 @@ voice from that and writes the speaker of the lines, never their words or times.
 reaches this service: only times and voice numbers, valid within the one recording. The record is
 ``outputs/transcripts/voices_record.py``.
 
-- A line in which one voice speaks most is that voice's; one in which two voices each fill at least
+- A line goes to the voice heard longest in it; one in which two voices talk at the same time for at least
   ``BOTH_SHARE`` of it is shown under both («Voice 1 and Voice 2»); a line in which no voice is heard enough keeps its speaker.
 - One «no» (``refuse_voices``) puts back the speakers the lines had at once, and no labels are made for that
   meeting again. A run still working when the «no» comes cannot write (``transcription_run.holds``).
@@ -38,7 +38,7 @@ FEATURE = "room_voices"
 SETTING = "in_person"
 IN_PERSON = "in-person.v1"
 PLATFORM = "voice_note"
-#: Each of two voices filling this share of a line makes it a line of both.
+#: Two voices talking at the same time for this share of a line make it a line of both.
 BOTH_SHARE = 0.3
 #: A voice heard for less of a line than this does not name it.
 LEAST_SHARE = 0.2
@@ -57,23 +57,38 @@ Switch = Callable[[int], Awaitable[bool]]
 
 
 def voice_of(start: float, end: float, spans: "list[tuple[float, float, int]]") -> Optional[str]:
-    """The voice of a line from ``start`` to ``end``: "1", "2", or "1+2" for two at once; None when no voice is
-    heard enough in it."""
+    """The voice of a line from ``start`` to ``end``: the one heard longest in it; "1+2" when two voices talk at the
+    same time for at least ``BOTH_SHARE`` of the line; None when no voice is heard for ``LEAST_SHARE`` of it. Turns
+    taken one after the other inside a line are not two at once: the line goes to the voice heard longest."""
     length = end - start
     if length <= 0:
         return None
     heard: "dict[int, float]" = defaultdict(float)
+    edges: "list[tuple[float, int, int]]" = []
     for s, e, voice in spans:
         if s >= end:
             break
-        overlap = min(e, end) - max(s, start)
-        if overlap > 0:
-            heard[voice] += overlap
-    filled = sorted(((t / length, v) for v, t in heard.items()), reverse=True)
-    if not filled or filled[0][0] < LEAST_SHARE:
+        s, e = max(s, start), min(e, end)
+        if e > s:
+            heard[voice] += e - s
+            edges += [(s, 1, voice), (e, -1, voice)]
+    ranked = sorted(heard.items(), key=lambda pair: -pair[1])
+    if not ranked or ranked[0][1] / length < LEAST_SHARE:
         return None
-    many = [v for share, v in filled if share >= BOTH_SHARE]
-    return voices_record.BOTH.join(str(v) for v in sorted(many)) if len(many) > 1 else str(filled[0][1])
+    together: "dict[int, float]" = defaultdict(float)
+    talking: "dict[int, int]" = defaultdict(int)
+    last = start
+    for at, step, voice in sorted(edges):
+        now = [v for v, n in talking.items() if n > 0]
+        if len(now) > 1:
+            for v in now:
+                together[v] += at - last
+        last = at
+        talking[voice] += step
+    pair = sorted(together.items(), key=lambda p: -p[1])[:2]
+    if len(pair) == 2 and pair[1][1] / length >= BOTH_SHARE:
+        return voices_record.BOTH.join(str(v) for v in sorted(v for v, _ in pair))
+    return str(ranked[0][0])
 
 
 def on_one_clock(rows: list, started_at: Optional[float], recordings: list) -> "tuple[list, list]":

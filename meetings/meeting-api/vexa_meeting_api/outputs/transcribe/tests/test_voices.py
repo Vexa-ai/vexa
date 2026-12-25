@@ -98,6 +98,9 @@ def test_a_line_takes_the_voice_heard_most_and_two_at_once_is_marked():
     spans = [(0.0, 4.0, 1), (4.0, 10.0, 2), (8.0, 10.0, 1)]
     assert [voice_of(0, 4, spans), voice_of(4, 8, spans), voice_of(8, 10, spans), voice_of(20, 22, spans)] == \
         ["1", "2", "1+2", None]
+    # turns one after the other in a line are not two at once: the line goes to the voice heard longest
+    assert voice_of(0, 4, [(0.0, 1.5, 1), (1.5, 4.0, 2)]) == "2"
+    assert voice_of(0, 4, [(0.0, 0.5, 1)]) is None
 
 
 async def test_lines_are_labelled_and_words_and_times_stay():
