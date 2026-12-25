@@ -39,7 +39,7 @@ reported as missing, adds rows with the source `recording`, changes no other row
 - `fakes.FakeSttTranscriber`: offline driver for tests.
 
 ## Tests
-`tests/test_transcribe_deferred.py`: real backends' answers and what must come of each.
-`tests/test_retranscribe.py`: runs that replace a transcript, `tests/test_retranscribe_speakers.py`: who a
-new row is named after, and `tests/test_retranscribe_postgres.py` the same store methods over Postgres
-(opt-in).
+`tests/test_deferred.py`: real backends' answers and what must come of each.
+`tests/test_retranscribe.py`: runs that replace a transcript, `tests/test_speakers.py`: who a
+new row is named after, and the service's `tests/postgres/test_retranscribe.py` the same store methods over
+Postgres (opt-in).
