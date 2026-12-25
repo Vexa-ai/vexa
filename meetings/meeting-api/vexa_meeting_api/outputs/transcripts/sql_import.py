@@ -11,6 +11,9 @@ from vexa_meeting_api.outputs.transcripts.sql_segments import (
 )
 
 #: By the primary key first: ``end_time`` has no index, and a meeting of the last day is among the newest rows.
+#: The labels of a recording's voices on its meeting (``transcribe/voices.py``).
+VOICES = "voices"
+
 MEETINGS_WITH_GAPS_SQL = """
     SELECT id, user_id FROM meetings
     WHERE id > (SELECT coalesce(max(id), 0) - 5000 FROM meetings)
@@ -162,6 +165,7 @@ class SqlTranscriptImport:
                 "rows": await speech_rows_of(db, int(meeting_id)),
                 "started_at": start.replace(tzinfo=start.tzinfo or timezone.utc).timestamp() if start else None,
                 "run": (data or {}).get(transcription_run.FIELD) or {},
+                "voices": (data or {}).get(VOICES) or {},
             }
 
     async def _finish_transcription_run(self, meeting_id, run_id, outcome, *, segments=None,
@@ -185,6 +189,8 @@ class SqlTranscriptImport:
                 await db.execute(delete(Transcription).where(
                     Transcription.meeting_id == meeting.id, Transcription.source.is_distinct_from("chat")))
                 await write_segment_rows(db, segment_upsert_rows(meeting.id, segments))
+            if "voices" in outcome:
+                data[VOICES] = outcome.pop("voices")
             data[transcription_run.FIELD] = transcription_run.finished(
                 data[transcription_run.FIELD], utc_now(), **outcome)
             meeting.data = data
@@ -203,6 +209,30 @@ class SqlTranscriptImport:
 
     async def fail_transcription_run(self, meeting_id, run_id, reason) -> None:
         await self._finish_transcription_run(meeting_id, run_id, {"state": "failed", "reason": reason})
+
+    async def refuse_voices(self, user_id, meeting_id) -> "Optional[dict]":
+        from sqlalchemy import select
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from vexa_meeting_api.outputs.transcripts import voices_record
+        from vexa_meeting_api.outputs.transcripts.models import Meeting
+
+        async with self._session_factory() as db:
+            meeting = (await db.execute(
+                select(Meeting).where(Meeting.id == int(meeting_id), owned_by(Meeting, user_id)).with_for_update()
+            )).scalars().first()
+            if meeting is None:
+                return None
+            data = dict(meeting.data or {})
+            rows = await speech_rows_of(db, meeting.id)
+            back = voices_record.restored(rows, data.get(VOICES))
+            if back:
+                await write_segment_rows(db, segment_upsert_rows(meeting.id, back))
+            data[VOICES] = voices_record.refused(utc_now())
+            meeting.data = data
+            flag_modified(meeting, "data")
+            await db.commit()
+            return {"lines_restored": len(back)}
 
     async def meetings_with_gaps(self, ended_after, now, *, most=20) -> list:
         from sqlalchemy import text

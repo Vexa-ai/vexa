@@ -41,6 +41,8 @@ def create_app(
     storage: Optional["_recordings.Storage"] = None,
     # transcribe port (#525) — None calls the STT backend the caller's own bots would use
     stt: Optional["object"] = None,
+    # the voice separator of /meetings/{id}/voices — None asks the service beside the caller's speech backend
+    voices_separator: Optional["object"] = None,
     # lifecycle store
     meeting_store: Optional[MeetingStore] = None,
     token_secret: Optional[str] = None,
@@ -469,6 +471,16 @@ def create_app(
         transcript_store, _recording_stt, _transcribe.master_audio_resolver(recording_repo, storage),
         _transcribe.every_master_resolver(recording_repo, storage), _transcribe.PreviousTranscripts(storage),
         authority_configured=_authority_configured))
+
+    # --- voices: /meetings/{id}/voices — who spoke when in a recording from one microphone (beta) ---
+    from vexa_meeting_api.outputs.transcribe.voices import separator_for as _separator_for
+    from vexa_meeting_api.outputs.transcribe.voices_router import build_voices_router
+
+    async def _voices_separator(user_id: int):
+        return voices_separator if voices_separator is not None else _separator_for(*await _stt_backend(user_id))
+
+    app.include_router(build_voices_router(
+        transcript_store, _voices_separator, _transcribe.every_master_resolver(recording_repo, storage)))
 
     route_scopes.require_every_route_listed(app)
     return app
