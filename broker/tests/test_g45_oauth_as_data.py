@@ -34,7 +34,7 @@ def golden(prefix):
 
 GMAIL = golden("accept-18")
 CALENDAR = golden("accept-17")
-#: the live google-calendar Connection node (rev 4, written 2 Dec 2026 10:40Z), byte for byte as the brain answers it
+#: an invented google-calendar Connection node, in the shape the brain answers with
 LIVE = json.loads(r'''{"kind": "Connection", "name": "google-calendar", "host": "www.googleapis.com", "auth": "person",
  "credential": {"provider": "google_calendar", "oauth2": {"client": "google", "authorize": "https://accounts.google.com/o/oauth2/v2/auth",
    "token": "https://oauth2.googleapis.com/token",
