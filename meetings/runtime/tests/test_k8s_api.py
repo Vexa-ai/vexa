@@ -260,7 +260,7 @@ def test_an_api_outage_is_an_unknown_state_never_an_exit(monkeypatch, caplog):
     api.install(monkeypatch)
     del api.fail[("GET", "pods")]
     api.pods.pop(h._impl)
-    assert be.exit_code(h) == 0
+    assert be.exit_code(h) not in (None, 0)              # gone, and no exit was seen: not a clean one
 
 
 def test_an_observed_exit_deletes_the_pod_with_its_own_grace(monkeypatch):

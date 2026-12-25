@@ -59,3 +59,22 @@ def test_a_restarted_runtime_adopts_it_as_ended(monkeypatch):
     restarted = _runtime()
     restarted.adopt()
     assert restarted.get("mtg-1").state == RuntimeState.stopped
+
+
+def test_a_pod_gone_without_an_observed_exit_ends_its_workload_as_failed(monkeypatch):
+    api, events = FakeApi().install(monkeypatch), []
+    rt = _runtime(events)
+    rt.create(WorkloadSpec(workloadId="mtg-1", profile="bot", env={}))
+    api.pods.clear()                                     # deleted by someone else, its end never seen
+    status = rt.get("mtg-1")
+    assert (status.state, status.stopReason) == (RuntimeState.stopped, StopReason.failed)
+    assert status.exitCode != 0
+    assert (events[-1].state, events[-1].stopReason) == (RuntimeState.stopped, StopReason.failed)
+
+
+def test_a_pod_the_runtime_deleted_to_stop_it_ends_with_code_0(monkeypatch):
+    FakeApi().install(monkeypatch)                       # the fake removes a deleted Pod at once
+    rt = _runtime()
+    rt.create(WorkloadSpec(workloadId="mtg-1", profile="bot", env={}))
+    status = rt.stop("mtg-1")
+    assert (status.state, status.exitCode, status.stopReason) == (RuntimeState.stopped, 0, StopReason.stopped)

@@ -47,11 +47,14 @@ class Service:
     def round(self, name: str):
         step, every_sec = self.loops[name]
         self.clock.advance(every_sec)
-        return step()
+        done = step()
+        assert self.app.state.callback_queue.wait_sent()    # what the round made has had its first try
+        return done
 
     def create(self, workload_id="w1", profile="meeting-bot", **spec) -> None:
         body = {"workloadId": workload_id, "profile": profile, "env": {}, "callbackUrl": URL, **spec}
         assert self.client.post("/workloads", json=body).status_code == 201
+        assert self.app.state.callback_queue.wait_sent()
 
     def status(self, workload_id="w1") -> dict:
         return self.client.get(f"/workloads/{workload_id}").json()
@@ -86,13 +89,13 @@ def test_the_loops_and_how_often_each_runs(service):
 def test_an_event_that_was_not_accepted_comes_again_each_round_until_it_is(service):
     service.answer = 503
     service.create()
-    assert service.states() == ["starting", "running"]
+    assert service.states() == ["starting"]             # the later event waits behind it
     service.round("event retries")
-    assert service.states() == ["starting", "running"] * 2
+    assert service.states() == ["starting"] * 2
     service.answer = 200
     service.round("event retries")
     service.round("event retries")
-    assert service.states() == ["starting", "running"] * 3
+    assert service.states() == ["starting"] * 3 + ["running"]
 
 
 def test_an_event_nobody_accepts_comes_for_up_to_an_hour(service):
@@ -111,7 +114,7 @@ def test_the_same_event_may_arrive_twice_and_is_then_the_same_byte_for_byte(serv
     service.answer = 503                                # the receiver took it, its answer was lost
     service.create()
     service.round("event retries")
-    first, second = service.received[:2], service.received[2:]
+    first, second = service.received
     assert json.dumps(first) == json.dumps(second)
 
 
@@ -222,16 +225,23 @@ def test_a_substrate_that_does_not_answer_ends_nothing(substrate):
 # ── limits ───────────────────────────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("field,reason", [("maxLifetimeSec", "max_lifetime"), ("idleTimeoutSec", "idle_timeout")])
-def test_a_limit_a_request_states_stops_the_workload(service, field, reason):
-    """Nothing reports activity, so the idle limit counts from the start, as the lifetime does."""
-    service.create(**{field: 60})
+def test_a_lifetime_a_request_states_stops_the_workload(service):
+    service.create(maxLifetimeSec=60)
     service.clock.advance(50)
     assert service.round("limits") == []
     assert service.status()["state"] == "running"
     assert service.round("limits") == ["w1"]
-    assert (service.status()["state"], service.status()["stopReason"]) == ("stopped", reason)
-    assert service.received[-1]["stopReason"] == reason
+    assert (service.status()["state"], service.status()["stopReason"]) == ("stopped", "max_lifetime")
+    assert service.received[-1]["stopReason"] == "max_lifetime"
+
+
+def test_an_idle_limit_with_no_reported_activity_stops_nothing(service):
+    """Nothing reports activity to the runtime, so an idle limit never starts counting."""
+    service.create(idleTimeoutSec=60)
+    service.clock.advance(50)
+    service.round("limits")
+    assert service.round("limits") == []
+    assert service.status()["state"] == "running"
 
 
 def test_a_workload_whose_request_states_no_limit_runs_on(service):

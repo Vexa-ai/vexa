@@ -54,6 +54,9 @@ INSTANCE_ENV = "RUNTIME_K8S_INSTANCE"
 #: Pod phases after which the workload will not run again.
 TERMINAL_PHASES = ("Succeeded", "Failed")
 
+#: How many observed exits are kept for later polls; the oldest go first.
+EXITS_KEPT = 10_000
+
 #: Seconds past its deletion deadline after which a Pod that is still there is taken as ended. Only the
 #: kubelet of the Pod's node confirms an end, so a Pod on a node that stopped answering keeps its last
 #: phase for ever; ``deletionTimestamp`` already holds the Pod's grace period. Whether the container still
@@ -93,6 +96,8 @@ class K8sBackend:
         self._exited: dict[str, int] = {}
         # Those of them the kernel killed over their memory limit.
         self._oom: set[str] = set()
+        # Pods this backend deleted to stop them, whose exit is not observed yet: their going is the stop.
+        self._stopping: set[str] = set()
         # Which runtime this is (the Helm release). Every Pod it spawns carries it, and adoption
         # selects on it.
         self._instance = (instance if instance is not None else os.environ.get(INSTANCE_ENV, "")).strip() or "default"
@@ -125,19 +130,24 @@ class K8sBackend:
             raise ApiError("POST", path, status, out)
         return out
 
-    def _delete_pod(self, name: str, grace_sec: Optional[int] = None) -> None:
+    def _delete_pod(self, name: str, grace_sec: Optional[int] = None, *, refused_raises: bool = False) -> None:
         """Delete a Pod (verb delete) without waiting for it to go; gone already is fine. ``grace_sec``
-        0 is the forced delete; None is the Pod's own grace period. Never raises: every caller treats
-        a delete as best effort and reads the Pod back when it needs to know."""
+        0 is the forced delete; None is the Pod's own grace period. A delete the API server refuses or
+        does not answer is logged, and raised when ``refused_raises``: a stop or a removal must not be
+        reported done over a Pod that is still there."""
         path = self._path("pods", name)
         try:
             status, out = api_server.call("DELETE", path, body=None if grace_sec is None else
                                {"apiVersion": "v1", "kind": "DeleteOptions", "gracePeriodSeconds": int(grace_sec)})
         except Exception as exc:  # noqa: BLE001
             log.warning("delete pod %s: %s", name, exc)
+            if refused_raises:
+                raise
             return
         if status not in (200, 202, 404):
             log.warning("%s", ApiError("DELETE", path, status, out))
+            if refused_raises:
+                raise ApiError("DELETE", path, status, out)
 
     def start(
         self,
@@ -192,6 +202,7 @@ class K8sBackend:
             self._mount_bot_keys(pod)
         self._exited.pop(name, None)
         self._oom.discard(name)
+        self._stopping.discard(name)
         try:
             self._create(name, workload_id, pod, secret_name, hidden)
             return WorkloadHandle(id=workload_id, impl=name)
@@ -286,9 +297,11 @@ class K8sBackend:
 
     def find(self, workload_id: str) -> Optional[WorkloadHandle]:
         """Re-derive a handle for a workload whose in-process handle was lost (restart): the Pod
-        name is deterministic (``prefix + workload_id``); an existing Pod (any phase) is found."""
+        name is deterministic (``prefix + workload_id``); an existing Pod of this runtime's for this
+        workload (any phase) is found. A Pod of that name that is not ours is never reached."""
         name = self._pname(workload_id)
-        if self._pod(name) is None:
+        pod = self._pod(name)
+        if pod is None or not self._ours(pod, workload_id):
             return None
         return WorkloadHandle(id=workload_id, impl=name)
 
@@ -376,7 +389,17 @@ class K8sBackend:
             log.warning("get pod %s: %s; its state is unknown, asked again on the next poll", name, exc)
             return None
         if code_http == 404:
-            return 0                                     # gone (deleted/never-found) → no longer running
+            if name in self._stopping:
+                # This backend deleted it to stop it: its going is the stop it was asked for.
+                self._stopping.discard(name)
+                self._keep_exit(name, 0)
+                return 0
+            # Gone with no exit seen: a lost node, or a delete by someone else (another runtime instance
+            # during a rollout too). Whether it finished its work cannot be known, so it does not read as
+            # a clean exit.
+            log.info("pod %s is gone and its exit was never observed; it is taken as failed", name)
+            self._keep_exit(name, 1)
+            return 1
         if code_http != 200:
             # A 5xx or a refusal says nothing about the Pod: reporting it gone (exit 0) would end a
             # live workload's record during a short API outage. Unknown is "still running".
@@ -390,7 +413,7 @@ class K8sBackend:
             log.warning("pod %s, deletion deadline %s, is still there at %s; its node has not confirmed "
                         "the end, and it is taken as ended", name, pod["metadata"]["deletionTimestamp"],
                         time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-            self._exited[name] = 1
+            self._keep_exit(name, 1)
             return 1
         code = 0
         if phase == "Failed":
@@ -404,19 +427,34 @@ class K8sBackend:
                     break
         # The exit is now observed (the kernel records it from this answer): the finished Pod is
         # removed so finished workloads do not pile up, and its code is kept for later polls.
-        self._exited[name] = code
+        self._keep_exit(name, code)
+        self._stopping.discard(name)
         self._delete_pod(name)
         return code
+
+    def _keep_exit(self, name: str, code: int) -> None:
+        """Keep an observed exit for later polls, at most ``EXITS_KEPT`` of them."""
+        self._exited.pop(name, None)
+        self._exited[name] = code
+        while len(self._exited) > EXITS_KEPT:
+            oldest = next(iter(self._exited))
+            del self._exited[oldest]
+            self._oom.discard(oldest)
 
     def oom_killed(self, h: WorkloadHandle) -> bool:
         """The exit that ``exit_code`` observed was the kernel killing the container over its memory limit."""
         return h._impl in self._oom  # type: ignore[attr-defined]
 
     def terminate(self, h: WorkloadHandle) -> None:      # graceful: SIGTERM + grace, then SIGKILL
-        self._delete_pod(h._impl, grace_sec=stop_grace_sec())  # type: ignore[attr-defined]
+        self._delete_pod(h._impl, grace_sec=stop_grace_sec(), refused_raises=True)  # type: ignore[attr-defined]
+        self._stopping.add(h._impl)  # type: ignore[attr-defined]
 
     def kill(self, h: WorkloadHandle) -> None:           # force: immediate SIGKILL + drop the object
-        self._delete_pod(h._impl, grace_sec=0)  # type: ignore[attr-defined]
+        self._delete_pod(h._impl, grace_sec=0, refused_raises=True)  # type: ignore[attr-defined]
+        self._stopping.add(h._impl)  # type: ignore[attr-defined]
 
     def cleanup(self, h: WorkloadHandle) -> None:
-        self._delete_pod(h._impl, grace_sec=0)  # type: ignore[attr-defined]
+        self._stopping.discard(h._impl)  # type: ignore[attr-defined]
+        self._delete_pod(h._impl, grace_sec=0, refused_raises=True)  # type: ignore[attr-defined]
+        self._exited.pop(h._impl, None)  # type: ignore[attr-defined]
+        self._oom.discard(h._impl)  # type: ignore[attr-defined]
