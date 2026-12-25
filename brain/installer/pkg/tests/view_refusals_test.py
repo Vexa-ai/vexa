@@ -32,5 +32,9 @@ def refused(run, why):
 
 ok("kids given one component, not a list, is refused", refused(lambda: expr('ui.section(title="x", kids=ui.text(value="y"))'), "is a list"))
 ok("kids given a list compiles", expr('ui.section(title="x", kids=[ui.text(value="y")])')["kids"][0]["c"] == "text")
+conn = lambda src: V.connection_read(ast.parse(src, mode="eval").body, "t")
+ok("a connection read of it.<a field> is refused", refused(lambda: conn('connection("vexa", "get", node=it.vexa_id)'), "it.id only"))
+ok("in args too", refused(lambda: conn('connection("vexa", "get", args={"meeting": it.vexa_id})'), "it.id only"))
+ok("a connection read of it.id is bound to the record", conn('connection("vexa", "get", node=it.id)')["args"]["node"] == {"subject": True})
 print("view_refusals " + ("FAILED %d" % failed if failed else "all passed"))
 sys.exit(1 if failed else 0)

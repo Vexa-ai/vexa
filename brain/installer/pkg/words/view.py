@@ -476,9 +476,11 @@ CONN_KEYS = ("node", "args", "pick", "each", "shape", "live", "watch")
 
 
 def _conn_value(n, w):
-    """a connection read's value: row.<field> is the picked row's field, it.<field> the record's own, else a literal"""
+    """a connection read's value: row.<field> is the picked row's field, it.id the record itself, else a literal"""
     if isinstance(n, ast.Attribute) and getattr(n.value, "id", None) == "row": return {"row": "/" + n.attr}
-    if isinstance(n, ast.Attribute) and getattr(n.value, "id", None) == "it": return {"subject": True} if n.attr == "id" else None
+    if isinstance(n, ast.Attribute) and getattr(n.value, "id", None) == "it":
+        if n.attr != "id": raise Refused(w + ": connection(...) reads it.id only")
+        return {"subject": True}
     if isinstance(n, ast.Dict): return {literal(k, w): _conn_value(v, w) for k, v in zip(n.keys, n.values)}
     return literal(n, w)
 

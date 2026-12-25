@@ -1,0 +1,1 @@
+- **`connection(...)` that reads a record's field other than `it.id` is refused when its package is built.** It compiled to a read bound to no record.
