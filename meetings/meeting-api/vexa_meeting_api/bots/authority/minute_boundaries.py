@@ -187,13 +187,15 @@ def _stop_pending(admission: dict[str, Any]) -> bool:
 
 
 def _admitted_at(row: dict[str, Any]) -> Optional[datetime]:
-    """When the bot itself reported it was in the meeting, by its latest such report; None when there
-    is none or it cannot be read."""
+    """When this run's bot itself reported it was in the meeting, by its latest such report; None when
+    there is none or it cannot be read. A continued meeting keeps the trail of its earlier runs: only the
+    part from this run's last ``joining`` counts, so an earlier run's admission is never this run's."""
     data = row.get("data") if isinstance(row.get("data"), dict) else {}
     transitions = data.get("status_transition")
     if not isinstance(transitions, list):
         return None
-    for item in reversed(transitions):
+    joined = [i for i, item in enumerate(transitions) if isinstance(item, dict) and item.get("to") == "joining"]
+    for item in reversed(transitions[joined[-1]:] if joined else transitions):
         if (
             isinstance(item, dict)
             and item.get("to") == "active"
