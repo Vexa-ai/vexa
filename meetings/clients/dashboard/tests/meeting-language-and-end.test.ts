@@ -18,7 +18,8 @@ describe("the language of a running bot", () => {
   it("is written only by the config route, and read back from the meeting after a change", () => {
     const handler = page.slice(page.indexOf("const handleLanguageChange"), page.indexOf("const handleDeleteMeeting"));
     expect(handler).not.toContain("updateMeetingData");
-    expect(handler).toContain("fetchMeeting(meetingId, { silent: true })");
+    expect(handler).toContain("refreshMeeting(meetingId)");
+    expect(handler).not.toContain("fetchMeeting(");
   });
 
   it("is read from the setting meeting-api keeps on the meeting", () => {
