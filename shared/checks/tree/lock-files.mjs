@@ -75,7 +75,8 @@ export function check(root) {
     const name = basename(f);
     const read = { "package-lock.json": npmLock, "pnpm-lock.yaml": pnpmLock, "uv.lock": uvLock }[name]
       ?? (/^Dockerfile(\.(?!dockerignore)[\w-]+)?$/.test(name) || f.startsWith(".github/workflows/") ? looseInstalls : null);
-    if (!read || !existsSync(join(root, f))) continue;
+    if (!read) continue;
+    if (!existsSync(join(root, f))) { wrong.push(`${f}: tracked, but not in the tree, so nothing here could read it`); continue; }
     if (read !== looseInstalls) locks++;
     const text = readFileSync(join(root, f), "utf8");
     wrong.push(...read(text).map((w) => `${f}: ${w}`));
