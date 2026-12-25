@@ -31,6 +31,9 @@ export const hooks = {
     next++;
     return fn();
   },
+  useImperativeHandle() {
+    next++;
+  },
   useEffect(fn: () => unknown) {
     const at = next++;
     if (!(at in slots)) {
@@ -47,10 +50,14 @@ export function reset() {
   pending = [];
 }
 
-/** Calls `fn` as React would render it, then runs the effects that are new. */
-export function render<T>(fn: () => T): T {
+/**
+ * Calls `fn` as React would render it, then runs the effects that are new. `attach` runs between the two,
+ * where React would set the refs of the elements drawn.
+ */
+export function render<T>(fn: () => T, attach?: (out: T) => void): T {
   next = 0;
   const out = fn();
+  attach?.(out);
   const now = pending;
   pending = [];
   for (const effect of now) effect();

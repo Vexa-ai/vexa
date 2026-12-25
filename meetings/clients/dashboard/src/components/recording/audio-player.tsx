@@ -43,6 +43,9 @@ interface AudioPlayerProps {
   compact?: boolean;
 }
 
+/** Loads of one recording that may fail before the player stops asking and says so. */
+const MAX_LOAD_TRIES = 3;
+
 function formatTime(seconds: number): string {
   if (!isFinite(seconds) || seconds < 0) return "0:00";
   const mins = Math.floor(seconds / 60);
@@ -60,6 +63,8 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(
     const [duration, setDuration] = useState(0);
     const [isMuted, setIsMuted] = useState(false);
     const [errorCount, setErrorCount] = useState(0);
+    const loadErrorsRef = useRef(0);
+    const [loadFailed, setLoadFailed] = useState(false);
 
     // Multi-fragment state
     const [currentFragmentIndex, setCurrentFragmentIndex] = useState(0);
@@ -172,6 +177,8 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(
       lastLoadedSrcRef.current = currentSrc;
 
       pendingSeekRef.current = currentTime;
+      loadErrorsRef.current = 0;
+      setLoadFailed(false);
       queueMicrotask(() => setIsLoading(true));
       audio.src = currentSrc;
       audio.load();
@@ -220,6 +227,8 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(
       const handleCanPlay = () => {
         setIsLoading(false);
         setErrorCount(0);
+        loadErrorsRef.current = 0;
+        setLoadFailed(false);
       };
       const handleWaiting = () => setIsLoading(true);
       const handlePlaying = () => { setIsLoading(false); setIsPlaying(true); };
@@ -236,11 +245,18 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(
       };
       const handleError = () => {
         setIsPlaying(false);
-        setIsLoading(true);
         setErrorCount((count) => count + 1);
         if (retryTimerRef.current) {
           clearTimeout(retryTimerRef.current);
+          retryTimerRef.current = null;
         }
+        loadErrorsRef.current += 1;
+        if (loadErrorsRef.current >= MAX_LOAD_TRIES) {
+          setIsLoading(false);
+          setLoadFailed(true);
+          return;
+        }
+        setIsLoading(true);
         retryTimerRef.current = setTimeout(() => {
           audio.load();
         }, 1500);
@@ -358,7 +374,7 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(
           size="icon"
           className={cn("shrink-0", compact ? "h-6 w-6" : "h-8 w-8")}
           onClick={togglePlay}
-          disabled={isLoading && !isPlaying}
+          disabled={(isLoading && !isPlaying) || loadFailed}
         >
           {isLoading && !isPlaying ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -431,6 +447,11 @@ export const AudioPlayer = forwardRef<AudioPlayerHandle, AudioPlayerProps>(
         {isLoading && errorCount > 0 && (
           <span className="text-xs text-muted-foreground whitespace-nowrap">
             Preparing audio...
+          </span>
+        )}
+        {loadFailed && (
+          <span className="text-xs text-destructive whitespace-nowrap">
+            Could not load the audio.
           </span>
         )}
       </div>
