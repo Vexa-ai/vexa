@@ -20,6 +20,7 @@
 --              STOPPED first: an erase marks the person 'begin' in a transaction of its own before the broker is told, and every door refuses
 --              them as ended from then on; 'resume' takes it back when the erase did not run (core_erase_stop, the person's own only)
 -- Use          a use given back (zero or less) on a meter whose limit a newer setup dropped goes through, so long as the sum stays at zero or more
+-- Speed        the tools landed for the caller are found by the records' heads, and only a record with no head is read for its kind
 -- Way back     a new step with the functions of step 122; the functions this step adds are then called by nothing
 -- from_sql: 31cc4c6e7942417d
 -- compat_min: 56
@@ -483,6 +484,23 @@ CREATE OR REPLACE FUNCTION b2_decl_bad(k text, v jsonb) RETURNS text LANGUAGE sq
     WHEN k LIKE 'erase.person:%' AND (jsonb_typeof(v) <> 'string' OR v #>> '{}' !~ '^[a-z][a-z0-9_]{0,63}$') THEN k || ' is the name of a field'
     WHEN k LIKE 'erase.keep:%' AND v IS DISTINCT FROM 'true'::jsonb THEN k || ' is true'
   END $$;
+
+CREATE OR REPLACE FUNCTION core_landed_tools() RETURNS TABLE (tid uuid, body text, rev int, sid uuid, landed_seq bigint, tv boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  WITH ops AS MATERIALIZED (   -- core_declared's own: the operator's group's live members, or the operator alone while it has no person
+    SELECT x.id FROM (SELECT public.core_operator_walk(NULL) AS id
+                      UNION SELECT public.core_operator() WHERE NOT public.core_operator_remains(NULL)) x
+     WHERE x.id IS NOT NULL AND public.core_is_operator_scope(nullif(current_setting('core.caller', true), '')::uuid))
+  SELECT t.id, t.body, t.rev, s.id, min(g.seq), coalesce(t.by IN (SELECT ops.id FROM ops), false)
+    FROM public.link g JOIN public.landed d ON d.scope = g.src AND d.setup = g.dst   -- the current version on that scope only
+    JOIN public.node s ON s.id = g.dst JOIN public.link l ON l.dst = s.id AND l.kind = 5 JOIN public.node t ON t.id = l.src
+   WHERE g.kind = 110 AND g.src = ANY (public.core_groups())   -- the caller, its groups and "all"; none once it has ended
+     AND (EXISTS (SELECT 1 FROM public.record_head h WHERE h.node = l.src AND h.kind = 'Tool')          -- the head first; the body only
+          OR (NOT EXISTS (SELECT 1 FROM public.record_head h WHERE h.node = l.src) AND public.core_kind_of(l.src) = 'Tool'))   -- of a record with none
+     AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = t.id)
+     AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = s.id)
+   GROUP BY t.id, t.body, t.rev, s.id, t.by
+$$;
 
 CREATE OR REPLACE FUNCTION core_release_plan(me uuid, pkg text, ver text, recs public.core_release_record[]) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
