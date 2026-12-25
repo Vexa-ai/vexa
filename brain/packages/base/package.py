@@ -1,149 +1,51 @@
-"""Base · the words every package of a brain shares.
+"""Base · the least every package above the core shares.
 
-A thing belongs here only if two packages would otherwise have to agree on it in private: how records are linked, who may see
-them, and the record each installed package leaves behind. The installer reads several of these by name (Installed, Packages,
-Substrate, Supersedes), so no package installs without Base.
-"""
-from pkg import Act, Audience, Collection, Field, LinkKind, List, Node, NodeFact, Package, Shape
+One section per aspect every layer manages: Shape, Access, Behaviour, View, Tools, Change. A thing is here only if it must
+mean the same in every package; anything one package needs lives in that package. Each layer is minimal: this one most of all."""
+from pkg import Package, LinkKind
+from .models import named, facts, group_note, shapes, view_words, installed
+from .tools import whoami, next_step_for_us
+from .setup import access, groups
 
-
-# ---- links: one code, one meaning, in every package ---------------------------------------------------------------------------
-class WorksAt(LinkKind):
-    """A person works at a company."""
-    code = 102
-
-
-class About(LinkKind):
-    """A record concerns another: a deal its company, a meeting the deal it was held for."""
-    code = 103
-
-
-class Attended(LinkKind):
-    """A person was in a meeting."""
-    code = 105
-
-
-class Supersedes(LinkKind):
-    """A record takes the place of an older one."""
-    code = 113
-
-
-class With(LinkKind):
-    """The other side of a piece of work: a deal's contact."""
-    code = 134
-
-
-class PartOf(LinkKind):
-    """A part of a whole."""
+# ── Shape · what can exist ─────────────────────────────────────────────────────────────────────────────────────────────
+# Links. A link of code 100 or more passes no access and carries no end. Only the core's own `in` passes a whole's sight to
+# its parts, and only its `owned_by` carries an end, so a part is linked by both. A link's code is one number for every package,
+# so Base keeps each link more than one package may use, also those that only packages outside this repository use.
+class About(LinkKind): code = 103            # what a record concerns, any number of records
+class PartOf(LinkKind):                      # a part of a whole: seen by who sees the whole, and gone when it goes
     core = ["in", "owned_by"]
-
-
-class Filed(LinkKind):
-    """Filed in a collection. Whoever may see the collection may see what is filed in it."""
+class Filed(LinkKind):                       # filed into a Collection: seen by who sees the Collection; ends with nothing
     core = ["in"]
+class In(LinkKind): code = 133               # membership of a Collection, with dates as facts; passes nothing
+class Supersedes(LinkKind): code = 113       # rebuilt from substrate, and replaces it
+class With(LinkKind): code = 134             # a party to it; passes nothing
+class WorksAt(LinkKind): code = 102          # a person works at an organisation; passes nothing
+class Owes(LinkKind): code = 150             # an action point to the person who owes it: their page lists it; passes nothing
+class Attended(LinkKind): code = 105         # a person was in a call; passes nothing
+class Parent(LinkKind): code = 151           # a record to the one above it in a tree (an Agent to the Agent it works for); passes nothing
+class RunBy(LinkKind): code = 160            # a thing to the organisation or person that runs or makes it (a protocol: the body that keeps it); passes nothing
+class NextTo(LinkKind): code = 161           # a thing to a peer it sits beside (a protocol: another protocol named beside it); passes nothing
+class Within(LinkKind): code = 162           # a thing to a broader thing it is part of (a protocol: the field it serves); passes nothing, unlike PartOf
+class BroughtUpBy(LinkKind): code = 163      # a thing to the person who raised it; passes nothing
+class HiresUsFor(LinkKind): code = 164       # an organisation or person to the job it hires the owner's product for; passes nothing
+class CountsIn(LinkKind): code = 109         # a record to the whole it counts toward; passes nothing
+class LinksTo(LinkKind): code = 165          # a record that mentions another (a wiki article's [[link]]): its “what links here” is a walk of these, in; passes nothing
+class Cites(LinkKind): code = 166            # a record to a source it cites (a call, a doc, an email, any record); the cited words are a fact on the citing record; passes nothing
+class Advances(LinkKind): code = 167          # an action point to the option or goal it moves forward; passes nothing
+class WorksIn(LinkKind): code = 168           # a record to a space it is worked on in, without being filed there: the space's members do not see it through this; passes nothing
+class DecidedBy(LinkKind): code = 169         # a decision to the person who decides it; passes nothing
+class Lifts(LinkKind): code = 170             # a record of one thing lifting another, to the one that lifts; passes nothing
+class LiftsTo(LinkKind): code = 171           # a record of one thing lifting another, to the one lifted; passes nothing
+class Fits(LinkKind): code = 172              # an option to an organisation it fits; passes nothing
+class Serves(LinkKind): code = 173            # a piece of work to the one it unblocks; passes nothing
+class Leads(LinkKind): code = 174             # a person leads an organisation; passes nothing
+class ReportsTo(LinkKind): code = 175         # a person reports to another person; passes nothing
+class HeadquarteredIn(LinkKind): code = 176   # an organisation to its headquarters country; passes nothing
+class InIndustry(LinkKind): code = 177         # an organisation to an industry it is in; passes nothing
+class InSector(LinkKind): code = 178           # an organisation to a sector it is in; passes nothing
+class Publishes(LinkKind): code = 179          # a person or organisation to a public page of theirs; passes nothing
+class TaggedWith(LinkKind): code = 180         # a person or organisation to a tag; passes nothing
+class BasedIn(LinkKind): code = 181            # a person to the country they are based in; passes nothing
+class Maintains(LinkKind): code = 182          # an organisation to a software repository it maintains; passes nothing
 
-
-# ---- audiences and acts ----------------------------------------------------------------------------------------------------------
-class ThePerson(Audience):
-    """The one person who holds the record."""
-    text = "the person"
-    rank = 1
-
-
-class TheGroup(Audience):
-    """Everyone in the group that holds the record."""
-    text = "the group"
-    rank = 2
-
-
-class SharedWith(Audience):
-    """The people and groups the record was shared with. They read it and never change it."""
-    text = "those it is shared with"
-    rank = 3
-    changes = False
-
-
-class Everyone(Audience):
-    """Everyone who can reach this brain. They read it and never change it."""
-    text = "everyone"
-    rank = 4
-    changes = False
-    holder = "all"
-
-
-class Publish(Act):
-    """Something leaves the brain for people outside it."""
-    needs = "review"
-
-
-# ---- the record most Types extend ----------------------------------------------------------------------------------------------
-class Named(Node):
-    """A record with a name."""
-    name = Field(max=200, required=True)
-    about = Field(max=2000, note="what it is, in a line or two")
-    sources = Field(max=500, many=True, note="where its content came from")
-
-    class Meta:
-        abstract = True
-
-
-# ---- what an install leaves behind -----------------------------------------------------------------------------------------------
-class Packages(Collection):
-    """The installed packages, one record each."""
-
-
-class SidebarEntry(Shape):
-    """One line of the sidebar: the list of a kind."""
-    label = Field(max=60, required=True)
-    kind = Field(max=80)
-    reads = Field(max=200)
-    icon = Field(max=40)
-
-
-class SidebarSection(Shape):
-    """The entries one package adds to the sidebar."""
-    section = Field(max=60, required=True)
-    entries = List(SidebarEntry, required=True)
-
-
-class Expect(Shape):
-    """Something the package expects to go on happening, and how often."""
-    what = Field(max=40, required=True)
-    name = Field(max=200, required=True)
-    every = Field(note="seconds")
-    tier = Field(max=40)
-
-
-class AudienceGets(Shape):
-    """What one audience gets from the package."""
-    name = Field(max=80, required=True)
-    id = Field(max=80)
-    gets = Field(max=400, many=True)
-    signup = Field(max=80)
-    run_by = Field(max=80)
-
-
-class Installed(Node):
-    """One installed package: its version, its release and what it adds to the sidebar. Written by the install."""
-    package = Field(max=80, required=True)
-    release = Field(max=80, required=True)
-    version = Field(max=40, required=True)
-    digest = Field(max=80, required=True)
-    sidebar = List(SidebarSection)
-    expects = List(Expect)
-    audience = Field(max=80)
-    audiences = List(AudienceGets)
-    declares = Field(shape={}, note="the keys it declares to the core")
-    provides = Field(max=200, many=True)
-
-
-class Substrate(NodeFact):
-    """Where a record made before its Type stands on the way to fitting it."""
-    stage = Field(values=["substrate", "elaborated", "marked for deletion"], required=True)
-    why = Field(max=400, many=True)
-
-    class Meta:
-        written_by = "install"
-
-
-package = Package("Base", "1.0.0")
+package = Package("Base", "1.9.0")
