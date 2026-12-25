@@ -2587,7 +2587,7 @@ function headGist(s) {
       return Array.isArray(o) ? o.map(function (x) { return typeof x === "string" ? { label: x } : isObj(x) ? x : null }).filter(function (x) { return x && has(x.label) }) : [];
     }
     // the presses under a wait: an option sends at once into an Undo line (the answer is written when it runs out, or the page
-    // goes); the viewer's own words, typed, send with the option pressed, or alone on Enter. The answer carries the wait's wkey:
+    // goes); the viewer's own words, typed, send with the option pressed, or alone on Enter. An option sends only its label. The answer carries the wait's wkey:
     // <the id of the record it is on>/<the wait's id>, or the wkey the wait itself carries, so what keys a job by it finds it
     function swkey(r, key) { var own = val(r.wkey); return has(own) ? String(own) : key && has(val(r.id)) ? String(key) + "/" + String(val(r.id)) : "" }
     function sanswer(li, box, opts, wkey, wid, W, akey) {
@@ -2595,8 +2595,8 @@ function headGist(s) {
       var bw = box.appendChild(el("div", "shell-wait-options")), said = box.appendChild(el("div", "shell-wait-said")); said.hidden = true;
       opts.forEach(function (o, i) {
         var b = bw.appendChild(el("button", "shell-wait-option" + (i === 0 ? " shell-wait-option-main" : ""))); b.type = "button"; b.textContent = String(o.label); b.disabled = !can;
-        if (has(o.answer)) b.title = String(o.answer);
-        b.addEventListener("click", function () { go(String(o.label), String(inp && inp.value || "").trim() || (has(o.answer) ? String(o.answer) : "")) });
+        // what is sent is what the person sees: the option's own label, and only words they typed; nothing a wait carries unseen
+        b.addEventListener("click", function () { go(String(o.label), String(inp && inp.value || "").trim()) });
       });
       if (W.say) {
         lab = box.appendChild(el("label", "shell-wait-say")); put(lab, "span", "", W.say);
