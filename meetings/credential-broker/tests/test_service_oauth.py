@@ -148,6 +148,6 @@ def test_an_unusable_token_answer_on_the_callback_is_recorded_as_failed(signed, 
         r = signed("human", "POST", f"/api/connections/{cid}/authorize", {})
         state = parse_qs(urlsplit(r.json()["authorize_url"]).query)["state"][0]
         r = signed("human", "GET", "/api/auth/callback/google?" + urlencode({"state": state, "code": "CODE"}))
-    assert r.status_code == 200 and r.json() == {"connection_id": cid, "status": "refused"}
+    assert r.status_code == 502 and r.json()["reason"] == "provider_error"
     audit = broker.sql("SELECT action, outcome FROM audit WHERE connection=? AND action='oauth.authorize'", (cid,), rows=True)
     assert [a["outcome"] for a in audit] == ["requested", "failed"]
