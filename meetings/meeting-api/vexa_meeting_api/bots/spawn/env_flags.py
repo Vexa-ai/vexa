@@ -35,7 +35,7 @@ def resolve_spawn_flag(
     auto-join sweep spawns the same bots and must resolve the same way. When the sweep read no
     default at all it inherited ``request_bot``'s ``recording_enabled=False`` and every
     calendar-joined bot silently skipped recording while every manual bot recorded (#1216, proven
-    on one deployment by meetings 90009/90010). One resolver is what makes that drift impossible.
+    on one deployment by one auto-joined and one manual meeting). One resolver is what makes that drift impossible.
     """
     if value is None:
         return env_flag(env_name, default)

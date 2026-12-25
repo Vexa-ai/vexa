@@ -137,7 +137,7 @@ def hot_launches(rows: list, fingerprint: str, *, content: Optional[str] = None,
 
 # The terminal attribution ``reopen_meeting`` used to DELETE. A continued run is a second run on one
 # row, so the first run's ending is history, not noise: erasing it left no record that the row had
-# ever completed, which is how a resurrected row (row 90008) read as if it had never ended.
+# ever completed, which is how a resurrected row read as if it had never ended.
 _COMPLETION_HISTORY_KEY = "completion_history"
 _ARCHIVED_KEYS = ("completion_reason", "failure_stage", "failure_reason")
 _COMPLETION_HISTORY_CAP = 20

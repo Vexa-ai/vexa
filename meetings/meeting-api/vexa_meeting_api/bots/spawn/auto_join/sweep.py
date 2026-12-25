@@ -97,7 +97,7 @@ def due_rows(rows: list[dict], *, now: datetime,
     rejection, a spawn refusal): when the spawn SUCCEEDED and the bot then failed to join, the row
     went terminal carrying no backoff at all, calendar sync recreated a sibling for the same
     occurrence, and the sibling was immediately due — a fresh bot every sync interval until the
-    grace window closed (measured live 2026-08-17: meeting 90003 failed 20:06:25, sibling 90004
+    grace window closed (measured live 2026-08-17: a meeting failed 20:06:25, its sibling was
     created 20:06:35, dispatched 20:06:42). ``auto_join_last_attempt`` records the ATTEMPT rather
     than its outcome, so it survives the outcome — and calendar sync carries it onto the sibling it
     creates for the same occurrence, which is how the backoff outlives the row it was earned on.
@@ -106,7 +106,7 @@ def due_rows(rows: list[dict], *, now: datetime,
     for row in rows:
         data = row.get("data") if isinstance(row.get("data"), dict) else {}
         # THE USER SAID NO — checked first, before every rate and window rule below, because none of
-        # them can express "never" (F1, row 90006: DELETE on a still-`scheduled`
+        # them can express "never" (F1: DELETE on a still-`scheduled`
         # occurrence answered 200 and set `stop_requested`, and this sweep dispatched it anyway at
         # 02:52:16 — the bot joined a meeting the user had already cancelled). `occurrence.
         # disposition` enforces the same rule for TERMINAL rows; a scheduled row never reached it,
@@ -234,7 +234,7 @@ async def auto_join_tick(
     # `recording_enabled=False` for its own callers' safety, so a sweep that passed nothing spawned
     # every calendar bot with `capture_modes=None` — no recording pipeline, `data.recording_enabled
     # = false`, and a dashboard that says "No audio recording for this meeting" as if that were
-    # normal (#1216; meeting 90009 auto/0 recordings vs 90010 manual/893KB master.webm,
+    # normal (#1216; an auto-joined meeting with 0 recordings vs a manual one with an 893KB master.webm,
     # 10 of 10 auto-joined rows unrecorded). Resolved through the SAME resolver POST /bots uses, so
     # the two spawners cannot drift again; there is no per-user setting today, and this invents none.
     recording_enabled = resolve_spawn_flag("RECORDING_ENABLED", default=True)
@@ -272,7 +272,7 @@ async def auto_join_tick(
             if holder is not None and holder != row.get("id"):
                 # A bot is already in this room on another row — the classic shape is a manual
                 # "Send bot now" plus a calendar import of the same link that failed to adopt it
-                # (live 2026-08-17: rows 90001 live + 90002 imported, native mmm-nnnn-ppp). Refuse
+                # (live 2026-08-17: one row live + one imported, on one native id). Refuse
                 # LOUDLY (P18): the row carries the reason the terminal renders, never a silent skip.
                 await _stamp_error(
                     row,

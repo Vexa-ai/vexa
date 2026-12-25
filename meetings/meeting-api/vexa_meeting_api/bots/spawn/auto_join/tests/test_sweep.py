@@ -292,13 +292,13 @@ def test_lead_and_lobby_budget_together_cover_a_late_host():
 async def test_live_row_on_same_link_blocks_the_sweep():
     """Two rows, one native id, one of them LIVE → the sweep refuses, loudly.
 
-    The staging shape: user 23 sent a bot by hand (row 90001, admitted + transcribing) while the
-    connected calendar imported the same Meet as a second row (90002). At start time the sweep
+    The staging shape: a user sent a bot by hand (admitted + transcribing) while the
+    connected calendar imported the same Meet as a second row. At start time the sweep
     dispatched a SECOND bot. A duplicate dispatch is never correct however the rows arose.
     """
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
-    _seed(repo, mid=90001, status="active", at=None)          # the manual bot, in the room
-    due = _seed(repo, mid=90002, status="scheduled", at=NOW)  # the un-adopted calendar import
+    _seed(repo, mid=701, status="active", at=None)          # the manual bot, in the room
+    due = _seed(repo, mid=702, status="scheduled", at=NOW)  # the un-adopted calendar import
     counters = await _tick(repo, runtime)
     assert counters["due"] == 1
     assert counters["spawned"] == 0
@@ -306,7 +306,7 @@ async def test_live_row_on_same_link_blocks_the_sweep():
     assert runtime.specs == []                       # no second bot
     assert repo._meetings[due]["status"] == "scheduled"
     err = repo._meetings[due]["data"]["auto_join_error"]
-    assert "90001" in err and "already in this meeting" in err
+    assert "701" in err and "already in this meeting" in err
     assert repo._meetings[due]["data"]["auto_join_next_retry"]  # backoff stamped, not re-fired
 
 
@@ -371,7 +371,7 @@ def test_due_rows_hold_a_row_carrying_a_spent_attempt_until_the_backoff_expires(
     """The pure guard behind the storm fix: a row seeded with an attempt calendar sync carried
     over from the terminal row it replaced is NOT due until one backoff interval has passed."""
     def row(**extra):
-        return {"id": 90004, "user_id": USER, "platform": PLAT, "native_meeting_id": NID,
+        return {"id": 704, "user_id": USER, "platform": PLAT, "native_meeting_id": NID,
                 "data": {"scheduled_at": NOW.isoformat(), **extra}}
 
     spent = (NOW - timedelta(seconds=10)).isoformat()

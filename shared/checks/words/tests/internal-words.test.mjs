@@ -84,6 +84,7 @@ const BAD = {
   "a meeting passcode that is not invented": ["https://zoom.us/j/85000000071?pwd", "Qm7Rk2Lx" + "9Vb4Tz"].join("="),
   "a Teams passcode that is not invented": ["https://teams.microsoft.com/meet/123456789012345?p", "Hq8Zr3" + "Kw5Ld"].join("="),
   "a record number in prose": ["meeting", "48213"].join(" "),
+  "a record number in the 90001-90009 range": ["row", "90006"].join(" "),
   "a deployment revision": ["stage", "rev", "12"].join(" "),
   "a ruling cited by who made it": ["owner", "ruling"].join(" "),
   "a planning document's section": ["PRD", "decision", "7"].join(" "),
@@ -97,7 +98,7 @@ for (const [what, text] of Object.entries(BAD)) {
 }
 
 test("container accounts, placeholders and web routes are not a person's home", (t) => {
-  const ok = ["https://meet.example/abc-defg-hij", "aaa-bbbb-ccc", "xyz-wxyz-abc", "one-file-per", "row 90006", "meeting 12",
+  const ok = ["https://meet.example/abc-defg-hij", "aaa-bbbb-ccc", "xyz-wxyz-abc", "one-file-per", "meeting 12",
     "the owner's decision", "/home/node/app/x", "/home/user/.config/x", "/home/vexa/x", "/Users/you/x", "/home/<name>/x",
     "/home/customer", "https://example.com/home/sample/x", "Plan.lane", "host.docker.internal", "redis.svc.cluster.local",
     "https://zoom.us/j/85000000071?pwd=TESTPASSCODE.1", "https://us05web.zoom.us/j/81234567890?pwd=abc123",

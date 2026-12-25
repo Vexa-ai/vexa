@@ -138,7 +138,7 @@ def test_second_delete_never_re_stops_a_pre_active_bot():
 # POST dedup, wrong for a stop: a SIBLING row on the same (user, platform, native) survived, and a
 # sibling still waiting in the lobby walked into the meeting after the user had said no. Siblings
 # are not hypothetical; they are the exact shape the auto-join sweep's duplicate guard exists for
-# (a manual "Send bot now" plus a calendar import that failed to adopt it — rows 90001 + 90002 on
+# (a manual "Send bot now" plus a calendar import that failed to adopt it — two rows on
 # one native id, live 2026-08-17).
 
 
