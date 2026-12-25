@@ -289,9 +289,11 @@ class K8sBackend:
 
     def find(self, workload_id: str) -> Optional[WorkloadHandle]:
         """Re-derive a handle for a workload whose in-process handle was lost (restart): the Pod
-        name is deterministic (``prefix + workload_id``); an existing Pod (any phase) is found."""
+        name is deterministic (``prefix + workload_id``); an existing Pod of this runtime's for this
+        workload (any phase) is found. A Pod of that name that is not ours is never reached."""
         name = self._pname(workload_id)
-        if self._pod(name) is None:
+        pod = self._pod(name)
+        if pod is None or not self._ours(pod, workload_id):
             return None
         return WorkloadHandle(id=workload_id, impl=name)
 

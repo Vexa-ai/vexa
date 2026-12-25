@@ -83,7 +83,9 @@ class DockerBackend:
 
         payload = create_body(workload_id, runnable, env)
         r = self.engine.request("POST", f"/containers/create?name={name}", json=payload)
-        if r.status_code == 409:  # stale container with this name — replace it
+        if r.status_code == 409:  # the name is taken: this workload's live container, a stale one, or another's
+            if self._still_running(name, workload_id):
+                return WorkloadHandle(id=workload_id, impl=name)
             self.engine.request("DELETE", f"/containers/{name}?force=true")
             r = self.engine.request("POST", f"/containers/create?name={name}", json=payload)
         if r.status_code not in (200, 201):
@@ -97,6 +99,25 @@ class DockerBackend:
             self.engine.request("DELETE", f"/containers/{cid}?force=true")
             raise RuntimeError(f"docker start {name} failed ({s.status_code}): {_said(s.text, runnable)}")
         return WorkloadHandle(id=workload_id, impl=name)
+
+    def _still_running(self, name: str, workload_id: str) -> bool:
+        """The container that holds ``name``: True when it is this workload's and still runs (that IS
+        the workload), False when it is this workload's and has ended (it may be replaced). Raises when
+        it cannot be read, belongs to another stack or another workload, or does not carry this runtime's
+        labels (``runtime.managed`` and this workload's ``runtime.workload_id``)."""
+        r = self.engine.request("GET", f"/containers/{name}/json")
+        if r.status_code == 404:
+            return False                                 # removed since the create: the name is free
+        if r.status_code != 200:
+            raise RuntimeError(f"docker create {name}: the name is taken and the container cannot be read "
+                               f"({r.status_code}); not replacing it")
+        body = r.json() or {}
+        labels = (body.get("Config") or {}).get("Labels") or {}
+        if (not in_stack_network(stack_networks(self._network_envs), body) or labels.get(MANAGED_LABEL) != "true"
+                or labels.get(WORKLOAD_ID_LABEL) != workload_id):
+            raise RuntimeError(f"container {name} exists and is not this runtime's workload {workload_id!r}; "
+                               f"not replacing it")
+        return bool((body.get("State") or {}).get("Running"))
 
     def find(self, workload_id: str) -> Optional[WorkloadHandle]:
         """Re-derive a live handle for a workload whose in-process handle was lost (restart): the
