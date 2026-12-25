@@ -1707,8 +1707,8 @@ function gateConfigContract() {
   return true;
 }
 
-// gate:db-schema (#db-seal) — the DB schema is FROZEN in meetings/shared/checks/seals/schema.json. Any table/column add,
-// drop, or change (in admin-api's models or meeting-api's mirror) trips this gate and requires a
+// gate:db-schema (#db-seal) — the DB schema is FROZEN in meetings/shared/checks/seals/schema.json. Any table, column,
+// index or constraint add, drop, or change (in identity's models, meeting-api's mirror or the broker's SQLite) trips this gate and requires a
 // deliberate `pnpm seal:schema` re-seal — a human review step. This is the structural enforcement of
 // "no unreviewed database changes": a stray migration or model edit can no longer land silently.
 function _schemaDigest() {
@@ -1741,7 +1741,8 @@ function gateDbSchema() {
     ...errs.map((e) => "   " + e),
   ]);
   const tables = new Set(Object.keys(cur).map((k) => k.split(".")[0]));
-  console.log(`  ✓ gate:db-schema — ${Object.keys(cur).length} columns across ${tables.size} sealed table(s) match meetings/shared/checks/seals/schema.json`);
+  const extra = Object.keys(cur).filter((k) => k.split(".").pop().startsWith("__")).length;
+  console.log(`  ✓ gate:db-schema — ${Object.keys(cur).length - extra} columns and ${extra} index and constraint entries across ${tables.size} sealed table(s) match meetings/shared/checks/seals/schema.json`);
   return true;
 }
 
@@ -2094,14 +2095,15 @@ if (which === "seal") {
   console.log(`sealed ${Object.keys(seal).length} contract(s) → ${rel(SEAL_FILE)}`);
   process.exit(0);
 }
-// `seal-schema` (not a gate) — freeze the current DB schema (tables+columns) into meetings/shared/checks/seals/schema.json.
+// `seal-schema` (not a gate) — freeze the current DB schema (tables, columns, indexes, constraints) into meetings/shared/checks/seals/schema.json.
 // Run ONLY after a deliberately-reviewed model change (the diff of meetings/shared/checks/seals/schema.json IS the review).
 if (which === "seal-schema") {
   const digest = execSync("python3 shared/checks/tree/schema_digest.py", { cwd: ROOT }).toString();
   writeFileSync(SCHEMA_SEAL, digest.endsWith("\n") ? digest : digest + "\n");
   const flat = _flattenSchema(JSON.parse(digest));
   const tables = new Set(Object.keys(flat).map((k) => k.split(".")[0]));
-  console.log(`sealed DB schema — ${Object.keys(flat).length} columns across ${tables.size} table(s) → ${rel(SCHEMA_SEAL)}`);
+  const extra = Object.keys(flat).filter((k) => k.split(".").pop().startsWith("__")).length;
+  console.log(`sealed DB schema — ${Object.keys(flat).length - extra} columns and ${extra} index and constraint entries across ${tables.size} table(s) → ${rel(SCHEMA_SEAL)}`);
   process.exit(0);
 }
 // `seal-arch` (not a gate) — stamp the chart's canonical hash as the new asserted-true baseline.

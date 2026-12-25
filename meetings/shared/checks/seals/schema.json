@@ -1,10 +1,12 @@
 {
   "meetings/credential-broker/src/credential_broker/metadata.py": {
     "assertion_nonces": {
+      "__create__": "CREATE TABLE assertion_nonces (nonce TEXT PRIMARY KEY, expires REAL)",
       "expires": "REAL",
       "nonce": "TEXT PRIMARY KEY"
     },
     "audit": {
+      "__create__": "CREATE TABLE audit (seq INTEGER PRIMARY KEY AUTOINCREMENT, at REAL, actor TEXT, session TEXT, operation_id TEXT, connection TEXT, action TEXT, outcome TEXT, vault_request_id TEXT, version INTEGER, receipt TEXT)",
       "action": "TEXT",
       "actor": "TEXT",
       "at": "REAL",
@@ -18,10 +20,12 @@
       "version": "INTEGER"
     },
     "broker_meta": {
+      "__create__": "CREATE TABLE broker_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
       "key": "TEXT PRIMARY KEY",
       "value": "TEXT NOT NULL"
     },
     "connections": {
+      "__create__": "CREATE TABLE connections (id TEXT PRIMARY KEY, actor TEXT, session TEXT, label TEXT, status TEXT, version INTEGER DEFAULT 0, created REAL, provider TEXT NOT NULL DEFAULT 'custom_secret', setup_request TEXT NOT NULL DEFAULT '', account TEXT NOT NULL DEFAULT '', setup_spec TEXT NOT NULL DEFAULT '', oauth_app_version INTEGER NOT NULL DEFAULT 0, approved_host TEXT NOT NULL DEFAULT '', grants TEXT NOT NULL DEFAULT '', touched REAL NOT NULL DEFAULT 0)",
       "account": "TEXT NOT NULL DEFAULT ''",
       "actor": "TEXT",
       "approved_host": "TEXT NOT NULL DEFAULT ''",
@@ -39,6 +43,7 @@
       "version": "INTEGER DEFAULT 0"
     },
     "draft_requests": {
+      "__create__": "CREATE TABLE draft_requests (id TEXT PRIMARY KEY, actor TEXT, connection TEXT, fingerprint TEXT, result TEXT)",
       "actor": "TEXT",
       "connection": "TEXT",
       "fingerprint": "TEXT",
@@ -46,12 +51,14 @@
       "result": "TEXT"
     },
     "drafts": {
+      "__create__": "CREATE TABLE drafts (draft_id TEXT PRIMARY KEY, actor TEXT NOT NULL, connection TEXT NOT NULL, created REAL NOT NULL)",
       "actor": "TEXT NOT NULL",
       "connection": "TEXT NOT NULL",
       "created": "REAL NOT NULL",
       "draft_id": "TEXT PRIMARY KEY"
     },
     "oauth_states": {
+      "__create__": "CREATE TABLE oauth_states (state_hash TEXT PRIMARY KEY, actor TEXT, session TEXT, connection TEXT, expires REAL, grant_name TEXT NOT NULL DEFAULT '')",
       "actor": "TEXT",
       "connection": "TEXT",
       "expires": "REAL",
@@ -60,11 +67,14 @@
       "state_hash": "TEXT PRIMARY KEY"
     },
     "preferences": {
+      "__create__": "CREATE TABLE preferences (actor TEXT PRIMARY KEY, value TEXT NOT NULL, updated REAL NOT NULL)",
       "actor": "TEXT PRIMARY KEY",
       "updated": "REAL NOT NULL",
       "value": "TEXT NOT NULL"
     },
     "sensor_grants": {
+      "__create__": "CREATE TABLE sensor_grants (id TEXT PRIMARY KEY, actor TEXT NOT NULL, connection TEXT NOT NULL, scope TEXT NOT NULL, created REAL NOT NULL, expires REAL NOT NULL, revoked REAL NOT NULL DEFAULT 0, issued_via TEXT NOT NULL DEFAULT '')",
+      "__indexes__": "CREATE INDEX sensor_grants_by_person ON sensor_grants(actor, connection)",
       "actor": "TEXT NOT NULL",
       "connection": "TEXT NOT NULL",
       "created": "REAL NOT NULL",
@@ -77,6 +87,7 @@
   },
   "meetings/identity/vexa_identity/schema/models.py": {
     "api_tokens": {
+      "__table_args__": "Index('ux_api_tokens_token_hash', 'token_hash', unique=True, info={'concurrently': True})",
       "created_at": "Column(DateTime, server_default=func.now())",
       "expires_at": "Column(DateTime, nullable=True)",
       "id": "Column(Integer, primary_key=True, index=True)",
@@ -103,12 +114,14 @@
       "uses": "Column(Integer, nullable=False, server_default='0', default=0)"
     },
     "meeting_sessions": {
+      "__table_args__": "UniqueConstraint('meeting_id', 'session_uid', name='_meeting_session_uc')",
       "id": "Column(Integer, primary_key=True, index=True)",
       "meeting_id": "Column(Integer, ForeignKey('meetings.id'), nullable=False, index=True)",
       "session_start_time": "Column(DateTime(timezone=True), nullable=False, server_default=func.now())",
       "session_uid": "Column(String, nullable=False, index=True)"
     },
     "meetings": {
+      "__table_args__": "Index('ix_meeting_data_gin', 'data', postgresql_using='gin'); Index('ix_meeting_transcript_viewers_gin', text(\"(data -> 'transcript_viewers') jsonb_path_ops\"), postgresql_using='gin'); Index('ix_meeting_user_created_at', 'user_id', 'created_at'); Index('ix_meeting_user_event_order', 'user_id', text(\"(status IN ('active', 'awaiting_admission', 'joining', 'requested', 'scheduled', 'stopping'))\"), text('meeting_event_time(data, start_time, created_at)'), 'id'); Index('ix_meeting_user_platform_native_id_created_at', 'user_id', 'platform', 'platform_specific_id', 'created_at'); Index('ix_meeting_workspace_created_at', text(\"(data ->> 'workspace_id')\"), 'created_at'); Index('ix_meeting_workspace_event_order', text(\"(data ->> 'workspace_id')\"), text(\"(status IN ('active', 'awaiting_admission', 'joining', 'requested', 'scheduled', 'stopping'))\"), text('meeting_event_time(data, start_time, created_at)'), 'id'); Index('uq_meeting_active_user_platform_native', 'user_id', 'platform', 'platform_specific_id', unique=True, postgresql_where=text(\"status NOT IN ('completed', 'failed')\"))",
       "bot_container_id": "Column(String(255), nullable=True)",
       "created_at": "Column(DateTime, server_default=func.now(), index=True)",
       "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
@@ -163,6 +176,7 @@
       "value": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})"
     },
     "principals": {
+      "__table_args__": "Index('ux_principals_workspace', 'workspace_id', unique=True)",
       "bills_to": "Column(Integer, ForeignKey('users.id', ondelete='RESTRICT'), nullable=True)",
       "created_at": "Column(DateTime, server_default=func.now(), default=func.now())",
       "id": "Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)",
@@ -171,6 +185,7 @@
       "workspace_id": "Column(String(255), nullable=True)"
     },
     "transcriptions": {
+      "__table_args__": "Index('ix_transcription_meeting_segment', 'meeting_id', 'segment_id', unique=True, postgresql_where=segment_id.isnot(None)); Index('ix_transcription_meeting_start', 'meeting_id', 'start_time')",
       "created_at": "Column(DateTime, default=datetime.utcnow)",
       "end_time": "Column(Float, nullable=False)",
       "id": "Column(Integer, primary_key=True, index=True)",
@@ -184,6 +199,7 @@
       "text": "Column(Text, nullable=False)"
     },
     "users": {
+      "__table_args__": "Index('ix_users_email_lower', text('lower(email)')); Index('ix_users_public_profile_handle', text(\"((data -> 'public_profile') ->> 'handle')\"))",
       "created_at": "Column(DateTime, server_default=func.now(), default=func.now())",
       "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
       "email": "Column(String(255), unique=True, index=True, nullable=False)",
@@ -207,12 +223,14 @@
   },
   "meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py": {
     "meeting_sessions": {
+      "__table_args__": "UniqueConstraint('meeting_id', 'session_uid', name='_meeting_session_uc')",
       "id": "Column(Integer, primary_key=True, index=True)",
       "meeting_id": "Column(Integer, ForeignKey('meetings.id'), nullable=False, index=True)",
       "session_start_time": "Column(DateTime(timezone=True), nullable=False, server_default=func.now())",
       "session_uid": "Column(String, nullable=False, index=True)"
     },
     "meetings": {
+      "__table_args__": "Index('ix_meeting_data_gin', 'data', postgresql_using='gin'); Index('ix_meeting_transcript_viewers_gin', text(\"(data -> 'transcript_viewers') jsonb_path_ops\"), postgresql_using='gin'); Index('ix_meeting_user_created_at', 'user_id', 'created_at'); Index('ix_meeting_user_event_order', 'user_id', text(listed_first_sql()), text(MEETING_EVENT_TIME_SQL), 'id'); Index('ix_meeting_user_platform_native_id_created_at', 'user_id', 'platform', 'platform_specific_id', 'created_at'); Index('ix_meeting_workspace_created_at', text(\"(data ->> 'workspace_id')\"), 'created_at'); Index('ix_meeting_workspace_event_order', text(\"(data ->> 'workspace_id')\"), text(listed_first_sql()), text(MEETING_EVENT_TIME_SQL), 'id'); Index('uq_meeting_active_user_platform_native', 'user_id', 'platform', 'platform_specific_id', unique=True, postgresql_where=text(not_terminal_sql()))",
       "bot_container_id": "Column(String(255), nullable=True)",
       "created_at": "Column(DateTime, server_default=func.now(), index=True)",
       "data": "Column(JSONB, nullable=False, server_default=text(\"'{}'::jsonb\"), default=lambda: {})",
@@ -226,6 +244,7 @@
       "user_id": "Column(Integer, nullable=False, index=True)"
     },
     "transcriptions": {
+      "__table_args__": "Index('ix_transcription_meeting_segment', 'meeting_id', 'segment_id', unique=True, postgresql_where=segment_id.isnot(None)); Index('ix_transcription_meeting_start', 'meeting_id', 'start_time')",
       "created_at": "Column(DateTime, default=datetime.utcnow)",
       "end_time": "Column(Float, nullable=False)",
       "id": "Column(Integer, primary_key=True, index=True)",
