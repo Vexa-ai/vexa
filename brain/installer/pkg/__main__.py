@@ -2,7 +2,8 @@
 
     build   <package>...              make each release and print it; asks nobody
     try     <verb> <package>...       ask the brain what a verb would do; writes nothing, prints the digest of the answer
-    install <package>...              put these packages in force, all in one transaction
+    install <package>...              put these packages in force, all in one transaction. When records people have would not fit, or
+                                      something stands in the way, it looks first, says so, and then writes or refuses
     back    <package>@<version>...    put an earlier release in force again
     end     <package>...              take these packages out of force
     signin                            sign in through the browser, and say who is signed in
@@ -29,6 +30,7 @@ from pkg import install, read, schema, send
 
 VERBS = ("build", "try", "install", "back", "end", "signin")
 KINDS = ("new", "changed", "gone", "gains", "loses")     # misfits are looked at first: how many of a kind is for a person to accept
+LOOKED_AT = ("not_only_these", "in_the_way")             # a write in one call that is refused so is looked at, and said in full
 
 
 def main(args, brain=None):
@@ -49,29 +51,55 @@ def main(args, brain=None):
     else:
         install.refuse_edited_installer()
     brain = brain or send.HttpBrain(options.brain, options.token_file)
-    started = time.monotonic()
+    started, computing, took = time.monotonic(), time.process_time(), {}
     changes = install.changes_for(verb, names, brain, outside_range=options.outside_range)
     if verb == "install":
         send.tell(*schema.of_changes(changes), file=sys.stderr)      # a signal: it refuses nothing
+    took["compile"] = time.process_time() - computing
+    took["read"] = time.monotonic() - started - took["compile"]
 
     logged, written = [], "nothing was written"
+    at_once = not (looking or options.only or options.digest or options.accept_misfits)
 
     def ended(answer, how, code):
         if not logged:                                   # one line for one request, also when a stop comes while it is written
             logged.append(how)
-            send.log(send.home(), changes, answer, how, time.monotonic() - started)
+            took["all"] = time.monotonic() - started
+            send.log(send.home(), changes, answer, how, took)
+            if code == 0:
+                send.tell("seconds: " + ", ".join("%s %.1f" % one for one in took.items()), file=sys.stderr)
         return code
+
+    def timed(name, ask, *given):
+        begun = time.monotonic()
+        try:
+            return ask(brain, changes, *given)
+        finally:
+            took[name] = time.monotonic() - begun
 
     try:
         if options.only and not looking:
             send.say_before(changes)
             written = send.UNKNOWN
-            answer = send.write_only(brain, changes, options.only)
+            answer = timed("write", send.write_only, options.only)
             written = "it was written"
             ended(answer, "written", 0)
             send.say(answer, changes, names_after(brain, answer, changes))
             return 0
-        answer = send.look(brain, changes)
+        if at_once:
+            written = send.UNKNOWN
+            try:
+                answer = timed("write", send.write_only, KINDS)
+            except send.Refused as refused:
+                if refused.reason not in LOOKED_AT:
+                    raise
+                written = "nothing was written"
+            else:
+                written = "it was written"
+                ended(answer, "written" if answer.late or answer.changes or answer.access or answer.marked else "looked", 0)
+                send.say(answer, changes, names_after(brain, answer, changes))
+                return 0
+        answer = timed("look", send.look)
         send.say(answer, changes, send.names_in(brain, answer, changes))
         many = send.too_many_misfits(answer, options.accept_misfits)
         if many:
@@ -83,7 +111,7 @@ def main(args, brain=None):
         if looking or not (answer.changes or answer.access or answer.marked):
             return ended(answer, "looked", 0)
         written = send.UNKNOWN
-        send.write(brain, changes, options.digest or answer.digest)
+        timed("write", send.write, options.digest or answer.digest)
         written = "it was written"
         return ended(answer, "written", 0)
     except send.Refused as refused:

@@ -1,4 +1,5 @@
 """The Brain port over HTTP."""
+import concurrent.futures
 import json
 import time
 import urllib.parse
@@ -13,6 +14,7 @@ WAIT = 60                  # seconds for the one answer: the brain ends every tr
 AGAIN = (2, 5, 10)         # seconds before a request the brain had no room for, or a read it did not answer, is sent again
 TOO_LONG = "bound"         # the brain's reason for a transaction that ran past its time bound
 AT_ONCE = 50               # records in one answer
+TOGETHER, SIDE_BY_SIDE = 8, 6      # keys of one read ahead, and how many such reads run at a time: a release may be megabytes
 BODY_BYTES = 1 << 20
 LONGEST = 4000             # characters of a refusal's sentence
 PARTS = ("changes", "access", "fit", "marked", "in_the_way")
@@ -27,6 +29,7 @@ class HttpBrain:
         self.fixed = stored.token_in(token_file) if token_file else token
         self.signed_in = SignedIn(self.address)
         self.brought = self.person = None
+        self.held = {}             # {key: the text of its live or last record}, until something is written
 
     def apply(self, request):
         """One POST to /v1/apply. A refusal is Refused, with the answer's `reason` and `error`; 503 is sent again, since nothing was
@@ -34,6 +37,8 @@ class HttpBrain:
         a busy brain may answer so to a small request, but a request that is itself too long would run as long again and hold the
         same locks; an answer that never came whole is NoAnswer, and request.py settles it."""
         too_long = 0
+        if not request.get("dry_run"):
+            self.held, self.brought = {}, None
         for wait in (*AGAIN, None):
             status, body = self.ask("POST", "/v1/apply", request)
             too_long += status == 503 and refused(status, body).reason == TOO_LONG
@@ -48,7 +53,10 @@ class HttpBrain:
 
     def read(self, key, ended=False):
         """The body of the operator's live record at a key (`ended`: of an ended one too), or None. One that came back cut is Refused,
-        never used in part."""
+        never used in part. A record is asked for once in a run, until something is written."""
+        ends, text = self.held.get(key, (True, None))
+        if text is not None and (ended or not ends):
+            return json.loads(text)
         status, body = self.ask("GET", "/v1/nodes?" + urllib.parse.urlencode({"of": "operator", "key": key, **({"ended": 1} if ended else {})}))
         if status == 404:
             return None
@@ -59,7 +67,29 @@ class HttpBrain:
         (node,) = body["nodes"]
         if "left_out" in node:
             raise Refused("cut", "%s came back in part" % key)
-        return json.loads(node["body"]) if isinstance(node["body"], str) else node["body"]
+        return self.keep(key, node)
+
+    def keep(self, key, node):
+        text = node["body"] if isinstance(node["body"], str) else json.dumps(node["body"])
+        self.held[key] = (bool(node.get("ended")), text)
+        return json.loads(text)
+
+    def ahead(self, keys):
+        """Several records in one answer, and several answers at a time. What the brain left unread or cut is asked for by read(), one
+        at a time, when it is needed."""
+        left = [key for key in dict.fromkeys(keys) if key not in self.held]
+        parts = [left[at:at + TOGETHER] for at in range(0, len(left), TOGETHER)]
+        with concurrent.futures.ThreadPoolExecutor(SIDE_BY_SIDE) as pool:
+            for nodes in pool.map(self.some, parts):
+                for node in nodes:
+                    if "left_out" not in node:
+                        self.keep(node["key"], node)
+
+    def some(self, keys):
+        status, body = self.ask("GET", "/v1/nodes?" + urllib.parse.urlencode([("of", "operator"), ("ended", 1), *(("key", key) for key in keys)]))
+        if status != 200:
+            raise refused(status, body)
+        return body["nodes"]
 
     def every(self, kind):
         """The bodies of the records of a kind that packages brought. Anyone may write a record that says it is one: an Installed record
@@ -67,7 +97,7 @@ class HttpBrain:
         if self.brought is None:
             keys = sorted({"installed:" + str(json.loads(one["body"]).get("package")).lower() for one in self.find("Installed", "package")})
             nodes = [node for at in range(0, len(keys), AT_ONCE) for node in self.nodes(keys[at:at + AT_ONCE])]
-            self.brought = [json.loads(node["body"]) for node in nodes], {node["by"] for node in nodes}
+            self.brought = [self.keep(node["key"], node) for node in nodes], {node["by"] for node in nodes}
         bodies, hands = self.brought
         return bodies if kind == "Installed" else [json.loads(one["body"]) for one in self.find(kind) if one["by"] in hands]
 

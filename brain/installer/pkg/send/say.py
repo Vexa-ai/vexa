@@ -77,11 +77,12 @@ def refusal(refused) -> list[str]:
     return [refused.why, "  " + step] if step and "{" not in step else [refused.why]
 
 
-def log(home, changes, answer, ended, seconds):
-    """One line for each request, in <home>/installs.jsonl: when, which packages and versions, the digest, how it ended."""
+def log(home, changes, answer, ended, took):
+    """One line for each request, in <home>/installs.jsonl: when, which packages and versions, the digest, how it ended, and the
+    seconds of each part of the work (`took`; `all` of them together)."""
     line = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "packages": {c.package: c.version for c in changes},
             "digest": answer.digest if answer else None, "changed": len(answer.changes) if answer else None, "ended": ended,
-            "seconds": round(seconds, 2)}
+            "seconds": round(took["all"], 2), "took": {part: round(seconds, 2) for part, seconds in took.items() if part != "all"}}
     os.makedirs(home, mode=0o700, exist_ok=True)
     with os.fdopen(os.open(os.path.join(home, "installs.jsonl"), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as f:
         f.write(json.dumps(line) + "\n")

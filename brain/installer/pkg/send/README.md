@@ -4,8 +4,10 @@ One request to the brain, and its answer in words.
 
 ## Why it exists
 
-An install must do what was looked at. So it is asked twice with the same content: first what it would do, then to do exactly
-that.
+An install that a person has looked at must do what was looked at: `try` prints a digest, and `install --digest` writes that or nothing.
+Without a digest nobody has looked, and the whole judgment is the brain's own, made in the transaction that writes. So an install is one
+call that names every kind of change but one: records people have that would not fit. When there are such records, or something is in the
+way, the brain writes nothing, and the install looks, says all of it, and then writes by digest or refuses.
 
 ```
 look          {"releases": [...], "dry_run": true}                                  ->  what would change     digest 41c0...

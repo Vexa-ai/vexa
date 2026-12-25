@@ -35,14 +35,16 @@ class Verbs(unittest.TestCase):
             self.addCleanup(one.stop)
 
     def run_it(self, *args):
-        """(exit code, what was printed)"""
+        """(exit code, what was printed); the seconds it took are kept beside it"""
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), mock.patch.object(command.send, "HttpBrain", lambda *a: self.brain):
             try:
                 code = command.run(list(args))
             except SystemExit as end:
                 code = end.code
-        return code, out.getvalue()
+        lines = out.getvalue().splitlines(True)
+        self.seconds = [line for line in lines if line.startswith("seconds: ")]
+        return code, "".join(line for line in lines if line not in self.seconds)
 
     def edit(self, package, before, after):
         path = os.path.join(self.root, package, "package.py")
@@ -170,7 +172,7 @@ class Verbs(unittest.TestCase):
         asked = []
         self.brain.apply = lambda request: asked.append(request) or gains
         code, out = self.run_it("install", "base")
-        self.assertEqual((code, asked[-1].get("digest"), len(asked)), (0, "0", 2))
+        self.assertEqual((code, asked[-1].get("only"), len(asked)), (0, sorted(command.KINDS), 1))
         self.assertIn('"Priya" (Person %s) gains the right to see "Deal" (Type %s)' % (priya, deal), out)
         self.assertIn("a record that this sign-in may not see (%s) gains the right" % unseen, out)
 
@@ -183,7 +185,7 @@ class Verbs(unittest.TestCase):
                 code, out = self.run_it("install", "base", "--only", "new")
                 self.assertEqual(code, 0, out)
                 self.assertIn("written; who and what", out)
-                self.assertNotEqual(self.run_it("install", "base")[0], 0)              # at a look nothing is written yet
+                self.assertNotEqual(self.run_it("try", "install", "base")[0], 0)       # at a look nothing is written yet
 
     def test_what_stops_the_command_is_said_on_one_line(self):
         with mock.patch.object(command.send, "look", side_effect=SystemExit("no\nand \u202eno")):
@@ -234,7 +236,7 @@ class Verbs(unittest.TestCase):
         self.assertEqual((code, out.endswith("stopped: it was written\n")), (130, True), out)
         self.assertEqual([line["ended"] for line in self.logged()[lines:]], ["written"])
         with mock.patch.object(command.send, "look", side_effect=KeyboardInterrupt):
-            code, out = self.run_it("install", "base")
+            code, out = self.run_it("install", "base", "--digest", "0")
         self.assertEqual((code, out.endswith("stopped: nothing was written\n")), (130, True), out)
         self.assertEqual([line["ended"] for line in self.logged()[lines:]], ["written", "interrupted"])
 
@@ -266,6 +268,32 @@ class Verbs(unittest.TestCase):
                      ["install", "base", "--only", "new,misfits"], ["install", "base", "--only", "new", "--digest", "0"],
                      ["install", "base", "--only", "new", "--accept-misfits", "Deal"], ["try", "install", "base", "--digest", "0"]):
             self.assertEqual(self.run_it(*args)[0], 2, args)
+
+    def test_an_install_is_one_request_and_looks_only_when_there_is_something_to_say(self):
+        asked, real = [], self.brain.apply
+        self.brain.apply = lambda request: asked.append(request) or real(request)
+        self.assertEqual(self.run_it("install", *OPEN)[0], 0)
+        self.assertEqual([sorted(set(one) - {"releases"}) for one in asked], [["only", "request_id"]])
+        asked.clear()
+        misfits = send.Answer("0", (), (), ({"kind": "Deal", "records": 100, "misfits": 1, "why": "too long"},), (),
+                              ({"package": "Starter", "record": "x", "stage": "substrate", "why": ["too long"]},))
+        way = send.Answer("0", (), (), (), ({"package": "Base", "what": "taken", "name": "x", "why": "x is taken"},))
+        for reason, answer, code, ways in (("not_only_these", misfits, 0, ["only", "dry_run", "digest"]), ("in_the_way", way, 1, ["only", "dry_run"])):
+            def apply(request, reason=reason, answer=answer):
+                asked.append(next(name for name in ("only", "dry_run", "digest") if name in request))
+                if "only" in request:
+                    raise send.Refused(reason, "no")
+                return answer
+            asked.clear()
+            self.brain.apply = apply
+            ended, out = self.run_it("install", "base")
+            self.assertEqual((ended, asked), (code, ways), out)
+            self.assertIn("1 of 100 records do not fit" if code == 0 else "in the way of Base: x is taken", out)
+
+    def test_the_seconds_of_each_part_are_said_and_logged(self):
+        self.run_it("install", *OPEN)
+        self.assertRegex("".join(self.seconds), r"^seconds: compile \d+\.\d, read \d+\.\d, write \d+\.\d, all \d+\.\d\n$")
+        self.assertEqual(list(self.logged()[-1]["took"]), ["compile", "read", "write"])
 
     def test_each_request_is_one_line_in_the_log(self):
         self.run_it("install", *OPEN)

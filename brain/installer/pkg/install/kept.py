@@ -24,6 +24,14 @@ def last(brain, package):
     return brain.read("installed:" + package.lower(), ended=True)
 
 
+def ahead(brain, names):
+    """What an install asks of the brain in any case, together: the release of every package in force, and of those named here their types"""
+    bodies = [body for body in brain.every("Installed") if body.get("release")]
+    brain.ahead(["release:" + body["release"] for body in bodies] + ["operator:limits"])
+    named = [brain.read("release:" + body["release"], ended=True) or {} for body in bodies if str(body.get("package")).lower() in names]
+    brain.ahead([key for held in named for key in (*("type:" + name for name in (held.get("names") or {}).get("Type", ())), held.get("base")) if key])
+
+
 def in_force(brain, package) -> dict:
     """The same; refused when the package is not installed"""
     record = installed(brain, package)
