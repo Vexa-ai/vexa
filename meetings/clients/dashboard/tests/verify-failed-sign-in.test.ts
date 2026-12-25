@@ -100,3 +100,11 @@ describe("the answer to a used-up link for an address that may not sign in", () 
     expect(jar.delete.mock.calls.map(([name]) => name)).toEqual(expect.arrayContaining(["vexa-token", "vexa-user-info"]));
   });
 });
+
+describe("the reason given with a used-up link", () => {
+  it("ends its own sentence before the request for a new link", async () => {
+    tokens = "empty";
+    const body = await (await open()).json();
+    expect(body.error).toBe("Failed to create session. This link has been used and cannot be tried again. Please request a new one.");
+  });
+});

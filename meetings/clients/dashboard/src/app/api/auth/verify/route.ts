@@ -83,7 +83,7 @@ async function failedAfterSpend(answer: NextResponse<VerifyErrorResponse>): Prom
   const said = await answer.json();
   // A refused address gets no new link either, so it is told only why it was refused.
   if (answer.status === 403) return NextResponse.json({ ...said, canRetry: false }, { status: answer.status });
-  const reason = said.error.replace(/\s*(Please )?try again[^.]*\.$/i, "");
+  const reason = said.error.replace(/\s*(Please )?try again[^.]*\.$/i, "").replace(/([^.!?])$/, "$1.");
   return NextResponse.json(
     { ...said, error: `${reason} ${LINK_SPENT}`, canRetry: false },
     { status: answer.status }
