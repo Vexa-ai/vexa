@@ -1,8 +1,11 @@
 """A Connection: an outside service a package declares, reached only through the broker.
 
 A Connection class holds literal lines. Its body is broker.v1's `connection` (shared/contracts/broker.v1): name, host, auth,
-key_header, headers, grant_days, credential, sign_in, hook and calls, and it is checked against that sealed schema at build, so a package cannot ship
-a Connection the broker refuses. Two lines are Base's and never go into that body, whose every object is closed:
+key_header, headers, grant_days, credential, sign_in, hook and calls, and it is checked at build against that sealed schema and the two
+rules of credential.oauth2 that the broker holds beyond it (the contract's README), so a package cannot ship a Connection the broker
+refuses. A Connection the broker runs from the brain (its own key, no key, or a person's grant under `credential`) is filed where the
+broker reads; it still runs only once the broker's pin list names its body. Two lines are Base's and never go into that body, whose
+every object is closed:
 
     interval   seconds: how often it is expected to answer (health); kept on the package's Installed record
     events     the event kinds its webhooks keep, read at fact.body.event_type; each needs an Automation that maps it
@@ -20,6 +23,7 @@ a Connection the broker refuses. Two lines are Base's and never go into that bod
 """
 import ast
 import json
+import re
 from dataclasses import dataclass, field
 
 from pkg.corepath import contract_path
@@ -35,6 +39,9 @@ def read_connection_class(classdef, word, package, where):
 
 BROKER_READS = "@seed:operator:connections"        # the running brain's collection, made by hand: the broker runs a Connection only from it
 BROKER_RUNS = ("service", "none")                  # the auth kinds the broker runs from BROKER_READS: its own key, and no key (a public pin)
+NO_COOKIE = re.compile(r"(?i)cookie|session")     # an oauth2 authorize parameter never names one
+NOTIFY = re.compile(r"(?i)send(updates|notifications)")
+PLACE = re.compile(r"\{[A-Za-z_][A-Za-z0-9_.-]{0,63}\}")
 BODY = ("name", "host", "auth", "key_header", "headers", "grant_days", "credential", "sign_in", "hook", "calls")
 BASE_LINES = ("interval", "events", "tier")
 TIERS = ("public", "private")
@@ -100,8 +107,8 @@ def connection_body(spec, where):
 
 
 def check_connection(body):
-    """None when body fits broker.v1 $defs/connection, else why. The core has no checker of its own for it (automations.py: the
-    connection declarations live in the broker), so the sealed schema is read as it is."""
+    """None when body fits broker.v1 $defs/connection and the broker's two further rules of oauth2, else why. The core has no checker
+    of its own for it (automations.py: the connection declarations live in the broker), so the sealed schema is read as it is."""
     try:
         import jsonschema
     except ImportError:
@@ -110,10 +117,27 @@ def check_connection(body):
         schema = json.load(f)
     validator = jsonschema.Draft202012Validator({"$defs": schema["$defs"], "$ref": "#/$defs/connection"})
     errors = sorted(validator.iter_errors(body), key=lambda e: list(e.absolute_path))
-    if not errors:
+    if errors:
+        first = errors[0]
+        return "%s: %s" % ("/".join(map(str, first.absolute_path)) or "body", first.message[:200])
+    return oauth2_why(body)
+
+
+def oauth2_why(body):
+    """None, or what breaks the two rules of credential.oauth2 the broker holds beyond the schema (broker.v1 README): an authorize
+    parameter is no cookie or session name, and the call that names the grant's owner is one of the same body's GET calls, a plain
+    answer, with no {name} in its path"""
+    o = (body.get("credential") or {}).get("oauth2")
+    if not isinstance(o, dict):
         return None
-    first = errors[0]
-    return "%s: %s" % ("/".join(map(str, first.absolute_path)) or "body", first.message[:200])
+    for name in o.get("params") or {}:
+        if NO_COOKIE.search(name) or NOTIFY.fullmatch(name):
+            return "credential/oauth2/params/%s: no cookie or session name, and none that sends a notice" % name
+    call = (body.get("calls") or {}).get((o.get("account") or {}).get("call"))
+    if not (isinstance(call, dict) and call.get("method") == "GET" and not call.get("stream") and call.get("answer") != "bytes"
+            and not PLACE.search(call.get("path") or "")):
+        return "credential/oauth2/account/call: one of this Connection's GET calls, a plain answer, with no {name} in its path"
+    return None
 
 
 def hook_connection(body):
@@ -128,16 +152,22 @@ def hook_connection(body):
 def add_connections(packages, package, parts, runs):
     """Each Connection, filed in the package's own collections its hook feeds. Returns {its name: the event kinds it keeps}, and what
     each is expected to do, for health."""
-    connections, expects = {}, []
+    connections, expects, providers = {}, [], {}
     own_collections = {collection_ref(packages, package, n) for n, (word, _) in package.vocab.items() if word == "Collection"}
     for class_name, spec in package.connections.items():
         body = connection_body(spec, "%s.%s" % (package.dir, class_name))
+        provider = (body.get("credential") or {}).get("provider")
+        if provider in providers:
+            raise Refused("%s.%s: credential provider %r is %s's already: the broker runs one Connection a provider"
+                          % (package.dir, class_name, provider, providers[provider]))
+        if provider:
+            providers[provider] = class_name
         filed = sorted({b["scope"] for _, b, _ in runs.bodies if isinstance(b["scope"], str) and hook_connection(b) == (True, body["name"])
                         and (b["scope"].startswith("@seed:collection:%s/" % package.dir) or b["scope"] in own_collections)})
         # filed in the own scopes it triggers: the package's own collections, or one it adopts at the running brain's key.
         # Seen by no one else: the events the broker takes land as facts on this record, and whoever sees a record reads its facts
-        if body.get("auth") in BROKER_RUNS:      # and, run on the broker's own key or on none (a keyless, "public" pin), where the
-            filed.append(BROKER_READS)           # broker reads the Connections it runs
+        if body.get("auth") in BROKER_RUNS or provider:   # and, run on the broker's own key, on none (a keyless, "public" pin) or on
+            filed.append(BROKER_READS)                    # a person's grant it keeps (credential): where the broker reads what it runs
         # a Connection with a hook: the broker writes each kept event as a fact on it, and the core adds a fact only for whoever may
         # change the record (08-walls fact_add), so the broker holds change there; with none, every event is refused and goes stuck
         change = ("@seed:operator:group", BROKER) if isinstance(body.get("hook"), dict) else ("@seed:operator:group",)

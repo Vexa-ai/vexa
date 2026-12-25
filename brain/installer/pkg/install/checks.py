@@ -2,6 +2,7 @@
 
     refuse_over_limits     an automation the worker would refuse to load for its size
     refuse_crowding        columns and sections packages add to one another's lists and pages: how many, and each once
+    refuse_shared_provider a person's grant store (credential.provider) that another Connection in force names already
     provider_of            the package whose catalog says what a view may hold
 
 What the brain judges itself, from what it holds: a name another package has, a version below the one in force, a package that is
@@ -42,6 +43,34 @@ def refuse_over_limits(limits, parts):
                                                                 "" if allowed[limit] == values.get(limit) else " (raised by needs)"))
     if over:
         raise Refused("the worker would refuse: " + "; ".join(over) + ": split the automation, or raise it within the Limits record's ceilings")
+
+
+def refuse_shared_provider(brain, made):
+    """The broker runs one Connection for each credential provider, and for a provider two running Connections name it runs neither:
+    so a coming Connection may not name a provider that a Connection in force names under another name, unless that one goes with
+    this request (it is one of the coming packages' own, in the release they replace)."""
+    coming, names = {}, set()
+    for _, parts in made:
+        package = json.loads(parts["release.json"])["package"]
+        for path, text in parts.items():
+            if path.startswith("connections/") and not path.endswith(".seed.json"):
+                body = json.loads(text)
+                names.add(body["name"])
+                provider = (body.get("credential") or {}).get("provider")
+                if provider:
+                    coming[provider] = (package, body["name"])
+    if not coming:
+        return
+    for _, parts in made:
+        record = brain.read("installed:" + json.loads(parts["release.json"])["package"].lower())
+        held = brain.read("release:" + record["release"], ended=True) if record and record.get("release") else None
+        names |= set(((held or {}).get("names") or {}).get("Connection", ()))
+    for body in brain.every("Connection"):
+        provider = (body.get("credential") or {}).get("provider")
+        if provider in coming and body.get("name") not in names:
+            package, name = coming[provider]
+            raise Refused("%s's Connection %s names the credential provider %s, which the Connection %s in force names: the broker runs "
+                          "one Connection a provider" % (package, name, provider, body.get("name")))
 
 
 def refuse_crowding(brain, made):

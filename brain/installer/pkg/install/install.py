@@ -67,6 +67,7 @@ def refuse(brain, made, sources, back=False, outside_range=()):
         notes[name] = [*used_by.get(manifest["package"], ()), *kept.check_types(brain, parts, name)]
         checks.refuse_over_limits(limits, parts)
     checks.refuse_crowding(brain, made)
+    checks.refuse_shared_provider(brain, made)
     nowhere = declared.refuse_undeclared(brain, made, sources)
     return {name: [*notes[name], *nowhere.get(name, ())] for name, _ in made}
 
