@@ -210,6 +210,10 @@ curl -X POST "$API_BASE/legal-holds" -H "X-API-Key: $API_KEY" -H "Content-Type: 
   -d '{"scope": "meeting", "target": "42", "reason": "Case 2027-114"}'
 ```
 
+Who may place a hold: on one meeting or an account, an **instance admin** only (named by `VEXA_ADMIN_EMAILS`, as
+[Vexa Lite](/deployment-lite) shows); on a workspace, an instance admin or the **owner of that workspace**. Any other key
+is answered `403`.
+
 `scope` is `meeting`, `account` or `workspace`. A hold on an account or a workspace covers the meetings it has now and
 the ones that come later. An account or a workspace that does not exist is accepted too: check that `meetings` is not 0.
 

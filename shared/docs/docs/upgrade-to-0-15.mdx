@@ -1,20 +1,23 @@
 ---
-title: "Upgrading to Vexa 0.15"
-description: "What a person who runs Vexa must do to move to 0.15 from 0.13, from the 0.14 pre-release or from 0.12, on Docker Compose, Vexa Lite and Helm."
+title: "Upgrading to Vexa 1.0"
+description: "What a person who runs Vexa must do to move to 1.0 from 0.15, from 0.13, from the 0.14 pre-release or from 0.12, on Docker Compose, Vexa Lite and Helm."
 ---
+
+This page leads to Vexa 1.0, from any earlier version. 1.0 continues the line that began with 0.15: where this page says
+what 0.15 changed or does, 1.0 does the same.
 
 Read this page to the end before you start. Some steps must be done before the new services start, or a service will
 refuse to start.
 
 ## In short
 
-- Vexa 0.15 is the meeting product: bots that join, record and transcribe, the API, the MCP server, the dashboard, the
+- Vexa 1.0 is the meeting product: bots that join, record and transcribe, the API, the MCP server, the dashboard, the
   browser extension and the desktop app.
 - The agent service, the terminal, transcript signals, the old flows engine and the CRM are no longer in the repository.
 - Your meetings, transcripts, users and API keys stay where they are, and so do recordings, unless you come from
   [0.13.1 or earlier](#from-an-earlier-version): those are copied. No step of the upgrade drops a table.
 - On Vexa Lite the agent workspaces live inside the container that the upgrade removes. `make lite` copies them into a
-  folder in your home before it removes the container; 0.15 reads them no more. [Copy them out](#before-you-start) first all the same.
+  folder in your home before it removes the container; 1.0 reads them no more. [Copy them out](#before-you-start) first all the same.
 - The folders of the repository moved. The API, the settings that are left and the image names did not. Python modules that
   jobs of your own may name did: see [Commands your own jobs may run](#commands-your-own-jobs-may-run). If you keep a fork, the
   [table of moved files](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/moved-paths.md) gives the new place of each old path.
@@ -1019,16 +1022,17 @@ refused as `undeclared_connection` before anything is sent.
 
 ## From an earlier version
 
-For 0.13.1, 0.13.0 and 0.12. These things differ from later versions, and each needs a step before 0.15 starts:
+For 0.13.1, 0.13.0 and 0.12. These things differ from later versions, and each needs a step before 1.0 starts:
 
-- **Recordings are in MinIO**, in a volume that 0.15 does not read. Until they are copied they stay whole and do not play. 0.12.28 already keeps
+- **Recordings are in MinIO**, in a volume that 1.0 does not read. Until they are copied they stay whole and do not play. 0.12.28 already keeps
   them in the new storage, unless you came to it from an earlier version and never copied them.
 - **The database password is `postgres`** unless you changed it. 0.15 refuses a password that is published in the repository.
 - **The settings of 0.12 can name the old bot and a published secret.** The steps below correct both.
 
 Read the [changes between 0.12 and 0.13](/upgrade-from-0-12#required-changes) as well: sign-in, file owners and removed routes apply to you
 too. Leave out what it says about the agent service, chats, routines and flows. Make the [backups](#before-you-start) first, with the names for
-MinIO. A whole upgrade from these versions straight to 0.15 has not been tried by us: try it on a copy if you can. The tables for people, keys,
+MinIO. On Vexa Lite, an upgrade from 0.12.27 straight to 1.0 and the way back have been tried by us; on Docker Compose and Helm a whole
+upgrade from these versions has not been tried yet: try it on a copy if you can. The tables for people, keys,
 meetings and transcripts are the same in 0.12.28 and 0.13.1, and what earlier 0.12 releases lack there are indexes, which 0.15 adds.
 
 <Warning>
@@ -1255,6 +1259,8 @@ done; rm -f .env.bak
 make lite                                                       # with the MinIO keys you gave on the command before, if you did
 docker cp - vexa-lite:/ < "$B/agent-workspaces.tar"             # your workspaces, back in the new container
 ```
+
+The older version may record a meeting and write no words; we saw this in our test on 0.12.27 both before the upgrade and after going back.
 
 Do not leave those two empty. An earlier Lite then signs people in with a secret that is published in the repository, and up to 0.12.26 it takes a
 published `INTERNAL_API_SECRET` too: anyone who can reach it could sign in as someone else.
