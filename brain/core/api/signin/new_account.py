@@ -143,7 +143,7 @@ def account_nodes(person, grant=True):
             return
         exp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + d["days"] * 86400))
         batch.write(person, [{"op": "node", "key": "grant:%s:%s" % (d["connection"], d["automation"]), "as": "t",
-                          "body": {"kind": "Grant", "connection": d["connection"], "person": person, "automation": d["automation"], "expires": exp}},
+                          "body": above.grants.grant_body(d, person, exp)},
                          {"op": "link", "src": d["broker"], "dst": "t", "kind": "change"},
                          {"op": "link", "src": keys.OPERATOR, "dst": "t", "kind": "see"},
                          {"op": "link", "src": keys.OPERATOR, "dst": group, "kind": "see"},

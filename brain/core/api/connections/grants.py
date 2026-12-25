@@ -294,27 +294,43 @@ def declared_pass():
 
 
 def first_grant():
-    """the Grant sign-in writes: the declaration account.first_grant ({connection, automation, days}) and the broker's
+    """the Grant sign-in writes: the declaration account.first_grant ({connection, automation, days, calls?}) and the broker's
     identity (the core setting broker_identity, the one the worker counts `active` from) -> {connection, automation, days,
-    broker}, or None (nothing is written). The broker is never the operator."""
-    d, b = calls.declared().get("account.first_grant"), calls.broker_identity()
-    if not isinstance(d, dict): return None
-    c, a, n = d.get("connection"), d.get("automation"), d.get("days")
-    if not (isinstance(c, str) and re.fullmatch(names.CONNECTION, c) and isinstance(a, str) and re.fullmatch(names.UUID, a)
-            and type(n) is int and 1 <= n <= 365 and isinstance(b, str) and re.fullmatch(names.UUID, b)): return None
-    if not calls.broker_ok(b): return None
-    return {"connection": c, "automation": a, "days": n, "broker": b}
+    broker, calls?}, or None (nothing is written). The broker is never the operator."""
+    d = declared_grant(calls.declared().get("account.first_grant"))
+    if not d or not calls.broker_ok(d["broker"]): return None
+    return d
 
 
 def account_grant(provider):
-    """the Grant a person's account of `provider` needs (the declaration account.grant:<provider>: {connection, automation, days})
-    and the broker's identity -> {connection, automation, days, broker}, or None: that provider feeds no automation"""
-    d, b = calls.declared().get("account.grant:%s" % provider) if isinstance(provider, str) else None, calls.broker_identity()
+    """the Grant a person's account of `provider` needs (the declaration account.grant:<provider>: {connection, automation, days,
+    calls?}) and the broker's identity -> {connection, automation, days, broker, calls?}, or None: that provider feeds no automation"""
+    return declared_grant(calls.declared().get("account.grant:%s" % provider) if isinstance(provider, str) else None)
+
+
+GRANT_CALLS_MAX = 32                 # broker.v1's Grant: at most this many calls
+
+
+def declared_grant(d):
+    """a declared Grant {connection, automation, days, calls?} and the broker's identity -> {connection, automation, days, broker,
+    calls?}, or None. calls, when declared, is what the Grant is narrowed to (broker.v1's Grant `calls`): 1 to 32 distinct call names.
+    Declared in any other form, the declaration gives no Grant at all, never a wider one."""
+    b = calls.broker_identity()
     if not isinstance(d, dict): return None
-    c, a, n = d.get("connection"), d.get("automation"), d.get("days")
+    c, a, n, k = d.get("connection"), d.get("automation"), d.get("days"), d.get("calls")
     if not (isinstance(c, str) and re.fullmatch(names.CONNECTION, c) and isinstance(a, str) and re.fullmatch(names.UUID, a)
             and type(n) is int and 1 <= n <= 365 and isinstance(b, str) and re.fullmatch(names.UUID, b)): return None
-    return {"connection": c, "automation": a, "days": n, "broker": b}
+    out = {"connection": c, "automation": a, "days": n, "broker": b}
+    if k is None: return out
+    if not (isinstance(k, list) and 1 <= len(k) <= GRANT_CALLS_MAX and all(isinstance(x, str) and names.DOOR_CALL.fullmatch(x) for x in k)
+            and len(set(k)) == len(k)): return None
+    return dict(out, calls=list(k))
+
+
+def grant_body(d, person, expires):
+    """the body of a person's Grant on what d (declared_grant) names: the declared calls go in, so the Grant allows only those"""
+    body = {"kind": "Grant", "connection": d["connection"], "person": person, "automation": d["automation"], "expires": expires}
+    return dict(body, calls=d["calls"]) if d.get("calls") else body
 
 
 def account_grant_write(cfg, person, session, provider, cid):
@@ -330,7 +346,7 @@ def account_grant_write(cfg, person, session, provider, cid):
         key = "grant:%s:%s" % (d["connection"], d["automation"])
         # a repeat of the same key is an "existing" answer (the first write's links stand): its id is the Grant's id
         gid = str(batch.write(person, [{"op": "node", "key": key, "as": "t",
-                                    "body": {"kind": "Grant", "connection": d["connection"], "person": person, "automation": d["automation"], "expires": exp}},
+                                    "body": grant_body(d, person, exp)},
                                    {"op": "link", "src": d["broker"], "dst": "t", "kind": "change"},
                                    {"op": "link", "src": str(op), "dst": "t", "kind": "see"}])[0]["id"])
         grant_sight(person, d["connection"], d["automation"])   # the Grant's holder sees what it is a Grant on, while it is live

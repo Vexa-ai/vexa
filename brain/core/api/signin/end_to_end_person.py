@@ -85,7 +85,7 @@ def _start(me, tp, n, session):
             print("test-e2e: no end-to-end account: account.first_grant is not configured", flush=True); return
         exp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + TTL))
         batch.write(tp, [{"op": "node", "key": "grant:%s:%s" % (d["connection"], d["automation"]), "as": "t",
-                      "body": {"kind": "Grant", "connection": d["connection"], "person": tp, "automation": d["automation"], "expires": exp}},
+                      "body": above.grants.grant_body(d, tp, exp)},
                      {"op": "link", "src": d["broker"], "dst": "t", "kind": "change"},
                      {"op": "link", "src": keys.OPERATOR, "dst": "t", "kind": "see"},
                      {"op": "link", "src": keys.OPERATOR, "dst": new_account.group_id(tp), "kind": "see"},
