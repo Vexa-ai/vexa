@@ -97,12 +97,13 @@ class Writer:
         """A member link needs the right to change both ends: the owner lends it, the person joins, the owner takes it back."""
         if owner != who:
             self.as_(owner)
-            self.c.execute("INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, 3, now() + interval '1 hour')", (who, group))
+            self.c.execute("INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, 3, NULL)", (who, group))
         self.as_(who)
         self.links([(who, group, MEMBER)])
         if owner != who:
             self.as_(owner)
-            self.c.execute("DELETE FROM link WHERE src = %s AND dst = %s AND kind = 3", (who, group))
+            if self.c.execute("DELETE FROM link WHERE src = %s AND dst = %s AND kind = 3", (who, group)).rowcount != 1:
+                raise RuntimeError("the loan of change on %s to %s was not taken back" % (group, who))
 
 
 def people_and_teams(dsn, size):
