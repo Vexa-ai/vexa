@@ -466,6 +466,13 @@ class Triggers:
         if getattr(s, "_fidx_of", None) != k: s._fidx, s._fidx_of = fire_index(a), k
         return s._fidx
 
+    def body_after(s, me, n, b):
+        """the body the edit event b left on the node n, read as me: n's own when b made its current revision, else the body at b's
+        revision, from the node's history. Not readable there (not kept, me holds no change, or the read failed): n's own body"""
+        if not forms.is_int(b.get("rev")) or b["rev"] == n.get("rev"): return records_nodes.body_of(n)
+        try: return records_nodes.body_of(records_nodes.get_revision(me, n["id"], b["rev"]))
+        except Exception: return records_nodes.body_of(n)   # a database error too: the event is still fired, as before
+
     def fire(s, me, evs, autos=None):
         """Queues one work item for each event read as run_as (me) that the trigger of an automation run as me names; the event's node is
         read, and its scope walked, as me. autos: those automations, when the caller has them."""
@@ -476,7 +483,7 @@ class Triggers:
             depth = cz.get("depth", 0) if forms.is_int(cz.get("depth")) else 0
             chain = cz.get("chain") if runs_chain.valid_chain(cz.get("chain")) else None   # a write of a chain: the item goes on in it
             op = b.get("op") if ev["source"] == "core" else None
-            n = None
+            n = after = None   # the event's node and the body its edit left, each read once for all automations
             for a in autos:
                 ab = records_nodes.body_of(a); t = ab["trigger"]
                 if t["on"] == "create" and op != "node.create": continue
@@ -496,7 +503,9 @@ class Triggers:
                 if t["on"] == "change":
                     try: prev = json.loads(b.get("prev") or "{}")
                     except (ValueError, TypeError): prev = {}
-                    if t.get("field") and prev.get(t["field"]) == records_nodes.body_of(n).get(t["field"]): continue
+                    if t.get("field"):
+                        if after is None: after = s.body_after(me, n, b)
+                        if prev.get(t["field"]) == after.get(t["field"]): continue
                 who = None
                 if "grant" in t:   # a person's own records
                     # The writes of run_as and of the worker never fire it. The operator's do: the operator is a person too.
