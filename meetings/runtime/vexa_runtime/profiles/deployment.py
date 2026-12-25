@@ -155,6 +155,9 @@ def default_registry() -> ProfileRegistry:
             "TTS_SERVICE_URL",
             "TTS_API_TOKEN",
             "TTS_VOICE",
+            # The runtime's own wait between asking a bot to stop and killing it: the bot bounds its
+            # leaving 2 s under it (bot orchestrator/signals.ts).
+            "RUNTIME_STOP_GRACE_SEC",
         )
         if os.environ.get(key, "").strip()
     }

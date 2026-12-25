@@ -259,3 +259,10 @@ def test_only_a_bot_that_speaks_is_given_the_speech_credential(invocation, given
 
     env = workload_env({"VEXA_BOT_CONFIG": invocation, "TTS_API_TOKEN": "tts-token-0123", "TTS_VOICE": "alloy"}, StoreConfig())
     assert ("TTS_API_TOKEN" in env) is given and env["TTS_VOICE"] == "alloy"
+
+
+def test_meeting_bot_is_given_the_runtimes_stop_grace(monkeypatch):
+    """The bot leaves 2 s under the runtime's grace only when it is given it; otherwise it waits 28 s
+    while a shorter grace kills it first."""
+    monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "20")
+    assert default_registry().get("meeting-bot").base_env["RUNTIME_STOP_GRACE_SEC"] == "20"
