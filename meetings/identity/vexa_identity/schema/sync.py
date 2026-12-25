@@ -21,7 +21,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.engine import Connection
 
-from vexa_identity.schema import data_steps
+from vexa_identity.schema import data_steps, hold_rights
 from vexa_identity.schema.errors import SchemaInvariantError
 from vexa_identity.schema.locks import LOCK_RETRY_BACKOFF_S, LOCK_TIMEOUT_MS, bound_locks, lock_not_available
 from vexa_identity.schema.read_log_guard import READ_LOG_FUNCTION, READ_LOG_TRIGGERS
@@ -337,12 +337,16 @@ def _guard_read_log(conn: Connection):
 
 def _ensure_schema_sync(conn: Connection, base, deferred: list | None = None):
     bound_locks(conn)
+    hold_rights.check_rights(conn)                     # MIGRATION-0014/0015 rights; raises before any change
+    made = hold_rights.tables_missing(conn)
     _sync_functions(conn)                              # MIGRATION-0005 fn (indexes reference it), 0014, 0015
     predate_scopes = data_steps.tokens_predate_scopes(conn)
     base.metadata.create_all(conn, checkfirst=True)   # missing tables, FK order
     _sync_columns(conn, base)                          # additive columns
     _guard_held_meetings(conn)                         # MIGRATION-0014 the legal hold's trigger
     _guard_read_log(conn)                              # MIGRATION-0015 the read log's triggers
+    for statement in hold_rights.grant_hold_tables(conn, made):   # MIGRATION-0014/0015 who may use them
+        logger.info("schema-sync: %s", statement)
     data_steps.backfill_token_scopes(conn, predate_scopes)       # MIGRATION-0004 data backfill
     data_steps.ensure_default_org(conn)                          # MIGRATION-0008 the default org row
     data_steps.bound_sign_in_credentials(conn)                   # MIGRATION-0011 sign-in credentials end

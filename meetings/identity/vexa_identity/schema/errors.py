@@ -13,3 +13,11 @@ class SchemaInvariantError(RuntimeError):
     Raised out of ``ensure_schema`` and NOT retried: it is a data problem, not a connectivity
     one, so the only cure is operator action on the rows that block the index.
     """
+
+
+class SchemaRightMissing(SchemaInvariantError):
+    """The login that runs the convergence lacks a right it needs to make or replace an object.
+
+    Raised before any statement that changes the database, and NOT retried: only an operator who holds
+    the right can give it. The message names each right, its object and the statement that gives it.
+    """
