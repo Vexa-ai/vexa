@@ -1131,6 +1131,10 @@ def ex(reason, *names):
     for n_ in names: EXEMPT[n_] = reason
 
 
+ex("the operator's sign-in link (signin/link.py): signs the browser in once as the link's own person; reads no record",
+   "route-fn:signin.link.redeem", "route:auth /api/auth/link")
+ex("with sign-in by link, the provider doors answer 404 and read no record (signin/session.py)",
+   "sub:signin.session.answer /api/auth/callback/", "sub:signin.session.answer /api/auth/signin/")
 ex("Google sign-in and sign-out: makes or ends the caller's own session, reads no record (signin_test.py)",
    "route:auth /api/auth/callback/google", "route:auth /api/auth/providers", "route:auth /api/auth/signin/google", "route:auth /api/auth/signout",
    "sub:signin.session.answer /api/auth/providers", "sub:signin.session.answer /api/auth/signout", "route-fn:signin.round_trip.start", "route-fn:signin.round_trip.callback", "route-fn:signin.round_trip.exchange", "route-fn:signin.admit.admitted",
