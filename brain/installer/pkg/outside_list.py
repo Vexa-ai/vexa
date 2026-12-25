@@ -55,7 +55,8 @@ def requests(body):
 
 def declared(root, installer):
     """({Connection name: body}, {record id: body}) of the packages in root that declare a Connection or make a request, as the
-    install writes them. Only those are compiled: the rest have nothing a pin holds, and a whole compile takes minutes"""
+    install writes them, a request that comes through another package's StepTemplate (do.use) included. Only those are compiled: the
+    rest have nothing a pin holds, and a whole compile takes minutes"""
     read, kept = from_disk(root), {}
 
     def sources(name):                                     # a compile asks for every package's files many times
@@ -68,7 +69,8 @@ def declared(root, installer):
     def own(key):                                          # the id at a key in the installer's names
         return ids.key_id(installer, key)
     for name in folders(root):
-        if not any(b"Connection)" in src or b"do.request(" in src for path, src in sources(name).items() if path.endswith(".py")):
+        if not any(b"Connection)" in src or b"do.request(" in src or b"do.use(" in src
+                   for path, src in sources(name).items() if path.endswith(".py")):
             continue
         parts = compile_package(sources, name)
         for path, content in parts.items():
