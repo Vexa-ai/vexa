@@ -202,6 +202,18 @@ check("Notes 1.1.0, inside Remarks' range, goes", result is None, result)
 wider = dict(USER, **{"package.py": USER["package.py"].replace(b'"Notes": "^1.0"', b'"Notes": "^2.0"')})
 result = refusal(lambda: look(brain, notes_at("2.0.0", remarks=wider), "notes", "remarks"))
 check("Notes 2.0.0 goes when Remarks comes in the same request with a range that holds it", result is None, result)
+brain = users_in_force()
+held_read = brain.read
+brain.read = lambda key, ended=False: None if key == "release:Remarks@1.0.0" else held_read(key, ended)   # a release it does not give back
+result = refusal(lambda: look(brain, notes_at("1.1.0", b"max=41"), "notes")) or ""
+check("a package in force whose release cannot be read is refused by name, not taken as using nothing",
+      result == "Remarks is in force as Remarks@1.0.0, whose release this brain does not give back: which range it uses the coming packages "
+                "by is not known; name it in --outside-range to go on", result)
+with folder_of(notes_at("1.1.0", b"max=41"), ["notes"]) as folder:
+    named = install.changes_for("install", ["notes"], brain, [folder], outside_range=["Remarks"])
+check("named in --outside-range, it goes, and that is said", [n for one in named for n in one.notes if "does not give back" in n]
+      == ["Remarks is in force as Remarks@1.0.0, whose release this brain does not give back: which range it uses the coming packages by is not known"],
+      [one.notes for one in named])
 exact = dict(USER, **{"package.py": USER["package.py"].replace(b'"Notes": "^1.0"', b'"Notes": "1.1.0"')})
 brain = brain_with("base")
 put(brain, two(), "notes")

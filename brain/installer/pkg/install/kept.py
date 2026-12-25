@@ -136,9 +136,17 @@ def check_used_by(brain, made, refusing=True, leave=()):
     coming, leave = {one["package"].lower(): one for one in made}, {name.lower() for name in leave}
     users = [body for body in brain.every("Installed") if body.get("release") and str(body.get("package")).lower() not in coming]
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
-        held = list(pool.map(lambda body: brain.read("release:" + body["release"], ended=True) or {}, users))
+        held = list(pool.map(lambda body: brain.read("release:" + body["release"], ended=True), users))
     notes = {}
     for body, release_held in zip(users, held):
+        if release_held is None:
+            why = ("%s is in force as %s, whose release this brain does not give back: which range it uses the coming packages by is not "
+                   "known" % (body["package"], body["release"]))
+            if refusing and body["package"].lower() not in leave:
+                raise Refused(why + "; name it in --outside-range to go on")
+            for one in made:
+                notes.setdefault(one["package"], []).append(why)
+            continue
         for used, wanted in sorted((release_held.get("uses") or {}).items()):
             one = coming.get(used.lower())
             if one and not satisfies(one["version"], wanted):
