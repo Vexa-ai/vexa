@@ -95,13 +95,17 @@ with tempfile.TemporaryDirectory() as d:
     os.environ["VEXA_PKG_BASE"] = here
     m = refused([pk]) or ""
     check("VEXA_PKG_BASE naming a commit made only here: not taken, pkg/ refused", "open/pkg/read.py" in m)
-    check("and the refusal says the named base was not taken, and why", "VEXA_PKG_BASE %s was not taken" % here in m and "origin/live" in m)
+    check("and the refusal says the named base was not taken, and why", "VEXA_PKG_BASE %s was not taken" % here in m and "origin/live" in m
+          and "lower-case" in m)
     g("push", "-q", "origin", "HEAD:live"); g("fetch", "-q", "origin")
     check("VEXA_PKG_BASE naming a commit already on origin/live: taken, installs", refused([pk]) is None)
     del os.environ["VEXA_PKG_BASE"]
     check("no base named: origin/main, pkg/ refused", "open/pkg/read.py" in (refused([pk]) or ""))
     g("checkout", "-q", "--orphan", "alone"); g("commit", "-qm", "alone", "--allow-empty")
     check("HEAD with no history shared with main: refused", "shares no history" in (refused([pk]) or ""))
+    os.environ["VEXA_PKG_BASE"] = here
+    check("and with a named base it cannot take, the refusal says so", "VEXA_PKG_BASE %s was not taken" % here in (refused([pk]) or ""))
+    del os.environ["VEXA_PKG_BASE"]
 
 print("boundary: %d failed" % failed)
 sys.exit(1 if failed else 0)
