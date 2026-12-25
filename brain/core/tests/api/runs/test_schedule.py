@@ -108,15 +108,19 @@ check("a walk that fails: one loud refused run, not an empty slot said nowhere",
 check("and the schedule after it still queues", len(Q) == 6, Q)
 # a listing refused for now every time is listed again a minute apart, LIST_BUSY_TRIES times for one slot; then its slot is marked and one
 # refused run says that the core refused it, not a slot that never runs and says nothing
-add(A_BUSY, auto(BUSY_SCOPE)); w.autos = {A_BUSY: NODES[A_BUSY], A_GOOD: NODES[A_GOOD]}; T[0] += 60; slot = int(T[0] // 60)
+add(A_BUSY, auto(BUSY_SCOPE)); w.autos = {A_BUSY: NODES[A_BUSY], A_GOOD: NODES[A_GOOD]}
 tries = getattr(state, "LIST_BUSY_TRIES", 8)
-for k in range(tries - 1): w.retry_at.pop(A_BUSY, None); w.schedules()
-check("a listing refused for now: tried again, nothing filed yet, its slot not marked", runs(A_BUSY) == [] and w.slots.get(A_BUSY) != (60, slot), (runs(A_BUSY), w.slots.get(A_BUSY)))
-w.retry_at.pop(A_BUSY, None); w.schedules(); r = runs(A_BUSY)
-check("past its last try: one refused run, the core refused it, and its slot is marked", len(r) == 1 and r[0]["state"] == "refused"
-      and r[0].get("reason") == "core refused" and w.slots.get(A_BUSY) == (60, slot), (r, w.slots.get(A_BUSY)))
+for k in range(tries - 1): T[0] += 60; w.retry_at.pop(A_BUSY, None); w.schedules()   # a minute apart, each in a slot of its own
+check("a listing refused for now: tried again in each new slot, nothing filed yet", runs(A_BUSY) == [], runs(A_BUSY))
+T[0] += 60; slot = int(T[0] // 60); w.retry_at.pop(A_BUSY, None); w.schedules(); r = runs(A_BUSY)
+check("past its last try, counted across slots: one refused run, the core refused it, and the slot is still tried",
+      len(r) == 1 and r[0]["state"] == "refused" and r[0].get("reason") == "core refused" and w.slots.get(A_BUSY) != (60, slot), (r, w.slots.get(A_BUSY)))
 w.retry_at.pop(A_BUSY, None); w.schedules()
-check("and the same slot is not listed or said again", len(runs(A_BUSY)) == 1, runs(A_BUSY))
+check("and the same slot is not said again", len(runs(A_BUSY)) == 1, runs(A_BUSY))
+NODES[A_BUSY] = dict(NODES[A_BUSY], body=json.dumps(auto(SCOPE))); w.autos[A_BUSY] = NODES[A_BUSY]; q0 = len(Q)
+w.retry_at.pop(A_BUSY, None); w.schedules()
+check("once the listing answers, the slot runs in its own time", w.slots.get(A_BUSY) == (60, slot) and any(a == A_BUSY for a, _ in Q[q0:]) and A_BUSY not in w.list_busy,
+      (w.slots.get(A_BUSY), Q[q0:]))
 # a keyed scope whose key path is missing: resolve refuses; a space run_as is no member of: refused with a fixed word
 A_KEY, A_SP, A_LIM = u(0xA4), u(0xA5), u(0xA6)
 add(A_KEY, dict(auto({"space": "@seed:x", "prefix": "p", "key": {"copy": "record.nothing"}}), name="k"))

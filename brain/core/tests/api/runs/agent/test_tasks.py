@@ -215,7 +215,7 @@ class TaskTest(unittest.TestCase):
                 else:
                     self.assertEqual(said["reason"], "not_allowed")
                     self.assertIn("not allowed", said["error"])
-                    self.assertNotIn("try again", said["error"].replace("trying it again will not", ""))
+                    self.assertNotIn("will not change", said["error"])
 
     def test_wrong_lease(self):
         self.core.toolsession.lease_of = lambda *a: {"job":"another"}

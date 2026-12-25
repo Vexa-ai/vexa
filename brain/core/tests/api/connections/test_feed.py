@@ -126,8 +126,9 @@ GATE.set()
 # 4. a reader who joins in the moment the upstream itself ends gets a live feed, not the one that is over
 GATE.clear(); OPENED.clear(); feed.FEEDS.clear()
 JOINED.clear()
-def end_after_over(s):
-    if s.over and not JOINED: JOINED.append(feed.feed_get(s.key, "me", D, "over", {"m": 1}, 1100, object())[0])   # between over and the close
+JOINING = [False]
+def end_after_over(s):   # once: the feed the join opens may itself end before the join returns
+    if s.over and not JOINED and not JOINING[0]: JOINING[0] = True; JOINED.append(feed.feed_get(s.key, "me", D, "over", {"m": 1}, 1100, object())[0])   # between over and the close
     end(s)
 feed.Feed.end = end_after_over
 tok = object()
@@ -156,5 +157,19 @@ live = H(); tl = join(live, None, "two")
 C.add("a reader that keeps up gets every line while another has stopped reading, and the stopped one is cut off",
       until(lambda: live.marks()[-1:] == [1100], 3.0) and stuck in f6.cut and OPENED == [None], (live.marks()[-1:], len(f6.cut), OPENED))
 GATE.set(); tl.join(5)
+
+# 7. a reader that is slow but still reading is not cut off at once: only one whose mark has stopped is
+GATE.clear(); OPENED.clear(); feed.FEEDS.clear(); feed.FEED_LAG_S = 60.0
+slow = object()
+f7 = feed.feed_get(("conn-a", "me", "slow", json.dumps({"m": 1}, sort_keys=True, separators=(",", ":"))), "me", D, "slow", {"m": 1}, None, slow)[0]
+until(lambda: len(f7.lines) > feed.FEED_KEEP)
+fast = H(); tf = join(fast, None, "slow")
+def reads_on():
+    for m in range(1, 60):
+        if slow in f7.cut: return
+        f7.done(slow, m); time.sleep(0.01)
+tr = threading.Thread(target=reads_on, daemon=True); tr.start(); tr.join(5)
+C.add("a slow reader whose mark moves is kept while another keeps up", slow not in f7.cut, len(f7.cut))
+f7.done(slow); GATE.set(); tf.join(5)
 
 C.done("test_feed")

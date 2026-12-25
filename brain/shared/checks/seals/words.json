@@ -2136,10 +2136,10 @@
    "asked": 1,
    "broker": 57,
    "connect": 7,
-   "hold": 1,
+   "hold": 2,
    "makes": 1,
    "model": 7,
-   "never": 2,
+   "never": 3,
    "url": 4
   },
   "core/api/connections/bytes.py": {
@@ -2181,11 +2181,12 @@
    "broker": 4,
    "ends": 2,
    "hold": 1,
-   "join": 4,
-   "min": 1
+   "join": 5,
+   "min": 1,
+   "moved": 10
   },
   "core/api/connections/grants.py": {
-   "account": 53,
+   "account": 55,
    "address": 3,
    "ask": 4,
    "asked": 1,

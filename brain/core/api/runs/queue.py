@@ -188,8 +188,9 @@ class Queue:
     def run_one(s, c):
         """One claimed item. While the core is busy and no step of the run has begun, it is tried again after each pause of BUSY_WAITS, by
         the runner that has its key, so the items of one key keep their order; after the last pause it is filed as failed. Once the lease
-        is lost it is left to the run that has the item now, which files what happened. Within BUSY_CUT_S of an item that was busy past
-        its last pause, the core is taken as overloaded: an item gets only the first BUSY_STEP pauses, so the runners do not all sleep."""
+        is lost it is left to the run that has the item now, which files what happened. Within BUSY_CUT_S of an item that went through
+        every pause of BUSY_WAITS before its first step and was still busy (not cut off at its own bound), the core is taken as overloaded:
+        an item gets only the first BUSY_STEP pauses, so the runners do not all sleep."""
         waits = runs_state.BUSY_WAITS if time.monotonic() >= getattr(s, "busy_cut_till", 0.0) else runs_state.BUSY_WAITS[:runs_state.BUSY_STEP]
         for wait in waits:
             try: return s.run_once(c)
@@ -197,7 +198,7 @@ class Queue:
                 runs_state.bump("retried")
                 if not s.pause(wait): raise
                 if runs_steps.lease_lost(): return
-        s.run_once(c, last=True)
+        s.run_once(c, last=True, full=waits is runs_state.BUSY_WAITS)
 
     def pause(s, wait):
         """Sleeps wait seconds, unless the process stops -> False when it stops."""
@@ -205,7 +206,7 @@ class Queue:
         while time.monotonic() < till and not s.stop: time.sleep(0.1)
         return not s.stop
 
-    def run_once(s, c, last=False):
+    def run_once(s, c, last=False, full=False):
         """One claimed item: guard, run, done. An unexpected error ends the item as failed, so no item is claimed and failed for ever. The
         core busy before the first step: NotBegun, unless this is the last try."""
         context.AGENT.v = "worker"
@@ -231,7 +232,8 @@ class Queue:
             except Exception as e:
                 busy = isinstance(e, errors.Fail) and errors.for_now(e)
                 if busy and not (last or item in s.begun): raise NotBegun from e
-                if busy: s.busy_cut_till = time.monotonic() + runs_state.BUSY_CUT_S   # busy past its pauses: the next items wait less
+                if busy and full and item not in s.begun and (getattr(e, "extra", None) or {}).get("reason") != "bound":
+                    s.busy_cut_till = time.monotonic() + runs_state.BUSY_CUT_S   # the core itself busy past every pause: the next items wait less
                 runs_state.bump("errors"); runs_state.bump("failed"); traceback.print_exc()
                 res = {"failed": outcomes.BUSY % e.status if busy else "internal error (%s)" % type(e).__name__}
                 # with the lease lost, the run that holds the item now files what happened

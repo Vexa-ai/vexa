@@ -197,6 +197,14 @@ w.busy_cut_till = 0.0; st.busy = {CARD: state.BUSY_STEP + 1}
 with quiet(): w.run_held(item(st), None)
 check("overload: ...and once that has passed, every pause again", [x["state"] for x in st.runs()] == ["failed", "failed", "done"], st.runs())
 
+st, w = world([NOTE]); st.busy = {CARD: 99}; real_r = st.refuse
+def bound(nid):
+    if st.busy.get(nid, 0) > 0: st.busy[nid] -= 1; raise Fail(503, "the transaction ran past the bound", reason="bound")
+    real_r(nid)
+st.refuse = bound
+with quiet(): w.run_held(item(st), None)
+check("overload: an item whose own read runs past its bound does not make the other items wait less",
+      [x["state"] for x in st.runs()] == ["failed"] and getattr(w, "busy_cut_till", 0.0) == 0.0, (st.runs(), getattr(w, "busy_cut_till", None)))
 st, w = world([NOTE]); c = item(st); st.busy = {CARD: 99}; real = st.refuse
 def lost(nid):
     if st.busy.get(nid): context.LOCAL.kept.lost = True
@@ -249,6 +257,7 @@ st, w = world([SET]); c = item(st); st.busy, st.after = {CARD: 99}, {CARD: 1}
 with quiet(): w.run_held(c, None)
 r = st.runs()
 check("step: busy past the last pause: failed, and not refused as a node run_as may not see", [x["state"] for x in r] == ["failed"] and "503" in str(st.done) and st.log == [], (r, st.done))
+check("step: one automation's step busy past its pauses does not make the other items wait less", getattr(w, "busy_cut_till", 0.0) == 0.0, getattr(w, "busy_cut_till", None))
 check("step: ...and a read refused for now is not called a refused write", st.done[0][1].get("reason") == outcomes.BUSY % 503, st.done)
 st, w = world([SET]); c = item(st); real_step = w.set_field
 def twice(me, nid, *rest): steps.act(me, [{"op": "fact", "node": nid, "body": {"kind": "note", "text": "kept"}, "source": "t"}], None); real_step(me, nid, *rest)

@@ -491,7 +491,20 @@ def new_entry(d, k, e):
 def grant_of(person, connection, run_as): return records_keys.key_id(person, "grant:%s:%s" % (connection, run_as))
 
 
-NOT_COVERED = "the grant does not cover %s"   # grant_problem's word for a call the Grant's calls leave out, which a new sign-in does not change
+NOT_COVERED = "the grant does not cover %s"   # grant_problem's word for a call the Grant's calls leave out
+
+
+def declared_covers(connection, automation, call):
+    """a declared Grant on this connection and automation (the first one, or one for a provider) allows the call: it names no
+    calls, or names this one, so the person's next consent widens a Grant that leaves it out. Declarations not read now: True."""
+    try: d = calls.declared_now()
+    except Exception: return True
+    for k, v in (d or {}).items():
+        if not (k == "account.first_grant" or k.startswith("account.grant:")) or not isinstance(v, dict): continue
+        if v.get("connection") != connection or v.get("automation") != automation: continue
+        k_ = v.get("calls")
+        if not isinstance(k_, list) or call in k_: return True
+    return False
 
 
 def grant_problem(g, facts, person, connection, automation, broker, call=None):

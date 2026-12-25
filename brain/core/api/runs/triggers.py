@@ -389,7 +389,7 @@ class Triggers:
                     k = (ev["id"], me)
                     try: s.fire(me, [ev], ev_of[me], (s.fire_busy.get(k) or {}).get("skip"))
                     except errors.Fail as f:
-                        if not s.busy_past(k, me, ev, f): raise
+                        if not s.busy_past(k, me, ev, f, ev_of[me]): raise
                         continue   # the automation refused past FIRE_BUSY_TRIES is filed and left out; the others are fired now
                     s.fire_busy.pop(k, None); heapq.heappop(w["read"])
                     s.tc["fired"] += 1
@@ -490,22 +490,27 @@ class Triggers:
             errors.raise_busy(e)
             return records_nodes.body_of(n)   # a database error too: the event is still fired, as before
 
-    def busy_past(s, k, me, ev, f):
-        """fire() refused for now on the event k = (event id, run_as) -> True when the automation it was matching has now been refused
-        FIRE_BUSY_TRIES turns running on this event: its run is filed as refused by the core, and the event is fired again at once without
-        it. Else False, and the event is fired again on the next turn. So one read that is always past its bound keeps the stream back a
-        bounded number of turns, not for good."""
+    def busy_past(s, k, me, ev, f, autos=()):
+        """fire() refused for now on the event k = (event id, run_as) -> True when it has now been refused FIRE_BUSY_TRIES turns running
+        and for FIRE_BUSY_S since its first refusal: the automation it was matching (every automation left, when the read refused was the
+        event's own node, which they share) gets a run filed as refused by the core, and the event is fired again at once without it.
+        Else False, and the event is fired again on the next turn. So an overload of seconds loses no event, and one read that is always past
+        its bound keeps the stream back a bounded time, not for good."""
         if not errors.for_now(f): return False
-        b = s.fire_busy.setdefault(k, {"n": 0, "skip": set()})
+        now = time.monotonic()
+        b = s.fire_busy.setdefault(k, {"n": 0, "since": now, "skip": set()})
         b["n"] += 1
         a = s.firing
-        if b["n"] < runs_state.FIRE_BUSY_TRIES or a is None or a["id"] in b["skip"]: return False
-        b["n"] = 0; b["skip"].add(a["id"]); runs_state.bump("refused")
-        print("worker: automation %s refused for now %d times on event %s; filed as refused" % (a["id"], runs_state.FIRE_BUSY_TRIES, ev["id"]), flush=True)
-        try:
-            s.last_run(a["id"], {"automation_rev": a["rev"]}, a["id"], "refused", outcomes.BUSY % f.status, None,
-                       runs_chain.item_cause(a["id"], a["rev"], a["id"], 1, chain=s.fresh("busy:%s:%s" % (a["id"], ev["id"]), me)))
-        except errors.Fail: runs_state.bump("errors")   # the run fact is not written; the event goes on all the same
+        if b["n"] < runs_state.FIRE_BUSY_TRIES or now - b["since"] < runs_state.FIRE_BUSY_S or a is None or a["id"] in b["skip"]: return False
+        left = [x for x in autos if x["id"] not in b["skip"]] if s.firing_node else [a]
+        b["n"] = 0
+        for x in left:
+            b["skip"].add(x["id"]); runs_state.bump("refused")
+            print("worker: automation %s refused for now on event %s past its last try; filed as refused" % (x["id"], ev["id"]), flush=True)
+            try:
+                s.last_run(x["id"], {"automation_rev": x["rev"]}, x["id"], "refused", outcomes.BUSY % f.status, None,
+                           runs_chain.item_cause(x["id"], x["rev"], x["id"], 1, chain=s.fresh("busy:%s:%s" % (x["id"], ev["id"]), me)))
+            except errors.Fail: runs_state.bump("errors")   # the run fact is not written; the event goes on all the same
         return True
 
     def fire(s, me, evs, autos=None, skip=None):
@@ -514,7 +519,7 @@ class Triggers:
         refused for now raises, with s.firing the automation it was matching, and the event is fired again on the next turn: it is not taken
         for a node that does not match (busy_past bounds how often)."""
         if autos is None: autos = evented(s.autos, me)
-        s.firing = None
+        s.firing, s.firing_node = None, False
         for ev in evs if autos else []:
             b = ev["body"] if isinstance(ev["body"], dict) else {}
             cz = b.get("cause") if isinstance(b.get("cause"), dict) else {}
@@ -535,7 +540,7 @@ class Triggers:
                 if t["on"] == "fact" and t["fact_kind"] == "hook" and not s.from_hook(ev["source"], ev["by"]): continue
                 if t["on"] == "fact" and language_when.fact_only(ab.get("when")) and not when_at_read(ab["when"], b):
                     runs_state.bump("when_at_read"); continue   # the trigger fact decides it and is never edited: no work item
-                if n is None: n = records_nodes.node_or_none(me, ev["node"]) or {}
+                if n is None: s.firing_node = True; n = records_nodes.node_or_none(me, ev["node"]) or {}; s.firing_node = False   # read for all automations
                 if records_nodes.body_of(n).get("kind") != t["kind"]: continue
                 # the worker's own items fire nothing, nor the operator's from before the worker had its own identity
                 if records_nodes.body_of(n).get("kind") == "Work" and n.get("by") in (s.wid, s.op): continue
