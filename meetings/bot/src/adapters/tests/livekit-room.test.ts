@@ -179,5 +179,23 @@ await offRoom.disconnect();
   await r.disconnect();
 }
 
+{
+  // Told to disconnect while the connect is still under way: the room is left once the connect ends.
+  let leftConnected = 0;
+  const slow = { ...sdk, Room: class {
+    remoteParticipants = new Map<string, LkParticipant>();
+    connected = false;
+    on() { return this; }
+    async connect() { await new Promise((r) => setTimeout(r, 3_000)); this.connected = true; }
+    async disconnect() { if (this.connected) leftConnected++; }
+  } as never };
+  const early = createLiveKitRoom({ sdk: slow, url: 'ws://livekit:7880', token: 'tok' });
+  const connecting = early.connect({ participantJoined() {}, participantLeft() {}, participantChose() {}, audio() {}, disconnected() {} });
+  await new Promise((r) => setTimeout(r, 1_000));
+  await early.disconnect();
+  await connecting;
+  check('a disconnect during the connect: the room is left once the connect ends', leftConnected === 1, String(leftConnected));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

@@ -11,6 +11,8 @@ import { callMaxActiveMs, createCallJoinDriver, createCallPipeline, createCallSo
 import { guardLiveKitServer } from '../adapters/livekit-guarded.js';
 import { createLiveKitRoom, type LiveKitSdk } from '../adapters/livekit-room.js';
 import type { CallRoom } from '../orchestrator/call/room.js';
+import { bounded } from '../orchestrator/bounded.js';
+import { LEAVE_BOUND_MS } from '../orchestrator/teardown.js';
 import { feedUntilRefused } from '../refusal/after-refusal.js';
 import { createRefusalGate } from '../refusal/gate.js';
 import { pagelessControllers } from './meeting-backend.js';
@@ -43,7 +45,7 @@ export async function wireCall(
   console.log(`[bot] call: listening in room ${call.room} (cap ${call.maxDurationSec}s)`);
   return {
     join: createCallJoinDriver(),
-    pipeline: createCallPipeline({ source: guarded ? { start: () => source.start(), stop: () => source.stop().finally(() => guarded.close()) } : source, engine }),
+    pipeline: createCallPipeline({ source: guarded ? { start: () => source.start(), stop: () => bounded(source.stop(), LEAVE_BOUND_MS).finally(() => guarded.close()) } : source, engine }),
     // Its language is set once, at the start.
     acts: teeActs(plane.acts, {
       'in-meeting': createActDispatch(pagelessControllers(inv.platform, plane.actAnswers, ['reconfigure'])),
