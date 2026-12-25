@@ -5,15 +5,13 @@ name: vexa-v012
 # EVERY service carries a healthcheck and depends_on waits on
 # `condition: service_healthy` so the bring-up is ordered + observable.
 #
-# Bot is NOT a compose service: runtime spawns vexaai/vexa-bot:v012 (BROWSER_IMAGE) on demand via the
-# mounted /var/run/docker.sock. That published ~3.6GB image is a REFERENCE here, never built.
+# The bot is not a compose service: the runtime starts one BROWSER_IMAGE container
+# (vexaai/vexa-bot:${IMAGE_TAG}) per meeting through the mounted /var/run/docker.sock.
 
 services:
   # ─── Infrastructure ───────────────────────────────────────────────────────────────────────────
   redis:
-    # Valkey (Linux Foundation BSD-3 fork of Redis 7.2.4): parity with the Lite witness surface
-    # and off source-available Redis ≥7.4 (RSALv2/SSPLv1). Wire-compatible (RESP) — the service
-    # name, REDIS_URL, and every consumer stay put; only the engine changes (#653).
+    # Valkey, BSD-3, speaks Redis's protocol: the service name and REDIS_URL stay "redis".
     image: valkey/valkey:8-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
     # A PASSWORD ON THE DEFAULT USER, and none is no start. The services connect with it; a spawned
     # bot never sees it — each connects as a Redis user of its own, limited to its own
@@ -46,11 +44,9 @@ services:
 
   postgres:
     image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
-    # NO DEFAULT PASSWORD, and a published one refuses the start. `postgres` shipped here as the
-    # fallback and in .env.example, so every stack nobody configured shared one database password
-    # anyone could read. mint-dev-env.sh (`make up` / `make all`) mints DB_PASSWORD into .env. An
-    # install initialised with the old value must rotate it first — see the refusal message and
-    # https://docs.vexa.ai/deployment#one-time-steps-after-upgrading.
+    # No default password, and a published one refuses the start. mint-dev-env.sh (`make up` /
+    # `make all`) mints DB_PASSWORD into .env. An older install rotates it first — see the refusal
+    # message and https://docs.vexa.ai/deployment#one-time-steps-after-upgrading.
     entrypoint:
       - /bin/sh
       - -c
@@ -429,9 +425,8 @@ services:
 
   meeting-api:
     build:
-      # Wider context (the v0.12 carve root) than the other services: meeting_api validates at the
-      # seam and loads the sealed invocation/lifecycle/webhook/runtime/schedule schemas BY PATH, so
-      # those frozen contract files are vendored into the image (see the Dockerfile).
+      # meeting_api loads the sealed invocation/lifecycle/webhook/runtime/schedule schemas by path;
+      # its Dockerfile copies them into the image.
       context: ../../../..
       dockerfile: meetings/meeting-api/Dockerfile
     image: vexaai/vexa-meeting-api:${IMAGE_TAG:-dev}
@@ -548,13 +543,9 @@ services:
       # Voice notes (/minutes/voice-notes): the longest note in seconds of audio, and the idle wait.
       - VOICE_NOTE_MAX_DURATION_SEC=${VOICE_NOTE_MAX_DURATION_SEC:-1800}
       - VOICE_NOTE_IDLE_TIMEOUT_SEC=${VOICE_NOTE_IDLE_TIMEOUT_SEC:-120}
-      # The meetings→flows publish edge (config.v1 publish-edge, vexa_meeting_api/events/bus.py) —
-      # meeting-api telling flows a bot it dispatched went active / completed, best-effort and
-      # swallowed on failure, the same as admin-api's onboarding.completed edge just below it in
-      # spirit (this file has no admin-api block above to point at, so: meetings/shared/deploy/compose/
-      # docker-compose.yml's admin-api service, VEXA_FLOWS_API_URL line). Empty here is the no-flows
-      # profile — a deployment with no flows domain still runs meetings exactly as one with a
-      # flows domain does, and the fact stays out of `whats_waiting` rather than the boot refusing.
+      # Where meeting-api tells a flows engine that a bot it sent went active or completed
+      # (vexa_meeting_api/events/bus.py), best effort, like admin-api's VEXA_FLOWS_API_URL above.
+      # Empty: no flows engine, and meetings run exactly as with one.
       - VEXA_FLOWS_API_URL=${VEXA_FLOWS_API_URL:-}
       - VEXA_FLOWS_API_KEY=${VEXA_FLOWS_API_KEY:-}
       # Self-hosted Jitsi hostnames (comma-separated) recognized in pasted + calendar links.
