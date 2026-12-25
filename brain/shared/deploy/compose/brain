@@ -101,8 +101,7 @@ install() {
 
   say "6/6 the example packages: the page, people, companies, deals and meetings"
   if [ -z "$(value BRAIN_PACKAGES_INSTALLED)" ]; then
-    packages base shell starter | sed 's/^/    /'
-    [ "${PIPESTATUS[0]}" = 0 ] || die "the packages were not installed; the Brain runs. Try again: ./brain packages"
+    ( packages base shell starter ) 2>&1 | sed 's/^/    /' || die "the packages were not installed; the Brain runs. Try again: ./brain packages"
     setting BRAIN_PACKAGES_INSTALLED "$(date -u +%Y-%m-%dT%H:%MZ)"
   else
     say "    installed already ($(value BRAIN_PACKAGES_INSTALLED)); ./brain packages installs them again"
