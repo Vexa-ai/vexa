@@ -1,4 +1,4 @@
-// node brain/packages/shell/tests/where_test.js · host.js project() applies a View's each(..., where=...) as pkg/viewread.py
+// node brain/packages/shell/tests/where_test.js · host.js project() applies a View's each(..., where=...) as installer/doubles/page_reader.py
 // does (where=at.body.kind == "Order"): an item is kept only when its where reads exactly true. An unknown
 // operator or a malformed where keeps no row, never every row. Every case is also read by viewread itself, and the two must agree.
 const host = require("../ui/host.js");

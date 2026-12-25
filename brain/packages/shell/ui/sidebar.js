@@ -2,7 +2,7 @@
 
    1. The fixed entries: Waiting (what waits on the viewer, across all their groups) and Shared (what is shared with them that
       none of their groups sees, listed while not empty). Both are counts the core keeps; the Shell counts nothing itself.
-   2. The shown entries of the packages whose package.py audience reaches the viewer (today "everyone"), in layer order, leaving out those the viewer unpinned.
+   2. The shown entries of the packages whose package.py audience reaches the viewer ("everyone", or an audience the viewer is in), in layer order, leaving out those the viewer unpinned.
    3. The viewer's pins, in their order, leaving out any page they can no longer read or that is not drawable (drawable.js).
    4. Settings, always last: the Shell's own page, the viewer's theme (light, dark, or the system's), kept on Pins.
 
@@ -1282,7 +1282,7 @@ function iconEl(doc, name) {
 // ── The app frame: shellFrame.mount ───────────────────────────────────────────────────────────────────────────────────────
 // mount(doc, root, {brain, contract, model, viewer, active, href}) draws the frame Shell owns into root: the sidebar, a top
 // bar (the burger, the breadcrumb) and the content area; it returns {show(page, subject, crumb), stop()}.
-// See ui/README.md for the contract. Every word is from the compiled words (opts.words) or the data; styled only by shell.css.
+// See ui/README.md for the contract. Words come from the compiled words (opts.words) or the data, but for the rules card's few and its dates; styled only by shell.css.
 function mount(doc, root, opts) {
   (typeof module !== "undefined" ? require("./words.js") : { setWords: setWords }).setWords(opts.words, opts.icons);
   const { LABELS, MISSING } = shellLabels();

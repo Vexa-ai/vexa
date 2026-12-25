@@ -10,7 +10,7 @@ class MeetingsWriters(Group):
 class ServiceAccounts(Group):
     key = "base:service-accounts-group"
     name = "Vexa users"
-    text = "Meetings' Group (made as Base's). Its key space holds account_by_vexa_user:<vexa user>, one VexaUser record per Vexa user, written once by the vexa-user-from-connect automation from the broker's connect fact. Its one member is that automation's identity. No customer, no other identity and not the operator is a member. It holds nothing else."
+    text = "Meetings' Group (made as Base's). Its key space holds account_by_vexa_user:<vexa user>, one VexaUser record per Vexa user, written by the vexa-user-from-connect automation from the broker's connect fact, and by the vexa-user-from-account automation for a live Grant that has none. Its one member is that automation's identity. No customer, no other identity and not the operator is a member. It holds nothing else."
 
 
 class VexaCalls(Collection):              # the hook automations' scope: the vexa-meetings Connection is filed here

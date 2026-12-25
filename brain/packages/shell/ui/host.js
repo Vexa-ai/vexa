@@ -15,8 +15,11 @@
      GET /v1/find?kind=<Type>          a Type's records, newest first
      POST /api/connections/<name>      a Connection's declared call, bound to one record (a page's connection read; door())
      GET /api/connections/<name>/<call>/<node>/<value>   a recording's bytes, played by the media element (media())
-   No route or tool of its own. A projection read is answered here from one GET /v1/node read (project(), below).
-   The one write, as the person: POST /v1/batch with the ops a press makes (sidebar.js themeOps), checked by the core.
+   These are the common reads; others (/v1/stream, /v1/tally, /v1/sum, /v1/setting, /v1/who, /v1/test-accounts) are named where
+   they are made. A projection read is answered here from GET /v1/node, with /v1/walk and /v1/nodes where it follows links (project()).
+   Writes, as the person: POST /v1/batch with the ops a press makes (sidebar.js themeOps), checked by the core; and POST /v1/tool,
+   POST /v1/setting, a Connection's calls, Grant connect and disconnect under /api/connections, the test and account doors, and
+   sign-out (POST /api/auth/signout).
 
    Routes, all on this one path:
      /?t=<Type>    the records of a Type the sidebar lists, newest first
@@ -2065,7 +2068,7 @@
     }
     function once(k, f) { return memo[k] || (memo[k] = Promise.resolve().then(f).catch(function (e) { delete memo[k]; throw e })) }
     function token() { try { return sessionStorage.getItem("brain.token") } catch (e) { return null } }
-    // Every request that changes something goes out here and nowhere else (tests/onedoor_test.js). The session is a cookie every tab
+    // Every request that changes something goes out here and nowhere else, but sign-out (tests/onedoor_test.js). The session is a cookie every tab
     // shares, so a page left open may by now be signed in as someone else: who that is is asked afresh right before each one, with
     // the same credentials it will carry, and nothing goes out unless it is still who the page was loaded for. Each request asks its
     // own question: one already on its way is never waited for instead, since it may have been answered before a later press or a
@@ -3378,7 +3381,7 @@
           .then(function (r) { return r.ok ? r.json() : null })).then(function (j) { return j && Array.isArray(j.connections) ? j.connections : [] }, function () { return null });
       },
       // the viewer's own Grant on a connection (sign-in writes it, by them, at grant:<connection>:<automation> in their own key
-      // space), its sign-in started again: the broker's consent address, which the page opens. The automation comes from the
+      // space), its sign-in started again: the broker's consent address (Google's only), which the page opens. The automation comes from the
       // connection's Grants the caller can see (every one of a connection shares it); the Grant itself is read at the caller's own key
       // (of=me): whole, theirs alone, however many others the caller sees. None of their own: refused “sign in again”
       connectGrant: function (cn) {

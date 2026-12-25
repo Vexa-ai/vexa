@@ -16,8 +16,8 @@ class AddUserJob(Tool):
 class SetUserJob(Tool):
     """Say which job a company hires us for, or would: link it to one of the jobs we name (find kind UserJob; none says it: add_user_job).
     This link is the one home of a company's job to be done: its page shows it as Job to be done. Only a job they said or a public
-    page states, its source by note_about; an inferred one stays in a call's brief, marked (inferred). The company's job field holds
-    only their own words for it, quoted; a code goes here, never there."""
+    page states, its source by note_about; an inferred one stays in a call's brief, marked (inferred). Their own words for it, quoted,
+    go to record_company_job_quote; a code goes here, never there."""
     company = Ref(Company, required=True)
     job = Ref(UserJob, required=True)
     steps = [do.link(HiresUsFor, frm=arg.company, to=arg.job)]

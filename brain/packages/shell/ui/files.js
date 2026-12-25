@@ -9,7 +9,7 @@
    An answer is {n, ok}, or {n, bad: one of cut, locked, packed, size, many, deep, big, broken, none, voices}. The order of units is the same each
    time the same files are picked, so a new thread goes on where a stopped one was.
 
-   An item: {key, title, at, day, who, text, hash, path, url, stamp, own}. key names the same thing in a later export, own says its source
+   An item: {key, id, title, at, day, who, text, hash, path, url, stamp, own}. key names the same thing in a later export, own says its source
    numbered it, hash changes when any of its words do, stamp is when its file was made.
 
    A form, every value text. A pattern is a regular expression, several stand one a line, and its named groups say what they find. A field is

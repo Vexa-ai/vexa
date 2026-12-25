@@ -1,7 +1,7 @@
 /* node brain/packages/shell/tests/viewdue_test.js · an Entry's own list view takes a due time and money:
  *   view.as {field: due | money}: that column is drawn as a due time or an amount, as a composed ui.table's;
  *   view.group "due": the rows owed by when (Late, Today, Tomorrow, Later), whatever the sort; a when field groups by day as before.
- * load.py refuses a bad view.as, and a group "due" with no due column. Test data only. */
+ * the installer's reader (installer/pkg/read) refuses a bad view.as, and a group "due" with no due column. Test data only. */
 require("./compiled.js");
 global.shellWords = require("../ui/words.js").shellWords;
 global.shellWhen = require("../ui/when.js");

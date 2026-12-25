@@ -25,5 +25,5 @@ An agent connected to the brain does this for the person who asks:
 Bringing in a meeting needs the brain's credential broker, which a brain installed from the chart has off. The operator turns it on
 with `broker.enabled`, its image, its two key Secrets and Google sign-in, and lets brain-api call it: the core's signing key
 (`api.brokerSigningKeyRef`), the broker's own id (`broker.identity`) and the core's public key (`broker.corePublicKey`), all in
-`shared/deploy/helm/charts/brain/values.yaml`. Without these no meeting reaches the brain. For a gateway that has only an address
+`brain/shared/deploy/helm/charts/brain/values.yaml`. Without these no meeting reaches the brain. For a gateway that has only an address
 inside the deployment, the operator also sets the broker's internal gateway address (`broker/README.md`).

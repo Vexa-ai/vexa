@@ -439,7 +439,7 @@
     return OPS[t.op](l.value, right * times) ? out("true") : out("stale", null, Object.assign({ was: was, now: nowv }, srcOf));
   }
 
-  /* the one `checked` write a reader's check makes, keyed so every reader writes it once: key = statement id, its words as
+  /* the one `checked` write a reader's check makes, keyed so every reader writes it once per state: key = statement id, its words as
      written (text and as_written: a rewrite is a new key) and the state. Values are in the fact, never in the key, so a count
      that moves while its test still holds writes nothing (counts redraw live). s: {id, rev, text, as_written?, checked?} as
      read; -> null when its stored key is this one already (nothing to write), else the batch: an edit of its `checked` to the

@@ -4,8 +4,8 @@
  *          each a 12 px heading over label and value rows; a value with `to` is a link, `pill` an outline pill, `image` an 18 px face
  *   fields: the facts marked aside, under the box, a label and value row each (120 px label column), the value drawn as the box draws it; facts given as one text stay one line
  * The ref press (Update) is not here: it lives in the page bar. On a phone the row wraps, the tags under the title.
- * head(doc, m, t): m {title, sub, image, square, facts: text | [{label, value, group, to, pill, dot, image, image_shape, aside}], chips: [{label, ref}]}
- *                  t {avatar(name, url, square, size), href(to) -> a safe address or null, refPress(doc, label, target, intent, cls), words: the Shell's labels}
+ * head(doc, m, t): m {title, sub, image, square, facts: text | [{label, value, group, to, pill, dot, image, image_shape, aside, words}], chips: [{label, ref}]}
+ *                  t {avatar(name, url, square, size), href(to) -> a safe address or null, refPress(doc, label, target, intent, cls, copiedKey), words: the Shell's labels}
  * Every value reaches the DOM as text (textContent), never as markup. No words of its own: they come in t.words. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();

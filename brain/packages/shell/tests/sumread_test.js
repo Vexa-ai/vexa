@@ -1,6 +1,6 @@
 // node brain/packages/shell/tests/sumread_test.js · host.js answers a page's sum read (pkg total(...))
 // from GET /v1/sum, with the group whose writes count: named on the page by its key, its id read from the operator's key space.
-// The core sums nothing without a group (core_sum: no row, a 404), so a read with none, or a group key that names nothing the
+// The core sums nothing without a group (core_sum: no row, a 400), so a read with none, or a group key that names nothing the
 // person may read, asks nothing and answers none: the page says Can't check, never a 0.
 const host = require("../ui/host.js");
 let fails = 0; const ok = (n, c, why) => { console.log((c ? "ok  " : "FAIL") + " " + n + (c ? "" : " " + JSON.stringify(why))); if (!c) fails++ };

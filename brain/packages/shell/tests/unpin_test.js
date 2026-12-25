@@ -32,7 +32,6 @@ const win = { matchMedia: () => ({ matches: false, addEventListener() {} }), loc
 const body = El("body"), doc = { body, documentElement: El("html"), defaultView: win, title: "", createElement: El, createElementNS: (ns, t) => El(t),
   createTextNode: (t) => { const n = El("#text"); n._text = String(t); return n }, addEventListener() {}, removeEventListener() {},
   querySelector: (q) => body.childNodes.filter((x) => x.cls.has(q.slice(1)))[0] || null, querySelectorAll: () => [], get activeElement() { return null } };
-let copied = []; Object.defineProperty(globalThis, "navigator", { value: { clipboard: { writeText: (t) => { copied.push(t); return Promise.resolve() } } }, configurable: true });
 global.setTimeout = () => 0; global.clearTimeout = () => {};
 Object.defineProperty(globalThis, "navigator", { value: { clipboard: { writeText: () => Promise.resolve() } }, configurable: true });
 const PINS = "01a00000-0000-7000-8000-0000000000a1", PAGE = "01a00000-0000-7000-8000-0000000000b2";

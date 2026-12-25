@@ -8,8 +8,8 @@
  * is the subject's key. A value is {read: <name>, of: <pointer into that read's answer>} or a literal from the page.
  *
  * In a browser, words.js, when.js, board.js and tally.js load before this file; the words are loaded before the first draw.
- * Every value reaches the DOM as text (textContent), never as markup. Every word on screen comes from the page or the brain;
- * this file writes none. A value that is missing, or is no text, shows as a neutral mark. A refused composition draws nothing. */
+ * Every value reaches the DOM as text (textContent), never as markup. Every word on screen comes from the page or the brain,
+ * but for a few this file writes itself: time units, a day's name, "Speaker", and a fallback where a word is missing. A value that is missing, or is no text, shows as a neutral mark. A refused composition draws nothing. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
   else root.shellCompose = factory();

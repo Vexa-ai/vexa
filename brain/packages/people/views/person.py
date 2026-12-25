@@ -127,7 +127,7 @@ class PeopleEntry(Entry):
     rank = 30
     kind = Person
     icon = "person"
-    order = "name"   # the people you met lately first; those never met sink below
+    order = "name"   # by name
     # Name (photo, title under it), Company, Last talked (newest first); Meetings stays reachable in a saved list that names it
     columns = ["name", "company", "last_met"]
     view = {"sub": ["title"], "facts": {"face": {"kind": "photo", "off": "photo_removed", "value": "url"}}, "about": "Everyone your calls and emails touched", "empty": "The people you meet show here after your first call with {brand}.",

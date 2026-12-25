@@ -1,5 +1,5 @@
 // node brain/packages/shell/tests/view_sort_ne_hop_test.js · host.js project() answers a View's each(...) arranged as
-// pkg/viewread.py does (pkg/tests/view_sort_ne_hop_test.py): order_by/desc/lim (sort, newest first, the first n), where != ($ne)
+// installer/doubles/page_reader.py does (pkg/tests/view_sort_ne_hop_test.py): order_by/desc/lim (sort, newest first, the first n), where != ($ne)
 // and and ($all), and a second hop (each(links(at, ...), ...): the records linked to each linked record, read in one GET /v1/nodes
 // with their ends). Each case is also read by viewread over the same record, and the two must agree. Neutral fixtures: a Box
 // with Parts, each Part held by Boxes.

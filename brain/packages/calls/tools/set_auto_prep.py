@@ -5,8 +5,8 @@ from ..models.meeting import Meeting
 
 class SetAutoPrep(Tool):
     """Say how long before a planned call an agent should write its brief by itself (auto-prep): seconds, e.g. 1800 for 30 minutes;
-    0 turns it off for this call. A calendar call with none set is prepped 2 hours (7200) before it starts (Connectors makes the job,
-    the runner takes it within this lead)."""
+    0 turns it off for this call. A calendar call with none set is prepped 2 hours (7200) before it starts, where a calendar package makes the job (none
+    in this tree does); the runner takes it within this lead."""
     meeting = Ref(Meeting, required=True)
     seconds = Field(integer=True, min=0, max=86400, required=True, note="how many seconds before the call; 0: off")
     steps = [do.edit(on=arg.meeting, set={"prep_lead": arg.seconds})]

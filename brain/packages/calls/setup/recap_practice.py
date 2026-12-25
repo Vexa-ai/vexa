@@ -87,7 +87,7 @@ class UpdateCallPractice(Seeded):
 # make it by hand (first checking for a prep already on its way); a calendar package makes it for a call still ahead.
 class PrepPractice(Seeded):
     """How a planned call is prepped, as data: the group's JobPractice "Prep this call", its base read from
-    practices/prep-this-call.md. Every prep job's how only points here (Calls' PrepJob, Calendar's auto-prep); the
+    practices/prep-this-call.md. Every prep job's how only points here (Calls' PrepJob, a calendar package's auto-prep); the
     person steers it over MCP (steer_job, edit_rule), and the runner hands the rules in use to every run."""
     kind = JobPractice
     inside = CallRecords

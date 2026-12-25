@@ -1,5 +1,5 @@
 """No two sidebar entries of the packages here stand under one section with one rank: the order of such a pair would rest on a
-tie-break that no package states. Reads the views' source only. Run: python3 packages/tests/test_entry_ranks.py"""
+tie-break that no package states. Reads the views' source only. Run: python3 brain/packages/tests/test_entry_ranks.py"""
 import ast
 import glob
 import os

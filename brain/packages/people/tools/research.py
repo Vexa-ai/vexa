@@ -78,16 +78,16 @@ class AddResearchSource(Tool):
 
 
 class FinishResearch(Tool):
-    """Research: say a company's research is done for now, with how many public sources it rests on; its page shows
-    "n sources · updated <date>" under How this was made."""
+    """Research: say a company's research is done for now, with how many public sources it rests on, kept as a researched
+    fact on the company."""
     company = Ref(Company, required=True)
     sources = Field(required=True, note="how many sources the people and roles rest on, a whole number")
     steps = [do.fact(on=arg.company, body={"kind": "researched", "sources": arg.sources})]
 
 
 class AddResearchGap(Tool):
-    """Research: something about a company we still need to find out (who signs, who reviews security). The person marks it
-    closed on the company page."""
+    """Research: something about a company we still need to find out (who signs, who reviews security). It shows in the
+    company page's Gaps."""
     company = Ref(Company, required=True)
     text = Field(max=300, required=True)
     steps = [do.fact(on=arg.company, body={"kind": "gap", "text": arg.text})]

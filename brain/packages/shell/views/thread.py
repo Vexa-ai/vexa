@@ -68,8 +68,6 @@ class Refs(Component):
     next_none = Text()    # and while it has none, muted: No next step
     reasons = Text()  # with moves: a move that asks why first, its reasons as chips: dismiss=Not an action|Too vague|Wrong owner|Already done
     moves = Text(values=["on"])     # on (with cards): each card's Flow moves from its stage, pressed as the person (a start stage's
-
-
                                     # moves as buttons; a later one's move to a final stage as a checkbox; a final card muted)
 
 

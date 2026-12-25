@@ -102,7 +102,7 @@ class Page(Component):
     # up to 3; no group: one unnamed column); to: a record id or address, the value drawn as a link; pill (on): an outline pill;
     # image (+ image_shape round|square): an 18 px avatar or logo before it; dot (on): a small good dot before it (a Space);
     # as: date (a time said as a day, as kv's rows) or count (1,140); aside (on): in Fields, the extra fields (the aside, else under the box).
-    # Or, as before, one line of text
+    # Or one line of text
     sub = Text()        # one line under the title (a person's role at their company, a company's domain)
     image = Text()      # its photo or logo (https or a kept picture), else its initials
     image_shape = Text(values=["round", "square"])   # round: a person; square: a company
@@ -118,8 +118,6 @@ class Sources(Component):
     is a source's record id is anchored #src-<id>, once a page (a second Sources part never repeats an anchor); a Prose's [n] jumps
     there, but never numbers by these rows."""
     items = Items("name", "tier", "stale", "space", "href", "kind", "overdue", "seen_at", "interval", required=True)   # href: its title as a link (as Infobox's);
-
-
     # kind: its kind, said before Public or Private; overdue: days past its interval, said in the dot's tip (both used only with no
     # seen_at); seen_at: when it was last read (an ISO date or time); interval: how many seconds it holds before it must be read again
 

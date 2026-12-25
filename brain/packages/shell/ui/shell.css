@@ -9,7 +9,7 @@
   /* type: 13 / 15 / 17 / 20 / 28 / 34 */
   --t-xs: 13px; --t-sm: 15px; --t-md: 17px; --t-lg: 20px; --t-xl: 28px; --t-2xl: 34px;
   --r-sm: 8px; --r-lg: 16px;
-  /* colours: every one a token from ui/colors.css (generated from the Shell's Colors); none is written here */
+  /* colours: tokens from ui/colors.css (generated from the Shell's Colors), but for a few written here, named where they are */
   --shell-shadow: 0 1px 1px var(--shadow);
   --shell-side: 16px; --shell-label: 148px; --shell-width: 860px; --shell-rail: 320px;
   --shell-font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;

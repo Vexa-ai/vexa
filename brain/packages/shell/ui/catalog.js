@@ -9,7 +9,7 @@
  *                                                person's name for {brand}, when an entry that fits names that call to send; else null
  *   shellCatalog.brandSaves()                    the brand part's calls to make when the person saves that name: [{connection, call, arg}]
  *
- * The same keywords and guards as pkg/catalog.py (the install check), so the browser and the install say the same thing. */
+ * The same keywords and guards as installer/pkg/words/catalog.py (the install check), so the browser and the install say the same thing. */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
   else root.shellCatalog = factory();
@@ -33,7 +33,7 @@
   var RE = {};
   function re(p) { return RE[p] || (RE[p] = new RegExp(p, "u")) }
   var own = function (o, k) { return isObj(o) && Object.prototype.hasOwnProperty.call(o, k) };
-  // data only, as pkg/catalog.py: raw HTML, a script link, a link to another origin (generated from tools/catalog_gen.py's patterns)
+  // data only, as installer/pkg/words/catalog.py: raw HTML, a script link, a link to another origin (generated from tools/catalog_gen.py's patterns)
   var HTML = new RegExp(GUARD.html, "i"), SCRIPT = new RegExp(GUARD.script, "i"), OTHER = new RegExp(GUARD.other, "i"), CONTROLS = new RegExp(GUARD.controls, "g");
   function unsafe(s) {
     if (HTML.test(s)) return "holds raw HTML";

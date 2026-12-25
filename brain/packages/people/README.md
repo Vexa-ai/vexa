@@ -10,7 +10,6 @@ People, companies and what is known of them.
 | `practices/` | how a company is researched |
 | `automations/` | keep the index from a domain to its company |
 | `setup/` | the collections, the record keys and the seeded records |
-| `tests/` | the index, and who may read it |
 
 `Person` and `Company` are also Starter's: a brain has one package or the other, and refuses an install of both.
 

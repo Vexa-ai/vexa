@@ -44,7 +44,7 @@ const section = C({ slot: "section", on: "type:Book", _key: "contribution:extra/
   ok("its recipe is among the Type's projections, the Type's own kept", m.projections["contribution:extra/book-review-section"] === section.part.read && "book_view" in m.projections, Object.keys(m.projections));
   ok("a contribution on another Type adds nothing here", host.withContributions(type, [C({ slot: "section", on: "type:Loan", part: section.part })]) === type);
 
-  // another package's words have no length cap: plain text, control characters as spaces, 80 characters at most
+  // another package's words are capped: plain text, control characters as spaces, 80 characters at most
   { const long = "Stars " + "x".repeat(200), mark = "<img src=x onerror=alert(1)>\u0000Rev\u2028iews";
     const lc = host.withContributions(type, [C({ slot: "columns", on: "type:Book", package: "Extra", part: { joined: { kind: "Review", by: "isbn", match: "isbn", columns: [{ key: "stars_long", label: long, field: "stars", as: "number" }] } } }),
                                               C({ slot: "section", on: "type:Book", package: "Extra", part: { sections: [{ c: "section", p: { title: mark } }, { c: "section", p: { title: "   " } }] } })]);

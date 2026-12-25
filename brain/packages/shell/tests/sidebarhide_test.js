@@ -1,5 +1,5 @@
-// node brain/packages/shell/tests/sidebarhide_test.js · the sidebar's More: agent and admin pages (an Entry's admin = True) always under More, after the person's work, in a group of
-// their own; hidden entries listed under More as Hidden (n), each with Show; every shown entry, More's too, can be hidden
+// node brain/packages/shell/tests/sidebarhide_test.js · agent and admin pages (an Entry's admin = True) fold under Settings, after the person's work,
+// and there is no More box; hidden entries are listed as Hidden (n), each with Show; every shown entry can be hidden
 require("./compiled.js");
 const { sidebar, drawSidebar, unpinOps, showOps, PINS_KEY } = require("../ui/sidebar.js");
 const { LABELS } = require("./compiled.js");

@@ -16,7 +16,7 @@ function ownedKinds(typeBodies) {
   return owned;
 }
 
-// record: as the core gives it, its facts newest first; installers: the ids whose Substrate facts count (pkg/install.py)
+// record: as the core gives it, its facts newest first; installers: the ids whose Substrate facts count (the operator's, from brain.operator())
 function isDrawable(record, owned, installers) {
   if (!owned.has(record.body.kind)) return false;                          // unowned
   return substrateStage(record, installers) === null;                      // misfit, rebuilt or marked for deletion

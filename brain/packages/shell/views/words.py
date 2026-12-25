@@ -106,8 +106,8 @@ class ShellWords(Words):
     timeline_later = "+{n} later"   # beside a lane: the jobs past the window, the nearest named
     timeline_earlier = "{n} earlier"   # under a lane's name: the jobs that ended before the window
     timeline_jobs = "{n} jobs"      # a span: a run of jobs past the lane's rows
-    nothing_here = "Nothing here"   # a list address that names no list   # a long dated thread: the rest of it             # a long line, clamped: shows the rest in place
-    less = "Less"             # and clamps it again
+    nothing_here = "Nothing here"   # a list address that names no list
+    less = "Less"             # a long line shown whole: clamps it again
     none = "None"             # a list or table with no rows, when the page names no empty word of its own
     nothing_yet = "Nothing yet"   # a layer block (ViewWords) whose facts are not written yet: it still draws, with this line
     expand = "Expand"         # a compact graph opens large, in a side panel (phone: a sheet)

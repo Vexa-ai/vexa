@@ -1,7 +1,7 @@
 /* Shell · intake.js: the part of a page that turns a file the viewer picked into records (compose.js draws it where a page says intake).
    The file is read here, in a thread of its own (files.js), and never sent anywhere; what is in it is written as the viewer, a few
    records a request, so that
-     - only who loads it sees it: each record is made as them, in this page's record alone, and nothing is loaded into one others see
+     - only who loads it sees it when the load starts: each record is made as them, in this page's record alone, and nothing is loaded into one others see
      - the same file again makes nothing twice: a record's key names its thing, and its last loaded fact the words it was written from
      - a load that stops, by a press, a closed tab or a lost network, goes on when the same file is picked again
      - it leaves whole: each record is a part of this page's record, and ends when that one ends
