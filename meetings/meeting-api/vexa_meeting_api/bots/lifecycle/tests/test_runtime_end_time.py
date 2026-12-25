@@ -136,3 +136,25 @@ def test_the_runtimes_time_reaches_the_stored_row_through_the_shared_entry(monke
     assert row["status"] == "completed"
     end = row["data"]["status_transition"][-1]
     assert (end["to"], end["timestamp"], end["timestamp_source"]) == ("completed", STOPPED_AT, "runtime")
+
+
+def test_an_end_the_entry_could_not_store_is_not_counted():
+    async def post(event: dict):
+        return 503
+
+    count = asyncio.run(reconcile_stale_nonterminal_sweep(
+        _Repo(), _Runtime({"state": "stopped", "stoppedAt": STOPPED_AT}), post,
+        stop_grace=0, active_grace=0, log=LOG))
+    assert count == 0
+
+
+def test_a_lost_workload_whose_end_could_not_be_stored_keeps_its_window_open():
+    from vexa_meeting_api.bots.lifecycle.reconcile.untracked import escalate_untracked_zombie
+
+    async def post(event: dict):
+        return 503
+
+    tracker = {41: 0.0}
+    ended = asyncio.run(escalate_untracked_zombie(41, "active", "sess-41", "wl-41", post, tracker,
+                                                  grace=600, log=LOG))
+    assert (ended, tracker) == (False, {41: 0.0})
