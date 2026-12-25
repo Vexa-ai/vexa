@@ -138,7 +138,8 @@ async def run_voice_note_relay(
             await _pump(ws, upstream)
     except (OSError, asyncio.TimeoutError, ConnectionError) as e:
         log_event("voice_note_upstream_unreachable", audience="system", level="error",
-                  span="voice-note", user_id=user_id, fields={"error": type(e).__name__})
+                  span="voice-note", user_id=user_id,
+                  fields={"error": type(e).__name__, "status": getattr(e, "status", None)})
         try:
             await _refuse(ws, "upstream_unavailable", 4502)
         except Exception:  # noqa: BLE001 — the client may already be gone
