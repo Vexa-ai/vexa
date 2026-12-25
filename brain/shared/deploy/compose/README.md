@@ -76,6 +76,9 @@ person's session alone; turning sign-in by link off ends them all. Each address 
 address is not the operator, who acts by token. Whoever can run commands in this folder, use Docker on this machine or read
 `secrets/api` can make a link.
 
+The page has no sign-out button yet. To sign out, the browser sends `POST /api/auth/signout` with its session cookie, and the
+session ends at once.
+
 The API and `/mcp` also answer the operator's token from `./brain token` (one hour), for example in an MCP client:
 
 ```json

@@ -137,6 +137,8 @@ signin_link() {   # sign-in by a one-time link, when no Google client is given a
     docker pull -q "$image" >/dev/null || die "the image $image could not be fetched; is this machine online?"
   fi
   if ! docker run --rm --pull never --label "vexa.stack=$label" --entrypoint test "$image" -f /app/core/api/signin/link.py >/dev/null 2>&1; then
+    # an image without sign-in by link refuses to start with a session key and no Google client, so none is set
+    setting BRAIN_SESSION_KEY_FILE ""
     say "note: this image has no sign-in by link; the API takes a token (./brain token)"; return 0
   fi
   put secrets/api/session.key "$(random_hex)" || die "the session key could not be written into secrets/api"
