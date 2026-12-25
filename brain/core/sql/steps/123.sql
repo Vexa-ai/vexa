@@ -9,8 +9,7 @@
 --              right of their own to change it before the erase, the longest held; and where nobody had, the place stays with the tombstone and
 --              whoever may still change the record may end what the erased maker gave. NARROWER: what the erased person gave on others'
 --              records ends, but for the last right to change one. Nobody new reads or changes anything.
---              NARROWER also: the first right to change a record is let in only for a record made in that statement, so a record an erase left with
---              no right to change on it cannot be taken by anyone, whatever function writes the link
+--              The first right to change a record is written by the core only as the record is made
 --              GONE with the person, where it stayed before: a record on which somebody else's right to change ran out and nobody else sees;
 --              records of a kind declared erase.person:<Kind> that nobody else reads; a group only they were in; what
 --              their own records wrote on others' records, but the change record, limits and the sum of what was used; the tool sessions of
