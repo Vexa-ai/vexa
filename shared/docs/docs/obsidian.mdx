@@ -37,7 +37,8 @@ Leave the bridge's `BRIDGE_MODE` at its default, `note`. Its other mode, `graph`
 
 <Steps>
   <Step title="Mint a per-user token">
-    Any API key works (`bot` or `tx`); it reads only the meetings and transcripts its user owns:
+    Any API key works (`bot` or `tx`); it reads only the meetings and transcripts its user owns, has been
+    shared or can see in a workspace:
 
     ```bash
     curl -X POST "$ADMIN/admin/users/1/tokens?scopes=tx" \
