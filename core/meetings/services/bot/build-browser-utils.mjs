@@ -84,6 +84,7 @@ import {
   selectTeamsMixStreams,
   mainAudioProvedSilent,
   createCsrcPoll,
+  createTileTrackNamer,
 } from ${JSON.stringify(MIXED)};
 import {
   createRecordingTap,
@@ -121,6 +122,7 @@ const VexaBrowserUtils = {
   selectTeamsMixStreams,     // capture-bridge.ts setupMix: Teams mix vs fail-open (one impl, unit-tested)
   mainAudioProvedSilent,     // capture-bridge.ts setupMix: presence is not liveness — abandon a silent mix
   createCsrcPoll,            // capture-bridge.ts: the transport sensor (RTP contributing sources → transitions)
+  createTileTrackNamer,      // capture-bridge.ts setupPerTrack: Nextcloud Talk channel ↔ tile name
   // ── recording (all platforms): MediaRecorder → recording.v1 chunks ──
   createRecordingTap,        // capture-bridge.ts: w.VexaBrowserUtils.createRecordingTap
   // ── jitsi lane (dominant-speaker naming hints + chat over the app's own state) ──

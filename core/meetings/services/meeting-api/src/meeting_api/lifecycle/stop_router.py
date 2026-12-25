@@ -104,7 +104,7 @@ _CANCELLED_REASON = "stopped"
 # unsupported platform is a VALIDATION error (422), not a missing-resource (404). Mirrors the POST /bots
 # platform guard (A1/A3): reject a non-enum platform up front, BEFORE the find_active lookup (which would
 # otherwise miss and 404 — drifting from the contract a client must code against).
-_SUPPORTED_PLATFORMS = frozenset({"google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call"})
+_SUPPORTED_PLATFORMS = frozenset({"google_meet", "zoom", "teams", "jitsi", "nextcloud_talk", "browser_session", "voice_note", "vexa_call"})
 
 
 #: Teardowns started outside a request's BackgroundTasks, held until done (a bare task can be collected).

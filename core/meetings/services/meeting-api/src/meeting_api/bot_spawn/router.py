@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, urlparse
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from ..collector.meeting_link import parse_meeting_url
+from ..collector.meeting_link import nextcloud_talk_token, parse_meeting_url
 from ..meeting_url_redaction import redact_url, strip_host_tokens
 from .. import identity_token
 from ..regime import require_person_or_granted, shared_bot_workspace
@@ -554,7 +554,18 @@ def build_router(
                 status_code=422,
                 detail=(
                     f"unsupported platform '{platform}' without a meeting_url — "
-                    "use google_meet/teams, or provide meeting_url (required for zoom/jitsi)"
+                    "use google_meet/teams, or provide meeting_url (required for zoom/jitsi/"
+                    "nextcloud_talk)"
+                ),
+            )
+
+        # The Talk bot signs in with a deployment account: only a declared host may receive it.
+        if platform == "nextcloud_talk" and nextcloud_talk_token(meeting_url or "") != native_meeting_id:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "nextcloud_talk needs meeting_url https://<host>/call/<native_meeting_id> on a host "
+                    "declared in VEXA_NEXTCLOUD_HOSTS"
                 ),
             )
 

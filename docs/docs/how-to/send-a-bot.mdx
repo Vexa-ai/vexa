@@ -1,6 +1,6 @@
 ---
 title: "Send a bot and get a transcript"
-description: "Send a bot to a Google Meet, Zoom, Teams, or Jitsi call and get a real-time transcript — hosted in one API call, or self-hosted under Apache-2.0."
+description: "Send a bot to a Google Meet, Zoom, Teams, Jitsi, or Nextcloud Talk call and get a real-time transcript — hosted in one API call, or self-hosted under Apache-2.0."
 ---
 
 A Vexa bot joins a call like any participant and streams back a **speaker-attributed** transcript. No
@@ -105,10 +105,25 @@ The only thing that changes between platforms is the `platform` value.
       -d '{"platform":"jitsi","native_meeting_id":"MyRoom","meeting_url":"https://meet.jit.si/MyRoom","bot_name":"Vexa"}'
     ```
   </Tab>
+  <Tab title="Nextcloud Talk">
+    Self-hosted only. Every Talk bot signs in as one Nextcloud user that you configure on the deployment:
+    `NEXTCLOUD_BOT_USER` + `NEXTCLOUD_BOT_PASSWORD` (an app password) on the runtime, and
+    `VEXA_NEXTCLOUD_HOSTS` on the runtime, meeting-api and MCP (compose; on helm set them through
+    `extraEnv`, the password as `valueFrom.secretKeyRef`). Any holder of a Vexa API key can send the bot into every room that user is a member of,
+    so invite it only where recording is wanted. Validated only with the high-performance backend.
+    A Nextcloud host that resolves to a private address also needs `VEXA_MEETING_HOST_ALLOW` on meeting-api.
+
+    ```bash
+    # the room token is the id; meeting_url is REQUIRED (https://<host>/call/<token>)
+    curl -X POST "$API_BASE/bots" \
+      -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+      -d '{"platform":"nextcloud_talk","native_meeting_id":"abc123xy","meeting_url":"https://cloud.example.org/call/abc123xy","bot_name":"Vexa"}'
+    ```
+  </Tab>
 </Tabs>
 
 `native_meeting_id` is the id **inside** the join URL (e.g. `abc-defg-hij` for Meet, the room name for
-Jitsi), not the whole URL.
+Jitsi, the room token for Nextcloud Talk), not the whole URL.
 
 Have only the URL? Send `meeting_url` alone — the API parses it to extract `platform`,
 `native_meeting_id`, and (for Zoom/Teams links that embed one) the passcode:
@@ -157,7 +172,8 @@ Recording is separate: pass `recording_enabled` / `RECORDING_ENABLED` if you als
 audio — audio only; there is no video recording path. See [Configuration](/configuration#transcription-stt).
 
 On Meet and Teams the bot may wait in the lobby until a host admits it; a Jitsi room with the
-lobby enabled behaves the same way.
+lobby enabled behaves the same way, and so does a Nextcloud Talk room whose lobby is closed to
+non-moderators.
 
 <Note>
 You often don't need this call at all: a [**planned** meeting](/how-to/plan-a-meeting) with a time

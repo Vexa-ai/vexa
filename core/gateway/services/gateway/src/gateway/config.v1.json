@@ -132,6 +132,15 @@
       ]
     },
     {
+      "key": "VEXA_NEXTCLOUD_HOSTS",
+      "class": "defaulted",
+      "default": "",
+      "description": "Comma-separated Nextcloud (with Talk) hostnames, read by the service door's copy of meeting-api's link parser (fact meeting-link-door) to name the meeting a flows bot dispatch addresses. Set it to the same value meeting-api has; unset \u21d2 no Talk links.",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
       "key": "MCP_URL",
       "class": "defaulted",
       "default": "http://mcp:8010",

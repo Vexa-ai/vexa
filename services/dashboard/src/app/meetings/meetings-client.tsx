@@ -41,6 +41,9 @@ function PlatformIcon({ platform }: { platform: string }) {
   if (platform === "jitsi") {
     return <Video className="h-5 w-5 text-blue-500" aria-label="Jitsi Meet" />;
   }
+  if (platform === "nextcloud_talk") {
+    return <Video className="h-5 w-5 text-blue-500" aria-label="Nextcloud Talk" />;
+  }
   return <Image src="/icons/icons8-zoom-96.png" alt="Zoom" width={20} height={20} className="rounded" />;
 }
 

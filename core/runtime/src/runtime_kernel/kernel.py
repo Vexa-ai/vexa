@@ -186,10 +186,12 @@ class Runtime:
         runnable = profile.runnable
         # The profile's base_env is the deployment-wide floor (e.g. meeting-bot's BOT_SPEAKER_*
         # tuning, rendered onto the runtime pod by the chart); the per-workload spec.env is layered
-        # on top so an explicit spec value always wins (issue #771). Keys only the runtime may set
-        # are dropped and the mount set is checked here — a refused mount is a 400 that never
-        # reaches the substrate or the store.
-        effective_env = workload_env({**profile.base_env, **spec.env}, self.workspace_store)
+        # on top so an explicit spec value always wins (issue #771), except the profile's locked_env,
+        # which is layered last. Keys only the runtime may set are dropped and the mount set is
+        # checked here — a refused mount is a 400 that never reaches the substrate or the store.
+        effective_env = workload_env(
+            {**profile.base_env, **spec.env, **profile.locked_env}, self.workspace_store,
+        )
 
         # Quota check (O-RT-2): reject the N+1th active workload for this owner.
         if self.owner_quota is not None:

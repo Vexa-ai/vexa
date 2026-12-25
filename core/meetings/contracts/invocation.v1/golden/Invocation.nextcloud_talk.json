@@ -1,0 +1,7 @@
+{
+  "platform": "nextcloud_talk",
+  "meetingUrl": "https://cloud.example.org/call/abc123xy",
+  "botName": "Vexa",
+  "nativeMeetingId": "abc123xy",
+  "redisUrl": "redis://redis:6379"
+}

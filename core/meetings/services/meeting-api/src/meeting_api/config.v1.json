@@ -237,6 +237,15 @@
    ]
   },
   {
+   "key": "VEXA_NEXTCLOUD_HOSTS",
+   "class": "defaulted",
+   "default": "",
+   "description": "Comma-separated Nextcloud (with Talk) hostnames. A nextcloud_talk link (https://<host>/call/<token>) is recognized ONLY on these hosts, and POST /bots refuses a nextcloud_talk meeting_url on any other host \u2014 the bot signs in there with the deployment's Nextcloud account \u2014 unset \u21d2 nextcloud_talk is unusable",
+   "targets": [
+    "compose"
+   ]
+  },
+  {
    "key": "RECORDING_ENABLED",
    "class": "defaulted",
    "default": "true",

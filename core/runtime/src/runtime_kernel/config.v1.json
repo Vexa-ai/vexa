@@ -386,6 +386,34 @@
       ]
     },
     {
+      "key": "NEXTCLOUD_BOT_USER",
+      "class": "capability",
+      "capability": "nextcloud_talk",
+      "description": "Nextcloud account every nextcloud_talk bot signs in as",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "NEXTCLOUD_BOT_PASSWORD",
+      "class": "capability",
+      "capability": "nextcloud_talk",
+      "secret": true,
+      "description": "app password of NEXTCLOUD_BOT_USER",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
+      "key": "VEXA_NEXTCLOUD_HOSTS",
+      "class": "capability",
+      "capability": "nextcloud_talk",
+      "description": "Nextcloud hosts a nextcloud_talk bot may sign in to (the list meeting-api enforces)",
+      "targets": [
+        "compose"
+      ]
+    },
+    {
       "key": "BOT_SPEAKER_MIN_AUDIO_SEC",
       "class": "defaulted",
       "default": "(unset — bot default)",
@@ -764,6 +792,11 @@
       "description": "the `meeting-bot` profile can spawn (the meetings plane's bot container)",
       "mode": "all",
       "when_unconfigured": "a runtime.v1 create with profile=meeting-bot fails loud at spawn time (no image to run)"
+    },
+    "nextcloud_talk": {
+      "description": "the `nextcloud-talk-bot` profile carries the Nextcloud login to nextcloud_talk bots",
+      "mode": "all",
+      "when_unconfigured": "a nextcloud_talk bot fails its join as auth_session_missing"
     },
     "agent_spawn": {
       "description": "the `agent` profile can spawn (the per-dispatch claude-in-container worker)",

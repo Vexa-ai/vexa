@@ -24,7 +24,8 @@ const el = () => ({ dataset: {} as Record<string, string>, style: {} as Record<s
 const win: any = globalThis as any;
 win.window = win;
 win.document = { body: { appendChild: () => {} }, createElement: () => el(), addEventListener: () => {} };
-win.MediaStream = class { tracks: any[]; constructor(t: any[] = []) { this.tracks = t; } getAudioTracks() { return this.tracks; } };
+let streamSeq = 0;
+win.MediaStream = class { tracks: any[]; id: string; constructor(t: any[] = [], id = `s${++streamSeq}`) { this.tracks = t; this.id = id; } getAudioTracks() { return this.tracks; } };
 
 /** A peer connection that, like the real patched one, delivers each track event down BOTH paths. */
 class FakePC {
@@ -69,21 +70,43 @@ check('ONE track event yields ONE mirrored stream (not two)',
 check('ONE track event yields ONE injected <audio> element',
   win.__vexaInjectedAudioElements.length === 1, `n=${win.__vexaInjectedAudioElements.length}`);
 
-// A REPEAT of the same track id (a renegotiation re-firing the same track) must not mirror again.
+// A REPEAT of the same track (a renegotiation re-firing it) must not mirror again.
 pc.emit({ track, streams: [stream] });
-check('a re-fired event for the same track id does not mirror again',
+check('a re-fired event for the same track does not mirror again',
   win.__vexaCapturedRemoteAudioStreams.length === 1, `n=${win.__vexaCapturedRemoteAudioStreams.length}`);
 
 // A genuinely DIFFERENT track still gets mirrored — the dedup keys on identity, not on count.
 const track2 = { id: 'dominantSpeaker-9', kind: 'audio' };
 pc.emit({ track: track2, streams: [new win.MediaStream([track2])] });
-check('a different track is still mirrored (dedup is by id, not a cap)',
+check('a different track is still mirrored (dedup is by identity, not a cap)',
   win.__vexaCapturedRemoteAudioStreams.length === 2, `n=${win.__vexaCapturedRemoteAudioStreams.length}`);
 
 // Video is not our business.
 pc.emit({ track: { id: 'video-1', kind: 'video' }, streams: [] });
 check('video tracks are ignored', win.__vexaCapturedRemoteAudioStreams.length === 2,
   `n=${win.__vexaCapturedRemoteAudioStreams.length}`);
+
+// A new track object reusing the id is mirrored once, under its own stream id.
+const n0 = win.__vexaCapturedRemoteAudioStreams.length;
+const pcNew: any = new (globalThis as any).RTCPeerConnection();
+const again = { id: 'mainAudio-abc123', kind: 'audio' };
+pcNew.emit({ track: again, streams: [new win.MediaStream([again], stream.id)] });
+pcNew.emit({ track: again, streams: [new win.MediaStream([again], stream.id)] });
+const added = win.__vexaCapturedRemoteAudioStreams.slice(n0);
+check('a new connection reusing a track id is mirrored once', added.length === 1, `n=${added.length}`);
+check('it gets a stream id of its own', added[0]?.id !== stream.id, String(added[0]?.id));
+check('it carries the new track', added[0]?.getAudioTracks()[0] === again);
+
+// Two audio tracks in ONE stream on one connection keep that stream, so a consumer keyed on stream
+// id (the Teams fallback mix) still collapses them as before.
+const n1 = win.__vexaCapturedRemoteAudioStreams.length;
+const t1 = { id: 'multi-1', kind: 'audio' }, t2 = { id: 'multi-2', kind: 'audio' };
+const shared = new win.MediaStream([t1, t2]);
+pcNew.emit({ track: t1, streams: [shared] });
+pcNew.emit({ track: t2, streams: [shared] });
+const both = win.__vexaCapturedRemoteAudioStreams.slice(n1);
+check('two tracks of one stream are both mirrored, under that one stream',
+  both.length === 2 && both.every((s: any) => s === shared), both.map((s: any) => s.id).join(','));
 
 if (failed) { console.error(`\n❌ webrtc-dedup: ${failed} check(s) FAILED.`); process.exit(1); }
 console.log('\n✅ webrtc-dedup: each remote audio track is mirrored exactly once, so the mixer cannot sum a track with itself.');
