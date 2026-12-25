@@ -10,7 +10,7 @@ supported shapes are [Vexa Lite](/deployment-lite) (one container, no Docker soc
 
 ## Quick start (Docker Compose)
 
-Prerequisites: a Linux host (Ubuntu 24.04) for production, **Docker engine ≥ v26** (`make all` checks and refuses an older one), `git`, `curl`. A Mac with Docker Desktop works for a local
+Prerequisites: a Linux host (Ubuntu 24.04) for production, **Docker engine ≥ v26** (`make all` checks and refuses an older one), and on the host `git`, `make`, `curl`, `openssl` and `python3` (`make all` uses them to write `.env` and mint the first key). A Mac with Docker Desktop works for a local
 evaluation — everything runs in containers either way. Published `vexaai/vexa-*` images include
 `linux/arm64` variants alongside `linux/amd64`, so Docker on Apple Silicon pulls arm64 where
 available — but the arm64 images are published **best-effort**: release CI currently validates
