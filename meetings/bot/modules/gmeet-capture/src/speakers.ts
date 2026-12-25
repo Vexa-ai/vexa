@@ -11,7 +11,7 @@
  * rendering as speaking, emits debounced start/stop HINTS per name, and exposes
  * litNames() (who is lit now). It NEVER itself attaches a name to audio. Two
  * consumers use the signal:
- *  - gmeet (capture.v1): gmeet-capture-v1 stamps the lit name onto each audio
+ *  - gmeet (capture.v1): the capture stamps the lit name onto each audio
  *    chunk AT THE SOURCE — binding identity to audio, not to a segment.
  *  - mixed (zoom/teams): the downstream ClusterNameBinder resolves clusters to
  *    these `dom-active` hints (cluster-vote, hysteresis), cross-validated vs audio.

@@ -1,5 +1,5 @@
 /**
- * gmeet-capture-v1 — the Google Meet capture.v1 PRODUCER (browser context).
+ * The Google Meet capture.v1 producer (page code).
  *
  * Composes the two raw-signal bricks of this module into ONE capture.v1 stream:
  *   - audio.ts        → per-participant PCM chunks (onAudio(index, pcm))
