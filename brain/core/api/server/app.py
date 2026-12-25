@@ -126,7 +126,7 @@ def main(on_worker=None):
     if os.environ.get("BRAIN_OPERATOR"):                    # the worker: a thread, idle until the core setting worker_on is true
         worker.start(os.environ["BRAIN_OPERATOR"], float(os.environ.get("WORKER_TICK", "2")))
         if on_worker is not None: on_worker(agent_core())
-        stoppable()
+    stoppable()                                             # SIGTERM ends the process in order, with or without the worker
     print("brain-api %s on 127.0.0.1:%d (dev mock sign-in: %s)" % (endpoint.VERSION, port, "ON" if caller_tokens.SIGNER else "off"), flush=True)
     Server((BIND, port), handler.H).serve_forever()
 

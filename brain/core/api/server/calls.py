@@ -135,11 +135,14 @@ class Calls:
         settings._SETTINGS[1] = 0.0                       # in effect at once in this process; other replicas within SETTING_TTL_S
         return s.send(200, out)
     def v_setting_brake(s, me, vb, rid, dry):
-        """the write-rules brake: a token minted for an agent acting for a member of the operator's
-        group (core_write_enforce_off checks it: 403 for anyone else, open persons and connectors included) takes classes off
-        write_rules_enforce: value is the list wanted, and every class not in it is taken off. It never puts one on: a class in value
-        that is off stays off (the answer's after says so); that is the operator's own hand. reason: why, 3-400 characters.
-        In effect at once in this process and in the database (link_rights); other replicas' open_guard within SETTING_TTL_S"""
+        """the write-rules brake, for a token minted for an agent (a task's token never reaches it: 403 before): value is the list
+        wanted, and every class not in it is taken off; reason: why, 3-400 characters. A value that is not a list of names, a reason
+        that is not text, or a value that keeps every class is 400 here. core_write_enforce_off then decides: a bounded session is
+        always refused (403); once the operators have their group it refuses every caller (403), so then only whoever runs the
+        database changes the list; before that only a member of the operator's group, or an agent acting for one, takes classes off
+        (403 for anyone else, open persons and connectors included). It never puts one on: a class in value that is off stays off
+        (the answer's after says so). In effect at once in this process and in the database (link_rights); other replicas'
+        open_guard within SETTING_TTL_S"""
         v, why = vb.get("value"), vb.get("reason")
         if not (isinstance(v, list) and all(isinstance(x, str) for x in v)): raise errors.Fail(400, "value: the list of session classes to keep on")
         if not isinstance(why, str): raise errors.Fail(400, "reason: why the classes go off (3 to 400 characters)")

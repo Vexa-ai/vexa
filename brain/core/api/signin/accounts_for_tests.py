@@ -121,18 +121,20 @@ def test_delete(h, me, tp):
 def erase_test(me, tp, door):
     """erases the test person tp that its owner `me` made: for the delete button (test_delete) and for the hourly sweep
     (end_to_end_person.sweep_once, door test-e2e-hour) -> (status, answer). An end-to-end test person's outside account is ended first
-    (end_to_end_person.end), best effort: the hour ends it anyway"""
+    (end_to_end_person.end), best effort: the hour ends it anyway. The owner's fact of the delete is written once the erase has returned;
+    when that write fails the delete still stands, and the act and its hash go to the log instead"""
     if not test_of(me, tp): return 404, {"error": "no test account of yours with this id"}
     act = json.dumps({"v": 1, "act": "erase", "who": tp, "by": me, "door": door, "at": int(time.time())}, sort_keys=True, separators=(",", ":"))
     ah = hashlib.sha256(act.encode()).hexdigest()
-    try: batch.write(me, [{"op": "fact", "node": me, "body": {"kind": "test-account-deleted", "person": tp, "hash": ah}, "source": TEST_SOURCE}])
-    except errors.Fail: return 503, {"error": "the delete could not be recorded"}
-    end_to_end_person.end(me, tp)
+    end_to_end_person.end(me, tp)   # asked as the test person, so before the erase ends its credentials
     try:
         above.hooks.erase_hooks(tp)   # as in a signed erase: no hook outlives its maker
         above.hooks.erase_connections(tp)                              # nor a connection its holder
         with transaction.tx(tp) as c: r = c.execute("SELECT core_erase_self(%s)", (ah,)).fetchone()[0]
     except Exception: return 503, {"error": "the test account could not be deleted"}
+    # written once the erase has returned, so a failed erase leaves no fact saying deleted; the erase receipt stands either way
+    try: batch.write(me, [{"op": "fact", "node": me, "body": {"kind": "test-account-deleted", "person": tp, "hash": ah}, "source": TEST_SOURCE}])
+    except errors.Fail: print("test accounts: a delete was done but not recorded on its owner: act %s, hash %s" % (act, ah), flush=True)   # ids only
     return 200, {"person": tp, "deleted": True, "receipt": r}
 
 
@@ -156,16 +158,21 @@ def test_make(cfg, me, made, rid=None, sent=None):
     if not cnt:
         try: most = limits.get("made_people")                        # the operator's Limits record; missing or invalid: refused
         except (limits.Missing, errors.Fail) as e: return 503, "refused while the operator's limits are unreadable (%s)" % e, None
+    rate, taken = True, False
     try:      # count and claim in one transaction, under a per-owner lock
         with transaction.tx(me) as c:                                             # the owner sees every test person it made (it holds change)
             c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("test-new:" + me,))
             live = live_of(c, me)
-            if most is None or live < most:   # the claim: a fact on the owner's own node, counted until its test person is made (or 2 minutes)
+            # under the cap, the write rate next, so a make refused for it holds no claim
+            if most is None or live < most: rate = taken = admit.writes_ok(cfg, me, TEST_MAKE_WRITES, count=cnt)
+            if (most is None or live < most) and rate:   # the claim: a fact on the owner's own node, counted until its test person is made (or 2 minutes)
                 c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, %s)",
                           (me, json.dumps({"kind": "test-account-claim", "n": n}), TEST_SOURCE))
-    except Exception: return 503, "busy, retry", None
+    except Exception:
+        if taken: admit.writes_back(me, TEST_MAKE_WRITES)   # nothing was claimed: the writes counted for it are given back
+        return 503, "busy, retry", None
     if most is not None and live >= most: return 429, "at most %d test accounts at once: delete one first" % most, None
-    if not admit.writes_ok(cfg, me, TEST_MAKE_WRITES, count=cnt): return 429, "too many test accounts made this minute", None
+    if not rate: return 429, "too many test accounts made this minute", None
     tp = test_id(op, me, n)
     if not new_account.own_nodes(tp) or not new_account.budget_nodes(cfg, tp): return 503, "the test account could not be made", None
     new_account.account_nodes(tp, grant=False)   # what a new account gets, as at a sign-up; no Grant
