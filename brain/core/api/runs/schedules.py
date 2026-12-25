@@ -125,20 +125,23 @@ class Schedules:
                     if took and not nids: s.empty_run(a, slot)   # no item, so no run of its own: this says that the slot ran
                 else:
                     s.enqueue(a, "%s/%s/%d" % (word, e, slot), {"slot": slot, "at": at}, 1, s.fresh("every:%s/%d" % (a["id"], slot), records_nodes.body_of(a)["run_as"]))
-                s.slots[a["id"]] = (e, slot); s.retry_at.pop(a["id"], None)   # the whole share is queued: the slot is marked
+                s.slots[a["id"]] = (e, slot); s.retry_at.pop(a["id"], None); s.list_busy.pop(a["id"], None)   # the whole share is queued: the slot is marked
             except Exception as x:   # this automation's slot is refused, and the next go on
                 runs_state.bump("errors")
                 why = "the schedule could not %s: %s" % ("queue its items" if listed else "list its nodes", type(x).__name__)
                 # the exception's text: in the log only
                 print("worker: schedule %s: %s: %s" % (a.get("id"), why, str(x)[:120]), flush=True)
-                if slot is not None and not listed: s.not_listed(a["id"], e, slot, t0, x)
+                waits = None   # True while a listing refused for now waits for its next try; False once it is past its last
+                if slot is not None and not listed: waits = s.not_listed(a["id"], e, slot, t0, x)
                 elif took and listed:   # queueing failed: the same share next time, not before a minute
                     if pos0 is None: s.fe_pos.pop(a["id"], None)
                     else: s.fe_pos[a["id"]] = pos0
                     s.retry_at[a["id"]] = t0 + 60
                 elif listed and i < len(todo):   # queueing a share's rest failed: the same rest, not before a minute
                     left_[a["id"]] = ((e, slot, at), todo[i:], info); s.retry_at[a["id"]] = t0 + 60
-                s.schedule_refused(a, slot, why, type(x).__name__, busy=errors.for_now(x))
+                busy = errors.for_now(x) and waits is not False   # a listing refused for now past its last try is said, as the core's refusal
+                if errors.for_now(x) and waits is False: why = outcomes.BUSY % x.status
+                s.schedule_refused(a, slot, why, type(x).__name__, busy=busy)
 
     def slot_ran(s, aid, b, word, e, starts, at):
         """The slot a run fact b is of: its item's input.slot when the item is of this schedule, else the slot of its time"""
@@ -149,9 +152,12 @@ class Schedules:
 
     def not_listed(s, aid, e, slot, t0, x):
         """A listing raised x: the slot is marked. When the core was busy it is not: the same share of it is listed again, not before a
-        minute."""
-        if errors.for_now(x): s.retry_at[aid] = t0 + 60
-        else: s.slots[aid] = (e, slot)
+        minute, until it was refused for now LIST_BUSY_TRIES times for this slot; then it is marked too. -> True while it waits for
+        another try."""
+        if errors.for_now(x):
+            n = s.list_busy[aid][1] + 1 if s.list_busy.get(aid, (None,))[0] == (e, slot) else 1
+            if n < runs_state.LIST_BUSY_TRIES: s.list_busy[aid] = ((e, slot), n); s.retry_at[aid] = t0 + 60; return True
+        s.list_busy.pop(aid, None); s.slots[aid] = (e, slot); return False
 
     def rebuilt(s, a, e, slot, fe, t0):
         """restore() was done for this schedule, by now or before. While its reads are refused for now the slot waits and it is tried again,

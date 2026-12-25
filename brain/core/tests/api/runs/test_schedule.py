@@ -40,6 +40,7 @@ class Fail(Exception):
 
 
 WID = keys.key_id(OP, "core:worker"); SCOPE, BAD_SCOPE, FAIL_SCOPE = u(0x51), u(0x52), u(0x53)
+BUSY_SCOPE, A_BUSY = u(0x54), u(0xAE)
 A_BAD, A_GOOD, A_FAIL = u(0xA1), u(0xA2), u(0xA3)
 NODES, WRITES, T = {}, [], [1_800_000_000.0]
 
@@ -54,6 +55,7 @@ def walk(caller, q):
     if nid == caller: raise Fail(404)   # as live: an Identity's own node is the operator's alone, so a walk from it is 404
     if nid == BAD_SCOPE: raise TypeError("a listing that raises")   # what a database error or a bad record would do
     if nid == FAIL_SCOPE: raise Fail(403)
+    if nid == BUSY_SCOPE: raise Fail(503)
     return {"results": [{"id": x} for x in (u(1), u(2))]}
 def write(caller, ops, pre=None, post=None):
     WRITES.append(ops)
@@ -104,6 +106,17 @@ r = runs(A_FAIL)
 check("a walk that fails: one loud refused run, not an empty slot said nowhere", len(r) == 1 and r[0]["state"] == "refused"
       and details(A_FAIL) == ["the schedule could not list its nodes: the walk was refused (403)"] and r[0].get("error") == "walk_failed", (r, details(A_FAIL)))
 check("and the schedule after it still queues", len(Q) == 6, Q)
+# a listing refused for now every time is listed again a minute apart, LIST_BUSY_TRIES times for one slot; then its slot is marked and one
+# refused run says that the core refused it, not a slot that never runs and says nothing
+add(A_BUSY, auto(BUSY_SCOPE)); w.autos = {A_BUSY: NODES[A_BUSY], A_GOOD: NODES[A_GOOD]}; T[0] += 60; slot = int(T[0] // 60)
+tries = getattr(state, "LIST_BUSY_TRIES", 8)
+for k in range(tries - 1): w.retry_at.pop(A_BUSY, None); w.schedules()
+check("a listing refused for now: tried again, nothing filed yet, its slot not marked", runs(A_BUSY) == [] and w.slots.get(A_BUSY) != (60, slot), (runs(A_BUSY), w.slots.get(A_BUSY)))
+w.retry_at.pop(A_BUSY, None); w.schedules(); r = runs(A_BUSY)
+check("past its last try: one refused run, the core refused it, and its slot is marked", len(r) == 1 and r[0]["state"] == "refused"
+      and r[0].get("reason") == "core refused" and w.slots.get(A_BUSY) == (60, slot), (r, w.slots.get(A_BUSY)))
+w.retry_at.pop(A_BUSY, None); w.schedules()
+check("and the same slot is not listed or said again", len(runs(A_BUSY)) == 1, runs(A_BUSY))
 # a keyed scope whose key path is missing: resolve refuses; a space run_as is no member of: refused with a fixed word
 A_KEY, A_SP, A_LIM = u(0xA4), u(0xA5), u(0xA6)
 add(A_KEY, dict(auto({"space": "@seed:x", "prefix": "p", "key": {"copy": "record.nothing"}}), name="k"))
