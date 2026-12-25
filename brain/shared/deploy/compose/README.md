@@ -1,7 +1,7 @@
 # The Brain on one machine
 
 One command starts the Brain with Docker Compose: PostgreSQL, the schema install, brain-api and Edge, the web server in front.
-It needs Docker with Compose v2 (`docker compose version`), git, and a clone of this repository.
+It needs Docker with Compose 2.24 or later (`docker compose version`), git, and a clone of this repository.
 
 ```bash
 git clone -b 1.0 https://github.com/Vexa-ai/vexa && cd vexa

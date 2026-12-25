@@ -23,7 +23,7 @@ cd "$here"
 say() { printf '%s\n' "$*"; }
 die() { printf 'brain: %s\n' "$*" >&2; exit 1; }
 
-docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is needed (the command \`docker compose\`): https://docs.docker.com/compose/install/"
+docker compose version >/dev/null 2>&1 || die "Docker Compose 2.24 or later is needed (the command \`docker compose\`): https://docs.docker.com/compose/install/"
 dc() { docker compose --env-file "$here/.env" "$@"; }
 
 random_hex() { od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; }
