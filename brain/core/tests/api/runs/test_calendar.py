@@ -540,16 +540,20 @@ check("again: a second pass queues under new keys (a new generation), never a ke
       n2 == 3 and not ({k for _, k, _, _ in QA} & {k for _, k, _, _ in g1}), (g1, QA))
 QA.clear()
 check("again: another reason word queues only its own", wa.again("hop refused") == 1 and [(a_, k.rsplit("/again-", 1)[0]) for a_, k, _, _ in QA] == [(GA, "fact/12")], QA)
-# declared_pass (connections.py): a pass with a refused identity is not marked applied, so the next tick runs it again
+# declared_pass (connections.py): a pass with a refused Person tries that Person alone again once its wait is over
 _na, _ra = grants.new_account, grants.rights_all
 try:
-    grants.DECLARED[0] = None; grants.new_account = lambda: ({"key": "items", "body": {"kind": "Collection"}, "rights": [{"group": "g", "kind": "change"}]},)
-    R_ = [{"people": 2, "added": 1, "failed": 1}, {"people": 2, "added": 1, "failed": 0}]; calls = []
-    grants.rights_all = lambda es: calls.append(1) or R_[len(calls) - 1]
-    grants.declared_pass(); grants.declared_pass(); r3 = grants.declared_pass()
-    check("declared pass: a failed identity runs the pass again on the next tick; once all applied, the same declaration is not run again", len(calls) == 2 and r3 is None, calls)
+    grants.DECLARED[0] = None; grants.REFUSED.clear()
+    grants.new_account = lambda: ({"key": "items", "body": {"kind": "Collection"}, "rights": [{"group": "g", "kind": "change"}]},)
+    R_ = [{"people": 2, "added": 1, "failed": 1, "refused": ["p1"]}, {"people": 1, "added": 1, "failed": 0, "refused": []}]; calls = []
+    grants.rights_all = lambda es, only=None: calls.append(only) or R_[len(calls) - 1]
+    grants.declared_pass(); r2 = grants.declared_pass()
+    grants.REFUSED["p1"] = (1, 0)                                # its wait is over
+    grants.declared_pass(); r4 = grants.declared_pass()
+    check("declared pass: a refused Person waits, then is tried again alone; once all applied, the same declaration is not run again",
+          calls == [None, {"p1"}] and r2 is None and r4 is None and not grants.REFUSED, calls)
 finally:
-    grants.new_account, grants.rights_all = _na, _ra; grants.DECLARED[0] = None
+    grants.new_account, grants.rights_all = _na, _ra; grants.DECLARED[0] = None; grants.REFUSED.clear()
 
 print("worker calendar: %d passed, %d failed" % (OK[0], len(BAD)))
 for b in BAD: print("  BAD", b)
