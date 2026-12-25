@@ -11,6 +11,8 @@ import os
 import time
 from typing import Awaitable, Callable, Optional
 
+from vexa_meeting_api.doors.outbound.workspace_roles import EDITOR_ROLES
+
 TIMEOUT_S = 2.0
 #: The most readers one view of the access list looks up; the next view goes on with the rest.
 MAX_LOOKUPS = 25
@@ -102,10 +104,6 @@ def from_env() -> "Optional[EmailOf]":
 
 WritableOf = Callable[[int], Awaitable[Optional["set[str]"]]]
 
-#: The membership roles that may write into a shared workspace — identity's rule
-#: (admin-api `validate.WRITE_ROLES`), read here off the same membership index.
-WRITE_ROLES = frozenset({"contributor", "owner"})
-
 
 def writable_from_env() -> "Optional[WritableOf]":
     """The lookup of the workspaces a person may write to now, or ``None`` when this deployment has no
@@ -126,9 +124,11 @@ def writable_from_env() -> "Optional[WritableOf]":
             if r.status_code != 200:
                 return None
             rows = (r.json() or {}).get("memberships") or []
+            # The roles that may write are identity's (admin-api `validate.WRITE_ROLES`), the same set
+            # meeting-api checks a bound meeting's editors against.
             return {str(m["workspace_id"]) for m in rows
                     if isinstance(m, dict) and m.get("workspace_id")
-                    and str(m.get("role") or "").lower() in WRITE_ROLES}
+                    and str(m.get("role") or "").lower() in EDITOR_ROLES}
         except Exception:  # noqa: BLE001 — unknown is "may write nowhere", decided by the caller
             return None
 
