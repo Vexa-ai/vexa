@@ -85,7 +85,9 @@ class MeetingSession:
         self._no_one_joined_s = automatic_leave.get("noOneJoinedTimeout", 600_000) / 1000
         self._anyone_seen = False
         self._now = now
-        self._language = invocation.get("language")
+        self._asked_language = invocation.get("language")
+        self._allowed_languages = list(invocation.get("allowedLanguages") or [])
+        self._language = self._pinned_language()
 
         self.connection_id: str = invocation.get("connectionId") or ""
         self.sink = PcmBuffer()
@@ -208,13 +210,23 @@ class MeetingSession:
             self.request_stop("stopped")
         elif action == "reconfigure":
             if "language" in act:
-                self._language = act["language"]
+                self._asked_language = act["language"]
+            if "allowedLanguages" in act:
+                self._allowed_languages = list(act["allowedLanguages"] or [])
+            self._language = self._pinned_language()
         elif action in CANNOT:
             print(f"[discord-bot] act_not_supported action={action}", flush=True)
             try:
                 await self._transcript.not_supported(action, act.get("id"))
             except Exception as e:  # noqa: BLE001 — an answer lost is no reason to leave the call
                 print(f"[discord-bot] act_result not reported: {type(e).__name__}", flush=True)
+
+    def _pinned_language(self) -> Optional[str]:
+        """The language every transcription is pinned to: the one asked for, else the only one allowed.
+        With several allowed and none asked for, none: the transcriber detects it."""
+        if self._asked_language:
+            return self._asked_language
+        return self._allowed_languages[0] if len(self._allowed_languages) == 1 else None
 
     def on_stop_requested(self, callback: Callable[[], None]) -> None:
         self._on_stop_requested = callback
