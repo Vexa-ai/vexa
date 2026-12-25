@@ -50,7 +50,8 @@ def is_ancestor(here, a, b):
 def base_ref(top=None):
     """what the tree is diffed against: the install's base commit the caller names (VEXA_PKG_BASE: the live branch's sha, or main's),
     taken only as a full 40-hex sha that is an ancestor of HEAD and already on a shared branch (BASE_BRANCHES, as this clone has them),
-    so a commit made only here can never stand as the base its own changes are measured from; else origin/main as this clone has it"""
+    so a commit made only here is not taken, by mistake, as the base its own changes are measured from (a guard against mistakes: the
+    clone's own refs decide it); else origin/main as this clone has it, and a clone without it is refused"""
     named = os.environ.get("VEXA_PKG_BASE", "")
     if re.fullmatch(r"[0-9a-f]{40}", named):
         here = top or os.getcwd()
