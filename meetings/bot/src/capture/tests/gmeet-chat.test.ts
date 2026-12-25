@@ -130,7 +130,12 @@ const pipeline: BotPipeline = {
 const inv = (platform: string) => ({ platform, botName: 'Vexa Bot', connectionId: 'test' }) as unknown as Invocation;
 
 const chats: Array<{ sender: string; text: string }> = [];
-const stop = await startCaptureBridge(page, inv('google_meet'), pipeline, createRefusalGate(), undefined, (sender, text) => chats.push({ sender, text }));
+const people: unknown[] = [];
+const stop = await startCaptureBridge(page, inv('google_meet'), pipeline, createRefusalGate(), undefined, (sender, text) => chats.push({ sender, text }),
+  undefined, undefined, undefined, (seen) => people.push(seen));
+check('the bundle watches who joins when somebody asked for it', typeof utils?.createGmeetPeople === 'function' && !!g.__vexaGmeetPeople);
+(g.__vexaPeople as (arrivals: number, readable: boolean) => void)(2, true);
+check('and a joining crosses to the bridge', JSON.stringify(people) === '[{"arrivals":2,"readable":true}]', JSON.stringify(people));
 check('the gmeet branch started the chat reader from the bundle', !!g.__vexaGmeetChat);
 check('history on screen at start is not delivered', chats.length === 0, JSON.stringify(chats));
 
@@ -211,6 +216,27 @@ check('WRITE: a failed trusted step is logged without the text, and the page-sid
   retried.sent && botLog.some((l) => l.includes('Timeout 5000ms exceeded')) && !botLog.some((l) => l.includes('words for the room')),
   JSON.stringify(botLog));
 mutate(); tick();
+
+// ── Two lines at once: one after the other through the page's one text field, and one that hangs lets the next go. ──
+{
+  const typed: string[] = [];
+  let hang = true;
+  const field = {
+    first: () => field, isEnabled: async () => true, press: async () => { /* not used */ }, click: async () => { typed.push('sent'); },
+    fill: async (text: string) => { typed.push(text); if (text === 'hangs' && hang) await new Promise(() => { /* for ever */ }); await new Promise((r) => setTimeout(r, 10)); },
+  };
+  let looks = 0;
+  const slowPage = { ...page, locator: () => field, evaluate: async (_fn: unknown, arg: unknown) =>
+    (typeof arg === 'string' ? { composer: 'c', send: 's', before: looks++ } : true) } as never;
+  const two = createChatSender(slowPage, inv('google_meet'), { lineLimitMs: 100 });
+  const [a, b] = await Promise.all([two.send('first'), two.send('second')]);
+  check('two lines at once: the second waits for the first', a.sent && b.sent && typed.join() === 'first,sent,second,sent', typed.join());
+  typed.length = 0;
+  const [c, d] = await Promise.all([two.send('hangs'), two.send('after it')]);
+  hang = false;
+  check('a line that hangs is a failure, and the next still goes', !c.sent && d.sent && typed.join() === 'hangs,after it,sent', typed.join());
+}
+
 
 // 3. jitsi + unsupported platforms
 const jitsiSent: string[] = [];

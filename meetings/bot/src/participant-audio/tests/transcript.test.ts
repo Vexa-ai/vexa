@@ -32,8 +32,10 @@ async function run(platform: string, feed: 'off' | 'on'): Promise<string[]> {
     chatNotice: 'Write stop to end it.', chatStopWords: ['stop'],
     ...(feed === 'on' && { participantAudio: { url: 'wss://sound.example.com/', secret: 'x'.repeat(32) } }) } as Invocation;
   const gate = createRefusalGate();
-  const sound = createParticipantAudio(inv, gate, async () => true, { dial: async () => { throw new Error('nobody there'); }, off: new Set(), log: () => { /* quiet */ } });
+  const sound = createParticipantAudio(inv, gate, { isRead: async () => true, postNotice: async () => true }, { dial: async () => { throw new Error('nobody there'); }, off: new Set(), log: () => { /* quiet */ } });
   if (feed === 'on') check(`${platform}: the feed ${platform === 'teams' ? 'does not run' : 'runs'}`, !!sound === (platform !== 'teams'));
+  sound?.people({ arrivals: 1, readable: true });
+  await sound?.beforeNotice();
   sound?.notice(true);
   const stop = await startCaptureBridge(page as Page, inv, pipeline, gate);
   exposed.get('__vexaPerSpeakerAudioData')!(0, [0.1, 0.2], 1000);

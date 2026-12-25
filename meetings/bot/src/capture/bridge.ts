@@ -54,6 +54,8 @@ export async function startCaptureBridge(
   participants?: ParticipantObserver,
   /** Hears every typed observation of the page, beside the tape. */
   onPageObservation?: (source: string, observation: unknown) => void,
+  /** Hears each joining a Google Meet page shows, and when it cannot tell. The page looks only when this is given. */
+  onPeople?: (seen: { arrivals: number; readable: boolean }) => void,
 ): Promise<() => Promise<void>> {
   const mixed = isMixedLanePlatform(inv.platform);
   const useMix = mixed && !isPerTrackLanePlatform(inv.platform);   // Zoom and Nextcloud Talk: per-track, through the per-channel lane
@@ -172,7 +174,12 @@ export async function startCaptureBridge(
     try { onChat?.(sender, text); } catch (e) { console.error(`[bot] chat sink rejected: ${String(e)}`); }
   }).catch(() => { /* optional */ });
 
-  await startPageCapture(target, inv, !!participants).catch((e) => {
+  if (onPeople) {
+    await page.exposeFunction('__vexaPeople', (arrivals: number, readable: boolean): void => onPeople({ arrivals, readable: readable === true }))
+      .catch(() => { /* already registered */ });
+  }
+
+  await startPageCapture(target, inv, !!participants, !!onPeople).catch((e) => {
     console.error(`[bot] capture bridge: page-side start failed: ${String(e)}`);
     if (gate.state === 'waiting') throw e;   // no chat reader: nobody could say no
   });
@@ -214,11 +221,11 @@ export async function startCaptureBridge(
  *     re-separate speakers, named by time-windowed hints. Kept until each platform's streams are
  *     seen live (streams ≈ participants → safe to flip to per-track; streams ≫ participants → slots).
  */
-async function startPageCapture(target: Page, inv: Invocation, keepRoster: boolean): Promise<void> {
+async function startPageCapture(target: Page, inv: Invocation, keepRoster: boolean, watchPeople: boolean): Promise<void> {
   const { platform, botName } = inv;
   const isTeams = platform === 'teams', isZoom = platform === 'zoom', isJitsi = platform === 'jitsi';
   if (!isMixedLanePlatform(platform)) {
-    await target.evaluate(startPerChannelCapture, { botName });
+    await target.evaluate(startPerChannelCapture, { botName, watchPeople });
     return;
   }
   if (isPerTrackLanePlatform(platform)) {

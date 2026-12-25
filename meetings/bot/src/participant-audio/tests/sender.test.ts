@@ -25,7 +25,13 @@ const ALL_ON = new Set<string>();
 
 /** What a launch with the feed always has: the meeting is told, and somebody can say no. */
 const TOLD = { chatNotice: 'Write stop to end it.', chatStopWords: ['stop'] };
-const chatIsRead = async () => true;
+const chatIsRead = { isRead: async () => true, postNotice: async () => true };
+/** The page sees who is there, and the notice stands. */
+async function tell(feed: ParticipantAudio): Promise<void> {
+  feed.people({ arrivals: 1, readable: true });
+  await feed.beforeNotice();
+  feed.notice(true);
+}
 
 interface Got { texts: any[]; states: any[]; frames: Buffer[]; sockets: WebSocket[]; connections: number }
 
@@ -73,7 +79,7 @@ async function feedTo(url: string, now?: () => number, platform = 'google_meet')
   const clock = () => (allowed ? (now ?? Date.now)() : -1e6);
   const feed = createParticipantAudio(inv, gate, chatIsRead, {
     dial: async (u, headers) => new WebSocket(u, { headers, perMessageDeflate: false }), retryMs: 20, log: () => { /* quiet */ }, now: clock, off: ALL_ON })!;
-  feed.notice(true);
+  await tell(feed);
   await sleep(0);
   allowed = true;
   return {
@@ -102,12 +108,16 @@ async function toldFirst(): Promise<void> {
     let read = true;
     const inv = { platform: 'google_meet', ...TOLD, chatNoticeFirst: false, participantAudio: { url: r.url, secret: SECRET } } as unknown as Invocation;
     const gate = createRefusalGate();
-    const feed = createParticipantAudio(inv, gate, async () => read, {
-      dial: async (u, headers) => new WebSocket(u, { headers }), log: () => { /* quiet */ }, askChatEveryMs: 10, retryMs: 20 })!;
+    let lands = true, posted = 0;
+    const feed = createParticipantAudio(inv, gate, { isRead: async () => read, postNotice: async () => { posted++; await sleep(20); return lands; } }, {
+      dial: async (u, headers) => new WebSocket(u, { headers }), log: () => { /* quiet */ }, askChatEveryMs: 10, retryMs: 20,
+      joinings: { quietMs: 60, busyQuietMs: 60, apartMs: 0, retryMs: 20, tickMs: 5 } })!;
+    feed.people({ arrivals: 1, readable: true });
+    await feed.beforeNotice();
     await until(() => r.got.states.length > 0);
     /** `fullInMs`: when the frame's last sample is taken; it is 256 ms long. */
     const say = (name: string, fullInMs = 1000) => gate.offer({ channel: 0, name, nameSource: 'inferred', pcm: PCM, tsMs: Date.now() + fullInMs });
-    return { ...r, feed, say, chat: (is: boolean) => { read = is; } };
+    return { ...r, feed, say, chat: (is: boolean) => { read = is; }, notices: () => posted, lands: (is: boolean) => { lands = is; } };
   };
   {
     const { got, server, feed, say, chat } = await open();
@@ -170,6 +180,53 @@ async function toldFirst(): Promise<void> {
     await until(() => got.texts.at(-1)?.type === 'bye');
     check('at the end what waited arrives, then the goodbye, and no reason that is not true',
       got.frames.length === 1 && got.texts.filter((t) => t.type === 'bye').length === 1 && got.states.at(-1).on === true, got.states);
+    await stop(feed, server);
+  }
+  { // The connection is lost with sound waiting, somebody joins, and the receiver comes back during the pause.
+    const { got, server, feed, say, lands } = await open();
+    feed.notice(true);
+    await until(() => got.states.at(-1)?.on === true);
+    lands(false);
+    for (const c of server.clients) c.terminate();
+    await sleep(5);
+    say('Anna');
+    feed.people({ arrivals: 2, readable: true });
+    await until(() => got.connections === 2 && got.states.at(-1)?.reason === 'notice_not_posted');
+    await sleep(50);
+    check('a receiver that comes back during a pause gets no sound of a stream it was not told of',
+      got.frames.length === 0 && !JSON.stringify(got.texts).includes('Anna'), got.texts);
+    check('and is told what it did not get', got.texts.some((t) => t.type === 'gap' && t.reason === 'disconnected'), got.texts);
+    await stop(feed, server);
+  }
+  { // Somebody joins, and then the notice cannot be posted any more.
+    const { got, server, feed, say, notices, lands } = await open();
+    feed.notice(true);
+    await until(() => got.states.at(-1)?.on === true);
+    say('Anna');
+    await until(() => got.frames.length === 1);
+    feed.people({ arrivals: 2, readable: true });
+    say('Anna'); say('Bo');
+    await until(() => got.states.at(-1)?.on === false);
+    check('somebody joins: from then no sound of anybody, no name, and the receiver is told why and when',
+      got.frames.length === 1 && got.states.at(-1).reason === 'somebody_joined' && got.states.at(-1).at_ms > 0 && !JSON.stringify(got.texts).includes('Bo'), got);
+    await until(() => got.states.at(-1)?.on === true);
+    say('Anna');
+    await until(() => got.frames.length === 2);
+    check('one more notice stands: the receiver is told, the open stream is stated again, and the sound goes on',
+      notices() === 1 && got.texts.at(-1)?.name === 'Anna' && got.frames.length === 2 && got.connections === 1, got.texts);
+    check('every pause has its end, each with a time', got.states.map((s) => s.on).join() === 'false,true,false,true'
+      && got.states.every((s, i) => i === 0 || s.at_ms >= got.states[i - 1].at_ms), got.states);
+    feed.people({ arrivals: 2, readable: false });
+    await until(() => got.states.at(-1)?.reason === 'joinings_unseen');
+    say('Anna');
+    await sleep(100);
+    check('the bot cannot see whether somebody joins: no sound, and no notice for nobody', got.frames.length === 2 && notices() === 1, got.states);
+    lands(false);
+    feed.people({ arrivals: 3, readable: true });
+    await until(() => got.states.at(-1)?.reason === 'notice_not_posted');
+    say('Anna');
+    await sleep(50);
+    check('the notice does not show in the chat: the sound stays off, and why is said', got.frames.length === 2 && notices() === 4, got.states);
     await stop(feed, server);
   }
   { // The notice stands, but the chat cannot be read from the start.
@@ -350,7 +407,7 @@ async function main(): Promise<void> {
     const gate = createRefusalGate();
     const inv = { platform: 'google_meet', ...TOLD, participantAudio: { url, secret: SECRET } } as unknown as Invocation;
     const feed = createParticipantAudio(inv, gate, chatIsRead, { dial: async (u, headers) => new WebSocket(u, { headers }), log: () => { /* quiet */ } })!;
-    feed.notice(true);
+    await tell(feed);
     await until(() => got.states.at(-1)?.on === true);
     const offer = (name: string | undefined, channel: number) => gate.offer({ channel, name, nameSource: 'inferred', pcm: PCM, tsMs: Date.now() + 1000 });
     offer('Anna', 0); offer(undefined, 1);

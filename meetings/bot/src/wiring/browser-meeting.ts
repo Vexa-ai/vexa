@@ -14,7 +14,7 @@ import { createBrowserJoinDriver } from '../join/driver.js';
 import { withNavigationRefusal } from '../join/navigation-guard.js';
 import {
   createChatSender, createSpeakController, isChatRead, launchBrowser, restartMixedCapture, startCaptureBridge, startRecording,
-  type BrowserSession,
+  type BrowserSession, type ChatSender,
 } from '../capture/index.js';
 import { codecSeen, hearingLine, type CodecSeen } from '../capture/teams-hearing.js';
 import { freeMemory } from '../join/free-memory.js';
@@ -25,7 +25,7 @@ import { createBotRecordingSink } from '../recording/chunk-sink.js';
 import { startVideoRecording, stopBoth, wantsVideoCapture, type VideoRecording } from '../recording/video-recording.js';
 import { createRefusalGate, type RefusalGate } from '../refusal/gate.js';
 import { recordingUntilRefused } from '../refusal/after-refusal.js';
-import { createParticipantAudio, type ParticipantAudio } from '../participant-audio/index.js';
+import { createParticipantAudio, type MeetingChatAccess, type ParticipantAudio } from '../participant-audio/index.js';
 import { chooseWhatToRun } from './hot-choice.js';
 import { pagelessControllers } from './meeting-backend.js';
 import { wireMeetingChat, type MeetingChat } from './meeting-chat.js';
@@ -83,7 +83,7 @@ export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv
     chat = wireMeetingChat(inv, telemetry.transcript, sender, gate);
     wired = {
       join,
-      pipeline: livePipelineFor(inv, page, engine, recording, chat, gate, parts, (feed) => { participantAudio = feed; }, codecs, seat),
+      pipeline: livePipelineFor(inv, page, engine, recording, chat, sender, gate, parts, (feed) => { participantAudio = feed; }, codecs, seat),
       acts: teeActs(plane.acts, {
         'in-meeting': createActDispatch({ speak: createSpeakController(page, inv), chat: sender, ...plane.actAnswers }),
         'transcription-language': language.onAct,
@@ -134,29 +134,37 @@ export async function wireBrowserMeeting(inv: Invocation, env: NodeJS.ProcessEnv
  * page. Started at launch they would attach to a blank page that the navigation then destroys. A part that fails to
  * start is logged and the bot stays in the meeting (#593).
  */
-function livePipelineFor(
+export function livePipelineFor(
   inv: Invocation,
   page: BrowserSession['page'],
   engine: BotPipeline,
   recording: WiredSession['recording'],
   chat: MeetingChat,
+  sender: ChatSender,
   gate: RefusalGate,
   { telemetry, health }: SessionParts,
   onParticipantAudio: (feed: ParticipantAudio | undefined) => void,
   codecs: Array<CodecSeen | undefined>,
   seat?: TeamsSeat,
+  /** Makes the live sound feed; its tests give one that dials no address. */
+  feedFor: (inv: Invocation, gate: RefusalGate, chat: MeetingChatAccess) => ParticipantAudio | undefined = createParticipantAudio,
 ): Pipeline {
+  let feed: ParticipantAudio | undefined;
   const attachCapture = (on: BrowserSession['page']): Promise<() => Promise<void>> => {
     const nth = codecs.push(undefined) - 1;
     // One gate for the whole meeting: a refusal on the first page holds on the second.
     return startCaptureBridge(on, inv, engine, gate, telemetry.sink, chat.onLine, health.activity, health.retainedContext,
-      (source, obs) => { codecs[nth] = codecSeen(source, obs) ?? codecs[nth]; });
+      (source, obs) => { codecs[nth] = codecSeen(source, obs) ?? codecs[nth]; },
+      feed && ((seen) => feed?.people(seen)));
   };
   return createLivePipeline({
     // The chat notice goes out once capture, and so the chat reader, is up. When the meeting has to be told first, the
     // gate lets nothing through until then, and the recording below waits for it.
     startCapture: async () => {
-      const feed = createParticipantAudio(inv, gate, () => isChatRead(page, inv));
+      feed = feedFor(inv, gate, {
+        isRead: () => isChatRead(page, inv),
+        postNotice: async () => { const posted = await sender.send(inv.chatNotice!.trim()); return posted.sent && !posted.unseen; },
+      });
       onParticipantAudio(feed);
       let heard = false;
       try {
@@ -164,7 +172,13 @@ function livePipelineFor(
         heard = true;
         // The feed ends first, while the page still reads the chat; the session's close waits for its goodbye.
         return async () => { void feed?.close(); await stop(); };
-      } finally { await chat.announce(heard, (seen) => feed?.notice(seen)); }
+      } finally {
+        const announce = (): Promise<void> => chat.announce(heard, (seen) => feed?.notice(seen));
+        // Only a meeting that must be told first waits here for the page to say who is there: a recording must not start late.
+        const announced = feed && heard ? feed.beforeNotice().then(announce) : announce();
+        if (inv.chatNoticeFirst || !feed) await announced;
+        else void announced.catch((e) => console.error(`[bot] chat notice: not announced: ${serr(e)}`));
+      }
     },
     startRecording: recording ? async () => {
       if (gate.state !== 'open') return async () => {};

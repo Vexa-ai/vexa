@@ -2,17 +2,32 @@
  * The live sound of each participant, sent to the address its owner saved (participant-audio.v1). The folder's one door.
  *
  * It reads the sound the refusal gate lets through and keeps no second capture. Without `participantAudio` in the launch
- * nothing here runs. No sound goes out before the people in the meeting were told and can refuse (told.ts).
+ * nothing here runs. No sound goes out before the people in the meeting were told and can refuse (told.ts), and none from
+ * the moment somebody joins until they were told too (joinings.ts).
  */
 import type { Invocation } from '../config/index.js';
 import type { Frame, RefusalGate } from '../refusal/gate.js';
+import { Joinings, type JoiningTimes, type People } from './joinings.js';
 import type { Message, SoundOff, SoundState } from './messages.js';
 import { Sender, type SenderOptions } from './sender.js';
 import { ParticipantStreams } from './streams.js';
 import { Told } from './told.js';
 import { soundFrame, VERSION } from './wire.js';
 
+/** What the feed needs of the meeting. */
+export interface MeetingChatAccess {
+  /** Whether the bot reads the chat right now. */
+  isRead(): Promise<boolean>;
+  /** Post the notice once more; true once it stands in the chat. */
+  postNotice(): Promise<boolean>;
+}
+
 export interface ParticipantAudio {
+  /** The meeting page looked at who is there. */
+  people(seen: People): void;
+  /** Call before the notice is posted: it tells whoever is in the meeting now. Resolves when the page can say so, at the latest
+   *  after five seconds. */
+  beforeNotice(): Promise<void>;
   /** Whether the notice was seen in the meeting's chat. Until this is called with true, no sound goes out. */
   notice(seen: boolean): void;
   /** Take no more sound, send what waits, say goodbye. A second call waits for the first. */
@@ -20,6 +35,8 @@ export interface ParticipantAudio {
 }
 
 const SAMPLES_PER_MS = 16;
+/** How long the first notice waits for the page to say who is there. */
+const PEOPLE_WAIT_MS = 5_000;
 
 /** Where each participant's sound comes apart. Elsewhere the bot hears one mix, and no part of a mix is one person's. */
 const SEPARATE = new Set(['google_meet', 'zoom']);
@@ -29,10 +46,9 @@ const OFF: ReadonlySet<string> = new Set(['zoom']);
 export function createParticipantAudio(
   inv: Invocation,
   gate: RefusalGate,
-  /** Whether the bot reads the meeting's chat right now. */
-  isChatRead: () => Promise<boolean>,
+  chat: MeetingChatAccess,
   overrides: Partial<Pick<SenderOptions, 'dial' | 'resolver' | 'now' | 'retryMs' | 'log'>>
-    & { off?: ReadonlySet<string>; askChatEveryMs?: number } = {},
+    & { off?: ReadonlySet<string>; askChatEveryMs?: number; joinings?: JoiningTimes; peopleWaitMs?: number } = {},
 ): ParticipantAudio | undefined {
   const target = inv.participantAudio;
   if (!target) return undefined;
@@ -59,16 +75,22 @@ export function createParticipantAudio(
   const soundState = (): SoundState => ({ type: 'sound_state', on: said === null, reason: said, at_ms: now() });
   /** When sound was last allowed: what began before that was said to nobody but the meeting. */
   let allowedAtMs = 0;
-  const told = new Told(isChatRead, () => {
-    if (gate.closedFor) return;
-    said = told.off;
+  /** Why no sound goes out; null while it may. */
+  const off = (): SoundOff | null => told.off ?? joinings.off;
+  const changed = (): void => {
+    if (gate.closedFor || off() === said) return;
+    said = off();
     if (!said) allowedAtMs = now();
     console.log(`[bot] participant audio: ${said ? `no sound (${said})` : 'sound goes out'}`);
-    if (said) sender.forget();
+    // Sound that waits was said before somebody joined, to people who were told, and is still sent on this connection; without a chat nobody can say no to it.
+    if (told.off) sender.forget();
     sender.message(soundState());
     // Names wait like sound does: they are stated when it goes on.
     for (const message of standing()) sender.message(message);
-  }, overrides.askChatEveryMs);
+  };
+  let peopleSeen: () => void = () => {};
+  const joinings: Joinings = new Joinings(() => chat.postNotice(), () => told.off === null && !gate.closedFor, changed, now, overrides.joinings);
+  const told: Told = new Told(() => chat.isRead(), changed, overrides.askChatEveryMs);
   const greeting = (): Message[] => [{
     type: 'hello',
     version: VERSION,
@@ -83,9 +105,10 @@ export function createParticipantAudio(
     ...overrides,
     ...target,
     greeting,
+    soundOn: () => said === null,
   });
   const stopReading = gate.onPass((frame: Frame) => {
-    if (told.off) return;
+    if (off()) return;
     try {
       const beganMs = began(frame);
       if (beganMs < allowedAtMs) return;
@@ -104,9 +127,22 @@ export function createParticipantAudio(
   });
   let closing: Promise<void> | undefined;
   return {
-    notice: (seen) => told.notice(seen),
+    people(seen) {
+      joinings.saw(seen);
+      if (seen.readable) peopleSeen();
+    },
+    async beforeNotice() {
+      if (joinings.off === 'joinings_unseen') {
+        await new Promise<void>((resolve) => { peopleSeen = resolve; setTimeout(resolve, overrides.peopleWaitMs ?? PEOPLE_WAIT_MS).unref?.(); });
+      }
+      joinings.firstNoticeBegins();
+    },
+    notice(seen) {
+      if (seen) joinings.firstNoticeStands();
+      told.notice(seen);
+    },
     close: () => {
-      told.end(); stopReading();
+      told.end(); joinings.end(); stopReading();
       closing ??= sender.close().finally(stopListening);     // a refusal still counts while the last sound goes out
       return closing;
     },

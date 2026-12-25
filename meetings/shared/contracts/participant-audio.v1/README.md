@@ -67,13 +67,17 @@ Accept any frame length. Silence is not sent: place sound by its time, not by co
 ## When no sound goes out
 
 People in the meeting can refuse only when they were told how, and when the bot reads what they write. So no sound of anybody,
-and no name, leaves before the notice stands in the meeting's chat, and none while the bot cannot read the chat. No field of a request
-changes this. `sound_state` says which:
+and no name, leaves before the notice stands in the meeting's chat, and none while the bot cannot read the chat. Somebody who joins later
+may not see the notice, so from then on **everybody's** sound pauses until a new notice stands in the chat. No field of a request
+changes this. `sound_state` with `on: false` begins a pause and the next one with `on: true` ends it, each with its time in `at_ms`: what
+lies between is not silence, but sound that was not sent. `reason` says why:
 
 | `reason` | Meaning |
 |---|---|
 | `notice_pending` | the notice is not in the chat yet |
-| `notice_not_posted` | the notice could not be posted: no sound comes in this meeting |
+| `notice_not_posted` | the notice could not be posted, at the start or for somebody who joined, there after three tries: no more sound comes in this meeting |
+| `somebody_joined` | somebody joined, or may have joined while the bot could not see it; the sound goes on once a new notice stands in the chat |
+| `joinings_unseen` | the bot cannot see whether somebody joins. When it can again, `somebody_joined` follows |
 | `chat_unreadable` | the bot cannot read the chat, for example because the host switched it off. It looks about every two seconds, drops what still waits, and goes on when it can read again, after it has read what was written meanwhile |
 | `participant_refused`, `permission_withdrawn` | the sound ended for everybody |
 

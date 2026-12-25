@@ -19,17 +19,17 @@ off unless you ask for it, per meeting. There is no video.
 <Warning>
 **The name on a stream is Vexa's inference, never the platform's statement.** Google Meet moves its audio tracks
 between speakers and does not tell the bot whose sound a track carries. Names are least reliable while
-people talk over each other. In our test in Google Meet the name was wrong on 3 of 1,347 named pieces of sound (0.2%) while one person
-spoke, and on **31 of 74 (42%) while two spoke at once**. A piece is a quarter of a second. The test had three synthetic voices in
+people talk over each other. In our two tests in Google Meet the name was wrong on 8 of 2,716 named pieces of sound (0.3%) while one person
+spoke, and on **45 of 129 (35%) while two spoke at once**. A piece is a quarter of a second. The tests had three synthetic voices in
 a quiet room; a real meeting can be worse. Do not use a stream as proof of who said something. Two people with the same displayed name in
 Google Meet share one stream.
 </Warning>
 
-<Warning>
-**People who join later are not told.** The bot posts your notice once, when it is let in, and sends the sound of later joiners too.
-In our test in Google Meet ten bots joined after the notice was posted, and none of them saw it in the chat. Do not switch this on
-for a meeting that people can join late, unless you tell them yourself.
-</Warning>
+<Note>
+**The sound pauses for everybody when somebody joins.** Google Meet does not show a chat line to people who join after it was written. So the bot
+stops sending as soon as it sees somebody join, posts your notice again and goes on when it stands in the chat. Somebody who left and came
+back counts as new. See [Pauses](#pauses).
+</Note>
 
 You decide where the sound goes, so telling the people in the meeting, and having the right to receive their sound,
 is yours to take care of.
@@ -79,12 +79,27 @@ streams; binary messages carry the sound: 16-bit mono at 16 kHz with a 16-byte h
 
 - A stream keeps its number and its `participant_id` for the whole meeting. The id means nothing in another meeting.
 - `attribution: "person"` is one participant. `attribution: "unattributed"` is a track whose speaker is not known at
-  that moment; it has no name and can carry different people over time. In the test above that was 28% of the sound
-  (656 of 2,317 pieces).
+  that moment; it has no name and can carry different people over time. In the tests above that was 26% of the sound
+  (1,161 of 4,508 pieces).
 - `sound_state` says whether sound goes out at all, and if not, why. It comes right after the connection is made, and whenever it
   changes.
 - `stream_closed` means no more sound comes on that stream, because a participant refused. The message does not say who.
 - Silence is not sent. Place sound by the time in its header.
+
+### Pauses
+
+`sound_state` with `"on": false` begins a pause, and the next one with `"on": true` ends it. `at_ms` says when. The time between them is
+**not silence**: people may have spoken, and it was not sent to you. It is not sent later either. The transcript goes on.
+
+- **Somebody joins** (`somebody_joined`): the sound of everybody pauses, and the bot posts your notice again 8 seconds later. The sound goes on
+  once the notice stands in the chat.
+- **Many people join**: they get one notice together. After such a notice the next one waits at least a minute, and until nobody has
+  joined for 10 seconds. While people keep coming faster than that, the pause lasts: expect no sound in the first minutes of a large meeting.
+- **The bot cannot see whether somebody joins** (`joinings_unseen`), for example because Google changed the page: no sound, until it can see
+  again and the notice was posted again. A call so large that Google Meet shows no exact number of people gets no sound either.
+- **The notice does not show in the chat** after three tries (`notice_not_posted`): no more sound in this meeting.
+
+The bot sees a joining when Google Meet shows it, so a second or two of sound can still go out after somebody came in.
 
 **When somebody refuses:**
 
@@ -95,8 +110,7 @@ streams; binary messages carry the sound: 16-bit mono at 16 kHz with a 16-byte h
   `chat_unreadable`, and the sound goes on when the chat can be read again. The transcript does not stop.
 - If the notice could not be posted, no sound comes in this meeting (`notice_not_posted`). The bot stays for the transcript,
   unless you set `chat_notice_first`: then it leaves.
-- The notice is posted once, when the bot is let in. Somebody who joins later does not get it: tell them yourself. Vexa does not check
-  that your notice speaks of the sound or names a stop word.
+- The notice is posted when the bot is let in, and again when somebody joins. Vexa does not check that your notice speaks of the sound or names a stop word.
 - A line that was already in the chat when the bot first opened it does not count as a refusal.
 - If sound was still on its way at that moment, the bot cuts the connection instead of sending `stream_closed`. A new
   connection, if there is one, lists only the streams that go on.
@@ -109,8 +123,8 @@ libraries answer pings on their own. The meeting and the transcript never wait f
 ## On your own server
 
 It is switched off. Set `VEXA_PARTICIPANT_AUDIO=true` on the meetings API (Helm: `meetingApi.participantAudio`) once every
-service and the bot image are of a version that has it. People who join a meeting later are not told of the sound: read the warning at the
-top first.
+service and the bot image are of the same version. Versions 0.15.2 and 0.15.3 do not have
+the [pauses](#pauses), and people who join later are not told there: do not switch it on with them.
 
 Switch it off again before you go back to an earlier version. New requests are then refused with `422`, and a bot that was
 queued or is restarted joins without the sound. A bot already in a meeting goes on sending until it leaves; stop it to end
