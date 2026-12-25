@@ -89,6 +89,13 @@ class FakeBrain:
             assert record["rev"] == op["rev"], "stale rev"
             body = json.loads(op["body"]) if "body" in op else dict(json.loads(record["body"]), **op.get("set", {}))
             for entry in op.get("patch", []):              # top-level paths only here
+                if "check" in entry:                        # a guard {check, say}: here only a top-level field equal to a value
+                    check = entry["check"]
+                    assert check.get("op") == "eq" and len(check["args"]) == 2 and set(check["args"][0]) == {"$field"}, \
+                        "the double checks only {op: eq, args: [{$field: name}, value]}: %r" % (check,)
+                    if body.get(check["args"][0]["$field"]) != check["args"][1]:
+                        raise Refused409(entry["say"])
+                    continue
                 field = entry["path"][0]
                 if "old" in entry:
                     n = str(body.get(field, "")).count(entry["old"])

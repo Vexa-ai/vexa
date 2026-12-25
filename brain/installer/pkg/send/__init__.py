@@ -5,7 +5,7 @@ from .http import HttpBrain
 from .ports import Answer, Brain, Browser, NoAnswer, Refused
 from .names import names_in
 from .plain import tell
-from .request import Change, look, too_many_misfits, write, write_only
+from .request import UNKNOWN, Change, look, too_many_misfits, write, write_only
 from .say import log, refusal, say, say_before
 from .sign_in import SignedIn, sign_in
 from .stored import home

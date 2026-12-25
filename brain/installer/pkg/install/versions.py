@@ -2,8 +2,7 @@
 import ast
 import re
 
-from pkg.read import Refused
-from pkg.read.line import is_package_line
+from pkg.read import Refused, is_package_line
 
 
 def numbers(version):

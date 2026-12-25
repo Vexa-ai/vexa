@@ -36,7 +36,7 @@ class HttpBrain:
         too_long = 0
         for wait in (*AGAIN, None):
             status, body = self.ask("POST", "/v1/apply", request)
-            too_long += status == 503 and isinstance(body, dict) and body.get("reason") == TOO_LONG
+            too_long += status == 503 and refused(status, body).reason == TOO_LONG
             if status != 503 or wait is None or too_long == 2:
                 break
             time.sleep(wait)

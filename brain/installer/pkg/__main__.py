@@ -25,7 +25,6 @@ import time
 import traceback
 
 from pkg import install, read, schema, send
-from pkg.send.request import UNKNOWN
 
 VERBS = ("build", "try", "install", "back", "end", "signin")
 KINDS = ("new", "changed", "gone", "gains", "loses")     # misfits are looked at first: how many of a kind is for a person to accept
@@ -65,7 +64,7 @@ def main(args, brain=None):
     try:
         if options.only and not looking:
             send.say_before(changes)
-            written = UNKNOWN
+            written = send.UNKNOWN
             answer = send.write_only(brain, changes, options.only)
             written = "it was written"
             ended(answer, "written", 0)
@@ -82,7 +81,7 @@ def main(args, brain=None):
             send.tell("digest " + answer.digest)
         if looking or not (answer.changes or answer.access or answer.marked):
             return ended(answer, "looked", 0)
-        written = UNKNOWN
+        written = send.UNKNOWN
         send.write(brain, changes, options.digest or answer.digest)
         written = "it was written"
         return ended(answer, "written", 0)

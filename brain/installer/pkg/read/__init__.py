@@ -2,7 +2,7 @@
 
 from .folders import files, folders, from_disk, layer_of, layers, name_of, sources
 from .limits import cap_conditions, cap_when, core_automations, core_max_conditions
-from .line import AUDIENCES_PACKAGE, BASE, RULES_MAX, check_rules, package_line
+from .line import AUDIENCES_PACKAGE, BASE, RULES_MAX, check_rules, is_package_line, package_line
 from .modules import SECTIONS, check_update
 from .package import ClassSpec, PackageSpec, load
 from .values import (
