@@ -49,6 +49,13 @@ def _said(text: str, runnable: Runnable) -> str:
     return text.replace(runnable.secret_file.source, f"<{BOT_SECRET_FILE_ENV}>") if runnable.secret_file else text
 
 
+def _refused(verb: str, name: str, r, done: tuple[int, ...]) -> None:
+    """Raise when the daemon refused ``verb`` on the container: a stop must not be reported done over
+    a container that may still run. ``done`` holds the answers after which it no longer runs."""
+    if r.status_code not in done:
+        raise RuntimeError(f"docker {verb} {name} failed ({r.status_code}): {r.text.strip()[:200]}")
+
+
 class DockerBackend:
     name = "docker"
 
@@ -220,10 +227,13 @@ class DockerBackend:
         # leaves the meeting / flushes / posts its terminal callback on SIGTERM within <25s. The
         # daemon SIGKILLs after the grace, so termination is still guaranteed.
         grace = stop_grace_sec()
-        self.engine.request("POST", f"/containers/{h._impl}/stop?t={grace}", timeout=grace + 30)  # type: ignore[attr-defined]
+        r = self.engine.request("POST", f"/containers/{h._impl}/stop?t={grace}", timeout=grace + 30)  # type: ignore[attr-defined]
+        _refused("stop", h._impl, r, done=(204, 304, 404))  # type: ignore[attr-defined]
 
     def kill(self, h: WorkloadHandle) -> None:
-        self.engine.request("POST", f"/containers/{h._impl}/kill")  # type: ignore[attr-defined]
+        r = self.engine.request("POST", f"/containers/{h._impl}/kill")  # type: ignore[attr-defined]
+        # 409: it is not running.
+        _refused("kill", h._impl, r, done=(204, 404, 409))  # type: ignore[attr-defined]
 
     def cleanup(self, h: WorkloadHandle) -> None:
         # Reclaim MUST be truthful: a failed force-delete while the container may still be running

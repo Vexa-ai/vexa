@@ -36,6 +36,9 @@ from vexa_runtime.workload.store import InMemoryStore, OwnerResolver, WorkloadRe
 
 logger = logging.getLogger("vexa_runtime.workload")
 
+#: How long a stop waits for the exit of a workload it has killed before it says that none was seen.
+KILL_WAIT_SEC = 5.0
+
 
 class Runtime:
     def __init__(
@@ -64,6 +67,8 @@ class Runtime:
         self.owner_quota = owner_quota
         # Live, non-serializable backend handles. Empty on a fresh process (post-restart).
         self._handles: dict[str, WorkloadHandle] = {}
+        # Why each workload in `stopping` is being stopped, for when its end is seen later.
+        self._stop_reasons: dict[str, StopReason] = {}
 
     def _now(self) -> str:
         return datetime.fromtimestamp(self.clock.now(), timezone.utc).isoformat()
@@ -238,19 +243,19 @@ class Runtime:
         status = record.status
         # A running record with NO in-process handle (restart) re-derives one from the substrate,
         # so the exit-reflection below stays truthful across a runtime recreate.
-        handle = (
-            self._handle_for(workload_id)
-            if status.state == RuntimeState.running
-            else self._handles.get(workload_id)
-        )
-        # reflect a workload that exited on its own (only observable while we hold a live handle)
-        if status.state == RuntimeState.running and handle is not None:
+        live = status.state in (RuntimeState.running, RuntimeState.stopping)
+        handle = self._handle_for(workload_id) if live else self._handles.get(workload_id)
+        # reflect a workload that exited on its own, or whose stop was not confirmed when it was asked
+        # (only observable while we hold a live handle)
+        if live and handle is not None:
             code = self.backend.exit_code(handle)
             if code is not None:
+                asked = self._stop_reasons.pop(workload_id, None) if status.state is RuntimeState.stopping else None
                 status.state = RuntimeState.stopped
                 status.exitCode = code
                 status.stoppedAt = self._now()
-                status.stopReason = exit_reason(code, isinstance(self.backend, TellsOomKill) and self.backend.oom_killed(handle))
+                status.stopReason = asked or exit_reason(
+                    code, isinstance(self.backend, TellsOomKill) and self.backend.oom_killed(handle))
                 self._persist(record.spec, status)
                 self._emit(workload_id, RuntimeState.stopped, exitCode=code, stopReason=status.stopReason)
         return status
@@ -261,11 +266,12 @@ class Runtime:
         return [self.get(r.spec.workloadId) for r in self.store.list()]
 
     def notice_ended(self) -> list[str]:
-        """Look for running workloads that have ended by themselves, so that their event goes out without
-        anyone asking for them; return their ids. One listing of the substrate names the few to look at,
-        and `get` decides about each. A listing that found nothing says nothing: the substrate may not have
-        answered."""
-        running = [r.spec.workloadId for r in self.store.list() if r.status.state is RuntimeState.running]
+        """Look for running workloads that have ended by themselves, and stopping ones whose stop was not
+        confirmed when it was asked, so that their event goes out without anyone asking for them; return
+        their ids. One listing of the substrate names the few to look at, and `get` decides about each. A
+        listing that found nothing says nothing: the substrate may not have answered."""
+        live = (RuntimeState.running, RuntimeState.stopping)
+        running = [r.spec.workloadId for r in self.store.list() if r.status.state in live]
         lister = getattr(self.backend, "list_workload_containers", None)
         if lister is not None and running:
             listed = lister()
@@ -274,7 +280,7 @@ class Runtime:
         ended = []
         for workload_id in running:
             try:
-                if self.get(workload_id).state is not RuntimeState.running:
+                if self.get(workload_id).state not in live:
                     ended.append(workload_id)
             except Exception as e:  # noqa: BLE001 — one that cannot be read holds up no other
                 logger.warning("workload %s could not be looked at: %s", workload_id, e)
@@ -285,9 +291,11 @@ class Runtime:
         status = record.status
         if status.state in (RuntimeState.stopped, RuntimeState.destroyed):
             return status
-        status.state = RuntimeState.stopping
-        self._persist(record.spec, status)
-        self._emit(workload_id, RuntimeState.stopping)
+        if status.state is not RuntimeState.stopping:              # a stop asked again says it once
+            status.state = RuntimeState.stopping
+            self._persist(record.spec, status)
+            self._emit(workload_id, RuntimeState.stopping)
+        self._stop_reasons[workload_id] = reason
         h = self._handle_for(workload_id)                           # re-derives post-restart handles
         if h is not None:
             self.backend.terminate(h)                               # graceful SIGTERM + grace window
@@ -296,9 +304,19 @@ class Runtime:
                 time.sleep(0.02)
             if self.backend.exit_code(h) is None:
                 self.backend.kill(h)                                # force after grace
+                deadline = time.time() + KILL_WAIT_SEC
+                while self.backend.exit_code(h) is None and time.time() < deadline:
+                    time.sleep(0.02)
             code = self.backend.exit_code(h)
+            if code is None:
+                # No exit was seen: the workload may still run. It stays `stopping`: `get` and the
+                # ended-workload round report it once its end is seen, and a stop asked again tries again.
+                raise RuntimeError(f"workload {workload_id}: no exit was seen after its stop")
         else:
             code = None                                             # no live handle (post-restart stop)
+        self._stop_reasons.pop(workload_id, None)
+        if status.state is RuntimeState.stopped:
+            return status                    # a `get` beside this stop saw the end and reported it
         status.state = RuntimeState.stopped
         status.exitCode = code
         status.stoppedAt = self._now()

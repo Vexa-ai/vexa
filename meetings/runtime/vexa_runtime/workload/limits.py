@@ -27,12 +27,12 @@ class Enforcer:
 
     def sweep(self) -> list[str]:
         """Stop every running workload past a limit, with `max_lifetime` or `idle_timeout`; return their
-        ids. One that cannot be stopped is logged and tried again at the next sweep."""
+        ids. One that cannot be stopped stays `stopping`, is logged and is tried again at the next sweep."""
         stopped: list[str] = []
         running: set[str] = set()
         for record in self.runtime.store.list():
             workload_id = record.spec.workloadId
-            if record.status.state is not RuntimeState.running:
+            if record.status.state not in (RuntimeState.running, RuntimeState.stopping):
                 continue
             running.add(workload_id)
             reason = self._passed(record.spec, record.status.startedAt)
@@ -40,7 +40,7 @@ class Enforcer:
                 continue
             try:
                 # One that ended by itself keeps its own exit code and reason.
-                if self.runtime.get(workload_id).state is not RuntimeState.running:
+                if self.runtime.get(workload_id).state not in (RuntimeState.running, RuntimeState.stopping):
                     continue
                 self.runtime.stop(workload_id, reason=reason)
             except Exception as e:  # noqa: BLE001 — one that cannot be stopped holds up no other

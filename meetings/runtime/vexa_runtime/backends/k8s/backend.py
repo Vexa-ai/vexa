@@ -127,19 +127,24 @@ class K8sBackend:
             raise ApiError("POST", path, status, out)
         return out
 
-    def _delete_pod(self, name: str, grace_sec: Optional[int] = None) -> None:
+    def _delete_pod(self, name: str, grace_sec: Optional[int] = None, *, refused_raises: bool = False) -> None:
         """Delete a Pod (verb delete) without waiting for it to go; gone already is fine. ``grace_sec``
-        0 is the forced delete; None is the Pod's own grace period. Never raises: every caller treats
-        a delete as best effort and reads the Pod back when it needs to know."""
+        0 is the forced delete; None is the Pod's own grace period. A delete the API server refuses or
+        does not answer is logged, and raised when ``refused_raises``: a stop or a removal must not be
+        reported done over a Pod that is still there."""
         path = self._path("pods", name)
         try:
             status, out = api_server.call("DELETE", path, body=None if grace_sec is None else
                                {"apiVersion": "v1", "kind": "DeleteOptions", "gracePeriodSeconds": int(grace_sec)})
         except Exception as exc:  # noqa: BLE001
             log.warning("delete pod %s: %s", name, exc)
+            if refused_raises:
+                raise
             return
         if status not in (200, 202, 404):
             log.warning("%s", ApiError("DELETE", path, status, out))
+            if refused_raises:
+                raise ApiError("DELETE", path, status, out)
 
     def start(
         self,
@@ -419,13 +424,13 @@ class K8sBackend:
         return h._impl in self._oom  # type: ignore[attr-defined]
 
     def terminate(self, h: WorkloadHandle) -> None:      # graceful: SIGTERM + grace, then SIGKILL
+        self._delete_pod(h._impl, grace_sec=stop_grace_sec(), refused_raises=True)  # type: ignore[attr-defined]
         self._stopping.add(h._impl)  # type: ignore[attr-defined]
-        self._delete_pod(h._impl, grace_sec=stop_grace_sec())  # type: ignore[attr-defined]
 
     def kill(self, h: WorkloadHandle) -> None:           # force: immediate SIGKILL + drop the object
+        self._delete_pod(h._impl, grace_sec=0, refused_raises=True)  # type: ignore[attr-defined]
         self._stopping.add(h._impl)  # type: ignore[attr-defined]
-        self._delete_pod(h._impl, grace_sec=0)  # type: ignore[attr-defined]
 
     def cleanup(self, h: WorkloadHandle) -> None:
         self._stopping.discard(h._impl)  # type: ignore[attr-defined]
-        self._delete_pod(h._impl, grace_sec=0)  # type: ignore[attr-defined]
+        self._delete_pod(h._impl, grace_sec=0, refused_raises=True)  # type: ignore[attr-defined]
