@@ -35,12 +35,13 @@ each function it replaces, and TRIGGER on `meetings` while the trigger is not ma
 the right, the object and the statement to give, for example `GRANT TRIGGER ON meetings TO <identity login>;`,
 given by the owner of `meetings`.
 
-In the transaction that first makes `legal_holds` and `retention_policies`, the start gives them to each login that
-may update or delete `meetings` (from that table's own grants, its owner included), and only the rights that login
-holds on `meetings`: `legal_holds` at most SELECT, INSERT, UPDATE and its id sequence; `retention_policies` at most
-SELECT, INSERT, UPDATE, DELETE. A login that may only read `meetings` gets nothing, and PUBLIC nothing. A later
+In the transaction that makes `legal_holds` and `retention_policies`, and only on the tables that transaction made, the
+start gives them to each login that can delete a meeting: deleting one updates a finished meeting's row and deletes a
+plan's row, so such a login holds both UPDATE and DELETE on `meetings` (from that table's own grants, its owner
+included). It gives only the rights that login holds on `meetings`: `legal_holds` at most SELECT, INSERT, UPDATE and its id sequence; `retention_policies` at most
+SELECT, INSERT, UPDATE, DELETE. A login that only reads or only updates `meetings` gets nothing, and PUBLIC nothing. A later
 start gives nothing, so a right taken away stays taken away. Tables made by an earlier start that gave no rights
-keep none: meeting-api's `/ready` then answers 503 with the statements their owner gives, and is ready once given.
+keep none: meeting-api's `/ready` then answers 503 with the statements their owner gives (read_log's too), no wider than the start would give, and is ready once given.
 
 To take the schema out as well, in this order, because the trigger needs the functions and they need the table:
 
