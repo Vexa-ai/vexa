@@ -28,9 +28,9 @@ if __name__ == "__main__" and not __package__:
 
 from .release import compile_package, ids
 from .read import folders, from_disk
+from .corepath import OPEN as REPO   # brain/: broker/ stands beside it
 from .corepath import packages_root
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))     # brain/: broker/ stands beside it
 PINS = os.path.join("..", "broker", "vexa_broker", "outside", "connection_pins.v1.json")
 NOBODY = "00000000-0000-0000-0000-000000000000"      # a list that pins no caller needs no installer
 UNPACKAGED = os.path.join("..", "broker", "tests", "declarations_unpackaged.json")

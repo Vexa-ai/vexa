@@ -15,8 +15,7 @@ def check_beside(manifest, parts, others_of, target_of):
     for path, content in parts.items():
         if path.startswith("types/") and not path.endswith(".seed.json"):
             body = json.loads(content)
-            joined = ((body.get("list_view") or {}).get("joined") or {}).get("columns") or []
-            own[("columns", "type:" + body["name"])] = [c.get("key") for c in joined if isinstance(c, dict)]
+            own[("columns", "type:" + body["name"])] = joined_keys(body)
             own[("section", "type:" + body["name"])] = section_titles_of((body.get("composition") or {}).get("page"))
     if not mine and not any(own.values()):
         return
