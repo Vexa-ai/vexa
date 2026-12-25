@@ -85,6 +85,7 @@ export default function CalendarPage() {
         toast.warning("Bot name saved, but meeting metadata sync needs attention", {
           description: (error as Error).message,
         });
+        return;
       }
       toast.success(`${calendar.name} bot name saved`);
     } catch (error) {
