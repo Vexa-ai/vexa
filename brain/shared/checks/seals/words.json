@@ -2766,17 +2766,19 @@
    "takes": 1
   },
   "core/api/records/changes.py": {
-   "ask": 3,
-   "asked": 1,
+   "ask": 4,
+   "asked": 2,
    "changes": 1,
-   "ends": 2,
-   "hold": 2,
+   "ends": 4,
+   "hold": 3,
+   "install": 1,
    "join": 1,
    "min": 2,
    "never": 4,
    "our": 1,
-   "page": 2,
-   "row": 2,
+   "page": 3,
+   "part": 5,
+   "row": 4,
    "rule": 1,
    "url": 1,
    "waiting": 2,
@@ -3500,13 +3502,15 @@
    "ask": 1,
    "asked": 1,
    "broker": 8,
-   "changes": 7,
-   "hold": 3,
+   "changes": 8,
+   "ends": 2,
+   "hold": 4,
    "makes": 1,
    "min": 2,
    "moved": 5,
    "never": 11,
    "page": 1,
+   "part": 1,
    "seen": 3,
    "takes": 3,
    "triggers": 13,
@@ -3520,10 +3524,11 @@
    "ask": 3,
    "asked": 1,
    "broker": 7,
-   "changes": 1,
+   "changes": 5,
    "context": 2,
    "ends": 9,
    "hold": 8,
+   "join": 1,
    "moved": 1,
    "never": 3,
    "release": 1,
@@ -4259,7 +4264,7 @@
    "ask": 6,
    "asked": 2,
    "changes": 1,
-   "ends": 3,
+   "ends": 4,
    "hold": 2,
    "join": 2,
    "never": 1,
@@ -4282,11 +4287,11 @@
   "core/sql/access/decision.sql": {
    "ask": 6,
    "asked": 2,
-   "changes": 1,
+   "changes": 3,
    "connect": 3,
    "ends": 10,
    "gate": 2,
-   "hold": 3,
+   "hold": 7,
    "join": 8,
    "makes": 3,
    "never": 6,
@@ -4296,7 +4301,7 @@
    "rule": 15,
    "takes": 1,
    "triggers": 1,
-   "who": 9
+   "who": 10
   },
   "core/sql/access/guard.sql": {
    "account": 1,
@@ -4316,20 +4321,25 @@
    "who": 6
   },
   "core/sql/access/joining.sql": {
-   "account": 21,
-   "ends": 4,
+   "account": 22,
+   "ends": 5,
    "hold": 2,
    "join": 6,
    "rule": 4,
+   "takes": 1,
    "who": 2
   },
   "core/sql/access/lost-rights.sql": {
-   "changes": 2,
-   "ends": 10,
+   "changes": 4,
+   "ends": 15,
+   "hold": 1,
    "makes": 2,
+   "min": 1,
+   "moved": 5,
    "never": 3,
    "rule": 1,
-   "who": 1
+   "takes": 1,
+   "who": 4
   },
   "core/sql/access/operator.sql": {
    "account": 2,
@@ -4356,14 +4366,14 @@
    "asked": 4,
    "broker": 6,
    "changes": 1,
-   "connect": 11,
+   "connect": 10,
    "ends": 1,
    "gate": 15,
    "hold": 5,
    "never": 6,
    "package": 2,
-   "row": 22,
-   "rule": 55,
+   "row": 21,
+   "rule": 52,
    "takes": 2,
    "who": 2
   },
@@ -4408,7 +4418,7 @@
    "approves": 3,
    "ask": 2,
    "broker": 3,
-   "changes": 9,
+   "changes": 11,
    "charge": 1,
    "context": 1,
    "email": 2,
@@ -4420,18 +4430,18 @@
    "mail": 2,
    "moved": 1,
    "never": 1,
-   "note": 119,
-   "notes": 54,
-   "package": 27,
-   "page": 4,
-   "part": 1,
-   "plan": 69,
+   "note": 111,
+   "notes": 50,
+   "package": 22,
+   "page": 3,
+   "part": 2,
+   "plan": 65,
    "release": 3,
    "row": 1,
-   "rule": 14,
+   "rule": 12,
    "seen": 3,
    "sources": 1,
-   "takes": 116,
+   "takes": 113,
    "test": 2,
    "who": 11
   },
@@ -4472,6 +4482,7 @@
    "who": 1
   },
   "core/sql/operating/report.sql": {
+   "budget": 3,
    "email": 2,
    "hold": 1,
    "mail": 2
@@ -4558,13 +4569,14 @@
    "ask": 1,
    "changes": 1,
    "ends": 1,
-   "gate": 4,
+   "gate": 5,
    "lands": 5,
    "never": 4,
    "package": 2,
    "plan": 1,
    "row": 3,
    "rule": 2,
+   "takes": 1,
    "triggers": 1
   },
   "core/sql/packages/release-checks.sql": {
@@ -4606,7 +4618,7 @@
    "asked": 2,
    "changes": 13,
    "ends": 7,
-   "hold": 3,
+   "hold": 4,
    "install": 22,
    "makes": 2,
    "meet": 2,
@@ -4618,7 +4630,7 @@
    "plan": 29,
    "release": 178,
    "row": 1,
-   "stage": 18,
+   "stage": 20,
    "takes": 2,
    "triggers": 1,
    "waiting": 2,
@@ -4664,10 +4676,13 @@
   "core/sql/reading/changes.sql": {
    "ask": 1,
    "changes": 2,
-   "ends": 1,
-   "page": 1,
-   "row": 2,
-   "seen": 3,
+   "ends": 2,
+   "hold": 3,
+   "never": 1,
+   "page": 3,
+   "part": 2,
+   "seen": 4,
+   "takes": 1,
    "who": 1
   },
   "core/sql/reading/conditions.sql": {
@@ -4690,6 +4705,7 @@
    "who": 3
   },
   "core/sql/reading/heads.sql": {
+   "ask": 1,
    "hold": 1,
    "never": 1,
    "opened": 4,
@@ -4780,7 +4796,7 @@
    "who": 5
   },
   "core/sql/records/ends.sql": {
-   "ends": 2,
+   "ends": 3,
    "hold": 2,
    "makes": 1,
    "min": 1,
@@ -4790,15 +4806,16 @@
   },
   "core/sql/records/erase.sql": {
    "budget": 2,
-   "email": 1,
-   "ends": 1,
-   "mail": 1,
-   "never": 1,
+   "changes": 2,
+   "ends": 3,
+   "hold": 2,
+   "moved": 2,
+   "never": 2,
    "package": 1,
-   "row": 1,
-   "rule": 4,
-   "takes": 1,
-   "who": 1
+   "row": 2,
+   "rule": 5,
+   "takes": 3,
+   "who": 5
   },
   "core/sql/records/history.sql": {
    "approves": 24,
@@ -5038,6 +5055,74 @@
    "stage": 9,
    "takes": 2,
    "who": 2
+  },
+  "core/sql/steps/121.sql": {
+   "ask": 3,
+   "asked": 3,
+   "budget": 3,
+   "email": 2,
+   "hold": 9,
+   "mail": 2,
+   "min": 1,
+   "never": 2,
+   "package": 5,
+   "part": 4,
+   "row": 1,
+   "rule": 2,
+   "seen": 1,
+   "takes": 1,
+   "who": 1
+  },
+  "core/sql/steps/122.sql": {
+   "account": 4,
+   "budget": 3,
+   "changes": 4,
+   "email": 2,
+   "ends": 7,
+   "gate": 2,
+   "hold": 6,
+   "join": 3,
+   "mail": 2,
+   "makes": 3,
+   "min": 2,
+   "moved": 3,
+   "never": 6,
+   "package": 6,
+   "release": 1,
+   "row": 3,
+   "rule": 2,
+   "takes": 2,
+   "triggers": 1,
+   "who": 8
+  },
+  "core/sql/steps/123.sql": {
+   "account": 10,
+   "ask": 1,
+   "asked": 1,
+   "budget": 4,
+   "changes": 15,
+   "connect": 4,
+   "email": 2,
+   "ends": 10,
+   "hold": 4,
+   "install": 8,
+   "join": 3,
+   "mail": 2,
+   "makes": 2,
+   "moved": 7,
+   "never": 7,
+   "package": 29,
+   "page": 2,
+   "part": 10,
+   "plan": 7,
+   "release": 56,
+   "row": 3,
+   "rule": 5,
+   "shell": 3,
+   "stage": 6,
+   "takes": 3,
+   "waiting": 1,
+   "who": 8
   },
   "core/sql/steps/13.sql": {
    "hold": 1,
@@ -5682,7 +5767,8 @@
    "triggers": 1
   },
   "core/sql/steps/leftovers": {
-   "never": 1
+   "never": 1,
+   "rule": 1
   },
   "core/sql/steps/new-step": {
    "min": 2,
@@ -5715,6 +5801,7 @@
    "release": 1,
    "row": 1,
    "seen": 1,
+   "takes": 1,
    "who": 2
   },
   "core/sql/work/queue.sql": {
@@ -8954,7 +9041,7 @@
    "meet": 2,
    "min": 7,
    "package": 10,
-   "ref": 75,
+   "ref": 81,
    "release": 28,
    "released": 4,
    "rule": 8,
@@ -8973,18 +9060,19 @@
   "shared/contracts/sql.v1/sql.schema.json": {
    "account": 3,
    "broker": 1,
-   "changes": 5,
+   "changes": 7,
    "charge": 1,
    "context": 1,
    "ends": 5,
    "join": 6,
    "lands": 1,
    "moved": 1,
-   "package": 10,
+   "package": 8,
    "page": 1,
+   "part": 1,
    "ref": 5,
    "release": 2,
-   "rule": 11,
+   "rule": 9,
    "seen": 1,
    "who": 9
   },
@@ -9003,14 +9091,29 @@
   },
   "shared/contracts/worker.v1/README.md": {
    "changes": 5,
-   "never": 3
+   "ends": 1,
+   "hold": 1,
+   "never": 4,
+   "part": 2
+  },
+  "shared/contracts/worker.v1/golden/accept-13-a-piece-of-one-transaction.json": {
+   "part": 1
+  },
+  "shared/contracts/worker.v1/golden/accept-14-a-piece-answers-two-facts-oldest-first.json": {
+   "part": 1
+  },
+  "shared/contracts/worker.v1/golden/refuse-12-a-piece-with-no-end.json": {
+   "part": 1
   },
   "shared/contracts/worker.v1/worker.schema.json": {
    "changes": 1,
-   "description": 20,
+   "description": 31,
    "draft": 1,
+   "ends": 1,
    "min": 2,
-   "ref": 16
+   "never": 1,
+   "part": 2,
+   "ref": 22
   }
  },
  "clean": {
