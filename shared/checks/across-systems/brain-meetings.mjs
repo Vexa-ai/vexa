@@ -163,10 +163,6 @@ function checkWebhook(root, errs) {
       for (const [field, format] of Object.entries(SHA256_TS))
         if (!format.test(header(golden, spec[field]) ?? ""))
           errs.push(`${at}: ${spec[field]} (the hook's ${field}) is missing or not in the shape of ${spec.format}`);
-    } else if (shape === "MeetingData") {
-      // Part of an Envelope's open `data`, which the hook takes as it is: held to the contract alone.
-      const bad = sent(shape, golden);
-      if (bad) errs.push(`${at}: not a webhook.v1 ${shape}: ${bad}`);
     } else errs.push(`${at}: ${shape} is a shape this check does not compare with the broker's hook`);
   }
   return { goldens: goldens.length, events: items?.length ?? 0 };
