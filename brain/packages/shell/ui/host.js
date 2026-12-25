@@ -999,7 +999,7 @@
   }
   function boardPage(label, flow, recs, bv, kind, more, titles, owner, type, from, create, whens, owners) {
     if (typeof from === "string" && typeof bv.src === "string") recs = recs.filter(function (rec) { var b = parse(rec.body) || {}; return b[bv.src] === from });   // only the cards from that record
-    var L = shellWords().LABELS, open = Object.keys(flow.stages).filter(function (s) { return flow.stages[s] && (flow.stages[s].kind !== "final" || s === bv.done || s === bv.fold) });
+    var L = shellWords().LABELS, MISSING = shellWords().MISSING, open = Object.keys(flow.stages).filter(function (s) { return flow.stages[s] && (flow.stages[s].kind !== "final" || s === bv.done || s === bv.fold) });
     // the owner filter: everyone, then each owner the open cards name, most cards first; a press narrows the board to theirs
     // owner (board key): the field holding the id of the record that owes the card; a tab is that record, named by it, so one
     // Person is one tab however its name was copied, and two people who share a name stay two; no id read: the copied name (sub)
@@ -3264,7 +3264,7 @@
       // another field the links may miss some: what they give is told early (soon), and the search through that kind goes on
       linkedOf: function (spec, recs) {   // {rowId: {field: value}} for these rows, Can't check where no read proves one
         var ids = recs.map(function (rec) { return String(rec.id) }).filter(function (id, i, a) { return ID.test(id) && a.indexOf(id) === i }), kinds = {}, reads = [];
-        var cant = shellWords().LABELS.cant_check || MISSING, self = this;
+        var cant = shellWords().LABELS.cant_check || shellWords().MISSING, self = this;
         Object.keys(spec).forEach(function (k) { kindsOf(spec[k]).forEach(function (t) { kinds[t] = true }) });
         // a column with its own words: whether the reader reads any record of its kind at all, and their connections, asked once
         var worded = Object.keys(spec).filter(function (k) { return saysOf(spec[k]) && typeof spec[k].kind === "string" });
