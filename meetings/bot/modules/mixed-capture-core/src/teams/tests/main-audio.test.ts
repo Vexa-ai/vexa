@@ -87,13 +87,15 @@ const stream = (...ids: string[]): StreamLike => ({ getAudioTracks: () => ids.ma
 // and not one word ever transcribed — no boundaries, no turns, every speaker hint missed. ──
 {
   check('a mix that has never been captured is NOT yet silent (no premature abandon)',
-    mainAudioProvedSilent({ captureStartedMs: null, energeticMs: 0, nowMs: 1_000_000 }) === false);
+    mainAudioProvedSilent({ captureStartedMs: null, energeticMs: 0, othersEnergeticMs: 500, nowMs: 1_000_000 }) === false);
   check('inside the silence window it is given the benefit of the doubt',
-    mainAudioProvedSilent({ captureStartedMs: 1_000_000, energeticMs: 0, nowMs: 1_010_000, silenceMs: 20_000 }) === false);
+    mainAudioProvedSilent({ captureStartedMs: 1_000_000, energeticMs: 0, othersEnergeticMs: 500, nowMs: 1_010_000, silenceMs: 20_000 }) === false);
   check('a mix that carried ANY energy is never abandoned, however quiet the room since',
-    mainAudioProvedSilent({ captureStartedMs: 1_000_000, energeticMs: 40, nowMs: 9_000_000, silenceMs: 20_000 }) === false);
-  check('captured past the window with zero energy is proved dead',
-    mainAudioProvedSilent({ captureStartedMs: 1_000_000, energeticMs: 0, nowMs: 1_020_000, silenceMs: 20_000 }) === true);
+    mainAudioProvedSilent({ captureStartedMs: 1_000_000, energeticMs: 40, othersEnergeticMs: 500, nowMs: 9_000_000, silenceMs: 20_000 }) === false);
+  check('captured past the window with zero energy while another track spoke is proved dead',
+    mainAudioProvedSilent({ captureStartedMs: 1_000_000, energeticMs: 0, othersEnergeticMs: 500, nowMs: 1_020_000, silenceMs: 20_000 }) === true);
+  check('a quiet room is not a dead mix: nobody spoke on any track',
+    mainAudioProvedSilent({ captureStartedMs: 1_000_000, energeticMs: 0, othersEnergeticMs: 0, nowMs: 9_000_000, silenceMs: 20_000 }) === false);
 }
 
 // ── 9. The verdict changes the pick: a PRESENT but silent mix falls back to every track. ──

@@ -60,6 +60,8 @@ export interface MainAudioSilentObservation {
 export interface TeamsMixSelection {
   /** The streams to feed the mixer. */
   streams: StreamLike[];
+  /** The streams that carry a live `mainAudio` track, whether or not they are picked. */
+  main: StreamLike[];
   /** 'main-audio' — the mix alone · 'waiting' — inside grace, capture nothing yet ·
    *  'fallback-all' — capturing everything, because the mix never appeared OR never carried sound. */
   outcome: 'main-audio' | 'waiting' | 'fallback-all';
@@ -86,15 +88,21 @@ export const TEAMS_MAIN_AUDIO_ENERGY_RMS = 0.006;
  * csrc back to pyannote only after CSRC_DEATH_MS of ENERGETIC audio, which silence never supplies.
  * Presence is not liveness, and this is the check that says so.
  *
+ * A quiet room is not a dead mix: when nobody has spoken yet, the other tracks are silent too, and
+ * giving the mix up then would double-feed the rest of the call. So the mix is dead only when another
+ * track carried sound that the mix did not.
+ *
  * @param captureStartedMs  when the picked mix first produced a capture callback (null = not yet)
  * @param energeticMs       accumulated ms of audio at or above the energy floor
+ * @param othersEnergeticMs ms of audio at or above the energy floor heard on the tracks left out of the mix
  */
 export function mainAudioProvedSilent(
-  { captureStartedMs, energeticMs, nowMs, silenceMs = TEAMS_MAIN_AUDIO_SILENCE_MS }:
-    { captureStartedMs: number | null; energeticMs: number; nowMs: number; silenceMs?: number },
+  { captureStartedMs, energeticMs, othersEnergeticMs, nowMs, silenceMs = TEAMS_MAIN_AUDIO_SILENCE_MS }:
+    { captureStartedMs: number | null; energeticMs: number; othersEnergeticMs: number; nowMs: number; silenceMs?: number },
 ): boolean {
   if (captureStartedMs === null) return false;   // nothing captured yet — not evidence of silence
   if (energeticMs > 0) return false;             // it spoke at least once; it is a real mix
+  if (!(othersEnergeticMs > 0)) return false;    // nobody has spoken anywhere: a quiet room
   return nowMs - captureStartedMs >= silenceMs;
 }
 
@@ -132,7 +140,7 @@ export function selectTeamsMixStreams(
     { firstMissMs: number | null; nowMs: number; graceMs?: number; mainAudioSilent?: boolean; mainAudioCapturedMs?: number },
 ): TeamsMixSelection {
   const main = (streams || []).filter(hasMainAudio);
-  if (main.length && !mainAudioSilent) return { streams: main, outcome: 'main-audio' };
+  if (main.length && !mainAudioSilent) return { streams: main, main, outcome: 'main-audio' };
 
   // The mix is THERE but proved silent: take everything instead. Doubled words are recoverable;
   // a silent meeting is not. Re-emitted on every rescan, like the absent case, so a bot running on
@@ -140,6 +148,7 @@ export function selectTeamsMixStreams(
   if (main.length && mainAudioSilent) {
     return {
       streams: streams || [],
+      main,
       outcome: 'fallback-all',
       observation: {
         kind: 'main-audio-silent',
@@ -154,10 +163,11 @@ export function selectTeamsMixStreams(
   }
 
   const waitedMs = firstMissMs === null ? 0 : Math.max(0, nowMs - firstMissMs);
-  if (waitedMs < graceMs) return { streams: [], outcome: 'waiting' };
+  if (waitedMs < graceMs) return { streams: [], main, outcome: 'waiting' };
 
   return {
     streams: streams || [],
+    main,
     outcome: 'fallback-all',
     observation: {
       kind: 'main-audio-absent',
