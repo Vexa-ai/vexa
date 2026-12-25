@@ -21,8 +21,8 @@ from .tool_models import (_DB_ID_DESC, _DELETE_ASKED_DESC, _DELETE_REFUSED, _ID_
 TRANSCRIPT_PAGE = 200
 
 
-#: How long the lookup after a refused request waits, so that the request and its lookup together
-#: stay within about one tool call's time.
+#: How long the lookup after a refused request waits: the tool answers at most this long after the
+#: request itself has answered.
 LOOKUP_TIMEOUT_S = 10.0
 
 #: The meeting statuses in which a bot is in the meeting or on its way in (meeting-api's running statuses,
@@ -30,6 +30,10 @@ LOOKUP_TIMEOUT_S = 10.0
 BOT_IN_MEETING_STATUSES = frozenset({
     "requested", "joining", "awaiting_admission", "needs_help", "needs_human_help", "active",
 })
+
+#: A bot the person asked for that waits for a free place: meeting-api refuses a second request for
+#: its meeting as it does for a running one.
+BOT_WAITING_STATUSES = frozenset({"queued"})
 
 
 def with_meeting_refs(result: Any) -> Any:
@@ -155,9 +159,10 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
         try:
             return await make_request("POST", url, api_key, payload)
         except HTTPException as e:
-            # A 409 is a bot already in this meeting, or another refusal (a stop that wins, a stored
-            # sign-in busy elsewhere). Its detail always goes back; `already_exists` and the meeting
-            # only when a bot runs in it, `refused` otherwise.
+            # A 409 is a bot already in this meeting or waiting for it, or another refusal (a stop
+            # that wins, a stored sign-in busy elsewhere). Its detail always goes back;
+            # `already_exists` and the meeting only when a bot runs in it or waits for it, `refused`
+            # otherwise.
             if e.status_code == 409:
                 platform = payload.get("platform")
                 native = payload.get("native_meeting_id")
@@ -167,7 +172,7 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
                 rows = meetings.get("meetings") if isinstance(meetings, dict) else None
                 for m in rows if isinstance(rows, list) else []:
                     if (isinstance(m, dict) and m.get("platform") == platform and m.get("native_meeting_id") == native
-                            and m.get("status") in BOT_IN_MEETING_STATUSES):
+                            and m.get("status") in BOT_IN_MEETING_STATUSES | BOT_WAITING_STATUSES):
                         return {"status": "already_exists", "detail": detail, "meeting": m}
                 return {"status": "refused", "detail": detail}
             raise

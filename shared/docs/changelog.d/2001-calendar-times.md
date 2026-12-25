@@ -4,8 +4,8 @@
   stored as the same instant in UTC.
 - **A meeting whose bot needs help stays in the meetings list.** `exclude_planned=true` on `GET /bots`
   and `GET /meetings` dropped a meeting while its bot waited for the person's help.
-- **Saving a calendar address through `PUT /user/calendar` connects a paused calendar.** Before, the
-  answer said the address was set while the calendar stayed paused and none of its meetings was joined.
+- **`GET /user/calendar` says when the calendar is paused.** Its answer carries `paused`. Saving a new address
+  through `PUT /user/calendar` keeps a pause the person set; only `PATCH /user/calendars/{id}` lifts it.
 - **The webhook address is stored without the spaces around it**, as it was checked, and is shown back
   and delivered to that way.
 - **Invitees given to `POST /meetings` or `PATCH /meetings/{id}` are listed as invited** where meeting

@@ -50,7 +50,10 @@ kubectl create secret generic vexa-connections-keys \
 Then set `credentialBroker.existingSecret: vexa-connections-keys`. Back up `store.key`: losing it makes
 every stored credential unreadable. To change `store.key`, also move `secrets.sqlite` out of the broker's state
 directory: a store whose every row was written under another key keeps the broker not ready (`kind: integrity`),
-and each person connects their accounts again. The NetworkPolicy needs a network plugin that enforces policies.
+and each person connects their accounts again. The rest of the state directory (`metadata.sqlite`, the
+connections' metadata and the audit log) stays. In Docker Compose that directory is the `connections-state`
+volume: removing the volume, as the compose file's comment says, also removes the metadata and the audit
+log. The NetworkPolicy needs a network plugin that enforces policies.
 
 ## Using your own OpenBao
 

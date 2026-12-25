@@ -79,7 +79,8 @@ function buildEvents(
     failed: -1,
   };
 
-  // A bot that asks for help has got as far as joining; it may still reach the waiting room after.
+  // A bot asks for help from joining or from the waiting room. The log knows only the status now, so
+  // it shows the steps every such bot has passed, up to joining.
   const currentStep = needsHelp(status) ? STATUS_ORDER.joining : STATUS_ORDER[status] ?? -1;
 
   // 1. Connection: only while this page's own socket is open or opening

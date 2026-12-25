@@ -6,7 +6,7 @@ gateway's answer naming the hop that was slow. The outer hop must outlast the in
 """
 from vexa_mcp import register
 
-GATEWAY_FORWARD_TIMEOUT_S = 30.0  # gateway.adapters.FORWARD_TIMEOUT_S
+GATEWAY_FORWARD_TIMEOUT_S = 30.0  # vexa_gateway.forward.http.FORWARD_BUDGET_S
 
 
 def test_the_tool_call_outlasts_the_gateway_forward():

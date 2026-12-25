@@ -143,7 +143,7 @@ manifest `note` says which); `parse_meeting_link` and `report_issue` are edge lo
 | Tool | Wraps |
 |---|---|
 | `parse_meeting_link` | pure (no gateway hop) — URL → platform / native_meeting_id / passcode |
-| `request_meeting_bot` | `POST /bots` (accepts `meeting_url` OR `native_meeting_id`; 409 → `already_exists` with the running meeting, or `refused` with the reason) |
+| `request_meeting_bot` | `POST /bots` (accepts `meeting_url` OR `native_meeting_id`; 409 → `already_exists` with the running or queued meeting, or `refused` with the reason) |
 | `update_bot_config` | `PUT /bots/{platform}/{native}/config` |
 | `stop_bot` | `DELETE /bots/{platform}/{native}` |
 | `list_meetings` | `GET /meetings` (limit/offset/status/platform/metadata_filter) |
