@@ -110,11 +110,13 @@ class Queue:
 
     def say_queue(s, there):
         """Says once when the worker finds no work queue (worker:queue, which a package makes) and once when it is there again: a brain
-        without that package runs no queued work, and that is no fault to print at every claim"""
+        without that package runs no queued work, and that is no fault to print at every claim. Each such claim is still counted in
+        errors, since a queue the worker no longer sees answers the same"""
         if getattr(s, "queue_there", True) == there: return
         s.queue_there = there
         print("worker: %s" % ("the work queue is there: queued runs are claimed" if there else
-                               "this brain has no work queue (worker:queue, made by a package); nothing is claimed until it is made"), flush=True)
+                               "no work queue the worker sees (worker:queue, made by a package; or the worker lost sight of it); nothing is claimed until"
+                               " it sees one"), flush=True)
 
     def may_claim(s):
         """This process may claim now: the last look found it so (s.active) and, while the listener is up, it still holds the lock that
@@ -134,7 +136,8 @@ class Queue:
             try: c = claim.claim(s.wid, lease(s.queue))
             except errors.Fail as f:
                 if getattr(f, "claimed", None): s.give_back([f.claimed])   # claimed, and its item not read now
-                if getattr(f, "no_queue", False): s.say_queue(False); return None   # nothing to claim from: said once, not a fault
+                if getattr(f, "no_queue", False):   # nothing to claim from: said once, and counted at every claim
+                    runs_state.bump("errors"); s.say_queue(False); return None
                 raise RuntimeError("claim: %s %s" % (f.status, f)) from f
             s.say_queue(True)
             if not c: return None

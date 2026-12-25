@@ -31,6 +31,7 @@ import types
 import psycopg
 
 from core.api.connections import broker
+from core.api.connections import calls
 from core.api.connections import grants
 from core.api.connections import hooks
 from core.api.connections import own_services
@@ -45,6 +46,7 @@ from core.api.records import nodes
 from core.api.records import settings
 from core.api.records import writers
 from core.api.request import context
+from core.api.request import errors
 from core.api.request import transaction
 from core.api.runs import loading
 from core.api.runs import outcomes
@@ -354,6 +356,29 @@ for name, setting, tx in (("its setting", lambda k: (_ for _ in ()).throw(Fail(5
         check("doors: %s, the broker's %s refused for now: 503, not no such path" % (door_name, name), got == 503, got)
     st.fake.tx = None
 settings._DECL[1] = 0.0
+
+# a fault that says the same at every try is no "busy": the broker counts as refused, as before, and nothing answers 503 for ever
+class LastingTx:
+    def __init__(s, who): pass
+    def __enter__(s): return s
+    def __exit__(s, *a): return False
+    def execute(s, sql, *a): raise psycopg.errors.InsufficientPrivilege("permission denied for function core_broker_ok")
+passes = getattr(errors, "passes", lambda e: True)
+check("lasting: only a fault that clears on retry passes", passes(psycopg.OperationalError("no connection")) and
+      passes(psycopg.errors.DeadlockDetected("x")) and not passes(psycopg.errors.InsufficientPrivilege("x"))
+      and not passes(psycopg.errors.InvalidTextRepresentation("x")))
+st, w = world([NOTE]); st.fake.tx = LastingTx
+try: got = calls.broker_ok_now(u(0xB0))
+except Fail as f: got = f.status
+check("lasting: a broker check the database refuses at every try is not ok, not 503", got is False, got)
+was = context.BROKER_IDENTITY_ENV
+for value in ("not-a-uuid", str(u(0xB1))):
+    context.BROKER_IDENTITY_ENV, settings._DEPLOYS[:] = value, [None, 0.0]
+    try: got = settings.deploys_broker()
+    except Fail as f: got = f.status
+    check("lasting: the deploy's broker %s: refused, not 503" % ("named by no uuid" if value == "not-a-uuid" else "whose check is refused at every try"), got is None, got)
+context.BROKER_IDENTITY_ENV, settings._DEPLOYS[:] = was, [None, 0.0]
+st.fake.tx = None
 
 # the worker's own identity
 st, w = world([NOTE]); st.add(WID, {"kind": "Identity"}, WID); st.busy = {WID: 1}

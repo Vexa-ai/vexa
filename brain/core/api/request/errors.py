@@ -2,6 +2,8 @@
 
 import re
 
+import psycopg
+
 from core.api.request import time_bound
 from core.api.request import transaction
 
@@ -43,6 +45,13 @@ def stale(expected, current=None):
                 reason="stale_revision", current_rev=current)
 
 
+def passes(e):
+    """whether a database error clears on retry: no connection (no SQLSTATE yet, class 08), a conflict (40), no resources (53), a server
+    going down (57P0x), a statement or lock bound reached. Any other error says the same at every try."""
+    st = getattr(e, "sqlstate", None)
+    return not st or st[:2] in ("08", "40", "53") or st.startswith("57P0") or st in ("57014", "55P03", "25P03")
+
+
 def db_fail(e, caller, hide=()):
     """SQLSTATE -> HTTP. hide: node ids the write named; if the caller may not see one, the answer is 404, like a missing node."""
     st = getattr(e, "sqlstate", None) or ""
@@ -60,7 +69,9 @@ def db_fail(e, caller, hide=()):
         for n in hide:
             try:
                 if not transaction.may_see(caller, n): return transaction.refused(caller, n)     # 404, or 403 grant_ended for the caller's own ended grant
-            except Exception: return Fail(404, "not found", id=n, reason="not_found")
+            except Exception as x:   # sight not read now is no missing node
+                if isinstance(x, psycopg.Error) and passes(x): return Fail(503, "busy, retry")
+                return Fail(404, "not found", id=n, reason="not_found")
         if st == "23503": return Fail(404, first, reason="not_found")
         for n in hide:                                         # a grant that ended is named, with its end
             f = transaction.refused(caller, n)

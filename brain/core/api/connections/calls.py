@@ -299,9 +299,12 @@ def broker_ok(b):
 
 
 def broker_ok_now(b):
-    """as broker_ok(), but a check that cannot be read now raises (503) instead of answering not ok"""
+    """as broker_ok(), but a check that cannot be read now (errors.passes) raises (503) instead of answering not ok; any other error is
+    not ok, as it would be at every try"""
     try:
         with transaction.tx(transaction.ALL) as c:
             r = c.execute("SELECT CASE WHEN to_regprocedure('core_broker_ok(uuid)') IS NULL THEN NULL ELSE core_broker_ok(%s::uuid) END", (b,)).fetchone()
-    except psycopg.Error as exc: raise errors.Fail(503, "busy, retry") from exc
+    except psycopg.Error as exc:
+        if errors.passes(exc): raise errors.Fail(503, "busy, retry") from exc
+        return False
     return r is not None and r[0] is True

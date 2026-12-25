@@ -20,6 +20,7 @@ import psycopg
 
 from core.api.request import errors
 from core.api.runs import claim
+from core.api.runs import state
 from core.api.runs import worker
 from core.tests.api import listen_standin
 from core.tests.api.stand_in import stand_in
@@ -70,13 +71,15 @@ fl = Flow()
 stand_in(types.SimpleNamespace(seedkeys=types.SimpleNamespace(key_id=lambda op, k: str(uuid.uuid5(uuid.NAMESPACE_URL, op + k))),
                                listen=listen_standin.standin(), AGENT=threading.local(), connections=None, pool=None, flow=fl))
 w = worker.Worker(OP, tick=0.02); w.queue = Q; w.wid = "wid"
-out = io.StringIO()
+out = io.StringIO(); errors0 = state.C.get("errors", 0)
 with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
     try: got = [w.claim_one() for _ in range(5)]
     except Exception as e: got = e
 said = out.getvalue()
 check("2 no queue: nothing claimed, nothing raised", got == [None] * 5, got)
 check("2 ...said once, with no traceback", said.count("no work queue") == 1 and "Traceback" not in said, said)
+check("2 ...and each such claim counted in errors, since a queue the worker lost sight of answers the same", state.C.get("errors", 0) - errors0 == 5,
+      state.C.get("errors", 0) - errors0)
 
 fl.there = True; fl.items = [{"item": "i1", "lease": "L1", "body": {"trigger": {"every": "1h"}, "input": {}}}]
 out = io.StringIO()
