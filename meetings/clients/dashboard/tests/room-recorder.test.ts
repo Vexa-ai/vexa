@@ -19,6 +19,8 @@ let me = 7;
 let notes = 0;
 /** The person's switch for recording a room, as Vexa answers it. */
 let switchedOn = true;
+/** What Vexa answers when the voices of a part are withdrawn. */
+let voicesAnswer: { status: number; body: object } = { status: 200, body: {} };
 /** The answers to the next requests to delete; 200 after them. */
 let deletes: number[] = [];
 const deleted: string[] = [];
@@ -59,7 +61,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   Object.assign(mic, { open: [], refused: false, opensIn: 0 });
   deletes = [];
-  me = 7; notes = 0; switchedOn = true; sockets = []; deleted.length = 0; stored.clear();
+  me = 7; notes = 0; switchedOn = true; voicesAnswer = { status: 200, body: {} }; sockets = []; deleted.length = 0; stored.clear();
   status = { status: "active", data: {} };
   segments = [];
   page = newPage();
@@ -72,6 +74,10 @@ beforeEach(async () => {
     if (url === "/api/auth/me") return Response.json({ user: { id: me } });
     if (url === "/api/auth/logout") return Response.json({});
     if (url === "/api/vexa/user/settings") return Response.json({ settings: { in_person: switchedOn ? "in-person.v1" : "" } });
+    if (init?.method === "DELETE" && url.includes("/voices")) {
+      if (voicesAnswer.status === 200) deleted.push(url);
+      return Response.json(voicesAnswer.body, { status: voicesAnswer.status });
+    }
     if (init?.method === "DELETE") {
       const answer = url.includes("/meetings/") && !url.includes("/voices") ? deletes.shift() ?? 200 : 200;
       if (answer === 200) deleted.push(url);
@@ -145,6 +151,25 @@ describe("a room recording", () => {
     expect(notes).toBe(1);
     expect(state().phase).toBe("done");
     expect(state().problem).toContain("switched off");
+  });
+
+  it("takes a «no» to voices as done only when Vexa says so", async () => {
+    const part = { id: "1", nativeId: "vn-1" };
+    const withdraw = async () => {
+      const done = room.withdrawAllVoices([part]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      return done;
+    };
+    voicesAnswer = { status: 200, body: { voices: { state: "withdrawn" } } };
+    expect(await withdraw()).toBe(true);
+    // The meeting is gone: nothing is left to label.
+    voicesAnswer = { status: 404, body: { detail: { reason: "not_found", message: "no such voice note" } } };
+    expect(await withdraw()).toBe(true);
+    // No such route: nothing took the «no», so the page must not say it did.
+    voicesAnswer = { status: 404, body: { detail: "Not Found" } };
+    expect(await withdraw()).toBe(false);
+    voicesAnswer = { status: 502, body: { detail: "bad gateway" } };
+    expect(await withdraw()).toBe(false);
   });
 
   it("makes no meeting when the microphone is refused", async () => {

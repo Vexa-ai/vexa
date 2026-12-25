@@ -368,7 +368,8 @@ export async function withdrawAllVoices(parts: Note[]): Promise<boolean> {
         await withdrawVoices({ id, nativeId });
         return true;
       } catch (error) {
-        if (error instanceof VexaAPIError && error.status === 404) return true;
+        // The meeting is gone, so nothing is left to label; any other 404 means nothing took the «no».
+        if (error instanceof VexaAPIError && error.status === 404 && (error as { reason?: string }).reason === "not_found") return true;
       }
       await new Promise((again) => setTimeout(again, DELETE_AGAIN_MS));
     }
