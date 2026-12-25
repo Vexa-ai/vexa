@@ -10,7 +10,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 from vexa_meeting_api.doors.inbound.caller import resolve_user_id
-from vexa_meeting_api.bots.lifecycle.stop.router import CommandPublisher
+from vexa_meeting_api.bots.commands import CommandPublisher
 from vexa_meeting_api.doors.inbound.regime import live_bot_guard
 from vexa_meeting_api.outputs.chat.delivery import ChatDeliveryLedger
 from vexa_meeting_api.outputs.chat.errors import (

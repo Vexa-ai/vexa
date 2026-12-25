@@ -1,5 +1,5 @@
 """What chat needs from outside: the caller's running meeting rows. The command bus port is
-`CommandPublisher` of `bots/lifecycle/stop`."""
+`CommandPublisher` of `bots/commands`."""
 from __future__ import annotations
 
 from typing import Protocol, runtime_checkable

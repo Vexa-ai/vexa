@@ -247,6 +247,14 @@ def test_a_playlist_beside_the_same_picture_in_one_file_is_left_out(a):
         "media/recording-1-audio.wav", "media/recording-2-video.mp4"]
 
 
+@pytest.mark.parametrize("title", ["Планёрка", "周会", "Σύσκεψη"])
+def test_a_title_in_another_script_exports_under_an_ascii_name(a, title):
+    a.store._meetings[a.mid]["data"]["title"] = title
+    r = _export(a, a.mid)
+    assert r.status_code == 200, r.text
+    assert r.headers["content-disposition"] == f'attachment; filename="meeting-{a.mid}.meeting-bundle.zip"'
+
+
 def test_an_import_grants_access_to_nobody_but_the_importer(a, b):
     new_id = _import(b, _export(a, a.mid).content).json()["meeting_id"]
     row = b.store._meetings[new_id]

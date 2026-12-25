@@ -11,8 +11,7 @@ from dataclasses import dataclass
 
 from fastapi import Request
 
-from vexa_meeting_api.bots.lifecycle.stop.router import _SUPPORTED_PLATFORMS, CommandPublisher, active_rows
-from vexa_meeting_api.bots.lifecycle.stop.user_stop import leave_command_channel
+from vexa_meeting_api.bots.commands import SUPPORTED_PLATFORMS, CommandPublisher, active_rows, bot_command_channel
 from vexa_meeting_api.outputs.chat.delivery import ChatDeliveryLedger
 from vexa_meeting_api.outputs.chat.errors import (
     BotNotInMeeting,
@@ -34,13 +33,13 @@ CHAT_PLATFORMS = frozenset({"google_meet", "jitsi"})
 MAX_CHAT_CHARS = 2000
 
 # The one status in which the bot is in the meeting and listening on its command channel: one in
-# `needs_human_help` is stuck before admission, a `stopping` one is on its way out.
+# `needs_help` or `needs_human_help` is not admitted yet, a `stopping` one is on its way out.
 IN_MEETING_STATUSES = frozenset({"active"})
 
 
 def require_platform(platform: str) -> None:
-    if platform not in _SUPPORTED_PLATFORMS:
-        raise UnsupportedPlatform(platform, _SUPPORTED_PLATFORMS)
+    if platform not in SUPPORTED_PLATFORMS:
+        raise UnsupportedPlatform(platform, SUPPORTED_PLATFORMS)
 
 
 def require_chat_platform(platform: str) -> None:
@@ -114,7 +113,7 @@ class ChatSend:
             await self.ledger.record(request_id, user_id=user_id, meeting_id=meeting_id,
                                      platform=platform, native_meeting_id=native_meeting_id)
             receivers = await self.publisher.publish(
-                leave_command_channel(meeting_id), json.dumps(chat_send_payload(text, request_id)))
+                bot_command_channel(meeting_id), json.dumps(chat_send_payload(text, request_id)))
         except Exception as e:  # noqa: BLE001 — Redis unreachable: narrow, retryable
             await self._forget(request_id)
             raise ChatBusUnavailable() from e

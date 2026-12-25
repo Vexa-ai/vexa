@@ -117,7 +117,8 @@ async def _masters(recording_repo: RecordingRepo, storage: Storage, meeting_id: 
 
 
 def _filename(title: Optional[str], meeting_id: int) -> str:
-    """The title as a lowercase slug of at most 60 characters, or ``meeting-{id}``, with
-    ``FILENAME_SUFFIX``."""
-    slug = "".join(c if c.isalnum() else "-" for c in (title or f"meeting-{meeting_id}").lower()).strip("-")[:60]
-    return f"{slug or 'meeting'}{FILENAME_SUFFIX}"
+    """The title as a lowercase ASCII slug of at most 60 characters, or ``meeting-{id}`` when the
+    title has no ASCII letter or digit, with ``FILENAME_SUFFIX``. ASCII only: the name goes into
+    a response header."""
+    slug = "".join(c if c.isascii() and c.isalnum() else "-" for c in (title or "").lower()).strip("-")[:60]
+    return f"{slug or f'meeting-{meeting_id}'}{FILENAME_SUFFIX}"

@@ -26,13 +26,13 @@ if TYPE_CHECKING:
 # is checked at the door instead of being trusted downstream.
 SHARE_MODES = frozenset({"open", "restricted"})
 
-# A workspace invite token handed through for the share mail (agent-api's `secrets.token_urlsafe`).
+# One plain email address: no display name, list separator, comment or control character.
 _ONE_ADDRESS = re.compile(r"[^@\s,;<>()\[\]\\\"\x00-\x1f\x7f]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,253}[A-Za-z0-9])?\.[A-Za-z]{2,63}")
 
 #: Invite emails one owner may have flows send in an hour, across all their meetings.
 SHARE_MAILS_PER_OWNER_PER_HOUR = 30
 
-SHARE_DEFAULT_TTL_SEC = 86_400                  # 24h — unchanged default
+SHARE_DEFAULT_TTL_SEC = 86_400                  # 24h
 
 SHARE_MIN_TTL_SEC = 60                          # a link nobody can redeem in time is not a share
 
@@ -46,6 +46,7 @@ SHARE_MAX_ALLOWED_EMAILS = 200
 def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], reader_email: Optional[Callable] = None) -> APIRouter:
     """The routes. Mounted before the other meeting routes: `{id}/viewers/{person}` has the length of `{platform}/{native}/docs`."""
     router = APIRouter()
+    unanswered = _reader_directory.Unanswered()
 
     # --- The OWNER's side of a share: who can read this meeting, and taking it back.
     #
@@ -70,11 +71,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
         unnamed = [p["user_id"] for p in view.get("people", []) if not p.get("email")]
         lookup = reader_email if reader_email is not None else _reader_directory.from_env()
         if unnamed and lookup is not None:
-            emails = {}
-            for uid in unnamed[:_reader_directory.MAX_LOOKUPS]:
-                email = await lookup(uid)
-                if email:
-                    emails[uid] = email
+            emails = await _reader_directory.look_up(lookup, unnamed, unanswered)
             if emails:
                 view = await store.backfill_share_roster(user_id, meeting_id, emails) or view
                 log_event("meeting_share_roster_backfilled", audience="system",
