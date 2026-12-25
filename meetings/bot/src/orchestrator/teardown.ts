@@ -13,7 +13,7 @@ export const PIPELINE_STOP_BOUND_MS = 60_000;
 /** The longest the teardown waits for an engine stopped with no termination signal. The engine waits as long as the
  *  speech service answers the words it is owed, and ends by itself once nothing is on its way; past this bound the
  *  running stop is given UNSIGNALLED_STOP_CUT_MS, in which it records what is still owed as missing. */
-export const UNSIGNALLED_STOP_BOUND_MS = 600_000;
+export const UNSIGNALLED_STOP_BOUND_MS = 120_000;
 export const UNSIGNALLED_STOP_CUT_MS = 2_000;
 
 /** The longest the teardown waits for the platform leave, so a slow one cannot push the recording flush and
