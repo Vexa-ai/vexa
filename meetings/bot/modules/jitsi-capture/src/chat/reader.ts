@@ -107,6 +107,13 @@ export function createJitsiChat(opts: JitsiChatOptions): JitsiChat {
     }
     return "";
   };
+  // The panel marks the bot's own messages with the class `local`, on the line or its group.
+  const isOwnLine = (node: Element): boolean => {
+    for (let el: Element | null = node; el && el !== domContainer; el = el.parentElement) {
+      if (el.classList?.contains("local")) return true;
+    }
+    return false;
+  };
   const scanDom = () => {
     if (!domContainer) {
       for (const sel of jitsiChatContainerSelectors) {
@@ -118,13 +125,19 @@ export function createJitsiChat(opts: JitsiChatOptions): JitsiChat {
     for (const sel of jitsiChatMessageSelectors) {
       const nodes = domContainer.querySelectorAll(sel);
       if (!nodes.length) continue;
+      // The same sender and words on several lines are several messages: each is keyed by how many
+      // such lines come before it on the page.
+      const counts = new Map<string, number>();
       nodes.forEach((node) => {
+        const text = firstText(node, jitsiChatTextSelectors);
+        const sender = firstText(node, jitsiChatSenderSelectors) || "Unknown";
+        const line = `${sender} ${text}`;
+        const n = text ? (counts.get(line) ?? 0) + 1 : 0;
+        if (text) counts.set(line, n);
         if (seenNodes.has(node)) return;
         seenNodes.add(node);
-        const text = firstText(node, jitsiChatTextSelectors);
-        if (!text) return;
-        const sender = firstText(node, jitsiChatSenderSelectors) || "Unknown";
-        emit({ sender, text }, `${sender} ${text}`);
+        if (!text || isOwnLine(node)) return;
+        emit({ sender, text }, `${line} #${n}`);
       });
       return;
     }
