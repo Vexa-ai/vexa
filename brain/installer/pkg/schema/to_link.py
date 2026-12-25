@@ -10,8 +10,9 @@
     --dir in    the link runs from the target to the record; without it, from the record to the target
     --clear     take the value out of the field as well. Without it the field stays, for the pages and tools that still read it. Never on a
                 Type whose records an automation writes, nor on a field that an automation or a filing reads: see the last part below
-    --plan      where the dry run is kept, a file that is not there yet: what each record would get, and every record that is left with
-                why. It holds the values, so only its owner may read it; the screen shows counts and record ids. Delete it when done
+    --plan      where the dry run is kept, a file that is not there yet and not inside a git work tree: what each record would get, and
+                every record that is left with why. It holds the values, so only its owner may read it; the screen shows counts and
+                record ids. Delete it when done
     --write     do what this file lists, and nothing else
     --brain     which brain
 
@@ -51,6 +52,7 @@ The brain answers the very same write from the receipt of the first and writes n
 import argparse
 import json
 import os
+import subprocess
 
 from pkg import send
 from pkg.send import HttpBrain, Refused
@@ -298,6 +300,7 @@ def run(args):
             check(move)                                 # before any brain is reached
             if os.path.lexists(given.plan):
                 raise Unfit("%s is there already: name a new file for the plan" % given.plan)
+            refuse_plan_in_work_tree(given.plan)
             return look_first(at, move, given.plan)
         with open(given.write, encoding="utf-8") as f:
             plan = json.load(f)
@@ -306,6 +309,17 @@ def run(args):
         return report(write(Records(at), plan))
     except Unfit as unfit:
         raise SystemExit(str(unfit))
+
+
+def refuse_plan_in_work_tree(path):
+    """A plan holds the values of the records it moves, so it is never written inside a git work tree, where a commit could take it"""
+    try:
+        inside = subprocess.run(["git", "-C", os.path.dirname(os.path.abspath(path)), "rev-parse", "--is-inside-work-tree"],
+                                capture_output=True, text=True).stdout.strip()
+    except FileNotFoundError:
+        return
+    if inside == "true":
+        raise Unfit("%s is inside a git work tree: the plan holds the records' values, so keep it outside one" % path)
 
 
 def look_first(at, move, path):

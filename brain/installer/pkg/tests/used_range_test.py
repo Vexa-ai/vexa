@@ -163,4 +163,66 @@ rewrite(nodigest, "installed:notes", lambda body: body.pop("digest"))
 result = refusal(lambda: look(nodigest, two(), "remarks")) or ""
 check("an Installed record with no digest is refused", "is not the release that is in force" in result, result)
 
+
+# ── a package in force that uses the one coming: the new version must stay inside its range ──────────────────────────────
+
+def notes_at(version, line=b"max=40", remarks=USER):
+    """Notes at another version, and Remarks as given"""
+    notes = dict(MODULES, **{"package.py": MODULES["package.py"].replace(b'"1.0.0"', b'"%s"' % version.encode()),
+                             "models/note.py": MODULES["models/note.py"].replace(b"max=40", line)})
+
+    def sources(folder):
+        return {"notes": notes, "remarks": remarks}.get(folder) or SOURCES(folder)
+    sources.names = lambda: ["notes", "remarks"]
+    return sources
+
+
+from pkg import install                                                          # noqa: E402
+from in_memory import folder_of                                                # noqa: E402
+
+
+def users_in_force():
+    brain = brain_with("base")
+    put(brain, two(), "notes", "remarks")
+    return brain
+
+
+brain = users_in_force()
+result = refusal(lambda: look(brain, notes_at("2.0.0"), "notes")) or ""
+check("Notes 2.0.0 is refused while Remarks, in force, uses Notes ^1.0", result == "Remarks uses Notes ^1.0, and Notes 2.0.0 is outside it: "
+      "install Remarks with a range that holds it in the same request, or end Remarks first, or name it in --outside-range", result)
+with folder_of(notes_at("2.0.0"), ["notes"]) as folder:
+    named = install.changes_for("install", ["notes"], brain, [folder], outside_range=["remarks"])
+said = [note for one in named for note in one.notes if "outside it" in note]
+check("named in --outside-range, Remarks is left using Notes outside its range, and that is said", [one.version for one in named] == ["2.0.0"]
+      and said == ["Remarks uses Notes ^1.0, and Notes 2.0.0 is outside it: install Remarks with a range that holds it in the same request, "
+                   "or end Remarks first"], said)
+result = refusal(lambda: look(brain, notes_at("1.1.0", b"max=41"), "notes"))
+check("Notes 1.1.0, inside Remarks' range, goes", result is None, result)
+wider = dict(USER, **{"package.py": USER["package.py"].replace(b'"Notes": "^1.0"', b'"Notes": "^2.0"')})
+result = refusal(lambda: look(brain, notes_at("2.0.0", remarks=wider), "notes", "remarks"))
+check("Notes 2.0.0 goes when Remarks comes in the same request with a range that holds it", result is None, result)
+brain = users_in_force()
+held_read = brain.read
+brain.read = lambda key, ended=False: None if key == "release:Remarks@1.0.0" else held_read(key, ended)   # a release it does not give back
+result = refusal(lambda: look(brain, notes_at("1.1.0", b"max=41"), "notes")) or ""
+check("a package in force whose release cannot be read is refused by name, not taken as using nothing",
+      result == "Remarks is in force as Remarks@1.0.0, whose release this brain does not give back: which range it uses the coming packages "
+                "by is not known; name it in --outside-range to go on", result)
+with folder_of(notes_at("1.1.0", b"max=41"), ["notes"]) as folder:
+    named = install.changes_for("install", ["notes"], brain, [folder], outside_range=["Remarks"])
+check("named in --outside-range, it goes, and that is said", [n for one in named for n in one.notes if "does not give back" in n]
+      == ["Remarks is in force as Remarks@1.0.0, whose release this brain does not give back: which range it uses the coming packages by is not known"],
+      [one.notes for one in named])
+exact = dict(USER, **{"package.py": USER["package.py"].replace(b'"Notes": "^1.0"', b'"Notes": "1.1.0"')})
+brain = brain_with("base")
+put(brain, two(), "notes")
+put(brain, notes_at("1.1.0", b"max=41", remarks=exact), "notes", "remarks")
+with folder_of(two(), ["notes"]) as folder:
+    back = install.changes_for("back", ["notes@1.0.0"], brain, [folder])
+said = [note for one in back for note in one.notes]
+check("going back is never held by a user's range: Notes comes back as 1.1.1 though Remarks asks for 1.1.0 exactly, and that is said",
+      [one.version for one in back] == ["1.1.1"] and said == ["Remarks uses Notes 1.1.0, and Notes 1.1.1 is outside it: "
+                                                             "install Remarks with a range that holds it in the same request, or end Remarks first"], said)
+
 sys.exit(1 if failures else 0)

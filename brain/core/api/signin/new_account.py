@@ -142,13 +142,14 @@ def account_nodes(person, grant=True):
             print("signin: no Grant written for %s: first_grant unavailable (account.first_grant, broker_identity or core_broker_ok)" % person, flush=True)
             return
         exp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + d["days"] * 86400))
-        batch.write(person, [{"op": "node", "key": "grant:%s:%s" % (d["connection"], d["automation"]), "as": "t",
-                          "body": {"kind": "Grant", "connection": d["connection"], "person": person, "automation": d["automation"], "expires": exp}},
+        written = batch.write(person, [{"op": "node", "key": "grant:%s:%s" % (d["connection"], d["automation"]), "as": "t",
+                          "body": above.grants.grant_body(d, person, exp)},
                          {"op": "link", "src": d["broker"], "dst": "t", "kind": "change"},
                          {"op": "link", "src": keys.OPERATOR, "dst": "t", "kind": "see"},
                          {"op": "link", "src": keys.OPERATOR, "dst": group, "kind": "see"},
                          {"op": "link", "src": d["automation"], "dst": person, "kind": "see"}])   # the account record's `about` link needs sight of the Person
         above.grants.grant_sight(person, d["connection"], d["automation"])   # its holder sees what it is a Grant on, while live
+        above.grants.calls_as_declared(person, written, d)           # a Grant there already allows what the declaration names now
     except Exception: pass
 
 

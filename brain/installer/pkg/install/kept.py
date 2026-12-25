@@ -129,6 +129,35 @@ def check_uses(brain, made):
                 raise Refused("%s uses %s %s, this brain has %s" % (one["package"], used, wanted, have or "none"))
 
 
+def check_used_by(brain, made, refusing=True, leave=()):
+    """Each package in force that uses one of these releases, and does not come along with them, finds the new version inside the range
+    it uses it by. Refused when it does not, before the brain is asked; on the way back (refusing=False), which is never held, and for
+    a package the operator names in `leave`, it is said instead. -> {package: [what its author is told]}"""
+    coming, leave = {one["package"].lower(): one for one in made}, {name.lower() for name in leave}
+    users = [body for body in brain.every("Installed") if body.get("release") and str(body.get("package")).lower() not in coming]
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        held = list(pool.map(lambda body: brain.read("release:" + body["release"], ended=True), users))
+    notes = {}
+    for body, release_held in zip(users, held):
+        if release_held is None:
+            why = ("%s is in force as %s, whose release this brain does not give back: which range it uses the coming packages by is not "
+                   "known" % (body["package"], body["release"]))
+            if refusing and body["package"].lower() not in leave:
+                raise Refused(why + "; name it in --outside-range to go on")
+            for one in made:
+                notes.setdefault(one["package"], []).append(why)
+            continue
+        for used, wanted in sorted((release_held.get("uses") or {}).items()):
+            one = coming.get(used.lower())
+            if one and not satisfies(one["version"], wanted):
+                why = ("%s uses %s %s, and %s %s is outside it: install %s with a range that holds it in the same request, or end %s first"
+                       % (body["package"], used, wanted, one["package"], one["version"], body["package"], body["package"]))
+                if refusing and body["package"].lower() not in leave:
+                    raise Refused(why + ", or name it in --outside-range")
+                notes.setdefault(one["package"], []).append(why)
+    return notes
+
+
 def stamped(brain, files_for, name, provider=None):
     """(the package's files under the version they come into force as, their release). The number in package.py is a floor: above the
     one in force it is taken; else the version in force stands when these files are that very release, and the next one when not."""

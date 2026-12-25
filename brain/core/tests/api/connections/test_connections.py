@@ -954,10 +954,10 @@ def mk_call(st=200, a=None, exc=None):
         return st, (a if a is not None else {"grant": GID7, "state": "active"})
     return c
 _w0, _c0, _op0 = getattr(FakeServer, "write", None), connections_calls.call, connections_calls._operator; connections_calls._operator = lambda: OPR
-def agw(w=None, c=None, grants=True):
+def agw(w=None, c=None, grants=True, entry=GOOD):
     WRITES.clear(); CALLS.clear()
     FakeServer.write = staticmethod(w or mk_write()); connections_calls.call = c or mk_call()
-    if grants: ag()
+    if grants: ag(entry)
     else: with_settings({})
     return connections_grants.account_grant_write({}, PERS, SESS, "google_calendar", ACCT)
 C.add("calendar: a provider that feeds no automation: True, nothing written, the broker not called", agw(grants=False) is True and not WRITES and not CALLS, (WRITES, CALLS))
@@ -980,6 +980,51 @@ C.add("calendar: the write answering nothing usable: False, the broker never cal
 C.add("calendar: the broker refusing the Grant (409): False", agw(c=mk_call(409, {"reason": "grant_void"})) is False)
 C.add("calendar: the broker answering 200 but not active: False", agw(c=mk_call(200, {"grant": GID7, "state": "pending"})) is False and agw(c=mk_call(200, "x")) is False)
 C.add("calendar: the broker unreachable: False, never raised", agw(c=mk_call(exc=OSError("down"))) is False)
+GMAIL = ["gmail.history.list", "gmail.messages.list", "gmail.messages.get"]
+def _raises(f):
+    try: f()
+    except ValueError: return True
+    return False
+C.add("mail: account_grant carries the calls the declaration names", ag(entry=dict(GOOD, calls=GMAIL)) == dict(GOOD, calls=GMAIL, broker=BRK2),
+      ag(entry=dict(GOOD, calls=GMAIL)))
+for name, bad in (("no list", "gmail.messages.get"), ("an empty list", []), ("33 calls", ["c%d" % i for i in range(33)]),
+                  ("a call named twice", ["a.b", "a.b"]), ("a name that is no call name", ["Gmail Get"]), ("a number", [1])):
+    C.add("mail: declared calls as %s are marked refused, and no Grant is written, never a wider one" % name,
+          ag(entry=dict(GOOD, calls=bad)) == dict(GOOD, broker=BRK2, calls_refused=True)
+          and agw(entry=dict(GOOD, calls=bad)) is False and not WRITES and not CALLS, (ag(entry=dict(GOOD, calls=bad)), WRITES, CALLS))
+ok = agw(entry=dict(GOOD, calls=GMAIL))
+C.add("mail: the Grant written holds exactly the declared calls, so the broker answers only those", ok is True and WRITES[0][1][0]["body"].get("calls") == GMAIL, WRITES)
+C.add("mail: and is otherwise the Grant written without them", {k: v for k, v in WRITES[0][1][0]["body"].items() if k not in ("calls", "expires")}
+      == {k: v for k, v in b0.items() if k != "expires"} and WRITES[0][1][1:] == [{"op": "link", "src": BRK2, "dst": "t", "kind": "change"}, {"op": "link", "src": OPR, "dst": "t", "kind": "see"}], WRITES)
+agw()
+C.add("calendar: with no calls declared the Grant names none, and so narrows nothing", "calls" not in WRITES[0][1][0]["body"], WRITES)
+_now0 = connections_grants.grant_now
+EXISTING = mk_write([{"id": GID7, "rev": 4, "existing": True}])
+for name, held, entry, edit in (
+        ("a Grant written before the declaration named calls is narrowed to them", {"kind": "Grant"}, dict(GOOD, calls=GMAIL), {"set": {"calls": GMAIL}}),
+        ("a Grant narrowed to other calls takes the declared ones", {"kind": "Grant", "calls": ["gmail.messages.get"]}, dict(GOOD, calls=GMAIL), {"set": {"calls": GMAIL}}),
+        ("a narrowed Grant whose declaration names no calls any more allows what a new Grant would", {"kind": "Grant", "calls": GMAIL}, GOOD, {"unset": ["calls"]})):
+    connections_grants.grant_now = lambda p, g, held=held: (held, 5)
+    ok = agw(w=EXISTING, entry=entry)
+    C.add("existing: " + name + ", as the person, at its revision", ok is True and len(WRITES) == 2 and WRITES[1][0] == PERS
+          and WRITES[1][1] == [dict({"op": "edit", "id": GID7, "rev": 5}, **edit)], WRITES)
+for name, held, entry in (("already the declared calls", {"kind": "Grant", "calls": GMAIL}, dict(GOOD, calls=GMAIL)),
+                          ("none declared and none held", {"kind": "Grant"}, GOOD)):
+    connections_grants.grant_now = lambda p, g, held=held: (held, 5)
+    C.add("existing: a Grant with %s is left as it is" % name, agw(w=EXISTING, entry=entry) is True and len(WRITES) == 1, WRITES)
+connections_grants.grant_now = lambda p, g: None
+C.add("existing: a Grant the person cannot read is not edited", agw(w=EXISTING, entry=dict(GOOD, calls=GMAIL)) is True and len(WRITES) == 1, WRITES)
+connections_grants.grant_now = _now0
+with_settings({"first_grant": dict(GOOD, calls=["meetings.list"]), "broker_identity": BRK2})
+C.add("sign-in: first_grant carries the calls account.first_grant names", connections_grants.first_grant() == dict(GOOD, calls=["meetings.list"], broker=BRK2),
+      connections_grants.first_grant())
+with_settings({"first_grant": dict(GOOD, calls="meetings.list"), "broker_identity": BRK2})
+C.add("sign-in: first_grant with calls in a wrong form still names the connection, the identity and the broker (binding goes on), "
+      "and no Grant body is made of it", connections_grants.first_grant() == dict(GOOD, broker=BRK2, calls_refused=True)
+      and inspect.signature(connections_grants.grant_body) and _raises(lambda: connections_grants.grant_body(connections_grants.first_grant(), PERS, "x")))
+with_settings({"first_grant": dict(GOOD, calls=["meetings.list"]), "broker_identity": BRK2})
+C.add("sign-in: the body every Grant writer writes carries them", connections_grants.grant_body(connections_grants.first_grant(), PERS, "2027-01-01T00:00:00Z")
+      == {"kind": "Grant", "connection": "google-calendar", "person": PERS, "automation": AUT, "expires": "2027-01-01T00:00:00Z", "calls": ["meetings.list"]})
 FakeServer.write = _w0 if _w0 is not None else FakeServer.__dict__.get("write")
 if _w0 is None: del FakeServer.write
 connections_calls.call = _c0; connections_calls._operator = _op0

@@ -10,6 +10,7 @@
     --digest <digest>                 write only what `try` answered; refused if the brain has changed since
     --only <kind of change>,...       write at once if nothing else would happen: new, changed, gone, gains, loses; not with --digest
     --accept-misfits <kind>,...       go on though more than a tenth of this kind's records would not fit
+    --outside-range <package>,...     go on though these packages in force use a coming one by a range that leaves it out; it is said
     --brain <address>                 which brain
     --token-file <file>               a signed token instead of the stored sign-in
 
@@ -49,7 +50,7 @@ def main(args, brain=None):
         install.refuse_edited_installer()
     brain = brain or send.HttpBrain(options.brain, options.token_file)
     started = time.monotonic()
-    changes = install.changes_for(verb, names, brain)
+    changes = install.changes_for(verb, names, brain, outside_range=options.outside_range)
     if verb == "install":
         send.tell(*schema.of_changes(changes), file=sys.stderr)      # a signal: it refuses nothing
 
@@ -114,6 +115,7 @@ def parse(args):
     reader.add_argument("--digest")
     reader.add_argument("--only", type=words, default=[])
     reader.add_argument("--accept-misfits", type=words, default=[])
+    reader.add_argument("--outside-range", type=words, default=[])
     reader.add_argument("--brain")
     reader.add_argument("--token-file")
     options = reader.parse_intermixed_args(args)
