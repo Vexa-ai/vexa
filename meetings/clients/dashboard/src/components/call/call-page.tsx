@@ -88,8 +88,9 @@ export function CallPage({ room }: { room: string }) {
     if (!opened) return;
     let call = opened;
     if (call.room === NEW || !call.invite) {
+      // The address names the room as soon as it exists, so a reload asks for its link instead of starting another.
       call = { ...call, ...await callToJoin(call, (room, invite) => {
-        if (invite) openHere(room, invite);
+        openHere(room, invite);
         setOpened({ ...opened, room, invite });
       }) };
     }
