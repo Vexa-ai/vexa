@@ -297,11 +297,11 @@ class Door:
             raise PermissionError
         sig = header[8:]
         try:
-            decoded = base64.urlsafe_b64decode(sig + "=" * (-len(sig) % 4))
+            decoded = base64.b64decode(sig + "=" * (-len(sig) % 4), altchars=b"-_", validate=True)
             self.pub.verify(decoded, raw)
             pq_sig.check(self.pq_mode, raw, pq, self.pq_keys)
             req = json.loads(raw, parse_constant=_no_constant)
-        except (InvalidSignature, ValueError, TypeError, PermissionError):
+        except (InvalidSignature, ValueError, TypeError, RecursionError, PermissionError):
             raise PermissionError from None
         if not isinstance(req, dict) or not isinstance(req.get("sent_at"), str) or not _TIME.fullmatch(req["sent_at"]):
             raise PermissionError
