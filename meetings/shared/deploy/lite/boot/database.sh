@@ -17,7 +17,13 @@ resolve_database() {
   #     itself. We deliberately do NOT export DATABASE_URL:
   #     a plain `postgresql://` would force SQLAlchemy onto the psycopg2 (sync) driver, which lite does
   #     not install (asyncpg only). For an external managed DB, set DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASSWORD.
-  export DB_HOST="${DB_HOST:-localhost}"
+  # The database has no default host: Lite holds none inside it.
+  if [ -z "${DB_HOST:-}" ]; then
+      echo "ERROR: DB_HOST is unset - Lite has no database inside it; refusing to start." >&2
+      echo "  make -C meetings/shared/deploy/lite up runs one beside it; with your own database, pass -e DB_HOST=<its host>." >&2
+      exit 1
+  fi
+  export DB_HOST
   export DB_PORT="${DB_PORT:-5432}"
   export DB_NAME="${DB_NAME:-vexa}"
   export DB_USER="${DB_USER:-postgres}"
@@ -36,16 +42,14 @@ resolve_database() {
 # Waits up to a minute, then goes on with a warning.
 wait_for_database() {
   # ─── Wait for PostgreSQL (external) ───────────────────────────────────────────────────────────────
-  if [ -n "$DB_HOST" ]; then
-      echo "Waiting for PostgreSQL at ${DB_HOST}:${DB_PORT}..."
-      for attempt in $(seq 1 30); do
-          if pg_isready -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -q 2>/dev/null; then
-              echo "PostgreSQL is ready."
-              break
-          fi
-          [ "$attempt" -eq 30 ] && echo "WARNING: PostgreSQL not reachable after 30 attempts; starting anyway."
-          sleep 2
-      done
-      echo ""
-  fi
+  echo "Waiting for PostgreSQL at ${DB_HOST}:${DB_PORT}..."
+  for attempt in $(seq 1 30); do
+      if pg_isready -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -q 2>/dev/null; then
+          echo "PostgreSQL is ready."
+          break
+      fi
+      [ "$attempt" -eq 30 ] && echo "WARNING: PostgreSQL not reachable after 30 attempts; starting anyway."
+      sleep 2
+  done
+  echo ""
 }

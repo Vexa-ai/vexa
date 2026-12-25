@@ -118,8 +118,8 @@ about inline `# comments` in `.env` values — it exists because of Lite's `--en
 
 The database password has no default either. `make lite` mints `DB_PASSWORD` into `.env` and sets it
 on the bundled postgres sidecar on every run. **If you run the Lite image yourself, pass
-`DB_PASSWORD`**: the entrypoint refuses to start on an unset value or one published in this
-repository (`postgres` included).
+`DB_HOST` and `DB_PASSWORD`**: the entrypoint refuses to start on an unset `DB_HOST` (Lite holds no
+database inside it), and on an unset password or one published in this repository (`postgres` included).
 
 The dashboard's signing secret has no default. Leave `NEXTAUTH_SECRET` unset and the container
 mints one on first boot and keeps it in `/var/lib/vexa/state` (the `vexa-lite-state` volume under
