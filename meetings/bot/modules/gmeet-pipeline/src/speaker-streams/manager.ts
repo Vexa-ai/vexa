@@ -1,7 +1,8 @@
 import { log } from '../log.js';
 import { isHallucination } from '../hallucinations/filter.js';
 import {
-  LEVEL_STEPS, VOICE_TEXT_OVER_SILENCE, VOICE_WITHOUT_TEXT, VOICE_WITHOUT_TEXT_SEC, levelAt, levelStep, voicedSeconds,
+  LEVEL_STEPS, VOICE_TEXT_OVER_SILENCE, VOICE_WITHOUT_TEXT, VOICE_WITHOUT_TEXT_SEC, isMusicMarker, levelAt, levelStep,
+  voicedSeconds,
 } from '@vexa/transcribe-whisper';
 import { longestCommonWordPrefix, speakerInLog } from '@vexa/transcribe-buffer';
 
@@ -317,13 +318,6 @@ export interface LaneLevels {
 }
 
 export { VOICE_TEXT_OVER_SILENCE, VOICE_WITHOUT_TEXT };
-/** The words a speech model writes, alone or in brackets, for music it heard. */
-const MUSIC_WORDS = new Set(['music', 'musique', 'música', 'musica', 'musik', 'muziek', 'muzyka', 'музыка', 'müzik', '音楽', '音乐', '음악']);
-/** Whether an answer only marks music ("[Music]", "(музыка)", "♪ ♪"): a melody passes the pitch check. */
-export function isMusicMarker(text: string): boolean {
-  const core = text.toLowerCase().replace(/[\s[\](){}*♪♫♬.!…-]+/gu, '');
-  return core ? MUSIC_WORDS.has(core) : /[♪♫♬]/u.test(text);
-}
 
 
 type Outcome = 'transcribed' | 'no-speech' | 'short' | 'dropped' | 'moved';
