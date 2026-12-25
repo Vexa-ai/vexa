@@ -89,6 +89,15 @@ with tempfile.TemporaryDirectory() as d:
     check("PKG_PACKAGES=<top>/app, a deploy file added: refused", "package files only" in (refused([pk]) or ""))
     shutil.rmtree(os.path.join(work, "app"))
     os.environ["PKG_PACKAGES"] = os.path.join(work, "packages")
+    # a base the caller names counts only when it is already on a shared branch
+    open(os.path.join(work, "open", "pkg", "read.py"), "w").write("x = 5\n"); g("commit", "-qam", "pkg moves here only")
+    here = subprocess.run(["git", "-C", work, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    os.environ["VEXA_PKG_BASE"] = here
+    check("VEXA_PKG_BASE naming a commit made only here: not taken, pkg/ refused", "open/pkg/read.py" in (refused([pk]) or ""))
+    g("push", "-q", "origin", "HEAD:live"); g("fetch", "-q", "origin")
+    check("VEXA_PKG_BASE naming a commit already on origin/live: taken, installs", refused([pk]) is None)
+    del os.environ["VEXA_PKG_BASE"]
+    check("no base named: origin/main, pkg/ refused", "open/pkg/read.py" in (refused([pk]) or ""))
     g("checkout", "-q", "--orphan", "alone"); g("commit", "-qm", "alone", "--allow-empty")
     check("HEAD with no history shared with main: refused", "shares no history" in (refused([pk]) or ""))
 
