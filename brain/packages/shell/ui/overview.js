@@ -9,6 +9,13 @@ var shellOverview = (function () {
       return;
     }
     const doc = frame.ownerDocument, win = doc.defaultView;
+    // a Type record's body, only when the operator's install wrote it (vouched)
+    const typeOf = t => {
+      if (!t || t.vouched !== true) return null;
+      let b = t.body;
+      if (typeof b === "string") try { b = JSON.parse(b) } catch (e) { return null }
+      return b && typeof b === "object" && b.kind === "Type" ? b : null;
+    };
     let stopped = false;
     const cleanup = [];
     function add(parent, tag, cls, value) {
@@ -19,6 +26,7 @@ var shellOverview = (function () {
       return node;
     }
     if (!["home",w.hub_articles].includes(page)) {
+      distribution(route.layoutPage || page);
       const bar = frame.querySelector(".shell-head > .shell-parts");
       if (!bar || !w.hub_primary) return;
       const primary = w.hub_primary.split(",").map(key => w[key]);
@@ -58,32 +66,51 @@ var shellOverview = (function () {
       });
       for (const {el,kind,current} of tabs) {
         if (!primary.includes(kind)) continue;
-        const grouped = kind === w[w.hub_breakdown];
-        const by = grouped ? "&by=record."+encodeURIComponent(w.hub_group_field) : "";
-        brain.v1("/tally?kind="+encodeURIComponent(kind)+by).then(data => {
+        brain.v1("/tally?kind="+encodeURIComponent(kind)).then(data => {
           const bucket = data.buckets?.[0];
           if (stopped || !bucket || !Number.isFinite(bucket.n)) return;
           add(el,"small","",bucket.n.toLocaleString()+(data.partial ? "+" : "")).setAttribute("aria-hidden","true");
-          if (!current || !grouped || data.partial || !bucket.groups?.length) return;
-          const filters = new Map(Array.from(frame.querySelectorAll(".shell-tabs a[href]"),a =>
-            [new URL(a.href).searchParams.get("st"),a]));
-          const groups = bucket.groups.filter(g => g.value && g.n && filters.has(g.value));
-          if (!groups.length) return;
-          const row = add(bar.parentElement,"div","hub-distribution");
-          add(row,"strong","",w.hub_distribution);
-          const track = add(row,"div","hub-track");
-          for (const {value,n} of groups) {
-            const filter = filters.get(value);
-            const segment = add(track,"i");
-            segment.style.flexGrow = String(n);
-            const a = link(row,filter.href,filter.textContent);
-            if (filter.hasAttribute("aria-current") || new URL(win.location.href).searchParams.get("st") === value)
-              a.setAttribute("aria-current","page");
-            add(a,"b","",n);
-          }
         }).catch(() => {});
       }
       return dispose;
+    }
+    // the bar over a list: its Type's own list_view.bar (an Entry's view.bar), one segment per value with its count, each a link to
+    // the list's own tab of that value where it has one
+    function distribution(kind) {
+      if (!kind) return;
+      barField(kind).then(bar => bar && brain.v1("/tally?kind="+encodeURIComponent(kind)+"&by=record."+encodeURIComponent(bar.field)).then(data => {
+        const bucket = data && data.buckets?.[0], head = frame.querySelector(".shell-head");
+        if (stopped || !head || !bucket || data.partial || !bucket.groups?.length || head.querySelector(".hub-distribution")) return;
+        const filters = new Map(Array.from(frame.querySelectorAll(".shell-tabs a[href]"),a =>
+          [new URL(a.href).searchParams.get("st"),a]));
+        const groups = inOrder(bucket.groups.filter(g => g.value && g.n),bar.labels);
+        if (!groups.length) return;
+        const row = add(head,"div","hub-distribution");
+        add(row,"strong","",w.hub_distribution);
+        const track = add(row,"div","hub-track");
+        for (const {value,n} of groups) {
+          add(track,"i").style.flexGrow = String(n);
+          const filter = filters.get(value);
+          const a = filter ? link(row,filter.href,filter.textContent) : add(row,"span","",typeof bar.labels?.[value] === "string" && bar.labels[value] ? bar.labels[value] : value);
+          if (filter && (filter.hasAttribute("aria-current") || new URL(win.location.href).searchParams.get("st") === value))
+            a.setAttribute("aria-current","page");
+          add(a,"b","",n);
+        }
+      })).catch(() => {});
+    }
+    // the groups of a tally in the order the Type's own labels list that field's values (a Flow's stages, as the package wrote
+    // them), the rest after in the order the core gave
+    function inOrder(groups,labels) {
+      const keys = labels && typeof labels === "object" ? Object.keys(labels) : [];
+      const at = v => { const i = keys.indexOf(v); return i < 0 ? keys.length : i };
+      return groups.map((g,i) => [g,i]).sort((a,b) => at(a[0].value)-at(b[0].value) || a[1]-b[1]).map(x => x[0]);
+    }
+    function barField(kind) {
+      if (typeof brain.byKey !== "function") return Promise.resolve(null);
+      return Promise.resolve(brain.byKey("type:"+kind)).then(t => {
+        const b = typeOf(t), f = b && b.list_view && b.list_view.bar;
+        return typeof f === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(f) ? {field:f,labels:(b.list_view.labels || {})[f]} : null;
+      },() => null);
     }
     const root = doc.createElement("div");
     root.className = "hub hub-" + page;
@@ -456,8 +483,109 @@ var shellOverview = (function () {
         week(next,items,false);
 
       });
+      // the boxes packages add (host.js homeBoxes: the viewer's reach, at most six, in order), after Up next. Each reads as the
+      // viewer: its number and split with one tally, its rows with one find; a box with nothing in sight is left out, and one that
+      // fails says so in one line while the rest of the home stands
+      const packageBoxes = typeof brain.homeBoxes === "function" ? brain.homeBoxes().catch(() => []) : Promise.resolve([]);
+      function homeBox(parent,box) {
+        const p = box.part, enc = encodeURIComponent;
+        const body = panel(parent,p.title,list(p.kind));
+        const section = body.parentElement;
+        section.classList.add("hub-pending");
+        const spec = p.rows || {}, lim = spec.lim || 3, right = spec.right || [];
+        const sum = p.number && typeof p.number === "object" ? p.number : null;
+        const clause = (field,value) => ({path:"record."+field,op:"eq",value});
+        const whereOf = extra => {
+          const all = [p.where,extra].filter(Boolean);
+          return all.length > 1 ? {all} : all[0];
+        };
+        let labels = {};
+        const word = v => typeof labels[v] === "string" && labels[v] ? labels[v] : String(v);
+        const valueOf = r => {
+          for (const f of right) {
+            const v = r.body[f];
+            if (v == null || v === "") continue;
+            if (typeof v === "number") return v.toLocaleString();
+            if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v) && isFinite(Date.parse(v))) return date(v);
+            return typeof v === "string" ? word(v) : null;
+          }
+          return null;
+        };
+        function boxRows(target,extra) {
+          target.textContent = w.hub_loading;
+          const where = whereOf(extra);
+          const order = spec.order ? "record."+spec.order.replace(/^-/,"") : "at", desc = !spec.order || spec.order.startsWith("-");
+          return brain.find({kind:p.kind,lim,order,desc,...(where ? {where} : {})}).then(data => {
+            if (stopped) return [];
+            const found = data.results.filter(name);
+            target.replaceChildren();
+            if (!found.length) add(target,"small","",w.hub_none);
+            for (const r of found.slice(0,lim)) {
+              const a = link(target,href(r.id),null,"hub-row hub-box-row");
+              add(a,"strong","",name(r));
+              const v = valueOf(r);
+              if (v) add(a,"small","",v);
+            }
+            return found;
+          });
+        }
+        const tally = "/tally?kind="+enc(p.kind)+(p.where ? "&where="+enc(JSON.stringify(p.where)) : "")+
+          (sum ? "&of=record."+enc(sum.sum)+"&agg=sum" : "")+(p.split ? "&by=record."+enc(p.split) : "");
+        const typeP = typeof brain.byKey === "function" ? Promise.resolve(brain.byKey("type:"+p.kind)).then(typeOf,() => null) : Promise.resolve(null);
+        const numbers = p.number || p.split ? brain.v1(tally) : Promise.resolve(null);
+        Promise.all([numbers,typeP]).then(([data,type]) => {
+          if (stopped) return;
+          const own = type && type.list_view && type.list_view.labels;
+          labels = own && typeof own === "object" ? Object.values(own).reduce((all,one) => Object.assign(all,one && typeof one === "object" ? one : {}),{}) : {};
+          const splitLabels = own && typeof own === "object" && p.split ? own[p.split] : null;
+          const bucket = data && data.buckets && data.buckets[0];
+          if (data && (!bucket || !bucket.n)) { section.remove(); return }
+          body.replaceChildren();
+          section.classList.remove("hub-pending");
+          if (bucket && p.number) {
+            const metric = add(body,"div","hub-total");
+            const partial = !!data.partial;
+            const shown = sum && !partial && (typeof bucket.v === "number" || typeof bucket.v === "string") ? Number(bucket.v) : null;
+            add(metric,"b","",shown != null && isFinite(shown) ? shown.toLocaleString() : bucket.n.toLocaleString()+(partial ? "+" : ""));
+            add(metric,"small","",shown != null && isFinite(shown) ? sum.label : w.hub_box_count);
+            if (shown != null && data.skipped) add(metric,"small","",w.hub_box_unvalued.replace("{n}",data.skipped));
+          }
+          const target = add(body,"div");
+          if (bucket && p.split && bucket.groups && bucket.groups.length) {
+            const strip = add(body,"div","hub-stages");
+            body.insertBefore(strip,target);
+            const groups = inOrder(bucket.groups.filter(g => g.value != null && g.n),splitLabels);
+            const most = Math.max(1,...groups.map(g => g.n));
+            for (const g of groups) {
+              const cell = add(strip,"button");
+              cell.type = "button";
+              cell.title = word(g.value)+" · "+g.n;
+              cell.dataset.value = g.value;
+              add(cell,"small","",word(g.value));
+              add(cell,"b","",g.n.toLocaleString());
+              add(cell,"i").style.width = 100*g.n/most+"%";
+            }
+            body.appendChild(target);
+            selection(target,strip,(into,cell) => boxRows(add(into,"div"),cell ? clause(p.split,cell.dataset.value) : null).catch(() => { into.textContent = w.hub_error }));
+            return;
+          }
+          return boxRows(target,null).then(found => { if (!found.length && !p.number && !p.split) section.remove() });
+        }).catch(() => {
+          if (stopped) return;
+          section.classList.remove("hub-pending");
+          body.textContent = w.hub_error;
+        });
+        return body;
+      }
       const updatesBox=recent(root,w.hub_articles,w.hub_recent_wiki);
       const groupsBox=recent(root,w.hub_spaces,w.hub_teams);
+      // a box of the Shell's own whose kind no installed package declares is left out, not drawn as a fault; when a release could
+      // not be read the kinds are not known (null) and every box stays
+      if (typeof brain.installedKinds === "function") brain.installedKinds().then(kinds => {
+        if (stopped || !Array.isArray(kinds)) return;
+        for (const [kind,boxes] of [[w.hub_calls,[live,recentCalls,activity,next]],[w.hub_actions,[tasks]],[w.hub_articles,[updatesBox]],[w.hub_spaces,[groupsBox]]])
+          if (!kinds.includes(kind)) boxes.forEach(box => box.parentElement?.remove());
+      }).catch(() => {});
       if (title && brain.tableLayouts && w.layout_kind) {
         const blocks={live,tasks,recent:recentCalls,activity,next,wiki:updatesBox,spaces:groupsBox};
         const widgets=Object.fromEntries(w.hub_widget_keys.split(",").filter(key=>blocks[key]).map(key=>[key,blocks[key]]));
@@ -472,6 +600,7 @@ var shellOverview = (function () {
           const [label,keys]=entry.split(":");
           return [w[label],keys.split(",")];
         });
+        const open=layouts.length;   // the Shell's own presets: each also hides every package box
         const samples=layouts.map(([label],i)=>{
           const option=add(presets,"option","",label);
           option.value="p"+i;
@@ -501,11 +630,30 @@ var shellOverview = (function () {
           presets.hidden=!presets.children.length;
           if(new URL(win.location.href).searchParams.get("sv")===id) picker.value=id;
         }
-        let caller,locked=false,ready=false;
+        let caller,locked=false,ready=false,hidden=[];
+        packageBoxes.then(boxes=>{
+          if (stopped) return;
+          for (const box of boxes) {
+            if (widgets[box.key]) continue;
+            const el=homeBox(context,box);
+            widgets[box.key]=el;
+            columns.push({key:box.key,label:box.part.title});
+            for (let i=0;i<open;i++) if (!layouts[i][1].includes(box.key)) layouts[i][1].push(box.key);
+            const v=box.part.view;
+            if (v && !layouts.some(([label])=>label===v.label)) {
+              layouts.push([v.label,v.hides.slice()]);
+              const option=add(presets,"option","",v.label);
+              option.value="p"+(layouts.length-1);
+              samples.push(option);
+            }
+            el.closest(".hub-panel")?.toggleAttribute("hidden",hidden.includes(box.key));
+          }
+        });
         function lock(value) { locked=value; picker.disabled=locked || !caller || !ready }
         brain.tableLayouts.set(root,{columns,register,lock,focus:()=>picker.focus({preventScroll:true}),
           ready(){ready=true;lock(locked)},apply(data,key){
           root.classList.toggle("hub-compact",data.density==="compact");
+          hidden=data.hidden.slice();
           for (const [key,box] of Object.entries(widgets)) box.closest(".hub-panel")?.toggleAttribute("hidden",data.hidden.includes(key));
           const index=layouts.findIndex(([label])=>label===data.name);
           picker.value=key ?? (index>=0 && samples[index].parentElement ? "p"+index : new URL(win.location.href).searchParams.get("sv") || "");
@@ -527,6 +675,7 @@ var shellOverview = (function () {
           lock(locked);
         }).catch(()=>{picker.title=w.hub_error});
       }
+      else packageBoxes.then(boxes => { if (!stopped) boxes.forEach(box => homeBox(context,box)) });
     } else if (page === w.hub_articles) {
       const grid = add(root,"div","hub-grid hub-library");
       browse(grid,page,w.hub_library,w.hub_knowledge,w.hub_categories);

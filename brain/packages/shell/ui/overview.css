@@ -138,3 +138,5 @@ body[data-shell-home="on"] .hub-wide a.shell-ref-card:has(.shell-ref-faces) {pad
 .hub-compact .hub-task {padding:6px 0}
 .hub-head h2:has(.hub-progress) {display:flex;align-items:center;gap:10px}
 .hub-progress {order:-1;display:grid;place-items:center;min-width:36px;aspect-ratio:1;padding:5px;border-radius:50%;font-size:11px;font-variant-numeric:tabular-nums;background:radial-gradient(closest-side,var(--card) calc(100% - 3px),transparent calc(100% - 2px)),conic-gradient(#89afe1 var(--progress),var(--border) 0)}
+.hub-box-row {display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.hub-box-row small {color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap}

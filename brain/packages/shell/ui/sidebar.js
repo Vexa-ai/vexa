@@ -351,6 +351,7 @@ function packageEntry(record) {
 async function releasesOf(brain, installed) {
   const operator = await brain.operator();
   const uses = {}, types = [], owner = {};
+  let whole = true;                                                   // every installed package's release read and vouched
   const keys = installed.map(function (pkg) { return "release:" + pkg.release });
   const read = brain.releases ? await brain.releases(keys)            // in one read, two fields each (host.js)
     : await Promise.all(keys.map(function (key) { return brain.byKey(key) }));   // read at once
@@ -358,6 +359,7 @@ async function releasesOf(brain, installed) {
     const pkg = installed[i], release = read[i];
     const body = isOperators(release, operator) ? bodyOf(release.body) : null;
     uses[pkg.name] = body ? Object.keys(body.uses || {}) : null;
+    if (!body) whole = false;
     if (body && Array.isArray(body.types)) body.types.forEach(function (t) { types.push({ name: t }); owner[t] = pkg.name });
   }
   const layer = {};
@@ -373,7 +375,7 @@ async function releasesOf(brain, installed) {
     return (layer[name] = top + 1);
   }
   for (const pkg of installed) of(pkg.name, []);
-  return { layer: layer, types: types, owner: owner };
+  return { layer: layer, types: types, owner: owner, whole: whole };
 }
 
 // ── The viewer's own state ────────────────────────────────────────────────────────────────────────────────────────────
@@ -702,7 +704,8 @@ async function sidebar(brain, early) {
   const modelOf = function (list) {
     const own = applyOrder(list, order);
     return Object.assign({ pins: pins.target, carry: pins.carry, shared: !!pins.shared, dropped: pins.dropped || [], group: group, groups: groups, entries: own.entries, ordered: own.ordered, unpinned: off, hidden: hidden, placed: placed,
-           theme: themeOf(pins, caller), brand_own: brandNameOf(pins, caller), brand_set: !!ownFact(pins, caller, "brand_name"), brand_saved: brandSavedOf(pins, caller), onboard: onboardOf(pins, caller), use: useOf(pins, caller), workspace: workspaceOf(pins, caller), types: releases.types.map(function (t) { return t.name }) }, workspaceFrame);
+           theme: themeOf(pins, caller), brand_own: brandNameOf(pins, caller), brand_set: !!ownFact(pins, caller, "brand_name"), brand_saved: brandSavedOf(pins, caller), onboard: onboardOf(pins, caller), use: useOf(pins, caller), workspace: workspaceOf(pins, caller), types: releases.types.map(function (t) { return t.name }), types_whole: releases.whole,
+           reach: installed.filter(function (pkg) { return availableAnywhere(pkg) && inView(pkg) }).map(function (pkg) { return pkg.name }) }, workspaceFrame);
   };
   if (typeof early === "function") {   // the entries a page needs (its label, link and place), before the counts and pinned pages
     try { early(Object.assign(modelOf(fixed.concat(shown, last)), { early: true })) } catch (e) {}

@@ -326,7 +326,10 @@
   // release: an uninstalled or upgraded-away contribution draws nothing, even before its record is ended. After the Type's
   // own, lower layer first, then package, then key (vwOrder): at most JOINED_CAP joined columns, each key once; each section
   // title once on a page. A slot of another name is not drawn.
-  var JOINED_CAP = 6, CONTRIB_SLOTS = ["columns", "section"], CTP = null, CONTRIB_TEXT = 80;
+  // A home box (slot home, on page:home, pkg's HomeBox) is drawn on the home page (overview.js), never merged into a Type: at most
+  // HOME_CAP, each key once, by rank, then layer, package and key; only one that fits the catalog's homebox part, and only while its
+  // package is in the viewer's reach (its audience reaches them and their workspace has it on: the sidebar's own test).
+  var JOINED_CAP = 6, HOME_CAP = 6, CONTRIB_SLOTS = ["columns", "section", "home"], CTP = null, CONTRIB_TEXT = 80;
   // a contributed label or section title is another package's words with no length cap: plain text (drawn by textContent, as every
   // word the Shell draws), control characters as spaces, CONTRIB_TEXT characters at most
   function contribText(v) {
@@ -365,6 +368,16 @@
       CTP = { brain: brain, p: p };
     }
     return CTP.p;
+  }
+  // the home boxes the viewer may be shown: reach, the package names the sidebar found in their reach (null: none is shown)
+  function homeBoxesOf(list, reach) {
+    var cat = catalogOf(), keys = {};
+    if (!Array.isArray(reach) || !cat || typeof cat.misfit !== "function" || cat.parts.indexOf("homebox") < 0) return [];
+    return (list || []).filter(function (c) { return c.slot === "home" && c.on === "page:home" && reach.indexOf(c.package) >= 0 && !cat.misfit("homebox", c.part) })
+      .sort(function (a, b) { return (typeof a.part.rank === "number" ? a.part.rank : 500) - (typeof b.part.rank === "number" ? b.part.rank : 500) || vwOrder(a, b) })
+      .filter(function (c) { if (keys[c.part.key]) return false; keys[c.part.key] = true; return true })
+      .slice(0, HOME_CAP)
+      .map(function (c) { return { key: c.part.key, package: c.package, part: Object.assign({}, c.part, { title: contribText(c.part.title) || c.part.key }) } });
   }
   function contribRead(node, rn) {   // a section's view.<field> ({read: "pv"}) names its own part's read, never the page's
     if (Array.isArray(node)) return node.map(function (x) { return contribRead(x, rn) });
@@ -3640,6 +3653,13 @@
     // The early entries say it, so a Type read waits on no counts or pins; no workspace: none
     var offP = Promise.race([entriesP, modelP]).then(function (m) { return (m && m.frame && m.frame.off) || [] }, function () { return [] });
     brain.packagesOff = function () { return offP };
+    // the Types the installed packages declare (the sidebar's read of every release), or null where it could not be read
+    brain.installedKinds = function () { return modelP.then(function (m) { return m && Array.isArray(m.types) && m.types_whole === true ? m.types : null }, function () { return null }) };
+    // the boxes packages add to the home (homeBoxesOf), for the home page alone
+    brain.homeBoxes = function () {
+      return Promise.all([contributionsOf(brain), modelP.then(function (m) { return m && m.reach }, function () { return null })])
+        .then(function (y) { return homeBoxesOf(y[0], y[1]) }, function () { return [] });
+    };
     // a branded workspace's name in the tab where host.html says Vexa (its group's shell.brand), until a page names itself; a page
     // that does keeps its own title. No workspace: the tab as host.html has it
     // The last one this address showed is put in the tab at once (localStorage, per host and path) and left once the model says
@@ -4555,7 +4575,7 @@
   }
   return { pager: pager, listColumns: listColumns, movedValue: movedValue, factsSpec: factsSpec, factRow: factRow, boardLinked: boardLinked, linkedSort: linkedSort, excerpt: excerpt, fieldsPage: fieldsPage, makeKept: makeKept, noDrawers: noDrawers, noBarTwin: noBarTwin, renew: renew, keepNew: keepNew, route: route, href: href, readAnswer: readAnswer, nameOf: nameOf, listPage: listPage, row: row, makeBrain: makeBrain, record: record,
            earlyPaths: earlyPaths, CONTRACTS: CONTRACTS, mergeViewWords: mergeViewWords, withViewWords: withViewWords, inboxFacts: inboxFacts, inboxBoardField: inboxBoardField,
-           contribText: contribText, withContributions: withContributions, joinedSort: joinedSort, contribRecords: contribRecords, contribLive: contribLive, contributionsOf: contributionsOf, vwRecords: vwRecords, vwOn: vwOn, viewWordsOf: viewWordsOf, viewWordsNewLoad: viewWordsNewLoad, treePage: treePage, treeLoad: treeLoad, upLink: upLink, tableRow: tableRow, cutOf: cutOf, openOn: openOn, viewAs: viewAs, viewGroup: viewGroup, footOf: footOf, boardPage: boardPage, boardStart: boardStart, boardOn: boardOn, listViews: listViews, linkedValues: linkedValues, linkedSpec: linkedSpec, linkedCols: linkedCols, linkedDropped: linkedDropped, savedOf: savedOf, ownerName: ownerName, stageLabel: stageLabel, liveIn: liveIn, withWords: withWords, liveWhere: liveWhere, viewWhere: viewWhere,
-           contribText: contribText, withContributions: withContributions, joinedSort: joinedSort, contribRecords: contribRecords, contribLive: contribLive, contributionsOf: contributionsOf, vwRecords: vwRecords, vwOn: vwOn, viewWordsOf: viewWordsOf, viewWordsNewLoad: viewWordsNewLoad, treePage: treePage, treeLoad: treeLoad, upLink: upLink, tableRow: tableRow, cutOf: cutOf, openOn: openOn, viewAs: viewAs, viewGroup: viewGroup, footOf: footOf, boardPage: boardPage, boardStart: boardStart, boardOn: boardOn, listViews: listViews, listRefsOf: listRefsOf, declaredViews: declaredViews, linkedValues: linkedValues, linkedSpec: linkedSpec, linkedCols: linkedCols, linkedDropped: linkedDropped, savedOf: savedOf, ownerName: ownerName, stageLabel: stageLabel, liveIn: liveIn, withWords: withWords, liveWhere: liveWhere,
+           contribText: contribText, withContributions: withContributions, homeBoxesOf: homeBoxesOf, joinedSort: joinedSort, contribRecords: contribRecords, contribLive: contribLive, contributionsOf: contributionsOf, vwRecords: vwRecords, vwOn: vwOn, viewWordsOf: viewWordsOf, viewWordsNewLoad: viewWordsNewLoad, treePage: treePage, treeLoad: treeLoad, upLink: upLink, tableRow: tableRow, cutOf: cutOf, openOn: openOn, viewAs: viewAs, viewGroup: viewGroup, footOf: footOf, boardPage: boardPage, boardStart: boardStart, boardOn: boardOn, listViews: listViews, linkedValues: linkedValues, linkedSpec: linkedSpec, linkedCols: linkedCols, linkedDropped: linkedDropped, savedOf: savedOf, ownerName: ownerName, stageLabel: stageLabel, liveIn: liveIn, withWords: withWords, liveWhere: liveWhere, viewWhere: viewWhere,
+           contribText: contribText, withContributions: withContributions, homeBoxesOf: homeBoxesOf, joinedSort: joinedSort, contribRecords: contribRecords, contribLive: contribLive, contributionsOf: contributionsOf, vwRecords: vwRecords, vwOn: vwOn, viewWordsOf: viewWordsOf, viewWordsNewLoad: viewWordsNewLoad, treePage: treePage, treeLoad: treeLoad, upLink: upLink, tableRow: tableRow, cutOf: cutOf, openOn: openOn, viewAs: viewAs, viewGroup: viewGroup, footOf: footOf, boardPage: boardPage, boardStart: boardStart, boardOn: boardOn, listViews: listViews, listRefsOf: listRefsOf, declaredViews: declaredViews, linkedValues: linkedValues, linkedSpec: linkedSpec, linkedCols: linkedCols, linkedDropped: linkedDropped, savedOf: savedOf, ownerName: ownerName, stageLabel: stageLabel, liveIn: liveIn, withWords: withWords, liveWhere: liveWhere,
            savedStage: savedStage, listPinOf: listPinOf, listLink: listLink, pinListWith: pinListWith, firstBlock: firstBlock, noteBlock: noteBlock, upcomingTab: upcomingTab, readsSpec: readsSpec, readRow: readRow, summarySpec: summarySpec, summaryOf: summaryOf, listPage: listPage, homePage: homePage, tallyCount: tallyCount, sameOf: sameOf, oneEach: oneEach };
 });

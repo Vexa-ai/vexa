@@ -93,6 +93,14 @@ function words(n) { return [n.textContent].filter(Boolean).concat(...n.kids.map(
   // ── The current group ─────────────────────────────────────────────────────────────────────────────────────────────────
   let model = await sidebar(world([], []));
   check("group: with no choice made, the first group whoami lists", model.group.id === "A" && model.groups.length === 2, model.group);
+
+  // ── The kinds installed: known only when every release was read and vouched ─────────────────────────────────────────────
+  check("kinds: with every release read, the model holds the kinds and says they are whole", model.types_whole === true && model.types.includes("Card"), model.types);
+  const unread = world([], []), byKey = unread.byKey;
+  unread.byKey = async function (key) { return key === "release:Cards@1.0.0" ? null : byKey(key) };
+  delete unread.releases;
+  const partial = await sidebar(unread);
+  check("kinds: with a release not read, the model says the kinds are not whole", partial.types_whole === false && !partial.types.includes("Card"), partial.types);
   model = await sidebar(world([fact({ kind: "current_group", group: "B" }), fact({ kind: "current_group", group: "A" })], []));
   check("group: the newest current_group fact on their Pins", model.group.id === "B", model.group);
   model = await sidebar(world([fact({ kind: "current_group", group: "C" }), fact({ kind: "current_group", group: "B" })], []));

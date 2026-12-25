@@ -1,6 +1,6 @@
 {
  "$comment": "The view catalog: the one list of what a package's UI may say, provided by the Shell (provides = [\"view.catalog\"]). version only goes up; a version adds, never narrows, but for an entry no installed package uses. Generated from it: ui/catalog.js (the browser's check) and CATALOG.md (the agents' instructions), by tools/catalog_gen.py.",
- "version": 36,
+ "version": 37,
  "parts": {
   "collection": {
    "$comment": "An Entry's view: how the Shell draws a list page. Cross-field rules the schema cannot say are checked by pkg: live.within's keys are among live.among; group \"due\" needs an as of due; home's kinds are the package's Types and its where is the core's.",
@@ -2135,6 +2135,11 @@
      },
      "additionalProperties": false,
      "minProperties": 1
+    },
+    "bar": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,63}$",
+     "$comment": "the field whose values are drawn as one bar over the list, a segment per value with its count (GET /v1/tally by it); a stage field draws its Flow's stages"
     }
    },
    "allOf": [
@@ -8118,6 +8123,125 @@
       "Calls",
       "People"
      ]
+    }
+   }
+  },
+  "homebox": {
+   "$comment": "A box a package adds to the Shell's home page (pkg's HomeBox, slot home of the Shell's Contribution). Data only: the Shell reads its number and split with GET /v1/tally and its rows with GET /v1/find, as the viewer; it opens the list of kind and a row its record, and names no address. pkg also checks that the fields are the kind's, that rows.order is one of its list orders, and that where is one the core takes.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "key",
+    "kind",
+    "title"
+   ],
+   "properties": {
+    "key": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "$comment": "its key in a home view: the class name in small letters"
+    },
+    "kind": {
+     "type": "string",
+     "pattern": "^[A-Z][A-Za-z0-9]{0,63}$"
+    },
+    "title": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 60,
+     "pattern": "\\S"
+    },
+    "where": {
+     "type": "object",
+     "$comment": "a predicate.v1 condition over record.*, as GET /v1/find takes it"
+    },
+    "number": {
+     "anyOf": [
+      {
+       "const": "count"
+      },
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "sum",
+        "label"
+       ],
+       "properties": {
+        "sum": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 40,
+         "pattern": "\\S"
+        }
+       }
+      }
+     ]
+    },
+    "split": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "rows": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "lim": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 5
+      },
+      "order": {
+       "type": "string",
+       "pattern": "^-?[a-z][a-z_]{0,39}$",
+       "$comment": "one of the kind's list orders: A to Z, oldest first; \"-\" before it: Z to A, largest or newest first. None: the newest edits first"
+      },
+      "right": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+       },
+       "minItems": 1,
+       "maxItems": 3,
+       "uniqueItems": true
+      }
+     }
+    },
+    "rank": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 999
+    },
+    "view": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "label",
+      "hides"
+     ],
+     "properties": {
+      "label": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "pattern": "\\S"
+      },
+      "hides": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,39}$"
+       },
+       "minItems": 1,
+       "maxItems": 12,
+       "uniqueItems": true
+      }
+     }
     }
    }
   }

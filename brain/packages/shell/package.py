@@ -42,7 +42,7 @@ from .views import navigation, colors, words
 from .tools import pin
 
 package = Package(
-    "Shell", "3.3.8",
+    "Shell", "3.4.0",
     uses={"Base": "^1.6.0"},
     serves="/",                 # the panel's address, written into its files by pkg
     files=["ui/host.html", "ui/*.js", "ui/*.css", "ui/icons/*.svg", "view.catalog.json", "CATALOG.md", "THIRD_PARTY.md"],

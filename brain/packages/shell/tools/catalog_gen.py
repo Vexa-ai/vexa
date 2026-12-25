@@ -19,7 +19,7 @@ import json, os, re, sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC, JS, MD = (os.path.join(HERE, p) for p in ("view.catalog.json", "ui/catalog.js", "CATALOG.md"))
-BROWSER_PARTS = ("collection", "nav", "record", "templates", "faces", "brand")
+BROWSER_PARTS = ("collection", "nav", "record", "templates", "faces", "brand", "homebox")
 # where a saved {brand} name may go: save_calls.json beside this file, [[connection, call, argument], …]. The catalog picks among
 # them and never adds one: any other is refused before anything is written, and an install refuses files this did not write (--check)
 SAVE_CALLS = tuple(tuple(x) for x in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "save_calls.json"), encoding="utf-8")))
