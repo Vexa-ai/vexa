@@ -46,7 +46,9 @@ limits() {   # APP_CONN_LIMIT / DB_CONN_LIMIT, when set: refused unless a plain 
 grant() { limits; P -c "GRANT USAGE ON SCHEMA brain_deploy TO $APP; GRANT SELECT ON brain_deploy.schema_version TO $APP;"
   # durable commits for every login of this database, whatever the server's default (a managed server may run synchronous_commit
   # off; production does): the database's owner sets it (step 13); verify fails without it
-  local db; db=$(P -At -c "SELECT current_database()"); P -c "SET ROLE core_owner" -c "ALTER DATABASE \"$db\" SET synchronous_commit = on"; }
+  local db; db=$(P -At -c "SELECT current_database()"); P -c "SET ROLE core_owner" -c "ALTER DATABASE \"$db\" SET synchronous_commit = on"
+  # the worker's collections, where missing (a fixture brings its own)
+  [ "${BOOTSTRAP_FIXTURE:-}" = 1 ] || P -f shared/deploy/sql/worker-collections.sql >/dev/null; }
 if [ -z "$have" ]; then
   [ "$core" != 0 ] && { echo "migrate: REFUSED: the core is installed but no step is recorded; adopt it by hand (INSERT the step it is at)"; exit 1; }
   if [ "${BOOTSTRAP_FIXTURE:-}" != 1 ]; then

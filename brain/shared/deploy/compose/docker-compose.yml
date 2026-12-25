@@ -49,12 +49,17 @@ services:
       postgres: {condition: service_healthy}
     entrypoint: [/bin/sh, -c]
     command:
-      - 'MIGRATE_DSN="host=postgres dbname=state user=postgres password=$$(cat /run/brain/postgres.password)" exec /app/shared/deploy/run/entry migrate'
+      - |
+        export MIGRATE_DSN="host=postgres dbname=state user=postgres password=$$(cat /run/brain/postgres.password)"
+        /app/shared/deploy/run/entry migrate || exit 1
+        # the worker's collections, for an image whose migrate does not make them yet (this clone's file; a second run writes nothing)
+        psql "$$MIGRATE_DSN" -X -q -v ON_ERROR_STOP=1 -f /run/brain/worker-collections.sql > /dev/null
     environment:
       FIRST_OPERATOR_EMAIL: ${BRAIN_OPERATOR_EMAIL:-}
       APP_ROLE: core_app
     volumes:
       - ./secrets/db/postgres.password:/run/brain/postgres.password:ro
+      - ../sql/worker-collections.sql:/run/brain/worker-collections.sql:ro
 
   brain-api:
     <<: *brain
