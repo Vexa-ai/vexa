@@ -217,16 +217,23 @@ def test_a_substrate_that_lists_nothing_ends_nothing(substrate):
 # ── limits ───────────────────────────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("field,reason", [("maxLifetimeSec", "max_lifetime"), ("idleTimeoutSec", "idle_timeout")])
-def test_a_limit_a_request_states_stops_the_workload(service, field, reason):
-    """Nothing reports activity, so the idle limit counts from the start, as the lifetime does."""
-    service.create(**{field: 60})
+def test_a_lifetime_a_request_states_stops_the_workload(service):
+    service.create(maxLifetimeSec=60)
     service.clock.advance(50)
     assert service.round("limits") == []
     assert service.status()["state"] == "running"
     assert service.round("limits") == ["w1"]
-    assert (service.status()["state"], service.status()["stopReason"]) == ("stopped", reason)
-    assert service.received[-1]["stopReason"] == reason
+    assert (service.status()["state"], service.status()["stopReason"]) == ("stopped", "max_lifetime")
+    assert service.received[-1]["stopReason"] == "max_lifetime"
+
+
+def test_an_idle_limit_with_no_reported_activity_stops_nothing(service):
+    """Nothing reports activity to the runtime, so an idle limit never starts counting."""
+    service.create(idleTimeoutSec=60)
+    service.clock.advance(50)
+    service.round("limits")
+    assert service.round("limits") == []
+    assert service.status()["state"] == "running"
 
 
 def test_a_workload_whose_request_states_no_limit_runs_on(service):

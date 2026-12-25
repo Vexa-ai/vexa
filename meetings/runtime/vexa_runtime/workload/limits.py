@@ -13,8 +13,8 @@ logger = logging.getLogger("vexa_runtime.limits")
 
 
 class Enforcer:
-    """A workload's age is counted from the start its record holds. Without a limit in the spec or the
-    profile, or with 0, a workload is never stopped here."""
+    """A workload's age is counted from the start its record holds, its idle time from its last reported
+    activity. Without a limit in the spec or the profile, or with 0, a workload is never stopped here."""
 
     def __init__(self, runtime, clock: Optional[Clock] = None) -> None:
         self.runtime = runtime
@@ -22,7 +22,8 @@ class Enforcer:
         self._touched: dict[str, float] = {}
 
     def touch(self, workload_id: str) -> None:
-        """The workload was active now. No route calls this yet, so an idle limit counts from the start."""
+        """The workload was active now. An idle limit counts only from a reported activity, and no route
+        calls this yet, so no workload is stopped as idle."""
         self._touched[workload_id] = self.clock.now()
 
     def sweep(self) -> list[str]:
@@ -86,7 +87,8 @@ class Enforcer:
         started = datetime.fromisoformat(started_at).timestamp()
         if lifetime and now - started >= lifetime:
             return StopReason.max_lifetime
-        if idle and now - max(started, self._touched.get(spec.workloadId, started)) >= idle:
+        last_active = self._touched.get(spec.workloadId)
+        if idle and last_active is not None and now - last_active >= idle:
             return StopReason.idle_timeout
         return None
 

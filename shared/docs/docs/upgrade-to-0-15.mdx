@@ -285,8 +285,8 @@ first: most services name the settings to correct there. Change 5 says which do 
 ### 7. The runtime repeats events and applies time limits, until it restarts
 
 - **Who notices:** you, if you start workloads through the runtime yourself. An event your service did not accept now comes again
-  every five seconds, for up to an hour, so the same event may arrive twice. `idleTimeoutSec` and `maxLifetimeSec`, which were accepted and not acted on, now stop a workload. Nothing
-  reports activity to the runtime yet, so `idleTimeoutSec` counts from the start and can stop a workload that is busy.
+  every five seconds, for up to an hour, so the same event may arrive twice. `maxLifetimeSec`, which was accepted and not acted on, now stops a workload. `idleTimeoutSec` counts only
+  from a reported activity, and nothing reports activity to the runtime yet, so it stops no workload.
   Meeting bots run without an idle limit, as before.
 - **After a restart of the runtime:** it finds the workloads that still run, but no longer knows their limits or where to send their events.
   Neither limit stops such a workload, and its later events are not sent: stop it yourself. Events that were already waiting are still

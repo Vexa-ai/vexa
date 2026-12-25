@@ -40,6 +40,7 @@ def test_idle_timeout_stops_workload():
 
     rt.create(WorkloadSpec(workloadId="w1", profile="long-sleep", env={}, idleTimeoutSec=1))
     assert rt.get("w1").state is RuntimeState.running  # real child process is up
+    enforcer.touch("w1")                               # its last reported activity: idle counts from here
 
     # Not yet past the idle limit → no-op.
     clock.advance(0.5)
@@ -54,6 +55,17 @@ def test_idle_timeout_stops_workload():
     status = rt.get("w1")
     assert status.state is RuntimeState.stopped
     assert status.stopReason is StopReason.idle_timeout
+
+
+def test_idle_counts_only_from_a_reported_activity():
+    clock = FakeClock(start=0.0)
+    rt = _runtime(clock)
+    enforcer = Enforcer(rt, clock=clock)
+    rt.create(WorkloadSpec(workloadId="w1", profile="long-sleep", env={}, idleTimeoutSec=120))
+    clock.advance(200)                                 # busy, and nothing reported its activity
+    assert enforcer.sweep() == []
+    assert rt.get("w1").state is RuntimeState.running
+    rt.stop("w1")
 
 
 def test_touch_resets_idle_clock():
