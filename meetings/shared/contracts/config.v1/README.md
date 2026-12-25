@@ -95,9 +95,12 @@ transcript-less meetings). A capability may declare a **probe** (`$defs/Probe`),
 verification, two kinds:
 
 - **`http`** — one authenticated request (`Authorization: Bearer <auth_key>`) to
-  `<url_key><path>`. An `unauthorized_statuses` answer (default 401/403) or a network
-  failure/timeout ⇒ **misconfigured** with a reason. A 5xx is unhealthy in the shared check
-  (`shared/library`); the identity service's own copy still reads it as ok. ANY other status (400/404/405/…)
+  `<url_key><path>`. An `unauthorized_statuses` answer (default 401/403), an `exhausted_statuses` or
+  `invalid_statuses` answer, or a network failure/timeout ⇒ **misconfigured** with a reason. A probe that
+  reads the model list (`discover_model`) needs a 200. A 5xx is unhealthy in the shared check
+  (`shared/library`) and in meeting-api's check of a saved speech key; `preflight.py` here, its copies in
+  the credential broker and the brain's broker, and the identity service's own check still read it as
+  ok on any other probe. ANY other status (400/405/…, and 404 where `invalid_statuses` does not list it)
   proves the endpoint is reachable and the credential accepted ⇒ ok.
 - **`file`** — a credentials file as visible to THIS service: the `path_key`'s own path, then any
   `fallback_paths` (in-container mirror mounts of a docker-HOST path — see the runtime's
