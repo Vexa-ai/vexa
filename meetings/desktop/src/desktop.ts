@@ -25,7 +25,7 @@ import { join, resolve as resolvePath, sep } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { TranscriptionClient } from '@vexa/transcribe-whisper';
 import { createGmeetPipeline, type TranscriptSegment } from '@vexa/gmeet-pipeline';
-import { ChunkedTranscriber, type ChunkSegment, type HintKind } from '@vexa/mixed-pipeline';
+import { ChunkedTranscriber, type ChunkedTranscriberCallbacks, type ChunkSegment, type HintKind } from '@vexa/mixed-pipeline';
 import { decodeAudioFrame, decodeRecordingChunk } from '@vexa/capture-codec';
 import { createRecordingSink, type RecordingMaster } from './recording-sink.js';
 import { mayAsk, ownerOnly, type CanAccess } from './access.js';
@@ -86,15 +86,22 @@ export function upsertSegment(segments: TranscriptSegment[], seg: TranscriptSegm
 }
 /** Lanes of the mixed platforms. The mix and the local mic each run their OWN
  *  ChunkedTranscriber, and both number turns from `turn:0:0`, so the mic lane carries a
- *  prefix to keep its segment_ids distinct in the one per-meeting store. */
+ *  prefix to keep its segment_ids distinct in the one per-meeting store. Every ingest
+ *  connection starts both lanes again from `turn:0:0`, so the connection's run number
+ *  leads the id: a second connection to the same meeting adds turns, never replaces them. */
 export type MixedLane = 'mix' | 'mic';
-export function mixedLaneSegment(c: ChunkSegment, speaker: string, completed: boolean, lane: MixedLane = 'mix'): TranscriptSegment {
+export function mixedLaneSegment(c: ChunkSegment, speaker: string, completed: boolean, lane: MixedLane = 'mix', run?: number): TranscriptSegment {
+  const id = lane === 'mic' ? `mic:${c.segmentId}` : c.segmentId;
   return {
-    segment_id: lane === 'mic' ? `mic:${c.segmentId}` : c.segmentId,
+    segment_id: run === undefined ? id : `run${run}:${id}`,
     speaker, text: c.text, start: c.startMs / 1000, end: c.endMs / 1000, language: c.language, completed,
   };
 }
+/** What the host drives of a mixed-lane transcriber. */
+export type MixedTranscriber = Pick<ChunkedTranscriber, 'feedAudio' | 'recordHint' | 'dispose'>;
 export interface DesktopOptions { ingestPort?: number; gatewayPort?: number; txUrl?: string; txToken?: string; quiet?: boolean; recordingsDir?: string; noSignalMs?: number; canAccess?: CanAccess;
+  /** Makes each mixed-lane transcriber. Default ChunkedTranscriber.create. */
+  mixedTranscriber?: (cb: ChunkedTranscriberCallbacks) => Promise<MixedTranscriber>;
   /** Interface both servers bind. Default `VEXA_DESKTOP_HOST`, else 127.0.0.1 (loopback only:
    *  /ingest has no auth and the default canAccess is allow-all). '0.0.0.0' exposes them on the LAN. */
   host?: string; }
@@ -110,6 +117,12 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
   // In-memory store (single-process; sqlite is a later refinement).
   const meetings = new Map<string, Meeting>();
   let nextId = 1;
+  let ingestRuns = 0;   // numbers every ingest connection; it leads the mixed lanes' segment ids
+  // Meeting key → the run of its newest ingest connection, set when the connection opens: only that
+  // connection registers as the meeting's session and marks the meeting completed when it ends.
+  const newestRun = new Map<string, number>();
+  const ingestDone = new Map<WebSocket, Promise<void>>();   // each running ingest session → its end, which close() waits for
+  const makeMixed = opts.mixedTranscriber ?? ((cb: ChunkedTranscriberCallbacks) => ChunkedTranscriber.create(cb));
   const keyOf = (p: string, n: string) => `${p}/${n}`;
   // What a /ws open with the key in the URL is told (ws.v1 api_key_query_removed), then close 4401.
   const QUERY_KEY_REFUSAL = {
@@ -147,7 +160,11 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
   // the file (recordingsDir, env-configurable) + remember its path for the gateway GET.
   const recordingsDir = opts.recordingsDir ?? process.env.VEXA_RECORDINGS_DIR ?? join(process.cwd(), '.recordings');
   try { mkdirSync(recordingsDir, { recursive: true }); } catch { /* best-effort */ }
-  const recordings = new Map<string, { path: string; format: string }>();   // key → on-disk master
+  // key → every on-disk master of the meeting, oldest first. Each master gets a file of its own (the
+  // name carries the time and a counter), so a second session never overwrites an earlier recording,
+  // and two keys that sanitize to the same name never share a file.
+  const recordings = new Map<string, Array<{ path: string; format: string }>>();
+  let mastersWritten = 0;
   // Active ingest sessions by meeting key → a finalizer the gateway's
   // POST /extension/sessions/end can invoke to end the session NOW (dispose the
   // pipeline, flush the recording, mark completed) without waiting for the WS to
@@ -155,11 +172,19 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
   const activeSessions = new Map<string, () => Promise<void>>();
   const recSink = createRecordingSink({
     log,
-    onMaster: (m: RecordingMaster) => {
+    // The assembler is keyed per connection (`<platform>/<native>#<run>`), so the chunks of two
+    // connections to one meeting never meet in one master; the meeting key is what precedes '#'.
+    onMaster: (rm: RecordingMaster) => {
+      const m = { ...rm, key: rm.key.slice(0, rm.key.lastIndexOf('#')) };
       const safe = m.key.replace(/[^a-zA-Z0-9._-]/g, '_');   // platform/native → filesystem-safe name
-      const path = join(recordingsDir, `${safe}.${m.format}`);
-      try { writeFileSync(path, m.bytes); recordings.set(m.key, { path, format: m.format }); log(`[desktop] ⏹ recording master → ${path} (${m.bytes.length}B)`); }
-      catch (e: any) { log(`[desktop] recording write FAILED for ${m.key}: ${e?.message || e}`); }
+      const path = join(recordingsDir, `${safe}.${Date.now()}-${++mastersWritten}.${m.format}`);
+      try {
+        writeFileSync(path, m.bytes, { flag: 'wx' });
+        const parts = recordings.get(m.key) ?? [];
+        parts.push({ path, format: m.format });
+        recordings.set(m.key, parts);
+        log(`[desktop] ⏹ recording master → ${path} (${m.bytes.length}B)`);
+      } catch (e: any) { log(`[desktop] recording write FAILED for ${m.key}: ${e?.message || e}`); }
     },
   });
   const resolve = (p: string, n: string): Meeting => {
@@ -221,7 +246,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
   };
 
   // ── gateway (control plane + history + live WS) ──
-  const CORS_COMMON: Record<string, string> = { 'Vary': 'Origin', 'Access-Control-Allow-Headers': 'X-API-Key, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+  const CORS_COMMON: Record<string, string> = { 'Vary': 'Origin', 'Access-Control-Allow-Headers': 'X-API-Key, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Expose-Headers': 'X-Recording-Parts' };
   const readBody = (req: http.IncomingMessage): Promise<any> => new Promise((r) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { try { r(b ? JSON.parse(b) : {}); } catch { r({}); } }); });
   const pageMayAsk = (req: http.IncomingMessage): boolean => mayAsk(req.headers.origin, req.headers.host, host);
   const gateway = http.createServer(async (req, res) => {
@@ -304,21 +329,28 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
       const p = decodeURIComponent(play[1]);
       const n = decodeURIComponent(play[2]);
       if (!canAccess(subjectOf(req), keyOf(p, n), 'read')) return send({ error: 'forbidden' }, 403);   // P20
-      const entry = recordings.get(keyOf(p, n));
-      const src = `/recordings/${encodeURIComponent(p)}/${encodeURIComponent(n)}`;
+      const parts = recordings.get(keyOf(p, n)) ?? [];
+      const part = url.searchParams.get('part');
+      const named = part !== null && /^[1-9]\d*$/.test(part);   // ?part=N plays that part, as on the bytes route
+      const entry = named ? parts[Number(part) - 1] : parts[parts.length - 1];
+      const src = `/recordings/${encodeURIComponent(p)}/${encodeURIComponent(n)}${named ? `?part=${part}` : ''}`;
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ...CORS });
       return res.end(recordingPlayerPage(p, n, src, entry?.format));
     }
     // GET /recordings/{p}/{n} — serve the assembled recording.v1 master (the disk
     // ADAPTER's read side; the all-in-one path's equivalent of meeting-api's file serve).
+    // A meeting recorded in several sessions has one master per session: the newest is served,
+    // ?part=N (1 = oldest) serves any one, and X-Recording-Parts says how many there are.
     const rec = url.pathname.match(/^\/recordings\/([^/]+)\/([^/]+)/);
     if (req.method === 'GET' && rec) {
       const p = decodeURIComponent(rec[1]), n = decodeURIComponent(rec[2]);
       if (!canAccess(subjectOf(req), keyOf(p, n), 'read')) return send({ error: 'forbidden' }, 403);   // P20
-      const entry = recordings.get(keyOf(p, n));
+      const parts = recordings.get(keyOf(p, n)) ?? [];
+      const part = url.searchParams.has('part') ? Number(url.searchParams.get('part')) : parts.length;
+      const entry = Number.isInteger(part) && part >= 1 ? parts[part - 1] : undefined;
       if (!entry || !existsSync(entry.path)) return send({ error: 'no recording', platform: p, native_meeting_id: n }, 404);
       const body = readFileSync(entry.path);
-      res.writeHead(200, { 'Content-Type': REC_CONTENT_TYPE[entry.format] || 'application/octet-stream', 'Content-Length': body.length, ...CORS });
+      res.writeHead(200, { 'Content-Type': REC_CONTENT_TYPE[entry.format] || 'application/octet-stream', 'Content-Length': body.length, 'X-Recording-Parts': String(parts.length), ...CORS });
       return res.end(body);
     }
     send({ error: 'not found', path: url.pathname }, 404);
@@ -371,7 +403,9 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
     const native = url.searchParams.get('native_meeting_id') || '?';
     const language = url.searchParams.get('language');
     const key = keyOf(platform, native);
-    resolve(platform, native);
+    const run = ++ingestRuns;
+    newestRun.set(key, run);
+    resolve(platform, native).status = 'active';   // a meeting started again is live again
     const lang = language && language !== 'auto' ? language : undefined;
     const transcribe = async (pcm: Float32Array, prompt?: string) => { if (!txClient) throw new Error('no STT (set TRANSCRIPTION_SERVICE_URL)'); return txClient.transcribe(pcm, lang, prompt); };
     const isMixed = MIXED_PLATFORMS.has(platform);
@@ -411,7 +445,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
     // ── MIXED lane (zoom/teams/youtube): one mixed remote stream (ch 999) + the local "You" mic
     //    (ch 1000), each its OWN ChunkedTranscriber. pyannote cuts; the speaker is the max-overlap
     //    active-speaker HINT (event frames → recordHint). No per-channel streams, no diarization. ──
-    let tc: ChunkedTranscriber | null = null, micTc: ChunkedTranscriber | null = null;
+    let tc: MixedTranscriber | null = null, micTc: MixedTranscriber | null = null;
     // ── GMEET lane (per-channel): the glow name rides the audio frame; the pipeline routes by channel. ──
     let pipe: ReturnType<typeof createGmeetPipeline> | null = null;
 
@@ -422,32 +456,43 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
     // only; seg_N stays the internal key for late re-resolution / repaint.
     const showSp = (sp: string) => (platform !== 'youtube' && /^seg_\d+$/.test(sp)) ? '' : sp;
 
-    if (isMixed && txClient) {
-      tc = await ChunkedTranscriber.create({
-        language: lang, transcribe,
-        publish: (sp, conf, pend) => { const s = showSp(sp); broadcastBatch(key, s, conf.map((c) => mixedLaneSegment(c, s, true)), pend.map((c) => mixedLaneSegment(c, s, false))); },
-        publishPending: (sp, pend) => { const s = showSp(sp); broadcastBatch(key, s, [], pend.map((c) => mixedLaneSegment(c, s, false))); },
-        clearPending: (sp) => broadcastBatch(key, showSp(sp), [], []),
-        rename: (_old, next, segs) => { const s = showSp(next); broadcastBatch(key, s, segs.map((c) => mixedLaneSegment(c, s, true)), []); },
-        log: (m) => log(`  ${m}`),
-        onError: (e) => reportFault(key, e),   // P18: STT/engine fault → observable health frame
-      });
-      micTc = await ChunkedTranscriber.create({
-        language: lang, transcribe,
-        publish: (_s, conf, pend) => broadcastBatch(key, 'You', conf.map((c) => mixedLaneSegment(c, 'You', true, 'mic')), pend.map((c) => mixedLaneSegment(c, 'You', false, 'mic'))),
-        publishPending: (_s, pend) => broadcastBatch(key, 'You', [], pend.map((c) => mixedLaneSegment(c, 'You', false, 'mic'))),
-        clearPending: () => broadcastBatch(key, 'You', [], []),
-        rename: () => { /* the local mic is always "You" */ },
-        log: () => { /* quiet */ },
-        onError: (e) => reportFault(key, e),   // P18
-      });
-    } else if (txClient) {
-      pipe = createGmeetPipeline({
-        transcribe,
-        config: { sampleRate: SAMPLE_RATE, minAudioDuration: 2, submitInterval: 1.5, confirmThreshold: 3, maxBufferDuration: 30, idleTimeoutSec: 15 },
-        sink: { segment: (t) => broadcast(key, t), draft: (t) => { if (t.text.trim()) broadcast(key, t); }, finalize: () => { /* live */ } },
-        onError: (e) => reportFault(key, e),   // P18: STT/engine fault → observable health frame
-      });
+    // A transcriber that cannot start (a model that does not load) ends this connection with a
+    // fault on the observable channels; it never takes the process and its stored meetings down.
+    try {
+      if (isMixed && txClient) {
+        tc = await makeMixed({
+          language: lang, transcribe,
+          publish: (sp, conf, pend) => { const s = showSp(sp); broadcastBatch(key, s, conf.map((c) => mixedLaneSegment(c, s, true, 'mix', run)), pend.map((c) => mixedLaneSegment(c, s, false, 'mix', run))); },
+          publishPending: (sp, pend) => { const s = showSp(sp); broadcastBatch(key, s, [], pend.map((c) => mixedLaneSegment(c, s, false, 'mix', run))); },
+          clearPending: (sp) => broadcastBatch(key, showSp(sp), [], []),
+          rename: (_old, next, segs) => { const s = showSp(next); broadcastBatch(key, s, segs.map((c) => mixedLaneSegment(c, s, true, 'mix', run)), []); },
+          log: (m) => log(`  ${m}`),
+          onError: (e) => reportFault(key, e),   // P18: STT/engine fault → observable health frame
+        });
+        micTc = await makeMixed({
+          language: lang, transcribe,
+          publish: (_s, conf, pend) => broadcastBatch(key, 'You', conf.map((c) => mixedLaneSegment(c, 'You', true, 'mic', run)), pend.map((c) => mixedLaneSegment(c, 'You', false, 'mic', run))),
+          publishPending: (_s, pend) => broadcastBatch(key, 'You', [], pend.map((c) => mixedLaneSegment(c, 'You', false, 'mic', run))),
+          clearPending: () => broadcastBatch(key, 'You', [], []),
+          rename: () => { /* the local mic is always "You" */ },
+          log: () => { /* quiet */ },
+          onError: (e) => reportFault(key, e),   // P18
+        });
+      } else if (txClient) {
+        pipe = createGmeetPipeline({
+          transcribe,
+          config: { sampleRate: SAMPLE_RATE, minAudioDuration: 2, submitInterval: 1.5, confirmThreshold: 3, maxBufferDuration: 30, idleTimeoutSec: 15 },
+          sink: { segment: (t) => broadcast(key, t), draft: (t) => { if (t.text.trim()) broadcast(key, t); }, finalize: () => { /* live */ } },
+          onError: (e) => reportFault(key, e),   // P18: STT/engine fault → observable health frame
+        });
+      }
+    } catch (e: any) {
+      reportFault(key, { source: 'engine', kind: 'transcriber-start', detail: e?.message || String(e) });
+      try { await tc?.dispose(); } catch { /* */ }
+      tape?.end();
+      const m = meetings.get(key); if (m && newestRun.get(key) === run && !activeSessions.has(key)) m.status = 'completed';   // unless another connection runs it
+      ws.close(1011, 'transcriber failed to start');
+      return;
     }
     let mixF = 0, micF = 0, evHints = 0, recF = 0;
     const hb = isMixed ? setInterval(() => log(`  [hb ${key}] ch999=${mixF}f ch1000=${micF}f hints=${evHints} rec=${recF}`), 5000) : null;
@@ -473,7 +518,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
       const r = decodeRecordingChunk(b.buffer, b.byteOffset, b.byteLength);
       if (!r) return false;
       recF++;
-      recSink.chunk(key, r.seq, r.isFinal, r.format, r.bytes);
+      recSink.chunk(`${key}#${run}`, r.seq, r.isFinal, r.format, r.bytes);
       return true;
     };
     ws.on('message', (data: any, isBinary: boolean) => {
@@ -497,20 +542,27 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
       if (f) { lastFrameMs = Date.now(); pipe?.feedAudio(f.speakerIndex, f.speakerIndex === MIC_CHANNEL ? 'You' : f.speakerName, f.samples, f.ts); }
     });
     let finished = false;
+    let markDone!: () => void;
+    ingestDone.set(ws, new Promise<void>((r) => { markDone = r; }));
     const finish = async () => {
       if (finished) return; finished = true;
+      // A newer connection to the same meeting may have registered meanwhile: the meeting stays its.
+      const latest = newestRun.get(key) === run;
       if (activeSessions.get(key) === finalize) activeSessions.delete(key);
-      if (hb) clearInterval(hb); clearInterval(watchdog); tape?.end(); recSink.close(key);
+      if (hb) clearInterval(hb); clearInterval(watchdog); tape?.end(); recSink.close(`${key}#${run}`);
       try { await tc?.dispose(); await micTc?.dispose(); await pipe?.dispose(); } catch { /* */ }
-      const m = meetings.get(key); if (m) m.status = 'completed'; log(`[desktop] ■ ${key}`);
+      const m = meetings.get(key); if (m && latest) m.status = 'completed'; log(`[desktop] ■ ${key}`);
+      ingestDone.delete(ws); markDone();
     };
     // The finalizer the gateway's /extension/sessions/end calls: finish the
     // pipeline (flush + mark completed) AND drop the socket so the client's WS
     // tears down too. finish() is idempotent, so the subsequent 'close' is a no-op.
     const finalize = async () => { try { ws.close(); } catch { /* */ } await finish(); };
-    activeSessions.set(key, finalize);
+    if (newestRun.get(key) === run) activeSessions.set(key, finalize);
     ws.on('close', finish);
     ws.on('error', finish);
+    // The client may have gone while the transcribers loaded: its close came before this listener.
+    if (ws.readyState === WebSocket.CLOSED) void finish();
   });
 
   log(`[desktop] bind ${host} · ingest ws://${host}:${ingestPort}/ingest · gateway http://${host}:${gatewayPort} · STT ${TX_URL || 'NONE'} · recordings ${recordingsDir}`);
@@ -519,7 +571,10 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
     close: async () => {
       for (const c of wss.clients) c.terminate();
       wss.close();
+      const ending = [...ingestDone.values()];
+      for (const c of ingest.clients) c.terminate();   // each ingest session finishes on its close
       ingest.close();
+      await Promise.all(ending);
       gateway.closeAllConnections?.();   // force-drop keep-alive (fetch) conns so close() resolves
       await new Promise<void>((r) => gateway.close(() => r()));
     },

@@ -5,7 +5,8 @@
 `POST /extension/sessions` (mint), `POST /extension/sessions/end` (finalize a session NOW — dispose
 the pipeline, flush the recording, mark completed; the extension's Stop contract), `POST /telemetry`
 (accept the extension's JSON diagnostics into a ring buffer — never 404s) + `GET /telemetry` (read it
-back), `GET /transcripts/{p}/{n}`, `GET /bots`, `GET /recordings/{p}/{n}` (the assembled master) +
+back), `GET /transcripts/{p}/{n}`, `GET /bots`, `GET /recordings/{p}/{n}` (the newest assembled master; `?part=N` serves the master of
+an earlier session, `X-Recording-Parts` counts them) +
 `GET /recordings/{p}/{n}/player` (a dependency-free HTML5 `<audio>` page for it), `/ws`.
 
 [`recording-sink.ts`](recording-sink.ts) — the **recording.v1 receiver PORT** (P5; see ADR-0005). A

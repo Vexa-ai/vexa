@@ -1,6 +1,6 @@
 /**
  * The background worker releases what a session opened: on a switch-off, a lost connection, a stop,
- * a tab that left the meeting, and a restart of the worker. Drives the shipped background.ts over a
+ * a tab that left the meeting, and a restart of the worker; and it sends nothing taken during a pause. Drives the shipped background.ts over a
  * stub `chrome` and WebSocket.
  * Run: npx tsx src/background-release.test.ts
  */
@@ -61,7 +61,8 @@ class Socket {
 g.chrome = chrome;
 g.WebSocket = Socket;
 g.fetch = async () => ({ text: async () => 'stamp' });
-g.setInterval = () => 0;
+const intervals: (() => void)[] = [];
+g.setInterval = (f: () => void) => { intervals.push(f); return 0; };
 const timers: (() => void)[] = [];
 g.setTimeout = (f: () => void) => { timers.push(f); return 0; };
 
@@ -198,6 +199,81 @@ async function main() {
   chrome.tabs.onRemoved.fire(ZOOM.id);
   await settle();
   check('closing the tab ends it', last().closed && toExtension.includes('TAB_CAPTURE_STOP'));
+
+  console.log('\n=== paused ===');
+  const paused = await start(ZOOM);
+  say({ type: 'PAUSE' });
+  const before = paused.sent.length;
+  say({ type: 'chat-message', sender: 'Ann', text: 'typed during the pause' }, ZOOM.id);
+  check('a chat line typed while paused is not sent', paused.sent.length === before, `${paused.sent.length - before} sent`);
+  say({ type: 'RESUME' });
+  say({ type: 'chat-message', sender: 'Ann', text: 'typed after Resume' }, ZOOM.id);
+  check('one typed after Resume is', paused.sent.length === before + 1, `${paused.sent.length - before} sent`);
+  await stop();
+
+  console.log('\n=== another meeting tab ===');
+  const own = await start(ZOOM);
+  const sentBy = (tab: number | undefined, m: any) => { const n = own.sent.length; say(m, tab); return own.sent.length - n; };
+  const hint = { type: 'speaker_activity', name: 'Bob', kind: 'dom-active' };
+  const chat = { type: 'chat-message', sender: 'Bob', text: 'from the other call' };
+  const names = { type: 'speakers', speakers: { 2: 'Bob' } };
+  check('a speaker hint from another tab is not sent', sentBy(99, hint) === 0);
+  check('nor its chat', sentBy(99, chat) === 0);
+  check('nor its speaker names', sentBy(99, names) === 0);
+  say({ type: 'capture-started', streams: 5 }, 99);
+  check('nor does it set the stream count', (await new Promise<any>((r) => chrome.runtime.onMessage.fire({ type: 'STATUS' }, {}, r))).state.streams === 0);
+  check('the captured tab\'s hint, chat and names are sent', sentBy(ZOOM.id, hint) === 1 && sentBy(ZOOM.id, chat) === 1 && sentBy(ZOOM.id, names) === 1);
+  check('a hint from the extension\'s own pages (no tab) is sent', sentBy(undefined, hint) === 1);
+  await stop();
+
+  console.log('\n=== paused before the first recording chunk ===');
+  const { decodeRecordingChunk, encodeRecordingChunk } = await import('@vexa/capture-codec');
+  const header = [0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02, 0x03];   // EBML … Tracks
+  const cluster = (b: number) => [0x1f, 0x43, 0xb6, 0x75, b, b, b];   // a Cluster: sound
+  const recs = (sock: Socket) => sock.sent.map((b) => decodeRecordingChunk(b)).filter((r) => r);
+  const b64 = (bytes: number[]) => Buffer.from(bytes).toString('base64');
+  for (const [tab, viaFrame] of [[MEET, false], [ZOOM, true]] as const) {
+    const sock = await start(tab);
+    say({ type: 'PAUSE' });
+    const chunk = (seq: number, bytes: number[]) => viaFrame
+      ? say({ type: 'RECORDING_CHUNK', frame: [...new Uint8Array(encodeRecordingChunk(seq, false, 'webm', Uint8Array.from(bytes)))] })
+      : say({ type: 'recording-chunk', seq, isFinal: false, mimeType: 'audio/webm', base64: b64(bytes) }, tab.id);
+    chunk(0, [...header, ...cluster(1)]);
+    chunk(1, cluster(2));
+    say({ type: 'RESUME' });
+    chunk(2, cluster(3));
+    const got = recs(sock);
+    const lane = viaFrame ? 'offscreen frame' : 'page chunk';
+    check(`${lane}: the first chunk is sent while paused`, got.some((r) => r!.seq === 0), JSON.stringify(got.map((r) => r!.seq)));
+    check(`${lane}: without its sound`, Buffer.compare(Buffer.from(got.find((r) => r!.seq === 0)?.bytes ?? []), Buffer.from(header)) === 0);
+    check(`${lane}: a later chunk is not sent while paused, one after Resume is`, got.map((r) => r!.seq).join() === '0,2', JSON.stringify(got.map((r) => r!.seq)));
+    await stop();
+  }
+  {
+    const sock = await start(MEET);
+    say({ type: 'PAUSE' });
+    say({ type: 'recording-chunk', seq: 0, isFinal: false, mimeType: 'audio/webm', base64: b64([...header, ...cluster(1)]) }, MEET.id);
+    check('a recording paused from its start until Stop sends nothing', recs(sock).length === 0, JSON.stringify(recs(sock).map((r) => r!.seq)));
+    await stop();
+  }
+
+  console.log('\n=== Resume after a quiet pause ===');
+  const realNow = Date.now;
+  let shift = 0;
+  Date.now = () => realNow() + shift;
+  const status = () => new Promise<any>((r) => chrome.runtime.onMessage.fire({ type: 'STATUS' }, {}, r)).then((x) => x.state.status);
+  await start(MEET);
+  voice(1, MEET.id);
+  say({ type: 'PAUSE' });
+  shift += 10_000;
+  say({ type: 'RESUME' });
+  intervals.forEach((f) => f());
+  check('a session resumed after a 10 s pause is not reported stalled', (await status()) === 'capturing', await status());
+  shift += 7_000;
+  intervals.forEach((f) => f());
+  check('a real stall after Resume still is', (await status()) === 'no-signal', await status());
+  Date.now = realNow;
+  await stop();
 
   if (failed) throw new Error(`background-release: ${failed} check(s) failed`);
   console.log('\n✅ background-release: every end of a session releases what it opened.');

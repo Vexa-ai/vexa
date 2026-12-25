@@ -93,7 +93,15 @@ async def _dispatch(args: argparse.Namespace, slim: Slim) -> int:
     elif args.cmd == "send-bot":
         print(json.dumps(await slim.meetings.send_bot(args.native, url=args.url, platform=args.platform)))
     elif args.cmd == "stop-bot":
-        print(f"stop-bot → HTTP {await slim.meetings.stop_bot(args.native, platform=args.platform)}")
+        status = await slim.meetings.stop_bot(args.native, platform=args.platform)
+        print(f"stop-bot → HTTP {status}")
+        if status == 404:
+            print(f"stop-bot: this key has no meeting {args.platform}/{args.native} (HTTP 404).", file=sys.stderr)
+            return 1
+        if not 200 <= status < 300:
+            print(f"stop-bot: the stop was refused (HTTP {status}); the bot may still be in the meeting.",
+                  file=sys.stderr)
+            return 1
     return 0
 
 
