@@ -136,6 +136,6 @@ except Refused as e:
     why = str(e)
 check("two packages of one request naming one provider under two Connection names are refused at install",
       why == "Feed's Connection example-diary and Planner's Connection planner-diary name the same credential provider example_calendar: "
-             "the broker runs one Connection a provider", why)
+             "the broker runs one Connection a provider; where both are in force already, end one of the two packages first", why)
 
 sys.exit(1 if failures else 0)

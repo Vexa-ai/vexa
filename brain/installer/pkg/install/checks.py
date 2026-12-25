@@ -60,7 +60,8 @@ def refuse_shared_provider(brain, made):
                 provider = (body.get("credential") or {}).get("provider")
                 if provider in coming and coming[provider][1] != body["name"]:
                     raise Refused("%s's Connection %s and %s's Connection %s name the same credential provider %s: the broker runs one "
-                                  "Connection a provider" % (coming[provider] + (package, body["name"], provider)))
+                                  "Connection a provider; where both are in force already, end one of the two packages first"
+                                  % (coming[provider] + (package, body["name"], provider)))
                 if provider:
                     coming[provider] = (package, body["name"])
     if not coming:
