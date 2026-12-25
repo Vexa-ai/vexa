@@ -73,7 +73,7 @@ do_backup() {
   $H upgrade --install brain-r shared/deploy/helm/charts/brain $VALS --set image.tag=ops-a --set secrets.appDsn.name=brain-app-r --set secrets.migrateDsn.name=brain-migrate-r \
      --set api.replicas=1 --wait --timeout 5m >$OUT/ops-restore-api.log 2>&1
   # the seed loader in report-only mode (--check, writes nothing) against the source and the copy: the copy must report exactly
-  # what the source reports. A drift already on the source (a test edited a seed node) is not the restore's doing; see docs/core-gaps.md.
+  # what the source reports. A drift already on the source (a test edited a seed node) is not the restore's doing.
   $K port-forward svc/brain-r-api 18750:8080 >$OUT/pfr.log 2>&1 & echo $! >$OUT/pfr.pid
   $K port-forward svc/brain-api 18760:8080 >$OUT/pfs.log 2>&1 & echo $! >$OUT/pfs.pid
   for i in $(seq 30); do curl -sf http://127.0.0.1:18750/healthz >/dev/null && curl -sf http://127.0.0.1:18760/healthz >/dev/null && break; sleep 1; done

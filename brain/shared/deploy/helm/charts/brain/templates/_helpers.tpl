@@ -144,7 +144,7 @@ client_tls_cert_file = /etc/pgbouncer/auth/{{ $p.authSecret.tlsCertKey }}
 {{- end }}
 {{- end -}}
 {{- /* brain-api goes through the pooler: pooler.enabled and pooler.apiVia pooler or pooler-only ("true"/"") ; apiVia, the switch in
-       three steps (docs/rollout.md § The database pooler): direct (the pooler stands up, unused) -> pooler (brain-api moves, its direct
+       three steps (values.yaml § pooler): direct (the pooler stands up, unused) -> pooler (brain-api moves, its direct
        database egress kept for the old pods) -> pooler-only (the direct egress closed). Rollback walks them backwards. */ -}}
 {{- define "brain.viaPooler" -}}
 {{- if .Values.pooler.enabled -}}

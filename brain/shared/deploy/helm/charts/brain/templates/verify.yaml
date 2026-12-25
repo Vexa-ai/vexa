@@ -26,7 +26,7 @@ spec:
             args: [verify]
             {{- include "brain.secCtx" . | nindent 12 }}
             env:
-            - name: VERIFY_DSN   # secrets.verifyDsn when set (a narrow read-only login, docs/rollout.md), else the migrate DSN
+            - name: VERIFY_DSN   # secrets.verifyDsn when set (the core_verify login, core/sql/logins.sql), else the migrate DSN
               valueFrom: {secretKeyRef: {name: {{ required "verify.enabled needs secrets.verifyDsn.name or secrets.migrateDsn.name" (.Values.secrets.verifyDsn.name | default .Values.secrets.migrateDsn.name) }}, key: {{ ternary .Values.secrets.verifyDsn.key .Values.secrets.migrateDsn.key (ne .Values.secrets.verifyDsn.name "") }}}}
             {{- include "brain.dbcaEnv" . | nindent 12 }}
             resources: {{- toYaml .Values.verify.resources | nindent 14 }}

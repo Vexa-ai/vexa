@@ -1,6 +1,6 @@
 {{- if .Values.migrate.enabled }}
 # migrate.enabled=false (production first install): no Job, no hook, no reference to the admin DSN. Migrate then runs once
-# outside the chart (docs/rollout.md § First install without the migrate Job).
+# outside the chart (shared/deploy/run/migrate with MIGRATE_DSN).
 {{- /* migrate.hook=false: the first install is a Job of the release itself, so it can wait for a database the same release makes, and is
        tried again until that answers; every upgrade is a pre-upgrade hook under its own name, as with hook=true */}}
 {{- $plain := and (not .Values.migrate.hook) .Release.IsInstall }}

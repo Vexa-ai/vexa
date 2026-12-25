@@ -54,7 +54,7 @@ if pooled:
     amax = get("pooler", r"apiPool:\s*\{\s*min:\s*\d+,\s*max:\s*(\d+)")
     if None in (prep, psize, pmaxc, amax):
         print("capacity: FAIL pooler on: pooler.replicas, poolSize, maxClientConn and apiPool are all required"); sys.exit(1)
-    # the three steps of pooler.apiVia (docs/rollout.md): direct (the pooler has no clients: min_pool_size 0), the switch (the old
+    # the three steps of pooler.apiVia (the chart's values.yaml § pooler): direct (the pooler has no clients: min_pool_size 0), the switch (the old
     # pods still direct while the pooler holds its pool), then the pooler's own rolling update
     ld = get("pooler", r"\blistenDirect:\s*(true|false)", conv=lambda s: s == "true", default=False)
     stages = {"direct": clients, "switch": rep * (pmax + 1) + prep * psize, "pooler roll": (prep + 1) * psize}

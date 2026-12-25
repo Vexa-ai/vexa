@@ -39,7 +39,7 @@ priority:
   value: -10              # -2 .. -10 (below -10 the autoscaler treats a pending pod as expendable). A class's value is immutable:
                            # changing it later means deleting the class first
 # Google sign-in inside brain-api (core/api/signin/round_trip.py). Off by default. On: api.panelOrigin (https) is required, brain-api gains ONE
-# egress rule (TCP 443 to public addresses only:, SEAL-CHANGE-GOOGLE-SIGNIN.md), the two Secrets are mounted
+# egress rule (TCP 443 to public addresses only), the two Secrets are mounted
 # as files, and every release revision ends every session (BRAIN_SESSION_EPOCH).
 googleSignin:
   enabled: false
@@ -117,7 +117,7 @@ broker:
   # holds one. Whoever may change this ConfigMap, or holds the private key, decides where keys may be sent.
   outsideListKeyConfigMap: ""
   # chart 0.2.23 · the OAuth engine (OAuth as data): a person's grant is made only from a Connection's credential.oauth2, held to
-  # its client's allow-list. oauthClientsJson: the oauth_clients.v1 document (deploy/oauth-clients.v1.json) as ONE JSON
+  # its client's allow-list. oauthClientsJson: the deployment's oauth_clients.v1 document as ONE JSON
   # string (a values layer carries it this way: the document holds URLs a secret scan would read as key material), rendered
   # into a ConfigMap of this release and mounted at /oauth-allow (VEXA_OAUTH_CLIENTS_FILE). "" (default) = no env line, no mount; with
   # an oauthClients pair set, an empty document stops the render (the broker would refuse to boot).
@@ -151,7 +151,7 @@ migrate:
   bootstrapFixture: false   # STAND ONLY, instead of firstOperatorEmail: load shared/stand/fixtures/core-company on a fresh install (its root is the admin)
   resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
 verify:
-  enabled: true             # false: no verify CronJob (it needs the admin DSN until the verify login exists, docs/rollout.md)
+  enabled: true             # false: no verify CronJob (it runs on secrets.verifyDsn, else on the migrate DSN)
   schedule: "*/30 * * * *"
   resources: {requests: {cpu: 20m, memory: 32Mi}, limits: {cpu: 200m, memory: 128Mi}}
 # brain-pooler (templates/pooler.yaml): PgBouncer in transaction mode between brain-api and the database. Off by default.
@@ -187,7 +187,7 @@ secrets:
                                            # pod is good at another and across restarts. Required when api.replicas > 1; empty = per pod: cursors die on a restart
   brokerToken: {name: "", key: ""}       # the broker's own core token (Secret brain-broker-token, written by the root tool brain-broker-token,
                                          # same shape as brain-worker-token); needed with broker.hookFacts or broker.identity; key empty = the default file name
-  verifyDsn:  {name: "", key: dsn}         # VERIFY_DSN for the verify CronJob; empty = migrateDsn (see docs/rollout.md § verify login)
+  verifyDsn:  {name: "", key: dsn}         # VERIFY_DSN for the verify CronJob; empty = migrateDsn; the core_verify login is made by core/sql/logins.sql
   dbCa:       {name: "", key: ca.crt}      # the database server's CA: mounted at /keys/dbca; every connection uses sslmode=verify-full
 devMockSignin:            # STAND ONLY. Never in production: lets the API mint tokens with a stand-in key
   enabled: false
