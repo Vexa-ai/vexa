@@ -474,6 +474,15 @@ def test_calendar_id_dot_segments_cannot_walk_up_the_downstream_path():
     assert downstream.last is None
 
 
+def test_directory_handle_dot_segments_cannot_walk_up_the_downstream_path():
+    """A handle of `..` or `.` stays one segment of the profile path, as a calendar id does."""
+    client, downstream = _client()
+    client.get("/user/directory/profiles/%2E%2E", headers=AUTH)
+    assert httpx.URL(downstream.last["url"]).path == "/user/directory/profiles/.."
+    client.get("/user/directory/profiles/%2E", headers=AUTH)
+    assert httpx.URL(downstream.last["url"]).path == "/user/directory/profiles/."
+
+
 def test_calendar_id_with_control_character_is_4xx_not_500():
     """httpx raises InvalidURL (not a RequestError) for a NUL/CRLF id, so it would escape the
     502/504 mapping as a gateway 500 — the caller's bad path param is refused at the edge."""

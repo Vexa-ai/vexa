@@ -5,8 +5,6 @@ that work; their rows sit here because the person finds them under /user.
 """
 from __future__ import annotations
 
-from urllib.parse import quote
-
 from fastapi import FastAPI, Request
 
 from vexa_gateway.forward import Forwarder
@@ -92,7 +90,10 @@ def register(app: FastAPI, forwarder: Forwarder, meeting_api: MeetingApi, identi
 
     @app.get("/user/directory/profiles/{handle}")
     async def read_directory_profile(handle: str, request: Request):
-        return await forwarder.buffered("GET", f"{identity_url}/user/directory/profiles/{quote(handle, safe='')}", request)
+        segment, error = path_segment(handle)
+        if error is not None:
+            return error
+        return await forwarder.buffered("GET", f"{identity_url}/user/directory/profiles/{segment}", request)
 
     # What became of each webhook delivery, as meeting-api recorded it.
     @app.get("/user/webhook/deliveries")
