@@ -48,6 +48,10 @@ def world(monkeypatch):
     return TestClient(app, raise_server_exceptions=False), store, storage
 
 
+async def _none_saved(user_id):
+    return 0
+
+
 def _erase(client, user=USER, headers=H):
     return client.post(f"/internal/users/{user}/erase", headers=headers)
 
@@ -233,14 +237,19 @@ def test_under_stop_the_bot_is_asked_to_leave_and_a_later_call_erases(monkeypatc
     async def erase(user_id, meeting_id, **kw):
         erased.append((user_id, meeting_id, kw))
 
+    async def forget(user_id):
+        forgotten.append(user_id)
+
+    forgotten = []
     app = FastAPI()
-    app.include_router(build_router(store, storage, erase_meeting=erase, meeting_stopper=stop, internal_secret=SECRET))
+    app.include_router(build_router(store, storage, erase_meeting=erase, meeting_stopper=stop, forget_sign_ins=_none_saved,
+                                    forget_server=forget, internal_secret=SECRET))
     client = TestClient(app)
     assert [_erase(client).status_code for _ in range(2)] == [409, 409]
-    assert asked == [(USER, "google_meet", "room-41")] * 2 and not erased
+    assert asked == [(USER, "google_meet", "room-41")] * 2 and not erased and not forgotten
     store._meetings[41]["status"] = "completed"
     assert _erase(client).status_code == 200
-    assert erased == [(USER, 41, {"may_defer": False, "account": True})]
+    assert erased == [(USER, 41, {"may_defer": False, "account": True})] and forgotten == [USER]
 
 
 def test_a_platform_with_no_stop_still_answers_that_a_bot_is_in_a_meeting(monkeypatch):
@@ -256,7 +265,8 @@ def test_a_platform_with_no_stop_still_answers_that_a_bot_is_in_a_meeting(monkey
         raise HTTPException(422, "unsupported platform")
 
     app = FastAPI()
-    app.include_router(build_router(store, storage, erase_meeting=None, meeting_stopper=stop, internal_secret=SECRET))
+    app.include_router(build_router(store, storage, erase_meeting=None, meeting_stopper=stop, forget_sign_ins=_none_saved,
+                                    forget_server=None, internal_secret=SECRET))
     assert _erase(TestClient(app)).status_code == 409
 
 
@@ -290,3 +300,103 @@ def test_the_database_store_reaches_a_rooms_meeting_only_for_the_account():
 
     assert "meetings.user_id =" in where(True) and "data" not in where(True)
     assert "meetings.user_id =" in where(False) and "IS NULL" in where(False)
+
+
+def _with_sign_ins(broker):
+    from vexa_meeting_api.bots.bot_accounts import BotAccounts
+
+    store, storage = InMemoryTranscriptStore(), FlakyStorage()
+    accounts = BotAccounts(broker=broker, runtime=None)
+    app = create_app(transcript_store=store, storage=storage, internal_secret=SECRET, bot_accounts=accounts)
+    return TestClient(app, raise_server_exceptions=False), store, storage, accounts
+
+
+def _broker():
+    from vexa_meeting_api.bots.bot_accounts import FakeBroker
+
+    broker = FakeBroker()
+    for account_id, owner in (("a", f"user:{USER}"), ("b", f"user:{USER}"), ("c", f"user:{OTHER}"), ("d", "company")):
+        broker.seed({"id": account_id, "owner": owner, "platform": "google_meet", "display_name": account_id})
+    broker.chosen = {f"user:{USER}": {"google_meet": "a", "teams": "d"}, f"user:{OTHER}": {"google_meet": "c"}}
+    return broker
+
+
+def test_the_saved_sign_ins_of_the_person_go_and_the_companys_and_others_stay():
+    broker = _broker()
+    client, *_ = _with_sign_ins(broker)
+    assert _erase(client).status_code == 200
+    assert set(broker.accounts) == {"c", "d"}
+    assert not broker.chosen.get(f"user:{USER}") and broker.chosen[f"user:{OTHER}"] == {"google_meet": "c"}
+    assert _erase(client).status_code == 200, "a second call finds nothing left to do"
+
+
+def test_nothing_is_deleted_while_the_store_of_sign_ins_fails():
+    broker = _broker()
+    broker.fail = True
+    client, store, storage, _ = _with_sign_ins(broker)
+    _add(store, storage, 41)
+    before = dict(storage.blobs)
+    assert _erase(client).status_code == 502 and storage.blobs == before
+
+
+def test_a_sign_in_the_store_only_says_it_deleted_is_a_failure():
+    broker = _broker()
+
+    async def says_so(account_id, *, actor):
+        return None
+
+    broker.delete = says_so
+    client, *_ = _with_sign_ins(broker)
+    assert _erase(client).status_code == 502
+
+
+def test_an_open_sign_in_browser_is_waited_for():
+    import asyncio
+
+    broker = _broker()
+    client, _, _, accounts = _with_sign_ins(broker)
+    asyncio.run(accounts.store.claim_user(USER, "session", ttl_s=60))
+    r = _erase(client)
+    assert r.status_code == 409 and "sign-in browser" in r.json()["detail"] and len(broker.accounts) == 4
+
+
+def test_a_sign_in_saved_while_the_meetings_were_erased_goes_too():
+    broker = _broker()
+    client, store, storage, _ = _with_sign_ins(broker)
+    _add(store, storage, 41)
+    done = store.mark_account_erased
+
+    async def late(user_id, meeting_id):
+        broker.seed({"id": "late", "owner": f"user:{USER}", "platform": "teams", "display_name": "late"})
+        await done(user_id, meeting_id)
+
+    store.mark_account_erased = late
+    assert _erase(client).status_code == 200 and set(broker.accounts) == {"c", "d"}
+
+
+def _shared(store, storage, meeting_id):
+    _add(store, storage, meeting_id, user=OTHER, transcript_viewers=[USER, 8],
+         share_viewers=[{"user_id": USER, "email": "ana@example.test"}, {"user_id": 8, "email": "bo@example.test"}],
+         share_grants=[{"id": "only", "mode": "restricted", "allowed_emails": ["Ana@example.test"]},
+                       {"id": "both", "mode": "restricted", "allowed_emails": ["ana@example.test", "bo@example.test"]},
+                       {"id": "open", "mode": "open", "allowed_emails": None}])
+
+
+def test_the_person_leaves_the_sharing_of_other_peoples_meetings(world):
+    client, store, storage = world
+    _shared(store, storage, 50)
+    assert _erase(client).status_code == 200
+    data = store._meetings[50]["data"]
+    assert data["transcript_viewers"] == [8] and [v["user_id"] for v in data["share_viewers"]] == [8]
+    assert [(g["id"], g["allowed_emails"]) for g in data["share_grants"]] == [("both", ["bo@example.test"]), ("open", None)]
+    assert store._meetings[50]["segments"], "the meeting itself stays with its owner"
+
+
+def test_a_held_meeting_of_somebody_else_keeps_its_sharing_and_does_not_stop_the_deletion(world):
+    import asyncio
+
+    client, store, storage = world
+    _shared(store, storage, 50)
+    asyncio.run(store.place_hold("meeting", "50", reason="case", placed_by=1, placed_as="admin"))
+    assert _erase(client).status_code == 200
+    assert store._meetings[50]["data"]["transcript_viewers"] == [USER, 8]

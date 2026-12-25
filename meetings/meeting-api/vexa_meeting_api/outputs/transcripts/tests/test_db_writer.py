@@ -642,3 +642,40 @@ async def test_a_settle_that_raises_never_fails_the_flush(store, bus, redis_c):
     await consume_segments(store, bus)
     assert await db_writer_tick(redis_c, store, now=later()) == 1
     assert _durable_texts(store) == ["Hello"]
+
+
+def test_a_line_with_a_character_no_row_can_hold_is_stored_without_it():
+    """A cut emoji leaves half of a surrogate pair; one such line must not hold back a whole meeting."""
+    from vexa_meeting_api.outputs.transcripts.sql_segments import segment_upsert_rows
+
+    rows = segment_upsert_rows(1, [
+        {"segment_id": "a:1", "start": 0, "end": 1, "text": "good \ud83d", "speaker": "Pri\x00ya", "language": None},
+        {"segment_id": "a:2", "start": 1, "end": 2, "text": "до встречи 👋", "speaker": None},
+    ])
+    assert [(r["text"], r["speaker"], r["lang"]) for r in rows] == [
+        ("good ?", "Priya", None), ("до встречи 👋", None, None)]
+    for row in rows:
+        row["text"].encode("utf-8")
+
+
+def test_a_value_longer_than_its_column_is_cut():
+    from vexa_meeting_api.outputs.transcripts.sql_segments import segment_upsert_rows
+
+    row, = segment_upsert_rows(1, [{"segment_id": "a:1", "start": 0, "end": 1, "text": "x" * 9000, "speaker": "n" * 300,
+                                    "language": "l" * 40, "source": "s" * 40}])
+    assert (len(row["text"]), len(row["speaker"]), len(row["lang"]), len(row["source"])) == (9000, 255, 10, 32)
+
+
+async def test_a_failed_flush_logs_where_it_failed_and_not_what_was_said(store, bus, redis_c, monkeypatch, caplog):
+    words = "we ship on Friday"
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 0.0, words)])["payload"]))
+    await consume_segments(store, bus)
+
+    async def refuse(*a, **k):
+        raise RuntimeError(f"DETAIL: Failing row contains ({words})")
+
+    monkeypatch.setattr(store, "upsert_segments", refuse)
+    await db_writer_tick(redis_c, store, now=later())
+    line = "".join(r.getMessage() for r in caplog.records)
+    assert "db-writer flush failed for meeting 1: RuntimeError" in line and "db_writer.py" in line
+    assert words not in caplog.text

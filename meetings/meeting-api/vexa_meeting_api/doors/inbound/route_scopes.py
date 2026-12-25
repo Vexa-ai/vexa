@@ -82,6 +82,7 @@ OPEN_ROUTES: FrozenSet[RouteKey] = frozenset({
     ("POST", "/bots/internal/hot/launch"),
     ("POST", "/runtime/callback"),
     ("POST", "/internal/recordings/upload"),
+    ("POST", "/internal/recordings/signal/settle"),
     ("POST", "/internal/recordings/hls"),
     ("POST", "/internal/join-evidence/screenshot"),
     ("GET", "/internal/browser-session/{session_uid}"),
@@ -91,6 +92,10 @@ OPEN_ROUTES: FrozenSet[RouteKey] = frozenset({
     ("GET", "/internal/browser-session-check/{check_id}"),
     # identity, erasing the account its path names; the route asks for the internal secret
     ("POST", "/internal/users/{user_id}/erase"),
+    # a guest of a call, who proves it with the link's secret or their seat (meeting/calls/router.py)
+    ("POST", "/calls/{room}/look"),
+    ("POST", "/calls/{room}/guest"),
+    ("POST", "/calls/{room}/choice"),
     # sockets: the route itself refuses, with the close code its client knows
     ("GET", "/bot-accounts/sessions/{session_id}/vnc"),
     ("GET", "/voice-notes/{native_meeting_id}/stream"),
@@ -134,9 +139,10 @@ def scopes_by_route(doc: dict) -> Dict[RouteKey, FrozenSet[str]]:
         scopes = row.get("scopes")
         if not method or not isinstance(target, str) or not target.startswith("/"):
             raise ScopeTableError(f"a routes row names no route: {row!r}")
+        if scopes == [] and (method, target) in OPEN_ROUTES:
+            continue    # keyless at the edge, and written out as open here: the two lists agree
         if not isinstance(scopes, list) or not scopes or not all(isinstance(s, str) for s in scopes):
-            # Every meetings row is scoped; an unscoped one here would read as "any key" — refuse it
-            # rather than guess.
+            # Any other unscoped row would read as "any key" — refuse it rather than guess.
             raise ScopeTableError(f"{method} {row.get('path')} declares no scopes")
         out.setdefault((method, target), set()).update(scopes)
     return {k: frozenset(v) for k, v in out.items()}

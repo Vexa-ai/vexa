@@ -22,6 +22,7 @@ def attach_loops(app, transcript_store, segment_bus, redis, meeting_repo=None, r
                 identity_key=None, identity_url=(env.get("ADMIN_API_URL") or "").rstrip("/"),
                 meeting_token_ttl_s=18000),
             loops=settings.loop_settings(env),
+            read_log=settings.read_log_settings(env),
             redis_workload_acl="per-workload",
             auto_join_block=settings.auto_join_block(env)),
         app=app, watch=PipelineWatch(redis=redis, stream="transcription_segments", group="collector_group"),

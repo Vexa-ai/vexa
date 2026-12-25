@@ -21,8 +21,18 @@ PROBE_TIMEOUT_S = 30
 
 #: The first bytes of every WebM file (the EBML header).
 WEBM_MAGIC = b"\x1a\x45\xdf\xa3"
+#: What ffmpeg calls the container of a file, by its ending; everything else here is WebM or Matroska.
+_CONTAINERS = {".wav": "wav", ".mp4": "mov"}
+
+
+def read_as(path: Path) -> list:
+    """The options that read a local file as the container its ending names, and as nothing else."""
+    container = _CONTAINERS.get(path.suffix, "matroska")
+    return ["-protocol_whitelist", "file", "-format_whitelist", container, "-f", container]
+
+
 #: A recording is read as WebM, from a local file.
-_READ_WEBM = ["-protocol_whitelist", "file", "-format_whitelist", "matroska", "-f", "matroska"]
+_READ_WEBM = read_as(Path("recording.webm"))
 #: The list of a recording's parts, each of them WebM.
 _READ_LIST = ["-protocol_whitelist", "file", "-format_whitelist", "concat,matroska", "-f", "concat", "-safe", "0"]
 
@@ -74,7 +84,7 @@ def _silence(target: Path, seconds: float, channels: int) -> None:
 
 
 def _channels(source: Path) -> int:
-    probe = _run("ffprobe", ["ffprobe", "-v", "error", *_READ_WEBM, "-select_streams", "a:0",
+    probe = _run("ffprobe", ["ffprobe", "-v", "error", *read_as(source), "-select_streams", "a:0",
                              "-show_entries", "stream=channels", "-of", "json", str(source)],
                  timeout=PROBE_TIMEOUT_S, stdout=subprocess.PIPE)
     try:

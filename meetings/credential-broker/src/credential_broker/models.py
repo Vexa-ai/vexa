@@ -257,6 +257,28 @@ class BotAccountBody(Strict):
         return self
 
 
+class LiveKitServerBody(Strict):
+    """credential-broker.v1 `LiveKitServerRequest`: a person's own LiveKit server."""
+    action: Literal["save", "read", "delete", "listen"]
+    owner: str = Field(pattern=r"^user:[0-9]{1,20}$")
+    url: Optional[str] = Field(default=None, pattern=r"^wss://[^\s@?#]{1,500}$")
+    api_key: Optional[str] = Field(default=None, pattern=r"^[!-~]{1,128}$")
+    api_secret: Optional[str] = Field(default=None, pattern=r"^[!-~]{16,512}$")
+    room: Optional[str] = Field(default=None, pattern=r"^[^\x00-\x1f\x7f]{1,256}$")
+    ttl_sec: Optional[int] = Field(default=None, ge=60, le=90000)
+
+    @model_validator(mode="after")
+    def _fields_for_action(self):
+        saved = (self.url, self.api_key, self.api_secret)
+        asked = (self.room, self.ttl_sec)
+        wanted = {"save": saved, "listen": asked}.get(self.action, ())
+        if any(value is None for value in wanted):
+            raise ValueError("this action needs more fields")
+        if any(value is not None for value in (*saved, *asked) if value not in wanted):
+            raise ValueError("a field of another action")
+        return self
+
+
 class CalendarChangesBody(Strict):
     """credential-broker.v1 `CalendarChangesRequest`: whose calendar, which connection, since when."""
     owner: str = Field(min_length=1, max_length=64)

@@ -23,7 +23,8 @@ Two transports carry the same frame, one per deployment:
   (`encodeRecordingChunk` / `decodeRecordingChunk` in `@vexa/capture-codec`).
 
 The bot's uploads are held field for field to `golden/uploads/`, on both sides: a chunk, the last chunk with
-its `parts` and `gaps`, one file of a screen recording, and the signal tapes that share the route.
+its `parts` and `gaps`, one file of a screen recording, the signal tapes that share the route,
+numbered sound among them, and the last word on a tape sent in parts.
 
 ## Architecture — one pure core, thin per-deployment adapters
 

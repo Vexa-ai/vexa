@@ -167,6 +167,13 @@ A copy that drops the attributes (plain `cp -r`) still plays back through Vexa, 
 content type from the recording's format, but an S3 client reading the store directly then gets a
 generic content type instead of `audio/wav`, and no ETag, for those objects.
 
+## Silence one person
+
+When somebody's words are erased from the transcript, they can be silenced in the audio recording too:
+[Silence the person in the recording](/how-to/retention#silence-the-person-in-the-recording). A meeting with a screen
+recording is refused, because the picture would still show them. The new file takes the place of the old one, whose chunks
+are deleted, and the recording then has `silenced_at`.
+
 ## Delete a recording
 
 ```bash
@@ -180,7 +187,7 @@ completed meeting's transcript and every recording together, use
 `DELETE /meetings/{meeting_id}`.
 
 Deletion does not promise immediate removal from database snapshots, object-store version history,
-or backups. Those copies expire according to the retention policy of the deployment operator.
+or backups. Those copies stay until the operator of the deployment, or a rule set on the bucket, removes them.
 
 <Note>
 A recording is the raw meeting audio. For the **text** of who-said-what with timestamps, use the

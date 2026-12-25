@@ -20,7 +20,7 @@ WALK = {"joining": ("joining",), "awaiting_admission": ("joining", "awaiting_adm
         "needs_help": ("joining", "awaiting_admission", "needs_help"), "active": ("joining", "active")}
 
 
-def _ends_after(walk: str, *, stop_requested: bool) -> dict:
+def _ends_after(walk: str, *, stop_requested: bool, reason: str = "stopped while awaiting admission") -> dict:
     """The bot reports the statuses of ``walk``, then its own ``stopped`` terminal."""
     async def scenario():
         repo = InMemoryMeetingRepo()
@@ -38,7 +38,7 @@ def _ends_after(walk: str, *, stop_requested: bool) -> dict:
                 body = {"connection_id": "sess-uid", "status": "completed", "completion_reason": "stopped"}
             else:
                 body = {"connection_id": "sess-uid", "status": "failed", "completion_reason": "stopped",
-                        "reason": "stopped while awaiting admission",
+                        "reason": reason,
                         "join_evidence": {"reason": "stopped_while_joining", "attribution": "user_action",
                                           "source": "bot", "timings": TIMINGS, "node": "node-a"}}
             r = await c.post(LIFECYCLE, json=body)
@@ -75,3 +75,13 @@ def test_on_an_admitted_bots_stopped_is_left_as_it_is(monkeypatch):
     monkeypatch.setenv("VEXA_RETRY_UNASKED_STOP", "true")
     row = _ends_after("active", stop_requested=False)
     assert row["status"] == "completed" and row["data"]["completion_reason"] == "stopped"
+
+
+@pytest.mark.parametrize("setting", [None, "true"])
+def test_a_bot_that_would_not_join_without_the_chat_is_not_sent_again(monkeypatch, setting):
+    if setting:
+        monkeypatch.setenv("VEXA_RETRY_UNASKED_STOP", setting)
+    row = _ends_after("joining", stop_requested=False, reason="chat_not_readable")
+    assert row["data"]["completion_reason"] == "stopped"
+    assert row["data"]["join_evidence"]["attribution"] == "unknown", "nobody stopped it"
+    assert not disposition(row).dispatchable

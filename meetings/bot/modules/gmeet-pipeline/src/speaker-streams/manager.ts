@@ -977,6 +977,23 @@ export class SpeakerStreamManager {
     this.buffers.delete(speakerId);
   }
 
+  /** Throw away everything held of one publication-order group (a channel's turns): its audio, its unconfirmed
+   *  text and confirmed text that still waits its place. An answer still on its way finds no buffer. The
+   *  coverage counts the audio as dropped; no fault is logged for it. */
+  forgetGroup(orderGroup: string): void {
+    this.held = this.held.filter((h) => h.buffer.orderGroup !== orderGroup);
+    for (const b of Array.from(this.routes.values())) {
+      if (b.orderGroup !== orderGroup) continue;
+      const timer = this.timers.get(b.speakerId);
+      if (timer) clearInterval(timer);
+      this.timers.delete(b.speakerId);
+      this.timerMs.delete(b.speakerId);
+      this.buffers.delete(b.speakerId);
+      this.routes.delete(b.routeKey);
+      this.stats.dropped += this.unconfirmedSamples(b);
+    }
+  }
+
   hasSpeaker(speakerId: string): boolean {
     return this.buffers.has(speakerId);
   }

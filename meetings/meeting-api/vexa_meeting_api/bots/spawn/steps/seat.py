@@ -81,13 +81,14 @@ async def take_seat(repo: MeetingRepo, runtime: RuntimeClient, ask: SpawnRequest
 
 
 async def _admit(repo: MeetingRepo, ask: SpawnRequest, data: dict, *, session_uid: str, cap: Optional[int]) -> dict:
-    """Move the queued row that got its seat to ``requested``."""
+    """Move the queued row that got its seat to ``requested``. It stays in the workspace it is in now: the owner may
+    have moved it while it waited."""
     entry = (ask.admit_queued.get("data") or {}).get(admission_queue.INFO_KEY) or {}
     admitted_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     return await repo.admit_queued(
         meeting_id=ask.admit_queued["id"], user_id=ask.user_id, max_concurrent=cap, session_uid=session_uid,
         data_patch={
-            **data,
+            **{k: v for k, v in data.items() if k != "workspace_id"},
             admission_queue.REQUEST_KEY: None,
             admission_queue.INFO_KEY: {**entry, "admitted_at": admitted_at},
         })

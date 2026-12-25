@@ -1,0 +1,6 @@
+{
+  "action": "listen",
+  "owner": "user:42",
+  "room": "Weekly sync",
+  "ttl_sec": 15000
+}

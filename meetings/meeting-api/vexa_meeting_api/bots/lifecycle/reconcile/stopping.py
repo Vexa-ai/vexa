@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any, Awaitable, Callable, Optional
 
 from vexa_meeting_api.bots.lifecycle.reconcile.workload_probe import teardown_verdict
+from vexa_meeting_api.machinery.infra.logs import fault_trace
 
 
 async def reconcile_stale_stopping_sweep(
@@ -39,6 +40,6 @@ async def reconcile_stale_stopping_sweep(
             reconciled += 1
             log.info("stop-reconcile completed stuck meeting %s (session %s) → %s",
                      meeting_id, session_uid, status)
-        except Exception:  # noqa: BLE001
-            log.exception("stop-reconcile completion failed for meeting %s", meeting_id)
+        except Exception as error:  # noqa: BLE001
+            log.error("stop-reconcile completion failed for meeting %s: %s", meeting_id, fault_trace(error))
     return reconciled

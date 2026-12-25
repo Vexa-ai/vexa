@@ -50,6 +50,7 @@ from vexa_meeting_api.bots.transcription_language import LanguageRefused, legacy
 from vexa_meeting_api.bots.spawn.request_bot import request_bot
 from vexa_meeting_api.bots.spawn.request_options import (
     chat_consent_fields,
+    chat_leave_out_field,
     chat_notice_first_field,
     read_bot_account_choice, read_bot_name, read_caller, read_webhook_events, read_workspace,
     resolve_automatic_leave, resolve_max_concurrent, resolve_participant_audio, resolve_recording_enabled,
@@ -102,16 +103,28 @@ def build_router(
         user_id, room_principal = caller.user_id, caller.room_principal
         body = await read_body(request)
         target = read_target(body)
-        # A call is a room on this deployment's LiveKit server: no URL, an id we mint, and
+        # A call is a room on this deployment's LiveKit server, or one the person names on their own.
+        # On ours: no URL, an id we mint, and
         # the room created (with its transcription notice) before the row and the listener exist.
         prepared_call = None
         if target.platform == CALL_PLATFORM:
-            from vexa_meeting_api.meeting.calls import CallsMisconfigured, CallsNotDeployed, prepare_call
+            from vexa_meeting_api.meeting.calls import (
+                CallsMisconfigured, CallsNotDeployed, OwnServerUnavailable, prepare_call, prepare_own_room,
+            )
+            own_room = body.get("livekit_room")
+            # The key pair is the person's: somebody else in their workspace does not reach it through them.
+            if own_room is not None and room_principal is not None:
+                raise HTTPException(status_code=403, detail="only its owner may use a saved LiveKit server")
             try:
-                prepared_call = await prepare_call(calls, user_id=user_id, session_id=body.get("session_id"),
+                prepared_call = await prepare_own_room(
+                    bot_accounts.broker if bot_accounts is not None else None, user_id=user_id, room=own_room,
+                    transcribe=body.get("transcribe"),
+                ) if own_room is not None else await prepare_call(calls, user_id=user_id, session_id=body.get("session_id"),
                                                    transcribe=body.get("transcribe"))
             except CallsNotDeployed as e:
                 raise HTTPException(status_code=503, detail={"error": "calls_not_deployed", "message": str(e)})
+            except OwnServerUnavailable as e:
+                raise HTTPException(status_code=503, detail={"error": "own_server_unavailable", "message": str(e)})
             except CallsMisconfigured as e:
                 log_event("bot_spawn_calls_misconfigured", audience="system", level="error", span="bots.create",
                           fields={"setting": e.setting, "minimum": e.minimum})
@@ -189,7 +202,10 @@ def build_router(
             transcribe_enabled = resolve_transcribe_enabled(body.get("transcribe_enabled"))
             chat_notice, chat_stop_words = chat_consent_fields(
                 body.get("chat_notice"), body.get("chat_stop_words"), platform, source=source)
-            chat_notice_first = chat_notice_first_field(body.get("chat_notice_first"), chat_notice)
+            chat_notice_first = chat_notice_first_field(body.get("chat_notice_first"), chat_notice, platform)
+            chat_leave_out_words = chat_leave_out_field(
+                body.get("chat_leave_out_words"), platform=platform, notice_first=chat_notice_first,
+                stop_words=chat_stop_words, recording=body.get("recording_enabled"))
             voice_agent_enabled = resolve_voice_agent_enabled(body.get("voice_agent_enabled"))
             participant_audio = resolve_participant_audio(
                 body.get("participant_audio"), platform,
@@ -242,7 +258,7 @@ def build_router(
                     allowed_languages=body.get("allowed_languages"),
                     task=body.get("task"),
                     transcription_tier=body.get("transcription_tier", "realtime"),
-                    recording_enabled=resolve_recording_enabled(body.get("recording_enabled")),
+                    recording_enabled=chat_leave_out_words is None and resolve_recording_enabled(body.get("recording_enabled")),
                     transcribe_enabled=transcribe_enabled,
                     voice_agent_enabled=voice_agent_enabled,
                     automatic_leave=resolve_automatic_leave(body.get("automatic_leave")),
@@ -271,6 +287,7 @@ def build_router(
                     chat_notice=chat_notice,
                     chat_notice_first=chat_notice_first,
                     chat_stop_words=chat_stop_words,
+                    chat_leave_out_words=chat_leave_out_words,
                     participant_audio=participant_audio,
                     source={"kind": source} if source else None,
                     source_grants=source_grants,

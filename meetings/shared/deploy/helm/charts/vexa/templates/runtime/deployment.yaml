@@ -111,6 +111,8 @@ spec:
               value: {{ .Values.runtime.speakerStream.missedOpenMs | default "" | toString | quote }}
             - name: VEXA_CAPTURE_SIGNAL_MAX_BYTES
               value: {{ .Values.runtime.captureSignalMaxBytes | default "" | toString | quote }}
+            - name: VEXA_CAPTURE_SIGNAL_PART_BYTES
+              value: {{ .Values.runtime.captureSignalPartBytes | default "" | toString | quote }}
             - name: VEXA_SCREENSHOT_DIR
               value: {{ .Values.runtime.screenshotDir | default "" | quote }}
             # Bot speech, forwarded into each new meeting-bot Pod (values: runtime.tts).

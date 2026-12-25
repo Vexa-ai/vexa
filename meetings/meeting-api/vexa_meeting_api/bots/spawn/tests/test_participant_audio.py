@@ -59,6 +59,13 @@ def test_asked_for_it_reaches_the_bot_and_not_the_answer(post, meeting):
     assert SAVED["secret"] not in r.text and SAVED["url"] not in r.text
 
 
+def test_one_person_can_be_left_out_of_a_meeting_whose_sound_goes_out(post):
+    r, runtime = post({**MEET, "participant_audio": True, "chat_notice_first": True, "chat_leave_out_words": ["not me"]})
+    assert r.status_code == 201, r.text
+    config = json.loads(runtime.specs[0]["env"]["BOT_CONFIG"])
+    assert config["participantAudio"] == SAVED and config["chatLeaveOutWords"] == ["not me"]
+
+
 @pytest.mark.parametrize("asked", [{}, {"participant_audio": False}, {"participant_audio": None}])
 def test_a_saved_address_switches_nothing_on(post, asked):
     r, runtime = post({**MEET, **asked})
@@ -71,7 +78,7 @@ def test_a_saved_address_switches_nothing_on(post, asked):
 @pytest.mark.parametrize("body,context,status,words", [
     ({"platform": "teams", "native_meeting_id": "9876543210123", "passcode": "abc123"}, CONTEXT, 422, "one mixed sound"),
     ({"platform": "jitsi", "native_meeting_id": "room", "meeting_url": "https://meet.jit.si/room"}, CONTEXT, 422, "not available on jitsi"),
-    (ZOOM, CONTEXT, 422, "cannot refuse"),
+    (ZOOM, CONTEXT, 422, "can still refuse"),
     ({**MEET, "chat_stop_words": None}, CONTEXT, 422, "Add the words that end it"),
     ({**MEET, "chat_notice": None}, CONTEXT, 422, "needs chat_notice"),
     ({**MEET, "chat_notice": None, "chat_notice_first": False}, CONTEXT, 422, "needs chat_notice"),

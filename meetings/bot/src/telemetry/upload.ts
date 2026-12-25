@@ -21,6 +21,8 @@ export interface SignalUploadOptions {
   maxBytes?: number;
   /** Bound on one upload. Must fit inside the container's stop grace period. */
   timeoutMs?: number;
+  /** Aborted: the upload under way ends, and nothing more is sent. */
+  stopped?: AbortSignal;
 }
 
 export interface TapeUploadSummary {
@@ -64,6 +66,7 @@ export async function uploadSignalTapes(
     ?? streamingTapeUploader(inv, url, opts.timeoutMs ?? DEFAULT_UPLOAD_TIMEOUT_MS);
 
   for (const part of PARTS) {
+    if (opts.stopped?.aborted) { summary.skipped.push(part); continue; }
     const filePath = partPath(recorder.path, part);
     try {
       const size = await fileSize(filePath);
@@ -79,7 +82,7 @@ export async function uploadSignalTapes(
         summary.skipped.push(part);
         continue;
       }
-      await upload(part, filePath, size);
+      await upload(part, filePath, size, opts.stopped);
       signalEvent('tape-uploaded', { part, path: filePath, bytes: size,
                                      capped: recorder.isCapped() });
       summary.uploaded.push(part);

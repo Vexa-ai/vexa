@@ -53,8 +53,29 @@ def deferred_delete_left(status: Any, data: Any) -> bool:
     """A meeting that ended, was deleted while its bot ran, and whose deletion has not completed."""
     if status not in ("completed", "failed") or not isinstance(data, dict) or not data.get(DELETE_WHEN_ENDED_FIELD):
         return False
+    if isinstance(data.get(DELETE_WHEN_ENDED_FIELD), dict) and data[DELETE_WHEN_ENDED_FIELD].get(WAITS_FOR_HOLD):
+        return False    # a legal hold keeps it; the retention sweep finishes it once the hold is lifted
     stamp = data.get(ARTIFACT_DELETION_FIELD)
     return not (isinstance(stamp, dict) and stamp.get("state", "completed") == "completed")
+# Set inside it when a legal hold kept that deletion from being done; it is done once the hold is lifted.
+WAITS_FOR_HOLD = "waits_for_hold"
+
+#: ``meeting.data`` key: when somebody's words were taken out of this transcript, ``[{"at", "segments"}]``. Whose
+#: they were is not kept.
+SPEAKERS_ERASED_FIELD = "speakers_erased"
+
+#: Who asked in the meeting's chat to be left out: their names, until what they said before is erased (``refusals.py``).
+REFUSED_SPEAKERS_FIELD = "refused_speakers"
+
+#: The silencing of one person in the recording, and the times it needs until it is done (``outputs/silence``).
+SILENCING_FIELD = "recording_silencing"
+SILENCING_TIMES_FIELD = "recording_silencing_times"
+
+
+def takes_no_more_words(data: Any) -> bool:
+    """Whether nothing may be added to this meeting's transcript any more: it was deleted, or one person's words
+    were taken out of it. The row does not know whose, so a late line cannot be told from theirs."""
+    return isinstance(data, dict) and bool(data.get(ARTIFACT_DELETION_FIELD) or data.get(SPEAKERS_ERASED_FIELD))
 
 
 def deletion_stamp(state: str, *, at: str, prior: "Optional[dict]" = None) -> dict:
@@ -125,6 +146,7 @@ KEPT_WITHIN = {
     "join_evidence": {"reason", "attribution", "source", "stage", "lobby_budget_ms", "node",
                       "timings", "time_to_lobby_ms", "time_in_lobby_ms", "total_ms",
                       "platform_response", "call", "status", "codes", "refused_at", "cta"},
+    "call": {"session_id", "transcribed", "transcription_switchable", "max_duration_sec"},   # no room, no server
     "stt_fault": {"kinds", "kind", "count", "status", "first_at", "total"},
     "recording_fault": {"kind"},
     "transcript_gaps": {"start", "end", "absolute_start_time", "absolute_end_time"},
@@ -142,6 +164,8 @@ GONE_FIELDS = frozenset({
     # what was planned, written, said and recorded, and who was there
     "title", "name", "agenda", "notes", "docs", "metadata", "attendees", "participants", "retained_context", "speaker_events",
     "chat_messages", "recordings", "processed", "transcription_run", "gap_fill", "audio_levels",
+    # whose words were taken out or refused, and the silencing of one person in the recording
+    "speakers_erased", "refused_speakers", "recording_silencing", "recording_silencing_times", "chat_leave_out_words",
     # who may read it
     "share_grants", "share_removed", "share_viewers", "transcript_viewers",
     # texts about failures, which may quote a page or name somebody
@@ -391,8 +415,88 @@ class TranscriptStore(Protocol):
 
         Returns the completed row summary, ``{"error": "conflict", ...}`` when the row is inside the
         bot FSM (this never fights the FSM — a live meeting is completed by its bot, not by an
-        import), or ``None`` when the caller owns no such row (→ 404, no existence oracle).
+        import), ``{"error": "speaker_erased"}`` when one person's words were taken out of the row's
+        transcript, or ``None`` when the caller owns no such row (→ 404, no existence oracle).
         """
+        ...
+
+    async def begin_speaker_erase(self, user_id: int, meeting_id: int, name: str, *,
+                                  all_with_this_name: bool, silence: Optional[dict] = None,
+                                  account: bool = False) -> dict:
+        """OWNER-scoped: whether the words of the person called ``name`` may be taken out now. ``{"run": ...}``,
+        the row's ``transcription_run`` record, or ``{"refused": kind}`` (``not_found``, ``unsaved``, and
+        ``one_speaker.refusal``). Raises ``HoldRefusal`` under a legal hold.
+
+        ``silence``, ``{"store": ..., "earlier": [...]}``: the person is to be silenced in the recording too, which is
+        in that storage; ``earlier`` are the rows of the kept earlier transcripts. The times it needs are written on
+        the row, and ``silencing`` is its id; or it is refused for a reason of ``silence.record.planned``. Without
+        it nothing is written.
+
+        ``account``: nobody asks as the owner, so a room's meeting that the account pays for is reached too
+        (``access_list.deletable``)."""
+        ...
+
+    async def erase_speaker(self, user_id: int, meeting_id: int, name: str, *, all_with_this_name: bool, run: dict,
+                            versions: dict, version_segments: int, scrubbed_before: bool,
+                            silencing: Optional[str] = None, account: bool = False) -> dict:
+        """OWNER-scoped, one transaction under the row lock: delete the person's rows, chat lines included, take
+        their name off the row and mark it (``one_speaker.after_erase``). Refuses as ``begin_speaker_erase``
+        does, and with ``changed`` when ``run`` is no longer the row's record: another transcript was made or
+        put back since the earlier ones were gone through.
+
+        ``versions`` is what each earlier transcript has left, ``version_segments`` how many were taken out of
+        them. Answers ``segments``, ``chat_messages``, ``rows`` (how many rows went, with ``segment_ids`` those that
+        had an id), ``removed``, ``segments_without_speaker``,
+        ``people_with_this_name``, ``free_text``, ``recordings``, ``marked`` and ``row``, the meeting as it was.
+        ``silencing``, what ``begin_speaker_erase`` answered: that cut is due with this commit, and the answer's
+        ``silencing`` is its record. ``account`` as in ``begin_speaker_erase``."""
+        ...
+
+    async def change_silencing(self, meeting_id: int, change: Callable, *, destroys: bool = False) -> Any:
+        """Run ``change(data) -> (data, result)`` on the meeting's ``data`` under the row lock, store what it made, and
+        return ``result``; None when there is no such meeting. ``destroys``: refused under a legal hold."""
+        ...
+
+    async def note_silencing(self, meeting_id: int) -> None:
+        """Tell the loop that this meeting has a recording to silence. ``silencing_settled`` takes it back, and
+        ``silencings_noted`` answers the meetings noted."""
+        ...
+
+    async def silencing_settled(self, meeting_id: int) -> None: ...
+
+    async def silencings_noted(self) -> list: ...
+
+    async def find_silencings(self) -> list:
+        """Every meeting with an unfinished silencing, read from the table: what a lost note left behind."""
+        ...
+
+    async def remember_refusal(self, meeting_id: int, name: str) -> None:
+        """Keep the name of somebody who asked to be left out, and tell the loop. Raises when it could not be stored."""
+        ...
+
+    async def refusals_noted(self, *, search: bool = False) -> list:
+        """The meetings the loop was told of. ``search``: also every one the table has, for a note that was lost."""
+        ...
+
+    async def refusals_of(self, meeting_id: int) -> Optional[dict]:
+        """``user_id``, ``status``, ``ended_s_ago`` (None when the end is not known), ``names`` of those who asked, and
+        ``seen``, every name the transcript and the row have. None when there is no such meeting."""
+        ...
+
+    async def forget_refusal(self, meeting_id: int, name: str) -> None:
+        """What this person said is erased: their name goes too."""
+        ...
+
+    async def refusals_settled(self, meeting_id: int) -> None:
+        """Take the meeting off the loop's list."""
+        ...
+
+    async def forget_live_transcript(self, meeting_id: int, segment_ids: list) -> None:
+        """Drop the meeting's live copies from Redis, and keep ``segment_ids`` as withdrawn for ``?since=``."""
+        ...
+
+    async def speaker_was_erased(self, meeting_id: int) -> bool:
+        """Whether one person's words were taken out of this transcript (``data.speakers_erased``)."""
         ...
 
     async def start_transcription_run(self, user_id: int, meeting_id: int, *, lease_sec: int,
@@ -493,11 +597,11 @@ class TranscriptStore(Protocol):
         ...
 
     async def transcript_erased(self, meeting_id: int) -> bool:
-        """Whether the meeting's owner deleted (or is deleting) its transcript: the row carries
-        ``data.artifact_deletion``. Ingest refuses every message for such a meeting and the db-writer
-        flushes nothing for it, so a segment that arrives after the delete re-creates no feed, no
-        live hash and no rows. Cross-user (the collector is the trusted internal consumer). An
-        unknown id is not erased."""
+        """Whether the meeting's transcript takes no more words (``takes_no_more_words``): its owner deleted
+        it, is deleting it, or had one person's words taken out of it. Ingest refuses every message for such
+        a meeting and the db-writer flushes nothing for it, so a segment that arrives afterwards re-creates no
+        feed, no live hash and no rows. Cross-user (the collector is the trusted internal consumer). An unknown
+        id is not erased."""
         ...
 
     async def append_segment(self, meeting_id: int, segment: dict) -> None:
@@ -723,6 +827,11 @@ class TranscriptStore(Protocol):
         with ``account=True``; without it they stay owner-scoped."""
         ...
 
+    async def forget_viewer(self, user_id: int) -> dict:
+        """Take this person out of the sharing of every meeting of others that they can read by a share. A meeting
+        they were removed from before is not looked for, and one under a legal hold stays as it is. Returns ``{left, held}``: how many meetings of each."""
+        ...
+
     async def mark_account_erased(self, user_id: int, meeting_id: int) -> None:
         """Record that everything of this meeting is erased for the account's delete, its caches included,
         so a repeated call goes on with the next one. A row that is gone already is no error."""
@@ -782,6 +891,10 @@ class TranscriptStore(Protocol):
         calls on the tombstone are successful no-ops.
         """
         ...
+
+    # A legal hold on the meeting, its account or its workspace refuses each of the deletions above with
+    # ``meeting.retention.hold.HoldRefusal``, decided under the same row lock. The holds themselves, and the
+    # ages after which meetings are erased, are ``meeting.retention.sql.SqlRetention``.
 
 
 @runtime_checkable

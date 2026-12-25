@@ -15,17 +15,24 @@ from vexa_meeting_api.meeting.record.sql_annotate import SqlMeetingAnnotations
 from vexa_meeting_api.meeting.record.sql_delete import SqlMeetingDeletion
 from vexa_meeting_api.meeting.record.sql_list import SqlMeetingList
 from vexa_meeting_api.meeting.record.sql_planned import SqlPlannedMeetings
+from vexa_meeting_api.meeting.retention.sql import SqlRetention
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.meeting.sharing.sql import SqlShareStore, owned_by
 from vexa_meeting_api.outputs.transcripts.cursor import (
     RETRACTED_TTL_SEC, changed_after, changed_since, iso, retracted_key,
 )
+from vexa_meeting_api.outputs.transcripts.ports import (
+    ARTIFACT_DELETION_FIELD, SPEAKERS_ERASED_FIELD, takes_no_more_words,
+)
 from vexa_meeting_api.outputs.transcripts.segment_time import in_time_order, iso_utc, utc_now
 from vexa_meeting_api.outputs.transcripts.sql_import import SqlTranscriptImport
+from vexa_meeting_api.outputs.transcripts.sql_refusals import SqlRefusals
 from vexa_meeting_api.outputs.transcripts.sql_search import SqlTranscriptSearch
 from vexa_meeting_api.outputs.transcripts.sql_segments import (
     fill_absolute_times, persisted_segment, segment_to_api, segment_upsert_rows, write_segment_rows,
 )
+from vexa_meeting_api.outputs.transcripts.sql_speaker import SqlSpeakerErase
+from vexa_meeting_api.outputs.transcripts.sql_silencing import SqlSilencing
 
 log = logging.getLogger("meeting_api.collector.adapters")
 
@@ -36,7 +43,8 @@ def _text(v):
 
 class SqlAlchemyTranscriptStore(
     SqlShareStore, SqlMeetingList, SqlPlannedMeetings, SqlMeetingAnnotations,
-    SqlMeetingDeletion, SqlTranscriptSearch, SqlTranscriptImport,
+    SqlMeetingDeletion, SqlRetention, SqlTranscriptSearch, SqlTranscriptImport,
+    SqlSpeakerErase, SqlSilencing, SqlRefusals,
 ):
     """``TranscriptStore`` over a SQLAlchemy-async ``session_factory`` (the ``meetings`` /
     ``transcriptions`` tables; recordings/notes live in ``meeting.data`` JSONB — NO separate
@@ -50,7 +58,7 @@ class SqlAlchemyTranscriptStore(
         # numeric meeting_id → (native_meeting_id, platform). The id→native map is immutable for a
         # meeting row, so cache it forever once resolved (bounded by the live meeting set).
         self._native_cache: dict[int, tuple[str, str]] = {}
-        # Meeting ids whose transcript was deleted. Deletion is one-way, so a positive answer is
+        # Meeting ids whose transcript takes no more words. That is one-way, so a positive answer is
         # cached for the life of the process; a negative one never is.
         self._erased: set[int] = set()
 
@@ -83,7 +91,7 @@ class SqlAlchemyTranscriptStore(
 
         async with self._session_factory() as db:
             data = (await db.execute(select(Meeting.data).where(Meeting.id == mid))).scalars().first()
-        erased = isinstance(data, dict) and bool(data.get("artifact_deletion"))
+        erased = takes_no_more_words(data)
         if erased:
             self._erased.add(mid)
         return erased
@@ -445,27 +453,30 @@ class SqlAlchemyTranscriptStore(
         parent db-writer's ON CONFLICT statement: idempotent, a re-flushed rewrite lands as an
         UPDATE, never a duplicate row.
 
-        The write holds a key-share lock on the meeting row and reads its deletion stamp in the same
-        transaction. The transcript delete holds that row ``FOR UPDATE`` while it deletes the rows and
-        stamps the meeting, so the two never interleave: a write that comes first is deleted with the
-        rest, and one that waits finds the stamp and writes nothing. Returns False when the meeting's
-        transcript is deleted and nothing was written."""
+        The write holds a key-share lock on the meeting row and reads in the same transaction whether the
+        transcript takes no more words. The transcript delete holds that row ``FOR UPDATE`` while it deletes the
+        rows and stamps the meeting, so the two never interleave: a write that comes first is deleted with the
+        rest, and one that waits finds the stamp and writes nothing. Returns False, and nothing is written, when
+        the transcript takes no more words."""
+        from sqlalchemy import or_, select
+
+        from vexa_meeting_api.outputs.transcripts.models import Meeting
+
         rows = segment_upsert_rows(meeting_id, segments)
         if not rows:
             return True
-        from sqlalchemy import text as sql_text  # lazy: not needed for the in-memory fakes
-
         async with self._session_factory() as db:
-            data = (await db.execute(
-                sql_text("SELECT data FROM meetings WHERE id = :mid FOR KEY SHARE"), {"mid": int(meeting_id)},
-            )).scalar()
-            if isinstance(data, dict) and data.get("artifact_deletion"):
+            closed = (await db.execute(
+                select(or_(Meeting.data.has_key(ARTIFACT_DELETION_FIELD), Meeting.data.has_key(SPEAKERS_ERASED_FIELD)))
+                .where(Meeting.id == int(meeting_id)).with_for_update(read=True, key_share=True)
+            )).scalars().first()
+            if closed:
                 await db.rollback()
                 self._erased.add(int(meeting_id))
                 return False
             await write_segment_rows(db, rows)
             await db.commit()
-        return True
+            return True
 
     async def settle_finalize_retry(self, meeting_id) -> bool:
         """After the db-writer drained a meeting's hash: a row that carries

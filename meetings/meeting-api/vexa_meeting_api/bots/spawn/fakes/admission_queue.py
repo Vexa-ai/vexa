@@ -54,6 +54,7 @@ class InMemoryAdmissionQueue:
                    and m["status"] in ("idle", "scheduled")]
         if planned:
             row = max(planned, key=lambda m: m["id"])
+            self._table.refuse_lossy_claim(row["data"], data)
             kept = dict(row["data"])
             kept.pop("stop_requested", None)
             kept.pop(STOP_REQUESTED_AT, None)

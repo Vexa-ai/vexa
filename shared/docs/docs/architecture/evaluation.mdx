@@ -213,7 +213,7 @@ What is **not** claimed, stated plainly so no one has to discover it in a questi
   you can run yourself. If your process requires a certificate, this does not have one.
 - **Encryption at rest is planned, not shipped** — for transcripts and stored tokens.
   Today you bring your own disk or volume encryption.
-- **Mid-call bot control is partial**: the transcription language, speech and, on Google Meet and Jitsi, chat are
+- **Mid-call bot control is partial**: the transcription language, speech and, on Google Meet, Jitsi, Teams and Zoom, chat are
   served; screen share and an avatar are not.
 
 Full detail: [Security & compliance](/security-compliance).
@@ -244,7 +244,7 @@ licences, listed in the tree.
 | Operator hours / total cost of ownership | not measured; we publish an inventory of what runs, not a time or cost figure |
 | Third-party certification | none claimed |
 | Failure-taxonomy reference page | published: [Completion reasons](/troubleshooting/completion-reasons) |
-| Mid-call bot control | served for the transcription language (`PUT /bots/{platform}/{native_meeting_id}/config`), speech and, on Google Meet and Jitsi, chat; not for screen share or an avatar |
+| Mid-call bot control | served for the transcription language (`PUT /bots/{platform}/{native_meeting_id}/config`), speech and, on Google Meet, Jitsi, Teams and Zoom, chat; not for screen share or an avatar |
 | `TRANSCRIPTION_MODEL` on Helm | not values-plumbed; inject via `extraEnv` (compose and Lite plumb it) |
 | Jitsi transcripts | seen on 2026-08-20 with two synthetic speakers ([#883](https://github.com/Vexa-ai/vexa/issues/883)), not yet with real participants — Meet, Teams and Zoom are production |
 | LLM + webhook egress | real, operator-configured, not yet covered by the egress gate |

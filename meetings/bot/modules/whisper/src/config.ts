@@ -15,6 +15,8 @@ export interface TranscribeOptions {
    *  segments, a segment without a start or an end, or one without a score is left out, and no
    *  segment ends past the end of the audio sent. */
   quietVoiceOnly?: boolean;
+  /** Asked before every attempt: once it says no, this audio is not sent any more and the answer is empty. */
+  wanted?: () => boolean;
   /** 'translate' asks for English whatever is spoken. Default: 'transcribe'. */
   task?: 'transcribe' | 'translate';
 }

@@ -31,6 +31,7 @@ MODELS = {
     "SignalsModelKeyRequest": models.SignalsModelKeyBody,
     "MailCredentialRequest": models.MailCredentialBody,
     "DefaultCredentialRequest": models.DefaultCredentialBody,
+    "LiveKitServerRequest": models.LiveKitServerBody,
 }
 
 
@@ -140,5 +141,9 @@ def test_responses_conform(signed, connection, ready, store, client, broker):
     conforms("BotAccountResponse", got.json())
     gone = signed("bots", "POST", "/api/internal/bot-account", {"action": "delete", "id": bot["id"]}, actor="meeting-api")
     conforms("BotAccountResponse", gone.json())
+    for name in ("save", "listen"):
+        server = signed("bots", "POST", "/api/internal/livekit-server", golden(f"LiveKitServerRequest.{name}.json"), actor="user:42")
+        assert server.status_code == 200, server.text
+        conforms("LiveKitServerResponse", server.json())
     refused = signed("human", "GET", "/api/connections", at=1)
     conforms("Error", refused.json())

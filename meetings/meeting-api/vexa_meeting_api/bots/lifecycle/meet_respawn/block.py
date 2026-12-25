@@ -37,7 +37,7 @@ WAITING_STATES = frozenset({PENDING, SPAWNING})
 #: The request fields a respawn repeats. Everything else a spawn needs is on the row already or is
 #: resolved again per spawn. No secret is stored here.
 SPAWN_FIELDS = ("bot_name", "language", "allowed_languages", "task", "transcription_tier", "automatic_leave",
-                "chat_notice", "chat_notice_first", "chat_stop_words", "participant_audio")
+                "chat_notice", "chat_notice_first", "chat_stop_words", "chat_leave_out_words", "participant_audio")
 
 
 def initial_block(spawn: Mapping[str, Any], *, now: Optional[datetime] = None,

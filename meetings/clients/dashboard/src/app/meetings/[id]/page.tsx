@@ -1158,6 +1158,11 @@ export default function MeetingDetailPage() {
               </div>
             </div>
           )}
+          {currentMeeting.platform_specific_id.startsWith("call-") && currentMeeting.platform === "vexa_call" && currentMeeting.status === "active" && (
+            <Button asChild className="h-9 gap-2">
+              <a href={withBasePath(`/call/${currentMeeting.platform_specific_id}`)}><Video className="h-4 w-4" /> Open the call</a>
+            </Button>
+          )}
           {currentMeeting.status === "active" && (
             <div className="flex items-center">
               <AlertDialog>

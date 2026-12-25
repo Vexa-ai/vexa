@@ -51,6 +51,14 @@ CASES = [
     ("GET", "/bots/status", "/bots/status"),
     ("GET", "/voice-notes/vn-abc/stream", "/voice-notes/{native_meeting_id}/stream"),
     ("POST", "/voice-notes/recorder", "/voice-notes/recorder"),
+    ("GET", "/calls", "/calls"),
+    ("GET", "/calls/server", "/calls/server"),
+    ("PUT", "/calls/server", "/calls/server"),
+    ("DELETE", "/calls/server", "/calls/server"),
+    ("POST", "/calls/call-0123456789ab/link", "/calls/{room}/link"),
+    ("POST", "/calls/call-0123456789ab/join", "/calls/{room}/join"),
+    ("DELETE", "/calls/call-0123456789ab/participants/g:0123456789abcdef", "/calls/{room}/participants/{identity}"),
+    ("DELETE", "/calls/call-0123456789ab", "/calls/{room}"),
     ("DELETE", "/bots/google_meet/abc-defg-hij", "/bots/{platform}/{native_meeting_id}"),
     ("PUT", "/bots/google_meet/abc-defg-hij/config", "/bots/{platform}/{native_meeting_id}/config"),
     ("POST", "/bots/google_meet/abc-defg-hij/speak", "/bots/{platform}/{native_meeting_id}/speak"),
@@ -68,6 +76,7 @@ CASES = [
     ("DELETE", "/meetings/42", "/meetings/{meeting_id}"),
     ("GET", "/transcripts/search", "/transcripts/search"),
     ("GET", "/link/events", "/link/events"),
+    ("GET", "/read-log", "/read-log"),
     ("GET", "/transcripts/google_meet/abc-defg-hij/signal",
      "/transcripts/{platform}/{native_meeting_id}/signal"),
     ("PATCH", "/meetings/google_meet/abc-defg-hij", "/meetings/{platform}/{native_meeting_id}"),
@@ -82,12 +91,23 @@ CASES = [
     ("PATCH", "/meetings/42/access", "/meetings/{meeting_id}/access"),
     ("DELETE", "/meetings/42/share/g1", "/meetings/{meeting_id}/share/{grant_id}"),
     ("DELETE", "/meetings/42/viewers/8", "/meetings/{meeting_id}/viewers/{viewer_id}"),
+    ("GET", "/legal-holds", "/legal-holds"),
+    ("POST", "/legal-holds", "/legal-holds"),
+    ("DELETE", "/legal-holds/7", "/legal-holds/{hold_id}"),
+    ("GET", "/retention-policies", "/retention-policies"),
+    ("PUT", "/retention-policies/workspace/w1", "/retention-policies/{scope}/{target}"),
+    ("DELETE", "/retention-policies/workspace/w1", "/retention-policies/{scope}/{target}"),
     ("POST", "/meetings/42/transcript-import", "/meetings/{meeting_id}/transcript-import"),
     ("GET", "/meetings/42/export", "/meetings/{meeting_id}/export"),
+    ("GET", "/meetings/42/signal-tapes", "/meetings/{meeting_id}/signal-tapes"),
+    ("PUT", "/meetings/42/signal-tapes/sess/mark", "/meetings/{meeting_id}/signal-tapes/{session_uid}/mark"),
+    ("DELETE", "/meetings/42/signal-tapes/sess/mark", "/meetings/{meeting_id}/signal-tapes/{session_uid}/mark"),
+    ("GET", "/meetings/42/signal-tapes/sess/stt", "/meetings/{meeting_id}/signal-tapes/{session_uid}/{part}"),
     ("POST", "/meetings/42/export", "/meetings/{meeting_id}/export"),
     ("GET", "/meetings/42/ics", "/meetings/{meeting_id}/ics"),
     ("POST", "/meetings/import", "/meetings/import"),
     ("POST", "/meetings/upload", "/meetings/upload"),
+    ("POST", "/meetings/42/speakers/erase", "/meetings/{meeting_id}/speakers/erase"),
     ("POST", "/meetings/42/transcribe", "/meetings/{meeting_id}/transcribe"),
     ("POST", "/meetings/google_meet/abc-defg-hij/share",
      "/meetings/{platform}/{native_meeting_id}/share"),
@@ -349,9 +369,12 @@ def test_matrix_covers_every_declared_route():
 def test_unscoped_routes_are_identity_only():
     """The escape hatch stays small and deliberate: only /health (the LB probe), /status (the
     public maintenance read, #1964), /version (the running release, #1136), /auth/me (who am I), /internal/mcp/taint (an MCP server of the version before; it marks nothing) and
-    /connect (its bearer is an account setup token, which identity answers) may carry no scope."""
+    /connect (its bearer is an account setup token, which identity answers) may carry no scope, and the three rows of a
+    call's guest, whose body carries the call link's secret or their seat, which meeting-api verifies."""
     assert UNSCOPED_ROUTES == frozenset({("GET", "/health"), ("GET", "/status"), ("GET", "/version"), ("GET", "/auth/me"),
-                                         ("POST", "/connect"), ("POST", "/internal/mcp/taint")})
+                                         ("POST", "/connect"), ("POST", "/internal/mcp/taint"),
+                                         ("POST", "/calls/{room}/look"), ("POST", "/calls/{room}/guest"),
+                                         ("POST", "/calls/{room}/choice")})
 
 
 def test_scope_lookup_denies_when_the_matched_route_is_unknowable():

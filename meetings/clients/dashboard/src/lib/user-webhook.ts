@@ -28,6 +28,7 @@ export const DEFAULT_WEBHOOK_EVENTS: Record<string, boolean> = {
   "bot.failed": false,
   "bot.waiting_for_admission": false,
   "meeting.status_change": false,
+  "transcript.speaker_erased": false,
 };
 
 export class UserWebhookError extends Error {

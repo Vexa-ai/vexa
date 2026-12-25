@@ -1,6 +1,8 @@
 """``Storage`` over a Google Cloud Storage bucket."""
 from __future__ import annotations
 
+from typing import BinaryIO
+
 from vexa_meeting_api.outputs.recordings.storage_cloud import CloudStorage
 
 
@@ -34,15 +36,14 @@ class GCSStorage(CloudStorage):
 
         return NotFound
 
-    async def upload(self, key: str, data: bytes, *, content_type: str) -> None:
+    async def upload(self, key: str, data: "bytes | BinaryIO", *, content_type: str) -> None:
         def _upload() -> None:
             from google.cloud.storage.retry import DEFAULT_RETRY
 
             blob = self._b().blob(key, chunk_size=self.PART_BYTES)
-            blob.upload_from_string(
-                data, content_type=content_type, timeout=self.PART_TIMEOUT_S,
-                retry=DEFAULT_RETRY.with_timeout(self.UPLOAD_RETRY_S),
-            )
+            send = blob.upload_from_string if isinstance(data, bytes) else blob.upload_from_file
+            send(data, content_type=content_type, timeout=self.PART_TIMEOUT_S,
+                 retry=DEFAULT_RETRY.with_timeout(self.UPLOAD_RETRY_S))
 
         await self._run(_upload)
 

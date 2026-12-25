@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from vexa_meeting_api.bots.spawn.ports import WorkloadUnknown
+from vexa_meeting_api.machinery.infra.logs import fault_trace
 
 #: The last count logged, so that an unchanged count is not logged on every tick.
 UNSTARTED_LAST: dict = {}
@@ -25,8 +26,8 @@ async def unstarted_sweep(
         return 0
     try:
         found = await repo.list_unstarted()
-    except Exception as e:  # noqa: BLE001
-        log.error("unstarted-reconcile: list_unstarted failed: %s", type(e).__name__)
+    except Exception as error:  # noqa: BLE001
+        log.error("unstarted-reconcile: list_unstarted failed: %s", fault_trace(error))
         return 0
     if not end_old:
         _log_left_alone(len(found), UNSTARTED_LAST if last is None else last, log)
@@ -36,8 +37,8 @@ async def unstarted_sweep(
         try:
             if await _end(repo, runtime, meeting_id, workload):
                 ended += 1
-        except Exception as e:  # noqa: BLE001
-            log.error("unstarted-reconcile failed for meeting %s: %s", meeting_id, type(e).__name__)
+        except Exception as error:  # noqa: BLE001
+            log.error("unstarted-reconcile failed for meeting %s: %s", meeting_id, fault_trace(error))
     if ended:
         log.warning("unstarted-reconcile: ended %d old `requested` rows with no session", ended)
     return ended

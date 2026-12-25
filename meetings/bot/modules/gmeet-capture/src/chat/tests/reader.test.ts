@@ -1,6 +1,6 @@
 /**
- * The chat reader against an in-memory Meet page: history on screen when the panel opens is not emitted, a new
- * line is emitted once however often it is rendered, a run of lines takes its group's sender, the bot's own
+ * The chat reader against an in-memory Meet page: history on screen when the panel opens is not emitted, nor an old
+ * line that appears above it later, a new line is emitted once however often it is rendered, a run of lines takes its group's sender, the bot's own
  * lines are skipped, and a closed panel is opened.
  */
 import { createGmeetChat, type GmeetChatMessage } from '../reader.js';
@@ -60,6 +60,41 @@ const check = (name: string, cond: boolean, detail?: string) => {
   mutate();
   check('the bot\'s own "You" message is skipped', got.length === 4, JSON.stringify(got));
 
+  chat.destroy();
+}
+
+// ── Which lines are old: those of the first look, and any that appear above them ──
+{
+  const got: GmeetChatMessage[] = [], looks: number[] = [];
+  const list = e('div', { jsname: 'xySENc' }, [group('Bo', [['m2', 'b']]).el, group('Bo', [['m3', 'c']]).el]);
+  setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list, composerArea().area])]));
+  const chat = createGmeetChat({ onMessage: (m) => got.push(m), onFirstLook: (n) => looks.push(n) });
+  check('the first look says how many lines there were, once', looks.join() === '2');
+  const shown = [...list.kids];
+  shown.forEach((l) => l.remove());
+  list.append(group('Ada', [['m1', 'stop']]).el);
+  shown.forEach((l) => list.append(l));
+  mutate();
+  check('a line that appears above them later is old', got.length === 0, JSON.stringify(got));
+  list.append(group('Ada', [['m4', 'stop']]).el);
+  mutate(); tick();
+  check('the same words below them are new', got.length === 1 && got[0].text === 'stop' && looks.length === 1, JSON.stringify(got));
+  chat.destroy();
+}
+{
+  // Messages the page gives no id.
+  const got: GmeetChatMessage[] = [];
+  const plain = (sender: string, text: string) => {
+    const g = group(sender, [['x', text]]);
+    g.el.querySelector('[data-message-id]')?.removeAttribute('data-message-id');
+    return g.el;
+  };
+  const list = e('div', { jsname: 'xySENc' }, [plain('Ada', 'stop')]);
+  setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list, composerArea().area])]));
+  const chat = createGmeetChat({ onMessage: (m) => got.push(m) });
+  list.append(plain('Ada', 'stop'));
+  mutate(); tick();
+  check('without ids: the same words by the same person again are a new line, once', got.length === 1, JSON.stringify(got));
   chat.destroy();
 }
 

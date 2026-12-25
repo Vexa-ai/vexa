@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import WebSocket, { WebSocketServer } from 'ws';
 import type { Invocation } from '../../config/index.js';
 import { createRefusalGate, type Frame, type RefusalGate, type Who } from '../../refusal/gate.js';
+import { createOnePersonFilter } from '../../refusal/leave-one-out.js';
 import { createParticipantAudio, type ParticipantAudio } from '../index.js';
 import { Sender } from '../sender.js';
 
@@ -421,6 +422,46 @@ async function main(): Promise<void> {
       closed.length === 2 && closed.every((c) => c.reason === 'participant_refused' && c.at_ms > 0 && !('name' in c)), closed);
     check('no sound follows', got.frames.length === 2, got.frames.length);
     check('and the receiver is told why', got.states.at(-1)?.on === false && got.states.at(-1).reason === 'participant_refused', got.states);
+    await feed.close();
+    for (const c of server.clients) c.terminate();
+    await new Promise((r) => server.close(r));
+  }
+  { // One person is left out of a Google Meet while the others' sound goes on.
+    const { got, server, url } = await receiver(honest);
+    const gate = createRefusalGate({ stampedWhenFull: true, onePersonAtATime: { filter: createOnePersonFilter } });
+    const inv = { platform: 'google_meet', ...TOLD, chatLeaveOutWords: ['not me'], participantAudio: { url, secret: SECRET } } as unknown as Invocation;
+    const feed = createParticipantAudio(inv, gate, chatIsRead, { dial: async (u, headers) => new WebSocket(u, { headers }), log: () => { /* quiet */ }, retryMs: 20 })!;
+    feed.notice(true);
+    await until(() => got.states.at(-1)?.on === true);
+    const start = Date.now() + 1000;
+    const offer = (channel: number, name: string | undefined, tsMs: number) => gate.offer({ channel, name, nameSource: 'inferred', pcm: PCM, tsMs });
+    offer(0, 'Anna', start); offer(1, 'Bo', start); offer(2, undefined, start);
+    await until(() => got.frames.length === 3);
+    const streamOf = (name: string | null) => got.texts.filter((t) => t.type === 'stream_opened' && t.name === name).at(-1)?.stream;
+    const [anna, bo, nobody] = ['Anna', 'Bo', null].map(streamOf);
+    gate.shown({ tMs: start, lit: [], unnamed: 0, tiles: ['Anna', 'Bo'] });
+    const before = got.texts.length;
+    check('they can be left out', gate.refuse('Bo', start));
+    /** Eight seconds: first Bo speaks, whatever name the page puts on it, then Anna. Bo's sound is louder. */
+    for (let t = start + 250; t <= start + 8000; t += 250) {
+      const lit = t < start + 4000 ? 'Bo' : 'Anna';
+      gate.shown({ tMs: t, lit: [lit], unnamed: 0, tiles: ['Anna', 'Bo'] });
+      gate.offer({ channel: 0, name: 'Anna', nameSource: 'inferred', tsMs: t, pcm: new Float32Array(4096).fill(lit === 'Bo' ? 0.5 : 0.25) });
+    }
+    await until(() => got.frames.length > 5);
+    await sleep(50);
+    const later = got.texts.slice(before), sound = got.frames.slice(3);
+    check('their stream and the one of nobody known end with the reason, not with a name',
+      JSON.stringify(later.filter((t) => t.type === 'stream_closed').map((t) => [t.stream, t.reason])) === JSON.stringify([[bo, 'participant_refused'], [nobody, 'participant_refused']]), later);
+    check('their name does not go out any more', !JSON.stringify(later).includes('Bo'), later);
+    check('the other one goes on, on the same stream, and nothing of theirs is in it', sound.length > 5
+      && sound.every((f) => f.readUInt16BE(2) === anna && f.readInt16LE(16) < 0.3 * 32768), sound.length);
+    const texts = got.texts.length;
+    got.sockets.at(-1)!.terminate();
+    await until(() => got.texts.slice(texts).some((t) => t.type === 'stream_opened'));
+    await sleep(50);
+    const again = got.texts.slice(texts);
+    check('a new connection is told of the other one only', JSON.stringify(again.filter((t) => t.type === 'stream_opened').map((t) => t.name)) === '["Anna"]' && !JSON.stringify(again).includes('Bo'), again);
     await feed.close();
     for (const c of server.clients) c.terminate();
     await new Promise((r) => server.close(r));

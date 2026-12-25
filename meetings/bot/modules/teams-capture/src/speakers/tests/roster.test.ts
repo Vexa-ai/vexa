@@ -1,5 +1,6 @@
 /** Roster names and how complete the roster is: duplicates, unnamed rows, the bot itself. */
 import { check, FakeEl, finish } from '../../tests/fake-dom.js';
+import { participantSurfacesIn } from '../scan.js';
 import { frame, g, settle, makeTile, start, ofType } from './page.js';
 
 // ── ROSTER COMPLETENESS — a false 1/1 is forbidden ─────────
@@ -163,6 +164,16 @@ import { frame, g, settle, makeTile, start, ofType } from './page.js';
   frame();
   check('participants: a tile that leaves tells its name once more, the bot\'s does not', present.join() === 'Brief Bo', JSON.stringify(present));
   h.watcher.destroy();
+}
+
+// ── The chat's list ──
+{
+  const row = (name: string) => new FakeEl('div', { role: 'listitem' }, [new FakeEl('span', {}, [], name)]);
+  const inChat = row('Dana Example'), onStage = row('Casey Example');
+  const page = new FakeEl('div', {}, [onStage, new FakeEl('div', { id: 'chat-pane-list' }, [inChat])]);
+  const found = participantSurfacesIn(page as never) as unknown[];
+  check('a line of the chat is no participant, a list item elsewhere is', found.length === 1 && found[0] === onStage, String(found.length));
+  check('nor is it one when it is added alone', participantSurfacesIn(inChat as never).length === 0);
 }
 
 finish('teams speakers, roster');

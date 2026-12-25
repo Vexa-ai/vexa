@@ -108,6 +108,10 @@ SENSITIVE_OMIT_KEYS = frozenset({
     "source_keep",
     # When a failed finalize was made good, and when the owner's account was erased: the sweeps' own marks.
     "transcript_finalize_retried_at", "account_erased_at",
+    # When a person whose words were erased had spoken: kept only until their voice is out of the recording.
+    "recording_silencing_times",
+    # Who asked to be left out, until what they said before is erased.
+    "refused_speakers",
 })
 
 # ── Response-edge omissions · TIER 2: the OWNER's, and only the owner's ──────────────────────────
@@ -140,6 +144,10 @@ OWNER_ONLY_KEYS = frozenset({
     "bot_logs_truncated",
     # The latest transcription of the recording: only the owner may start one (``transcription_run``).
     "transcription_run",
+    # That somebody's words were taken out, and when: a request the person made to the owner.
+    "speakers_erased",
+    # How far the silencing of that person in the recording is.
+    "recording_silencing",
 })
 
 # ── Response-edge omissions · OPT-IN: stored, shipped only to a reader that asks ─────────────────

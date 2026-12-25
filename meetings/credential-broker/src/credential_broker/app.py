@@ -5,7 +5,7 @@ with a role key; the role decides what the caller may do (contract `x-routes`). 
 git-role call must ALSO carry the gateway's signed identity (gateway-identity.v1 `X-Vexa-Identity`)
 naming the same person as the assertion's actor: the agent-role caller holds both keys, and neither key alone
 may let it act for anybody it likes. A bots-role call (meeting-api's bot-account store) carries no
-identity: meeting-api acts for a bot, and that role reaches only `/api/internal/bot-account`. On the agent role that identity must also have a person in the
+identity: meeting-api acts for a bot, and that role reaches only the routes under `/api/internal/` that name it. On the agent role that identity must also have a person in the
 loop (a worker dispatched without one may only list connections), the same rule the agent-role caller applies. The broker owns three things nobody else writes:
 connection metadata and its audit trail (metadata.sqlite), the credential store (ADR-0040), and
 the OAuth state that binds a consent to the browser session that started it.
@@ -15,7 +15,7 @@ the routes (the `routes_*.py` modules); the shared state and checks are `broker.
 bodies `models.py`.
 
 No route returns a stored credential to the `agent` or `human` roles; `git` and `bots` read back only
-their own kind (Git credentials, bot-account profiles). Errors are fixed sentences
+their own kind (Git credentials, bot-account profiles); a saved LiveKit secret is read back by no role. Errors are fixed sentences
 and never echo input. Every refusal and every fault is logged as a typed line — source, kind,
 route — and never with a value.
 """
@@ -27,7 +27,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from . import assertion, identity_token, providers, routes_bots, routes_connections, routes_defaults, routes_git, routes_mail, routes_sensors, routes_signals
+from . import assertion, identity_token, providers, routes_bots, routes_connections, routes_defaults, routes_git, routes_livekit, routes_mail, routes_sensors, routes_signals
 from .broker import Broker, route_of, shared, signed_session, unwatched
 from .faults import UpstreamFault
 from .obs import TraceMiddleware, log_event, set_session
@@ -143,6 +143,7 @@ def create_app(broker: Broker) -> FastAPI:
     app.include_router(routes_git.build(b))
     app.include_router(routes_bots.build(b))
     app.include_router(routes_defaults.build(b))
+    app.include_router(routes_livekit.build(b))
     app.include_router(routes_sensors.build(b))
     app.include_router(routes_signals.build(b))
     app.include_router(routes_mail.build(b))

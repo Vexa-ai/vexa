@@ -7,7 +7,7 @@ from typing import Any, Optional
 
 from vexa_meeting_api.bots.hot.bounds import is_int, normalize_by_language, normalize_settings
 from vexa_meeting_api.bots.hot.run_shape import IMAGE, KINDS
-from vexa_meeting_api.bots.hot.storable import text
+from vexa_meeting_api.machinery.infra.storable import text
 
 # what a starting bot heard when it asked what to run: the run recorded, another one, or no answer
 CONFIRMS = ("same", "changed", "unanswered")

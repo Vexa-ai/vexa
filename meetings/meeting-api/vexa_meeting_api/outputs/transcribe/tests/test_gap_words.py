@@ -383,3 +383,65 @@ async def test_a_playable_file_made_again_during_the_copy_gives_the_step_back():
     await one_pass()
     assert backend.windows == []
     assert len(data_of(store, mid)["transcript_gaps"]) == 1
+
+
+# --- somebody left out: the recording still has their voice, and words from it carry no name
+
+LEFT_OUT = [{"speakers_erased": [{"at": "2027-01-15T09:00:00Z", "segments": 1}]}, {"refused_speakers": ["Ann"]}]
+
+
+@pytest.mark.parametrize("change", LEFT_OUT)
+async def test_a_gap_after_somebody_was_left_out_stays_a_gap(change):
+    store, mid, one_pass, backend, _ = await world([gap(5, 15)])
+    data_of(store, mid).update(change)
+    before = dict(data_of(store, mid))
+    await one_pass()
+    assert backend.windows == [] and rows_of(store, mid) == {} and data_of(store, mid) == before
+
+
+@pytest.mark.parametrize("change", LEFT_OUT)
+async def test_a_step_at_work_when_somebody_is_left_out_stores_nothing(change):
+    store, mid, one_pass, backend, _ = await world([gap(5, 15)])
+
+    def leave_out_and_answer(language):
+        async def ask(pcm):
+            data_of(store, mid).update(change)
+            return [{"start": 0.0, "end": 10.0, "text": "their words", "language": "de"}]
+        return ask
+
+    one_pass.ask_in = leave_out_and_answer
+    await one_pass()
+    assert rows_of(store, mid) == {}
+
+
+class _Stt:
+    def __init__(self, during=None):
+        self.during, self.asked = during, 0
+
+    async def transcribe(self, audio, language=None):
+        self.asked += 1
+        if self.during:
+            self.during()
+        return {"segments": [{"start": 5.0, "end": 15.0, "text": "their words"}], "language": "de"}
+
+
+async def _master(meeting_id):
+    return b"sound"
+
+
+@pytest.mark.parametrize("change, kind", [(LEFT_OUT[0], "speaker_erased"), (LEFT_OUT[1], "speaker_refused")])
+async def test_a_transcription_on_request_after_somebody_was_left_out_is_refused(change, kind):
+    store, mid, _, _, _ = await world([gap(5, 15)])
+    data_of(store, mid).update(change)
+    stt = _Stt()
+    with pytest.raises(TranscribeFault) as refused:
+        await transcribe_meeting(store=store, stt=stt, resolve_master=_master, user_id=7, meeting_id=mid)
+    assert refused.value.kind == kind and stt.asked == 0 and rows_of(store, mid) == {}
+
+
+async def test_a_transcription_at_work_when_somebody_asks_to_be_left_out_stores_nothing():
+    store, mid, _, _, _ = await world([gap(5, 15)])
+    stt = _Stt(during=lambda: data_of(store, mid).update(LEFT_OUT[1]))
+    with pytest.raises(TranscribeFault) as refused:
+        await transcribe_meeting(store=store, stt=stt, resolve_master=_master, user_id=7, meeting_id=mid)
+    assert refused.value.kind == "speaker_refused" and stt.asked == 1 and rows_of(store, mid) == {}

@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any, Awaitable, Callable, Optional
 
 from vexa_meeting_api.bots.lifecycle.reconcile.stage import failed_event
-from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.machinery.infra.logs import fault_trace, log_event
 from vexa_meeting_api.meeting.tables.statuses import PRE_ACTIVE_STATUSES
 
 #: meeting id -> monotonic time of the first observation of the current window. Kept in this process: a
@@ -62,8 +62,8 @@ async def escalate_untracked_zombie(
         await post_lifecycle(event)
         tracker.pop(meeting_id, None)
         return True
-    except Exception as e:  # noqa: BLE001
-        log.error("untracked-escalation failed for meeting %s: %s", meeting_id, type(e).__name__)
+    except Exception as error:  # noqa: BLE001
+        log.error("untracked-escalation failed for meeting %s: %s", meeting_id, fault_trace(error))
         return False
 
 

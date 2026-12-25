@@ -21,6 +21,8 @@ export function sendJitsiChatMessage(text: string): boolean {
  *  `not_landed`: refused, or not shown in time. `no_chat_api`: nothing was sent. */
 export type JitsiChatPost = 'shown' | 'unseen' | 'not_landed' | 'no_chat_api';
 
+/** The server may send a line back with other line breaks. */
+const oneLine = (text: unknown): string => String(text ?? '').replace(/\s+/g, ' ').trim();
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Send a line and wait until it shows in the chat. */
@@ -30,7 +32,7 @@ export async function postJitsiChatMessage(text: string, waitMs = 8000): Promise
   if (rawReduxMessages() === null) return 'unseen';
   const deadline = Date.now() + waitMs;
   for (;;) {
-    const fresh = (rawReduxMessages() ?? []).filter((m) => !before.has(m) && m?.message === text);
+    const fresh = (rawReduxMessages() ?? []).filter((m) => !before.has(m) && oneLine(m?.message) === oneLine(text));
     if (fresh.some((m) => m.messageType === 'local')) return 'shown';
     if (Date.now() >= deadline || fresh.some((m) => m.messageType === 'error')) return 'not_landed';
     await sleep(Math.min(150, Math.max(1, deadline - Date.now())));

@@ -7,6 +7,7 @@ export {
   type TranscriptionTier,
   isMixedLanePlatform,
   isPerTrackLanePlatform,
+  readsChatFirst,
   type VoiceNote,
   type Call,
   type OfficialSource,

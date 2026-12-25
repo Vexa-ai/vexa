@@ -143,6 +143,13 @@ def test_every_kept_field_that_holds_free_text_names_what_stays_in_it():
     assert {k for k in TEXT_KEYS if k in KEPT_FIELDS} <= set(KEPT_WITHIN)
 
 
+def test_a_deleted_call_keeps_neither_its_room_nor_its_server():
+    """A room on the person's own LiveKit server bears a name they chose, often somebody's."""
+    how = {"session_id": None, "transcribed": True, "transcription_switchable": False, "max_duration_sec": 14400}
+    data = {**KEPT, "call": {**how, "room": f"1:1 with {ALICE}", "url": "wss://livekit.example.test"}}
+    assert without_erased_fields(data)["call"] == how
+
+
 def test_the_deletion_shows_in_the_meeting_and_in_the_owners_list_without_a_title():
     _, client = _deleted()
     one = client.get(f"/meetings/{MID}", headers=H)

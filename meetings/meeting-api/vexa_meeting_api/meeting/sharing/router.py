@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from vexa_meeting_api.doors.inbound.caller import resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import require_person
 from vexa_meeting_api.doors.inbound.workspace_write import require_writable
+from vexa_meeting_api.machinery import read_log
 from vexa_meeting_api.meeting.record.row_selection import selected_row
 from vexa_meeting_api.meeting.sharing import reader_directory as _reader_directory
 from vexa_meeting_api.meeting.sharing.invite_mail import mail_the_invite, notify_payload
@@ -332,6 +333,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
         if result.get("error"):
             code = 403 if result["error"] in ("not_allowed", "revoked", "expired") else 400
             raise HTTPException(status_code=code, detail=result["error"])
+        await read_log.note_read(request, read_log.SHARE_LINK, read_log.What(int(result["meeting_id"])))
         log_event("transcript_share_accepted", audience="user", span="meetings.transcript.accept",
                   user_id=user_id, meeting_id=str(result.get("meeting_id")), fields={})
         return JSONResponse(content=result)

@@ -131,8 +131,8 @@ const inv = (platform: string) => ({ platform, botName: 'Vexa Bot', connectionId
 
 const chats: Array<{ sender: string; text: string }> = [];
 const people: unknown[] = [];
-const stop = await startCaptureBridge(page, inv('google_meet'), pipeline, createRefusalGate(), undefined, (sender, text) => chats.push({ sender, text }),
-  undefined, undefined, undefined, (seen) => people.push(seen));
+const stop = await startCaptureBridge(page, inv('google_meet'), pipeline, createRefusalGate(), undefined,
+  { onLine: (sender, text) => { chats.push({ sender, text }); } }, undefined, undefined, undefined, (seen) => people.push(seen));
 check('the bundle watches who joins when somebody asked for it', typeof utils?.createGmeetPeople === 'function' && !!g.__vexaGmeetPeople);
 (g.__vexaPeople as (arrivals: number, readable: boolean) => void)(2, true);
 check('and a joining crosses to the bridge', JSON.stringify(people) === '[{"arrivals":2,"readable":true}]', JSON.stringify(people));
@@ -201,19 +201,19 @@ check('WRITE: an unlanded send logs chat_send_failed with its reason and never "
   botLog.filter((l) => l.includes('chat_send_failed reason=not_landed')).length === 2 && !botLog.some((l) => l.includes('chat_send: sent')),
   JSON.stringify(botLog));
 
-// 2d. Playwright's error for a failed step quotes the text it was typing: the log keeps the first line only.
+// 2d. Playwright's error for a failed step quotes the text it was typing: the log keeps the kind of the error only.
 botLog.length = 0;
 capture(true);
 const failingPage = {
   ...(page as object),
   locator: () => ({ first: () => ({
-    async fill(t: string) { throw new Error(`locator.fill: Timeout 5000ms exceeded.\nCall log:\n  - fill("${t}")`); },
+    async fill(t: string) { throw Object.assign(new Error(`locator.fill: Timeout 5000ms exceeded.\nCall log:\n  - fill("${t}")`), { name: 'TimeoutError' }); },
   }) }),
 } as never;
 const retried = await createChatSender(failingPage, inv('google_meet')).send('words for the room only');
 capture(false);
 check('WRITE: a failed trusted step is logged without the text, and the page-side sender sends it',
-  retried.sent && botLog.some((l) => l.includes('Timeout 5000ms exceeded')) && !botLog.some((l) => l.includes('words for the room')),
+  retried.sent && botLog.some((l) => l.includes('trusted path failed (TimeoutError)')) && !botLog.some((l) => l.includes('words for the room')),
   JSON.stringify(botLog));
 mutate(); tick();
 
@@ -273,7 +273,7 @@ check('jitsi chat_send reaches a conference inside an iframe',
   eok.sent && JSON.stringify(embeddedSent) === '["hi embedded"]' && jitsiSent.length === 1, JSON.stringify([eok, embeddedSent, jitsiSent]));
 let touched = false;
 const spyPage = { async evaluate() { touched = true; return true; } } as never;
-const zok = await createChatSender(spyPage, inv('zoom')).send('hi zoom');
+const zok = await createChatSender(spyPage, inv('nextcloud_talk')).send('hi there');
 check('a platform with no chat sender reports unsupported_platform without touching the page',
   !zok.sent && zok.reason === 'unsupported_platform' && !touched, JSON.stringify(zok));
 

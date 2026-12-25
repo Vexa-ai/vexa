@@ -33,6 +33,7 @@ const WEBHOOK_EVENTS = [
   { key: "bot.failed", label: "bot.failed", defaultEnabled: false },
   { key: "bot.waiting_for_admission", label: "bot.waiting_for_admission", defaultEnabled: false },
   { key: "meeting.status_change", label: "meeting.status_change", defaultEnabled: false },
+  { key: "transcript.speaker_erased", label: "transcript.speaker_erased", defaultEnabled: false },
 ];
 
 function StatusDot({ status }: { status: WebhookDeliveryStatus }) {

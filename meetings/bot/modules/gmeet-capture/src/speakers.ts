@@ -40,6 +40,9 @@ export interface GmeetSpeakersOptions {
    *  (the data-self-name marker can render late). Lets the channel binder pin a sticky
    *  self name it refuses to bind to any remote channel — the leak-proof backstop. */
   onSelf?: (name: string) => void;
+  /** Every scan: the name of each non-self tile lit right now (one entry for each tile), how many lit ones have no
+   *  readable name, and the names of all non-self tiles on the page. */
+  onScan?: (lit: string[], unnamed: number, tiles: string[]) => void;
   /** Log sink (defaults to console.log). */
   log?: (msg: string) => void;
   /** Poll interval (ms). Default 250. */
@@ -230,6 +233,12 @@ export function createGmeetSpeakers(opts: GmeetSpeakersOptions = {}): GmeetSpeak
         selfSeen,
       };
       try { opts.onRosterScan(scan); } catch { /* consumer error */ }
+    }
+
+    if (opts.onScan) {
+      const others = tiles.filter(t => !t.self), lit = others.filter(t => t.speaking);
+      const names = (of: GmeetTileInfo[]): string[] => of.flatMap(t => (t.name ? [t.name] : []));
+      try { opts.onScan(names(lit), lit.filter(t => !t.name).length, names(others)); } catch { /* consumer error */ }
     }
 
     // Currently-lit, non-self, named tiles.

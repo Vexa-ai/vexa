@@ -24,13 +24,16 @@ class CallLimits:
     transcription_switchable: bool
     #: The sound of a shared screen is transcribed too, as its own speaker; the room's notice says so.
     screen_share_audio: bool = True
+    #: A person may save a LiveKit server of their own and have its rooms transcribed.
+    own_servers: bool = False
 
     @classmethod
     def from_env(cls) -> "CallLimits":
         """Read `CALL_MAX_DURATION_SEC`, `CALL_EMPTY_GRACE_SEC`, `CALL_FIRST_JOIN_TIMEOUT_SEC`,
-        `CALL_MAX_PARTICIPANTS`, `CALL_TRANSCRIPTION_SWITCHABLE`, `CALL_TRANSCRIBE_SHARED_SCREEN`.
-        Raises `CallsMisconfigured` naming a setting that is no usable number. The two switches are
-        `env_switch`: off and on when unset, and off for a word nobody knows."""
+        `CALL_MAX_PARTICIPANTS`, `CALL_TRANSCRIPTION_SWITCHABLE`, `CALL_TRANSCRIBE_SHARED_SCREEN`,
+        `CALL_OWN_SERVERS`.
+        Raises `CallsMisconfigured` naming a setting that is no usable number. The switches are
+        `env_switch`: off, on and off when unset, and off for a word nobody knows."""
         return cls(
             max_duration_sec=_whole_number("CALL_MAX_DURATION_SEC", DEFAULT_MAX_DURATION_SEC),
             empty_grace_sec=_whole_number("CALL_EMPTY_GRACE_SEC", DEFAULT_EMPTY_GRACE_SEC, minimum=0),
@@ -38,6 +41,7 @@ class CallLimits:
             max_participants=_whole_number("CALL_MAX_PARTICIPANTS", DEFAULT_MAX_PARTICIPANTS),
             transcription_switchable=env_switch("CALL_TRANSCRIPTION_SWITCHABLE"),
             screen_share_audio=env_switch("CALL_TRANSCRIBE_SHARED_SCREEN", default=True),
+            own_servers=env_switch("CALL_OWN_SERVERS"),
         )
 
 

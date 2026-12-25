@@ -124,6 +124,7 @@ def test_meeting_bot_forwards_speaker_stream_tuning(monkeypatch):
     monkeypatch.setenv("BOT_LANGUAGE_RECHECK_SEC", "60")
     monkeypatch.setenv("VEXA_MISSED_OPEN_MS", "9000")
     monkeypatch.setenv("VEXA_CAPTURE_SIGNAL_MAX_BYTES", "1000000")
+    monkeypatch.setenv("VEXA_CAPTURE_SIGNAL_PART_BYTES", "2000000")
     monkeypatch.setenv("VEXA_SCREENSHOT_DIR", "/data/pictures")
     monkeypatch.setenv("BOT_SPEAKER_MIN_AUDIO_SEC", "1")
     monkeypatch.setenv("BOT_SPEAKER_CONFIRM_THRESHOLD", "1")
@@ -143,6 +144,7 @@ def test_meeting_bot_forwards_speaker_stream_tuning(monkeypatch):
         "BOT_LANGUAGE_RECHECK_SEC": "60",
         "VEXA_MISSED_OPEN_MS": "9000",
         "VEXA_CAPTURE_SIGNAL_MAX_BYTES": "1000000",
+        "VEXA_CAPTURE_SIGNAL_PART_BYTES": "2000000",
         "VEXA_SCREENSHOT_DIR": "/data/pictures",
         "BOT_SPEAKER_MIN_AUDIO_SEC": "1",
         "BOT_SPEAKER_CONFIRM_THRESHOLD": "1",

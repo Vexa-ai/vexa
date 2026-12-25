@@ -5,7 +5,7 @@
   "description": "The outbound webhook wire shape: the delivery envelope POSTed to a subscriber's URL, plus the signed-header scheme that authenticates it. Derived from the parent meeting-api's real envelope (webhook_delivery.build_envelope) + header builder (build_headers). Both the system hooks (billing/analytics) and per-client hooks (user-configured webhook_url) share this shape.",
   "$defs": {
     "EventType": {
-      "description": "The webhook event types this contract delivers. meeting.* mirror the meeting FSM (lifecycle.v1); bot.waiting_for_admission says the bot waits in the waiting room; recording.* / transcription.* are post-meeting artifacts.",
+      "description": "The webhook event types this contract delivers. meeting.* mirror the meeting FSM (lifecycle.v1); bot.waiting_for_admission says the bot waits in the waiting room; recording.* / transcription.* are post-meeting artifacts; transcript.speaker_erased says that one person's words were taken out of a finished meeting's transcript.",
       "enum": [
         "meeting.started",
         "meeting.status_change",
@@ -13,7 +13,8 @@
         "bot.failed",
         "bot.waiting_for_admission",
         "recording.ready",
-        "transcription.ready"
+        "transcription.ready",
+        "transcript.speaker_erased"
       ]
     },
     "Envelope": {
@@ -38,7 +39,7 @@
         },
         "data": {
           "type": "object",
-          "description": "event-type-specific body. For meeting.* events this is `{ meeting: {...}, status_change?: {...} }`; kept open (no additionalProperties lock) so post-meeting artifact events can carry their own shapes. `meeting.data` is `#/$defs/MeetingData`."
+          "description": "event-type-specific body. For meeting.* events this is `{ meeting: {...}, status_change?: {...} }`; kept open (no additionalProperties lock) so post-meeting artifact events can carry their own shapes. `meeting.data` is `#/$defs/MeetingData`. For transcript.speaker_erased this is `#/$defs/SpeakerErasedData`."
         }
       }
     },
@@ -77,7 +78,8 @@
                 "webhook_url", "webhook_events", "webhook_delivery", "webhook_deliveries",
                 "share_grants", "transcript_viewers", "share_viewers", "share_removed",
                 "auth_userdata_path", "transcription_run", "transcript_gaps", "retained_context",
-                "outbound_events"
+                "outbound_events", "speakers_erased", "recording_silencing", "recording_silencing_times",
+                "refused_speakers"
               ]
             },
             { "pattern": "(^|_)([Ss][Ee][Cc][Rr][Ee][Tt][Ss]?|[Tt][Oo][Kk][Ee][Nn][Ss]?|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll][Ss]?|[Aa][Pp][Ii]_[Kk][Ee][Yy]|[Aa][Pp][Ii][Kk][Ee][Yy]|[Pp][Rr][Ii][Vv][Aa][Tt][Ee]_[Kk][Ee][Yy]|[Ss][Ii][Gg][Nn][Ii][Nn][Gg]_[Kk][Ee][Yy]|[Aa][Cc][Cc][Ee][Ss][Ss]_[Kk][Ee][Yy])$" }
@@ -123,6 +125,34 @@
           "type": "array",
           "description": "each file with its `storage_path`, which names a place in the deployment's storage and opens nothing",
           "items": { "type": "object" }
+        }
+      }
+    },
+    "SpeakerErasedData": {
+      "description": "`data` of a transcript.speaker_erased event: which meeting, and which of its segments to delete from every copy. It holds no name and no text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["meeting", "segment_ids", "segments_erased"],
+      "properties": {
+        "meeting": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "platform", "native_meeting_id"],
+          "properties": {
+            "id": { "type": "integer" },
+            "platform": { "type": ["string", "null"] },
+            "native_meeting_id": { "type": ["string", "null"] }
+          }
+        },
+        "segment_ids": {
+          "type": "array",
+          "description": "the `segment_id` of every segment taken out, from the transcript and from the earlier transcripts kept beside it, so an id may be one the receiver never saw",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "segments_erased": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "how many segments were taken out. More than there are ids when some were stored without one: read the transcript again then"
         }
       }
     },

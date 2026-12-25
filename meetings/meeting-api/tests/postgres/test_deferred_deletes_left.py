@@ -21,6 +21,7 @@ def test_only_ended_meetings_whose_asked_deletion_is_not_done_are_left():
             "running": ("active", dict(ASKED)),
             "not_asked": ("completed", {}),
             "just_ended": ("completed", dict(ASKED)),
+            "held": ("completed", {"delete_when_ended": {**ASKED["delete_when_ended"], "waits_for_hold": True}}),
         }
         ids = {}
         for name, (status, data) in rows.items():

@@ -27,6 +27,8 @@ from vexa_meeting_api.bots.workloads.http import HttpRuntimeClient, runtime_call
 from vexa_meeting_api.events import webhooks
 from vexa_meeting_api.health import PipelineWatch
 from vexa_meeting_api.machinery.infra.db import build_engine, database_probe
+from vexa_meeting_api.machinery.read_log import ReadLog, RedisStreams
+from vexa_meeting_api.machinery.read_log.sql import SqlReadRows
 from vexa_meeting_api.meeting.calls import Calls
 from vexa_meeting_api.outputs.recordings.sql import SqlAlchemyRecordingRepo
 from vexa_meeting_api.outputs.recordings.storage_choice import build_storage_from_env
@@ -62,6 +64,7 @@ def build_production_app(settings: Optional[Settings] = None):
     # A bot answers on its stream, which one replica reads; whoever sent the command may be on another.
     act_results = ActResults(redis)
     system_webhook_sink = webhooks.build_system_webhook_from_env(redis)
+    read_log = _read_log(settings, session_factory, redis)
 
     async def transcript_finalizer(meeting_id: int) -> int:
         # A finished meeting's words are in Postgres at once, not at the next db-writer pass.
@@ -116,6 +119,7 @@ def build_production_app(settings: Optional[Settings] = None):
         bot_accounts=bot_accounts,
         pipeline_watch=watch,
         database_answers=database_probe(stores.database_url),
+        read_log=read_log,
     )
 
     attach_background_loops(BootParts(
@@ -123,9 +127,20 @@ def build_production_app(settings: Optional[Settings] = None):
         transcript_store=transcript_store, segment_bus=segment_bus, session_factory=session_factory,
         meeting_repo=meeting_repo, runtime=runtime, storage=storage, recording_repo=recording_repo,
         service_authority=authority, system_webhook_sink=system_webhook_sink, bot_accounts=bot_accounts, bot_redis=bot_redis,
-        act_results=act_results,
+        act_results=act_results, read_log=read_log,
     ))
     return app
+
+
+def _read_log(settings: Settings, session_factory, redis) -> ReadLog:
+    """The read log over Postgres. With a login of its own for adding rows, that login gets a pool of at most
+    three connections beside the service's."""
+    chosen = settings.read_log
+    adding = None
+    if chosen.enabled and chosen.database_url:
+        adding = async_sessionmaker(build_engine(chosen.database_url, pool_size=1, max_overflow=2))
+    return ReadLog(SqlReadRows(session_factory, add_with=adding), enabled=chosen.enabled, strict=chosen.strict,
+                   keep_days=chosen.keep_days, streams=RedisStreams(redis))
 
 
 def _redis_client(redis_url: str):

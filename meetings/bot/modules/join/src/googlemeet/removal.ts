@@ -21,15 +21,16 @@ export async function checkForGoogleRemoval(page: Page): Promise<boolean> {
       try {
         const element = await page.locator(selector).first();
         if (await element.isVisible()) {
-          let snippet = "";
+          // The element can be a chat line that holds the phrase, so a log line gives its length, not its text.
+          let chars = 0;
           try {
-            snippet = ((await element.innerText()) || "").replace(/\s+/g, " ").trim().slice(0, 120);
+            chars = ((await element.innerText()) || "").trim().length;
           } catch {}
           if (inActiveCall && !/removed/i.test(selector)) {
-            log(`Ignoring non-eviction indicator "${selector}" while Leave call button is still visible (text="${snippet}")`);
+            log(`Ignoring non-eviction indicator "${selector}" while Leave call button is still visible (${chars} chars)`);
             continue;
           }
-          log(`🚨 Google Meet removal detected: Found removal indicator "${selector}" (inActiveCall=${inActiveCall}, text="${snippet}")`);
+          log(`🚨 Google Meet removal detected: Found removal indicator "${selector}" (inActiveCall=${inActiveCall}, ${chars} chars)`);
           return true;
         }
       } catch (e) {

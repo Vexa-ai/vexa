@@ -6,9 +6,11 @@ Every delete is read back: ``erase_objects`` lists again, and whatever is still 
 """
 from __future__ import annotations
 
+from functools import partial
 from typing import Iterable, Optional
 
 from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.meeting.retention.hold import HeldStorage
 from vexa_meeting_api.outputs.recordings.errors import MeetingErased, ObjectsLeft
 from vexa_meeting_api.outputs.recordings.signal_tapes import signal_meeting_prefix
 from vexa_meeting_api.outputs.recordings.storage_keys import recording_stores
@@ -114,7 +116,7 @@ async def delete_owned_recording(
     repo: RecordingRepo, storage: Storage, *, user_id: int, recording_id: int
 ) -> Optional[dict]:
     """Delete one caller-owned recording; unknown and unowned ids are indistinguishable (None).
-    Raises ``MeetingNotTerminal`` while the meeting may still record.
+    Raises ``MeetingNotTerminal`` while the meeting may still record, ``HoldRefusal`` under a legal hold.
 
     Storage deletion completes before the atomic JSONB mutation.  A storage exception therefore
     leaves the recording metadata intact for a safe retry. A recording kept in another store is
@@ -127,7 +129,8 @@ async def delete_owned_recording(
     if recording is None:
         return None
     meeting_id = int(recording["meeting_id"])
-    deleted_keys = await delete_recording_objects(storage, recording)
+    held = HeldStorage(storage, partial(repo.deleting, user_id, meeting_id))
+    deleted_keys = await delete_recording_objects(held, recording)
 
     def _remove(current: list[dict]):
         remaining = [r for r in current if r.get("id") != recording_id]

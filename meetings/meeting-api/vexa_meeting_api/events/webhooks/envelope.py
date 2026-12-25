@@ -37,6 +37,8 @@ INTERNAL_DATA_KEYS = frozenset({
     # Names and speaking times of everybody in the meeting. They stay where the owner can erase
     # them; a copy at a webhook receiver is out of Vexa's reach.
     "retained_context",
+    # Who asked to be left out, until what they said before is erased.
+    "refused_speakers",
 })
 
 _OWNER_LOG_KEYS = frozenset({"bot_logs", "bot_logs_truncated"})

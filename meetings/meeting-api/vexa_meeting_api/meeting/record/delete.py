@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Callable, Optional
 from fastapi import HTTPException
 
 from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_status
+from vexa_meeting_api.meeting.retention.hold import HoldRefusal
 
 if TYPE_CHECKING:
     from vexa_meeting_api.outputs.transcripts.ports import RedisBus, TranscriptStore
@@ -108,9 +109,10 @@ class MeetingDeletion:
                       fields={"error_type": type(e).__name__})
 
     async def delete(self, user_id: int, meeting_id: int, *, may_defer: bool = True,
-                                    account: bool = False) -> dict:
+                                    account: bool = False, plans: bool = True) -> dict:
+        """``plans=False``: a meeting that is a plan by now stays, and is refused as one that has not ended."""
         before = await self._owned_row(user_id, meeting_id)
-        result = await self.store.delete_planned_meeting(user_id, meeting_id, account=account)
+        result = await self.store.delete_planned_meeting(user_id, meeting_id, account=account) if plans else False
         if result is None:
             raise HTTPException(status_code=404, detail="Meeting not found")
         if result is False:
@@ -142,7 +144,7 @@ class MeetingDeletion:
             for recording in recordings:
                 # Storage FIRST. Any exception deliberately aborts before DB paths/transcripts are
                 # scrubbed, so the same owner-scoped request can retry with the original keys.
-                deleted_objects += len(await self.artifact_object_deleter(recording))
+                deleted_objects += len(await self.artifact_object_deleter({**recording, "meeting_id": meeting_id}))
 
             if self.fixture_object_deleter is None:
                 raise HTTPException(status_code=503, detail="Fixture storage deletion unavailable")
@@ -180,10 +182,17 @@ class MeetingDeletion:
 
     async def complete_deferred(self, user_id: int, meeting_id: int) -> Optional[dict]:
         """Called when a meeting's lifecycle ends: finish a deletion the person asked for while its
-        bot was still running. Nothing happens for a meeting nobody asked to delete."""
+        bot was still running. Nothing happens for a meeting nobody asked to delete. Under a legal hold the
+        deletion is marked as waiting, and the retention sweep finishes it once the hold is lifted."""
         if not await self.store.delete_when_ended_requested(user_id, meeting_id):
             return None
-        return await self.delete(user_id, meeting_id, may_defer=False)
+        try:
+            return await self.delete(user_id, meeting_id, may_defer=False)
+        except HoldRefusal:
+            await self.store.wait_for_hold(user_id, meeting_id)
+            self.log_event("meeting_delete_waits_for_hold", audience="user", span="meetings.artifacts.delete",
+                           user_id=user_id, meeting_id=str(meeting_id), fields={})
+            return None
 
     async def complete_left_deferred(self) -> int:
         """Retry every deletion asked for while a bot ran whose meeting has ended and is not deleted yet:

@@ -6,6 +6,7 @@
  * the moment somebody joins until they were told too (joinings.ts).
  */
 import type { Invocation } from '../config/index.js';
+import { lengthMs } from '../refusal/frame-time.js';
 import type { Frame, RefusalGate } from '../refusal/gate.js';
 import { Joinings, type JoiningTimes, type People } from './joinings.js';
 import type { Message, SoundOff, SoundState } from './messages.js';
@@ -34,13 +35,12 @@ export interface ParticipantAudio {
   close(): Promise<void>;
 }
 
-const SAMPLES_PER_MS = 16;
 /** How long the first notice waits for the page to say who is there. */
 const PEOPLE_WAIT_MS = 5_000;
 
 /** Where each participant's sound comes apart. Elsewhere the bot hears one mix, and no part of a mix is one person's. */
 const SEPARATE = new Set(['google_meet', 'zoom']);
-/** Separate too, and switched off: nobody in a Zoom meeting can refuse through the bot, which does not read the chat there. */
+/** Separate too, and switched off: on Zoom the bot does not check, while sound goes out, that it still reads the chat. */
 const OFF: ReadonlySet<string> = new Set(['zoom']);
 
 export function createParticipantAudio(
@@ -57,7 +57,7 @@ export function createParticipantAudio(
     return undefined;
   }
   if ((overrides.off ?? OFF).has(inv.platform)) {
-    console.error(`[bot] participant audio: not sent, nobody in a ${inv.platform} meeting could refuse it`);
+    console.error(`[bot] participant audio: not sent, on ${inv.platform} the bot does not check that it still reads the chat while sound goes out`);
     return undefined;
   }
   if (!inv.chatNotice?.trim() || !inv.chatStopWords?.length) {
@@ -67,7 +67,7 @@ export function createParticipantAudio(
   const now = overrides.now ?? Date.now;
   /** The time of the frame's first sample. The Google Meet page stamps a frame when it is full, the Zoom page when it began. */
   const began = ({ tsMs, pcm, nameSource }: Frame): number =>
-    inv.platform === 'google_meet' && nameSource === 'inferred' ? tsMs - pcm.length / SAMPLES_PER_MS : tsMs;
+    inv.platform === 'google_meet' && nameSource === 'inferred' ? tsMs - lengthMs(pcm) : tsMs;
   const streams = new ParticipantStreams(inv.platform === 'google_meet');
   let said: SoundOff | null = 'notice_pending';
   /** The open streams, with their names: stated only while sound goes out. */
@@ -123,7 +123,8 @@ export function createParticipantAudio(
     sender.forget();
     for (const message of streams.closeOut(gate, now())) sender.message(message);
     for (const message of standing()) sender.message(message);
-    if (gate.closedFor && gate.closedFor !== said) { said = gate.closedFor; sender.message(soundState()); }
+    const off = gate.closedFor === 'chat_not_readable' ? 'chat_unreadable' : gate.closedFor;   // the receiver's word for it
+    if (off && off !== said) { said = off; sender.message(soundState()); }
   });
   let closing: Promise<void> | undefined;
   return {

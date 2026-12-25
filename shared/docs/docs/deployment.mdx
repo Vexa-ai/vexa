@@ -255,24 +255,16 @@ Name the instance's administrators in `VEXA_ADMIN_EMAILS` (admin-api reads it; r
 server (Apache-2.0), an unmodified upstream image pinned by digest. It is off by default, behind the
 `calls` profile.
 
-Run the commands below in `meetings/shared/deploy/compose`, where the Compose file and its `.env` are.
-
-1. In `.env`, set:
-   - `LIVEKIT_URL`, the `wss://` address browsers join;
-   - `LIVEKIT_INTERNAL_URL=ws://livekit:7880`;
-   - `LIVEKIT_API_KEY`;
-   - `LIVEKIT_API_SECRET`, generated with `openssl rand -hex 32`.
-
-   meeting-api reads these four keys. A call's limits (`CALL_MAX_DURATION_SEC` and the
+1. Run `make calls` instead of `make up`. It mints `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`, sets `LIVEKIT_URL` and
+   `LIVEKIT_INTERNAL_URL`, and turns the profile on in `.env`, so a later `make up` starts the server too. For people on other
+   machines, give the public name and this machine's address:
+   `make calls CALLS_HOST=vexa.example.com CALLS_IP=203.0.113.10`. A call's limits (`CALL_MAX_DURATION_SEC` and the
    other `CALL_*` keys) are set in the same file; see [Calls](/how-to/calls#configuration).
-2. Start the server with `docker compose --profile calls up -d livekit`, then recreate meeting-api
-   so it reads the new `.env`: `docker compose up -d meeting-api`. A
-   `docker compose restart` does not re-read `.env`.
-3. Route `LIVEKIT_URL` to the signalling port through your TLS proxy. Signalling listens on
-   `LIVEKIT_SIGNAL_BIND`:`LIVEKIT_SIGNAL_PORT` (`127.0.0.1:7880` by default); keep it on loopback or a
-   private address, because it is plain `ws://`. In the firewall, open the media UDP range
-   (`LIVEKIT_UDP_PORT_START`–`LIVEKIT_UDP_PORT_END`, 50000–50100 by default) and 7881/tcp. 7881/tcp
-   and 3478/udp are published on every interface of the host.
+2. Send `/rtc` on that name to the signalling port through your TLS proxy, as [Calls](/how-to/calls#turn-calls-on) shows.
+   Signalling listens on `LIVEKIT_SIGNAL_BIND`:`LIVEKIT_SIGNAL_PORT` (`127.0.0.1:7880` by default); keep it on
+   loopback or a private address, because it is plain `ws://`.
+3. In the firewall, open the media UDP range (`LIVEKIT_UDP_PORT_START`–`LIVEKIT_UDP_PORT_END`, 50000–50100 by default)
+   and 7881/tcp. 7881/tcp and 3478/udp are published on every interface of the host.
 4. For networks that allow UDP but block the media range, set `LIVEKIT_TURN_ENABLED=true` and
    `LIVEKIT_TURN_DOMAIN`. This turns on TURN on 3478/udp; open it in the firewall.
 5. For networks that block UDP, also turn on TURN over TLS:
@@ -291,8 +283,8 @@ browsers can reach. Network requirements, and what each port is for, are on [Cal
 ### How it works
 
 meeting-api creates each call's room on the LiveKit server and starts a listener, a meeting bot
-without a browser, that transcribes each person's track. Your application mints each
-participant's room token. The browser connects to the server directly, signalling through your TLS proxy
+without a browser, that transcribes each person's track. It gives each
+participant a token for that one room. The browser connects to the server directly, signalling through your TLS proxy
 and media over the UDP range (or a TURN relay). The full flow is on
 [Calls](/how-to/calls#how-it-works).
 
@@ -303,7 +295,8 @@ meeting-api. On Compose, only LiveKit and meeting-api hold the API secret. The r
 
 ## No egress
 
-Meeting data can stay inside your perimeter, and one setting decides it: `TRANSCRIPTION_SERVICE_URL`. With your own unit there,
+Meeting data can stay inside your perimeter. `TRANSCRIPTION_SERVICE_URL` decides most of it; the rest is what you or your people set up,
+listed below. With your own unit there,
 everything that handles it runs with you: gateway + services + redis/postgres/storage on your host, the
 [transcription unit](#transcription-the-separate-gpu-unit) on your own GPU or CPU,
 recordings in your object storage.
@@ -316,9 +309,13 @@ chosen. See https://vexa.ai/legal/subprocessors. To keep the sound inside your o
 What still goes out:
 
 - **The call itself.** The bot joins it at Google, Microsoft, Zoom or the Jitsi server you name.
-- **Gravatar.** Sign-in asks it for a person's photo, by a hash of the email address. `VEXA_PERSON_GRAVATAR=false` stops it.
-- **What you set up yourself:** a mail relay, webhooks, a calendar address, sign-in with Google or Microsoft.
+- **What you or your people set up:** a mail relay, webhooks, a calendar address, sign-in with Google or Microsoft, an AI provider, a
+  receiver of live sound, a speech-to-text service of a person's own.
+- **Gravatar,** only where a sign-in service of your own reports sign-ins to admin-api: it is asked for a person's photo, by a hash of
+  the email address. `VEXA_PERSON_GRAVATAR=false` stops it.
 - **Images and models,** downloaded when you install or upgrade.
+
+A longer list, with what goes to each, is in [What is stored, and where](/review/what-is-stored#what-leaves-the-install).
 
 Every
 requirement Vexa places on a host is listed in the

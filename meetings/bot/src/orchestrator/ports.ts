@@ -252,7 +252,10 @@ export type ChatSendFailure =
   | 'not_landed'            // written and sent, but the line never showed in the message list
   | 'no_chat_api'           // the page has no sender (bundle missing / jitsi conference API absent)
   | 'page_error'            // the page-side sender threw
-  | 'empty_text';
+  | 'empty_text'
+  | 'chat_restricted'       // the chat is off, or a line to everyone is not allowed; nothing was sent
+  | 'not_typed'             // the composer did not take the whole text; nothing was sent
+  | 'stop_word';            // the line is one of the bot's own stop words, on a platform where its own lines may count too
 
 /** The outcome of one chat_send: sent only once the line is in the meeting. `unseen`: it went out, but the page has no
  *  list of messages to find it in. */

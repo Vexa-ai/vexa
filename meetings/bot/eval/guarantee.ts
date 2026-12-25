@@ -1,7 +1,8 @@
 /**
  * Transcription guarantee harness (#1783) — replays a known multi-speaker recording through the
  * bot's REAL lane for one platform (createBotPipeline: Meet per-channel + glow names, Zoom per-track,
- * Teams mixed audio + CSRC transport + speaker hints, voice note single owner channel) against a REAL
+ * Teams mixed audio + CSRC transport + speaker hints, voice note single owner channel, vexa_call through the
+ * call's own source) against a REAL
  * STT, in real time, with an injected fault, and prints one JSON line:
  *
  *   latency    utterance end → first visible text holding ≥80% of its words (p50/p95/p99, s)
@@ -26,6 +27,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createBotPipeline } from '../src/transcription/bot-pipeline.js';
+import { createCallSource, type CallRoomHandlers } from '../src/orchestrator/call/index.js';
 import { TranscriptionClient } from '@vexa/transcribe-whisper';
 
 const arg = (k: string, d?: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -189,6 +191,24 @@ if (platform === 'teams' || platform === 'jitsi' || platform === 'voice_note') {
   }
   if (platform !== 'voice_note') speakers.forEach(tileEvents);
   if (platform === 'teams') speakers.forEach(sourceEvents);
+} else if (platform === 'vexa_call') {
+  // Every person's track runs the whole call, silence included, through the call's own source.
+  let room!: CallRoomHandlers;
+  const source = createCallSource({
+    room: { connect: async (h) => { room = h; }, disconnect: async () => {} },
+    feed: (channel, name, pcm, tsMs) => lane.feedAudio(channel, name, pcm, tsMs),
+    onEmpty: () => {}, emptyGraceMs: 1e9, firstJoinTimeoutMs: 1e9,
+  });
+  await source.start();
+  const total = Math.ceil((fx.durationMs / 1000) * SR);
+  for (const who of speakers) {
+    const track = new Int16Array(total);
+    for (const u of utt) if (u.speaker === who) u.pcm.forEach((v, i) => { track[Math.floor((u.startMs / 1000) * SR) + i] = Math.round(v * 32767); });
+    for (let o = 0; o < total; o += SR / 100) {
+      const frame = { data: track.subarray(o, o + SR / 100), sampleRate: SR, channels: 1 };
+      evs.push({ t: (o / SR) * 1000, run: () => room.audio({ identity: who, name: who }, frame) });
+    }
+  }
 } else {
   // Per-participant tracks (Meet channels, Zoom tracks): a speaker's frames arrive while they speak.
   for (const u of utt) for (let o = 0; o < u.pcm.length; o += FRAME) {

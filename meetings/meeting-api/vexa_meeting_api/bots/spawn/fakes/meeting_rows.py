@@ -10,6 +10,7 @@ from vexa_meeting_api.bots.spawn.hot_launches import merge_data
 from vexa_meeting_api.bots.spawn.ports.meeting_rows import both_heard
 from vexa_meeting_api.bots.spawn.ports.seats import SEAT_STATUSES
 from vexa_meeting_api.bots.spawn.stop_timing import quiet_since
+from vexa_meeting_api.meeting.retention.hold import LegalHoldActive, plan_loses
 from vexa_meeting_api.meeting.tables.statuses import REQUESTED_STALE_S
 
 
@@ -22,6 +23,12 @@ class MeetingTable:
         self.next_id = 1
         self.sessions: list[dict] = []    # every session of every meeting, in the order they started
         self.reopened: list[int] = []     # meeting ids a continued run reused
+        self.held_workspaces: set[str] = set()      # the workspaces under a legal hold
+
+    def refuse_lossy_claim(self, planned: dict, data: Optional[dict]) -> None:
+        """Mirror of ``sql.seats.refuse_lossy_claim``."""
+        if planned.get("workspace_id") in self.held_workspaces and plan_loses(planned, dict(data or {})):
+            raise LegalHoldActive()
 
     def insert(self, *, user_id: int, platform: str, native_meeting_id: str, status: str, data: dict) -> dict:
         """A new row with the next id and its times: the row itself, not a copy."""

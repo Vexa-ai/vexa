@@ -4,17 +4,30 @@
  * The first source is the app's own state (`APP.store`, `features/chat`), which holds every
  * message whether or not the panel is open. A build without that global is read from the page,
  * and there the panel must be open.
+ *
+ * What is there at the first look was written before the reader came. The app's state says when: such a line
+ * goes out with `standing` and its time, so that the host can tell one written since the bot was let in. The
+ * page says no time a program can read; its lines go out with `standing` alone.
  */
 import {
   jitsiChatContainerSelectors, jitsiChatMessageSelectors, jitsiChatSenderSelectors,
   jitsiChatTextSelectors,
 } from "./selectors.js";
 
-export interface JitsiChatMessage { sender: string; text: string }
+export interface JitsiChatMessage {
+  sender: string;
+  text: string;
+  /** When it was written, in epoch milliseconds, where the app says. */
+  at?: number;
+  /** It was there at the reader's first look. */
+  standing?: true;
+}
 
 export interface JitsiChatOptions {
   log?: (m: string) => void;
   onMessage: (msg: JitsiChatMessage) => void;
+  /** The first look was taken, with that many lines there. */
+  onFirstLook?: (lines: number) => void;
   /** Poll interval for the redux source (ms). Default 1000. */
   pollMs?: number;
 }
@@ -43,16 +56,18 @@ export function rawReduxMessages(): any[] | null {
 function toChatMessage(m: any): JitsiChatMessage | null {
   if (!m || typeof m.message !== "string") return null;
   if (m.messageType === "error" || m.messageType === "local") return null;
-  return { sender: (m.displayName || "").trim() || "Unknown", text: m.message };
+  const at = Number(m.timestamp ?? NaN);
+  return { sender: (m.displayName || "").trim() || "Unknown", text: m.message, ...(Number.isFinite(at) ? { at } : {}) };
 }
 
 export function createJitsiChat(opts: JitsiChatOptions): JitsiChat {
   const log = opts.log || (() => {});
   const seenKeys = new Set<string>();
-  const seenNodes = new WeakSet<Element>();
   const recent: JitsiChatMessage[] = [];
   let mode: "redux" | "dom" | null = null;
   let domContainer: Element | null = null;
+  let looked = false;
+  const firstLook = (lines: number) => { if (!looked) { looked = true; opts.onFirstLook?.(lines); } };
 
   const emit = (msg: JitsiChatMessage, key: string) => {
     if (seenKeys.has(key)) return;
@@ -77,11 +92,16 @@ export function createJitsiChat(opts: JitsiChatOptions): JitsiChat {
     const msgs = rawReduxMessages();
     if (msgs === null) return false;
     mode = "redux";
-    // First read PRIMES the cursor without emitting: history from before the bot joined
-    // is not "new messages" to the embedder — but its keys are recorded, so a later store
+    // The first read is the history: a message with a time goes out marked `standing`, one without
+    // says nothing about when it was written and does not. Every key is recorded, so a later store
     // replacement can never replay it.
     if (!primed) {
-      for (const m of msgs) seenKeys.add(reduxKey(m));
+      for (const raw of msgs) {
+        const m = toChatMessage(raw);
+        if (m?.at !== undefined) emit({ ...m, standing: true }, reduxKey(raw));
+        else seenKeys.add(reduxKey(raw));
+      }
+      firstLook(msgs.length);
       cursor = msgs.length;
       lastKey = cursor > 0 ? reduxKey(msgs[cursor - 1]) : null;
       primed = true;
@@ -122,25 +142,27 @@ export function createJitsiChat(opts: JitsiChatOptions): JitsiChat {
       }
     }
     if (!domContainer) return;
+    const standing = !looked;
+    let lines = 0;
+    // The page gives a message no id: it is told by its words and how many above say the same.
+    const same = new Map<string, number>();
     for (const sel of jitsiChatMessageSelectors) {
       const nodes = domContainer.querySelectorAll(sel);
       if (!nodes.length) continue;
-      // The same sender and words on several lines are several messages: each is keyed by how many
-      // such lines come before it on the page.
-      const counts = new Map<string, number>();
       nodes.forEach((node) => {
         const text = firstText(node, jitsiChatTextSelectors);
+        if (!text) return;
+        lines++;
         const sender = firstText(node, jitsiChatSenderSelectors) || "Unknown";
-        const line = `${sender} ${text}`;
-        const n = text ? (counts.get(line) ?? 0) + 1 : 0;
-        if (text) counts.set(line, n);
-        if (seenNodes.has(node)) return;
-        seenNodes.add(node);
-        if (!text || isOwnLine(node)) return;
-        emit({ sender, text }, `${line} #${n}`);
+        const words = `${sender}\u0000${text}`;
+        const above = same.get(words) ?? 0;
+        same.set(words, above + 1);
+        if (isOwnLine(node)) return;
+        emit({ sender, text, ...(standing ? { standing } : {}) }, `dom:${words}\u0000${above}`);
       });
-      return;
+      break;
     }
+    firstLook(lines);
   };
 
   const tick = () => { if (!pollRedux()) scanDom(); };

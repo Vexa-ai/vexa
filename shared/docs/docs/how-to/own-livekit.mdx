@@ -1,0 +1,63 @@
+---
+title: "Your own LiveKit server"
+description: "Have Vexa transcribe a room on a LiveKit server you already run, per speaker."
+---
+
+Your product already holds its calls on LiveKit, your own server or LiveKit Cloud. Vexa joins a room of it as a
+listener, transcribes each participant's audio track apart, and keeps the transcript as a meeting. People stay in your
+application and never see Vexa's.
+
+The operator of the deployment turns this on with `CALL_OWN_SERVERS=true` (Helm `meetingApi.calls.ownServers`). It is
+off by default.
+
+## Transcribe a room
+
+1. **Save the server**, once for your account: its `wss://` address and an API key pair of its project.
+
+   ```bash
+   curl -X PUT "$API_BASE/calls/server" -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+     -d '{"url":"wss://live.example.com","api_key":"'"$LIVEKIT_API_KEY"'","api_secret":"'"$LIVEKIT_API_SECRET"'"}'
+   ```
+
+   `GET /calls/server` shows the address and the key's name, never the secret. `PUT` again replaces it and
+   `DELETE /calls/server` destroys it.
+2. **Send the listener** to a room, by the room's name:
+
+   ```bash
+   curl -X POST "$API_BASE/bots" -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+     -d '{"platform":"vexa_call","livekit_room":"weekly-sync"}'
+   ```
+
+   It waits five minutes for the first participant, and leaves when the last one has left. A second request while it
+   listens to that room answers `409`.
+3. **Read the transcript** with the answer's `native_meeting_id` (`lk-…`): [over WebSocket](/how-to/stream-transcript) or
+   `GET /transcripts/vexa_call/{native_meeting_id}`. Stop early with `DELETE /bots/vexa_call/{native_meeting_id}`.
+
+Speakers are named by the `name` in the LiveKit token you give each participant, or their `identity` when it has none.
+
+## Tell people, and let them refuse
+
+The listener is a visible participant named "Vexa transcription". It publishes nothing. Your application tells people that
+the call is transcribed, before they join.
+
+For someone who refuses, set the participant attribute `vexa.transcribe` to `off`, in their token or with
+[`UpdateParticipant`](https://docs.livekit.io/home/server/managing-participants/). The listener then does not receive
+their sound any more, and throws away what they said that is not confirmed text yet. Set it to `on` to include them again.
+
+## What Vexa can reach
+
+- The API secret is encrypted in the credential broker. Neither the API nor the listener ever gets it back: the broker
+  signs, for one room, a token that hears and cannot publish or send data.
+- The address must be `wss://` and lead to a public address. It is checked when you save it and again at every start.
+  The listener checks it once more when it connects, follows no redirect, and opens connections for media only to
+  public addresses, whatever the server names. It uses none of the server's STUN and TURN servers, so it needs a direct
+  way to the server's media port.
+- On your own deployment, name a server on the internal network in [`VEXA_MEETING_HOST_ALLOW`](/configuration). The
+  listener may then also open media connections to the server's own address. When media is served from another one, by a
+  separate media server, list that network there too.
+- Its certificate must be from a public authority or from one the listener trusts: with Helm, give your own
+  as `global.extraCA`. When the certificate is refused, the listener's log names the reason.
+- Only the account that saved the server can use it.
+
+A deployment needs the [credential broker](/configuration) for this, which Docker Compose starts by default; without
+it, or with `CALL_OWN_SERVERS` off, these requests answer `503 own_server_unavailable`. It needs no LiveKit server of its own.

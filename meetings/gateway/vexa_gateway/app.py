@@ -18,7 +18,7 @@ from vexa_gateway.logs import scrub as log_scrub
 from vexa_gateway.ports import Authorizer, DownstreamClient, MaintenanceStore, RedisBus
 from vexa_gateway.route_table import SERVICES, Assembly, manifest, undeclared_routes
 from vexa_gateway.routing.maintenance import MaintenanceCache
-from vexa_gateway.routing.routes import account, connect, mcp, meetings, own, sockets, user
+from vexa_gateway.routing.routes import account, calls, connect, mcp, meetings, own, sockets, user
 
 MEETING_API_URL = "http://meeting-api"
 IDENTITY_URL = "http://admin-api"
@@ -40,6 +40,7 @@ def create_app(
     vnc_connect=None,
     vnc_ticket_origins: Optional[str] = None,
     connect_limiter=None,
+    call_guest_limiter=None,
     maintenance_store: Optional[MaintenanceStore] = None,
 ) -> FastAPI:
     """Assemble the gateway over the injected ports.
@@ -67,6 +68,7 @@ def create_app(
     # The first route that matches a request serves it, so this order is behaviour.
     own.register(app, admission, app.state.maintenance_cache)
     meetings.register(app, meeting_api)
+    calls.register(app, downstream, meeting_api, call_guest_limiter)
     connect.register(app, downstream, admin_api_url, connect_limiter)
     user.register(app, forwarder, meeting_api, admin_api_url)
     if account_named:

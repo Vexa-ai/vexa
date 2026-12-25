@@ -22,7 +22,7 @@ from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, Re
 from vexa_meeting_api.doors.inbound.caller import resolve_user_id
 from vexa_meeting_api.machinery.infra import features
 from vexa_meeting_api.outputs.transcripts.import_ import normalize_segments, parse_instant, session_uid_for
-from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.machinery.infra.logs import fault_trace, log_event
 from vexa_meeting_api.outputs.upload import audio
 from vexa_meeting_api.outputs.upload.audio import UploadFault
 
@@ -109,7 +109,7 @@ def build_router(store, backend: Callable[[int], Awaitable[tuple]], publish: Cal
             fault = e if isinstance(e, UploadFault) else UploadFault(
                 "upload", "timeout" if isinstance(e, TimeoutError) else "internal")
             if fault.kind == "internal":
-                log.error("upload job for meeting %s failed: %s", meeting_id, type(e).__name__)
+                log.error("upload job for meeting %s failed: %s", meeting_id, fault_trace(e))
             log_event("meeting_upload_failed", audience="user", level="warning", span="meetings.upload",
                       user_id=user_id, meeting_id=str(meeting_id), fields={**fault.as_dict(), "error": type(e).__name__})
             failed = await store.fail_upload(meeting_id, fault.as_dict())

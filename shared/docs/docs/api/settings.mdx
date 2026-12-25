@@ -256,6 +256,26 @@ rather than dropped.
 The same patch also accepts a `data` object of platform-billing fields, which the hosted
 deployment's billing integration writes. A self-hosted deployment does not need it.
 
+### Accepted terms (admin tier)
+
+Your own site asks a person to accept your terms, and then records it here:
+
+```bash POST /admin/users/{user_id}/terms
+curl -X POST "$ADMIN/admin/users/1/terms" \
+  -H "X-Admin-API-Key: $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"version": "2027-01-15"}'
+```
+
+Returns the account with **200 OK**. Its `data.terms_accepted` holds each accepted version with the time this service received it.
+Sent again, the first time stays. Send it only after the person has accepted: Vexa cannot see that they did.
+[`VEXA_CAPTURE_SIGNAL_TERMS`](/configuration#captured-signal-tapes) is what reads it.
+
+- An acceptance cannot be taken back or corrected here. To stop copies for one account, set its `diagnostics.capture_signal` to `"false"`.
+- The record is deleted with the account. If you must prove an acceptance later, keep your own record.
+- A bot that is already in a meeting keeps the decision it started with.
+- An admin-api without this route does not check terms. Update admin-api before you set `VEXA_CAPTURE_SIGNAL_TERMS`, or keep
+  copies off until both services are updated.
+
 Creating accounts and minting keys are covered in [Authentication](/authentication).
 
 ## How it works
@@ -298,7 +318,7 @@ These have no settings endpoint today. They are listed so you can stop looking f
 | Self-serve key management with your `X-API-Key` | Minting and revoking keys requires the admin key ([Authentication](/authentication)). |
 | A default task or bot name for all bots (a default language is `language` on [`PUT /user/transcription`](#transcription-backend)) | Set per request on `POST /bots`; calendar connections carry their own `bot_name` ([Calendar API](/api/calendar)). |
 | Reading your own plan, quota usage, or billing state | `GET /auth/me` returns `max_concurrent` only. |
-| Retention or data-deletion policy | Delete individual meetings via the [Meetings API](/api/meetings). |
+| Your own account's retention age | An instance admin sets it, and the owner of a workspace sets the workspace's: [Retention and legal hold](/how-to/retention). You can delete single meetings via the [Meetings API](/api/meetings). |
 
 ## Error summary
 

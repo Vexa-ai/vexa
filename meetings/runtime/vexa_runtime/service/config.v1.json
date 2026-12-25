@@ -1025,6 +1025,17 @@
       ]
     },
     {
+      "key": "VEXA_CAPTURE_SIGNAL_PART_BYTES",
+      "class": "defaulted",
+      "default": "(unset — one file, sent at the end)",
+      "description": "the size in bytes (at least 1048576) of the parts in which a bot sends the sound of its captured-signal tape while the meeting goes on; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
       "key": "VEXA_SCREENSHOT_DIR",
       "class": "defaulted",
       "default": "(unset — /app/storage/screenshots)",

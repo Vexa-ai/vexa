@@ -1,0 +1,7 @@
+{
+  "action": "save",
+  "owner": "user:42",
+  "url": "wss://live.example.com",
+  "api_key": "APIexample",
+  "api_secret": "fixture-livekit-secret-0000000000"
+}

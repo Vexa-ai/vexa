@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from typing import Iterable, Optional
 
 from vexa_meeting_api.outputs.transcripts import transcription_run
+from vexa_meeting_api.outputs.transcripts.ports import REFUSED_SPEAKERS_FIELD, SPEAKERS_ERASED_FIELD
 
 FIELD = "gap_fill"
 GAPS = "transcript_gaps"
@@ -37,12 +38,19 @@ def _asked_for(data: dict) -> dict:
     return data.get(transcription_run.FIELD) or {}
 
 
+def _somebody_left_out(data: dict) -> bool:
+    """One person's words were taken out of the transcript, or somebody asked to be left out and the erase has not
+    run yet. The recording still has their voice, and the words heard in it carry no name: they would come back."""
+    return bool(data.get(SPEAKERS_ERASED_FIELD) or data.get(REFUSED_SPEAKERS_FIELD))
+
+
 def wanted(status: str, data: dict, now: datetime) -> bool:
     """Whether a step on this meeting is due: it is over, had this deployment's transcription, reported gaps and has
-    a recording, and none of it was deleted."""
+    a recording, none of it was deleted, and nobody's words were taken out or refused."""
     fill = data.get(FIELD) or {}
     return bool(status in transcription_run.TERMINAL_STATUSES and data.get(GAPS) and data.get("recordings")
                 and data.get("transcription_provider") == "vexa" and not data.get("artifact_deletion")
+                and not _somebody_left_out(data)
                 and not fill.get("done") and fill.get("next_at", "") <= _iso(now))
 
 
@@ -62,12 +70,14 @@ def begun(status: str, data: dict, now: datetime, lease_sec: int) -> Optional[di
 
 
 def _holds(status: str, data: dict, run_id: str) -> bool:
-    """Whether the step ``run_id`` may still write: the meeting is neither deleted nor live again, and no person
-    started a transcription since the step began that did not fail: a failed one wrote no words."""
+    """Whether the step ``run_id`` may still write: the meeting is neither deleted nor live again, nobody's words
+    were taken out or refused meanwhile, and no person started a transcription since the step began that did not
+    fail: a failed one wrote no words."""
     run = (data.get(FIELD) or {}).get("run") or {}
     asked = _asked_for(data).get("started_at") if _asked_for(data).get("state") != "failed" else None
     return (run.get("id") == run_id and status in transcription_run.TERMINAL_STATUSES
-            and not data.get("artifact_deletion") and not (asked and _at(asked) >= _at(run["started_at"])))
+            and not data.get("artifact_deletion") and not _somebody_left_out(data)
+            and not (asked and _at(asked) >= _at(run["started_at"])))
 
 
 def failed(status: str, data: dict, run_id: str) -> Optional[dict]:

@@ -556,7 +556,8 @@ async function main(): Promise<void> {
     check('reconfirm (default): the reconfirmed text replaces it under the same id, and is the only confirmed text',
       final.length === 1 && final[0].text === 'the reconfirmed sentence.' && final[0].segment_id === first?.segment_id, JSON.stringify(final));
     check('per-track turn gap is 2 s for zoom; google_meet keeps the lane default',
-      perChannelOnsetGapMs('zoom') === PER_TRACK_ONSET_GAP_MS && PER_TRACK_ONSET_GAP_MS === 2000 && perChannelOnsetGapMs('google_meet') === undefined);
+      perChannelOnsetGapMs('zoom') === PER_TRACK_ONSET_GAP_MS && PER_TRACK_ONSET_GAP_MS === 2000 && perChannelOnsetGapMs('google_meet') === undefined
+        && perChannelOnsetGapMs('vexa_call') === undefined);
   }
 
   if (failed) { console.error(`\n❌ pipeline (L3): ${failed} check(s) FAILED.`); process.exit(1); }

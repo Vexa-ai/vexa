@@ -427,7 +427,7 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `meetings/bot/modules/teams-capture/src/roster-panel.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/roster-panel.test.ts` |
 | `meetings/bot/modules/teams-capture/src/teams-captions.test.ts` | `meetings/bot/modules/teams-capture/src/tests/` |
 | `meetings/bot/modules/teams-capture/src/teams-capture.test.ts` | `meetings/bot/modules/teams-capture/src/tests/` |
-| `meetings/bot/modules/teams-capture/src/teams-chat.ts` | `meetings/bot/modules/teams-capture/src/chat.ts` |
+| `meetings/bot/modules/teams-capture/src/teams-chat.ts` | `meetings/bot/modules/teams-capture/src/chat/` |
 | `meetings/bot/modules/teams-capture/src/teams-name-drift.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/name-drift.test.ts` |
 | `meetings/bot/modules/teams-capture/src/teams-name-hygiene.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/name-guard.test.ts` |
 | `meetings/bot/modules/teams-capture/src/teams-name-unresolved.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/name-unresolved.test.ts` |
@@ -2333,7 +2333,7 @@ The last release before 0.15. A file that is not here is where it was.
 | `core/meetings/modules/teams-capture/src/roster-panel.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/roster-panel.test.ts` |
 | `core/meetings/modules/teams-capture/src/teams-captions.test.ts` | `meetings/bot/modules/teams-capture/src/tests/` |
 | `core/meetings/modules/teams-capture/src/teams-capture.test.ts` | `meetings/bot/modules/teams-capture/src/tests/` |
-| `core/meetings/modules/teams-capture/src/teams-chat.ts` | `meetings/bot/modules/teams-capture/src/chat.ts` |
+| `core/meetings/modules/teams-capture/src/teams-chat.ts` | `meetings/bot/modules/teams-capture/src/chat/` |
 | `core/meetings/modules/teams-capture/src/teams-name-drift.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/name-drift.test.ts` |
 | `core/meetings/modules/teams-capture/src/teams-name-hygiene.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/name-guard.test.ts` |
 | `core/meetings/modules/teams-capture/src/teams-name-unresolved.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/name-unresolved.test.ts` |

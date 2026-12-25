@@ -25,6 +25,11 @@ Sound that was captured and never transcribed live is filled in without being as
 `TRANSCRIPT_GAP_WORDS_INTERVAL_S` is above 0 (`gap_words.py`, `gap_ranges.py`). It takes only the stretches the bot
 reported as missing, adds rows with the source `recording`, changes no other row and is charged to nobody.
 
+Once one person's words were taken out of a meeting its recording is not transcribed (`speaker_erased`): the voice is still
+in it, and the row does not say whose. The kept old rows lose the same person (`PreviousTranscripts.remove_speaker`), so
+`restore` stays open. While somebody who asked in the chat to be left out still has words in it, no run starts and none
+writes (`speaker_refused`). Neither meeting gets missing sound filled in: those rows would carry no name.
+
 ## Front door
 - `build_router(store, stt_for, resolve_master, every_master, versions)`: the mountable route (the unified app mounts it).
 - `transcribe_meeting(...)`: the flow core (callable directly in tests): owner-only,

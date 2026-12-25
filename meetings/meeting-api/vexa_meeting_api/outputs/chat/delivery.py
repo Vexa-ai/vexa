@@ -21,6 +21,7 @@ UNCONFIRMED_AFTER_SEC = 60
 #: naming anything else is recorded as `failed` with reason `unknown`.
 CHAT_SEND_FAILURES = frozenset({
     "unsupported_platform", "no_composer", "not_landed", "no_chat_api", "page_error", "empty_text",
+    "chat_restricted", "not_typed", "stop_word",
 })
 
 #: The one form a request id has on the wire (acts.v1 `ChatSend.id`).

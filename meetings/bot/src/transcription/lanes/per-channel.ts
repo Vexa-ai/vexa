@@ -49,6 +49,7 @@ export function createGmeetBotPipeline(
       finishing = false;
     },
     feedAudio: (channel, glowName, pcm, tsMs) => lane.feedAudio(channel, glowName, pcm, tsMs),
+    forget: (channel) => lane.forget(channel),
     feedMixedAudio() { /* not the gmeet lane */ },
     recordHint() { /* not the gmeet lane */ },
     missingRanges: () => lane.missingRanges(),

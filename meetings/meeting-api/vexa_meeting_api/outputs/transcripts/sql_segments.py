@@ -80,8 +80,15 @@ def segment_upsert_rows(meeting_id, segments) -> "list[dict]":
     """Normalize a batch of segments into the bind-parameter rows ``SEGMENT_UPSERT_SQL`` takes.
     A segment with no ``segment_id`` is skipped (0.12 ingest guarantees one; a legacy stray is
     skipped, not guessed) and an unparseable start/end likewise. ``source`` is carried, so a chat line
-    is still a chat line once it is durable."""
+    is still a chat line once it is durable. A character no row can hold is replaced, and a value longer
+    than its column is cut: one of them would fail the write of the whole batch, and of every later one with it."""
     from datetime import datetime as _dt
+
+    from vexa_meeting_api.machinery.infra.storable import text as storable
+    from vexa_meeting_api.outputs.transcripts.one_speaker import NAME_ROOM
+
+    def held(value, most=None):
+        return None if value is None else storable(value, most)
 
     rows = []
     for seg in segments:
@@ -97,9 +104,9 @@ def segment_upsert_rows(meeting_id, segments) -> "list[dict]":
             start, end = end, start
         rows.append({
             "mid": int(meeting_id), "start": start, "end": end,
-            "text": seg.get("text") or "", "speaker": seg.get("speaker"),
-            "lang": seg.get("language"), "uid": seg.get("session_uid"),
-            "segid": str(sid), "source": seg.get("source"), "created": _dt.utcnow(),
+            "text": storable(seg.get("text") or ""), "speaker": held(seg.get("speaker"), NAME_ROOM),
+            "lang": held(seg.get("language"), 10), "uid": held(seg.get("session_uid")),
+            "segid": storable(sid), "source": held(seg.get("source"), 32), "created": _dt.utcnow(),
         })
     return rows
 

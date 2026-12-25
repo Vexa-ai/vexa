@@ -23,7 +23,8 @@ class TranscribeFault(Exception):
 
     ``kind`` is the machine-readable reason the router maps to an HTTP status:
     ``not_found`` · ``not_completed`` · ``no_recording`` · ``already_transcribed`` ·
-    ``already_running`` · ``too_many_runs`` · ``busy`` · ``own_backend`` · ``no_segments`` · ``empty_result`` ·
+    ``already_running`` · ``speaker_erased`` · ``speaker_refused`` · ``too_many_runs`` · ``busy`` · ``own_backend`` ·
+    ``no_segments`` · ``empty_result`` ·
     ``changed`` · ``not_kept`` · ``no_previous`` ·
     ``provider_rejected`` · ``unavailable`` · ``stt_unconfigured``.
     ``status`` and ``provider_code`` are the backend's HTTP status and error code (``model_not_found``),
@@ -138,6 +139,9 @@ async def transcribe_meeting(
             "recording would be partial and would block the full run; retry after the meeting ends",
         )
 
+    if await store.speaker_was_erased(meeting_id):
+        raise _speaker_erased(meeting_id)
+
     doc = await store.get_transcript_by_id(user_id, meeting_id)
     if doc is None:
         raise TranscribeFault("not_found", f"meeting {meeting_id} not found for this user")
@@ -174,6 +178,11 @@ async def transcribe_meeting(
         _IN_FLIGHT.discard(meeting_id)
 
 
+def _speaker_erased(meeting_id: int) -> TranscribeFault:
+    """The recording still has the voice, and the words of everybody in it would be written down again."""
+    return TranscribeFault("speaker_erased", f"meeting {meeting_id} {_NOT_STARTED['speaker_erased']}")
+
+
 def _speech(doc: dict) -> list:
     """The transcript's spoken segments: captured chat lines are not speech."""
     return [s for s in doc.get("segments") or [] if s.get("source") != "chat"]
@@ -183,6 +192,9 @@ _NOT_STARTED = {
     "not_found": "was not found for this user",
     "not_completed": "is live again; retry after it ends",
     "already_running": "is being transcribed already",
+    "speaker_erased": "had one person's words taken out of its transcript; transcribing the recording again "
+                      "would bring them back",
+    "speaker_refused": "has somebody who asked to be left out, and their words are not erased yet; retry in a minute",
     "too_many_runs": "was transcribed too often in the last 24 hours; try again later",
     "unsaved": "still has live segments to be stored; retry in a minute",
 }
@@ -292,8 +304,12 @@ async def _transcribe_first(
 ) -> dict:
     """The transcript of a meeting that has none. The meeting is held across every process while the run lasts,
     so a second request meanwhile sends nothing to the backend. The run is outside the daily bound, as the first
-    transcript always was; one that found no words, or failed, may be asked for again."""
+    transcript always was; one that found no words, or failed, may be asked for again. A meeting that had one
+    person's words taken out, or whose erase somebody asked for, is not transcribed from its recording: the voice
+    is still in it."""
     async with _held(store, user_id, meeting_id, counted=False) as run_id:
+        if await store.speaker_was_erased(meeting_id):
+            raise _speaker_erased(meeting_id)
         if (await store.speech_rows(meeting_id))["rows"]:
             raise TranscribeFault("already_transcribed", f"meeting {meeting_id} has a transcript already")
         try:
@@ -310,9 +326,16 @@ async def _transcribe_first(
             raise TranscribeFault(
                 "unavailable", f"the recording was not transcribed within {TOTAL_SEC}s",
             ) from None
+        # A person's words taken out while the backend was working: the answer has their voice. An erase after this
+        # look ends the run, and the write below is refused.
+        if await store.speaker_was_erased(meeting_id):
+            raise _speaker_erased(meeting_id)
         refused = await store.replace_transcript(meeting_id, run_id, segments, replaced=[], outcome={})
         if refused:
-            # Deleted while the backend was working, or the step that fills silent parts (gap_words) stored words.
+            # Deleted, a person's words taken out while the backend was working, or the step that fills silent
+            # parts (gap_words) stored words: nothing is written back.
+            if await store.speaker_was_erased(meeting_id):
+                raise _speaker_erased(meeting_id)
             raise TranscribeFault("already_transcribed" if refused == "changed" else refused,
                                   f"meeting {meeting_id} was deleted or got a transcript meanwhile")
     return {"meeting_id": meeting_id, "segments_stored": len(segments), "language": lang}

@@ -1,0 +1,13 @@
+{
+  "meeting": {
+    "id": 11366,
+    "platform": "google_meet",
+    "native_meeting_id": "abc-defg-hij"
+  },
+  "segment_ids": [
+    "speaker-3:14",
+    "speaker-3:19",
+    "deferred:7:41.200"
+  ],
+  "segments_erased": 4
+}

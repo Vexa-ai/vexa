@@ -9,8 +9,8 @@ in. It cannot share a screen or show a picture as its camera.
 | What | Request | Where it works |
 |---|---|---|
 | Speak a text or play your own audio | `POST /bots/{platform}/{native_meeting_id}/speak`; `DELETE` stops it | Made for Google Meet, Microsoft Teams, Zoom and Jitsi. Not yet heard in a live meeting with this release |
-| Read the chat | `GET /bots/{platform}/{native_meeting_id}/chat` | Google Meet, Jitsi |
-| Write to the chat | `POST /bots/{platform}/{native_meeting_id}/chat` | Google Meet, Jitsi; `422` on Teams and Zoom. Not yet tried in a live Google Meet |
+| Read the chat | `GET /bots/{platform}/{native_meeting_id}/chat` | Google Meet, Jitsi; Microsoft Teams and Zoom only for a bot started with `chat_stop_words` (on Zoom also `chat_leave_out_words`) |
+| Write to the chat | `POST /bots/{platform}/{native_meeting_id}/chat` | Google Meet, Jitsi, Microsoft Teams, Zoom. Not yet tried in a live Google Meet, Teams or Zoom meeting |
 | Change the transcription language | `PUT /bots/{platform}/{native_meeting_id}/config` | every platform; see [Transcription language](/how-to/transcription-language) |
 | Share a screen | none | not available: `/screen` is in the API schema, but answers `404` |
 | Camera picture or avatar | none | not available: `/avatar` is in the API schema, but answers `404` |
@@ -43,7 +43,8 @@ curl -X POST "$API_BASE/bots/google_meet/abc-defg-hij/chat" \
   -d '{"text":"The notes will follow after the call."}'
 ```
 
-Only the meeting's owner can send. `GET /bots/{platform}/{native_meeting_id}/chat/{request_id}` says whether
+Only the meeting's owner can send. On Zoom the line goes to everyone or is not sent, and a line that is one of the bot's own
+`chat_stop_words` is refused. `GET /bots/{platform}/{native_meeting_id}/chat/{request_id}` says whether
 the line was posted. `chat_notice` and `chat_stop_words` on `POST /bots` post a notice when the bot is admitted
 and let the room stop it ([Send a bot](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop)). New messages also arrive over [the WebSocket](/how-to/stream-transcript).
 

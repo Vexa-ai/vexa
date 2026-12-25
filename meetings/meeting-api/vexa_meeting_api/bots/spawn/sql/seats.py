@@ -23,6 +23,7 @@ from vexa_meeting_api.bots.spawn.ports.seats import SEAT_STATUSES
 from vexa_meeting_api.bots.spawn.sql.meeting_rows import _row_to_dict, _write_failed
 from vexa_meeting_api.bots.spawn.sql.signed_in_profile import holds_sign_in
 from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT
+from vexa_meeting_api.meeting.retention.hold import assert_not_held, plan_loses
 from vexa_meeting_api.meeting.tables.stale_requested import stale_requested
 from vexa_meeting_api.meeting.tables.models import Meeting, new_session
 
@@ -173,14 +174,21 @@ async def _refuse_taken_room(db, user_id, platform, native_meeting_id) -> None:
         raise RoomStillLeaving(platform, native_meeting_id)
 
 
+async def refuse_lossy_claim(db, plan, planned: dict, data) -> None:
+    """``HoldRefusal`` when this start would take a held plan out of its workspace or write over what it says of its
+    subject and its people, as an edit of the plan is refused. The caller holds the row's lock."""
+    if plan_loses(planned, dict(data or {})):
+        await assert_not_held(db, plan)
+
+
 async def _claim_planned_row(db, user_id, platform, native_meeting_id, data, *, claimed_at,
                              preserve_schedule_until) -> Optional[Meeting]:
     """The account's planned row for the room (`idle`/`scheduled`), made this start's row, or None.
 
     Without it the unique partial index, which covers the planned statuses too, would refuse the
-    start. Spawn keys merge OVER the planned data; the plan's `title`, `scheduled_at`, `workspace_id`,
-    `auto_join` and `calendar_uid` survive, so that the plan, its workspace and the transcript live on
-    ONE row. A later calendar occurrence's `scheduled_at` does not: planned_claim.py."""
+    start. Spawn keys merge OVER the planned data; the plan's `title`, `scheduled_at`, `auto_join` and
+    `calendar_uid` survive, and its `workspace_id` unless the start names another, so that the plan, its
+    workspace and the transcript live on ONE row. A later calendar occurrence's `scheduled_at` does not: planned_claim.py."""
     claimable = (await db.execute(
         select(Meeting).where(
             Meeting.user_id == user_id,
@@ -192,6 +200,7 @@ async def _claim_planned_row(db, user_id, platform, native_meeting_id, data, *, 
     if claimable is None:
         return None
     planned = dict(claimable.data) if isinstance(claimable.data, dict) else {}
+    await refuse_lossy_claim(db, claimable, planned, data)
     # This start supersedes an earlier stop of the plan. A stop ends a planned row, so only a row an
     # older version wrote still has the mark; left on, it would stop the bot just asked for.
     planned.pop("stop_requested", None)
@@ -210,13 +219,15 @@ async def _claim_planned_row(db, user_id, platform, native_meeting_id, data, *, 
 def _refuse_stopped_or_deleting(m, data) -> None:
     """The last check before a row is started again, whoever asks. The caller holds the row's lock, so a
     stop or a deletion committing at the same time is either seen here or finds the row moved."""
+    from vexa_meeting_api.outputs.transcripts.ports import takes_no_more_words   # transcripts imports this package
+
     if data.get("stop_requested"):
         raise MeetingStopped(stopped_reopen_detail(m.id))
-    deletion_pending = data.get("artifact_deletion") or any(
+    closed = takes_no_more_words(data) or any(
         r.get("deletion_pending") for r in (data.get("recordings") or [])
         if isinstance(r, dict)
     )
-    if m.status not in ("completed", "failed") or deletion_pending:
+    if m.status not in ("completed", "failed") or closed:
         raise DuplicateMeeting("Terminal meeting is no longer reusable")
 
 

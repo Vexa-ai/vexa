@@ -11,9 +11,12 @@ export interface PerTrackArgs {
   botName?: string;
   /** Nextcloud Talk: the selectors of a participant's tile and of the name on it. */
   talkTiles: { tileSelector: string; nameSelector: string } | null;
+  /** Zoom: tell the bot at every poll who is on the page and who of them is shown speaking, so that one person can be
+   *  left out. The log then names nobody. */
+  tellLit?: boolean;
 }
 
-export function startPerTrackCapture({ isTeams, isZoom, botName, talkTiles }: PerTrackArgs): void {
+export function startPerTrackCapture({ isTeams, isZoom, botName, talkTiles, tellLit }: PerTrackArgs): void {
   const w = (globalThis as any) as Record<string, any>;
   // ── The track→name resolver ──────────────────────────────────────────────────────────────
   // Zoom's remote audio is STABLE per participant: verified live that each speaker gets their OWN
@@ -129,6 +132,7 @@ export function startPerTrackCapture({ isTeams, isZoom, botName, talkTiles }: Pe
       w.__vexaTrackEpochMs = Date.now() - performance.now();
       w.__vexaTrackCaps = new Map();
       w.__vexaTrackNextCh = 0;
+      void w.__vexaTracksRestarted?.();                    // channel numbers begin again
       void w.__vexaRemoteAudioReady?.();
       w.logBot?.('[pertrack] remote-audio ready (capture context attached)');
     }
@@ -198,9 +202,15 @@ export function startPerTrackCapture({ isTeams, isZoom, botName, talkTiles }: Pe
     let lastActive: string | null = null;
     w.__vexaZoomSpeakers = w.VexaBrowserUtils.createZoomSpeakers({
       selfName: botName,
-      log: (m: string) => w.logBot?.('[ZoomSpeakers] ' + m),
+      log: tellLit ? undefined : (m: string) => w.logBot?.('[ZoomSpeakers] ' + m),
+      onScan: tellLit ? (lit: string[], unnamed: number, tiles: string[]) => {
+        // On the clock of the frames, which a correction of the wall clock does not move.
+        void w.__vexaLit?.(lit, unnamed, tiles, w.__vexaTrackCtx ? w.__vexaTrackEpochMs + performance.now() : Date.now());
+      } : undefined,
       onSpeakerChange: (name: string | null) => {
         const tMs = Date.now();
+        // The next speaker may be somebody the bot no longer notes, so the end of this turn is told by itself.
+        if (tellLit && lastActive && name && name !== lastActive) w.__vexaSpeakerHint?.(lastActive, tMs, true);
         if (name) { w.__vexaTrackNamer?.onSpeak(name, tMs, false); w.__vexaSpeakerHint?.(name, tMs, false); }
         else if (lastActive) { w.__vexaTrackNamer?.onSpeak(lastActive, tMs, true); w.__vexaSpeakerHint?.(lastActive, tMs, true); }
         lastActive = name;

@@ -53,6 +53,7 @@ started after it, and a bot already in a meeting delivers with the configuration
 | `meeting.completed` | the meeting completes — carries the post-meeting envelope, including [service provenance](/api/meetings#completion-service-provenance) |
 | `bot.failed` | the bot reaches terminal failure |
 | `bot.waiting_for_admission` | the bot waits in the meeting's waiting room for someone to let it in; `data.waiting` says since when, and until when it waits at most (`null` when the meeting sets no limit). Sent once per wait, only when you turn it on |
+| `transcript.speaker_erased` | the owner [erased what one person said](/how-to/retention#erase-what-one-person-said) in a finished meeting, or it was erased by itself because they [asked in the chat](/how-to/send-a-bot#leave-one-person-out-on-google-meet) to be left out. `data` has `meeting` (`id`, `platform`, `native_meeting_id`), `segment_ids`, the lines to delete in your copy, those of the kept earlier transcript included, and `segments_erased`, which is higher when a line had no id. It does not name the person |
 
 The typed events are additive: `meeting.status_change` still fires for the same transition.
 

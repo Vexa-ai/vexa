@@ -286,6 +286,21 @@ if grep -q 'bind_addresses: \["127.0.0.1"\]' <<< "$LK_BIND"; then
 else
   echo "  FAIL: livekit.bindAddresses did not reach the server config"; fail=1
 fi
+# The relay may reach the server's own address, and no other private one.
+LK_NODE="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set livekit.enabled=true \
+  --set livekit.url=wss://calls.example.test --set livekit.nodeIp=10.1.2.3 --show-only templates/livekit/deployment.yaml)"
+if ! grep -q 'allow_restricted' <<< "$LK_DEP" && grep -qF 'allow_restricted_peer_cidrs: ["10.1.2.3/32"]' <<< "$LK_NODE"; then
+  echo "  OK: the livekit relay is allowed the node's own address only"
+else
+  echo "  FAIL: the livekit relay's allowed addresses did not render as expected"; fail=1
+fi
+if ! grep -q 'stun_servers' <<< "$LK_DEP" \
+   && helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set livekit.enabled=true --set livekit.url=wss://calls.example.test \
+        --set livekit.useExternalIp=false --set livekit.nodeIp=10.1.2.3 --show-only templates/livekit/deployment.yaml | grep -qF 'stun_servers: ["10.1.2.3:3478"]'; then
+  echo "  OK: with no outside address to learn, livekit names no public STUN server"
+else
+  echo "  FAIL: livekit's STUN servers did not render as expected"; fail=1
+fi
 # TURN over TLS is off by default; on, it renders the TLS port, the certificate paths and the Secret
 # mount, and it refuses to render without a domain and a Secret, or on a privileged port.
 LK_TLS_ARGS=(--set livekit.enabled=true --set livekit.url=wss://calls.example.test --set livekit.turn.enabled=true
@@ -1070,6 +1085,29 @@ for t in identity/deployment.yaml meeting-api/deployment.yaml; do
     echo "  OK: $t carries diagnostics.captureSignal=true when the operator turns tapes on"
   else echo "  FAIL: $t ignores diagnostics.captureSignal=true"; fail=1; fi
 done
+doc="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" -s templates/meeting-api/deployment.yaml \
+  --set diagnostics.captureSignalMaxAgeDays=30 --set diagnostics.captureSignalPromotedMaxAgeDays=365 \
+  --set diagnostics.captureSignalKeepDays=7 --set diagnostics.captureSignalFaultDays=90 \
+  --set-string diagnostics.captureSignalNotice='A copy is kept.')"
+if grep -A1 'name: SIGNAL_TAPE_MAX_AGE_DAYS$' <<< "$doc" | has 'value: "30"' \
+   && grep -A1 'name: SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS$' <<< "$doc" | has 'value: "365"' \
+   && grep -A1 'name: SIGNAL_TAPE_KEEP_DAYS$' <<< "$doc" | has 'value: "7"' \
+   && grep -A1 'name: SIGNAL_TAPE_FAULT_DAYS$' <<< "$doc" | has 'value: "90"' \
+   && grep -A1 'name: VEXA_CAPTURE_SIGNAL_NOTICE$' <<< "$doc" | has 'value: "A copy is kept."'; then
+  echo "  OK: meeting-api carries the ages of a tape and the sentence that tells of it"
+else echo "  FAIL: an age of a tape or its notice is not rendered"; fail=1; fi
+doc="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" -s templates/meeting-api/deployment.yaml \
+  --set diagnostics.captureSignalMaxAgeDays=0)"
+if grep -A1 'name: SIGNAL_TAPE_MAX_AGE_DAYS$' <<< "$doc" | has 'value: "0"'; then
+  echo "  OK: an age of 0 reaches meeting-api, which refuses it, and is not read as no age"
+else echo "  FAIL: an age of 0 is rendered as no age"; fail=1; fi
+for t in identity meeting-api; do
+  doc="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" -s "templates/$t/deployment.yaml" \
+    --set-string diagnostics.captureSignalTerms=2027-01-15)"
+  if grep -A1 'name: VEXA_CAPTURE_SIGNAL_TERMS$' <<< "$doc" | has 'value: "2027-01-15"'; then
+    echo "  OK: $t carries the version of the terms a tape needs"
+  else echo "  FAIL: $t does not carry diagnostics.captureSignalTerms"; fail=1; fi
+done
 refuse "diagnostics.captureSignal not a boolean" 'diagnostics\.captureSignal must be "true" or "false" \(got "maybe"\)' \
   -f "$CHART/values-test.yaml" --set diagnostics.captureSignal=maybe
 
@@ -1086,6 +1124,15 @@ if [ "$(lang_env "$lang_r" DEFAULT_TRANSCRIPTION_LANGUAGE)" = '"de"' ] \
    && [ "$(lang_env "$lang_r" DEFAULT_TRANSCRIPTION_ALLOWED_LANGUAGES)" = '"de,en"' ]; then
   echo "  OK: meetingApi.transcriptionLanguage/AllowedLanguages render as de and de,en"
 else echo "  FAIL: transcription language env: $(lang_env "$lang_r" DEFAULT_TRANSCRIPTION_LANGUAGE) $(lang_env "$lang_r" DEFAULT_TRANSCRIPTION_ALLOWED_LANGUAGES)"; fail=1; fi
+
+# The read log reaches meeting-api off by default, and as it is set.
+read_log_r="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set meetingApi.readLog.enabled=true --set meetingApi.readLog.strict=true --set meetingApi.readLog.keepDays=30 --set secrets.readLogDatabaseUrl=postgresql://w@db/vexa)"
+if [ "$(lang_env "$RENDER" READ_LOG_ENABLED)$(lang_env "$RENDER" READ_LOG_STRICT)$(lang_env "$RENDER" READ_LOG_KEEP_DAYS)" = '"false""false"""' ] \
+   && ! grep -q '^  READ_LOG_DATABASE_URL:' <<< "$RENDER" \
+   && [ "$(lang_env "$read_log_r" READ_LOG_ENABLED)$(lang_env "$read_log_r" READ_LOG_STRICT)$(lang_env "$read_log_r" READ_LOG_KEEP_DAYS)" = '"true""true""30"' ] \
+   && grep -q '^  READ_LOG_DATABASE_URL: "postgresql://w@db/vexa"' <<< "$read_log_r"; then
+  echo "  OK: the read log is off by default and renders as it is set"
+else echo "  FAIL: the read log's settings do not reach meeting-api"; fail=1; fi
 
 # ── THE MCP SERVER ON HELM ────────────────────────────────────────────────────────────────────────
 # The MCP takes a caller only through the edge: the MCP Deployment + Service, the gateway's /mcp relay to
@@ -1290,6 +1337,7 @@ tb "extraCA from an OpenShift injected trusted-CA ConfigMap (key ca-bundle.crt) 
 tb "extraCA naming both a configMap and a secret is refused" '! helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set global.extraCA.configMap=a,global.extraCA.secret=b >/dev/null 2>&1'
 
 SCR_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/meeting-api/deployment.yaml)"
+tb "calls.ownServers is off by default" 'grep -A1 "name: CALL_OWN_SERVERS$" <<< "$SCR_ON" | has -F "value: \"false\""'
 tb "calls.transcribeSharedScreen by default: the shared screen is transcribed" 'grep -A1 "name: CALL_TRANSCRIBE_SHARED_SCREEN$" <<< "$SCR_ON" | has -F "value: \"true\""'
 SCR_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/meeting-api/deployment.yaml --set meetingApi.calls.transcribeSharedScreen=false)"
 tb "calls.transcribeSharedScreen=false (a boolean) renders \"false\"" 'grep -A1 "name: CALL_TRANSCRIBE_SHARED_SCREEN$" <<< "$SCR_OFF" | has -F "value: \"false\""'

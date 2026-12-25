@@ -6,7 +6,7 @@
  */
 import type { SpeakerStreamManagerConfig } from '@vexa/gmeet-pipeline';
 import type { Invocation } from '../config/index.js';
-import type { ActsSource, AlonenessSource, JoinDriver, Pipeline } from '../orchestrator/ports.js';
+import type { ActsSource, AlonenessSource, JoinDriver, Pipeline, TranscriptSink } from '../orchestrator/ports.js';
 import type { MeetingResult } from '../orchestrator/run.js';
 import type { Orchestrator } from '../orchestrator/index.js';
 import type { HotLaunch } from '../hot/env.js';
@@ -16,6 +16,7 @@ import {
 } from '../transcription/index.js';
 import type { RefusalGate } from '../refusal/gate.js';
 import { transcribeUntilRefused } from '../refusal/after-refusal.js';
+import { laneThatForgets } from '../refusal/lane-that-forgets.js';
 import type { ControlPlane } from './control-plane.js';
 import type { Telemetry } from './telemetry.js';
 import type { MeetingHealth } from './meeting-health.js';
@@ -59,17 +60,25 @@ export function engineFor(
   } = {},
 ): BotPipeline {
   const { watch = (t: Transcribe) => t, gate, ...rest } = opts;
-  // The gate stands inside the tape's tap, so an answer that comes after a refusal is not taped either.
-  const send = createTranscribe(inv, parts.language.control, undefined, process.env, gate && (() => gate.state !== 'closed'));
-  const transcribe = gate ? transcribeUntilRefused(send, gate) : send;
+  const onError = (e: unknown): void => { parts.health.sttFaults.record(e); console.error(`[bot] pipeline fault: ${String(e)}`); };
   const empty = new EmptyTranscriptWatch(inv.platform);
-  const lane = createBotPipeline(inv, empty.sink(parts.telemetry.transcript), {
-    transcribe: empty.transcribe(watch(parts.telemetry.tapTranscribe(transcribe))),
-    languageControl: parts.language.control,
-    config: parts.laneConfig,
-    onError: (e) => { parts.health.sttFaults.record(e); console.error(`[bot] pipeline fault: ${String(e)}`); },
-    ...rest,
-  });
+  const makeLane = (sink: TranscriptSink, alive: () => boolean): BotPipeline => {
+    const maySend = gate && (() => gate.state !== 'closed' && alive());
+    const send = createTranscribe(inv, parts.language.control, undefined, process.env, maySend);
+    // The gate stands inside the tape's tap, so an answer that comes after a refusal is not taped either.
+    const transcribe = gate && maySend ? transcribeUntilRefused(send, gate, () => !maySend()) : send;
+    return createBotPipeline(inv, sink, {
+      transcribe: empty.transcribe(watch(parts.telemetry.tapTranscribe(transcribe))),
+      languageControl: parts.language.control,
+      config: parts.laneConfig,
+      onError,
+      ...rest,
+    });
+  };
+  const sink = empty.sink(parts.telemetry.transcript);
+  const lane = gate && inv.chatLeaveOutWords?.length
+    ? laneThatForgets(makeLane, sink, gate, onError)
+    : makeLane(sink, () => true);
   // A meeting that is not transcribed ends without words by design.
   const transcribing = inv.transcribeEnabled !== false && !!inv.transcriptionServiceUrl;
   const engine = transcribing ? empty.lane(lane) : lane;

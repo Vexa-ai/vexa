@@ -398,3 +398,67 @@ class MeetingSession(Base):
     __table_args__ = (
         UniqueConstraint("meeting_id", "session_uid", name="_meeting_session_uc"),
     )
+
+
+class LegalHold(Base):
+    """A decision that nothing of a meeting, an account or a workspace may be deleted. In force until
+    ``lifted_at`` is set; the row stays after that, as the record of who held what, and when."""
+
+    __tablename__ = "legal_holds"
+
+    id = Column(Integer, primary_key=True)
+    scope = Column(String(16), nullable=False)                 # meeting, account or workspace
+    target = Column(Text, nullable=False)                      # the meeting's, account's or workspace's id
+    reason = Column(Text, nullable=False)
+    placed_by = Column(Integer, nullable=False)                # the user id of the person who placed it
+    placed_as = Column(String(16), nullable=False)             # operator or owner
+    placed_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    lifted_by = Column(Integer, nullable=True)
+    lifted_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("ix_legal_holds_in_force", "scope", "target", postgresql_where=text("lifted_at IS NULL")),
+    )
+
+
+class RetentionPolicy(Base):
+    """After how many days the meetings of an account or a workspace are erased. No row, no age."""
+
+    __tablename__ = "retention_policies"
+
+    scope = Column(String(16), primary_key=True)               # account or workspace
+    target = Column(Text, primary_key=True)
+    days = Column(Integer, nullable=False)
+    set_by = Column(Integer, nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class ReadLogEntry(Base):
+    """One read of a meeting, a transcript or a recording. Rows are added and searched; the triggers of
+    ``read_log_guard.py`` refuse to change one, and to remove one before ``keep_until``. There is no foreign key: a row
+    outlives the meeting and the account it names."""
+
+    __tablename__ = "read_log"
+
+    id = Column(String(32), primary_key=True)                  # chosen by the writer, so it needs no sequence
+    read_at = Column(DateTime(timezone=True), nullable=False)
+    reader_id = Column(Integer, nullable=False)                # the account that read
+    on_behalf_of = Column(Integer, nullable=True)              # the person a workspace's own agent answered
+    credential = Column(String(16), nullable=True)             # session, key or delegation; none: from inside
+    key_id = Column(Integer, nullable=True)                    # api_tokens.id of the key, never the key
+    action = Column(String(32), nullable=False)                # the way of reading
+    meeting_id = Column(Integer, nullable=True)
+    recording_id = Column(BigInteger, nullable=True)
+    owner_id = Column(Integer, nullable=True)                  # whose meeting it was when it was read
+    workspace_id = Column(Text, nullable=True)                 # the workspace it was in when it was read
+    keep_until = Column(DateTime(timezone=True), nullable=True)  # none: the row is never removed
+
+    __table_args__ = (
+        Index("ix_read_log_read_at", "read_at", "id"),
+        Index("ix_read_log_meeting", "meeting_id", "read_at"),
+        Index("ix_read_log_reader", "reader_id", "read_at"),
+        Index("ix_read_log_on_behalf_of", "on_behalf_of", "read_at",
+              postgresql_where=text("on_behalf_of IS NOT NULL")),
+        Index("ix_read_log_workspace", "workspace_id", "read_at"),
+        Index("ix_read_log_keep_until", "keep_until", postgresql_where=text("keep_until IS NOT NULL")),
+    )

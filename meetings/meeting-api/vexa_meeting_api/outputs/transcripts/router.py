@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from vexa_meeting_api.doors.inbound.caller import resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import shared_meeting_readable
+from vexa_meeting_api.machinery import read_log
 from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_status
 from vexa_meeting_api.outputs.transcripts.ports import RedisBus, TranscriptStore
 from vexa_meeting_api.outputs.transcripts.read import TranscriptReads, cursor_of, since_arg
@@ -16,6 +17,12 @@ from vexa_meeting_api.outputs.transcripts.read import TranscriptReads, cursor_of
 # injection one: `websearch_to_tsquery` + `ts_headline` over an unbounded string is CPU an
 # unauthenticated-shaped request should not be able to ask for.
 SEARCH_QUERY_MAX_CHARS = 512
+
+
+def _transcript_read(cursor) -> read_log.How:
+    """A caller that asks what changed follows one transcript: one read, however often it asks. A cursor too old
+    to answer sends the whole transcript, which is a read of its own."""
+    return read_log.TRANSCRIPT if cursor is None or cursor.since is None else read_log.TRANSCRIPT_CHANGES
 
 
 def build_router(store: TranscriptStore, redis: RedisBus, reads: TranscriptReads, *, log_event: Callable[..., dict]) -> APIRouter:
@@ -57,6 +64,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, reads: TranscriptReads
         if include_gaps:
             await reads.attach_gaps(doc)
         await reads.stamp_cursor(doc, cursor)
+        await read_log.note_read(request, _transcript_read(cursor), read_log.What(meeting_id))
         log_event(
             "transcript_served", audience="user", span="transcripts.get_by_id",
             user_id=user_id, meeting_id=str(meeting_id),
@@ -99,6 +107,8 @@ def build_router(store: TranscriptStore, redis: RedisBus, reads: TranscriptReads
             platform=platform, native_meeting_id=native_meeting_id,
             meeting_db_id=meeting_id,
         )
+        # A hit shows words of its meeting, so each meeting found was read. The query is not written down.
+        await read_log.note_read(request, read_log.SEARCH, *(read_log.What(h.get("meeting_db_id")) for h in hits))
         log_event(
             "transcripts_searched", audience="user", span="transcripts.search",
             user_id=user_id,
@@ -129,6 +139,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, reads: TranscriptReads
         if include_gaps:
             await reads.attach_gaps(doc)
         await reads.stamp_cursor(doc, cursor)
+        await read_log.note_read(request, _transcript_read(cursor), read_log.What(doc.get("id")))
         # USER-facing: this user read their transcript.
         log_event(
             "transcript_served",
@@ -214,6 +225,12 @@ def build_router(store: TranscriptStore, redis: RedisBus, reads: TranscriptReads
                 detail=(f"Meeting {meeting_id} is {result.get('status')} — a bot is in flight on it. "
                         "A live meeting is completed by its bot, not by an import."),
             )
+        if result.get("error") == "speaker_erased":
+            raise HTTPException(
+                status_code=409,
+                detail=(f"One person's words were taken out of the transcript of meeting {meeting_id}; an import "
+                        "could bring them back. Import into a new meeting."),
+            )
 
         if result.get("imported"):
             # What a real completion emits, emitted here for the same reason: the terminal learns a
@@ -293,6 +310,8 @@ def build_router(store: TranscriptStore, redis: RedisBus, reads: TranscriptReads
                 "user_id": str(user_id),
                 "meeting_id": str(meeting_id),
             })
+        # The gateway asks again while a subscription is open; that is still one read.
+        await read_log.note_read(request, read_log.LIVE, *(read_log.What(int(a["meeting_id"])) for a in authorized))
 
         log_event(
             "ws_subscribe_authorized",

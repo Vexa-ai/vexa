@@ -19,6 +19,7 @@ from vexa_meeting_api.bots.bot_accounts.errors import (
 )
 from vexa_meeting_api.bots.bot_accounts.fakes import FakeAdminOracle, FakeBroker, FakeVncUpstream, InMemorySessionStore
 from vexa_meeting_api.bots.bot_accounts.feature import BrowserBotsGate
+from vexa_meeting_api.bots.bot_accounts.forget_person import forget_person
 from vexa_meeting_api.bots.bot_accounts.live_view import view_path_refusal
 from vexa_meeting_api.bots.bot_accounts.platforms import MEETING_PLATFORM_ACCOUNT, PLATFORMS, userdata_key
 from vexa_meeting_api.bots.bot_accounts.ports import AdminOracle, BrokerClient, SessionStore, VncUpstream
@@ -58,6 +59,7 @@ __all__ = [
     "FakeAdminOracle",
     "FakeBroker",
     "FakeVncUpstream",
+    "forget_person",
     "HttpAdminOracle",
     "HttpBrokerClient",
     "HttpVncUpstream",

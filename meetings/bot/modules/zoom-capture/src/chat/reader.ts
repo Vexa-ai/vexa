@@ -1,169 +1,178 @@
 /**
- * The chat reader: each new message in Zoom's chat panel, once, as `{ sender, text }`.
+ * The chat reader: each new message in Zoom's chat panel, once, as `{ sender, text }`, and whether the chat can be
+ * read at all.
  *
- * Messages are in the page only while the chat panel is open. Where no selector names the sender
- * or the text, the short text in a message is taken as the sender and the long one as the body.
+ * Messages are in the page only while the chat panel is open. Asked to (`openPanel`), the reader opens the panel, and
+ * opens it again when it closes; what was written meanwhile is in the list then.
+ *
+ * A line that stood in the list at the first look is reported with `standing`: Zoom gives no time that says whether it
+ * was written before the reader came. So is an old line that scrolls into view later (order.ts).
+ *
+ * Every line is reported, whoever's name it stands under. The one this page sent itself has `own`.
+ *
+ * What it logs never holds a name or a text.
  */
-import {
-  zoomChatContainerSelectors, zoomChatMessageSelectors, zoomChatSenderSelectors,
-  zoomChatTextSelectors,
-} from './selectors.js';
+import { findZoomChatList, readZoomChatRows, zoomChatMessageNodes, type ZoomChatRow } from './list.js';
+import type { ZoomChatMessage } from './message.js';
+import { createLineOrder } from './order.js';
+import { claimZoomChatSent } from './own-lines.js';
+import { openZoomChatPanel, zoomChatPanelState } from './panel.js';
+import { zoomChatContainerSelectors } from './selectors.js';
 
-export interface ZoomChatMessage { sender: string; text: string }
+export type { ZoomChatMessage };
+
+/** A line, and what is known of it beside its words. */
+export interface ZoomChatLine extends ZoomChatMessage {
+  /** It stood in the list before the reader's first look. */
+  standing?: true;
+  /** It was written from this seat. */
+  own?: true;
+}
+
+/** A list shows up empty and is filled a moment later. Lines that come within this time of it count as standing. */
+const FILL_MS = 500;
 
 export interface ZoomChatOptions {
   log?: (m: string) => void;
-  onMessage: (msg: ZoomChatMessage) => void;
+  onMessage: (msg: ZoomChatLine) => void;
+  /** The first look was taken, with that many lines in the list. */
+  onFirstLook?: (lines: number) => void;
+  /** Open the panel and keep it open. Left out, the reader only reads a panel that somebody opened. */
+  openPanel?: boolean;
+  /** `true` once the panel is open and its message list is found, after the first look. `false`
+   *  once that has not been so for `patienceMs`: a line somebody writes now may go unread. */
+  onReadable?: (readable: boolean) => void;
+  patienceMs?: number;
+  /** Interval (ms) of the panel check and rescan. New lines are read as they appear. */
+  pollMs?: number;
 }
 
 export interface ZoomChat {
   destroy(): void;
+  /** Structure only, to adjust the selectors on a real call: no name and no text. */
   getState(): {
     matchedContainer: string | null;
+    panel: 'open' | 'closed' | null;
+    readable: boolean;
     seen: number;
-    recent: ZoomChatMessage[];
     candidates: Array<{ sel: string; count: number }>;
+    sample: string[];
   };
 }
 
 export function createZoomChat(opts: ZoomChatOptions): ZoomChat {
   const log = opts.log || (() => {});
-  const seenNodes = new WeakSet<Element>();
-  const seenHashes = new Set<string>();
-  const recent: ZoomChatMessage[] = [];
+  const patienceMs = opts.patienceMs ?? 30_000;
+  const order = createLineOrder();
+  /** The text a line with an id had: one that is changed later is reported again. */
+  const texts = new Map<string, string>();
+  let lines = 0;
+  let looked = false;
+  let foundAt: number | null = null;
+  let filled: ReturnType<typeof setTimeout> | undefined;
   let matchedContainer: string | null = null;
   let container: Element | null = null;
+  let readable = false;
+  let everReadable = false;
+  let goodAt = Date.now();
+  let givenUp = false;
+  let strangeText = 0;
 
-  const firstText = (root: Element, selectors: string[]): string => {
-    for (const s of selectors) {
-      const el = root.querySelector(s);
-      const t = el?.textContent?.trim();
-      if (t) return t;
-    }
-    return '';
+  const report = (row: ZoomChatRow, standing: boolean): void => {
+    lines++;
+    const own = claimZoomChatSent(row.text) || row.own;
+    log(`chat: a line of ${row.text.length} characters${standing ? ', standing' : ''}${own ? ', our own' : ''}`);
+    try {
+      opts.onMessage({ sender: row.sender, text: row.text, ...(standing ? { standing } : {}), ...(own ? { own } : {}) });
+    } catch { /* never break capture */ }
   };
 
-  const senderFromAria = (node: Element): string => {
-    // Zoom labels rows like "Barbara W. said to Everyone at 10:42 AM: Hi".
-    let cur: Element | null = node;
-    for (let i = 0; i < 4 && cur; i++, cur = cur.parentElement) {
-      const al = cur.getAttribute?.('aria-label') || '';
-      const m = al.match(/^(.+?)\s+(?:said|to\s+Everyone|to\s+[A-Z])/i);
-      if (m && m[1].trim()) return m[1].trim();
+  const scan = (): void => {
+    if (!looked && (foundAt === null || Date.now() - foundAt < FILL_MS)) return;
+    const rows = readZoomChatRows(container);
+    const shown = rows.map((r) => ({ key: r.id ?? `text:${r.text}`, index: r.index }));
+    const edited = (r: ZoomChatRow): boolean => r.id !== null && texts.has(r.id) && texts.get(r.id) !== r.text;
+    if (!looked) {
+      looked = true;
+      order.firstLook(shown);
+      for (const row of rows) report(row, true);
+      opts.onFirstLook?.(rows.length);
+    } else {
+      const ages = order.look(shown);
+      rows.forEach((row, i) => {
+        if (ages[i] !== 'known') report(row, ages[i] === 'standing');
+        else if (edited(row)) report(row, false);
+      });
     }
-    return '';
+    for (const row of rows) if (row.id) texts.set(row.id, row.text);
   };
 
-  const extract = (node: Element): ZoomChatMessage | null => {
-    let text = firstText(node, zoomChatTextSelectors);
-    let sender = firstText(node, zoomChatSenderSelectors);
-
-    // Sender is grouped: Zoom shows one header for a run of messages from the
-    // same person. So if it isn't inside this node, climb ancestors (the group
-    // wrapper carries the header), then fall back to the row's aria-label.
-    if (!sender) {
-      let cur: Element | null = node.parentElement;
-      for (let i = 0; i < 4 && cur && !sender; i++, cur = cur.parentElement) sender = firstText(cur, zoomChatSenderSelectors);
+  const observer = new MutationObserver(scan);
+  const findList = (): void => {
+    const found = findZoomChatList();
+    if (!looked && foundAt === null && (found || zoomChatMessageNodes(null).length)) {
+      foundAt = Date.now();
+      filled = setTimeout(tick, FILL_MS + 20);
     }
-    if (!sender) sender = senderFromAria(node);
-
-    // Body fallback: largest leaf text in the node.
-    if (!text) {
-      const frags = Array.from(node.querySelectorAll('*'))
-        .map((e) => (e.childElementCount === 0 ? (e.textContent || '').trim() : ''))
-        .filter((t) => t.length > 0);
-      if (!frags.length) return null;
-      const longest = frags.reduce((a, b) => (b.length > a.length ? b : a), '');
-      text = longest;
-      if (!sender) {
-        const shortName = frags.find((f) => f !== longest && f.length <= 40 && !/^\d{1,2}:\d{2}/.test(f));
-        if (shortName) sender = shortName;
-      }
-    }
-    // Strip a trailing timestamp Zoom appends to the sender row ("Name  10:42").
-    sender = sender.replace(/\s*\d{1,2}:\d{2}\s*(AM|PM)?\s*$/i, '').trim() || 'Unknown';
-    if (!text) return null;
-    return { sender, text };
+    if ((found?.el ?? null) === container) return;
+    observer.disconnect();
+    container = found?.el ?? null;
+    if (!found) return;
+    matchedContainer = found.via;
+    observer.observe(found.el, { childList: true, subtree: true, characterData: true });
+    log(`chat container matched: ${found.via}`);
   };
 
-  // Structural dump of one message node — descendant tag.class[aria] + short
-  // text — so selectors can be tuned against the real (changing) Zoom DOM.
-  const dumpNode = (node: Element): string[] =>
-    Array.from(node.querySelectorAll('*')).slice(0, 25).map((e) => {
-      const cls = (e.getAttribute('class') || '').slice(0, 50);
-      const aria = e.getAttribute('aria-label');
-      const t = e.childElementCount === 0 ? (e.textContent || '').trim().slice(0, 30) : '';
-      return `${e.tagName.toLowerCase()}${cls ? '.' + cls : ''}${aria ? '[al=' + aria.slice(0, 40) + ']' : ''}${t ? ' »' + t : ''}`;
-    });
-
-  // Zoom's own message id. With sender and text it keys a message, so the same words sent twice are
-  // two messages. A row's list index is no id: it moves when earlier history loads above it.
-  const messageId = (node: Element): string =>
-    node.closest('[id^="chat-message-"]')?.getAttribute('id') || '';
-
-  const emit = (node: Element) => {
-    if (seenNodes.has(node)) return;
-    seenNodes.add(node);
-    const msg = extract(node);
-    if (!msg) return;
-    const hash = `${messageId(node)}\0${msg.sender}\0${msg.text}`;
-    if (seenHashes.has(hash)) return; // virtuoso re-renders the same item on scroll
-    seenHashes.add(hash);
-    recent.push(msg);
-    if (recent.length > 30) recent.shift();
-    log(`chat: a line of ${msg.text.length} characters`);
-    try { opts.onMessage(msg); } catch { /* never break capture */ }
+  /** Text came into the list once it was readable, and no message was ever recognised in it: somebody writes and the
+   *  reader cannot tell what. The text that is there before may be a notice of Zoom's own. */
+  const hasStrangeLines = (): boolean => {
+    if (lines || !container) return false;
+    const length = (container.textContent || '').trim().length;
+    if (!everReadable || length < strangeText) strangeText = length;
+    return length > strangeText;
   };
 
-  const scanMessages = (root: ParentNode) => {
-    for (const sel of zoomChatMessageSelectors) {
-      const nodes = root.querySelectorAll(sel);
-      if (nodes.length) { nodes.forEach((n) => emit(n)); return; }
+  const judge = (good: boolean): void => {
+    if (good) {
+      goodAt = Date.now();
+      givenUp = false;
+      if (!looked || readable) return;
+      readable = everReadable = true;
+      log(`chat readable (${lines} line(s) seen${strangeText && !lines ? ', and text that is no message' : ''})`);
+      opts.onReadable?.(true);
+      return;
     }
+    if (givenUp || Date.now() - goodAt < patienceMs) return;
+    givenUp = true;
+    readable = false;
+    if (!opts.onReadable) return;
+    log(`chat cannot be read (panel ${zoomChatPanelState() ?? 'unknown'}, list ${container ? 'found' : 'not found'})`);
+    opts.onReadable(false);
   };
 
-  const findContainer = (): Element | null => {
-    for (const sel of zoomChatContainerSelectors) {
-      const el = document.querySelector(sel);
-      if (el) { matchedContainer = sel; return el; }
-    }
-    return null;
-  };
-
-  // The chat panel mounts/unmounts as the user toggles it — poll for the
-  // container, (re)attach the observer, and rescan existing messages.
-  const observer = new MutationObserver(() => { if (container) scanMessages(container); });
-  const attach = () => {
-    const found = findContainer();
-    if (found && found !== container) {
-      container = found;
-      observer.disconnect();
-      observer.observe(container, { childList: true, subtree: true });
-      scanMessages(container);
-      log(`chat container matched: ${matchedContainer}`);
-    } else if (found) {
-      scanMessages(container!);
-    }
-  };
-  attach();
-  const poll = window.setInterval(attach, 2000);
+  function tick(): void {
+    if (opts.openPanel && openZoomChatPanel()) log('chat panel closed — opened it');
+    findList();
+    let read = true;
+    try { scan(); } catch { read = false; }   // a page the reader fails on is a chat it cannot read
+    judge(read && zoomChatPanelState() !== 'closed' && !!(container || zoomChatMessageNodes(null).length) && !hasStrangeLines());
+  }
+  tick();
+  const poll = window.setInterval(tick, opts.pollMs ?? 2000);
 
   return {
-    destroy() { window.clearInterval(poll); observer.disconnect(); },
+    destroy() { window.clearInterval(poll); clearTimeout(filled); observer.disconnect(); },
     getState() {
-      let sample: { sel: string; structure: string[] } | null = null;
-      if (container) {
-        for (const sel of zoomChatMessageSelectors) {
-          const n = container.querySelector(sel);
-          if (n) { sample = { sel, structure: dumpNode(n) }; break; }
-        }
-      }
+      const [node] = zoomChatMessageNodes(container);
       return {
         matchedContainer,
-        seen: seenHashes.size,
-        recent: recent.slice(-10),
+        panel: zoomChatPanelState(),
+        readable,
+        seen: lines,
         candidates: zoomChatContainerSelectors.map((sel) => ({ sel, count: document.querySelectorAll(sel).length })),
-        sample,
+        sample: node ? Array.from(node.querySelectorAll('*')).slice(0, 25).map((e) =>
+          `${e.tagName.toLowerCase()}.${(e.getAttribute('class') || '').slice(0, 50)}`
+          + (e.childElementCount === 0 ? ` (${(e.textContent || '').trim().length} characters)` : '')) : [],
       };
     },
   };

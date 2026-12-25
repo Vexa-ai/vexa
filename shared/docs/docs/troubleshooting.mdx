@@ -207,8 +207,8 @@ of audio.
 - `[TranscriptionClient] timeout (attempt n/4)` lines mean requests are outliving
   `BOT_STT_TIMEOUT_SEC` (default 90 s). Raise it, or move to a faster backend. Requests that answer
   within it are waited for, however long they take.
-- Repeated `[SpeakerStreams] [FILTERED] Hallucination … "Thank you."` lines on short windows are the
-  STT answering near-silence. They are filtered out and are not missing speech.
+- Repeated `[SpeakerStreams] [FILTERED] Hallucination … 10 characters` lines on short windows are the
+  STT answering near-silence, often with "Thank you.". The log gives the length and never the words. They are filtered out and are not missing speech.
 - `[TranscriptionClient] [STT-OVERLOAD]` and `[SttGate] [BREAKER-OPEN]` lines mean the transcription
   service answered 429, 503 or a 5xx relaying a rate limit. The bot pauses all its requests and sends
   them again in order when the service answers; nothing is lost unless a speaker's held audio passes

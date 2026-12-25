@@ -4,7 +4,7 @@ production sides, `fakes.py` the in-process ones.
 """
 from __future__ import annotations
 
-from typing import Any, AsyncIterator, Callable, Optional, Protocol, runtime_checkable
+from typing import Any, AsyncIterator, BinaryIO, Callable, Optional, Protocol, runtime_checkable
 
 #: `recordings -> (new recordings, result)`: one change of a meeting's list, run under its row lock.
 RecordingsMutator = Callable[[list[dict]], "tuple[list[dict], Any]"]
@@ -18,7 +18,10 @@ class Storage(Protocol):
     #: ``s3``, ``azure`` or ``gcs``: which store this is, in the terms of ``storage_keys.store_of``.
     store: str
 
-    async def upload(self, key: str, data: bytes, *, content_type: str) -> None: ...
+    async def upload(self, key: str, data: "bytes | BinaryIO", *, content_type: str) -> None:
+        """Store one object under this key, in place of an earlier one. An open file, read from where it stands to its
+        end, is not taken into memory whole by the stores that can send it in pieces."""
+        ...
 
     async def list(self, prefix: str) -> list[str]:
         """Object keys under ``prefix`` (sorted) — used by finalize to gather a recording's chunks."""
@@ -90,6 +93,12 @@ class RecordingRepo(Protocol):
 
     async def meeting_ended(self, meeting_id: int) -> bool:
         """True when the meeting is ``completed`` or ``failed``: its bot has left and sends no more chunks."""
+        ...
+
+    async def how_it_ended(self, session_uid: str) -> Optional[dict]:
+        """``{status, data, words}`` of the meeting whose newest bot is this one, once it is over: ``data`` is the
+        row's, ``words`` whether it has any transcript. ``None`` while it runs, when another bot came after this
+        one, and when it is deleted."""
         ...
 
     async def prepare_recording_deletion(

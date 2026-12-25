@@ -113,6 +113,17 @@
       "token_hash": "Column(String(64), nullable=False, unique=True)",
       "uses": "Column(Integer, nullable=False, server_default='0', default=0)"
     },
+    "legal_holds": {
+      "id": "Column(Integer, primary_key=True)",
+      "lifted_at": "Column(DateTime(timezone=True), nullable=True)",
+      "lifted_by": "Column(Integer, nullable=True)",
+      "placed_as": "Column(String(16), nullable=False)",
+      "placed_at": "Column(DateTime(timezone=True), nullable=False, server_default=func.now())",
+      "placed_by": "Column(Integer, nullable=False)",
+      "reason": "Column(Text, nullable=False)",
+      "scope": "Column(String(16), nullable=False)",
+      "target": "Column(Text, nullable=False)"
+    },
     "meeting_sessions": {
       "__table_args__": "UniqueConstraint('meeting_id', 'session_uid', name='_meeting_session_uc')",
       "id": "Column(Integer, primary_key=True, index=True)",
@@ -184,6 +195,27 @@
       "status": "Column(String(16), nullable=False, server_default=text(\"'active'\"), default='active')",
       "workspace_id": "Column(String(255), nullable=True)"
     },
+    "read_log": {
+      "action": "Column(String(32), nullable=False)",
+      "credential": "Column(String(16), nullable=True)",
+      "id": "Column(String(32), primary_key=True)",
+      "keep_until": "Column(DateTime(timezone=True), nullable=True)",
+      "key_id": "Column(Integer, nullable=True)",
+      "meeting_id": "Column(Integer, nullable=True)",
+      "on_behalf_of": "Column(Integer, nullable=True)",
+      "owner_id": "Column(Integer, nullable=True)",
+      "read_at": "Column(DateTime(timezone=True), nullable=False)",
+      "reader_id": "Column(Integer, nullable=False)",
+      "recording_id": "Column(BigInteger, nullable=True)",
+      "workspace_id": "Column(Text, nullable=True)"
+    },
+    "retention_policies": {
+      "days": "Column(Integer, nullable=False)",
+      "scope": "Column(String(16), primary_key=True)",
+      "set_by": "Column(Integer, nullable=False)",
+      "target": "Column(Text, primary_key=True)",
+      "updated_at": "Column(DateTime(timezone=True), nullable=False, server_default=func.now())"
+    },
     "transcriptions": {
       "__table_args__": "Index('ix_transcription_meeting_segment', 'meeting_id', 'segment_id', unique=True, postgresql_where=segment_id.isnot(None)); Index('ix_transcription_meeting_start', 'meeting_id', 'start_time')",
       "created_at": "Column(DateTime, default=datetime.utcnow)",
@@ -222,6 +254,17 @@
     }
   },
   "meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py": {
+    "legal_holds": {
+      "id": "Column(Integer, primary_key=True)",
+      "lifted_at": "Column(DateTime(timezone=True), nullable=True)",
+      "lifted_by": "Column(Integer, nullable=True)",
+      "placed_as": "Column(String(16), nullable=False)",
+      "placed_at": "Column(DateTime(timezone=True), nullable=False, server_default=func.now())",
+      "placed_by": "Column(Integer, nullable=False)",
+      "reason": "Column(Text, nullable=False)",
+      "scope": "Column(String(16), nullable=False)",
+      "target": "Column(Text, nullable=False)"
+    },
     "meeting_sessions": {
       "__table_args__": "UniqueConstraint('meeting_id', 'session_uid', name='_meeting_session_uc')",
       "id": "Column(Integer, primary_key=True, index=True)",
@@ -242,6 +285,13 @@
       "status": "Column(String(50), nullable=False, default='requested', index=True)",
       "updated_at": "Column(DateTime, server_default=func.now(), onupdate=func.now())",
       "user_id": "Column(Integer, nullable=False, index=True)"
+    },
+    "retention_policies": {
+      "days": "Column(Integer, nullable=False)",
+      "scope": "Column(String(16), primary_key=True)",
+      "set_by": "Column(Integer, nullable=False)",
+      "target": "Column(Text, primary_key=True)",
+      "updated_at": "Column(DateTime(timezone=True), nullable=False, server_default=func.now())"
     },
     "transcriptions": {
       "__table_args__": "Index('ix_transcription_meeting_segment', 'meeting_id', 'segment_id', unique=True, postgresql_where=segment_id.isnot(None)); Index('ix_transcription_meeting_start', 'meeting_id', 'start_time')",

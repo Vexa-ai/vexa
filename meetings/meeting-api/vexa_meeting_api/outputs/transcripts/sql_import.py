@@ -4,7 +4,9 @@ from __future__ import annotations
 from datetime import timezone
 from typing import Optional
 
+from vexa_meeting_api.meeting.retention.hold import assert_not_held
 from vexa_meeting_api.meeting.sharing.sql import owned_by
+from vexa_meeting_api.outputs.transcripts.ports import SPEAKERS_ERASED_FIELD
 from vexa_meeting_api.outputs.transcripts.segment_time import iso_utc, utc_now
 from vexa_meeting_api.outputs.transcripts.sql_segments import (
     segment_upsert_rows, speech_rows_of, transcribed_since, write_segment_rows,
@@ -18,6 +20,7 @@ MEETINGS_WITH_GAPS_SQL = """
       AND jsonb_typeof(data->'transcript_gaps') = 'array' AND data->'transcript_gaps' <> '[]'::jsonb
       AND data->>'transcription_provider' = 'vexa'
       AND data->'artifact_deletion' IS NULL
+      AND data->'speakers_erased' IS NULL AND data->'refused_speakers' IS NULL
       AND jsonb_typeof(data->'recordings') = 'array' AND data->'recordings' <> '[]'::jsonb
       AND coalesce(data->'gap_fill'->>'done', 'false') <> 'true'
       AND coalesce(data->'gap_fill'->>'next_at', '') <= :now
@@ -81,6 +84,10 @@ class SqlTranscriptImport:
                 }
             if meeting.status in IN_FLIGHT_STATUSES:
                 return {"error": "conflict", "status": meeting.status}
+            if data.get(SPEAKERS_ERASED_FIELD):
+                return {"error": "speaker_erased"}
+            if meeting.status in ("completed", "failed"):
+                await assert_not_held(db, meeting)      # it writes over the words, the start and the end
 
             rows = segment_upsert_rows(mid, segments)
             await write_segment_rows(db, rows)
@@ -178,7 +185,7 @@ class SqlTranscriptImport:
             )).scalars().first()
             data = dict(meeting.data or {}) if meeting else {}
             if meeting is None or not transcription_run.holds(meeting.status, data, run_id):
-                return "not_found"
+                return transcription_run.lost_because(data)
             if segments is not None:
                 if await speech_rows_of(db, meeting.id) != replaced:
                     return "changed"

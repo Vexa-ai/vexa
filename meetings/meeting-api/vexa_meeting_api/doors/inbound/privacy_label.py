@@ -2,7 +2,7 @@
 
 ``X-Vexa-Privacy`` tells a caller that acts for a person what it just read; an answer with no label
 is to be taken as private. Transcripts, meetings and their participants,
-recordings and a bot's in-call chat are ``private; class=transcript``. Everything else here is an act
+recordings, a bot's in-call chat and the read log are ``private; class=transcript``. Everything else here is an act
 on a bot or an account (``none``).
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ import re
 HEADER = b"x-vexa-privacy"
 PRIVATE = b"private; class=transcript"
 NONE = b"none"
-_PRIVATE = re.compile(r"^/(transcripts|meetings|recordings)(/|$)|^/bots/[^/]+/[^/]+/chat$")
+_PRIVATE = re.compile(r"^/(transcripts|meetings|recordings|read-log)(/|$)|^/bots/[^/]+/[^/]+/chat$")
 
 
 def label_for(path: str) -> bytes:
