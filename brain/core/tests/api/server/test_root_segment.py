@@ -59,27 +59,27 @@ def get(path, method="GET", headers=None):
 
 root = get("/")
 C.add("/ answers the home bytes (the stand-in)", root[0] == 200 and root[1] == BYTES[HOME], root[:2])
-for segment in ("/ekwis", "/a", "/0-partner-9", "/" + "a" * 40, "/x-"):
+for segment in ("/partner", "/a", "/0-partner-9", "/" + "a" * 40, "/x-"):
     got = get(segment)
     C.add("a segment answers what / answers, byte for byte, same headers: " + segment[:12], got == root, (got[0], got[2], root[2]))
 gz = {"Accept-Encoding": "gzip"}
-C.add("...gzip too: the same compressed bytes and headers", get("/ekwis", headers=gz) == get("/", headers=gz))
+C.add("...gzip too: the same compressed bytes and headers", get("/partner", headers=gz) == get("/", headers=gz))
 etag = dict(root[2]).get("etag")
-C.add("...the same ETag revalidates to 304, as /", etag and get("/ekwis", headers={"If-None-Match": etag}) == get("/", headers={"If-None-Match": etag})
+C.add("...the same ETag revalidates to 304, as /", etag and get("/partner", headers={"If-None-Match": etag}) == get("/", headers={"If-None-Match": etag})
       and get("/", headers={"If-None-Match": etag})[0] == 304)
 h = hashlib.sha256(BYTES[HOME]).hexdigest()[:16]
-C.add("...with the query / reads (?v=<sha256 prefix>): / 's immutable answer", get("/ekwis?v=" + h) == get("/?v=" + h)
-      and "immutable" in dict(get("/ekwis?v=" + h)[2]).get("cache-control", ""))
-head_segment, head_root = get("/ekwis", "HEAD"), get("/", "HEAD")
+C.add("...with the query / reads (?v=<sha256 prefix>): / 's immutable answer", get("/partner?v=" + h) == get("/?v=" + h)
+      and "immutable" in dict(get("/partner?v=" + h)[2]).get("cache-control", ""))
+head_segment, head_root = get("/partner", "HEAD"), get("/", "HEAD")
 C.add("HEAD of a segment answers what HEAD / answers", head_segment == head_root, (head_segment, head_root))
 
-for bad, why in (("/ekwis/x", "two segments"), ("/ekwis/", "a trailing slash (two segments)"), ("/ekwis.html", "a dot"),
-                 ("/Ekwis", "an upper-case letter"), ("/" + "a" * 41, "41 characters"), ("/-ekwis", "a leading hyphen"),
-                 ("/ek_wis", "an underscore"), ("/ek%41", "a percent-encoded character"), ("/ekwis?x=1", "a query / does not read"),
-                 ("/ekwis?v=1&utm=a", "a query key beyond what / reads"), ("/ekwis?x", "a bare query key")):
+for bad, why in (("/partner/x", "two segments"), ("/partner/", "a trailing slash (two segments)"), ("/partner.html", "a dot"),
+                 ("/Partner", "an upper-case letter"), ("/" + "a" * 41, "41 characters"), ("/-partner", "a leading hyphen"),
+                 ("/part_ner", "an underscore"), ("/part%41", "a percent-encoded character"), ("/partner?x=1", "a query / does not read"),
+                 ("/partner?v=1&utm=a", "a query key beyond what / reads"), ("/partner?x", "a bare query key")):
     got = get(bad)
     C.add("stays 404: " + why, got[0] == 404 and got[1] != BYTES[HOME], got[:2])
-C.add("a POST of a segment is not served as / (GET or HEAD only)", get("/ekwis", "POST")[0] == 404, get("/ekwis", "POST")[:2])
+C.add("a POST of a segment is not served as / (GET or HEAD only)", get("/partner", "POST")[0] == 404, get("/partner", "POST")[:2])
 
 hz = get("/healthz")
 C.add("a core route still wins (/healthz answers itself)", hz[0] == 200 and b'"ok": true' in hz[1], hz[:2])
@@ -94,12 +94,12 @@ C.add("one_segment itself: GET or HEAD, one segment, only ?v", web_paths.one_seg
 ROOTF.pop("/")
 PATHS["/"] = FILE
 r2 = get("/")
-C.add("no root file / : a segment answers what / answers then too (the declared path's 302)", r2[0] == 302 and get("/ekwis") == r2, (r2, get("/ekwis")))
+C.add("no root file / : a segment answers what / answers then too (the declared path's 302)", r2[0] == 302 and get("/partner") == r2, (r2, get("/partner")))
 robots = ROOTF.pop("/robots")
 r3 = get("/")
 C.add("no root file at all and / declared: / still answers the declared path's 302", r3[0] == 302 and dict(r3[2]).get("location") == "https://web.example.org/", r3)
 ROOTF["/robots"] = robots
 PATHS.pop("/")
-C.add("nothing serves / : a segment is 404, as / is", get("/")[0] == 404 and get("/ekwis")[0] == 404)
+C.add("nothing serves / : a segment is 404, as / is", get("/")[0] == 404 and get("/partner")[0] == 404)
 srv.shutdown()
 C.done("root_segment_test")
