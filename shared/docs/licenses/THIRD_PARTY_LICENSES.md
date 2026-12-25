@@ -92,7 +92,9 @@ text: [`shared/docs/licenses/onnx-community-pyannote-segmentation-3.0.LICENSE.tx
 
 **`nvidia/Nemotron-3-Diarization`**: tells voices apart in one microphone's sound, after a recording
 (`meetings/transcription/vexa_transcription/voices.py`). No image bakes it: the operator downloads the
-model folder and names it in `VOICES_MODEL_DIR`; without it the route answers 404 and nothing loads.
+model folder and names it in `VOICES_MODEL_DIR`; without it the route answers 404 and nothing loads. It also
+needs PyTorch and Transformers, which the standard transcription image does not carry: there the route answers
+`voices_failed`, and an image that runs it adds both.
 OpenMDW-1.1 allows commercial use, asks that the licence and notices travel with the model, and ends
 the rights of anyone who sues over the model. The verbatim licence text is not in this directory yet:
 it goes here as `nvidia-nemotron-3-diarization.OpenMDW-1.1.txt` before any image bakes the model.
