@@ -87,6 +87,11 @@ class InMemoryStore:
         return sum(1 for r in self._records.values() if r.owner == owner and _is_active(r))
 
 
+def as_text(value) -> str:
+    """A value Redis returned, as text: bytes are decoded, text is returned as it is."""
+    return value.decode() if isinstance(value, (bytes, bytearray)) else value
+
+
 class RedisStore:
     """One JSON value per workload under `prefix`. A fresh process over the same Redis reads back what
     ran before. The client may answer with text or with bytes."""
@@ -100,10 +105,6 @@ class RedisStore:
     def _key(self, workload_id: str) -> str:
         return f"{self._prefix}{workload_id}"
 
-    @staticmethod
-    def _s(v) -> str:
-        return v.decode() if isinstance(v, (bytes, bytearray)) else v
-
     def set(self, record: WorkloadRecord) -> None:
         self._r.set(self._key(record.spec.workloadId), record.to_json())
 
@@ -111,7 +112,7 @@ class RedisStore:
         raw = self._r.get(self._key(workload_id))
         if raw is None:
             return None
-        return WorkloadRecord.from_json(self._s(raw))
+        return WorkloadRecord.from_json(as_text(raw))
 
     def list(self) -> list[WorkloadRecord]:
         records: list[WorkloadRecord] = []
@@ -119,7 +120,7 @@ class RedisStore:
             raw = self._r.get(key)
             if raw is None:
                 continue
-            records.append(WorkloadRecord.from_json(self._s(raw)))
+            records.append(WorkloadRecord.from_json(as_text(raw)))
         return records
 
     def delete(self, workload_id: str) -> None:
@@ -131,7 +132,7 @@ class RedisStore:
             raw = self._r.get(key)
             if raw is None:
                 continue
-            record = WorkloadRecord.from_json(self._s(raw))
+            record = WorkloadRecord.from_json(as_text(raw))
             if record.owner == owner and _is_active(record):
                 count += 1
         return count

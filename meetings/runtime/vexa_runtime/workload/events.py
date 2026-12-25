@@ -10,6 +10,7 @@ from typing import Callable, Optional, Protocol
 from uuid import uuid4
 
 from vexa_runtime.workload.clock import Clock, SystemClock
+from vexa_runtime.workload.store import as_text
 
 logger = logging.getLogger("vexa_runtime.events")
 
@@ -59,13 +60,13 @@ class RedisPendingStore:
         out: dict[str, dict] = {}
         malformed: set[str] = set()
         for raw_key in self._r.scan_iter(match=f"{self.PREFIX}*"):
-            key = _text(raw_key)[len(self.PREFIX):]
+            key = as_text(raw_key)[len(self.PREFIX):]
             if ":" in key:   # not a delivery: a receiver keeps the signatures it has seen under `…seen:`
                 continue
             try:
                 raw = self._r.get(f"{self.PREFIX}{key}")
                 if raw is not None:
-                    out[key] = _record(_text(raw))
+                    out[key] = _record(as_text(raw))
             except Exception as e:  # noqa: BLE001 — only what the record itself causes is caught
                 if not _is_the_records_fault(e):
                     raise
@@ -201,7 +202,3 @@ def _is_the_records_fault(error: Exception) -> bool:
     """Not text, not JSON, nested too deep, no delivery, or a Redis key of another type. A Redis that does not
     answer is none of these."""
     return isinstance(error, (ValueError, RecursionError)) or str(error).startswith("WRONGTYPE")
-
-
-def _text(value) -> str:
-    return value.decode() if isinstance(value, (bytes, bytearray)) else value
