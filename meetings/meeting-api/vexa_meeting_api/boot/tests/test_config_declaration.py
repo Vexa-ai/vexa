@@ -662,7 +662,7 @@ def test_model_refresh_preserves_auth_cache_and_forced_audio(suffix):
 
 @pytest.mark.parametrize("status,body", [
     (200, b"{}"), (200, b"not JSON"), (200, b'{"data":[{"id":"wrong"}]}'),
-    (200, b"x" * 1048577), (403, b""), (404, b""), (429, b""), (503, b""),
+    (200, b"x" * 1048577), (429, b""), (503, b""),
 ])
 def test_failed_discovery_never_submits_audio(status, body):
     with _ProbeServer({"/v1/models": status}) as srv:
@@ -670,6 +670,16 @@ def test_failed_discovery_never_submits_audio(status, body):
         row = cp.capability_health(_discovery_env(srv.base))["stt"]
         assert row["state"] == cp.MISCONFIGURED and not row["probe"]["ok"]
         assert [method for method, _, _ in srv.requests] == ["GET"]
+
+
+@pytest.mark.parametrize("status", [403, 404])
+@pytest.mark.parametrize("audio,configured", [(200, True), (401, False)])
+def test_a_model_list_that_refuses_the_key_is_settled_by_audio(status, audio, configured):
+    """A list behind other rights, or none at all, refuses no start by itself: audio decides, once."""
+    with _ProbeServer({"/v1/models": status, _STT_PATH: audio}) as srv:
+        row = cp.capability_health(_discovery_env(srv.base))["stt"]
+        assert (row["state"] == cp.CONFIGURED) is configured and row["probe"]["ok"] is configured
+        assert [method for method, _, _ in srv.requests] == ["GET", "POST"]
 
 
 @pytest.mark.parametrize("status", [500, 502, 503])
