@@ -19,7 +19,7 @@ ADDRESSED = re.compile(r"(?<!\w)(?:claude|клод)(?!\w)", re.IGNORECASE)
 
 #: `wait_for_signal` with `notes=1`: a line is NOTED when it carries what the meeting page should keep —
 #: a decision, a commitment, a price, a date, or a name not heard before in the call. Word rules, no
-#: model (a Claude-door account spends none), English and Russian.
+#: model is called, English and Russian.
 _DAYS = (r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|"
          r"понедельник\w*|вторник\w*|сред[ауые]|четверг\w*|пятниц\w*|суббот\w*|воскресень\w*|завтра")
 
@@ -96,7 +96,7 @@ def build_router(store: TranscriptStore, reads: TranscriptReads, *, log_event: C
     # --- GET /transcripts/{platform}/{native_meeting_id}/signal → wait for Claude to be addressed.
     # The connector-only listener (no Claude Code plugin): one call blocks until a line names Claude,
     # the meeting ends, or the wait is over — so an agent wakes a few times a minute, not per poll.
-    # Deterministic on purpose: no model reads the lines here (a Claude-door account spends none).
+    # Deterministic on purpose: no model reads the lines here.
     @router.get("/transcripts/{platform}/{native_meeting_id}/signal")
     async def wait_for_signal(
         platform: str,
@@ -135,7 +135,7 @@ def build_router(store: TranscriptStore, reads: TranscriptReads, *, log_event: C
         # a person it was shared with, a member of the workspace it is bound to — the finished-
         # transcript rule, re-checked on every re-read, so a removed person gets 404 within one tick.
         # `listener` and `notes` write onto the meeting, so they act only for its OWNER (`owned`); for
-        # anyone else they are ignored. (The docstring is the MCP tool's text: kept as the slice has it.)
+        # anyone else they are ignored. (The docstring is the MCP tool's description.)
         user_id = resolve_user_id(x_user_id)
         deadline = time.monotonic() + timeout_sec
         # Where noting stands for this meeting lives on the meeting itself (`listener_noted_index`,
