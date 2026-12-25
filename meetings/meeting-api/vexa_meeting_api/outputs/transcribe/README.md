@@ -31,8 +31,9 @@ reported as missing, adds rows with the source `recording`, changes no other row
   only after the meeting ended, a second run refused, the meeting held across every process.
 - `TranscribeFault`: the typed refusal (`kind` + optional provider status/code).
 - `normalize_language`: provider language value → catalog code (or None).
-- `adapters.HttpSttTranscriber`: a recording sent over `stt_client`; `transcriber_for(url, token, model, owned)` makes
-  one from the caller's bot settings.
+- `adapters.HttpSttTranscriber`: a recording decoded by ffmpeg and sent over `stt_client` in windows of 30 s, as an
+  upload is, the answers joined in the recording's own time; `transcriber_for(url, token, model, owned)` makes one
+  from the caller's bot settings.
 - `adapters.master_audio_resolver(repo, storage)`: recordings seam → `MasterResolver` port.
 - `adapters.every_master_resolver(repo, storage)`: every recording in order → `EveryMaster` port.
 - `fakes.FakeSttTranscriber`: offline driver for tests.

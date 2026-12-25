@@ -1,4 +1,4 @@
-"""Decoding runs in the transcription executor, never on the event loop.
+"""Decoding runs in the transcription executor, never on the event loop, and so does reading the file.
 
 faster-whisper's ``model.transcribe`` returns a lazy segments generator and decodes while it is
 iterated. The stand-in model blocks inside that generator, so a decode on the event loop shows as
@@ -95,3 +95,29 @@ async def test_word_timestamps_survive_the_executor():
         response = await _post(client, timestamp_granularities="word")
     assert response.json()["segments"][0]["words"] == [
         {"word": "hello", "start": 0.0, "end": 0.3, "probability": 0.9}]
+
+
+async def test_health_answers_while_a_file_is_being_read(monkeypatch):
+    from vexa_transcription import app as routes
+
+    reading, release = threading.Event(), threading.Event()
+    read = routes.decode
+
+    def held_read(body):
+        reading.set()
+        try:
+            release.wait(WAIT_S)
+            return read(body)
+        finally:
+            reading.clear()
+
+    monkeypatch.setattr(routes, "decode", held_read)
+    service = make_service(_LazyModel([_segment(0.0, 0.4, " hello")]))
+    async with _client(service) as client:
+        request = asyncio.create_task(_post(client))
+        assert await asyncio.to_thread(reading.wait, WAIT_S)
+        assert (await client.get("/health")).status_code == 200
+        assert reading.is_set(), "/health was served only after the file was read"
+        release.set()
+        response = await request
+    assert response.json()["text"] == "hello"

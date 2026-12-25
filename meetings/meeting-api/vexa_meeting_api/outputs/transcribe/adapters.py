@@ -1,27 +1,55 @@
 """Production adapters for the transcribe module (#525).
 
 ``HttpSttTranscriber`` sends a recording to the deployment's configured backend (the bundled service or a
-remote provider like Groq) with the service's one speech client, ``stt_client``. ``master_audio_resolver``
-composes the recordings seam (finalize-on-read, #768) into the byte-resolver port
+remote provider like Groq) with the service's one speech client, ``stt_client``, one window at a time.
+``master_audio_resolver`` composes the recordings seam (finalize-on-read, #768) into the byte-resolver port
 the service flow consumes.
 """
 from __future__ import annotations
 
 import asyncio
+import tempfile
 from datetime import datetime
-from typing import Optional
+from pathlib import Path
+from typing import Awaitable, Callable, Optional
 
 import httpx
 
 from vexa_meeting_api.machinery.infra import stt_client
 from vexa_meeting_api.machinery.infra.stt_client import Backend, Patience, SttError
-from vexa_meeting_api.outputs.transcribe.service import TOTAL_SEC, TranscribeFault
+from vexa_meeting_api.outputs.transcribe.service import TOTAL_SEC, TranscribeFault, normalize_language
+from vexa_meeting_api.outputs.upload import audio as upload_audio
+from vexa_meeting_api.outputs.upload.audio import SAMPLE_RATE, WINDOW_SEC, UploadFault
 
-#: The caller holds the request open and the file is a whole recording. Only the backend's own "busy" is
-#: waited for, a bounded number of times; any other failure is answered at once, and the caller decides
-#: whether to send the recording again.
-PATIENCE = Patience(request_sec=600, budget_sec=TOTAL_SEC, asks_again=lambda status: status == 503,
+#: The caller holds the request open while every window of the recording is sent. Only the backend's own "busy"
+#: and its rate limit (a recording is many requests) are waited for, a bounded number of times; any other failure
+#: is answered at once, and the caller decides whether to send the recording again.
+PATIENCE = Patience(request_sec=600, budget_sec=TOTAL_SEC, asks_again=lambda status: status in (429, 503),
                     reconnects=False, longest_pause_sec=15, attempts=21)
+#: A recording is read up to this length, as an upload is.
+LONGEST_SEC = 4 * 3600
+
+#: A master (WAV or WebM) → ``target`` as 16 kHz mono s16le PCM.
+Decode = Callable[[bytes, Path], Awaitable[None]]
+
+
+async def decode_master(master: bytes, target: Path) -> None:
+    """The master through ffmpeg, on a thread. A file ffmpeg cannot read is no recording to transcribe. ffmpeg
+    is stopped once the run's own time is over, so it does not go on after the run has been answered."""
+    def run() -> None:
+        source = target.with_name("master")
+        source.write_bytes(master)
+        try:
+            upload_audio.decode(source, target, LONGEST_SEC, timeout=TOTAL_SEC)
+        finally:
+            source.unlink(missing_ok=True)
+
+    try:
+        await asyncio.to_thread(run)
+    except UploadFault as e:
+        if e.kind == "failed":
+            raise TranscribeFault("no_recording", "the recording could not be decoded") from None
+        raise TranscribeFault("unavailable", f"the recording could not be decoded: {e.source} {e.kind}") from None
 
 
 def _fault(e: SttError) -> TranscribeFault:
@@ -41,31 +69,91 @@ class HttpSttTranscriber:
     """The ``SttTranscriber`` port over ``stt_client``."""
 
     def __init__(self, base_url: Optional[str], *, token: Optional[str] = None, model: str = "whisper-1",
-                 transport: Optional[httpx.AsyncBaseTransport] = None):
+                 transport: Optional[httpx.AsyncBaseTransport] = None, decode: Decode = decode_master):
         self.base_url = base_url
         self.token = token
         self.model = model
         self._transport = transport
+        self._decode = decode
 
     async def transcribe(self, audio: bytes, *, language: Optional[str] = None) -> dict:
         if not self.base_url:
             raise TranscribeFault(
                 "stt_unconfigured", "no transcription backend is configured on this deployment",
             )
-        # Some providers read the container off the file name, and a master is WAV or WebM.
-        kind = "webm" if audio.startswith(b"\x1a\x45\xdf\xa3") else "wav"
+        backend = Backend(self.base_url, self.token, self.model)
         try:
             async with asyncio.timeout(TOTAL_SEC), httpx.AsyncClient(transport=self._transport) as client:
-                return await stt_client.send(
-                    client, Backend(self.base_url, self.token, self.model), audio,
-                    filename=f"master.{kind}", content_type=f"audio/{kind}", language=language,
-                    patience=PATIENCE)
+                async def ask(wav: bytes, heard: Optional[str]) -> dict:
+                    return await stt_client.send(client, backend, wav, filename="window.wav",
+                                                 content_type="audio/wav", language=heard, patience=PATIENCE)
+
+                with tempfile.TemporaryDirectory() as folder:
+                    pcm = Path(folder, "master.pcm")
+                    await self._decode(audio, pcm)
+                    return await by_windows(pcm, ask, language)
         except SttError as e:
             raise _fault(e) from None
         except TimeoutError:
             raise TranscribeFault(
                 "unavailable", f"the recording was not transcribed within {TOTAL_SEC}s",
             ) from None
+
+
+async def by_windows(pcm: Path, ask: Callable[[bytes, Optional[str]], Awaitable[dict]],
+                     language: Optional[str] = None) -> dict:
+    """The answers for every ``WINDOW_SEC`` of ``pcm`` as one: the segments in seconds from its start, and the
+    first language a window named. The bundled service is sized for windows of this length, and a whole
+    recording would pass its time limit for one request.
+
+    Each window is asked in ``language``; when that is None, in the first language a window was heard in, so
+    the recording is heard in one language as it was when it went whole. When a window that ends before the
+    recording does has more than one segment and its last one starts in the window's second half, that
+    segment is left out and the next window starts where it did, so a word cut at the edge is heard whole.
+    Otherwise the next window starts where this one ended. An answer without a list of segments is returned
+    as it is."""
+    window = WINDOW_SEC * SAMPLE_RATE
+    segments: list = []
+    heard = None
+    with open(pcm, "rb") as f:
+        total = f.seek(0, 2) // 2
+        pos = 0
+        while pos < total:
+            f.seek(pos * 2)
+            chunk = f.read(window * 2)
+            # A backend may refuse under a second of audio.
+            answer = await ask(upload_audio.as_wav(chunk.ljust(2 * SAMPLE_RATE, b"\0")),
+                               language or normalize_language(heard))
+            got = answer.get("segments")
+            if not isinstance(got, list):
+                return answer
+            advance = len(chunk) // 2
+            if pos + advance < total and len(got) > 1:
+                cut = int(_seconds(got[-1], "start", -1.0) * SAMPLE_RATE)
+                if advance // 2 <= cut < advance:
+                    got, advance = got[:-1], cut
+            offset = pos / SAMPLE_RATE
+            segments += [_later(s, offset) for s in got]
+            heard = heard or answer.get("language")
+            pos += advance
+    return {"segments": segments, "language": heard}
+
+
+def _seconds(segment, key: str, otherwise: float) -> float:
+    try:
+        return float(segment[key])
+    except (KeyError, TypeError, ValueError):
+        return otherwise
+
+
+def _later(segment, offset: float):
+    """``segment`` ``offset`` seconds later; one without readable times is left for the caller to drop."""
+    if not isinstance(segment, dict):
+        return segment
+    try:
+        return {**segment, "start": float(segment["start"]) + offset, "end": float(segment["end"]) + offset}
+    except (KeyError, TypeError, ValueError):
+        return segment
 
 
 def transcriber_for(url: Optional[str], token: Optional[str], model: Optional[str],

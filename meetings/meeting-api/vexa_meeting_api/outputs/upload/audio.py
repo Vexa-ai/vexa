@@ -76,11 +76,11 @@ def probe(path: Path) -> Optional[float]:
     return duration if math.isfinite(duration) and duration > 0 else 0.0
 
 
-def decode(source: Path, target: Path, max_sec: int) -> float:
+def decode(source: Path, target: Path, max_sec: int, timeout: int = 900) -> float:
     """``source`` as 16 kHz mono s16le PCM in ``target``, cut a second past ``max_sec``; its length in
-    seconds."""
+    seconds. ffmpeg is stopped after ``timeout`` seconds."""
     _run("ffmpeg", ["-nostdin", "-v", "error", *_READ, "-i", str(source), "-vn", "-ac", "1",
-                    "-ar", str(SAMPLE_RATE), "-t", str(max_sec + 1), "-f", "s16le", "-y", str(target)], 900)
+                    "-ar", str(SAMPLE_RATE), "-t", str(max_sec + 1), "-f", "s16le", "-y", str(target)], timeout)
     return target.stat().st_size / 2 / SAMPLE_RATE
 
 
@@ -91,7 +91,8 @@ def cut(source: Path, target: Path, start: float, seconds: float) -> float:
     return target.stat().st_size / 2 / SAMPLE_RATE
 
 
-def _wav(pcm: bytes) -> bytes:
+def as_wav(pcm: bytes) -> bytes:
+    """16 kHz mono s16le PCM as a WAV file."""
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:
         w.setnchannels(1)
@@ -150,7 +151,7 @@ def asker(client: httpx.AsyncClient, url: str, token: Optional[str], model: Opti
     backend = Backend(url, token, model)
 
     async def ask(pcm: bytes) -> list:
-        wav = _wav(pcm.ljust(2 * SAMPLE_RATE, b"\0"))    # a backend may refuse under a second of audio
+        wav = as_wav(pcm.ljust(2 * SAMPLE_RATE, b"\0"))    # a backend may refuse under a second of audio
         try:
             body = await stt_client.send(client, backend, wav, filename="window.wav", content_type="audio/wav",
                                          language=language, patience=PATIENCE, sleep=sleep)

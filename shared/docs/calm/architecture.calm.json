@@ -2224,7 +2224,7 @@
      }
     }
    },
-   "description": "deferred transcription of a master recording (POST /meetings/{id}/transcribe, #525) via TRANSCRIPTION_SERVICE_URL",
+   "description": "deferred transcription of a master recording (POST /meetings/{id}/transcribe, #525) via TRANSCRIPTION_SERVICE_URL, decoded and sent in 30 s windows at the deferred tier",
    "protocol": "HTTPS",
    "metadata": [
     {

@@ -1,10 +1,12 @@
 """The routes, and the steps of one request in order."""
 from __future__ import annotations
 
+import asyncio
 import logging
+import math
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -19,6 +21,8 @@ from vexa_transcription.slots import Slots, read_tier
 from vexa_transcription.version import VERSION
 
 logger = logging.getLogger(__name__)
+
+TASKS = ("transcribe", "translate")
 
 
 def create_app(settings: Settings, transcriber: Transcriber, *, slots: Optional[Slots] = None) -> FastAPI:
@@ -60,7 +64,8 @@ def create_app(settings: Settings, transcriber: Transcriber, *, slots: Optional[
         body = {
             "status": "healthy" if transcriber.loaded else "unhealthy",
             "worker_id": model.worker_id,
-            "timestamp": datetime.utcnow().isoformat(),
+            # UTC, written without an offset.
+            "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(),
             "model": model.size,
             "device": model.device,
             "gpu_available": model.device == "cuda",
@@ -88,21 +93,28 @@ def create_app(settings: Settings, transcriber: Transcriber, *, slots: Optional[
         task: str = Form("transcribe"),
     ) -> dict:
         """`{text, language, language_probability, duration, segments}`. The loaded model answers whatever
-        `model` names. 400 for audio it cannot read, 503 with `Retry-After` when busy, 504 past the time limit."""
+        `model` names. 400 for audio it cannot read or a field it cannot use, 503 with `Retry-After` when busy,
+        504 past the time limit."""
         if not requested_model:
             raise HTTPException(status_code=400, detail="Model parameter is required")
+        if task not in TASKS:
+            raise HTTPException(status_code=400, detail="task must be transcribe or translate")
+        asked_temperature = _number("temperature", temperature)
+        max_speech_s = _number("max_speech_duration_s", max_speech_duration_s, endless=True)
+        min_silence_ms = _number("min_silence_duration_ms", min_silence_duration_ms, whole=True)
         tier = read_tier(transcription_tier or request.headers.get("X-Transcription-Tier"))
         async with slots.take(tier):
             started = time.time()
             logger.info(f"Received transcription request - tier={tier}, filename: {file.filename}, "
                         f"content_type: {file.content_type}")
             try:
-                audio = decode(await file.read())
+                # ffmpeg may take minutes over a long file; meanwhile the loop serves the other requests.
+                audio = await asyncio.to_thread(decode, await file.read())
                 answer = await best_attempt(
                     transcriber, audio, settings.decoding, time_limit_s=settings.load.time_limit_s,
-                    temperature=temperature, language=language, prompt=prompt, hotwords=hotwords, task=task,
-                    words="word" in timestamp_granularities or "word" in timestamp_granularities_array,
-                    max_speech_s=max_speech_duration_s, min_silence_ms=min_silence_duration_ms)
+                    temperature=asked_temperature or 0.0, language=language, prompt=prompt, hotwords=hotwords,
+                    task=task, words="word" in timestamp_granularities or "word" in timestamp_granularities_array,
+                    max_speech_s=max_speech_s, min_silence_ms=min_silence_ms)
             except HTTPException:
                 raise
             except Exception as e:
@@ -113,3 +125,17 @@ def create_app(settings: Settings, transcriber: Transcriber, *, slots: Optional[
             return answer
 
     return app
+
+
+def _number(name: str, value: Optional[str], *, whole: bool = False, endless: bool = False):
+    """A form field as a finite number, or positive infinity where `endless` (no cut); None when it is not sent
+    or is empty. 400 naming the field when it is not one, before a slot is taken."""
+    if value is None or not value.strip():
+        return None
+    try:
+        number = int(value) if whole else float(value)
+    except ValueError:
+        number = math.nan
+    if not (math.isfinite(number) or (endless and number == math.inf)):
+        raise HTTPException(status_code=400, detail=f"{name} must be a {'whole number' if whole else 'number'}")
+    return number

@@ -13,5 +13,5 @@ The service on a stand-in for the model: no GPU, no download, no network. `conft
 | `test_attempts.py` | which attempt becomes the answer; files that cannot be read; the API pages in production |
 | `test_formats.py` | which files are read, with the real ffmpeg, and its environment |
 | `test_load_management.py` | the number of requests at once by device, and the time limit that frees a slot |
-| `test_decode_off_the_loop.py` | the model works on its own thread, so `/health` answers meanwhile |
+| `test_decode_off_the_loop.py` | the file is read and the model works on threads of their own, so `/health` answers meanwhile |
 | `test_hotwords_warmup.py` | hot words reach the model; how the model is loaded and warmed up |

@@ -200,6 +200,62 @@ def test_a_fresh_job_can_start_while_the_pool_is_full_of_hung_jobs():
             f.result(timeout=5)
 
 
+class _EndlessModel:
+    """Stands in for WhisperModel while `hang` is set: its segments never end, as a model that decodes a
+    long file segment by segment. Each segment takes a few milliseconds of its thread."""
+
+    def __init__(self):
+        self.hang = threading.Event()
+        self.stop = threading.Event()
+        self.running = 0
+        self._lock = threading.Lock()
+
+    def transcribe(self, *_args, **_kwargs):
+        info = type("Info", (), {"language": "en", "language_probability": 1.0})()
+        if not self.hang.is_set():
+            return iter([_segment("ok")]), info
+        return self._endless(), info
+
+    def _endless(self):
+        with self._lock:
+            self.running += 1
+        try:
+            while not self.stop.is_set():
+                time.sleep(0.01)
+                yield _segment("again")
+        finally:
+            with self._lock:
+                self.running -= 1
+
+
+def _segment(text):
+    return type("Segment", (), {"start": 0.0, "end": 0.5, "text": text, "avg_logprob": -0.1,
+                                "compression_ratio": 1.0, "no_speech_prob": 0.0, "words": None})()
+
+
+def test_calls_past_their_time_limit_give_their_threads_back():
+    """Three calls whose model never finishes would hold every thread of a worker with two slots, and
+    every later request would wait behind them until it timed out too."""
+    model = _EndlessModel()
+    service = make_service(model, max_active=2, time_limit_s=0.3)
+    ask = {"files": {"file": ("a.wav", _silent_wav_bytes(), "audio/wav")}, "data": {"model": "m"}}
+    model.hang.set()
+    try:
+        for _ in range(3):
+            assert service.client.post("/v1/audio/transcriptions", **ask).status_code == 504
+        model.hang.clear()
+        for _ in range(100):
+            if model.running == 0:
+                break
+            time.sleep(0.02)
+        assert model.running == 0, "a call past its time limit still holds its thread"
+        answer = service.client.post("/v1/audio/transcriptions", **ask)
+        assert answer.status_code == 200
+        assert answer.json()["text"] == "ok"
+    finally:
+        model.stop.set()
+
+
 # --- the CPU-model startup warning: which MODEL_SIZE family it should fire for -----------------
 # meetings/transcription/deploy/docker-compose.cpu.yml already documents the CPU-safe/unsafe split (its
 # own default `small` keeps pace; `medium` sheds load with 503 and gets NO transcript) - the
