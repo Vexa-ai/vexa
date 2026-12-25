@@ -17,6 +17,7 @@ No database: `get_db` is overridden with fake sessions (the real-Postgres check 
 from datetime import datetime, timedelta
 
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import attributes as sa_attributes
 
 from vexa_identity.validation import api_keys
 from vexa_identity.db import get_db
@@ -67,6 +68,16 @@ class _Session:
 
     async def rollback(self):
         self.rollbacks += 1
+
+
+class _ExpiringSession(_Session):
+    """A rollback expires every loaded row, as a real session's does: reading one again needs the database."""
+
+    async def rollback(self):
+        await super().rollback()
+        for obj in self.row:
+            state = sa_attributes.instance_state(obj)
+            state._expire(state.dict, set())
 
 
 def _client(monkeypatch, session):
@@ -123,3 +134,12 @@ def test_on_postgres_the_read_is_bounded_and_the_stamp_never_waits(monkeypatch):
     assert "SKIP LOCKED" in update
     assert any("synchronous_commit" in s for s in session.sql)
     assert api_keys.LAST_USED_RESOLUTION == timedelta(seconds=60)
+
+
+def test_the_answer_reads_nothing_the_failed_stamp_expired(monkeypatch):
+    """The rollback after a failed stamp expires the key and its account; the answer is already read."""
+    session = _ExpiringSession(*_pair(), commit_raises=RuntimeError("canceling statement due to lock timeout"))
+    r = _validate(_client(monkeypatch, session))
+    assert r.status_code == 200, r.text
+    assert session.rollbacks == 1
+    assert r.json()["user_id"] == 42 and r.json()["scopes"] == ["bot"] and r.json()["key_id"] == 7
