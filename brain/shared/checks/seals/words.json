@@ -5105,6 +5105,7 @@
    "join": 4,
    "mail": 2,
    "makes": 2,
+   "min": 1,
    "moved": 7,
    "never": 8,
    "package": 29,
