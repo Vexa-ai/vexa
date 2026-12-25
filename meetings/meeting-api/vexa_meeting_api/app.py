@@ -445,7 +445,7 @@ def create_app(
     from functools import partial
 
     from vexa_meeting_api.bots.spawn.language_catalog import transcription_backend
-    from vexa_meeting_api.outputs.transcripts import publish_user_meeting_status
+    from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_status
     from vexa_meeting_api.outputs.upload import build_router as _build_upload_router
 
     async def _stt_backend(user_id: int) -> tuple:

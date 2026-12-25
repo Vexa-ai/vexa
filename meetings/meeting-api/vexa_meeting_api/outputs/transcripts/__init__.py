@@ -27,7 +27,6 @@ the shipped collector; this package imports nothing from conformance.
 """
 from __future__ import annotations
 
-from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_status
 from vexa_meeting_api.outputs.transcripts.app import create_app
 from vexa_meeting_api.outputs.transcripts.ingest import ingest
 from vexa_meeting_api.outputs.transcripts.ports import PubSub, RedisBus, TranscriptStore
@@ -36,7 +35,6 @@ from vexa_meeting_api.outputs.transcripts.stream_worker import consume_segments
 
 __all__ = [
     "create_app",
-    "publish_user_meeting_status",
     "ingest",
     "consume_segments",
     "signed_entry",

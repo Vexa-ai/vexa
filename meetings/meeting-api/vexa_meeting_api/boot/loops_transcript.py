@@ -15,8 +15,9 @@ import httpx
 from vexa_meeting_api.boot.parts import BootParts, Pass
 from vexa_meeting_api.bots.spawn.language_catalog import transcription_backend
 from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_status
 from vexa_meeting_api.outputs.transcribe.gap_words import GapWords
-from vexa_meeting_api.outputs.transcripts import publish_user_meeting_status, stream_worker
+from vexa_meeting_api.outputs.transcripts import stream_worker
 from vexa_meeting_api.outputs.transcripts.db_writer import db_writer_tick
 from vexa_meeting_api.outputs.upload.audio import asker
 
