@@ -81,6 +81,8 @@ lies between is not silence, but sound that was not sent. `reason` says why:
 | `chat_unreadable` | the bot cannot read the chat, for example because the host switched it off. It looks about every two seconds, drops what still waits, and goes on when it can read again, after it has read what was written meanwhile |
 | `participant_refused`, `permission_withdrawn` | the sound ended for everybody |
 
+`reason` may gain values within v1. A receiver treats a `reason` it does not know as sound off, as `on: false` already says.
+
 Sound captured while it is off is never sent later, and no `gap` counts it: `sound_state` says from when to when. When sound goes on
 again, the bot states the open streams right after `sound_state`.
 

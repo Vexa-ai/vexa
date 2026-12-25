@@ -63,7 +63,7 @@ async function call(turns: [(n: number) => number, number][], answer: Answer | (
   if (settleMs) await new Promise((r) => setTimeout(r, settleMs));
   await pipe.dispose();
   const c = pipe.coverage();
-  const lanes = (pipe as { laneLevels?: () => { lane: string; activeSec: number; activeRmsP50: number; activeRmsP10: number; overSilenceSec: number }[] }).laneLevels?.() ?? [];
+  const lanes = pipe.laneLevels();
   return { texts, missing: pipe.missingRanges(), c, line: formatCoverage(c), lanes };
 }
 

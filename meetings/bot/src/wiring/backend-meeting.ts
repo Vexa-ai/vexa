@@ -63,7 +63,7 @@ export function wireBackendMeeting(
   return {
     join: ending.watchRemoval(unread ? neverJoins(backend.join) : backend.join),
     pipeline: inv.chatNoticeFirst === true
-      ? { start: async () => { try { await pipeline.start(); } finally { cannotTell(); } }, stop: () => pipeline.stop() }
+      ? { start: async () => { try { await pipeline.start(); } finally { cannotTell(); } }, stop: (budgetMs?: number) => pipeline.stop(budgetMs) }
       : pipeline,
     acts: teeActs(plane.acts, {
       'in-meeting': createActDispatch(pagelessControllers(backend.name, plane.actAnswers)),

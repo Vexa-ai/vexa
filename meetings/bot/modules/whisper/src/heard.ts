@@ -13,9 +13,9 @@ export const VOICE_UNDER_SEND_LEVEL = 'voice heard, too quiet to send';
 export const VOICE_WITHOUT_TEXT_SEC = 1;
 
 /** The words a speech model writes, alone or in brackets, for music it heard (English, French, Spanish,
- *  Italian, German, Dutch, Polish, Turkish, Japanese, Chinese, Korean). */
-const MUSIC_WORDS = new Set(['music', 'musique', 'm\u00fasica', 'musica', 'musik', 'muziek', 'muzyka', 'm\u00fczik',
-  '\u97f3\u697d', '\u97f3\u4e50', '\uc74c\uc545']);
+ *  Italian, German, Dutch, Polish, Russian, Turkish, Japanese, Chinese, Korean). */
+const MUSIC_WORDS = new Set(['music', 'musique', 'm\u00fasica', 'musica', 'musik', 'muziek', 'muzyka',
+  '\u043c\u0443\u0437\u044b\u043a\u0430', 'm\u00fczik', '\u97f3\u697d', '\u97f3\u4e50', '\uc74c\uc545']);
 /** Whether an answer only marks music ("[Music]", "\u266a \u266a"): a melody passes the pitch check. */
 export function isMusicMarker(text: string): boolean {
   const core = text.toLowerCase().replace(/[\s[\](){}*\u266a\u266b\u266c.!\u2026-]+/gu, '');

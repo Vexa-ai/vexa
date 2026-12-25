@@ -55,6 +55,7 @@ export class EmptyTranscriptWatch {
         return sink.retract!(ids);
       } } : {}),
       ...(sink.progress ? { progress: (report) => sink.progress!(report) } : {}),
+      ...(sink.settle ? { settle: (budgetMs: number) => sink.settle!(budgetMs) } : {}),
     };
   }
 
@@ -69,8 +70,8 @@ export class EmptyTranscriptWatch {
         this.counts.audioSamples += frame[0].length;
         feedMixedAudio.apply(lane, frame);
       },
-      stop: async () => {
-        await stop.call(lane);
+      stop: async (budgetMs?: number) => {
+        await stop.call(lane, budgetMs);
         this.report();
       },
     });

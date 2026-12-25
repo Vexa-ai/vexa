@@ -59,8 +59,7 @@ async function call(signal: (n: number) => number, sec: number, answer: Answer) 
   now += 1000;
   await pipe.requestTranscription(301, true);
   await pipe.dispose();
-  return { texts: segments.filter((s) => s.completed && s.text.trim()).map((s) => s.text), missing: pipe.missingRanges(), levels: (pipe as { audioLevels?: () => { activeSec: number; activeRmsP50: number; overSilenceSec: number } }).audioLevels?.()
-    ?? { activeSec: 0, activeRmsP50: 0, overSilenceSec: -1 } };
+  return { texts: segments.filter((s) => s.completed && s.text.trim()).map((s) => s.text), missing: pipe.missingRanges(), levels: pipe.audioLevels() };
 }
 
 {

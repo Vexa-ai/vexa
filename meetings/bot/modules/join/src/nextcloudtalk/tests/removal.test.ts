@@ -38,8 +38,8 @@ function stubPage(leaveAt: number) {
       return undefined;
     },
   };
-  // What the join does with the call it was given (absent where the join keeps no call).
-  (api as any).rememberTalkCall?.(page, api.parseTalkCallUrl(CALL));
+  // What the join does with the call it was given.
+  api.rememberTalkCall(page, api.parseTalkCallUrl(CALL));
   return page;
 }
 

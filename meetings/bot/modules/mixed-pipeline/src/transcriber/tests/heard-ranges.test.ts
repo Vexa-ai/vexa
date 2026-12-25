@@ -18,7 +18,7 @@ const retry = () => new SttRetry({} as never, () => 0, () => {});
   r.recordHeard(0, 2000, UNSENT);
   r.recordHeard(5000, 7000, UNSENT);
   r.recordHeard(5000, 7000, NO_TEXT);
-  (r as unknown as { takeBackUnsent?: (fromMs: number, reason: string) => void }).takeBackUnsent?.(6000, UNSENT);
+  r.takeBackUnsent(6000, UNSENT);
   const left = r.missingRanges().map((m) => `${m.reason}@${m.startMs}`).sort();
   check('a quiet stretch a later turn reaches into is taken back; the others stay',
     left.join() === [`${NO_TEXT}@5000`, `${UNSENT}@0`].sort().join(), left.join());
