@@ -68,6 +68,15 @@ class TellsOomKill(Protocol):
 
 
 @runtime_checkable
+class FindsWorkloads(Protocol):
+    """What a backend adds when it can find a workload it spawned by its id alone (docker, k8s)."""
+
+    def find(self, workload_id: str) -> Optional[WorkloadHandle]:
+        """A handle for the workload, or None when the substrate has no such workload."""
+        ...
+
+
+@runtime_checkable
 class ListsWorkloads(Protocol):
     """What a backend adds when it can list the workloads it spawned (docker, k8s)."""
 

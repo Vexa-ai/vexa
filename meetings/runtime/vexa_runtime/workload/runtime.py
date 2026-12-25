@@ -20,7 +20,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
-from vexa_runtime.backends.port import Backend, ListsWorkloads, TellsOomKill, WorkloadHandle
+from vexa_runtime.backends.port import Backend, FindsWorkloads, ListsWorkloads, TellsOomKill, WorkloadHandle
 from vexa_runtime.backends.process.backend import ProcessBackend
 from vexa_runtime.profiles.deployment import default_registry
 from vexa_runtime.profiles.registry import ProfileRegistry
@@ -98,10 +98,9 @@ class Runtime:
         running (the orphaned-live-bot defect)."""
         h = self._handles.get(workload_id)
         if h is None:
-            finder = getattr(self.backend, "find", None)
-            if finder is not None:
+            if isinstance(self.backend, FindsWorkloads):
                 try:
-                    h = finder(workload_id)
+                    h = self.backend.find(workload_id)
                 except Exception:  # noqa: BLE001 — a failed lookup means "no handle", never a crash
                     h = None
                 if h is not None:
@@ -124,9 +123,9 @@ class Runtime:
 
         ``workload_id`` narrows it to that one workload (the lookup of an id this process holds no
         record of, see ``_record``). A record the store already holds is never replaced."""
-        lister = getattr(self.backend, "list_workload_containers", None)
-        if lister is None:
+        if not isinstance(self.backend, ListsWorkloads):
             return 0
+        lister = self.backend.list_workload_containers
         try:
             discovered = lister() if workload_id is None else lister(workload_id=workload_id)
         except Exception:  # noqa: BLE001 — discovery failure must not block the boot
