@@ -35,7 +35,7 @@ class OpenCandidate(Tool):
 
 
 class CandidatePerson(Tool):
-    """Say which person in People the open candidate is."""
+    """Say which person in People the open candidate is. Each call adds the person it names; one linked by mistake stays."""
     on = Candidate
     person = Ref(Person, required=True)
     steps = [do.link(About, frm=it, to=arg.person)]

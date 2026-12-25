@@ -69,7 +69,7 @@ def base_not_taken(top):
     named = os.environ.get("VEXA_PKG_BASE", "")
     if not named or base_ref(top) == named:
         return ""
-    return ("; VEXA_PKG_BASE %s was not taken: it counts only as a full 40-hex commit id that HEAD holds and that %s already holds, as "
+    return ("; VEXA_PKG_BASE %s was not taken: it counts only as a full commit id of 40 lower-case hex digits that HEAD holds and that %s already holds, as "
             "this clone has them" % (named[:64], " or ".join(BASE_BRANCHES)))
 
 
@@ -116,7 +116,7 @@ def packages_only(roots):
         try:
             base = git(top, "merge-base", "HEAD", base_ref(top))
         except NotMain:
-            raise NotMain("%s: HEAD shares no history with %s: package files are installed on top of it" % (top, base_ref(top)))
+            raise NotMain("%s: HEAD shares no history with %s: package files are installed on top of it%s" % (top, base_ref(top), base_not_taken(top)))
         changed = [x for x in git(top, "diff", "--name-only", "--no-renames", base).splitlines() if x]
         changed += [x for x in git(top, "ls-files", "--others", "--exclude-standard").splitlines() if x]
         mine = packages_prefix(top)

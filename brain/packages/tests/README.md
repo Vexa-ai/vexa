@@ -4,6 +4,7 @@
 |---|---|
 | `test_packages.py` | Starter with Base and the Shell, and the seven that make a whole brain: they compile, install in order with nothing in the way and change nothing the second time; pages use only the components of the Shell; no brain needed |
 | `test_as_shipped.py` | People, Meetings, Calls, Wiki and Jobs let nobody in but their own automations and name no record of a particular brain |
+| `test_entry_ranks.py` | no two sidebar entries stand under one section at one rank, as the views' `under` and `rank` say them in plain values (installer/run_tests.py runs it) |
 | `test_one_or_the_other.py` | People and Calls stand in the place of Starter: an install of both is refused, and nothing of it is written |
 | `test_on_a_real_brain.py` | the commands of [`../README.md`](../README.md) as written, from a git clone and from a released copy without git; then every tool of Starter, and that nobody else sees what a person keeps |
 | `agent.py` | the agent's side of it: a session over `/mcp`, with one person's token |
