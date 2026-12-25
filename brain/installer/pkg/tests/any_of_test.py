@@ -30,5 +30,11 @@ for bad, why in (('{"On": [do.require(on="record", field="x", value=1)]}', "no s
     except Refused:
         check("any_of refuses " + why, True)
 
+DOC = BASE.replace('"""j"""', '"""Sends the weekly digest"""')
+named = sets(DOC % '{"": [do.require(on="record", field="x", value=1)], "Admins": [do.require(on="record", field="y", value=2)]}')
+check("any_of: a name that fits keeps every word", named["JAdmins"].doc == "Sends the weekly digest · Admins", named["JAdmins"].doc)
+long = sets(BASE.replace('"""j"""', '"""%s"""' % ("word " * 30).strip()) % '{"": [do.require(on="record", field="x", value=1)], "On": [do.require(on="record", field="y", value=2)]}')
+check("any_of: a name that does not fit is cut at a word", len(long["JOn"].doc) <= 120 and long["JOn"].doc.endswith("word · On"), long["JOn"].doc)
+
 print("any_of: %s" % ("%d failed" % len(fails) if fails else "all ok"))
 sys.exit(1 if fails else 0)
