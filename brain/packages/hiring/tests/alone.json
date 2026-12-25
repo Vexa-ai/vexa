@@ -1,0 +1,15 @@
+{
+ "records": {
+  "ada": {"kind": "Candidate", "name": "Ada Brook", "role": "Support engineer", "stage": "interview", "source": "referral", "next_interview_at": "2026-01-08T10:00:00Z"},
+  "cy": {"kind": "Candidate", "name": "Cy Moreno", "role": "Account executive", "stage": "screen", "source": "post", "next_interview_at": "2026-01-07T15:00:00Z"},
+  "dee": {"kind": "Candidate", "name": "Dee Hart", "role": "Support engineer", "stage": "hired", "source": "search", "next_interview_at": ""}
+ },
+ "links": [],
+ "outside": {},
+ "pages": {"ada": {"people": []}},
+ "tools": [
+  {"as": "ann", "on": "cy", "tool": "invite_hiring", "with": {}, "leaves": {"kind": "Candidate", "stage": "interview"}},
+  {"as": "ann", "on": "ada", "tool": "offer_them_hiring", "with": {}, "leaves": {"kind": "Candidate", "stage": "offer"}},
+  {"as": "ann", "on": "ada", "tool": "decline_hiring", "with": {"from": "offer"}, "leaves": {"kind": "Candidate", "stage": "declined"}}
+ ]
+}

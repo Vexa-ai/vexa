@@ -1,0 +1,12 @@
+# Hiring
+
+A hiring desk, as a package alone: candidates for open roles, from the first contact to hired or declined, with their next interview.
+
+| Folder | What it declares |
+| --- | --- |
+| [`models/`](models/README.md) | `Candidate` and the stages: applied, screen, interview, offer, hired, declined |
+| [`views/`](views/README.md) | the Candidates list with its bar of stages, a candidate's page, the Next interviews box on the home page |
+| [`tools/`](tools/README.md) | add a candidate, open one; the moves come with it |
+| [`tests/`](tests/README.md) | made-up candidates, and what each page and tool must give |
+
+It uses Base, the Shell and People, and adds to the home only at its extension point.
