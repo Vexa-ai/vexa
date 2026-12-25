@@ -1,6 +1,6 @@
-"""Profile → Runnable registry. A `profile` is opaque in runtime.v1; the kernel resolves it to
+"""Profile → Runnable registry. A `profile` is opaque in runtime.v1; the Runtime resolves it to
 HOW to run it — an `image` (container backends) and/or a `command` (process backend / container
-override). The contract never sees this; it's kernel config (policy), per deployment.
+override). The contract never sees this; it's Runtime config (policy), per deployment.
 
 This is the REAL registry (it replaces the old `test-sleep` stub). It resolves the workload kinds
 the control plane spawns, derived from 0.11's `profiles.yaml`:

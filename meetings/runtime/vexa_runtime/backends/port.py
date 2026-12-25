@@ -1,4 +1,4 @@
-"""The Backend port — the kernel's one dependency on HOW a workload runs. The kernel orchestrates the
+"""The Backend port — the Runtime's one dependency on HOW a workload runs. The Runtime orchestrates the
 lifecycle; a backend just starts/observes/stops a workload. docker/k8s implement this same Protocol."""
 from __future__ import annotations
 
@@ -30,12 +30,12 @@ class Backend(Protocol):
         test_room: bool = False,
     ) -> WorkloadHandle:
         """Start the workload. ``avoid_nodes`` (``WorkloadSpec.avoidNodes``) asks the k8s backend for a
-        preferred anti-affinity to those nodes; the kernel passes it only when the spec sets it, and
+        preferred anti-affinity to those nodes; the Runtime passes it only when the spec sets it, and
         docker/process accept and ignore it (one host, nothing to avoid). ``test_room`` (a spec whose
         ``resourceClass`` is ``test_room_*``) asks the k8s backend for the test-room placement; passed
         likewise only when true.
 
-        ``resources`` is the effective sizing the kernel resolved (the spec's
+        ``resources`` is the effective sizing the Runtime resolved (the spec's
         own, else the profile's deployment default); ``None`` means unsized — today's behaviour.
 
         ENFORCEMENT IS PER-SUBSTRATE and deliberately NOT claimed at parity: only the k8s backend

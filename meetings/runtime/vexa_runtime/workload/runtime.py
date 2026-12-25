@@ -1,5 +1,5 @@
-"""The runtime kernel — orchestrates a workload through the runtime.v1 lifecycle over a Backend,
-emitting RuntimeEvents on every transition. `profile` is opaque: the kernel maps it to a
+"""The Runtime — orchestrates a workload through the runtime.v1 lifecycle over a Backend,
+emitting RuntimeEvents on every transition. `profile` is opaque: the Runtime maps it to a
 runnable via a registry (policy/config), but the contract never sees the command.
 
 Persistence is via the WorkloadStore port: the (spec, status) pair lives in the store (InMemory by

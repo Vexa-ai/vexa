@@ -315,7 +315,7 @@ def build_pod(
     metadata: dict = {
         "name": name,
         # Adoption labels (the orphaned-live-bot fix): a recreated runtime re-discovers its
-        # still-running Pods by this label pair and re-registers them (see the kernel's adopt()).
+        # still-running Pods by this label pair and re-registers them (see the Runtime's adopt()).
         "labels": {MANAGED_LABEL: "true", WORKLOAD_ID_LABEL: k8s_label_value(workload_id),
                    **({INSTANCE_LABEL: k8s_label_value(instance)} if instance else {}),
                    **runnable.labels},
@@ -329,7 +329,7 @@ def build_pod(
     if subdomain:
         metadata["labels"][SUBDOMAIN_LABEL] = subdomain
 
-    # restart=Never: the kernel owns restart policy, so the Pod must not resurrect itself.
+    # restart=Never: the Runtime owns restart policy, so the Pod must not resurrect itself.
     # A workload is not a cluster client: it gets no ServiceAccount token, and no service-link env
     # enumerating every Service in the namespace.
     pod: dict = {

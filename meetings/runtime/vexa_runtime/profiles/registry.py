@@ -9,8 +9,8 @@ from vexa_runtime.profiles.runnable import Profile, Runnable
 
 
 class ProfileRegistry:
-    """Resolves a profile name → Runnable (what the kernel needs) and exposes the full Profile
-    (for enforcement defaults). Unknown names resolve to None so the kernel returns the 400 the
+    """Resolves a profile name → Runnable (what the Runtime needs) and exposes the full Profile
+    (for enforcement defaults). Unknown names resolve to None so the Runtime returns the 400 the
     contract expects."""
 
     def __init__(self, runnables_or_profiles) -> None:

@@ -52,32 +52,32 @@ def test_k8s_backend_with_no_namespace_refuses_to_boot(monkeypatch, tmp_path):
     assert _build_backend()._ns == "vexa-sa"
 
 
-# ── RUNTIME_STOP_GRACE_SEC → kernel stop-poll wiring ─────────────────────────────
-# The backends' terminate() already honoured the env, but the kernel's stop() polled for its own
+# ── RUNTIME_STOP_GRACE_SEC → Runtime stop-poll wiring ─────────────────────────────
+# The backends' terminate() already honoured the env, but the Runtime's stop() polled for its own
 # grace_sec — stuck at the 5.0 constructor default because build_production_app never set it. On
 # k8s (terminate returns immediately, pod phase stays Running during graceful deletion) that meant
-# a force-kill at t≈5: the 30s grace was a dead letter. _kernel_grace_sec derives the kernel window
-# from the SAME env + a margin so the kernel's force-kill lands strictly AFTER the substrate grace.
+# a force-kill at t≈5: the 30s grace was a dead letter. _stop_wait_sec derives the Runtime window
+# from the SAME env + a margin so the Runtime's force-kill lands strictly AFTER the substrate grace.
 
-def test_kernel_grace_follows_runtime_stop_grace_env(monkeypatch):
-    from vexa_runtime.__main__ import _kernel_grace_sec
+def test_stop_wait_follows_runtime_stop_grace_env(monkeypatch):
+    from vexa_runtime.__main__ import _stop_wait_sec
 
     monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "30")
-    assert _kernel_grace_sec() == 35.0                      # backend grace + margin
+    assert _stop_wait_sec() == 35.0                      # backend grace + margin
 
     monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "120")
-    assert _kernel_grace_sec() == 125.0
+    assert _stop_wait_sec() == 125.0
 
     monkeypatch.delenv("RUNTIME_STOP_GRACE_SEC", raising=False)
-    assert _kernel_grace_sec() == 35.0                      # default 30 + margin
+    assert _stop_wait_sec() == 35.0                      # default 30 + margin
 
     monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "0")
-    assert _kernel_grace_sec() == 6.0                       # never less than one second + margin
+    assert _stop_wait_sec() == 6.0                       # never less than one second + margin
 
 
 def test_production_runtime_gets_the_env_grace(monkeypatch):
-    """The wiring itself: build_production_app constructs Runtime(grace_sec=_kernel_grace_sec()) —
-    the kernel's stop-poll window reflects the env, not the 5.0 constructor default."""
+    """The wiring itself: build_production_app constructs Runtime(grace_sec=_stop_wait_sec()) —
+    the Runtime's stop-poll window reflects the env, not the 5.0 constructor default."""
     from vexa_runtime.__main__ import build_production_app
 
     monkeypatch.setenv("RUNTIME_BACKEND", "process")        # no docker daemon needed
