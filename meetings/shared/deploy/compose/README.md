@@ -85,7 +85,7 @@ recordings stay in the old volume and do not play back from the new storage unti
 `make -C meetings/shared/deploy/compose migrate-storage`. Update `.env`'s old endpoint to `storage:9000` as shown
 in the [upgrade guide](../../../../shared/docs/docs/upgrade-from-minio.mdx).
 
-`.env.example` documents every variable (faithful to the 0.11 `meetings/shared/deploy/compose` names: `DB_*`,
+`.env.example` documents every variable (`DB_*`,
 `REDIS_URL`, `ADMIN_TOKEN`, `INTERNAL_API_SECRET`, `MINIO_*`, `BROWSER_IMAGE`,
 `DOCKER_GID`, `*_HOST_PORT`).
 

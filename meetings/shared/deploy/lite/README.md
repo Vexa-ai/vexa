@@ -122,7 +122,7 @@ The repo-root `.env` (auto-seeded from `meetings/shared/deploy/compose/.env` if 
 | `TRANSCRIPTION_MODEL` | — | STT model id sent on every request — required by backends that validate it (Groq `whisper-large-v3-turbo`, vLLM's served name). Unset → `whisper-1` |
 | `DEFAULT_TRANSCRIPTION_LANGUAGE` | — | The language bots transcribe in when neither the request nor the person says (e.g. `de`). See [Transcription language](https://docs.vexa.ai/how-to/transcription-language) |
 | `DEFAULT_TRANSCRIPTION_ALLOWED_LANGUAGES` | — | Codes detection is restricted to, comma-separated, no spaces (e.g. `de,en`) |
-| `ADMIN_TOKEN` | minted per boot | admin API token (the stack's shared admin secret). It used to default to the published literal `changeme`; the entrypoint now mints a random one per boot when you set none, and admin-api/meeting-api refuse any published placeholder outright. Set it when something OUTSIDE the container has to present it. |
+| `ADMIN_TOKEN` | minted per boot | admin API token (the stack's shared admin secret). Minted per boot when unset; admin-api and meeting-api refuse a published placeholder. Set it when something OUTSIDE the container has to present it. |
 | `ADMIN_API_HOST` | `127.0.0.1` | where admin-api (`:8001`) listens. `0.0.0.0` lets another container on a private network create users and keys; plain HTTP, never publish it |
 | `RUNTIME_WORKLOAD_UID_BASE` / `_SLOTS` | `1500000000` / `1000000` | the uids meeting bots run as. In a rootless container name a range it maps, e.g. `40000` / `20000` |
 | `IMAGE_TAG` | `latest` | the `vexaai/vexa-lite` tag to pull (a local `vexa-lite:dev` build wins) |
