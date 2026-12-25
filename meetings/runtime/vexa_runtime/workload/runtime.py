@@ -31,7 +31,7 @@ from vexa_runtime.spec.shapes import RuntimeEvent, RuntimeState, StopReason, Wor
 from vexa_runtime.workload.clock import Clock, SystemClock
 from vexa_runtime.workload.errors import QuotaExceeded, StartFailed
 from vexa_runtime.workload.launch_record import launch_annotation, read_launch
-from vexa_runtime.workload.states import exit_reason
+from vexa_runtime.workload.exit_reason import exit_reason
 from vexa_runtime.workload.store import InMemoryStore, OwnerResolver, WorkloadRecord, WorkloadStore, default_owner
 
 logger = logging.getLogger("vexa_runtime.workload")
