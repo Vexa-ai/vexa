@@ -61,7 +61,6 @@ def _fill(store, mid, run, start):
 
 def test_only_one_of_two_writers_at_the_same_moment_stores_its_words():
     async def check(store, sf, meeting, now, start):
-        won = set()
         for i in range(30):
             mid = await meeting()
             run = await store.start_gap_fill(mid, now, lease_sec=720)
@@ -79,8 +78,32 @@ def test_only_one_of_two_writers_at_the_same_moment_stores_its_words():
             filled, refused = await asyncio.gather(fill(), asked())
             assert await _sources(store, mid) == (["recording"] if filled else ["deferred"])
             assert refused == ("changed" if filled else None)
-            won.add(filled)
-        assert won == {True, False}
+
+    asyncio.run(_with_meeting(check))
+
+
+def test_a_fill_stored_before_the_transcription_starts_keeps_its_words():
+    async def check(store, sf, meeting, now, start):
+        mid = await meeting()
+        run = await store.start_gap_fill(mid, now, lease_sec=720)
+        assert await _fill(store, mid, run, start)
+        held = await store.start_transcription_run(7, mid, lease_sec=720, counted=False)
+        assert await store.replace_transcript(mid, held["run_id"], [_row("deferred", 1.0)], replaced=[],
+                                              outcome={}) == "changed"
+        assert await _sources(store, mid) == ["recording"]
+
+    asyncio.run(_with_meeting(check))
+
+
+def test_a_transcription_started_before_the_fill_stores_keeps_its_words():
+    async def check(store, sf, meeting, now, start):
+        mid = await meeting()
+        run = await store.start_gap_fill(mid, now, lease_sec=720)
+        held = await store.start_transcription_run(7, mid, lease_sec=720, counted=False)
+        assert not await _fill(store, mid, run, start)
+        assert await store.replace_transcript(mid, held["run_id"], [_row("deferred", 1.0)], replaced=[],
+                                              outcome={}) is None
+        assert await _sources(store, mid) == ["deferred"]
 
     asyncio.run(_with_meeting(check))
 
