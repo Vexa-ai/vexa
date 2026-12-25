@@ -5,6 +5,7 @@
 interface TranscriptSegment {
     text: string;
     speaker?: string;
+    /** ISO 8601; a time with no zone is read as UTC (see `parseUTCTimestamp`). */
     absolute_start_time: string;
     /** May be missing or null on a segment that is still open; the start time then stands for it. */
     absolute_end_time?: string | null;
@@ -41,11 +42,12 @@ interface SegmentGroup<T extends TranscriptSegment = TranscriptSegment> {
  * Mutable state container for the two-map transcript model.
  *
  * - `confirmed`: segments keyed by segment_id (or absolute_start_time fallback).
- *   Append-only — each confirmed segment upserts by key.
+ *   Each confirmed segment upserts by key; `retractSegments` removes one by id.
  * - `pendingBySpeaker`: per-speaker array of draft segments, fully replaced on
  *   each WebSocket tick for that speaker.
  *
- * Passed to `bootstrapConfirmed`, `applyTranscriptTick`, and `recomputeTranscripts`.
+ * Passed to `bootstrapConfirmed`, `applyTranscriptTick`, `retractSegments` and
+ * `recomputeTranscripts`.
  */
 interface TranscriptState<T extends TranscriptSegment = TranscriptSegment> {
     confirmed: Map<string, T>;
