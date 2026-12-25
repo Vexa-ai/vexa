@@ -30,14 +30,19 @@ def compiled(name, root):
 
 
 def with_used(name, root):
-    """{package: its parts}: the package and every package it uses, on and on, each after the ones it uses"""
-    done = {}
+    """{package: its parts}: the package and every package it uses, on and on, each after the ones it uses. Packages that use
+    each other are refused, by their names."""
+    done, open_now = {}, []
 
     def put(one):
+        if one in open_now:
+            raise SystemExit("packages that use each other: " + " -> ".join(open_now[open_now.index(one):] + [one]))
         if one not in done:
+            open_now.append(one)
             parts = compiled(one, root)
             for used in parts["release.json"].get("uses") or {}:
                 put(used.lower())
+            open_now.pop()
             done[one] = parts
 
     put(name)
@@ -95,13 +100,15 @@ def differs_in_tools(brain, tools, outside, cases):
         except NotAnswered as error:
             wrong.append("%s: %s" % (name, error))
             continue
-        record = next((one["id"] for one in out if "id" in one), None)
+        record = next((one["id"] for one in out if one and "id" in one), None)       # a get that found nothing answers None
+        if record is None and None in out and ("leaves" in case or "existing" in case):
+            wrong.append("%s: found no record" % name)                                # and the run goes on
         if record:
             made["@" + name] = record
             body = json.loads(brain.records[record]["body"])
             wrong += ["%s: leaves %s %s, not %s" % (name, field, json.dumps(body.get(field)), json.dumps(value))
                       for field, value in case.get("leaves", {}).items() if body.get(field) != value]
-        if "existing" in case and bool(out[0].get("existing")) != case["existing"]:
+        if "existing" in case and out[0] is not None and bool(out[0].get("existing")) != case["existing"]:
             wrong.append("%s: the record was %s" % (name, "there already" if out[0].get("existing") else "new"))
         wrong += ["%s: does not ask %s with %s" % (name, call, json.dumps(args))
                   for call, args in case.get("asks", {}).items() if (call, args) not in outside.asked]

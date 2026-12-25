@@ -1,0 +1,1 @@
+- **`python3 alone.py` refuses packages that use each other, by their names.** Two packages that name each other under `uses` now end the run with the names in their order instead of a crash, and a tool step whose `get` finds no record no longer stops the run.
