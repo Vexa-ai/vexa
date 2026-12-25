@@ -17,6 +17,8 @@ const newPage = () => Object.assign(new EventTarget(), { visibilityState: "visib
 let page = newPage();
 let me = 7;
 let notes = 0;
+/** The person's switch for recording a room, as Vexa answers it. */
+let switchedOn = true;
 /** The answers to the next requests to delete; 200 after them. */
 let deletes: number[] = [];
 const deleted: string[] = [];
@@ -57,7 +59,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   Object.assign(mic, { open: [], refused: false, opensIn: 0 });
   deletes = [];
-  me = 7; notes = 0; sockets = []; deleted.length = 0; stored.clear();
+  me = 7; notes = 0; switchedOn = true; sockets = []; deleted.length = 0; stored.clear();
   status = { status: "active", data: {} };
   segments = [];
   page = newPage();
@@ -69,6 +71,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     if (url === "/api/auth/me") return Response.json({ user: { id: me } });
     if (url === "/api/auth/logout") return Response.json({});
+    if (url === "/api/vexa/user/settings") return Response.json({ settings: { in_person: switchedOn ? "in-person.v1" : "" } });
     if (init?.method === "DELETE") {
       const answer = url.includes("/meetings/") && !url.includes("/voices") ? deletes.shift() ?? 200 : 200;
       if (answer === 200) deleted.push(url);
@@ -120,6 +123,28 @@ describe("a room recording", () => {
     expect(state()).toMatchObject({ phase: "done", problem: null, missed: [] });
     expect(sockets[0].got).toBeGreaterThanOrEqual(99);
     expect(stored.has("vexa-room-recording")).toBe(false);
+  });
+
+  it("makes no meeting when recording a room is switched off for the account", async () => {
+    switchedOn = false;
+    await start();
+    await talk(2);
+    expect(notes).toBe(0);
+    expect(state().phase).not.toBe("recording");
+    expect(state().problem).toContain("switched off");
+  });
+
+  it("records no more parts once switched off in another tab", async () => {
+    await start();
+    await talk(2);
+    expect(notes).toBe(1);
+    switchedOn = false;
+    // The next part is asked for when the first one is full; here, by its own end.
+    sockets[0].say({ type: "error", error: "max_duration" });
+    await talk(5);
+    expect(notes).toBe(1);
+    expect(state().phase).toBe("done");
+    expect(state().problem).toContain("switched off");
   });
 
   it("makes no meeting when the microphone is refused", async () => {

@@ -9,7 +9,7 @@ import { openLiveSocket } from "@/lib/live-socket";
 import { createFramer, FRAMES_PER_SEC, loudness, type Chunk } from "@/lib/room/framer";
 import { openMicrophone } from "@/lib/room/microphone";
 import { createSender, type Note, type Sender, type SocketLike } from "@/lib/room/sender";
-import { withdrawVoices } from "@/lib/room/voices";
+import { readSwitch, withdrawVoices } from "@/lib/room/voices";
 import { useAuthStore } from "@/stores/auth-store";
 
 export type Phase = "idle" | "starting" | "recording" | "paused" | "finishing" | "done";
@@ -121,8 +121,15 @@ async function sameOwner(owner: string): Promise<boolean> {
   return idOf(((await response.json()) as { user?: { id?: unknown } }).user) === owner;
 }
 
+const SWITCHED_OFF = "Recording a room is switched off for your account. Nothing more is recorded.";
+
 async function createNote(owner: string, wanted: () => boolean): Promise<Note> {
   if (!(await sameOwner(owner))) throw new VexaAPIError("You are not signed in as the person who started this recording.", 401);
+  // Asked anew for every part: switched off in another tab, it records no more here either.
+  if (!(await readSwitch())) {
+    if (wanted() && get().parts.length) setTimeout(() => discardUnsent(SWITCHED_OFF), 0);
+    throw new VexaAPIError(SWITCHED_OFF, 403);
+  }
   const meeting = await vexaAPI.createVoiceNote("Room");
   const note = { id: meeting.id, nativeId: meeting.platform_specific_id };
   // Seen in the list of meetings too: a room recording is a beta.
