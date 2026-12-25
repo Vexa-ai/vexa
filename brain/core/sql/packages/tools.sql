@@ -69,7 +69,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     FROM public.link g JOIN public.landed d ON d.scope = g.src AND d.setup = g.dst   -- the current version on that scope only
     JOIN public.node s ON s.id = g.dst JOIN public.link l ON l.dst = s.id AND l.kind = 5 JOIN public.node t ON t.id = l.src
    WHERE g.kind = 110 AND g.src = ANY (public.core_groups())   -- the caller, its groups and "all"; none once it has ended
-     AND public.core_kind_of(t.id) = 'Tool'
+     AND (EXISTS (SELECT 1 FROM public.record_head h WHERE h.node = l.src AND h.kind = 'Tool')          -- the head first; the body only
+          OR (NOT EXISTS (SELECT 1 FROM public.record_head h WHERE h.node = l.src) AND public.core_kind_of(l.src) = 'Tool'))   -- of a record with none
      AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = t.id)
      AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = s.id)
    GROUP BY t.id, t.body, t.rev, s.id, t.by
