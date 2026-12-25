@@ -16,7 +16,7 @@ BEGIN
   IF owner = person THEN          -- the group's own maker may change both ends already: no loan needed
     PERFORM fx.as_(owner); INSERT INTO public.link (src, dst, kind) VALUES (person, grp, 1); RETURN;
   END IF;
-  PERFORM fx.as_(owner);  INSERT INTO public.link (src, dst, kind, until) VALUES (person, grp, 3, now() + interval '1 hour');
+  PERFORM fx.as_(owner);  INSERT INTO public.link (src, dst, kind, until) VALUES (person, grp, 3, NULL);
   PERFORM fx.as_(person); INSERT INTO public.link (src, dst, kind) VALUES (person, grp, 1);
   PERFORM fx.as_(owner);  DELETE FROM public.link WHERE src = person AND dst = grp AND kind = 3;
 END$$;

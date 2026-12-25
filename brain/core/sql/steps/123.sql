@@ -9,7 +9,6 @@
 --              right of their own to change it before the erase, the longest held; and where nobody had, the place stays with the tombstone and
 --              whoever may still change the record may end what the erased maker gave. NARROWER: what the erased person gave on others'
 --              records ends, but for the last right to change one. Nobody new reads or changes anything.
---              The first right to change a record is written by the core only as the record is made
 --              GONE with the person, where it stayed before: a record on which somebody else's right to change ran out and nobody else sees;
 --              records of a kind declared erase.person:<Kind> that nobody else reads; a group only they were in; what
 --              their own records wrote on others' records, but the change record, limits and the sum of what was used; the tool sessions of
@@ -20,13 +19,15 @@
 --              them as ended from then on; 'resume' takes it back when the erase did not run (core_erase_stop, the person's own only)
 -- Use          a use given back (zero or less) on a meter whose limit a newer setup dropped goes through, so long as the sum stays at zero or more
 -- Speed        the tools landed for the caller are found by the records' heads, and only a record with no head is read for its kind
--- Way back     a new step with the functions of step 122; the functions this step adds are then called by nothing
--- from_sql: 31cc4c6e7942417d
+-- Way back     a new step with the functions of step 122; the functions this step adds are then called by nothing. Going back to 122 opens nothing
+--              that 122 closes: the first right to change a record and a right that ends stay as 122 keeps them
+-- from_sql: 3e9678674fc20e19
 -- compat_min: 56
 SET ROLE core_owner;
 
 CREATE OR REPLACE FUNCTION core_laws(op text, l public.link) RETURNS public.core_answer LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE told boolean := false; me uuid := public.core_caller(); adding boolean := op <> 'end'; ok boolean; why text; opg boolean := false; g uuid; passed boolean := false;
+        e timestamptz;
         everyone CONSTANT uuid := '00000000-0000-0000-0000-000000000001';
 BEGIN
   IF op = 'make' THEN
@@ -134,6 +135,13 @@ BEGIN
                          AND NOT public.core_changes_apart(me, l.src, l.kind, l.dst))) THEN
     ok := false; why := 'nobody moves the end of a right they hold to a later time';
   END IF;
+  -- a right to change with an end gives no more time than it has
+  IF ok AND op = 'add' AND l.kind IN (1, 2, 3, 5) THEN
+    e := public.core_change_end(CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END);
+    IF e < 'infinity'::timestamptz AND (l.kind IN (1, 5) OR l.until IS NULL OR l.until > e) THEN
+      ok := false; told := true; why := 'a right to change that ends gives no more time than it has';
+    END IF;
+  END IF;
   -- a bounded caller gives up its own grant or leaves; it adds none, and removes nobody else's. What it may add is its own person
   -- node's first change link, which the core writes
   IF ok AND l.kind IN (1, 2, 3, 5) AND public.core_bounded_until() IS NOT NULL THEN
@@ -143,28 +151,6 @@ BEGIN
     told := false; why := 'a session with a time bound gives no right, joins and files nothing, and ends only its own';
   END IF;
   RETURN (ok, CASE WHEN ok IS NOT TRUE THEN why END, told)::public.core_answer;   -- a link with an end missing is not known here: the table refuses it
-END$$;
-
-CREATE OR REPLACE FUNCTION node_owner() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE me uuid := public.core_caller(); b timestamptz := public.core_bounded_until(); bt text := current_setting('core.bounded', true); op uuid;
-BEGIN
-  IF public.core_caller_ended() THEN RAISE EXCEPTION 'caller % has ended: no new node', me USING ERRCODE = '42501'; END IF;
-  PERFORM set_config('core.new_node', NEW.id::text, true);   -- the one node whose first change link core_laws lets in
-  IF b IS NULL OR NEW.id = me THEN
-    INSERT INTO public.link (src, dst, kind) VALUES (me, NEW.id, 3);
-    INSERT INTO public.core_creator (node, holder) VALUES (NEW.id, me);
-    RETURN NULL;
-  END IF;
-  op := public.core_operator();
-  IF op IS NULL OR op = me THEN RAISE EXCEPTION 'a bounded caller needs an operator other than itself' USING ERRCODE = '42501'; END IF;
-  -- the two links are the operator's acts, stamped by = operator (as core_join acts as each side): the sweep never counts
-  -- them as the maker's, and the laws protect them as the creator's. The caller and the mark are put back before anything else runs.
-  PERFORM set_config('core.caller', op::text, true); PERFORM set_config('core.bounded', '', true);
-  INSERT INTO public.link (src, dst, kind) VALUES (op, NEW.id, 3);               -- the node's first change link: the operator's, lasting
-  INSERT INTO public.core_creator (node, holder) VALUES (NEW.id, op);
-  INSERT INTO public.link (src, dst, kind, until) VALUES (me, NEW.id, 3, b);     -- the maker's change, ending at the bounded time
-  PERFORM set_config('core.caller', me::text, true); PERFORM set_config('core.bounded', bt, true);
-  RETURN NULL;
 END$$;
 
 CREATE OR REPLACE FUNCTION core_filing_stale() RETURNS TABLE (writer uuid, node uuid) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$

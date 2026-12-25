@@ -109,7 +109,7 @@ class World:
         """TEST-DATA STAND-IN, not how a person joins a group (that is core/sql/access/joining.sql): a member link needs change on
         both ends, and nobody holds both on a person and a group. Here the group's owner lends the person `change` on the group,
         the person adds the link, the owner takes the loan back."""
-        w.must(owner, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, 3, now() + interval '1 hour')", (person, group))
+        w.must(owner, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, 3, NULL)", (person, group))
         w.link(person, person, group, MEMBER)
         w.unlink(owner, person, group, CHANGE)
     def race(w, jobs):

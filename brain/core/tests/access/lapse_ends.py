@@ -10,19 +10,27 @@ P = person(w, 2, "the owner"); Z = person(w, 3, "Zoe"); Y = person(w, 4, "let in
 WK = w.one("SELECT id::text FROM core_worker_id")
 note = lambda t: new(w, P, {"kind": "Note", "text": t})
 until = lambda who, n, s, kind=CHANGE: w.must(P, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, %s, now() + make_interval(secs => %s))", (who, n, kind, s))
+# what is made under a right with an end is made while it still lasts, and the owner then gives it its end: a right that ends gives no more
+# time than it has, so this is how such things came to be before that held, and how the clock still finds them
+later = []
+def lasting(who, n, s, kind=CHANGE): w.must(P, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, %s)", (who, n, kind)); later.append((who, n, s, kind))
+def shorten():
+    for who, n, s, kind in later: w.must(P, "UPDATE link SET until = now() + make_interval(secs => %s) WHERE src = %s AND dst = %s AND kind = %s", (s, who, n, kind))
+    later.clear()
 clock = lambda: w.run(WK, "SELECT lapsed FROM core_lapse_due(500)")[0][0]          # as the running service calls it
 sees = lambda who, n: w.may(who, n)
 renew = "UPDATE link SET until = %s WHERE src = %s AND dst = %s AND kind = %s"
 
 filed, shared, own_see, by_group, member_filed, kept, byhand = map(note, ("filed", "shared", "own see", "own group", "filed by a member", "kept", "by hand"))
-for n in (filed, shared, own_see, by_group, kept): until(Z, n, 3)
-until(Z, byhand, 3600)
+for n in (filed, shared, own_see, by_group, kept): lasting(Z, n, 3)
+lasting(Z, byhand, 3600)
 mine = new(w, Z, {"kind": "Collection", "name": "Zoe's"}); hers = group(w, Z, "Zoe's group")
 for n in (filed, byhand): w.link(Z, n, mine, IN)
 w.link(Z, Y, shared, SEE); w.link(Z, Z, own_see, SEE); w.link(Z, hers, by_group, CHANGE); w.link(Z, Y, kept, SEE)
 team = group(w, P, "team"); w.join(P, Z, team); w.link(P, team, kept, CHANGE)       # another right, with no end, on `kept`
-crew = group(w, P, "crew"); w.join(P, M, crew); until(crew, member_filed, 3)
+crew = group(w, P, "crew"); w.join(P, M, crew); lasting(crew, member_filed, 3)
 box = new(w, M, {"kind": "Collection", "name": "the member's"}); w.link(M, member_filed, box, IN)
+shorten()
 C.add("while the right lives, all of it holds", all((sees(Y, shared), sees(Z, own_see), w.may(Z, by_group, CHANGE), sees(M, member_filed))))
 
 # ---- the end is not the holder's to move
@@ -32,8 +40,8 @@ for name, to in (("off", None), ("to a later time", "2100-01-01")):
 r = w.act(M, renew, (None, crew, own_see, CHANGE)); C.add("nor of the right of a group they are in", no_(r), r)
 a = w.run(K, "SELECT a.allowed, a.reason FROM core_may('renew', %s, %s, 3) a", (K, own_see))[0]
 C.add("asked first, the decision says the same, and why", a[0] is False and "right they hold" in a[1], a)
-second = note("a second right"); until(crew, second, 3600)
-w.link(M, M, second, CHANGE); w.link(M, second, box, IN)
+second = note("a second right"); lasting(crew, second, 3600)
+w.link(M, M, second, CHANGE); w.link(M, second, box, IN); shorten()
 r = w.act(M, renew, (None, crew, second, CHANGE))
 C.add("nor after giving themselves a right with no end, or filing the record in a collection of their own", no_(r), r)
 C.add("a holder makes it shorter", w.act(K, "UPDATE link SET until = now() + interval '30 minutes' WHERE src = %s AND dst = %s AND kind = 3", (K, own_see)) == "done")
@@ -62,9 +70,9 @@ C.add("ended by a hand, the same", not sees(Z, byhand))
 
 # ---- what was left behind before the clock did this
 old, moved, fair, ours = note("left behind"), note("its end moved by its holder"), note("its end moved by its owner"), note("its end moved by a member")
-for n in (old, moved, fair): until(Z, n, 1)
-until(crew, ours, 1)
-w.link(Z, Y, old, SEE)
+for n in (old, moved, fair): lasting(Z, n, 1)
+lasting(crew, ours, 1)
+w.link(Z, Y, old, SEE); shorten()
 with As(w.su, Z) as c:                                              # as no session can any more: past the decision
     c.execute("INSERT INTO core_sweeping VALUES (pg_current_xact_id())"); c.execute("SELECT set_config('core.sweep', '1', true)")
     c.execute(renew, (None, Z, moved, CHANGE)); c.execute("DELETE FROM core_sweeping")
@@ -89,9 +97,9 @@ for m in many: w.join(P, m, busy)
 one, large = note("on a small record"), new(w, P, {"kind": "Collection", "name": "large"})
 made = [r[0] for r in w.run(P, "SELECT core_node_new('{\"kind\": \"Note\", \"in\": \"large\"}')::text FROM generate_series(1, 1500)")]
 w.must(P, "INSERT INTO link (src, dst, kind) SELECT n, %s, 5 FROM unnest(%s::uuid[]) n", (large, made))
-until(busy, one, 2); until(busy, large, 2)
+lasting(busy, one, 2); lasting(busy, large, 2)
 inside = [r[0] for r in w.rows("SELECT src::text FROM link WHERE dst = %s AND kind = 5 ORDER BY src", (large,))]
-w.must(many[0], "INSERT INTO link (src, dst, kind) SELECT %s, n, 2 FROM unnest(%s::uuid[]) n", (Y, inside)); w.link(many[1], Y, one, SEE)
+w.must(many[0], "INSERT INTO link (src, dst, kind) SELECT %s, n, 2 FROM unnest(%s::uuid[]) n", (Y, inside)); w.link(many[1], Y, one, SEE); shorten()
 time.sleep(2.2); calls = []
 while True:
     a = time.perf_counter(); n, due = w.run(WK, "SELECT lapsed, next_due <= now() FROM core_lapse_due(500)")[0]; calls.append((time.perf_counter() - a) * 1000)

@@ -6,17 +6,21 @@
 --              right is ended by hand; the worker's clock does it, a little with each call
 --              nobody moves the end of a right they hold to a later time; of a group's right, only who may change the record for good without it and
 --              without a link they wrote themselves
---              a declared right of every account that this function gave ends when the declaration keeps its key and drops the right. One given
---              before this step, or whose whole key is dropped, stays
+--              a declared right of an account is not taken away when a later declaration no longer names it: the pass counts it, and it stays
+--              a right to change that ends gives no more time than it has
+--              a new record's first right to change comes only from its own making
 --              nobody gives up the last right to change a record when only an erased person would hold one
 --              sight given through a permission ends in the same transaction as the permission
 --              an automation or a setup that has ended vouches for no identity in a release
 --              a limit that a newer version of a setup drops is taken away: a use of that meter is refused, as of any meter without a limit
--- Way back     a new step with the functions of step 121, without the triggers permission_ended and permission_revoked. core_declared_right and
---              lapse_sweep may stay, emptied, since nothing else keeps them; meter.lim may stay without its NOT NULL. A later run of
---              this step finds the two tables there and makes them only where they are not
+-- Way back     a new step with the functions of step 121, without the triggers permission_ended and permission_revoked and the index
+--              fact_sight_through. core_declared_right and lapse_sweep may stay, emptied, since nothing else keeps them; meter.lim may stay
+--              without its NOT NULL. A later run of this step finds the two tables, the index and the triggers there and makes each only where
+--              it is not
 -- from_sql: 4658bcde66ba8e41
 -- compat_min: 56
+-- locks_alone: meter
+-- locks_shared: fact node_end
 SET ROLE core_owner;
 
 CREATE TABLE IF NOT EXISTS core_declared_right (
@@ -96,8 +100,16 @@ CREATE OR REPLACE FUNCTION core_changes_apart(w uuid, s uuid, k smallint, d uuid
                     AND (a.by <> w OR EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = a.dst AND c.holder = w)))
 $$;
 
+CREATE OR REPLACE FUNCTION core_change_end(x uuid) RETURNS timestamptz LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT max(coalesce(a.until, 'infinity'::timestamptz)) FROM public.link a
+   WHERE a.dst = ANY (ARRAY[x] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = x AND c.kind = 5))
+     AND a.kind = 3 AND (a.until IS NULL OR a.until > now())
+     AND COALESCE(a.src, a.src) = ANY (ARRAY(SELECT public.core_caller() UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = public.core_caller() AND c.kind = 1
+                                             UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid)) $$;
+
 CREATE OR REPLACE FUNCTION core_laws(op text, l public.link) RETURNS public.core_answer LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE told boolean := false; me uuid := public.core_caller(); adding boolean := op <> 'end'; ok boolean; why text; opg boolean := false; g uuid; passed boolean := false;
+        e timestamptz;
         everyone CONSTANT uuid := '00000000-0000-0000-0000-000000000001';
 BEGIN
   IF op = 'make' THEN
@@ -133,6 +145,7 @@ BEGIN
   ELSIF l.kind IN (2, 3) THEN
     why := CASE WHEN adding THEN 'it needs the right to change the record' ELSE 'a right is ended by its holder or by one who may change the record; what the maker gave, by the maker or the holder' END;
     IF op = 'add' AND l.kind = 3 AND l.src = me AND NOT EXISTS (SELECT 1 FROM public.link x WHERE x.dst = l.dst AND x.kind = 3)
+       AND pg_trigger_depth() > 1 AND current_setting('core.new_node', true) = l.dst::text
        AND EXISTS (SELECT 1 FROM public.node n WHERE n.id = l.dst) THEN
       ok := true;                                    -- a new node's first change link (written by node_owner)
     ELSIF adding THEN
@@ -203,6 +216,13 @@ BEGIN
                          AND NOT public.core_changes_apart(me, l.src, l.kind, l.dst))) THEN
     ok := false; why := 'nobody moves the end of a right they hold to a later time';
   END IF;
+  -- a right to change with an end gives no more time than it has
+  IF ok AND op = 'add' AND l.kind IN (1, 2, 3, 5) THEN
+    e := public.core_change_end(CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END);
+    IF e < 'infinity'::timestamptz AND (l.kind IN (1, 5) OR l.until IS NULL OR l.until > e) THEN
+      ok := false; told := true; why := 'a right to change that ends gives no more time than it has';
+    END IF;
+  END IF;
   -- a bounded caller gives up its own grant or leaves; it adds none, and removes nobody else's. What it may add is its own person
   -- node's first change link, which the core writes
   IF ok AND l.kind IN (1, 2, 3, 5) AND public.core_bounded_until() IS NOT NULL THEN
@@ -212,6 +232,28 @@ BEGIN
     told := false; why := 'a session with a time bound gives no right, joins and files nothing, and ends only its own';
   END IF;
   RETURN (ok, CASE WHEN ok IS NOT TRUE THEN why END, told)::public.core_answer;   -- a link with an end missing is not known here: the table refuses it
+END$$;
+
+CREATE OR REPLACE FUNCTION node_owner() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller(); b timestamptz := public.core_bounded_until(); bt text := current_setting('core.bounded', true); op uuid;
+BEGIN
+  IF public.core_caller_ended() THEN RAISE EXCEPTION 'caller % has ended: no new node', me USING ERRCODE = '42501'; END IF;
+  PERFORM set_config('core.new_node', NEW.id::text, true);   -- the one node whose first change link core_laws lets in
+  IF b IS NULL OR NEW.id = me THEN
+    INSERT INTO public.link (src, dst, kind) VALUES (me, NEW.id, 3);
+    INSERT INTO public.core_creator (node, holder) VALUES (NEW.id, me);
+    RETURN NULL;
+  END IF;
+  op := public.core_operator();
+  IF op IS NULL OR op = me THEN RAISE EXCEPTION 'a bounded caller needs an operator other than itself' USING ERRCODE = '42501'; END IF;
+  -- the two links are the operator's acts, stamped by = operator (as core_join acts as each side): the sweep never counts
+  -- them as the maker's, and the laws protect them as the creator's. The caller and the mark are put back before anything else runs.
+  PERFORM set_config('core.caller', op::text, true); PERFORM set_config('core.bounded', '', true);
+  INSERT INTO public.link (src, dst, kind) VALUES (op, NEW.id, 3);               -- the node's first change link: the operator's, lasting
+  INSERT INTO public.core_creator (node, holder) VALUES (NEW.id, op);
+  INSERT INTO public.link (src, dst, kind, until) VALUES (me, NEW.id, 3, b);     -- the maker's change, ending at the bounded time
+  PERFORM set_config('core.caller', me::text, true); PERFORM set_config('core.bounded', bt, true);
+  RETURN NULL;
 END$$;
 
 CREATE OR REPLACE FUNCTION link_last_change() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -230,10 +272,48 @@ BEGIN
   RETURN NULL;
 END$$;
 
+CREATE OR REPLACE FUNCTION link_rights() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE r public.link; me uuid := public.core_caller(); op text := 'add'; a public.core_answer; c bigint;
+BEGIN
+  IF TG_OP = 'INSERT' THEN r := NEW;
+  ELSIF TG_OP = 'DELETE' THEN r := OLD; op := 'end';
+  ELSE
+    IF NEW.until IS NOT DISTINCT FROM OLD.until THEN RETURN NEW; END IF;
+    r := OLD; op := CASE WHEN NEW.until IS NOT NULL AND (OLD.until IS NULL OR NEW.until < OLD.until) THEN 'end' ELSE 'renew' END;
+  END IF;
+  -- Under the core's own mark (a sweep, or an account's record filed by its declaration in access/joining.sql) the caller's rights are not
+  -- asked: what ends, ends. What is added still keeps the laws that hold whoever asks: nothing is made public, and no group is filed.
+  IF current_setting('core.sweep', true) = '1' AND (pg_trigger_depth() > 1 OR EXISTS (SELECT 1 FROM public.core_sweeping p WHERE p.xid = pg_current_xact_id())) THEN
+    IF op = 'end' THEN RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END; END IF;
+    a := public.core_laws(op, r);
+    IF NOT a.told THEN RETURN NEW; END IF;
+  ELSE
+    a := public.core_decide(op, r, pg_trigger_depth() = 1, true);
+  END IF;
+  -- a right to change with an end makes no right on the record last longer than it
+  IF a.allowed AND TG_OP = 'UPDATE' AND op = 'renew' AND r.kind IN (2, 3) AND public.core_change_end(r.dst) < 'infinity'::timestamptz
+     AND (NEW.until IS NULL OR NEW.until > public.core_change_end(r.dst)) THEN
+    RAISE EXCEPTION 'a right to change that ends gives no more time than it has' USING ERRCODE = '42501';
+  END IF;
+  IF NOT a.allowed THEN
+    IF a.told THEN RAISE EXCEPTION '%', a.reason USING ERRCODE = '42501'; END IF;
+    RAISE EXCEPTION 'caller % may not % this link (% -%-> %)', me, CASE WHEN op = 'end' THEN 'end' ELSE 'add' END, r.src, r.kind, r.dst
+      USING ERRCODE = '42501', DETAIL = CASE WHEN public.core_may_see(r.src) AND public.core_may_see(r.dst) THEN a.reason ELSE 'not there, or not yours to do' END;
+  END IF;
+  -- a consent lets one membership in: it is used up by the link it allowed
+  IF TG_OP = 'INSERT' AND r.kind = 1 AND (NOT public.core_may_change(r.src) OR (r.src <> me AND EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = r.src))) THEN
+    c := public.core_consent(r.src, r.dst);
+    IF c IS NOT NULL THEN
+      INSERT INTO public.fact (node, body, source) VALUES (r.src, jsonb_build_object('consent_used', c::text, 'group', r.dst), 'consent-used');
+    END IF;
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END$$;
+
 CREATE OR REPLACE FUNCTION core_account_rights(person uuid, entries jsonb) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE op uuid := public.core_operator(); was text := current_setting('core.caller', true); g uuid; n uuid; e jsonb; r jsonb;
-        holder uuid; k smallint; s bigint; m record; declared text[]; whole boolean; changed integer := 0;
+        holder uuid; k smallint; s bigint; declared text[]; whole boolean; changed integer := 0; kept integer := 0;
 BEGIN
   IF op IS NULL OR NOT public.core_is_operator(public.core_caller()) THEN
     RAISE EXCEPTION 'only the operator applies the settings to an account' USING ERRCODE = '42501';
@@ -269,16 +349,10 @@ BEGIN
       EXCEPTION WHEN OTHERS THEN NULL;                             -- refused (the rules, a Group not seeded): left as it is
       END;
     END LOOP;
-    CONTINUE WHEN NOT whole;                                       -- an entry that cannot be read in full takes nothing away
-    FOR m IN SELECT * FROM public.core_declared_right d WHERE d.node = n AND d.holder || ' ' || d.kind <> ALL (declared) LOOP
-      BEGIN
-        DELETE FROM public.link l WHERE l.src = m.holder AND l.dst = n AND l.kind = m.kind AND l.seq = m.link;
-        IF FOUND THEN changed := changed + 1; END IF;
-        DELETE FROM public.core_declared_right d WHERE d.node = n AND d.holder = m.holder AND d.kind = m.kind;
-      EXCEPTION WHEN check_violation OR insufficient_privilege THEN NULL;   -- refused, as the last change right of the node: it stays, and is tried again
-      END;
-    END LOOP;
-  END LOOP;
+    CONTINUE WHEN NOT whole;                                       -- an entry that cannot be read in full is not counted
+    kept := kept + (SELECT count(*) FROM public.core_declared_right d WHERE d.node = n AND d.holder || ' ' || d.kind <> ALL (declared));
+  END LOOP;                                                        -- a right the entry no longer declares is counted and stays
+  IF kept > 0 THEN RAISE NOTICE 'declared rights kept that the declaration no longer names: %', kept; END IF;
   PERFORM set_config('core.caller', coalesce(was, ''), true);
   RETURN changed;
 END$$;
@@ -526,11 +600,11 @@ BEGIN
   RETURN NEW;
 END$$;
 
-CREATE INDEX fact_sight_through ON fact ((body->>'grant')) WHERE source = 'grant-sight';
+CREATE INDEX IF NOT EXISTS fact_sight_through ON fact ((body->>'grant')) WHERE source = 'grant-sight';
 
-CREATE TRIGGER permission_ended AFTER INSERT ON node_end FOR EACH ROW EXECUTE FUNCTION permission_over();
+CREATE OR REPLACE TRIGGER permission_ended AFTER INSERT ON node_end FOR EACH ROW EXECUTE FUNCTION permission_over();
 
-CREATE TRIGGER permission_revoked AFTER INSERT ON fact FOR EACH ROW
+CREATE OR REPLACE TRIGGER permission_revoked AFTER INSERT ON fact FOR EACH ROW
   WHEN (NEW.body->>'kind' = 'grant' AND NEW.body->>'state' IN ('revoked', 'expired')) EXECUTE FUNCTION permission_over();
 
 CREATE OR REPLACE FUNCTION core_report.verify_report() RETURNS TABLE (name text, faults bigint) LANGUAGE plpgsql SECURITY DEFINER

@@ -190,18 +190,11 @@ BEGIN
                          AND NOT public.core_changes_apart(me, l.src, l.kind, l.dst))) THEN
     ok := false; why := 'nobody moves the end of a right they hold to a later time';
   END IF;
-  -- a right to change with an end gives no more time than it has: what its holder gives on the record ends by then; it adds nobody to a
-  -- group, and files the record nowhere
+  -- a right to change with an end gives no more time than it has
   IF ok AND op = 'add' AND l.kind IN (1, 2, 3, 5) THEN
     e := public.core_change_end(CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END);
-    IF e < 'infinity'::timestamptz THEN
-      IF l.kind IN (2, 3) AND (l.until IS NULL OR l.until > e) THEN
-        ok := false; told := true; why := 'a right to change that ends gives no right that lasts longer than it';
-      ELSIF l.kind = 1 THEN
-        ok := false; told := true; why := 'a right to change a group that ends adds nobody to it';
-      ELSIF l.kind = 5 THEN
-        ok := false; told := true; why := 'a right to change a record that ends files it nowhere';
-      END IF;
+    IF e < 'infinity'::timestamptz AND (l.kind IN (1, 5) OR l.until IS NULL OR l.until > e) THEN
+      ok := false; told := true; why := 'a right to change that ends gives no more time than it has';
     END IF;
   END IF;
   -- a bounded caller gives up its own grant or leaves; it adds none, and removes nobody else's. What it may add is its own person

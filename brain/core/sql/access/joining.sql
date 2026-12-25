@@ -59,13 +59,13 @@ CREATE TABLE core_declared_right (
   PRIMARY KEY (node, holder, kind));
 ALTER TABLE core_declared_right ENABLE ROW LEVEL SECURITY;
 
--- For one person, as that person: each declared right that is missing on a node of theirs is added, and one this function gave that the entry
--- no longer declares ends. A right somebody gave by hand stays, declared or not. A right names its group by the operator's key or by id.
--- -> how many rights were added or ended
+-- For one person, as that person: each declared right that is missing on a node of theirs is added. One this function gave that the entry
+-- no longer declares stays, and is counted in a notice. A right somebody gave by hand stays, declared or not. A right names its group by the
+-- operator's key or by id. -> how many rights were added
 CREATE FUNCTION core_account_rights(person uuid, entries jsonb) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE op uuid := public.core_operator(); was text := current_setting('core.caller', true); g uuid; n uuid; e jsonb; r jsonb;
-        holder uuid; k smallint; s bigint; m record; declared text[]; whole boolean; changed integer := 0;
+        holder uuid; k smallint; s bigint; declared text[]; whole boolean; changed integer := 0; kept integer := 0;
 BEGIN
   IF op IS NULL OR NOT public.core_is_operator(public.core_caller()) THEN
     RAISE EXCEPTION 'only the operator applies the settings to an account' USING ERRCODE = '42501';
@@ -101,16 +101,10 @@ BEGIN
       EXCEPTION WHEN OTHERS THEN NULL;                             -- refused (the rules, a Group not seeded): left as it is
       END;
     END LOOP;
-    CONTINUE WHEN NOT whole;                                       -- an entry that cannot be read in full takes nothing away
-    FOR m IN SELECT * FROM public.core_declared_right d WHERE d.node = n AND d.holder || ' ' || d.kind <> ALL (declared) LOOP
-      BEGIN
-        DELETE FROM public.link l WHERE l.src = m.holder AND l.dst = n AND l.kind = m.kind AND l.seq = m.link;
-        IF FOUND THEN changed := changed + 1; END IF;
-        DELETE FROM public.core_declared_right d WHERE d.node = n AND d.holder = m.holder AND d.kind = m.kind;
-      EXCEPTION WHEN check_violation OR insufficient_privilege THEN NULL;   -- refused, as the last change right of the node: it stays, and is tried again
-      END;
-    END LOOP;
-  END LOOP;
+    CONTINUE WHEN NOT whole;                                       -- an entry that cannot be read in full is not counted
+    kept := kept + (SELECT count(*) FROM public.core_declared_right d WHERE d.node = n AND d.holder || ' ' || d.kind <> ALL (declared));
+  END LOOP;                                                        -- a right the entry no longer declares is counted and stays
+  IF kept > 0 THEN RAISE NOTICE 'declared rights kept that the declaration no longer names: %', kept; END IF;
   PERFORM set_config('core.caller', coalesce(was, ''), true);
   RETURN changed;
 END$$;
