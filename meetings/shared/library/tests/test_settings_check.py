@@ -618,3 +618,48 @@ def test_a_model_list_refresh_does_not_lift_a_fault_that_audio_found(tmp_path, m
         rows.append(settings.capability_health(env)["stt"])
     assert [r["state"] for r in rows] == [MISCONFIGURED] * 4
     assert "models" not in asked
+
+
+
+def model_list_service(tmp_path, monkeypatch, answers):
+    """A service in model-list mode whose list and audio answer ``answers["models"]`` and ``answers["audio"]``,
+    and a function that moves its clock by ``seconds`` and gives the row."""
+    declaration = json.loads(json.dumps(DECLARATION))
+    probe = declaration["capabilities"]["stt"]["probe"]
+    probe["ttl_s"] = 900
+    probe["http"]["model_refresh"] = {"mode_key": "MODE", "model_key": "MODEL"}
+    settings = check(tmp_path, declaration)
+    env = {**SET, "STT_URL": "http://a.example", "STT_KEY": "k", "MODE": "models"}
+    now, asked = [1000.0], []
+    monkeypatch.setattr("vexa_shared.settings_check.check.time.monotonic", lambda: now[0])
+
+    def answer(spec, _env):
+        kind = "models" if "discover_model" in spec["http"] else "audio"
+        asked.append(kind)
+        return dict(answers[kind])
+    monkeypatch.setattr("vexa_shared.settings_check.check.run_probe", answer)
+    first = settings.preflight(env)["capabilities"]["stt"]
+
+    def later(seconds):
+        now[0] += seconds
+        return settings.capability_health(env)["stt"]
+    return first, later, asked
+
+
+def test_a_model_list_that_refuses_a_key_that_transcribes_refuses_nothing(tmp_path, monkeypatch):
+    first, later, asked = model_list_service(tmp_path, monkeypatch, {"models": REFUSED, "audio": PASSED})
+    rows = [first] + [later(61) for _ in range(3)]
+    assert [r["state"] for r in rows] == [CONFIGURED] * 4
+    # the list's refusal is settled by audio once; audio at the declared interval stands for the list after it
+    assert asked == ["audio", "models", "audio"]
+    assert later(900)["state"] == CONFIGURED and asked[-1] == "audio"
+
+
+def test_a_key_revoked_after_the_start_refuses_starts_when_the_model_list_refuses_it(tmp_path, monkeypatch):
+    answers = {"models": PASSED, "audio": PASSED}
+    first, later, asked = model_list_service(tmp_path, monkeypatch, answers)
+    assert first["state"] == CONFIGURED and later(61)["state"] == CONFIGURED
+    answers.update(models=REFUSED, audio=REFUSED)           # the key is revoked
+    row = later(61)
+    assert (row["state"], row["probe"]["kind"]) == (MISCONFIGURED, "unauthorized")
+    assert asked[-2:] == ["models", "audio"]
