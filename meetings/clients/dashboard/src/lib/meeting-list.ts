@@ -49,6 +49,13 @@ export function meetingTitle({ data, platform, platform_specific_id, start_time,
   return platform === "voice_note" && time ? `Voice note, ${format(parseUTCTimestamp(time), "MMM d, HH:mm")}` : platform_specific_id;
 }
 
+// The room of a call made inside Vexa while it runs; null for any other meeting, a planned row with no
+// native id among them.
+export function liveCallRoom(meeting: Meeting): string | null {
+  const room = meeting.platform_specific_id;
+  return meeting.platform === "vexa_call" && meeting.status === "active" && room?.startsWith("call-") ? room : null;
+}
+
 export function isHiddenDeletedMeeting(meeting: Meeting): boolean {
   return meeting.data?.redacted === true || !meeting.platform_specific_id;
 }

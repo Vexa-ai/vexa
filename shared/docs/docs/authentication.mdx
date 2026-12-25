@@ -129,9 +129,11 @@ until you, or a rule you set on the bucket, remove them.
 
 | Answer | What it means |
 |---|---|
+| `409` `the account was not deleted: it, or a meeting of it, is under a legal hold` | A [legal hold](/how-to/retention#legal-hold) covers the account or one of its meetings. When no deletion was pending, nothing was recorded: call again once the hold is lifted. When one was pending, it stays pending, the account stays closed, and it is tried again until the hold is lifted; the request shows the hold as its last error. |
 | `409` | A bot of this person is in a meeting, a browser is open in which they sign a bot account in, or something was added to the account while it was being erased. The deletion is pending. With `VEXA_MEETING_DELETE_LIVE=stop` on the Meeting API the bot is asked to leave; otherwise the deletion goes on when the meeting ends. To end it sooner, stop the bot before you delete the account. |
 | `502` | The Meeting API did not confirm, the store of saved sign-ins did not answer, or files are still in the object store. Some meetings may already be erased. The deletion is pending. |
 | `503` | admin-api has no `MEETING_API_URL`, so the recordings cannot be erased. Nothing was changed: set the address and call again. |
+| `503` `the account was not deleted: whether it is under a legal hold could not be read; try again` | The database did not answer whether a legal hold covers the account. Nothing was recorded for this call: call again. A deletion that was already pending stays pending. |
 
 **A pending deletion is tried again** every 5 to 10 minutes until it succeeds, also after a restart. You can call the
 delete again to try at once. Meanwhile the account is closed: its keys and dashboard sessions are refused, it cannot sign

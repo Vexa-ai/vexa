@@ -156,14 +156,12 @@ check('on, the leave says the value', meeting('teams', silentWithPeople(), { env
 }
 
 // the setting
-expectLeft('a launch\'s value is used', meeting('teams', silentWithPeople(), { hot: { peopleStillHereWindowMs: 20 * MINUTE } }), 21);
-expectLeft('a launch\'s value goes over the deployment\'s',
-  meeting('teams', silentWithPeople(), { env: ON, hot: { peopleStillHereWindowMs: 20 * MINUTE } }), 21);
-expectLeft('a launch\'s 0 switches the deployment\'s off', meeting('teams', silentWithPeople(), { env: ON, hot: { peopleStillHereWindowMs: 0 } }), 11);
-expectLeft('a launch\'s value above the table leaves the deployment\'s',
-  meeting('teams', silentWithPeople(), { env: ON, hot: { peopleStillHereWindowMs: 7_200_001 } }), 31);
-expectLeft('a launch\'s value under 10 min is refused by the table and leaves the deployment\'s',
-  meeting('teams', silentWithPeople(), { env: ON, hot: { peopleStillHereWindowMs: 5 * MINUTE } }), 31);
+// A launch never sets it: how long a bot stays is billed time, so only the deployment's environment does.
+expectLeft('a launch\'s value is not taken', meeting('teams', silentWithPeople(), { hot: { peopleStillHereWindowMs: 20 * MINUTE } }), 11);
+for (const value of [0, 20 * MINUTE, 7_200_001, 5 * MINUTE]) {
+  expectLeft(`a launch's ${value} leaves the deployment's`,
+    meeting('teams', silentWithPeople(), { env: ON, hot: { peopleStillHereWindowMs: value } }), 31);
+}
 for (const bad of ['nope', '599999', '7200001', '1800000.5', '-1', 'Infinity']) {
   const r = meeting('teams', silentWithPeople(), { env: { BOT_PEOPLE_STILL_HERE_WINDOW_MS: bad } });
   expectLeft(`BOT_PEOPLE_STILL_HERE_WINDOW_MS=${JSON.stringify(bad)} keeps it off`, r, 11);
@@ -201,10 +199,10 @@ const caps = [cap({}), cap({ BOT_PEOPLE_STILL_HERE_WINDOW_MS: '7200000' })];
 check('the rule neither lengthens nor shortens the longest time in a meeting', caps.join() === '240,240', caps.join());
 
 const row = readSettingBounds().capture.peopleStillHereWindowMs;
-check('the table holds the code\'s default and bounds, 0 as off, and the setting is hot',
+check('the table holds the code\'s default and bounds, 0 as off, and only the deployment sets it',
   row.env === 'BOT_PEOPLE_STILL_HERE_WINDOW_MS' && row.type === 'int' && row.default === PEOPLE_STILL_HERE_WINDOW_MS.default
   && row.off === 0 && row.min === PEOPLE_STILL_HERE_WINDOW_MS.min && row.max === PEOPLE_STILL_HERE_WINDOW_MS.max
-  && !('hot' in row), JSON.stringify(row));
+  && row.hot === false, JSON.stringify(row));
 check('the table takes 0 and the bounds, and refuses between and past them',
   [0, 600_000, 7_200_000].every((v) => settingOk(row, v)) && [-1, 1, 599_999, 7_200_001, 0.5].every((v) => !settingOk(row, v)));
 

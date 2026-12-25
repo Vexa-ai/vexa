@@ -42,6 +42,8 @@ _DELETION_BACKUP_RESIDUALS = "expire_under_deployment_retention_policy"
 #: ``meeting.data`` key set when a meeting is deleted while its bot still runs; the deletion then
 #: completes at the terminal lifecycle callback.
 DELETE_WHEN_ENDED_FIELD = "delete_when_ended"
+#: Set inside it when a legal hold kept that deletion from being done; it is done once the hold is lifted.
+WAITS_FOR_HOLD = "waits_for_hold"
 #: How many such deletions one pass of the retry tries at most, and how many waiting ones it reads.
 DEFERRED_DELETES_PER_PASS = 50
 DEFERRED_DELETES_READ = 1000
@@ -57,8 +59,7 @@ def deferred_delete_left(status: Any, data: Any) -> bool:
         return False    # a legal hold keeps it; the retention sweep finishes it once the hold is lifted
     stamp = data.get(ARTIFACT_DELETION_FIELD)
     return not (isinstance(stamp, dict) and stamp.get("state", "completed") == "completed")
-# Set inside it when a legal hold kept that deletion from being done; it is done once the hold is lifted.
-WAITS_FOR_HOLD = "waits_for_hold"
+
 
 #: ``meeting.data`` key: when somebody's words were taken out of this transcript, ``[{"at", "segments"}]``. Whose
 #: they were is not kept.
@@ -278,7 +279,7 @@ class TranscriptStore(Protocol):
         ``TranscriptionResponse`` shape ``get_transcript`` returns, or ``None`` when unauthorized.
 
         P0 (wrong-row hydration fix): ``get_transcript`` resolves ``(user, platform, native_id)`` to
-        the NEWEST matching row, so a user with several rows on the same native link always reads the
+        the NEWEST matching row whose transcript is not deleted, so a user with several rows on the same native link always reads the
         latest — the terminal can't address an OLDER row's notes. This by-ROW-id path lets the
         terminal fetch EXACTLY the row it is displaying (each row is a distinct meeting run). Still
         owner-scoped: a row owned by another user returns ``None`` (404), never another tenant's data."""

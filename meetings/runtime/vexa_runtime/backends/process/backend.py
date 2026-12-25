@@ -186,9 +186,11 @@ class ProcessBackend:
             return None
         return WorkloadHandle(id=workload_id, impl=records.FoundProcess(record["pid"], record["start"], record["uid"]))
 
-    def list_workload_containers(self, workload_id: Optional[str] = None) -> list[dict]:
+    def list_workload_containers(self, workload_id: Optional[str] = None, running_only: bool = False,
+                                 timeout_s: Optional[float] = None) -> list[dict]:
         """The children this runtime started, by their records and by this process's own handles:
-        ``[{workload_id, name, running, exit_code, annotations, oom}, …]``. Never raises."""
+        ``[{workload_id, name, running, exit_code, annotations, oom}, …]``. ``running_only`` keeps those
+        still running. The listing is local and always answers, so ``timeout_s`` bounds nothing. Never raises."""
         found: dict[str, dict] = {}
         try:
             for record in records.read_all():
@@ -204,7 +206,8 @@ class ProcessBackend:
             code = proc.poll()
             found.setdefault(wid, {"workload_id": wid, "name": wid, "annotations": {}, "oom": False})
             found[wid].update(running=code is None, exit_code=code)
-        return [info for wid, info in found.items() if workload_id is None or wid == workload_id]
+        return [info for wid, info in found.items()
+                if (workload_id is None or wid == workload_id) and (info.get("running") or not running_only)]
 
     def _proc(self, h: WorkloadHandle):
         """The process behind a handle: a child of this process, or one found by its record (a handle

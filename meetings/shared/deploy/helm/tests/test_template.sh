@@ -686,6 +686,10 @@ else echo "  FAIL: feed allowance placement"; fail=1; fi
 
 refuse "no storage.s3 (chart defaults)" 'storage\.s3 is incomplete, missing: storage\.s3\.endpoint, storage\.s3\.bucket, storage\.s3\.existingSecret' \
   --set secrets.internalApiSecret=x
+refuse "own LiveKit servers without the broker's bot accounts" 'meetingApi\.calls\.ownServers needs the credential broker' \
+  -f "$CHART/values-test.yaml" --set meetingApi.calls.ownServers=true --set credentialBroker.enabled=false
+refuse "own LiveKit servers with the broker but no bot accounts" 'meetingApi\.calls\.ownServers needs the credential broker' \
+  -f "$CHART/values-test.yaml" --set meetingApi.calls.ownServers=true --set credentialBroker.enabled=true --set credentialBroker.botAccounts=false
 refuse "stale minio.enabled=true" 'minio\.enabled=true is no longer supported.*data-vexa-vexa-minio-0' \
   -f "$CHART/values-test.yaml" --set minio.enabled=true
 refuse "endpoint without a scheme" 'storage\.s3\.endpoint must be a full URL' \

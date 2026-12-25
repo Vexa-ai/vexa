@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Awaitable, Callable, Optional
 
-from vexa_meeting_api.bots.lifecycle.reconcile.stage import failed_event
+from vexa_meeting_api.bots.lifecycle.reconcile.stage import failed_event, not_stored
 from vexa_meeting_api.machinery.infra.logs import fault_trace, log_event
 from vexa_meeting_api.meeting.tables.statuses import PRE_ACTIVE_STATUSES
 
@@ -47,7 +47,8 @@ async def escalate_untracked_zombie(
 ) -> bool:
     """Fail the meeting through the bot's own lifecycle callback, with the evidence as its reason.
 
-    False when the callback failed: the window stays open and the next sweep tries again."""
+    False when the callback failed or could not store the end: the window stays open and the next sweep
+    tries again."""
     reason = (
         f"workload {bot_container_id} untracked for >{int(grace)}s; presumed lost — "
         "runtime restart or external removal"
@@ -59,7 +60,11 @@ async def escalate_untracked_zombie(
     )
     _log_untracked_escalated(meeting_id, status, bot_container_id, reason)
     try:
-        await post_lifecycle(event)
+        status_code = await post_lifecycle(event)
+        if not_stored(status_code):
+            log.warning("untracked-escalation could not store the end of meeting %s → %s; the next sweep "
+                        "tries again", meeting_id, status_code)
+            return False
         tracker.pop(meeting_id, None)
         return True
     except Exception as error:  # noqa: BLE001

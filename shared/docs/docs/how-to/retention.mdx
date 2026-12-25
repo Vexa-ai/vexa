@@ -20,7 +20,9 @@ meeting the first of these applies:
 4. none: the meeting is kept.
 
 So an age is a setting, not a limit: the owner of a workspace can set a longer or a shorter one than the installation's,
-also for their colleagues' meetings in that workspace, and can change one that an admin set.
+also for their colleagues' meetings in that workspace, and can change one that an admin set. A workspace's age wins over
+the account's, longer or shorter: a shorter one erases the account's meetings in that workspace sooner than the account's
+owner set. Nobody whose meetings an age erases is told.
 
 <Warning>
 An age also applies to the meetings you already have. The next sweep starts within an hour and goes on, one meeting after
@@ -44,12 +46,12 @@ Erasing by age does what `DELETE /meetings/{meeting_id}` does:
 - **Erased:** the transcript, the recordings, the raw capture, the screenshots and the earlier transcripts; the notes, the
   `metadata`, the agenda and the links to documents; the names and addresses of who took part, was invited or could read
   the meeting; the text of the calendar event; the failed bot's own log lines.
-- **Kept:** the meeting's row, with its title, its times, its platform and link, its account and workspace, the ids of its
+- **Kept:** the meeting's row, with its times, its platform and link, its account and workspace, the ids of its
   calendar event and the calendar's name, the bot's settings, how its run went as codes, times and counts, and the date
   of the deletion. Texts that explain a failure are removed, as they may quote a name or an address. Every
   other field of the row's `data` is removed, also one that an older release wrote.
 
-A title can name a person: change it if it must not stay. A meeting that was deleted before this release keeps what that release left on
+The title goes too, as it often names a person. A meeting that was deleted before this release keeps what that release left on
 its row. A linked document itself is not deleted.
 
 The sweep reads each meeting back before it counts it as erased, and tries a failed one again at its next pass.
@@ -196,7 +198,8 @@ ask once for each.
 - After a downgrade to a version without this, the meeting is open again: its recording can be transcribed and late lines are
   stored. What was removed stays removed. The names of people who [asked to be left out](/how-to/send-a-bot#leave-one-person-out-on-google-meet)
   and whose lines still wait to be erased are then shown with the meeting, so let the running meetings end and wait two hours
-  before you downgrade.
+  before you downgrade. During an update an older Meeting API replica runs beside the new ones the same way: erase nobody
+  until every replica runs this version.
 
 A meeting under a legal hold answers `409` and keeps everything.
 
@@ -246,4 +249,6 @@ If the holds cannot be read, every deletion is refused with `503`, the timed one
 - **Logs**, and what was already sent to a webhook or another system.
 - **The storage itself.** A lifecycle rule on the bucket, or a person with access to it, can delete the files.
 - **What a bot corrects while the meeting runs.** A piece of live text that is replaced by a better one is not kept.
-- **An earlier Vexa version.** After a downgrade the holds are ignored. Do not downgrade while one is in force.
+- **An earlier Vexa version.** After a downgrade the holds are ignored. Do not downgrade while one is in force. During an
+  update an older Meeting API replica still runs beside the new ones and ignores them too: place a hold only once every
+  replica runs this version.

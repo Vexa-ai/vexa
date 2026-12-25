@@ -628,7 +628,8 @@ meetingApi:
   # Calls (docs: /minutes/calls; only used when livekit.enabled): a call's limits, and whether the
   # person starting a call may start it untranscribed (CALL_TRANSCRIPTION_SWITCHABLE), and whether
   # the sound of a shared screen is transcribed too (CALL_TRANSCRIBE_SHARED_SCREEN).
-  # ownServers needs no livekit.enabled: whether a person may have rooms of a LiveKit server of their own
+  # ownServers needs no livekit.enabled, but the credential broker with bot accounts, which keeps the
+  # person's LiveKit keys: whether a person may have rooms of a LiveKit server of their own
   # transcribed (CALL_OWN_SERVERS; docs: /how-to/own-livekit).
   calls:
     maxDurationSeconds: "14400"

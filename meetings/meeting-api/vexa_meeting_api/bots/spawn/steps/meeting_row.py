@@ -78,7 +78,7 @@ def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) 
         data["voice_agent_enabled"] = True
     if ask.chat_notice_first:        # who asked for it, countable before a release that does not know it is put back
         data["chat_notice_first"] = True
-    if ask.chat_leave_out_words:     # somebody may be left out: no summary is made of the meeting; the words stay unstored
+    if ask.chat_leave_out_words:     # somebody may be left out of this meeting
         data[LEAVE_OUT_MARK] = True
     if facts.chat_unavailable:
         data["chat_unavailable"] = facts.chat_unavailable
@@ -101,7 +101,8 @@ def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) 
 
 
 #: ``meeting.data`` key: a bot of this meeting was sent with words that leave their writer out. Once set it stays for the
-#: meeting, also after a later bot without them; the words themselves are not kept.
+#: meeting, also after a later bot without them. The words are kept only where the bot may be started again: a queued
+#: request (``admission_queue.REPLAY_FIELDS``) and the restart block (``meet_respawn``).
 LEAVE_OUT_MARK = "chat_leave_out_words"
 
 

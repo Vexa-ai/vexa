@@ -15,12 +15,14 @@ import { Stage } from "./stage";
 import { Sound } from "./track";
 
 /** The call itself: the stage, the sound, and one row of controls that fits a phone. */
-export function CallRoom({ joined, devices, invite, onInvite, onLeft }: {
+export function CallRoom({ joined, devices, invite, onInvite, onLeft, onChoice }: {
   joined: JoinedCall;
   devices: Devices;
   invite: string;
   onInvite: (invite: string) => void;
   onLeft: (why: Left) => void;
+  /** The person's choice about their words, once the server has saved it. */
+  onChoice: (transcribe: boolean) => void;
 }) {
   const call = useCall(joined, devices, onLeft);
   const { people, sound, meetingId } = call.state;
@@ -29,8 +31,10 @@ export function CallRoom({ joined, devices, invite, onInvite, onLeft }: {
   const canShare = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
 
   const choose = async () => {
+    const transcribe = !me.transcribed;
     try {
-      await callDoors.choose(joined.room, joined.seat, !me.transcribed);
+      await callDoors.choose(joined.room, joined.seat, transcribe);
+      onChoice(transcribe);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Your choice was not saved. Try again.");
     }

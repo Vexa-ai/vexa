@@ -57,8 +57,9 @@ def build_engine(database_url: str, **pool):
     return engine
 
 
-def database_probe(database_url: str):
-    """A question the database answers at once: ``await ask()`` raises when it does not.
+def database_probe(database_url: str, *, serves_when: str = "SELECT true"):
+    """A question the database answers at once: ``await ask()`` raises when it does not, or when its answer to
+    ``serves_when`` is not true, so a process whose schema is not made yet gets no traffic.
 
     On a connection of its own, one for the process: a busy pool is not a database that is gone.
     """
@@ -69,6 +70,7 @@ def database_probe(database_url: str):
 
     async def ask() -> None:
         async with engine.connect() as connection:
-            await connection.execute(text("SELECT 1"))
+            if (await connection.execute(text(serves_when))).scalar() is not True:
+                raise LookupError("the database lacks what this process needs")
 
     return ask

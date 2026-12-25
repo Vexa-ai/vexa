@@ -147,7 +147,7 @@ const lostTeams = { speakerName: 'CSRC 7', startMs: T0, endMs: T0 + 2_000, reaso
   await engine.start();
   engine.recordTransportEvent!({ csrc: 201, active: true, tMs: T0 });
   for (let i = 0; i < 30; i++) engine.feedMixedAudio(new Float32Array(1600).fill(0.1), T0 + i * 100);
-  await engine.stop();
+  await engine.stop(200);                                  // the termination signal's budget
   const ranges = engine.missingRanges?.() ?? [];
   check('Teams: a request still out at the budget is recorded as missing', ranges.length === 1
     && ranges[0].startMs === T0 && ranges[0].endMs === T0 + 3000 && /stop budget/.test(ranges[0].reason), JSON.stringify(ranges));

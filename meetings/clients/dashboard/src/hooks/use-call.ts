@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DisconnectReason, Room, RoomEvent } from "livekit-client";
+import { ConnectionError, ConnectionErrorReason, DisconnectReason, Room, RoomEvent } from "livekit-client";
 import type { JoinedCall } from "@/lib/call/doors";
 import { stateOf, type CallState } from "@/lib/call/people";
 
@@ -22,6 +22,33 @@ const LEFT_FOR: Partial<Record<DisconnectReason, Left>> = {
   [DisconnectReason.DUPLICATE_IDENTITY]: "elsewhere",
 };
 
+/** How many times the page opens a connection to the call before it says the connection was lost. */
+export const CONNECT_TRIES = 2;
+
+/** Why a connection did not open: the server refused this person's token, or the connection itself failed (worth one
+ * more try on a fresh connection). A full call is mostly refused before, when the token is asked for; two people asking
+ * for its last place at the same moment can both get a token, and the one the media server then turns away sees a
+ * connection that failed. */
+export function whyNotConnected(error: unknown): "refused" | "failed" {
+  return error instanceof ConnectionError && error.reason === ConnectionErrorReason.NotAllowed ? "refused" : "failed";
+}
+
+/** Opens the connection, once more on a room of its own when the first one fails, so that nothing of the failed try's
+ * signal or media state is carried over. `room(tried)` gives the room of each try, from 1. "in", or why the page is
+ * not in the call; null when the page stopped wanting it meanwhile. */
+export async function openConnection(room: (tried: number) => { connect: () => Promise<void> },
+                                     wanted: () => boolean): Promise<"in" | "lost" | null> {
+  for (let tried = 1; ; tried++) {
+    try {
+      await room(tried).connect();
+      return wanted() ? "in" : null;
+    } catch (error) {
+      if (!wanted()) return null;
+      if (whyNotConnected(error) === "refused" || tried >= CONNECT_TRIES) return "lost";
+    }
+  }
+}
+
 /** Everything that changes what the page draws. */
 const REDRAW = [
   RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.ActiveSpeakersChanged,
@@ -40,21 +67,24 @@ function deviceTrouble(what: string, error: unknown): string {
   return `The ${what} did not start. Another program may be using it.`;
 }
 
+function newRoom(devices: Devices): Room {
+  return new Room({
+    adaptiveStream: true,
+    dynacast: true,
+    audioCaptureDefaults: {
+      echoCancellation: true, noiseSuppression: true, autoGainControl: true, deviceId: devices.microphoneId,
+    },
+    videoCaptureDefaults: { deviceId: devices.cameraId },
+    // Speech at 32 kbit/s, sent twice over, so that a lossy network costs no words.
+    publishDefaults: { dtx: true, red: true, audioPreset: { maxBitrate: 32_000 } },
+  });
+}
+
 /** The call: connects on mount with the token it was given, and leaves on unmount. */
 export function useCall(joined: JoinedCall, devices: Devices, onLeft: (why: Left) => void) {
-  const [room] = useState(
-    () =>
-      new Room({
-        adaptiveStream: true,
-        dynacast: true,
-        audioCaptureDefaults: {
-          echoCancellation: true, noiseSuppression: true, autoGainControl: true, deviceId: devices.microphoneId,
-        },
-        videoCaptureDefaults: { deviceId: devices.cameraId },
-        // Speech at 32 kbit/s, sent twice over, so that a lossy network costs no words.
-        publishDefaults: { dtx: true, red: true, audioPreset: { maxBitrate: 32_000 } },
-      })
-  );
+  const [room, setRoom] = useState(() => newRoom(devices));
+  // The room the page holds now: a second try replaces the first one's.
+  const current = useRef(room);
   const [state, setState] = useState<CallState>(() => stateOf(room));
   const [connection, setConnection] = useState<"connecting" | "in" | "reconnecting">("connecting");
   const [silent, setSilent] = useState(false);
@@ -67,16 +97,32 @@ export function useCall(joined: JoinedCall, devices: Devices, onLeft: (why: Left
 
   useEffect(() => {
     let mounted = true;
-    const redraw = () => setState(stateOf(room));
-    for (const event of REDRAW) room.on(event, redraw);
-    room.on(RoomEvent.Reconnecting, () => setConnection("reconnecting"));
-    room.on(RoomEvent.Reconnected, () => setConnection("in"));
-    room.on(RoomEvent.AudioPlaybackStatusChanged, () => setSilent(!room.canPlaybackAudio));
-    room.on(RoomEvent.Disconnected, (reason) => {
-      if (mounted) left.current((reason !== undefined && LEFT_FOR[reason]) || "lost");
-    });
-
+    // Only a call the page got into can be left: a connection that never opened is told by the try itself.
+    let inCall = false;
+    const redraw = () => setState(stateOf(current.current));
+    const watch = (room: Room) => {
+      for (const event of REDRAW) room.on(event, redraw);
+      room.on(RoomEvent.Reconnecting, () => setConnection("reconnecting"));
+      room.on(RoomEvent.Reconnected, () => setConnection("in"));
+      room.on(RoomEvent.AudioPlaybackStatusChanged, () => setSilent(!room.canPlaybackAudio));
+      room.on(RoomEvent.Disconnected, (reason) => {
+        if (mounted && inCall) left.current((reason !== undefined && LEFT_FOR[reason]) || "lost");
+      });
+    };
     const { joined: call, devices: wanted } = first.current;
+    /** The room of a try: the first try's is the one the page started with, a later try's is new. */
+    const roomOf = (tried: number) => {
+      if (tried > 1) {
+        const failed = current.current;
+        failed.removeAllListeners();
+        void failed.disconnect();
+        current.current = newRoom(wanted);
+        setRoom(current.current);
+      }
+      const room = current.current;
+      watch(room);
+      return { connect: () => room.connect(call.url, call.token) };
+    };
     const turnOn = async (what: string, on: () => Promise<unknown>) => {
       try {
         await on();
@@ -86,25 +132,23 @@ export function useCall(joined: JoinedCall, devices: Devices, onLeft: (why: Left
     };
     // Deferred by a tick: a development double mount leaves before it ever connects.
     const start = setTimeout(async () => {
-      try {
-        await room.connect(call.url, call.token);
-      } catch {
-        if (mounted) left.current("lost");
-        return;
-      }
-      if (!mounted) return;
+      const got = await openConnection(roomOf, () => mounted);
+      if (got === null) return;
+      if (got !== "in") return left.current(got);
+      inCall = true;
       setConnection("in");
       redraw();
+      const room = current.current;
       if (wanted.microphone) await turnOn("microphone", () => room.localParticipant.setMicrophoneEnabled(true));
       if (wanted.camera && mounted) await turnOn("camera", () => room.localParticipant.setCameraEnabled(true));
     }, 0);
     return () => {
       mounted = false;
       clearTimeout(start);
-      room.removeAllListeners();
-      void room.disconnect();
+      current.current.removeAllListeners();
+      void current.current.disconnect();
     };
-  }, [room]);
+  }, []);
 
   const attempt = useCallback(async (what: string, step: () => Promise<unknown>) => {
     setTrouble(null);

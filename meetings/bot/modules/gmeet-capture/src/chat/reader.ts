@@ -31,6 +31,8 @@ export interface GmeetChatOptions {
   pollMs?: number;
   /** Minimum gap (ms) between attempts to re-open a closed panel. Default 10000. */
   reopenMs?: number;
+  /** How long (ms) the list must look the same before its lines are taken as standing. Default 2000. */
+  settleMs?: number;
 }
 
 export interface GmeetChat {
@@ -65,6 +67,13 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
   let lastOpenAttempt = -Infinity;
   let lastLook = -Infinity;
   let linesStanding = 0;
+  let lastLineKey = '';
+  // What the looks before priming saw, and since when. The toggle says "open" before the list is drawn, and an empty
+  // list looks the same as one not drawn yet, so the lines on screen are taken as standing only once the list has
+  // looked the same for settleMs.
+  let lookBefore: string | null = null;
+  let lookSince = 0;
+  const settleMs = opts.settleMs ?? 2000;
   const pollMs = opts.pollMs ?? 2000;
 
   const textOf = (el: Element | null): string => normalize(el?.textContent || '');
@@ -120,6 +129,7 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
     const same = new Map<string, number>();
     const lines = messageNodes(root).flatMap((node) => extract(node, same) ?? []);
     linesStanding = lines.length;
+    lastLineKey = lines.length ? lines[lines.length - 1].key : '';
     const lastStanding = lines.map((l) => standingKeys.has(l.key)).lastIndexOf(true);
     for (const [i, got] of lines.entries()) {
       if (seenKeys.has(got.key)) continue;
@@ -166,6 +176,9 @@ export function createGmeetChat(opts: GmeetChatOptions): GmeetChat {
     }
     scan();
     lastLook = Date.now();
+    const look = `${linesStanding}\u0000${lastLineKey}`;
+    if (!primed && look !== lookBefore) { lookBefore = look; lookSince = Date.now(); return; }
+    if (!primed && Date.now() - lookSince < settleMs) return;
     if (!primed) { primed = true; log(`chat primed (${seenKeys.size} message(s) already on screen; composer via ${matchedComposer ?? 'none'})`); opts.onFirstLook?.(linesStanding); }
   };
 

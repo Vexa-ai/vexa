@@ -350,6 +350,9 @@ spec:
               value: {{ .Values.meetingApi.calls.transcriptionSwitchable | default "false" | quote }}
             - name: CALL_OWN_SERVERS
               value: {{ .Values.meetingApi.calls.ownServers | default "false" | quote }}
+            {{- if and (eq (toString .Values.meetingApi.calls.ownServers) "true") (not (include "vexa.botAccountsEnabled" .)) }}
+            {{- fail "meetingApi.calls.ownServers needs the credential broker with bot accounts (credentialBroker.enabled and credentialBroker.botAccounts): the LiveKit keys a person saves are kept there" }}
+            {{- end }}
             - name: CALL_TRANSCRIBE_SHARED_SCREEN
               value: {{ hasKey .Values.meetingApi.calls "transcribeSharedScreen" | ternary (toString .Values.meetingApi.calls.transcribeSharedScreen) "true" | quote }}
             {{- if include "vexa.botAccountsEnabled" . }}

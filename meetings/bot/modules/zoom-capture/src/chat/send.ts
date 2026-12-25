@@ -81,7 +81,12 @@ function findSendButton(): { el: HTMLElement; via: string } | null {
 const nobodyMayWrite = (): boolean => zoomChatPanelState() === 'open' || !!findZoomChatList()
   || (zoomChatPanelState() === null && !!document.querySelector(zoomFooterButtonSelector));
 
-const readingNow = (text: string) => rowsReading(text, readZoomChatRows(findZoomChatList()?.el ?? null));
+/** The lines that read `text` and may be this seat's: once the page marks any line as written from here, only those
+ *  it so marks, so that somebody else writing the same words is not taken for the bot's own line. */
+const readingNow = (text: string) => {
+  const rows = readZoomChatRows(findZoomChatList()?.el ?? null);
+  return rowsReading(text, rows.some((r) => r.own) ? rows.filter((r) => r.own) : rows);
+};
 
 /** The ids of the lines that read like the one being sent, from before it is. */
 let earlier = new Set<string>();

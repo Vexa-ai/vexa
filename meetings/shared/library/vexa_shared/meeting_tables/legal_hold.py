@@ -52,6 +52,11 @@ BEGIN
 END $fn$
 """
 
+#: True once the schema step has made the functions every deletion asks. A service that deletes is not ready
+#: before: it would refuse every deletion meanwhile. The question takes no lock.
+HOLD_FUNCTIONS_MADE = ("SELECT to_regprocedure('meeting_held(integer,integer,text)') IS NOT NULL "
+                       "AND to_regprocedure('account_held(integer)') IS NOT NULL")
+
 #: What the schema step makes before the tables, in this order. Making them again changes nothing.
 HOLD_FUNCTIONS = (MEETING_HELD, ACCOUNT_HELD, REFUSE_HELD_DELETE)
 

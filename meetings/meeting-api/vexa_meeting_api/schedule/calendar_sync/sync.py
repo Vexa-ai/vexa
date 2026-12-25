@@ -120,6 +120,8 @@ def _waits(data: dict) -> bool:
 def _remembered(data: dict) -> dict:
     """The link a waiting plan gets back; empty for a calendar's own row, whose feed says it."""
     return (data["auto_join_waiting"].get("link") or {}) if _waits(data) else {}
+
+
 async def _update_plan(store, user_id: int, meeting_id: int, updates: dict) -> Optional[dict]:
     """Bring a plan in line with its event. Under a legal hold its title and its people stay as they are, and the
     rest, its time and its link, still follows the calendar. None when that leaves nothing to write."""
@@ -530,7 +532,10 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
         try:
             deleted = await store.delete_planned_meeting(user_id, row["id"])
         except HoldRefusal:
-            continue        # the plan stays while a legal hold covers it; a later sync cancels it
+            # The plan stays while a legal hold covers it, and sends no bot to a link whose event is gone;
+            # a later sync cancels it.
+            await _update_plan(store, user_id, row["id"], {"auto_join": False})
+            continue
         if deleted:
             _forget(rows, row["id"])
             out["cancelled"].append({"id": row["id"], "native": row.get("native_meeting_id"),

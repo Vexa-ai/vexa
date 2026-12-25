@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { startCaptureBridge } from '../bridge.js';
 import { createRefusalGate } from '../../refusal/gate.js';
-import { createChatSender } from '../chat-send.js';
+import { createChatSender, lineLimitFor } from '../chat-send.js';
 import type { Invocation } from '../../config/index.js';
 import type { BotPipeline } from '../../transcription/lane.js';
 
@@ -111,7 +111,11 @@ g.MutationObserver = class { constructor(private cb: () => void) {} observe() { 
 g.window = g;
 // The gmeet AUDIO capture is not under test here — mark it started so the bridge skips it.
 g.__vexaGmeetCapture = { stop() { /* */ } };
-const tick = () => intervals.forEach((cb) => cb());
+// The page's clock runs on, and each tick moves it past the reader's settle time.
+const realNow = Date.now.bind(Date);
+let ahead = 0;
+Date.now = () => realNow() + ahead;
+const tick = () => { ahead += 2500; intervals.forEach((cb) => cb()); };
 const mutate = () => observers.forEach((cb) => cb());
 
 new Function(readFileSync(BUNDLE, 'utf8'))();
@@ -137,6 +141,7 @@ check('the bundle watches who joins when somebody asked for it', typeof utils?.c
 (g.__vexaPeople as (arrivals: number, readable: boolean) => void)(2, true);
 check('and a joining crosses to the bridge', JSON.stringify(people) === '[{"arrivals":2,"readable":true}]', JSON.stringify(people));
 check('the gmeet branch started the chat reader from the bundle', !!g.__vexaGmeetChat);
+tick();   // the reader takes the lines on screen as standing once the list has stood still
 check('history on screen at start is not delivered', chats.length === 0, JSON.stringify(chats));
 
 // 1. READ
@@ -248,9 +253,13 @@ mutate(); tick();
     ((arg as { name?: string }).name === 'prepareGmeetChatSend' ? { composer: 'c', send: 's', before: looks++ } : true) } as never;
   const sender = createChatSender(slowPage, inv('google_meet'), { lineLimitMs: 100 });
   const [late, next] = await Promise.all([sender.send('slow'), sender.send('next')]);
-  check('a line past its limit is a failure, and the next is typed only once it has ended',
-    !late.sent && next.sent && typed.join() === 'slow,sent,next,sent', typed.join());
+  check('a line past its limit is a failure, presses nothing after it, and the next is typed only once it has ended',
+    !late.sent && next.sent && typed.join() === 'slow,next,sent', typed.join());
 }
+
+// ── A line's limit holds three land waits: the trusted path's, its check after a step threw, and the page-side one. ──
+check('the default land wait keeps the 45 s line limit', lineLimitFor(8_000) === 45_000, String(lineLimitFor(8_000)));
+check('a long land wait gets a limit past three of them', lineLimitFor(45_000) > 3 * 45_000, String(lineLimitFor(45_000)));
 
 
 // 3. jitsi + unsupported platforms

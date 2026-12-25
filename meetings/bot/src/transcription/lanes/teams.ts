@@ -10,7 +10,7 @@ import type { TranscriptSink } from '../../orchestrator/ports.js';
 import { mixedLevels } from '../audio-levels.js';
 import type { BotPipeline, HintCounters, Transcribe } from '../lane.js';
 import { teamsToBotSegment } from '../segments.js';
-import { boundedDispose, STOP_TRANSCRIBE_BUDGET_MS } from '../stop-budget.js';
+import { createLaneStop, STOP_TRANSCRIBE_BUDGET_MS, type SttActivity } from '../stop-budget.js';
 
 /** Teams is still a mixed CAPTURE lane, but its transcription lane is a set of CSRC-owned
  * virtual channels feeding the shared GMeet window. Keep the construction seam injectable so the
@@ -73,6 +73,7 @@ export function createTeamsBotPipeline(
   selfName?: string,
   stopBudgetMs: number = STOP_TRANSCRIBE_BUDGET_MS,
   language?: () => string | undefined,
+  stt?: SttActivity,
 ): BotPipeline {
   const hintCounters: HintCounters = { received: 0, matched: 0, missed: 0 };
   let refusedRows = 0;
@@ -105,10 +106,7 @@ export function createTeamsBotPipeline(
 
   return {
     async start() { /* lane is ready synchronously and begins on its first routed frame */ },
-    async stop(budgetMs?: number) {
-      const ms = Math.min(stopBudgetMs, budgetMs ?? stopBudgetMs);
-      await boundedDispose(() => transcriber.dispose(), ms, (reason) => transcriber.abandon?.(reason));
-    },
+    stop: createLaneStop(() => transcriber.dispose(), stopBudgetMs, (reason) => transcriber.abandon?.(reason), stt),
     feedAudio() { /* Teams supplies one decoded mixed stream */ },
     feedMixedAudio: (pcm, tsMs) => transcriber.feedMixedAudio(pcm, tsMs),
     recordHint: (name, tMs, isEnd) => {

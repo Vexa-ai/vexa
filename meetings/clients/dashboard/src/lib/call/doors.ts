@@ -97,6 +97,29 @@ export const callDoors = {
   end: (room: string) => asPerson<void>(`calls/${room}`, "DELETE"),
 };
 
+/** What the lobby says of a call that is not started yet. */
+export const NEW_CALL = "new";
+
+/** The room and link a person joins by. A call that is not started yet is started once: `kept` hears of the room as
+ *  soon as it exists, so a link that failed to come is asked again for that room, and pressing again starts no
+ *  second call. */
+export async function callToJoin(
+  call: { room: string; invite: string },
+  kept: (room: string, invite: string) => void,
+  doors: Pick<typeof callDoors, "start" | "link"> = callDoors,
+): Promise<{ room: string; invite: string }> {
+  let { room, invite } = call;
+  if (room === NEW_CALL) {
+    room = await doors.start();
+    kept(room, invite);
+  }
+  if (!invite) {
+    invite = await doors.link(room);
+    kept(room, invite);
+  }
+  return { room, invite };
+}
+
 /** The address to send to others. */
 export const callLink = (origin: string, room: string, invite: string) =>
   `${origin}${withBasePath(`/call/${room}`)}#${invite}`;
