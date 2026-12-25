@@ -123,8 +123,10 @@ async function main(): Promise<void> {
     check('sound comes from the second page', await until(15_000, () => frames > 0 && activity.snapshot().firstRemoteAudioAt !== undefined), frames);
     check('two pages while it asked, one after', pagesDuring.join() === '2' && context.pages().length === 1, [pagesDuring, context.pages().length]);
     check('the second page reads its config unchanged', await codecOn() === true);
+    // The browser cuts chunks by time: the first may hold a single byte, so the header is read over the joined ones.
+    const head = () => chunks.flatMap((c) => [...c.bytes.subarray(0, 2)]).slice(0, 2).join();
     check('its recording begins at chunk 0, with a header', await until(15_000, () => chunks.length > 1)
-      && chunks[0].seq === 0 && !chunks[0].final && chunks[0].bytes[0] === 0x1a && chunks[0].bytes[1] === 0x45, chunks.map((c) => [c.seq, c.final]));
+      && chunks[0].seq === 0 && !chunks[0].final && head() === [0x1a, 0x45].join(), chunks.map((c) => [c.seq, c.final, c.bytes.length]));
     check('the codec watch of each page is told apart', await until(40_000, () => codecs[1]?.codec === 'decoding')
       && codecs[1]?.configs_seen === 1 && codecs[1].configs_rewritten === 0, codecs);
     await stopCapture(); await stopRecording();
