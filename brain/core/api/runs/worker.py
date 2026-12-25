@@ -117,8 +117,11 @@ class Worker(loading.Loading, triggers.Triggers, schedules.Schedules, fan_out.Fa
         identity is not made yet gets it from core_worker_ensure() first."""
         try: s.vals = {k: settings.core_setting(k) for k in ("worker_on", "broker_identity")}
         except Exception: s.vals = {}; return False
-        if s.vals.get("broker_identity") is not None and not calls.broker_ok(s.vals["broker_identity"]):
-            s.vals["broker_identity"] = None   # core_broker_ok, read again each time: a broker with operator rights counts as none
+        # core_broker_ok, read again each time: a broker with operator rights counts as none. A check refused for now is no answer: the
+        # turn is skipped, so hook events are not held and no hook automation is told the identity is unset
+        try:
+            if s.vals.get("broker_identity") is not None and not calls.broker_ok_now(s.vals["broker_identity"]): s.vals["broker_identity"] = None
+        except Exception: s.vals = {}; return False
         if s.vals.get("worker_on") is not True: return False
         if not s.limits(): return False
         if getattr(s, "op_ok", None) is None:

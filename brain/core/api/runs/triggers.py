@@ -530,12 +530,14 @@ class Triggers:
     def connections_pass(s):
         """The worker's passes over the connections: first the declared rights, then grants.sight_net, which takes back the sight a Grant
         gave when it ended before its expiry (at most once in SIGHT_S, in bounded passes). A failure is printed, and a later turn tries
-        again."""
+        again; a net whose reads failed is due at the next turn, not SIGHT_S later."""
         try:
             r = grants.declared_pass()   # rights newly declared reach every Person
             s.again_due = s.again_due or bool(r and r.get("added"))
             if s.again_due: s.again(outcomes.RIGHTS_WORD); s.again_due = False   # one that failed halfway is done again on the next turn
         except Exception: traceback.print_exc()
         try: grants.sight_net()
-        except Exception: traceback.print_exc()
+        except Exception as e:
+            if errors.for_now(e): print("worker: the sight net was refused for now; due again at the next turn", flush=True)
+            else: traceback.print_exc()
 WINDOWS_S = 5.0   # while behind, windows are read in one turn until this many seconds have passed

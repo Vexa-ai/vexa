@@ -10,7 +10,7 @@ schedule. Run for real in the worker (Queue.run_held, guard, run, step, schedule
   outside  a request's checks before it is sent and after it came back: asked again, and sent once
   again    items queued once more after a right was added: a pass cut off halfway is done again under the same keys
   slots    a schedule's listing, its place and its state after a restart: the same share of the same slot later
-  doors    the declarations a door or a consent reads: 503 and "try again", not "no such path" or "connected"
+  doors    the declarations or the broker's identity a door or a consent reads: 503 and "try again", not "no such path" or "connected"
   worker   the worker's own identity: looked at again, not refused until the process ends
 
   python3 core/tests/api/runs/test_busy_run.py"""
@@ -27,6 +27,8 @@ import io
 import itertools
 import json
 import types
+
+import psycopg
 
 from core.api.connections import broker
 from core.api.connections import grants
@@ -332,6 +334,25 @@ for name, door in (("a connect press", press.presses), ("a sensor", hooks.sensor
 check("consent: declarations refused for now: not connected, and not a provider that feeds nothing", grants.account_grant_write(None, PERSON, "s", "google", u(0xC)) is False)
 st.fake.declared = lambda: {}
 check("consent: a provider declared nowhere still feeds nothing", grants.account_grant_write(None, PERSON, "s", "google", u(0xC)) is True)
+settings._DECL[1] = 0.0
+
+# the broker's identity read while the core is busy: its setting, then its check (core_broker_ok)
+class BusyTx:
+    def __init__(s, who): pass
+    def __enter__(s): raise psycopg.OperationalError("the pool gave no connection in time")
+    def __exit__(s, *a): return False
+GIVEN = {"connection": "vexa-meetings", "automation": AID, "days": 30}
+for name, setting, tx in (("its setting", lambda k: (_ for _ in ()).throw(Fail(503, "busy, retry", reason="busy")) if k == "broker_identity" else None, None),
+                          ("its check", lambda k: u(0xB0) if k == "broker_identity" else None, BusyTx)):
+    st, w = world([NOTE]); st.fake.declared = lambda: {"account.grant:google": GIVEN, "account.first_grant": GIVEN}
+    st.fake.core_setting, st.fake.tx = setting, tx
+    check("consent: the broker's %s refused for now: not connected with no Grant written" % name,
+          grants.account_grant_write(None, PERSON, "s", "google", u(0xC)) is False and not st.log)
+    for door_name, door in (("the reader's door", reader.door_settings), ("the owner's own doors", own_services.own_settings)):
+        try: door(); got = None
+        except Fail as f: got = f.status
+        check("doors: %s, the broker's %s refused for now: 503, not no such path" % (door_name, name), got == 503, got)
+    st.fake.tx = None
 settings._DECL[1] = 0.0
 
 # the worker's own identity

@@ -4,7 +4,9 @@ replaced by stand-ins:
   1 1000 stale rows, each write slow (a lock wait): the pass returns within its budget, not after 1000 writes, and is due again at once;
   2 fast writes: at most SIGHT_BATCH rows a pass, the rest left for the next pass;
   3 a row that failed is skipped by the next passes (never retried first) until SIGHT_S has gone by, then tried again;
-  4 the pass is counted in connections.SIGHT_SEEN and shown in worker.seen()["sight"]; dry writes nothing.
+  4 the pass is counted in connections.SIGHT_SEEN and shown in worker.seen()["sight"]; dry writes nothing;
+  6 a read refused for now (the declarations, the operator, the net's statement) drops nothing and leaves the pass due at once, so an
+    ended Grant's sight goes at the next pass and not SIGHT_S later.
   python3 core/tests/api/runs/test_sight_bound.py"""
 
 import os
@@ -52,6 +54,7 @@ class FakeServer:
         return [{"ok": True}]
 
 
+REAL_TARGETS = grants.sight_targets
 stand_in(FakeServer); calls._operator = lambda: OP; grants.sight_targets = lambda: [TGT]
 def due(): grants.NEXT_SIGHT[0] = 0.0
 
@@ -98,4 +101,21 @@ r5 = grants.sight_net(); due(); r6 = grants.sight_net()
 check("5 slow find: rows still dropped", r5["dropped"] >= 1 and r5["dropped"] + r6["dropped"] >= 2, (r5, r6))
 DB["find"] = 0.0
 
+# 6 · a read refused for now: nothing dropped, and the pass is due at the next turn, not SIGHT_S later
+from core.api.request.errors import Fail
+def busy(*a, **k): raise Fail(503, "busy, retry")
+real_exec = Cur.execute
+for name, put, back in (("the declarations", lambda: setattr(calls, "declared_now", busy), lambda: None),
+                        ("the operator", lambda: setattr(calls, "_operator", busy), lambda: setattr(calls, "_operator", lambda: OP)),
+                        ("the net's statement", lambda: setattr(Cur, "execute", busy), lambda: setattr(Cur, "execute", real_exec))):
+    DB.update(rows=list(ROWS[:3]), writes=[]); due()
+    real_decl = calls.declared_now
+    grants.sight_targets = REAL_TARGETS if name == "the declarations" else (lambda: [TGT])
+    put()
+    try: grants.sight_net(); got = None
+    except Fail as f: got = f.status
+    calls.declared_now = real_decl; back(); grants.sight_targets = lambda: [TGT]
+    after = grants.sight_net()
+    check("6 %s refused for now: 503 out, nothing dropped, and the very next pass drops the ended Grant's sight" % name,
+          got == 503 and after is not None and after["dropped"] == 3 and not DB["rows"], (got, after, grants.NEXT_SIGHT[0]))
 print("sight bound: %d ok, %d wrong" % (OK[0], len(BAD))); sys.exit(1 if BAD else 0)

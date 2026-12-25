@@ -70,7 +70,7 @@ ok(MOST[0] == 1, "...with one connection held at a time, so a pool of one serves
 
 stand_in(types.SimpleNamespace(declared=lambda: {"account.first_grant": {"connection": "svc-x", "automation": OTHER, "days": 90}}))
 settings.core_settings = lambda defaults=False: {}
-calls.broker_ok = lambda b: b != OP
+calls.broker_ok = calls.broker_ok_now = lambda b: b != OP
 g = grants.first_grant()
 ok(g and g["broker"] == BROKER, "first_grant with the setting unset uses the deploy's broker")
 context.BROKER_IDENTITY_ENV = OP; settings._DEPLOYS[1] = 0.0

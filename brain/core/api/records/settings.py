@@ -48,13 +48,14 @@ def core_settings(defaults=False):
 
 def deploys_broker():
     """the broker identity the deploy names (BRAIN_BROKER_IDENTITY), or None when it names none, when the database refuses it
-    (core_broker_ok: it would hold an operator's rights) or when that could not be asked. Kept SETTING_TTL_S; whoever acts on it asks again"""
+    (core_broker_ok: it would hold an operator's rights). Kept SETTING_TTL_S; whoever acts on it asks again. When that could not be asked
+    now it raises (503) and keeps nothing: a busy database is not a refused broker"""
     b = context.BROKER_IDENTITY_ENV
     if b is None: return None
     if time.monotonic() - _DEPLOYS[1] >= SETTING_TTL_S:
         try:
             with transaction.tx(transaction.ALL) as c: ok = c.execute("SELECT core_broker_ok(%s::uuid)", (b,)).fetchone()[0] is True
-        except psycopg.Error: ok = False
+        except psycopg.Error as exc: raise errors.Fail(503, "busy, retry") from exc
         _DEPLOYS[0], _DEPLOYS[1] = b if ok else None, time.monotonic()
     return _DEPLOYS[0]
 

@@ -199,9 +199,10 @@ NET_SQL = ("SELECT l.dst::text, l.src::text, s.g::text FROM link l CROSS JOIN LA
 def sight_targets():
     """the records sight can be on: connection:<N> for each N a landed Grant declaration names (any declaration naming a connection
     and an automation, as first_grant reads one). A declaration removed later leaves no target here: its links' until still
-    lapses them by the access rules, and a Grant written again finds nothing to renew"""
+    lapses them by the access rules, and a Grant written again finds nothing to renew. Declarations not read now raise: none read is not
+    none declared"""
     out = []
-    for _, d in sorted(calls.declared().items()):
+    for _, d in sorted(calls.declared_now().items()):
         if isinstance(d, dict) and isinstance(d.get("connection"), str) and re.fullmatch(names.CONNECTION, d["connection"]) \
                 and isinstance(d.get("automation"), str) and re.fullmatch(names.UUID, d["automation"]):
             t = signin_new_account.operator_keyed(CONNECTION_KEY + d["connection"])
@@ -213,14 +214,19 @@ def sight_net(dry=False):
     """the worker's net, at most once in SIGHT_S: ONE statement finds this code's marked links whose Grant was ended before its
     expiry, then each is removed with its fact, at most SIGHT_BATCH a pass and none started after SIGHT_BUDGET_S; with
     rows left the next pass is due at once (the worker's next connections pass). A row that failed is skipped for SIGHT_S.
+    The pass is due again SIGHT_S later only once the operator, the targets and the links were read: a read that failed or was refused
+    for now raises and leaves the pass due at the next connections pass, so a busy database never keeps an ended Grant's sight longer.
     -> {"dropped": n, "failed": n, "left": n, "links": [...]}, or None when not due"""
     if not dry and time.monotonic() < NEXT_SIGHT[0]: return None
-    t0 = time.monotonic(); NEXT_SIGHT[0] = t0 + SIGHT_S
+    t0 = time.monotonic()
     op = calls._operator()
     if not op: return None
     ids = sight_targets()
+    rows = []
+    if ids:
+        with transaction.tx(str(op)) as c: rows = c.execute(NET_SQL, (SIGHT_SOURCE, ids)).fetchall()   # per see link, one core_sight_gone call
+    if not dry: NEXT_SIGHT[0] = t0 + SIGHT_S
     if not ids: return {"dropped": 0, "failed": 0, "left": 0, "links": []}
-    with transaction.tx(str(op)) as c: rows = c.execute(NET_SQL, (SIGHT_SOURCE, ids)).fetchall()   # per see link, one core_sight_gone call
     out = {"dropped": 0, "failed": 0, "left": 0, "links": [(g, t) for t, g, _ in rows]}
     if dry: out["dropped"] = len(rows); return out
     for k in [k for k, u in SIGHT_FAILED.items() if u <= t0]: del SIGHT_FAILED[k]
@@ -297,22 +303,24 @@ def declared_pass():
 def first_grant():
     """the Grant sign-in writes: the declaration account.first_grant ({connection, automation, days}) and the broker's
     identity (the core setting broker_identity, the one the worker counts `active` from) -> {connection, automation, days,
-    broker}, or None (nothing is written). The broker is never the operator."""
-    d, b = calls.declared().get("account.first_grant"), calls.broker_identity()
+    broker}, or None (nothing is written). The broker is never the operator. Declarations or a broker that could not be read now raise
+    (503): a door answers busy, not "no such path", and sign-in writes the Grant at a later sign-in, as on any fault."""
+    d = calls.declared_now().get("account.first_grant")
     if not isinstance(d, dict): return None
+    b = calls.broker_identity_now()   # asked only when a Grant is declared
     c, a, n = d.get("connection"), d.get("automation"), d.get("days")
     if not (isinstance(c, str) and re.fullmatch(names.CONNECTION, c) and isinstance(a, str) and re.fullmatch(names.UUID, a)
             and type(n) is int and 1 <= n <= 365 and isinstance(b, str) and re.fullmatch(names.UUID, b)): return None
-    if not calls.broker_ok(b): return None
     return {"connection": c, "automation": a, "days": n, "broker": b}
 
 
 def account_grant(provider):
     """the Grant a person's account of `provider` needs (the declaration account.grant:<provider>: {connection, automation, days})
     and the broker's identity -> {connection, automation, days, broker}, or None: that provider feeds no automation. Declarations not read
-    now raise."""
-    d, b = calls.declared_now().get("account.grant:%s" % provider) if isinstance(provider, str) else None, calls.broker_identity()
+    now, or a broker that could not be read now, raise."""
+    d = calls.declared_now().get("account.grant:%s" % provider) if isinstance(provider, str) else None
     if not isinstance(d, dict): return None
+    b = calls.broker_identity_now()   # asked only when the provider feeds an automation
     c, a, n = d.get("connection"), d.get("automation"), d.get("days")
     if not (isinstance(c, str) and re.fullmatch(names.CONNECTION, c) and isinstance(a, str) and re.fullmatch(names.UUID, a)
             and type(n) is int and 1 <= n <= 365 and isinstance(b, str) and re.fullmatch(names.UUID, b)): return None
@@ -324,7 +332,7 @@ def account_grant_write(cfg, person, session, provider, cid):
     Person, at their own key grant:<connection>:<automation>; `change` for the broker, which writes `active`, `see` for the operator),
     then the broker makes it active for this account. -> True when active (or the provider feeds nothing), False on any fault."""
     try: d = account_grant(provider)
-    except errors.Fail: return False   # the declarations not read now: a fault, not "nothing fed"
+    except Exception: return False   # the declarations or the broker not read now: a fault, not "nothing fed"
     if not d: return True
     try:
         op = calls._operator()
