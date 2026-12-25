@@ -16,15 +16,6 @@ function formatTimestamp(seconds: number): string {
 }
 
 // Format for SRT timestamps (HH:MM:SS,mmm)
-function formatSrtTime(seconds: number): string {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const secs = Math.floor(seconds % 60);
-  const ms = Math.floor((seconds % 1) * 1000);
-
-  return `${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")},${ms.toString().padStart(3, "0")}`;
-}
-
 // Calculate meeting duration
 function formatDuration(startTime: string | null, endTime: string | null): string {
   if (!startTime || !endTime) return "Unknown duration";
@@ -109,31 +100,6 @@ export function exportToJson(meeting: Meeting, segments: TranscriptSegment[]): s
   return JSON.stringify(exportData, null, 2);
 }
 
-export function exportToSrt(segments: TranscriptSegment[]): string {
-  return segments
-    .map((segment, index) => {
-      const start = formatSrtTime(segment.start_time);
-      const end = formatSrtTime(segment.end_time);
-      return `${index + 1}\n${start} --> ${end}\n${segment.speaker}: ${segment.text}\n`;
-    })
-    .join("\n");
-}
-
-export function exportToVtt(segments: TranscriptSegment[]): string {
-  let output = "WEBVTT\n\n";
-
-  output += segments
-    .map((segment, index) => {
-      const start = formatTimestamp(segment.start_time) + ".000";
-      const end = formatTimestamp(segment.end_time) + ".000";
-      return `${index + 1}\n${start} --> ${end}\n${segment.speaker}: ${segment.text}\n`;
-    })
-    .join("\n");
-
-  return output;
-}
-
-// Download helper
 export function downloadFile(content: string, filename: string, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);

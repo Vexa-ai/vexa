@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The side panel's label for each deployment preset is true of it: it names the port the preset
-// connects to, and the `cloud` preset, a fixed local port that no deployment serves, does not
+// connects to, and the `custom` preset, a fixed local port that no deployment serves, does not
 // claim to reach the cloud or a self-hosted deployment.
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -22,8 +22,8 @@ check("endpoints.ts: both presets read", presets.length === 2, String(presets.le
 for (const [, name, port] of presets) {
   check(`side panel: the ${name} label names localhost:${port}`, label(name).includes(`localhost:${port}`), label(name));
 }
-check("side panel: the cloud label claims no deployment it does not reach",
-  label("cloud") !== "" && !/cloud|self-hosted|compose|helm|lite/i.test(label("cloud")), label("cloud"));
+check("side panel: the custom label claims no deployment it does not reach",
+  label("custom") !== "" && !/cloud|self-hosted|compose|helm|lite/i.test(label("custom")), label("custom"));
 
 if (failed) { console.error(`\n❌ preset labels: ${failed} check(s) FAILED.`); process.exit(1); }
 console.log("\n✅ preset labels: each says where it connects.");

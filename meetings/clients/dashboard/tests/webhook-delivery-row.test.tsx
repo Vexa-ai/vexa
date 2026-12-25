@@ -12,7 +12,7 @@ vi.mock("@/stores/webhook-store", () => ({
   }),
 }));
 
-import { WebhookDeliverySection } from "@/components/webhooks/webhook-delivery-section";
+import { WebhookDeliverySection, deliveryRowKey } from "@/components/webhooks/webhook-delivery-section";
 
 const row = (over: Partial<WebhookDeliveryAttempt>): WebhookDeliveryAttempt => ({
   attempt: 1, timestamp: "2026-01-01T10:00:00Z", endpoint_url: "receiver.example.test",
@@ -42,5 +42,11 @@ describe("a meeting's webhook delivery row", () => {
     const html = section(row({ outcome: "queued" }));
     expect(html).not.toContain("bg-red-");
     expect(html).not.toContain("bg-emerald-");
+  });
+
+  it("gives each retry of one event a row of its own", () => {
+    const first = row({ event_id: "evt_1", attempt: 1 });
+    const retry = row({ event_id: "evt_1", attempt: 2 });
+    expect(deliveryRowKey(first, 0)).not.toBe(deliveryRowKey(retry, 1));
   });
 });

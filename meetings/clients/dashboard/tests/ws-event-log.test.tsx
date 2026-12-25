@@ -86,3 +86,21 @@ describe("the meeting page's commands", () => {
     expect(renderAll()).toContain("https://your-api-address/recordings");
   });
 });
+
+describe("the event log of a bot that asks for help", () => {
+  it("shows the steps it has passed, up to joining", () => {
+    const html = renderToStaticMarkup(
+      createElement(WsEventLog, {
+        status: "needs_help",
+        platform: "google_meet",
+        nativeId: "abc-defg-hij",
+        wsConnected: true,
+        wsConnecting: false,
+        segmentCount: 0,
+      }),
+    );
+    expect(html).toContain("requested");
+    expect(html).toContain("joining");
+    expect(html).not.toContain("awaiting_admission");
+  });
+});

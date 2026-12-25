@@ -601,6 +601,7 @@ services:
       - AUTO_JOIN_LEAD_S=${AUTO_JOIN_LEAD_S:-}
       - AUTO_JOIN_GRACE_S=${AUTO_JOIN_GRACE_S:-}
       - AUTO_JOIN_RETRY_BACKOFF_S=${AUTO_JOIN_RETRY_BACKOFF_S:-}
+      - AUTO_JOIN_ALLOW_UNCAPPED=${AUTO_JOIN_ALLOW_UNCAPPED:-}
       - VEXA_LOBBY_BUDGET_S=${VEXA_LOBBY_BUDGET_S:-}
       - REDIS_WORKLOAD_ACL=${REDIS_WORKLOAD_ACL:-per-workload}
       - CALENDAR_SYNC_INTERVAL_S=${CALENDAR_SYNC_INTERVAL_S:-}
@@ -950,8 +951,9 @@ services:
   # One-shot: generates the role keys and the store key, each into its own volume, the first
   # time the stack starts, and leaves them alone afterwards. Each consumer mounts only its own:
   # meeting-api the bots key, the broker all of them. To rotate a key, remove its volume and
-  # restart the stack (rotating the store key also makes every stored credential unreadable —
-  # reconnect them).
+  # restart the stack. To rotate the store key, remove connections-state with it: a store whose
+  # every row was written under another key keeps the broker not ready. Every stored credential
+  # is then gone — reconnect them.
   connections-keys:
     # Same image as credential-broker (its Python is all this needs); the build is repeated so a
     # fresh `up --build` resolves it locally whichever of the two compose creates first.

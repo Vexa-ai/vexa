@@ -161,16 +161,14 @@ connection exists and the sync attempt was recorded. An unknown or deleted conne
 returns **404 Not Found**. A deployment with
 calendar sync unwired returns **503 Service Unavailable**.
 
-<Warning>
-**Two divergences from this contract are open on the service today**
-([#1240](https://github.com/Vexa-ai/vexa/issues/1240)):
+A **paused** connection (`enabled: false`) answers `200` and advances `last_sync`, but its feed is not
+fetched: the planned meetings only it supplied are removed (counted in `counts.cancelled`), so none
+stays armed for auto-join. Do not read a `200` here as proof the feed was fetched; check `enabled`.
 
-- A **disabled** connection answers `200` and advances `last_sync`, where the contract gives `404`.
-  Its feed is not fetched: the planned meetings only it supplied are removed (counted in
-  `counts.cancelled`), so none stays armed for auto-join. A client that pauses a feed and keeps polling is told
-  the feed is current. Until that is fixed, do not read a `200` here as proof the feed was fetched;
-  check `enabled` on the connection.
-- On the error path the response omits `counts` rather than returning zeros.
+<Warning>
+**One divergence from this contract is open on the service today**
+([#1240](https://github.com/Vexa-ai/vexa/issues/1240)): on the error path the response omits `counts`
+rather than returning zeros.
 </Warning>
 
 ### Read the last sync result
@@ -195,8 +193,8 @@ plural API above.
 
 | Endpoint | Behavior |
 |---|---|
-| `GET /user/calendar` | Returns the first active connection's masked URL and auto-join state; `bot_name` is the legacy user-wide fallback. |
-| `PUT /user/calendar` | Creates or updates the first active connection. `ics_url: null` disconnects it. `bot_name` also updates the legacy user-wide fallback. `auto_join_block` sets your [auto-join block list](#auto-join-block-list). |
+| `GET /user/calendar` | Returns the first active connection's masked URL, auto-join state and `paused`; `bot_name` is the legacy user-wide fallback. |
+| `PUT /user/calendar` | Creates or updates the first active connection. A new address keeps a pause; only `PATCH /user/calendars/{id}` with `enabled: true` lifts it. `ics_url: null` disconnects it. `bot_name` also updates the legacy user-wide fallback. `auto_join_block` sets your [auto-join block list](#auto-join-block-list). |
 | `GET /user/calendar/sync` | Returns the aggregate last-sync stamp across active connections, or `{}` before a sync. |
 | `POST /user/calendar/sync` | Synchronizes all active connections and returns aggregate counts plus a `calendars` array of per-connection stamps. |
 

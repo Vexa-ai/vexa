@@ -43,6 +43,16 @@ test('launch asks for MEETING_LANGUAGE, or en; never the shell locale', async ()
   assert.deepEqual(server.bodies.map((b) => b.language), ['en', 'ru']);
 });
 
+test('launch names MEETING_LANGUAGE to someone who set a language in LANG', async () => {
+  const server = await api((_req, res) => res.writeHead(201, { 'Content-Type': 'application/json' }).end('{}'));
+  try {
+    const env = { VEXA_BASE: server.url, NATIVE_ID: 'room', TOK_A: 'key-a', STAGGER_S: '0', WAIT_S: '0', LANG: 'ru' };
+    const { code, out } = await run('launch.mjs', [], env);
+    assert.equal(code, 0);
+    assert.match(out, /MEETING_LANGUAGE=ru/);
+  } finally { server.close(); }
+});
+
 test('analyze exits 1 when the gateway refuses the transcript', async () => {
   const server = await api((_req, res) => res.writeHead(401, { 'Content-Type': 'application/json' }).end('{"detail":"missing api key"}'));
   try {

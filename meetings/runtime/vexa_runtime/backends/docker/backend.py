@@ -163,7 +163,16 @@ class DockerBackend:
         found: dict[str, dict] = {}
         networks = stack_networks(self._network_envs)
         every = "" if running_only else "all=1&"
-        wait = {"timeout": timeout_s} if timeout_s else {}
+        deadline = time.monotonic() + timeout_s if timeout_s else None
+
+        def _wait() -> dict:
+            if deadline is None:
+                return {}
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("the listing ran out of its time")
+            return {"timeout": left}
+
         try:
             def _filters(spec: dict) -> str:
                 if networks:
@@ -172,7 +181,7 @@ class DockerBackend:
                     spec = {**spec, "status": ["running"]}
                 return quote(json.dumps(spec), safe="")
 
-            r = self.engine.request("GET", f"/containers/json?{every}filters={_filters({'label': [f'{MANAGED_LABEL}=true']})}", **wait)
+            r = self.engine.request("GET", f"/containers/json?{every}filters={_filters({'label': [f'{MANAGED_LABEL}=true']})}", **_wait())
             if r.status_code == 200:
                 for c in r.json():
                     wid = (c.get("Labels") or {}).get(WORKLOAD_ID_LABEL)
@@ -183,7 +192,7 @@ class DockerBackend:
             # Fallback: prefix-named containers WITHOUT the labels (spawned before the labels
             # existed). Compose-owned services can share the prefix — exclude anything compose owns.
             fallback_qs = f"?{every}filters={_filters({})}" if networks or running_only else "?all=1"
-            r = self.engine.request("GET", f"/containers/json{fallback_qs}", **wait)
+            r = self.engine.request("GET", f"/containers/json{fallback_qs}", **_wait())
             if r.status_code != 200 and running_only:
                 return None
             if r.status_code == 200:

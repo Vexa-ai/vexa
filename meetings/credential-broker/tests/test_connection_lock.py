@@ -133,7 +133,8 @@ def test_a_request_id_taken_on_another_connection_is_refused_not_a_server_error(
 
 def test_a_slow_provider_does_not_hold_up_another_connection(signed, connection, ready, store, broker):
     slow = _ready(connection, ready, store, "google_email", FRESH)
-    # Any other id: here one that would share a lock if locks were spread over 64 buckets by crc32.
+    # Any other id must not share the slow one's lock; this one also shares its crc32 bucket of 64, so a lock
+    # kept per bucket rather than per id would fail here.
     other = next(c for c in (uuid.uuid4().hex for _ in range(100000))
                  if zlib.crc32(c.encode()) % 64 == zlib.crc32(slow.encode()) % 64)
     broker.sql("UPDATE connections SET id=? WHERE id=?", (other, _ready(connection, ready, store, "google_email", FRESH)))

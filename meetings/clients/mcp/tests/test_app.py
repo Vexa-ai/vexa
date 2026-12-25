@@ -144,6 +144,7 @@ def test_request_meeting_bot_409_reports_already_exists(client, gateway: FakeGat
     assert body["detail"] == "exists"
     lookup = [q for q in gateway.requests if q.url.path == "/meetings"][-1]
     assert lookup.url.params["platform"] == "google_meet"
+    assert lookup.extensions["timeout"]["read"] == 10.0
 
 
 def test_request_meeting_bot_409_without_a_bot_in_the_meeting_keeps_the_reason(client, gateway: FakeGateway, auth):
@@ -159,6 +160,7 @@ def test_request_meeting_bot_409_without_a_bot_in_the_meeting_keeps_the_reason(c
         json={"native_meeting_id": "abc-defg-hij", "platform": "google_meet"},
     )
     body = r.json()
+    assert body["status"] == "refused"
     assert "meeting" not in body
     assert body["detail"] == "the meeting was stopped"
 

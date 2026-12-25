@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
-import { botIsLive, type MeetingStatus } from "@/types/vexa";
+import { botIsLive, needsHelp, type MeetingStatus } from "@/types/vexa";
 import { useRuntimeConfig } from "@/hooks/use-runtime-config";
 
 const PLACEHOLDER_API_URL = "https://your-api-address";
@@ -79,7 +79,8 @@ function buildEvents(
     failed: -1,
   };
 
-  const currentStep = STATUS_ORDER[status] ?? -1;
+  // A bot that asks for help has got as far as joining; it may still reach the waiting room after.
+  const currentStep = needsHelp(status) ? STATUS_ORDER.joining : STATUS_ORDER[status] ?? -1;
 
   // 1. Connection: only while this page's own socket is open or opening
   if (wsConnected || wsConnecting) {

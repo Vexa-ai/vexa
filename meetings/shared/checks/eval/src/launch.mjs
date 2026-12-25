@@ -21,6 +21,9 @@ const SPEAKERS = ONLY.length ? ALL.filter((s) => ONLY.includes(s.key)) : ALL;
 const STAGGER_S = Number(process.env.STAGGER_S ?? 10);
 const PREFIX = process.env.BOT_NAME_PREFIX || 'spk';
 const LANG = process.env.MEETING_LANGUAGE || 'en';
+if (!process.env.MEETING_LANGUAGE && /^[a-z]{2}$/.test(process.env.LANG || '')) {
+  console.error(`[launch] LANG=${process.env.LANG} is the shell's locale here, not the meeting's: set MEETING_LANGUAGE=${process.env.LANG}`);
+}
 const WAIT_S = Number(process.env.WAIT_S ?? 180);
 
 const MEETING_URL = process.env.MEETING_URL || '';   // full join link (Teams /meet/ etc.) — carries the passcode

@@ -24,6 +24,7 @@ from contextlib import asynccontextmanager
 from typing import Optional
 
 from vexa_gateway.admission import identity_token
+from vexa_gateway.forward import http as forward_http
 from vexa_gateway.logs import TRACE_HEADER, get_trace_id
 from vexa_gateway.ports import AuthUnavailable
 
@@ -205,12 +206,6 @@ def load_signing_key(path: str):
 
 
 
-#: The buffered forward's deadline. THE HOPS ARE ORDERED (Vexa-ai/vexa#1783): each inner hop gives
-#: up before the one that called it, so the hop that was slow is the one that says so — the MCP
-#: tool call waits 35 s (vexa_mcp.register.TOOL_TIMEOUT_S), this forward 30 s, the credential
-#: broker's call to a connected service 12 s.
-FORWARD_TIMEOUT_S = 30.0
-
 #: Seconds an unused connection to a service is kept. The services close one after 5 s (uvicorn's default). Kept as long
 #: here, a request could go out on a connection that was just being closed, and its caller got a 502.
 IDLE_CONNECTION_S = 2.0
@@ -237,7 +232,7 @@ def build_auth_and_downstream(admin_api_url: str, meeting_api_url: str, *, ident
     import httpx
 
     forward_client = httpx.AsyncClient(
-        timeout=FORWARD_TIMEOUT_S,
+        timeout=forward_http.FORWARD_BUDGET_S,
         limits=httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=IDLE_CONNECTION_S),
     )
     auth_client = httpx.AsyncClient(

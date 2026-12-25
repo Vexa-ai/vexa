@@ -4,11 +4,16 @@
 import { useEffect } from "react";
 import { Webhook, Loader2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useWebhookStore } from "@/stores/webhook-store";
+import { useWebhookStore, type WebhookDeliveryAttempt } from "@/stores/webhook-store";
 import { cn } from "@/lib/utils";
 
 interface WebhookDeliverySectionProps {
   meetingId: string;
+}
+
+/** One row's key: each attempt of one event is a row of its own, and all of them carry the event's id. */
+export function deliveryRowKey(attempt: WebhookDeliveryAttempt, index: number): string {
+  return `${attempt.event_id ?? "none"}:${attempt.attempt}:${index}`;
 }
 
 export function WebhookDeliverySection({ meetingId }: WebhookDeliverySectionProps) {
@@ -46,7 +51,7 @@ export function WebhookDeliverySection({ meetingId }: WebhookDeliverySectionProp
           <div className="rounded-lg bg-muted/50 divide-y divide-border/50 overflow-hidden">
             {meetingDeliveries.map((attempt, index) => (
               <div
-                key={attempt.event_id ?? `${attempt.attempt}-${index}`}
+                key={deliveryRowKey(attempt, index)}
                 className="px-4 py-3 flex items-center justify-between"
               >
                 <div className="flex items-center gap-3">

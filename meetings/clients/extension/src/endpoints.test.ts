@@ -23,10 +23,11 @@ const check = (name: string, cond: boolean, detail = ''): void => {
   check('desktop → deployment echoed', d.deployment === 'desktop');
 }
 {
-  const c = resolveEndpoints({ deployment: 'cloud' });
-  check('cloud → ingest ws://localhost:8092/ingest', c.ingestUrl === 'ws://localhost:8092/ingest', c.ingestUrl);
-  check('cloud → gateway http://localhost:8056', c.gatewayUrl === 'http://localhost:8056', c.gatewayUrl);
-  check('cloud → deployment echoed', c.deployment === 'cloud');
+  const c = resolveEndpoints({ deployment: 'custom' });
+  check('custom → ingest ws://localhost:8092/ingest', c.ingestUrl === 'ws://localhost:8092/ingest', c.ingestUrl);
+  check('custom → gateway http://localhost:8056', c.gatewayUrl === 'http://localhost:8056', c.gatewayUrl);
+  check('custom → deployment echoed', c.deployment === 'custom');
+  check('a setting saved as cloud reads as custom', resolveEndpoints({ deployment: 'cloud' }).deployment === 'custom');
 }
 
 // ── default: no deployment given → DEFAULT_DEPLOYMENT (desktop) ──
@@ -43,16 +44,16 @@ const check = (name: string, cond: boolean, detail = ''): void => {
   check('unknown deployment → default desktop preset', u.deployment === 'desktop' && u.ingestUrl === 'ws://localhost:9099/ingest');
   check('normalizeDeployment(garbage) → desktop', normalizeDeployment('garbage') === 'desktop');
   check('normalizeDeployment(undefined) → desktop', normalizeDeployment(undefined) === 'desktop');
-  check('normalizeDeployment("cloud") → cloud', normalizeDeployment('cloud') === 'cloud');
+  check('normalizeDeployment("cloud") → custom', normalizeDeployment('cloud') === 'custom');
   check('normalizeDeployment("desktop") → desktop', normalizeDeployment('desktop') === 'desktop');
 }
 
 // ── explicit override ALWAYS wins (over either preset), per field ──
 {
-  // Override the ingest only on the cloud preset → gateway still the cloud preset.
-  const o = resolveEndpoints({ deployment: 'cloud', ingestUrl: 'wss://prod.example.com/ingest' });
+  // Override the ingest only on the custom preset → gateway still the custom preset.
+  const o = resolveEndpoints({ deployment: 'custom', ingestUrl: 'wss://prod.example.com/ingest' });
   check('explicit ingest overrides the preset', o.ingestUrl === 'wss://prod.example.com/ingest', o.ingestUrl);
-  check('non-overridden gateway stays the cloud preset', o.gatewayUrl === 'http://localhost:8056', o.gatewayUrl);
+  check('non-overridden gateway stays the custom preset', o.gatewayUrl === 'http://localhost:8056', o.gatewayUrl);
 }
 {
   // Override both, on the desktop preset → both replaced.
@@ -67,9 +68,9 @@ const check = (name: string, cond: boolean, detail = ''): void => {
 
 // ── empty / whitespace overrides are IGNORED (fall through to the preset) ──
 {
-  const e = resolveEndpoints({ deployment: 'cloud', ingestUrl: '', gatewayUrl: '   ' });
-  check('empty override ignored → cloud preset ingest', e.ingestUrl === 'ws://localhost:8092/ingest', e.ingestUrl);
-  check('whitespace override ignored → cloud preset gateway', e.gatewayUrl === 'http://localhost:8056', e.gatewayUrl);
+  const e = resolveEndpoints({ deployment: 'custom', ingestUrl: '', gatewayUrl: '   ' });
+  check('empty override ignored → custom preset ingest', e.ingestUrl === 'ws://localhost:8092/ingest', e.ingestUrl);
+  check('whitespace override ignored → custom preset gateway', e.gatewayUrl === 'http://localhost:8056', e.gatewayUrl);
 }
 {
   // A non-empty override with surrounding whitespace is trimmed, then wins.
