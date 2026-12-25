@@ -71,3 +71,50 @@ describe("saving a calendar's bot name when its sync fails", () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 });
+
+describe("the upcoming meetings on the calendar page", () => {
+  it("lose a calendar's meetings when it is disconnected", async () => {
+    const draw = await page();
+    expect(text(draw())).toContain("Meeting 1");
+    const shown = await press(draw, "Disconnect");
+    expect(shown).not.toContain("Meeting 1");
+    expect(shown).toContain("Meeting 2");
+  });
+
+  it("gain the meetings a Sync now brings", async () => {
+    const draw = await page();
+    meetings = [...meetings, planned(3, WORK)];
+    expect(await press(draw, "Sync now")).toContain("Meeting 3");
+  });
+
+  it("lose a calendar's meetings when its auto-join is switched off", async () => {
+    const draw = await page();
+    meetings = [planned(2, HOME)];
+    const toggle = elements(draw()).find((el) => typeof el.props.onCheckedChange === "function" && "disabled" in el.props)!;
+    (toggle.props.onCheckedChange as (checked: boolean) => void)(false);
+    await settle();
+    expect(text(draw())).not.toContain("Meeting 1");
+  });
+
+  it("keep a bot name typed and not saved yet", async () => {
+    const draw = await page();
+    const field = elements(draw()).find((el) => el.props.id === "bot-name-home")!;
+    (field.props.onChange as (e: object) => void)({ target: { value: "Typed, not saved" } });
+    await press(draw, "Sync now");
+    expect(elements(draw()).find((el) => el.props.id === "bot-name-home")!.props.value).toBe("Typed, not saved");
+  });
+
+  it("take a bot name changed elsewhere into a field nobody typed into", async () => {
+    const draw = await page();
+    calendars = [WORK, { ...HOME, bot_name: "Changed elsewhere" }];
+    await press(draw, "Sync now");
+    expect(elements(draw()).find((el) => el.props.id === "bot-name-home")!.props.value).toBe("Changed elsewhere");
+  });
+
+  it("are loaded again after a bot name is saved, also when its sync fails", async () => {
+    const draw = await page();
+    meetings = [planned(2, HOME)];
+    calendarAPI.sync.mockRejectedValueOnce(new Error("feed unreachable"));
+    expect(await press(draw, "Save")).not.toContain("Meeting 1");
+  });
+});

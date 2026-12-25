@@ -1,7 +1,7 @@
 // The page of calendars: connect them and see what bots will join.
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CalendarDays, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -36,6 +36,8 @@ export default function CalendarPage() {
   const [autoJoin, setAutoJoin] = useState(true);
   const [newBotName, setNewBotName] = useState("Vexa");
   const [calendarBotNames, setCalendarBotNames] = useState<Record<string, string>>({});
+  // Calendars whose bot-name field was typed into and not saved yet.
+  const editedBotNames = useRef(new Set<string>());
   const [upcoming, setUpcoming] = useState<Meeting[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -47,7 +49,11 @@ export default function CalendarPage() {
         vexaAPI.getMeetings({ status: "scheduled", limit: 100 }),
       ]);
       setCalendars(items);
-      setCalendarBotNames(Object.fromEntries(items.map((calendar) => [calendar.id, calendar.bot_name || "Vexa"])));
+      // A name typed and not saved yet stays in its field; every other field shows the stored name.
+      setCalendarBotNames((typed) => Object.fromEntries(items.map((calendar) => [
+        calendar.id,
+        editedBotNames.current.has(calendar.id) ? typed[calendar.id] ?? "" : calendar.bot_name || "Vexa",
+      ])));
       const now = Date.now();
       setUpcoming(scheduled.meetings
         .filter((meeting) => isUpcomingAutoJoin(meeting, now))
@@ -78,16 +84,19 @@ export default function CalendarPage() {
       const updated = await calendarAPI.update(calendar.id, { bot_name: value });
       setCalendars((items) => items.map((item) => item.id === updated.id ? updated : item));
       setCalendarBotNames((current) => ({ ...current, [updated.id]: updated.bot_name || "Vexa" }));
+      editedBotNames.current.delete(updated.id);
+      let synced = true;
       try {
         const stamp = await calendarAPI.sync(calendar.id);
         setStamps((current) => ({ ...current, [calendar.id]: stamp }));
       } catch (error) {
+        synced = false;
         toast.warning("Bot name saved, but meeting metadata sync needs attention", {
           description: (error as Error).message,
         });
-        return;
       }
-      toast.success(`${calendar.name} bot name saved`);
+      if (synced) toast.success(`${calendar.name} bot name saved`);
+      await refresh();
     } catch (error) {
       toast.error("Could not save bot name", { description: (error as Error).message });
     } finally {
@@ -130,6 +139,7 @@ export default function CalendarPage() {
       setStamps((current) => ({ ...current, [calendar.id]: stamp }));
       if (stamp.last_error) toast.error("Sync failed", { description: stamp.last_error });
       else toast.success(`${calendar.name} synced`);
+      await refresh();
     } catch (error) {
       toast.error("Sync failed", { description: (error as Error).message });
     } finally {
@@ -150,6 +160,7 @@ export default function CalendarPage() {
           description: (error as Error).message,
         });
       }
+      await refresh();
     } catch (error) {
       toast.error("Could not update calendar", { description: (error as Error).message });
     } finally {
@@ -166,6 +177,7 @@ export default function CalendarPage() {
       try { await calendarAPI.sync(calendar.id); } catch { /* background sync retries cleanup */ }
       setCalendars((items) => items.filter((item) => item.id !== calendar.id));
       toast.success(`${calendar.name} disconnected`);
+      await refresh();
     } catch (error) {
       toast.error("Could not disconnect calendar", { description: (error as Error).message });
     } finally {
@@ -330,7 +342,10 @@ export default function CalendarPage() {
                     <Input
                       id={`bot-name-${calendar.id}`}
                       value={calendarBotNames[calendar.id] ?? calendar.bot_name ?? "Vexa"}
-                      onChange={(event) => setCalendarBotNames((current) => ({ ...current, [calendar.id]: event.target.value }))}
+                      onChange={(event) => {
+                        editedBotNames.current.add(calendar.id);
+                        setCalendarBotNames((current) => ({ ...current, [calendar.id]: event.target.value }));
+                      }}
                       maxLength={100}
                       placeholder="Vexa"
                     />
