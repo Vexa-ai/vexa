@@ -9,14 +9,14 @@ Contract: [`recording.v1`](src/contracts/recording-v1.md) (`seq`, `is_final`, `f
 | File | What it holds |
 |---|---|
 | `src/index.ts` | the door: everything a host may import |
-| `src/deliver/recording-service.ts` | `RecordingService`: upload one chunk or one HLS file; or a WAV file on disk, uploaded whole |
+| `src/deliver/recording-service.ts` | `RecordingService`: upload one chunk or one HLS file |
 | `src/deliver/retry.ts` | how long an upload is tried again before its bytes are given up |
 | `src/deliver/multipart.ts` | one multipart body and one POST, used by every upload |
 | `src/acquire/recording-capture.ts` | `RecordingCaptureService`: the bot's display and the meeting's sound as live HLS, through one ffmpeg |
 | `src/acquire/video-encoder.ts` | the ffmpeg arguments per codec and accelerator |
 | `src/recording-assembler.ts` | collect chunks by seq; build the master on the final chunk or on close |
 | `src/recording-codec.ts` | `buildRecordingMaster`: WebM chunks joined, WAV chunks merged under one header |
-| `src/wav.ts` | the 44-byte PCM WAV header and float → int16 |
+| `src/wav.ts` | the 44-byte WAV header |
 | `src/log.ts` | `log` and `logJSON`, replaced by the host through `setLoggers` |
 | `src/contracts/` | the contract and its golden vectors, which Meeting API's Python is held to as well |
 
@@ -26,7 +26,7 @@ The sound alone is taken in the meeting page, by [`@vexa/record-chunker`](../rec
 
 `deliver/recording-service.ts` → `deliver/retry.ts` → `deliver/multipart.ts` (the bot's side: a chunk leaves). Then `recording-assembler.ts` → `recording-codec.ts` (the desktop's side: chunks become one file). Then `acquire/` (video).
 
-Dependencies point one way: `deliver/` and the codec know `wav.ts`, the assembler knows the codec, and nothing imports the host. This is a CommonJS package, so relative imports have no extension.
+Dependencies point one way: the codec knows `wav.ts`, the assembler knows the codec, and nothing imports the host. This is a CommonJS package, so relative imports have no extension.
 
 ## Tests
 
