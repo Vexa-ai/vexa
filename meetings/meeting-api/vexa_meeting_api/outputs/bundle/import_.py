@@ -21,6 +21,7 @@ from vexa_meeting_api.outputs.bundle.provenance import SOURCE, annotations_for_i
 from vexa_meeting_api.outputs.bundle.transcript_part import MAX_SPEAKER_CHARS, MAX_TEXT_CHARS, iso, parse_time
 from vexa_meeting_api.outputs.recordings import new_recording_numeric_id
 from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
+from vexa_meeting_api.outputs.recordings.storage_keys import master_key
 from vexa_meeting_api.outputs.transcripts.import_ import normalize_segments, session_uid_for
 
 MAX_NOTES_CHARS = 200000
@@ -112,7 +113,8 @@ async def _store_recording(recording_repo: RecordingRepo, storage: Storage, blob
     meeting. The key is noted in ``written_keys`` as soon as the object exists, so that a failure
     to append the record still removes the object."""
     recording_id = new_recording_numeric_id()
-    key = f"recordings/{user_id}/{recording_id}/{session_uid}/{blob.type}/master.{blob.format}"
+    key = master_key(user_id=user_id, recording_id=recording_id, session_uid=session_uid,
+                     media_type=blob.type, media_format=blob.format)
     await storage.upload(key, blob.load(), content_type=blob.content_type)
     written_keys.append(key)
     record = _recording_record(blob, recording_id=recording_id, meeting_id=meeting_id,
