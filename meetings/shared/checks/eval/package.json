@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "meetings L4 gate — synthetic-meeting e2e validator: launch speaker bots into a live meeting via the service API, play known TTS on a controlled timeline (length + overlap dials), then score the captured transcript.v1 against ground truth. Deployment-agnostic (validates 0.11 now, 0.12 as it lands).",
+  "description": "Sends speaker bots into a live meeting through the API, plays known speech on a set timeline, and scores the transcript against it.",
   "scripts": {
     "launch": "bin/eval.sh launch",
     "drive": "bin/eval.sh drive",
