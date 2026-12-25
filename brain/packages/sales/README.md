@@ -11,3 +11,7 @@ A sales desk, as a package alone: deals with companies, each worth so much a mon
 
 It uses Base, the Shell and People: a company and a person are People's. It adds to People's company page and to the Shell's
 home page at their extension points, so neither names it.
+
+It needs People and Jobs beside it (People uses Jobs), so installing it brings People's own automations, collections and group
+too. People declares types that Starter declares as well, so it goes on a Brain without Starter: with the one-command install,
+`BRAIN_PACKAGES="base shell jobs people sales"` before `install` ([compose](../shared/deploy/compose/README.md)).

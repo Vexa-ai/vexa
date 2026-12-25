@@ -26,6 +26,6 @@ class Candidate(Node):
     name = Field(max=120, required=True)
     role = Field(max=120, note="the role they are considered for")
     source = Field(max=80, note="where they came from: a referral, a post, a search")
-    next_interview_at = Field(max=40, note="when the next interview is, as an ISO time; empty when none is planned")
+    next_interview_at = Field(max=40, note="when the next interview is, as an ISO time with its zone; empty when none is planned")
     person = Relation(Person, via=About)
     access = Access(see=ThePerson, change=ThePerson)

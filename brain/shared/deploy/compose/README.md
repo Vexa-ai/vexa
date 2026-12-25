@@ -16,7 +16,7 @@ was made.
 
 1. **Secrets, made here.** Two database passwords and the key pair that signs the Brain's tokens are made on this machine, in
    `secrets/` beside this file (mode 600, readable by you alone), on the first run only. Nothing has a default value and nothing
-   is sent anywhere. The containers run as your own user, so they can read them; the private signing key is given to no service.
+   is sent anywhere. The containers run as your own user, so they can read them; the private signing key is given to no running service: only the `keys`, `token` and `packages` tools read it, while they run.
 2. **PostgreSQL** (`postgres:17`) with one database, `state`, and one login the Brain uses, `core_app`, which may connect to it
    alone. The data is kept in the Docker volume `<project>_pgdata`.
 3. **The schema**: `migrate` installs it on the empty database, names you the first operator and prints your person id; on a
@@ -28,11 +28,13 @@ was made.
 
 ## Commands
 
+Run them in `brain/shared/deploy/compose/`, where `brain` is (`cd brain/shared/deploy/compose` from the top of the clone).
+
 | Command | What it does |
 |---|---|
 | `./brain install <address>` | the above; the address is needed the first time only |
 | `./brain token [person id]` | a token for the API and `/mcp`, valid one hour; the operator's when no id is given |
-| `./brain packages [names]` | installs packages as the operator (`base shell starter` when none are named); `install` does it once by itself |
+| `./brain packages [names]` | installs packages as the operator (those `BRAIN_PACKAGES` names when none are named); `install` does it once by itself |
 | `./brain signin-link [address]` | a sign-in link for the browser, valid ten minutes, once; yours when no address is given |
 | `./brain status` | what runs, and whether the Brain answers through Edge |
 | `./brain stop` | stops everything; the data and the secrets stay |
@@ -57,6 +59,16 @@ With `EDGE_CERTIFICATES=local` Edge makes its own certificate, so a browser warn
 For a name the world can reach, set `BRAIN_HOST`, `BRAIN_HTTPS_PORT=443`, `BRAIN_HTTP_PORT=80`, `BRAIN_BIND=0.0.0.0` and
 `EDGE_CERTIFICATES=public`.
 
+## Packages
+
+The first `install` puts on `base shell starter`: the page, people, companies, deals and meetings, the small way to try. For
+the full way, or a desk (Sales, Support, Hiring), name the packages before the first install. They need People and Jobs, and
+People and Starter declare the same types, so the list holds no `starter`:
+
+```bash
+BRAIN_PACKAGES="base shell jobs people sales" brain/shared/deploy/compose/brain install you@example.com
+```
+
 ## Sign-in
 
 The page needs sign-in. The image that `images.env` names was made before sign-in by link, so with it `install` says the image
@@ -67,7 +79,7 @@ sign in by a link that you print on this machine:
 ./brain signin-link ada@example.com
 ```
 
-The link is valid ten minutes and opens once: the person opens it and presses «Sign in». It reaches them only when `BRAIN_HOST`
+The link is valid ten minutes and opens once: the person opens it and presses "Sign in". It reaches them only when `BRAIN_HOST`
 is a name their browser can reach and `BRAIN_BIND` opens the port to them; with the defaults it opens only on this machine.
 
 Give a link only to someone you would let in as a member: a person signed in by link may read and write what any member
@@ -85,7 +97,7 @@ The API and `/mcp` also answer the operator's token from `./brain token` (one ho
 {"mcpServers": {"Brain": {"url": "https://localhost:8443/mcp", "headers": {"Authorization": "Bearer <the token>"}}}}
 ```
 
-To sign in with Google instead, create an OAuth client of the kind «Web application» with the redirect address
+To sign in with Google instead, create an OAuth client of the kind "Web application" with the redirect address
 `https://<name>[:port]/api/auth/callback/google`, save its secret to a file, and install again with:
 
 ```bash

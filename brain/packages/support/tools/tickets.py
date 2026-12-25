@@ -27,7 +27,7 @@ class OpenTicket(Tool):
 
 
 class TicketFrom(Tool):
-    """Say who the open ticket is from."""
+    """Say who the open ticket is from. Each call adds the person it names; one linked by mistake stays."""
     on = Ticket
     person = Ref(Person, required=True)
     steps = [do.link(With, frm=it, to=arg.person)]

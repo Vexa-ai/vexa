@@ -3,7 +3,7 @@
 #
 #   ./brain install <your address>   make the secrets (first time only), start everything, wait until it answers
 #   ./brain token [person id]        a token for the API and /mcp, valid one hour; the operator's when no id is given
-#   ./brain packages [names]          install packages as the operator (base shell starter when none are named)
+#   ./brain packages [names]          install packages as the operator (BRAIN_PACKAGES when none are named)
 #   ./brain signin-link [address]    a sign-in link for the browser, valid ten minutes, once (a person of its own; the operator acts by token)
 #   ./brain status                   what runs, and whether the Brain answers
 #   ./brain stop                     stop everything; the data stays
@@ -16,7 +16,8 @@
 #   EDGE_CERTIFICATES  `local` (default): a certificate from Edge's own issuer, which browsers warn about;
 #                      `public`: from Let's Encrypt, for a public name whose ports 80 and 443 reach this machine
 #   BRAIN_PROJECT      the Compose project name (default brain); BRAIN_STACK_LABEL the label vexa.stack (default brain)
-#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET_FILE, GOOGLE_ALLOW, GOOGLE_DOMAINS   Google sign-in (README.md, «Sign-in»)
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET_FILE, GOOGLE_ALLOW, GOOGLE_DOMAINS   Google sign-in (README.md, 'Sign-in')
+#   BRAIN_PACKAGES     the packages the first install puts on (default "base shell starter"; README.md, 'Packages')
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here"
@@ -78,6 +79,7 @@ install() {
   [ -z "${BRAIN_PROJECT:-}" ] || setting BRAIN_PROJECT "$BRAIN_PROJECT"
   [ -z "${BRAIN_STACK_LABEL:-}" ] || setting BRAIN_STACK_LABEL "$BRAIN_STACK_LABEL"
   [ -z "${BRAIN_PULL:-}" ] || setting BRAIN_PULL "$BRAIN_PULL"
+  setting BRAIN_PACKAGES "${BRAIN_PACKAGES:-$(value BRAIN_PACKAGES)}"; [ -n "$(value BRAIN_PACKAGES)" ] || setting BRAIN_PACKAGES "base shell starter"
   if [ "$port" = 443 ]; then setting BRAIN_ORIGIN "https://$host"; else setting BRAIN_ORIGIN "https://$host:$port"; fi
   # in a branch, not in a condition, so that a failing step inside either ends the install
   if [ -n "${GOOGLE_CLIENT_ID:-}$(value BRAIN_GOOGLE_CLIENT_ID)" ]; then google; else signin_link; fi
@@ -103,10 +105,11 @@ install() {
   say "5/6 a request through Edge"
   check_edge || die "Edge does not answer on https://$host:$port: see ./brain status and docker compose logs edge"
 
-  say "6/6 the example packages: the page, people, companies, deals and meetings"
+  say "6/6 the packages: $(value BRAIN_PACKAGES)"
   if [ -z "$(value BRAIN_PACKAGES_INSTALLED)" ]; then
     # its own process, so that its first failing step ends it and that failure reaches this line
-    "$here/brain" packages base shell starter 2>&1 | sed 's/^/    /' || die "the packages were not installed; the Brain runs. Try again: ./brain packages"
+    # shellcheck disable=SC2046
+    "$here/brain" packages $(value BRAIN_PACKAGES) 2>&1 | sed 's/^/    /' || die "the packages were not installed; the Brain runs. Try again: ./brain packages"
     setting BRAIN_PACKAGES_INSTALLED "$(date -u +%Y-%m-%dT%H:%MZ)"
   else
     say "    installed already ($(value BRAIN_PACKAGES_INSTALLED)); ./brain packages installs them again"
@@ -118,16 +121,16 @@ install() {
   if [ -n "$(value BRAIN_GOOGLE_CLIENT_ID)" ] && [ -n "$(value BRAIN_GOOGLE_HD)" ]; then
     say "  sign in: open $(value BRAIN_ORIGIN)/panel and sign in with Google as $email"
   elif [ -n "$(value BRAIN_GOOGLE_CLIENT_ID)" ]; then
-    say "  sign in with Google: only addresses on this Brain's invite list, and a new Brain's list is empty (README.md, «Sign-in»)"
+    say "  sign in with Google: only addresses on this Brain's invite list, and a new Brain's list is empty (README.md, 'Sign-in')"
     say "  the API and /mcp take a token: ./brain token   (valid one hour)"
   elif [ "$(value BRAIN_SIGNIN_LINK)" = 1 ]; then
     say "  sign in: ./brain signin-link <address>   prints a link for a browser (ten minutes, once)"
     say "  a link makes a person of its own, not the operator: the operator acts by token: ./brain token   (valid one hour)"
   else
-    say "  sign-in in the browser is off (no Google client given; README.md, «Sign-in»)."
+    say "  sign-in in the browser is off (no Google client given; README.md, 'Sign-in')."
     say "  the API and /mcp take a token: ./brain token   (valid one hour)"
   fi
-  [ "$(value EDGE_CERTIFICATES)" != local ] || say "  the certificate is Edge's own: your browser will warn once (README.md, «The certificate»)"
+  [ "$(value EDGE_CERTIFICATES)" != local ] || say "  the certificate is Edge's own: your browser will warn once (README.md, 'The certificate')"
 }
 
 signin_link() {   # sign-in by a one-time link, when no Google client is given and the image knows it
@@ -165,7 +168,7 @@ google() {   # Google sign-in, only when a client is given (or was given at an e
   setting BRAIN_GOOGLE_CLIENT_ID "$id"
   setting BRAIN_GOOGLE_SECRET_FILE /run/brain/google_client_secret
   setting BRAIN_SESSION_KEY_FILE /run/brain/session.key
-  setting BRAIN_SESSION_EPOCH "$(date +%s)"
+  [ -n "$(value BRAIN_SESSION_EPOCH)" ] || setting BRAIN_SESSION_EPOCH "$(date +%s)"
   if [ -n "$domains" ]; then
     setting BRAIN_GOOGLE_ALLOW "$allow"; setting BRAIN_GOOGLE_HD "$domains"; setting BRAIN_GOOGLE_OPERATOR "$(value BRAIN_OPERATOR_EMAIL)"
   else
@@ -200,7 +203,8 @@ token() {
 packages() {   # installs packages as the operator, from this clone's own commit
   [ -f .env ] || die "not installed here: ./brain install <your address>"
   command -v git >/dev/null || die "git is needed: the packages are taken from this clone's commit"
-  local top commit names=${*:-base shell starter}
+  local top commit names=${*:-$(value BRAIN_PACKAGES)}
+  names=${names:-base shell starter}
   top=$(git -C "$here" rev-parse --show-toplevel) || die "this folder is not in a git clone"
   commit=$(git -C "$top" rev-parse HEAD)
   [ -z "$(git -C "$top" status --porcelain -- brain)" ] || say "note: brain/ has changes that are not committed; they are not installed"
@@ -209,7 +213,12 @@ packages() {   # installs packages as the operator, from this clone's own commit
   if [ "$(id -u)" = 0 ]; then chown -R 10001:10001 .packages; fi
   PKG_BUILD=$commit PKG_NAMES=$names dc --profile tools run --rm --no-deps -e PKG_BUILD="$commit" -e PKG_NAMES="$names" packages
   rm -rf .packages
-  say "installed: $names. Open $(value BRAIN_ORIGIN)/panel"
+  say "installed: $names."
+  if [ -n "$(value BRAIN_GOOGLE_CLIENT_ID)" ] || [ "$(value BRAIN_SIGNIN_LINK)" = 1 ]; then
+    say "Open $(value BRAIN_ORIGIN)/panel"
+  else
+    say "sign-in in the browser is off here, so the page cannot be opened yet (README.md, 'Sign-in'); the API and /mcp take a token: ./brain token"
+  fi
 }
 
 signin_link_cmd() {

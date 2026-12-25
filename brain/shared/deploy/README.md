@@ -152,7 +152,7 @@ The Postgres server that holds `state` runs with `wal_level=replica`, `archive_m
 
 ## Operating rule: database memory stays above the hot data
 
-On a real disk, a cold page read is 51.8 ms p95 with 1 caller but 249 ms with 32, because the volume queues (`spikes/a4-larger-than-memory/RESULT.md` § Real cluster). Rule: size Postgres memory (shared_buffers plus the OS page cache) above the data that is read hot, so pages are served from memory and cold reads stay rare.
+On a real disk, a cold page read is 51.8 ms p95 with 1 caller but 249 ms with 32, because the volume queues. Rule: size Postgres memory (shared_buffers plus the OS page cache) above the data that is read hot, so pages are served from memory and cold reads stay rare.
 
 The numbers to watch:
 - **Cache hit ratio** for the `state` database: `blks_hit / (blks_hit + blks_read)` from `pg_stat_database`, as a rate over a window. Act when it falls below about 99 %.

@@ -79,7 +79,7 @@ services:
       PANEL_ORIGIN: ${BRAIN_ORIGIN:?set by ./brain install}
       BRAIN_POOL_MIN: "2"
       BRAIN_POOL_MAX: "12"
-      # sign-in: by a link `./brain signin-link` prints, or with Google when ./brain install was given a client (README.md, «Sign-in»)
+      # sign-in: by a link `./brain signin-link` prints, or with Google when ./brain install was given a client (README.md, "Sign-in")
       BRAIN_GOOGLE_CLIENT_ID: ${BRAIN_GOOGLE_CLIENT_ID:-}
       BRAIN_GOOGLE_SECRET_FILE: ${BRAIN_GOOGLE_SECRET_FILE:-}
       BRAIN_GOOGLE_ALLOW: ${BRAIN_GOOGLE_ALLOW:-}

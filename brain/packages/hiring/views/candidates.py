@@ -5,7 +5,7 @@ from ..models.candidate import Candidate
 
 
 class CandidatesEntry(Entry):
-    """The sidebar lists candidates, the next interview first, with a bar of how many are in each stage."""
+    """The sidebar lists candidates, the earliest interview first, with a bar of how many are in each stage."""
     under = "crm"
     label = "Candidates"
     rank = 50

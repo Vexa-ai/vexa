@@ -83,13 +83,13 @@ const DEAL_TYPE = { vouched: true, body: { kind: "Type", list_view: { bar: "stag
 const WHERE = { all: [{ path: "record.stage", op: "ne", value: "won" }, { path: "record.stage", op: "ne", value: "lost" }] };
 const OPEN_DEALS = { key: "sales_opendeals", package: "Sales", part: { key: "sales_opendeals", kind: "Deal", title: "Open deals", where: WHERE,
   number: { sum: "monthly_value", label: "USD per month" }, split: "stage", rows: { lim: 3, order: "-monthly_value", right: ["monthly_value", "stage"] } } };
-const DEALS = [{ id: "d1", body: { name: "Northgate Data rollout", monthly_value: 3400, stage: "qualified" } },
-  { id: "d2", body: { name: "Larkfield pilot", monthly_value: 1200, stage: "proposal" } },
+const DEALS = [{ id: "d1", body: { name: "Northgate Data rollout", monthly_value: 3000, stage: "qualified" } },
+  { id: "d2", body: { name: "Larkfield pilot", monthly_value: 1000, stage: "proposal" } },
   { id: "d3", body: { name: "Northgate Data audit", monthly_value: 0, stage: "lead" } }];
 function brainOf({ boxes = [OPEN_DEALS], kinds = ["Deal"], tally, deals = DEALS } = {}) {
   const asked = [];
   return { asked,
-    v1: p => { asked.push(p); return Promise.resolve(p.startsWith("/tally?kind=Deal") ? (tally || { buckets: [{ n: 3, v: 4600,
+    v1: p => { asked.push(p); return Promise.resolve(p.startsWith("/tally?kind=Deal") ? (tally || { buckets: [{ n: 3, v: 4000,
       groups: [{ value: "proposal", n: 1 }, { value: "qualified", n: 1 }, { value: "lead", n: 1 }] }], partial: false }) : null) },
     find: a => { asked.push(a); return Promise.resolve({ results: a.kind === "Deal" ? deals.filter(d => !a.where || !a.where.all
       || a.where.all.every(c => c.path !== "record.stage" || (c.op === "eq" ? d.body.stage === c.value : d.body.stage !== c.value))) : [] }) },
@@ -118,7 +118,7 @@ function mount(brain) {
      q.get("kind") === "Deal" && JSON.stringify(JSON.parse(q.get("where"))) === JSON.stringify(WHERE) && q.get("of") === "record.monthly_value"
      && q.get("agg") === "sum" && q.get("by") === "record.stage", tally);
   const total = box && box.querySelector(".hub-total");
-  ok("its number is the sum with the package's label", total && total.textContent === (4600).toLocaleString() + "USD per month", total && total.textContent);
+  ok("its number is the sum with the package's label", total && total.textContent === (4000).toLocaleString() + "USD per month", total && total.textContent);
   const presses = box ? box.querySelectorAll(".hub-stages button") : [];
   ok("its stage presses follow the package's labels, each with its word and count",
      presses.map(b => b.textContent).join("|") === "Lead1|Qualified1|Proposal1", presses.map(b => b.textContent));
@@ -128,7 +128,7 @@ function mount(brain) {
      && JSON.stringify(rowsFind.where) === JSON.stringify(WHERE), rowsFind);
   const rows = box ? box.querySelectorAll(".hub-box-row") : [];
   ok("its rows link to each record with its first right-hand value",
-     rows.map(r => r.textContent).join("|") === ["Northgate Data rollout" + (3400).toLocaleString(), "Larkfield pilot" + (1200).toLocaleString(), "Northgate Data audit0"].join("|")
+     rows.map(r => r.textContent).join("|") === ["Northgate Data rollout" + (3000).toLocaleString(), "Larkfield pilot" + (1000).toLocaleString(), "Northgate Data audit0"].join("|")
      && rows[0].getAttribute("href") === "?o=d1", rows.map(r => r.textContent));
   // a press: the rows of that stage only
   brain.asked.length = 0;

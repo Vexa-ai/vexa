@@ -10,3 +10,7 @@ A support desk, as a package alone: tickets from companies, from the moment one 
 | [`tests/`](tests/README.md) | made-up companies and tickets, and what each page and tool must give |
 
 It uses Base, the Shell and People, and adds to People's company page and to the home only at their extension points.
+
+It needs People and Jobs beside it (People uses Jobs), so installing it brings People's own automations, collections and group
+too. People declares types that Starter declares as well, so it goes on a Brain without Starter: with the one-command install,
+`BRAIN_PACKAGES="base shell jobs people support"` before `install` ([compose](../shared/deploy/compose/README.md)).

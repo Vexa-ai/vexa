@@ -29,7 +29,7 @@ class OpenDeal(Tool):
 
 
 class DealContact(Tool):
-    """Say who the open deal is with."""
+    """Say who the open deal is with. Each call adds the person it names; one linked by mistake stays."""
     on = Deal
     person = Ref(Person, required=True)
     steps = [do.link(With, frm=it, to=arg.person)]

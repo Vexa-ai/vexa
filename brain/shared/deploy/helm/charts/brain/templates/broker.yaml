@@ -2,7 +2,7 @@
 {{- /* brain-broker (chart 0.2.8): Vexa's credential broker (credential-broker.v1) as the brain's own, beside brain-api. It keeps every
        third-party credential a person connects (his Google Calendar first); brain-api stands in for the signed-in person (core/api/
        connections/) and is its only caller. Port 8100 as the image's CMD; no command, no args.
-       Its state (connection metadata, the encrypted credential store) is a volume of its own, so a restart keeps his consent. Keys
+       Its state (connection metadata, the encrypted credential store) is a volume of its own, so a restart keeps a person's consent. Keys
        come from two Secrets: broker.keysSecretName (agent.key, human.key, sensors.key, gateway.pub) and broker.storeSecretName (store.key alone, so a
        later change to a role key never touches the key the stored consents are encrypted with). The broker requires an agent
        key and a gateway public key to boot; no process here holds that agent key, and no gateway signs for this broker, so no

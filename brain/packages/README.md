@@ -10,6 +10,7 @@ or names them.
 | [`shell/`](shell/README.md) | Shell | what people see: a sidebar from the installed packages, lists, one page per record, and the components a page may name |
 | [`starter/`](starter/README.md) | Starter | the small way to begin: meetings, people, companies and deals, their types, pages and tools |
 | [`people/`](people/README.md), [`calls/`](calls/README.md), [`jobs/`](jobs/README.md), [`wiki/`](wiki/README.md), [`meetings/`](meetings/README.md) | People, Calls, Jobs, Wiki, Meetings | the full way: the same subjects in depth, with agents' work, a wiki, and calls that come from the meetings service |
+| [`sales/`](sales/README.md), [`support/`](support/README.md), [`hiring/`](hiring/README.md) | Sales, Support, Hiring | desks on People: deals, tickets and candidates, each a package alone beside People and Jobs |
 | [`tests/`](tests/README.md) | | the packages together, and on a real brain made for the test |
 
 A package names the ones it uses, and uses only those: Starter uses Shell and Base, Shell uses Base, Base uses none. The order of
@@ -59,7 +60,7 @@ What to try is data, in the package's own `tests/alone.json`:
 
 | Part | What it says | For example |
 |---|---|---|
-| `records` | records people already have, by a short name | `"pilot": {"kind": "Deal", "name": "Larkfield pilot", "stage": "open"}` |
+| `records` | records people already have, by a short name (these examples are Starter's) | `"pilot": {"kind": "Deal", "name": "Larkfield pilot", "stage": "open"}` |
 | `links` | links between them: from, the link's code, to | `["pilot", 103, "larkfield"]` |
 | `outside` | what an outside service answers to a call | `"meetings.list": {"meetings": [...]}` |
 | `pages` | what a record's page must read, field by field | `"pilot": {"companies": [{"key": "larkfield", ...}]}` |
@@ -82,6 +83,7 @@ From the top of the repository:
 ```bash
 python3 brain/packages/tests/test_packages.py               # Starter's three, the full seven, and the installer's test packages
 python3 brain/installer/alone.py base shell starter         # each package's own tests/alone.json
+python3 brain/installer/alone.py base shell jobs people sales support hiring   # the desks, on People
 python3 brain/packages/shell/tests/layers_test.py           # the Shell alone draws; its ui files write no word or colour, each comes from its declarations
 node brain/packages/shell/tests/compose_test.js             # a page checked and drawn; every *_test.js there runs like this
 python3 brain/packages/tests/test_on_a_real_brain.py        # the install above on a new brain, then every tool; needs PostgreSQL
