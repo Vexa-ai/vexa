@@ -441,7 +441,7 @@ export default function MeetingDetailPage() {
         task: "transcribe",
       });
       setCurrentLanguage(newLanguage);
-      fetchMeeting(meetingId);
+      fetchMeeting(meetingId, { silent: true });
       toast.success("Language updated successfully");
     } catch (error) {
       toast.error("Failed to update language", {
