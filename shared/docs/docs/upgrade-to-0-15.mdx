@@ -24,9 +24,18 @@ refuse to start.
 
 Find your version first. The steps differ, and the wrong ones leave your recordings behind.
 
+Before 0.15 the Compose folders are `deploy/compose` and `deploy/transcription`; from 0.15.0 on, `meetings/shared/deploy/compose`
+and `meetings/transcription/deploy`. The commands on this page that run on the version you have now, before the upgrade, take them from
+`C` and `T`. Set both in the shell you will use, from the root of your present checkout:
+
+```bash
+if [ -d meetings/shared/deploy/compose ]; then C=meetings/shared/deploy/compose T=meetings/transcription/deploy
+else C=deploy/compose T=deploy/transcription; fi
+```
+
 ```bash
 git describe --tags                                                  # the version of your checkout
-grep '^IMAGE_TAG=' deploy/compose/.env                               # Docker Compose
+grep '^IMAGE_TAG=' $C/.env                                           # Docker Compose
 docker inspect vexa-lite --format '{{.Config.Image}}'                # Vexa Lite
 helm list -n vexa                                                    # Helm: the column APP VERSION
 ```
@@ -35,7 +44,7 @@ The tag `v012` names no version: it moved from release to release. On Compose an
 
 ```bash
 docker volume ls --format '{{.Name}}' | grep -E 'minio-?data'                              # a line: recordings are in MinIO
-grep -hE '^DB_PASSWORD=(postgres)?[[:space:]]*$' deploy/compose/.env && echo "old password"   # Compose only
+grep -hE '^DB_PASSWORD=(postgres)?[[:space:]]*$' $C/.env && echo "old password"            # Compose only
 ```
 
 | You run | Do this |
@@ -189,8 +198,8 @@ first: most services name the settings to correct there. Change 5 says which do 
 - **Before you upgrade:** give the services a secret, and sign in with a link instead.
 
   ```bash
-  sed -i.bak -E "s/^INTERNAL_API_SECRET=(vexa-internal-secret.*|[[:space:]]*)$/INTERNAL_API_SECRET=$(openssl rand -hex 32)/" deploy/compose/.env
-  rm deploy/compose/.env.bak
+  sed -i.bak -E "s/^INTERNAL_API_SECRET=(vexa-internal-secret.*|[[:space:]]*)$/INTERNAL_API_SECRET=$(openssl rand -hex 32)/" $C/.env
+  rm $C/.env.bak
   # after the upgrade
   make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com
   ```
@@ -241,7 +250,7 @@ first: most services name the settings to correct there. Change 5 says which do 
 - **Before you upgrade:** look for warnings in the services you run now, and correct what they name:
 
   ```bash
-  docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml logs | grep -iE 'invalid|not a (number|valid)'
+  docker compose -p vexa-v012 -f $C/docker-compose.yml logs | grep -iE 'invalid|not a (number|valid)'
   ```
 
   The bundled transcription service has a Compose file of its own: look in its log too. If a service stops after the upgrade, its last
@@ -270,7 +279,7 @@ first: most services name the settings to correct there. Change 5 says which do 
   are the same. On another host name they sign in once more.
 
   ```bash
-  grep '^NEXTAUTH_SECRET=' deploy/compose/.env
+  grep '^NEXTAUTH_SECRET=' $C/.env
   # make up and make lite make a missing one; by hand:
   openssl rand -hex 32
   ```
@@ -345,7 +354,7 @@ first: most services name the settings to correct there. Change 5 says which do 
   start 0.15, not before.
 
   ```bash
-  grep -E '^DB_(USER|PASSWORD)=.*%' deploy/compose/.env | cut -d= -f1
+  grep -E '^DB_(USER|PASSWORD)=.*%' $C/.env | cut -d= -f1
   ```
 
   On Helm look at `POSTGRES_PASSWORD` in the Secret named by `postgres.credentialsSecretName`. A flows engine that you
@@ -488,16 +497,10 @@ leaks, replacing it alone is not enough: [replace the new ones too](/configurati
 
 ## Before you start
 
+The commands below read `C` and `T`. In a new shell, set them again as in [Which way to go](#which-way-to-go).
+
 1. **Give the bundled transcription service a key, if it has none.** Compose, Lite and Helm do not start this service: it has a
    Compose file of its own, and nobody sets its key for you. If you do not run it, go on. To see whether it has one:
-
-   The commands on this page name the folders of the version you run now. Before 0.15 they are `deploy/compose` and
-   `deploy/transcription`; from 0.15.0 on, `meetings/shared/deploy/compose` and `meetings/transcription/deploy`:
-
-   ```bash
-   C=deploy/compose; T=deploy/transcription                               # before 0.15
-   C=meetings/shared/deploy/compose; T=meetings/transcription/deploy      # 0.15.0 or later: run this line instead
-   ```
 
    ```bash
    grep -qE '^API_TOKEN=.' $T/.env && echo "has a key" || echo "has no key"
@@ -528,7 +531,7 @@ B="$HOME/vexa-before-0.15"                       # set it again when you open a 
 
 Run these while the old version is still up, before any `down`: afterwards the database does not answer, and on Lite the workspaces are gone.
 
-**Docker Compose**, from the root of your present checkout, with `C` set [as above](#before-you-start):
+**Docker Compose**, from the root of your present checkout, with `C` set as in [Which way to go](#which-way-to-go):
 
 ```bash
 STORE=storage; DATA=storage-data            # recordings in MinIO? STORE=minio; DATA=minio-data
