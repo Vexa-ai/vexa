@@ -400,7 +400,7 @@
   "shared/checks/parts": "836da8a8da5b5b94be1590b0f0b7bd11b491ff128a74728fb5b52488f33899de",
   "shared/checks/seals/README.md": "298d53a4976dd1265907508b6233a031a75192f7299230232503203f71d086ca",
   "shared/checks/seals/schema.seal.json": "e988d5fa8f024e210efe647d32bc9a4bcba7c291b82d8a73a5487989b954640e",
-  "shared/checks/seals/words.json": "17d066ccdc4e020c6879dbad269d71878903dc8e8f391b3598f28a9ac4a95b51",
+  "shared/checks/seals/words.json": "cc158bbaadd120f9a1b72a08af945e2e6987528fbc33d98fb0e9c3298c4a4947",
   "shared/checks/settings/README.md": "181d078541e6126bfe0cda660ffaf97c11fe89cb1fc387bbe68b91176becb37f",
   "shared/checks/settings/coremin.json": "acbd69d1fc73337db0ed10dee8970a2fceea8d9b56b7cbed058a35a5a64a74d4",
   "shared/checks/settings/quality.json": "8ce727d6b09310ca3733698acfd81a95441c387b63c0f3d80c4522c451c004cf",
