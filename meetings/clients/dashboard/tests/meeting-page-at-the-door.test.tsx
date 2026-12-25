@@ -8,7 +8,7 @@ const LINE = "The bot is at the door. Let it in from the meeting";
 const SINCE = "2026-07-28T10:00:20.000Z";
 
 const page = (status: MeetingStatus) => renderToStaticMarkup(createElement(BotStatusIndicator, {
-  status, platform: "google_meet", meetingId: "abc-defg-hij", createdAt: SINCE, updatedAt: SINCE, waitingSince: SINCE,
+  status, platform: "google_meet", meetingId: "abc-defg-hij", waitingSince: SINCE,
 }));
 
 it("the meeting's page says the bot is at the door while it waits, with the time it has waited", () => {

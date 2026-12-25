@@ -38,4 +38,12 @@ describe("the Speak card's requests", () => {
     expect(page).toContain("vexaAPI.speak(");
     expect(page).toContain("vexaAPI.stopSpeaking(");
   });
+
+  it("are offered only while the bot is in the meeting, as the speak route refuses any other status", () => {
+    const page = readFileSync(new URL("../src/app/meetings/[id]/page.tsx", import.meta.url), "utf8");
+    const card = page.slice(0, page.indexOf("<TtsSpeakCard"));
+    const shownWhen = card.slice(card.lastIndexOf("{"));
+    expect(shownWhen).toContain('currentMeeting.status === "active"');
+    expect(shownWhen).not.toContain("joining");
+  });
 });

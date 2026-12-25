@@ -2,6 +2,8 @@
  * All languages supported by Whisper/faster-whisper (matches backend ACCEPTED_LANGUAGE_CODES).
  * Used for searchable language picker with recent choices on top.
  */
+import type { MeetingData } from "@/types/vexa";
+
 export const WHISPER_LANGUAGE_NAMES: Record<string, string> = {
   af: "Afrikaans",
   am: "Amharic",
@@ -158,6 +160,17 @@ export function saveRecentLanguage(code: string): void {
   } catch {
     // ignore
   }
+}
+
+/** How a bot's language setting reads: one language, Auto-detect, or Auto-detect among a list. */
+export function languageSettingLabel(data?: MeetingData): string | undefined {
+  const setting = data?.transcription_language;
+  if (!setting) return undefined;
+  if (setting.language) return getLanguageDisplayName(setting.language);
+  if (setting.allowed_languages?.length) {
+    return `Auto-detect: ${setting.allowed_languages.map(getLanguageDisplayName).join(", ")}`;
+  }
+  return "Auto-detect";
 }
 
 export function getLanguageDisplayName(code: string): string {

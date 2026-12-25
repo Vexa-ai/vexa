@@ -47,7 +47,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ErrorState } from "@/components/ui/error-state";
 import { TranscriptViewer } from "@/components/transcript/transcript-viewer";
-import { BotStatusIndicator, BotFailedIndicator } from "@/components/meetings/bot-status-indicator";
+import { BotStatusIndicator, BotFailedIndicator, statusEnteredAt } from "@/components/meetings/bot-status-indicator";
 import { waitingSince } from "@/components/meetings/at-the-door";
 import { PlatformIcon } from "@/components/meetings/platform-icon";
 import { WsEventLog, RestTranscriptsPreview, RestRecordingsPreview } from "@/components/meetings/ws-event-log";
@@ -56,7 +56,7 @@ import { AIChatPanel } from "@/components/ai";
 import { useMeetingsStore } from "@/stores/meetings-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { useLiveTranscripts } from "@/hooks/use-live-transcripts";
-import { PLATFORM_CONFIG, getDetailedStatus, needsHelp } from "@/types/vexa";
+import { PLATFORM_CONFIG, botLanguage, getDetailedStatus, needsHelp, recordingGapNotice } from "@/types/vexa";
 import type { MeetingStatus, Meeting, Platform, RecordingData } from "@/types/vexa";
 import { StatusHistory } from "@/components/meetings/status-history";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
@@ -65,7 +65,7 @@ import { withBasePath } from "@/lib/base-path";
 import { audioDownloads } from "@/lib/audio-download";
 import { toast } from "sonner";
 import { LanguagePicker } from "@/components/language-picker";
-import { WHISPER_LANGUAGE_CODES, getLanguageDisplayName } from "@/lib/languages";
+import { WHISPER_LANGUAGE_CODES, languageSettingLabel } from "@/lib/languages";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -164,7 +164,7 @@ export default function MeetingDetailPage() {
   
   // Bot config state
   const [currentLanguage, setCurrentLanguage] = useState<string | undefined>(
-    currentMeeting?.data?.languages?.[0] || "auto"
+    botLanguage(currentMeeting?.data) ?? "auto"
   );
   const [isUpdatingConfig, setIsUpdatingConfig] = useState(false);
 
@@ -438,13 +438,11 @@ export default function MeetingDetailPage() {
     setIsUpdatingConfig(true);
     try {
       await vexaAPI.updateBotConfig(currentMeeting.platform, currentMeeting.platform_specific_id, {
-        language: newLanguage === "auto" ? undefined : newLanguage,
+        language: newLanguage === "auto" ? null : newLanguage,
         task: "transcribe",
       });
       setCurrentLanguage(newLanguage);
-      updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, currentMeeting.id, {
-        languages: [newLanguage],
-      });
+      refreshMeeting(meetingId);
       toast.success("Language updated successfully");
     } catch (error) {
       toast.error("Failed to update language", {
@@ -453,7 +451,7 @@ export default function MeetingDetailPage() {
     } finally {
       setIsUpdatingConfig(false);
     }
-  }, [currentMeeting, updateMeetingData]);
+  }, [currentMeeting, refreshMeeting, meetingId]);
 
 
   const handleDeleteMeeting = useCallback(async () => {
@@ -654,19 +652,18 @@ export default function MeetingDetailPage() {
     }
   }, [currentMeeting]);
 
-  // Show detected language from backend first (meeting.data.languages or from segments), then user can change via toggle
+  // Show the bot's language setting; a meeting that holds none shows the language its segments were detected in
   const validLangCodes = useMemo(
     () => new Set(WHISPER_LANGUAGE_CODES),
     []
   );
   useEffect(() => {
     if (!currentMeeting) return;
-    const fromData = currentMeeting.data?.languages?.[0];
-    if (fromData && fromData !== "auto") {
+    const fromData = botLanguage(currentMeeting.data);
+    if (fromData) {
       setCurrentLanguage(fromData);
       return;
     }
-    // When not set by backend, use first detected language from segments (backend returns it per segment)
     const fromSegment = transcripts.find(
       (t) => t.language && t.language !== "unknown" && validLangCodes.has(t.language)
     )?.language;
@@ -911,6 +908,9 @@ export default function MeetingDetailPage() {
           onFragmentChange={handleFragmentChange}
           compact
         />
+        {recordingGapNotice(recordings) && (
+          <p className="px-1 text-xs text-muted-foreground">{recordingGapNotice(recordings)}</p>
+        )}
       </div>
     ) : noAudioRecordingForMeeting ? (
       <div className="flex items-center gap-2 px-4 py-2 bg-muted/50 rounded-lg border text-sm text-muted-foreground">
@@ -1364,6 +1364,7 @@ export default function MeetingDetailPage() {
                 <div className="flex items-center gap-0.5 shrink-0 ml-0.5">
                   <LanguagePicker
                     value={currentLanguage ?? "auto"}
+                    label={currentLanguage === botLanguage(currentMeeting.data) ? languageSettingLabel(currentMeeting.data) : undefined}
                     onValueChange={handleLanguageChange}
                     disabled={isUpdatingConfig}
                     compact
@@ -1614,8 +1615,7 @@ export default function MeetingDetailPage() {
               status={currentMeeting.status}
               platform={currentMeeting.platform}
               meetingId={currentMeeting.platform_specific_id}
-              createdAt={currentMeeting.created_at}
-              updatedAt={currentMeeting.updated_at}
+              statusSince={statusEnteredAt(currentMeeting.status, currentMeeting.data)}
               waitingSince={waitingSince(currentMeeting.data?.status_transition, currentMeeting.updated_at)}
               transcribeEnabled={currentMeeting.data?.transcribe_enabled !== false}
               onStopped={() => {
@@ -1831,14 +1831,13 @@ export default function MeetingDetailPage() {
 
               {/* Languages (read-only when not active) */}
               {currentMeeting.status !== "active" &&
-                currentMeeting.data?.languages &&
-                currentMeeting.data.languages.length > 0 && (
+                languageSettingLabel(currentMeeting.data) && (
                   <div className="flex items-center gap-3">
                     <Globe className="h-4 w-4 text-muted-foreground" />
                     <div>
-                      <p className="text-sm font-medium">Languages</p>
+                      <p className="text-sm font-medium">Language</p>
                       <p className="text-sm text-muted-foreground">
-                        {currentMeeting.data.languages.map(getLanguageDisplayName).join(", ")}
+                        {languageSettingLabel(currentMeeting.data)}
                       </p>
                     </div>
                   </div>
@@ -1978,8 +1977,8 @@ export default function MeetingDetailPage() {
             </CardContent>
           </Card>
 
-          {/* TTS - Speak in Meeting */}
-          {(currentMeeting.status === "active" || currentMeeting.status === "joining") && (
+          {/* TTS - Speak in Meeting: only a bot in the meeting can speak */}
+          {currentMeeting.status === "active" && (
             <TtsSpeakCard platform={currentMeeting.platform} nativeId={currentMeeting.platform_specific_id} />
           )}
 
