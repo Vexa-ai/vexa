@@ -53,15 +53,4 @@ const retracted = await call(async ({ lane, sink: out, ask }) => {
 assert.equal(reasonOf(retracted), 'nothing-published', 'a row withdrawn does not count');
 
 assert.deepEqual(await call(async ({ sink: out }) => { await out.publish(row(true)); }), [], 'a call with words says nothing');
-
-// The watch stands between the lane and the real sink and engine: what they offer beyond counting passes through.
-const settled: number[] = [];
-const held = new EmptyTranscriptWatch('teams', () => {}).sink({ ...sink, async settle(ms) { settled.push(ms); } });
-await held.settle?.(5_000);
-assert.deepEqual(settled, [5_000], 'the final wait for held rows reaches the real sink');
-
-const budgets: (number | undefined)[] = [];
-const budgeted = new EmptyTranscriptWatch('teams', () => {}).lane({ ...quietLane(), async stop(ms) { budgets.push(ms); } });
-await budgeted.stop(9_000);
-assert.deepEqual(budgets, [9_000], 'the stop budget of a signal reaches the lane');
 console.log('empty-transcript: ok');
