@@ -46,12 +46,7 @@ limits() {   # APP_CONN_LIMIT / DB_CONN_LIMIT, when set: refused unless a plain 
 grant() { limits; P -c "GRANT USAGE ON SCHEMA brain_deploy TO $APP; GRANT SELECT ON brain_deploy.schema_version TO $APP;"
   # durable commits for every login of this database, whatever the server's default (a managed server may run synchronous_commit
   # off; production does): the database's owner sets it (step 13); verify fails without it
-  local db; db=$(P -At -c "SELECT current_database()"); P -c "SET ROLE core_owner" -c "ALTER DATABASE \"$db\" SET synchronous_commit = on"
-  # the worker's collections, where missing (a fixture brings its own). They are made as the application, so a role that may not
-  # SET ROLE to it leaves them as they are and says which grant it lacks, and the roll goes on
-  [ "${BOOTSTRAP_FIXTURE:-}" = 1 ] && return 0
-  if [ "$(P -Atc "SELECT pg_has_role(current_user, 'core_app', 'SET')")" = t ]; then P -f shared/deploy/sql/worker-collections.sql >/dev/null
-  else echo "migrate: worker collections not checked: $(P -Atc 'SELECT current_user') may not SET ROLE core_app (GRANT core_app TO it WITH SET TRUE)"; fi; }
+  local db; db=$(P -At -c "SELECT current_database()"); P -c "SET ROLE core_owner" -c "ALTER DATABASE \"$db\" SET synchronous_commit = on"; }
 if [ -z "$have" ]; then
   [ "$core" != 0 ] && { echo "migrate: REFUSED: the core is installed but no step is recorded; adopt it by hand (INSERT the step it is at)"; exit 1; }
   if [ "${BOOTSTRAP_FIXTURE:-}" != 1 ]; then
@@ -69,7 +64,10 @@ if [ -z "$have" ]; then
     echo "migrate: first operator $op named by $FIRST_OPERATOR_EMAIL (its node, «all», the operator's group, it its first member)"
   fi
   P -c "INSERT INTO brain_deploy.schema_version(seq, sql_sha, build, compat_min) VALUES ($SEQ, '$SHA', '${BRAIN_BUILD:-}', $SEQ)"
-  grant; echo "migrate: installed core at step $SEQ (sql $SHA)"; exit 0
+  grant
+  # the worker's three collections, on a fresh install only (a fixture brings its own): an upgrade writes no row
+  [ "${BOOTSTRAP_FIXTURE:-}" = 1 ] || P -f shared/deploy/sql/worker-collections.sql >/dev/null
+  echo "migrate: installed core at step $SEQ (sql $SHA)"; exit 0
 fi
 if [ "$have" -gt "$SEQ" ]; then echo "migrate: REFUSED: the database is at step $have, this image is at $SEQ; no downgrade"; exit 1; fi
 if [ "$have" = "$SEQ" ]; then
