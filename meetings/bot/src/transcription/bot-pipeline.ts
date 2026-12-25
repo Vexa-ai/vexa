@@ -7,7 +7,7 @@
 import type { SpeakerStreamManagerConfig } from '@vexa/gmeet-pipeline';
 import type { HintKind } from '@vexa/mixed-pipeline';
 import {
-  hintIsVerdictFor, isMixedLanePlatform, isPerTrackLanePlatform, reconfirmSecFromEnv,
+  hintIsVerdictFor, isMixedLanePlatform, isPerTrackLanePlatform, reconfirmSecFromEnv, sttRequestTimingFromEnv,
   type Invocation, type Platform,
 } from '../config/index.js';
 import type { TranscriptSink } from '../orchestrator/ports.js';
@@ -121,7 +121,7 @@ function createLane(
   const stopBudgetMs = opts.stopBudgetMs ?? STOP_TRANSCRIBE_BUDGET_MS;
   const languageControl = opts.languageControl ?? languageControlFrom(inv);
   // What the speech service does decides how long a stop with no termination signal waits for the words owed.
-  const stt = new SttActivity();
+  const stt = new SttActivity(sttRequestTimingFromEnv(process.env, () => { /* said where the client is made */ }).requestTimeoutMs);
   const transcribe = stt.watch(opts.transcribe ?? createTranscribe(inv, languageControl));
   if (inv.platform === 'teams' && !opts.sound) {
     return createTeamsBotPipeline(
