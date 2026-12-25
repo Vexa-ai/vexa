@@ -66,11 +66,7 @@ export async function GET(request: NextRequest) {
   const hostedMode = process.env.NEXT_PUBLIC_HOSTED_MODE === "true";
   const webappUrl = process.env.NEXT_PUBLIC_WEBAPP_URL || "https://vexa.ai";
 
-  // NOTE: PLATFORM_VERSION used to be read here and rendered by the version
-  // chip as the product release. It was a hand-maintained Helm value, and it
-  // drifted — staging displayed 0.12.18 while the cluster served 0.12.22-rc.3.
-  // The version now comes from the deployment itself via /api/version, which
-  // asks the gateway. Do not reintroduce a configured version string here.
+  // The version is not part of this config: /api/version asks the deployment itself.
 
   return NextResponse.json({
     wsUrl,

@@ -338,11 +338,9 @@ export const vexaAPI = {
     return handleResponse(response);
   },
 
-  // Pack U.8 (v0.10.6, re-applies reverted Pack D-3 on top of the new
-  // master-recording contract, see commit a62d658): /download returns a
-  // 1-hour presigned MinIO URL pointing at <prefix>/master.{webm|wav}
+  // /download returns a 1-hour presigned URL to <prefix>/master.{webm|wav},
   // built server-side by recording_finalizer at bot_exit_callback. The
-  // browser streams directly from MinIO with native HTTP Range — no
+  // browser streams directly from object storage with native HTTP Range — no
   // in-process proxying through meeting-api.
   //
   // JSON shape: { url: string, download_url?: string, filename: string,
@@ -350,10 +348,9 @@ export const vexaAPI = {
   // `download_url` is a back-compat alias of `url`.
   //
   // 404 from /download means the master doesn't exist yet (meeting still
-  // in progress, or finalizer crashed). The caller falls back to /raw
-  // (legacy in-process proxy) so the dashboard at least renders SOMETHING
-  // — this is the LAST allowed fallback in this code path (Pack P rule);
-  // kept until Pack U master_ready flag exists.
+  // in progress, or finalizer crashed). The caller then falls back to /raw,
+  // the in-process proxy, so the dashboard still renders the recording; it is
+  // the one fallback in this code path.
   async getRecordingAudioStreamUrl(
     recordingId: number,
     mediaFileId: number
