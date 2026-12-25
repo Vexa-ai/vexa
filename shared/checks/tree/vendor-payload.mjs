@@ -83,7 +83,6 @@ export const REFERENCE_SCOPES = [
   "meetings/bot/Dockerfile",
   "meetings/bot/Dockerfile.mock",
   "meetings/bot/entrypoint.sh",
-  "meetings/meeting-api/src/",
   "meetings/meeting-api/vexa_meeting_api/",
   "meetings/runtime/vexa_runtime/",
   "meetings/shared/deploy/compose/",
@@ -98,9 +97,14 @@ export const SANCTIONED = [
   { path: "meetings/bot/package.json", needle: "side_processes/native-meeting/test/*.test.mjs",
     reason: "the bot's test scripts run the native path's offline tests (its IPC and contracts, with a fake addon); they load no SDK and are no entrypoint" },
 ];
-// What loads a native addon: a `require` of a `.node` file, of the wrapper, or of the addon path the
-// operator configures, and `process.dlopen`.
-export const ADDON_LOAD = /require\(\s*(?:process\.env\.ZOOM_SDK_ADDON|[^)]*(?:\.node|zoom_sdk_wrapper)[^)]*)\)|process\.dlopen\s*\(/;
+// What loads a native addon: a `require` (or `module.require`, or the function `createRequire(…)` returns,
+// called at once) of a `.node` file, of the wrapper, or of the addon path the operator configures, and
+// `process.dlopen`.
+export const ADDON_LOAD = /(?:\brequire|createRequire\((?:[^()]|\([^()]*\))*\))\s*\(\s*(?:process\.env\.ZOOM_SDK_ADDON|[^)]*(?:\.node|zoom_sdk_wrapper)[^)]*)\)|process\.dlopen\s*\(/;
+// A function that `createRequire` returns may be kept under any name and called later, which no pattern of one
+// line follows: a file that calls `createRequire` and also names the addon path, a `.node` file or the wrapper is
+// read as loading it.
+export const ADDON_NAME = /process\.env\.ZOOM_SDK_ADDON|\.node['"`]|zoom_sdk_wrapper/;
 const isCode = (p) => /\.(js|mjs|cjs|ts|tsx)$/.test(p) && !/(^|\/)(tests?|__tests__)\//.test(p) && !/\.(test|spec)\.[cm]?[jt]sx?$/.test(p);
 // Names that mean "the payload itself, or the build of the wrapper", in a manifest that installs things.
 export const PAYLOAD_NEEDLES = /meetingsdk|zoom_meeting_sdk|zoom_sdk_wrapper|zoom_sdk\.h|qt_libs|binding\.gyp|node-gyp/;
@@ -228,10 +232,12 @@ export function checkVendorPayload(root = DEFAULT_ROOT) {
     if (/^shared\/checks\/tree\/(tests\/)?vendor-payload\./.test(p)) continue;
     const text = read(p);
     if (text === null) continue;
+    const madeRequire = text.includes("createRequire(");
     text.split("\n").forEach((line, i) => {
-      if (!ADDON_LOAD.test(line)) return;
+      const load = line.match(ADDON_LOAD) || (madeRequire && line.match(ADDON_NAME));
+      if (!load) return;
       if (subprocesses.has(p)) { loaders++; return; }
-      errs.push(`reached: ${p}:${i + 1} loads a native addon (\`${line.match(ADDON_LOAD)[0]}\`). Only the declared subprocess may (${[...subprocesses].join(", ") || "none declared"}): the optional runtime is reached from a disposable child process only (P17, ADR-0039).`);
+      errs.push(`reached: ${p}:${i + 1} loads a native addon (\`${load[0]}\`). Only the declared subprocess may (${[...subprocesses].join(", ") || "none declared"}): the optional runtime is reached from a disposable child process only (P17, ADR-0039).`);
     });
   }
 
