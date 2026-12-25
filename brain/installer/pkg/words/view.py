@@ -303,6 +303,7 @@ def _page_expr(n, w, components, read, find_type=None):
                 continue
             if k.arg == "kids":
                 if not components[c].get("kids"): raise Refused("%s: ui.%s holds no kids" % (w, c))
+                if not isinstance(k.value, (ast.List, ast.Tuple)): raise Refused("%s: ui.%s(kids=[...]) is a list" % (w, c))
                 out["kids"] = [_page_expr(x, w, components, read, find_type) for x in k.value.elts]
             else:
                 if k.arg not in (components[c].get("props") or {}): raise Refused("%s: ui.%s has no prop %s" % (w, c, k.arg))
