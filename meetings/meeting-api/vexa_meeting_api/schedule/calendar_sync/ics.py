@@ -151,7 +151,7 @@ def parse_ics(text: str, *, now: datetime,
         occurrence, comp, also_at = min(candidates, key=lambda t: t[0])
 
         link = _pick_meeting_link(comp)
-        # no recognizable link → import LINK-LESS (fail loud; the terminal shows "no link")
+        # no recognizable link → import LINK-LESS (fail loud; the dashboard shows "no link")
         platform, native_id, url = link if link else (None, None, None)
         # the joinable link is stored and handed to the bot, which joins as a guest: a host-only
         # token (`zak`) on it would be stored for nothing and echoed by everything that reads it

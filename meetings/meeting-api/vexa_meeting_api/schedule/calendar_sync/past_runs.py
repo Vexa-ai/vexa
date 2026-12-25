@@ -82,7 +82,7 @@ def spent_attempt(row: dict, ev: dict) -> Optional[dict]:
     fresh bot every sync interval until the grace window expired.
 
     The fix is to carry the attempt forward, not to suppress the import: the row still appears, the
-    terminal still renders it, and it re-arms once the backoff the sweep owns has elapsed.
+    dashboard still renders it, and it re-arms once the backoff the sweep owns has elapsed.
 
     Scoped to the OCCURRENCE, never to the UID: a weekly meeting whose bot failed today must still
     send one tomorrow. Same UID + a ``scheduled_at`` outside ``OCCURRENCE_MATCH_S`` is a different
@@ -100,7 +100,7 @@ def spent_attempt(row: dict, ev: dict) -> Optional[dict]:
     if not isinstance(error, str) or not error:
         # The sweep's spawn SUCCEEDED and the bot failed later, so no spawn-side error was ever
         # stamped. Say the true thing rather than nothing (P18) — this row is not firing yet, and
-        # the terminal has to be able to tell the user why.
+        # the dashboard has to be able to tell the user why.
         error = (f"the previous auto-join for this occurrence ended '{row.get('status')}' "
                  f"(meeting {row.get('id')}) — waiting out the auto-join backoff before retrying")
     return {"auto_join_last_attempt": attempted_at, "auto_join_error": error}
