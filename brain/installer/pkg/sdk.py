@@ -99,8 +99,8 @@ class Access:
 
 class Grant:
     """Who holds which right on a record the package brings: `grants = [Grant("everyone", "see")]` on a Seeded,
-    `[Grant("own automation", "member")]` on a Group, `[Grant("automations:<folder>", "see")]` on a Collection. The object is the class
-    it stands in. The words public, members and readers say the same; a class uses one or the other."""
+    `[Grant("own automation", "member")]` on a Group, `[Grant("automations:<folder>", "see")]` on a Collection, where
+    `Grant("group:<Class>", "see" or "change")` also names a Group of the same package. The object is the class it stands in. The words public, members and readers say the same; a class uses one or the other."""
     def __init__(self, holder, right): pass
 
 
