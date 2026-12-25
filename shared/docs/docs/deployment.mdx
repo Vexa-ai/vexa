@@ -115,14 +115,17 @@ answers `403 feature_disabled`. When it is on, it runs on the service's **deferr
 tier**, which is capacity-reserved behind live meetings: on a busy deployment those requests are
 answered `503` + `Retry-After` and meeting-api waits and retries, so live transcription never starves.
 
-Stand it up wherever a GPU lives (the same host or a dedicated GPU box):
+Stand it up wherever a GPU lives (the same host or a dedicated GPU box). No release publishes an
+image of this unit: `docker compose` builds it from your checkout the first time, under a local name,
+which takes several minutes and needs the network to fetch its packages and, on first start, the model.
 
 ```bash
 cd meetings/transcription/deploy
-cp .env.example .env          # set MODEL_SIZE, API_TOKEN, TRANSCRIPTION_LB_PORT
-docker compose up -d          # GPU (needs nvidia-container-toolkit)
-# no GPU? CPU variant (slower, use a smaller model):
-docker compose -f docker-compose.cpu.yml up -d
+cp .env.example .env          # set API_TOKEN, MODEL_SIZE, TRANSCRIPTION_LB_PORT
+docker compose up -d --build  # GPU (needs nvidia-container-toolkit)
+# no GPU? CPU variant (slower): set MODEL_SIZE=small (or tiny/base) in .env first,
+# since the example's large-v3-turbo is too slow on a CPU
+docker compose -f docker-compose.cpu.yml up -d --build
 curl http://localhost:8083/health   # waits on the model load
 ```
 
@@ -137,6 +140,10 @@ Then point the main stack at it in `meetings/shared/deploy/compose/.env`:
 TRANSCRIPTION_SERVICE_URL=http://<gpu-host>:8083   # base URL; client appends /v1/audio/transcriptions
 TRANSCRIPTION_SERVICE_TOKEN=<same as the unit's API_TOKEN>
 ```
+
+`<gpu-host>` is an address the containers reach: on the same host use the host's own LAN address,
+not `localhost`, which inside a container is the container itself. With `localhost` the bot is
+started but gets no words, and only the bot's log says `stt unavailable`.
 
 **Which model id goes where:** the stack sends `TRANSCRIPTION_MODEL` as the OpenAI-compatible
 `model` field on every request (unset → `whisper-1`). The **bundled unit ignores it** — pick its
