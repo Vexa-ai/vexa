@@ -51,6 +51,13 @@ join** and terminate fast with a typed, attributed outcome instead of an opaque 
 | `1` | join / runtime failure (`join_failure`, `validation_error`, admission rejected/timeout) |
 | `3` | **control plane unreachable** — both the meeting-api callback and redis were unreachable at boot; the bot refused to join (`failed`, `failure_stage: requested`, `infra_fault: control_plane_unreachable`). Distinguishes a **broken node** from a **broken join** in one `kubectl describe`. |
 
+**How long a stopping bot lives.** Stopped by a termination signal, the bot ends within its signal grace:
+`BOT_SIGTERM_GRACE_MS`, else 2 s under the runtime's `RUNTIME_STOP_GRACE_SEC`, else 28 s. Stopped any other way (a stop
+command, the meeting's end, being alone), nothing outside sets it a deadline: after the leave it gives the last
+transcription pass up to 60 s and the recording's last chunks up to 90 s, so that what was said and recorded is
+delivered, and each signal tape part gets its upload timeout plus its size at 256 KiB/s (about 17 minutes for
+250 MB). Its seat on the node stays taken until then.
+
 ## The image's browser policy
 
 `browser-policy.json` is the Chromium policy in the bot's image: no warning bar about command-line flags.
