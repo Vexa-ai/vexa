@@ -25,7 +25,7 @@ NAMES = {
         "records/batch": "write",
         "records/budget": "limit NODE_BUDGET",
         "records/bytes": "pub_node",
-        "records/erase": "erased ERASED",
+        "records/erase": "erased ERASED stopped",
         "records/keys": "key_ids",
         "records/kinds": "kind_of kind_named KIND_NAMES KINDS",
         "records/nodes": "get_node body_text get_nodes get_revision",
