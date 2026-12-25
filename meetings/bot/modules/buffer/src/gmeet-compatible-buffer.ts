@@ -372,7 +372,7 @@ export class GmeetCompatibleBuffer {
   }
 
   private advance(window: SpeakerWindow, segmentEndSec?: number): void {
-    dropConfirmedAudio(window, this.config.sampleRate, segmentEndSec);
+    dropConfirmedAudio(window, this.config.sampleRate, this.config.now(), segmentEndSec);
     this.config.log(`[SpeakerStreams] Offset advanced for ${speakerInLog(window.speakerName)} (total=${window.totalSamples}, trimmed to ${window.chunks.length} chunks)`);
   }
 
