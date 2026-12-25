@@ -25,8 +25,6 @@ import { getSpeakerColor } from "@/types/vexa";
 import {
   exportToTxt,
   exportToJson,
-  exportToSrt,
-  exportToVtt,
   downloadFile,
   generateFilename,
 } from "@/lib/export";
@@ -436,7 +434,7 @@ export function TranscriptViewer({
   }, [activePlaybackIndex, isPlaybackActive]);
 
   // Export handlers
-  const handleExport = (format: "txt" | "json" | "srt" | "vtt") => {
+  const handleExport = (format: "txt" | "json") => {
     let content: string;
     let mimeType: string;
 
@@ -448,14 +446,6 @@ export function TranscriptViewer({
       case "json":
         content = exportToJson(meeting, segments);
         mimeType = "application/json";
-        break;
-      case "srt":
-        content = exportToSrt(segments);
-        mimeType = "text/plain";
-        break;
-      case "vtt":
-        content = exportToVtt(segments);
-        mimeType = "text/vtt";
         break;
     }
 

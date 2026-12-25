@@ -87,8 +87,6 @@ import {
 import {
   exportToTxt,
   exportToJson,
-  exportToSrt,
-  exportToVtt,
   downloadFile,
   generateFilename,
 } from "@/lib/export";
@@ -477,7 +475,7 @@ export default function MeetingDetailPage() {
   }, [currentMeeting, deleteMeeting, router]);
 
   // Handle export
-  const handleExport = useCallback((format: "txt" | "json" | "srt" | "vtt") => {
+  const handleExport = useCallback((format: "txt" | "json") => {
     if (!currentMeeting) {
       toast.error("No meeting selected");
       return;
@@ -500,14 +498,6 @@ export default function MeetingDetailPage() {
       case "json":
         content = exportToJson(currentMeeting, transcripts);
         mimeType = "application/json";
-        break;
-      case "srt":
-        content = exportToSrt(transcripts);
-        mimeType = "text/plain";
-        break;
-      case "vtt":
-        content = exportToVtt(transcripts);
-        mimeType = "text/vtt";
         break;
     }
 
