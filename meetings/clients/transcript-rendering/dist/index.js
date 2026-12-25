@@ -1,7 +1,8 @@
 // src/timestamps.ts
 function parseUTCTimestamp(timestamp) {
-  const hasZone = /[zZ]$/.test(timestamp) || /[+-]\d{2}:\d{2}$/.test(timestamp);
-  return new Date(hasZone ? timestamp : `${timestamp}Z`);
+  const hasZone = /[zZ]$/.test(timestamp) || /[+-]\d{2}:?\d{2}$/.test(timestamp);
+  if (!hasZone) return /* @__PURE__ */ new Date(`${timestamp}Z`);
+  return new Date(timestamp.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
 }
 var instants = /* @__PURE__ */ new Map();
 var INSTANTS_MAX = 1e5;
