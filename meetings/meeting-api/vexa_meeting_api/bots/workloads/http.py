@@ -7,6 +7,13 @@ from typing import Optional
 from vexa_meeting_api.bots.workloads.errors import QuotaExceeded, SpawnFailed, WorkloadUnknown
 from vexa_meeting_api.doors.outbound import runtime_fault
 
+#: How long a create waits for the runtime, per phase of the call. Less than the 30 s the gateway waits for this
+#: service, so when the runtime itself is slow the caller is answered with its meeting (``launch_workload``: no
+#: answer is not a refusal) and not with a 504 while the bot still comes, as long as the steps before the create
+#: took less than the other 10 s. A refusal that comes after this wait reaches the caller through the meeting's
+#: status and webhook.
+CREATE_TIMEOUT_S = 20.0
+
 
 class HttpRuntimeClient:
     """``RuntimeClient`` over the runtime.v1 HTTP kernel (``POST /workloads``). 429 → QuotaExceeded;
@@ -17,7 +24,7 @@ class HttpRuntimeClient:
         self._url = runtime_api_url.rstrip("/")
 
     async def create_workload(self, spec: dict) -> dict:
-        resp = await self._client.post(f"{self._url}/workloads", json=spec, timeout=30.0)
+        resp = await self._client.post(f"{self._url}/workloads", json=spec, timeout=CREATE_TIMEOUT_S)
         if resp.status_code == 429:
             raise QuotaExceeded("runtime kernel: owner quota exceeded")
         if resp.status_code != 201:
