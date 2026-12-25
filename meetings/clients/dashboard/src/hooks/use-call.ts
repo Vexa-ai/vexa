@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DisconnectReason, Room, RoomEvent } from "livekit-client";
+import { ConnectionError, ConnectionErrorReason, DisconnectReason, Room, RoomEvent } from "livekit-client";
 import type { JoinedCall } from "@/lib/call/doors";
 import { stateOf, type CallState } from "@/lib/call/people";
 
@@ -13,7 +13,7 @@ export interface Devices {
 }
 
 /** Why the page is no longer in the call. */
-export type Left = "you" | "ended" | "removed" | "elsewhere" | "lost";
+export type Left = "you" | "ended" | "removed" | "elsewhere" | "lost" | "full";
 
 const LEFT_FOR: Partial<Record<DisconnectReason, Left>> = {
   [DisconnectReason.CLIENT_INITIATED]: "you",
@@ -21,6 +21,32 @@ const LEFT_FOR: Partial<Record<DisconnectReason, Left>> = {
   [DisconnectReason.PARTICIPANT_REMOVED]: "removed",
   [DisconnectReason.DUPLICATE_IDENTITY]: "elsewhere",
 };
+
+/** How many times the page opens a connection to the call before it says the connection was lost. */
+export const CONNECT_TRIES = 2;
+
+/** Why a connection did not open: the call is full, the server refused this person, or the connection itself failed
+ * (worth one more try on a fresh connection). */
+export function whyNotConnected(error: unknown): "full" | "refused" | "failed" {
+  if (!(error instanceof ConnectionError) || error.reason !== ConnectionErrorReason.NotAllowed) return "failed";
+  return /full|max(imum)? participants|participant limit/i.test(error.message) ? "full" : "refused";
+}
+
+/** Opens the connection, once more when the first one fails. "in", or why the page is not in the call; null when the
+ * page stopped wanting it meanwhile. */
+export async function openConnection(connect: () => Promise<void>, wanted: () => boolean): Promise<"in" | "lost" | "full" | null> {
+  for (let tried = 1; ; tried++) {
+    try {
+      await connect();
+      return wanted() ? "in" : null;
+    } catch (error) {
+      if (!wanted()) return null;
+      const why = whyNotConnected(error);
+      if (why === "full") return "full";
+      if (why === "refused" || tried >= CONNECT_TRIES) return "lost";
+    }
+  }
+}
 
 /** Everything that changes what the page draws. */
 const REDRAW = [
@@ -67,13 +93,15 @@ export function useCall(joined: JoinedCall, devices: Devices, onLeft: (why: Left
 
   useEffect(() => {
     let mounted = true;
+    // Only a call the page got into can be left: a connection that never opened is told by the try itself.
+    let inCall = false;
     const redraw = () => setState(stateOf(room));
     for (const event of REDRAW) room.on(event, redraw);
     room.on(RoomEvent.Reconnecting, () => setConnection("reconnecting"));
     room.on(RoomEvent.Reconnected, () => setConnection("in"));
     room.on(RoomEvent.AudioPlaybackStatusChanged, () => setSilent(!room.canPlaybackAudio));
     room.on(RoomEvent.Disconnected, (reason) => {
-      if (mounted) left.current((reason !== undefined && LEFT_FOR[reason]) || "lost");
+      if (mounted && inCall) left.current((reason !== undefined && LEFT_FOR[reason]) || "lost");
     });
 
     const { joined: call, devices: wanted } = first.current;
@@ -86,13 +114,11 @@ export function useCall(joined: JoinedCall, devices: Devices, onLeft: (why: Left
     };
     // Deferred by a tick: a development double mount leaves before it ever connects.
     const start = setTimeout(async () => {
-      try {
-        await room.connect(call.url, call.token);
-      } catch {
-        if (mounted) left.current("lost");
-        return;
-      }
-      if (!mounted) return;
+      // A failed connect leaves the room disconnected; the next connect makes a new signal and media connection.
+      const got = await openConnection(() => room.connect(call.url, call.token), () => mounted);
+      if (got === null) return;
+      if (got !== "in") return left.current(got);
+      inCall = true;
       setConnection("in");
       redraw();
       if (wanted.microphone) await turnOn("microphone", () => room.localParticipant.setMicrophoneEnabled(true));

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
@@ -32,6 +32,7 @@ const LEFT_WORDS: Record<Left, string> = {
   removed: "The host removed you from the call.",
   elsewhere: "You joined this call from another tab or device.",
   lost: "The connection to the call was lost.",
+  full: "This call is full. Try again when someone has left.",
 };
 
 /** The room's address holds its secret, so a reload and a copied address both open the same call. */
@@ -65,6 +66,8 @@ async function open(room: string): Promise<Opened> {
 export function CallPage({ room }: { room: string }) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [phase, setPhase] = useState<Phase>({ at: "opening" });
+  // What the person chose in the lobby: joining again keeps it, their choice about transcription first of all.
+  const chosen = useRef<LobbyChoice | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -98,7 +101,21 @@ export function CallPage({ room }: { room: string }) {
       invite: call.invite, name: choice.name, transcribe: choice.transcribe, seat: seats.of(call.room),
     });
     seats.keep(call.room, joined.seat);
+    chosen.current = choice;
     setPhase({ at: "in", joined, devices: choice.devices });
+  };
+
+  /** Back into the same call with the same choices and a new token. */
+  const joinAgain = async () => {
+    const choice = chosen.current;
+    if (!choice) return window.location.reload();
+    setPhase({ at: "opening" });
+    try {
+      await join(choice);
+    } catch (error) {
+      const refused = error instanceof CallError ? error : new CallError("Something went wrong. Try again.", 0);
+      setPhase({ at: "closed", why: refused.message, signIn: refused.status === 401 });
+    }
   };
 
   const onLeft = useCallback((why: Left) => setPhase({ at: "left", why }), []);
@@ -134,7 +151,7 @@ export function CallPage({ room }: { room: string }) {
           <p role="status">{LEFT_WORDS[phase.why]}</p>
           <div className="flex justify-center gap-2">
             {phase.why !== "ended" && phase.why !== "removed" && (
-              <Button onClick={() => window.location.reload()}>Join again</Button>
+              <Button onClick={() => void joinAgain()}>Join again</Button>
             )}
             {opened?.me && <Button variant="outline" asChild><a href={withBasePath("/meetings")}>Meetings</a></Button>}
           </div>
