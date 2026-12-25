@@ -147,6 +147,7 @@ export function createVoiceNoteJoinDriver(): JoinDriver {
     async join() { return 'admitted'; },
     onRemoval() { return () => { /* nothing removes a voice note */ }; },
     async leave() { /* nothing to leave */ },
+    leftWithCapture: true,
     async withdraw() { /* nothing to withdraw */ },
   };
 }

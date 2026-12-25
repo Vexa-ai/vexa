@@ -13,7 +13,8 @@ export const PIPELINE_STOP_BOUND_MS = 60_000;
 /** The longest the teardown waits for an engine stopped with no termination signal: the engine waits as long as the
  *  speech service answers the words it is owed, and ends by itself once nothing is on its way; past this bound the
  *  running stop is given UNSIGNALLED_STOP_CUT_MS, in which it records what is still owed as missing. Every wiring
- *  stops its capture and leaves first, so this wait is never spent inside a meeting. */
+ *  that captures (browser meetings, meeting backends, calls, voice notes) stops its capture and leaves first, so this
+ *  wait is never spent inside a meeting; the stand-in with no browser (wiring/no-browser.ts) captures nothing. */
 export const UNSIGNALLED_STOP_BOUND_MS = 120_000;
 
 export const UNSIGNALLED_STOP_CUT_MS = 2_000;
@@ -62,21 +63,31 @@ export async function tearDown(
   if (endBy === undefined && deps.pipeline.stopCapture) {
     // Nothing more is heard once capture stops, so the bot leaves at once; the words owed are waited for after.
     await within(attempt(() => deps.pipeline.stopCapture!()), LEAVE_BOUND_MS, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
+    if (deps.join.leftWithCapture) leftAt = performance.now();
     const stop = attempt(() => deps.pipeline.stop(deadline?.at() === undefined ? undefined : pipelineStopMs(deadline.at())));
     // Once the bot has left, a signal's budget keeps back only the report.
     let left = false;
     const handOff = signalToStop(deps.pipeline, deadline, () => (left ? REPORT_RESERVE_MS : LEAVE_BOUND_MS + REPORT_RESERVE_MS));
     const delivered = deps.recording ? attempt(() => deps.recording!.close(recordingKey)) : undefined;
-    if (!active.pageDied) { await within(attempt(() => deps.join.leave(active.reason)), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline); leftAt = performance.now(); }
+    if (!active.pageDied) {
+      await within(attempt(() => deps.join.leave(active.reason)), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline);
+      if (!deps.join.leftWithCapture) leftAt = performance.now();
+    }
     left = true;
     await waitOrCut(deps.pipeline, stop, UNSIGNALLED_STOP_BOUND_MS, REPORT_RESERVE_MS, deadline);
     handOff.done();
     if (delivered) await within(delivered, RECORDING_DRAIN_BOUND_MS, REPORT_RESERVE_MS, deadline);
     return leftAt;
   }
+  // Under a signal a pipeline whose capture stop is the leave stops it first, in at most half the engine's budget, as
+  // the engine's own stop would: the bot is out then.
+  if (endBy !== undefined && deps.join.leftWithCapture && deps.pipeline.stopCapture) {
+    await within(attempt(() => deps.pipeline.stopCapture!()), pipelineStopMs(endBy) / 2, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
+    leftAt = performance.now();
+  }
   // Given the budget, the engine records what it could not transcribe in time as missing before it is cut. With no
   // termination signal it waits for the words it is owed; a signal that comes meanwhile gives it its budget then.
-  const stop = attempt(() => deps.pipeline.stop(endBy === undefined ? undefined : pipelineStopMs(endBy)));
+  const stop = attempt(() => deps.pipeline.stop(endBy === undefined ? undefined : pipelineStopMs(endBy, Date.now())));
   const handOff = endBy === undefined
     ? signalToStop(deps.pipeline, deadline, () => LEAVE_BOUND_MS + REPORT_RESERVE_MS) : { done() { /* */ } };
   if (endBy === undefined) {
@@ -86,7 +97,10 @@ export async function tearDown(
   handOff.done();
   const delivered = deps.recording ? attempt(() => deps.recording!.close(recordingKey)) : undefined;
   // A dead meeting page leaves nothing to press Leave on.
-  if (!active.pageDied) { await within(attempt(() => deps.join.leave(active.reason)), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline); leftAt = performance.now(); }
+  if (!active.pageDied) {
+    await within(attempt(() => deps.join.leave(active.reason)), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline);
+    if (!deps.join.leftWithCapture) leftAt = performance.now();
+  }
   // The process ends after the report: chunks still waiting on storage go before it.
   if (delivered) await within(delivered, RECORDING_DRAIN_BOUND_MS, REPORT_RESERVE_MS, deadline);
   return leftAt;

@@ -25,11 +25,12 @@ export async function wireCall(
   const aloneness = sourceDrivenAloneness();
   feedUntilRefused(gate, engine);
   const log = (m: string) => console.log(m);
+  // Imported on demand, before the guard opens: only a call needs it.
+  const sdk = room ? undefined : (await import('@livekit/rtc-node')) as unknown as LiveKitSdk;
   const guarded = call.ownServer ? await guardLiveKitServer({ url: call.url, allow: inv.meetingHostAllow, log }) : undefined;
   const source = createCallSource({
     room: room ?? createLiveKitRoom({
-      // Imported on demand: only a call needs it.
-      sdk: (await import('@livekit/rtc-node')) as unknown as LiveKitSdk, url: guarded?.url ?? call.url, token: call.token, log,
+      sdk: sdk!, url: guarded?.url ?? call.url, token: call.token, log,
       screenShareAudio: call.screenShareAudio !== false,
     }),
     feed: (channel, name, pcm, tsMs, key) => gate.offer({ channel, name, nameSource: 'platform', key, pcm, tsMs }),

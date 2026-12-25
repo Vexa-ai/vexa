@@ -60,7 +60,7 @@ function world() {
 }
 
 async function drive(label: string, session: WiredSession, w: ReturnType<typeof world>, inv: Invocation,
-  end: (run: ReturnType<typeof createOrchestrator>) => void, speak: () => void, wordsOwed = true) {
+  end: (run: ReturnType<typeof createOrchestrator>) => void, speak: () => void, wordsOwed = true, leftWithinMs = 1_000) {
   const events: Array<LifecycleEvent & { at: number }> = [];
   const run = createOrchestrator(inv, {
     lifecycle: { async emit(e: LifecycleEvent) { events.push({ ...e, at: Date.now() }); } },
@@ -78,41 +78,80 @@ async function drive(label: string, session: WiredSession, w: ReturnType<typeof 
   check(`${label}: the run ends`, ended);
   if (!ended) return;
   const last = events[events.length - 1];
+  if (leftWithinMs > 1_000) check(`${label}: the report comes within ${leftWithinMs / 1000} s of the stop`, last.at - w.stopAt <= leftWithinMs, String(last.at - w.stopAt));
   const stamp = Date.parse(String(last.timestamp));
   check(`${label}: out and deaf at once, before it waits (${w.deafAt - w.stopAt} ms after the stop)`,
     w.deafAt >= 0 && w.deafAt - w.stopAt <= 1_000 && w.words.every((t) => t > w.deafAt), JSON.stringify({ deaf: w.deafAt, stop: w.stopAt, words: w.words }));
   if (wordsOwed) check(`${label}: the words owed arrive`, w.words.length > 0 && w.words.every((t) => t >= w.stopAt + 5_000), JSON.stringify(w.words));
-  check(`${label}: the end is stamped when it left`, last.status === 'completed' && Math.abs(stamp - w.deafAt) <= 1_000 && last.at - stamp >= 4_000,
+  check(`${label}: the end is stamped when it left`, last.status === 'completed' && stamp >= w.deafAt - 1_000 && stamp - w.deafAt <= leftWithinMs && (leftWithinMs > 1_000 || last.at - stamp >= 4_000),
     JSON.stringify({ status: last.status, stamp, deaf: w.deafAt, reported: last.at }));
 }
 
 // A call, through the real call wiring over an invented room.
 let exited = false;
-async function call(label: string, how: 'api' | 'empty' | 'cap' | 'stop word' | 'signal') {
+async function call(label: string, how: 'api' | 'empty' | 'cap' | 'stop word' | 'signal' | 'signal only' | 'hung leave') {
   const w = world();
+  // A watchdog stays armed after the run (orchestrator/signals.ts): only this case's own counts.
+  let exitedHere = false;
+  let releaseSignals: () => void = () => { /* */ };
   let h: CallRoomHandlers | undefined;
   const room: CallRoom = {
     async connect(handlers) { h = handlers; handlers.participantJoined({ identity: 'p1', name: 'Ada' }); },
-    async disconnect() { w.stopping(); w.deaf(); },
+    async disconnect() { w.stopping(); w.deaf(); if (how === 'hung leave') await new Promise(() => { /* never */ }); },
   };
   const inv = { platform: 'call', meetingUrl: null, botName: 'Vexa', redisUrl: 'redis://test', connectionId: `call-${how}`,
     transcriptionServiceUrl: 'http://stt.test', nativeMeetingId: `call-${how}`,
     call: { url: 'wss://call.example.test', token: 't', room: 'r', maxDurationSec: how === 'cap' ? 6 : 3600, emptyGraceSec: 1 } } as unknown as Invocation;
   const session = await wireCall(inv, inv.call!, w.parts, room);
   await drive(label, session, w, inv, (run) => {
-    if (how === 'api' || how === 'stop word') { w.stopping(); run.stop('stopped'); }
+    if (how === 'api' || how === 'stop word' || how === 'hung leave') { w.stopping(); run.stop('stopped'); }
+    else if (how === 'signal only') {
+      // Ended by a termination signal alone, through the bot's own signal handler.
+      w.stopping();
+      const handlers = new Map<string, () => void>();
+      const proc = { on(e: string, h: () => void) { handlers.set(e, h); }, off() { /* */ }, exit() { exitedHere = true; } };
+      releaseSignals = installSignalHandlers({ proc, stop: (r, endBy) => run.stop(r, endBy as never), graceMs: 28_000, log() { /* */ } });
+      handlers.get('SIGTERM')?.();
+    }
     else if (how === 'signal') {
       // A termination signal 1 s into the wait, through the bot's own signal handler.
       w.stopping(); run.stop('stopped');
       const handlers = new Map<string, () => void>();
-      const proc = { on(e: string, h: () => void) { handlers.set(e, h); }, off() { /* */ }, exit() { exited = true; } };
-      setTimeout(() => { installSignalHandlers({ proc, stop: (r, endBy) => run.stop(r, endBy as never), graceMs: 28_000, log() { /* */ } }); handlers.get('SIGTERM')?.(); }, 1_000);
+      const proc = { on(e: string, h: () => void) { handlers.set(e, h); }, off() { /* */ }, exit() { exitedHere = true; } };
+      setTimeout(() => { releaseSignals = installSignalHandlers({ proc, stop: (r, endBy) => run.stop(r, endBy as never), graceMs: 28_000, log() { /* */ } }); handlers.get('SIGTERM')?.(); }, 1_000);
     }
     else if (how === 'empty') { h!.participantLeft({ identity: 'p1', name: 'Ada', left: 'leave' }); setTimeout(() => w.stopping(), 1_000); }
     else setTimeout(() => w.stopping(), 3_000);
   }, () => {
     for (let i = 0; i < 100; i++) h!.audio({ identity: 'p1', name: 'Ada' }, { data: Int16Array.from({ length: 320 }, (_, n) => Math.round(tone(n, i) * 32767)), sampleRate: 16000, channels: 1 });
-  });
+  }, true, how === 'hung leave' ? 9_000 : 1_000);
+  exited = exitedHere;
+  // The bot lets go of its signal handlers once the run is over (index.ts).
+  releaseSignals();
+}
+
+// Stopped while the room is still connecting: once the connect ends, the room is left at once.
+async function stopWhileConnecting() {
+  const w = world();
+  let connected = false, leftAfterConnect = 0;
+  const room: CallRoom = {
+    async connect(handlers) { await sleep(3_000); connected = true; handlers.participantJoined({ identity: 'p1', name: 'Ada' }); },
+    async disconnect() { if (connected) leftAfterConnect++; },
+  };
+  const inv = { platform: 'call', meetingUrl: null, botName: 'Vexa', redisUrl: 'redis://test', connectionId: 'call-early',
+    transcriptionServiceUrl: 'http://stt.test', nativeMeetingId: 'call-early',
+    call: { url: 'wss://call.example.test', token: 't', room: 'r', maxDurationSec: 3600, emptyGraceSec: 1 } } as unknown as Invocation;
+  const session = await wireCall(inv, inv.call!, w.parts, room);
+  const run = createOrchestrator(inv, {
+    lifecycle: { async emit() { /* */ } }, join: session.join, evidence: buildJoinEvidence, pipeline: session.pipeline,
+    acts: session.acts, aloneness: session.aloneness,
+  } as never);
+  const done = run.run({ maxActiveMs: session.maxActiveMs });
+  await sleep(1_000);
+  run.stop('stopped');
+  await Promise.race([done, sleep(900_000)]);
+  await sleep(5_000);
+  check('stopped while connecting: the room is left once the connect ends', leftAfterConnect >= 1, String(leftAfterConnect));
 }
 
 // A voice note, through the real voice-note wiring over an invented stream that ends with its marker.
@@ -218,6 +257,10 @@ await call('call stopped through the API', 'api');
 await call('call ended by the stop word (a stop asked of the run)', 'stop word');
 await call('call whose room emptied', 'empty');
 await call('call at its time cap', 'cap');
+await call('call ended by a termination signal alone', 'signal only');
+check('the signal alone: the run ended before its watchdog', !exited);
+await call('call whose room never confirms the leave (stamped when the leave bound ran out)', 'hung leave');
+await stopWhileConnecting();
 await call('call stopped through the API, then a termination signal during the wait', 'signal');
 check('the signal: the run ended before its watchdog', !exited);
 await voiceNote();

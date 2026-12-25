@@ -5,7 +5,8 @@
 import type { Invocation } from '../../config/index.js';
 import type { JoinDriver, Pipeline } from '../ports.js';
 import type { CallSource } from './source.js';
-import { stopSourceThenEngine } from '../bounded.js';
+import { bounded, stopSourceThenEngine } from '../bounded.js';
+import { LEAVE_BOUND_MS } from '../teardown.js';
 
 /** Nobody admits the listener: the call is active the moment the room is joined (the pipeline's
  *  start does the joining). */
@@ -14,6 +15,7 @@ export function createCallJoinDriver(): JoinDriver {
     async join() { return 'admitted'; },
     onRemoval() { return () => { /* the room's end arrives through the source */ }; },
     async leave() { /* the pipeline's capture stop leaves the room */ },
+    leftWithCapture: true,
     async withdraw() { /* nothing to withdraw */ },
   };
 }
@@ -22,7 +24,8 @@ export function createCallJoinDriver(): JoinDriver {
  *  before the lane flushes its last turn. Leaving the room is the capture's stop, and it happens once. */
 export function createCallPipeline(deps: { source: Pick<CallSource, 'start' | 'stop'>; engine: Pipeline }): Pipeline {
   let left: Promise<void> | undefined;
-  const leaveRoom = (): Promise<void> => (left ??= deps.source.stop());
+  // A room whose disconnect hangs holds neither the engine's stop nor the words it owes.
+  const leaveRoom = (): Promise<void> => (left ??= bounded(deps.source.stop(), LEAVE_BOUND_MS));
   return {
     async start() {
       await deps.engine.start();

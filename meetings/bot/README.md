@@ -56,8 +56,8 @@ join** and terminate fast with a typed, attributed outcome instead of an opaque 
 8 s), then it waits up to 90 s for the recording's last chunks to reach storage; all of it ends within the signal grace:
 `BOT_SIGTERM_GRACE_MS`, else 2 s under the runtime's `RUNTIME_STOP_GRACE_SEC`, else 28 s, and the engine records what it
 could not transcribe in time as missing. Stopped any other way (a stop word, the time cap, a stop command, the call
-ended), every bot stops listening and leaves at once (a call leaves its room, a voice note reads its stream to its end,
-a meeting backend stops its capture), and only then waits for the words it is owed. The wait lasts while the speech
+ended), every bot stops listening and leaves at once (a call leaves its room, a voice note reads what is left of its stream,
+for at most 5 s, a meeting backend stops its capture), and only then waits for the words it is owed. The wait lasts while the speech
 service has a request out, each counted from when it was sent or from the end of the client's last hold of an
 overloaded service, and taken as lost once it is out longer than the request timeout (`BOT_STT_TIMEOUT_SEC`, else
 90 s), or, while the client holds requests back, longer than that and 120 s more; then until 25 s after the last

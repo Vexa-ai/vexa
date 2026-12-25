@@ -76,6 +76,9 @@ export interface JoinDriver {
   onRemoval(cb: () => void): () => void;
   /** Leave the meeting (best-effort; never throws fatally). */
   leave(reason: string): Promise<void>;
+  /** The pipeline's capture stop is the leave (a call leaves its room so; a voice note is in no meeting): the bot is
+   *  out once its capture stopped. */
+  readonly leftWithCapture?: boolean;
   /** Withdraw a PENDING join request from the waiting room / pre-join screen: cancel the
    *  ask-to-join (Teams/Meet have a Cancel affordance) and, as a guaranteed drop, close the page so
    *  the request is abandoned even where no cancel button is reachable. Best-effort; never throws. */

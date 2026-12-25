@@ -129,6 +129,8 @@ export function createCallSource(opts: CallSourceOptions): CallSource {
   return {
     async start() {
       await opts.room.connect(handlers);
+      // Stopped while it was connecting: the stop's leave came too early to take, so the room is left now.
+      if (stopped) { await opts.room.disconnect().catch(() => { /* best-effort */ }); return; }
       if (!everJoined) arm(opts.firstJoinTimeoutMs, 'nobody_joined');
     },
     async stop() {
