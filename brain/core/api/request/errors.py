@@ -46,10 +46,12 @@ def stale(expected, current=None):
 
 
 def passes(e):
-    """whether a database error clears on retry: no connection (no SQLSTATE yet, class 08), a conflict (40), no resources (53), a server
-    going down (57P0x), a statement or lock bound reached. Any other error says the same at every try."""
+    """whether a database error clears on retry: no connection or none free in the pool (an OperationalError with no SQLSTATE yet, or
+    class 08), a conflict (40), no resources (53), a server going down (57P0x), a statement or lock bound reached. Any other error,
+    one the client itself raised with no SQLSTATE included, says the same at every try."""
     st = getattr(e, "sqlstate", None)
-    return not st or st[:2] in ("08", "40", "53") or st.startswith("57P0") or st in ("57014", "55P03", "25P03")
+    if not st: return isinstance(e, psycopg.OperationalError)
+    return st[:2] in ("08", "40", "53") or st.startswith("57P0") or st in ("57014", "55P03", "25P03")
 
 
 def unseen(caller, n):

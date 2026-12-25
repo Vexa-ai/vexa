@@ -377,6 +377,8 @@ passes = getattr(errors, "passes", lambda e: True)
 check("lasting: only a fault that clears on retry passes", passes(psycopg.OperationalError("no connection")) and
       passes(psycopg.errors.DeadlockDetected("x")) and not passes(psycopg.errors.InsufficientPrivilege("x"))
       and not passes(psycopg.errors.InvalidTextRepresentation("x")))
+check("lasting: an error the client itself raised, with no SQLSTATE, is no busy database", not passes(psycopg.ProgrammingError("query parameters"))
+      and not passes(psycopg.InterfaceError("the cursor is closed")) and not passes(psycopg.DataError("cannot dump")))
 st, w = world([NOTE]); st.fake.tx = LastingTx
 try: got = calls.broker_ok_now(u(0xB0))
 except Fail as f: got = f.status
