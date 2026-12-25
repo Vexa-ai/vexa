@@ -51,6 +51,7 @@ Read from the environment by `install`, and kept in `.env` beside this file for 
 | `BRAIN_HTTP_PORT` | `8480` | Edge's http port, which sends people on to https; use 80 with 443 |
 | `BRAIN_BIND` | `127.0.0.1` | the address both ports are opened on; `0.0.0.0` lets other machines in |
 | `EDGE_CERTIFICATES` | `local` | `local`: Edge's own certificate; `public`: Let's Encrypt, for a public name whose ports 80 and 443 reach this machine |
+| `BRAIN_PACKAGES` | `base shell starter` | the packages the first install puts on; read at the first install only, and what `./brain packages` installs when no names are given |
 | `BRAIN_PROJECT` | `brain` | the Compose project's name; two installs on one machine need two names and two folders |
 
 ## The certificate
@@ -68,6 +69,9 @@ People and Starter declare the same types, so the list holds no `starter`:
 ```bash
 BRAIN_PACKAGES="base shell jobs people sales" brain/shared/deploy/compose/brain install you@example.com
 ```
+
+The list is read at the first install only. A Brain that has Starter takes no People: for a desk, start a new Brain
+(`./brain uninstall --yes`, which deletes this one's records, then `install` with the list).
 
 ## Sign-in
 

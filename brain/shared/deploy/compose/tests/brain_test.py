@@ -66,8 +66,11 @@ check("no sign-in in the browser: it does not send the person to the page, and n
       "/panel" not in said and "./brain token" in said, said)
 said, _ = run([ORIGIN, "BRAIN_SIGNIN_LINK=1"])
 check("sign-in by link: it says to open the page", "Open https://localhost:8443/panel" in said, said)
+said, _ = run([ORIGIN, "BRAIN_GOOGLE_CLIENT_ID=client", "BRAIN_GOOGLE_HD=example.com"])
+check("Google sign-in for a domain: it says to open the page", "Open https://localhost:8443/panel" in said, said)
 said, _ = run([ORIGIN, "BRAIN_GOOGLE_CLIENT_ID=client"])
-check("Google sign-in: it says to open the page", "Open https://localhost:8443/panel" in said, said)
+check("Google sign-in by invite only: it names the empty invite list and the token, not the page",
+      "/panel" not in said and "invite list" in said and "./brain token" in said, said)
 
 print("compose brain " + ("FAILED %d" % bad if bad else "passed"))
 sys.exit(1 if bad else 0)

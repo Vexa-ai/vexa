@@ -1,6 +1,7 @@
 // node brain/packages/shell/tests/peoplefit_test.js · the People list in the 860 px card a 1280 px screen gives it: no column cut at the
 // right edge (the table fits its card), a column empty in almost every row (Talks about) takes no width, a time sent as text (Last met) on
 // one line, a role two lines before it is cut, headings in whole words. People and companies are invented.
+// Needs Playwright's headless_shell (PLAYWRIGHT_BROWSERS_PATH or its cache folder); without it, says so and fails.
 const fs = require("fs"), os = require("os"), path = require("path");
 const { execFileSync } = require("child_process");
 

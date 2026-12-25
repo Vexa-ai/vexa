@@ -292,7 +292,7 @@ a.shell-tab:hover { color: var(--text-1); }
 .shell-t-Question { --shell-tc: var(--shell-g-Question); }
 .shell-eyebrow[class*="shell-t-"] { color: var(--shell-tc); background: color-mix(in srgb, var(--shell-tc) 13%, transparent); }
 
-/* focus: every link and button shows a ring in the accent when reached by keyboard */
+/* focus: no ring is drawn (the last focus rule below takes every ring away); these keep its offset and shape */
 .shell-frame a:focus-visible, .shell-frame button:focus-visible, .shell-sidebar a:focus-visible, .shell-sidebar button:focus-visible,
 .shell-entry:focus-visible { outline: none; outline-offset: 2px; border-radius: 4px; }
 .shell-sort:focus-visible { outline-offset: -2px; }
@@ -478,7 +478,7 @@ a.shell-tab:hover { color: var(--text-1); }
 .shell-app .shell-group-select:hover { filter: brightness(.97); }
 .shell-app .shell-group-select:focus { outline: none; }
 .shell-app .shell-group-select:focus-visible { outline: none; outline-offset: 2px; }
-/* a button reached by mouse shows no ring; by keyboard, the accent ring */
+/* a button reached by mouse shows no ring; by keyboard none either (the rule below) */
 .shell-panel button:focus:not(:focus-visible), .shell-app button:focus:not(:focus-visible) { outline: none; }
 
 /* settings: the Shell's own page; the theme is three buttons, the chosen one pressed */

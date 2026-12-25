@@ -1,7 +1,9 @@
 # shell/tests
 
 Every `*_test.js` here runs alone with `node`, and every `*_test.py` with `python3`, from the top of the repository; the
-lines below name some of them and what each shows.
+lines below name some of them and what each shows. The ones that draw in a browser (boardfit, createdialog, listpage,
+peoplefit, phone, render, settingspage, tablepage) need Playwright's headless Chromium (PLAYWRIGHT_BROWSERS_PATH, or its
+cache folder); without it each says it did not run and fails.
 
     node brain/packages/shell/tests/ui_test.js        the sidebar and the substrate filter, against plain records
     node brain/packages/shell/tests/compose_test.js   checking and drawing pages: Sample's and People's, every component

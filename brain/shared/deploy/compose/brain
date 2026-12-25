@@ -79,7 +79,13 @@ install() {
   [ -z "${BRAIN_PROJECT:-}" ] || setting BRAIN_PROJECT "$BRAIN_PROJECT"
   [ -z "${BRAIN_STACK_LABEL:-}" ] || setting BRAIN_STACK_LABEL "$BRAIN_STACK_LABEL"
   [ -z "${BRAIN_PULL:-}" ] || setting BRAIN_PULL "$BRAIN_PULL"
-  setting BRAIN_PACKAGES "${BRAIN_PACKAGES:-$(value BRAIN_PACKAGES)}"; [ -n "$(value BRAIN_PACKAGES)" ] || setting BRAIN_PACKAGES "base shell starter"
+  # the list is read at the first install only: on a Brain that has its packages, another list would name what is not installed
+  if [ -z "$(value BRAIN_PACKAGES_INSTALLED)" ]; then
+    setting BRAIN_PACKAGES "${BRAIN_PACKAGES:-$(value BRAIN_PACKAGES)}"
+  elif [ -n "${BRAIN_PACKAGES:-}" ] && [ "$BRAIN_PACKAGES" != "$(value BRAIN_PACKAGES)" ]; then
+    say "note: BRAIN_PACKAGES is read at the first install only; this Brain keeps $(value BRAIN_PACKAGES) (README.md, 'Packages')"
+  fi
+  [ -n "$(value BRAIN_PACKAGES)" ] || setting BRAIN_PACKAGES "base shell starter"
   if [ "$port" = 443 ]; then setting BRAIN_ORIGIN "https://$host"; else setting BRAIN_ORIGIN "https://$host:$port"; fi
   # in a branch, not in a condition, so that a failing step inside either ends the install
   if [ -n "${GOOGLE_CLIENT_ID:-}$(value BRAIN_GOOGLE_CLIENT_ID)" ]; then google; else signin_link; fi
@@ -214,8 +220,10 @@ packages() {   # installs packages as the operator, from this clone's own commit
   PKG_BUILD=$commit PKG_NAMES=$names dc --profile tools run --rm --no-deps -e PKG_BUILD="$commit" -e PKG_NAMES="$names" packages
   rm -rf .packages
   say "installed: $names."
-  if [ -n "$(value BRAIN_GOOGLE_CLIENT_ID)" ] || [ "$(value BRAIN_SIGNIN_LINK)" = 1 ]; then
+  if { [ -n "$(value BRAIN_GOOGLE_CLIENT_ID)" ] && [ -n "$(value BRAIN_GOOGLE_HD)" ]; } || [ "$(value BRAIN_SIGNIN_LINK)" = 1 ]; then
     say "Open $(value BRAIN_ORIGIN)/panel"
+  elif [ -n "$(value BRAIN_GOOGLE_CLIENT_ID)" ]; then
+    say "the page signs in with Google only addresses on this Brain's invite list, and a new Brain's list is empty (README.md, 'Sign-in'); the API and /mcp take a token: ./brain token"
   else
     say "sign-in in the browser is off here, so the page cannot be opened yet (README.md, 'Sign-in'); the API and /mcp take a token: ./brain token"
   fi
