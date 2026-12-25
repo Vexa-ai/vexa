@@ -26,13 +26,28 @@ export interface RedisActsSourceOptions {
   client: RedisActsClient;
   /** The meeting id whose command channel to subscribe to. */
   meetingId: string | number;
+  /** The first pause (ms) before a failed SUBSCRIBE is tried again; doubles after each failure. Default 500 ms. */
+  retryMs?: number;
+  /** The longest pause between tries. Default 10 s. */
+  maxRetryMs?: number;
+  /** Sleep impl (injected so the test runs instantly). Default real setTimeout. */
+  sleep?: (ms: number) => Promise<void>;
 }
+
+const realSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** The failures of a SUBSCRIBE logged one by one; after them, one line per `FAILURE_LOG_EVERY_MS` of trying. */
+const FAILURES_LOGGED = 3;
+const FAILURE_LOG_EVERY_MS = 60_000;
 
 /** Build the live acts source. `subscribe(handler)` SUBSCRIBEs the meeting's command channel
  *  and dispatches each schema-recognized Act to `handler`; returns an unsubscribe fn. A
- *  malformed / unknown message is logged + dropped — it never throws out of the message path. */
+ *  malformed / unknown message is logged + dropped — it never throws out of the message path.
+ *  A SUBSCRIBE that fails is tried again, with a growing pause, until it succeeds or the returned
+ *  fn is called: until then the bot hears no command, which the log says at the first failures and then
+ *  about once a minute. */
 export function createRedisActsSource(opts: RedisActsSourceOptions): ActsSource {
-  const { client, meetingId } = opts;
+  const { client, meetingId, retryMs = 500, maxRetryMs = 10_000, sleep = realSleep } = opts;
   const channel = actsChannel(meetingId);
 
   function subscribe(handler: (act: Act) => void | Promise<void>): () => void {
@@ -51,16 +66,50 @@ export function createRedisActsSource(opts: RedisActsSourceOptions): ActsSource 
       });
     };
 
-    // node-redis `subscribe` may be async; we don't await here (the port returns a sync
-    // unsubscribe fn). Surface a subscribe failure via the error log rather than throwing.
-    void Promise.resolve(client.subscribe(channel, onMessage)).catch((e) => {
-      console.error(`[bot] acts.v1: subscribe to ${channel} failed: ${String(e)}`);
-    });
+    let stopped = false;
+    let sending = false;
+    const release = (): void => {
+      void Promise.resolve()
+        .then(() => client.unsubscribe?.(channel))
+        .catch(() => { /* best-effort teardown */ });
+    };
+
+    // The port returns a sync unsubscribe fn, so the tries run beside the caller and never throw.
+    async function subscribeUntilHeard(): Promise<void> {
+      let pause = retryMs;
+      let sinceLogMs = 0;
+      let unlogged = 0;
+      for (let failures = 0; !stopped; failures++) {
+        sending = true;
+        try {
+          await client.subscribe(channel, onMessage);
+          sending = false;
+          // Released while the SUBSCRIBE was on its way: undo it now that it holds.
+          if (stopped) release();
+          else if (failures > 0) console.error(`[bot] acts.v1: subscribed to ${channel} after ${failures} failed tries; commands are heard again`);
+          return;
+        } catch (e) {
+          sending = false;
+          if (stopped) return;
+          if (failures < FAILURES_LOGGED || sinceLogMs >= FAILURE_LOG_EVERY_MS) {
+            const more = unlogged > 0 ? ` (${unlogged} more failed since the last line)` : '';
+            console.error(`[bot] acts.v1: subscribe to ${channel} failed: ${String(e)}${more}; commands are not heard until it succeeds (again in ${pause} ms)`);
+            sinceLogMs = 0;
+            unlogged = 0;
+          } else {
+            unlogged++;
+          }
+        }
+        await sleep(pause);
+        sinceLogMs += pause;
+        pause = Math.min(pause * 2, maxRetryMs);
+      }
+    }
+    void subscribeUntilHeard();
 
     return () => {
-      void Promise.resolve(client.unsubscribe?.(channel)).catch(() => {
-        /* best-effort teardown */
-      });
+      stopped = true;
+      if (!sending) release();
     };
   }
 
