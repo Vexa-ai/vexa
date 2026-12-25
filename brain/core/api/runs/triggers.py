@@ -449,16 +449,17 @@ class Triggers:
     def cut_window(s, w):
         """Where a window just begun ends. One that begins inside a transaction (frm: the last fact id read of it), or whose first
         transaction alone fills a window, ends inside it: the window is that transaction, up to the LIM-th fact after frm (upto), and the
-        next window begins there. Otherwise a full window leaves the transaction of its LIM-th fact to the next window, which may then be
-        that transaction alone. A database that cannot cut (changes.can_cut) reads the rest of such a transaction in one window, as before."""
+        next window begins there. Otherwise a full window whose last transaction alone holds a window of facts or more leaves it to the
+        next window, which is then that transaction alone."""
         w["upto"] = None
         lo, frm, one = int(w["lo"]), int(w.get("frm") or 0), str(int(w["lo"]) + 1)
         if frm or (w["full"] and int(w["hi"]) == lo + 1):
             more = w["full"] or int(w["hi"]) > lo + 1
             w["hi"] = one
-            if changes.can_cut(s.op): w["upto"] = changes.cut(s.op, w["lo"], frm, runs_state.LIM)
+            w["upto"] = changes.cut(s.op, w["lo"], frm, runs_state.LIM)
             w["full"] = more or w["upto"] is not None
-        elif w["full"] and int(w["hi"]) - 1 > lo and changes.can_cut(s.op): w["hi"] = str(int(w["hi"]) - 1)
+        elif w["full"] and int(w["hi"]) - 1 > lo and changes.cut(s.op, str(int(w["hi"]) - 1), 0, runs_state.LIM) is not None:
+            w["hi"] = str(int(w["hi"]) - 1)
 
     def read_window(s, caller, w, after, nodes, lim):
         """one read of the window as caller, ended inside its transaction where cut_window cut it"""

@@ -52,7 +52,7 @@ def mark(caller):
 
 def window(caller, lo, hi, t, after, nodes, lim, upto=None):
     """stream()'s read of one window, as caller: the events of [lo, hi) with id > after that caller may see, oldest first, at most lim.
-    upto: the window is one transaction, lo, and ends inside it at this fact id (cut()); only a database that can_cut() is given one"""
+    upto: the window is one transaction, lo, and ends inside it at this fact id (cut())"""
     nodes = [transaction.U(x, "nodes") for x in nodes] if nodes else None
     with transaction.tx(caller) as cn:
         if upto is None: return _events(cn, lo, hi, t, after, nodes, lim)
@@ -62,25 +62,17 @@ def window(caller, lo, hi, t, after, nodes, lim, upto=None):
 
 
 # One transaction may hold more facts than a statement can read in its bound (an install, an import or an erase of a million records). A
-# window [lo, hi) cannot end inside a transaction, so such a window would be read whole on every page. Where the database has
-# core_stream_cut and core_stream_part, the worker's window may begin and end inside one transaction: its place is (transaction, fact id),
-# and each piece is read by the index of (tx, id) alone. Nothing is skipped (a committed transaction's facts no longer change) and
-# nothing is read twice (the next piece begins after the last id of this one).
-CUTS = [None, 0.0]    # whether this database can cut a transaction, and when that was asked
-CUTS_ASK_S = 60.0     # a database without them is asked again this often (a step may bring them while the process runs)
+# window [lo, hi) cannot end inside a transaction, so such a window would be read whole on every page. The worker's window may therefore
+# begin and end inside one transaction: its place is (transaction, fact id), and each piece is read by core_stream_part through the index
+# of (tx, id) alone. Nothing is skipped (a committed transaction's facts no longer change) and nothing is read twice (the next piece begins
+# after the last id of this one). The worker does not run on a database without these two (NEEDS): it says so at its start.
+NEEDS = ("core_stream_cut(numeric, bigint, integer)", "core_stream_part(numeric, bigint, bigint, uuid[], integer)")
 
 
-def can_cut(caller):
-    """whether the database has core_stream_cut and core_stream_part; a database that could not be asked now counts as not, for this
-    window only: the window is then read whole, as before"""
-    if CUTS[0] or time.monotonic() - CUTS[1] < CUTS_ASK_S: return bool(CUTS[0])
-    try:
-        with transaction.tx(caller) as cn:
-            ok = cn.execute("SELECT to_regprocedure('core_stream_cut(numeric, bigint, integer)') IS NOT NULL"
-                            " AND to_regprocedure('core_stream_part(numeric, bigint, bigint, uuid[], integer)') IS NOT NULL").fetchone()[0]
-    except Exception: return False
-    CUTS[0], CUTS[1] = ok is True, time.monotonic()
-    return CUTS[0]
+def has_needs(cn):
+    """False when the database lacks a function of NEEDS; asked once, at the worker's start"""
+    return cn.execute("SELECT to_regprocedure('core_stream_cut(numeric, bigint, integer)') IS NOT NULL"
+                      " AND to_regprocedure('core_stream_part(numeric, bigint, bigint, uuid[], integer)') IS NOT NULL").fetchone()[0]
 
 
 def cut(caller, tx, after, lim):

@@ -99,7 +99,7 @@ for x in (S_BILL, S_MEET, COLL, QUEUE): add(x, {"kind": "Collection"})
 loading.setups = lambda op: {}; loading.live_ids = lambda op: frozenset(); loading.listed = lambda n: True   # every automation here is installed (a live Setup holds its identity)
 stand_in(types.SimpleNamespace(get_node=get_node, write=write, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP,
                             AGENT=types.SimpleNamespace(v=None), reads=types.SimpleNamespace(walk=walk),
-                            flow=types.SimpleNamespace(mark=mark, top=top, window=window)))
+                            flow=types.SimpleNamespace(mark=mark, top=top, window=window, cut=lambda *a: None)))
 w = worker.Worker(OP); w.wid, w.since = WID, "2026-12-01T00:00:00+00:00"   # what on() sets from the core's core_worker() and that node's `at`
 def queued(): return [(o[0]["body"]["automation"], o[0]["body"]["input"]["node"], o[0]["key"]) for c, o in LOG["writes"] if o and o[0].get("op") == "node" and (o[0].get("body") or {}).get("kind") == "Work"]
 def reset(): [LOG[k].clear() for k in LOG]

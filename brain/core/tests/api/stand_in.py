@@ -36,7 +36,7 @@ NAMES = {
         "server/routes": "V1",
     },
     "connections": {"connections/grants": "new_account", "connections/calls": "declared declared=declared_now"},
-    "flow": {"records/changes": "mark top window stream cut can_cut", "runs/claim": "claim done release"},
+    "flow": {"records/changes": "mark top window stream cut", "runs/claim": "claim done release"},
     "limits": {"records/limits": "KEY read"},
     "listen": {"records/listener": "dsn ensure L Listener Waiter"},
     "reads": {"records/search": "walk search", "records/find": "find"},

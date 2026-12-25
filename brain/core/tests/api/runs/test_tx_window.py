@@ -6,9 +6,11 @@ committed beside it, as concurrent writers give them.
   restart   the process ends in the middle of a window inside the big transaction: the next one begins at the kept place, inside it;
             what is handed twice all lies after that place (the item keys make it write nothing), and nothing is missed
   today     a place kept in today's form, lo alone, is read on from its transaction's start
-  before    a database without the cut: the big transaction is read in one window, as before, and every event is handed once
+  missing   a database without core_stream_cut and core_stream_part: the worker says so plainly at its start and runs nothing
   python3 core/tests/api/runs/test_tx_window.py"""
 
+import contextlib
+import io
 import json
 import os
 import sys
@@ -51,8 +53,8 @@ def facts():
 
 
 class Stream:
-    def __init__(s, cuts=True):
-        s.f, s.cuts, s.places, s.fired, s.widest = facts(), cuts, [], [], 0
+    def __init__(s):
+        s.f, s.places, s.fired, s.widest = facts(), [], [], 0
         s.crash = None
     def ev(s, tx, i): return {"id": i, "node": "n%d" % i, "body": {"op": "node.create"}, "source": "core", "by": OP, "at": "t", "tx": tx}
     def mark(s, op): return str(NOW), "t"
@@ -60,7 +62,6 @@ class Stream:
         xs = sorted((tx, i) for tx, i in s.f if int(lo) <= tx < NOW)
         h = min(NOW, xs[lim - 1][0] + 1) if len(xs) >= lim else NOW
         return str(h), "t", h < NOW
-    def can_cut(s, op): return s.cuts
     def cut(s, op, tx, after, lim):
         xs = sorted(i for t, i in s.f if t == int(tx) and i > (after or 0))
         return xs[lim - 1] if len(xs) >= lim else None
@@ -71,7 +72,7 @@ class Stream:
         return [s.ev(tx, i) for tx, i in sorted(scanned, key=lambda x: x[1])[:lim]]
     def get_node(s, caller, nid, q=None):
         facts = [{"body": b, "source": "worker", "by": WID} for b in reversed(s.places)] if nid == PLACE else []
-        return {"id": nid, "rev": 1, "by": OP, "body": json.dumps({"kind": "Thing"}), "facts": facts}
+        return {"id": nid, "rev": 1, "by": OP, "at": "2026-12-01T00:00:00+00:00", "body": json.dumps({"kind": "Thing"}), "facts": facts}
     def write(s, caller, ops, pre=None, post=None):
         o = ops[0]
         if o["op"] == "fact" and o["body"].get("kind") == "stream_place": s.places.append(dict(o["body"]))
@@ -122,15 +123,40 @@ run(started(st))
 twice = sorted({i for i in st.fired if st.fired.count(i) > 1})
 check("restart: nothing missed", set(st.fired) == set(ALL), sorted(set(ALL) - set(st.fired))[:5])
 TX = {i: tx for tx, i in facts()}
-after_place = lambda i: TX[i] > BIG or (TX[i] == BIG and i > kept["after"])   # the place is (transaction, last fact id read of it)
+after_place = lambda i: TX[i] > BIG or (TX[i] == BIG and i > kept.get("after", 0))   # the place is (transaction, last fact id read of it)
 check("restart: what is handed twice lies after the kept place, and the second process began there", all(after_place(i) for i in twice)
       and all(after_place(i) for i in st.fired[first:]), (twice[:5], [i for i in st.fired[first:] if not after_place(i)][:5], kept))
 
 st = Stream(); st.places = [dict(FIRST)]; w = started(st); w.window()
 check("today: a place of lo alone begins at its transaction's start", w.win is not None and st.fired and st.fired[0] == 1, st.fired[:3])
 
-st = Stream(cuts=False); st.places = [dict(FIRST)]; run(started(st))
-check("before: without the cut every event is handed once", sorted(st.fired) == ALL and len(st.fired) == len(ALL), len(st.fired))
-check("before: ...the big transaction read in one window, as before", st.widest >= 1000, st.widest)
+class Db:
+    """the database as on() asks it at the worker's start: its operator and worker identity, and whether it has the stream functions"""
+    def __init__(s, has): s.has = has
+    def __call__(s, caller=None): return s
+    def __enter__(s): return s
+    def __exit__(s, *a): return False
+    def execute(s, sql, *a):
+        if "core_stream_cut" in sql: return types.SimpleNamespace(fetchone=lambda: (s.has,))
+        if "core_worker_ensure()') IS NOT NULL" in sql: return types.SimpleNamespace(fetchone=lambda: (False,))
+        return types.SimpleNamespace(fetchone=lambda: (OP, WID))
+
+
+def start_on(has):
+    """on() at a process's start, against a database that has the stream functions or not: (its answer, what it printed)"""
+    st = Stream()
+    stand_in(types.SimpleNamespace(get_node=st.get_node, write=st.write, seedkeys=keys, op_writer=lambda by: by == OP, tx=Db(has),
+                                   core_setting=lambda k: {"worker_on": True}.get(k), AGENT=types.SimpleNamespace(v=None), flow=st))
+    w = worker.Worker(OP); w.limits = lambda: True
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out): ok = w.on()
+    return ok, out.getvalue()
+
+
+ok, said = start_on(False)
+check("missing: the worker does not run on a database without the stream functions", ok is False, ok)
+check("missing: ...and says so plainly at its start, naming both", "REFUSING to run" in said and "core_stream_cut(" in said and "core_stream_part(" in said, said)
+ok, said = start_on(True)
+check("missing: a database that has them runs, and nothing is said", ok is True and not said, (ok, said))
 print("transaction window: %d bad" % len(BAD))
 sys.exit(1 if BAD else 0)
