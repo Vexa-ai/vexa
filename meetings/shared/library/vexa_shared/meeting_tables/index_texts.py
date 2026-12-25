@@ -1,8 +1,8 @@
 """The SQL text that an index and the query it serves must share.
 
 The planner uses an expression index only when its text equals the query's character for character. The
-table declarations take the index text from here; meeting-api's list query writes the same text from its
-own LIST_PIN_STATUSES, and the live-meeting-set fact of shared/checks/parity.json holds the two sets equal.
+table declarations and meeting-api's list query both take the text from here; the live-meeting-set fact of
+shared/checks/parity.json holds meeting-api's LIST_PIN_STATUSES, which its in-memory list uses, equal to it.
 """
 from __future__ import annotations
 
