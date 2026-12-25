@@ -1393,7 +1393,7 @@
   "shared/deploy/sql/README.md": "5dc28d86a20c0311ed5bc734399a5d69e65fc00cabad4488b32f89686224f33a",
   "shared/deploy/sql/bookkeeping.sql": "537f0fffcd37fd2c2b49bb80161942d52d9e5c8a6ba646279d7c36e1e4266491",
   "shared/deploy/sql/step-locks.sql": "48fe83f937a3c1ef209d6266fc2dd71698d29c55fcdeb8130ace3757ed6d2fb5",
-  "shared/deploy/sql/worker-collections.sql": "4baff2b4663fcc34b07c43b356aeac9c299868799681b9faaa5dcb9bff603f5c",
+  "shared/deploy/sql/worker-collections.sql": "1a0dc2ddc2e7d831c5fa4fca27ae6133396a9668a30cbe2bd04cd7d7739fb28c",
   "shared/deploy/stepup/README.md": "75eaea70144e26bc83fc68174d06f2d6f6a66aa1dd5033184be5e7f516fc0661",
   "shared/deploy/stepup/persons.json": "8360b9ab021fff385cd0cc716aa8ae01819e4b04a6cd0121f2c6187cace61674",
   "shared/deploy/uv.lock": "e0d3f4a4edccbee1394e5bd47cc31b1157bf8bb62fad12d4bd49241a30f01250"
