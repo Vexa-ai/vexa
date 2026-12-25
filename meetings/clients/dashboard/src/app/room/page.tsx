@@ -35,7 +35,7 @@ function Notice() {
       <h2 className="font-semibold">Tell everyone first</h2>
       <blockquote className="mt-2 border-l-2 pl-3 text-lg">
         &ldquo;I would like this phone to write down what we say, with Vexa. The sound goes to a speech service.
-        After we finish, Vexa tells our voices apart as Voice 1, Voice 2, for this recording only, and keeps no
+        After we finish, Vexa may tell our voices apart as Voice 1, Voice 2, for this recording only, and keeps no
         voice print. The text is saved in my Vexa account. Is everyone fine with that?&rdquo;
       </blockquote>
       <p className="mt-3 text-sm text-muted-foreground">
@@ -234,7 +234,7 @@ function SwitchOn({ onOn }: { onOn: () => void }) {
       <h2 className="font-semibold">Switch on recording a room</h2>
       <p className="text-sm">
         This phone&apos;s microphone hears everyone in the room. Vexa writes down what is said, live, and after the
-        recording tells the voices apart as Voice 1, Voice 2. It is off until you switch it on.
+        recording may tell the voices apart as Voice 1, Voice 2. It is off until you switch it on.
       </p>
       <p className="text-sm text-muted-foreground">
         A beta: words may be missing, most of all when two people talk at once or far from the phone, and voices can

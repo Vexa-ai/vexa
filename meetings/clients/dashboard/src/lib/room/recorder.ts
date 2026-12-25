@@ -39,12 +39,14 @@ export interface RoomRecording {
   awake: boolean;
   /** Someone in the room said no: whether what was written down is deleted. */
   refused: null | "kept" | "deleting" | "deleted" | "failed";
+  /** Someone said no to voices: no part of this recording shows them. */
+  voicesWithdrawn: boolean;
 }
 
 const IDLE: RoomRecording = {
   phase: "idle", startedAt: 0, heardSec: 0, loudSec: 0, parts: [], missed: [], hearing: true, level: 0,
   connected: false, waitingSec: 0, trouble: null, problem: null, awake: false,
-  unconfirmedSec: 0, refused: null,
+  unconfirmedSec: 0, refused: null, voicesWithdrawn: false,
 };
 export const useRoomRecording = create<RoomRecording>()(() => IDLE);
 const set = useRoomRecording.setState;
@@ -362,7 +364,9 @@ export async function withdrawAllVoices(parts: Note[]): Promise<boolean> {
     }
     return false;
   }));
-  return all.every(Boolean);
+  const ok = all.every(Boolean);
+  if (ok && parts.length && get().parts[0]?.id === parts[0].id) set({ voicesWithdrawn: true });
+  return ok;
 }
 
 const DELETE_AGAIN_MS = 3_000;

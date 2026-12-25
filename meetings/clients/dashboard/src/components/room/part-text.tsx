@@ -134,15 +134,17 @@ export function EndedPart({ note }: { note: Note }) {
     return () => { left = true; clearTimeout(timer); };
   }, [note]);
   const time = (at?: string | null) => (at ? new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "?");
+  const withdrawn = useRoomRecording((state) => state.voicesWithdrawn);
   const numbers = voiceNumbers(lines);
+  const shown = withdrawn ? null : voices;
   return (
     <>
-      {voices?.state === "done" && numbers.length > 0 && (
-        <VoiceNames note={note} voices={voices} numbers={numbers} onChange={setVoices} />
+      {shown?.state === "done" && numbers.length > 0 && (
+        <VoiceNames note={note} voices={shown} numbers={numbers} onChange={setVoices} />
       )}
-      {voices?.state === "working" && <p className="text-sm text-muted-foreground">Telling the voices apart…</p>}
-      {voices?.state === "failed" && <p className="text-sm text-muted-foreground">The voices could not be told apart this time.</p>}
-      <Lines lines={lines} voices={voices} />
+      {shown?.state === "working" && <p className="text-sm text-muted-foreground">Telling the voices apart…</p>}
+      {shown?.state === "failed" && <p className="text-sm text-muted-foreground">The voices could not be told apart this time.</p>}
+      <Lines lines={lines} voices={shown} />
       {status === "failed" && (
         <p role="alert" className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
           Vexa broke off while it wrote this part down. Check whether words are missing here.
