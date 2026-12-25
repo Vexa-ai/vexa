@@ -1,6 +1,7 @@
 """An entry that could not be checked or stored through a fault of this service is tried again."""
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -191,6 +192,29 @@ async def test_a_withdrawal_whose_delete_failed_is_taken_again(client, bus):
     await sweep(store, bus)
     assert await waiting(client) == 0
     assert await transcript(client, store) == []
+
+
+async def test_a_withdrawal_whose_delete_failed_leaves_the_finished_words_sent_after_it(client, bus):
+    class FailsOnce(Store):
+        fails = 1
+
+        async def delete_segments(self, meeting_id, segment_ids) -> None:
+            if self.fails:
+                self.fails -= 1
+                raise ConnectionError("redis is away")
+            await super().delete_segments(meeting_id, segment_ids)
+
+    store = FailsOnce(client)
+    await signed_xadd(bus, said("draft", completed=False))
+    await consume_segments(store, bus)
+    await signed_xadd(bus, {"type": "transcript_retract", "meeting_id": MEETING, "segment_ids": ["s1"]})
+    await consume_segments(store, bus)
+    await asyncio.sleep(0.002)
+    await signed_xadd(bus, said("said again"))
+    await consume_segments(store, bus)
+    await sweep(store, bus)
+    assert await waiting(client) == 0
+    assert await transcript(client, store) == ["said again"]
 
 
 async def test_the_stored_rows_stay_until_the_live_copy_is_withdrawn():
