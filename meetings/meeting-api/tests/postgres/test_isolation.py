@@ -158,6 +158,15 @@ async def test_a_deleted_meeting_on_a_link_gives_way_to_one_the_reader_may_see(p
     assert await store.authorize_subscribe(USER_B, PLATFORM, SHARED_NATIVE) == shared
 
 
+@requires_pg
+async def test_an_owner_s_read_by_link_passes_over_their_deleted_newest_meeting(pg_store):
+    store, sf = pg_store
+    before = await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE)
+    await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, data={"artifact_deletion": {"state": "completed"}})
+    doc = await store.get_transcript(USER_A, PLATFORM, SHARED_NATIVE)
+    assert doc is not None and doc["id"] == before
+
+
 # ── 2 · 404-when-not-owned across the owner-scoped MUTATION surface ─────────────────────────────
 
 @requires_pg
