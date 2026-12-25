@@ -4,7 +4,7 @@
 Opt-in: MEETING_API_TEST_DATABASE_URL, as tests/postgres/test_seat_count.py."""
 from __future__ import annotations
 
-from tests.postgres.test_seat_count import _run, pytestmark  # noqa: F401
+from tests.postgres.test_seat_count import _run, _token_secret, pytestmark  # noqa: F401
 
 ROOM = "abc-defg-hij"
 
