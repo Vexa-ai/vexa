@@ -33,8 +33,14 @@ class ServiceAuthorityUnavailable(Exception):
 
 
 class ServiceAuthorityUnreachable(ServiceAuthorityUnavailable):
-    """It gave no answer at all: no connection, a timeout, or a 5xx. Only this may keep a bot in its
-    meeting; an answer that cannot be trusted never does."""
+    """It gave no answer at all: no connection, a timeout, or a 5xx. A bot already in its meeting may
+    stay through this, where the deployment says so; an answer that cannot be trusted never keeps it."""
+
+
+class ServiceAuthorityNoVerdict(ServiceAuthorityUnavailable):
+    """It refused the call itself (401, 403, 404 or 429): a wrong secret, a clock out of step, a missing
+    route or a rate limit, and no decision on the customer. A bot already in its meeting is treated as
+    when the authority cannot be reached; a new bot is refused, as for any answer without a decision."""
 
 
 class ServiceAuthorityConfigInvalid(ValueError):

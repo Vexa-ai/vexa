@@ -485,13 +485,12 @@ async def test_a_bot_stays_while_the_authority_cannot_be_reached(answer) -> None
 
 
 @pytest.mark.parametrize("answer", [
-    lambda _r, _b: httpx.Response(401), lambda _r, _b: httpx.Response(404),
-    lambda _r, _b: httpx.Response(429), lambda _r, _b: httpx.Response(302, headers={"location": "/x"}),
+    lambda _r, _b: httpx.Response(400), lambda _r, _b: httpx.Response(302, headers={"location": "/x"}),
     lambda _r, _b: httpx.Response(200, text="<html>"), lambda _r, _b: httpx.Response(200, json={"allow": True}),
     lambda _r, b: _answer(b, request_id="another"), lambda _r, b: _answer(b, service_identity="another"),
     lambda _r, b: _answer(b, decided_at=(datetime.fromisoformat(b["boundary_at"]) - timedelta(minutes=5)).isoformat()),
     lambda _r, b: _answer(b, decided_at=(datetime.now(UTC) + timedelta(minutes=5)).isoformat()),
-], ids=["401", "404", "429", "302", "not json", "incomplete", "other request", "other meeting", "before its minute", "in the future"])
+], ids=["400", "302", "not json", "incomplete", "other request", "other meeting", "before its minute", "in the future"])
 @pytest.mark.asyncio
 async def test_an_answer_that_cannot_be_trusted_stops_the_bot(answer) -> None:
     repo, runtime, authority, (row,), _asked = await _meetings(1, answer)
@@ -573,3 +572,86 @@ async def test_a_slow_authority_is_believed_when_it_repeats_what_it_decided(allo
         assert len(stored) == 4      # one decision for each minute, however often it was asked
     else:
         assert row["status"] == "stopping" and kept["reason"] == "no_credit"
+
+
+# --- a refusal of the call is no decision on the customer -----------------------------------------
+
+NO_VERDICT = [401, 403, 404, 429]
+
+
+def _refusing(status: int, setting: dict, *, admit_too: bool = False):
+    """An HTTP authority that answers ``status`` to every minute (and to the admission when ``admit_too``)."""
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(await request.aread())
+        if body["action"] == "admit" and not admit_too:
+            return _answer(body)
+        return httpx.Response(status, json={"detail": "fixture"})
+
+    return HttpServiceAuthority(ServiceAuthorityConfig(
+        url="http://billing/authority", secret="fixture-secret", timeout_seconds=2,
+        response_max_age_seconds=30, mode="enforce", **setting,
+    ), client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+
+
+@pytest.mark.parametrize("status", NO_VERDICT)
+@pytest.mark.parametrize("setting,stays", [({}, True), ({"continuation_on_unavailable": "continue"}, True),
+                                           ({"continuation_on_unavailable": "stop"}, False)])
+@pytest.mark.asyncio
+async def test_a_refused_call_treats_a_running_bot_as_an_outage_does(status, setting, stays, caplog) -> None:
+    authority = _refusing(status, setting)
+    repo, runtime, row = await _active(authority)
+    with caplog.at_level("ERROR"):
+        seen = await run_service_authority_sweep(repo, runtime, authority, now=_minute(2) + timedelta(seconds=1))
+    kept = row["data"]["service_authority"]
+    if stays:
+        assert row["status"] == "active" and runtime.deleted == []
+        assert (seen.decisions, seen.faults, seen.debt_open) == (0, 1, True)
+        assert len(kept["debt_boundaries"]) == 2
+    else:
+        assert row["status"] == "stopping" and runtime.deleted == [row["bot_container_id"]]
+        assert kept["reason"] == "service_authority_unavailable"
+    said = [r.getMessage() for r in caplog.records if "service_authority_call_refused" in r.getMessage()]
+    assert said and f"status={status}" in said[0]
+    assert all("fixture-secret" not in line and "billing" not in line for line in said)
+
+
+@pytest.mark.parametrize("status", NO_VERDICT)
+@pytest.mark.parametrize("setting", [{}, {"continuation_on_unavailable": "stop"}])
+@pytest.mark.asyncio
+async def test_a_refused_call_still_refuses_a_new_bot(status, setting) -> None:
+    from vexa_meeting_api.bots.authority import ServiceAuthorityUnavailable
+    from vexa_meeting_api.bots.authority.tests.test_authority import FakeRuntimeClient, InMemoryMeetingRepo
+
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    with pytest.raises(ServiceAuthorityUnavailable) as refused:
+        await _spawn(_refusing(status, setting, admit_too=True), repo=repo, runtime=runtime)
+    assert not isinstance(refused.value, ServiceAuthorityUnreachable)
+    assert repo._meetings == {} and runtime.specs == []
+
+
+@pytest.mark.parametrize("status", NO_VERDICT)
+@pytest.mark.asyncio
+async def test_minutes_booked_while_the_call_was_refused_are_asked_once_it_answers(status) -> None:
+    answering = {"now": False}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(await request.aread())
+        if body["action"] == "admit" or answering["now"]:
+            return _answer(body)
+        return httpx.Response(status)
+
+    authority = HttpServiceAuthority(ServiceAuthorityConfig(
+        url="http://billing/authority", secret="fixture-secret", timeout_seconds=2,
+        response_max_age_seconds=30, mode="enforce",
+    ), client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    repo, runtime, row = await _active(authority)
+    for minute in (1, 2):
+        await run_service_authority_sweep(repo, runtime, authority, now=_minute(minute) + timedelta(seconds=1))
+    assert len(row["data"]["service_authority"]["debt_boundaries"]) == 2
+
+    answering["now"] = True
+    back = await run_service_authority_sweep(repo, runtime, authority, now=_minute(3) + timedelta(seconds=1))
+    kept = row["data"]["service_authority"]
+    assert (back.decisions, back.debt_settled_count, back.debt_open) == (3, 2, False)
+    assert kept["debt_boundaries"] == [] and kept["last_boundary_at"] == _minute(3).isoformat()
+    assert row["status"] == "active" and runtime.deleted == []

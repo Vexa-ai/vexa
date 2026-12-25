@@ -5,6 +5,7 @@ from vexa_meeting_api.bots.authority.config import ServiceAuthorityConfig
 from vexa_meeting_api.bots.authority.decision import ServiceAuthorityDecision
 from vexa_meeting_api.bots.authority.errors import (
     ServiceAuthorityDenied,
+    ServiceAuthorityNoVerdict,
     ServiceAuthorityUnavailable,
     ServiceAuthorityUnreachable,
 )
@@ -21,6 +22,7 @@ __all__ = [
     "ServiceAuthorityConfig",
     "ServiceAuthorityDecision",
     "ServiceAuthorityDenied",
+    "ServiceAuthorityNoVerdict",
     "ServiceAuthorityRequest",
     "ServiceAuthorityUnavailable",
     "ServiceAuthorityUnreachable",
