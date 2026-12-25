@@ -3,14 +3,14 @@ its Listener, driven by the test's own hands (tick: a tick that named nodes; bum
 for S.listen takes it from here, so a change to the change listener's interface breaks here, loudly, and once: at import the stand-in is checked
 against listener.py's source (read with ast, so no psycopg is needed) both ways, by name and by argument count:
   * every public function, class and lowercase name of the module (and L) is on the stand-in module;
-  * every public method of listen.Listener is on the stand-in Listener, and every attribute its __init__ sets is on an instance;
+  * every public method of listener.Listener is on the stand-in Listener, and every attribute its __init__ sets is on an instance;
   * the stand-in adds no public method of its own beyond DRIVE (a fake must not invent interface the core does not have).
 Not core code: no rule lives here.
   import listen_standin; S.listen = listen_standin.standin()        # S.listen.L is the stand-in Listener the test drives"""
 import ast, os, threading, types
 
 LISTEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "api", "records", "listener.py")
-DRIVE = ("tick", "bump")      # the test's hands: what listen.py's own thread does (_wake, _tools), not interface the core calls
+DRIVE = ("tick", "bump")      # the test's hands: what listener.py's own thread does (_wake, _tools), not interface the core calls
 EXTRA = ("held",)             # the stand-in's own state: the lock got on alone()'s session while the listener is down
 
 
@@ -19,7 +19,7 @@ def _nargs(f):
 
 
 def _real():
-    """(module names -> arg count or None, Listener methods -> arg count, Listener.__init__ attributes) from listen.py's source"""
+    """(module names -> arg count or None, Listener methods -> arg count, Listener.__init__ attributes) from listener.py's source"""
     tree = ast.parse(open(LISTEN).read(), LISTEN)
     mod, meths, attrs = {}, {}, set()
     for n in tree.body:
@@ -36,13 +36,13 @@ def _real():
                                 and a.value.id == f.args.args[0].arg and not a.attr.startswith("_"):
                             attrs.add(a.attr)
         elif isinstance(n, ast.Assign):
-            for t in n.targets:   # the process's state (L); ALL_CAPS names are configuration, read by listen.py itself
+            for t in n.targets:   # the process's state (L); ALL_CAPS names are configuration, read by listener.py itself
                 if isinstance(t, ast.Name) and not t.id.startswith("_") and (t.id == "L" or not t.id.isupper()): mod[t.id] = None
     return mod, meths, attrs
 
 
 class Listener:
-    """the stand-in of listen.Listener: up and the leader by default; alone() as W3 (the lock on the listener's session, up or
+    """the stand-in of listener.Listener: up and the leader by default; alone() as W3 (the lock on the listener's session, up or
     down: held says whether alone()'s own session got it while down)"""
     def __init__(s, dsn=""):
         s.dsn, s.lk = dsn, threading.Lock()
@@ -129,9 +129,9 @@ def check():
     for name, n in sorted(meths.items()):
         if name not in mine: bad.append("Listener.%s is not on the stand-in" % name)
         elif mine[name].__code__.co_argcount != n: bad.append("Listener.%s takes %d argument(s), the stand-in %d" % (name, n, mine[name].__code__.co_argcount))
-    for name in sorted(set(mine) - set(meths) - set(DRIVE)): bad.append("the stand-in's Listener.%s is not in listen.Listener (nor DRIVE)" % name)
-    for name in sorted(attrs - set(vars(l))): bad.append("Listener().%s (set in listen.Listener.__init__) is not on the stand-in" % name)
-    assert not bad, "core/tests/listen_standin.py no longer matches core/api/records/listener.py:\n  " + "\n  ".join(bad)
+    for name in sorted(set(mine) - set(meths) - set(DRIVE)): bad.append("the stand-in's Listener.%s is not in listener.Listener (nor DRIVE)" % name)
+    for name in sorted(attrs - set(vars(l))): bad.append("Listener().%s (set in listener.Listener.__init__) is not on the stand-in" % name)
+    assert not bad, "core/tests/api/listen_standin.py no longer matches core/api/records/listener.py:\n  " + "\n  ".join(bad)
 
 
 check()

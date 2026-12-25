@@ -19,6 +19,3 @@ What a release brings, and when it is in force. The rules are in [`core/sql/pack
 - `tool_removal.py`: an ended or replaced tool leaves the list
 - `tools_moved.py`: the database knows when the list of tools may have changed
 - `whose_access.py`: whose access an install moves is what every person finds before and after it
-
-Known defect. This test counts it, and fails while it is there:
-
