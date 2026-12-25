@@ -7,8 +7,9 @@ What the people who run this brain set, and what they look at.
 An operator changes a setting and it is in force at once.
 The report says whether the brain is well: every table made from others is compared with what it was made from. 0 is well.
 Timing says why a write is slow, when somebody asks.
+Statistics has PostgreSQL look again at the size of a table that grew large, after a large write.
 
-None of the three shows what is in a brain: names and numbers only.
+None of them shows what is in a brain: names and numbers only.
 
 ## The tree
 
