@@ -1,6 +1,10 @@
 #!/usr/bin/env node
-// What an install downloads is held to the bytes a lock file names: every package a lock takes from a registry
-// carries its hash, no image or workflow resolves versions of its own, and an image's apt follows no redirect.
+// What an install downloads is held to the bytes a lock file names: every entry an npm, pnpm or uv lock takes
+// from elsewhere carries its hash; a lock kept apart from its package.json (APART) names what that package.json
+// asks for; a Dockerfile or workflow installs npm and pnpm packages from the lock (`npm ci`,
+// `pnpm install --frozen-lockfile`); an image's apt follows no redirect, and on the playwright and CUDA bases
+// takes its package lists over https; and a tracked lock, Dockerfile or workflow missing from the tree is named.
+// Other installers (pip, apt versions, curl) are not read.
 //
 //   node shared/checks/tree/lock-files.mjs [<folder of the tree>]
 //

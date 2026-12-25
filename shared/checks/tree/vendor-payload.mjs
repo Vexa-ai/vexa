@@ -17,7 +17,7 @@
  *                 and `meetings/shared/deploy/lite/Dockerfile.lite.dockerignore`, and the three are one fact:
  *                 `shared/checks/parity.json` carries it as an ENFORCED fact over exactly those files, and it
  *                 holds. The block DENIES BY DEFAULT under `native-meeting/native/` (a list of names
- *                 admits an SDK unpacked under any other name; security pass 3, D-11) and re-includes only
+ *                 admits an SDK unpacked under any other name) and re-includes only
  *                 tracked, non-payload files. Git must ignore payload-shaped and unknown names there.
  *   fetched       no package manifest, image recipe, workflow, Makefile or shell script names the payload or
  *                 builds the wrapper, so nothing Vexa runs downloads or compiles it.
@@ -172,7 +172,7 @@ export function checkVendorPayload(root = DEFAULT_ROOT) {
     if (b.count !== 1) { errs.push(`excluded: ${f} carries ${b.count} native-sdk-exclusion blocks; it must carry exactly one (\`# >>> native-sdk-exclusion\` … \`# <<< native-sdk-exclusion\`)`); continue; }
     const lines = b.body.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
     const deny = lines.indexOf(DENY_LINE);
-    if (deny < 0) errs.push(`excluded: ${f}'s block does not deny by default under ${NATIVE_DIR}/ (missing \`${DENY_LINE}\`). A list of names admits an SDK unpacked under any other name (D-11).`);
+    if (deny < 0) errs.push(`excluded: ${f}'s block does not deny by default under ${NATIVE_DIR}/ (missing \`${DENY_LINE}\`). A list of names admits an SDK unpacked under any other name.`);
     lines.forEach((l, i) => {
       if (!l.startsWith("!")) return;
       const p = l.slice(1);

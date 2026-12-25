@@ -3,7 +3,7 @@
 no SQLAlchemy import, no database. stdlib ``ast`` only, so it runs on the CI runner with nothing
 installed.
 
-The authoritative schema is admin-api's models (it owns the tables; its ``ensure_schema`` creates
+The authoritative schema is identity's models (it owns the tables; its ``ensure_schema`` creates
 them) plus meeting-api's byte-faithful mirror and each service-private SQLite whose DDL is a source constant (``SQLITE_DDL_FILES``:
 the credential broker's ``metadata.sqlite``). ``gate:db-schema`` diffs this digest against
 ``meetings/shared/checks/seals/schema.json``; ANY table, column, index or constraint add, drop, or change trips the gate and requires a deliberate
@@ -31,10 +31,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 
 # The schema-of-record + its mirror. Add a file here only when a NEW service owns real tables.
-# Each service's file is the first of its paths that the tree has.
 MODEL_FILES = [
-    ["meetings/identity/vexa_identity/schema/models.py"],
-    ["meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py"],
+    "meetings/identity/vexa_identity/schema/models.py",
+    "meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py",
 ]
 # The tables both services may take from the shared library instead of declaring them.
 SHARED_MODELS = "meetings/shared/library/vexa_shared/meeting_tables/models.py"
@@ -160,8 +159,7 @@ def digest() -> dict:
     out: dict = {}
     for spec in SQLITE_DDL_FILES:
         out[spec["path"]] = sqlite_digest(spec)
-    for paths in MODEL_FILES:
-        rel = next((p for p in paths if (ROOT / p).exists()), paths[0])
+    for rel in MODEL_FILES:
         tree = ast.parse((ROOT / rel).read_text(), filename=rel)
         tables = {**_shared_tables(tree), **_model_tables(tree)}
         out[rel] = dict(sorted(tables.items()))
