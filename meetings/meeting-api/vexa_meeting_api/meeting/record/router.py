@@ -19,8 +19,9 @@ if TYPE_CHECKING:
 
 # A planned meeting belongs to schedule/preparation surfaces until a bot run claims it.
 # Every status a bot run can be in, so list pagination can exclude plans in SQL rather than
-# making clients discard rows after a page has already been cut.
-NOT_PLANNED_STATUSES = tuple(sorted(BOT_RUNNING_STATUSES | {"completed", "failed"}))
+# making clients discard rows after a page has already been cut. A `queued` meeting is a bot the
+# person asked for that waits for a free place, not a plan: it stays in the list.
+NOT_PLANNED_STATUSES = tuple(sorted(BOT_RUNNING_STATUSES | {"queued", "completed", "failed"}))
 
 
 def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> APIRouter:

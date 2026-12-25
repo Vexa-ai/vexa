@@ -926,8 +926,8 @@ returns these keys, but cuts each `calendar_sources` entry to `id`, `name`, `aut
 The list is also **paged**: with no `limit`, a default page size of `50` applies (pass `limit`, 1 to 100,
 and `offset` to page explicitly). `GET /bots` returns `has_more: true` when more rows remain past the current page.
 Pass `exclude_planned=true` to either endpoint when rendering run/transcript history: the server
-keeps only meetings in `requested`, `joining`, `awaiting_admission`, `needs_help`, `active`, `stopping`,
-`completed` or `failed` before applying `limit` and `offset`, so it also leaves out `queued` meetings. An explicit `status=...`
+keeps only meetings in `queued`, `requested`, `joining`, `awaiting_admission`, `needs_help`, `active`, `stopping`,
+`completed` or `failed` before applying `limit` and `offset`. An explicit `status=...`
 filter takes precedence. This keeps future Calendar entries on schedule surfaces without letting
 them consume a history page.
 

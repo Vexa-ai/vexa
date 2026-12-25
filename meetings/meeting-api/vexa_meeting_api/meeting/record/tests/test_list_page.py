@@ -254,6 +254,19 @@ def test_bots_without_planned_rows_keeps_a_meeting_whose_bot_needs_help():
     assert [m["native_meeting_id"] for m in response.json()["meetings"]] == ["stuck"]
 
 
+def test_bots_without_planned_rows_keeps_a_bot_request_that_waits_in_the_queue():
+    store = InMemoryTranscriptStore()
+    store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id="waiting",
+                       status="queued", created_at="2026-08-14T20:00:00Z")
+    store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id="plan",
+                       status="scheduled", created_at="2026-08-14T21:00:00Z")
+
+    response = _client(store).get("/bots", headers=HEADERS, params={"exclude_planned": "true"})
+
+    assert response.status_code == 200
+    assert [m["native_meeting_id"] for m in response.json()["meetings"]] == ["waiting"]
+
+
 def test_populated_calendar_account_history_is_compact_and_excludes_plans():
     """A populated first page keeps run history small even when Calendar stores full event snapshots."""
     store = InMemoryTranscriptStore()
