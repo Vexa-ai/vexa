@@ -115,6 +115,10 @@ export interface TranscriptSegment {
   updated_at?: string;
   /** Stable segment identity from bot: {session_uid}:{speakerId}:{seq} */
   segment_id?: string;
+  /** Which voice inside this meeting, such as "voice:1", when voices were told apart. */
+  speaker_key?: string | null;
+  /** Where the name came from: the platform, a voice, or a person who named it. */
+  speaker_from?: string | null;
 }
 
 export interface CreateBotRequest {

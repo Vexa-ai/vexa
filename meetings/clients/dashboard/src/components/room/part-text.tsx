@@ -6,17 +6,72 @@ import { vexaAPI, type TranscriptGap } from "@/lib/api";
 import { useRoomRecording } from "@/lib/room/recorder";
 import type { Note } from "@/lib/room/sender";
 import { useMeetingsStore } from "@/stores/meetings-store";
+import { labelOf, MAX_NAME, renameVoice, voiceNumbers, voicesOf, type Voices } from "@/lib/room/voices";
 import type { TranscriptSegment } from "@/types/vexa";
 
-function Lines({ lines }: { lines: TranscriptSegment[] }) {
-  return lines.map((line) => (
-    <p key={line.segment_id ?? line.absolute_start_time} className={line.completed === false ? "text-muted-foreground" : undefined}>
-      <time className="mr-2 text-xs tabular-nums text-muted-foreground">
-        {new Date(line.absolute_start_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-      </time>
-      {line.text}
-    </p>
-  ));
+function Lines({ lines, voices = null }: { lines: TranscriptSegment[]; voices?: Voices | null }) {
+  return lines.map((line) => {
+    const label = labelOf(line, voices);
+    return (
+      <p key={line.segment_id ?? line.absolute_start_time} className={line.completed === false ? "text-muted-foreground" : undefined}>
+        <time className="mr-2 text-xs tabular-nums text-muted-foreground">
+          {new Date(line.absolute_start_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+        </time>
+        {label && <strong className="mr-1.5 font-semibold">{label}:</strong>}
+        {line.text}
+      </p>
+    );
+  });
+}
+
+/** A name for each voice of this part, for this part only. */
+function VoiceNames({ note, voices, numbers, onChange }: {
+  note: Note; voices: Voices; numbers: string[]; onChange: (voices: Voices) => void;
+}) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = async (n: string, name: string | null) => {
+    setProblem(null);
+    try {
+      const next = await renameVoice(note.nativeId, note.id, n, name);
+      if (next) onChange(next);
+      setEditing(null);
+    } catch {
+      setProblem("The name was not saved. Try again.");
+    }
+  };
+  return (
+    <section aria-label="Voices" className="space-y-2 rounded-lg border p-3 text-sm">
+      <p className="text-muted-foreground">
+        Voices told apart by Vexa, for this recording only. They can be mixed up. Tap one to give it a name.
+      </p>
+      <ul className="flex flex-wrap gap-2">
+        {numbers.map((n) => {
+          const name = voices.names[n] ?? `Voice ${n}`;
+          return editing === n ? (
+            <li key={n} className="flex w-full gap-2">
+              <input
+                autoFocus aria-label={`Name for voice ${n}`} maxLength={MAX_NAME} value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => { if (event.key === "Enter") void save(n, draft); }}
+                className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-base"
+              />
+              <button onClick={() => void save(n, draft)} className="rounded-md border px-3 py-2">Save</button>
+              {voices.names[n] && <button onClick={() => void save(n, null)} className="rounded-md border px-3 py-2">Voice {n}</button>}
+            </li>
+          ) : (
+            <li key={n}>
+              <button onClick={() => { setEditing(n); setDraft(voices.names[n] ?? ""); }} className="rounded-full border px-3 py-1.5">
+                {name}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {problem && <p role="alert">{problem}</p>}
+    </section>
+  );
 }
 
 /** So many seconds of speech and no new text: more than any delay of a working service. */
@@ -45,15 +100,19 @@ export function LivePart({ note }: { note: Note }) {
 }
 
 const ASK_MS = 3_000;
+/** About a minute after the end, a note with no voices has none coming. */
+const VOICES_WAITS = 20;
 
 /** A part that ended: its text, asked for until the last words are in it. */
 export function EndedPart({ note }: { note: Note }) {
   const [lines, setLines] = useState<TranscriptSegment[]>([]);
   const [gaps, setGaps] = useState<TranscriptGap[]>([]);
   const [status, setStatus] = useState("");
+  const [voices, setVoices] = useState<Voices | null>(null);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     let left = false;
+    let waits = 0;
     const ask = async () => {
       let ended = false;
       try {
@@ -62,7 +121,12 @@ export function EndedPart({ note }: { note: Note }) {
         setLines(segments);
         setGaps(gaps);
         setStatus(meeting.status);
-        ended = ["completed", "failed"].includes(meeting.status);
+        const told = voicesOf(meeting.data);
+        setVoices(told);
+        // Voices come after the end: ask on while they are being told apart.
+        // A note may end a moment before its voices are asked for: look a while longer.
+        if (["completed", "failed"].includes(meeting.status) && !told) waits++;
+        ended = ["completed", "failed"].includes(meeting.status) && told?.state !== "working" && (told !== null || waits > VOICES_WAITS);
       } catch { /* ask again */ }
       if (!ended && !left) timer = setTimeout(ask, ASK_MS);
     };
@@ -70,9 +134,15 @@ export function EndedPart({ note }: { note: Note }) {
     return () => { left = true; clearTimeout(timer); };
   }, [note]);
   const time = (at?: string | null) => (at ? new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "?");
+  const numbers = voiceNumbers(lines);
   return (
     <>
-      <Lines lines={lines} />
+      {voices?.state === "done" && numbers.length > 0 && (
+        <VoiceNames note={note} voices={voices} numbers={numbers} onChange={setVoices} />
+      )}
+      {voices?.state === "working" && <p className="text-sm text-muted-foreground">Telling the voices apart…</p>}
+      {voices?.state === "failed" && <p className="text-sm text-muted-foreground">The voices could not be told apart this time.</p>}
+      <Lines lines={lines} voices={voices} />
       {status === "failed" && (
         <p role="alert" className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
           Vexa broke off while it wrote this part down. Check whether words are missing here.

@@ -62,8 +62,10 @@ characters after trimming, or `{"name": null}` to go back to «Voice N».
 
 `DELETE /meetings/voice_note/{native_id}/voices?meeting_id={id}` → `200`, `state: "withdrawn"`.
 Every `speaker_key` of the note goes back to `null`, `speaker` to the note's own speaker name, and
-the names are dropped. The note is never told apart again. The page sends it for every part of a
-recording when someone in the room says no.
+the names are dropped. The note is never told apart again. It is taken at any time, also while the
+note is live or before voices were asked for: then `voices` becomes `{"state": "withdrawn"}` and the
+job never runs for it. The page sends it for every part of a recording when someone in the room
+says no, during the recording or after.
 
 ## 5. What is never kept
 

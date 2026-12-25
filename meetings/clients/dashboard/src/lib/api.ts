@@ -144,6 +144,8 @@ export const vexaAPI = {
       absolute_end_time: string;
       created_at: string;
       segment_id?: string | null;
+      speaker_key?: string | null;
+      speaker_from?: string | null;
     }
     interface RawTranscriptResponse {
       id: number;
@@ -196,6 +198,8 @@ export const vexaAPI = {
       session_uid: "",
       created_at: seg.created_at,
       segment_id: seg.segment_id || undefined,
+      speaker_key: seg.speaker_key ?? null,
+      speaker_from: seg.speaker_from ?? null,
     }));
 
     // Extract recordings from response (populated from meeting.data.recordings by backend)

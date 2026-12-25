@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, Mic, Pause, Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,8 +8,10 @@ import { EndedPart, LivePart } from "@/components/room/part-text";
 import {
   clearTrace, deleteRefused, discardUnsent, newRecording, pauseRecording, readTrace, refuseRecording, resumeRecording,
   startRecording, stopRecording,
-  useRoomRecording, type RoomRecording, type Trace,
+  useRoomRecording, withdrawAllVoices, type RoomRecording, type Trace,
 } from "@/lib/room/recorder";
+import { CONFIRMATION, readSwitch, setSwitch } from "@/lib/room/voices";
+import { BetaMark } from "@/components/ui/beta-mark";
 
 const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const clock = (sec: number) => {
@@ -32,8 +34,9 @@ function Notice() {
     <section className="rounded-lg border p-4">
       <h2 className="font-semibold">Tell everyone first</h2>
       <blockquote className="mt-2 border-l-2 pl-3 text-lg">
-        &ldquo;I would like this phone to write down what we say, with Vexa. The sound goes to a speech service,
-        and no sound file is kept. The text is saved in my Vexa account. Is everyone fine with that?&rdquo;
+        &ldquo;I would like this phone to write down what we say, with Vexa. The sound goes to a speech service.
+        After we finish, Vexa tells our voices apart as Voice 1, Voice 2, for this recording only, and keeps no
+        voice print. The text is saved in my Vexa account. Is everyone fine with that?&rdquo;
       </blockquote>
       <p className="mt-3 text-sm text-muted-foreground">
         If anyone says no, do not start. If anyone changes their mind, or someone new comes in and does not agree, anyone
@@ -66,8 +69,12 @@ function Ready({ problem }: { problem: string | null }) {
       <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
         <li>Put the phone in the middle of the table, plugged in if the meeting is long.</li>
         <li>Keep this page open and in front. A call, another app or a locked screen can stop the microphone.</li>
-        <li>The text does not say who spoke. Short answers from across the table may be wrong or missing.</li>
+        <li>
+          This is a beta. Words may be missing, most of all when two people talk at once or speak far from the phone.
+        </li>
+        <li>Who said what comes after the recording ends, as Voice 1, Voice 2. Voices can be mixed up; you can rename them.</li>
       </ul>
+      <SwitchOff />
     </div>
   );
 }
@@ -201,19 +208,91 @@ function Text({ state }: { state: RoomRecording }) {
   const live = phase === "done" ? undefined : parts[parts.length - 1];
   return (
     <section aria-label="Text" className="space-y-2 leading-relaxed">
-      <p className="text-sm text-muted-foreground">Speakers are not told apart.</p>
+      <p className="text-sm text-muted-foreground">
+        {phase === "done" ? "Words may be missing, most of all where two talked at once." : "Voices are told apart after the recording ends."}
+      </p>
       {parts.map((note) => note === live ? <LivePart key={note.id} note={note} /> : <EndedPart key={note.id} note={note} />)}
     </section>
+  );
+}
+
+/** Off until the person switches it on, having confirmed what the room is told. */
+function SwitchOn({ onOn }: { onOn: () => void }) {
+  const [agreed, setAgreed] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const turnOn = async () => {
+    setProblem(null);
+    try {
+      if (await setSwitch(true)) onOn();
+      else setProblem("Vexa did not switch it on. Try again.");
+    } catch {
+      setProblem("Vexa did not switch it on. Try again.");
+    }
+  };
+  return (
+    <section className="space-y-4 rounded-lg border p-4">
+      <h2 className="font-semibold">Switch on recording a room</h2>
+      <p className="text-sm">
+        This phone&apos;s microphone hears everyone in the room. Vexa writes down what is said, live, and after the
+        recording tells the voices apart as Voice 1, Voice 2. It is off until you switch it on.
+      </p>
+      <p className="text-sm text-muted-foreground">
+        A beta: words may be missing, most of all when two people talk at once or far from the phone, and voices can
+        be mixed up.
+      </p>
+      <label className="flex gap-3 rounded-lg bg-muted p-3 text-sm">
+        <input type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+        <span className="space-y-2">{CONFIRMATION.map((line) => <span key={line} className="block">{line}</span>)}</span>
+      </label>
+      {problem && <Warning><p>{problem}</p></Warning>}
+      <Button size="lg" className="h-14 w-full" disabled={!agreed} onClick={() => void turnOn()}>Switch on</Button>
+    </section>
+  );
+}
+
+function SwitchOff() {
+  const [off, setOff] = useState(false);
+  if (off) return <p className="text-sm">Switched off. Open this page again to switch it on.</p>;
+  return (
+    <button className="text-sm text-muted-foreground underline" onClick={() => void setSwitch(false).then(() => setOff(true), () => {})}>
+      Switch recording a room off
+    </button>
+  );
+}
+
+/** After the end: someone does not want their voice told apart. */
+function NoVoices({ parts }: Pick<RoomRecording, "parts">) {
+  const [state, setState] = useState<"ask" | "working" | "done" | "failed">("ask");
+  if (state === "done") return <p className="text-sm" role="status">Voices are no longer told apart in this recording.</p>;
+  return (
+    <div className="space-y-2">
+      <Button
+        size="lg" variant="outline" className="h-12 w-full" disabled={state === "working"}
+        onClick={() => { setState("working"); void withdrawAllVoices(parts).then((ok) => setState(ok ? "done" : "failed")); }}
+      >
+        Someone does not want voices told apart
+      </Button>
+      {state === "failed" && <Warning><p>Not every part took it yet. Try again.</p></Warning>}
+    </div>
   );
 }
 
 export default function RoomPage() {
   const state = useRoomRecording();
   const { phase, parts, problem, missed, unconfirmedSec, refused } = state;
+  // Null until read. A recording already open stays shown whatever the switch says.
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    let left = false;
+    readSwitch().then((value) => { if (!left) setOn(value); }, () => { if (!left) setOn(false); });
+    return () => { left = true; };
+  }, []);
   return (
     <div className="mx-auto max-w-xl space-y-4">
-      <h1 className="text-2xl font-bold tracking-tight">Record a room</h1>
-      {phase === "idle" && <Ready problem={problem} />}
+      <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">Record a room <BetaMark /></h1>
+      {phase === "idle" && on === null && <p className="text-sm text-muted-foreground">Loading…</p>}
+      {phase === "idle" && on === false && <SwitchOn onOn={() => setOn(true)} />}
+      {phase === "idle" && on === true && <Ready problem={problem} />}
       {phase === "done" && refused && (
         <div className="space-y-3">
           <Refused refused={refused} problem={problem} />
@@ -234,6 +313,7 @@ export default function RoomPage() {
               ))}
             </p>
           </section>
+          <NoVoices parts={parts} />
           <Button size="lg" className="h-14 w-full" onClick={newRecording}>New recording</Button>
         </div>
       )}

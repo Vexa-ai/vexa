@@ -9,6 +9,7 @@ import { openLiveSocket } from "@/lib/live-socket";
 import { createFramer, FRAMES_PER_SEC, loudness, type Chunk } from "@/lib/room/framer";
 import { openMicrophone } from "@/lib/room/microphone";
 import { createSender, type Note, type Sender, type SocketLike } from "@/lib/room/sender";
+import { withdrawVoices } from "@/lib/room/voices";
 import { useAuthStore } from "@/stores/auth-store";
 
 export type Phase = "idle" | "starting" | "recording" | "paused" | "finishing" | "done";
@@ -60,6 +61,8 @@ const LOUD = 0.01;
  *  told nothing. Recording goes on only when someone presses Resume. */
 const AWAY_MS = 5 * 60_000;
 const QUIET_MS = 15 * 60_000;
+/** A recording ends by itself after this long: nobody should find a phone still writing down a room hours later. */
+export const LONGEST_MS = 4 * 60 * 60_000;
 
 /** The sign-in form and the server spell the id differently: as text and as a number. */
 const idOf = (user: { id?: unknown } | null | undefined) => (user?.id === undefined ? undefined : String(user.id));
@@ -192,6 +195,10 @@ async function keepAwake(s: Session) {
 
 function look(s: Session) {
   const now = Date.now();
+  if (["recording", "paused"].includes(get().phase) && now - get().startedAt > LONGEST_MS) {
+    void stopRecording().then(() => set({ problem: "The recording ended by itself after four hours." }));
+    return;
+  }
   set(s.sender.state());
   if (!rest(s) && get().phase === "recording") {
     const deaf = now - s.heardAt > DEAF_MS;
@@ -334,7 +341,28 @@ export function discardUnsent(problem: string | null = null) {
 export function refuseRecording() {
   if (!session) return;
   discardUnsent();
-  if (get().parts.length) set({ refused: "kept", problem: null });
+  const { parts } = get();
+  if (parts.length) set({ refused: "kept", problem: null });
+  void withdrawAllVoices(parts);
+}
+
+const WITHDRAW_TRIES = 5;
+
+/** No voices are told apart in these parts, and labels already made are removed. True when Vexa took it for all. */
+export async function withdrawAllVoices(parts: Note[]): Promise<boolean> {
+  const all = await Promise.all(parts.map(async ({ id, nativeId }) => {
+    for (let left = WITHDRAW_TRIES; left > 0; left--) {
+      try {
+        await withdrawVoices(nativeId, id);
+        return true;
+      } catch (error) {
+        if (error instanceof VexaAPIError && error.status === 404) return true;
+      }
+      await new Promise((again) => setTimeout(again, DELETE_AGAIN_MS));
+    }
+    return false;
+  }));
+  return all.every(Boolean);
 }
 
 const DELETE_AGAIN_MS = 3_000;
