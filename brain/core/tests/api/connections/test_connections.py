@@ -72,7 +72,7 @@ def _vals(): return (FakeServer.settings() or {}).get("values") or {}
 FakeServer.declared = staticmethod(lambda: as_declared(_vals()))                       # server.declared (core_declarations())
 FakeServer.core_setting = staticmethod(lambda k: _vals().get(k) if k in ("worker_on", "broker_identity") else None)   # server.core_setting
 NOT_BROKER = set()                                             # ids core_broker_ok refuses (the stand checks it on a real core: 75_declarations)
-connections_calls.broker_ok = lambda b: b not in NOT_BROKER
+connections_calls.broker_ok = connections_calls.broker_ok_now = lambda b: b not in NOT_BROKER
 if not hasattr(FakeServer, "erased"): FakeServer.erased = staticmethod(lambda p: False)   # no tombstone offline
 if not hasattr(FakeServer, "AGENT"): FakeServer.AGENT = types.SimpleNamespace(v=None, limited=None); stand_in(FakeServer)   # door_session marks an open person
 if not hasattr(FakeServer, "long_lived"): FakeServer.long_lived = staticmethod(lambda: None); FakeServer.unheld = staticmethod(lambda h: None)   # C3b: a feed gives up the request bound

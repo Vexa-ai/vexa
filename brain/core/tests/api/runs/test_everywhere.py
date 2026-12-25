@@ -150,7 +150,7 @@ finally: context.LOCAL.run_as = context.LOCAL.kept = None
 check("a write of a run that lost its item is refused before it is made", said == steps.LOST, said)
 
 class Breaks(worker.Worker):
-    def __init__(s): s.wid = s.op = "w"; s.autos = {"a": {}}; s.open_ev = {}; s.said = []
+    def __init__(s): s.wid = s.op = "w"; s.autos = {"a": {}}; s.open_ev = {}; s.begun = set(); s.said = []
     def guard(s, *_a): return None
     def run(s, *_a): raise ValueError("broken")
     def last_run(s, *a): s.said.append(a[3])

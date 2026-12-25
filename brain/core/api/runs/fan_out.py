@@ -82,10 +82,11 @@ class FanOut:
 
     def for_each_list(s, a, fe, slot=0):
         """The nodes a for_each schedule runs on in this slot -> (nodes, None), or ([], (word, why)) when the listing is refused, which the
-        caller says loudly. They are nodes of fe.kind, visible to run_as, whose record meets fe.when and fe.due: in the automation's scope
-        (scope_hops hops, as in_scope walks), or with fe.space among the nodes that Group has change on, which include every node keyed in
-        its key space. Everything is read as run_as, never as the operator. With space, run_as must be a member of that Group at any depth,
-        so an automation reaches past its scope only through a membership someone gave it.
+        caller says loudly; a read refused for now raises, and the place in the listing stays. They are nodes of fe.kind, visible to run_as,
+        whose record meets fe.when and fe.due: in the automation's scope (scope_hops hops, as in_scope walks), or with fe.space among the
+        nodes that Group has change on, which include every node keyed in its key space. Everything is read as run_as, never as the
+        operator. With space, run_as must be a member of that Group at any depth, so an automation reaches past its scope only through a
+        membership someone gave it.
 
         At most for_each_nodes a slot (the automation's limits, bounds.effective). Each slot goes on where the last one stopped: share by
         share within one read of the list, then the next part by the walk's cursor, and after the last part from the first again. So every
@@ -112,13 +113,15 @@ class FanOut:
             # The place in the listing is kept in this process (fe_pos); after a restart, Schedules.restore_each() rebuilds it.
             pos = cur.get(a["id"]) or (None, 0)
             try: w = search.walk(me, dict(q, cursor=[pos[0]]) if pos[0] else q)
-            except errors.Fail:
+            except errors.Fail as f:
+                errors.raise_busy(f)
                 if not pos[0]: raise
                 pos = (None, 0); w = search.walk(me, q)   # a cursor that no longer reads: from the first part
         except outcomes.Refused as x:   # a keyed space or scope that names nothing; the text goes to the log only
             print("worker: schedule %s: %s: %s" % (a.get("id"), type(x).__name__, str(x)[:120]), flush=True)
             return [], (type(x).__name__, loading.NOT_LISTED + type(x).__name__)
         except errors.Fail as f:
+            errors.raise_busy(f)
             return [], ("walk_failed", loading.NOT_LISTED + "the walk was refused (%s)" % getattr(f, "status", None))
         out = []   # every match of the part is collected, then a slot's share is taken in turn
         seen = {}
@@ -145,7 +148,8 @@ class FanOut:
         gc, pi, ki, ic = pos if isinstance(pos, tuple) and len(pos) == 4 else (None, 0, 0, None)
         try:
             try: ps, nxt = s.grant_persons(me, fe["grant"], gc)
-            except errors.Fail:
+            except errors.Fail as x:
+                errors.raise_busy(x)
                 if not gc: raise
                 gc, pi, ki, ic = None, 0, 0, None; ps, nxt = s.grant_persons(me, fe["grant"])
             out, got, by, leads, visited, good, wrapped, start = [], set(), {}, {}, 0, None, False, (gc, pi)
@@ -178,7 +182,8 @@ class FanOut:
                 q = {"kind": [fe["kind"]], "in": [cid], "lim": [str(lst if most - len(out) > lst else most - len(out))], "body_bytes": [str(loading.LIMS["get_bytes"])]}
                 if ic: q["cursor"] = [ic]
                 try: f = find.find(me, q)
-                except errors.Fail:   # a cursor that no longer reads: that collection from its first
+                except errors.Fail as x:   # a cursor that no longer reads: that collection from its first
+                    errors.raise_busy(x)
                     if ic: ic = None
                     else: ki += 1
                     continue
@@ -189,18 +194,20 @@ class FanOut:
                     if b.get("kind") == fe["kind"] and s.fe_match(me, fe, nid, b, leads, e): out.append(nid); got.add(nid); by[nid] = p
                 if f.get("cursor"): ic = f["cursor"]
                 else: ki, ic = ki + 1, None
-        except errors.Fail as f:
-            return [], ("walk_failed", loading.NOT_LISTED + "the find was refused (%s)" % getattr(f, "status", None))
+        except errors.Fail as x:
+            errors.raise_busy(x)
+            return [], ("walk_failed", loading.NOT_LISTED + "the find was refused (%s)" % getattr(x, "status", None))
         cur[a["id"]] = (gc, pi, ki, ic)
         return out, None
 
     def fe_match(s, me, fe, nid, b, leads, e):
-        """The record b of node nid passes fe.when and fe.due; when a read for it is refused or fails, it does not."""
+        """The record b of node nid passes fe.when and fe.due; when a read for it is refused, it does not. A read refused for now raises."""
         ld = (fe.get("due") or {}).get("lead")
         try:
             return when.holds(fe.get("when"), {"record": b}) and \
                 check.due(fe, b, lead=s.due_lead(me, fe["due"], nid, b, leads, e["due_lead_seconds"]) if isinstance(ld, dict) else None)
-        except (outcomes.Refused, errors.Fail):
+        except (outcomes.Refused, errors.Fail) as f:
+            errors.raise_busy(f)
             return False
 
     def linked(s, me, src, dst, kind):

@@ -37,11 +37,11 @@ class RequestSteps:
         on = aid
         # `on` names a node that run_as may change (a per_person mapping puts its id in its fields); the answer lands on the item.
         if "on" in st:
-            on = runs_steps.resolve(st["on"], ctx, s.op); tn = records_nodes.node_or_none(me, on)
+            on = runs_steps.patient(lambda: runs_steps.resolve(st["on"], ctx, s.op)); tn = runs_steps.patient(lambda: records_nodes.node_or_none(me, on))
             if not tn or not tn.get("can_change"): raise outcomes.Refused("run_as may not change the node the answer is written on")
         mapping, mid = None, None
         if st.get("mapping"):
-            mid, mapping = s.mapping_of(st, ctx)
+            mid, mapping = runs_steps.patient(lambda: s.mapping_of(st, ctx))
             # A Person is copied into node.in, or into an extra node's target, only where a create may copy one.
             trg = ab.get("trigger") or {}
             for nin in [mapping["node"]["in"]] + [e["target"] for e in mapping.get("nodes") or []]:
@@ -56,7 +56,7 @@ class RequestSteps:
         tr0 = ab.get("trigger") or {}
         keep = str(ctx["node"]) if (nxt or {}).get("resume") is True and language_triggers.is_schedule(tr0) and tr0.get("for_each") \
             and isinstance(ctx.get("node"), str) and forms.UUID.match(ctx["node"]) else None
-        cur = s.kept_cursor_value(aid, mid, keep, nxt, item)
+        cur = runs_steps.patient(lambda: s.kept_cursor_value(aid, mid, keep, nxt, item))
         args = {}
         for k, v in (st.get("args") or {}).items():
             ok, x = values.value(v, ctx, paths.MISSING if nxt else cur)
@@ -144,17 +144,17 @@ class RequestSteps:
             if held:
                 n = records_nodes.node_or_none(me, held)
                 if not n or not n.get("can_change"): raise outcomes.Refused("run_as may not change the node the item works on: nothing is sent")
-        still(); ans = connections_broker.broker_call(req)
+        runs_steps.patient(still); ans = connections_broker.broker_call(req)
         for _ in range(loading.LIMS["request_retries"]):   # failed: tried again with the same id; the broker keeps no failed answer
             if ans["status"] != "failed": break
-            time.sleep(min(int(ans.get("retry_after") or 2), 5)); still(); ans = connections_broker.broker_call(dict(req, sent_at=clock.now_text()))
+            time.sleep(min(int(ans.get("retry_after") or 2), 5)); runs_steps.patient(still); ans = connections_broker.broker_call(dict(req, sent_at=clock.now_text()))
         fact = {"kind": "answer", "request_id": rid, "connection": st["connection"], "call": st["call"], "status": ans["status"]}
         if ans["status"] != "ok":
             fact["reason"] = str(ans.get("reason"))[:500]; loading.record(s.wid, item, fact, cause)
             # failure.reason: the service's own words
             if isinstance(ans.get("reason"), str) and ans["reason"]: ctx["_outside_reason"] = fact["reason"]
             raise (outcomes.Failed if ans["status"] == "failed" else outcomes.Refused)("broker: %s.%s: %s" % (st["connection"], st["call"], fact["reason"]))
-        if s.newest(item, "answer", lambda f: f["source"] == "worker" and f["body"].get("request_id") == rid and f["body"].get("status") == "ok"):
+        if runs_steps.patient(lambda: s.newest(item, "answer", lambda f: f["source"] == "worker" and f["body"].get("request_id") == rid and f["body"].get("status") == "ok")):
             return ans.get("answer")   # this request was mapped before: a repeat writes nothing
         if mapping: s.write_mapping(ctx, me, mapping, mid, rid, st["connection"], ans.get("answer"), fact, cause, item, person, on, args, aid)
         else: fact["written"] = 0; loading.record(s.wid, item, fact, cause)

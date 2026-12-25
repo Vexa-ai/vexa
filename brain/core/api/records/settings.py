@@ -1,6 +1,7 @@
 """The settings the operator's packages declare, read once and kept until they change."""
 
 import psycopg
+import re
 import time
 
 from core.api.request import context
@@ -48,15 +49,24 @@ def core_settings(defaults=False):
     return _SETTINGS[2] if defaults else _SETTINGS[0]
 
 
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
 def deploys_broker():
     """the broker identity the deploy names (BRAIN_BROKER_IDENTITY), or None when it names none, when the database refuses it
-    (core_broker_ok: it would hold an operator's rights) or when that could not be asked. Kept SETTING_TTL_S; whoever acts on it asks again"""
+    (core_broker_ok: it would hold an operator's rights) or when it is no uuid. Kept SETTING_TTL_S; whoever acts on it asks again. When
+    that could not be asked now (errors.passes) it raises (503) and keeps nothing: a busy database is not a refused broker. Any other
+    error refuses it, as it would at every try"""
     b = context.BROKER_IDENTITY_ENV
     if b is None: return None
     if time.monotonic() - _DEPLOYS[1] >= SETTING_TTL_S:
         try:
-            with transaction.tx(transaction.ALL) as c: ok = c.execute("SELECT core_broker_ok(%s::uuid)", (b,)).fetchone()[0] is True
-        except psycopg.Error: ok = False
+            ok = UUID.fullmatch(b.lower()) is not None
+            if ok:
+                with transaction.tx(transaction.ALL) as c: ok = c.execute("SELECT core_broker_ok(%s::uuid)", (b,)).fetchone()[0] is True
+        except psycopg.Error as exc:
+            if errors.passes(exc): raise errors.Fail(503, "busy, retry") from exc
+            ok = False
         _DEPLOYS[0], _DEPLOYS[1] = b if ok else None, time.monotonic()
     return _DEPLOYS[0]
 

@@ -275,7 +275,7 @@ check("the call door with a refused broker identity: no such door, nothing sent"
 BROKER_OK[0] = True
 for refused in (False, True):
     stand_in(types.SimpleNamespace(core_setting={"worker_on": False, "broker_identity": BROKER}.get, seedkeys=types.SimpleNamespace(key_id=lambda o, k: k)))
-    calls.broker_ok = lambda b, r=refused: not r and b == BROKER
+    calls.broker_ok = calls.broker_ok_now = lambda b, r=refused: not r and b == BROKER
     w = worker.Worker("ffffffff-0000-4000-8000-00000000000a"); w.on()
     check("the worker's copy of broker_identity goes through core_broker_ok (%s)" % ("refused: none" if refused else "ok: kept"),
           w.vals.get("broker_identity") == (None if refused else BROKER))

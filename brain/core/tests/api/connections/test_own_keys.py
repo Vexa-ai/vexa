@@ -71,7 +71,7 @@ stand_in(types.SimpleNamespace(seedkeys=types.SimpleNamespace(sid=lambda key: OT
 broker.account_group_of = lambda p: ACC
 calls.CFG = {"url": "http://broker", "k_token": b"k" * 32}
 calls.broker_identity = lambda: BROKER_ID
-calls.broker_ok = lambda b: True
+calls.broker_ok = calls.broker_ok_now = lambda b: True
 config.CFG = {"origin": "https://brain.example.org"}
 VIEW = {"status": "ok", "id": RID, "title": "eu.acme.com", "host": "eu.acme.com", "warning": "", "why": "So Claude <b>can</b>.",
         "key_hint": "Make one.", "key_in": "Authorization: Bearer", "headers": {"cal-api-version": "2026-05-01"},

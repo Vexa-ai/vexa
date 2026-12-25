@@ -75,6 +75,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import psycopg
+
 from core.api import ports
 from core.api.connections import assertion
 from core.api.connections import grants
@@ -270,18 +272,39 @@ def declared():
     return d if isinstance(d, dict) else {}
 
 
+def declared_now():
+    """as declared(), but declarations that cannot be read now raise: for a caller that would lose something by taking them for none"""
+    d = settings.declared()
+    return d if isinstance(d, dict) else {}
+
+
 def broker_identity():
     """the broker's identity: the core's own setting broker_identity (core_setting; never the operator's), or None"""
-    try: b = settings.core_setting("broker_identity")
+    try: return broker_identity_now()
     except Exception: return None
-    return b if isinstance(b, str) and re.fullmatch(names.UUID, b) and broker_ok(b) else None
+
+
+def broker_identity_now():
+    """as broker_identity(), but a setting or a check that cannot be read now raises (503): for a caller that would lose something by
+    taking a busy database for no broker"""
+    b = settings.core_setting("broker_identity")
+    return b if isinstance(b, str) and re.fullmatch(names.UUID, b) and broker_ok_now(b) else None
 
 
 def broker_ok(b):
     """the broker's identity holds no operator rights (core_broker_ok: never the operator, nor a member of the operator's group or of a
     group that holds change on "all"), read again at every use, so a later membership stops it; any fault reading it: not ok"""
+    try: return broker_ok_now(b)
+    except Exception: return False
+
+
+def broker_ok_now(b):
+    """as broker_ok(), but a check that cannot be read now (errors.passes) raises (503) instead of answering not ok; any other error is
+    not ok, as it would be at every try"""
     try:
         with transaction.tx(transaction.ALL) as c:
             r = c.execute("SELECT CASE WHEN to_regprocedure('core_broker_ok(uuid)') IS NULL THEN NULL ELSE core_broker_ok(%s::uuid) END", (b,)).fetchone()
-        return r is not None and r[0] is True
-    except Exception: return False
+    except psycopg.Error as exc:
+        if errors.passes(exc): raise errors.Fail(503, "busy, retry") from exc
+        return False
+    return r is not None and r[0] is True

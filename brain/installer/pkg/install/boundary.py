@@ -2,7 +2,8 @@
 
 The installer decides what a release may hold, so an edited one writes nothing. In a work tree only the packages folder
 (corepath.packages_root()) may differ from the tree's base, its merge-base with the origin/main this clone already has, or the commit
-VEXA_PKG_BASE names. Nothing is fetched, and whether main moved since decides nothing.
+VEXA_PKG_BASE names when that commit is already on one of the shared branches (BASE_BRANCHES) as this clone has them. Nothing is fetched,
+and whether main moved since decides nothing.
 
 A released copy has no git history: its own tree must then be, byte for byte, the files its release names (released_copy.py), and the
 packages stand outside it, where nothing is compared.
@@ -43,14 +44,22 @@ def work_tree(folder):
         raise
 
 
+BASE_BRANCHES = ("origin/main", "origin/1.0", "origin/live")   # the shared branches a named base must already be on
+
+
+def is_ancestor(here, a, b):
+    return subprocess.run(["git", "-C", here, "merge-base", "--is-ancestor", a, b], capture_output=True).returncode == 0
+
+
 def base_ref(top=None):
     """what the tree is diffed against: the install's base commit the caller names (VEXA_PKG_BASE: the live branch's sha, or main's),
-    taken only as a full 40-hex sha that is an ancestor of HEAD; else origin/main as this clone
-    has it"""
+    taken only as a full 40-hex sha that is an ancestor of HEAD and already on a shared branch (BASE_BRANCHES, as this clone has them),
+    so a commit made only here is not taken, by mistake, as the base its own changes are measured from (a guard against mistakes: the
+    clone's own refs decide it); else origin/main as this clone has it, and a clone without it is refused"""
     named = os.environ.get("VEXA_PKG_BASE", "")
     if re.fullmatch(r"[0-9a-f]{40}", named):
         here = top or os.getcwd()
-        if subprocess.run(["git", "-C", here, "merge-base", "--is-ancestor", named, "HEAD"], capture_output=True).returncode == 0:
+        if is_ancestor(here, named, "HEAD") and any(is_ancestor(here, named, b) for b in BASE_BRANCHES):
             return named
     return "origin/main"
 

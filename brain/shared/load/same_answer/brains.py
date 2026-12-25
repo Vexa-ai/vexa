@@ -175,6 +175,7 @@ class Brain:
             f.write(self.sign("issue", self.key, OPERATOR))
         os.chmod(token, 0o600)
         base = run("git", "-C", self.tree, "rev-parse", "HEAD").strip()
+        run("git", "-C", self.tree, "update-ref", "refs/remotes/origin/main", base)   # the installer takes a named base only from a shared branch
         os.makedirs(self.folder + "/" + home, exist_ok=True)
         log = self.folder + "/" + home + "/.config/pkg/installs.jsonl"
         before = len(told(log))

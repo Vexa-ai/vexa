@@ -15,6 +15,7 @@ from core.api.language import check as language_check
 from core.api.records import nodes as records_nodes
 from core.api.runs import loading
 from core.api.runs import outcomes
+from core.api.runs import state
 from core.api.runs import steps
 from core.api.runs import worker
 from core.tests.api.stand_in import stand_in
@@ -67,7 +68,10 @@ def fake_act(caller, ops, cause=None, pre=None):
         return [{"id": 2}]
     raise AssertionError(first)
 
+AWAY = {}   # node -> how many of its next reads are refused for now
+
 def fake_read(caller, nid, kinds=None):
+    if AWAY.get(nid): AWAY[nid] -= 1; raise Fail(503)
     if nid == MID: return {"id": MID, "by": OP, "body": ST["mapping"]}
     if nid == ITEM:
         return {"id": ITEM, "facts": [{"source": "worker", "body": b} for node, b in ST["records"][::-1] if node == ITEM
@@ -130,6 +134,14 @@ check("the match field is never set by fields (outside_id stays the key)", n and
 before = copy.deepcopy(ST["nodes"]); nw = len(ST["writes"])
 r = run(hook(status="closed"))
 check("the same hook (fact id, step) maps once: nothing written again", r == "pass" and ST["nodes"] == before and len(ST["writes"]) == nw and len(answer()) == 1, (r, ST["writes"][nw:]))
+
+# 2b. a node at the item's key, not read now, is read again: a fact this request already wrote on it is not written twice
+state.BUSY_WAITS = (0.0,) * len(state.BUSY_WAITS)
+reset({k: v for k, v in FIELDS.items() if k not in ("write", "rules")})
+r = run(hook(status="open")); wrote = [w[0] for w in ST["writes"]]; del ST["records"][:]
+AWAY[KEYED] = 2; r2 = run(hook(status="open"))
+check("a mapped node refused for now: read again, and its fact stands once", (r, r2) == ("pass", "pass") and AWAY[KEYED] == 0 and wrote == ["create", "fact"]
+      and len(ST["writes"]) == 2 and len(ST["nodes"][KEYED]["facts"]) == 1, (r, r2, ST["writes"]))
 
 # 3. a later hook on an existing node: once keeps, newer older is skipped, newer later writes
 NODE = {KEYED: {"body": {"kind": "Item", "outside_id": "m1", "status": "open", "status_at": "2026-12-12T10:00:00Z", "lang": "en"}, "rev": 3, "facts": [], "in": [COLL]}}

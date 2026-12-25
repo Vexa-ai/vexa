@@ -106,6 +106,9 @@ PEEK_S = 5.0   # how often at most the queue's head is read by a dry claim, and 
 HELD_MAX = 8   # how many claimed items may wait behind a runner that holds their order key (tuning)
 EVERYWHERE = os.environ.get("BRAIN_RUNS_EVERYWHERE") == "true"   # runs are claimed on every process of the API, not on the leading one alone
 LEASE_S, RENEW_S = 60, 20.0      # everywhere: a claim holds this long and is renewed this often, so a killed process's items are free again soon
+# What the core refused for now is tried again after each of these pauses (seconds): all of them while a run has not begun its steps, the
+# first BUSY_STEP for a read inside a step (tuning).
+BUSY_WAITS, BUSY_STEP = (0.5, 1.0, 2.0, 4.0, 8.0, 15.0, 30.0), 3
 HANDED = object()   # claim_one's answer for an item handed to the runner that holds its order key
 LEAVE_S = 12.0   # from SIGTERM to the process's end at most; the pod has 15 s (a grace of 20 s less the 5 s preStop) (tuning)
 CALM_S = 0.3   # how long nothing may be running or being answered before the process ends (tuning)

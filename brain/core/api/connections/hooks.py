@@ -18,8 +18,9 @@ HOOK_MAKE, HOOK_REVOKE, HOOK_READ = "/api/hooks", r"/api/hooks/hk_[0-9a-f]{32}/r
 
 def sensors():
     """the broker sensors this core forwards to: each sensor:<name> declared true on "all"; anything else 404s here, so a new broker
-    sensor route is reachable only once it is declared (fails closed: nothing declared, no sensors)"""
-    v = [k[len("sensor:"):] for k, x in calls.declared().items() if k.startswith("sensor:") and x is True]
+    sensor route is reachable only once it is declared (fails closed: nothing declared, no sensors). Declarations that could not be read
+    now raise (503), and are not "no such sensor"."""
+    v = [k[len("sensor:"):] for k, x in calls.declared_now().items() if k.startswith("sensor:") and x is True]
     return {n for n in v if isinstance(n, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,40}", n)} if isinstance(v, list) else set()
 
 

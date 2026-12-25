@@ -207,10 +207,13 @@ class Triggers:
         except errors.Fail: runs_state.bump("errors")
 
     def in_scope(s, me, nid, scope):
-        """The node is `in` scope within scope_hops hops (Limits record), walked as run_as (me): only through nodes run_as may see."""
+        """The node is `in` scope within scope_hops hops (Limits record), walked as run_as (me): only through nodes run_as may see.
+        A walk refused for now raises, here and in the two checks below: it does not say that the node is outside."""
         try: w = search.walk(me, {"node": [nid], "kind": ["in"], "dir": ["out"], "depth": [str(loading.LIMS["scope_hops"])], "lim": [str(loading.LIMS["scope_nodes"])],
                                    "ended": ["1"]})   # structure, ended or not
-        except errors.Fail: return False
+        except errors.Fail as f:
+            errors.raise_busy(f)
+            return False
         return scope in {r["id"] for r in w.get("results", [])}
 
     def in_account_scope(s, me, nid, key):
@@ -227,14 +230,17 @@ class Triggers:
         lst, mine = str(loading.LIMS["list_nodes"]), None
         try: w = search.walk(me, {"node": [nid], "kind": ["in"], "dir": ["out"], "depth": [str(loading.LIMS["scope_hops"])], "lim": [str(loading.LIMS["scope_nodes"])],
                                    "ended": ["1"]})
-        except errors.Fail: return False
+        except errors.Fail as f:
+            errors.raise_busy(f)
+            return False
         for r in w.get("results", []):
             c = records_nodes.node_or_none(me, r["id"]); p = c and c.get("by")
             if not p or not connections_broker.in_key_space(r["id"], connections_broker.account_group_of(str(p)), key): continue
             held = set()
             for k in ("see", "change"):   # the holders of a live right on this account's node that run_as sees
                 try: held |= {x["id"] for x in search.walk(me, {"node": [r["id"]], "kind": [k], "dir": ["in"], "depth": ["1"], "lim": [lst]}).get("results", [])}
-                except errors.Fail: pass
+                except errors.Fail as f:
+                    errors.raise_busy(f)
             if not held & groups: continue   # this account does not grant the declared right
             if mine is None: mine = runs_steps.own_groups(me)   # run_as and its groups (core_groups), not a walk from its own node
             if held & groups & mine: return True
@@ -245,7 +251,7 @@ class Triggers:
         when there are none. The landed declarations are read again at most once a minute."""
         t = time.monotonic()
         if getattr(s, "decl_at", None) is None or t - s.decl_at >= 60.0:
-            s.decl = calls.declared(); s.decl_at = t
+            s.decl = calls.declared_now(); s.decl_at = t
         d = s.decl or {}
         if not isinstance(d.get("account.new:%s" % key), dict): return set()
         pre = "account.right:%s:" % key
@@ -256,26 +262,29 @@ class Triggers:
         """For a grant trigger: the person whose records nid is -> their id, or None. run_as must see the node. The person is the node
         itself when it is a Person; else the one Person whose own collection the node is filed `in`: at a key new_account declares, in their
         own group's key space, last written by them. More than one such person: None. That person's Grant grant:<connection>:<run_as> must
-        be good now (grant_problem). Who wrote the node itself is not checked."""
+        be good now (grant_problem). Who wrote the node itself is not checked. A read refused for now raises: it does not say that there is
+        no such person."""
         if not n: return None
         try:
             if records_nodes.body_of(n).get("kind") == "Person": owners = {str(nid)}
             else:
                 w = search.walk(me, {"node": [nid], "kind": ["in"], "dir": ["out"], "depth": ["1"], "lim": [str(loading.LIMS["list_nodes"])]})
-                owners = set()   # read as run_as: only through collections run_as may see
+                owners, keys = set(), None   # read as run_as: only through collections run_as may see
                 for r in w.get("results", []):
                     c = records_nodes.node_or_none(me, r["id"]); p = c and c.get("by")
                     if not p: continue
-                    g, keys = s.own_space(str(p))
+                    g, keys = s.own_space(str(p), keys)
                     if any(connections_broker.in_key_space(r["id"], g, k) for k in keys): owners.add(str(p))
             if len(owners) != 1: return None
             p = owners.pop()
             return p if s.grant_good(p, connection, me) else None
-        except errors.Fail: return None
+        except errors.Fail as f:
+            errors.raise_busy(f)
+            return None
 
     def own_space(s, p, keys=None):
         """Person p's own group and the keys declared in its key space (keys: already read)."""
-        return connections_broker.account_group_of(p), keys if keys is not None else [e["key"] for e in grants.new_account()]
+        return connections_broker.account_group_of(p), keys if keys is not None else [e["key"] for e in grants.new_account(now=True)]
 
     def grant_good(s, p, connection, me):
         """p's Grant grant:<connection>:<run_as>, read as the operator, is good now (grant_problem). One check for the grant trigger and
@@ -436,7 +445,7 @@ class Triggers:
         return "automation"   # more than READS_PER_TICK pages of the worker's own facts: read again
 
     # The newest stream_place on the worker's worker:place; while it has none, the operator's last, from before the worker had its own
-    # identity.
+    # identity. None only when neither was ever kept: a read refused for now raises, as starting from now would skip what changed since.
     def kept_place(s):
         ok = lambda by: (lambda f: f["source"] == "worker" and f.get("by") == by and str(f["body"].get("lo", "")).isdigit())
         f = s.newest(s.place, "stream_place", ok(s.wid), s.wid) or s.newest(s.place_op, "stream_place", ok(s.op))
@@ -475,7 +484,8 @@ class Triggers:
 
     def fire(s, me, evs, autos=None):
         """Queues one work item for each event read as run_as (me) that the trigger of an automation run as me names; the event's node is
-        read, and its scope walked, as me. autos: those automations, when the caller has them."""
+        read, and its scope walked, as me. autos: those automations, when the caller has them. A read refused for now raises, and the event
+        is fired again on the next turn: it is not taken for a node that does not match."""
         if autos is None: autos = evented(s.autos, me)
         for ev in evs if autos else []:
             b = ev["body"] if isinstance(ev["body"], dict) else {}
@@ -529,11 +539,14 @@ class Triggers:
     def connections_pass(s):
         """The worker's passes over the connections: first the declared rights, then grants.sight_net, which takes back the sight a Grant
         gave when it ended before its expiry (at most once in SIGHT_S, in bounded passes). A failure is printed, and a later turn tries
-        again."""
+        again; a net whose reads failed is due at the next turn, not SIGHT_S later."""
         try:
             r = grants.declared_pass()   # rights newly declared reach every Person
-            if r and r.get("added"): s.again(outcomes.RIGHTS_WORD)
+            s.again_due = s.again_due or bool(r and r.get("added"))
+            if s.again_due: s.again(outcomes.RIGHTS_WORD); s.again_due = False   # one that failed halfway is done again on the next turn
         except Exception: traceback.print_exc()
         try: grants.sight_net()
-        except Exception: traceback.print_exc()
+        except Exception as e:
+            if errors.for_now(e): print("worker: the sight net was refused for now; due again at the next turn", flush=True)
+            else: traceback.print_exc()
 WINDOWS_S = 5.0   # while behind, windows are read in one turn until this many seconds have passed

@@ -53,7 +53,7 @@ def walk(caller, q):
     nid = q["node"][0]
     if nid == caller: raise Fail(404)   # as live: an Identity's own node is the operator's alone, so a walk from it is 404
     if nid == BAD_SCOPE: raise TypeError("a listing that raises")   # what a database error or a bad record would do
-    if nid == FAIL_SCOPE: raise Fail(503)
+    if nid == FAIL_SCOPE: raise Fail(403)
     return {"results": [{"id": x} for x in (u(1), u(2))]}
 def write(caller, ops, pre=None, post=None):
     WRITES.append(ops)
@@ -102,7 +102,7 @@ check("the next slot is tried again and said once more", len(runs(A_BAD)) == 2 a
 w.autos = {A_FAIL: NODES[A_FAIL], A_GOOD: NODES[A_GOOD]}; T[0] += 60; w.schedules(); w.schedules()
 r = runs(A_FAIL)
 check("a walk that fails: one loud refused run, not an empty slot said nowhere", len(r) == 1 and r[0]["state"] == "refused"
-      and details(A_FAIL) == ["the schedule could not list its nodes: the walk was refused (503)"] and r[0].get("error") == "walk_failed", (r, details(A_FAIL)))
+      and details(A_FAIL) == ["the schedule could not list its nodes: the walk was refused (403)"] and r[0].get("error") == "walk_failed", (r, details(A_FAIL)))
 check("and the schedule after it still queues", len(Q) == 6, Q)
 # a keyed scope whose key path is missing: resolve refuses; a space run_as is no member of: refused with a fixed word
 A_KEY, A_SP, A_LIM = u(0xA4), u(0xA5), u(0xA6)

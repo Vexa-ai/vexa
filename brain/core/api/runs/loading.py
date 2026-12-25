@@ -145,7 +145,8 @@ class Loading:
 
     # reading the automations
     def load(s, why="other"):
-        """Reads every automation again and keeps the key of what it read. Counted, with its time and its reason, for /readyz."""
+        """Reads every automation again and keeps the key of what it read. Counted, with its time and its reason, for /readyz. A read
+        refused for now raises, and the last list is kept: a list without what was not read would lack an automation."""
         t0 = time.monotonic()
         try:
             with s.load_lk: return s._load()   # the triggers loop and the runners' guard both load: one at a time
@@ -154,12 +155,15 @@ class Loading:
 
     def _load(s):
         try: live = s.listing()   # HELD and the live Setups, read again with the list
-        except errors.Fail: return   # the last list is kept, as after a failed walk
+        except errors.Fail as f:
+            errors.raise_busy(f)
+            return   # the last list is kept, as after a failed walk
         out, ns, seen = {}, [], set()
         for src in sources(s.coll, live):
             try: w = search.walk(s.op, {"node": [src], "kind": ["in"], "dir": ["in"], "depth": ["1"], "lim": [str(LIMS["list_nodes"])]})
             except errors.Fail as f:
                 if f.status == 404: continue   # a source that does not exist lists nothing
+                errors.raise_busy(f)
                 return   # any other failure keeps the last list; the guard reads each automation again anyway
             for r in w.get("results", []):
                 if r["id"] in seen: continue
@@ -187,8 +191,9 @@ class Loading:
         # A sealed automation's identity is made when the automation is loaded, so it can be granted what it reads before its first run.
         for a in list(out.values()):
             ab = records_nodes.body_of(a)
-            if check.is_sealed(ab) and ab["run_as"] == writers.identity_of(s.op, a["id"]) and not records_nodes.node_or_none(ab["run_as"], ab["run_as"]):
-                try: s.sealed(a["id"], ab["run_as"], runs_chain.item_cause(a["id"], a["rev"], a["id"], 1, chain=s.fresh("load:%s" % a["id"], ab["run_as"])))
+            if check.is_sealed(ab) and ab["run_as"] == writers.identity_of(s.op, a["id"]):
+                try:
+                    _there = records_nodes.node_or_none(ab["run_as"], ab["run_as"]) or s.sealed(a["id"], ab["run_as"], runs_chain.item_cause(a["id"], a["rev"], a["id"], 1, chain=s.fresh("load:%s" % a["id"], ab["run_as"])))
                 except errors.Fail: runs_state.bump("errors")
 
     def listing(s):

@@ -52,17 +52,17 @@ class AgentStep:
                 n = records_nodes.node_or_none(who, on)
                 if not n or n.get("ended"): raise outcomes.Refused("agent: run_as or the person may not see the record of the step")
             return grant
-        still()
+        runs_steps.patient(still)
         hands = Hands(me, person, on, st["tools"], st["writes"], getattr(context.LOCAL, "hands", None))
         hands.prompted(st["prompt"], ctx)
         profile = _profile(person, st["model"])
         if not profile: raise outcomes.Refused("agent: the person has chosen no model for this role")
-        made = records_nodes.node_or_none(s.wid, item)
+        made = runs_steps.patient(lambda: records_nodes.node_or_none(s.wid, item))
         if not made: raise outcomes.Refused("agent: the work item is not there")
         job = str(uuid.uuid5(connections_broker.NS, "%s/%d/agent" % (item, i)))
         hands.cause = lambda name, args: s.wrote(ctx, cause, aid, on, ["agent", name, args])
         def ask(messages, n, left):
-            grant = still()
+            grant = runs_steps.patient(still)
             try:
                 return connections_broker.model_call(person, profile[0], dict(job=job, created=_text(made["at"]), model=profile[1], messages=messages,
                                                      max_tokens=1024, round=n, most_micro_usd=left, **({"grant": grant, "automation": me} if grant else {})))
@@ -181,13 +181,18 @@ class Hands:
         """judge() for the steps after the agent's: of any kind, for the package wrote the step, but seen by nobody who may not see what was read"""
         s.bounded(c, s.changed(ops, refs, results))
 
+    def shown(s, nid):
+        """The person is known to see the record. A read refused for now: not known, so the answer is withheld."""
+        try: return records_nodes.node_or_none(s.person, nid) is not None
+        except errors.Fail: return False
+
     def passed_on(s, value):
         """the answer as the model gets it: whole when the person sees every record in it, else withheld"""
         ids = set(agent_answers.record_ids(value))
         if s.wrote:
-            seen = s.person == s.me or all(records_nodes.node_or_none(s.person, x) for x in sorted(ids))
+            seen = s.person == s.me or all(s.shown(x) for x in sorted(ids))
             return agent_answers.public_result(value) if seen else {"done": True}
-        if s.person != s.me and (not ids or any(records_nodes.node_or_none(s.person, x) is None for x in sorted(ids))):
+        if s.person != s.me and (not ids or not all(s.shown(x) for x in sorted(ids))):
             return {"error": "the answer holds something the person this run is for may not see"}
         s.told |= ids; s.counted = s.counted or not ids
         return agent_answers.public_result(value)

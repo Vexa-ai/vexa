@@ -120,7 +120,7 @@ st = Store(); ACCTS = {}
 S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP, ALL=ALL,
                           AGENT=types.SimpleNamespace(v=None), kind_of=lambda k: k, erased=lambda p: False, psycopg=types.SimpleNamespace(Error=PgError),
                           reads=types.SimpleNamespace(walk=st.walk, find=st.find),
-                          connections=types.SimpleNamespace(new_account=lambda: [{"key": KEY}]))
+                          connections=types.SimpleNamespace(new_account=lambda **_k: [{"key": KEY}]))
 sys.path.insert(0, os.path.join(BRAIN, "shared", "stand")); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 loading.LIMS, loading.CEILS, _ = limits.check(limits_record())
 stand_in(S)

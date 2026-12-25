@@ -115,7 +115,7 @@ steps = [{"action": "write_fact", "on": "record", "body": {"kind": "t", "at": {"
 auto = {"kind": "Automation", "name": "t", "run_as": ME, "trigger": {"on": "change"}, "when": {"all": [op("eq", op("now_plus", 0), {"now": "time"})]}, "steps": steps}
 class Stop(Exception): pass
 class Fake(worker.Worker):
-    def __init__(s): s.autos = {AID: {"id": AID, "rev": 1, "body": auto}}; s.eff = {AID: {"x": 1}}; s.op = ME; s.wid = ME; s.run_failed = {}
+    def __init__(s): s.autos = {AID: {"id": AID, "rev": 1, "body": auto}}; s.eff = {AID: {"x": 1}}; s.op = ME; s.wid = ME; s.run_failed = {}; s.begun = set()
     def fresh(s, *a): return {"id": "c", "by": ME, "seen": []}
     def last_run(s, *a, **k): pass
     def step(s, i, st, ctx, ab, aid, item, cause):

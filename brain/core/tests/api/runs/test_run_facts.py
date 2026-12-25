@@ -29,7 +29,7 @@ nodes.body_of = lambda n: n.get("body", {}) if n else {}
 def check(name, cond, got=None):
     ok[0] = ok[0] and bool(cond); print(("PASS " if cond else "FAIL ") + name + ("" if cond else " :: %r" % (got,)))
 
-s = object.__new__(worker.Worker); s.op, s.wid, s.slots, s.run_failed, s.run_last, s.retried, s.restored, s.fe_left = "op", "wid", {}, {}, {}, {}, set(), {}
+s = object.__new__(worker.Worker); s.op, s.wid, s.slots, s.run_failed, s.run_last, s.retried, s.restored, s.unread, s.fe_left = "op", "wid", {}, {}, {}, {}, set(), {}, {}
 s.autos = {"slow": {"id": "slow", "rev": 1, "body": {"run_as": "me", "trigger": {"every": 86400, "retry": 600}}},
            "fast": {"id": "fast", "rev": 1, "body": {"run_as": "me", "trigger": {"every": 60}}},
            "evt": {"id": "evt", "rev": 1, "body": {"run_as": "me", "trigger": {"on": "create", "kind": "K"}}}}

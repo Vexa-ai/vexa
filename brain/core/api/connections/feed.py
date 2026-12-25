@@ -6,6 +6,7 @@ import time
 
 from core.api.connections import broker
 from core.api.connections import reader
+from core.api.request import errors
 from core.api.request import time_bound
 
 FEED_RECHECK_S, FEED_KEEP = 15.0, 500
@@ -94,7 +95,9 @@ def feed_join(h, me, owner, tid, d, call, args, after):
             if over and not new: break
             if time.monotonic() - checked >= FEED_RECHECK_S:
                 checked = time.monotonic()
-                if not feed_right(me, tid, d, owner, call, args): break   # the reader's right ended, or the node now binds other args: dropped
+                try: right = feed_right(me, tid, d, owner, call, args)
+                except errors.Fail: right = False   # not read now: the reader is dropped inside the open answer
+                if not right: break   # the reader's right ended, or the node now binds other args: dropped
     except (OSError, ValueError): pass
     finally:
         f.done(slot)

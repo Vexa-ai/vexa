@@ -47,10 +47,10 @@ class Worker(loading.Loading, triggers.Triggers, schedules.Schedules, fan_out.Fa
         s.coll = records_keys.key_id(operator, "worker:automations"); s.queue = records_keys.key_id(operator, "worker:queue")
         # What the change listener named since a loop's last turn (core/api/records/listener.py). Each starts true: the first turn reads
         # all.
-        s.changed = s.dirty = s.queue_named = True; s.enq = False; s.next_claim = 0.0; s.slots = {}; s.sched_why = {}; s.retry_at = {}; s.run_failed = {}; s.run_last = {}; s.retried = {}; s.restored = set(); s.fe_left = {}; s.fe_pos = {}; s.lk = threading.Lock()
+        s.changed = s.dirty = s.queue_named = True; s.enq = False; s.next_claim = 0.0; s.slots = {}; s.sched_why = {}; s.retry_at = {}; s.run_failed = {}; s.run_last = {}; s.retried = {}; s.unread = {}; s.restored = set(); s.fe_left = {}; s.fe_pos = {}; s.lk = threading.Lock()
         # more: the last read of the stream stopped before now, so the next turn reads on. next_read: when the stream is read with nothing
         # named.
-        s.more = False; s.next_read = 0.0
+        s.more = False; s.next_read = 0.0; s.again_due = False
         # where the operator kept the stream place, read while the worker has kept none of its own
         s.place_op = records_keys.key_id(operator, "worker:place")
         s.place = records_keys.key_id(records_keys.key_id(operator, "core:worker"), "worker:place"); s.place_made = False; s.next_save = 0.0
@@ -74,6 +74,7 @@ class Worker(loading.Loading, triggers.Triggers, schedules.Schedules, fan_out.Fa
         s.waits = False   # event items wait at the queue's head: the schedules wait for them too
         s.ends_named = True   # a change was named since the upkeep last looked for what ended with it
         s.wakes = {"triggers": s.wake, "schedules": threading.Event(), "queue": threading.Event(), "upkeep": threading.Event()}
+        s.begun = set()   # the items whose runs have begun their steps
         s.asked = {}   # when a slot's run may next be looked up, for one that another process ran
         s.lead_lk = threading.Lock(); s.lead_till = 0.0; s.first = False   # first: this process leads
 
@@ -116,8 +117,11 @@ class Worker(loading.Loading, triggers.Triggers, schedules.Schedules, fan_out.Fa
         identity is not made yet gets it from core_worker_ensure() first."""
         try: s.vals = {k: settings.core_setting(k) for k in ("worker_on", "broker_identity")}
         except Exception: s.vals = {}; return False
-        if s.vals.get("broker_identity") is not None and not calls.broker_ok(s.vals["broker_identity"]):
-            s.vals["broker_identity"] = None   # core_broker_ok, read again each time: a broker with operator rights counts as none
+        # core_broker_ok, read again each time: a broker with operator rights counts as none. A check refused for now is no answer: the
+        # turn is skipped, so hook events are not held and no hook automation is told the identity is unset
+        try:
+            if s.vals.get("broker_identity") is not None and not calls.broker_ok_now(s.vals["broker_identity"]): s.vals["broker_identity"] = None
+        except Exception: s.vals = {}; return False
         if s.vals.get("worker_on") is not True: return False
         if not s.limits(): return False
         if getattr(s, "op_ok", None) is None:

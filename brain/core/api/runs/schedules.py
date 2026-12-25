@@ -91,7 +91,7 @@ class Schedules:
                 word, e, slot, at = due
                 if word == "daily" and made_after(a, at): continue   # its time of day passed before it was made: it begins with its next
                 fe = records_nodes.body_of(a)["trigger"].get("for_each")
-                if a["id"] not in s.restored: s.restore(a, e, slot, fe)   # once per process: the state its last run fact left
+                if not s.rebuilt(a, e, slot, fe, t0): continue   # once per process: the state its last run fact left
                 left = left_.get(a["id"]) if fe else None
                 # its schedule was edited: the rest is dropped
                 if left and (left[0][0] != e or left[0][1] > slot): left_.pop(a["id"], None); left = None
@@ -131,14 +131,14 @@ class Schedules:
                 why = "the schedule could not %s: %s" % ("queue its items" if listed else "list its nodes", type(x).__name__)
                 # the exception's text: in the log only
                 print("worker: schedule %s: %s: %s" % (a.get("id"), why, str(x)[:120]), flush=True)
-                if slot is not None and not listed: s.slots[a["id"]] = (e, slot)
+                if slot is not None and not listed: s.not_listed(a["id"], e, slot, t0, x)
                 elif took and listed:   # queueing failed: the same share next time, not before a minute
                     if pos0 is None: s.fe_pos.pop(a["id"], None)
                     else: s.fe_pos[a["id"]] = pos0
                     s.retry_at[a["id"]] = t0 + 60
                 elif listed and i < len(todo):   # queueing a share's rest failed: the same rest, not before a minute
                     left_[a["id"]] = ((e, slot, at), todo[i:], info); s.retry_at[a["id"]] = t0 + 60
-                s.schedule_refused(a, slot, why, type(x).__name__)
+                s.schedule_refused(a, slot, why, type(x).__name__, busy=errors.for_now(x))
 
     def slot_ran(s, aid, b, word, e, starts, at):
         """The slot a run fact b is of: its item's input.slot when the item is of this schedule, else the slot of its time"""
@@ -146,6 +146,25 @@ class Schedules:
         inp = ib.get("input") if isinstance(ib.get("input"), dict) else {}
         mine = ib.get("automation") == aid and str(ib.get("trigger", "")).startswith("%s/%s/" % (word, e)) and forms.is_int(inp.get("slot"))
         return inp["slot"] if mine else starts(at)
+
+    def not_listed(s, aid, e, slot, t0, x):
+        """A listing raised x: the slot is marked. When the core was busy it is not: the same share of it is listed again, not before a
+        minute."""
+        if errors.for_now(x): s.retry_at[aid] = t0 + 60
+        else: s.slots[aid] = (e, slot)
+
+    def rebuilt(s, a, e, slot, fe, t0):
+        """restore() was done for this schedule, by now or before. While its reads are refused for now the slot waits and it is tried again,
+        after each pause of BUSY_WAITS; past the last one the slot goes on without it, as after a read that fails."""
+        aid = a["id"]; n = s.unread.get(aid, 0)
+        if aid in s.restored: return True
+        if n and s.retry_at.get(aid, 0) > t0: return False
+        try: s.restore(a, e, slot, fe)
+        except errors.Fail as f:
+            print("worker: schedule %s: the core was busy (%s), its state is not rebuilt yet" % (aid, f.status), flush=True); runs_state.bump("errors")
+            if n < len(runs_state.BUSY_WAITS):
+                s.restored.discard(aid); s.unread[aid] = n + 1; s.retry_at[aid] = t0 + runs_state.BUSY_WAITS[n]; return False
+        s.unread.pop(aid, None); return True
 
     def restore(s, a, e, slot, fe):
         """Rebuilds a schedule's state after a restart, the first time this process reads it: which slot ran, and whether its run failed.
@@ -155,7 +174,8 @@ class Schedules:
         The state comes from the automation's newest run fact: the slot it ran for (its item's input.slot, else the slot of its time), how
         it ended and when. For this slot, refused or failed: the slot is marked and run_failed is that time, so the retry goes on at the
         same pace, each under a key of its own. Done: the slot is marked and does not run again. No fact for this slot, or a read that
-        fails: nothing is changed, and the slot is queued under its own key, where an item already there runs once.
+        fails: nothing is changed, and the slot is queued under its own key, where an item already there runs once. A read refused for now
+        raises, and nothing is changed.
 
         Not rebuilt: a run fact that the automation's node refused (filed on the item instead), and a slot whose queueing failed before the
         restart, which runs under its first retry key."""
@@ -175,6 +195,7 @@ class Schedules:
             if b["state"] == "done": s.run_failed.pop(aid, None)
             else: s.run_failed[aid] = at
         except Exception as x:
+            errors.raise_busy(x)
             runs_state.bump("errors"); print("worker: schedule %s: its retry state was not rebuilt: %s: %s" % (aid, type(x).__name__, str(x)[:120]), flush=True)
 
     def ran_elsewhere(s, a, e, slot, t0):
@@ -182,7 +203,9 @@ class Schedules:
         most."""
         aid = a["id"]
         if s.asked.get(aid, 0) > t0: return
-        s.asked[aid] = t0 + 60; kept = s.slots.pop(aid, None); s.restore(a, e, slot, None)
+        s.asked[aid] = t0 + 60; kept = s.slots.pop(aid, None)
+        try: s.restore(a, e, slot, None)
+        except errors.Fail: runs_state.bump("errors")   # not read now: read again in a minute
         if kept is not None: s.slots.setdefault(aid, kept)
 
     def restore_each(s, a, word, e, slot, starts):
@@ -193,7 +216,7 @@ class Schedules:
         node). This slot, and its last node's item is queued, or it was the slot's empty run: the slot is marked and not listed again, and
         fe_pos goes on at next. This slot, and its last node is not queued (stopped halfway): fe_pos is from, so the listing gives the same
         share, and the items already queued write nothing. An older slot: fe_pos is next, and this slot is listed. No such fact, or a read
-        that fails: listed from the start."""
+        that fails: listed from the start. A read refused for now raises, and nothing is changed."""
         aid = a["id"]
         try:
             fs = (records_nodes.node_or_none(s.op, aid, ["run"]) or {}).get("facts") or []
@@ -215,6 +238,7 @@ class Schedules:
                 else: pos = fi.get("from")   # stopped halfway: the same share again
             if isinstance(pos, list): s.fe_pos[aid] = tuple(pos)   # none: from the start
         except Exception as x:
+            errors.raise_busy(x)
             runs_state.bump("errors"); print("worker: schedule %s: its for_each state was not rebuilt: %s: %s" % (aid, type(x).__name__, str(x)[:120]), flush=True)
 
     def empty_run(s, a, slot):
@@ -234,9 +258,11 @@ class Schedules:
         except Exception as x:
             runs_state.bump("errors"); print("worker: schedule %s: its empty run was not filed: %s: %s" % (aid, type(x).__name__, str(x)[:120]), flush=True)
 
-    def schedule_refused(s, a, slot, why, error):
+    def schedule_refused(s, a, slot, why, error, busy=False):
         """Says that a schedule slot queued nothing it should have: one refused run on the automation per (revision, error, slot). error:
-        the exception's type name, or one of SCHEDULE_WORDS; the exception's text is in the log only."""
+        the exception's type name, or one of SCHEDULE_WORDS; the exception's text is in the log only. busy: the core refused it for now,
+        and the slot is tried again: nothing is filed."""
+        if busy: return
         k = (a.get("rev"), error, slot)   # not the message: it may change on each try
         if s.sched_why.get(a.get("id")) == k: return
         s.sched_why[a.get("id")] = k; runs_state.bump("refused")
@@ -251,15 +277,16 @@ class Schedules:
         step's `on`), read as run_as, at most `top` (the automation's due_lead_seconds, its needs applied). The default when that node is
         not named or not readable, or its field holds no whole number >= 0. seen: the nodes already read for this slot (node -> value). What
         a record holds never raises out of here, since one record would stop the whole listing: for instance an id that the pattern lets
-        through and uuid refuses is a ValueError, and gives the default."""
+        through and uuid refuses is a ValueError, and gives the default. A read refused for now does: it says nothing of the record."""
         ld = d["lead"]
         try: tid = runs_steps.resolve(ld["on"], {"node": nid, "record": b, "run_as": me}, s.op)
-        except (outcomes.Refused, errors.Fail, ValueError, TypeError): return check.lead_default(d)
+        except (outcomes.Refused, errors.Fail, ValueError, TypeError) as f:
+            errors.raise_busy(f)
+            return check.lead_default(d)
         if tid not in seen:
             if tid == nid: seen[tid] = b.get(ld["field"])
             else:
-                try: t = records_nodes.node_or_none(me, tid)
-                except errors.Fail: t = None
+                t = records_nodes.node_or_none(me, tid)
                 seen[tid] = records_nodes.body_of(t).get(ld["field"]) if t else None
         return check.lead_read(d, seen[tid], top)
 SCHEDULES_S = 2.0   # one pass goes on for this long at most; the next goes on from where it stopped
