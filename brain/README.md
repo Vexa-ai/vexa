@@ -23,6 +23,21 @@ The image is `core/Dockerfile` and the chart `shared/deploy/helm/charts/brain`. 
 says what an install provides: a Postgres server, its two logins, the public key that callers' tokens are checked with, and the
 panel's address. Then install the example packages as [`packages/README.md`](packages/README.md) shows.
 
+The key pair that callers' tokens are signed and checked with is yours to make, once. Make it in a folder outside this clone: a
+file inside it is a change `pkg install` refuses. From `brain/`, with the packages of `core/api/requirements.txt` installed:
+
+    mkdir -m 700 ~/brain-keys
+    PYTHONPATH="$PWD" python3 -m core.api.request.caller_tokens keygen ~/brain-keys
+
+It writes the Ed25519 pair `signer.key` and `signer.pub`, and an ML-DSA-65 pair beside it (`signer.mldsa65.key`, `signer.mldsa65.pub`),
+used only when post-quantum tokens are switched on (`BRAIN_PQ_MODE`). Put `signer.pub` in a Kubernetes Secret and name that Secret
+in `secrets.signerPub.name`; `signer.key` is the private key that signs the installer's token (`SIGNER_KEY` in
+[`packages/README.md`](packages/README.md)). Any Ed25519 key pair in PEM files serves as well. Where the `cryptography` package has no
+ML-DSA-65, the command stops and makes no key; make the Ed25519 pair with OpenSSL instead:
+
+    openssl genpkey -algorithm ed25519 -out ~/brain-keys/signer.key
+    openssl pkey -in ~/brain-keys/signer.key -pubout -out ~/brain-keys/signer.pub
+
 No image of the brain is published yet. Build the two you need here, in `brain/`, and push them to a registry your cluster can
 pull from; the chart takes the broker's by the digest it has there (`broker.image.digest`):
 
