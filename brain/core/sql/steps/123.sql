@@ -17,6 +17,8 @@
 --              their records; and the whole erase, where that refusal stopped it. A record that stays named as a writer keeps its id only
 --              STAYS, where it went before: the limits the person set on others' records and one sum of what they used there, and a mark that says
 --              how many facts went. None of the three names the person: they stand in the name of "all"
+--              STOPPED first: an erase marks the person 'begin' in a transaction of its own before the broker is told, and every door refuses
+--              them as ended from then on; 'resume' takes it back when the erase did not run (core_erase_stop, the person's own only)
 -- Use          a use given back (zero or less) on a meter whose limit a newer setup dropped goes through, so long as the sum stays at zero or more
 -- Way back     a new step with the functions of step 122; the functions this step adds are then called by nothing
 -- from_sql: 31cc4c6e7942417d
@@ -314,6 +316,22 @@ CREATE OR REPLACE FUNCTION core_stranded() RETURNS TABLE (locked bigint, timed b
            AND NOT EXISTS (SELECT 1 FROM public.link r WHERE r.kind IN (2, 3) AND r.until IS NULL AND r.src NOT IN (SELECT node FROM gone)
                       AND r.dst = ANY (ARRAY(SELECT s.n UNION ALL SELECT a.anc FROM public.closure a WHERE a.node = s.n AND a.kind = 5))))
     FROM s $$;
+
+CREATE OR REPLACE FUNCTION core_erase_stop(stop boolean) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller(); now_op text;
+BEGIN
+  IF me IS NULL OR me = '00000000-0000-0000-0000-000000000001'::uuid THEN RAISE EXCEPTION 'only a person stops themselves for an erase' USING ERRCODE = '42501'; END IF;
+  IF me = public.core_operator() THEN
+    RAISE EXCEPTION 'this brain''s operator cannot be erased: "all" keeps a live operator' USING ERRCODE = '23514'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.node WHERE id = me) THEN RAISE EXCEPTION 'the caller is not a node' USING ERRCODE = '42501'; END IF;
+  IF EXISTS (SELECT 1 FROM public.fact WHERE node = me AND source = 'erase' AND body->>'op' = 'erase') THEN RETURN false; END IF;
+  now_op := (SELECT f.body->>'op' FROM public.fact f WHERE f.node = me AND f.source = 'erase' AND f.body->>'op' IN ('begin', 'resume')
+              ORDER BY f.id DESC LIMIT 1);
+  IF (now_op = 'begin') = stop THEN RETURN false; END IF;
+  IF NOT stop AND now_op IS NULL THEN RETURN false; END IF;
+  INSERT INTO public.fact (node, body, source) VALUES (me, jsonb_build_object('op', CASE WHEN stop THEN 'begin' ELSE 'resume' END), 'erase');
+  RETURN true;
+END$$;
 
 CREATE OR REPLACE FUNCTION core_erase_self(act_hash text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE me uuid := public.core_caller(); t uuid[]; named uuid[]; n uuid; acts jsonb; nn bigint; nl bigint; nf bigint; nf2 bigint; r jsonb;
