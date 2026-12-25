@@ -320,6 +320,69 @@ async def test_a_transcript_deleted_between_the_check_and_the_write_is_not_writt
     assert await redis_c.smembers(ACTIVE_MEETINGS_KEY) == set()
 
 
+async def test_a_segment_written_after_the_hash_read_empty_keeps_the_meeting_in_the_active_set(store, bus, redis_c):
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "Hello")])["payload"]))
+    await consume_segments(store, bus)
+
+    class WrittenAfterEmptyRead:
+        """The Redis client, and a new segment that reaches the hash just after the writer read it empty."""
+
+        def __init__(self):
+            self.pending = True
+
+        def __getattr__(self, name):
+            return getattr(redis_c, name)
+
+        async def _after(self, count):
+            if not count and self.pending:
+                self.pending = False
+                await store.append_segment(1, _seg("s2", 3.0, "world"))
+            return count
+
+        async def hlen(self, key):
+            return await self._after(await redis_c.hlen(key))
+
+        def pipeline(self, *args, **kwargs):
+            pipe = redis_c.pipeline(*args, **kwargs)
+            read = pipe.hlen
+
+            async def hlen(key):
+                return await self._after(await read(key))
+
+            pipe.hlen = hlen
+            return pipe
+
+    assert await flush_meeting_segments(WrittenAfterEmptyRead(), store, 1, now=later()) == 1
+    assert await redis_c.hlen(segments_hash_key(1)) == 1
+    assert await redis_c.smembers(ACTIVE_MEETINGS_KEY) == {b"1"}, "the new segment waits for the next tick"
+    assert await db_writer_tick(redis_c, store, now=later()) == 1
+    assert _durable_texts(store) == ["Hello", "world"]
+
+
+async def test_a_redis_error_in_the_empty_check_leaves_the_meeting_for_the_next_tick(store, redis_c):
+    from redis.exceptions import ConnectionError as RedisDown
+
+    await redis_c.sadd(ACTIVE_MEETINGS_KEY, "1")
+
+    class WatchFails:
+        def __getattr__(self, name):
+            return getattr(redis_c, name)
+
+        def pipeline(self, *args, **kwargs):
+            pipe = redis_c.pipeline(*args, **kwargs)
+
+            async def watch(*keys):
+                raise RedisDown("redis is away")
+
+            pipe.watch = watch
+            return pipe
+
+    assert await flush_meeting_segments(WatchFails(), store, 1, now=later()) == 0
+    assert await redis_c.smembers(ACTIVE_MEETINGS_KEY) == {b"1"}
+    assert await flush_meeting_segments(redis_c, store, 1, now=later()) == 0
+    assert await redis_c.smembers(ACTIVE_MEETINGS_KEY) == set()
+
+
 async def test_a_draft_withdrawn_while_it_is_stored_is_not_kept(store, bus, redis_c):
     await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "draft", completed=False)])["payload"]))
     await consume_segments(store, bus)

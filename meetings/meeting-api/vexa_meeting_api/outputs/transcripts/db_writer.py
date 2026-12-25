@@ -64,7 +64,7 @@ async def flush_meeting_segments(
     hash_key = segments_hash_key(meeting_id)
     raw = await redis_c.hgetall(hash_key)
     if not raw:
-        await _leave_active_set(redis_c, meeting_id)
+        await _leave_if_drained(redis_c, hash_key, meeting_id)
         return 0
     batch, done_fields = _settled(raw, threshold, now or datetime.now(timezone.utc))
     if batch:
@@ -79,10 +79,8 @@ async def flush_meeting_segments(
         await _drop_withdrawn(redis_c, sink, meeting_id, batch, raw)
     if done_fields:
         await _remove_unchanged(redis_c, hash_key, raw, done_fields)
-    if not await redis_c.hlen(hash_key):
-        await _leave_active_set(redis_c, meeting_id)
-        if batch:
-            await _settle_finalize_retry(sink, meeting_id)
+    if await _leave_if_drained(redis_c, hash_key, meeting_id) and batch:
+        await _settle_finalize_retry(sink, meeting_id)
     return len(batch)
 
 
@@ -230,6 +228,32 @@ async def _settle_finalize_retry(sink, meeting_id: int) -> None:
         await settle(meeting_id)
     except Exception:  # noqa: BLE001
         log.exception("db-writer: settling the finalize retry failed for meeting %s", meeting_id)
+
+
+async def _leave_if_drained(redis_c, hash_key: str, meeting_id: int) -> bool:
+    """Take the meeting out of the active set while its hash is empty, the check and the removal in one
+    transaction: a segment written in between ends the transaction and keeps the meeting in the set,
+    so the next tick flushes it. Returns whether the hash was empty. A Redis error before the hash was
+    read answers False and leaves the meeting in the set; a failed removal after it was read empty
+    answers True, since set upkeep is best-effort."""
+    from redis.exceptions import WatchError
+
+    try:
+        async with redis_c.pipeline(transaction=True) as pipe:
+            await pipe.watch(hash_key)
+            if await pipe.hlen(hash_key):
+                return False
+            pipe.multi()
+            pipe.srem(ACTIVE_MEETINGS_KEY, str(meeting_id))
+            try:
+                await pipe.execute()
+            except WatchError:
+                return False
+            except Exception:  # noqa: BLE001 — the hash was empty
+                pass
+    except Exception:  # noqa: BLE001 — the next tick reads the hash again
+        return False
+    return True
 
 
 async def _leave_active_set(redis_c, meeting_id: int) -> None:
