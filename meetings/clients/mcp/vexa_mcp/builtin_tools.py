@@ -21,6 +21,13 @@ from .tool_models import (_DB_ID_DESC, _DELETE_ASKED_DESC, _DELETE_REFUSED, _ID_
 TRANSCRIPT_PAGE = 200
 
 
+#: The meeting statuses in which a bot is in the meeting or on its way in (meeting-api's running statuses,
+#: without ``stopping``: that bot is leaving).
+BOT_IN_MEETING_STATUSES = frozenset({
+    "requested", "joining", "awaiting_admission", "needs_help", "needs_human_help", "active",
+})
+
+
 def with_meeting_refs(result: Any) -> Any:
     """Each meeting carries its FULL REFERENCE, ``ref: [[meeting:<id>]]``: many meetings
     share a title, so every meeting is named by a full reference. The agent copies it into
@@ -144,16 +151,19 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
         try:
             return await make_request("POST", url, api_key, payload)
         except HTTPException as e:
-            # Common idempotency case: the meeting already exists for this key.
+            # A 409 is a bot already in this meeting, or another refusal (a stop that wins, a stored
+            # sign-in busy elsewhere). Its detail always goes back; a meeting only when a bot runs in it.
             if e.status_code == 409:
-                meetings = await make_request("GET", f"{base_url}/meetings", api_key)
                 platform = payload.get("platform")
                 native = payload.get("native_meeting_id")
-                if isinstance(meetings, list):
-                    for m in meetings:
-                        if isinstance(m, dict) and m.get("platform") == platform and m.get("native_meeting_id") == native:
-                            return {"status": "already_exists", "meeting": m}
-                return {"status": "already_exists", "detail": getattr(e, "detail", None)}
+                answer: Dict[str, Any] = {"status": "already_exists", "detail": getattr(e, "detail", None)}
+                meetings = await make_request("GET", f"{base_url}/meetings", api_key, params={"platform": platform})
+                rows = meetings.get("meetings") if isinstance(meetings, dict) else None
+                for m in rows if isinstance(rows, list) else []:
+                    if (isinstance(m, dict) and m.get("platform") == platform and m.get("native_meeting_id") == native
+                            and m.get("status") in BOT_IN_MEETING_STATUSES):
+                        return {**answer, "meeting": m}
+                return answer
             raise
 
     # `get_bot_status` and `get_recording` are meetings' own tools now (meetings/meeting-api/mcp.tools.v1.json,

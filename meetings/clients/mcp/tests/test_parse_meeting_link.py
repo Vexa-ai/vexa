@@ -116,6 +116,18 @@ class TestTeamsEnterpriseShort:
         r = parse("https://dod.teams.microsoft.us/meet/12345678901234")
         assert r.teams_base_host == "dod.teams.microsoft.us"
 
+    def test_new_web_app_host(self):
+        # teams.cloud.microsoft is the new Teams web app; meeting-api builds the join URL on it
+        # (TEAMS_HOST_SUFFIXES), so the parser hands the host on as for every Teams host.
+        r = parse("https://teams.cloud.microsoft/meet/2345678901234?p=abc")
+        assert r.platform == "teams"
+        assert r.native_meeting_id == "2345678901234"
+        assert r.passcode == "abc"
+        assert r.teams_base_host == "teams.cloud.microsoft"
+
+    def test_new_web_app_suffix_spoof_is_not_claimed(self):
+        assert_422("https://teams.cloud.microsoft.evil.example/meet/2345678901234?p=abc")
+
     def test_v2_deep_link(self):
         r = parse("https://teams.microsoft.com/v2/?meetingjoin=true#/meet/12345678901234?p=TESTTEAMSPASSCODE3&anon=true&deeplinkId=c34d42b3")
         assert r.platform == "teams"

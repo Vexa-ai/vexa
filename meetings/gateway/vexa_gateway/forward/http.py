@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from contextlib import AsyncExitStack
 from typing import Awaitable, Callable, Optional, Tuple, TypeVar, Union
 
@@ -25,6 +26,11 @@ from vexa_gateway.ports import DownstreamClient, StreamedResponse
 #: after the request may have left is never repeated.
 CONNECT_RETRY_WINDOW_S = 20.0
 _CONNECT_BACKOFF_S = (0.25, 0.5, 1.0, 2.0)
+
+#: The whole of a buffered forward, from the request's arrival, its admission and connection attempts included,
+#: when the caller names no deadline: the client's own deadline holds each phase of one attempt only. The MCP's
+#: tool call waits 35 s, so it still gets the gateway's answer that names the hop.
+FORWARD_BUDGET_S = 30.0
 
 #: Answer headers the MCP transport is carried by. Dropping `mcp-session-id` would break the session.
 MCP_HEADERS = ("mcp-session-id", "mcp-protocol-version")
@@ -50,8 +56,11 @@ class Forwarder:
                        timeout: Optional[float] = None) -> Response:
         """The ordinary forward: admit, send, return the service's status and body unchanged.
 
-        ``timeout`` replaces the client's own deadline for this one call.
+        ``timeout`` replaces the client's own deadline for this one call, and is then also the deadline of the
+        whole forward; without it the whole forward has ``FORWARD_BUDGET_S``. Both count from the request's
+        arrival, so the time admission took is spent from them.
         """
+        arrived = time.monotonic()
         headers, refusal = await self._admission.admit(method, request, api_key=api_key)
         if refusal is not None:
             return refusal
@@ -62,10 +71,14 @@ class Forwarder:
             return await self._downstream.request(
                 method, url, headers=headers, params=dict(request.query_params) or None, content=content, **deadline)
 
+        left = (FORWARD_BUDGET_S if timeout is None else timeout) - (time.monotonic() - arrived)
         try:
-            answer = await _until_connected(send)
+            async with asyncio.timeout(max(left, 0.0)):
+                answer = await _until_connected(send)
+        except TimeoutError:
+            return fault_response(url, httpx.TimeoutException("the forward's deadline passed"), method=method)
         except (httpx.InvalidURL, httpx.RequestError) as error:
-            return fault_response(url, error)
+            return fault_response(url, error, method=method)
         _log("downstream_forwarded", method, url, answer.status_code)
         return Response(content=answer.content, status_code=answer.status_code,
                         media_type=answer.headers.get("content-type", "application/json"),
@@ -110,7 +123,7 @@ class Forwarder:
         if isinstance(opened, Response):
             return opened
         if opened.is_event_stream:
-            return StreamingResponse(opened.body(), headers={"Content-Type": "text/event-stream", **UNBUFFERED})
+            return opened.streaming(headers={"Content-Type": "text/event-stream", **UNBUFFERED})
         return await opened.buffered("application/json")
 
     async def _open(self, method: str, url: str, request: Request, headers: dict, *, content=None,
@@ -158,15 +171,37 @@ class _Opened:
     def relayed(self, default_type: str, keep: Tuple[str, ...], extra: Optional[dict] = None) -> Response:
         """The answer under its own status and type, streamed."""
         headers = self._upstream.headers
-        return StreamingResponse(self.body(), status_code=self._upstream.status_code,
-                                 media_type=headers.get("content-type") or default_type,
-                                 headers={**_kept(headers, keep), **(extra or {})})
+        return self.streaming(status_code=self._upstream.status_code,
+                              media_type=headers.get("content-type") or default_type,
+                              headers={**_kept(headers, keep), **(extra or {})})
+
+    def streaming(self, **kwargs) -> StreamingResponse:
+        """The body as a streamed answer that closes the upstream stream however the answer ends."""
+        return _ClosingStream(self._stack, self.body(), **kwargs)
 
     async def buffered(self, default_type: str) -> Response:
         """The answer read to its end."""
         content = b"".join([chunk async for chunk in self.body()])
         return Response(content=content, status_code=self._upstream.status_code,
                         media_type=self._upstream.headers.get("content-type") or default_type)
+
+
+class _ClosingStream(StreamingResponse):
+    """A streamed answer that closes its upstream stream when it ends, sent or not.
+
+    A client that leaves before the first piece is sent ends the answer before ``body`` starts, so ``body``
+    alone would never close the stream.
+    """
+
+    def __init__(self, stack: AsyncExitStack, content, **kwargs) -> None:
+        super().__init__(content, **kwargs)
+        self._stack = stack
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            await self._stack.aclose()
 
 
 async def _until_connected(send: Callable[[], Awaitable[T]]) -> T:
@@ -198,25 +233,33 @@ def _log(event: str, method: str, url: str, status: int) -> None:
               fields={"method": method, "path": url, "downstream_status": status})
 
 
-def fault_response(url: str, error: Exception) -> Response:
+#: Methods whose repeat changes nothing: a timeout on any other may have left the request carried out.
+_SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+
+
+def fault_response(url: str, error: Exception, *, method: Optional[str] = None) -> Response:
     """What the caller is told when a hop failed.
 
     A URL that cannot be read is the caller's path parameter: 400. A service that is slow is a 504, one that
     cannot be reached a 502. The body names the hop (``gateway → meeting-api``) and says the service is
-    Vexa's own, so nobody blames a connected provider or the caller's account.
+    Vexa's own, so nobody blames a connected provider or the caller's account. A timeout on a ``method`` that is
+    not safe to repeat says the request may have been carried out, so nobody repeats it blind.
     """
     if isinstance(error, httpx.InvalidURL):
         return invalid_path_param_response()
     service = _service_of(url)
     timed_out = isinstance(error, httpx.TimeoutException)
     happened = "did not answer the gateway in time" if timed_out else "could not be reached by the gateway"
+    next_step = ("It may still have carried out the request: check before you repeat it."
+                 if timed_out and method is not None and method.upper() not in _SAFE_METHODS
+                 else "Retry in a moment.")
     body = {
         "detail": "upstream timeout" if timed_out else f"upstream unreachable: {type(error).__name__}",
         "reason": "upstream_timeout" if timed_out else "upstream_unreachable",
         "source": "vexa",
         "hop": f"gateway → {service}",
         "message": (f"Vexa's {service} {happened}. This is Vexa's own service, not the connected service or your "
-                    "account. Retry in a moment."),
+                    f"account. {next_step}"),
     }
     return Response(content=json.dumps(body, ensure_ascii=False), status_code=504 if timed_out else 502,
                     media_type="application/json")
