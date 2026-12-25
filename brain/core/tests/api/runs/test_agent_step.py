@@ -147,7 +147,7 @@ C.add("nothing of the check stays on the thread", not hasattr(agent_step.context
 w = World([said(call=use("set_summary", id=HIDDEN)), said("Done.")]); w.run()
 C.add("what a write answers is told only when the person may see it", w.told() == {"done": True}, w.told())
 w = World([said(call=use("read_note", id=NOTE)), said("Done.")]); w.away = 1; got = w.run()
-C.add("what the person is not known to see now is not told, and the run goes on", got == "Done." and "may not see" in w.told().get("error", ""), (got, w.told()))
+C.add("what the person is not known to see now is not told, and the run goes on", got == "Done." and "cannot be checked now" in w.told().get("error", ""), (got, w.told()))
 w = World([said(call=use("read_note", id="refused")), said("Done.")]); w.run()
 C.add("a tool's refusal is told without its words", w.told() == {"error": "the tool refused", "status": 409}, w.told())
 

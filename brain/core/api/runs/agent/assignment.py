@@ -136,6 +136,9 @@ class Assignment:
             if refusal.get("reason") == "stale_revision":
                 return {"error":"No committed result: the record changed after it was read. Read it again with get_node "
                                 "and change only what the task needs.", "reason":"stale_revision"}
+            if refusal.get("reason") == "not_allowed":
+                return {"error":"No committed result: this call is not allowed here, and trying it again will not change that.",
+                        "reason":"not_allowed"}
             return {"error":"No committed result. Check the arguments and try again."}
         value = reply["structuredContent"]
         if self.effects:

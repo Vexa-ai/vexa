@@ -1012,6 +1012,19 @@ for name, held, entry in (("already the declared calls", {"kind": "Grant", "call
                           ("none declared and none held", {"kind": "Grant"}, GOOD)):
     connections_grants.grant_now = lambda p, g, held=held: (held, 5)
     C.add("existing: a Grant with %s is left as it is" % name, agw(w=EXISTING, entry=entry) is True and len(WRITES) == 1, WRITES)
+# at sign-in (no consent to an account just now) a Grant is only narrowed: a declaration that would let it do more waits for a consent
+EXISTING_W = [{"id": GID7, "rev": 4, "existing": True}]
+for name, held, want, edit in (
+        ("a Grant with no calls is narrowed to the declared ones", {"kind": "Grant"}, GMAIL, {"set": {"calls": GMAIL}}),
+        ("a Grant is narrowed to fewer of its calls", {"kind": "Grant", "calls": GMAIL}, GMAIL[:1], {"set": {"calls": GMAIL[:1]}}),
+        ("a declaration that names no calls any more does not widen a narrowed Grant", {"kind": "Grant", "calls": GMAIL}, None, None),
+        ("a declaration that adds a call does not widen a narrowed Grant", {"kind": "Grant", "calls": GMAIL[:1]}, GMAIL, None),
+        ("a declaration that names other calls does not change a narrowed Grant", {"kind": "Grant", "calls": GMAIL[:1]}, ["gmail.labels.list"], None)):
+    connections_grants.grant_now = lambda p, g, held=held: (held, 5)
+    WRITES.clear(); FakeServer.write = staticmethod(mk_write())
+    d = dict(GOOD, broker=BRK2, **({"calls": want} if want else {}))
+    got = connections_grants.calls_as_declared(PERS, EXISTING_W, d)
+    C.add("sign-in: " + name, got is bool(edit) and WRITES == ([(PERS, [dict({"op": "edit", "id": GID7, "rev": 5}, **edit)])] if edit else []), (got, WRITES))
 connections_grants.grant_now = lambda p, g: None
 C.add("existing: a Grant the person cannot read is not edited", agw(w=EXISTING, entry=dict(GOOD, calls=GMAIL)) is True and len(WRITES) == 1, WRITES)
 connections_grants.grant_now = _now0

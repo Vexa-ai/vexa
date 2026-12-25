@@ -55,4 +55,10 @@ def failing(caller, nid, rev, q=None): raise RuntimeError("no free connection")
 triggers.records_nodes.get_revision = failing
 triggers.Triggers.fire(w, ME, EVS, [auto("on-g", "g")])
 C.add("a read that fails with a database error: the event is still fired, the node as it is now deciding", sorted(queued) == [("on-g", 10), ("on-g", 11)], queued)
+queued.clear()
+def busy(caller, nid, rev, q=None): raise triggers.errors.Fail(503, "busy, retry", reason="busy")
+triggers.records_nodes.get_revision = busy
+try: triggers.Triggers.fire(w, ME, EVS, [auto("on-g", "g")]); got = "fired"
+except triggers.errors.Fail as f: got = f.status
+C.add("a revision read refused for now: fire() raises and is tried again, the node as it is now does not decide", got == 503 and queued == [], (got, queued))
 C.done("change_field")

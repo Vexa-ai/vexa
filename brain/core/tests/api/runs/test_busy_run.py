@@ -187,6 +187,16 @@ check("before: busy past the last pause: it ends as failed, said once, and is no
 check("before: ...and it says the core refused it for now, not an internal error", st.done[0][1]["failed"] == outcomes.BUSY % 503
       and st.runs()[0].get("reason") == "core refused", (st.done, st.runs()))
 
+# right after an item busy past its last pause, the next gets only the first BUSY_STEP pauses: the runners do not all sleep a minute each
+st, w = world([NOTE]); st.busy = {CARD: 99}
+with quiet(): w.run_held(item(st), None)
+st.busy = {CARD: state.BUSY_STEP + 1}
+with quiet(): w.run_held(item(st), None)
+check("overload: after an item busy past its last pause, the next one gets only the first pauses", [x["state"] for x in st.runs()] == ["failed", "failed"], st.runs())
+w.busy_cut_till = 0.0; st.busy = {CARD: state.BUSY_STEP + 1}
+with quiet(): w.run_held(item(st), None)
+check("overload: ...and once that has passed, every pause again", [x["state"] for x in st.runs()] == ["failed", "failed", "done"], st.runs())
+
 st, w = world([NOTE]); c = item(st); st.busy = {CARD: 99}; real = st.refuse
 def lost(nid):
     if st.busy.get(nid): context.LOCAL.kept.lost = True
@@ -367,6 +377,8 @@ passes = getattr(errors, "passes", lambda e: True)
 check("lasting: only a fault that clears on retry passes", passes(psycopg.OperationalError("no connection")) and
       passes(psycopg.errors.DeadlockDetected("x")) and not passes(psycopg.errors.InsufficientPrivilege("x"))
       and not passes(psycopg.errors.InvalidTextRepresentation("x")))
+check("lasting: an error the client itself raised, with no SQLSTATE, is no busy database", not passes(psycopg.ProgrammingError("query parameters"))
+      and not passes(psycopg.InterfaceError("the cursor is closed")) and not passes(psycopg.DataError("cannot dump")))
 st, w = world([NOTE]); st.fake.tx = LastingTx
 try: got = calls.broker_ok_now(u(0xB0))
 except Fail as f: got = f.status

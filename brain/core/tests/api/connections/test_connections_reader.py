@@ -85,6 +85,9 @@ def words(f):
     try: f()
     except FakeServer.Fail as e: return e.msg
 C.add("no Grant: the refusal says why", words(lambda: reader.reader_read(ME, NODE, "transcript.get")) == "connect first")
+broker.door_request = lambda *x, **k: (409, {"status": "refused", "reason": "grant_call_undeclared"})
+C.add("the broker's own refusal word reaches the node's owner", words(lambda: reader.reader_read(OWNER, NODE, "transcript.get")) == "grant_call_undeclared")
+C.add("...but not another reader: the owner's connection state is the owner's", words(lambda: reader.reader_read(ME, NODE, "transcript.get")) == "the connection refused")
 broker.door_request = lambda *x, **k: (502, {"status": "failed", "reason": "the broker did not answer (TimeoutError)"})
 C.add("a broker fault is named only as a fault", words(lambda: reader.reader_read(ME, NODE, "transcript.get")) == "the connection failed")
 # connections off: nothing at all

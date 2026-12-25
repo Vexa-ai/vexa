@@ -114,14 +114,22 @@ def door_grant(person, connection, automation, broker, call=None):
     return (None, why) if why else (gid, None)
 
 
+def not_granted(why, call):
+    """the door's refusal when door_grant found no good Grant -> (http status, answer): 403 not_covered, naming the call, when the
+    person's Grant is good but its calls leave this one out, since connecting again writes the same calls; else 409 "connect first"."""
+    if call is not None and why == grants.NOT_COVERED % call:
+        return 403, {"status": "refused", "reason": "not_covered: this connection does not allow %s" % call}
+    return 409, {"status": "refused", "reason": "connect first"}
+
+
 def door_request(person, connection, call, args, automation, broker, press=None, by=None, relay=False):
     """one broker.v1 request from the connections door, `as` the owner under their Grant, no run_as and no cause -> (http status,
-    answer). No Grant `active`: 409 "connect first", nothing sent. The answer the broker gives is passed back as it is (broker.v1).
+    answer). No Grant `active`: 409 "connect first", nothing sent (not_granted). The answer the broker gives is passed back as it is (broker.v1).
     press (with by, the signed-in caller): the caller's id for one press. The request_id is derived from them, so the same press sent twice
     (any hop re-sending a POST) is one call: the second is answered with the first's kept answer (request_id, by the contract).
     relay: the owner's relay door: the broker answers and keeps no copy, and only for a call its pin lists as a relay."""
     gid, why = door_grant(person, connection, automation, broker, call)
-    if why: return 409, {"status": "refused", "reason": "connect first"}
+    if why: return not_granted(why, call)
     rid = str(uuid.uuid5(NS, "door-press|%s|%s|%s" % (by or person, person, press))) if press else str(uuid.uuid4())
     req = {"v": 1, "request_id": rid, "connection": connection, "call": call, "args": args, "as": person, "grant": gid,
            "sent_at": clock.now_text()}
@@ -136,7 +144,7 @@ def door_stream(person, connection, call, args, automation, broker, after=None):
     """one broker.v1 stream call from the connections door -> (200, the open response: application/x-ndjson lines {mark, line}) or
     (status, why). No Grant `active`: 409 "connect first", nothing sent."""
     gid, why = door_grant(person, connection, automation, broker, call)
-    if why: return 409, {"status": "refused", "reason": "connect first"}
+    if why: return not_granted(why, call)
     body = {"v": 1, "stream_id": str(uuid.uuid4()), "connection": connection, "call": call, "args": args, "as": person, "grant": gid,
             "sent_at": clock.now_text()}
     if isinstance(after, int) and not isinstance(after, bool) and after >= 0: body["after"] = after
@@ -155,7 +163,7 @@ def door_bytes(person, connection, call, args, rng, automation, broker):
     """one bytes call from the connections door -> (200, the open response: its status and headers, the bytes as
     they arrive) or (status, why). No Grant `active`: 409 "connect first", nothing sent."""
     gid, why = door_grant(person, connection, automation, broker, call)
-    if why: return 409, {"status": "refused", "reason": "connect first"}
+    if why: return not_granted(why, call)
     body = {"v": 1, "bytes_id": str(uuid.uuid4()), "connection": connection, "call": call, "args": args, "as": person, "grant": gid,
             "sent_at": clock.now_text()}
     if rng: body["range"] = rng

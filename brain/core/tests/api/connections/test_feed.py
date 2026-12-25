@@ -147,4 +147,14 @@ C.add("a stalled reader is cut off after FEED_LAG_S, and the feed reads every li
       until(lambda: f5.lines and f5.lines[-1][0] == 1100) and stuck in f5.cut and stuck not in f5.need, (f5.lines[-1:], len(f5.cut)))
 GATE.set()
 
+# 6. a reader that stops reading does not hold back a reader that keeps up: it is cut off at once, not after FEED_LAG_S
+GATE.clear(); OPENED.clear(); feed.FEEDS.clear(); feed.FEED_LAG_S = 60.0
+stuck = object()
+f6 = feed.feed_get(("conn-a", "me", "two", json.dumps({"m": 1}, sort_keys=True, separators=(",", ":"))), "me", D, "two", {"m": 1}, None, stuck)[0]
+until(lambda: len(f6.lines) > feed.FEED_KEEP)
+live = H(); tl = join(live, None, "two")
+C.add("a reader that keeps up gets every line while another has stopped reading, and the stopped one is cut off",
+      until(lambda: live.marks()[-1:] == [1100], 3.0) and stuck in f6.cut and OPENED == [None], (live.marks()[-1:], len(f6.cut), OPENED))
+GATE.set(); tl.join(5)
+
 C.done("test_feed")
