@@ -377,6 +377,10 @@
       "left": "a page about the agent, the terminal or the signals, which left"
     },
     {
+      "from": "(docs|shared/docs)/test-scenarios/",
+      "left": "notes of a past test campaign; each check they listed is described beside its own test"
+    },
+    {
       "from": "README\\.md$",
       "left": "a page of a folder that is gone; the README of the folder above it says what is there now"
     }

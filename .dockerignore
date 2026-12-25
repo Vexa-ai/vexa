@@ -29,7 +29,6 @@ meetings/clients/python/
 shared/docs/adr/
 shared/docs/changelog.d/
 shared/docs/docs/
-shared/docs/test-scenarios/
 shared/docs/views/
 shared/docs/*.md
 # Contracts and compose files of the deployment itself: no image reads them.

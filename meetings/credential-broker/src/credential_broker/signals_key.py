@@ -4,9 +4,8 @@
     python -m credential_broker.signals_key delete <name>
 
 Run inside the broker's container (same environment, same store). The value is read from stdin so
-it never appears in a process list or a shell history, and nothing here prints it. The company
-policy then names it: `model_signals: {adapter: jev, route: typesafe/jev-1.13, secret_ref:
-broker:signals/<name>}`.
+it never appears in a process list or a shell history, and nothing here prints it. The signal
+model's settings then refer to it as `secret_ref: broker:signals/<name>`.
 """
 from __future__ import annotations
 

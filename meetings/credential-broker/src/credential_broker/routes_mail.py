@@ -5,9 +5,9 @@ in the deployment's environment — and the relay password lives HERE, named by 
 (`VEXA_MAIL_SMTP_PASSWORD_REF=broker:mail/<name>`). The operator stores it once with
 `python -m credential_broker.mail_secret put <name>` (the value on stdin, never an argument).
 
-Who reads it: flows, the deployment's one mail sender (`flows_steps.mail_secret`), with the broker
-key it already holds — the `sensors` role key (ADR-0050). No new role and no new key file: the key
-is flows' service identity at the broker, and this route widens it by exactly one read.
+Who reads it: the deployment's one mail sender, with the broker key it already holds — the
+`sensors` role key (ADR-0050). No new role and no new key file: the key is the mail sender's service
+identity at the broker, and this route widens it by exactly one read.
 
 Bounds: only the `sensors` role reaches it, it carries no X-Vexa-Identity (no person is in the loop),
 and it reads ``service/mail/<name>`` and no other path — the name is one lowercase segment, so it

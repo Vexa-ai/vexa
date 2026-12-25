@@ -1,6 +1,6 @@
 """The connection policy, enforced at the broker as well.
 
-The agent-role caller resolves the administrator's `_global/POLICIES.md` (narrowed by the person) and forwards
+The agent-role caller resolves the administrator's connection policy (narrowed by the person) and forwards
 the answer with each action as `ActionPolicy`; it refuses first. The broker refuses again, here, so
 the rules hold for anything that reaches the broker: the content of a calendar change or a draft is
 held to the forwarded lists, and a worker without a person in the loop is served an account READ only
@@ -12,8 +12,8 @@ regime alone decides. The forwarded policy is the caller's word; it may narrow a
 one (ADR-0040). Absent a forwarded policy the safe defaults apply (no
 background use, no attendee mail, the primary calendar only, no attachments).
 
-Every refusal is a 409 whose sentence names the policy key, so the person knows which line of
-`POLICIES.md` (or of their own setting) said no.
+Every refusal is a 409 whose sentence names the policy key, so the person knows which line of the
+administrator's policy (or of their own setting) said no.
 """
 from __future__ import annotations
 
