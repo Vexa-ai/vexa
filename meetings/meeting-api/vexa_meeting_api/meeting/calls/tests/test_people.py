@@ -239,3 +239,29 @@ def test_a_full_call_says_so_before_it_gives_a_token(call, monkeypatch):
     assert back.status_code == 200, back.text
     call.rooms.rooms[call.room]["participants"].remove(second)
     assert call.post("guest", invite=call.invite, name="Cy").status_code == 200
+
+
+def test_a_join_goes_on_when_the_people_in_the_call_cannot_be_counted(call, monkeypatch):
+    async def refused(room):
+        raise LiveKitRefused("ListParticipants", 503)
+    monkeypatch.setattr(call.rooms, "list_participants", refused)
+    r = call.post("guest", invite=call.invite, name="Bo")
+    assert r.status_code == 200, r.text
+    assert r.json()["token"]
+
+
+def test_a_bad_call_setting_is_named_as_such_on_a_join(call, monkeypatch):
+    monkeypatch.setenv("CALL_MAX_PARTICIPANTS", "many")
+    r = call.post("guest", invite=call.invite, name="Bo")
+    assert r.status_code == 503, r.text
+    assert "not set up correctly" in r.json()["detail"]
+
+
+async def test_the_room_service_tells_a_room_that_is_gone_when_it_lists_people():
+    service, asked = _service(httpx.Response(404, json={"code": "not_found"}))
+    with pytest.raises(NoSuchCall):
+        await service.list_participants("call-a")
+    assert asked == [("ListParticipants", {"room": "call-a"})]
+    service, _ = _service(httpx.Response(500))
+    with pytest.raises(LiveKitRefused):
+        await service.list_participants("call-a")

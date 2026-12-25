@@ -87,7 +87,14 @@ class RoomService:
             raise
 
     async def list_participants(self, room: str) -> list[dict]:
-        return list((await self._call("ListParticipants", room, {"room": room})).get("participants") or [])
+        """The people in the room; `NoSuchCall` when the room is not there."""
+        try:
+            answer = await self._call("ListParticipants", room, {"room": room})
+        except LiveKitRefused as e:
+            if e.status == 404:
+                raise NoSuchCall() from e
+            raise
+        return list(answer.get("participants") or [])
 
     async def delete_room(self, room: str) -> None:
         await self._call("DeleteRoom", room, {"room": room})

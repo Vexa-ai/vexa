@@ -130,6 +130,10 @@ async def _answer(step: Awaitable[Any]) -> Any:
         raise HTTPException(status_code=422, detail=str(e))
     except CallFull:
         raise HTTPException(status_code=409, detail=CALL_FULL)
+    except CallsMisconfigured as e:
+        log_event("calls_misconfigured", audience="system", level="error", span="calls",
+                  fields={"setting": e.setting, "minimum": e.minimum})
+        raise HTTPException(status_code=503, detail=str(e))
     except OwnServerUnavailable as e:
         raise HTTPException(status_code=503, detail={"error": "own_server_unavailable", "message": str(e)})
     except CallServerFailed as e:
