@@ -124,13 +124,13 @@ CREATE TRIGGER link_sweep_u AFTER UPDATE OF until ON link FOR EACH ROW WHEN (OLD
 -- group, until the permission's own end, with a mark on the record: a fact of source grant-sight that names the group and the permission.
 -- When the permission ends sooner (its record is ended, or a fact says it is revoked or expired) the link ends in the same transaction, so no
 -- read ever finds the sight without the permission. A link without the mark, or written by another hand than the mark, is not touched.
-CREATE INDEX fact_sight_through ON fact ((body->>'grant')) WHERE source = 'grant-sight';
-
+-- The marks are few, one or two for each such link, and are read by their kind (fact_kind_node): an index of their own would have to read the
+-- whole table of facts once to be made.
 CREATE FUNCTION core_sight_end(permission uuid) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE m record; n integer := 0; k integer; was text := current_setting('core.sweep', true);
 BEGIN
   FOR m IN SELECT DISTINCT f.node, f.body->>'group' AS grp, f.by AS writer FROM public.fact f
-            WHERE f.source = 'grant-sight' AND f.body->>'grant' = permission::text AND pg_input_is_valid(f.body->>'group', 'uuid') ORDER BY 1, 2, 3 LOOP
+            WHERE f.body->>'kind' = 'grant-sight' AND f.source = 'grant-sight' AND f.body->>'grant' = permission::text AND pg_input_is_valid(f.body->>'group', 'uuid') ORDER BY 1, 2, 3 LOOP
     PERFORM set_config('core.sweep', '1', true);
     DELETE FROM public.link l USING LATERAL (                -- only while the newest mark of the link's writer still names this permission
         SELECT x.by, x.body FROM public.fact x WHERE x.node = m.node AND x.body->>'kind' = 'grant-sight' AND x.source = 'grant-sight' AND x.body->>'group' = m.grp AND x.by = m.writer

@@ -13,9 +13,9 @@
 --              nobody gives up the last right to change a record when only an erased person would hold one
 --              sight given through a permission ends in the same transaction as the permission
 --              an automation or a setup that has ended vouches for no identity in a release
--- Way back     a new step with the functions of step 121, without the triggers permission_ended and permission_revoked and the index
---              fact_sight_through. core_declared_right and lapse_sweep may stay, emptied, since nothing else keeps them. A later run of this
---              step finds the two tables, the index and the triggers there and makes each only where it is not
+-- Way back     a new step with the functions of step 121, without the triggers permission_ended and permission_revoked.
+--              core_declared_right and lapse_sweep may stay, emptied, since nothing else keeps them. A later run of this step finds the two
+--              tables and the triggers there and makes each only where it is not
 -- from_sql: 4658bcde66ba8e41
 -- compat_min: 56
 -- locks_shared: fact node_end
@@ -396,7 +396,7 @@ CREATE OR REPLACE FUNCTION core_sight_end(permission uuid) RETURNS integer LANGU
 DECLARE m record; n integer := 0; k integer; was text := current_setting('core.sweep', true);
 BEGIN
   FOR m IN SELECT DISTINCT f.node, f.body->>'group' AS grp, f.by AS writer FROM public.fact f
-            WHERE f.source = 'grant-sight' AND f.body->>'grant' = permission::text AND pg_input_is_valid(f.body->>'group', 'uuid') ORDER BY 1, 2, 3 LOOP
+            WHERE f.body->>'kind' = 'grant-sight' AND f.source = 'grant-sight' AND f.body->>'grant' = permission::text AND pg_input_is_valid(f.body->>'group', 'uuid') ORDER BY 1, 2, 3 LOOP
     PERFORM set_config('core.sweep', '1', true);
     DELETE FROM public.link l USING LATERAL (                -- only while the newest mark of the link's writer still names this permission
         SELECT x.by, x.body FROM public.fact x WHERE x.node = m.node AND x.body->>'kind' = 'grant-sight' AND x.source = 'grant-sight' AND x.body->>'group' = m.grp AND x.by = m.writer
@@ -572,8 +572,6 @@ BEGIN
    ORDER BY l.dst LIMIT 1;
   RETURN CASE WHEN s IS NOT NULL THEN jsonb_build_object('by', 'setup', 'setup', s) END;
 END$$;
-
-CREATE INDEX IF NOT EXISTS fact_sight_through ON fact ((body->>'grant')) WHERE source = 'grant-sight';
 
 CREATE OR REPLACE TRIGGER permission_ended AFTER INSERT ON node_end FOR EACH ROW EXECUTE FUNCTION permission_over();
 
