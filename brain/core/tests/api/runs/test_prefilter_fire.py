@@ -130,9 +130,9 @@ def run(prefilter, crash_at=None):
     w = worker.Worker(OP, tick=0.05); w.wid = WID; state.INST[:] = [w]
     boom = [None]; fired = []
     f0 = w.fire
-    def fire(me, evs, evented=None):
+    def fire(me, evs, evented=None, skip=None):
         if boom[0] is not None and evs[0]["seq"] == boom[0]: boom[0] = None; raise RuntimeError("boom")
-        fired.append(evs[0]["seq"]); return f0(me, evs, evented)
+        fired.append(evs[0]["seq"]); return f0(me, evs, evented, skip)
     w.fire = fire
     w.triggers()                                                  # the first window: from now
     base = STREAM["cursor"]; sc = mixed(); WROTE.clear(); fired.clear()

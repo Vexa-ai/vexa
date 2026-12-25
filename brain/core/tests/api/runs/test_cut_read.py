@@ -4,7 +4,8 @@ and each event fires exactly once. Run for real in the worker (triggers.tick) ag
   begin   a window whose beginning failed (its automations, or the operator's own part of the stream) is begun again
   place   the kept place not read now is not "no place": the worker does not start from now
   list    automations not read now are not "none": the window waits for them
-  fire    a node, a scope, an account's declarations or a Grant not read now is not "does not match"
+  fire    a node, a scope, an account's declarations or a Grant not read now is not "does not match"; one refused for now turn after
+          turn is filed as refused after FIRE_BUSY_TRIES turns, and the stream goes on
 
 What a queued run does with the same refusal: test_busy_run.py.
 
@@ -28,6 +29,7 @@ from core.api.records import keys
 from core.api.records import limits
 from core.api.runs import figures
 from core.api.runs import loading
+from core.api.runs import state
 from core.api.runs import steps
 from core.api.runs import triggers
 from core.api.runs import worker
@@ -66,7 +68,7 @@ class Core:
     """One automation, and two cards made at places 150 and 160. The place kept is 100 and the stream is at 200. faults: {what is read: [what the
     next reads of it raise, or None]}"""
     def __init__(s, where=SCOPE, trigger=None, **faults):
-        s.faults, s.items, s.at = faults, [], 200
+        s.faults, s.items, s.at, s.runs = faults, [], 200, []
         auto = {"kind": "Automation", "name": "on each card", "run_as": ME, "scope": where, "trigger": trigger or {"on": "create", "kind": "Card"},
                 "steps": [{"action": "write_fact", "on": "record", "body": {"kind": "seen"}}]}
         s.nodes = {AUTO: (auto, OP), CARD: ({"kind": "Card"}, PERSON), SCOPE: ({"kind": "Collection"}, OP), ACCOUNT: ({"kind": "Collection"}, PERSON),
@@ -101,6 +103,7 @@ class Core:
         o = ops[0]
         if o["op"] == "node" and o["body"].get("kind") == "Work": s.items.append(o["key"])
         if o["op"] == "fact" and o["body"].get("kind") == "stream_place": s.places.append(o["body"]["lo"])
+        if o["op"] == "fact" and o["body"].get("kind") == "run": s.runs.append(o["body"])
         return [{}]
 
     def declared(s):
@@ -181,6 +184,13 @@ for what in ("scope", "collection", "holders", "declarations"):
 once("a grant trigger, nothing refused", Core(SCOPE, PERSONAL), 0)
 for what in ("scope", "collection", "grant", "declarations"):
     once("fire: a grant trigger, its %s refused for now" % what, Core(SCOPE, PERSONAL, **{what: [busy()]}), 1)
+# a read that is always past its bound holds the stream back a bounded number of turns, never for good: the automation's run is filed as
+# refused by the core, and the stream goes on
+TRIES = getattr(state, "FIRE_BUSY_TRIES", 8)
+stuck = Core(scope=[busy() for _ in range(4 * TRIES)]); w = started(stuck); n = turns(w, 3 * TRIES)
+check("fire: a scope always refused for now: each event is left after FIRE_BUSY_TRIES turns, filed as refused, and the place moves on",
+      stuck.items == [] and stuck.places[-1] == "200" and n == 2 * (TRIES - 1) and [r["state"] for r in stuck.runs] == ["refused", "refused"]
+      and all(r.get("reason") == "core refused" for r in stuck.runs), {"queued": stuck.items, "places": stuck.places, "failed turns": n, "runs": stuck.runs})
 gone = Core(card=[Fail(404), Fail(404)]); w = started(gone); n = turns(w)
 check("fire: a node that run_as may not see fires nothing, and the worker goes on", gone.items == [] and n == 0 and w.win["lo"] == "200", (gone.items, n))
 

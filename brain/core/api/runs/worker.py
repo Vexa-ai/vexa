@@ -51,6 +51,8 @@ class Worker(loading.Loading, triggers.Triggers, schedules.Schedules, fan_out.Fa
         # more: the last read of the stream stopped before now, so the next turn reads on. next_read: when the stream is read with nothing
         # named.
         s.more = False; s.next_read = 0.0; s.again_due = False
+        # fire_busy: (event id, run_as) -> how many turns in a row it was refused for now, and the automations left out (busy_past)
+        s.fire_busy = {}; s.firing = None
         # where the operator kept the stream place, read while the worker has kept none of its own
         s.place_op = records_keys.key_id(operator, "worker:place")
         s.place = records_keys.key_id(records_keys.key_id(operator, "core:worker"), "worker:place"); s.place_made = False; s.next_save = 0.0

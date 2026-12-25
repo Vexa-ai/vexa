@@ -386,7 +386,12 @@ class Triggers:
                     _, me, _, ev = w["read"][0]
                     if me not in ev_of: ev_of[me] = evented(s.autos, me)
                     # only now: after a failure in fire() the event is fired again on the next turn
-                    s.fire(me, [ev], ev_of[me]); heapq.heappop(w["read"])
+                    k = (ev["id"], me)
+                    try: s.fire(me, [ev], ev_of[me], (s.fire_busy.get(k) or {}).get("skip"))
+                    except errors.Fail as f:
+                        if not s.busy_past(k, me, ev, f): raise
+                        continue   # the automation refused past FIRE_BUSY_TRIES is filed and left out; the others are fired now
+                    s.fire_busy.pop(k, None); heapq.heappop(w["read"])
                     s.tc["fired"] += 1
             finally: figures.trig_ms(s.tc, "fire", tq)
             if not w["reading"]: break
@@ -482,11 +487,31 @@ class Triggers:
         try: return records_nodes.body_of(records_nodes.get_revision(me, n["id"], b["rev"]))
         except Exception: return records_nodes.body_of(n)   # a database error too: the event is still fired, as before
 
-    def fire(s, me, evs, autos=None):
+    def busy_past(s, k, me, ev, f):
+        """fire() refused for now on the event k = (event id, run_as) -> True when the automation it was matching has now been refused
+        FIRE_BUSY_TRIES times in a row on this event: its run is filed as refused by the core, and the event is fired again at once without
+        it. Else False, and the event is fired again on the next turn. So one read that is always past its bound holds the stream back a
+        bounded number of turns, never for good."""
+        if not errors.for_now(f): return False
+        b = s.fire_busy.setdefault(k, {"n": 0, "skip": set()})
+        b["n"] += 1
+        a = s.firing
+        if b["n"] < runs_state.FIRE_BUSY_TRIES or a is None or a["id"] in b["skip"]: return False
+        b["n"] = 0; b["skip"].add(a["id"]); runs_state.bump("refused")
+        print("worker: automation %s refused for now %d times on event %s; filed as refused" % (a["id"], runs_state.FIRE_BUSY_TRIES, ev["id"]), flush=True)
+        try:
+            s.last_run(a["id"], {"automation_rev": a["rev"]}, a["id"], "refused", outcomes.BUSY % f.status, None,
+                       runs_chain.item_cause(a["id"], a["rev"], a["id"], 1, chain=s.fresh("busy:%s:%s" % (a["id"], ev["id"]), me)))
+        except errors.Fail: runs_state.bump("errors")   # the run fact is not written; the event goes on all the same
+        return True
+
+    def fire(s, me, evs, autos=None, skip=None):
         """Queues one work item for each event read as run_as (me) that the trigger of an automation run as me names; the event's node is
-        read, and its scope walked, as me. autos: those automations, when the caller has them. A read refused for now raises, and the event
-        is fired again on the next turn: it is not taken for a node that does not match."""
+        read, and its scope walked, as me. autos: those automations, when the caller has them; skip: ids of automations left out. A read
+        refused for now raises, with s.firing the automation it was matching, and the event is fired again on the next turn: it is not taken
+        for a node that does not match (busy_past bounds how often)."""
         if autos is None: autos = evented(s.autos, me)
+        s.firing = None
         for ev in evs if autos else []:
             b = ev["body"] if isinstance(ev["body"], dict) else {}
             cz = b.get("cause") if isinstance(b.get("cause"), dict) else {}
@@ -495,6 +520,8 @@ class Triggers:
             op = b.get("op") if ev["source"] == "core" else None
             n = after = None   # the event's node and the body its edit left, each read once for all automations
             for a in autos:
+                if skip and a["id"] in skip: continue
+                s.firing = a
                 ab = records_nodes.body_of(a); t = ab["trigger"]
                 if t["on"] == "create" and op != "node.create": continue
                 if t["on"] == "change" and op != "node.edit": continue
