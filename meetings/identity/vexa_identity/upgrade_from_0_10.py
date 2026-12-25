@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 
 from sqlalchemy import inspect, text
 
-from vexa_identity.__main__ import _connect_with_retry, _database_url
+from vexa_identity.__main__ import connect_with_retry, database_url
 from vexa_identity.migrate import _engine
 from vexa_identity.schema.models import Base
 from vexa_identity.schema.sync import concurrent_index_sql, ensure_schema
@@ -135,7 +135,7 @@ async def upgrade(url: str, *, apply: bool) -> int:
                 await conn.execute(text("SET TRANSACTION READ ONLY"))
                 return await conn.run_sync(read)
 
-        before = await _connect_with_retry(_read)
+        before = await connect_with_retry(_read)
         _say(before)
         if before.blocked:
             log.error("STOP: nothing was changed")
@@ -172,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="[upgrade] %(message)s")
     try:
-        return asyncio.run(upgrade(_database_url(), apply=args.apply))
+        return asyncio.run(upgrade(database_url(), apply=args.apply))
     except Exception as exc:  # noqa: BLE001 — an operator tool reports one line and a non-zero exit
         log.error("STOP: %s: %s", type(exc).__name__, exc)
         return 1

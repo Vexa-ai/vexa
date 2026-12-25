@@ -187,11 +187,11 @@ def test_the_boot_refuses_the_published_db_password(monkeypatch):
 
 
 def test_the_database_url_has_no_password_fallback(monkeypatch):
-    from vexa_identity.__main__ import _database_url
+    from vexa_identity.__main__ import database_url
 
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setenv("DB_PASSWORD", "a-real-db-password")
-    assert ":a-real-db-password@" in _database_url()
+    assert ":a-real-db-password@" in database_url()
     monkeypatch.delenv("DB_PASSWORD")
     with pytest.raises(KeyError):
-        _database_url()
+        database_url()

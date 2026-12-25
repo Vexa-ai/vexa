@@ -3,7 +3,7 @@
 On a cold start where Postgres DNS isn't resolvable yet, admin-api used to throw
 ``socket.gaierror`` straight out of the startup schema-convergence and exit(3), leaning on the
 k8s restart loop (observed 2× in the first ~20s of the v0.12.17-rc.1 smoke). The fix wraps the
-initial connect in ``_connect_with_retry``: transient connect errors (DNS/refused/reset) retry
+initial connect in ``connect_with_retry``: transient connect errors (DNS/refused/reset) retry
 with bounded exponential backoff; after the bound it re-raises LOUD (no infinite retry).
 
 Discriminating red→green:
@@ -21,7 +21,7 @@ import socket
 
 import pytest
 
-from vexa_identity.__main__ import _connect_with_retry, _is_transient_connect_error
+from vexa_identity.__main__ import connect_with_retry, _is_transient_connect_error
 
 
 async def _nosleep(_delay):
@@ -38,7 +38,7 @@ def test_retries_then_succeeds():
         return "healthy"
 
     result = asyncio.run(
-        _connect_with_retry(
+        connect_with_retry(
             connect, max_attempts=10, base_delay=0.0, max_delay=0.0, sleep=_nosleep
         )
     )
@@ -60,7 +60,7 @@ def test_wrapped_gaierror_is_transient_and_retried():
         return "ok"
 
     result = asyncio.run(
-        _connect_with_retry(
+        connect_with_retry(
             connect, max_attempts=5, base_delay=0.0, max_delay=0.0, sleep=_nosleep
         )
     )
@@ -77,7 +77,7 @@ def test_fails_loud_after_bound():
 
     with pytest.raises(socket.gaierror):
         asyncio.run(
-            _connect_with_retry(
+            connect_with_retry(
                 connect, max_attempts=5, base_delay=0.0, max_delay=0.0, sleep=_nosleep
             )
         )
@@ -93,7 +93,7 @@ def test_non_transient_error_fails_fast():
 
     with pytest.raises(ValueError):
         asyncio.run(
-            _connect_with_retry(
+            connect_with_retry(
                 connect, max_attempts=10, base_delay=0.0, max_delay=0.0, sleep=_nosleep
             )
         )

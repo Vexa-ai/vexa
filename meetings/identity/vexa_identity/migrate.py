@@ -18,7 +18,7 @@ import asyncio
 import logging
 import sys
 
-from vexa_identity.__main__ import _connect_with_retry, _database_url
+from vexa_identity.__main__ import connect_with_retry, database_url
 from vexa_identity.schema.errors import SchemaInvariantError
 from vexa_identity.schema.key_hashes import KeyHashes, finish_key_hashes
 from vexa_identity.schema.models import Base
@@ -33,9 +33,9 @@ def _engine(url: str):
 
 
 async def _run() -> KeyHashes:
-    engine = _engine(_database_url())
+    engine = _engine(database_url())
     try:
-        await _connect_with_retry(lambda: ensure_schema(engine, Base))
+        await connect_with_retry(lambda: ensure_schema(engine, Base))
         return await finish_key_hashes(engine)
     finally:
         dispose = getattr(engine, "dispose", None)
