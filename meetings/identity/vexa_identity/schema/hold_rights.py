@@ -57,16 +57,6 @@ HAVING bool_or(acl.privilege_type = 'DELETE')
         AND has_table_privilege(r.oid, to_regclass('transcriptions'), 'DELETE'))
 ORDER BY r.rolname
 """
-WITH m AS (SELECT relowner, relacl FROM pg_class WHERE oid = to_regclass('meetings')),
-acl AS (SELECT a.grantee, a.privilege_type FROM m, aclexplode(COALESCE(m.relacl, acldefault('r', m.relowner))) a
-        UNION SELECT m.relowner, p FROM m, unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) p)
-SELECT r.rolname, array_agg(DISTINCT acl.privilege_type)
-FROM acl JOIN pg_roles r ON r.oid = acl.grantee
-WHERE acl.grantee <> 0
-GROUP BY r.rolname
-HAVING bool_or(acl.privilege_type = 'UPDATE') AND bool_or(acl.privilege_type = 'DELETE')
-ORDER BY r.rolname
-"""
 
 #: The sequences owned by one table's columns (serial or identity).
 _SEQUENCES = """
