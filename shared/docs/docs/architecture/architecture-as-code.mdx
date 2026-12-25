@@ -14,7 +14,7 @@ reality diff against the code) — so the architecture description can't silentl
 ## What's modeled
 
 The chart carries both lenses at once: the complete **module / service / contract inventory** (every
-`meetings/*` and `core/*` service, module, and sealed contract is registered — adding one without registering it turns CI
+`meetings/*` service, module, and sealed contract is registered — adding one without registering it turns CI
 red) and the **runtime / data-flow view**: the standing services
 ([gateway](/architecture/identity-and-trust), `meeting-api`, `admin-api`,
 [`runtime`](/core/runtime)), the **runtime-spawned worker** (`bot` —
