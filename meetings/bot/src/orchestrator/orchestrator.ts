@@ -48,6 +48,8 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps): Orc
   let moved = deferred<void>();
   const deadline: Deadline = { at: () => endBy, moved: () => moved.promise };
   let crashText: string | undefined;
+  /** The time on the reporter's clock, as the lifecycle events carry it. */
+  const stamp = (): string => deps.now?.() ?? new Date().toISOString();
 
   async function run(opts: RunOptions = {}): Promise<MeetingResult> {
     const refused = await passReachabilityGate(reporter, deps.reachability, deps.evidence);
@@ -59,29 +61,34 @@ export function createOrchestrator(inv: Invocation, deps: OrchestratorDeps): Orc
     try {
       const failed = await joinAndAwaitAdmission(reporter, deps, abort.promise, () => stopText);
       if (failed) return failed;
+      const admittedAt = Date.now();
 
       const active = await runActivePhase(reporter, deps, end, recordingKey, opts);
       if (active.failed) return active.failed;
 
       unsubscribe();
-      await tearDown(deps, { ...active, pageDied: crashText !== undefined }, recordingKey, deadline);
-      return await reportEnd(active.reason);
+      const leftAt = await tearDown(deps, { ...active, pageDied: crashText !== undefined }, recordingKey, deadline);
+      // The end is stamped with when the bot left the call, never before its admission nor after the report: the
+      // reporter's time now, less how long ago the bot left.
+      const nowMs = Date.now();
+      const ago = nowMs - Math.min(nowMs, Math.max(admittedAt, leftAt));
+      return await reportEnd(active.reason, new Date(Date.parse(stamp()) - ago).toISOString());
     } finally {
       unsubscribe();
     }
   }
 
   /** The terminal report of a meeting the bot was in. */
-  async function reportEnd(reason: CompletionReason): Promise<MeetingResult> {
+  async function reportEnd(reason: CompletionReason, timestamp: string): Promise<MeetingResult> {
     // The bot was in the meeting and what it heard is delivered, so a crashed page completes the run, as it does when
     // the bot's whole workload dies in a meeting (meeting-api's reconcile); `reason` says that the page crashed.
     if (crashText !== undefined) {
-      await reporter.emit('completed', { completion_reason: reason, reason: crashText, exit_code: 1 });
+      await reporter.emit('completed', { completion_reason: reason, reason: crashText, exit_code: 1, timestamp });
       return { exitCode: 1, status: 'completed', completionReason: reason };
     }
     console.error(`[bot] orchestrator: emitting completed (reason=${reason}, from=${reporter.current()})`);
     try {
-      await reporter.emit('completed', { completion_reason: reason, exit_code: 0, ...(stopText ? { reason: stopText } : {}) });
+      await reporter.emit('completed', { completion_reason: reason, exit_code: 0, timestamp, ...(stopText ? { reason: stopText } : {}) });
       console.error('[bot] orchestrator: completed emitted + flushed');
     } catch (e) {
       console.error(`[bot] orchestrator: completed emit THREW: ${String(e)}`);

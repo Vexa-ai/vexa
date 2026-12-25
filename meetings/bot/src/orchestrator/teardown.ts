@@ -13,7 +13,7 @@ export const PIPELINE_STOP_BOUND_MS = 60_000;
 /** The longest the teardown waits for an engine stopped with no termination signal. The engine waits as long as the
  *  speech service answers the words it is owed, and ends by itself once nothing is on its way; past this bound the
  *  running stop is given UNSIGNALLED_STOP_CUT_MS, in which it records what is still owed as missing. */
-export const UNSIGNALLED_STOP_BOUND_MS = 120_000;
+export const UNSIGNALLED_STOP_BOUND_MS = 600_000;
 export const UNSIGNALLED_STOP_CUT_MS = 2_000;
 
 /** The longest the teardown waits for the platform leave, so a slow one cannot push the recording flush and
@@ -49,8 +49,12 @@ export async function tearDown(
   active: { reason: CompletionReason; pageDied: boolean; release(): void },
   recordingKey: string,
   deadline?: Deadline,
-): Promise<void> {
+): Promise<number> {
   active.release();
+  const began = Date.now();
+  // When the bot was last in the call: when its leave settled, or when the leave's bound ran out; a dead page leaves
+  // nothing to press, so the bot was out when the end began.
+  let leftAt = began;
   const endBy = deadline?.at();
   if (endBy === undefined && deps.pipeline.stopCapture) {
     // Nothing more is heard once capture stops, so the bot leaves at once; the words owed are waited for after.
@@ -60,12 +64,12 @@ export async function tearDown(
     let left = false;
     const handOff = signalToStop(deps.pipeline, deadline, () => (left ? REPORT_RESERVE_MS : LEAVE_BOUND_MS + REPORT_RESERVE_MS));
     const delivered = deps.recording?.close(recordingKey);
-    if (!active.pageDied) await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline);
+    if (!active.pageDied) { await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline); leftAt = Date.now(); }
     left = true;
     await waitOrCut(deps.pipeline, stop, REPORT_RESERVE_MS, deadline);
     handOff.done();
     if (delivered) await within(delivered, RECORDING_DRAIN_BOUND_MS, REPORT_RESERVE_MS, deadline);
-    return;
+    return leftAt;
   }
   // Given the budget, the engine records what it could not transcribe in time as missing before it is cut. With no
   // termination signal it waits for the words it is owed; a signal that comes meanwhile gives it its budget then.
@@ -77,9 +81,10 @@ export async function tearDown(
   handOff.done();
   const delivered = deps.recording?.close(recordingKey);
   // A dead meeting page leaves nothing to press Leave on.
-  if (!active.pageDied) await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline);
+  if (!active.pageDied) { await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline); leftAt = Date.now(); }
   // The process ends after the report: chunks still waiting on storage go before it.
   if (delivered) await within(delivered, RECORDING_DRAIN_BOUND_MS, REPORT_RESERVE_MS, deadline);
+  return leftAt;
 }
 
 /** A termination signal that comes while an engine stopped without one waits gives that stop its budget: what is
