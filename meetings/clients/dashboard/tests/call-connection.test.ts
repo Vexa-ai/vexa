@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConnectionError, ConnectionErrorReason } from "livekit-client";
+import { ConnectionError } from "livekit-client";
 import { CONNECT_TRIES, openConnection, whyNotConnected } from "@/hooks/use-call";
 
 const timedOut = () => ConnectionError.internal("could not establish pc connection");
@@ -26,7 +26,8 @@ describe("why a connection to the call did not open", () => {
   });
   it("a connection that never opened is a failure", () => {
     expect(whyNotConnected(timedOut())).toBe("failed");
-    expect(whyNotConnected(new ConnectionError("unreachable", ConnectionErrorReason.ServerUnreachable))).toBe("failed");
+    expect(whyNotConnected(ConnectionError.serverUnreachable("unreachable"))).toBe("failed");
+    expect(whyNotConnected(ConnectionError.timeout("timed out"))).toBe("failed");
     expect(whyNotConnected(new Error("anything"))).toBe("failed");
   });
 });
