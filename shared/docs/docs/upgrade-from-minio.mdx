@@ -174,9 +174,10 @@ switch endpoints and rerun it to capture those recordings before retiring MinIO.
 
 Compose `make down` removes containers (including orphans) and keeps data volumes. Lite
 `make -C meetings/shared/deploy/lite down` keeps data volumes too. Compose's separate
-`make -C meetings/shared/deploy/compose destroy DESTROY=yes` deletes its **current stack's** database, recordings,
-Redis data and agent workspace volumes. It does not delete the old MinIO volume, which is no
-longer declared in this release's Compose file.
+`make -C meetings/shared/deploy/compose destroy DESTROY=yes` deletes every volume of the **current stack**: its database,
+recordings and Redis data, the connection broker's state and keys, and the identity and ticket signing keys. It
+does not delete the old MinIO volume, or a `vexa-v012_agent-workspaces` volume left by 0.13, which this release's
+Compose file no longer declares.
 
 After checking the copy report and playback, you can remove the old containers explicitly:
 
