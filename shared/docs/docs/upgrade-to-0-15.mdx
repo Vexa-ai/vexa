@@ -491,8 +491,16 @@ leaks, replacing it alone is not enough: [replace the new ones too](/configurati
 1. **Give the bundled transcription service a key, if it has none.** Compose, Lite and Helm do not start this service: it has a
    Compose file of its own, and nobody sets its key for you. If you do not run it, go on. To see whether it has one:
 
+   The commands on this page name the folders of the version you run now. Before 0.15 they are `deploy/compose` and
+   `deploy/transcription`; from 0.15.0 on, `meetings/shared/deploy/compose` and `meetings/transcription/deploy`:
+
    ```bash
-   grep -qE '^API_TOKEN=.' deploy/transcription/.env && echo "has a key" || echo "has no key"
+   C=deploy/compose; T=deploy/transcription                               # before 0.15
+   C=meetings/shared/deploy/compose; T=meetings/transcription/deploy      # 0.15.0 or later: run this line instead
+   ```
+
+   ```bash
+   grep -qE '^API_TOKEN=.' $T/.env && echo "has a key" || echo "has no key"
    ```
 
    If it has none, make one and give the Meeting API the same value as `TRANSCRIPTION_SERVICE_TOKEN` (on Lite in `.env`, on Helm
@@ -500,9 +508,9 @@ leaks, replacing it alone is not enough: [replace the new ones too](/configurati
 
    ```bash
    KEY=$(openssl rand -hex 32)
-   sed -i.bak "s/^API_TOKEN=.*/API_TOKEN=$KEY/" deploy/transcription/.env
-   sed -i.bak "s/^TRANSCRIPTION_SERVICE_TOKEN=.*/TRANSCRIPTION_SERVICE_TOKEN=$KEY/" deploy/compose/.env
-   rm deploy/transcription/.env.bak deploy/compose/.env.bak
+   sed -i.bak "s/^API_TOKEN=.*/API_TOKEN=$KEY/" $T/.env
+   sed -i.bak "s/^TRANSCRIPTION_SERVICE_TOKEN=.*/TRANSCRIPTION_SERVICE_TOKEN=$KEY/" $C/.env
+   rm $T/.env.bak $C/.env.bak
    ```
 
    Run the check again: it must say that there is a key. If a line was missing from a file, add it by hand.
@@ -520,18 +528,18 @@ B="$HOME/vexa-before-0.15"                       # set it again when you open a 
 
 Run these while the old version is still up, before any `down`: afterwards the database does not answer, and on Lite the workspaces are gone.
 
-**Docker Compose**, from the root of your present checkout:
+**Docker Compose**, from the root of your present checkout, with `C` set [as above](#before-you-start):
 
 ```bash
 STORE=storage; DATA=storage-data            # recordings in MinIO? STORE=minio; DATA=minio-data
-cp deploy/compose/.env "$B/env"
-docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml exec -T postgres pg_dump -U postgres vexa > "$B/vexa.sql"
-docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml stop $STORE       # so that no file is copied half-written
+cp $C/.env "$B/env"
+docker compose -p vexa-v012 -f $C/docker-compose.yml exec -T postgres pg_dump -U postgres vexa > "$B/vexa.sql"
+docker compose -p vexa-v012 -f $C/docker-compose.yml stop $STORE       # so that no file is copied half-written
 docker volume inspect vexa-v012_$DATA >/dev/null && \
   docker run --rm -v vexa-v012_$DATA:/data:ro -v "$B":/out debian:stable-slim tar --xattrs -czf /out/$DATA.tgz -C /data .
 docker volume inspect vexa-v012_agent-workspaces >/dev/null && \
   docker run --rm -v vexa-v012_agent-workspaces:/data:ro -v "$B":/out debian:stable-slim tar --xattrs -czf /out/agent-workspaces.tgz -C /data .
-docker compose -p vexa-v012 -f deploy/compose/docker-compose.yml start $STORE
+docker compose -p vexa-v012 -f $C/docker-compose.yml start $STORE
 ```
 
 If you save bot accounts or connections, copy each volume that `docker volume ls --format '{{.Name}}' | grep vexa-v012_connections-` lists in
