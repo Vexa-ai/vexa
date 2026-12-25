@@ -4833,8 +4833,8 @@
    "ask": 2,
    "asked": 2,
    "ends": 6,
-   "hold": 6,
-   "install": 12,
+   "hold": 7,
+   "install": 13,
    "join": 4,
    "lands": 1,
    "makes": 2,
@@ -4843,16 +4843,16 @@
    "package": 29,
    "page": 1,
    "plan": 1,
-   "release": 89,
+   "release": 90,
    "row": 2,
-   "seen": 6,
+   "seen": 7,
    "stage": 3,
-   "who": 10
+   "who": 11
   },
   "core/sql/packages/release-read.sql": {
    "ask": 1,
    "asked": 1,
-   "broker": 3,
+   "broker": 2,
    "ends": 3,
    "hold": 3,
    "install": 1,
@@ -4861,7 +4861,8 @@
    "moved": 3,
    "package": 10,
    "part": 1,
-   "release": 71
+   "release": 71,
+   "rule": 3
   },
   "core/sql/packages/release.sql": {
    "ask": 3,
@@ -5386,6 +5387,16 @@
    "short": 2,
    "takes": 1,
    "waiting": 2,
+   "who": 1
+  },
+  "core/sql/steps/125.sql": {
+   "broker": 3,
+   "hold": 1,
+   "package": 1,
+   "release": 11,
+   "row": 1,
+   "rule": 1,
+   "seen": 7,
    "who": 1
   },
   "core/sql/steps/13.sql": {
