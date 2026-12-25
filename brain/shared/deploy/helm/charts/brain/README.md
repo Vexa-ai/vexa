@@ -1,6 +1,6 @@
 # Chart
 
-The generic Helm chart of the state core: API, worker, broker, edge, pooler and the migrate job.
+The generic Helm chart of the state core: API (with its worker thread), broker, edge, pooler and the migrate job.
 
 ## Install a brain
 
