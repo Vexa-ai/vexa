@@ -35,14 +35,14 @@ the services that honour them.
 | **meetings/identity** | [`meetings/identity`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/identity/README.md) | The **authN/authZ + accounts** lane — authenticates opaque tokens to a `User`, decides ownership/scope (default-deny, P20), brokers scoped creds. Exists twice on purpose. |
 | ↳ admin-api | [`meetings/identity`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/identity) | The live DB-backed auth oracle (`/internal/validate`). |
 | ↳ identity_core | [`meetings/identity/identity-core/src`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/identity/identity-core/src) | The pure, DB-free reference library honouring `identity.v1`. |
-| **deploy** | [`deploy`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/deploy/README.md) | The **composition** layer (Compose) — `meetings/shared/deploy/compose` brings up the whole v0.12 control plane as one ordered, health-gated stack (postgres · redis · storage + the Python services), GPU-free. `meetings/transcription/deploy` is the **separate GPU unit** for the STT service (own compose, GPU or CPU). Owns `execution-targets.v1`. |
+| **deploy** | [`deploy`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/deploy/README.md) | The **composition** layer (Compose) — `meetings/shared/deploy/compose` brings up the whole control plane as one ordered, health-gated stack (postgres · redis · storage + the Python services), GPU-free. `meetings/transcription/deploy` is the **separate GPU unit** for the STT service (own compose, GPU or CPU). Owns `execution-targets.v1`. |
 
 ## Contract registry
 
 The sealed seam between modules. The contracts are frozen in
 [`meetings/shared/checks/seals/contracts.json`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/checks/seals/contracts.json) — a
-sha256 per contract; CI fails if a sealed schema drifts. Grouped by owning module, with
-`owner → consumers`.
+sha256 per contract; CI fails if a sealed schema drifts. The tables below name the main seams, grouped
+by owning module, with `owner → consumers`; that file is the full list.
 
 ### meetings
 
@@ -95,7 +95,7 @@ Every change is proven at the lowest level that can catch it. Governed by
 | **L1** | Contract | A schema is honoured — every `*.v1` validates its golden fixtures (`validate.mjs`), and the seal catches drift. | each `*/contracts/<name>.v1/` |
 | **L2** | Unit | A brick does its job in isolation, collaborators faked (ports/adapters). | per-service tests |
 | **L3** | Integration | Modules compose across a real seam (e.g. gateway → meeting-api, meeting-api → runtime). | per-service / cross-module tests |
-| **L4** | Live + eval | A **real meeting, scored** — bots join, speak a known timeline, and the captured `transcript.v1` is scored (completeness · leakage · attribution) vs ground truth. 0.12 is "done" when live scores ≥ the 0.11 baseline. | [`meetings/shared/checks/eval`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/checks/eval/README.md) |
+| **L4** | Live + eval | A **real meeting, scored** — bots join, speak a known timeline, and the captured `transcript.v1` is scored (completeness · leakage · attribution) vs ground truth. | [`meetings/shared/checks/eval`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/checks/eval/README.md) |
 
 ## Gates, harness & fixtures
 
@@ -121,7 +121,7 @@ are sealed (`pnpm seal:contracts` / `pnpm seal:arch`) — drift from a seal is d
 
 | Tier | What it stands up | Where |
 |---|---|---|
-| **Stack proof** | the **real** v0.12 compose stack — `up --build`, wait every service healthy, prove health · auth · transcript dataflow · recording · control-plane invariants, then `down -v` in a guaranteed `finally` | [`meetings/shared/deploy/compose/tests`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/deploy/compose/tests) |
+| **Stack proof** | the **real** compose stack — `up --build`, wait every service healthy, prove health · auth · transcript dataflow · recording · control-plane invariants, then `down -v` in a guaranteed `finally` | [`meetings/shared/deploy/compose/tests`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/deploy/compose/tests) |
 | **Unit** | one brick in isolation, collaborators faked through its ports/adapters | each service's `tests/` |
 
 Two rules run through both tiers: **poll with bounded timeouts, never sleep-and-hope**, and
