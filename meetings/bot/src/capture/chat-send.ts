@@ -53,7 +53,9 @@ interface Prepared { composer: string | null; send: string | null; before: numbe
 
 /** The trusted send: page-side lookup + marks, then Playwright input on the marks, then the landing check. Resolves the
  *  outcome, or null when the trusted path could not put the line out (the caller falls back to the page-side sender). */
-async function sendTrusted(meeting: Page, how: PanelSender, text: string, landWaitMs: number): Promise<ChatSendResult | null> {
+async function sendTrusted(
+  meeting: Page, how: PanelSender, text: string, landWaitMs: number, abandoned: () => boolean,
+): Promise<ChatSendResult | null> {
   if (typeof (meeting as { locator?: unknown }).locator !== 'function') return null;
   let found: Prepared | null = null;
   const landed = () => meeting.evaluate(async ({ name, text, before, waitMs }) => {
@@ -69,6 +71,7 @@ async function sendTrusted(meeting: Page, how: PanelSender, text: string, landWa
     }, { name: how.prepare, text });
     if (!found) return null;
     if (!found.composer) return { sent: false, reason: found.reason ?? 'no_composer' };
+    if (abandoned()) return { sent: false, reason: 'page_error' };
     const composer = meeting.locator('[data-vexa-chat-composer]').first();
     await composer.fill(text, { timeout: 5000 });
     if (how.confirm) {
@@ -80,6 +83,8 @@ async function sendTrusted(meeting: Page, how: PanelSender, text: string, landWa
       }
     }
     const send = meeting.locator('[data-vexa-chat-send]').first();
+    // A send given up while it waited on the page types nothing more and presses nothing: the next line has the field.
+    if (abandoned()) return { sent: false, reason: 'page_error' };
     let via: string;
     if (found.send && await send.isEnabled({ timeout: 2000 }).catch(() => false)) {
       await send.click({ timeout: 5000 });
@@ -133,7 +138,8 @@ function sendThroughJitsi(meeting: Page, text: string, landWaitMs: number): Prom
  * text act, not a voice one. Every other platform reports `unsupported_platform`.
  *
  * One line at a time: a second one waits until the first is out, as both are typed in one field. A send that takes
- * longer than the landing wait and SEND_STEPS_MS is a `page_error`, and the next one goes.
+ * longer than the landing wait and SEND_STEPS_MS is a `page_error`, and the next one goes; the one given up types and
+ * presses nothing after that.
  *
  * The outcome is logged here (`chat_send: sent …` once the line is in the meeting, else
  * `chat_send_failed reason=<ChatSendFailure>`; never the text) and returned; the act handler (act-dispatch.ts) reports
@@ -145,15 +151,16 @@ export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs
   const boundMs = landWaitMs + (opts.stepsMs ?? SEND_STEPS_MS);
   const panel = PANEL_SENDERS[platform];
 
-  const deliver = async (asked: string): Promise<ChatSendResult> => {
+  const deliver = async (asked: string, abandoned: () => boolean): Promise<ChatSendResult> => {
     if (!panel && platform !== 'jitsi') return { sent: false, reason: 'unsupported_platform' };
     const text = panel?.oneLine ? joinLines(asked) : asked;
     if (panel?.noStopWord && matchStopWord(text, [...inv.chatStopWords ?? [], ...inv.chatLeaveOutWords ?? []])) return { sent: false, reason: 'stop_word' };
     try {
       const meeting = await meetingFrame(page, inv);
       if (!panel) return await sendThroughJitsi(meeting, text, landWaitMs);
-      const trusted = await sendTrusted(meeting, panel, text, landWaitMs);
+      const trusted = await sendTrusted(meeting, panel, text, landWaitMs, abandoned);
       if (trusted) return trusted;
+      if (abandoned()) return { sent: false, reason: 'page_error' };
       return panel.inPage ? await sendInPage(meeting, panel.inPage, text, landWaitMs) : { sent: false, reason: 'page_error' };
     } catch (e) {
       console.error(`[bot] chat_send: page-side send threw (${e instanceof Error ? e.name : typeof e})`);
@@ -166,10 +173,11 @@ export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs
     send(text: string): Promise<ChatSendResult> {
       const sending = before.then(async () => {
         let timer: ReturnType<typeof setTimeout> | undefined;
+        let givenUp = false;
         const outOfTime = new Promise<ChatSendResult>((resolve) => {
-          timer = setTimeout(() => resolve({ sent: false, reason: 'page_error' }), boundMs);
+          timer = setTimeout(() => { givenUp = true; resolve({ sent: false, reason: 'page_error' }); }, boundMs);
         });
-        const r = await Promise.race([deliver(text), outOfTime]).finally(() => clearTimeout(timer));
+        const r = await Promise.race([deliver(text, () => givenUp), outOfTime]).finally(() => clearTimeout(timer));
         if (r.sent) console.log(`[bot] chat_send: sent via ${r.via}, chars=${text.length}`);
         else console.error(`[bot] chat_send_failed reason=${r.reason} platform=${platform} chars=${text.length}`);
         return r;
