@@ -80,7 +80,7 @@ class Assignment:
                 self.verify_effect(kind, item, op)
         for key, rev in latest.items():
             node = self.agent.get(key)
-            if node["id"] != key or node["rev"] != rev or not node.get("body") or node.get("body_next") or node.get("left_out"):
+            if node["id"] != key or node["rev"] < rev or not node.get("body") or node.get("body_next") or node.get("left_out"):
                 raise ListenerRefused("incomplete")
         if not self.receipt and any(not item.get("existing") and not item.get("replayed") and
                (kind not in ("end","unend") or item.get(kind)) for kind,item,_ in self.effects):
@@ -132,6 +132,10 @@ class Assignment:
         if reply["isError"] or args.get("dry_run"):
             self.failed = True
             self.received = False
+            refusal = reply.get("structuredContent") or {}
+            if refusal.get("reason") == "stale_revision":
+                return {"error":"No committed result: the record changed after it was read. Read it again with get_node "
+                                "and change only what the task needs.", "reason":"stale_revision"}
             return {"error":"No committed result. Check the arguments and try again."}
         value = reply["structuredContent"]
         if self.effects:

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from core.api.runs.agent.assignment import Assignment
 from core.api.runs.agent.model_door import ListenerRefused
 from core.api.runs.agent.tasks import CloudTask
 
@@ -98,6 +99,14 @@ class TaskTest(unittest.TestCase):
                        dict(body=dict(b,dispatch="{}")),dict(body=dict(b,about="other"))):
             self.assertIsNone(self.agent.dispatch(dict(job,**change),self.action))
 
+    def test_a_submission_without_its_proof(self):
+        args = dict(job="task",rev=1,request="mcp-full-v2-1",dispatch=json.dumps(self.b))
+        b = dict(stage="waiting",kind="Queue",about="target",executor="cloud_mcp",
+                 request=args["request"],dispatch=args["dispatch"],submission="100")
+        for body in (b, dict(b,submission="100.\u00e9"), {k:v for k,v in dict(b,submission="100.x").items() if k != "dispatch"}):
+            with self.subTest(body=body):
+                self.assertIsNone(self.agent.dispatch(dict(id="task",body=body,rev=2,by="me"),self.action))
+
     def test_legacy_signed_request(self):
         for prefix,scope in [("mcp-ref-",None),("mcp-full-v2-",None),("mcp-ref-","caller-mcp-v2")]:
             args = dict(job="task",rev=1,request=prefix+"1",dispatch=json.dumps(dict(self.b,scope=scope)))
@@ -174,6 +183,37 @@ class TaskTest(unittest.TestCase):
         with self.assertRaises(ListenerRefused):
             self.execute(ready=False)
         self.assertFalse(self.seen)
+
+    def test_edit_read_back_after_a_later_write(self):
+        for now, holds in ((2, True), (3, True), (1, False)):
+            assignment = Assignment(self.agent, "task", "target", self.policy, lambda *a: None)
+            assignment.receipt = False
+            assignment.effects = [("edit", dict(id="a", rev=2), dict(op="edit", id="a"))]
+            self.agent.get = lambda key, now=now: dict(id=key, rev=now, body=dict(title="a"))
+            with self.subTest(rev=now):
+                if holds:
+                    assignment.verify()
+                    self.assertTrue(assignment.saved)
+                else:
+                    with self.assertRaises(ListenerRefused):
+                        assignment.verify()
+
+    def test_a_lost_race_is_named(self):
+        assignment = Assignment(self.agent, "task", "target", self.policy, lambda *a: None)
+        assignment.read.add("task")
+        for refusal in (dict(status=409, error="stale edit", reason="stale_revision", current_rev=9),
+                        dict(status=409, error="stale edit", reason="stale_revision"),
+                        dict(status=403, error="not allowed", reason="not_allowed")):
+            self.core.mcp.handle = lambda *a, refusal=refusal, **kw: {"result": {"isError": True, "structuredContent": refusal}}
+            with self.subTest(refusal=refusal):
+                said = assignment.rpc("update_item", dict(id="a", rev=8))
+                self.assertTrue(assignment.failed)
+                if refusal["reason"] == "stale_revision":
+                    self.assertEqual(set(said), {"error", "reason"})
+                    self.assertEqual(said["reason"], "stale_revision")
+                    self.assertIn("Read it again", said["error"])
+                else:
+                    self.assertEqual(said, {"error": "No committed result. Check the arguments and try again."})
 
     def test_wrong_lease(self):
         self.core.toolsession.lease_of = lambda *a: {"job":"another"}
