@@ -145,8 +145,7 @@
    "returns": "integer",
    "sql": "access/joining.sql",
    "writes": [
-    "link insert",
-    "link delete"
+    "link insert"
    ]
   },
   "core_act(jsonb)": {
