@@ -169,13 +169,14 @@ def answer(h, m, p, q):
     want = {"/api/auth/signout": "POST", "/api/auth/test/new": "POST", "/api/auth/test/switch": "POST",
             "/api/auth/test/back": "POST", "/api/auth/test/delete": "POST", "/api/auth/delete/cancel": "POST"}.get(p, "GET")
     if p in ("/api/auth/test/enter", "/api/auth/delete", link.PATH) and m in ("GET", "POST"): want = m   # enter's page, then its press; delete: its state, then its start
-    if m != want: return h.send(405, {"error": "%s only" % want}, headers=OWN + [("Allow", want)])
+    own = link.headers() if p == link.PATH else OWN                    # the link's path: kept by no cache, whatever the answer
+    if m != want: return h.send(405, {"error": "%s only" % want}, headers=own + [("Allow", want)])
     if p == "/api/auth/test/enter" and m == "GET": return accounts_for_tests.test_redeem(cfg, h, q)
     if cfg.get("link"):                                                  # sign-in by link: no provider, no round trip
         if p == "/api/auth/providers": return h.send(200, {}, headers=OWN)
         if p == link.PATH and m == "GET": return link.redeem(cfg, h, q)
         if p.startswith(("/api/auth/signin/", "/api/auth/callback/")): return h.send(404, {"error": "this brain signs people in by a link its operator makes"}, headers=OWN)
-    elif p == link.PATH: return h.send(404, {"error": "no such path"}, headers=OWN)
+    elif p == link.PATH: return h.send(404, {"error": "no such path"}, headers=own)
     if p == "/api/auth/providers":
         return h.send(200, {x.id: {"id": x.id, "name": x.name, "type": x.type, "signinUrl": cfg["origin"] + config.signin_path(x),
                                    "callbackUrl": cfg["origin"] + config.callback_path(x)} for x in map(config.doors, config.every(cfg))}, headers=OWN)
@@ -183,7 +184,7 @@ def answer(h, m, p, q):
         if p == config.signin_path(config.doors(v)): return round_trip.start(v, h, q)
         if p == config.callback_path(config.doors(v)): return round_trip.callback(v, h, q)
     if p == "/api/auth/delete" and m == "GET": return round_trip.own_delete_door(cfg, h, p, q, m)
-    if not same_site_write(cfg, h): return h.send(403, {"error": "this needs this site's own Origin"}, headers=OWN)
+    if not same_site_write(cfg, h): return h.send(403, {"error": "this needs this site's own Origin"}, headers=own)
     if p == link.PATH: return link.redeem(cfg, h, q)
     if p.startswith("/api/auth/test/"): return accounts_for_tests.test_door(cfg, h, p, q)
     if p in ("/api/auth/delete", "/api/auth/delete/cancel"): return round_trip.own_delete_door(cfg, h, p, q, m)

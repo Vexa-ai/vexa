@@ -85,5 +85,21 @@ link.used = used0
 check(h.sent and h.sent[0][0] == 200 and h.sent[0][1].get("Cache-Control") == "no-store", "the link's page is answered no-store")
 check(h2.sent and h2.sent[0][0] == 403 and h2.sent[0][1].get("Cache-Control") == "no-store", "...and so is a refusal at the link's path")
 
+# the session door's own answers at the link's path: a wrong method, sign-in by link off, another site's Origin
+from core.api.signin import session
+class Hd(dict):
+    def get(s, k, d=None): return dict.get(s, k, d)
+class H2:
+    def __init__(s, cmd): s.command, s.headers, s.sent, s.close_connection = cmd, Hd(), [], False
+    def send(s, st, body=None, raw=None, ctype=None, headers=None): s.sent.append((st, dict(headers or [])))
+saved = (session.strict, session.same_site_write, config.CFG)
+session.strict = lambda h: None; session.same_site_write = lambda cfg, h: False
+for name, cmd, c in (("a wrong method", "PUT", cfg), ("sign-in by link off", "GET", dict(cfg, link=False)), ("another site's Origin", "POST", cfg)):
+    config.CFG = c; h = H2(cmd)
+    try: session.answer(h, cmd, link.PATH, {})
+    except Exception as e: h.sent.append(("raised %s" % type(e).__name__, {}))
+    check(h.sent and h.sent[0][1].get("Cache-Control") == "no-store", "at the link's path, %s: answered no-store (%s)" % (name, h.sent[:1]))
+session.strict, session.same_site_write, config.CFG = saved
+
 print("%d failed" % len(FAILED))
 sys.exit(1 if FAILED else 0)
