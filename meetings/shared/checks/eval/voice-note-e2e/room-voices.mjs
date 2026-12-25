@@ -47,7 +47,8 @@ const shot = async (name, full = false) => {
   fs.mkdirSync(shots, { recursive: true });
   await page.screenshot({ path: `${shots}/${width}-${scheme}-${name}.png`, fullPage: full });
 };
-const text = async () => (await page.getByLabel("Text", { exact: true }).innerText().catch(() => "")).replace(/\s+/g, " ");
+/** The written lines only: each starts with the time it was said. */
+const text = async () => (await page.getByLabel("Text", { exact: true }).locator("p:has(time)").allInnerTexts().catch(() => [])).join(" ").replace(/\s+/g, " ");
 const until = async (what, sec, test) => {
   for (const end = Date.now() + sec * 1000; Date.now() < end; await page.waitForTimeout(500)) if (await test().catch(() => false)) return true;
   report.errors.push(`${what}: not within ${sec} s`);

@@ -209,7 +209,7 @@ function Text({ state }: { state: RoomRecording }) {
   return (
     <section aria-label="Text" className="space-y-2 leading-relaxed">
       <p className="text-sm text-muted-foreground">
-        {phase === "done" ? "Words may be missing, most of all where two talked at once." : "Voices are told apart after the recording ends."}
+        {phase === "done" ? "Words may be missing, most of all where two talked at once." : "Voices may be told apart after the recording ends."}
       </p>
       {parts.map((note) => note === live ? <LivePart key={note.id} note={note} /> : <EndedPart key={note.id} note={note} />)}
     </section>
