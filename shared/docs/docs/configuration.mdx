@@ -75,8 +75,8 @@ later. The same live check runs at two surfaces, and both name the same cause:
 | Boot log + `GET /health` | The `stt` capability row reads `misconfigured` with a `probe.reason`, instead of `configured`. A failing probe warns loudly but never blocks boot. |
 | `POST /bots` | `503`, "transcription is not working on this server", **before** any meeting row is written — never a bot that joins and silently transcribes nothing. What is wrong (access refused, no credit, wrong address) is in meeting-api's log, not in the answer. Only for an endpoint a person saved in Settings does the answer say what is wrong. |
 
-The verdict is cached for 60s and counts for no longer, so after fixing the value wait a minute, or restart
-meeting-api.
+A verdict that refuses starts holds until a newer check replaces it, within about three minutes, so after
+fixing the value wait up to three minutes, or restart meeting-api.
 
 <Note>
 A `404` from the transcriptions path is treated as a **wrong URL**, not as proof of life: a real
