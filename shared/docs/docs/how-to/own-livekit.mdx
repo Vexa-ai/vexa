@@ -59,5 +59,6 @@ their sound any more, and throws away what they said that is not confirmed text 
   as `global.extraCA`. When the certificate is refused, the listener's log names the reason.
 - Only the account that saved the server can use it.
 
-A deployment needs the [credential broker](/configuration) for this, which Docker Compose starts by default; without
+A deployment needs the [credential broker](/configuration) for this, which Docker Compose starts by default; with Helm,
+both `credentialBroker.enabled` and `credentialBroker.botAccounts`, or the chart refuses `meetingApi.calls.ownServers`. Without
 it, or with `CALL_OWN_SERVERS` off, these requests answer `503 own_server_unavailable`. It needs no LiveKit server of its own.
