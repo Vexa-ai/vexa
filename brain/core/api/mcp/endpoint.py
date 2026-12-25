@@ -105,6 +105,7 @@ def handle(me, msg, coll=None, session=None):
     if m == "tools/list":                                              # the tools that fit what is open in the session
         return ok(offer.only_fitting(me, tool_list.tools_list_kept(me, coll), session))
     if m == "tools/call":
+        if not isinstance(p, dict): return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "params is an object"}}
         context.AGENT.tool = call.obs_tool_name(p.get("name"))   # the log line for this request names the tool (per-tool counts)
         t0, name = time.monotonic(), p.get("name")
         counted = name                                                 # counted under the tool it ran, as a direct call is;
