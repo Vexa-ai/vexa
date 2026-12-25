@@ -15,7 +15,6 @@ function formatTimestamp(seconds: number): string {
   return `${minutes.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
 }
 
-// Format for SRT timestamps (HH:MM:SS,mmm)
 // Calculate meeting duration
 function formatDuration(startTime: string | null, endTime: string | null): string {
   if (!startTime || !endTime) return "Unknown duration";
