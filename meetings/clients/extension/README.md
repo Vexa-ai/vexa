@@ -43,9 +43,9 @@ either URL:
 | Preset | Ingest | Gateway (transcript) |
 |---|---|---|
 | `desktop` (default) | `ws://localhost:9099/ingest` | `http://localhost:8056` |
-| `cloud` | `ws://localhost:8092/ingest` | `http://localhost:8056` |
+| `custom` | `ws://localhost:8092/ingest` | `http://localhost:8056` |
 
-`cloud` is labelled "Custom port": a second fixed local port, for a capture server or tunnel you run there yourself.
+`custom` is labelled "Custom port" (settings saved as `cloud` by earlier versions read as it): a second fixed local port, for a capture server or tunnel you run there yourself.
 The capture ingest is served by the desktop; no deployment serves port 8092, and neither preset reaches Vexa's hosted
 service. For anything else, set the two URLs.
 
