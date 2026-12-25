@@ -62,6 +62,7 @@ def model_loop(core, identity, params, prompt, check, consent, rpc, progress, ac
         if len(content) > 16000:
             if not proposal:
                 raise ListenerRefused("incomplete")
-            content = content[:16000] + "… [truncated, request fewer fields]"
+            content = content[:16000] + ("… [truncated at 16000 characters: request fewer fields; get_node reads a long record piece by piece,"
+                                         " with max_bytes under 16000, then body_from at the body_next it gives, with that one field in fields]")
         messages.extend([{"role":"assistant", "content":[call]}, {"role":"user","content":[
             {"type":"tool_result","tool_use_id":call["id"],"content":content}]}])

@@ -297,7 +297,7 @@ def _scope(h, m, q, rid):
     if not session: return deny(401)
     me, sid = session[:2]
     got = record(me, rid)
-    if not got or got[1] != me or got[2] or not got[3] or got[0]["kind"] != "KeyConnection": return deny(404)
+    if not got or got[1] != me or got[2] or not got[3] or got[0]["kind"] != KINDS[0]: return deny(404)
     bid = connections_calls.broker_identity()
     if not (isinstance(bid, str) and re.fullmatch(UUID, bid) and connections_calls.broker_ok(bid)): return deny(503)
     if not broker_sees(me, bid, rid): return deny(404)
