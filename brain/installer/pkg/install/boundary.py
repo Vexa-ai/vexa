@@ -23,7 +23,7 @@ class NotMain(Exception):
 
 def git(top, *args):
     try:
-        r = subprocess.run(["git", "-C", top, *args], capture_output=True, text=True)
+        r = subprocess.run(["git", "-C", top, *args], capture_output=True, text=True, env=dict(os.environ, LC_ALL="C"))   # git's words in English: read below
     except FileNotFoundError:
         raise NotMain("git is not on this machine")
     if r.returncode:
@@ -32,11 +32,15 @@ def git(top, *args):
 
 
 def work_tree(folder):
-    """the top of the git work tree a folder lies in; None when it lies in none"""
+    """the top of the git work tree a folder lies in; None when it lies in none, or when git is not on this machine. Any other refusal
+    of git (a work tree owned by another user, a broken repository) is NotMain with git's own words: the folder is one, and git says why
+    it will not read it"""
     try:
         return git(os.path.abspath(folder), "rev-parse", "--show-toplevel")
-    except NotMain:
-        return None
+    except NotMain as error:
+        if str(error) == "git is not on this machine" or "not a git repository" in str(error):
+            return None
+        raise
 
 
 def base_ref(top=None):
