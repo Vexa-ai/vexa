@@ -16,11 +16,10 @@ from vexa_meeting_api.bots.spawn.planned_claim import claimed_plan_data
 from vexa_meeting_api.bots.spawn.ports.seats import SEAT_STATUSES
 from vexa_meeting_api.bots.spawn.sql.meeting_rows import _row_to_dict
 from vexa_meeting_api.bots.spawn.sql.seats import (
-    account_lock, end_stale_in_room, refuse_busy_sign_in, require_free_seat,
+    account_lock, account_turn, end_stale_in_room, refuse_busy_sign_in, require_free_seat,
 )
 from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT
 from vexa_meeting_api.meeting.tables.models import Meeting, new_session
-from vexa_meeting_api.bots.spawn.sql.seats import account_turn
 
 
 class SqlAdmissionQueue:
