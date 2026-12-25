@@ -175,7 +175,8 @@ refusal screen as the waiting room and reported `awaiting_admission` until
 
 ### `left_alone` is a silence verdict, not a headcount
 
-The bot decides it is alone from the audio reaching it, not from a participant list. A meeting
+The bot decides it is alone from the audio reaching it. The Teams participant list is used only to
+tell an empty room from a broken capture, never to count silent people as present. A meeting
 where nobody spoke for the whole window ends this way with people still present — and so does a
 meeting where the capture path failed and the bot genuinely heard nothing. If you see
 `left_alone` on a call you know was busy, check whether any transcript segments were produced;

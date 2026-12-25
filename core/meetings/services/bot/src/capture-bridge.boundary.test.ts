@@ -24,6 +24,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchPersistentBrowser, type BrowserContext } from '@vexa/remote-browser';
 import { startCaptureBridge } from './capture-bridge.js';
+import { createRemoteAudioActivityTap, isBotOnlyRoster, type RosterScan } from './aloneness.js';
 import type { BotPipeline, HintCounters } from './pipeline.js';
 import type { Invocation } from './config.js';
 
@@ -93,7 +94,12 @@ async function main(): Promise<void> {
     // page.evaluate-serialized functions; shim it page-side so the REAL bridge code
     // (which ships helper-free via tsc) runs unmodified under the test runner.
     await page.evaluate('globalThis.__name = globalThis.__name || ((t, v) => t);');
-    const stop = await startCaptureBridge(page, inv, pipeline);
+    const rosterScans: RosterScan[] = [];
+    const activity = {
+      ...createRemoteAudioActivityTap(),
+      observeRosterScan: (scan: RosterScan): void => { rosterScans.push(scan); },
+    };
+    const stop = await startCaptureBridge(page, inv, pipeline, undefined, undefined, activity);
 
     // Fixture drives the speaking signal: occlusion class ON (start) → OFF (end).
     await sleep(600);   // observer attach + initial silent state past the 200ms hysteresis
@@ -101,6 +107,10 @@ async function main(): Promise<void> {
     await sleep(900);   // 200ms hysteresis + 300ms debounce + margin
     await page.evaluate(`document.getElementById('alice-outline').classList.remove('vdi-frame-occlusion')`);
     await sleep(900);
+    // Everyone leaves: one surface without a name is all the page still shows. Two 5 s rescans, so an
+    // unchanged room is seen to be reported again.
+    await page.evaluate(`document.body.innerHTML = '<div data-tid="participant-tile"></div>'`);
+    await sleep(10_500);
     await stop();
 
     // ── 3) the assertions: hints crossed with name, epoch clock, order ──
@@ -116,6 +126,10 @@ async function main(): Promise<void> {
     check('bot self-name and the signal-less 1:1 tile emit NO hints',
       !hints.some((h) => h.name.includes('Vexa') || h.name === 'Bob OneToOne'), JSON.stringify(hints));
     check('pipeline-received counter moved with the arrivals', hintCounters.received === hints.length && hintCounters.received > 0, JSON.stringify(hintCounters));
+    check('roster scans crossed with both participants counted',
+      rosterScans[0]?.participants === 2 && rosterScans[0]?.named === 2, JSON.stringify(rosterScans));
+    check('an emptied room crosses as the bot alone, on every scan and not only on change',
+      rosterScans.filter(isBotOnlyRoster).length >= 2, JSON.stringify(rosterScans));
   } finally {
     await context.close().catch(() => { /* best-effort */ });
     rmSync(dataDir, { recursive: true, force: true });

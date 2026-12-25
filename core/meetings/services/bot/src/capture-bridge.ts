@@ -44,7 +44,7 @@ import { isMixedLanePlatform, isPerTrackLanePlatform, type Invocation } from './
 import type { BotPipeline } from './pipeline.js';
 import type { BotRecordingSink } from './recording.js';
 import type { TelemetrySink } from './ports.js';
-import type { RemoteAudioActivityTap } from './aloneness.js';
+import type { RemoteAudioActivityTap, RosterScan } from './aloneness.js';
 import { createTtsPlayback } from './tts-playback.js';
 import { writeBackSession } from './session-writeback.js';
 import { restoreSession } from './session-restore.js';
@@ -841,6 +841,11 @@ export async function startCaptureBridge(
   await page.exposeFunction('__vexaStreamPresence', (count: number): void => activity?.observeStreamPresence?.(count)).catch((e: Error) => {
     if (!String(e.message).includes('already registered')) throw e;
   });
+  // The Teams roster's head count, once per scan. Optional like stream presence: a lane with no
+  // roster never calls it, and its aloneness decision then rests on audio alone.
+  await page.exposeFunction('__vexaRosterScan', (scan: RosterScan): void => activity?.observeRosterScan?.(scan)).catch((e: Error) => {
+    if (!String(e.message).includes('already registered')) throw e;
+  });
   // In-meeting chat (google_meet + jitsi readers) → the embedder's sink (a transcript.v1 `chat`
   // segment at the composition root).
   await page.exposeFunction('__vexaChatMessage', (sender: string, text: string): void => {
@@ -1252,6 +1257,7 @@ export async function startCaptureBridge(
               w.logBot?.('[TeamsSpeakers] observation ' + JSON.stringify(o));
               w.__vexaObservation?.('teams-speakers', o, Date.now());
             },
+            onRosterScan: (scan: Record<string, unknown>) => { w.__vexaRosterScan?.(scan); },
           });
           // Coverage + liveness of the WHO signal, alongside the hint counters.
           // The failure this exists for was silent: 3 of 4 tiles unobservable and

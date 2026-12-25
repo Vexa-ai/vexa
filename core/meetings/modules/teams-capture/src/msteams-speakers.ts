@@ -605,6 +605,18 @@ export interface TeamsRosterCoverageObservation {
   tMs: number;
 }
 
+/** One scan's head count. Unlike `roster-coverage`, which is a diagnostic emitted on change, this is
+ *  delivered on EVERY scan: a consumer deciding on it has to tell an unchanged room from a scan loop
+ *  that died. It carries no names. */
+export interface TeamsRosterScan {
+  /** Same count as `roster-coverage`: distinct names plus every surface that resolved none. */
+  participants: number;
+  named: number;
+  /** Whether a surface was recognised as the bot's own. False means one of the unnamed surfaces may
+   *  be the bot itself. */
+  selfSeen: boolean;
+}
+
 /**
  * The module saying it has NO WAY to name anybody.
  *
@@ -671,6 +683,8 @@ export interface TeamsSpeakersOptions {
   /** Every typed producer observation, name-unresolved included. These are
    * DIAGNOSTICS: a consumer must never turn one into a speaker hint. */
   onObservation?: (observation: TeamsProducerObservation) => void;
+  /** Head count of every scan (~5 s apart), changed or not. */
+  onRosterScan?: (scan: TeamsRosterScan) => void;
   log?: (msg: string) => void;
   /** Debounce for state-change emission (ms). Default 300 — matches the bot. */
   debounceMs?: number;
@@ -1285,6 +1299,7 @@ export function createTeamsSpeakers(opts: TeamsSpeakersOptions): TeamsSpeakers {
     scanCounter++;
     const namesThisScan = new Set<string>();
     let unresolvedParticipantSurfaces = 0;
+    let selfSeen = false;
     // SECOND SURFACE: the roster panel, if the meeting has it open. Read FIRST and merged into the
     // same stream — a name is a name whichever surface showed it — but counted separately, because
     // "the tiles are gone and the panel saved us" is exactly the state worth being able to see in a
@@ -1311,7 +1326,7 @@ export function createTeamsSpeakers(opts: TeamsSpeakersOptions): TeamsSpeakers {
           // the candidate guard, so resolving first would file us as an unnamed participant and hold
           // the roster one short of complete forever — which is exactly the state that disables
           // elimination for everyone else in the room.
-          if (isSelfParticipantSurface(surface, opts.selfName)) { /* local bot */ }
+          if (isSelfParticipantSurface(surface, opts.selfName)) selfSeen = true;
           else {
             const rosterName = extractTeamsSpeakerName(surface, { nameContext });
             if (rosterName) namesThisScan.add(rosterName);
@@ -1349,6 +1364,9 @@ export function createTeamsSpeakers(opts: TeamsSpeakersOptions): TeamsSpeakers {
       deliver({ type: 'roster-coverage', platform: 'teams', participants, named: usableNames.size, tMs: now() });
       log(`[TeamsSpeakers] roster-coverage named=${usableNames.size} participants=${participants}`);
     }
+    if (panelState.entries.length > nonSelfPanelEntries.length) selfSeen = true;
+    try { opts.onRosterScan?.({ participants, named: usableNames.size, selfSeen }); }
+    catch { log('[TeamsSpeakers] roster-scan-delivery-failed'); }
     coverage.found = found;
     coverage.observable = observable;
     coverage.roster = rosterSeen.size;

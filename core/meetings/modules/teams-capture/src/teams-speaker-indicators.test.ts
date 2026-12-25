@@ -686,6 +686,25 @@ const ofType = (observations: TeamsProducerObservation[], type: string): TeamsPr
   h.watcher.destroy();
 }
 {
+  // The per-scan head count says whether the bot itself was recognised — on a tile or on the panel —
+  // because a lone unnamed surface means "the bot" only when it was not.
+  const scansOf = async (tiles: FakeEl[], panelRows?: FakeEl[]): Promise<any[]> => {
+    const scans: any[] = [];
+    const h = start(tiles, { selfName: 'Vexa', panelRows, onRosterScan: (s: any) => scans.push(s) } as any);
+    await settle();
+    h.watcher.destroy();
+    return scans;
+  };
+  const same = (scans: any[], want: object): boolean => JSON.stringify(scans[0]) === JSON.stringify(want);
+  const withSelf = await scansOf([
+    makeTile('self', 'Vexa (Unverified)', { outline: true }).tile, makeTile('p1', 'Alpha Example', { outline: true }).tile]);
+  check('roster scan: own tile recognised beside a participant', same(withSelf, { participants: 1, named: 1, selfSeen: true }), JSON.stringify(withSelf));
+  const lone = await scansOf([makeTile('p1', 'mic_off', { outline: false }).tile]);
+  check('roster scan: a lone unnamed surface is 1/0 with the bot unrecognised', same(lone, { participants: 1, named: 0, selfSeen: false }), JSON.stringify(lone));
+  const panel = await scansOf([], [new FakeEl('div', { role: 'treeitem' }, [new FakeEl('span', {}, [], 'Vexa (Guest)')])]);
+  check('roster scan: own panel row counts as recognised', same(panel, { participants: 0, named: 0, selfSeen: true }), JSON.stringify(panel));
+}
+{
   // Roster corroboration end-to-end: a participant whose display name is genuinely bare lowercase
   // enters the roster because the PANEL lists them, while a bare label present only on a tile does
   // not. Both surfaces are read in one scan, and only one of them is name-authoritative.
