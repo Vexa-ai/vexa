@@ -56,31 +56,12 @@ var shellOverview = (function () {
         doc.removeEventListener("pointerdown",outside);
         doc.removeEventListener("focusin",outside);
       });
-      for (const {el,kind,current} of tabs) {
+      for (const {el,kind} of tabs) {
         if (!primary.includes(kind)) continue;
-        const grouped = kind === w[w.hub_breakdown];
-        const by = grouped ? "&by=record."+encodeURIComponent(w.hub_group_field) : "";
-        brain.v1("/tally?kind="+encodeURIComponent(kind)+by).then(data => {
+        brain.v1("/tally?kind="+encodeURIComponent(kind)).then(data => {
           const bucket = data.buckets?.[0];
           if (stopped || !bucket || !Number.isFinite(bucket.n)) return;
           add(el,"small","",bucket.n.toLocaleString()+(data.partial ? "+" : "")).setAttribute("aria-hidden","true");
-          if (!current || !grouped || data.partial || !bucket.groups?.length) return;
-          const filters = new Map(Array.from(frame.querySelectorAll(".shell-tabs a[href]"),a =>
-            [new URL(a.href).searchParams.get("st"),a]));
-          const groups = bucket.groups.filter(g => g.value && g.n && filters.has(g.value));
-          if (!groups.length) return;
-          const row = add(bar.parentElement,"div","hub-distribution");
-          add(row,"strong","",w.hub_distribution);
-          const track = add(row,"div","hub-track");
-          for (const {value,n} of groups) {
-            const filter = filters.get(value);
-            const segment = add(track,"i");
-            segment.style.flexGrow = String(n);
-            const a = link(row,filter.href,filter.textContent);
-            if (filter.hasAttribute("aria-current") || new URL(win.location.href).searchParams.get("st") === value)
-              a.setAttribute("aria-current","page");
-            add(a,"b","",n);
-          }
         }).catch(() => {});
       }
       return dispose;

@@ -96,7 +96,6 @@ const recs = [{ id: A, body: JSON.stringify({ kind: "Company", domain: "larkfiel
   if (ru) ok("a saved list has its own link", ru.list === A && host.href(ru).includes("&l=" + A), ru);
   const R = host.route, X = "0a1b2c3d-0000-4000-8000-00000000abcd";
   same("a panel link of another shape opens the record its id names", [R("?n=" + X).guess, R("", "/panel/o/" + X).guess, R("?o=" + X).record], [X, X, X]);
-  same("the guest's Join page is a route of its own (never lost, never a list)", [R("?p=join&s=" + X + "&c=0123456789abcdef0123456789abcdef").join.s, !!R("?p=join").lost], [X, false]);
   same("a link no route reads says so, and never lands on a list", [R("?o=nope").lost, R("?n=1").lost, R("?t=lower").lost, R("?p=nowhere").lost], [true, true, true, true]);
   same("the panel's own addresses, and keys no route owns, still open home", [R(""), R("", "/"), R("", "/panel"), R("", "/app/"), R("?utm_source=x"), R("?gclid=x", "/panel"), R("?fbclid=x&utm_source=y")].map((r) => JSON.stringify(r)), ["{}", "{}", "{}", "{}", "{}", "{}", "{}"]);
   same("a path below the panel's with no id opens nothing", [R("", "/panel/o/nope").lost, R("?s=name").lost], [true, true]);

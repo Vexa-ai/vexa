@@ -120,13 +120,6 @@ class ShellWords(Words):
     copy = "Copy"             # a drawer's lines as plain text, to the clipboard
     copied = "Copied"         # and said so, for a moment
     copy_link = "Copy link"   # Share and Join: a link to send, to the clipboard
-    share_with = "Invite"   # Share: opens the invite
-    share_address = "Their email"   # Share: the address an invite is for
-    share_make = "Make link"   # Share: writes the invite, shows its link
-    share_let_in = "Let in"   # Share: a guest's link back, opened here: see on this record alone
-    share_not_now = "Not now"   # Share: that offer put away, nothing written
-    share_who = "Shared with"   # Share: the people this record is shared with
-    join_ask = "Join"   # the guest's Join page: makes their link back
     open_actions = "Open actions" # a record page's box of open actions: “Open actions · 3”
     last_call = "Last call"   # a record page's card of the last call with this record
     live = "Live"             # a drawer whose call is going on now
@@ -293,12 +286,6 @@ class ShellWords(Words):
         "test_mark_on": "Mark as test user",
         "test_mark_off": "Unmark",
         "test_mark_none": "None marked yet.",
-        "share_how": "Type their email, then send them the link. When they open it and sign in, they send you a link back: open it to let them in.",   # Share
-        "share_asks": "asks to see this",   # Share: after the address the invite is for
-        "join_title": "Join",   # the guest's Join page (?p=join)
-        "join_lede": "You were invited to see something shared with you.",
-        "join_back": "Send this link back to the person who invited you. Once they let you in, it shows in your sidebar.",
-        "join_bad": "This invite link is not complete. Ask for a new one.",
         "live_waiting": "Waiting for your agent",   # Live: the job is filed, no agent has it yet
         "live_updating": "Updating: {said}",        # Live: the agent's last beat is fresh; {said} its one line
         "live_failed": "Agent couldn't finish",     # Live: the job failed; Retry beside it

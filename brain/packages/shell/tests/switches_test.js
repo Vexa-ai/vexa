@@ -52,7 +52,7 @@ const K = JSON.parse(execFileSync("python3", ["-c", ["import sys, json; sys.path
   const other = await C.draw(doc, sw2({ tool: "delete_meeting", on: "turn_on", off: "turn_off", args: [{ name: "on", value: "m1" }] }), K, B2, "x");
   const os = all(other.el, "shell-switch")[0];
   ok("a tool not on the engine's list: its switch drawn, never pressed, nothing run", os && os.disabled === true && !os.ls.click && sent2.length === 0, os && os.disabled);
-  const odd = await C.draw(doc, sw2({ tool: "set_workspace_packages", on: "turn_on", off: "share_with" }), K, B2, "x");
+  const odd = await C.draw(doc, sw2({ tool: "set_workspace_packages", on: "turn_on", off: "share_page" }), K, B2, "x");
   ok("an on or off arg the tool does not take: no press", all(odd.el, "shell-switch")[0].disabled === true);
   const extra = await C.draw(doc, sw2({ tool: "set_workspace_packages", on: "turn_on", off: "turn_off", empty: "only, notify",
     args: [{ name: "group", value: "g1" }, { name: "send_to", value: "a@b.test" }] }), K, B2, "x");

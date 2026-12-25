@@ -35,7 +35,7 @@ def check(name, ok, why=""):
     failures += not ok
     print(("ok  " if ok else "FAIL"), name, "" if ok else why)
 
-MOST = 179                                                      # finds on the list, counted: lower it with the list, never raise it
+MOST = 173                                                      # finds on the list, counted: lower it with the list, never raise it
 LEFT = json.load(open(os.path.join(HERE, "layers_left.json"), encoding="utf-8"))
 asked = set()
 def none_new(name, found):

@@ -28,4 +28,3 @@ lines below name some of them and what each shows.
     python3 brain/packages/shell/tests/layers_test.py  one framework: each layer declares nothing a lower one has; no fact kind in the Shell
     node brain/packages/shell/tests/badge_test.js     a source's badge and the source list, and the rules of shell.css that draw them
     node brain/packages/shell/tests/tooldoor_test.js  a declared tool pressed on a page: one POST to /v1/tool, and what comes back
-    node brain/packages/shell/tests/spaceshare_test.js  the guest's Join page for an invite to one record

@@ -110,18 +110,12 @@
  },
  "(e) overview.css: no colour of its own, only tokens": {
   "#0003": 1,
-  "#80c8c0": 1,
-  "#86adde": 1,
   "#89afe1": 3,
   "#89afe124": 2,
   "#8cafe0": 3,
-  "#93bf99": 1,
   "#a1bb72": 1,
-  "#b29cda": 1,
   "#b89ade": 1,
-  "#d68892": 1,
-  "#e2af6b": 1,
-  "#e3b376": 1
+  "#e2af6b": 1
  },
  "(e) shell.css: no colour of its own, only tokens": {
   "#0002": 2,
