@@ -20,7 +20,7 @@ import { PROVISIONAL_SPEAKER, SILENCE_RMS, teamsWindowHallucinationRule } from '
 import type { MissingRange } from '../transcriber/index.js';
 import { TeamsCsrcChannelizer, type TeamsCsrcChannelizerHealth, type TeamsCsrcVirtualFrame } from './channelizer.js';
 import { OwnershipLog, type CsrcOwnershipInterval } from './ownership.js';
-import { SttOutagePolicy } from './stt-outage.js';
+import { HeldAudioBound, SttOutagePolicy } from './stt-outage.js';
 import { TranscriptRows, type TeamsCsrcTranscriptSegment } from './transcript-rows.js';
 import { ContestLedger } from './contest-ledger.js';
 
@@ -80,6 +80,9 @@ export interface TeamsCsrcGmeetPipelineOptions {
   /** After dispose begins, failed requests are retried back to back until this deadline (ms);
    *  then the window is given up and reported. Default 120000. */
   finalPassMs?: number;
+  /** The most audio the requests waiting for a retry hold together (ms); past it the oldest are given up and
+   *  reported. Default 600000. */
+  heldAudioMaxMs?: number;
 }
 
 export interface TeamsCsrcGmeetPipelineHealth extends TeamsCsrcChannelizerHealth {
@@ -107,6 +110,8 @@ export class TeamsCsrcGmeetPipeline {
   private turnCount = 0;
   /** Transcription requests not yet answered, and turns not yet flushed. */
   private readonly inFlight = new Set<Promise<void>>();
+  /** The requests not yet answered, by turn. */
+  private readonly inFlightOf = new Map<string, Set<Promise<void>>>();
   private readonly closing = new Set<Promise<void>>();
   /** The turn of each request not yet answered. */
   private readonly unanswered: string[] = [];
@@ -284,7 +289,12 @@ export class TeamsCsrcGmeetPipeline {
    *  result back to the window, and give the word times to the contest ledger. */
   private submit(sourceKey: string, audio: Float32Array, trigger?: GmeetCompatibleSubmissionTrigger): void {
     const prompt = this.window.getLastConfirmedText(sourceKey) || undefined;
-    track(this.inFlight, this.transcribe(sourceKey, audio, prompt, trigger ?? 'input-gap'));
+    const job = this.transcribe(sourceKey, audio, prompt, trigger ?? 'input-gap');
+    track(this.inFlight, job);
+    const own = this.inFlightOf.get(sourceKey) ?? new Set<Promise<void>>();
+    this.inFlightOf.set(sourceKey, own);
+    track(own, job);
+    void job.finally(() => { if (!own.size) this.inFlightOf.delete(sourceKey); });
   }
 
   private async transcribe(
@@ -296,7 +306,7 @@ export class TeamsCsrcGmeetPipeline {
       if (csrc === undefined) throw new Error(`unknown CSRC source ${sourceKey}`);
       const trigger = triggerKind(bufferTrigger);
       const context = { csrc, sourceKey, forced: trigger === 'forced', trigger, bufferTrigger };
-      const { text, segments, language, overSilence } = await this.outage.run(() => this.options.transcribe(audio, prompt, context));
+      const { text, segments, language, overSilence } = await this.outage.run(() => this.options.transcribe(audio, prompt, context), audio.length);
       const endMs = this.rows.turn(sourceKey)?.audioEndMs ?? 0;
       this.lastAnswer.set(sourceKey, {
         audio, startMs: endMs - msOf(audio), endMs, text: (text ?? '').trim(), overSilence: overSilence ?? [], publishedAfter: false,
@@ -307,11 +317,24 @@ export class TeamsCsrcGmeetPipeline {
     } catch (error) {
       const endMs = this.rows.turn(sourceKey)?.audioEndMs ?? Date.now();
       this.lastAnswer.delete(sourceKey);
+      if (error instanceof HeldAudioBound && this.window.hasSpeaker(sourceKey)) {
+        this.giveUpWindow(sourceKey, csrc, endMs, error);
+        return;
+      }
       this.outage.recordGivenUp(`CSRC ${csrc ?? sourceKey}`, endMs - msOf(audio), endMs, error);
       this.window.handleTranscriptionResult(sourceKey, '');
     } finally {
       this.unanswered.splice(this.unanswered.indexOf(sourceKey), 1);
     }
+  }
+
+  /** The held-audio bound gave a window up: everything the window holds is recorded as missing and leaves it, so it
+   *  is not sent again and no later text covers the gap. An open turn goes on in an empty window. */
+  private giveUpWindow(sourceKey: string, csrc: number | undefined, endMs: number, error: HeldAudioBound): void {
+    const startMs = this.window.getBufferStartMs(sourceKey);
+    this.outage.recordGivenUp(`CSRC ${csrc ?? sourceKey}`, Math.min(startMs, endMs), endMs, error);
+    this.window.removeSpeaker(sourceKey);
+    if (csrc !== undefined && this.lanes.get(csrc)?.sourceKey === sourceKey) this.window.addSpeaker(sourceKey, `CSRC ${csrc}`);
   }
 
   /** A turn will not be fed again: flush it, then release its key so timers and bookkeeping do
@@ -326,9 +349,10 @@ export class TeamsCsrcGmeetPipeline {
       }));
   }
 
+  /** Flush one turn and wait for its own requests: another lane's outage does not hold it. */
   private async flushTurn(sourceKey: string): Promise<void> {
     await this.window.flushSpeaker(sourceKey, true);
-    await this.answered();
+    for (let own = this.inFlightOf.get(sourceKey); own?.size; own = this.inFlightOf.get(sourceKey)) await Promise.all([...own]);
   }
 
   /** A turn has closed. When its last answer was followed by no published text and the audio it answered holds a
