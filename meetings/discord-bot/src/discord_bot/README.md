@@ -1,4 +1,4 @@
-# discord_bot — the Discord platform-lane bot (#875)
+# discord_bot — the Discord platform-lane bot
 
 | Module | Concern |
 |---|---|
