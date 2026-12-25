@@ -249,9 +249,11 @@ def _when(t):
 
 
 DECLARED = [None]                    # the declaration last applied to every Person (declared_pass)
+REFUSED = {}                         # a Person whose pass was refused -> (refusals one after another, monotonic time of its next try)
+RETRY_S, RETRY_MAX_S = 60, 3600      # the wait before a refused Person is tried again, doubled after each refusal up to the longest
 
 
-def rights_all(entries):
+def rights_all(entries, only=None):
     """the rights the account.new and account.right declarations name, added where missing on every Person's own nodes, each Person in its
     own transaction, as the operator calling core_account_rights (which writes as that Person). Only added. A declared node missing for a
     Person (a Person node with its own group; new_account.missing_entries, one read) is written first, as at sign-in
@@ -259,37 +261,51 @@ def rights_all(entries):
     nothing; an identity that is not a Person, or has no own group, gets no node. In the same transaction, each entry's `in` links missing
     on that Person's node (core_account_in, as that Person; one already there writes nothing); a link whose target a later declaration
     does not name stays. A link a Person removed is filed again only by the next pass: the next declaration revision or a process restart
-    (declared_pass, DECLARED[0]). -> {people, made, added, filed, failed}"""
+    (declared_pass, DECLARED[0]). `only`: these Persons alone. -> {people, made, added, filed, failed, refused: the Persons refused}"""
     each = [{"key": e["key"], "rights": e["rights"]} for e in entries]
     rights = [json.dumps(each[i:i + RIGHTS_BATCH], separators=(",", ":")) for i in range(0, len(each), RIGHTS_BATCH)]
     op = str(calls._operator())
     with transaction.tx(op) as c: people = [str(r[0]) for r in c.execute("SELECT core_identities()").fetchall()]
+    if only is not None: people = [p for p in people if p in only]
     made = added = filed = failed = 0
+    refused = []
     ins = [e for e in entries if e.get("in")]
     for p in people:
         if p == op: continue   # the install root only: a member of the operator's group is a Person like any
         try:
             miss = signin_new_account.missing_entries(p, entries)            # one read; a Person with nothing missing writes nothing
             if miss:
-                m, f = signin_new_account.new_entries(p, miss); made += m; failed += f   # a refused write is seen, and the pass runs again
+                m, f = signin_new_account.new_entries(p, miss); made += m; failed += f   # a refused write is seen, and that Person is tried again
+                if f: refused.append(p)
             with transaction.tx(op) as c:
                 for r in rights: added += c.execute("SELECT core_account_rights(%s, %s::jsonb)", (p, r)).fetchone()[0] or 0
                 for e in ins: filed += file_in(c, p, e)
         except Exception as e:
-            failed += 1; print("declared rights: %s refused (%s); the next pass tries again" % (p, type(e).__name__), flush=True)
-    return {"people": len(people), "made": made, "added": added, "filed": filed, "failed": failed}
+            failed += 1; refused.append(p); print("declared rights: one person refused (%s); tried again later" % type(e).__name__, flush=True)
+    return {"people": len(people), "made": made, "added": added, "filed": filed, "failed": failed, "refused": refused}
 
 
 def declared_pass():
     """the worker calls this every CLAIM_S: when the account.new declarations differ from the declaration last applied (or none was yet, as
-    after a start), rights_all() -> its result, else None. A revision so reaches every Person within a minute, with no sign-in."""
+    after a start), rights_all() -> its result; else, when a refused Person's wait is over, rights_all() for those alone; else None. A
+    revision so reaches every Person within a minute, with no sign-in. A refused Person waits RETRY_S, twice as long after each
+    refusal that follows another, at most RETRY_MAX_S."""
     es = new_account()
     if not es: return None
-    k = json.dumps([[e["key"], e["rights"], e.get("in") or []] for e in es], sort_keys=True)
-    if k == DECLARED[0]: return None
-    r = rights_all(es)
-    if not r["failed"]: DECLARED[0] = k              # a pass with a refused identity is run again on the next tick
-    print("declared rights: %d people, %d made, %d added, %d filed" % (r["people"], r.get("made", 0), r["added"], r.get("filed", 0)), flush=True)
+    k, now = json.dumps([[e["key"], e["rights"], e.get("in") or []] for e in es], sort_keys=True), time.monotonic()
+    if k != DECLARED[0]:
+        r = rights_all(es); DECLARED[0] = k; REFUSED.clear()   # a pass that fails as a whole leaves the declaration to the next tick
+    else:
+        due = {p for p, (_, t) in REFUSED.items() if t <= now}
+        if not due: return None
+        r = rights_all(es, due)
+        for p in due - set(r["refused"]): REFUSED.pop(p, None)
+    for p in set(r["refused"]):
+        n = REFUSED.get(p, (0, 0))[0] + 1
+        wait = RETRY_S * 2 ** (n - 1)
+        REFUSED[p] = (n, now + (wait if wait < RETRY_MAX_S else RETRY_MAX_S))
+    print("declared rights: %d people, %d made, %d added, %d filed, %d refused" % (r["people"], r.get("made", 0), r["added"], r.get("filed", 0),
+                                                                                  len(r["refused"])), flush=True)
     return r
 
 
