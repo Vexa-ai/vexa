@@ -2,6 +2,7 @@
 import re
 
 from . import catalog
+from pkg.corepath import core_kinds
 from pkg.read import Refused
 from .contract import Misfit, _data, misfit
 from .link import link_code_of
@@ -36,6 +37,7 @@ def read_finder(packages, package, where):
             try: found = packages.find(package, class_name)
             except Refused as e:
                 if "no class" not in str(e): raise
+                if class_name in core_kinds(): return class_name   # the core's own kinds (Collection): no package ships a Type of them
                 known = record_types(packages, package)
                 if known is not None and class_name not in known:
                     raise Refused("%s: kind=%r names no Type in any package" % (where, class_name))
@@ -73,7 +75,7 @@ def type_finder(packages, package, where):
 def linked_drawn(linked):
     """the names a view.linked works out from the row's links, so none needs a field: each key whose value is an object (its
     linked records' names, the newest one, their count), the count's own name, the newest one's id (opens) and <key>_<field> for each of its fields. Drawn, never
-    stored, so no list orders by them (Space declared five never-written fields only to draw them)"""
+    stored, so no list orders by them"""
     out = set()
     for k, d in (linked or {}).items():
         if isinstance(d, dict):
@@ -100,7 +102,7 @@ def views_by_type(package):
 
 def record_types(packages, package):
     """every Type with records in every package the compile can list (pkg.disk's files_of names them all): what a View's
-    links(..., kind="<Type>") may name with no import. None when the compile cannot list them (an install, its packages read
+    links(..., kind="<Type>") may name with no import, beside the core's own kinds. None when the compile cannot list them (an install, its packages read
     one by one from the brain): the author's compile, which lists them all, has checked the name"""
     packages = getattr(packages.files_of, "index", None) or packages      # one reading for all the targets of a run
     if getattr(packages, "record_types", None) is not None:

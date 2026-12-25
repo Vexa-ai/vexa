@@ -8,4 +8,4 @@ from .models import crm, gateway, meeting
 from .tools import crm, gateway, meetings
 from .views import pages
 
-package = Package("Starter", "1.0.0", uses={"Base": "^1.0", "Shell": "^2.0"})
+package = Package("Starter", "1.0.0", uses={"Base": "^1.0", "Shell": "^3.0"})

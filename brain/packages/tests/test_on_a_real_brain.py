@@ -1,6 +1,6 @@
 """The install as README.md writes it, on a fresh brain, and then every tool of the Starter package over /mcp.
 
-Run: python3 packages/tests/test_on_a_real_brain.py
+Run: python3 brain/packages/tests/test_on_a_real_brain.py
 Needs PostgreSQL 16 or later (its programs on the PATH, or their folder in PG_BIN), git and brain/core/api/requirements.txt.
 """
 import json
@@ -87,7 +87,7 @@ class Install(unittest.TestCase):
 
     def test_a_clone_and_every_tool(self):
         brain = self.installs(git=True)
-        client = signed_in(brain, "ann")                 # an ordinary person
+        client = signed_in(brain, "priya")                 # an ordinary person
         offered = lambda: {t["name"] for t in client.rpc("tools/list", {})["tools"]}
         used = set()
 
@@ -119,32 +119,32 @@ class Install(unittest.TestCase):
             self.assertEqual(call(name, **{needs: record})["now_open"], record)
             self.assertLessEqual(set(then), offered())
 
-        acme = made("add_company", name="Acme", domain="acme.example", about="")
-        bo = made("add_person", name="Bo", email="", title="Buyer", about="")
-        pilot, other = (made("add_deal", name=n, company=acme, amount="", currency="", next_step="") for n in ("Pilot", "Second"))
-        line = [{"speaker": "Bo", "at": "2026-01-05T10:00:00Z", "text": "Hello."}]
+        larkfield = made("add_company", name="Larkfield", domain="larkfield.example", about="")
+        tom = made("add_person", name="Tom", email="", title="Buyer", about="")
+        pilot, other = (made("add_deal", name=n, company=larkfield, amount="", currency="", next_step="") for n in ("Pilot", "Second"))
+        line = [{"speaker": "Tom", "at": "2026-01-05T10:00:00Z", "text": "Hello."}]
         weekly = made("save_meeting", platform="google_meet", native_id="abc", name="Weekly", status="active", started_at="", ended_at="", lines=line)
-        self.assertTrue(linked(pilot, acme))
+        self.assertTrue(linked(pilot, larkfield))
 
-        opened("open_person", bo, "works_at_company")
-        call("works_at_company", company=acme)
-        self.assertTrue(linked(bo, acme))
+        opened("open_person", tom, "works_at_company")
+        call("works_at_company", company=larkfield)
+        self.assertTrue(linked(tom, larkfield))
 
         opened("open_deal", pilot, "set_deal_contact", "set_next_step")
-        call("set_deal_contact", person=bo)
-        call("set_next_step", next_step="Send the offer")
+        call("set_deal_contact", person=tom)
+        call("set_next_step", next_step="Send the seed list")
         call("win_pipeline", record=pilot, rev=rev(pilot))
-        self.assertTrue(linked(pilot, bo))
-        self.assertEqual([body(pilot)[k] for k in ("next_step", "stage")], ["Send the offer", "won"])
+        self.assertTrue(linked(pilot, tom))
+        self.assertEqual([body(pilot)[k] for k in ("next_step", "stage")], ["Send the seed list", "won"])
         call("lose_pipeline", record=other, rev=rev(other))
         self.assertEqual(body(other)["stage"], "lost")
 
         opened("open_meeting", weekly, "update_meeting", "met_in", "meeting_about")
         call("update_meeting", status="completed", ended_at="2026-01-05T10:30:00Z", lines=line * 2)
-        call("met_in", person=bo)
+        call("met_in", person=tom)
         call("meeting_about", record=pilot)
         self.assertEqual((body(weekly)["status"], len(body(weekly)["lines"])), ("completed", 2))
-        self.assertTrue(linked(bo, weekly) and linked(weekly, pilot))
+        self.assertTrue(linked(tom, weekly) and linked(weekly, pilot))
 
         connection = made("connect_meetings", host="api.example.com")
         for name, given in (("list_my_meetings", {"limit": "1", "offset": "0"}), ("read_my_transcript", {"platform": "google_meet", "native_id": "abc"})):
@@ -157,13 +157,13 @@ class Install(unittest.TestCase):
 
     def test_what_a_person_keeps_is_seen_by_nobody_else(self):
         brain = self.installs(git=True)
-        ann, bo = signed_in(brain, "ann"), signed_in(brain, "bo")
-        company = ann.call("add_company", {"name": "Acme", "domain": "acme.example", "about": ""})["results"][0]["id"]
-        self.assertEqual(ann.call("get_node", {"id": company})["id"], company)
-        self.assertIn(company, json.dumps(ann.call("find", {"kind": "Company"})))
+        priya, tom = signed_in(brain, "priya"), signed_in(brain, "tom")
+        company = priya.call("add_company", {"name": "Larkfield", "domain": "larkfield.example", "about": ""})["results"][0]["id"]
+        self.assertEqual(priya.call("get_node", {"id": company})["id"], company)
+        self.assertIn(company, json.dumps(priya.call("find", {"kind": "Company"})))
         with self.assertRaisesRegex(Refused, "404"):
-            bo.call("get_node", {"id": company})
-        self.assertNotIn(company, json.dumps(bo.call("find", {"kind": "Company"})))
+            tom.call("get_node", {"id": company})
+        self.assertNotIn(company, json.dumps(tom.call("find", {"kind": "Company"})))
 
     def test_a_released_copy_without_git(self):
         self.installs(git=False)

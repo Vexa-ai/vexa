@@ -1,0 +1,8125 @@
+{
+ "$comment": "The view catalog: the one list of what a package's UI may say, provided by the Shell (provides = [\"view.catalog\"]). version only goes up; a version adds, never narrows, but for an entry no installed package uses. Generated from it: ui/catalog.js (the browser's check) and CATALOG.md (the agents' instructions), by tools/catalog_gen.py.",
+ "version": 36,
+ "parts": {
+  "collection": {
+   "$comment": "An Entry's view: how the Shell draws a list page. Cross-field rules the schema cannot say are checked by pkg: live.within's keys are among live.among; group \"due\" needs an as of due; home's kinds are the package's Types and its where is the core's.",
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "about": {
+     "type": "string",
+     "maxLength": 200
+    },
+    "as": {
+     "type": "object",
+     "additionalProperties": {
+      "enum": [
+       "due",
+       "money"
+      ]
+     },
+     "minProperties": 1,
+     "maxProperties": 8,
+     "propertyNames": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+     }
+    },
+    "avatar": {
+     "type": "object",
+     "properties": {
+      "field": {
+       "type": "string"
+      },
+      "shape": {
+       "const": "square"
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "field"
+     ]
+    },
+    "blanks": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "board": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string",
+       "minLength": 1
+      },
+      "sub": {
+       "type": "string"
+      },
+      "labels": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "at": {},
+      "src": {},
+      "empty": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "about": {
+       "type": "string"
+      },
+      "done": {
+       "type": "string"
+      },
+      "views": {
+       "type": "object",
+       "properties": {
+        "board": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 20
+        },
+        "table": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 20
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "board",
+        "table"
+       ]
+      },
+      "owner": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "start": {
+       "const": "board"
+      },
+      "none": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "ask": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "copy": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "ask_title": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "over": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "next": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "move": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "stages": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "calls": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "next_label": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "next_none": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "fold": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "won": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "ago": {
+       "type": "string",
+       "maxLength": 400
+      },
+      "stale": {
+       "type": "string",
+       "maxLength": 400
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "name"
+     ]
+    },
+    "create": {
+     "type": "object",
+     "properties": {
+      "label": {
+       "type": "string",
+       "maxLength": 300
+      },
+      "places_kind": {
+       "type": "string",
+       "maxLength": 300
+      }
+     },
+     "additionalProperties": {
+      "type": "string",
+      "maxLength": 300
+     },
+     "required": [
+      "label",
+      "places_kind"
+     ]
+    },
+    "cuts": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "properties": {
+       "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       },
+       "exists": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,39}$"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "label",
+       "exists"
+      ]
+     },
+     "minProperties": 1,
+     "maxProperties": 4,
+     "propertyNames": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$",
+      "not": {
+       "const": "all"
+      }
+     }
+    },
+    "empty": {
+     "type": "string",
+     "minLength": 1
+    },
+    "filters": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "first": {
+     "$comment": "what a list says while it holds no record at all (the page's own read is empty, no saved list open; with a Flow, on its All tab): a card over the list, title then each step in order. A step is its text, then either connect (a press to that Connection's connect: GET /api/connections/<connection>/connect; with provider, while a connection of that provider is on, the step says done instead, or nothing) or command on (the list's own command, drawn here instead of over the list)",
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 80
+      },
+      "steps": {
+       "type": "array",
+       "minItems": 1,
+       "maxItems": 4,
+       "items": {
+        "type": "object",
+        "properties": {
+         "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         },
+         "done": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+         },
+         "connect": {
+          "type": "object",
+          "properties": {
+           "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+           },
+           "connection": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,40}$"
+           },
+           "provider": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,40}$"
+           }
+          },
+          "additionalProperties": false,
+          "required": [
+           "label",
+           "connection"
+          ]
+         },
+         "command": {
+          "const": "on"
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "text"
+        ],
+        "not": {
+         "required": [
+          "connect",
+          "command"
+         ]
+        },
+        "dependentRequired": {
+         "done": [
+          "connect"
+         ]
+        }
+       }
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "title",
+      "steps"
+     ]
+    },
+    "foot": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200
+      },
+      {
+       "type": "object",
+       "properties": {
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200
+        },
+        "at": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200,
+         "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "dated": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200,
+         "pattern": "\\{at\\}"
+        }
+       },
+       "additionalProperties": false,
+       "dependentRequired": {
+        "at": [
+         "dated"
+        ],
+        "dated": [
+         "at"
+        ]
+       }
+      }
+     ]
+    },
+    "group": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 80
+    },
+    "headers": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+     }
+    },
+    "hide": {
+     "type": "object",
+     "properties": {
+      "field": {
+       "type": "string"
+      },
+      "among": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "minLength": 1
+       },
+       "minItems": 1
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "field",
+      "among"
+     ]
+    },
+    "home": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "type"
+      ],
+      "properties": {
+       "type": {
+        "enum": [
+         "ask",
+         "cards",
+         "head",
+         "recent",
+         "rows"
+        ]
+       },
+       "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "pattern": "\\S"
+       },
+       "ref": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "pattern": "\\S"
+       },
+       "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "pattern": "\\S"
+       },
+       "placeholder": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "pattern": "\\S"
+       },
+       "kind": {
+        "type": "string"
+       },
+       "lim": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50
+       },
+       "where": {
+        "type": "object"
+       },
+       "links": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "pattern": "^[a-z_]{1,40}$"
+        },
+        "minItems": 1,
+        "maxItems": 4
+       },
+       "counts": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "label": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 40,
+           "pattern": "\\S"
+          },
+          "kind": {
+           "type": "string"
+          },
+          "where": {
+           "type": "object"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "label",
+          "kind"
+         ]
+        },
+        "minItems": 1,
+        "maxItems": 6
+       },
+       "line": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^[a-z_]{1,40}$"
+         },
+         {
+          "type": "object",
+          "properties": {
+           "field": {
+            "type": "string",
+            "pattern": "^[a-z_]{1,40}$"
+           },
+           "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "\\S"
+           }
+          },
+          "additionalProperties": false,
+          "required": [
+           "field"
+          ]
+         }
+        ]
+       },
+       "over": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^[a-z_]{1,40}$"
+         },
+         {
+          "type": "object",
+          "properties": {
+           "field": {
+            "type": "string",
+            "pattern": "^[a-z_]{1,40}$"
+           },
+           "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "\\S"
+           }
+          },
+          "additionalProperties": false,
+          "required": [
+           "field"
+          ]
+         }
+        ]
+       },
+       "pill": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^[a-z_]{1,40}$"
+         },
+         {
+          "type": "object",
+          "properties": {
+           "field": {
+            "type": "string",
+            "pattern": "^[a-z_]{1,40}$"
+           },
+           "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "\\S"
+           }
+          },
+          "additionalProperties": false,
+          "required": [
+           "field"
+          ]
+         }
+        ]
+       },
+       "foot": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^[a-z_]{1,40}$"
+         },
+         {
+          "type": "object",
+          "properties": {
+           "field": {
+            "type": "string",
+            "pattern": "^[a-z_]{1,40}$"
+           },
+           "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "\\S"
+           }
+          },
+          "additionalProperties": false,
+          "required": [
+           "field"
+          ]
+         }
+        ]
+       },
+       "sub": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^[a-z_]{1,40}$"
+         },
+         {
+          "type": "object",
+          "properties": {
+           "field": {
+            "type": "string",
+            "pattern": "^[a-z_]{1,40}$"
+           },
+           "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "\\S"
+           }
+          },
+          "additionalProperties": false,
+          "required": [
+           "field"
+          ]
+         }
+        ]
+       },
+       "cover": {
+        "enum": [
+         "tone",
+         "none"
+        ]
+       },
+       "clamp": {
+        "type": "string",
+        "pattern": "^[a-z_]{1,20}=[1-5][a-z_=1-5|]{0,180}$"
+       },
+       "names": {
+        "enum": [
+         "plain",
+         "links"
+        ]
+       },
+       "group_by": {
+        "enum": [
+         "day"
+        ]
+       },
+       "cover_icon": {
+        "type": "string",
+        "pattern": "^[a-z_]{1,40}$"
+       },
+       "cover_badge": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^[a-z_]{1,40}$"
+         },
+         {
+          "type": "object",
+          "properties": {
+           "field": {
+            "type": "string",
+            "pattern": "^[a-z_]{1,40}$"
+           },
+           "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+           }
+          },
+          "additionalProperties": false,
+          "required": [
+           "field"
+          ]
+         }
+        ]
+       }
+      },
+      "additionalProperties": false,
+      "allOf": [
+       {
+        "if": {
+         "properties": {
+          "type": {
+           "const": "ask"
+          }
+         },
+         "required": [
+          "type"
+         ]
+        },
+        "then": {
+         "required": [
+          "kind",
+          "type"
+         ],
+         "propertyNames": {
+          "enum": [
+           "kind",
+           "label",
+           "placeholder",
+           "type"
+          ]
+         }
+        }
+       },
+       {
+        "if": {
+         "properties": {
+          "type": {
+           "const": "cards"
+          }
+         },
+         "required": [
+          "type"
+         ]
+        },
+        "then": {
+         "required": [
+          "kind",
+          "type"
+         ],
+         "propertyNames": {
+          "enum": [
+           "clamp",
+           "cover",
+           "cover_badge",
+           "cover_icon",
+           "foot",
+           "group_by",
+           "kind",
+           "lim",
+           "line",
+           "links",
+           "names",
+           "over",
+           "pill",
+           "sub",
+           "title",
+           "type",
+           "where"
+          ]
+         }
+        }
+       },
+       {
+        "if": {
+         "properties": {
+          "type": {
+           "const": "head"
+          }
+         },
+         "required": [
+          "type"
+         ]
+        },
+        "then": {
+         "required": [
+          "title",
+          "type"
+         ],
+         "propertyNames": {
+          "enum": [
+           "counts",
+           "ref",
+           "title",
+           "type"
+          ]
+         }
+        }
+       },
+       {
+        "if": {
+         "properties": {
+          "type": {
+           "const": "recent"
+          }
+         },
+         "required": [
+          "type"
+         ]
+        },
+        "then": {
+         "required": [
+          "kind",
+          "lim",
+          "type"
+         ],
+         "propertyNames": {
+          "enum": [
+           "clamp",
+           "cover",
+           "foot",
+           "group_by",
+           "kind",
+           "lim",
+           "line",
+           "links",
+           "names",
+           "over",
+           "pill",
+           "sub",
+           "title",
+           "type"
+          ]
+         }
+        }
+       },
+       {
+        "if": {
+         "properties": {
+          "type": {
+           "const": "rows"
+          }
+         },
+         "required": [
+          "type"
+         ]
+        },
+        "then": {
+         "required": [
+          "kind",
+          "type"
+         ],
+         "propertyNames": {
+          "enum": [
+           "clamp",
+           "cover",
+           "foot",
+           "group_by",
+           "kind",
+           "lim",
+           "line",
+           "links",
+           "names",
+           "over",
+           "pill",
+           "sub",
+           "title",
+           "type",
+           "where"
+          ]
+         }
+        }
+       }
+      ]
+     },
+     "minItems": 1,
+     "maxItems": 12
+    },
+    "joined": {
+     "type": "object",
+     "properties": {
+      "kind": {
+       "type": "string",
+       "minLength": 1
+      },
+      "by": {
+       "type": "string",
+       "minLength": 1
+      },
+      "match": {
+       "type": "string",
+       "minLength": 1
+      },
+      "columns": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+         },
+         "label": {
+          "type": "string",
+          "minLength": 1
+         },
+         "field": {
+          "type": "string",
+          "minLength": 1
+         },
+         "as": {
+          "enum": [
+           "text",
+           "number",
+           "when",
+           "since"
+          ]
+         },
+         "words": {
+          "type": "object"
+         },
+         "unless": {
+          "type": "object"
+         },
+         "quiet": {
+          "const": true
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "key",
+         "label",
+         "field"
+        ]
+       },
+       "minItems": 1,
+       "maxItems": 6
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "by",
+      "match",
+      "columns"
+     ]
+    },
+    "labels": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      }
+     }
+    },
+    "length": {
+     "type": "object",
+     "properties": {
+      "from": {},
+      "to": {},
+      "seconds": {}
+     },
+     "additionalProperties": false,
+     "required": [
+      "from"
+     ]
+    },
+    "linked": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "link",
+       "dir",
+       "kind"
+      ],
+      "properties": {
+       "link": {
+        "anyOf": [
+         {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9999
+         },
+         {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z0-9]{0,63}$"
+         }
+        ]
+       },
+       "dir": {
+        "enum": [
+         "in",
+         "out"
+        ]
+       },
+       "kind": {
+        "anyOf": [
+         {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z0-9]{0,63}$"
+         },
+         {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "pattern": "^[A-Z][A-Za-z0-9]{0,63}$"
+          },
+          "minItems": 1,
+          "maxItems": 4
+         }
+        ]
+       },
+       "newest": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,39}$"
+       },
+       "names": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,39}$"
+       },
+       "count": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,39}$"
+       },
+       "opens": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,39}$"
+       },
+       "says": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200
+        },
+        "minProperties": 1,
+        "propertyNames": {
+         "enum": [
+          "never",
+          "off",
+          "cut",
+          "hidden",
+          "unread",
+          "unknown"
+         ]
+        }
+       },
+       "searched": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 40
+          },
+          "provider": {
+           "type": "string",
+           "pattern": "^[a-z][a-z0-9-]{0,40}$"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "name"
+         ]
+        },
+        "maxItems": 4
+       },
+       "where": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "maxLength": 80
+         },
+         "minItems": 1,
+         "maxItems": 20
+        },
+        "maxProperties": 4,
+        "propertyNames": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_]{0,39}$"
+        }
+       },
+       "fields": {
+        "description": "one hop: the row's one linked record of this kind, these of its fields drawn as the row's columns <key>_<field> (each at most 40 characters), never stored; the list sorts by one only among the rows read. Not with names, newest, count, opens, shows, says, searched or where; kind is one Type",
+        "type": "array",
+        "items": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_]{0,39}$"
+        },
+        "minItems": 1,
+        "maxItems": 8,
+        "uniqueItems": true
+       },
+       "connect": {
+        "$comment": "with says.off: while nothing of its kind is readable at all, the column's cells stay empty and one line over the list says off, with this press to the Connection's connect (GET /api/connections/<connection>/connect); with provider, no press while a connection of that provider is on",
+        "type": "object",
+        "properties": {
+         "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+         },
+         "connection": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,40}$"
+         },
+         "provider": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,40}$"
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "label",
+         "connection"
+        ]
+       },
+       "transferred": {
+        "const": true,
+        "$comment": "every value this column's field once held is a link now: a record with no link shows none, never the old value"
+       }
+      },
+      "oneOf": [
+       {
+        "required": [
+         "newest"
+        ]
+       },
+       {
+        "required": [
+         "names"
+        ]
+       },
+       {
+        "required": [
+         "fields"
+        ]
+       }
+      ],
+      "dependentRequired": {
+       "opens": [
+        "newest"
+       ],
+       "says": [
+        "newest"
+       ],
+       "searched": [
+        "says"
+       ],
+       "connect": [
+        "says"
+       ]
+      },
+      "allOf": [
+       {
+        "if": {
+         "required": [
+          "newest"
+         ]
+        },
+        "then": {
+         "properties": {
+          "kind": {
+           "type": "string",
+           "pattern": "^[A-Z][A-Za-z0-9]{0,63}$"
+          }
+         }
+        }
+       },
+       {
+        "if": {
+         "required": [
+          "fields"
+         ]
+        },
+        "then": {
+         "not": {
+          "anyOf": [
+           {
+            "required": [
+             "names"
+            ]
+           },
+           {
+            "required": [
+             "newest"
+            ]
+           },
+           {
+            "required": [
+             "count"
+            ]
+           },
+           {
+            "required": [
+             "opens"
+            ]
+           },
+           {
+            "required": [
+             "shows"
+            ]
+           },
+           {
+            "required": [
+             "says"
+            ]
+           },
+           {
+            "required": [
+             "searched"
+            ]
+           },
+           {
+            "required": [
+             "where"
+            ]
+           }
+          ]
+         },
+         "properties": {
+          "kind": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      ]
+     },
+     "minProperties": 1,
+     "maxProperties": 4,
+     "propertyNames": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,39}$"
+     }
+    },
+    "live": {
+     "type": "object",
+     "properties": {
+      "field": {
+       "type": "string"
+      },
+      "among": {
+       "type": "array"
+      },
+      "stop": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 40
+        },
+        "connection": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9-]{0,40}$"
+        },
+        "call": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_.]{0,60}$"
+        },
+        "args": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "minLength": 1
+         }
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "label",
+        "connection",
+        "call",
+        "args"
+       ]
+      },
+      "within": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 31622400
+       },
+       "minProperties": 1
+      },
+      "from": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "minLength": 1
+       },
+       "minItems": 1,
+       "maxItems": 4,
+       "uniqueItems": true
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "field",
+      "among"
+     ],
+     "dependentRequired": {
+      "within": [
+       "from"
+      ],
+      "from": [
+       "within"
+      ]
+     }
+    },
+    "marks": {
+     "description": "a field's values that mark a record as on (live now: the green dot and its word) or going (on its way: the dot alone); a closed set, the Shell draws each",
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "additionalProperties": {
+       "enum": [
+        "on",
+        "going"
+       ]
+      },
+      "minProperties": 1
+     }
+    },
+    "name": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "opens_as_list": {
+     "$comment": "a record of this Type opens as a list, never as its own page: the route its fields name, each value the name of one of the record's own fields. type: the Type its rows are (t); stage: its tab (st); sort: its order (s); view: the Type's own view (l), else the record's id is the list (l); narrows: a field that narrows the rows further: a record with it empty is that route itself",
+     "type": "object",
+     "properties": {
+      "type": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "stage": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "sort": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "view": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      },
+      "narrows": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,39}$"
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "type"
+     ]
+    },
+    "panel": {
+     "type": "object",
+     "properties": {
+      "fields": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "labels": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       }
+      },
+      "open": {
+       "type": "string"
+      },
+      "prompt": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "text": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "after": {
+         "type": "string",
+         "maxLength": 300
+        },
+        "hint": {
+         "type": "string",
+         "maxLength": 300
+        }
+       },
+       "additionalProperties": false
+      },
+      "link": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "type": "string",
+         "maxLength": 80
+        },
+        "kind": {
+         "type": "string",
+         "maxLength": 80
+        },
+        "link": {
+         "type": "string",
+         "maxLength": 80
+        },
+        "new": {
+         "type": "string",
+         "maxLength": 80
+        },
+        "placeholder": {
+         "type": "string",
+         "maxLength": 80
+        }
+       },
+       "additionalProperties": false
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "fields"
+     ]
+    },
+    "people": {
+     "type": "object",
+     "properties": {
+      "label": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40
+      },
+      "connection": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9-]{0,40}$"
+      },
+      "call": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_.]{0,60}$"
+      },
+      "args": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "minLength": 1
+       },
+       "minItems": 1
+      },
+      "field": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,40}$",
+       "description": "the record's own list of names, shown when it has no call to ask"
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "label",
+      "connection",
+      "call",
+      "args"
+     ]
+    },
+    "period": {
+     "type": "string"
+    },
+    "reads": {
+     "type": "object",
+     "properties": {
+      "source": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      },
+      "at": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "pattern": "^[^|]*$"
+      },
+      "rows": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "pattern": "^[^|]*$"
+      },
+      "read": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "pattern": "^[^|]*$"
+      },
+      "ok": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "pattern": "^[^|]*$"
+      },
+      "failed": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "pattern": "^[^|]*$"
+      },
+      "stale": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "pattern": "^[^|]*$"
+      },
+      "never": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "pattern": "^[^|]*$"
+      },
+      "none": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "pattern": "^[^|]*$"
+      },
+      "unknown": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "pattern": "^[^|]*$"
+      },
+      "idle": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40,
+       "pattern": "^[^|]*$"
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "source",
+      "at",
+      "rows",
+      "read",
+      "ok",
+      "failed",
+      "stale",
+      "never",
+      "none",
+      "unknown"
+     ]
+    },
+    "reasons": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1
+      },
+      "minItems": 1
+     }
+    },
+    "refs": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "retry": {
+     "type": "object",
+     "properties": {
+      "label": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40
+      },
+      "connection": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9-]{0,40}$"
+      },
+      "call": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_.]{0,60}$"
+      },
+      "args": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "minLength": 1
+       }
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "label",
+      "connection",
+      "call",
+      "args"
+     ]
+    },
+    "same": {
+     "description": "two records of the list's own kind that are one thing on screen: the drawn one is drawn, the other only lends its empty fields and opens the drawn one; both sides are the same kind. A said link (out from the drawn one) says it outright, first; else the lender whose match field holds the drawn one's, nearest in time within within seconds, not more than ahead seconds ahead. Display only: nothing is written",
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "lends",
+      "drawn",
+      "match",
+      "within"
+     ],
+     "properties": {
+      "lends": {
+       "type": "object",
+       "description": "the record that lends: where is the core's predicate (only ops /find takes), at its time field",
+       "additionalProperties": false,
+       "required": [
+        "where",
+        "at"
+       ],
+       "properties": {
+        "where": {
+         "$ref": "#/$defs/where"
+        },
+        "at": {
+         "$ref": "#/$defs/field"
+        }
+       }
+      },
+      "drawn": {
+       "type": "object",
+       "description": "the record that is drawn: where is the core's predicate (only ops /find takes), at its time fields (the first set wins); last: a predicate whose drawn records come after the others when several are said",
+       "additionalProperties": false,
+       "required": [
+        "where",
+        "at"
+       ],
+       "properties": {
+        "where": {
+         "$ref": "#/$defs/where"
+        },
+        "at": {
+         "oneOf": [
+          {
+           "$ref": "#/$defs/field"
+          },
+          {
+           "type": "array",
+           "items": {
+            "$ref": "#/$defs/field"
+           },
+           "minItems": 1,
+           "maxItems": 4
+          }
+         ]
+        },
+        "last": {
+         "$ref": "#/$defs/where"
+        }
+       }
+      },
+      "said": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 9999,
+       "description": "a link code, out from the drawn record to the lender, that says they are the same"
+      },
+      "match": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "lends",
+        "holds"
+       ],
+       "description": "the lender's field (text) holds the drawn one's field (text of at least min characters)",
+       "properties": {
+        "lends": {
+         "$ref": "#/$defs/field"
+        },
+        "holds": {
+         "$ref": "#/$defs/field"
+        },
+        "min": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 64
+        }
+       }
+      },
+      "within": {
+       "type": "integer",
+       "minimum": 60,
+       "maximum": 86400
+      },
+      "ahead": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 86400
+      },
+      "fill": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/field"
+       },
+       "maxItems": 20,
+       "description": "the lender's fields the drawn one takes where its own is empty"
+      }
+     }
+    },
+    "settled": {
+     "type": "object",
+     "minProperties": 1,
+     "maxProperties": 4,
+     "propertyNames": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+     },
+     "additionalProperties": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40
+      }
+     }
+    },
+    "sub": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     }
+    },
+    "summary": {
+     "type": "object",
+     "properties": {
+      "stages": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       },
+       "minProperties": 1,
+       "maxProperties": 6
+      },
+      "stuck": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 40
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "stages"
+     ]
+    },
+    "tones": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "additionalProperties": {
+       "enum": [
+        "bad",
+        "warn"
+       ]
+      },
+      "minProperties": 1
+     }
+    },
+    "tree": {
+     "type": "object",
+     "properties": {
+      "link": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9999
+        },
+        {
+         "type": "string",
+         "pattern": "^[A-Z][A-Za-z0-9]{0,63}$"
+        }
+       ]
+      },
+      "lately": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 50
+      },
+      "views": {
+       "type": "object",
+       "properties": {
+        "tree": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 20
+        },
+        "table": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 20
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "tree",
+        "table"
+       ]
+      },
+      "inbox_facts": {
+       "type": "string",
+       "maxLength": 200,
+       "pattern": "^[a-z][a-z_]{0,39}\\|[a-z][a-z_]{0,39}\\|[a-z][a-z_]{0,39}\\|[a-z][a-z_]{0,39}(\\.[a-z][a-z_]{0,39})?$"
+      },
+      "answer": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "answered_title": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "band": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "band_title": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "bottleneck_mark": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "count": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "empty": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "inbox": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "inbox_title": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "on": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "order": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "orphans": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "pill": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "role": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "states": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "sub": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "tree_title": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "wait": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "waits_empty": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "waits_title": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "words": {
+       "type": "string",
+       "maxLength": 200
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "link"
+     ]
+    },
+    "untitled": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 80
+      },
+      {
+       "type": "object",
+       "properties": {
+        "field": {
+         "type": "string"
+        },
+        "words": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+         }
+        },
+        "else": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 80
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "field",
+        "words"
+       ]
+      }
+     ]
+    },
+    "upcoming": {
+     "type": "object",
+     "properties": {
+      "field": {
+       "type": "string"
+      },
+      "among": {
+       "type": "array"
+      },
+      "from": {
+       "type": "string"
+      },
+      "within": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 31622400
+      },
+      "switch": {
+       "type": "object",
+       "properties": {
+        "field": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "field"
+       ]
+      },
+      "blank": {
+       "type": "string"
+      },
+      "about": {
+       "type": "string",
+       "maxLength": 200
+      },
+      "empty": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200
+      },
+      "past_empty": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200
+      },
+      "first": {
+       "$comment": "what an empty Upcoming tab says once the list holds a record: the same card as first, drawn where first goes while the Upcoming tab holds no row; empty and past_empty: each tab's own words while it holds no row",
+       "type": "object",
+       "properties": {
+        "title": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 80
+        },
+        "steps": {
+         "type": "array",
+         "minItems": 1,
+         "maxItems": 4,
+         "items": {
+          "type": "object",
+          "properties": {
+           "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+           },
+           "done": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+           },
+           "connect": {
+            "type": "object",
+            "properties": {
+             "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+             },
+             "connection": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,40}$"
+             },
+             "provider": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,40}$"
+             }
+            },
+            "additionalProperties": false,
+            "required": [
+             "label",
+             "connection"
+            ]
+           },
+           "command": {
+            "const": "on"
+           }
+          },
+          "additionalProperties": false,
+          "required": [
+           "text"
+          ],
+          "not": {
+           "required": [
+            "connect",
+            "command"
+           ]
+          },
+          "dependentRequired": {
+           "done": [
+            "connect"
+           ]
+          }
+         }
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "title",
+        "steps"
+       ]
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "field",
+      "among",
+      "from"
+     ]
+    },
+    "usual": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 64,
+       "pattern": "^[^|]*$"
+      },
+      "minItems": 1,
+      "maxItems": 8
+     },
+     "propertyNames": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+     }
+    },
+    "facts": {
+     "$comment": "what a row says from the record's own facts, never a stored field. face: its mark, the newest fact of kind or off, the picture at value (off newer, or neither: initials). columns: after the list's own, the newest fact of kind, its value",
+     "type": "object",
+     "properties": {
+      "face": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_]{0,39}$"
+        },
+        "off": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_]{0,39}$"
+        },
+        "value": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_]{0,39}$"
+        },
+        "shape": {
+         "const": "square"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "kind",
+        "value"
+       ]
+      },
+      "columns": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "key": {
+          "type": "string",
+          "pattern": "^(?!key$|shell_)[a-z][a-z0-9_]{0,63}$"
+         },
+         "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+         },
+         "kind": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,39}$"
+         },
+         "value": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,39}$"
+         },
+         "as": {
+          "enum": [
+           "text",
+           "number",
+           "when"
+          ]
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "key",
+         "label",
+         "kind",
+         "value"
+        ]
+       },
+       "minItems": 1,
+       "maxItems": 4
+      }
+     },
+     "additionalProperties": false,
+     "minProperties": 1
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "group": {
+        "const": "due"
+       }
+      },
+      "required": [
+       "group"
+      ]
+     },
+     "then": {
+      "required": [
+       "as"
+      ]
+     }
+    }
+   ],
+   "$defs": {
+    "field": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,39}$",
+     "description": "a field of the page's Type (field binding checks it is one, of a type the slot takes)"
+    },
+    "where": {
+     "type": "object",
+     "description": "a predicate.v1 condition over record.<field> (the core's check_where)"
+    }
+   }
+  },
+  "nav": {
+   "$comment": "An Entry itself: where it sits in the sidebar (pkg/load.py read_entry_class). label is unique per package; kind is a Type of it.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "label"
+   ],
+   "properties": {
+    "label": {
+     "type": "string",
+     "minLength": 1,
+     "pattern": "\\S"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "reads": {
+     "enum": [
+      "waiting",
+      "shared",
+      "settings",
+      "members"
+     ]
+    },
+    "icon": {
+     "type": "string",
+     "minLength": 1
+    },
+    "order": {
+     "type": "string",
+     "pattern": "\\S"
+    },
+    "columns": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 8,
+     "uniqueItems": true,
+     "items": {
+      "type": "string",
+      "pattern": "\\S"
+     }
+    },
+    "command": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "label",
+      "connection",
+      "call"
+     ],
+     "properties": {
+      "label": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 80
+      },
+      "connection": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 80,
+       "pattern": "^[a-z][a-z0-9-]{0,40}$"
+      },
+      "call": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 80,
+       "pattern": "^[a-z][a-z0-9_.]{0,60}$"
+      },
+      "ask": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 80
+      },
+      "placeholder": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 80
+      }
+     }
+    },
+    "view": {
+     "type": "object"
+    },
+    "rank": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 99
+    },
+    "under": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,23}$"
+    },
+    "fixed": {
+     "const": true
+    },
+    "last": {
+     "const": true
+    },
+    "hide_empty": {
+     "const": true
+    },
+    "admin": {
+     "const": true
+    }
+   },
+   "oneOf": [
+    {
+     "required": [
+      "kind"
+     ]
+    },
+    {
+     "required": [
+      "reads"
+     ]
+    }
+   ],
+   "dependentRequired": {
+    "view": [
+     "kind"
+    ],
+    "command": [
+     "kind"
+    ],
+    "order": [
+     "kind"
+    ],
+    "columns": [
+     "kind"
+    ]
+   }
+  },
+  "record": {
+   "$comment": "A record page: a ui.* tree (composition.v1 page), as the Shell's Component classes declare it. A node is checked against #/$defs/node, then (dispatch by its c, one lookup, not an if/then chain of every block) its whole self against #/$defs/c.<c>: its props, whether it holds kids. Read in the browser by ui/catalog.js beside compose.js's own check.",
+   "$defs": {
+    "c.actions": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.addfact": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "$ref": "#/$defs/value"
+        },
+        "kind": {
+         "$ref": "#/$defs/value"
+        },
+        "placeholder": {
+         "$ref": "#/$defs/value"
+        },
+        "save": {
+         "$ref": "#/$defs/value"
+        },
+        "cancel": {
+         "$ref": "#/$defs/value"
+        },
+        "node": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "label",
+        "kind",
+        "save",
+        "cancel"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.adopt": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/$defs/value"
+        },
+        "label": {
+         "$ref": "#/$defs/value"
+        },
+        "field": {
+         "$ref": "#/$defs/value"
+        },
+        "value": {
+         "$ref": "#/$defs/value"
+        },
+        "current": {
+         "$ref": "#/$defs/value"
+        },
+        "only": {
+         "$ref": "#/$defs/value"
+        },
+        "bare": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "text",
+        "label",
+        "field"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.board": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "pattern": "^[A-Z][A-Za-z0-9]{0,63}$"
+        },
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "kind",
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.checklist": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "words": {
+         "$ref": "#/$defs/value"
+        },
+        "tones": {
+         "$ref": "#/$defs/value"
+        },
+        "done": {
+         "$ref": "#/$defs/value"
+        },
+        "out": {
+         "$ref": "#/$defs/value"
+        },
+        "more": {
+         "$ref": "#/$defs/value"
+        },
+        "size": {
+         "$ref": "#/$defs/value"
+        },
+        "next": {
+         "$ref": "#/$defs/value"
+        },
+        "look": {
+         "anyOf": [
+          {
+           "enum": [
+            "short"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "fold": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.checks": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "look": {
+         "anyOf": [
+          {
+           "enum": [
+            "links"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "words": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.citations": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        },
+        "statements": {
+         "$ref": "#/$defs/value"
+        },
+        "checks": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.column": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "wide": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        }
+       },
+       "additionalProperties": false
+      }
+     }
+    },
+    "c.columns": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      }
+     }
+    },
+    "c.command": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "$ref": "#/$defs/value"
+        },
+        "connection": {
+         "$ref": "#/$defs/value"
+        },
+        "call": {
+         "$ref": "#/$defs/value"
+        },
+        "args": {
+         "$ref": "#/$defs/value"
+        },
+        "ask": {
+         "$ref": "#/$defs/value"
+        },
+        "placeholder": {
+         "$ref": "#/$defs/value"
+        },
+        "when": {
+         "$ref": "#/$defs/value"
+        },
+        "among": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "label",
+        "connection",
+        "call"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.concerns": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "of": {
+         "$ref": "#/$defs/value"
+        },
+        "job": {
+         "$ref": "#/$defs/value"
+        },
+        "how": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     }
+    },
+    "c.contents": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "number": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "order_by": {
+         "$ref": "#/$defs/value"
+        },
+        "tail": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.create": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "$ref": "#/$defs/value"
+        },
+        "title": {
+         "$ref": "#/$defs/value"
+        },
+        "kind": {
+         "$ref": "#/$defs/value"
+        },
+        "name_label": {
+         "$ref": "#/$defs/value"
+        },
+        "from_label": {
+         "$ref": "#/$defs/value"
+        },
+        "options": {
+         "$ref": "#/$defs/value"
+        },
+        "meetings": {
+         "$ref": "#/$defs/value"
+        },
+        "found": {
+         "$ref": "#/$defs/value"
+        },
+        "found_kind": {
+         "$ref": "#/$defs/value"
+        },
+        "found_name": {
+         "$ref": "#/$defs/value"
+        },
+        "found_when": {
+         "$ref": "#/$defs/value"
+        },
+        "fill_label": {
+         "$ref": "#/$defs/value"
+        },
+        "name_aria": {
+         "$ref": "#/$defs/value"
+        },
+        "goes_label": {
+         "$ref": "#/$defs/value"
+        },
+        "place": {
+         "$ref": "#/$defs/value"
+        },
+        "place_hint": {
+         "$ref": "#/$defs/value"
+        },
+        "create": {
+         "$ref": "#/$defs/value"
+        },
+        "cancel": {
+         "$ref": "#/$defs/value"
+        },
+        "ask": {
+         "$ref": "#/$defs/value"
+        },
+        "after": {
+         "$ref": "#/$defs/value"
+        },
+        "open_label": {
+         "$ref": "#/$defs/value"
+        },
+        "places_kind": {
+         "$ref": "#/$defs/value"
+        },
+        "place_none": {
+         "$ref": "#/$defs/value"
+        },
+        "place_search": {
+         "$ref": "#/$defs/value"
+        },
+        "place_field": {
+         "$ref": "#/$defs/value"
+        },
+        "place_name_field": {
+         "$ref": "#/$defs/value"
+        },
+        "place_link": {
+         "$ref": "#/$defs/value"
+        },
+        "log": {
+         "anyOf": [
+          {
+           "enum": [
+            "off"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "stage": {
+         "$ref": "#/$defs/value"
+        },
+        "stage_label": {
+         "$ref": "#/$defs/value"
+        },
+        "stages": {
+         "$ref": "#/$defs/value"
+        },
+        "calls": {
+         "$ref": "#/$defs/value"
+        },
+        "calls_label": {
+         "$ref": "#/$defs/value"
+        },
+        "calls_none": {
+         "$ref": "#/$defs/value"
+        },
+        "calls_field": {
+         "$ref": "#/$defs/value"
+        },
+        "me_field": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "label",
+        "title",
+        "kind",
+        "name_label",
+        "create",
+        "cancel"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.drawer": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "$ref": "#/$defs/value"
+        },
+        "title": {
+         "$ref": "#/$defs/value"
+        },
+        "sub": {
+         "$ref": "#/$defs/value"
+        },
+        "open": {
+         "anyOf": [
+          {
+           "enum": [
+            "first"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "id"
+       ]
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.edit": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "$ref": "#/$defs/value"
+        },
+        "field": {
+         "$ref": "#/$defs/value"
+        },
+        "value": {
+         "$ref": "#/$defs/value"
+        },
+        "save": {
+         "$ref": "#/$defs/value"
+        },
+        "cancel": {
+         "$ref": "#/$defs/value"
+        },
+        "undo": {
+         "$ref": "#/$defs/value"
+        },
+        "why": {
+         "$ref": "#/$defs/value"
+        },
+        "undone": {
+         "$ref": "#/$defs/value"
+        },
+        "shown": {
+         "$ref": "#/$defs/value"
+        },
+        "touch": {
+         "$ref": "#/$defs/value"
+        },
+        "body": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "history": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "label",
+        "field",
+        "save",
+        "cancel",
+        "why"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.figure": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "$ref": "#/$defs/value"
+        },
+        "rows": {
+         "$ref": "#/$defs/value"
+        },
+        "take": {
+         "anyOf": [
+          {
+           "enum": [
+            "newest",
+            "count"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "field": {
+         "$ref": "#/$defs/value"
+        },
+        "format": {
+         "anyOf": [
+          {
+           "enum": [
+            "date"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "past": {
+         "$ref": "#/$defs/value"
+        },
+        "out": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "label",
+        "take"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.figures": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {},
+       "additionalProperties": false
+      }
+     }
+    },
+    "c.filing": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "$ref": "#/$defs/value"
+        },
+        "kind": {
+         "$ref": "#/$defs/value"
+        },
+        "name": {
+         "$ref": "#/$defs/value"
+        },
+        "new": {
+         "$ref": "#/$defs/value"
+        },
+        "hint": {
+         "$ref": "#/$defs/value"
+        },
+        "placeholder": {
+         "$ref": "#/$defs/value"
+        },
+        "link": {
+         "$ref": "#/$defs/value"
+        },
+        "key": {
+         "$ref": "#/$defs/value"
+        },
+        "shares": {
+         "$ref": "#/$defs/value"
+        },
+        "shares_calls": {
+         "$ref": "#/$defs/value"
+        },
+        "shares_more": {
+         "$ref": "#/$defs/value"
+        },
+        "shares_next": {
+         "$ref": "#/$defs/value"
+        },
+        "shares_open": {
+         "$ref": "#/$defs/value"
+        },
+        "shares_gaps": {
+         "$ref": "#/$defs/value"
+        },
+        "shares_words": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "label",
+        "kind"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.frame": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "$ref": "#/$defs/value"
+        },
+        "eyebrow": {
+         "$ref": "#/$defs/value"
+        },
+        "alt": {
+         "$ref": "#/$defs/value"
+        },
+        "state": {
+         "$ref": "#/$defs/value"
+        },
+        "ahead": {
+         "$ref": "#/$defs/value"
+        },
+        "passed": {
+         "$ref": "#/$defs/value"
+        },
+        "passed_from": {
+         "$ref": "#/$defs/value"
+        },
+        "meta": {
+         "$ref": "#/$defs/value"
+        },
+        "words": {
+         "$ref": "#/$defs/value"
+        },
+        "people": {
+         "$ref": "#/$defs/value"
+        },
+        "people_args": {
+         "$ref": "#/$defs/value"
+        },
+        "people_of": {
+         "$ref": "#/$defs/value"
+        },
+        "quiet": {
+         "$ref": "#/$defs/value"
+        },
+        "look": {
+         "anyOf": [
+          {
+           "enum": [
+            "article"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "solo": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "board": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "lede": {
+         "$ref": "#/$defs/value"
+        },
+        "add": {
+         "$ref": "#/$defs/value"
+        },
+        "add_ref": {
+         "$ref": "#/$defs/value"
+        },
+        "up": {
+         "$ref": "#/$defs/value"
+        },
+        "tabs": {
+         "$ref": "#/$defs/value"
+        },
+        "parts": {
+         "$ref": "#/$defs/value"
+        },
+        "image": {
+         "$ref": "#/$defs/value"
+        },
+        "image_shape": {
+         "anyOf": [
+          {
+           "enum": [
+            "round",
+            "square"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "image_field": {
+         "$ref": "#/$defs/value"
+        },
+        "image_words": {
+         "$ref": "#/$defs/value"
+        },
+        "image_srcs": {
+         "$ref": "#/$defs/value"
+        },
+        "image_ask": {
+         "$ref": "#/$defs/value"
+        },
+        "image_with": {
+         "$ref": "#/$defs/value"
+        },
+        "up_link": {
+         "$ref": "#/$defs/value"
+        },
+        "chip_words": {
+         "$ref": "#/$defs/value"
+        },
+        "chip_waits": {
+         "$ref": "#/$defs/value"
+        },
+        "chip_answers": {
+         "$ref": "#/$defs/value"
+        },
+        "chip_seen": {
+         "$ref": "#/$defs/value"
+        },
+        "chip_on": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "title"
+       ]
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.infobox": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "$ref": "#/$defs/value"
+        },
+        "image": {
+         "$ref": "#/$defs/value"
+        },
+        "rows": {
+         "$ref": "#/$defs/value"
+        },
+        "of": {
+         "$ref": "#/$defs/value"
+        },
+        "foot": {
+         "$ref": "#/$defs/value"
+        },
+        "foot_href": {
+         "$ref": "#/$defs/value"
+        },
+        "create": {
+         "$ref": "#/$defs/value"
+        },
+        "create_link": {
+         "$ref": "#/$defs/value"
+        },
+        "create_dir": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     }
+    },
+    "c.intake": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "forms": {
+         "$ref": "#/$defs/value"
+        },
+        "writes": {
+         "$ref": "#/$defs/value"
+        },
+        "words": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "forms",
+        "writes",
+        "words"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.job": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "$ref": "#/$defs/value"
+        },
+        "done": {
+         "$ref": "#/$defs/value"
+        },
+        "kind": {
+         "$ref": "#/$defs/value"
+        },
+        "file": {
+         "$ref": "#/$defs/value"
+        },
+        "title": {
+         "$ref": "#/$defs/value"
+        },
+        "role": {
+         "$ref": "#/$defs/value"
+        },
+        "how": {
+         "$ref": "#/$defs/value"
+        },
+        "name": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "label",
+        "done",
+        "kind",
+        "title",
+        "role",
+        "how"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.kv": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "rows": {
+         "$ref": "#/$defs/value"
+        },
+        "dense": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "missing": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "rows"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.lastcall": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "$ref": "#/$defs/value"
+        },
+        "at": {
+         "$ref": "#/$defs/value"
+        },
+        "to": {
+         "$ref": "#/$defs/value"
+        },
+        "icon": {
+         "$ref": "#/$defs/value"
+        },
+        "quotes": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     }
+    },
+    "c.layer": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "role": {
+         "$ref": "#/$defs/value"
+        },
+        "block": {
+         "$ref": "#/$defs/value"
+        },
+        "you": {
+         "$ref": "#/$defs/value"
+        },
+        "rows": {
+         "$ref": "#/$defs/value"
+        },
+        "shares": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "role",
+        "block"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.links": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "$ref": "#/$defs/value"
+        },
+        "items": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "title",
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.list": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "look": {
+         "anyOf": [
+          {
+           "enum": [
+            "numbered",
+            "bullets",
+            "tiles"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "head": {
+         "$ref": "#/$defs/value"
+        },
+        "tags": {
+         "$ref": "#/$defs/value"
+        },
+        "only": {
+         "$ref": "#/$defs/value"
+        },
+        "mark": {
+         "$ref": "#/$defs/value"
+        },
+        "box": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "split": {
+         "$ref": "#/$defs/value"
+        },
+        "source": {
+         "$ref": "#/$defs/value"
+        },
+        "limit": {
+         "$ref": "#/$defs/value"
+        },
+        "more": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.live": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "jobs": {
+         "$ref": "#/$defs/value"
+        },
+        "intent": {
+         "anyOf": [
+          {
+           "enum": [
+            "update",
+            "view",
+            "write",
+            "space",
+            "listen",
+            "watch"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "look": {
+         "anyOf": [
+          {
+           "enum": [
+            "listen",
+            "watch"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "target": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     }
+    },
+    "c.modelaccess": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "role": {
+         "$ref": "#/$defs/value"
+        },
+        "purpose": {
+         "$ref": "#/$defs/value"
+        },
+        "title": {
+         "$ref": "#/$defs/value"
+        },
+        "checking": {
+         "$ref": "#/$defs/value"
+        },
+        "unavailable": {
+         "$ref": "#/$defs/value"
+        },
+        "missing": {
+         "$ref": "#/$defs/value"
+        },
+        "disabled": {
+         "$ref": "#/$defs/value"
+        },
+        "enabled": {
+         "$ref": "#/$defs/value"
+        },
+        "settings": {
+         "$ref": "#/$defs/value"
+        },
+        "profiles": {
+         "$ref": "#/$defs/value"
+        },
+        "refresh": {
+         "$ref": "#/$defs/value"
+        },
+        "notice": {
+         "$ref": "#/$defs/value"
+        },
+        "timing": {
+         "$ref": "#/$defs/value"
+        },
+        "rates": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "role",
+        "purpose",
+        "title",
+        "checking",
+        "unavailable",
+        "missing",
+        "disabled",
+        "enabled",
+        "settings",
+        "profiles",
+        "refresh",
+        "notice",
+        "timing",
+        "rates"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     }
+    },
+    "c.moves": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "$ref": "#/$defs/value"
+        },
+        "stage": {
+         "$ref": "#/$defs/value"
+        },
+        "labels": {
+         "$ref": "#/$defs/value"
+        },
+        "why": {
+         "$ref": "#/$defs/value"
+        },
+        "stages": {
+         "$ref": "#/$defs/value"
+        },
+        "calls": {
+         "$ref": "#/$defs/value"
+        },
+        "stepper": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "kind",
+        "stage"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.nextsteps": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "of": {
+         "$ref": "#/$defs/value"
+        },
+        "how": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     }
+    },
+    "c.note": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "note": {
+         "$ref": "#/$defs/value"
+        },
+        "at": {
+         "$ref": "#/$defs/value"
+        },
+        "write": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "write"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.opens": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "closed": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.page": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "$ref": "#/$defs/value"
+        },
+        "shortcuts": {
+         "$ref": "#/$defs/value"
+        },
+        "facts": {
+         "$ref": "#/$defs/value"
+        },
+        "sub": {
+         "$ref": "#/$defs/value"
+        },
+        "image": {
+         "$ref": "#/$defs/value"
+        },
+        "image_shape": {
+         "anyOf": [
+          {
+           "enum": [
+            "round",
+            "square"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "chips": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "title"
+       ]
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.people": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "$ref": "#/$defs/value"
+        },
+        "items": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "title",
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.press": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "$ref": "#/$defs/value"
+        },
+        "connection": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "label",
+        "connection"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.progress": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "rows": {
+         "$ref": "#/$defs/value"
+        },
+        "done": {
+         "$ref": "#/$defs/value"
+        },
+        "out": {
+         "$ref": "#/$defs/value"
+        },
+        "updated": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "rows"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.prose": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/$defs/value"
+        },
+        "title": {
+         "$ref": "#/$defs/value"
+        },
+        "cites": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     }
+    },
+    "c.refs": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        },
+        "look": {
+         "anyOf": [
+          {
+           "enum": [
+            "cards",
+            "chips",
+            "people",
+            "rows",
+            "checks",
+            "groups"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "groups": {
+         "$ref": "#/$defs/value"
+        },
+        "counts": {
+         "$ref": "#/$defs/value"
+        },
+        "newest": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "drop": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "keep_all": {
+         "$ref": "#/$defs/value"
+        },
+        "head": {
+         "$ref": "#/$defs/value"
+        },
+        "where": {
+         "$ref": "#/$defs/value"
+        },
+        "unless": {
+         "$ref": "#/$defs/value"
+        },
+        "quiet": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "icon": {
+         "$ref": "#/$defs/value"
+        },
+        "move": {
+         "$ref": "#/$defs/value"
+        },
+        "stages": {
+         "$ref": "#/$defs/value"
+        },
+        "calls": {
+         "$ref": "#/$defs/value"
+        },
+        "next_label": {
+         "$ref": "#/$defs/value"
+        },
+        "next_none": {
+         "$ref": "#/$defs/value"
+        },
+        "reasons": {
+         "$ref": "#/$defs/value"
+        },
+        "moves": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "cover": {
+         "enum": [
+          "tone",
+          "none"
+         ]
+        },
+        "clamp": {
+         "type": "string",
+         "pattern": "^[a-z_]{1,20}=[1-5][a-z_=1-5|]{0,180}$"
+        },
+        "names": {
+         "enum": [
+          "plain",
+          "links"
+         ]
+        },
+        "group_by": {
+         "enum": [
+          "day"
+         ]
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.rulepress": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "$ref": "#/$defs/value"
+        },
+        "value": {
+         "$ref": "#/$defs/value"
+        },
+        "current": {
+         "$ref": "#/$defs/value"
+        },
+        "only": {
+         "$ref": "#/$defs/value"
+        },
+        "move": {
+         "$ref": "#/$defs/value"
+        },
+        "text": {
+         "$ref": "#/$defs/value"
+        },
+        "stale": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "label",
+        "value",
+        "only",
+        "move"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.section": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "title": {
+         "$ref": "#/$defs/value"
+        },
+        "quiet": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "look": {
+         "anyOf": [
+          {
+           "enum": [
+            "plain",
+            "bare",
+            "note"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "count": {
+         "$ref": "#/$defs/value"
+        },
+        "more": {
+         "$ref": "#/$defs/value"
+        },
+        "more_href": {
+         "$ref": "#/$defs/value"
+        },
+        "when": {
+         "$ref": "#/$defs/value"
+        },
+        "among": {
+         "$ref": "#/$defs/value"
+        },
+        "but": {
+         "$ref": "#/$defs/value"
+        },
+        "unless": {
+         "$ref": "#/$defs/value"
+        },
+        "recent": {
+         "$ref": "#/$defs/value"
+        },
+        "ahead": {
+         "$ref": "#/$defs/value"
+        },
+        "behind": {
+         "$ref": "#/$defs/value"
+        },
+        "until": {
+         "$ref": "#/$defs/value"
+        },
+        "once": {
+         "$ref": "#/$defs/value"
+        },
+        "side": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "fold": {
+         "anyOf": [
+          {
+           "enum": [
+            "on",
+            "open"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "id": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "title"
+       ]
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.sourced": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "rows": {
+         "$ref": "#/$defs/value"
+        },
+        "compare": {
+         "$ref": "#/$defs/value"
+        },
+        "ledger": {
+         "$ref": "#/$defs/value"
+        },
+        "adds": {
+         "$ref": "#/$defs/value"
+        },
+        "takes": {
+         "$ref": "#/$defs/value"
+        },
+        "ledger_per": {
+         "$ref": "#/$defs/value"
+        },
+        "stale": {
+         "$ref": "#/$defs/value"
+        },
+        "skipped": {
+         "$ref": "#/$defs/value"
+        },
+        "unit": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.sources": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.state": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "act_off": {
+         "$ref": "#/$defs/value"
+        },
+        "act_on": {
+         "$ref": "#/$defs/value"
+        },
+        "act_paste": {
+         "$ref": "#/$defs/value"
+        },
+        "act_send": {
+         "$ref": "#/$defs/value"
+        },
+        "at": {
+         "$ref": "#/$defs/value"
+        },
+        "busy_go": {
+         "$ref": "#/$defs/value"
+        },
+        "busy_more": {
+         "$ref": "#/$defs/value"
+        },
+        "busy_quiet": {
+         "$ref": "#/$defs/value"
+        },
+        "go": {
+         "$ref": "#/$defs/value"
+        },
+        "hint": {
+         "$ref": "#/$defs/value"
+        },
+        "keep": {
+         "$ref": "#/$defs/value"
+        },
+        "keep_shown": {
+         "$ref": "#/$defs/value"
+        },
+        "key": {
+         "$ref": "#/$defs/value"
+        },
+        "look": {
+         "$ref": "#/$defs/value"
+        },
+        "main": {
+         "$ref": "#/$defs/value"
+        },
+        "more": {
+         "$ref": "#/$defs/value"
+        },
+        "off": {
+         "$ref": "#/$defs/value"
+        },
+        "one": {
+         "$ref": "#/$defs/value"
+        },
+        "paste": {
+         "$ref": "#/$defs/value"
+        },
+        "paste_bad": {
+         "$ref": "#/$defs/value"
+        },
+        "paste_go": {
+         "$ref": "#/$defs/value"
+        },
+        "phase": {
+         "$ref": "#/$defs/value"
+        },
+        "refused_more": {
+         "$ref": "#/$defs/value"
+        },
+        "role": {
+         "$ref": "#/$defs/value"
+        },
+        "steps": {
+         "$ref": "#/$defs/value"
+        },
+        "tag": {
+         "$ref": "#/$defs/value"
+        },
+        "tag_when": {
+         "$ref": "#/$defs/value"
+        },
+        "verb": {
+         "$ref": "#/$defs/value"
+        },
+        "word": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "key"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.statebar": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "args": {
+         "$ref": "#/$defs/value"
+        },
+        "asked": {
+         "$ref": "#/$defs/value"
+        },
+        "connection": {
+         "$ref": "#/$defs/value"
+        },
+        "done": {
+         "$ref": "#/$defs/value"
+        },
+        "ended": {
+         "$ref": "#/$defs/value"
+        },
+        "key": {
+         "$ref": "#/$defs/value"
+        },
+        "reason": {
+         "$ref": "#/$defs/value"
+        },
+        "shut": {
+         "$ref": "#/$defs/value"
+        },
+        "since": {
+         "$ref": "#/$defs/value"
+        },
+        "start": {
+         "$ref": "#/$defs/value"
+        },
+        "state": {
+         "$ref": "#/$defs/value"
+        },
+        "stop": {
+         "$ref": "#/$defs/value"
+        },
+        "sub": {
+         "$ref": "#/$defs/value"
+        },
+        "url": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "state",
+        "connection",
+        "stop",
+        "start"
+       ]
+      },
+      "kids": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "c": {
+          "const": "state"
+         }
+        },
+        "required": [
+         "c"
+        ]
+       }
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.steps": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.strip": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.suggest": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "taken": {
+         "$ref": "#/$defs/value"
+        },
+        "field": {
+         "$ref": "#/$defs/value"
+        },
+        "words": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items",
+        "field",
+        "words"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.switches": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "tool": {
+         "$ref": "#/$defs/value"
+        },
+        "on": {
+         "$ref": "#/$defs/value"
+        },
+        "off": {
+         "$ref": "#/$defs/value"
+        },
+        "args": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        },
+        "note": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items",
+        "tool",
+        "on",
+        "off"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.tab": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "label": {
+         "$ref": "#/$defs/value"
+        },
+        "note": {
+         "$ref": "#/$defs/value"
+        },
+        "count": {
+         "$ref": "#/$defs/value"
+        },
+        "badge": {
+         "$ref": "#/$defs/value"
+        },
+        "badge_when": {
+         "$ref": "#/$defs/value"
+        },
+        "badge_among": {
+         "$ref": "#/$defs/value"
+        },
+        "first_when": {
+         "$ref": "#/$defs/value"
+        },
+        "first_among": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "label"
+       ]
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.table": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "columns": {
+         "$ref": "#/$defs/value"
+        },
+        "rows": {
+         "$ref": "#/$defs/value"
+        },
+        "sort": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        },
+        "peek": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "opens": {
+         "$ref": "#/$defs/value"
+        },
+        "press": {
+         "$ref": "#/$defs/value"
+        },
+        "live": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "filters": {
+         "$ref": "#/$defs/value"
+        },
+        "period": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "next": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "group": {
+         "anyOf": [
+          {
+           "enum": [
+            "on",
+            "due"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "attention": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "anys": {
+         "$ref": "#/$defs/value"
+        },
+        "tabs": {
+         "$ref": "#/$defs/value"
+        },
+        "add_view": {
+         "$ref": "#/$defs/value"
+        },
+        "rowref": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "columns",
+        "rows"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.tabs": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "id"
+       ]
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.tally": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "pattern": "^[A-Z][A-Za-z0-9]{0,63}$"
+        },
+        "by": {
+         "anyOf": [
+          {
+           "enum": [
+            "stage",
+            "moved"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "rows": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "by",
+        "rows"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.text": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "value": {
+         "$ref": "#/$defs/value"
+        },
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "order_by": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        },
+        "look": {
+         "anyOf": [
+          {
+           "enum": [
+            "note"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "cite": {
+         "$ref": "#/$defs/value"
+        },
+        "cites": {
+         "$ref": "#/$defs/value"
+        },
+        "uncited": {
+         "$ref": "#/$defs/value"
+        },
+        "create": {
+         "$ref": "#/$defs/value"
+        },
+        "create_link": {
+         "$ref": "#/$defs/value"
+        },
+        "create_dir": {
+         "$ref": "#/$defs/value"
+        },
+        "cite_to": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     }
+    },
+    "c.thread": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "tones": {
+         "$ref": "#/$defs/value"
+        },
+        "kinds": {
+         "$ref": "#/$defs/value"
+        },
+        "more_tones": {
+         "$ref": "#/$defs/value"
+        },
+        "field": {
+         "$ref": "#/$defs/value"
+        },
+        "acts": {
+         "$ref": "#/$defs/value"
+        },
+        "sources": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        },
+        "by": {
+         "anyOf": [
+          {
+           "enum": [
+            "day"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "dense": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "look": {
+         "anyOf": [
+          {
+           "enum": [
+            "prose",
+            "cards",
+            "table"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "limit": {
+         "$ref": "#/$defs/value"
+        },
+        "topics": {
+         "$ref": "#/$defs/value"
+        },
+        "order": {
+         "anyOf": [
+          {
+           "enum": [
+            "oldest"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "first_text": {
+         "$ref": "#/$defs/value"
+        },
+        "first_made": {
+         "$ref": "#/$defs/value"
+        },
+        "first_source": {
+         "$ref": "#/$defs/value"
+        },
+        "first_src": {
+         "$ref": "#/$defs/value"
+        },
+        "first_at": {
+         "$ref": "#/$defs/value"
+        },
+        "adds": {
+         "$ref": "#/$defs/value"
+        },
+        "taken": {
+         "$ref": "#/$defs/value"
+        },
+        "labels": {
+         "$ref": "#/$defs/value"
+        },
+        "undated": {
+         "anyOf": [
+          {
+           "enum": [
+            "hide"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "tiers": {
+         "$ref": "#/$defs/value"
+        },
+        "hide": {
+         "$ref": "#/$defs/value"
+        },
+        "menu": {
+         "$ref": "#/$defs/value"
+        },
+        "menu_label": {
+         "$ref": "#/$defs/value"
+        },
+        "hid": {
+         "$ref": "#/$defs/value"
+        },
+        "touch": {
+         "$ref": "#/$defs/value"
+        },
+        "hides": {
+         "$ref": "#/$defs/value"
+        },
+        "adds_link": {
+         "$ref": "#/$defs/value"
+        },
+        "ghost": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "check": {
+         "anyOf": [
+          {
+           "enum": [
+            "on"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "heads": {
+         "$ref": "#/$defs/value"
+        },
+        "parts": {
+         "$ref": "#/$defs/value"
+        },
+        "whole": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.timeline": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "updated": {
+         "$ref": "#/$defs/value"
+        },
+        "also": {
+         "$ref": "#/$defs/value"
+        },
+        "stale": {
+         "$ref": "#/$defs/value"
+        },
+        "ahead": {
+         "$ref": "#/$defs/value"
+        },
+        "behind": {
+         "$ref": "#/$defs/value"
+        },
+        "zooms": {
+         "$ref": "#/$defs/value"
+        },
+        "fold": {
+         "$ref": "#/$defs/value"
+        },
+        "top": {
+         "$ref": "#/$defs/value"
+        },
+        "rows": {
+         "$ref": "#/$defs/value"
+        },
+        "slide": {
+         "$ref": "#/$defs/value"
+        },
+        "words": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.transcript": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "lines": {
+         "$ref": "#/$defs/value"
+        },
+        "connection": {
+         "$ref": "#/$defs/value"
+        },
+        "call": {
+         "$ref": "#/$defs/value"
+        },
+        "node": {
+         "$ref": "#/$defs/value"
+        },
+        "media": {
+         "$ref": "#/$defs/value"
+        },
+        "origin": {
+         "$ref": "#/$defs/value"
+        },
+        "live": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        },
+        "names": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "lines"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.tree": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "nodes": {
+         "$ref": "#/$defs/value"
+        },
+        "orphans": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        },
+        "states": {
+         "$ref": "#/$defs/value"
+        },
+        "order": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "nodes"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "c.waits": {
+     "type": "object",
+     "properties": {
+      "p": {
+       "type": "object",
+       "properties": {
+        "items": {
+         "$ref": "#/$defs/value"
+        },
+        "answers": {
+         "$ref": "#/$defs/value"
+        },
+        "only": {
+         "$ref": "#/$defs/value"
+        },
+        "not_on": {
+         "$ref": "#/$defs/value"
+        },
+        "order": {
+         "anyOf": [
+          {
+           "enum": [
+            "oldest",
+            "given"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "answered": {
+         "anyOf": [
+          {
+           "enum": [
+            "show",
+            "hide",
+            "only"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "words": {
+         "$ref": "#/$defs/value"
+        },
+        "empty": {
+         "$ref": "#/$defs/value"
+        },
+        "presses": {
+         "anyOf": [
+          {
+           "enum": [
+            "off"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "look": {
+         "anyOf": [
+          {
+           "enum": [
+            "band"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "band": {
+         "$ref": "#/$defs/value"
+        },
+        "you": {
+         "$ref": "#/$defs/value"
+        },
+        "pick": {
+         "anyOf": [
+          {
+           "enum": [
+            "first"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "read": {
+             "type": "string"
+            },
+            "of": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "read",
+            "of"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "row": {
+             "type": "string"
+            }
+           },
+           "additionalProperties": false,
+           "required": [
+            "row"
+           ]
+          }
+         ]
+        },
+        "older": {
+         "$ref": "#/$defs/value"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "items"
+       ]
+      },
+      "kids": {
+       "maxItems": 0
+      }
+     },
+     "required": [
+      "p"
+     ]
+    },
+    "node": {
+     "type": "object",
+     "required": [
+      "c"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "c": {
+       "enum": [
+        "actions",
+        "addfact",
+        "adopt",
+        "board",
+        "checklist",
+        "checks",
+        "citations",
+        "column",
+        "columns",
+        "command",
+        "concerns",
+        "contents",
+        "create",
+        "drawer",
+        "edit",
+        "figure",
+        "figures",
+        "filing",
+        "frame",
+        "infobox",
+        "intake",
+        "job",
+        "kv",
+        "lastcall",
+        "layer",
+        "links",
+        "list",
+        "live",
+        "modelaccess",
+        "moves",
+        "nextsteps",
+        "note",
+        "opens",
+        "page",
+        "people",
+        "press",
+        "progress",
+        "prose",
+        "refs",
+        "rulepress",
+        "section",
+        "sourced",
+        "sources",
+        "state",
+        "statebar",
+        "steps",
+        "strip",
+        "suggest",
+        "switches",
+        "tab",
+        "table",
+        "tabs",
+        "tally",
+        "text",
+        "thread",
+        "timeline",
+        "transcript",
+        "tree",
+        "waits"
+       ]
+      },
+      "p": {
+       "type": "object"
+      },
+      "kids": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/node"
+       }
+      },
+      "phone": {
+       "enum": [
+        "out",
+        "fold",
+        "only"
+       ]
+      }
+     }
+    },
+    "value": {
+     "$comment": "a prop's value: a literal, a read ({read, of}), a row ({row}), or a list or object of values",
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "read": {
+         "type": "string"
+        },
+        "of": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "read",
+        "of"
+       ]
+      },
+      {
+       "type": "object",
+       "properties": {
+        "row": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ]
+      },
+      {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/value"
+       }
+      },
+      {
+       "type": "object",
+       "additionalProperties": {
+        "$ref": "#/$defs/value"
+       }
+      }
+     ]
+    }
+   },
+   "$ref": "#/$defs/node"
+  },
+  "docs": {
+   "$comment": "what each block is, in one sentence (no schema: the instructions read it)",
+   "$defs": {
+    "actions": {
+     "description": "Open actions · n: ONE bordered box, a row an action: who's 22 px face, the action (a link to its record), “who · at” muted, a copy press on hover (its ref built from the action's record id, to), then a chip: proof (green, a link to proof_to) when done, the row struck through; else where it came from (src, a link to src_to) with the glyph its package declares (src_icon). No rows: nothing drawn."
+    },
+    "addfact": {
+     "description": "One line added to this record in place, as the person: a press opens a field; Add writes a fact of kind with the text, then the page reads it again."
+    },
+    "adopt": {
+     "description": "A value an agent suggests for one of the page's record's fields (Suggested title · Use it): the suggestion, said after its text, and one press that writes it to the field as the person. Not drawn once they match."
+    },
+    "board": {
+     "description": "Records by stage, for any Flow: one column per stage of the Type's Flow, in the Flow's order, read from the Type's Kind/2. A record whose stage the Flow does not list goes under a missing mark."
+    },
+    "checklist": {
+     "description": "Lines a person reads down, each in full: a dot by its stage, its title, a grey note under it, and on the right what is still owed. A done line says its stage's word; an open one “due HH:MM”, or “HH:MM · late” in plum once that time has passed (against the clock, so it can't go stale), or none when it has no time. group heads a run of lines; at puts a time on the left (a feed: newest first, as the rows come)."
+    },
+    "checks": {
+     "description": "Definitions of done, each met or not: the newest row for a check counts (rows come newest first), with its source (a link when it is one) and when it was measured."
+    },
+    "citations": {
+     "description": "The sources a text's [n] name, numbered: each line is #r<n> (a [n] with no page of its own jumps to it), with a small tag of its kind in the Shell's words, its title as a link, when, and the words quoted."
+    },
+    "column": {
+     "description": "A column of Columns, its sections a card each. wide: the main one."
+    },
+    "columns": {
+     "description": "Parts of a page side by side, its kids Column, one under the other where there is no room; a column that draws nothing leaves its room to the others."
+    },
+    "command": {
+     "description": "One press that makes a call on a Connection through the core's connection door, as the person, under their own Grant (POST /api/connections/<name>, e.g. start or stop a bot). The call and its args are the page's: each arg {name, value}, a value a page word or a field of the record or row. With ask, a text box comes first and its text is the arg ask names (placeholder: its hint). With when and among, it is drawn only while that value is one of among's words (split on |). The door's answer is said under it: sent, or what refused it. The page then follows the record as it changes."
+    },
+    "concerns": {
+     "description": "An Objective's Concerns in their order, each with its boxes, and the ideas for it small and dashed. An idea's first press opens it; its second moves it to building and makes the AgentJob that builds it, or removes it, as the person."
+    },
+    "contents": {
+     "description": "A page's parts as a boxed, numbered list of links within the page, nested by depth (1 the top): each goes to the Section whose id is its anchor (Section's id), which opens if folded. The box's heading is the Shell's word."
+    },
+    "create": {
+     "description": "A new record made in place, as the person: a press opens a dialog with its name, what it starts from (one of options, a meeting picked from meetings, or nothing), how many calls already mention the name (found, {n} the count), and where it goes (place, and who sees it there). Create writes it filed in this record and opens it; when calls matched, it first offers the request for the person's agent to fill it from them (ask, with after)."
+    },
+    "drawer": {
+     "description": "A panel docked to the page, never over it: beside the page once the page has 900 px of its own, else at its foot. Its edge drags to size it; its width, height and collapse (to its one head line) are remembered in the browser. Opened by a Table row's press (the Table's opens names its id) with that row, or by itself with the Table's first row (open=\"first\") until the person closes it. Its kids draw for the picked row: a value {\"row\": \"/<field>\"} is that row's field, and a read with \"pick\": <id> is read for it, only while it is open. While a read feeds it live it follows the newest line; scrolled up, Latest brings it back. Close or Esc closes it; a redraw of the page keeps it open, and a playing recording keeps playing."
+    },
+    "edit": {
+     "description": "The person edits one text field of the page's record in place (a wiki page's summary): a press in the head opens it, Save writes it as the person with a fact saying what it was before, so History can show it and Undo puts it back. history: the record's edits, newest first; the newest one's prev is what Undo restores."
+    },
+    "figure": {
+     "description": "One big number over its label, worked out from rows. take newest: the field of the first row that holds one (rows come newest first), as a date when format is date (a value that is no date: the missing mark); take count: the rows whose past field is before now and whose out field (“field=v|v”) is none of those values, counted again each minute against the clock. No value: the missing mark; a count of none is 0."
+    },
+    "figures": {
+     "description": "A row of big numbers, each with a small label under it."
+    },
+    "filing": {
+     "description": "The quick filing (Add to space): a press that opens a list of the person's records of one kind, each ticked while this page's record is filed in it; a tick files it there (a Filed link and an activity fact, as the person), an untick takes it out, and a new one is made by name. The bulk and judgment work is the person's agent's, over MCP (hint)."
+    },
+    "frame": {
+     "description": "A page: its title, a small line above it, and what it holds. alt is its title when the record has none (a meeting's code); state, the record's state under the title (a green dot while it is active, grey while it is on its way); meta, more small values on that line, each in the Type's words when it names its field; words, those words (the host fills them from the Type's list view). A command with no ask the frame holds is drawn in its head, at the right."
+    },
+    "infobox": {
+     "description": "Facts about the page's subject in a box beside the text: a caption, a picture, a label and its value a row, and a line at its foot saying where they come from. Floats right where there is room, above the text on a phone."
+    },
+    "intake": {
+     "description": "A file or a folder the viewer picks becomes records in this page's record: read in their browser, written as them; the same file again makes nothing twice, a stopped load goes on, Remove ends it all. forms: a row for each export it knows (key, name, shape and the fields ui/files.js names). writes: which kinds an item becomes and how each field is filled (ui/intake.js). words: every word it shows, by key. What it leaves for other parts to read: on a record it wrote, the key intake:<the thing's own key> and the fact loaded (path and url: where in the file and at which address it came from; hash, stamp and revs: what it was written from; into: this page's record); on this page's record, the facts run (how far a load is), removed and back."
+    },
+    "job": {
+     "description": "One press that asks the person's agent to do something About this record (Research this company): an AgentJob, waiting, filed where agents take them (file; with none, filed nowhere: only the person's own agent finds it), written as the person, its own and About the record (never filed in a collection: one the person cannot see refused the write); then it says so with the time. The app does not do the work."
+    },
+    "kv": {
+     "description": "Labels and their values, one per line; a row naming its field says its value in the page's words. dense: rows with no value are left out."
+    },
+    "lastcall": {
+     "description": "Last call: one card, the whole of it a link to the call (to): its icon, the title bold, when muted; then a quote a line (two at most), “who, m:ss” muted after it. No title and no quotes: nothing drawn."
+    },
+    "layer": {
+     "description": "One block at the top of a record's page, drawn in one of four generic shapes: checks (items, each marked per owner, and the reader's press), list (items, oldest first, each open or closed; or one row per label), band (the top one, what it is on and blocks, then the rest, oldest first) and text (the newest one's text). The block comes from the reader's ViewWords (Base's Type): its shape, its words, and the fact kind behind every slot the shape reads, so the Shell knows no role and no fact kind of its own. The host reads those facts and gives them as rows. Nothing to show: empty, so a quiet section is not drawn."
+    },
+    "links": {
+     "description": "A record's aside: a heading, then one paragraph of links separated by “ · ” (Part of, Wiki, Linked from); a missing one (no record yet) muted, not a link; sub its tooltip; query (a name to a value or a read's field, 8 at most) URL-encoded after its address, which a query never moves, and a pair not there makes no link. No items: nothing drawn."
+    },
+    "list": {
+     "description": "A record's many-valued field, an item a line: numbered or bulleted, each with a box to tick when box is on. split: where an item's title ends and its note begins (split on |); source: the word after which an item names where it was learned, drawn as a small pill under it; limit: the first this many, the rest behind “more” and the count."
+    },
+    "live": {
+     "description": "One strip from the page record's open agent job (its rows read About the record, as the record's stream redraws them): Waiting for your agent; ● Updating: <said> while its beat is fresh; Agent stopped · Resume once a claimed job's beat is older than 90 s; its summary for 10 s once done; Agent couldn't finish · Retry when failed. Resume and Retry copy the job's own ref. No spinner, no age. look listen: the same job as an agent button (the Call page): ● Agent listening while claimed and its beat fresh, Agent stopped, last heard <its beat's time> · Resume once that beat is older than 90 s, else No agent listening · Ask agent to listen (copies target's listen ref). look watch: the same for an event feed (a feed record's page), watching and its watch ref. The strip (no look) names its job by title when it has one, so two jobs on one page never read as one agent in two states."
+    },
+    "modelaccess": {
+     "description": "Personal model permission for one role and purpose. Reads settings only, displays cost and disclosure, and checks again on return from the connection page."
+    },
+    "moves": {
+     "description": "The page's record's moves in its Flow, as buttons (a done or reopen press on its own page); a move that needs an approval is not drawn. labels: page words, the move's name then its word, split on | and = (finish=Mark done|reopen=Reopen). With why, one press instead: a popover to any other stage (stages, in page words), with why it moved (required) and the call and moment that caused it, written as the person: the stage, a moved fact, the call linked."
+    },
+    "nextsteps": {
+     "description": "What to do next: an Objective's Suggestions whose reasons still hold, each with the boxes they come from. The first press shows exactly what would happen; the second moves it to running, as the person, and makes the AgentJob that does it."
+    },
+    "note": {
+     "description": "A record's private note: “Only you” and a muted “nobody else sees this”, the note as a paragraph, else a muted “Add a note…” with a dashed underline. A press opens a box with Save and Cancel; Save writes a new record of the Type write, About this one (as Addfact's node), with text and at (at most 2000 characters, the note Type's own max, refused past that). An old note is never changed or removed. note is the reader's own: the newest of the notes the reader wrote (owner-only), never another person's, so a View gives it from the reader's own notes and nothing else."
+    },
+    "opens": {
+     "description": "Open items: each row an item still open, unless a closed row names its id; with whom it sits and since when."
+    },
+    "page": {
+     "description": "A record's page head, one row (its photo or logo, else initials; its title over a one-line sub; its chips as tags at the right), then its facts as Fields, drawn by ui/head.js; then what it holds. Optional shortcuts declare actions below the title. On a phone the row wraps, the tags under the title."
+    },
+    "people": {
+     "description": "A record's aside: people, a box of rows: “<title> · n”, each a 32 px round avatar (image, else initials), the name bold over a muted sub, the row a link to the record. No items: nothing drawn."
+    },
+    "press": {
+     "description": "One press that leaves the page for a press the operator declared: a Connection's connect (GET /api/connections/<name>/connect, e.g. a calendar's consent). Its label is a page word; its connection a name, never an address."
+    },
+    "progress": {
+     "description": "One line over a list, at a page's top: how many rows are done of those not left out, the next open row by order (and when it should be finished), and how long ago the newest of another list's at was. It counts only the rows the page read."
+    },
+    "prose": {
+     "description": "A record page's prose (its lead and its titled sections): plain sentences; [label](<record id>) is a link to that record; ^n cites cites[n-1], the n-th source id of the Statement body's cites, never a Sources row's position. The Shell reads each cited id back as the reader (the records' own read); [n] links to that source (#src-<id> when the page's Sources anchors it, else its record) with an aria-label naming it, and stays plain text when the read gave nothing. With a title: a Public or Private chip after it, Public ONLY when cites is non-empty, every id reads back visible with tier public, and there are as many cites as the highest ^n; anything else (missing, hidden, a failed read, a count mismatch, no cites) is Private. The lead paragraph (no title) has no chip. A warn line names each cited source that is stale (now past its seen_at plus interval seconds; never with an interval of 0 or none) and when it was due; a stale citation is struck through. No text: nothing."
+    },
+    "refs": {
+     "description": "Other records, each a link to its page, labelled by that record's own name, with its own line under it (sub: the linked record's title, domain or the like, as the read picks it) when it has one."
+    },
+    "rulepress": {
+     "description": "One press on a JobRule's page (Keep, Drop, Turn off, Turn back on): the same steps as keep_rule and turn_off_rule. It sets the rule's state, puts the practice it is About one version on (vN → vN+1, refused when either was changed since it was read) and writes a changed fact with move, so “What changed it” and the next run's receipt both see it. As the person."
+    },
+    "section": {
+     "description": "A titled part of a page. quiet: not drawn while all it holds is empty."
+    },
+    "sourced": {
+     "description": "Numbers read from somewhere else, each said with where it came from and how long ago, and a check of one of them against our own value, worked out here and never stored. rows: the reads, newest first (source, at, error, and the fields items name); only the newest counts. A read with an error, or with no source or no at, shows Can't check and the error, never a number: no number is drawn without its source. The check compares the newest read's field compare (in cents) with ledger, our value (ledger_per of its units a cent, 100 when a unit is a hundredth of a cent; default 1): agrees within one cent, else the read's source is higher or lower by how much; Can't check and why when there is no read, it failed, it is older than stale hours (default 24), or there is no ledger. The ledger may instead be adds minus takes, each a sum read ({sum, counted, skipped}); a sum that skipped records whose field is no number is never taken for the whole: Can't check, N records without a number (or skipped, the package's words). The core leaves out what the person may not see, so a sum the host marks not whole (the person is not one of its group's members) is never taken for the whole either: Can't check, only that group's members see every record. No compare: no check line. as cents: in cents, said with unit before it (unit $: $12.34); as number or text: as it is."
+    },
+    "sources": {
+     "description": "Sources, a numbered row each: its own heading “Sources · n” (“Sources · n stale” while any is stale), then each row #r<n>: its number, the title (a link with href) over “Kind · Public/Private” (untiered is Private), and a freshness dot at the right, good when fresh and warn when stale, its tip when it was read and is due again. Stale: now is past seen_at plus interval; never with an interval of 0 or none; with no seen_at, as stale says. A row whose href is a source's record id is anchored #src-<id>, once a page (a second Sources part never repeats an anchor); a Prose's [n] jumps there, but never numbers by these rows."
+    },
+    "state": {
+     "description": "One state of a statebar in its own words and look: key, tag, one, more, go, keep, hint, steps and at, a plan's press words (act_send, act_on, act_off, act_paste) and main; {t}, {asked} and {sub} in a text are the bar's clocks and its sub. Which press a state has and what it does is the Shell's, never a state's."
+    },
+    "statebar": {
+     "description": "A record's one bar under its title, by its state: each state's words and look are one of its kids (a state), else the Shell's own (bar.states); the one press on it and what it does (ask first, stop, start; a plan's send, switch, paste) are fixed by the Shell per state. livebar is its alias."
+    },
+    "steps": {
+     "description": "Work that comes in parts, each part ticked once it is there: label, and value (a list read, a number or a text) that is done when it holds something; a list or a number says how many."
+    },
+    "strip": {
+     "description": "One line of counts over a list, each with its word and, when it has one, a link: 3 working · 1 stuck · 5 waiting. The host works them out (an Entry's view summary) and stores nothing; a count it could not read whole ends in +. tone bad: a count that needs a look, drawn with a red dot while it is more than 0."
+    },
+    "suggest": {
+     "description": "Edits the agent suggests to a page from a call that shows a reader misread it: the quote with who and the call's moment, the change (old struck, new in green), and Accept (applies it to field, as the person, kept in History so Undo puts it back), Edit first, Dismiss. taken: those accepted or dismissed, not offered again."
+    },
+    "switches": {
+     "description": "A list of switches, each item on or off: a press calls the declared tool named by tool as the viewer, with the page's args, each name in empty sent as [], and the item's key in the arg on names (switched on) or off names (switched off), the other []. Refused, the switch goes back. An item with fixed on is never pressed; note is its tooltip."
+    },
+    "tab": {
+     "description": "A part of Tabs: its label on the bar, with a badge while badge_when is among badge_among (live), else a count (a list counts its rows), else a small note (at 15:00)."
+    },
+    "table": {
+     "description": "Records in rows, one column per field the page names. columns: key (the row field), label, as (text, ref, when, number, chip, due or money; none: text). due: a time a reply is owed by, against the clock (by 18:00; 2 hours late, in plum); money: a number of dollars ($1,200). The first column is the row's own ref, a link to its record. Rows come from the read; each row has its key. Sorted by the first when column, newest first, else by the first column; a header click re-sorts. With sort, the rows come sorted by the brain (a list longer than one read) and each header is a link, its column's href."
+    },
+    "tabs": {
+     "description": "One page in parts, a press each (a meeting's Prep, Call, Actions): its kids are Tab. The tab open first is the first whose first_when is among its first_among, else the first; the person's press is remembered while the page is open. A Drawer inside a tab is shown only while that tab is open."
+    },
+    "tally": {
+     "description": "Counts and sums over a list, as the core worked them out: one row per stage (in the Flow's order, when the Type is named) or per period a move was made in. A row the core did not give shows as missing; the page adds nothing up."
+    },
+    "text": {
+     "description": "Long text written in markdown (headings, paragraphs, lists, tables, links, code), read in full. With items instead of value: rows as prose, an article's sections: each row a heading (h2, h3 at depth 2) with its anchor, then its text, in order."
+    },
+    "thread": {
+     "description": "Lines one under another, each with who or when it is from, and where it came from when it says."
+    },
+    "timeline": {
+     "description": "Bars over time, one row a lane, that cannot go stale. at is the server's last write on the item: a going one starts at it (its real start) and, past its planned end, is late and runs to now, growing as the page stays open; a done one ends at it (its real finish); one not begun keeps its planned starts and ends. A line marks now. When the newest at among the items and updated is older than stale minutes (default 20), a line at the top says nobody has updated it. No time at all: counted apart."
+    },
+    "transcript": {
+     "description": "A call's lines in speaker turns (who, start and end in seconds from the call's start, text), with its recording's player when the page names one: the bytes door's connection, call, node and value. A line's press plays from its start; the line playing is marked. When the lines are stamped in seconds since 1970 (a live call), origin is the recording's own start (seconds or milliseconds since 1970), so a line's time is where it plays; with no origin they read from the first line."
+    },
+    "tree": {
+     "description": "Records as a tree (the session tree): each node under its parent, a link to its page with its own line under it (sub) and a pill (tone warn, ok) at the right. A node whose parent is not in the list is a root, and so is one with no parent that others hang under (the tree's top); one with no parent and none under it is listed apart under orphans, the tree's own check."
+    },
+    "waits": {
+     "description": "What waits on someone, each with its options as presses (a record's page, a board): a wait not answered says what, on whom, since when and what it blocks, then one press per option (the first drawn as the main one) and a line for the person's own words; a press answers at once with an Undo, and when that runs out (or the page goes) an answer fact {wait, option, words, wkey} is written on the wait's record, as the person; wkey is <that record's id>/<the wait's id>, or the wkey the wait carries, so a job keyed by it finds the answer. An answered wait says the option picked, the words, who answered and when. key and name: the record a row is on, when not the page's own (a board)."
+    }
+   }
+  },
+  "templates": {
+   "$comment": "the page kinds' templates: data the engine fills, never a package's; additive",
+   "const": {
+    "$comment": "a kind's page as the engine draws it: a ui tree of the record part's blocks with holes. {hole: name} as a prop value is filled with a value drawn as text or a typed prop; {each: name} as a kid is that list, each item from its own section template; a prop or a kid whose hole has no value is left out; nothing else is filled. bar.states: the default states of a statebar (livebar its alias), a list of state nodes, each its key and its words and look (tag, one, more, go, keep, hint, steps, a plan's act_* words: {hole} a Shell word; {t}, {asked} and {sub} in a text are the bar's clocks and its sub, filled when drawn). Which press a state has and what it does is the engine's, never data. A statebar's own state kids take its place. page.group: a group's own page for one who may change it, its name and its packages as Switches calling set_workspace_packages.",
+    "page.home": {
+     "c": "frame",
+     "p": {
+      "title": {
+       "hole": "title"
+      },
+      "lede": {
+       "hole": "lede"
+      },
+      "solo": "on",
+      "add": {
+       "hole": "add"
+      },
+      "add_ref": {
+       "hole": "add_ref"
+      }
+     },
+     "kids": [
+      {
+       "hole": "command"
+      },
+      {
+       "hole": "counts"
+      },
+      {
+       "each": "sections"
+      },
+      {
+       "hole": "show_all"
+      }
+     ]
+    },
+    "head.counts": {
+     "c": "strip",
+     "p": {
+      "items": {
+       "hole": "counts"
+      }
+     }
+    },
+    "section.rows": {
+     "c": "section",
+     "p": {
+      "title": {
+       "hole": "title"
+      },
+      "look": {
+       "hole": "look"
+      }
+     },
+     "kids": [
+      {
+       "c": "refs",
+       "p": {
+        "items": {
+         "hole": "items"
+        },
+        "empty": {
+         "hole": "empty"
+        },
+        "cover": {
+         "hole": "cover"
+        },
+        "clamp": {
+         "hole": "clamp"
+        },
+        "names": {
+         "hole": "names"
+        },
+        "group_by": {
+         "hole": "group_by"
+        }
+       }
+      }
+     ]
+    },
+    "section.cards": {
+     "c": "section",
+     "p": {
+      "title": {
+       "hole": "title"
+      },
+      "look": {
+       "hole": "look"
+      }
+     },
+     "kids": [
+      {
+       "c": "refs",
+       "p": {
+        "items": {
+         "hole": "items"
+        },
+        "empty": {
+         "hole": "empty"
+        },
+        "look": "cards",
+        "cover": {
+         "hole": "cover"
+        },
+        "clamp": {
+         "hole": "clamp"
+        },
+        "names": {
+         "hole": "names"
+        },
+        "group_by": {
+         "hole": "group_by"
+        }
+       }
+      }
+     ]
+    },
+    "show_all": {
+     "c": "section",
+     "p": {
+      "title": {
+       "hole": "title"
+      },
+      "look": "bare",
+      "more": {
+       "hole": "more"
+      },
+      "more_href": {
+       "hole": "more_href"
+      }
+     },
+     "kids": []
+    },
+    "command": {
+     "c": "command",
+     "p": {
+      "label": {
+       "hole": "label"
+      },
+      "connection": {
+       "hole": "connection"
+      },
+      "call": {
+       "hole": "call"
+      },
+      "ask": {
+       "hole": "ask"
+      },
+      "placeholder": {
+       "hole": "placeholder"
+      }
+     }
+    },
+    "page.list": {
+     "c": "frame",
+     "p": {
+      "title": {
+       "hole": "title"
+      },
+      "lede": {
+       "hole": "lede"
+      },
+      "add": {
+       "hole": "add"
+      },
+      "add_ref": {
+       "hole": "add_ref"
+      },
+      "tabs": {
+       "hole": "tabs"
+      }
+     },
+     "kids": [
+      {
+       "hole": "create"
+      },
+      {
+       "hole": "command"
+      },
+      {
+       "hole": "start"
+      },
+      {
+       "hole": "strip"
+      },
+      {
+       "hole": "note"
+      },
+      {
+       "hole": "list"
+      },
+      {
+       "hole": "foot"
+      }
+     ]
+    },
+    "list.table": {
+     "c": "table",
+     "p": {
+      "columns": {
+       "hole": "columns"
+      },
+      "rows": {
+       "hole": "rows"
+      },
+      "sort": {
+       "hole": "sort"
+      },
+      "tabs": {
+       "hole": "tabs"
+      },
+      "live": {
+       "hole": "live"
+      },
+      "filters": {
+       "hole": "filters"
+      },
+      "period": {
+       "hole": "period"
+      },
+      "next": {
+       "hole": "next"
+      },
+      "group": {
+       "hole": "group"
+      },
+      "attention": {
+       "hole": "attention"
+      },
+      "add_view": {
+       "hole": "add_view"
+      },
+      "rowref": {
+       "hole": "rowref"
+      },
+      "empty": {
+       "hole": "empty"
+      },
+      "peek": "on"
+     }
+    },
+    "list.refs": {
+     "c": "refs",
+     "p": {
+      "items": {
+       "hole": "items"
+      },
+      "empty": {
+       "hole": "empty"
+      }
+     }
+    },
+    "list.create": {
+     "c": "create",
+     "p": {
+      "hole": "p"
+     }
+    },
+    "list.foot": {
+     "c": "section",
+     "p": {
+      "title": {
+       "hole": "title"
+      },
+      "look": "bare"
+     },
+     "kids": [
+      {
+       "c": "text",
+       "p": {
+        "value": {
+         "hole": "text"
+        }
+       }
+      }
+     ]
+    },
+    "page.fields": {
+     "c": "frame",
+     "p": {
+      "title": {
+       "hole": "title"
+      },
+      "meta": {
+       "hole": "meta"
+      }
+     },
+     "kids": [
+      {
+       "hole": "fields"
+      }
+     ]
+    },
+    "record.fields": {
+     "c": "kv",
+     "p": {
+      "rows": {
+       "hole": "rows"
+      }
+     }
+    },
+    "record.stale": {
+     "c": "section",
+     "p": {
+      "title": {
+       "hole": "title"
+      }
+     },
+     "kids": [
+      {
+       "c": "refs",
+       "p": {
+        "items": {
+         "hole": "items"
+        }
+       }
+      }
+     ]
+    },
+    "bar.states": [
+     {
+      "c": "state",
+      "p": {
+       "key": "live",
+       "tag": {
+        "hole": "live"
+       },
+       "tag_when": "live",
+       "one": {
+        "hole": "call_elapsed"
+       },
+       "role": "timer",
+       "more": "{sub}",
+       "go": {
+        "hole": "call_remove"
+       },
+       "look": "quiet",
+       "keep": {
+        "hole": "call_keep"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "sure",
+       "tag": {
+        "hole": "live"
+       },
+       "tag_when": "live",
+       "one": {
+        "hole": "call_elapsed"
+       },
+       "role": "timer",
+       "more": {
+        "hole": "call_remove_sure"
+       },
+       "go": {
+        "hole": "call_remove_yes"
+       },
+       "keep": {
+        "hole": "call_keep"
+       },
+       "look": "sure",
+       "keep_shown": "on"
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "leaving",
+       "tag": {
+        "hole": "live"
+       },
+       "tag_when": "live",
+       "one": {
+        "hole": "call_leaving"
+       },
+       "go": {
+        "hole": "call_removing"
+       },
+       "off": "on",
+       "keep": {
+        "hole": "call_keep"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "gone",
+       "tag": {
+        "hole": "live"
+       },
+       "tag_when": "live",
+       "one": {
+        "hole": "call_still"
+       },
+       "more": {
+        "hole": "call_remove_failed"
+       },
+       "go": {
+        "hole": "try_again"
+       },
+       "look": "black",
+       "keep": {
+        "hole": "call_keep"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "joining",
+       "one": {
+        "hole": "call_joining"
+       },
+       "go": {
+        "hole": "cancel"
+       },
+       "off": "busy",
+       "steps": [
+        {
+         "word": {
+          "hole": "call_step_plan"
+         }
+        },
+        {
+         "word": {
+          "hole": "call_step_sent"
+         }
+        },
+        {
+         "word": {
+          "hole": "call_step_let"
+         }
+        },
+        {
+         "word": {
+          "hole": "call_step_rec"
+         }
+        }
+       ],
+       "at": "1"
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "admit",
+       "one": {
+        "hole": "call_admit"
+       },
+       "more": {
+        "hole": "bar_waited"
+       },
+       "go": {
+        "hole": "cancel"
+       },
+       "off": "busy",
+       "steps": [
+        {
+         "word": {
+          "hole": "call_step_plan"
+         }
+        },
+        {
+         "word": {
+          "hole": "call_step_sent"
+         }
+        },
+        {
+         "word": {
+          "hole": "call_step_let"
+         }
+        },
+        {
+         "word": {
+          "hole": "call_step_rec"
+         }
+        }
+       ],
+       "at": "2",
+       "hint": {
+        "hole": "call_host"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "left",
+       "tag": {
+        "hole": "call_ended"
+       },
+       "one": {
+        "hole": "call_left"
+       },
+       "more": {
+        "hole": "call_notes"
+       },
+       "go": {
+        "hole": "send_back"
+       },
+       "off": "busy",
+       "busy_go": {
+        "hole": "call_asking"
+       },
+       "busy_quiet": "on"
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "left_silent",
+       "tag": {
+        "hole": "call_ended"
+       },
+       "one": {
+        "hole": "call_left"
+       },
+       "more": {
+        "hole": "call_silent"
+       },
+       "go": {
+        "hole": "send_back"
+       },
+       "off": "busy",
+       "busy_go": {
+        "hole": "call_asking"
+       },
+       "busy_quiet": "on"
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "shut",
+       "one": {
+        "hole": "call_shut"
+       },
+       "more": {
+        "hole": "call_shut_timeout"
+       },
+       "go": {
+        "hole": "ask_again"
+       },
+       "off": "busy",
+       "look": "black",
+       "busy_go": {
+        "hole": "call_asking"
+       },
+       "refused_more": {
+        "hole": "refused"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "shut_rejected",
+       "one": {
+        "hole": "call_shut"
+       },
+       "more": {
+        "hole": "call_shut_rejected"
+       },
+       "go": {
+        "hole": "ask_again"
+       },
+       "off": "busy",
+       "look": "black",
+       "busy_go": {
+        "hole": "call_asking"
+       },
+       "refused_more": {
+        "hole": "refused"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "over",
+       "one": {
+        "hole": "call_over"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "no_words",
+       "one": {
+        "hole": "call_no_words"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "failed",
+       "one": {
+        "hole": "call_failed"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "will",
+       "one": {
+        "hole": "plan_will"
+       },
+       "more": {
+        "hole": "plan_will_why"
+       },
+       "busy_more": {
+        "hole": "call_asking"
+       },
+       "steps": [
+        {
+         "word": {
+          "hole": "call_step_plan"
+         }
+        },
+        {
+         "word": {
+          "hole": "call_step_sent"
+         }
+        },
+        {
+         "word": {
+          "hole": "call_step_let"
+         }
+        },
+        {
+         "word": {
+          "hole": "call_step_rec"
+         }
+        }
+       ],
+       "at": "0",
+       "act_send": {
+        "hole": "plan_now"
+       },
+       "act_off": {
+        "hole": "plan_skip"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "will_day",
+       "one": {
+        "hole": "plan_will_day"
+       },
+       "more": {
+        "hole": "plan_will_why"
+       },
+       "busy_more": {
+        "hole": "call_asking"
+       },
+       "steps": [
+        {
+         "word": {
+          "hole": "call_step_plan"
+         }
+        },
+        {
+         "word": {
+          "hole": "call_step_sent"
+         }
+        },
+        {
+         "word": {
+          "hole": "call_step_let"
+         }
+        },
+        {
+         "word": {
+          "hole": "call_step_rec"
+         }
+        }
+       ],
+       "at": "0",
+       "act_send": {
+        "hole": "plan_now"
+       },
+       "act_off": {
+        "hole": "plan_skip"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "off",
+       "one": {
+        "hole": "plan_off"
+       },
+       "more": {
+        "hole": "plan_off_why"
+       },
+       "busy_more": {
+        "hole": "call_asking"
+       },
+       "main": "on",
+       "act_on": {
+        "hole": "plan_on"
+       },
+       "act_send": {
+        "hole": "plan_now"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "account_off",
+       "one": {
+        "hole": "plan_off"
+       },
+       "more": {
+        "hole": "plan_account_off"
+       },
+       "busy_more": {
+        "hole": "call_asking"
+       },
+       "main": "on",
+       "act_on": {
+        "hole": "plan_on"
+       },
+       "act_send": {
+        "hole": "plan_now"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "no_link",
+       "one": {
+        "hole": "plan_no_link"
+       },
+       "more": {
+        "hole": "plan_no_link_why"
+       },
+       "busy_more": {
+        "hole": "call_asking"
+       },
+       "paste": {
+        "hole": "plan_paste_hint"
+       },
+       "paste_go": {
+        "hole": "plan_now"
+       },
+       "paste_bad": {
+        "hole": "start_not_link"
+       },
+       "main": "on",
+       "act_paste": {
+        "hole": "plan_paste"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "late",
+       "one": {
+        "hole": "plan_late"
+       },
+       "more": {
+        "hole": "plan_late_why"
+       },
+       "busy_more": {
+        "hole": "call_asking"
+       },
+       "main": "on",
+       "act_send": {
+        "hole": "plan_now"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "by_hand",
+       "one": {
+        "hole": "plan_by_hand"
+       },
+       "more": {
+        "hole": "plan_by_hand_why"
+       },
+       "busy_more": {
+        "hole": "call_asking"
+       },
+       "main": "on",
+       "act_send": {
+        "hole": "plan_now"
+       }
+      }
+     },
+     {
+      "c": "state",
+      "p": {
+       "key": "unknown",
+       "one": {
+        "hole": "plan_unknown"
+       },
+       "more": {
+        "hole": "plan_unknown_why"
+       },
+       "busy_more": {
+        "hole": "call_asking"
+       },
+       "main": "on",
+       "act_send": {
+        "hole": "plan_now"
+       }
+      }
+     }
+    ],
+    "page.group": {
+     "c": "frame",
+     "p": {
+      "title": {
+       "hole": "title"
+      }
+     },
+     "kids": [
+      {
+       "c": "section",
+       "p": {
+        "title": {
+         "hole": "heading"
+        },
+        "look": "plain"
+       },
+       "kids": [
+        {
+         "c": "switches",
+         "p": {
+          "items": {
+           "hole": "items"
+          },
+          "tool": "set_workspace_packages",
+          "on": "turn_on",
+          "off": "turn_off",
+          "args": {
+           "hole": "args"
+          },
+          "empty": "only",
+          "note": {
+           "hole": "note"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "list.first": {
+     "c": "section",
+     "p": {
+      "title": {
+       "hole": "title"
+      },
+      "look": "note"
+     },
+     "kids": [
+      {
+       "each": "steps"
+      }
+     ]
+    },
+    "list.first.text": {
+     "c": "text",
+     "p": {
+      "value": {
+       "hole": "text"
+      }
+     }
+    },
+    "list.first.press": {
+     "c": "press",
+     "p": {
+      "label": {
+       "hole": "label"
+      },
+      "connection": {
+       "hole": "connection"
+      }
+     }
+    },
+    "list.note": {
+     "c": "section",
+     "p": {
+      "title": {
+       "hole": "title"
+      },
+      "look": "bare"
+     },
+     "kids": [
+      {
+       "each": "lines"
+      }
+     ]
+    },
+    "list.note.text": {
+     "c": "text",
+     "p": {
+      "value": {
+       "hole": "text"
+      },
+      "look": "note"
+     }
+    }
+   }
+  },
+  "brand": {
+   "$comment": "Brand: the connection calls that carry the name the person's bot goes by. Each entry names one call of one connection and the argument that carries it. when send (the default): the Shell fills it, when the page gave none, with the person's own name for {brand} (Settings), else the face's brand name; with neither it adds nothing and the service's own default stands. when save: the Shell makes that call with the name when the person saves it (and once on a new person's first load under a face), where the service keeps its own default. Data only: the name is text the person typed or a face's brand.",
+   "$defs": {
+    "arg": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "connection",
+      "call",
+      "arg"
+     ],
+     "properties": {
+      "connection": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      },
+      "call": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+      },
+      "arg": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      },
+      "when": {
+       "enum": [
+        "send",
+        "save"
+       ]
+      }
+     }
+    }
+   },
+   "type": "array",
+   "maxItems": 16,
+   "items": {
+    "$ref": "#/$defs/arg"
+   },
+   "const": [
+    {
+     "connection": "vexa-meetings",
+     "call": "bot.start",
+     "arg": "bot_name"
+    },
+    {
+     "connection": "vexa-meetings",
+     "call": "account.bot_name",
+     "arg": "bot_name",
+     "when": "save"
+    }
+   ]
+  },
+  "faces": {
+   "$comment": "Faces: the look an address asks for, the same for whoever is signed in: /<slug>, ?ws=<slug>, then the tab's last pick. Each entry, by its slug (a DNS label the Shell's own routes never are), is exactly {brand: {name, logo?}, prims?, top?, packages?}: the brand drawn in the frame and the tab, which of the Shell's primitives are drawn (or a top of its own), and whose packages' entries and pages are drawn. A face is a view only: it gives and takes no sight (the core's grants decide what anyone reads), changes no press, and the signed-in account stays in the frame. Its logo is a file this Shell serves (ui/faces/<slug>.svg, at /faces/<slug>.svg) or a picture stored here (/v1/bytes/<id>), never another site's. A slug no entry has is no face. Data only; it changes only with a Shell install.",
+   "$defs": {
+    "face": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "brand"
+     ],
+     "properties": {
+      "brand": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "name"
+       ],
+       "properties": {
+        "name": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 80
+        },
+        "logo": {
+         "type": "string",
+         "pattern": "^(?:/faces/[a-z0-9][a-z0-9-]{0,62}\\.svg|/v1/bytes/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+        }
+       }
+      },
+      "prims": {
+       "type": "array",
+       "minItems": 1,
+       "maxItems": 4,
+       "uniqueItems": true,
+       "items": {
+        "enum": [
+         "meetings",
+         "crm",
+         "spaces",
+         "wiki"
+        ]
+       }
+      },
+      "top": {
+       "type": "array",
+       "minItems": 1,
+       "maxItems": 12,
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "t"
+        ],
+        "properties": {
+         "t": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z0-9]{0,63}$"
+         },
+         "st": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,40}$"
+         },
+         "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+         }
+        }
+       }
+      },
+      "packages": {
+       "type": "array",
+       "minItems": 1,
+       "maxItems": 64,
+       "uniqueItems": true,
+       "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       }
+      }
+     }
+    }
+   },
+   "type": "object",
+   "propertyNames": {
+    "type": "string",
+    "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+   },
+   "additionalProperties": {
+    "$ref": "#/$defs/face"
+   },
+   "const": {
+    "demo": {
+     "brand": {
+      "name": "Sample partner"
+     },
+     "prims": [
+      "meetings",
+      "crm"
+     ],
+     "packages": [
+      "Meetings",
+      "Calls",
+      "People"
+     ]
+    }
+   }
+  }
+ }
+}

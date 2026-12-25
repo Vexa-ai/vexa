@@ -9,7 +9,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES, SAMPLES, used_range
+from where import FULL as PACKAGES, SAMPLES, used_range
 
 from pkg.disk import from_disk
 from pkg.install.versions import satisfies, with_version
@@ -50,7 +50,7 @@ def with_uses(name, old, new):
 
 check("^1.60.0 admits 1.60.0 and 1.61.3", satisfies("1.60.0", "^1.60.0") and satisfies("1.61.3", "^1.60.0"))
 check("^1.60.0 admits neither 1.59.9 nor 2.0.0", not satisfies("1.59.9", "^1.60.0") and not satisfies("2.0.0", "^1.60.0"))
-check("^1.0 admits 1.99.27", satisfies("1.99.27", "^1.0"))
+check("^1.0 admits 1.42.7", satisfies("1.42.7", "^1.0"))
 check("^0.30.6 admits 0.30.9, not 0.31.0", satisfies("0.30.9", "^0.30.6") and not satisfies("0.31.0", "^0.30.6"))
 check("a bare version admits itself only", satisfies("1.2.3", "1.2.3") and not satisfies("1.2.4", "1.2.3"))
 check("a range of another form is refused", "a range is" in (refusal(lambda: satisfies("1.0.0", ">=1.0")) or ""))

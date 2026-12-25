@@ -68,7 +68,7 @@ def get(url, cookie=None):
     return r.status, r.getheader("Location") or "", "; ".join(v.split(";")[0] for k, v in r.getheaders() if k.lower() == "set-cookie")
 
 
-def browser(url, email="ann@example.com"):
+def browser(url, email="priya@example.com"):
     """what a person does in the browser at sign-in: open the brain's sign-in, say yes at the provider, and go back where the brain sends the browser"""
     origin = "http://" + urllib.parse.urlsplit(url).netloc
     status, provider, cookie = get(url)
@@ -142,7 +142,7 @@ class FreshBrain:
         server = self.background("api.log", sys.executable, "-m", "core.api.server.app", env=dict(
             env, PYTHONPATH=BRAIN, BRAIN_DSN="host=127.0.0.1 port=%d dbname=brain user=core_app" % db, API_PORT=str(api), WEBAPP_PORT="0", PANEL_ORIGIN=self.origin,
             BRAIN_PUBKEY=self.path("keys", "signer.pub"), BRAIN_BUILD="fresh", BRAIN_GOOGLE_TEST="1", BRAIN_GOOGLE_CLIENT_ID=CLIENT,
-            BRAIN_GOOGLE_SECRET_FILE=self.path("client_secret"), BRAIN_GOOGLE_ALLOW=OPERATOR + ",ann@example.com,bo@example.com", BRAIN_GOOGLE_HD="example.com",
+            BRAIN_GOOGLE_SECRET_FILE=self.path("client_secret"), BRAIN_GOOGLE_ALLOW=OPERATOR + ",priya@example.com,tom@example.com", BRAIN_GOOGLE_HD="example.com",
             BRAIN_GOOGLE_OPERATOR=OPERATOR, BRAIN_GOOGLE_TOKEN_URL="http://127.0.0.1:%d/token" % self.door.server_port,
             BRAIN_SESSION_KEY_FILE=self.path("state.key"), BRAIN_SESSION_EPOCH="1"))
         self.wait(api, server, "api.log")

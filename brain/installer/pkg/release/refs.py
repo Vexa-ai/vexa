@@ -24,7 +24,7 @@ import functools
 import json
 import re
 
-from pkg.corepath import core_path
+from pkg.corepath import core_kinds, core_path
 from pkg.words import collection_key, connection_key, group_key, snake
 
 
@@ -45,18 +45,8 @@ ACCOUNT = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 LINK_FROM = 100                                                # core/api: a link kind below this is the core's own
 CONNECTS = {"connection", "grant"}
 KIND_OF = {"kind", "create", "write", "calls", "places_kind", "of"}   # in a page or a list: the value is a Type's name when it looks like one
-# records no package makes (shared/checks/gates/pkgkeys ALLOW, and operator:connections, the collection the broker reads: connstandcheck.sh)
+# records no package makes: the operator's group (brain/shared/checks/gates/pkgkeys lets the core read it), and operator:connections, the collection the broker reads
 CORE_RECORDS = {"operator:group", "operator:connections"}
-
-
-@functools.lru_cache(maxsize=None)
-def core_kinds():
-    """the core's own kinds (core/api/records/search.py CORE_KINDS, read from the pinned source) and what it reads of every Setup"""
-    tree = ast.parse(open(core_path("api", "records", "search.py")).read())
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and [getattr(t, "id", None) for t in node.targets] == ["CORE_KINDS"]:
-            return frozenset(ast.literal_eval(node.value.args[0])) | {"Mapping", "GlobalDeclaration", "LinkKinds", "Node"}
-    raise ValueError("core/api/records/search.py sets no CORE_KINDS")
 
 
 def docs(parts):

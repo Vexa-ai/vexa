@@ -16,7 +16,9 @@ from doubles.releases import StandInBrain                               # noqa: 
 from pkg import __main__ as command, read, send                         # noqa: E402
 from pkg.install import boundary, checks, kept                          # noqa: E402
 
-PACKAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "packages")
+HERE = os.path.dirname(os.path.abspath(__file__))
+SMALL = os.path.join(HERE, "small")                                    # the small Base and Shell
+STARTER = os.path.join(HERE, "..", "..", "..", "packages", "starter")  # the open package on them
 OPEN = ("base", "shell", "starter")
 
 
@@ -25,7 +27,8 @@ class Verbs(unittest.TestCase):
         holder = tempfile.TemporaryDirectory()
         self.addCleanup(holder.cleanup)
         self.root, self.brain = os.path.join(holder.name, "packages"), StandInBrain()
-        shutil.copytree(PACKAGES, self.root)
+        shutil.copytree(SMALL, self.root)
+        shutil.copytree(STARTER, os.path.join(self.root, "starter"))
         for one in (mock.patch.object(boundary, "packages_only", lambda roots: None),
                     mock.patch.dict(os.environ, PKG_PACKAGES=self.root, VEXA_PKG_HOME=os.path.join(holder.name, "home"))):
             one.start()
@@ -161,19 +164,19 @@ class Verbs(unittest.TestCase):
 
     def test_access_alone_is_written_too(self):
         self.run_it("install", *OPEN)
-        self.brain.add("ann", {"kind": "Person", "name": "Ann"})
-        ann, deal, unseen = self.brain.sid("ann"), self.brain.sid("type:Deal"), "00000009-0000-4000-8000-000000000000"
-        gains = send.Answer("0", (), tuple({"who": who, "may": "see", "record": deal, "moves": "gains"} for who in (ann, unseen)), (), ())
+        self.brain.add("priya", {"kind": "Person", "name": "Priya"})
+        priya, deal, unseen = self.brain.sid("priya"), self.brain.sid("type:Deal"), "00000009-0000-4000-8000-000000000000"
+        gains = send.Answer("0", (), tuple({"who": who, "may": "see", "record": deal, "moves": "gains"} for who in (priya, unseen)), (), ())
         asked = []
         self.brain.apply = lambda request: asked.append(request) or gains
         code, out = self.run_it("install", "base")
         self.assertEqual((code, asked[-1].get("digest"), len(asked)), (0, "0", 2))
-        self.assertIn('"Ann" (Person %s) gains the right to see "Deal" (Type %s)' % (ann, deal), out)
+        self.assertIn('"Priya" (Person %s) gains the right to see "Deal" (Type %s)' % (priya, deal), out)
         self.assertIn("a record that this sign-in may not see (%s) gains the right" % unseen, out)
 
     def test_who_cannot_be_named_after_a_write_does_not_undo_what_is_said_of_it(self):
         self.run_it("install", *OPEN)
-        gains = send.Answer("0", (), ({"who": self.brain.sid("ann"), "may": "see", "record": self.brain.sid("type:Deal"), "moves": "gains"},), (), ())
+        gains = send.Answer("0", (), ({"who": self.brain.sid("priya"), "may": "see", "record": self.brain.sid("type:Deal"), "moves": "gains"},), (), ())
         self.brain.apply = lambda request: gains
         for stop in (send.NoAnswer("away"), SystemExit("the sign-in has ended"), KeyError("nodes")):
             with mock.patch.object(self.brain, "called", side_effect=stop):

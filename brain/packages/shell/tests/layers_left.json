@@ -1,0 +1,160 @@
+{
+ "(b) shell.css is the only stylesheet": {
+  "shell/ui/overview.css": 1
+ },
+ "(c) activity.js: no literal written to the screen": {
+  "‹ ": 1
+ },
+ "(c) boxes.js: no literal written to the screen": {
+  " ": 2
+ },
+ "(c) catalog.js: no label-like literal": {
+  "Calls": 1,
+  "Sample partner": 1,
+  "Meetings": 1,
+  "People": 1
+ },
+ "(c) compose.js: no label-like literal": {
+  "Apr": 1,
+  "Aug": 1,
+  "Dec": 1,
+  "Drop": 1,
+  "Feb": 1,
+  "Fri": 2,
+  "Jan": 1,
+  "Jul": 1,
+  "Jun": 1,
+  "Mar": 1,
+  "May": 1,
+  "Mon": 2,
+  "Nov": 1,
+  "Oct": 1,
+  "Sat": 2,
+  "Sep": 1,
+  "Sun": 2,
+  "Thu": 2,
+  "Tue": 2,
+  "Wed": 2,
+  "Yes": 2
+ },
+ "(c) compose.js: no literal written to the screen": {
+  " ": 5,
+  "$": 1,
+  ", ": 1,
+  "×": 1
+ },
+ "(c) compose.js: no missing mark written in it": {
+  "—": 1
+ },
+ "(c) files.js: no label-like literal": {
+  "Id": 1,
+  "Target": 1
+ },
+ "(c) files.js: no missing mark written in it": {
+  "—": 1
+ },
+ "(c) host.js: no label-like literal": {
+  "Contribution": 1,
+  "Filed": 2,
+  "Grant": 1,
+  "Group": 1,
+  "Meeting": 1
+ },
+ "(c) host.js: no literal written to the screen": {
+  " +": 1,
+  ", ": 1
+ },
+ "(c) host.js: no missing mark written in it": {
+  "—": 1
+ },
+ "(c) pdftext.js: no label-like literal": {
+  "Do": 1,
+  "Tc": 1,
+  "Td": 1,
+  "Tf": 1,
+  "Tj": 1,
+  "Tm": 1,
+  "Ts": 1,
+  "Tw": 1,
+  "Tz": 1
+ },
+ "(c) pdftext.js: no missing mark written in it": {
+  "—": 3
+ },
+ "(c) sidebar.js: no label-like literal": {
+  "Agent tasks": 1,
+  "Automations": 1,
+  "Connectors": 1,
+  "Elevated sessions": 1,
+  "End": 1,
+  "Home": 1,
+  "Open sessions": 1,
+  "Plain sessions": 1,
+  "Refused": 1,
+  "Saved": 1,
+  "Tab": 1,
+  "Write rules": 2
+ },
+ "(c) sidebar.js: no literal written to the screen": {
+  ", ": 1
+ },
+ "(c) sidebar.js: no missing mark written in it": {
+  "—": 2
+ },
+ "(c) statements.js: no label-like literal": {
+  "Connection": 1
+ },
+ "(e) catalog.js: no colour of its own, only tokens": {
+  "black": 3,
+  "green": 1
+ },
+ "(e) overview.css: no colour of its own, only tokens": {
+  "#0003": 1,
+  "#80c8c0": 1,
+  "#86adde": 1,
+  "#89afe1": 3,
+  "#89afe124": 2,
+  "#8cafe0": 3,
+  "#93bf99": 1,
+  "#a1bb72": 1,
+  "#b29cda": 1,
+  "#b89ade": 1,
+  "#d68892": 1,
+  "#e2af6b": 1,
+  "#e3b376": 1
+ },
+ "(e) shell.css: no colour of its own, only tokens": {
+  "#0002": 2,
+  "#0003": 1,
+  "#059669": 1,
+  "#0891B2": 1,
+  "#0b1a10": 1,
+  "#111": 1,
+  "#2563EB": 2,
+  "#2f5f8a": 1,
+  "#2f6f5e": 1,
+  "#34c76f": 7,
+  "#3b4a8f": 1,
+  "#3f6b2e": 1,
+  "#6b6b6b": 6,
+  "#6d3f8c": 1,
+  "#7C3AED": 1,
+  "#7a6a26": 1,
+  "#8a3346": 1,
+  "#8a4b2c": 1,
+  "#A1A1AA": 2,
+  "#D97706": 1,
+  "#DB2777": 1,
+  "#DC2626": 1,
+  "#b7791f": 9,
+  "#d93025": 1,
+  "#e8b14a": 1,
+  "#f4f6ff": 1,
+  "#fff": 6,
+  "rgb(": 2,
+  "rgba(": 13
+ },
+ "(f) compose.js: no fact kind built in": {
+  "queued": 1
+ }
+}

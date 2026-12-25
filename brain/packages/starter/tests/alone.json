@@ -1,48 +1,48 @@
 {
  "records": {
-  "acme": {"kind": "Company", "name": "Acme", "domain": "acme.example", "about": ""},
-  "bo": {
+  "larkfield": {"kind": "Company", "name": "Larkfield", "domain": "larkfield.example", "about": ""},
+  "tom": {
    "kind": "Person",
-   "name": "Bo Lind",
-   "email": "bo@acme.example",
+   "name": "Tom Weller",
+   "email": "tom@larkfield.example",
    "title": "Head of Operations",
-   "about": "https://acme.example/team"
+   "about": "https://larkfield.example/team"
   },
   "pilot": {
    "kind": "Deal",
-   "name": "Acme pilot",
+   "name": "Larkfield pilot",
    "stage": "open",
-   "amount": "12000",
+   "amount": "4800",
    "currency": "EUR",
-   "next_step": "Send the offer"
+   "next_step": "Send the seed list"
   },
   "weekly": {
    "kind": "Meeting",
-   "name": "Weekly with Acme",
+   "name": "Weekly with Larkfield",
    "platform": "google_meet",
    "native_id": "abc-defg-hij",
    "status": "completed",
    "started_at": "2026-01-05T10:00:00Z",
    "ended_at": "2026-01-05T10:30:00Z",
    "lines": [
-    {"speaker": "Bo Lind", "at": "2026-01-05T10:01:00Z", "text": "Shall we start with the pilot?"},
+    {"speaker": "Tom Weller", "at": "2026-01-05T10:01:00Z", "text": "Shall we start with the pilot?"},
     {
-     "speaker": "Ann",
+     "speaker": "Priya",
      "at": "2026-01-05T10:01:20Z",
      "text": "Yes. <img src=x onerror=\"document.title='ran'\"> is only text here."
     },
-    {"speaker": "Bo Lind", "at": "2026-01-05T10:02:00Z", "text": "javascript:alert(1) is no link either."}
+    {"speaker": "Tom Weller", "at": "2026-01-05T10:02:00Z", "text": "javascript:alert(1) is no link either."}
    ]
   }
  },
- "links": [["bo", 102, "acme"], ["pilot", 103, "acme"], ["pilot", 134, "bo"], ["bo", 105, "weekly"], ["weekly", 103, "pilot"]],
+ "links": [["tom", 102, "larkfield"], ["pilot", 103, "larkfield"], ["pilot", 134, "tom"], ["tom", 105, "weekly"], ["weekly", 103, "pilot"]],
  "outside": {
   "meetings.list": {"meetings": [{"platform": "google_meet", "native_meeting_id": "abc-defg-hij", "status": "completed"}]},
-  "transcript.get": {"segments": [{"speaker": "Bo Lind", "text": "Shall we start with the pilot?"}]}
+  "transcript.get": {"segments": [{"speaker": "Tom Weller", "text": "Shall we start with the pilot?"}]}
  },
  "tools": [
   {
-   "as": "ann",
+   "as": "priya",
    "tool": "save_meeting",
    "with": {
     "name": "A second meeting",
@@ -56,7 +56,7 @@
    "leaves": {"kind": "Meeting", "name": "A second meeting"}
   },
   {
-   "as": "ann",
+   "as": "priya",
    "tool": "save_meeting",
    "with": {
     "name": "A second meeting",
@@ -70,7 +70,7 @@
    "existing": true
   },
   {
-   "as": "bo",
+   "as": "tom",
    "tool": "save_meeting",
    "with": {
     "name": "A second meeting",
@@ -84,21 +84,21 @@
    "existing": false
   },
   {
-   "as": "ann",
+   "as": "priya",
    "on": "pilot",
    "tool": "set_next_step",
-   "with": {"next_step": "Call Bo"},
-   "leaves": {"kind": "Deal", "next_step": "Call Bo"}
+   "with": {"next_step": "Call Tom"},
+   "leaves": {"kind": "Deal", "next_step": "Call Tom"}
   },
-  {"as": "ann", "on": "pilot", "tool": "win_pipeline", "with": {}, "leaves": {"kind": "Deal", "stage": "won"}},
+  {"as": "priya", "on": "pilot", "tool": "win_pipeline", "with": {}, "leaves": {"kind": "Deal", "stage": "won"}},
   {
-   "as": "ann",
+   "as": "priya",
    "tool": "connect_meetings",
    "with": {"host": "api.example.test"},
    "leaves": {"kind": "KeyConnection", "host": "api.example.test"}
   },
   {
-   "as": "ann",
+   "as": "priya",
    "tool": "list_my_meetings",
    "with": {"connection": "@connect_meetings", "limit": "20", "offset": "0"},
    "asks": {"meetings.list": {"limit": "20", "offset": "0"}}
@@ -107,32 +107,32 @@
  "pages": {
   "weekly": {
    "lines": [
-    {"who": "Bo Lind", "text": "Shall we start with the pilot?", "at": "2026-01-05T10:01:00Z"},
+    {"who": "Tom Weller", "text": "Shall we start with the pilot?", "at": "2026-01-05T10:01:00Z"},
     {
-     "who": "Ann",
+     "who": "Priya",
      "text": "Yes. <img src=x onerror=\"document.title='ran'\"> is only text here.",
      "at": "2026-01-05T10:01:20Z"
     },
-    {"who": "Bo Lind", "text": "javascript:alert(1) is no link either.", "at": "2026-01-05T10:02:00Z"}
+    {"who": "Tom Weller", "text": "javascript:alert(1) is no link either.", "at": "2026-01-05T10:02:00Z"}
    ],
-   "people": [{"key": "bo", "name": "Bo Lind", "sub": "Head of Operations"}],
-   "deals": [{"key": "pilot", "name": "Acme pilot", "sub": "open"}],
+   "people": [{"key": "tom", "name": "Tom Weller", "sub": "Head of Operations"}],
+   "deals": [{"key": "pilot", "name": "Larkfield pilot", "sub": "open"}],
    "companies": []
   },
-  "bo": {
-   "companies": [{"key": "acme", "name": "Acme", "sub": "acme.example"}],
-   "meetings": [{"key": "weekly", "name": "Weekly with Acme", "sub": "2026-01-05T10:00:00Z"}],
-   "deals": [{"key": "pilot", "name": "Acme pilot", "sub": "open"}]
+  "tom": {
+   "companies": [{"key": "larkfield", "name": "Larkfield", "sub": "larkfield.example"}],
+   "meetings": [{"key": "weekly", "name": "Weekly with Larkfield", "sub": "2026-01-05T10:00:00Z"}],
+   "deals": [{"key": "pilot", "name": "Larkfield pilot", "sub": "open"}]
   },
-  "acme": {
-   "people": [{"key": "bo", "name": "Bo Lind", "sub": "Head of Operations"}],
-   "deals": [{"key": "pilot", "name": "Acme pilot", "sub": "open"}],
+  "larkfield": {
+   "people": [{"key": "tom", "name": "Tom Weller", "sub": "Head of Operations"}],
+   "deals": [{"key": "pilot", "name": "Larkfield pilot", "sub": "open"}],
    "meetings": []
   },
   "pilot": {
-   "companies": [{"key": "acme", "name": "Acme", "sub": "acme.example"}],
-   "contacts": [{"key": "bo", "name": "Bo Lind", "sub": "Head of Operations"}],
-   "meetings": [{"key": "weekly", "name": "Weekly with Acme", "sub": "2026-01-05T10:00:00Z"}]
+   "companies": [{"key": "larkfield", "name": "Larkfield", "sub": "larkfield.example"}],
+   "contacts": [{"key": "tom", "name": "Tom Weller", "sub": "Head of Operations"}],
+   "meetings": [{"key": "weekly", "name": "Weekly with Larkfield", "sub": "2026-01-05T10:00:00Z"}]
   }
  }
 }

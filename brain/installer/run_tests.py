@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 BRAIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PLACES = ("installer/**/tests/*_test.py", "installer/**/tests/test_*.py", "packages/**/test_*.py")
+PLACES = ("installer/**/tests/*_test.py", "installer/**/tests/test_*.py", "packages/**/test_*.py", "packages/**/*_test.py")
 REAL = "test_on_a_real_brain.py"
 AT_ONCE, LONGEST = 6, 900          # files at a time; seconds for one
 

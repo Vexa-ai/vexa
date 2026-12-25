@@ -1,18 +1,19 @@
 # Packages
 
-Three packages that turn an empty brain into something a person can open and use. They stand beside the Core as any
+Packages that turn an empty brain into something a person can open and use. They stand beside the Core as any
 client does: the installer reads this folder and writes records through the brain's own API, and nothing in the brain imports
 or names them.
 
 | Folder | Package | What it holds |
 | --- | --- | --- |
-| [`base/`](base/README.md) | Base 1.0.0 | the words packages share: links between records, who may see them, the record an install leaves |
-| [`shell/`](shell/README.md) | Shell 2.0.0 | the page: sign-in, a sidebar from the installed packages, a list per kind, one page per record |
-| [`starter/`](starter/README.md) | Starter 1.0.0 | meetings, people, companies and deals: their types, pages and tools |
-| [`tests/`](tests/README.md) | | the three together, and on a real brain made for the test |
+| [`base/`](base/README.md) | Base | the words packages share: links between records, who may see them, the record an install leaves |
+| [`shell/`](shell/README.md) | Shell | what people see: a sidebar from the installed packages, lists, one page per record, and the components a page may name |
+| [`starter/`](starter/README.md) | Starter | the small way to begin: meetings, people, companies and deals, their types, pages and tools |
+| [`people/`](people/README.md), [`calls/`](calls/README.md), [`jobs/`](jobs/README.md), [`wiki/`](wiki/README.md), [`meetings/`](meetings/README.md) | People, Calls, Jobs, Wiki, Meetings | the full way: the same subjects in depth, with agents' work, a wiki, and calls that come from the meetings service |
+| [`tests/`](tests/README.md) | | the packages together, and on a real brain made for the test |
 
 A package names the ones it uses, and uses only those: Starter uses Shell and Base, Shell uses Base, Base uses none. The order of
-an install follows from that. `README.md` and `tests/` are never part of what is installed.
+an install follows from that. People and Calls declare types that Starter declares too, so a brain takes Starter or them, never both. `README.md` and `tests/` are never part of what is installed.
 
 ## Install
 
@@ -34,6 +35,8 @@ python3 -m pkg install --brain https://brain.example.com --token-file "$HOME/ope
 
 `try` says what would change and for whom, and writes nothing. `install` says it again and writes it: all three packages, or none.
 
+For the full way, name `base shell jobs people calls wiki meetings` in both commands instead.
+
 The token is a credential and lasts an hour: delete the file when the install is done.
 
 Then open the brain's address and sign in.
@@ -49,21 +52,21 @@ With no brain, no key and no network. The brain and every outside service are st
 
 ```bash
 python3 alone.py starter             # installs it with what it uses, works out its pages, runs its tools
-python3 alone.py --page starter      # the same records as a page: http://127.0.0.1:8931/panel
+python3 alone.py --page starter      # the same records on a plain page: http://127.0.0.1:8931/panel
 ```
 
 What to try is data, in the package's own `tests/alone.json`:
 
 | Part | What it says | For example |
 |---|---|---|
-| `records` | records people already have, by a short name | `"pilot": {"kind": "Deal", "name": "Acme pilot", "stage": "open"}` |
-| `links` | links between them: from, the link's code, to | `["pilot", 103, "acme"]` |
+| `records` | records people already have, by a short name | `"pilot": {"kind": "Deal", "name": "Larkfield pilot", "stage": "open"}` |
+| `links` | links between them: from, the link's code, to | `["pilot", 103, "larkfield"]` |
 | `outside` | what an outside service answers to a call | `"meetings.list": {"meetings": [...]}` |
-| `pages` | what a record's page must read, field by field | `"pilot": {"companies": [{"key": "acme", ...}]}` |
+| `pages` | what a record's page must read, field by field | `"pilot": {"companies": [{"key": "larkfield", ...}]}` |
 | `tools` | a tool, who calls it, on which open record, with what; then what it leaves | below |
 
 ```json
-{"as": "ann", "on": "pilot", "tool": "win_pipeline", "with": {}, "leaves": {"kind": "Deal", "stage": "won"}}
+{"as": "priya", "on": "pilot", "tool": "win_pipeline", "with": {}, "leaves": {"kind": "Deal", "stage": "won"}}
 ```
 
 `existing` says whether the record was there already; `asks` says which outside call the tool must make; `"@connect_meetings"`
@@ -77,10 +80,9 @@ What this cannot show is who may see a record. That is proved on a real brain ([
 From the top of the repository:
 
 ```bash
-python3 brain/packages/tests/test_packages.py               # the three together, and with the installer's test packages
+python3 brain/packages/tests/test_packages.py               # Starter's three, the full seven, and the installer's test packages
 python3 brain/installer/alone.py base shell starter         # each package's own tests/alone.json
-python3 brain/packages/shell/tests/test_page_is_data.py     # the page has no way to run what a record says
-python3 brain/packages/shell/tests/test_same_reading.py     # the installer reads a page as the page does
-node --test brain/packages/shell/tests/read_test.mjs        # and the page itself, over the same cases
+python3 brain/packages/shell/tests/layers_test.py           # the Shell alone draws, and holds no word or colour of its own
+node brain/packages/shell/tests/compose_test.js             # a page checked and drawn; every *_test.js there runs like this
 python3 brain/packages/tests/test_on_a_real_brain.py        # the install above on a new brain, then every tool; needs PostgreSQL
 ```

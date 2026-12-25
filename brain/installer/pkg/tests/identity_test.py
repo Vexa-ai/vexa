@@ -9,7 +9,7 @@ from pkg.load import Refused
 from pkg.corepath import packages_root
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ADOPT = "automation-identity:acb15b69-53f5-87d7-a00e-577dbd9a9474"
+ADOPT = "automation-identity:11111111-2222-8333-a444-555555555555"
 ROWS = []
 def check(name, ok, detail=""):
     ROWS.append(ok); print(("ok   " if ok else "FAIL ") + name + ("" if ok else "  · %s" % str(detail)[:300]))
@@ -45,7 +45,7 @@ holders = [k for k, v in plain.items() if '"@identity:automations:feed"' in (v.d
 check("adopted: what held the package's own identity now holds the adopted one, and no new anchor is named anywhere",
       holders and all("@seed:" + ADOPT in (a[k].decode() if isinstance(a[k], bytes) else a[k]) for k in holders)
       and "automations:feed" not in text(a).replace("automation:feed/", ""), holders)
-for bad in ("automation-identity:nope", "f79d8f5b-c29e-862d-8413-30a78b2c73a1", 3):
+for bad in ("automation-identity:nope", "66666666-7777-8888-9999-000000000000", 3):
     try: compiled(bad); check("refused identity %r" % (bad,), False)
     except Refused: check("refused identity %r" % (bad,), True)
 print("identity: %d failed" % ROWS.count(False)); sys.exit(1 if False in ROWS else 0)

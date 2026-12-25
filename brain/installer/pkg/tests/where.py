@@ -4,6 +4,7 @@
     INSTALLER  brain/installer: pkg
     PACKAGES   the packages folder the caller names (PKG_PACKAGES, pkg.corepath.packages_root()): one folder per package, <layer>_<name>
     SAMPLES    installer/pkg/tests/packages: Sample, the package the tests install on Base and Shell
+    SMALL      installer/pkg/tests/small: a Base and a Shell with only what Starter needs, and the plain page that alone.py --page shows
     FULL       installer/pkg/tests/full: a Base, a Shell and packages on them that use every part of the package language
 """
 import atexit, os, shutil, sys, tempfile
@@ -12,6 +13,7 @@ TESTS = os.path.dirname(os.path.abspath(__file__))
 INSTALLER = os.path.dirname(os.path.dirname(TESTS))                  # brain/installer/pkg/tests -> brain/installer
 OPEN = os.path.dirname(INSTALLER)
 SAMPLES = os.path.join(TESTS, "packages")
+SMALL = os.path.join(TESTS, "small")
 FULL = os.path.join(TESTS, "full")
 
 # The sign-ins and the install log stand in the home folder: each run of a test has a home of its own.

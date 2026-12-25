@@ -6,7 +6,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import PACKAGES, SAMPLES
+from where import FULL as PACKAGES, SAMPLES
 
 from pkg.compiler import compile_package
 from pkg.disk import from_disk
@@ -74,7 +74,7 @@ check("5 the token dropped: the release names no member", "members" not in sent[
       and member not in sent[IDENTITY_KEY].get("links", ()))
 
 # ── refused ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-for label, group in (("a person's id", 'class Keepers(Group):\n    key = "fixture:group"\n    members = ["f79d8f5b-c29e-862d-8413-30a78b2c73a1"]\n'),
+for label, group in (("a person's id", 'class Keepers(Group):\n    key = "fixture:group"\n    members = ["11111111-2222-4333-8444-555555555555"]\n'),
                      ("another token", 'class Keepers(Group):\n    key = "fixture:group"\n    members = ["@operator"]\n'),
                      ("the token and more", 'class Keepers(Group):\n    key = "fixture:group"\n    members = ["@automation", "@automation"]\n'),
                      ("a bare token, not a list", 'class Keepers(Group):\n    key = "fixture:group"\n    members = "@automation"\n'),

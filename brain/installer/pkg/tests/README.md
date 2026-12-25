@@ -10,6 +10,7 @@ folder's own `tests/`.
 | `in_memory.py` | puts packages in force on the stand-in brain, and says what an install would change |
 | `fake.py` | the brain in memory, where a package's tools run (`../../doubles/brain.py`) |
 | `packages/` | `sample` and `feed`: small packages that use most of the words |
+| `small/` | the smallest Base and Shell that Starter fits: what the verbs are tested on, and the page of `alone.py --page` |
 | `full/`, `contrib/` | larger sets, for what packages do to one another |
 
 A check of what one package says belongs beside that package, in its own `tests/` folder.
