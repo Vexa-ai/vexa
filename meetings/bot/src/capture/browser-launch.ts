@@ -74,7 +74,8 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
   // SingletonLock (#478: joining → failed <1s, "Opening in existing browser session").
   // Authenticated: restore the stored session into this bot's dir before launch (index.ts:2313–2347),
   // with the deployment's read-only userdata key — the session profile only (SESSION_PROFILE).
-  const dataDir = makeEphemeralProfileDir();
+  // The folder is made once the meeting host has passed its checks, and removed on any failure
+  // after that, so a launch that does not return a session leaves no folder and no browser.
   const s3Config = {
     userdataS3Path: inv.userdataS3Path,
     s3Endpoint: inv.s3Endpoint,
@@ -96,6 +97,7 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
   // `meeting_host_refused` reason (the composition root drives it to a clean terminal failed).
   const navigationPolicy = meetingNavigationPolicy(inv.platform, inv.meetingUrl ?? null, inv.meetingHostAllow);
   const pinArgs = await pinMeetingHostArgs(navigationPolicy);
+  const dataDir = makeEphemeralProfileDir();
   if (inv.authenticated && (inv.sessionRestoreUrl || inv.userdataS3Path)) {
     // Fail-loud restore: an unreachable/misconfigured store, or a refused/off-contract answer from
     // meeting-api, surfaces as a typed SessionSyncError naming the session-restore step (the
@@ -124,17 +126,26 @@ export async function launchBrowser(inv: Invocation, opts: LaunchBrowserOptions 
     // The meeting fills the display when the display is what is recorded.
     ...(wantsVideoCapture(inv) ? ['--window-position=0,0', '--window-size=1920,1080', '--start-fullscreen'] : []),
   ];
-  const { context, page } = await launchPersistentBrowser({ dataDir, args, ownSignals: true });   // signals.ts leaves first
-  // What the stored profile gives Chromium, before any navigation (the launch only blanked its page).
-  await logZoomSignInCookies(inv, context, 'at launch (restored profile, before navigation)');
-  const navigation = await guardMeetingNavigation(context, navigationPolicy);
+  let launched: { context: BrowserContext; page: Page } | undefined;
+  let navigation: NavigationGuard;
+  try {
+    launched = await launchPersistentBrowser({ dataDir, args, ownSignals: true });   // signals.ts leaves first
+    // What the stored profile gives Chromium, before any navigation (the launch only blanked its page).
+    await logZoomSignInCookies(inv, launched.context, 'at launch (restored profile, before navigation)');
+    navigation = await guardMeetingNavigation(launched.context, navigationPolicy);
 
-  // ...and its navigations are held to those domains from before the first one.
-  if (inv.authenticated) {
-    await restrictNavigation(context, authDomains ?? []);
+    // ...and its navigations are held to those domains from before the first one.
+    if (inv.authenticated) {
+      await restrictNavigation(launched.context, authDomains ?? []);
+    }
+
+    await installPageScripts(launched.context, launched.page, inv, opts.captureScript);
+  } catch (e) {
+    await launched?.context.close().catch(() => { /* best-effort */ });
+    removeProfileDir(dataDir);
+    throw e;
   }
-
-  await installPageScripts(context, page, inv, opts.captureScript);
+  const { context, page } = launched;
 
   return {
     context,
