@@ -33,6 +33,7 @@ was made.
 | `./brain install <address>` | the above; the address is needed the first time only |
 | `./brain token [person id]` | a token for the API and `/mcp`, valid one hour; the operator's when no id is given |
 | `./brain packages [names]` | installs packages as the operator (`base shell starter` when none are named); `install` does it once by itself |
+| `./brain signin-link [address]` | a sign-in link for the browser, valid ten minutes, once; yours when no address is given |
 | `./brain status` | what runs, and whether the Brain answers through Edge |
 | `./brain stop` | stops everything; the data and the secrets stay |
 | `./brain uninstall --yes` | stops everything and deletes this Brain's records, its volumes and `secrets/` |
@@ -58,22 +59,31 @@ For a name the world can reach, set `BRAIN_HOST`, `BRAIN_HTTPS_PORT=443`, `BRAIN
 
 ## Sign-in
 
-The page needs sign-in. With no more than the command above, sign-in in the browser is off: the API and `/mcp` answer the operator's
-token from `./brain token`, for example in an MCP client:
+The page needs sign-in. With no Google client, people sign in by a link that you print on this machine:
+
+```bash
+./brain signin-link ada@example.com     # your own address when none is given
+```
+
+The link is valid ten minutes and opens once: send it to that person, who opens it and presses «Sign in». Each address is a
+person of its own. Only someone who can run commands in this folder can make a link. An image made before sign-in by link has
+none: `install` then says so, and the API and `/mcp` take only the operator's token.
+
+The API and `/mcp` also answer the operator's token from `./brain token` (one hour), for example in an MCP client:
 
 ```json
 {"mcpServers": {"Brain": {"url": "https://localhost:8443/mcp", "headers": {"Authorization": "Bearer <the token>"}}}}
 ```
 
-To sign in with Google, create an OAuth client of the kind «Web application» with the redirect address
+To sign in with Google instead, create an OAuth client of the kind «Web application» with the redirect address
 `https://<name>[:port]/api/auth/callback/google`, save its secret to a file, and install again with:
 
 ```bash
-GOOGLE_CLIENT_ID=<id> GOOGLE_CLIENT_SECRET_FILE=<file> ./brain install
+GOOGLE_CLIENT_ID=<id> GOOGLE_CLIENT_SECRET_FILE=<file> GOOGLE_DOMAINS=<your Workspace domain> ./brain install
 ```
 
-A personal Google account signs in through the Brain's invite list; a Google Workspace domain is named with `GOOGLE_DOMAINS` and
-its addresses with `GOOGLE_ALLOW` (your own address by default).
+`GOOGLE_ALLOW` names the addresses of that domain who may sign in (your own by default). Without `GOOGLE_DOMAINS` sign-in is
+limited to the Brain's invite list, which a new Brain does not hold yet.
 
 ## Beside Vexa's meetings stack
 
@@ -83,5 +93,6 @@ Their ports do not meet: the meetings stack uses 18056 and up, the Brain 8443 an
 ## Not here yet
 
 - The credential broker, which lets packages call outside services such as a meetings API with a person's own key. It needs
-  sign-in in the browser.
+  sign-in (Google or by link), its own identity in the Brain and the collection of its connections; this install makes none of
+  them yet, so the tools that call a meetings API answer that no connection is there.
 - An upgrade command: pull the new images, change `images.env`, and run `./brain install` again; migrate moves the schema forward.
