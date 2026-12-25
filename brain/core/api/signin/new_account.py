@@ -129,13 +129,13 @@ def account_nodes(person, grant=True):
     names, and its `in` links. Then the Person's Grant on the Connection account.first_grant names (grants.first_grant): `change` on it
     for the broker's identity (it writes `active`), `see` on it and on the account group for the operator, and `see` on the Person node
     for the identity the Grant names (a declared Automation links the account record `about` the Person). Nothing declared, nothing
-    written. A fault never refuses the sign-in: the next sign-in writes what is missing. grant=False: no Grant (a test person)."""
-    if not above.calls.CFG: return
+    written. A fault never refuses the sign-in: the next sign-in writes what is missing. grant=False: no Grant (a test person). The
+    account's nodes are written on every brain; the Grant only where a credential broker is configured (calls.CFG)."""
     group = group_id(person)
     try: entries = above.grants.new_account()
     except Exception: entries = ()
     new_entries(person, entries)
-    if not grant: return
+    if not grant or not above.calls.CFG: return
     try:
         d = above.grants.first_grant()
         if not d:   # never silent; the sign-in itself still goes on

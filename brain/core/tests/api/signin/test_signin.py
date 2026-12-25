@@ -239,7 +239,10 @@ try:
     connections_grants.new_account = _boom; connections_grants.first_grant = _boom
     C.add("a fault reading the settings never refuses the sign-in", new_account.account_nodes(P6) is None and W6 == [])
     calls.CFG = None; connections_grants.new_account = lambda: ENT; connections_grants.first_grant = lambda: dict(FG)
-    new_account.account_nodes(P6); C.add("connections off: nothing written", W6 == [])
+    new_account.account_nodes(P6)
+    C.add("connections off: the account's Collections are still written, each as the Person, and no Grant",
+          [(c, ops[0]["key"]) for c, ops in W6] == [(P6, "meetings"), (P6, "transcripts")], W6)
+    W6.clear()
     calls.CFG = {"on": 1}
     got = []
     connections_grants.sign_in_next = lambda ss, gid, opened=None: got.append((ss, gid, opened)) or ("https://accounts.google.com/x", ("Set-Cookie", "c"))
