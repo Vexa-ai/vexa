@@ -78,8 +78,11 @@ include it) and names the voices service in `VOICES_SERVICE_URL`, a transcriptio
   in a log, a queue, a backup or a crash report, never compared between two meetings. Only times
   and voice numbers leave the separator.
 - No face, no voice print, no matching a person in another meeting.
-- Sound of a note is kept only as the account's own recording setting says, and voices are told
-  apart only on the day of the recording (UTC), while it is there.
+- Voices are told apart from the note's kept recording, and only on the day of the recording (UTC).
+  A voice note starts with recording off today, so it keeps no sound, and the voices side answers
+  `409 not_kept`; the page then says that the sound of this part is not kept, and shows no voices.
+  Whether a room recording keeps its sound for that day, and under which setting, is the voices
+  side's to decide and to state: this page does not change it.
 
 ## 6. The stand-in
 

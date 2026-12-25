@@ -17,6 +17,14 @@ const newPage = () => Object.assign(new EventTarget(), { visibilityState: "visib
 let page = newPage();
 let me = 7;
 let notes = 0;
+/** The person's switch for recording a room, as Vexa answers it. */
+let switchedOn = true;
+/** Vexa no longer answers on the sound socket. */
+let silent = false;
+/** How long Vexa takes to make a note. */
+let postDelay = 0;
+/** What Vexa answers when the voices of a part are withdrawn. */
+let voicesAnswer: { status: number; body: object } = { status: 200, body: {} };
 /** The answers to the next requests to delete; 200 after them. */
 let deletes: number[] = [];
 const deleted: string[] = [];
@@ -38,6 +46,7 @@ class FakeSocket implements SocketLike {
   say(message: object) { this.onmessage?.({ data: JSON.stringify(message) }); }
   close() {}
   send(data: string | ArrayBuffer) {
+    if (silent) return;
     if (typeof data !== "string") {
       if (++this.got % 10 === 0) setTimeout(() => this.say({ type: "progress", received_sec: this.got / 10 }), 10);
       return;
@@ -57,7 +66,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   Object.assign(mic, { open: [], refused: false, opensIn: 0 });
   deletes = [];
-  me = 7; notes = 0; sockets = []; deleted.length = 0; stored.clear();
+  me = 7; notes = 0; switchedOn = true; postDelay = 0; silent = false; voicesAnswer = { status: 200, body: {} }; sockets = []; deleted.length = 0; stored.clear();
   status = { status: "active", data: {} };
   segments = [];
   page = newPage();
@@ -69,12 +78,17 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     if (url === "/api/auth/me") return Response.json({ user: { id: me } });
     if (url === "/api/auth/logout") return Response.json({});
+    if (url === "/api/vexa/user/settings") return Response.json({ settings: { in_person: switchedOn ? "in-person.v1" : "" } });
+    if (init?.method === "DELETE" && url.includes("/voices")) {
+      if (voicesAnswer.status === 200) deleted.push(url);
+      return Response.json(voicesAnswer.body, { status: voicesAnswer.status });
+    }
     if (init?.method === "DELETE") {
       const answer = url.includes("/meetings/") && !url.includes("/voices") ? deletes.shift() ?? 200 : 200;
       if (answer === 200) deleted.push(url);
       return Response.json({}, { status: answer });
     }
-    if (init?.method === "POST") notes++;
+    if (init?.method === "POST") { notes++; if (postDelay) await new Promise((made) => setTimeout(made, postDelay)); }
     return Response.json({ id: notes, platform: "voice_note", native_meeting_id: `vn-${notes}`, created_at: "2026-01-01T10:00:00Z", segments, ...status });
   });
   vi.resetModules();
@@ -120,6 +134,47 @@ describe("a room recording", () => {
     expect(state()).toMatchObject({ phase: "done", problem: null, missed: [] });
     expect(sockets[0].got).toBeGreaterThanOrEqual(99);
     expect(stored.has("vexa-room-recording")).toBe(false);
+  });
+
+  it("makes no meeting when recording a room is switched off for the account", async () => {
+    switchedOn = false;
+    await start();
+    await talk(2);
+    expect(notes).toBe(0);
+    expect(state().phase).not.toBe("recording");
+    expect(state().problem).toContain("switched off");
+  });
+
+  it("records no more parts once switched off in another tab", async () => {
+    await start();
+    await talk(2);
+    expect(notes).toBe(1);
+    switchedOn = false;
+    // The next part is asked for when the first one is full; here, by its own end.
+    sockets[0].say({ type: "error", error: "max_duration" });
+    await talk(5);
+    expect(notes).toBe(1);
+    expect(state().phase).toBe("done");
+    expect(state().problem).toContain("switched off");
+  });
+
+  it("takes a «no» to voices as done only when Vexa says so", async () => {
+    const part = { id: "1", nativeId: "vn-1" };
+    const withdraw = async () => {
+      const done = room.withdrawAllVoices([part]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      return done;
+    };
+    voicesAnswer = { status: 200, body: { voices: { state: "withdrawn" } } };
+    expect(await withdraw()).toBe(true);
+    // The meeting is gone: nothing is left to label.
+    voicesAnswer = { status: 404, body: { detail: { reason: "not_found", message: "no such voice note" } } };
+    expect(await withdraw()).toBe(true);
+    // No such route: nothing took the «no», so the page must not say it did.
+    voicesAnswer = { status: 404, body: { detail: "Not Found" } };
+    expect(await withdraw()).toBe(false);
+    voicesAnswer = { status: 502, body: { detail: "bad gateway" } };
+    expect(await withdraw()).toBe(false);
   });
 
   it("makes no meeting when the microphone is refused", async () => {
@@ -274,7 +329,7 @@ describe("a room recording", () => {
   it("ends for everybody when someone says no, and deletes what was written once Vexa lets it", async () => {
     await start();
     await talk(5);
-    deletes = [409, 202];
+    deletes = [409];
     room.refuseRecording();
     expect(mic.open[0].closed).toBe(true);
     expect(state()).toMatchObject({ phase: "done", refused: "kept" });
@@ -284,11 +339,52 @@ describe("a room recording", () => {
     expect(state().refused).toBe("deleting");
     await vi.advanceTimersByTimeAsync(10_000);
     await all;
-    expect(state().refused).toBe("deleted");
+    expect(state()).toMatchObject({ refused: "deleted", deleteLater: false });
     expect(deleted.filter((url) => url.includes("/meetings/") && !url.includes("/voices"))).toEqual(["/api/vexa/meetings/voice_note/vn-1?meeting_id=1"]);
     // The voices of what was said are withdrawn too, whether or not the text is deleted.
     expect(deleted).toContain("/api/vexa/meetings/voice_note/vn-1/voices?meeting_id=1");
     expect(sockets[0].got).toBe(sent);
+  });
+
+  it("lets the page close once Vexa has taken the deletion for after the end", async () => {
+    await start();
+    await talk(5);
+    deletes = [202];
+    room.refuseRecording();
+    const all = room.deleteRefused();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await all;
+    // Vexa deletes it itself once the note has stopped: nothing waits on this page.
+    expect(state()).toMatchObject({ refused: "deleted", deleteLater: true });
+    expect(deletes).toEqual([]);
+  });
+
+  it("deletes a part that Vexa made only after someone said no", async () => {
+    postDelay = 2_000;
+    const started = room.startRecording();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(notes).toBe(1);
+    room.refuseRecording();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await started;
+    // No sound reached it, but it would stay in the list of meetings.
+    expect(deleted).toContain("/api/vexa/bots/voice_note/vn-1");
+    expect(deleted).toContain("/api/vexa/meetings/voice_note/vn-1?meeting_id=1");
+  });
+
+  it("ends by itself after four hours, and keeps what the stop had to say", async () => {
+    await start();
+    await talk(2);
+    room.pauseRecording();
+    silent = true;
+    await vi.advanceTimersByTimeAsync(4 * 3_600_000);
+    for (let i = 0; i < 20 && state().phase !== "finishing"; i++) await vi.advanceTimersByTimeAsync(1_000);
+    expect(state().phase).toBe("finishing");
+    room.discardUnsent("You chose not to wait.");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(state().phase).toBe("done");
+    expect(state().problem).toContain("four hours");
+    expect(state().problem).toContain("You chose not to wait.");
   });
 
   it("does not call it deleted when another person has signed in in another tab", async () => {

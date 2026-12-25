@@ -135,8 +135,10 @@ export function EndedPart({ note }: { note: Note }) {
           setVoices({ state: "working" });
           const told = await tellVoicesApart(note);
           if (left) return;
+          // The names come with the labelled lines, never before them.
+          if (told.state === "done") await read().catch(() => {});
+          if (left) return;
           setVoices(told);
-          if (told.state === "done") await read();
         }
       } catch { /* ask again */ }
       if (!ended && !left) timer = setTimeout(ask, ASK_MS);

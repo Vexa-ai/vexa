@@ -9,7 +9,7 @@ import { openLiveSocket } from "@/lib/live-socket";
 import { createFramer, FRAMES_PER_SEC, loudness, type Chunk } from "@/lib/room/framer";
 import { openMicrophone } from "@/lib/room/microphone";
 import { createSender, type Note, type Sender, type SocketLike } from "@/lib/room/sender";
-import { withdrawVoices } from "@/lib/room/voices";
+import { readSwitch, withdrawVoices } from "@/lib/room/voices";
 import { useAuthStore } from "@/stores/auth-store";
 
 export type Phase = "idle" | "starting" | "recording" | "paused" | "finishing" | "done";
@@ -41,12 +41,14 @@ export interface RoomRecording {
   refused: null | "kept" | "deleting" | "deleted" | "failed";
   /** Someone said no to voices: no part of this recording shows them. */
   voicesWithdrawn: boolean;
+  /** Vexa took the deletion and does it itself once the recording has stopped. */
+  deleteLater: boolean;
 }
 
 const IDLE: RoomRecording = {
   phase: "idle", startedAt: 0, heardSec: 0, loudSec: 0, parts: [], missed: [], hearing: true, level: 0,
   connected: false, waitingSec: 0, trouble: null, problem: null, awake: false,
-  unconfirmedSec: 0, refused: null, voicesWithdrawn: false,
+  unconfirmedSec: 0, refused: null, voicesWithdrawn: false, deleteLater: false,
 };
 export const useRoomRecording = create<RoomRecording>()(() => IDLE);
 const set = useRoomRecording.setState;
@@ -121,15 +123,38 @@ async function sameOwner(owner: string): Promise<boolean> {
   return idOf(((await response.json()) as { user?: { id?: unknown } }).user) === owner;
 }
 
+const SWITCHED_OFF = "Recording a room is switched off for your account. Nothing more is recorded.";
+
 async function createNote(owner: string, wanted: () => boolean): Promise<Note> {
   if (!(await sameOwner(owner))) throw new VexaAPIError("You are not signed in as the person who started this recording.", 401);
+  // Asked anew for every part: switched off in another tab, it records no more here either.
+  if (!(await readSwitch())) {
+    if (wanted() && get().parts.length) setTimeout(() => discardUnsent(SWITCHED_OFF), 0);
+    throw new VexaAPIError(SWITCHED_OFF, 403);
+  }
   const meeting = await vexaAPI.createVoiceNote("Room");
   const note = { id: meeting.id, nativeId: meeting.platform_specific_id };
   // Seen in the list of meetings too: a room recording is a beta.
   const at = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   void vexaAPI.updateMeetingData("voice_note", note.nativeId, note.id, { name: `Room recording (beta), ${at}` }).catch(() => {});
   if (wanted()) set({ parts: [...get().parts, note] });
+  else void dropStray(owner, note);
   return note;
+}
+
+/** A part made after its recording ended: no sound reached it, and nothing of it stays in the list of meetings. */
+async function dropStray(whose: string, { id, nativeId }: Note): Promise<void> {
+  await vexaAPI.stopBot("voice_note", nativeId).catch(() => {});
+  for (let left = DELETE_TRIES; left > 0; left--) {
+    try {
+      if (!(await sameOwner(whose))) return;
+      await vexaAPI.deleteMeeting("voice_note", nativeId, id);
+      return;
+    } catch (error) {
+      if (error instanceof VexaAPIError && [404, 410].includes(error.status)) return;
+    }
+    await new Promise((again) => setTimeout(again, DELETE_AGAIN_MS));
+  }
 }
 
 async function noteState({ id }: Note) {
@@ -201,7 +226,12 @@ async function keepAwake(s: Session) {
 function look(s: Session) {
   const now = Date.now();
   if (["recording", "paused"].includes(get().phase) && now - get().startedAt > LONGEST_MS) {
-    void stopRecording().then(() => set({ problem: "The recording ended by itself after four hours." }));
+    const { startedAt } = get();
+    // Said beside what the stop itself had to say, such as seconds that were thrown away.
+    void stopRecording().then(() => {
+      if (get().startedAt !== startedAt) return;
+      set({ problem: ["The recording ended by itself after four hours.", get().problem].filter(Boolean).join(" ") });
+    });
     return;
   }
   set(s.sender.state());
@@ -361,7 +391,8 @@ export async function withdrawAllVoices(parts: Note[]): Promise<boolean> {
         await withdrawVoices({ id, nativeId });
         return true;
       } catch (error) {
-        if (error instanceof VexaAPIError && error.status === 404) return true;
+        // The meeting is gone, so nothing is left to label; any other 404 means nothing took the «no».
+        if (error instanceof VexaAPIError && error.status === 404 && (error as { reason?: string }).reason === "not_found") return true;
       }
       await new Promise((again) => setTimeout(again, DELETE_AGAIN_MS));
     }
@@ -388,15 +419,18 @@ export async function deleteRefused(): Promise<void> {
       try {
         // For another person Vexa answers that there is no such meeting, and it would seem deleted.
         if (!(await sameOwner(whose))) return false;
-        if (await vexaAPI.deleteMeeting("voice_note", nativeId, id)) return true;
+        // A 202: Vexa deletes it itself once the note has stopped.
+        return (await vexaAPI.deleteMeeting("voice_note", nativeId, id)) ? "now" : "later";
       } catch (error) {
-        if (error instanceof VexaAPIError && [404, 410].includes(error.status)) return true;
+        if (error instanceof VexaAPIError && [404, 410].includes(error.status)) return "now";
       }
       await new Promise((again) => setTimeout(again, DELETE_AGAIN_MS));
     }
     return false;
   }));
-  if (get().startedAt === startedAt) set({ refused: all.every(Boolean) ? "deleted" : "failed" });
+  if (get().startedAt === startedAt) {
+    set({ refused: all.every(Boolean) ? "deleted" : "failed", deleteLater: all.includes("later") });
+  }
 }
 
 export function newRecording() {

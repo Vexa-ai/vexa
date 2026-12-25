@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, Mic, Pause, Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {
 } from "@/lib/room/recorder";
 import { CONFIRMATION, readSwitch, setSwitch } from "@/lib/room/voices";
 import { BetaMark } from "@/components/ui/beta-mark";
+import { useAuthStore } from "@/stores/auth-store";
 
 const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const clock = (sec: number) => {
@@ -48,7 +49,10 @@ function Notice() {
 }
 
 function Ready({ problem }: { problem: string | null }) {
-  const [trace, setTrace] = useState<Trace | null>(readTrace);
+  // Read again once the signed-in person is known: the trace is only shown to its owner.
+  const person = useAuthStore((state) => state.user?.id);
+  const [seen, setSeen] = useState(false);
+  const trace = useMemo<Trace | null>(() => (seen || !person ? null : readTrace()), [seen, person]);
   return (
     <div className="space-y-4">
       {trace && (
@@ -58,7 +62,7 @@ function Ready({ problem }: { problem: string | null }) {
             {trace.waitingSec >= 1 && ` About ${Math.round(trace.waitingSec)} seconds were not sent and are gone.`} What
             was sent is in your <Link href="/meetings" className="underline">meetings</Link>.
           </p>
-          <Button size="sm" variant="outline" onClick={() => { clearTrace(); setTrace(null); }}>OK</Button>
+          <Button size="sm" variant="outline" onClick={() => { clearTrace(); setSeen(true); }}>OK</Button>
         </Warning>
       )}
       {problem && <Warning><p>{problem}</p></Warning>}
@@ -164,7 +168,7 @@ function Recording({ state }: { state: RoomRecording }) {
 }
 
 /** After "Someone said no". */
-function Refused({ refused, problem }: { refused: RoomRecording["refused"]; problem: string | null }) {
+function Refused({ refused, deleteLater, problem }: Pick<RoomRecording, "refused" | "deleteLater"> & { problem: string | null }) {
   return (
     <section className="space-y-3 rounded-lg border p-4" role="status">
       <h2 className="font-semibold">Recording ended: someone said no</h2>
@@ -173,8 +177,11 @@ function Refused({ refused, problem }: { refused: RoomRecording["refused"]; prob
         reached Vexa may still be written down: only deleting removes them.
       </p>
       {problem && <p className="text-sm">{problem}</p>}
-      {refused === "deleted" && <p className="text-sm font-medium">What was written down is deleted.</p>}
-      {refused === "deleting" && <p className="text-sm font-medium">Deleting. This takes up to a minute; keep this page open.</p>}
+      {refused === "deleted" && !deleteLater && <p className="text-sm font-medium">What was written down is deleted.</p>}
+      {refused === "deleted" && deleteLater && (
+        <p className="text-sm font-medium">Vexa deletes what was written down as soon as the recording has stopped. You can close this page.</p>
+      )}
+      {refused === "deleting" && <p className="text-sm font-medium">Deleting. Keep this page open until it says it is done.</p>}
       {refused === "failed" && (
         <Warning><p>Not everything is deleted yet. Try again, or delete it in your <Link href="/meetings" className="underline">meetings</Link>.</p></Warning>
       )}
@@ -295,7 +302,7 @@ export default function RoomPage() {
       {phase === "idle" && on === true && <Ready problem={problem} />}
       {phase === "done" && refused && (
         <div className="space-y-3">
-          <Refused refused={refused} problem={problem} />
+          <Refused refused={refused} deleteLater={state.deleteLater} problem={problem} />
           {refused !== "deleting" && <Button size="lg" variant="outline" className="h-14 w-full" onClick={newRecording}>New recording</Button>}
         </div>
       )}
