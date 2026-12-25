@@ -78,8 +78,10 @@ def tx(caller):
 @contextlib.contextmanager
 def shared():
     """a transaction in which nobody acts yet, for the uses that several callers write together: each is named by act_as in a
-    savepoint of its own. The way in for one caller is tx"""
-    with postgres.Slot() as c, c.transaction(): yield c
+    savepoint of its own. The way in for one caller is tx. A lock waited on is refused before the bound, and jit is off, as in tx"""
+    with postgres.Slot() as c, c.transaction():
+        c.execute("SELECT set_config('lock_timeout', %s, true), set_config('jit', 'off', true)", (time_bound.wait_ms(),))
+        yield c
 
 
 def act_as(c, who):
