@@ -72,6 +72,16 @@ async function main(): Promise<void> {
   await sleep(61_000);
   check('a request the service holds past the ceiling is not on its way', !stt.answering(0));
 
+  // A client that never stops holding back from an overloaded service: one hold more, then the request is lost.
+  const stuck = new SttActivity(90_000);
+  const stuckCall = stuck.watch(Object.assign(() => new Promise<never>(() => { /* never sent */ }),
+    { sttPressure: { backingOff: () => true, lastBackoffEndMs: () => 0 } }) as never);
+  void stuckCall(new Float32Array(1), undefined as never, undefined as never, undefined as never);
+  await sleep(150_000);
+  check('a request the client holds back is on its way for the ceiling and one hold', stuck.answering(0));
+  await sleep(61_000);
+  check('a client that keeps holding back past them leaves nothing on its way', !stuck.answering(0));
+
   if (failed) { quiet(`\n❌ stt-activity: ${failed} check(s) failed`); process.exit(1); }
   quiet('\n✅ stt-activity: the stop watches the speech service without hiding its back-pressure');
   process.exit(0);
