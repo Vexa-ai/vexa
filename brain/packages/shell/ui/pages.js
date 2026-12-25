@@ -31,23 +31,14 @@
   // same batch, the job an agent takes to do what was pressed
   // the viewer's sign-ins group (its body says sign_ins: true), the one place the Shell finds it: a job pressed from any of their
   // sign-ins is filed in its key space, the sidebar keeps their Pins there and the panel its presence (sidebar.js, presence.js).
-  // None, or no whoami: no group. Whoever writes a group's body can set the flag, so a flagged group counts only when it is the
-  // caller's own: the caller made it, or every member is the caller or a Person with the caller's email. A team group with anyone
-  // else in it never does. Anything that can't be read counts as not own.
+  // None, or no whoami: no group. Whoever writes a group's body can set the flag, so a flagged group counts only when the core marks it
+  // vouched or the caller made it. Anything that can't be read counts as not.
   function parsed(b) { if (typeof b === "string") { try { return JSON.parse(b) } catch (e) { return null } } return b && typeof b === "object" ? b : null }
-  function emailOf(b) { var e = (parsed(b) || {}).email; return typeof e === "string" && e.trim() ? e.trim().toLowerCase() : null }
-  function ownGroup(brain, id, caller, mail) {
+  function ownGroup(brain, id, caller) {
     if (!brain.byId) return Promise.resolve(false);
     return Promise.resolve(brain.byId(id)).then(function (g) {
       if (!g) return false;
-      if (caller && String(g.by) === caller) return true;
-      if (!mail || !brain.members) return false;
-      return Promise.resolve(brain.members(id)).then(function (ids) {
-        var others = (ids || []).map(String).filter(function (m) { return m !== caller });
-        if (!others.length) return false;
-        return Promise.all(others.map(function (m) { return Promise.resolve(brain.byId(m)).then(function (r) { return !!r && emailOf(r.body) === mail }) }))
-          .then(function (ok) { return ok.every(Boolean) });
-      });
+      return g.vouched === true || (!!caller && String(g.by) === caller);
     }).catch(function () { return false });
   }
   // who: whoami's answer when the caller has it already, else it is asked here; over MCP the caller is person
@@ -55,9 +46,9 @@
     if (!brain) return Promise.resolve(null);
     var whoP = who !== undefined ? Promise.resolve(who) : brain.whoami ? Promise.resolve(brain.whoami()) : Promise.resolve(null);
     return whoP.then(function (w) {
-      var c = w && (w.caller || w.person), caller = c ? String(c) : null, mail = emailOf(w && w.node && w.node.body);
+      var c = w && (w.caller || w.person), caller = c ? String(c) : null;
       var flagged = ((w && w.groups) || []).filter(function (y) { var b = y && parsed(y.body); return b && b.sign_ins === true }).map(function (y) { return String(y.id) });
-      return flagged.reduce(function (p, id) { return p.then(function (got) { return got || ownGroup(brain, id, caller, mail).then(function (ok) { return ok ? id : null }) }) }, Promise.resolve(null));
+      return flagged.reduce(function (p, id) { return p.then(function (got) { return got || ownGroup(brain, id, caller).then(function (ok) { return ok ? id : null }) }) }, Promise.resolve(null));
     }).catch(function () { return null });
   }
   function jobNode(x, rec, job, group) {

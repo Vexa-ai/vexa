@@ -4461,7 +4461,7 @@
       win.addEventListener("popstate", function () { open(route(win.location.search, win.location.pathname)) });
       var r = route(win.location.search, win.location.pathname);
       return Promise.race([entriesP, modelP]).then(function (m) {   // the early entries say where to land (its use and first list)
-        if (!r.record && !r.guess && !r.lost && !r.type && !r.settings && !r.start && !r.use && !r.dev && !r.overview && !r.activity && !r.onboard && !r.selfhost) {   // the Join page is a page too: never rewritten to the first list
+        if (!r.record && !r.guess && !r.lost && !r.type && !r.settings && !r.start && !r.use && !r.dev && !r.overview && !r.activity && !r.onboard && !r.selfhost) {   // a page named in the address is opened as asked, never rewritten to the first list
           var h0 = m && m.frame ? wsHome(m) : null;   // a workspace: its first top item or prim, never the onboarding of the product beneath it
           if (h0) { r = { type: h0.kind, stage: h0.stage }; win.history.replaceState(null, "", href(r)); return open(r, visit0) }
           // a first sign-in asks nothing first: it lands on the first list, whose empty view draws its first

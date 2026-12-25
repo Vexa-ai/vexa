@@ -148,8 +148,10 @@ const boxOf = async (key, change) => { const { F, x } = start(); if (change) cha
     const flag = (id) => ({ id: id, body: "{\"kind\":\"Group\",\"sign_ins\":true}" });
     let w = await pressIn([{ id: "g-other", body: { kind: "Group" } }, flag("g-me")], { "g-me": { id: "g-me", by: "me", body: { kind: "Group", sign_ins: true } } }, {});
     ok("sign-ins group the caller made: the job is made in its key space, at a key of its own", [w[2].space, /^agentjob:/.test(w[2].key), w[2].as, w[2].body.kind, w[3].src], ["g-me", true, "j", "AgentJob", "j"]);
-    w = await pressIn([flag("g-mine")], { "g-mine": { id: "g-mine", by: "op", body: {} }, "p-web": { id: "p-web", by: "op", body: { kind: "Person", email: "me@example.test" } } }, { "g-mine": ["me", "p-web"] });
-    ok("made by someone else, every other member a sign-in with the caller's email: filed there", w[2].space, "g-mine");
+    w = await pressIn([flag("g-op")], { "g-op": { id: "g-op", by: "op", vouched: true, body: {} } }, {});
+    ok("written by the operator, vouched: counts", w[2].space, "g-op");
+    w = await pressIn([flag("g-mine")], { "g-mine": { id: "g-mine", by: "op", vouched: false, body: {} }, "p-web": { id: "p-web", by: "op", body: { kind: "Person", email: "me@example.test" } } }, { "g-mine": ["me", "p-web"] });
+    ok("same email, not vouched: does not count", w[2].space || null, null);
     w = await pressIn([flag("g-team"), flag("g-mine")], { "g-team": { id: "g-team", by: "boss", body: {} }, "p-mate": { id: "p-mate", by: "boss", body: { kind: "Person", email: "mate@example.test" } },
       "g-mine": { id: "g-mine", by: "me", body: {} } }, { "g-team": ["me", "p-mate"] });
     ok("a team group flagged sign_ins (someone else in it) is skipped; the caller's own one is taken", w[2].space, "g-mine");
