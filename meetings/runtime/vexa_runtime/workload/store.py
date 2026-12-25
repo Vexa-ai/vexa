@@ -1,5 +1,6 @@
-"""Where each workload's spec and status are kept, so the Runtime can list them and so they survive
-a restart. One port, two adapters: memory and Redis.
+"""Where each workload's spec and status are kept, so the Runtime can list them. One port, two adapters:
+memory, which the runtime service uses and a restart empties, and Redis, which a fresh process over the
+same Redis reads back.
 
 The owner is what a quota counts against. A runtime.v1 spec has no owner field, so a resolver takes it
 from the spec (by default the `VEXA_OWNER` env entry) and it is kept on the record."""

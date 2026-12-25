@@ -2,10 +2,11 @@
 emitting RuntimeEvents on every transition. `profile` is opaque: the kernel maps it to a
 runnable via a registry (policy/config), but the contract never sees the command.
 
-Persistence is via the WorkloadStore port: the (spec, status) pair lives in the store (InMemory by
-default, Redis for durability) so the runtime survives a restart. Live backend handles are NOT
+Records are kept through the WorkloadStore port: the (spec, status) pair lives in the store. The
+runtime service keeps them in memory, so a restart loses them, and `adopt` finds again on the substrate
+what still runs (a Redis adapter exists, and the service does not use it). Live backend handles are NOT
 serializable, so they live in a process-local map keyed by workloadId; on a fresh process they are
-simply absent, and the reloaded statuses describe what was running before the restart.
+simply absent, and are found again through the backend's `find`.
 
 Quotas: create() rejects the N+1th active workload for an owner via the store's
 count_for_owner.
