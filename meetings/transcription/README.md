@@ -23,7 +23,7 @@ It imports only third-party libraries, its own module and the shared library (`m
 | Route | Purpose |
 |---|---|
 | `POST /v1/audio/transcriptions` | OpenAI Whisper-compatible transcription (multipart audio → verbose_json segments) |
-| `POST /v1/audio/voices` | beta, off unless `VOICES_MODEL_DIR` names a Nemotron 3 Diarization folder: when each voice speaks in one microphone's sound, `{duration, voices, pieces: [{start, end, voice}]}`; what describes a voice stays in the call |
+| `POST /v1/audio/voices` | beta, off unless `VOICES_MODEL_DIR` names a Nemotron 3 Diarization folder: when each voice speaks in one microphone's sound, `{duration, voices, pieces: [{start, end, voice}]}`; what describes a voice stays in the call. Needs PyTorch and Transformers beside the service (not in this image: without them it answers `voices_failed`); a sound longer than `VOICES_LONGEST_S` (1800) is refused with 413 |
 | `GET /health` | `200` when the model is loaded, `503` otherwise — the LB / compose healthcheck seam |
 | `GET /` | service info (worker id · model · device) |
 

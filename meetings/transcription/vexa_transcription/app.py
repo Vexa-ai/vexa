@@ -27,9 +27,10 @@ TASKS = ("transcribe", "translate")
 
 
 def create_app(settings: Settings, transcriber: Transcriber, *, slots: Optional[Slots] = None,
-               separator: Optional[Callable[[], Separator]] = None) -> FastAPI:
+               separator: Optional[Callable[[], Separator]] = None, voices_longest_s: float = 1800.0) -> FastAPI:
     """The service on the transcriber given. `lifespan` loads the model; until then `/health` is 503.
-    `separator` loads the voice separator on first use; without it `/v1/audio/voices` answers 404.
+    `separator` loads the voice separator on first use; without it `/v1/audio/voices` answers 404. A sound longer
+    than `voices_longest_s` is refused (413) before the separator runs.
     The API pages (`/docs`, `/redoc`, `/openapi.json`) are off when `VEXA_ENV` is `production`."""
     slots = slots or Slots(settings.load)
     model = settings.model
@@ -134,11 +135,15 @@ def create_app(settings: Settings, transcriber: Transcriber, *, slots: Optional[
     async def tell_voices_apart(file: UploadFile = File(...)) -> dict:
         """`{duration, voices, pieces: [{start, end, voice}]}` for one microphone's sound: when each voice
         speaks, numbered within this sound only. 404 where this service does not tell voices apart, 400 for
-        audio it cannot read. One sound at a time; the log gets its length and counts, nothing else."""
+        audio it cannot read, 413 for a sound longer than the longest taken. One sound at a time, decoded in its
+        turn, so waiting calls hold no decoded sound; the log gets its length and counts, nothing else."""
         if separator is None:
             raise HTTPException(status_code=404, detail="voices_off")
-        audio = await asyncio.to_thread(decode, await file.read())
         async with voices_turn:
+            audio = await asyncio.to_thread(decode, await file.read())
+            if len(audio) / 16000 > voices_longest_s:
+                del audio
+                raise HTTPException(status_code=413, detail="too_long")
             started = time.time()
             try:
                 if not voices_loaded:
