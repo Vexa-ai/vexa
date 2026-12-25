@@ -6,7 +6,7 @@ REVOKE ALL ON SCHEMA core_report FROM PUBLIC;
 -- Every _check function of the core, with how many faults each finds; then the counts that are no fault.
 CREATE FUNCTION core_report.verify_report() RETURNS TABLE (name text, faults bigint) LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-DECLARE f text; n bigint;
+DECLARE f text; n bigint; m bigint;
 BEGIN
   FOR f IN SELECT p.proname FROM pg_proc p JOIN pg_namespace s ON s.oid = p.pronamespace
             WHERE s.nspname = 'public' AND p.proname ~ '^core_[a-z_]*check$' AND p.pronargs = 0 ORDER BY 1 LOOP
@@ -26,6 +26,10 @@ BEGIN
   -- a number, not a fault: how many people signed in by the open sign-up, by their budget records; no id
   name := 'core_open_people_count'; faults := (SELECT count(*) FROM public.record_head h JOIN public.node n ON n.id = h.node
      WHERE h.kind = 'Budget' AND n.id = public.core_key_id_of(public.core_operator(), 'node-budget:' || (public.b2_json(n.body)->>'of'))); RETURN NEXT;
+  -- numbers, not faults: records an erase left that nobody may change for good, and of them those read only by rights that end
+  SELECT x.locked, x.timed INTO n, m FROM public.core_stranded() x;
+  name := 'core_stranded_count'; faults := n; RETURN NEXT;
+  name := 'core_stranded_timed_count'; faults := m; RETURN NEXT;
   -- and what was given under rights that have run out since, and still stands
   name := 'core_lapse_count'; faults := public.core_lapse_count(); RETURN NEXT;
 END$$;

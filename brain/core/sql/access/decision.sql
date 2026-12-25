@@ -113,7 +113,8 @@ BEGIN
     ELSIF adding THEN
       ok := public.core_may_change(l.dst);
     ELSE
-      ok := l.src = me OR CASE WHEN EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = l.dst AND k.holder = l."by")
+      ok := l.src = me OR CASE WHEN EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = l.dst AND k.holder = l."by"
+                                                   AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = k.holder AND e.source = 'erase' AND e.body->>'op' = 'erase'))
                                THEN EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = l.dst AND k.holder = me)
                                ELSE public.core_may_change(l.dst) END;
     END IF;

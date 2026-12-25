@@ -7,7 +7,8 @@
 --           a node that goes but wrote on a record that stays leaves a tombstone too, for the same reason: no link, no text, one `erase` fact
 --           a setup of theirs that others put in force on their own group or collection: its rules stay in force there, from the copy the
 --           database made then (packages/kinds.sql), and only the link to the setup goes
---           a record others could only read: whoever has been able to read it longest may change it from then on (core_erase_heir)
+--           a record nobody else may change for good: it stays readable to whom it is now and changeable by nobody, the caller's tombstone
+--           keeping its right to change it, and nobody gets a new right; the health report counts such records (core_stranded_count)
 --   open    text the caller wrote into other people's nodes is not redacted
 -- It takes SHARE ROW EXCLUSIVE on fact and link: the append-only trigger is lifted for this transaction only. The first operator is refused.
 SET ROLE core_owner;
@@ -134,51 +135,61 @@ CREATE FUNCTION core_erased_rec(n uuid, facts bigint) RETURNS bigint LANGUAGE sq
   INSERT INTO public.fact (node, body, source) VALUES (n, jsonb_build_object('op', 'removed', 'facts', facts), 'core:erase') RETURNING facts $$;
 
 -- The maker's place on a record gives rights nobody else has: to end what the maker gave, and to put a setup in force on it. When the maker was
--- erased the place goes to the living person who has had the right to change the record longest, held by themselves and without an end. When
--- only a group holds it, nobody has the place: whoever may change the record then ends what the maker gave.
-CREATE FUNCTION core_creator_pass(gone uuid[]) RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
-DECLARE r record; n bigint := 0;
-BEGIN
-  FOR r IN SELECT c.node, (SELECT l.src FROM public.link l JOIN public.node h ON h.id = l.src
-                            WHERE l.dst = c.node AND l.kind = 3 AND l.until IS NULL AND public.b2_json(h.body)->>'kind' = 'Person' AND l.src <> ALL (gone)
-                              AND EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = l.src)
-                              AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = l.src)
-                            ORDER BY l.seq LIMIT 1) AS heir
-             FROM public.core_creator c WHERE c.holder = ANY (gone) AND c.node <> c.holder LOOP
-    IF r.heir IS NULL THEN DELETE FROM public.core_creator c WHERE c.node = r.node;
-    ELSE UPDATE public.core_creator c SET holder = r.heir WHERE c.node = r.node; END IF;
-    n := n + 1;
-  END LOOP;
-  RETURN n;
-END$$;
+-- erased the place goes to the living person who had a lasting right to change the record of their own before the erase, the longest held.
+-- When nobody had, the place stays with the maker's tombstone, and whoever may still change the record ends what the maker gave.
+CREATE FUNCTION core_creator_heir(n uuid, gone uuid[]) RETURNS uuid LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT l.src FROM public.link l JOIN public.node h ON h.id = l.src
+   WHERE l.dst = n AND l.kind = 3 AND l.until IS NULL AND public.b2_json(h.body)->>'kind' = 'Person' AND l.src <> ALL (gone)
+     AND EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = l.src)
+     AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = l.src)
+     AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = l.src AND e.source = 'erase' AND e.body->>'op' = 'erase')
+   ORDER BY l.seq LIMIT 1 $$;
+CREATE FUNCTION core_creator_pass(gone uuid[]) RETURNS bigint LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$
+  WITH moved AS (UPDATE public.core_creator c SET holder = h.heir
+                   FROM (SELECT c2.node, public.core_creator_heir(c2.node, gone) AS heir FROM public.core_creator c2
+                          WHERE c2.holder = ANY (gone) AND c2.node <> c2.holder) h
+                  WHERE c.node = h.node AND h.heir IS NOT NULL RETURNING 1)
+  SELECT count(*) FROM moved $$;
 
--- Records whose maker was erased and still has the place, and what gives it on. Nothing calls the repair: it changes who may end a right, so
--- whoever runs this brain decides, after the check.
+-- Records whose maker was erased and still has the place while somebody could take it on. Nothing calls the repair: it changes who may end a
+-- right, so whoever runs this brain decides, after the check.
 CREATE FUNCTION core_creator_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT count(*) FROM public.core_creator c WHERE c.node <> c.holder
      AND (NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = c.holder)
-          OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = c.holder AND f.source = 'erase' AND f.body->>'op' = 'erase')) $$;
+          OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = c.holder AND f.source = 'erase' AND f.body->>'op' = 'erase'))
+     AND public.core_creator_heir(c.node, ARRAY[c.holder]) IS NOT NULL $$;
 CREATE FUNCTION core_creator_repair() RETURNS bigint LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$
   SELECT public.core_creator_pass(ARRAY(SELECT DISTINCT c.holder FROM public.core_creator c
            WHERE NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = c.holder)
               OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = c.holder AND f.source = 'erase' AND f.body->>'op' = 'erase'))) $$;
 
--- Who may change record n once nobody is left who may: of those who can read it now, the person, or the group with somebody in it, that has been
--- able to for the longest; in a group's own case the person who has been in it longest. A right without an end comes before one with an end.
--- Nobody new gets to read it. A record only everyone can read goes to the operators' group. NULL: no such reader.
-CREATE FUNCTION core_erase_heir(n uuid) RETURNS uuid LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT coalesce((SELECT l.src FROM public.link l JOIN public.node s ON s.id = l.src
-            WHERE ((l.kind = 1 AND l.dst = n)
-                   OR (l.kind IN (2, 3) AND l.dst = ANY (ARRAY(SELECT n UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = n AND c.kind = 5))))
-              AND l.src <> n AND l.src <> '00000000-0000-0000-0000-000000000001'::uuid AND (l.until IS NULL OR l.until > now())
-              AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = l.src)
-              AND (public.b2_json(s.body)->>'kind' = 'Person'
-                   OR EXISTS (SELECT 1 FROM public.closure m JOIN public.node p ON p.id = m.node WHERE m.anc = l.src AND m.kind = 1
-                                 AND public.b2_json(p.body)->>'kind' = 'Person' AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = m.node)))
-            ORDER BY l.kind = 1 DESC, l.until IS NOT NULL, l.seq LIMIT 1),
-         CASE WHEN EXISTS (SELECT 1 FROM public.link l WHERE l.src = '00000000-0000-0000-0000-000000000001' AND l.kind IN (2, 3) AND (l.until IS NULL OR l.until > now())
-                              AND l.dst = ANY (ARRAY(SELECT n UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = n AND c.kind = 5)))
-              THEN public.core_operator_group() END) $$;
+-- Whether somebody may still change record n for good, on it or on a collection it is in: "all", a living identity that was not erased, or a
+-- group with such a member.
+CREATE FUNCTION core_changed_by_someone(n uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.link c WHERE c.kind = 3 AND c.until IS NULL
+                    AND c.dst = ANY (ARRAY(SELECT n UNION ALL SELECT a.anc FROM public.closure a WHERE a.node = n AND a.kind = 5))
+                    AND (c.src = '00000000-0000-0000-0000-000000000001'
+                         OR EXISTS (SELECT 1 FROM public.closure m WHERE m.anc = c.src AND m.kind = 1
+                                       AND EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = m.node)
+                                       AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = m.node)
+                                       AND NOT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = m.node AND f.source = 'erase' AND f.body->>'op' = 'erase')))
+                         OR (EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = c.src)
+                             AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = c.src)
+                             AND NOT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = c.src AND f.source = 'erase' AND f.body->>'op' = 'erase')))) $$;
+
+-- Records an erase left that nobody may change for good: still read by whom they were, changed by nobody, the tombstone's right on them.
+-- locked counts them; timed, those of them nobody reads but by rights that end, so that no one reads them once the last runs out.
+CREATE FUNCTION core_stranded() RETURNS TABLE (locked bigint, timed bigint) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  WITH gone AS (SELECT DISTINCT e.node FROM public.fact e WHERE e.source = 'erase' AND e.body->>'op' = 'erase'),
+       s AS (SELECT DISTINCT l.dst AS n FROM public.link l JOIN gone g ON g.node = l.src
+              WHERE l.kind = 3 AND l.dst <> l.src AND l.dst NOT IN (SELECT node FROM gone)
+                AND NOT public.core_changed_by_someone(l.dst))
+  SELECT count(*), count(*) FILTER (WHERE
+           EXISTS (SELECT 1 FROM public.link r WHERE r.kind IN (2, 3) AND r.until > now() AND r.src NOT IN (SELECT node FROM gone)
+                      AND r.dst = ANY (ARRAY(SELECT s.n UNION ALL SELECT a.anc FROM public.closure a WHERE a.node = s.n AND a.kind = 5)))
+           AND NOT EXISTS (SELECT 1 FROM public.link r WHERE r.kind IN (2, 3) AND r.until IS NULL AND r.src NOT IN (SELECT node FROM gone)
+                      AND r.dst = ANY (ARRAY(SELECT s.n UNION ALL SELECT a.anc FROM public.closure a WHERE a.node = s.n AND a.kind = 5))))
+    FROM s $$;
 
 CREATE FUNCTION core_erase_self(act_hash text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE me uuid := public.core_caller(); t uuid[]; named uuid[]; held uuid[]; n uuid; acts jsonb; nn bigint; nl bigint; nf bigint; nf2 bigint; r jsonb;
@@ -228,13 +239,12 @@ BEGIN
     RAISE EXCEPTION 'the caller''s node has no lasting change on itself; erase refused' USING ERRCODE = '23514';
   END IF;
   PERFORM set_config('core.sweep', '', true);
+  -- a record nobody else may change for good keeps the tombstone's right to change it: nobody can act as a tombstone, and nobody may take
+  -- the record as a new record's first right to change it
   INSERT INTO public.link (src, dst, kind)
-    SELECT h.src, h.dst, 3 FROM (SELECT public.core_erase_heir(g.dst) AS src, g.dst FROM unnest(held) g(dst)
-             WHERE NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = g.dst AND c.kind = 3 AND c.until IS NULL
-                      AND (c.src = '00000000-0000-0000-0000-000000000001'
-                           OR EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = c.src AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = i.id))
-                           OR EXISTS (SELECT 1 FROM public.link m WHERE m.dst = c.src AND m.kind = 1)))) h
-     WHERE h.src IS NOT NULL ON CONFLICT (src, kind, dst) DO UPDATE SET until = NULL;
+    SELECT me, g.dst, 3 FROM unnest(held) g(dst) WHERE NOT public.core_changed_by_someone(g.dst)
+       OR NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = g.dst AND c.kind = 3 AND c.src <> me)
+    ON CONFLICT (src, kind, dst) DO UPDATE SET until = NULL;
   -- what the caller gave on others' records ends as when a right is lost, but never the last right to change one
   ALTER TABLE public.link ENABLE TRIGGER link_last_change;
   PERFORM public.core_sweep(me);
@@ -264,6 +274,7 @@ BEGIN
   DELETE FROM public.node WHERE id = ANY (t) AND id <> ALL (named);
 
   PERFORM public.core_creator_pass(t || me);
+  UPDATE public.core_creator SET holder = me WHERE holder = ANY (t);   -- a place no living person takes stays with the tombstone
 
   ALTER TABLE public.link ENABLE TRIGGER rules_land;
   ALTER TABLE public.link ENABLE TRIGGER link_rights;
