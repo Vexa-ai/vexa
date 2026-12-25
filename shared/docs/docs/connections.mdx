@@ -42,12 +42,15 @@ kubectl create secret generic vexa-connections-keys \
   --from-literal=human.key="$(openssl rand -hex 32)" \
   --from-literal=git.key="$(openssl rand -hex 32)" \
   --from-literal=bots.key="$(openssl rand -hex 32)" \
+  --from-literal=sensors.key="$(openssl rand -hex 32)" \
+  --from-literal=signals.key="$(openssl rand -hex 32)" \
   --from-literal=store.key="$(openssl rand -hex 32)"
 ```
 
-The Secret also needs `sensors.key` and `signals.key`, made the same way: the chart mounts both, and the broker
-Pod does not start without them. Then set `credentialBroker.existingSecret: vexa-connections-keys`. Back up `store.key`: losing it makes
-every stored credential unreadable. The NetworkPolicy needs a network plugin that enforces policies.
+Then set `credentialBroker.existingSecret: vexa-connections-keys`. Back up `store.key`: losing it makes
+every stored credential unreadable. To change `store.key`, also move `secrets.sqlite` out of the broker's state
+directory: a store whose every row was written under another key keeps the broker not ready (`kind: integrity`),
+and each person connects their accounts again. The NetworkPolicy needs a network plugin that enforces policies.
 
 ## Using your own OpenBao
 
