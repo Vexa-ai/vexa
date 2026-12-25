@@ -13,7 +13,7 @@ A person setting of identity, in the closed vocabulary of `GET`/`PUT /user/setti
 | `in_person` | `""` (off, the default), `"in-person.v2"` or `"in-person.v1"` | the person switched recording in a room on and confirmed text v2 (words only, what the page asks now) or v1 (words and voices) |
 
 - Only the person changes it, with their own credential (like `presence`). A service may only switch it off.
-- The page offers the room recording only while it is `"in-person.v1"`. Turning it off is `""`.
+- The page offers the room recording only while it is `"in-person.v2"`. Turning it off is `""`.
 - The voices side reads it with `GET /internal/users/{id}/settings` and tells voices apart only while it
   is `"in-person.v1"`.
 - Text v1, shown word for word before the switch turns on:
