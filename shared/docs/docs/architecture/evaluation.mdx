@@ -13,7 +13,7 @@ code against this. Read this one if you are going to *depend* on it.
 
 ## 1. What runs where
 
-Five core domains behind one front door. The **gateway** is the only world-facing process: it
+Four core domains behind one front door. The **gateway** is the only world-facing process: it
 resolves `x-api-key` fail-closed, enforces per-route scopes, proxies the REST surface plus a
 `/ws` multiplex, and serves the public `/status` (with the `X-Vexa-Maintenance` header during
 maintenance). Everything else binds loopback or the internal network.
@@ -175,8 +175,8 @@ golden fixtures beside it.
 `BotStatus`: `joining · awaiting_admission · active · needs_help · completed · failed`.
 
 `CompletionReason` — the schema's own word for it is *operator-facing*: `stopped · left_alone ·
-startup_alone · evicted · awaiting_admission_timeout · awaiting_admission_rejected · join_failure ·
-auth_session_missing · meeting_not_found · validation_error · max_bot_time_exceeded`.
+startup_alone · evicted · awaiting_admission_timeout · awaiting_admission_rejected · platform_join_refused ·
+join_failure · auth_session_missing · meeting_not_found · validation_error · max_bot_time_exceeded`.
 
 `FailureStage`: `requested · joining · awaiting_admission · active` — which is what separates a
 broken node from a refused join. Events also carry `exit_code`, a `bot_logs` ring buffer, an
