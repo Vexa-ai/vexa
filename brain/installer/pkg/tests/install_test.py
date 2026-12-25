@@ -65,7 +65,8 @@ base_release = json.loads(compile_package(SOURCES, "base")["release.json"])
 check("Base: its Type, Kind, Setup and collection are new, then its release and Installed record",
       {"type:Installed", "kind:Installed", "setup:base/" + BASE_VERSION, "collection:packages"} <= set(base)
       and list(base)[-2:] == ["release:Base@" + BASE_VERSION, "installed:base"], base)
-# The core offers its own find, walk and whoami in place of a package's, and takes no like_open, which merge needs: those four ride in
+# The core offers its own find, walk and whoami in place of a package's, and the installer writes no like_open tool, which merge is:
+# those four ride in
 # the release and are not offered.
 BASE_WRITTEN = ["count", "learned_about", "open", "open_by_key", "read_many", "read_revision", "rebuild", "search", "watch"]
 check("Base: the tools the core can run are written; the rest are held",
@@ -177,7 +178,7 @@ check("Base: its tools are Tool nodes carried in the release, in no Setup while 
       and "tools/merge.json.seed.json" not in base_parts and "tools/rebuild.json.seed.json" in base_parts and json.loads(base_parts["setup.json"])["tools"] == BASE_WRITTEN
       and {h["name"]: h["why"] for h in json.loads(base_parts["release.json"])["held"]} == {
           "find": ["the core offers its own find in its place"],
-          "merge": ["the core takes no like_open yet"],
+          "merge": ["the installer writes no like_open tool yet; the core takes one only once every replica runs step-51 code"],
           "walk": ["the core offers its own walk in its place"],
           "whoami": ["the core offers its own whoami in its place"]})
 find_tool, watch_tool, many_tool, key_tool = (tool(base_parts, n) for n in ("find", "watch", "read_many", "open_by_key"))
