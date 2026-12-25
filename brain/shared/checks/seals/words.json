@@ -2183,8 +2183,10 @@
    "ask": 1,
    "asked": 1,
    "broker": 4,
-   "ends": 1,
-   "join": 4
+   "ends": 2,
+   "hold": 1,
+   "join": 4,
+   "min": 1
   },
   "core/api/connections/grants.py": {
    "account": 53,
@@ -2341,7 +2343,8 @@
   },
   "core/api/connections/reader.py": {
    "account": 9,
-   "broker": 11,
+   "broker": 12,
+   "connect": 1,
    "hold": 1,
    "join": 1,
    "never": 3,
