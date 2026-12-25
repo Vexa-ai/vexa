@@ -32,7 +32,7 @@ w.unlink(P, Q, own, CHANGE); w.unlink(op, P, left, CHANGE)
 C.add("P no longer sees the group they left", w.run(P, "SELECT core_may_see(%s)", (left,))[0][0] is False)
 ask = lambda who: sorted(r[0] for r in w.run(who, "SELECT hook FROM core_erase_hooks()"))
 C.add("the database names P's own, and each one on a group that goes", ask(P) == sorted([made_left, made_shared, on_own, by_q]), ask(P))
-C.add("somebody else is told of their own only", (ask(Q), ask(op)) == ([by_q], [others]), (ask(Q), ask(op)))
+C.add("somebody else is told of their own, and of those on a group they alone run", (ask(Q), ask(op)) == ([by_q], sorted([others, made_left])), (ask(Q), ask(op)))
 
 
 class FakeS:

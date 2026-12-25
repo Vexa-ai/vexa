@@ -1,0 +1,12 @@
+{
+ "title": "the tombstone of a node that went with its owner",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "erase",
+  "body": {
+   "op": "erase",
+   "hash": "ab12"
+  }
+ }
+}

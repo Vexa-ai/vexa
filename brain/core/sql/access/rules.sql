@@ -12,16 +12,6 @@
 -- the core's own and counted in core_write_decision.
 SET ROLE core_owner;
 
--- An older form of the rows below: empty, and read by nothing.
-CREATE TABLE core_write_rule (
-  class  text NOT NULL CHECK (class IN ('automation', 'task', 'elevated', 'connector', 'open', 'plain')),
-  kind   smallint NOT NULL,
-  op     text NOT NULL CHECK (op IN ('add', 'end')),          -- add: a new link, or a later end or none; end: gone, or an earlier end
-  holder text NOT NULL CHECK (holder IN ('any', 'self')),
-  PRIMARY KEY (class, kind, op, holder)
-);
-ALTER TABLE core_write_rule ENABLE ROW LEVEL SECURITY;        -- and no policy: no role but the owner reads it
-REVOKE ALL ON core_write_rule FROM PUBLIC, core_app;
 -- The rows of the rules a schema step declares.
 CREATE TABLE core_write_row (
   class     text NOT NULL CHECK (class IN ('automation', 'task', 'elevated', 'connector', 'open', 'plain')),
@@ -197,7 +187,7 @@ BEGIN
   END IF;
 END$$;
 
--- What the shadow counted, for the operator only. It holds no id.
+-- What the shadow counted, for whoever runs the database; the API does not call it. It holds no id.
 CREATE FUNCTION core_write_decisions() RETURNS TABLE (class text, kind smallint, op text, rules text, core text, n bigint, first_at timestamptz,
     last_at timestamptz) LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
@@ -272,5 +262,5 @@ END$$;
 -- ---- Who may call these
 GRANT EXECUTE ON FUNCTION
   core_write_rule_lift(int, uuid, uuid), core_write_rule_says(int, uuid, uuid, boolean), core_write_rule_says(int, uuid, boolean),
-  core_write_enforced(text), core_write_decisions(), core_write_enforce_off(text[], text), core_write_missing_lifts(jsonb, text[])
+  core_write_enforced(text), core_write_enforce_off(text[], text), core_write_missing_lifts(jsonb, text[])
  TO core_app;

@@ -7,7 +7,7 @@
 --   connect:<name>, sensor:<name>, press.server, inbox:<name>                                    connections, sensors, buttons, inboxes
 --   lease.guard:<Kind>                                                                           work/agent-sessions.sql
 --   write.rule:<class>:<op>:<link>:<holder>:<Kind>                                               access/rules.sql
---   erase.keep:<Kind>                                                                            records/erase.sql
+--   erase.keep:<Kind>, erase.person:<Kind>                                                       records/erase.sql
 -- b2_decl_bad below says what each value must look like. Any other key is not the core's and is not copied.
 --
 -- The rules at a landing (SQLSTATE 23514; the API answers 409):
@@ -59,6 +59,7 @@ CREATE FUNCTION b2_decl_key(k text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
     WHEN k ~ '^inbox:[a-z][a-z0-9-]{0,40}$' THEN true
     WHEN k ~ '^lease[.]guard:[A-Z][A-Za-z0-9]{0,63}$' THEN true
     WHEN k ~ '^write[.]rule:(automation|task|connector|open|plain):(add|end):(see|change|in):(any|self|connections):[A-Za-z][A-Za-z0-9_]{0,63}$' THEN true
+    WHEN k ~ '^erase[.]person:[A-Za-z][A-Za-z0-9_]{0,63}$' THEN true   -- a kind whose records about a person go with them
     WHEN k ~ '^erase[.]keep:[A-Za-z][A-Za-z0-9_]{0,63}$' THEN true     -- a kind whose records a person's erase keeps, unlinked
     WHEN k ~ '^web[.]host:[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$' AND length(k) <= 9 + 253 THEN true
     WHEN k ~ '^(web|account|press|core|lease|write|erase)[.]' OR k ~ '^(connect|sensor|inbox):' THEN false
@@ -103,6 +104,7 @@ CREATE FUNCTION b2_decl_bad(k text, v jsonb) RETURNS text LANGUAGE sql IMMUTABLE
                                                                    OR length(e.key) > 256))
       THEN k || ' is {paths: {served path: node id}}'
     WHEN k LIKE 'write.rule:%' AND v IS DISTINCT FROM 'true'::jsonb THEN k || ' is true'
+    WHEN k LIKE 'erase.person:%' AND (jsonb_typeof(v) <> 'string' OR v #>> '{}' !~ '^[a-z][a-z0-9_]{0,63}$') THEN k || ' is the name of a field'
     WHEN k LIKE 'erase.keep:%' AND v IS DISTINCT FROM 'true'::jsonb THEN k || ' is true'
   END $$;
 

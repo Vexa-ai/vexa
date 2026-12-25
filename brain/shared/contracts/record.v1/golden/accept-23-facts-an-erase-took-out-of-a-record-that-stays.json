@@ -1,0 +1,12 @@
+{
+ "title": "facts an erase took out of a record that stays",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "core:erase",
+  "body": {
+   "op": "removed",
+   "facts": 3
+  }
+ }
+}

@@ -5,7 +5,7 @@
 -- A link is listed when it is the caller's own, a live grant of its side, leads into a node it may change, or its other end is seen.
 SET ROLE core_owner;
 
--- ---- Links, in one order: out before in, then the kind, then the other end's id
+-- ---- Links, in one order: out before in, then the kind, then the other end's id. The API reads them through core_link_list; this one is the owner's
 CREATE FUNCTION core_node_links(x uuid, lk int, ek text[], la_dir text, la_kind smallint, la_id uuid, lim int)
 RETURNS TABLE (id uuid, kind smallint, dir text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off SET plan_cache_mode = force_generic_plan AS $$
@@ -175,6 +175,5 @@ END$$;
 
 -- ---- Who may call these
 GRANT EXECUTE ON FUNCTION
-  core_node_links(uuid, int, text[], text, smallint, uuid, int),
   core_link_list(uuid, int, text[], text, smallint, uuid, int, boolean)
  TO core_app;
