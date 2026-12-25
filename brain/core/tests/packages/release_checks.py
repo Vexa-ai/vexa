@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from release_written import *
 from lc import erase as erase_self
 
+NOBODY = "00000000-0000-4000-8000-00000000dead"
 SEE_ALL, OPERATORS = {"kind": "see", "holder": ALL}, {"kind": "change", "holder_key": "operator:group"}
 IDENTITY = "@identity:automations:notes"
 
@@ -91,11 +92,29 @@ def main():
     shut["records"][-1]["links"] = []; shut["records"][0]["body"]["owns"].append("vault:box"); put("2 closed, and nobody else holds it", shut)
     B.write(op, [{"op": "link", "src": p0, "dst": B.id("vault:box"), "kind": "see"}])
     refused("2 closed: somebody else could read it", ["closed"], shut, why=p0)
+    hidden = lambda n: not w.run(op, "SELECT core_may_see(%s)", (n,))[0][0]
+    held = lambda: (w.rows("SELECT src, dst, kind, until, by FROM link WHERE src = %s OR dst = %s ORDER BY 1, 2, 3", (p0, p0)), w.one("SELECT body FROM node WHERE id = %s", (p0,)))
+    shut["records"][-1]["closed"] = {p0: []}; had = held(); C.add("2 closed: the operator does not see the person it names", hidden(p0))
+    put("2 closed: a person it names, who holds it already and is not seen, is not in the way", shut)
+    C.add("2 closed: and has and is what it was before", held() == had and hidden(p0), held())
+    shut["records"][-1]["closed"] = {p0: [], p1: []}; a = B.apply([shut]); C.add("2 closed: one who does not hold it is told as one that is not there", [x["why"].replace(p1, "?") for x in a["in_the_way"]] == ["vault:box is closed, and its holder ? is not there or not yours to see"], a["in_the_way"])
+    shut["records"][-1]["closed"] = {p0: [], NOBODY: []}; b = B.apply([shut]); C.add("2 closed: and in the same words", [x["why"].replace(NOBODY, "?") for x in b["in_the_way"]] == [x["why"].replace(p1, "?") for x in a["in_the_way"]], b["in_the_way"])
     theirs = B.node(p0, "circle", {"kind": "Group", "name": "p0's"}); B.write(p0, [{"op": "link", "src": p0, "dst": theirs, "kind": "member"}])
     B.write(op, [{"op": "link", "src": theirs, "dst": B.id("vault:box"), "kind": "see"}]); told = []
     for members in ([p0], [p1], []):
         shut["records"][-1]["closed"] = {p0: [], theirs: members}; told.append(B.apply([shut])["in_the_way"])
     C.add("2 closed: who is in a group the operator may not see is not told, whatever is guessed", told[0] == told[1] == told[2] and "not yours to see" in told[0][0]["why"], told)
+    shut["records"][-1]["closed"] = {p0: []}; refused("2 closed: a group it does not name, beside a person it names", ["closed"], shut, why=theirs)
+    sees_mail = lambda: package("Mail", more=[{"key": "mail:box", "body": {"kind": "Collection", "name": "Mail"}, "links": [{"kind": "in", "dst_key": "setup:mail/1.0.0"}], "grants": [{"kind": "see", "holder_key": "@broker"}]}])
+    refused("2 needs: the broker, when neither the setting nor the deployment names one", ["needs"], sees_mail(), why="@broker")
+    def deployed(broker):   # a look, as the API asks when the deployment names this broker
+        with As(w.app, op) as x: x.execute("SELECT set_config('core.broker', %s, true)", (broker,)); return x.execute("SELECT core_apply(%s::json, only_try => true)", (J([sees_mail()]),)).fetchone()[0]
+    sees = lambda a: {x["who"] for x in a["access"] if x["record"] == B.id("mail:box") and x["may"] == "see"}
+    a = deployed(p1); C.add("2 needs: the broker the deployment names", not a["in_the_way"] and p1 in sees(a), a["in_the_way"] or a["access"])
+    a = deployed(op); C.add("2 needs: never one with the operator's rights", ways(a) == ["needs"], a["in_the_way"])
+    w.run(op, "SELECT core_setting_set('broker_identity', %s)", (J(p2),)); a = deployed(p1)
+    C.add("2 needs: the setting goes before the deployment", not a["in_the_way"] and p2 in sees(a) and p1 not in sees(a), a["in_the_way"] or a["access"])
+    w.run(op, "SELECT core_setting_set('broker_identity', 'null')")
     for key, rec in (("installed:vault", {"kind": "Installed", "package": "Tasks", "version": "1.0.0"}), ("setup:vault/1.0.0", {"kind": "Note", "name": "x"})):
         a = B.apply([package("Tasks", more=[{"key": key, "body": rec, "links": [{"kind": "in", "dst_key": "setup:tasks/1.0.0"}]}])]); C.add("2 the record %s is its package's own" % key, a[0] == "22023" and "another package" in a[2], a)
 

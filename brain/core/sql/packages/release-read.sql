@@ -5,7 +5,7 @@
 --   @seed:<key>  @seed{<key>}      the record at a key of the caller's
 --   @space{<group key>|<key>}      the record at a key in a group's names
 --   @identity:<key>                the identity that the automations at this key run as
---   @broker                        the identity of this brain's connections; as a holder only
+--   @broker                        the identity of this brain's connections, as the access rules know it (core_rule_connections); as a holder only
 SET ROLE core_owner;
 
 CREATE TYPE core_release_record AS (
@@ -49,7 +49,7 @@ SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t text := k; m text[];
 BEGIN
   IF k IS NULL THEN RETURN NULL; END IF;
-  IF grp IS NULL AND k = '@broker' THEN RETURN (public.core_setting_get('broker_identity')->>'value')::uuid; END IF;
+  IF grp IS NULL AND k = '@broker' THEN RETURN public.core_rule_connections(); END IF;
   IF grp IS NULL AND k LIKE '@identity:%' THEN
     RETURN public.core_apply_id(me, NULL, 'automation-identity:' || public.core_release_at(me, substr(k, 11), NULL));
   END IF;
