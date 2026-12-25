@@ -37,9 +37,9 @@ class StartTest(unittest.TestCase):
             with self.subTest(people=people), self.assertRaises(ValueError):
                 self.run_with(people)
             self.assertEqual(self.threads, 0)
-        for bad in ["someone-%d" % n for n in range(12)]:   # a set keeps no order: over 12 pairs the bad entry almost surely comes after PERSON in some
-            with self.subTest(people=PERSON + " " + bad), self.assertRaises(ValueError):
-                self.run_with(PERSON + " " + bad)
+        with patch("core.api.runs.agent.start.set", lambda xs: list(dict.fromkeys(xs)), create=True):   # in the order given: the bad entry after PERSON
+            with self.subTest(people=PERSON + " someone"), self.assertRaises(ValueError):
+                self.run_with(PERSON + " someone")
             self.assertEqual(self.threads, 0)
         with patch.dict(os.environ, {"LIVE_AGENT_PEOPLE": PERSON, "BRAIN_OPERATOR": ""}), self.assertRaises(ValueError):
             start.session_workers()   # no operator, so no worker and nobody to serve

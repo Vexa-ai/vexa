@@ -9,6 +9,7 @@ from core.api.connections import reader
 from core.api.request import time_bound
 
 FEED_RECHECK_S, FEED_KEEP = 15.0, 500
+FEED_LAG_S = 60.0   # how long the feed holds its lines for a reader that has fallen behind; then that reader is cut off
 
 
 FEEDS, FEEDS_LK = {}, threading.Lock()  # type: ignore[var-annotated]
@@ -20,6 +21,7 @@ class Feed:
         s.key, s.resp, s.lines, s.readers, s.cv, s.over = key, resp, [], 0, threading.Condition(), False
         s.kept_from = mark_of(after)   # every line above this mark is kept; the upstream reads no mark as 0
         s.need = {}                    # each reader -> the last mark it has; a line a reader still needs is not dropped
+        s.cut = set()                  # readers that fell behind for FEED_LAG_S: their answer ends, and a new read with their mark opens its own
         if slot is not None: s.need[slot] = mark_of(after)
         threading.Thread(target=s.pump, daemon=True, name="feed").start()
 
@@ -44,7 +46,13 @@ class Feed:
                 if not (isinstance(x, dict) and isinstance(x.get("mark"), int) and isinstance(x.get("line"), str)): continue
                 with s.cv:
                     s.lines.append((x["mark"], x["line"])); s.cv.notify_all()
-                    while len(s.lines) > FEED_KEEP and any(m < s.lines[0][0] for m in s.need.values()): s.cv.wait(FEED_RECHECK_S)
+                    until = time.monotonic() + FEED_LAG_S
+                    while len(s.lines) > FEED_KEEP and any(m < s.lines[0][0] for m in s.need.values()):
+                        left = until - time.monotonic()
+                        if left <= 0:
+                            for k in [k for k, m in s.need.items() if m < s.lines[0][0]]: del s.need[k]; s.cut.add(k)
+                            break
+                        s.cv.wait(min(left, FEED_RECHECK_S))
                     while len(s.lines) > FEED_KEEP: s.kept_from = s.lines.pop(0)[0]
         except Exception: pass
         finally:
@@ -76,6 +84,7 @@ def feed_join(h, me, owner, tid, d, call, args, after):
         checked = time.monotonic()
         while True:
             with f.cv:
+                if slot in f.cut: break   # fell behind: its next read, with its mark, opens an upstream of its own
                 new = [x for x in f.lines if x[0] > mark]
                 if not new and not f.over: f.cv.wait(FEED_RECHECK_S); new = [x for x in f.lines if x[0] > mark]
                 over = f.over

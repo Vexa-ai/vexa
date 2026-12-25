@@ -87,9 +87,9 @@ class ChatTest(unittest.TestCase):
                 tool[0] = look
         with patch("core.api.runs.agent.chat.time.sleep", sleep), self.assertRaises(Stop):
             Dialogue(core, "me").poll()
-        self.assertEqual(calls, ["declared", "find", "get_node", "declared",   # refused
+        self.assertEqual(calls, ["find", "get_node", "declared", "declared",   # refused, under the tools read then
                                  "declared", "find",                          # not read again
-                                 "declared", "find", "get_node", "declared"]) # read again once the request tool changed
+                                 "declared", "find", "get_node", "declared", "declared"])   # read again once the request tool changed
 
     def test_a_submission_without_its_proof(self):
         core = SimpleNamespace(mcp=SimpleNamespace(declared=lambda person: {"request_chat": ({"id": "tool"},)}),

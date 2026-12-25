@@ -135,7 +135,8 @@ def sweep_once(me):
     for k in [k for k, u in FAILED.items() if u <= now]: del FAILED[k]
     n = 0
     for tp in due(me, FAILED):
-        st, _ = accounts_for_tests.erase_test(me, tp, "test-e2e-hour")
+        try: st, _ = accounts_for_tests.erase_test(me, tp, "test-e2e-hour")
+        except Exception: st = None; traceback.print_exc()                # an erase that raises is a failed one too
         if st == 200: n += 1
         else: FAILED[tp] = now + RETRY_S
     return n

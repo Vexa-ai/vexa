@@ -11,7 +11,7 @@ sys.path.insert(0, BRAIN)
 from core.tests import client
 from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
 from core.api.signin import accounts_for_tests as aft
-import contextlib, types
+import contextlib, time, types
 
 C = client.Checks()
 ME, TP = "00000000-0000-0000-0000-0000000000c1", "00000000-0000-0000-0000-0000000000c2"
@@ -50,7 +50,7 @@ counted = []
 
 
 def writes(ok):
-    def writes_ok(cfg, person, n, count=False): counted.append(n); return ok
+    def writes_ok(cfg, person, n, count=False, at=None): counted.append(n); return ok
     return writes_ok
 
 
@@ -92,6 +92,11 @@ for mode in (True, False):
     st, why, n = aft.test_make(dict(CFG, count_only=mode, writes_minute=aft.TEST_MAKE_WRITES), ME, {"kind": "test-account-entered"})
     left = [t for t in real_admit.RATE.get(("w", ME), [])]
     C.add("%s mode: a failed claim answers 503 and leaves no write counted" % ("count" if mode else "limit"), st == 503 and not left, (st, why, len(left)))
+real_admit.RATE.clear(); t0 = time.time()
+real_admit.writes_ok(dict(CFG, writes_minute=10), "p", 2, at=t0); real_admit.writes_ok(dict(CFG, writes_minute=10), "p", 1, at=t0 + 0.5)
+real_admit.writes_back("p", 2, t0)
+C.add("a failed claim gives back its own writes, and another write counted meanwhile stays", real_admit.RATE[("w", "p")] == [t0 + 0.5],
+      real_admit.RATE.get(("w", "p")))
 aft.transaction = tx_of()
 st, why, n = aft.test_make(dict(CFG, writes_minute=aft.TEST_MAKE_WRITES), ME, {"kind": "test-account-entered"})
 C.add("...so the next make within the minute is not refused for the rate", why != "too many test accounts made this minute", (st, why))

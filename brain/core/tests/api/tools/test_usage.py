@@ -1,7 +1,7 @@
 """Offline: no database, no server.
   python3 core/tests/api/tools/test_usage.py
 It checks that the daily call counts keep KEEP_DAYS days, today included, and drop older days when a new day starts, and that one
-day counts at most NAMES_PER_DAY distinct tool names, a later new name under OTHER.
+day counts at most NAMES_PER_DAY distinct names of calls that failed, a later new one under OTHER, while a tool that ran keeps its name.
 """
 
 import datetime
@@ -41,5 +41,7 @@ C.add("one day counts a bounded number of distinct names", len(names) <= 6, len(
 C.add("a name past the bound is still counted, under one name", sum(v["calls"] for (n, d), v in usage.COUNTS.items() if d == days[0]) == 52)
 usage.count_call("ana", "find", 10, False)
 C.add("a name already counted today counts on past the bound", usage.COUNTS[("find", days[0])]["calls"] == 3)
+usage.count_call("ana", "a-tool-first-run-late", 10, False)
+C.add("a tool that ran is counted under its own name past the bound", ("a-tool-first-run-late", days[0]) in usage.COUNTS)
 
 C.done("usage: the daily call counts")

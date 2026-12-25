@@ -15,7 +15,7 @@ COUNTS: dict = {}          # (tool name, day) -> {"calls", "errors", "retries", 
 _last_err: dict = {}       # (caller, tool) -> monotonic time of the last error: a call within 60 s after it counts as a retry
 KEEP_DAYS = 90             # the days COUNTS keeps, today included: as far back as counts_for reads
 _DAY = [None]              # the day COUNTS was last pruned for
-NAMES_PER_DAY = 1000       # distinct tool names counted in one day: the name is the caller's, so a later new name counts as OTHER
+NAMES_PER_DAY = 1000       # distinct tool names counted in one day: the name is the caller's, so a later new name whose call failed counts as OTHER
 OTHER = "(other)"
 _NAMED: dict = {}          # day -> how many distinct names were counted that day
 BUCKETS = ((50, "<50ms"), (200, "<200ms"), (1000, "<1s"), (10 ** 9, ">=1s"))
@@ -30,7 +30,7 @@ def count_call(me, name, ms, err):
             for d in [d for d in _NAMED if d < first]: del _NAMED[d]
             _DAY[0] = day
         if (name, day) not in COUNTS:
-            if _NAMED.get(day, 0) >= NAMES_PER_DAY: name = OTHER
+            if err and _NAMED.get(day, 0) >= NAMES_PER_DAY: name = OTHER   # a name that has not run may be made up; one that ran is a tool
             if (name, day) not in COUNTS: _NAMED[day] = _NAMED.get(day, 0) + 1
         r = COUNTS.setdefault((name, day), {"calls": 0, "errors": 0, "retries": 0, "lat": {}})
         r["calls"] += 1

@@ -85,6 +85,8 @@ def words(f):
     try: f()
     except FakeServer.Fail as e: return e.msg
 C.add("no Grant: the refusal says why", words(lambda: reader.reader_read(ME, NODE, "transcript.get")) == "connect first")
+broker.door_request = lambda *x, **k: (502, {"status": "failed", "reason": "the broker did not answer (TimeoutError)"})
+C.add("a broker fault is named only as a fault", words(lambda: reader.reader_read(ME, NODE, "transcript.get")) == "the connection failed")
 # connections off: nothing at all
 calls.CFG = None
 C.add("connections off: not found", fails(lambda: reader.reader_read(ME, NODE, "transcript.get"), 404))

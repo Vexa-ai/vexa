@@ -44,8 +44,9 @@ with psycopg.connect(os.environ["BRAIN_DSN"]) as db:
                   (p, json.dumps({"kind": e2e.MARK, "by": ME, "n": "n%d" % i}), SRC, ME))
     transaction.tx = lambda who: Tx(c)
 
-    def erase(me, tp, door):   # the first 20 fail before anything is written (the delete could not be recorded); the 21st is erased
+    def erase(me, tp, door):   # the first 20 fail before anything is written: 10 answer 503, 10 raise; the 21st is erased
         TRIED.append(tp)
+        if tp in people[:20:2]: raise RuntimeError("the database went away")
         if tp in people[:20]: return 503, {"error": "the delete could not be recorded"}
         c.execute("INSERT INTO fact (node, body, source, by) VALUES (%s, %s, 'erase', %s)", (tp, json.dumps({"op": "erase"}), ME))
         return 200, {}

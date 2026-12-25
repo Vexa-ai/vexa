@@ -76,11 +76,12 @@ REFUSED: dict = {"address": 0, "new": 0}   # open sign-ins refused for their rat
 SAID: dict = {}   # the rate reached -> when its refusals were last logged
 
 
-def writes_ok(cfg, person, n, count=False):
+def writes_ok(cfg, person, n, count=False, at=None):
     """an open person's writes this minute, in this process: at most writes_minute ops (N times across N replicas). count: every op is
-    counted the same and none refused (count mode, BRAIN_OPEN_BUDGET=count: records/budget.py)"""
+    counted the same and none refused (count mode, BRAIN_OPEN_BUDGET=count: records/budget.py). at: the time they are counted at, which
+    writes_back names to give exactly these back"""
     with session.LOCK:
-        now = time.time(); k = ("w", person)
+        now = time.time() if at is None else at; k = ("w", person)
         if len(RATE) > 100000:
             for x in [x for x, v in RATE.items() if not v or now - v[-1] > 60]: del RATE[x]
         v = [t for t in RATE.get(k, []) if now - t < 60]
@@ -89,11 +90,14 @@ def writes_ok(cfg, person, n, count=False):
         return True
 
 
-def writes_back(person, n):
-    """gives back the last n writes writes_ok counted for person, when what they were counted for was not done"""
+def writes_back(person, n, at):
+    """gives back n of the writes writes_ok counted for person at `at`, when what they were counted for was not done; another write
+    of the same person counted meanwhile stays counted"""
     with session.LOCK:
-        k = ("w", person); v = RATE.get(k, [])
-        RATE[k] = v[:max(0, len(v) - n)]
+        k = ("w", person); v = list(RATE.get(k, []))
+        for _ in range(n):
+            if at in v: v.remove(at)
+        RATE[k] = v
 
 
 def rate_ok(cfg, addr, new):
