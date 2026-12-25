@@ -7,7 +7,7 @@
        later change to a role key never touches the key the stored consents are encrypted with). The broker requires an agent
        key and a gateway public key to boot; no process here holds that agent key, and no gateway signs for this broker, so no
        agent-role call can pass. brain-api mounts only human.key and sensors.key. */ -}}
-{{- if not .Values.googleSignin.enabled }}{{ fail "broker: needs googleSignin (the human role is the signed-in person; one Google client)" }}{{ end }}
+{{- if not (or .Values.googleSignin.enabled .Values.signinLink.enabled) }}{{ fail "broker: needs sign-in, googleSignin or signinLink (the human role is the signed-in person)" }}{{ end }}
 {{- $repo := required "broker.image.repository" .Values.broker.image.repository }}
 {{- $dig := toString .Values.broker.image.digest }}
 {{- if not (regexMatch "^sha256:[0-9a-f]{64}$" $dig) }}{{ fail "broker.image.digest: sha256:<64 hex> of the pushed image, by digest only" }}{{ end }}
@@ -173,9 +173,11 @@ spec:
         # bot accounts, called by meeting-api: a door of its own, with a key of its own
         - {name: VEXA_CONNECTIONS_BOTS_KEY_FILE, value: /bots-key/bots.key}
         {{- end }}
+        {{- if .Values.googleSignin.enabled }}
         - {name: VEXA_CONNECTIONS_GOOGLE_CLIENT_ID, value: {{ required "googleSignin.clientId" .Values.googleSignin.clientId | quote }}}
         - name: VEXA_CONNECTIONS_GOOGLE_CLIENT_SECRET
           valueFrom: {secretKeyRef: {name: {{ required "googleSignin.clientSecret.name" .Values.googleSignin.clientSecret.name }}, key: {{ .Values.googleSignin.clientSecret.key }}}}
+        {{- end }}
         {{- with .Values.broker.calendarClient }}{{- if .secretName }}
         # Calendar's own Google client (chart 0.2.19): from one Secret holding both, never values
         - name: VEXA_CONNECTIONS_GOOGLE_CALENDAR_CLIENT_ID

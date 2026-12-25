@@ -60,8 +60,16 @@ googleSignin:
   #    clientId: brain, clientSecret: {name: acme-signin, key: client_secret}, domains: [example.com]}
   # may also hold domainClaim and scope. Redirect URI at the provider: <api.panelOrigin>/api/auth/callback/<id>. domains left out: open must be "1" or "invited".
   providers: []
+# Sign-in by link (core/api/signin/link.py): for a brain with no sign-in provider. The operator runs, in a brain-api pod,
+#   python -m core.api.signin.link <address>
+# and gets a link valid ten minutes, used once. Never together with googleSignin (the core refuses the start).
+signinLink:
+  enabled: false
+  sessionKey: {name: "", key: state.key}                # Secret holding >= 32 random bytes (BRAIN_SESSION_KEY_FILE), one for every pod
+  sessionSeconds: 43200
+  epoch: ""                                            # BRAIN_SESSION_EPOCH: set per release (a new value ends every session); required when enabled
 # brain-broker (chart 0.2.8): Vexa's credential broker, the brain's own; brain-api stands in for the signed-in person (core/api/
-# connections/). Off by default; on, it needs googleSignin and adds Deployment, Service, PVC and
+# connections/). Off by default; on, it needs googleSignin or signinLink and adds Deployment, Service, PVC and
 # NetworkPolicy <fullname>-broker, brain-api's BRAIN_BROKER env and two key files, and one brain-api egress rule (the broker on 8100).
 broker:
   enabled: false

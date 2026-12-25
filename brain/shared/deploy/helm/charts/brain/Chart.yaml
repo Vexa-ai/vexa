@@ -4,4 +4,4 @@ description: brain-api, brain-worker, brain-migrate, brain-verify. Generic; ever
   address and secret comes from values.
 name: brain
 type: application
-version: 0.2.43
+version: 0.2.44
