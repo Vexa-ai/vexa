@@ -42,7 +42,7 @@
  * lights (throughout a screen-share, say) stays unnamed — separated, and labelled, but unnamed.
  */
 
-/** Defaults, kept identical to the page-side literal this replaced (behaviour is unchanged). */
+/** The resolver's defaults. */
 export const TRACK_NAME_DEFAULTS = {
   /** A channel counts as "hot" for this long after its last energetic frame. */
   hotMs: 600,

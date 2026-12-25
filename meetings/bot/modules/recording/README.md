@@ -39,6 +39,7 @@ pnpm --filter @vexa/recording build && pnpm --filter @vexa/recording test
 | `golden.test.ts`, `golden-lifecycle.test.ts` | the shared vectors byte for byte; Meeting API runs the same ones |
 | `assemble.smoke.test.ts`, `wav-chunks.test.ts` | WAV headers removed and rewritten, extra RIFF chunks skipped, formats that differ refused |
 | `init-segment.test.ts` | a WebM master keeps its header when chunk 0 is lost |
-| `chunk-retry.test.ts` | a chunk made while the receiver restarts still lands; a 4xx is permanent; the time budget ends the retries |
+| `chunk-retry.test.ts` | a chunk made while the receiver restarts still lands; a 4xx other than 408 and 429 is permanent; the time budget ends the retries |
+| `uploads.test.ts` | what RecordingService posts, against the upload goldens Meeting API reads too |
 
 ffmpeg, the X display and PulseAudio need a real bot; its arguments are tested in the bot's own `recording/tests`.
