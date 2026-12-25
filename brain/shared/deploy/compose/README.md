@@ -66,7 +66,8 @@ The page needs sign-in. With no Google client, people sign in by a link that you
 ```
 
 The link is valid ten minutes and opens once: send it to that person, who opens it and presses «Sign in». Each address is a
-person of its own. Only someone who can run commands in this folder can make a link. An image made before sign-in by link has
+person of its own, your own address too: signed in by link you are a plain account in the page, not the operator, whose
+rights only the token from `./brain token` carries. Only someone who can run commands in this folder can make a link. An image made before sign-in by link has
 none: `install` then says so, and the API and `/mcp` take only the operator's token.
 
 The page has no sign-out button yet. To sign out, the browser sends `POST /api/auth/signout` with its session cookie, and the
