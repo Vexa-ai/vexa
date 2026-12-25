@@ -466,6 +466,13 @@
       "targets": []
     },
     {
+      "key": "RUNTIME_BROWSER_SESSION_SUBDOMAIN",
+      "class": "defaulted",
+      "default": "vexa-bs",
+      "description": "k8s backend: the headless Service a sign-in browser session Pod (workload id bs-…) is published under, as its subdomain and the value of its runtime.subdomain label, so meeting-api reaches it at <pod>.<this>.<namespace>.svc. No other workload gets one. Empty reads as the default",
+      "targets": []
+    },
+    {
       "key": "RUNTIME_K8S_BOT_PACKING_WEIGHT",
       "type": "integer",
       "minimum": 0,
@@ -681,6 +688,17 @@
       "class": "defaulted",
       "default": "900000",
       "description": "how long a Zoom, Teams or Jitsi bot that has heard nobody since it began to listen waits before completed(left_alone), 600000 to 14400000; a request's own max_time_left_alone wins; forwarded to spawned bots when set",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "BOT_PEOPLE_STILL_HERE_WINDOW_MS",
+      "class": "defaulted",
+      "default": "0",
+      "description": "how long silence may last before completed(left_alone) while the meeting page names somebody besides the bot (Teams, Google Meet); 0 is off, otherwise 600000 to 7200000; a request's own max_time_left_alone wins; forwarded to spawned bots when set",
       "targets": [
         "compose",
         "helm",
@@ -1000,6 +1018,17 @@
       "class": "defaulted",
       "default": "(unset — 262144000)",
       "description": "the size in bytes at which a bot stops writing its captured-signal tape; forwarded to spawned bots",
+      "targets": [
+        "compose",
+        "helm",
+        "lite"
+      ]
+    },
+    {
+      "key": "VEXA_CAPTURE_SIGNAL_PART_BYTES",
+      "class": "defaulted",
+      "default": "(unset — one file, sent at the end)",
+      "description": "the size in bytes (at least 1048576) of the parts in which a bot sends the sound of its captured-signal tape while the meeting goes on; forwarded to spawned bots",
       "targets": [
         "compose",
         "helm",

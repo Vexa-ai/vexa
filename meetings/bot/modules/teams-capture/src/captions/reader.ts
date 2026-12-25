@@ -56,7 +56,7 @@ export function createTeamsCaptions(opts: TeamsCaptionsOptions): TeamsCaptions {
     selfName: opts.selfName,
     stabilizeMs: opts.stabilizeMs ?? 900,
     onCaption(event) {
-      log(`💬 [TeamsCaptions] ${event.stable ? 'CAPTION' : 'CAPTION_PARTIAL'} ${event.speaker}: ${event.text.slice(0, 60)}`);
+      log(`💬 [TeamsCaptions] ${event.stable ? 'CAPTION' : 'CAPTION_PARTIAL'} chars=${event.text.length}`);
       try {
         opts.onCaption(event);
       } catch {

@@ -186,6 +186,7 @@ import { frame, settle, makeTile, start, ofType, installDocument } from './page.
   check('cadence: START precedes END', hints[0]?.isEnd === false && hints[1]?.isEnd === true, JSON.stringify(hints));
   check('cadence: the hint carries the resolved name', hints.every((h) => h.name === 'Alice Real'), JSON.stringify(hints));
   check('cadence: SPEAKER_START reached the log', logs.some((l) => l.includes('SPEAKER_START')), JSON.stringify(logs.filter((l) => l.includes('SPEAKER'))));
+  check('cadence: no log line carries the name', !logs.some((l) => l.includes('Alice')), JSON.stringify(logs));
   check('cadence: the turn is ONE transition, not one per bar update',
     watcher.health().transitions === 1, JSON.stringify(watcher.health()));
   check('cadence: one indicator-fired, naming inline-style-motion',

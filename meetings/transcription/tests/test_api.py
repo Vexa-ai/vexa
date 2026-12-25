@@ -82,3 +82,36 @@ def test_word_timestamps_are_read_from_either_spelling(fields, words):
     assert r.status_code == 200, r.text
     assert set(fake.word_timestamps) == {words}
     assert ("words" in r.json()["segments"][0]) is words
+
+
+@pytest.mark.parametrize("fields,named", [
+    ({"temperature": "abc"}, "temperature must be a number"),
+    ({"temperature": "nan"}, "temperature must be a number"),
+    ({"max_speech_duration_s": "long"}, "max_speech_duration_s must be a number"),
+    ({"max_speech_duration_s": "-inf"}, "max_speech_duration_s must be a number"),
+    ({"min_silence_duration_ms": "160.5"}, "min_silence_duration_ms must be a whole number"),
+    ({"task": "foo"}, "task must be transcribe or translate"),
+])
+def test_a_field_it_cannot_use_is_refused_and_takes_no_slot(fields, named):
+    """The bot sends a request again after a 500, so a field the service cannot use must not be one."""
+    fake = _FakeModel()
+    service = make_service(fake)
+    wav = io.BytesIO()
+    sf.write(wav, np.zeros(1600, dtype=np.float32), 16000, format="WAV")
+    r = service.client.post("/v1/audio/transcriptions", files={"file": ("a.wav", wav.getvalue(), "audio/wav")},
+                            data={"model": "m", **fields})
+    assert r.status_code == 400
+    assert r.json()["detail"] == named
+    assert fake.word_timestamps == []
+    assert service.slots._free._value == service.settings.load.max_active
+
+
+@pytest.mark.parametrize("fields", [{"temperature": ""}, {"temperature": "0.2"}, {"min_silence_duration_ms": " 300 "},
+                                    {"max_speech_duration_s": "12.5"}, {"max_speech_duration_s": "inf"},
+                                    {"max_speech_duration_s": "Infinity"}, {"task": "translate"}])
+def test_a_field_it_can_use_is_taken(fields):
+    wav = io.BytesIO()
+    sf.write(wav, np.zeros(1600, dtype=np.float32), 16000, format="WAV")
+    r = make_service(_FakeModel()).client.post(
+        "/v1/audio/transcriptions", files={"file": ("a.wav", wav.getvalue(), "audio/wav")}, data={"model": "m", **fields})
+    assert r.status_code == 200, r.text

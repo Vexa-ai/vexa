@@ -13,9 +13,8 @@ the function fails every list request. Fresh/empty DBs (tests, new envs) converg
 The meetings list (`GET /meetings`, `GET /bots`) orders by **meeting event time** with
 **non-terminal rows pinned first**, instead of `created_at DESC`. A calendar-managed row is
 created at *import* time — possibly days before the meeting — so `created_at` buried a meeting
-that was live right now under every row created since the import (witnessed in production
-2026-08-18, row 90005: imported Aug 16 22:40, scheduled Aug 18 09:00, sat at list position 19
-while its owner was in the meeting).
+that was live right now under every row created since the import (a row imported two days before its meeting
+sat at list position 19 while its owner was in the meeting).
 
 ```sql
 CREATE OR REPLACE FUNCTION meeting_event_time(

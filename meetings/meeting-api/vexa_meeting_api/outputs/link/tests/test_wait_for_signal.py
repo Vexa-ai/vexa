@@ -224,3 +224,12 @@ def test_a_person_removed_mid_wait_gets_404_within_five_seconds(monkeypatch):
     th.join(25)
     assert _time.monotonic() - removed_at <= 5.0
     assert box["r"].status_code == 404, box["r"].text
+
+
+def test_a_listener_s_stamp_lands_on_the_meeting_before_one_its_owner_deleted():
+    store, before = _store([_seg(0, "Just talking.")])
+    store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij",
+                       data={"artifact_deletion": {"state": "completed"}})
+    r = TestClient(create_app(store, redis=None)).get(URL, headers=HEAD, params={"timeout_sec": 1, "listener": 1})
+    assert r.status_code == 200
+    assert store._meetings[before]["data"]["metadata"]["listener_state"] == "listening"

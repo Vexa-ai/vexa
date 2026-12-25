@@ -15,8 +15,11 @@ Two sources, one output shape:
           timestamps, and emits a gzip+base64 blob of the reduction. Audio is never written to
           disk and never leaves the cluster; only the derived namer inputs come out.
 
-              kubectl -n <ns> exec -i <pod> -- python3 - <meeting> \
-                < <(python3 normalize.py --emit-remote-reducer) > raw/<meeting>.b64
+              kubectl -n <ns> exec -i <pod> -- env SIGNAL_PREFIX=signal/<user id> [SIGNAL_SESSION=<session>] \
+                python3 - <meeting> < <(python3 normalize.py --emit-remote-reducer) > raw/<meeting>.b64
+
+          The tape's owner is named, never assumed; a meeting with several sessions needs SIGNAL_SESSION.
+          A refusal comes out as plain JSON with its `error`, and is reported as that tape's exclusion.
 
 Output per tape: csrc.jsonl · hints.jsonl · roster.jsonl · ticks.jsonl · meta.json, plus
 `transcript.SCRATCH.jsonl` when the tape has a transcript. The SCRATCH name is a warning that it
@@ -36,7 +39,9 @@ import boto3, os, sys, json, gzip, base64
 
 mid = sys.argv[1]
 bucket = os.environ.get('SIGNAL_BUCKET', 'vexa-recordings')
-prefix = os.environ.get('SIGNAL_PREFIX', 'signal/23')
+prefix = os.environ.get('SIGNAL_PREFIX')   # the owner's folder, signal/<user id>: no default
+if not prefix:
+    print(json.dumps({'meeting': mid, 'error': 'set SIGNAL_PREFIX'})); sys.exit(1)
 s3 = boto3.client('s3', endpoint_url=os.environ['S3_ENDPOINT'],
                   aws_access_key_id=os.environ['S3_ACCESS_KEY'],
                   aws_secret_access_key=os.environ['S3_SECRET_KEY'])
@@ -45,7 +50,11 @@ for pg in s3.get_paginator('list_objects_v2').paginate(Bucket=bucket, Prefix=f'{
     keys += [o['Key'] for o in pg.get('Contents', [])]
 if not keys:
     print(json.dumps({'meeting': mid, 'error': 'no objects'})); sys.exit(0)
-sess = keys[0].split('/')[3]
+# A meeting may hold several sessions (a bot that rejoined): each is its own tape, never merged.
+sessions = sorted({k[len(f'{prefix}/{mid}/'):].split('/')[0] for k in keys})
+sess = os.environ.get('SIGNAL_SESSION') or (sessions[0] if len(sessions) == 1 else None)
+if sess not in sessions:
+    print(json.dumps({'meeting': mid, 'error': 'set SIGNAL_SESSION to one of these', 'sessions': sessions})); sys.exit(1)
 base = f'{prefix}/{mid}/{sess}/'
 
 def whole(name):
@@ -151,9 +160,10 @@ def do_local(tid, src, out_root, source='local-harvest'):
 
 
 def do_blob(tid, path, out_root):
-    d = json.loads(gzip.decompress(base64.b64decode(open(path).read())))
+    raw = open(path).read().strip()
+    d = json.loads(raw) if raw.startswith('{') else json.loads(gzip.decompress(base64.b64decode(raw)))
     if d.get('error'):
-        return {'id': tid, 'excluded': d['error']}
+        return {'id': tid, 'excluded': d['error'], **({'sessions': d['sessions']} if d.get('sessions') else {})}
     csrc, hdr = parse_csrc((d.get('csrc') or '').split('\n'))
     roster = parse_obs((d.get('observations') or '').split('\n'))
     ticks = [{'ts': a[0], 'samples': int(a[1]) // 2} for a in d.get('audio', []) if a[1]]

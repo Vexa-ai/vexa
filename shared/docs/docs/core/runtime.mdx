@@ -28,7 +28,7 @@ The process backend, which has no container to rely on, gives each workload that
 ## Where it runs
 
 The runtime is **orchestration-agnostic**. The kernel owns the
-[`runtime.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/meetings/shared/contracts/runtime.v1)
+[`runtime.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/contracts/runtime.v1)
 lifecycle — `starting → running → stopping → stopped → destroyed`, emitting an event on every
 transition — and delegates the one substrate-specific question (*how* do I start, observe, and stop a
 workload?) to a pluggable **Backend** with a five-method port: `start` · `exit_code` · `terminate` ·
@@ -52,11 +52,11 @@ honour the same port, the lifecycle a caller observes is **identical** across su
 
 ### On Kubernetes
 
-With `RUNTIME_BACKEND=k8s`, a workload is a **bare Pod**, created with `kubectl run … --restart=Never`
-(the kernel shells out to `kubectl` — no client library, mirroring the Docker backend). Two choices are
+With `RUNTIME_BACKEND=k8s`, a workload is a **bare Pod**, with `restartPolicy: Never`, created by posting a complete Pod manifest to the API server
+(the backend calls it over HTTPS with the runtime Pod's ServiceAccount — no client library and no `kubectl`, as the Docker backend speaks the engine's socket API). Two choices are
 deliberate:
 
-- **`--restart=Never`** — the *kernel* owns restart and reaping (TTL-on-idle, max-lifetime, per-owner
+- **`restartPolicy: Never`** — the *kernel* owns restart and reaping (TTL-on-idle, max-lifetime, per-owner
   quotas). A Pod that resurrected itself would defeat the kernel's "has it stopped?" detection, so the
   Pod must stay dead once it exits.
 - **A bare Pod, not a Deployment/Job** — a workload is a single ephemeral run, not a replicated

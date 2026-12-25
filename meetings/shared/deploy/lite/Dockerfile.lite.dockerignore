@@ -9,6 +9,7 @@
 **/__pycache__
 **/.pytest_cache
 meetings/meeting-api/vexa_meeting_api/**/tests
+meetings/clients/dashboard/tests
 **/.turbo
 .git
 *.log

@@ -73,6 +73,13 @@ def test_meeting_bot_forwards_the_transcription_hints_only_when_set(monkeypatch)
     assert [base_env[name] for name in names] == ["Robin, review queue", "A meeting about the project."]
 
 
+def test_meeting_bot_is_given_the_stop_grace_the_runtime_kills_it_after(monkeypatch):
+    monkeypatch.delenv("RUNTIME_STOP_GRACE_SEC", raising=False)
+    assert "RUNTIME_STOP_GRACE_SEC" not in default_registry().get("meeting-bot").base_env
+    monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "20")
+    assert default_registry().get("meeting-bot").base_env["RUNTIME_STOP_GRACE_SEC"] == "20"
+
+
 def test_discord_bot_uses_discord_bot_image_from_env(monkeypatch):
     monkeypatch.setenv("DISCORD_BOT_IMAGE", "registry.example.com/vexa-discord-bot:0.12")
     reg = default_registry()
@@ -94,6 +101,12 @@ def test_discord_bot_forwards_token_into_base_env(monkeypatch):
     assert reg.get("discord-bot").base_env == {"DISCORD_TOKEN": "test-discord-token"}
 
 
+def test_discord_bot_is_given_the_speech_timeout(monkeypatch):
+    monkeypatch.setenv("BOT_STT_TIMEOUT_SEC", "180")
+    reg = default_registry()
+    assert reg.get("discord-bot").base_env.get("BOT_STT_TIMEOUT_SEC") == "180"
+
+
 def test_discord_bot_base_env_empty_when_token_unset(monkeypatch):
     monkeypatch.delenv("DISCORD_TOKEN", raising=False)
     reg = default_registry()
@@ -113,10 +126,12 @@ def test_only_the_discord_bot_holds_the_discord_token(monkeypatch):
 def test_meeting_bot_forwards_speaker_stream_tuning(monkeypatch):
     monkeypatch.setenv("BOT_ALONE_SILENCE_WINDOW_MS", "60000")
     monkeypatch.setenv("BOT_NEVER_HEARD_WINDOW_MS", "1200000")
+    monkeypatch.setenv("BOT_PEOPLE_STILL_HERE_WINDOW_MS", "3600000")
     monkeypatch.setenv("BOT_MAX_ACTIVE_MS", "43200000")
     monkeypatch.setenv("BOT_LANGUAGE_RECHECK_SEC", "60")
     monkeypatch.setenv("VEXA_MISSED_OPEN_MS", "9000")
     monkeypatch.setenv("VEXA_CAPTURE_SIGNAL_MAX_BYTES", "1000000")
+    monkeypatch.setenv("VEXA_CAPTURE_SIGNAL_PART_BYTES", "2000000")
     monkeypatch.setenv("VEXA_SCREENSHOT_DIR", "/data/pictures")
     monkeypatch.setenv("BOT_SPEAKER_MIN_AUDIO_SEC", "1")
     monkeypatch.setenv("BOT_SPEAKER_CONFIRM_THRESHOLD", "1")
@@ -131,10 +146,12 @@ def test_meeting_bot_forwards_speaker_stream_tuning(monkeypatch):
     assert reg.get("meeting-bot").base_env == {
         "BOT_ALONE_SILENCE_WINDOW_MS": "60000",
         "BOT_NEVER_HEARD_WINDOW_MS": "1200000",
+        "BOT_PEOPLE_STILL_HERE_WINDOW_MS": "3600000",
         "BOT_MAX_ACTIVE_MS": "43200000",
         "BOT_LANGUAGE_RECHECK_SEC": "60",
         "VEXA_MISSED_OPEN_MS": "9000",
         "VEXA_CAPTURE_SIGNAL_MAX_BYTES": "1000000",
+        "VEXA_CAPTURE_SIGNAL_PART_BYTES": "2000000",
         "VEXA_SCREENSHOT_DIR": "/data/pictures",
         "BOT_SPEAKER_MIN_AUDIO_SEC": "1",
         "BOT_SPEAKER_CONFIRM_THRESHOLD": "1",
@@ -251,3 +268,10 @@ def test_only_a_bot_that_speaks_is_given_the_speech_credential(invocation, given
 
     env = workload_env({"VEXA_BOT_CONFIG": invocation, "TTS_API_TOKEN": "tts-token-0123", "TTS_VOICE": "alloy"}, StoreConfig())
     assert ("TTS_API_TOKEN" in env) is given and env["TTS_VOICE"] == "alloy"
+
+
+def test_meeting_bot_is_given_the_runtimes_stop_grace(monkeypatch):
+    """The bot leaves 2 s under the runtime's grace only when it is given it; otherwise it waits 28 s
+    while a shorter grace kills it first."""
+    monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "20")
+    assert default_registry().get("meeting-bot").base_env["RUNTIME_STOP_GRACE_SEC"] == "20"

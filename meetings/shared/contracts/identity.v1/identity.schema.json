@@ -186,6 +186,16 @@
         "webhook_url": {"type": "string"},
         "webhook_secret": {"type": "string", "description": "present only with webhook_url"},
         "webhook_events": {"type": "object", "additionalProperties": {"type": "boolean"}, "description": "present only with webhook_url"},
+        "participant_audio": {
+          "description": "Where the person's bots send each participant's live sound (participant-audio.v1), for the bot's launch only. Present only when they saved an address. It switches nothing on: a bot sends sound only when its request asks for it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url", "secret"],
+          "properties": {
+            "url": {"type": "string", "pattern": "^wss://"},
+            "secret": {"type": "string", "minLength": 32, "description": "what both ends prove they hold; never written to a log or a meeting"}
+          }
+        },
         "transcription_language": {
           "description": "The person's own language fields (transcription-language.v1 UserPreference). Present only when they set one.",
           "type": "object",

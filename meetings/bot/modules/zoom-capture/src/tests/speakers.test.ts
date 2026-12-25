@@ -49,6 +49,27 @@ const speakerTile = (name: string) =>
   sp.destroy();
 }
 
+{
+  // The log tells people apart by number and never carries a name, in the forensic dump included.
+  setDoc(e('body', {}, [ speakerTile('Alice') ]));
+  const lines: string[] = [];
+  const sp = createZoomSpeakers({ pollMs: 10, log: (l) => lines.push(l), onName: () => {} });
+  sp.reportTrackAudio(0);
+  tickN(4);
+  setDoc(e('body', {}, [ speakerTile('Bob') ]));
+  tickN(2);
+  setDoc(e('body', {}, [
+    e('div', { class: 'gallery-tile' }, [
+      e('div', { class: 'video-avatar__avatar-footer' }, [ t('span', 'Carol') ]),
+    ]),
+  ]));
+  tickN(700);                                       // long enough without a speaker for the dump
+  check('log: a start names its person by number', lines.includes('SPEAKER_START: person 1') && lines.includes('SPEAKER_START: person 2'));
+  check('log: the forensic dump is written', lines.some((l) => l.startsWith('[DIAG]')));
+  check('log: no name in any line', !lines.some((l) => /Alice|Bob|Carol/.test(l)));
+  sp.destroy();
+}
+
 // ── The fixture range (view layouts + edges): the watcher's predicate per layout ──
 {
   // Gallery/speaker-bar layout: the active tile is marked by the
@@ -118,6 +139,37 @@ const speakerTile = (name: string) =>
   setDoc(e('body', {}, [ speakerTile('Person  0'), footer('vexa  notes'), ...crowd.map(footer), footer('') ]));
   const sp = createZoomSpeakers({ pollMs: 10, selfName: 'Vexa Notes' });
   check('roster: every tile once, silent people too, never the bot', sp.getRoster().join() === crowd.join());
+  sp.destroy();
+}
+
+{
+  // Every poll tells what the page shows now: unconfirmed, the large tile apart from the others, never the bot.
+  const footer = (name: string) => e('div', { class: 'video-avatar__avatar-footer' }, [ t('span', name) ]);
+  const scans: string[] = [];
+  const last = () => scans.at(-1);
+  setDoc(e('body', {}, [ speakerTile('Alice'), footer('Bob'), footer('Bob'), footer('vexa notes'), footer('') ]));
+  const sp = createZoomSpeakers({ pollMs: 10, selfName: 'Vexa Notes', onScan: (lit, unnamed, tiles) => { scans.push(JSON.stringify([lit, unnamed, tiles])); throw new Error('consumer'); } });
+  check('scan: told at the first poll, before a change is confirmed', last() === '[["Alice"],0,["Bob","Bob"]]' && sp.getActiveSpeaker() === null);
+  tickN(3);
+  check('scan: told at every poll, although nothing changed', scans.length === 4 && sp.getActiveSpeaker() === 'Alice');
+  setDoc(e('body', {}, [ speakerTile('Vexa Notes'), footer('Bob') ]));
+  tickN(1);
+  check('scan: the bot as the active speaker is nobody', last() === '[[],0,["Bob"]]');
+  setDoc(e('body', {}, [ speakerTile(''), e('div', { class: 'speaker-active-container__video-frame' }), footer('Bob') ]));
+  tickN(1);
+  check('scan: active tiles without a readable name are counted', last() === '[[],2,["Bob"]]');
+  setDoc(e('body', {}, [
+    speakerTile('Alice'), e('div', { class: 'speaker-bar-container__video-frame speaker-bar-container__video-frame--active' }, [ footer('Bob') ]), footer('Cy'),
+  ]));
+  tickN(1);
+  check('scan: containers that name two people are both told', last() === '[["Alice","Bob"],0,["Cy"]]');
+  setDoc(e('body', {}, [ e('div', { class: 'single-main-container__video-frame' }, [ e('div', { class: 'single-main-container__video-frame-inner' }, [ footer('Alice') ]), e('div', { class: 'single-x-container__video-frame' }) ]) ]));
+  tickN(1);
+  check('scan: a part of an active container is not another one', last() === '[["Alice"],0,[]]');
+  const n = scans.length;
+  (globalThis as any).document = { querySelector: () => null, querySelectorAll: () => { throw new Error('in flux'); } };
+  tickN(1);
+  check('scan: a page that could not be read is not told as an empty one', scans.length === n);
   sp.destroy();
 }
 

@@ -31,7 +31,7 @@ later with the same key.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
 
 ## Subscribe
 
@@ -91,6 +91,7 @@ ws.on("message", (raw) => {
 | `missing_api_key` | no key supplied (socket closes 4401) |
 | `invalid_api_key` | key rejected (socket closes 4401) |
 | `auth_unavailable` | the key could not be checked now (socket closes 4503); connect again later |
+| `insufficient_scope` | the key reads no meeting status (socket closes 4403), or, on `subscribe`, may not read transcripts |
 | `invalid_json` | payload wasn't a JSON object |
 | `invalid_subscribe_payload` | `meetings` missing, empty, or has no valid `{platform, native_id}` |
 | `invalid_unsubscribe_payload` | the same, for `unsubscribe` |

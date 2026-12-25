@@ -2,9 +2,13 @@
 import os
 from typing import Optional
 
+from vexa_identity.accounts import terms
+
 #: The deployment's default for the captured-signal tape, the last tier below. meeting-api reads
 #: the same key for the case where it gets no answer from here. The Helm chart sets it to false.
 CAPTURE_SIGNAL_DEFAULT_ENV = "VEXA_CAPTURE_SIGNAL_DEFAULT"
+#: The version of the operator's terms an account must have accepted before its meetings may be taped.
+CAPTURE_SIGNAL_TERMS_ENV = "VEXA_CAPTURE_SIGNAL_TERMS"
 _FLAG_FALSE = ("false", "0", "no", "off")
 _FLAG_TRUE = ("true", "1", "yes", "on")
 
@@ -20,7 +24,13 @@ def resolve_capture_signal(user_data: dict, platform_diagnostics: dict,
     with no redeploy (``PUT /internal/settings/diagnostics {"capture_signal": "false"}``), and
     per-user (``users.data["diagnostics"]["capture_signal"]``) for one account.
     ``deployment_default`` is the test seam; ``None`` reads the environment.
+
+    While ``VEXA_CAPTURE_SIGNAL_TERMS`` names a version of the terms, an account that has not accepted it is not
+    taped, whatever the flags say, its own included.
     """
+    version = capture_signal_terms()
+    if version and not terms.accepted_at(user_data, version):
+        return False
     for source in (user_data.get("diagnostics") or {}, platform_diagnostics or {}):
         flag = _as_flag(source.get("capture_signal") if isinstance(source, dict) else None)
         if flag is not None:
@@ -40,6 +50,17 @@ def capture_signal_default(raw: Optional[str] = None) -> bool:
         raise ValueError(f"{CAPTURE_SIGNAL_DEFAULT_ENV} is not a recognized boolean "
                          f"({'/'.join(_FLAG_TRUE)} / {'/'.join(_FLAG_FALSE)})")
     return flag
+
+
+def capture_signal_terms(raw: Optional[str] = None) -> Optional[str]:
+    """``VEXA_CAPTURE_SIGNAL_TERMS``, or None when it is empty. A value that is no version raises ``ValueError``,
+    which the boot turns into a refusal: nobody could ever accept it. ``raw`` is the test seam."""
+    value = (os.getenv(CAPTURE_SIGNAL_TERMS_ENV) if raw is None else raw) or ""
+    if not value.strip():
+        return None
+    if not terms.is_version(value.strip()):
+        raise ValueError(f"{CAPTURE_SIGNAL_TERMS_ENV} is not a version: letters, digits, '.', '_' and '-', at most 40")
+    return value.strip()
 
 
 def _as_flag(value) -> Optional[bool]:

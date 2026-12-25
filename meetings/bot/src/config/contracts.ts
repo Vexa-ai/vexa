@@ -11,6 +11,7 @@
  */
 
 import type { RetainedMeetingContext } from '../orchestrator/retained-context.js';
+import type { Invocation } from './config.js';
 
 // ── lifecycle.v1 ──────────────────────────────────────────────────────────────────────
 
@@ -80,6 +81,15 @@ export interface LifecycleEvent {
     speaker?: string;
     reason: string;
   }>;
+  /** How loud the call was, on the TERMINAL event only: numbers and lane names (`ch-<n>`, `ch-?`, `mixed`) only.
+   *  Additive on lifecycle.v1; meeting-api keeps it at `meeting.data.audio_levels` and sends it in no answer and
+   *  no webhook. See `transcription/audio-levels.ts`. */
+  audio_levels?: {
+    active_rms_p50: number;
+    active_rms_p10: number;
+    over_silence_s: number;
+    lanes: Array<{ lane: string; active_s: number; active_rms_p50: number; active_rms_p10: number; over_silence_s: number }>;
+  };
   join_evidence?: {
     reason: string;
     attribution: string;
@@ -147,6 +157,12 @@ export const ACT_ACTIONS: readonly ActAction[] = [
 
 /** The redis pub/sub channel carrying a meeting's command bus (acts.v1). */
 export const actsChannel = (meetingId: string | number): string => `bot_commands:meeting:${meetingId}`;
+
+/** The id that keys a meeting's redis transcript and command channels: meeting-api's numeric meeting_id, else the
+ *  native id or the connection id, so a bot run without meeting-api still has well-formed channels. */
+export function meetingChannelId(inv: Invocation): string | number {
+  return inv.meeting_id ?? inv.nativeMeetingId ?? inv.connectionId ?? 'session';
+}
 
 /** Narrow a raw decoded message to an Act (null for anything off-contract; unknown actions ignored). */
 export function parseAct(msg: unknown): Act | null {

@@ -28,10 +28,13 @@
     "redis": "^4.7.0",
     "@vexa/capture-codec": "workspace:*",
     "@vexa/zoom-sdk-capture": "workspace:*",
-    "@livekit/rtc-node": "1.1.0"
+    "@livekit/rtc-node": "1.1.0",
+    "opus-decoder": "0.7.12",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
+    "@types/ws": "^8.5.0",
     "esbuild": "^0.28.1",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"

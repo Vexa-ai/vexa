@@ -17,8 +17,8 @@ git clone https://github.com/Vexa-ai/vexa.git && cd vexa
 make lite
 ```
 
-`make lite` (= `make -C meetings/shared/deploy/lite all`) writes a minimal `.env` if you don't have one, pulls
-`vexaai/vexa-lite:$IMAGE_TAG` (by default the release of your checkout, such as `v0.15.1`; a locally built `vexa-lite:dev` wins when present),
+`make lite` (= `make -C meetings/shared/deploy/lite all`) creates the repository-root `.env` if you don't have one (a copy of `meetings/shared/deploy/compose/.env` when that exists, otherwise a minimal one), pulls
+`vexaai/vexa-lite:$IMAGE_TAG` (by default the release of your checkout, such as `v0.15.3`; a locally built `vexa-lite:dev` wins when present),
 starts the `vexa-lite-postgres` and `vexa-lite-storage` sidecars on the `vexa-lite-net` Docker
 network, boots the app container, waits on the gateway health endpoint, and probes the two
 front doors, giving each up to two minutes to answer:
@@ -32,7 +32,8 @@ front doors, giving each up to two minutes to answer:
 `make -C meetings/shared/deploy/lite up HOST_BIND=127.0.0.1` publishes them on this machine only.
 
 <Warning>
-**Before a real meeting, two things to know.** With a token from vexa.ai the meeting's sound goes to our speech service; run
+**Before a real meeting, two things to know.** With a token from vexa.ai the meeting's sound goes to
+our hosted speech service, which uses Cloudflare Workers AI; run
 your own [transcription unit](/deployment#transcription-the-separate-gpu-unit) and it does not. And bots keep a raw copy of the sound in your storage, also when recording
 is off: `VEXA_CAPTURE_SIGNAL_DEFAULT=false` in the `.env` that Lite reads stops it for new bots. See
 [What is stored](/security-compliance#what-is-stored-and-by-what-default).
@@ -48,15 +49,16 @@ docker exec vexa-lite vexa-signin-link                    # self-host@vexa.ai
 docker exec vexa-lite vexa-signin-link you@example.com    # any address; the account is made if missing
 ```
 
-Make API keys on the dashboard's **API Keys** page. With a mail relay (`VEXA_MAIL_SMTP_*`) or a Google or
+Make API keys under **API Keys** on the dashboard's Profile page. With a mail relay (`VEXA_MAIL_SMTP_*`) or a Google or
 Microsoft client set, the login page offers those too, for existing accounts only unless
 `ALLOW_REGISTRATIONS=true`: see [Authentication](/authentication#who-may-sign-in-to-the-dashboard).
 
-Pass `-e VEXA_ADMIN_EMAILS=you@example.com` to name the instance's administrators.
+Name the instance's administrators with `VEXA_ADMIN_EMAILS=you@example.com` in the `.env` that Lite reads (or
+`-e VEXA_ADMIN_EMAILS=…` on a `docker run` of your own), then run `make lite` again.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
 
 Transcription needs a backend: point `TRANSCRIPTION_SERVICE_URL` / `TRANSCRIPTION_SERVICE_TOKEN`
 at a [transcription unit](/deployment#transcription-the-separate-gpu-unit), or run the bundled
@@ -72,11 +74,10 @@ The sidecar has no login, so its port answers on this machine only. `HOST_STT_BI
 
 The sidecar runs `fedirz/faster-whisper-server:latest-cpu`, pinned by digest in `meetings/shared/deploy/lite/Dockerfile.stt`,
 which the first start uses to give it a current list of certificate authorities (from pypi.org). `WHISPER_IMAGE=<image>` runs another. That project no longer publishes images, so the pin is its last CPU build; its
-known findings are listed in [`shared/docs/security/known-advisories.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.1/shared/docs/security/known-advisories.md).
+known findings are listed in [`shared/docs/security/known-advisories.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/security/known-advisories.md).
 
-Without a transcription backend, bots join and capture but produce no text — a default
-`POST /bots` answers `503` unless the spawn opts out
-([capture-only](/how-to/send-a-bot#capture-only-no-stt)).
+Without a transcription backend, a default `POST /bots` answers `503` and no bot joins. A spawn that
+opts out ([capture-only](/how-to/send-a-bot#capture-only-no-stt)) joins and records, and writes no text.
 
 ## What's in the container
 
@@ -118,13 +119,13 @@ about inline `# comments` in `.env` values — it exists because of Lite's `--en
 
 The database password has no default either. `make lite` mints `DB_PASSWORD` into `.env` and sets it
 on the bundled postgres sidecar on every run. **If you run the Lite image yourself, pass
-`DB_PASSWORD`**: the entrypoint refuses to start on an unset value or one published in this
-repository (`postgres` included).
+`DB_HOST` and `DB_PASSWORD`**: the entrypoint refuses to start on an unset `DB_HOST` (Lite holds no
+database inside it), and on an unset password or one published in this repository (`postgres` included).
 
 The dashboard's signing secret has no default. Leave `NEXTAUTH_SECRET` unset and the container
 mints one on first boot and keeps it in `/var/lib/vexa/state` (the `vexa-lite-state` volume under
 `make lite`); or set it in `.env` to a value of at least 32 bytes (`openssl rand -hex 32`). The
-entrypoint refuses a shorter value or one published in this repository.
+dashboard refuses to start on a shorter value or one published in this repository.
 
 **The admin API** listens on the container's loopback only. If your own control plane creates users and
 keys from another container, set `ADMIN_API_HOST=0.0.0.0` and `ADMIN_TOKEN`, put both containers on a

@@ -1,4 +1,6 @@
 // Orders the list of meetings exactly as the server does, and leaves deleted ones out.
+import { format } from "date-fns";
+import { parseUTCTimestamp } from "@/lib/utils";
 import type { Meeting, Platform } from "@/types/vexa";
 
 export const MEETINGS_PAGE_SIZE = 50;
@@ -39,6 +41,21 @@ export function mapRawMeeting(raw: RawMeeting): Meeting {
   };
 }
 
+/** What a meeting is called. A voice note has no address that says anything, so it goes by its time. */
+export function meetingTitle({ data, platform, platform_specific_id, start_time, created_at }: Meeting): string {
+  const given = data?.name || data?.title;
+  if (given) return given;
+  const time = start_time || created_at;
+  return platform === "voice_note" && time ? `Voice note, ${format(parseUTCTimestamp(time), "MMM d, HH:mm")}` : platform_specific_id;
+}
+
+// The room of a call made inside Vexa while it runs; null for any other meeting, a planned row with no
+// native id among them.
+export function liveCallRoom(meeting: Meeting): string | null {
+  const room = meeting.platform_specific_id;
+  return meeting.platform === "vexa_call" && meeting.status === "active" && room?.startsWith("call-") ? room : null;
+}
+
 export function isHiddenDeletedMeeting(meeting: Meeting): boolean {
   return meeting.data?.redacted === true || !meeting.platform_specific_id;
 }
@@ -52,13 +69,25 @@ const PINNED_STATUSES = new Set<Meeting["status"]>([
   "scheduled", "requested", "joining", "awaiting_admission", "active", "stopping",
 ]);
 
+/** The ISO forms the server reads: a date and a time joined by `T` or a space, then `Z`, an
+ *  offset as `+HH`, `+HHMM` or `+HH:MM`, or nothing, which means UTC. A date alone is UTC. */
+const TIMED = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(?:([zZ])|([+-]\d{2})(?::?(\d{2}))?)?$/;
+
+function utcTime(value: string): number {
+  const timed = TIMED.exec(value.trim());
+  if (!timed) return Date.parse(value);
+  const [, date, time, z, offsetHours, offsetMinutes] = timed;
+  const zone = z ? "Z" : offsetHours ? `${offsetHours}:${offsetMinutes ?? "00"}` : "Z";
+  return Date.parse(`${date}T${time}${zone}`);
+}
+
 function eventTime(meeting: Meeting): number {
   const scheduled = typeof meeting.data?.scheduled_at === "string"
-    ? Date.parse(meeting.data.scheduled_at) : NaN;
+    ? utcTime(meeting.data.scheduled_at) : NaN;
   if (!Number.isNaN(scheduled)) return scheduled;
-  const start = meeting.start_time ? Date.parse(meeting.start_time) : NaN;
+  const start = meeting.start_time ? utcTime(meeting.start_time) : NaN;
   if (!Number.isNaN(start)) return start;
-  const created = Date.parse(meeting.created_at);
+  const created = utcTime(meeting.created_at);
   return Number.isNaN(created) ? 0 : created;
 }
 

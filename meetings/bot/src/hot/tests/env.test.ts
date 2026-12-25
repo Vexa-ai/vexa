@@ -14,7 +14,7 @@ import {
   hintIsVerdictFor, languageRecheckMsFromEnv,
 } from '../../config/index.js';
 import { DEFAULT_MAX_ACTIVE_MS } from '../../orchestrator/active-cap.js';
-import { NEVER_HEARD_WINDOW_MS } from '../../orchestrator/aloneness/index.js';
+import { NEVER_HEARD_WINDOW_MS, PEOPLE_STILL_HERE_WINDOW_MS } from '../../orchestrator/aloneness/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 let passed = 0, failed = 0;
@@ -83,6 +83,7 @@ const code = [join(HERE, '..', '..'), ...['mixed-pipeline', 'gmeet-pipeline', 'w
     BOT_TRANSCRIPT_RECONFIRM_SEC: DEFAULT_RECONFIRM_SEC,
     BOT_STT_TIMEOUT_SEC: Number(/DEFAULT_STT_REQUEST_TIMEOUT_MS = ([\d_]+)/.exec(code)?.[1].replaceAll('_', '')) / 1000,
     BOT_ALONE_SILENCE_WINDOW_MS: 10 * 60 * 1000, BOT_NEVER_HEARD_WINDOW_MS: NEVER_HEARD_WINDOW_MS.default,
+    BOT_PEOPLE_STILL_HERE_WINDOW_MS: PEOPLE_STILL_HERE_WINDOW_MS.default,
     BOT_MAX_ACTIVE_MS: DEFAULT_MAX_ACTIVE_MS, BOT_STT_CONFIDENCE_FILTER: 'off',
     BOT_LANGUAGE_RECHECK_SEC: languageRecheckMsFromEnv({}) / 1000, VEXA_JITSI_HINT_CUTS: hintIsVerdictFor('jitsi', {}) ? 'on' : 'off',
     VEXA_TEAMS_SECOND_ENTRY: secondEntryWaitMs({ platform: 'teams' }, {}) === undefined ? 'off' : 'on',
@@ -155,12 +156,15 @@ const code = [join(HERE, '..', '..'), ...['mixed-pipeline', 'gmeet-pipeline', 'w
     && speakerLaneConfig('google_meet', {})?.byLanguage === undefined, JSON.stringify(lane));
 }
 {
-  const env: NodeJS.ProcessEnv = { BOT_ALONE_SILENCE_WINDOW_MS: '900000' };
-  const { r } = apply({ schema: 'bot-hot.v1', settings: { capture: { aloneSilenceWindowMs: 600000, csrcDeathMs: 30000 } } }, env);
+  const env: NodeJS.ProcessEnv = { BOT_ALONE_SILENCE_WINDOW_MS: '900000', BOT_PEOPLE_STILL_HERE_WINDOW_MS: '0' };
+  const { r } = apply({ schema: 'bot-hot.v1', settings: { capture: {
+    aloneSilenceWindowMs: 600000, peopleStillHereWindowMs: 600000, csrcDeathMs: 30000,
+  } } }, env);
   check('a value the table keeps for the deployment is never taken from a launch, in bounds or not',
-    env.BOT_ALONE_SILENCE_WINDOW_MS === '900000' && env.VEXA_CSRC_DEATH_MS === '30000'
-    && r.problems.some((p) => p.includes('aloneSilenceWindowMs')) && r.settings.capture?.aloneSilenceWindowMs === undefined, r.problems.join());
-  check('the table marks it so', table.capture.aloneSilenceWindowMs.hot === false);
+    env.BOT_ALONE_SILENCE_WINDOW_MS === '900000' && env.BOT_PEOPLE_STILL_HERE_WINDOW_MS === '0' && env.VEXA_CSRC_DEATH_MS === '30000'
+    && r.problems.some((p) => p.includes('aloneSilenceWindowMs')) && r.settings.capture?.aloneSilenceWindowMs === undefined
+    && r.problems.some((p) => p.includes('peopleStillHereWindowMs')) && r.settings.capture?.peopleStillHereWindowMs === undefined, r.problems.join());
+  check('the table marks them so', table.capture.aloneSilenceWindowMs.hot === false && table.capture.peopleStillHereWindowMs.hot === false);
 }
 {
   const dir = join(HERE, '..', '..', '..', '..', 'shared', 'contracts', 'bot-hot.v1');

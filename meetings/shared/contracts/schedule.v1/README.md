@@ -2,8 +2,7 @@
 
 The schema that governs `schedule(spec)` on the runtime kernel's `Scheduler`: an HTTP-call **request**
 scheduled for future execution, either **one-shot** (`execute_at`) or **recurring** (`cron`), with a
-retry/backoff policy and an idempotency key. Derived from 0.11 `runtime-api`'s real job shape
-(`runtime_api/scheduler.py`).
+retry/backoff policy and an idempotency key.
 
 - `schedule.schema.json` — the source of truth (JSON Schema 2020-12). `$defs`: `ScheduleJob`, `Request`, `Retry`.
 - `validate.mjs` — gate:schema; each golden `<Shape>.<case>.json` validates against `#/$defs/<Shape>`.

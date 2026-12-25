@@ -7,7 +7,7 @@ import { languageRecheckMsFromEnv } from '../../config/index.js';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
 import type { BotPipeline, Transcribe } from '../lane.js';
 import { laneSink } from '../segments.js';
-import { boundedDispose, STOP_TRANSCRIBE_BUDGET_MS } from '../stop-budget.js';
+import { createLaneStop, STOP_TRANSCRIBE_BUDGET_MS, type SttActivity } from '../stop-budget.js';
 
 /** Build the gmeet (per-channel) BotPipeline. The lane is lazy — it begins on the first fed
  *  frame (post-admission), so start() is a no-op and stop() disposes (flush every turn → finalize). */
@@ -20,6 +20,7 @@ export function createGmeetBotPipeline(
   stopBudgetMs: number = STOP_TRANSCRIBE_BUDGET_MS,
   reconfirmSec = 0,
   channelKey?: (channel: number) => string,
+  stt?: SttActivity,
 ): BotPipeline {
   // Progress → the meeting's feed: a viewer sees "catching up (Ns behind)" while transcription is
   // behind capture, and "finishing" while the final pass runs after stop.
@@ -39,19 +40,25 @@ export function createGmeetBotPipeline(
     finalPassMs: stopBudgetMs,
     onProgress: sink.progress ? (p) => report(p) : undefined,
   });
+  const stopLane = createLaneStop(() => lane.dispose(), stopBudgetMs, () => lane.abandon(), stt);
   return {
     async start() { /* lane is lazy — begins on the first fed frame */ },
-    async stop() {
+    async stop(budgetMs?: number) {
       finishing = true;
       const now = lane.progress();
       report({ backlog_s: now.backlogSec, silence_s: now.silentForSec < 0 ? null : now.silentForSec });
-      await boundedDispose(() => lane.dispose(), stopBudgetMs, () => lane.abandon());
+      await stopLane(budgetMs);
       finishing = false;
     },
     feedAudio: (channel, glowName, pcm, tsMs) => lane.feedAudio(channel, glowName, pcm, tsMs),
+    forget: (channel) => lane.forget(channel),
     feedMixedAudio() { /* not the gmeet lane */ },
     recordHint() { /* not the gmeet lane */ },
     missingRanges: () => lane.missingRanges(),
     coverageLine: () => formatCoverage(lane.coverage()),
+    audioLevels: () => {
+      const c = lane.coverage();
+      return { activeRmsP50: c.activeRmsP50, activeRmsP10: c.activeRmsP10, overSilenceSec: c.overSilenceSec, lanes: lane.laneLevels() };
+    },
   };
 }

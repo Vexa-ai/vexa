@@ -7,38 +7,89 @@ A call is an audio or video conversation held on your deployment's own LiveKit m
 room and transcribes the call as people speak. Each person's words are attributed to them, because each
 person sends their own audio track. When the call ends, it is kept as a meeting, like any other.
 
-Vexa supplies the room, the transcriber and the meeting record. The screen people talk in is yours: your
-application gives each participant a LiveKit room token and connects them, for example with
-[LiveKit's React components](https://github.com/livekit/components-js).
+People join from a link, in a browser on a computer or a phone. Each person types the name they are
+shown by, in the call and in the transcript. Someone who is not signed in gets "(guest)" after it. The name itself is not
+checked, for an account either. No outside meeting service takes part:
+the media server, the speech-to-text service and the transcript all run where you run them.
 
-Calls are an optional module. Without the LiveKit server, starting one answers `503 calls_not_deployed`.
+Calls are an optional module. Without the LiveKit server, starting one answers `503 calls_not_deployed`. To have Vexa
+transcribe rooms on a LiveKit server you already run, see [Your own LiveKit server](/how-to/own-livekit).
+
+## Turn calls on
+
+On Docker Compose, from the repository's root:
+
+```bash
+make calls
+```
+
+This starts the whole stack with a LiveKit server beside it and writes a new key pair into
+`meetings/shared/deploy/compose/.env`. Calls then work in a browser on that machine.
+
+For other people's computers and phones, a browser needs `https://`: it gives a page the microphone and camera only there. Publish
+the dashboard [behind your reverse proxy](/deployment#publishing-behind-a-reverse-proxy), send `/rtc` on the same
+name to the LiveKit server, and name it:
+
+```nginx
+location /rtc {
+    proxy_pass http://127.0.0.1:7880;         # LIVEKIT_SIGNAL_PORT
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 86400;
+}
+```
+
+```bash
+make calls CALLS_HOST=vexa.example.com CALLS_IP=203.0.113.10
+```
+
+`CALLS_IP` is the address at which browsers reach this machine; media goes to it directly. Leave it out and the server asks a
+public STUN server for it, and so do the browsers: LiveKit names servers of Google and Twilio, which then see the address of each
+person who joins, and nothing of the call. With `CALLS_IP`, nobody outside is asked. On a network without internet access,
+always give it. Then open the
+[ports](#network-requirements).
+
+On Kubernetes, set `livekit.enabled`: see [Kubernetes](/deployment-kubernetes). Lite has no calls.
 
 ## Hold a call
 
-1. **Start it.**
+1. In the dashboard, choose **Start a call**. You see the call's page before you join: your camera, your microphone and
+   the notice that the call is transcribed.
+2. Join, and **copy the link** for the others. Whoever has the link can join while the call runs. **New link** makes the
+   earlier one open nothing; people already in the call stay.
+3. Talk, turn the camera on, share a screen. You can put a person out, and end the call for everyone. A person who was put out can come back
+   with the link: make a new link to keep them out.
+4. The meeting's page shows the transcript as people speak, and keeps it afterwards. Joining a call gives nobody
+   access to its transcript: see [Share a meeting](/how-to/share-a-meeting).
 
-   ```bash
-   curl -X POST "$API_BASE/bots" \
-     -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
-     -d '{"platform":"vexa_call"}'
-   ```
+### From your own application
 
-   The answer's `native_meeting_id` (`call-…`) is the room's name. The key's owner owns the meeting.
-2. **Let people in.** Your server mints a short-lived
-   [LiveKit access token](https://docs.livekit.io/home/get-started/authentication/) for that room for each
-   participant, signed with the deployment's `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`. Set the
-   participant's `name`: the transcript uses it. Never send the secret to a browser. Rooms are not created by
-   joining, so a token for a name that was never started opens nothing.
-3. **Read the transcript** while the call runs: [over WebSocket](/how-to/stream-transcript) or
-   `GET /transcripts/vexa_call/{native_meeting_id}`.
-4. **Share it** with the people who were in the call: see [Share a meeting](/how-to/share-a-meeting). Joining
-   the room gives nobody access to the transcript.
+The dashboard's page uses the same API your application can.
+
+```bash
+curl -X POST "$API_BASE/bots" -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"platform":"vexa_call"}'                                 # native_meeting_id is the room, call-…
+curl -X POST "$API_BASE/calls/$ROOM/link" -H "X-API-Key: $API_KEY"   # {"room": …, "invite": …}
+curl -X POST "$API_BASE/calls/$ROOM/guest" -H "Content-Type: application/json" \
+  -d '{"invite":"'"$INVITE"'","name":"Ada","transcribe":true}'   # {"url": …, "token": …, "seat": …}
+```
+
+Connect the participant with any [LiveKit client](https://docs.livekit.io/home/client/connect/), using the `url` and
+`token` of that answer. Read the transcript [over WebSocket](/how-to/stream-transcript) or with
+`GET /transcripts/vexa_call/{native_meeting_id}`.
 
 ### Tell people the call is transcribed
 
-The room's metadata carries the transcription notice, so every client can show the same text. Show it before
-you connect a participant's microphone. The transcriber joins as a hidden participant that cannot publish: it
+The page says so before anyone joins. An application of yours must do the same: `POST /calls/{room}/look` answers what to
+tell a person who holds the link, and the room's metadata carries it too. The transcriber joins as a hidden participant that cannot publish: it
 starts with the call and ends with it.
+
+A person can refuse. On the page they switch off **My words are transcribed** before joining, or press **Stop transcribing
+my words** during the call; an application sends `"transcribe": false` when they join, or `POST /calls/{room}/choice` with their `seat` later. The transcriber
+then stops receiving their sound: from that moment nothing of it is transcribed, sent or stored. What they were just
+saying and is not confirmed text yet is thrown away, and its draft disappears. Text confirmed before stays. What others
+say is unaffected, and the page tells nobody else who refused. The person's microphone still reaches the other people in the call.
 
 When someone shares a screen with sound, that sound is transcribed too, as its own speaker:
 "`<name> (shared screen)`". `CALL_TRANSCRIBE_SHARED_SCREEN=false` turns this off; Vexa then does not subscribe
@@ -71,7 +122,8 @@ When the call ends, the meeting completes like any meeting. Its transcript, shar
    - writes the meeting row's id into the room's metadata.
 
    Rooms are never created by joining: the server runs with `room.auto_create: false`.
-2. **Join.** Each participant connects to the LiveKit server with the token your application minted for them.
+2. **Join.** A participant gives the link's secret to meeting-api and gets a token for this one room, for the name and
+   identity meeting-api settled. Their browser connects to the LiveKit server with it.
 3. **Capture.** The listener is the meeting bot without a browser. It joins the room hidden and can
    only subscribe, using `@livekit/rtc-node`. It subscribes to each participant's microphone and, unless
    `CALL_TRANSCRIBE_SHARED_SCREEN=false`, the sound of a screen they share — never to video — and reads it as mono 16 kHz audio, on that participant's own channel, named after them. That channel is fed into the same
@@ -86,6 +138,12 @@ When the call ends, the meeting completes like any meeting. Its transcript, shar
 | Route | Service | Who may call it |
 |---|---|---|
 | `POST /bots {"platform":"vexa_call"}` | meeting-api | a person with any API key (`bot` or `tx`); the caller becomes the owner |
+| `GET /calls` | meeting-api | a person with any API key: whether calls run here |
+| `POST /calls/{room}/link` | meeting-api | the owner; `{"renew": true}` makes a new link |
+| `POST /calls/{room}/join` | meeting-api | a person with any API key who holds the link's secret |
+| `POST /calls/{room}/look`, `POST /calls/{room}/guest` | meeting-api | anyone who holds the link's secret, with no key |
+| `POST /calls/{room}/choice` | meeting-api | a participant, who proves it with the `seat` they got when joining |
+| `DELETE /calls/{room}/participants/{identity}`, `DELETE /calls/{room}` | meeting-api | the owner |
 
 ### Who writes what
 
@@ -111,9 +169,14 @@ Calls are real-time media. Plan the network before you turn them on:
   gateway, or give it its own name.
 - The UDP range must be open in the firewall. The server advertises the address browsers should use:
   `LIVEKIT_USE_EXTERNAL_IP=true` discovers it through STUN, or you can set `LIVEKIT_NODE_IP`.
+- Unless you name a STUN server, browsers are told to ask the public ones of Google and Twilio. With a fixed
+  address none is needed: set `LIVEKIT_STUN_SERVERS=<that address>:3478` (`make calls` with `CALLS_IP` does it), or
+  on Kubernetes `livekit.useExternalIp=false`.
 - Each person in a call uses up to two ports of the UDP range (one connection to send, one to
   receive). The default range of 101 ports therefore carries about 50 people at once across all
   calls. Widen the range for more, and open the wider range in the firewall.
+- On a private network, set `LIVEKIT_NODE_IP` to the server's address there before you turn on TURN.
+  The relay reaches no private address except that one, so without it nobody connects through the relay.
 - Restrictive networks need a relay. Pick by what the network allows:
   - **UDP allowed, but not the media range:** the embedded TURN server on 3478/udp
     (`LIVEKIT_TURN_ENABLED=true` and `LIVEKIT_TURN_DOMAIN`).
@@ -144,6 +207,7 @@ The services' keys:
 | `CALL_FIRST_JOIN_TIMEOUT_SEC` | meeting-api | `30` | `CALL_FIRST_JOIN_TIMEOUT_SEC` | `meetingApi.calls.firstJoinTimeoutSeconds` | how long a new call waits for its first participant |
 | `CALL_MAX_PARTICIPANTS` | meeting-api | `50` | `CALL_MAX_PARTICIPANTS` | `meetingApi.calls.maxParticipants` | the most people one room admits |
 | `CALL_TRANSCRIBE_SHARED_SCREEN` | meeting-api | `true` | `CALL_TRANSCRIBE_SHARED_SCREEN` | `meetingApi.calls.transcribeSharedScreen` | whether the sound of a shared screen is transcribed too, as "`<name> (shared screen)`" |
+| `CALL_OWN_SERVERS` | meeting-api | `false` | `CALL_OWN_SERVERS` | `meetingApi.calls.ownServers` | whether a person may have rooms of [their own LiveKit server](/how-to/own-livekit) transcribed |
 | `CALL_TRANSCRIPTION_SWITCHABLE` | meeting-api | `false` | `CALL_TRANSCRIPTION_SWITCHABLE` | `meetingApi.calls.transcriptionSwitchable` | whether a call may be started untranscribed through the API |
 
 The LiveKit server's own settings:
@@ -152,6 +216,7 @@ The LiveKit server's own settings:
 |---|---|---|---|
 | `LIVEKIT_SIGNAL_BIND`, `LIVEKIT_SIGNAL_PORT` | `livekit.bindAddresses`, `livekit.service.port` | Compose `127.0.0.1:7880`; Helm the pod's IP, port `7880` | where signalling listens; keep it behind your TLS proxy |
 | `LIVEKIT_UDP_PORT_START`, `LIVEKIT_UDP_PORT_END` | `livekit.udpPortStart`, `livekit.udpPortEnd` | `50000`, `50100` | the media range |
+| `LIVEKIT_STUN_SERVERS` | `livekit.stunServers` | LiveKit's public ones; Helm with `useExternalIp: false` the server itself | the STUN servers named to browsers, `host:port` |
 | `LIVEKIT_USE_EXTERNAL_IP`, `LIVEKIT_NODE_IP` | `livekit.useExternalIp`, `livekit.nodeIp` | `false` (Helm `true`), none | the address advertised to browsers |
 | `LIVEKIT_TURN_ENABLED`, `LIVEKIT_TURN_DOMAIN` | `livekit.turn.enabled`, `livekit.turn.domain` | off, none | the embedded TURN server on 3478/udp, and the DNS name browsers dial for it |
 | `LIVEKIT_TURN_TLS_PORT` | `livekit.turn.tlsPort` | off (Helm `0`) | TURN over TLS on this TCP port (5349 recommended; Helm requires a port above 1024) |
@@ -162,7 +227,7 @@ server does not start, and Helm refuses to render.
 
 Set them:
 
-- **Compose:** the `calls` profile (`docker compose --profile calls up -d livekit`). Put the keys in
+- **Compose:** `make calls` writes the keys it needs and turns on the `calls` profile. Put the others in
   `meetings/shared/deploy/compose/.env` and apply them with `docker compose up -d meeting-api` and, for the
   server's own settings, `docker compose --profile calls up -d livekit`. A `restart` does not re-read
   `.env`. See [Deployment](/deployment#calls-optional).
@@ -178,28 +243,31 @@ Set them:
 |---|---|---|
 | **P2** contracts | a call is the sealed `invocation.v1` / `api.v1` / `ws.v1` platform value `vexa_call`; the listener's room is the `invocation.v1` `Call` block | `gate:schema`, `gate:contract-version` |
 | **P3** one owner per domain | the room, the listener and the meeting are meeting-api's | meeting-api `test_call_spawn.py` |
-| **P7** disposable workers | the listener is the ordinary meeting bot without its browser: it boots, joins, emits and dies | bot `call.test.ts` |
+| **P7** disposable workers | the listener is the ordinary meeting bot without its browser: it boots, joins, emits and dies | bot `src/orchestrator/call/tests/session.test.ts` |
 | **P11** we operate media, we do not write it | the media server is unmodified LiveKit (Apache-2.0), pinned by digest | `gate:image-licenses` |
 | **P14** config is a contract | every service key above is declared in `config.v1` and set on Compose and Helm, the two surfaces that carry calls | `gate:config-contract` |
 | **P20** authorize every access | only an authenticated person starts a call and becomes its owner; joining never creates a room; the listener's token names one room | the deny tests below |
-| **P22** guaranteed teardown | an emptied room, a room nobody joined, or the cap ends the call; the room expires on the server too | bot `call.test.ts` |
+| **P22** guaranteed teardown | an emptied room, a room nobody joined, or the cap ends the call; the room expires on the server too | bot `src/orchestrator/call/tests/session.test.ts` |
 
 ### Security
 
 **Who can do what.**
 
 - Any person with an API key can start a call and owns its meeting. Only the owner can share, export or delete it.
-- Who may join the room is your application's decision: a participant token is signed with the server's key, so
-  whoever holds that key admits people. Mint tokens only for people you have authenticated, for one room, and
-  short-lived.
+- Whoever holds the call's link can join it while it runs, and hear it. The link's secret comes after `#`, so a browser
+  sends it to no server in an address; the page sends it in a request's body. A new link shuts the earlier one.
+- A participant's token opens one room, for one identity, and lets them publish and hear. They cannot change their name, their
+  attributes or the room.
 - The listener cannot publish anything. It joins as a hidden LiveKit participant; the
   notice in the room metadata tells everyone that it is there.
 
 **Protections.**
 
-- The API secret signs every token and is held by the LiveKit server, meeting-api and your token issuer.
+- The API secret signs every token and is held by the LiveKit server and meeting-api. No browser gets it.
   On Compose, the runtime loads the whole `.env`, so its environment blanks `LIVEKIT_API_SECRET`.
-- Room metadata is written only by meeting-api.
+- Room metadata is written only by meeting-api. Everyone in the room can read it, and everyone's identity; neither
+  tells which account a person or the owner has.
+- Putting a person out ends the token they hold (`token_revocation` in the LiveKit server's settings).
 - The listener's token is carried in its invocation. It is never stored on the meeting row and never
   logged.
 
@@ -208,6 +276,7 @@ Set them:
 | Test | Proves |
 |---|---|
 | `meetings/meeting-api/vexa_meeting_api/meeting/calls/tests/test_call_spawn.py` · `test_transcription_cannot_be_turned_off_unless_the_deployment_allows_it` | the notice cannot be switched off by a caller |
+| `meetings/meeting-api/vexa_meeting_api/meeting/calls/tests/test_people.py` | a wrong or replaced link, an ended call and a stranger's seat open nothing |
 | `meetings/meeting-api/vexa_meeting_api/meeting/calls/tests/test_livekit_token.py` | the listener is hidden and cannot publish; admin tokens name one room |
 | `meetings/meeting-api/vexa_meeting_api/meeting/calls/tests/test_call_spawn.py` · `test_a_call_over_the_bot_limit_leaves_no_room_behind` | a call refused by the bot limit or the service authority, or whose listener fails to start, leaves no room |
 

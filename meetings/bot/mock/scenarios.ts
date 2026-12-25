@@ -1,7 +1,6 @@
 /**
- * The MOCK BOT scenario library (Lane A · A:V0) — a contract-faithful stand-in for the real bot
- * that lets the BACKEND be validated in isolation (SoC: backend ⊥ worker), at L3, on the real
- * compose stack, with NO browser/STT/GPU. It reuses the bot's REAL `createOrchestrator` + the four
+ * The mock bot's scenarios: a contract-faithful stand-in for the real bot that lets the BACKEND be
+ * tested on its own, on the real compose stack, with no browser, STT or GPU. It reuses the bot's REAL `createOrchestrator` + the four
  * REAL adapters (lifecycle-http · transcript-redis · acts-redis · the recording uploader); only the
  * two heavy ports are faked here:
  *
@@ -9,7 +8,7 @@
  *   Pipeline   → `fakePipeline`    (publishes scenario transcript.v1 segments instead of capturing)
  *
  * Because the orchestrator + adapters are the real ones, the backend sees prod-identical lifecycle.v1
- * emission, and the mock CANNOT emit off-contract (P5/P16, ARCH §5). A scenario drives one backend
+ * emission, and the mock CANNOT emit off-contract. A scenario drives one backend
  * behaviour: normal · join-timeout · reject · crash · immediate-stop · continue · speak-ack ·
  * emit-n-segments · slow-join · recording · silence-left-alone. Selected by env `MOCK_SCENARIO`.
  */
@@ -76,7 +75,7 @@ export function mockSegment(inv: Invocation, i: number, text?: string): Transcri
   };
 }
 
-export interface JoinOpts { onRemovalRef?: (fire: () => void) => void; joinDelayMs?: number; }
+export interface JoinOpts { joinDelayMs?: number; }
 
 /** FakeJoinDriver — reports awaiting_admission, optionally stalls, then returns the scenario verdict
  *  (admitted → also reports active). The real orchestrator turns this into the lifecycle.v1 sequence. */
@@ -89,7 +88,7 @@ export function fakeJoinDriver(sc: Scenario, opts: JoinOpts = {}): JoinDriver {
       if (sc.join === 'admitted') { await report('active'); return 'admitted'; }
       return sc.join;
     },
-    onRemoval(cb) { opts.onRemovalRef?.(cb); return () => { /* */ }; },
+    onRemoval() { return () => { /* the stand-in is never removed */ }; },
     async leave() { /* best-effort no-op */ },
   };
 }

@@ -10,7 +10,9 @@
 #     mint a key) for the probe's lifetime.
 # ADMIN_TOKEN falls back to the release secret's ADMIN_API_TOKEN.
 #
-# Overrides: NAMESPACE (vexa) · RELEASE (vexa) · GATEWAY_URL · VEXA_API_KEY ·
+# Overrides: NAMESPACE (vexa) · RELEASE (vexa) · FULLNAME (<release>-vexa; set it to your fullnameOverride, or
+#            <release>-<nameOverride>) · ADMIN_SECRET (<fullname>-secrets; set it to your secrets.existingSecretName) ·
+#            GATEWAY_URL · VEXA_API_KEY ·
 #            ADMIN_TOKEN · PROBE_MODE · PROBE_* (see journey.sh)
 # =============================================================================
 set -euo pipefail
@@ -19,8 +21,13 @@ ROOT="$(cd "$HERE/../../../.." && pwd)"
 
 NS="${NAMESPACE:-vexa}"
 RELEASE="${RELEASE:-vexa}"
-GW_SVC="$RELEASE-gateway"
-ADMIN_SVC="$RELEASE-admin-api"
+# The chart's names: <fullname>-<part>, each cut to 63 characters with one trailing "-" dropped, as helm's
+# trunc 63 | trimSuffix "-" does.
+chart_name() { local n="${1:0:63}"; echo "${n%-}"; }
+FULLNAME="$(chart_name "${FULLNAME:-$RELEASE-vexa}")"
+GW_SVC="$(chart_name "$FULLNAME-gateway")"
+ADMIN_SVC="$(chart_name "$FULLNAME-admin-api")"
+ADMIN_SECRET="${ADMIN_SECRET:-$(chart_name "$FULLNAME-secrets")}"
 PF_PIDS=()
 cleanup() { for p in "${PF_PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done; }
 trap cleanup EXIT
@@ -46,10 +53,10 @@ fi
 
 if [ -z "${VEXA_API_KEY:-}" ]; then
   if [ -z "${ADMIN_TOKEN:-}" ]; then
-    ADMIN_TOKEN="$(kubectl -n "$NS" get secret "$RELEASE-secrets" \
+    ADMIN_TOKEN="$(kubectl -n "$NS" get secret "$ADMIN_SECRET" \
       -o jsonpath='{.data.ADMIN_API_TOKEN}' 2>/dev/null | base64 -d || true)"
   fi
-  : "${ADMIN_TOKEN:?no VEXA_API_KEY given and no ADMIN_TOKEN (env or $RELEASE-secrets) to mint one with}"
+  : "${ADMIN_TOKEN:?no VEXA_API_KEY given and no ADMIN_TOKEN (env or $ADMIN_SECRET) to mint one with}"
   pf "$ADMIN_SVC" 18857
   VEXA_API_KEY="$(ADMIN_TOKEN="$ADMIN_TOKEN" ADMIN_API_URL="http://127.0.0.1:18857" \
     EMAIL=probe@vexa.ai SCOPES=bot,tx "$ROOT/meetings/shared/deploy/compose/bin/provision-token")"

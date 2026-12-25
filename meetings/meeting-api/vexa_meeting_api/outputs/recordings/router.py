@@ -5,6 +5,8 @@
     ``require_recording_upload_token``), which names the meeting and the session it may write; the
     internal tier is also accepted. Multipart form: ``file`` + ``session_uid`` + media metadata.
     Folds the chunk into ``meeting.data['recordings']`` JSONB. ``include_in_schema=False`` (internal).
+  * **POST /internal/recordings/signal/settle** — a tape in parts is over, or goes because the meeting said no,
+    same token rule.
   * **POST /internal/recordings/hls** — one file of a screen recording, same token rule.
   * **GET /recordings/{recording_id}/hls/{name}** — the playlist of a screen recording and its parts.
   * **GET /recordings** — the caller's recordings (from ``meeting.data``), scoped by the
@@ -18,19 +20,21 @@
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Callable, Optional
 import json
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from pydantic import StrictBool
 
-from vexa_meeting_api.doors.inbound.caller import resolve_user_id
+from vexa_meeting_api.doors.inbound.caller import member_workspaces_of, resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import require_person
+from vexa_meeting_api.machinery import read_log
 from vexa_meeting_api.outputs.recordings.codec import InvalidRecordingChunk
 from vexa_meeting_api.outputs.recordings.deletion import RecordingInAnotherStore, delete_owned_recording
 from vexa_meeting_api.outputs.recordings.download import attachment_name, parse_range
 from vexa_meeting_api.outputs.recordings.errors import (
-    InvalidSignalTape, MeetingNotTerminal, RecordingNotStarted, SessionNotFound,
+    InvalidSignalTape, MeetingNotTerminal, RecordingNotStarted, SessionNotFound, SignalTapeWithdrawn, StorageUnavailable,
 )
 from vexa_meeting_api.outputs.recordings.finalize import finalize_master, master_is_current
 from vexa_meeting_api.outputs.recordings.hls import HLS_FILE, hls_content_type, upload_hls_file
@@ -41,6 +45,8 @@ from vexa_meeting_api.outputs.recordings.media import (
     RECORDING_MEDIA_FORMATS, RECORDING_MEDIA_TYPES, media_content_type,
 )
 from vexa_meeting_api.outputs.recordings.ports import RecordingRepo, Storage
+from vexa_meeting_api.outputs.recordings.signal_tape_marks import mark_if_faulty
+from vexa_meeting_api.outputs.recordings.signal_tape_withdrawal import close_signal_tape, withdraw_signal_tape
 from vexa_meeting_api.outputs.recordings.signal_tapes import SIGNAL_MEDIA_TYPE, upload_signal_tape
 from vexa_meeting_api.outputs.recordings.upload import upload_chunk
 from vexa_meeting_api.outputs.recordings.upload_request import upload_scope
@@ -51,8 +57,13 @@ def build_router(
     storage: Storage,
     *,
     token_secret: Optional[str] = None,
+    tape_fault_days: Optional[int] = None,
+    tape_deleting: Optional[Callable] = None,
 ) -> APIRouter:
-    """The recordings routes over the injected ``RecordingRepo`` + ``Storage`` ports."""
+    """The recordings routes over the injected ``RecordingRepo`` + ``Storage`` ports. ``tape_fault_days``: how long
+    the tape of a call that ended with a fault is marked to be kept; None marks none.
+    ``tape_deleting(user_id, meeting_id)`` is the transcript store's: a tape is withdrawn inside it, and it refuses
+    while a legal hold is in force. Without it there is no route to withdraw one."""
 
     async def _readable(user_id: int, request: Request, *, shared: bool = True) -> list:
         """The recordings this caller may READ: their own, plus the recordings of meetings shared with
@@ -63,24 +74,50 @@ def build_router(
         recs = await repo.list_meeting_recordings(user_id)
         if not shared:
             return recs
-        workspaces = {w.strip() for w in (request.headers.get("x-user-workspaces") or "").split(",")
-                      if w.strip()}
+        workspaces = member_workspaces_of(request.headers.get("x-user-workspaces"))
         raw_mid = request.query_params.get("meeting_id")
         meeting_id = int(raw_mid) if raw_mid and raw_mid.isdigit() else None
         own = {r.get("meeting_id") for r in recs}
         extra = await repo.list_shared_recordings(user_id, workspaces, meeting_id=meeting_id)
         return recs + [r for r in extra if r.get("meeting_id") not in own]
+
+    async def _readable_one(user_id: int, request: Request, recording_id: int) -> Optional[dict]:
+        """The recording ``_readable`` answers for this id, or None. Only the meetings that hold the id are
+        read; whether the caller may read it is decided as ``_readable`` decides it."""
+        workspaces = member_workspaces_of(request.headers.get("x-user-workspaces"))
+        raw_mid = request.query_params.get("meeting_id")
+        asked = int(raw_mid) if raw_mid and raw_mid.isdigit() else None
+        holders = await repo.recording_holders(recording_id)
+        for held in holders:
+            if held["user_id"] == user_id:
+                return {**held["recording"], "meeting_id": held["meeting_id"]}
+        for held in holders:
+            if asked is not None and held["meeting_id"] != asked:
+                continue
+            shared = await repo.list_shared_recordings(user_id, workspaces, meeting_id=held["meeting_id"])
+            rec = next((r for r in shared if r.get("id") == recording_id), None)
+            if rec is not None:
+                return rec
+        return None
     router = APIRouter()
+
+    async def _note_read(request: Request, rec: dict) -> None:
+        """Its details, its playlist, its parts and its ranges are one read of the recording."""
+        await read_log.note_read(request, read_log.RECORDING,
+                                 read_log.What(rec["meeting_id"], recording_id=rec["id"]))
 
     async def _finalize(**kwargs) -> Optional[str]:
         """Every route's single door to ``finalize_master`` — the read paths assemble on read, so a
         chunk the codec cannot parse must surface as unprocessable INPUT (422), never a 500. Only a
         rebuild parses chunks, so an already-assembled master keeps streaming untouched: a good
-        recording's playback can't be turned into a 4xx by this."""
+        recording's playback can't be turned into a 4xx by this. A store that could not say whether the
+        master is there is a 503: asking again may answer."""
         try:
             return await finalize_master(repo, storage, **kwargs)
         except InvalidRecordingChunk as e:
             raise HTTPException(status_code=422, detail=f"Recording chunk cannot be assembled: {e}")
+        except StorageUnavailable as e:
+            raise HTTPException(status_code=503, detail=str(e))
 
     @router.post("/internal/recordings/upload", include_in_schema=False)
     async def internal_upload_recording(
@@ -119,13 +156,19 @@ def build_router(
                 receipt = await upload_signal_tape(
                     repo, storage,
                     token_meeting_id=token_meeting_id,
-                    session_uid=session_uid, data=await file.read(),
+                    session_uid=session_uid, data=file.file,
                     part=part, media_format=media_format,
+                    can_say_no=meta.get("can_say_no") is not False, deleting=tape_deleting,
                 )
             except InvalidSignalTape as e:
                 raise HTTPException(status_code=422, detail=str(e))
             except SessionNotFound as e:
                 raise HTTPException(status_code=404, detail=str(e))
+            except SignalTapeWithdrawn as e:
+                raise HTTPException(status_code=410, detail=str(e))
+            if tape_fault_days is not None:
+                await mark_if_faulty(repo, storage, meeting_id=receipt["meeting_id"], session_uid=session_uid,
+                                     days=tape_fault_days)
             return JSONResponse(content=receipt)
         # Both become path segments of the chunk's object key: only the media a bot records reach it.
         if media_type not in RECORDING_MEDIA_TYPES or media_format not in RECORDING_MEDIA_FORMATS:
@@ -160,6 +203,23 @@ def build_router(
         except InvalidRecordingChunk as e:
             raise HTTPException(status_code=422, detail=str(e))
         return JSONResponse(content=receipt)
+
+    if tape_deleting is not None:
+        @router.post("/internal/recordings/signal/settle", include_in_schema=False)
+        async def internal_settle_signal_tape(session_uid: str = Body(), keep: StrictBool = Body(),
+                                              authorization: Optional[str] = Header(default=None)):
+            """What the bot says of the tape it sent in parts. ``keep``: the meeting ended and nobody said no. Not
+            ``keep``: the meeting said no, so delete the parts and take no more. Same credentials as the upload, so a
+            bot settles the tape of its own run only."""
+            token_meeting_id = upload_scope(authorization, session_uid, token_secret)
+            try:
+                if keep:
+                    return await close_signal_tape(repo, storage, session_uid=session_uid,
+                                                   token_meeting_id=token_meeting_id)
+                return await withdraw_signal_tape(repo, storage, deleting=tape_deleting, session_uid=session_uid,
+                                                  token_meeting_id=token_meeting_id)
+            except SessionNotFound as e:
+                raise HTTPException(status_code=404, detail=str(e))
 
     @router.post("/internal/recordings/hls", include_in_schema=False)
     async def internal_upload_hls(
@@ -238,10 +298,10 @@ def build_router(
     ):
         """Get a single recording and its media files. 404 if the id is not one of your recordings."""
         user_id = resolve_user_id(x_user_id)
-        recs = await _readable(user_id, request)
-        rec = next((r for r in recs if r.get("id") == recording_id), None)
+        rec = await _readable_one(user_id, request, recording_id)
         if rec is None:
             raise HTTPException(status_code=404, detail="Recording not found")
+        await _note_read(request, rec)
         return JSONResponse(content=rec)
 
     @router.delete("/recordings/{recording_id}", dependencies=[Depends(require_person)])
@@ -280,8 +340,7 @@ def build_router(
     ):
         user_id = resolve_user_id(x_user_id)
         # Find which meeting owns this recording (scoped to the caller).
-        recs = await _readable(user_id, request)
-        rec = next((r for r in recs if r.get("id") == recording_id), None)
+        rec = await _readable_one(user_id, request, recording_id)
         if rec is None:
             raise HTTPException(status_code=404, detail="Recording not found")
         mf = next((m for m in rec.get("media_files", []) if m.get("type") == type), None)
@@ -290,6 +349,7 @@ def build_router(
         )
         if master_key is None:
             raise HTTPException(status_code=404, detail="No such media file to finalize")
+        await _note_read(request, rec)
         # The dashboard player (api.ts getRecordingMasterStreamUrl) reads ``raw_url`` and streams it via
         # the proxy — the master metadata (``storage_path``) alone is not playable. Point it at the byte
         # route below so playback actually resolves (recordings P3: master byte stream).
@@ -317,13 +377,18 @@ def build_router(
     ):
         """A screen recording, as HLS: ``playlist.m3u8``, then the parts it names, on this same path."""
         user_id = resolve_user_id(x_user_id)
-        rec = next((r for r in await _readable(user_id, request) if r.get("id") == recording_id), None)
+        rec = await _readable_one(user_id, request, recording_id)
         media = next((m for m in (rec or {}).get("media_files", []) if m.get("type") == "hls"), None)
         if media is None or not HLS_FILE.fullmatch(name):
             raise HTTPException(status_code=404, detail="No such recording file")
         key = f"{media['storage_path'].rsplit('/', 1)[0]}/{name}"
-        if not await storage.exists(key):
+        try:
+            there = await storage.exists(key)
+        except StorageUnavailable as e:
+            raise HTTPException(status_code=503, detail=str(e))
+        if not there:
             raise HTTPException(status_code=404, detail="No such recording file")
+        await _note_read(request, rec)
         return Response(content=await storage.get(key), media_type=hls_content_type(name),
                         headers={"Cache-Control": "private, no-store"})
 
@@ -341,8 +406,7 @@ def build_router(
         # Stream the finalized master bytes from object storage (recordings P3). The player fetches
         # /master first (which finalizes), then this; finalize-on-read here too as a safety net.
         user_id = resolve_user_id(x_user_id)
-        recs = await _readable(user_id, request)
-        rec = next((r for r in recs if r.get("id") == recording_id), None)
+        rec = await _readable_one(user_id, request, recording_id)
         if rec is None:
             raise HTTPException(status_code=404, detail="Recording not found")
         mf = next(
@@ -392,6 +456,7 @@ def build_router(
         else:
             start, end = rng
             status, headers = 206, {"Content-Range": f"bytes {start}-{end}/{total}"}
+        await _note_read(request, rec)
         length = end - start + 1
         headers = {"Accept-Ranges": "bytes", **headers, "Content-Length": str(length), **disposition}
         if length <= 0:

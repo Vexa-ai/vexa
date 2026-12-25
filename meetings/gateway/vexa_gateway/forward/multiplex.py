@@ -94,9 +94,7 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
     # HTTP SecurityMiddleware does not intercept /ws (Starlette middleware is HTTP-only).
     # guard_ws runs before ws.accept(), so a refused address gets an HTTP 403 to its upgrade request
     # and never a socket.
-    from vexa_gateway.admission.ratelimit import env_truthy
-
-    if env_truthy(os.getenv("GUARD_WS_ENABLED")):
+    if declared_settings.env_truthy(os.getenv("GUARD_WS_ENABLED")):
         from vexa_gateway.admission.address_guard import guard_ws
         from starlette.exceptions import WebSocketException
 

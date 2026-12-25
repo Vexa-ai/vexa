@@ -110,6 +110,8 @@ check('text candidates lead with [data-tid="closed-caption-text"]',
   h.tick(1000); h.tick(1000);
   check('caption self filtering is exact and preserves Vexa Petrova',
     h.captions.length === 1 && h.captions[0]?.speaker === 'Vexa Petrova', JSON.stringify(h.captions));
+  check('the log tells of the caption, not who or what',
+    h.logs.some((l) => l.includes('CAPTION')) && !h.logs.some((l) => /Petrova|human/.test(l)), JSON.stringify(h.logs));
   h.destroy();
 }
 
@@ -123,6 +125,29 @@ check('text candidates lead with [data-tid="closed-caption-text"]',
   check('tail: destroy flushes the pending entry', h.captions.length === 1, JSON.stringify(h.captions));
   check('tail: the flushed entry is marked stable:false',
     h.captions[0]?.stable === false && h.captions[0]?.speaker === 'Tariq B', JSON.stringify(h.captions[0]));
+}
+
+// ── A caption in another script refines in place like any other ───────────
+{
+  const rows = [captionRow('Ivan', 'мы должны')];
+  const h = harness(e('body', {}, [hostWrapper(rows)]));
+  rows[0].kids[1].text = 'мы должны выпустить'; h.tick(120);
+  rows[0].kids[1].text = 'Мы должны выпустить это.'; h.tick(120);
+  h.tick(1000);
+  check('cyrillic: a refined entry is one caption with its final text',
+    h.captions.length === 1 && h.captions[0]?.text === 'Мы должны выпустить это.', JSON.stringify(h.captions));
+  h.destroy();
+}
+{
+  // Teams may change only an accent while refining, or send a letter composed once and decomposed once.
+  const rows = [captionRow('Ana', 'send the resume')];
+  const h = harness(e('body', {}, [hostWrapper(rows)]));
+  rows[0].kids[1].text = 'send the re\u0301sume\u0301 today'; h.tick(120);
+  rows[0].kids[1].text = 'Send the r\u00e9sum\u00e9 today.'; h.tick(120);
+  h.tick(1000);
+  check('accents: a refined entry is one caption with its final text',
+    h.captions.length === 1 && h.captions[0]?.text === 'Send the r\u00e9sum\u00e9 today.', JSON.stringify(h.captions));
+  h.destroy();
 }
 
 finish('teams captions, entries');

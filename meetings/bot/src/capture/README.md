@@ -11,6 +11,7 @@ contain. Values cross as plain data through functions named `__vexa*`.
 | `index.ts` | The folder's one door for the entry point. |
 | `bridge.ts` | Exposes the functions the page calls, starts the page capture of the platform's lane, returns its stop. |
 | `capture-loader.ts` | Which capture script this launch injects: the signed bundle its hot configuration names, or the file in the image. |
+| `frame-intake.ts` | Frames from the page into the gate ([`refusal/`](../refusal/README.md)), and what passes it into the tape and the lane. |
 | `frame-taps.ts` | Per frame: a copy for telemetry, and a loudness reading for "is anyone still here". |
 | `speaker-hints.ts` | "Who is lit" from the page, on the audio's clock. |
 | `transport-edges.ts` | RTP contributing-source edges: where a turn starts and ends. |
@@ -24,6 +25,7 @@ contain. Values cross as plain data through functions named `__vexa*`.
 | `recording-tap.ts` | Recording chunks from the page to the recording sink. |
 | `speak.ts` | The bot speaks: the microphone button and the player. |
 | `chat-send.ts` | The bot writes a chat line, confirmed once it shows. |
+| `chat-reading.ts` | Whether the bot reads the meeting's chat right now, so a stop word written there is heard. |
 | `page/` | What runs inside the meeting page. |
 
 Read `bridge.ts` first, then the `page/` file of one platform, then the sink its signals reach.

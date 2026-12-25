@@ -60,7 +60,7 @@ async def upload_hls_file(
 
     def _fold(recs):
         live = next((r for r in recs if r.get("id") == recording_id), None)
-        if live is None or live.get("deletion_pending"):
+        if live is None or live.get("deletion_pending") or live.get("silenced_at"):
             raise RecordingDeleted
         if name != HLS_PLAYLIST:
             return recs, None

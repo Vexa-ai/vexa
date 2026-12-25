@@ -24,6 +24,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchPersistentBrowser, type BrowserContext } from '@vexa/remote-browser';
 import { startCaptureBridge } from '../bridge.js';
+import { createRefusalGate } from '../../refusal/gate.js';
 import { isBotOnlyRoster, type RosterScan } from '../../orchestrator/aloneness/roster.js';
 import type { BotPipeline, HintCounters } from '../../transcription/lane.js';
 import type { Invocation } from '../../config/index.js';
@@ -106,7 +107,7 @@ async function main(): Promise<void> {
       observeOtherSpeaking() { othersSpeaking++; },
       snapshot() { return { available: readyCalls > 0 }; },
     };
-    const stop = await startCaptureBridge(page, inv, pipeline, undefined, undefined, activity);
+    const stop = await startCaptureBridge(page, inv, pipeline, createRefusalGate(), undefined, undefined, activity);
 
     // #866 — mixed lane (Teams here) must latch ready when the mix destination exists, even with
     // ZERO remote audio frames. Waiting on the first gated PCM frame made empty-room left_alone
@@ -158,7 +159,7 @@ async function main(): Promise<void> {
     await zoomPage.evaluate('globalThis.__name = globalThis.__name || ((t, v) => t);');
     let zoomReady = 0;
     const presence: number[] = [];
-    const stopZoom = await startCaptureBridge(zoomPage, { ...inv, platform: 'zoom' }, pipeline, undefined, undefined, {
+    const stopZoom = await startCaptureBridge(zoomPage, { ...inv, platform: 'zoom' }, pipeline, createRefusalGate(), undefined, undefined, {
       ready() { zoomReady++; }, unavailable() { /* unused */ }, observeRemoteEnergy() { /* unused */ },
       observeStreamPresence(n) { presence.push(n); },
       snapshot() { return { available: zoomReady > 0 }; },

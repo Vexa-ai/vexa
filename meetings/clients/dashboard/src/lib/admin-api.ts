@@ -2,7 +2,7 @@
 import { withBasePath } from "@/lib/base-path";
 import type {
   VexaUser,
-  VexaUserWithTokens,
+  AdminKey,
   CreateUserRequest,
   UpdateUserRequest,
   CreateTokenResponse,
@@ -46,9 +46,9 @@ export const adminAPI = {
     return Array.isArray(data) ? data : data.users || [];
   },
 
-  async getUser(userId: string): Promise<VexaUserWithTokens> {
+  async getUser(userId: string): Promise<VexaUser> {
     const response = await fetch(withBasePath(`/api/admin/users/${userId}`));
-    return handleResponse<VexaUserWithTokens>(response);
+    return handleResponse<VexaUser>(response);
   },
 
   async getUserByEmail(email: string): Promise<VexaUser> {
@@ -77,6 +77,11 @@ export const adminAPI = {
   // ==========================================
   // Tokens
   // ==========================================
+
+  async listTokens(userId: string): Promise<AdminKey[]> {
+    const response = await fetch(withBasePath(`/api/admin/users/${userId}/tokens`));
+    return handleResponse<AdminKey[]>(response);
+  },
 
   async createToken(userId: string): Promise<CreateTokenResponse> {
     const response = await fetch(withBasePath(`/api/admin/users/${userId}/tokens`), {

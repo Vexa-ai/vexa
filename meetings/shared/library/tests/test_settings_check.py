@@ -93,7 +93,8 @@ def test_a_capability_the_declaration_lacks_is_a_bug(tmp_path):
         check(tmp_path, {"keys": [{"key": "A", "class": "capability", "capability": "none"}]})
 
 
-@pytest.mark.parametrize("status, kind", [(401, "unauthorized"), (402, "exhausted"), (404, "invalid_endpoint")])
+@pytest.mark.parametrize("status, kind", [(401, "unauthorized"), (402, "exhausted"), (404, "invalid_endpoint"),
+                                          (500, "unreachable"), (503, "unreachable")])
 def test_a_refused_live_check_lowers_the_capability(tmp_path, endpoint, status, kind):
     endpoint.status = status
     settings = check(tmp_path)
@@ -102,6 +103,44 @@ def test_a_refused_live_check_lowers_the_capability(tmp_path, endpoint, status, 
     assert (row["state"], row["probe"]["kind"]) == (MISCONFIGURED, kind)
     assert settings.capability_state("stt", env) == CONFIGURED
     assert settings.cached_probe_verdict("stt")["kind"] == kind
+
+
+def _with_ttl(ttl_s):
+    stt = DECLARATION["capabilities"]["stt"]
+    return {**DECLARATION, "capabilities": {"stt": {**stt, "probe": {**stt["probe"], "ttl_s": ttl_s}}}}
+
+
+def test_a_config_fault_stands_for_its_probe_life_and_an_ok_only_for_max_age(tmp_path, endpoint):
+    endpoint.status = 402
+    settings = check(tmp_path, _with_ttl(900))
+    env = {**SET, "STT_URL": endpoint.url, "STT_KEY": "k"}
+    settings.preflight(env)
+    settings._probes["stt"]["at"] -= 120
+    assert settings.cached_probe_verdict("stt", max_age_s=60)["kind"] == "exhausted"
+    settings._probes["stt"]["at"] -= 900
+    assert settings.cached_probe_verdict("stt", max_age_s=60) is None
+
+    endpoint.status = 200
+    settings.forget_probes()
+    settings.preflight(env)
+    assert settings.cached_probe_verdict("stt", max_age_s=60)["ok"] is True
+    settings._probes["stt"]["at"] -= 120
+    assert settings.cached_probe_verdict("stt", max_age_s=60) is None
+
+
+def test_a_fault_that_is_over_is_cleared_by_the_next_health_check_within_three_minutes(tmp_path, endpoint):
+    endpoint.status = 402
+    settings = check(tmp_path, _with_ttl(900))
+    env = {**SET, "STT_URL": endpoint.url, "STT_KEY": "k"}
+    settings.preflight(env)
+    endpoint.status = 200
+    settings._probes["stt"]["at"] -= 170
+    settings.capability_health(env)
+    assert settings.cached_probe_verdict("stt", max_age_s=60)["kind"] == "exhausted"
+    assert len(endpoint.asked) == 1
+    settings._probes["stt"]["at"] -= 11
+    assert settings.capability_health(env)["stt"]["state"] == CONFIGURED
+    assert settings.cached_probe_verdict("stt", max_age_s=60)["ok"] is True
 
 
 def test_the_live_check_sends_real_audio_once_and_remembers_the_answer(tmp_path, endpoint):
@@ -216,6 +255,12 @@ def test_a_redirect_to_another_host_is_named_and_gets_no_key(tmp_path, endpoint)
     row = check(tmp_path).preflight(env)["capabilities"]["stt"]
     assert (row["state"], row["probe"]["kind"]) == (MISCONFIGURED, "redirected")
     assert "redirects" in row["probe"]["reason"] and len(endpoint.asked) == 1
+
+
+def test_a_redirect_from_https_to_http_on_the_same_host_names_the_scheme():
+    asked = urllib.request.Request("https://a.example/x", data=b"x", headers={"Authorization": "Bearer k"})
+    with pytest.raises(_Redirected, match="host, port or scheme"):
+        _SameHost().redirect_request(asked, None, 307, "", {}, "http://a.example/x")
 
 
 def former(tmp_path, kind, listed, **more):
@@ -550,3 +595,71 @@ def _empty(tmp_path):
     path = tmp_path / "config.v1.json"
     path.write_text(json.dumps({"service": "example", "keys": []}))
     return path
+
+
+def test_a_model_list_refresh_does_not_lift_a_fault_that_audio_found(tmp_path, monkeypatch):
+    declaration = json.loads(json.dumps(DECLARATION))
+    probe = declaration["capabilities"]["stt"]["probe"]
+    probe["ttl_s"] = 900
+    probe["http"]["model_refresh"] = {"mode_key": "MODE", "model_key": "MODEL"}
+    settings = check(tmp_path, declaration)
+    env = {**SET, "STT_URL": "http://a.example", "STT_KEY": "k", "MODE": "models"}
+    now, asked = [1000.0], []
+    monkeypatch.setattr("vexa_shared.settings_check.check.time.monotonic", lambda: now[0])
+
+    def answer(spec, _env):          # the token reads the model list but cannot pay for audio
+        models = "discover_model" in spec["http"]
+        asked.append("models" if models else "audio")
+        return dict(PASSED) if models else {"ok": False, "kind": "exhausted", "reason": "cannot pay"}
+    monkeypatch.setattr("vexa_shared.settings_check.check.run_probe", answer)
+    rows = [settings.preflight(env)["capabilities"]["stt"]]
+    for _ in range(3):
+        now[0] += 61
+        rows.append(settings.capability_health(env)["stt"])
+    assert [r["state"] for r in rows] == [MISCONFIGURED] * 4
+    assert "models" not in asked
+
+
+
+def model_list_service(tmp_path, monkeypatch, answers):
+    """A service in model-list mode whose list and audio answer ``answers["models"]`` and ``answers["audio"]``,
+    and a function that moves its clock by ``seconds`` and gives the row."""
+    declaration = json.loads(json.dumps(DECLARATION))
+    probe = declaration["capabilities"]["stt"]["probe"]
+    probe["ttl_s"] = 900
+    probe["http"]["model_refresh"] = {"mode_key": "MODE", "model_key": "MODEL"}
+    settings = check(tmp_path, declaration)
+    env = {**SET, "STT_URL": "http://a.example", "STT_KEY": "k", "MODE": "models"}
+    now, asked = [1000.0], []
+    monkeypatch.setattr("vexa_shared.settings_check.check.time.monotonic", lambda: now[0])
+
+    def answer(spec, _env):
+        kind = "models" if "discover_model" in spec["http"] else "audio"
+        asked.append(kind)
+        return dict(answers[kind])
+    monkeypatch.setattr("vexa_shared.settings_check.check.run_probe", answer)
+    first = settings.preflight(env)["capabilities"]["stt"]
+
+    def later(seconds):
+        now[0] += seconds
+        return settings.capability_health(env)["stt"]
+    return first, later, asked
+
+
+def test_a_model_list_that_refuses_a_key_that_transcribes_refuses_nothing(tmp_path, monkeypatch):
+    first, later, asked = model_list_service(tmp_path, monkeypatch, {"models": REFUSED, "audio": PASSED})
+    rows = [first] + [later(61) for _ in range(3)]
+    assert [r["state"] for r in rows] == [CONFIGURED] * 4
+    # the list's refusal is settled by audio once; audio at the declared interval stands for the list after it
+    assert asked == ["audio", "models", "audio"]
+    assert later(900)["state"] == CONFIGURED and asked[-1] == "audio"
+
+
+def test_a_key_revoked_after_the_start_refuses_starts_when_the_model_list_refuses_it(tmp_path, monkeypatch):
+    answers = {"models": PASSED, "audio": PASSED}
+    first, later, asked = model_list_service(tmp_path, monkeypatch, answers)
+    assert first["state"] == CONFIGURED and later(61)["state"] == CONFIGURED
+    answers.update(models=REFUSED, audio=REFUSED)           # the key is revoked
+    row = later(61)
+    assert (row["state"], row["probe"]["kind"]) == (MISCONFIGURED, "unauthorized")
+    assert asked[-2:] == ["models", "audio"]

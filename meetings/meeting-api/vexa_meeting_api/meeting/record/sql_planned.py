@@ -3,8 +3,11 @@ from __future__ import annotations
 
 from typing import Optional
 
+from vexa_meeting_api.meeting.record.planned_time import set_time
 from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
+from vexa_meeting_api.meeting.retention.hold import assert_not_held, plan_loses
 from vexa_meeting_api.meeting.sharing.sql import owned_by
+from vexa_meeting_api.outputs.transcripts.ports import meeting_is_erased
 from vexa_meeting_api.outputs.transcripts.segment_time import iso_utc
 
 
@@ -45,10 +48,7 @@ class SqlPlannedMeetings:
             prev_at = data.get("scheduled_at")
             new_at = scheduled_at if status == "scheduled" else None
             meeting.status = status
-            if status == "scheduled":
-                data["scheduled_at"] = new_at
-            else:
-                data.pop("scheduled_at", None)
+            set_time(data, new_at, by_user=True)
             meeting.data = data
             flag_modified(meeting, "data")
             await db.commit()
@@ -94,6 +94,8 @@ class SqlPlannedMeetings:
         """Insert a PLANNED row (intent status, no bot). Takes the SAME per-user advisory lock as
         ``bots.spawn``'s ``create_meeting_guarded`` so planned-create serializes with concurrent spawns
         and calendar sync; the unique partial index remains the DB-level backstop (→ duplicate).
+        A calendar's event is planned once: a second non-terminal row of the same calendar and
+        ``calendar_uid`` is refused as a duplicate under that lock, link or no link.
 
         ``auto_join_last_attempt``/``auto_join_error`` seed the row with a backoff already earned
         elsewhere — calendar sync passes them when this row replaces a terminal one the auto-join
@@ -156,6 +158,17 @@ class SqlPlannedMeetings:
                 )).scalars().first()
                 if dup is not None:
                     return {"error": "duplicate"}
+            if calendar_uid and calendar_source:
+                same_event = (await db.execute(
+                    select(Meeting.id).where(
+                        Meeting.user_id == user_id,
+                        Meeting.status.notin_(("completed", "failed")),
+                        Meeting.data["calendar_uid"].astext == str(calendar_uid),
+                        Meeting.data["calendar_connection_id"].astext == str(calendar_source["id"]),
+                    )
+                )).scalars().first()
+                if same_event is not None:
+                    return {"error": "duplicate"}
             m = Meeting(
                 user_id=user_id, platform=platform, platform_specific_id=native_meeting_id,
                 status=status, data=data,
@@ -194,6 +207,8 @@ class SqlPlannedMeetings:
             if meeting is None:
                 return None
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+            if meeting_is_erased(data):      # ended and deleted since the sync read it: no invitation comes back
+                return self._planned_row(meeting)
             if calendar_uid:
                 data["calendar_uid"] = calendar_uid
             if calendar_sources:
@@ -229,6 +244,8 @@ class SqlPlannedMeetings:
             if meeting.status not in ("idle", "scheduled"):
                 return {"error": "conflict"}
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
+            if plan_loses(data, updates):
+                await assert_not_held(db, meeting)
 
             if "native_meeting_id" in updates:
                 new_platform = updates.get("platform") or meeting.platform
@@ -258,12 +275,8 @@ class SqlPlannedMeetings:
                 else:
                     data.pop("title", None)
             if "scheduled_at" in updates:
-                if updates["scheduled_at"]:
-                    data["scheduled_at"] = updates["scheduled_at"]
-                    meeting.status = "scheduled"
-                else:
-                    data.pop("scheduled_at", None)
-                    meeting.status = "idle"
+                set_time(data, updates["scheduled_at"], by_user=bool(updates.get("scheduled_at_user_set")))
+                meeting.status = "scheduled" if updates["scheduled_at"] else "idle"
             if "workspace_id" in updates:
                 if updates["workspace_id"]:
                     # an explicit bind is the USER's choice — it also lifts any series tombstone
@@ -287,8 +300,8 @@ class SqlPlannedMeetings:
                         data[key] = updates[key]
                     else:
                         data.pop(key, None)
-            # A row that is given a link no longer waits for one.
-            if "auto_join_waiting" in updates or updates.get("native_meeting_id"):
+            # A row whose link is set or taken off no longer waits for one, unless the same patch says so.
+            if "auto_join_waiting" in updates or "native_meeting_id" in updates:
                 if updates.get("auto_join_waiting"):
                     data["auto_join_waiting"] = updates["auto_join_waiting"]
                 else:

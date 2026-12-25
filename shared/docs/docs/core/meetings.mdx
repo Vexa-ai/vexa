@@ -20,7 +20,7 @@ with fixtures collected from real meetings driving the tests at every scale.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account).
-Self-hosted: `make all` prints a key when the stack comes up.
+Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
 
 ## The lifecycle — one meeting, one row
 
@@ -31,12 +31,12 @@ invitees, and the eventual transcript all live together:
 | Phase | Statuses | Owned by |
 |---|---|---|
 | **Planned** | `idle` (no time) · `scheduled` (time set) | you — create/edit/delete freely |
-| **Live** | `requested → joining → awaiting_admission → active → stopping` | the bot lifecycle FSM |
+| **Live** | `queued` (over the account's bot limit, with its queue on) → `requested → joining → awaiting_admission` (→ `needs_help`) `→ active → stopping` | the admission queue, then the bot lifecycle FSM |
 | **Done** | `completed` · `failed` | terminal |
 
 Terminal lifecycle events carry a completion reason. `left_alone` means the active meeting produced no
 remote microphone audio for its configured silence window (10 minutes by default), covering both an empty
-room and a silent bots-only room. On Zoom, Teams and Jitsi a bot that has heard nobody yet waits 15 minutes. Qualifying remote speech resets the full
+room and a silent bots-only room. On Zoom, Teams and Jitsi a bot that has heard nobody yet waits 15 minutes. A deployment may set a longer silence for a room whose page still names somebody besides the bot, another named note-taker included (`BOT_PEOPLE_STILL_HERE_WINDOW_MS`, off by default; Teams and Google Meet). Qualifying remote speech resets the full
 window; local bot speech does not. If capture is unavailable, the detector fails closed and keeps the bot
 seated. The deliberate trade is that a human who remains silent for the whole window is also treated as an
 ended meeting; callers can raise the per-meeting window with `automatic_leave.max_time_left_alone`.
@@ -101,7 +101,8 @@ transcript streams live over the [API](/api/meetings) and WebSocket.
 
 ### Share — named people, or a link
 
-Share one meeting's transcript with the people you name, or with anyone who holds a link. Both are
+Share one meeting's transcript with the people you name, or with any signed-in user of this
+deployment who holds a link. Both are
 grants on that meeting: you can list them and take them back. See
 [Share a meeting](/how-to/share-a-meeting).
 
@@ -144,7 +145,7 @@ enter another as a meeting of yours (`POST /meetings/import`). See
 - **P23 one writer.** meeting-api is the only writer of the meeting feed; `gate:dataflow` checks the
   chart in `shared/docs/calm/architecture.calm.json`.
 - **P20 and the stream.** Deny tests under `gate:python`, in
-  `meetings/meeting-api/tests/`: `test_segment_entry_auth.py`
-  (`test_a_bot_cannot_write_another_meetings_transcript`), `test_collector_api.py`
-  (`test_get_transcript_other_user_is_404`), `test_lifecycle_machine.py` (`test_illegal_edges`).
+  `meetings/meeting-api/vexa_meeting_api/`: `outputs/transcripts/tests/test_segment_entry_signed.py`
+  (`test_a_bot_cannot_write_another_meetings_transcript`), `outputs/transcripts/tests/test_read_routes.py`
+  (`test_get_transcript_other_user_is_404`), `bots/lifecycle/tests/test_status.py` (`test_illegal_edges`).
 - **P22 teardown.** Stopping a bot is guaranteed by the meeting-lifecycle eval under `gate:python`.

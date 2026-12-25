@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import zlib
 from dataclasses import dataclass, field
 from typing import Any, Optional
@@ -23,6 +24,9 @@ CURSOR_BUDGET = 3800
 MAX_HELD = 32
 #: Access as the cursor spells it.
 ACCESS_MARKS = {OWNER: "o", VIEWER: "v", WORKSPACE: "w"}
+#: A call's id as the cursor holds it: ASCII digits only, as long as a meeting id can be (a Postgres
+#: integer has at most ten digits).
+_PLAIN_ID = re.compile(r"[0-9]{1,10}")
 
 
 @dataclass
@@ -39,16 +43,18 @@ class Following:
 
     @classmethod
     def from_cursor(cls, cursor: str) -> "Following":
-        """The state a cursor carries, keeping only plain ids and at most `MAX_HELD` of them.
-        An empty or unreadable cursor is a first read."""
+        """The state a cursor carries, keeping only plain ids and at most `MAX_HELD` of them, and only the
+        marks of the shape this module writes: a call whose mark is not one keeps its id with no mark, so it
+        is followed from its end, as on a first read. An empty or unreadable cursor is a first read."""
         held = decode_cursor(cursor)
         if held is None:
             return cls()
         read_to = held.get("m") if isinstance(held.get("m"), dict) else {}
         seen = held.get("s") if isinstance(held.get("s"), dict) else {}
-        ids = sorted({k for k in set(seen) | set(read_to) if str(k).isdigit()}, key=int)[:MAX_HELD]
+        ids = sorted({k for k in set(seen) | set(read_to) if _PLAIN_ID.fullmatch(str(k))}, key=int)[:MAX_HELD]
         return cls(seen={k: v for k, v in seen.items() if k in ids},
-                   read_to={k: v for k, v in read_to.items() if k in ids}, first=False)
+                   read_to={k: (v if _well_formed(v) else None) for k, v in read_to.items() if k in ids},
+                   first=False)
 
     def held_ids(self) -> "list[str]":
         """Every call the cursor holds."""
@@ -70,6 +76,17 @@ class Following:
     def to_cursor(self) -> str:
         """The cursor for the next read, within `CURSOR_BUDGET`."""
         return fit_cursor({"m": self.read_to, "s": self.seen})
+
+
+def _well_formed(mark: Any) -> bool:
+    """A mark as `Following.read_to` describes it: whole numbers for `n` and `w`, and `h` a map of
+    strings."""
+    if not isinstance(mark, dict):
+        return False
+    if any(key in mark and not (type(mark[key]) is int and mark[key] >= 0) for key in ("n", "w")):
+        return False
+    known = mark.get("h", {})
+    return isinstance(known, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in known.items())
 
 
 def fit_cursor(state: dict, budget: int = None) -> str:

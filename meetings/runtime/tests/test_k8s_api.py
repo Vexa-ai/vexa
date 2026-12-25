@@ -213,6 +213,41 @@ def test_list_refused_is_empty_never_a_crash(monkeypatch):
     assert K8sBackend(namespace="ns").list_workload_containers() == []
 
 
+def test_running_list_tells_a_refusal_from_no_pod(monkeypatch):
+    FakeApi().install(monkeypatch)
+    assert K8sBackend(namespace="ns").list_workload_containers(running_only=True) == []
+    FakeApi(fail={("GET", "pods"): (403, "Forbidden")}).install(monkeypatch)
+    assert K8sBackend(namespace="ns").list_workload_containers(running_only=True) is None
+
+
+class _Clock:
+    """A monotonic clock that each call to the API server moves on by ``spent`` seconds."""
+
+    def __init__(self, api, spent: float):
+        self.now, self.api, self.spent = 100.0, api, spent
+        self.calls = 0
+
+    def monotonic(self) -> float:
+        self.now += self.spent * (len(self.api.calls) - self.calls)
+        self.calls = len(self.api.calls)
+        return self.now
+
+
+def test_a_running_list_with_a_timeout_bounds_the_whole_listing(monkeypatch):
+    api = FakeApi().install(monkeypatch)
+    monkeypatch.setattr(k8s_backend, "time", _Clock(api, 2.0))
+    K8sBackend(namespace="ns").list_workload_containers(running_only=True, timeout_s=3.0)
+    K8sBackend(namespace="ns").list_workload_containers()
+    assert api.timeouts == [3.0, 1.0, None, None]
+
+
+def test_a_running_list_that_runs_out_of_its_time_did_not_answer(monkeypatch):
+    api = FakeApi().install(monkeypatch)
+    monkeypatch.setattr(k8s_backend, "time", _Clock(api, 3.0))
+    assert K8sBackend(namespace="ns").list_workload_containers(running_only=True, timeout_s=3.0) is None
+    assert api.timeouts == [3.0]
+
+
 # ── verb delete: graceful, forced, after an exit ────────────────────────────────────────────────
 
 def test_terminate_deletes_with_the_stop_grace_and_kill_and_cleanup_with_zero(monkeypatch):
@@ -246,7 +281,7 @@ def test_an_api_outage_is_an_unknown_state_never_an_exit(monkeypatch, caplog):
     api.install(monkeypatch)
     del api.fail[("GET", "pods")]
     api.pods.pop(h._impl)
-    assert be.exit_code(h) == 0
+    assert be.exit_code(h) not in (None, 0)              # gone, and no exit was seen: not a clean one
 
 
 def test_an_observed_exit_deletes_the_pod_with_its_own_grace(monkeypatch):

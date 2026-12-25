@@ -48,3 +48,10 @@ def test_a_spawned_pod_is_not_a_cluster_client():
                         namespace=None, resources=None)
         assert pod["spec"]["automountServiceAccountToken"] is False
         assert pod["spec"]["enableServiceLinks"] is False
+
+
+def test_a_pod_ended_by_the_cluster_gets_the_runtime_s_stop_grace(monkeypatch):
+    monkeypatch.setenv("RUNTIME_STOP_GRACE_SEC", "60")
+    pod = build_pod(name="vexa-b", workload_id="b", runnable=_profile("meeting-bot"), env={},
+                    namespace=None, resources=None)
+    assert pod["spec"]["terminationGracePeriodSeconds"] == 60

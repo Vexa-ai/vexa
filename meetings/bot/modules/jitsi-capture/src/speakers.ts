@@ -146,7 +146,7 @@ export function createJitsiSpeakers(opts: JitsiSpeakersOptions): JitsiSpeakers {
     if (d) {
       emit(d.name, d.id, false);
       lastAssertMs = Date.now();
-      log(`dominant speaker → ${d.name}`);
+      log(`dominant speaker changed (${mode})`);
     }
     current = d;
     changes++;

@@ -42,7 +42,14 @@ export function launchSecrets(inv: Partial<Invocation>): (string | undefined)[] 
   let redisPassword: string | undefined;
   try { redisPassword = decodeURIComponent(new URL(inv.redisUrl ?? '').password); } catch { /* not a URL */ }
   return [inv.passcode, inv.token, inv.call?.token, inv.transcriptionServiceToken,
-    inv.s3AccessKey, inv.s3SecretKey, inv.redisUrl, redisPassword];
+    inv.s3AccessKey, inv.s3SecretKey, inv.redisUrl, redisPassword, ...stringsIn(inv.source?.grant),
+    inv.participantAudio?.url, inv.participantAudio?.secret];
+}
+
+/** Every string in a source's grant, at any depth: each source has a shape of its own, and all of it is secret. */
+function stringsIn(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  return value !== null && typeof value === 'object' ? Object.values(value).flatMap(stringsIn) : [];
 }
 
 /** The ways one secret can stand in a line: as it is, URL-encoded (either hex case, or a form's `+` for a

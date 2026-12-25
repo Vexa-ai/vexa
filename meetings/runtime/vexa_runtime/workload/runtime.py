@@ -1,11 +1,12 @@
-"""The runtime kernel — orchestrates a workload through the runtime.v1 lifecycle over a Backend,
-emitting RuntimeEvents on every transition. `profile` is opaque: the kernel maps it to a
+"""The Runtime — orchestrates a workload through the runtime.v1 lifecycle over a Backend,
+emitting RuntimeEvents on every transition. `profile` is opaque: the Runtime maps it to a
 runnable via a registry (policy/config), but the contract never sees the command.
 
-Persistence is via the WorkloadStore port: the (spec, status) pair lives in the store (InMemory by
-default, Redis for durability) so the runtime survives a restart. Live backend handles are NOT
+Records are kept through the WorkloadStore port: the (spec, status) pair lives in the store. The
+runtime service keeps them in memory, so a restart loses them, and `adopt` finds again on the substrate
+what still runs (a Redis adapter exists, and the service does not use it). Live backend handles are NOT
 serializable, so they live in a process-local map keyed by workloadId; on a fresh process they are
-simply absent, and the reloaded statuses describe what was running before the restart.
+simply absent, and are found again through the backend's `find`.
 
 Quotas: create() rejects the N+1th active workload for an owner via the store's
 count_for_owner.
@@ -14,12 +15,15 @@ The environment a backend receives is built by workload_env: the caller's env mi
 the runtime may set, its mount set checked against the runtime's own workspace store."""
 from __future__ import annotations
 
+import logging
+import threading
 import time
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
-from vexa_runtime.backends.port import Backend, TellsOomKill, WorkloadHandle
+from vexa_runtime.backends.port import Backend, FindsWorkloads, ListsWorkloads, TellsOomKill, WorkloadHandle
 from vexa_runtime.backends.process.backend import ProcessBackend
 from vexa_runtime.profiles.deployment import default_registry
 from vexa_runtime.profiles.registry import ProfileRegistry
@@ -30,8 +34,16 @@ from vexa_runtime.spec.shapes import RuntimeEvent, RuntimeState, StopReason, Wor
 from vexa_runtime.workload.clock import Clock, SystemClock
 from vexa_runtime.workload.errors import QuotaExceeded, StartFailed
 from vexa_runtime.workload.launch_record import launch_annotation, read_launch
-from vexa_runtime.workload.states import exit_reason
+from vexa_runtime.workload.exit_reason import exit_reason
 from vexa_runtime.workload.store import InMemoryStore, OwnerResolver, WorkloadRecord, WorkloadStore, default_owner
+
+logger = logging.getLogger("vexa_runtime.workload")
+
+#: How long a stop waits for the exit of a workload it has killed before it says that none was seen.
+KILL_WAIT_SEC = 5.0
+#: How long the record of a destroyed workload is kept, so that a destroy asked again still answers
+#: `destroyed`: far longer than any caller goes on asking.
+DESTROYED_KEEP_SEC = 24 * 3600.0
 
 
 class Runtime:
@@ -61,6 +73,13 @@ class Runtime:
         self.owner_quota = owner_quota
         # Live, non-serializable backend handles. Empty on a fresh process (post-restart).
         self._handles: dict[str, WorkloadHandle] = {}
+        # Why each workload in `stopping` is being stopped, for when its end is seen later.
+        self._stop_reasons: dict[str, StopReason] = {}
+        # One create at a time for each workload id: workloadId → [lock, creates holding or waiting].
+        self._creating: dict[str, list] = {}
+        self._creating_guard = threading.Lock()
+        # When each destroyed workload was seen destroyed by this process (workloadId → clock time).
+        self._destroyed_at: dict[str, float] = {}
 
     def _now(self) -> str:
         return datetime.fromtimestamp(self.clock.now(), timezone.utc).isoformat()
@@ -95,10 +114,9 @@ class Runtime:
         running (the orphaned-live-bot defect)."""
         h = self._handles.get(workload_id)
         if h is None:
-            finder = getattr(self.backend, "find", None)
-            if finder is not None:
+            if isinstance(self.backend, FindsWorkloads):
                 try:
-                    h = finder(workload_id)
+                    h = self.backend.find(workload_id)
                 except Exception:  # noqa: BLE001 — a failed lookup means "no handle", never a crash
                     h = None
                 if h is not None:
@@ -121,9 +139,9 @@ class Runtime:
 
         ``workload_id`` narrows it to that one workload (the lookup of an id this process holds no
         record of, see ``_record``). A record the store already holds is never replaced."""
-        lister = getattr(self.backend, "list_workload_containers", None)
-        if lister is None:
+        if not isinstance(self.backend, ListsWorkloads):
             return 0
+        lister = self.backend.list_workload_containers
         try:
             discovered = lister() if workload_id is None else lister(workload_id=workload_id)
         except Exception:  # noqa: BLE001 — discovery failure must not block the boot
@@ -152,8 +170,31 @@ class Runtime:
             adopted += 1
         return adopted
 
+    @contextmanager
+    def _one_create(self, workload_id: str):
+        """Hold the workload id's create lock: a second create of the same id waits, then finds the first."""
+        with self._creating_guard:
+            entry = self._creating.setdefault(workload_id, [threading.Lock(), 0])
+            entry[1] += 1
+        try:
+            with entry[0]:
+                yield
+        finally:
+            with self._creating_guard:
+                entry[1] -= 1
+                if entry[1] == 0:
+                    del self._creating[workload_id]
+
     # ── runtime.v1 operations ────────────────────────────────────────────────
     def create(self, spec: WorkloadSpec) -> WorkloadStatus:
+        return self.create_or_touch(spec)[0]
+
+    def create_or_touch(self, spec: WorkloadSpec) -> tuple[WorkloadStatus, bool]:
+        """`create`, and whether the workload was already starting or running (a touch: nothing started)."""
+        with self._one_create(spec.workloadId):
+            return self._create(spec)
+
+    def _create(self, spec: WorkloadSpec) -> tuple[WorkloadStatus, bool]:
         # runtime.v1: workloadId is the caller-assigned IDEMPOTENCY KEY (ADR 0027). A create for a
         # workload that is still starting/running is a TOUCH — return the live status unchanged: no
         # respawn (the docker backend's name-conflict path would force-delete the RUNNING container,
@@ -162,14 +203,15 @@ class Runtime:
         # get() reflects a self-exited workload to stopped (and re-derives the handle across a
         # runtime restart via backend.find), so a stale "running" record falls through to the spawn
         # path, where the backend's stale-name replace reclaims the exited container. `starting` is
-        # touched too — the truthful read of a concurrent create mid-spawn; a record crashed stuck
-        # in `starting` was already unrecoverable-by-create before this (stop/destroy clears it).
+        # touched too: in this process a create of the same id waits for the one before it, so a
+        # record still `starting` here is a create running on another runtime instance, or one that
+        # crashed mid-spawn, which stop or destroy clears.
         try:
             existing = self.get(spec.workloadId)
         except KeyError:
             existing = None
         if existing is not None and existing.state in (RuntimeState.starting, RuntimeState.running):
-            return existing
+            return existing, True
 
         profile = self.profiles.get(spec.profile)
         if profile is None:
@@ -228,26 +270,26 @@ class Runtime:
         status.ports = {}
         self._persist(spec, status)
         self._emit(spec.workloadId, RuntimeState.running, ports={})
-        return status
+        return status, False
 
     def get(self, workload_id: str) -> WorkloadStatus:
         record = self._record(workload_id)
         status = record.status
         # A running record with NO in-process handle (restart) re-derives one from the substrate,
         # so the exit-reflection below stays truthful across a runtime recreate.
-        handle = (
-            self._handle_for(workload_id)
-            if status.state == RuntimeState.running
-            else self._handles.get(workload_id)
-        )
-        # reflect a workload that exited on its own (only observable while we hold a live handle)
-        if status.state == RuntimeState.running and handle is not None:
+        live = status.state in (RuntimeState.running, RuntimeState.stopping)
+        handle = self._handle_for(workload_id) if live else self._handles.get(workload_id)
+        # reflect a workload that exited on its own, or whose stop was not confirmed when it was asked
+        # (only observable while we hold a live handle)
+        if live and handle is not None:
             code = self.backend.exit_code(handle)
             if code is not None:
+                asked = self._stop_reasons.pop(workload_id, None) if status.state is RuntimeState.stopping else None
                 status.state = RuntimeState.stopped
                 status.exitCode = code
                 status.stoppedAt = self._now()
-                status.stopReason = exit_reason(code, isinstance(self.backend, TellsOomKill) and self.backend.oom_killed(handle))
+                status.stopReason = asked or exit_reason(
+                    code, isinstance(self.backend, TellsOomKill) and self.backend.oom_killed(handle))
                 self._persist(record.spec, status)
                 self._emit(workload_id, RuntimeState.stopped, exitCode=code, stopReason=status.stopReason)
         return status
@@ -257,25 +299,63 @@ class Runtime:
         self.adopt()
         return [self.get(r.spec.workloadId) for r in self.store.list()]
 
+    def notice_ended(self) -> list[str]:
+        """Look for running workloads that have ended by themselves, and stopping ones whose stop was not
+        confirmed when it was asked, so that their event goes out without anyone asking for them; return
+        their ids. One listing of the running workloads on the substrate names the few to look at, and `get`
+        decides about each. A substrate that did not answer names none; one that answered that none runs
+        names them all."""
+        live = (RuntimeState.running, RuntimeState.stopping)
+        running = [r.spec.workloadId for r in self.store.list() if r.status.state in live]
+        if isinstance(self.backend, ListsWorkloads) and running:
+            listed = self.backend.list_workload_containers(running_only=True)
+            alive = {info.get("workload_id") for info in listed or ()}
+            running = [workload_id for workload_id in running if workload_id not in alive] if listed is not None else []
+        ended = []
+        for workload_id in running:
+            try:
+                if self.get(workload_id).state not in live:
+                    ended.append(workload_id)
+            except Exception as e:  # noqa: BLE001 — one that cannot be read holds up no other
+                logger.warning("workload %s could not be looked at: %s", workload_id, e)
+        return ended
+
     def stop(self, workload_id: str, reason: StopReason = StopReason.stopped) -> WorkloadStatus:
         record = self._record(workload_id)
         status = record.status
         if status.state in (RuntimeState.stopped, RuntimeState.destroyed):
             return status
-        status.state = RuntimeState.stopping
-        self._persist(record.spec, status)
-        self._emit(workload_id, RuntimeState.stopping)
+        if status.state is not RuntimeState.stopping:              # a stop asked again says it once
+            status.state = RuntimeState.stopping
+            self._persist(record.spec, status)
+            self._emit(workload_id, RuntimeState.stopping)
+        self._stop_reasons[workload_id] = reason
         h = self._handle_for(workload_id)                           # re-derives post-restart handles
-        if h is not None:
+        ended = self.backend.exit_code(h) if h is not None else None
+        if ended is not None:
+            # It had ended by itself before this stop: why it ended stands.
+            code = ended
+            reason = exit_reason(code, isinstance(self.backend, TellsOomKill) and self.backend.oom_killed(h))
+        elif h is not None:
             self.backend.terminate(h)                               # graceful SIGTERM + grace window
             deadline = time.time() + self.grace_sec
             while self.backend.exit_code(h) is None and time.time() < deadline:
                 time.sleep(0.02)
             if self.backend.exit_code(h) is None:
                 self.backend.kill(h)                                # force after grace
+                deadline = time.time() + KILL_WAIT_SEC
+                while self.backend.exit_code(h) is None and time.time() < deadline:
+                    time.sleep(0.02)
             code = self.backend.exit_code(h)
+            if code is None:
+                # No exit was seen: the workload may still run. It stays `stopping`: `get` and the
+                # ended-workload round report it once its end is seen, and a stop asked again tries again.
+                raise RuntimeError(f"workload {workload_id}: no exit was seen after its stop")
         else:
             code = None                                             # no live handle (post-restart stop)
+        self._stop_reasons.pop(workload_id, None)
+        if status.state is RuntimeState.stopped:
+            return status                    # a `get` beside this stop saw the end and reported it
         status.state = RuntimeState.stopped
         status.exitCode = code
         status.stoppedAt = self._now()
@@ -292,8 +372,23 @@ class Runtime:
         status = record.status
         status.state = RuntimeState.destroyed
         self._persist(record.spec, status)
+        self._destroyed_at.setdefault(workload_id, self.clock.now())
         self._emit(workload_id, RuntimeState.destroyed)
         return status
+
+    def forget_destroyed(self, keep_sec: float = DESTROYED_KEEP_SEC) -> list[str]:
+        """Remove the records, and the handles, of workloads destroyed at least ``keep_sec`` ago; return
+        their ids. A destroyed record this process did not see destroyed is kept ``keep_sec`` from now."""
+        now, forgotten = self.clock.now(), []
+        destroyed = {r.spec.workloadId for r in self.store.list() if r.status.state is RuntimeState.destroyed}
+        for workload_id in destroyed:
+            if now - self._destroyed_at.setdefault(workload_id, now) < keep_sec:
+                continue
+            self.store.delete(workload_id)
+            self._handles.pop(workload_id, None)
+            forgotten.append(workload_id)
+        self._destroyed_at = {k: v for k, v in self._destroyed_at.items() if k in destroyed and k not in forgotten}
+        return forgotten
 
 
 def _coerce_registry(profiles) -> ProfileRegistry:

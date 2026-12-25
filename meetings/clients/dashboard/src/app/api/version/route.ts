@@ -14,16 +14,14 @@ import { RELEASE } from "@/lib/release-version";
  *   - `ui` is this image's own build stamp (release-version.generated.json).
  *     It describes the UI and nothing else.
  *
- * What this replaces: the chip used to render PLATFORM_VERSION, a string
- * hand-set in the Helm values and expected to be kept "in lockstep with the
- * platform release staging actually serves". It was not kept in lockstep —
- * staging displayed 0.12.18 while the cluster served 0.12.22-rc.3 — and it
- * could not be, because nothing failed when it drifted.
- *
- * When the gateway cannot be reached, `backend` is null and `backendStatus` is
- * "unreachable". The UI then says "unknown". It never substitutes a
- * remembered, configured or compiled-in value: a version string that is wrong
- * is worse than one that is absent, because a reader acts on it.
+ * When the gateway cannot be asked, `backend` is the release version set for
+ * this deployment in RELEASE_VERSION or PLATFORM_VERSION, if one is set:
+ * `backendStatus` is then "ok" and `versionSource` is "release-pin", so the UI
+ * can tell it apart. With neither, `backend` is null and `backendStatus` is
+ * "unreachable", or "unconfigured" when VEXA_API_URL is unset; the UI says
+ * "unknown". It never substitutes a remembered or compiled-in value: a version
+ * string that is wrong is worse than one that is absent, because a reader acts
+ * on it.
  */
 
 // Never prerendered, never cached: the whole point is that the answer can
@@ -77,11 +75,9 @@ export async function GET() {
   // Fallback when the gateway cannot be asked: the RELEASE this deployment was deployed as,
   // injected per deploy by the release ceremony (dashboard.platformVersion → PLATFORM_VERSION,
   // or RELEASE_VERSION for symmetry with the webapp). This is the release layer — what helm,
-  // the ownership lock and the GitHub release all name — not a component build.
-  //
-  // This env carried a hand-maintained value once and drifted to 0.12.18 against a
-  // 0.12.22-rc.3 cluster. What changed is ownership: a value the ceremony sets while naming
-  // the release moves with the release. It is still the weakest link, so it is labelled.
+  // the ownership lock and the GitHub release all name — not a component build. It is set
+  // while naming the release, so it moves with the release; it is still the weakest source,
+  // so it is labelled.
   let versionSource: "gateway" | "release-pin" | "none" =
     backendStatus === "ok" ? "gateway" : "none";
   if (backendStatus !== "ok") {

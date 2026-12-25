@@ -45,6 +45,14 @@ async function run() {
     check('503 → kind=unavailable, retryable, overloaded', f?.kind === 'unavailable' && f?.retryable === true && f?.overloaded === true);
     check('503 → retried (maxRetries+1 = 3 attempts)', calls() === 3, `calls=${calls()}`);
   }
+  // 408 — the service gave up waiting for the request: a timeout, retried like one.
+  {
+    const calls = stubFetch(408, 'request timeout');
+    const client = new TranscriptionClient({ serviceUrl: 'http://stt.test', maxRetries: 2, retryDelayMs: 1 });
+    const f = await faultOf(() => client.transcribe(pcm, 'en'));
+    check('408 → kind=timeout, retryable', f?.kind === 'timeout' && f?.retryable === true, JSON.stringify({ k: f?.kind, r: f?.retryable }));
+    check('408 → retried (maxRetries+1 = 3 attempts)', calls() === 3, `calls=${calls()}`);
+  }
   // 401 — bad token: unauthorized, non-retryable.
   {
     stubFetch(401, 'bad token');

@@ -104,7 +104,7 @@ An automated run cannot do these, so stop and wait for them:
 
 ## Offline checks
 
-The two that need no meeting, model or server, from the repository root:
+The three that need no meeting, model or server, from the repository root:
 
 ```bash
 pnpm --filter @vexa/bot run replay        # replays the committed signal through the real pipeline

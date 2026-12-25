@@ -235,6 +235,27 @@ def test_every_reason_has_an_attribution():
         assert isinstance(attribute_join_failure(reason), JoinFailureAttribution)
 
 
+def test_teams_own_failed_join_is_no_hosts_refusal_whatever_the_timing():
+    assert classify_join_failure(
+        completion_reason="join_failure", reached_lobby=True, time_in_lobby_ms=5_000, lobby_budget_ms=600_000,
+        detail="teams_join_failed: Teams showed that the join failed",
+    ) is JoinFailureReason.UNKNOWN
+
+
+def test_a_passcode_the_launch_did_not_give_is_the_callers_not_the_hosts():
+    assert attribute_join_failure(
+        JoinFailureReason.AWAITING_ADMISSION_REJECTED,
+        detail="[Zoom Web] passcode_required: meeting requires a passcode but botConfig.passcode is empty",
+    ) is JoinFailureAttribution.USER_ACTION
+
+
+def test_a_password_the_room_did_not_take_is_the_callers_not_the_hosts():
+    assert attribute_join_failure(
+        JoinFailureReason.AWAITING_ADMISSION_REJECTED,
+        detail="[Jitsi] password_wrong: the room did not take the password the bot was given",
+    ) is JoinFailureAttribution.USER_ACTION
+
+
 def test_platform_policy_refusal_is_exogenous_not_the_hosts_doing():
     assert attribute_join_failure(
         JoinFailureReason.AWAITING_ADMISSION_REJECTED,
@@ -246,6 +267,11 @@ def test_platform_policy_refusal_is_exogenous_not_the_hosts_doing():
     ) is JoinFailureAttribution.EXOGENOUS_PLATFORM
     assert attribute_join_failure(
         JoinFailureReason.AWAITING_ADMISSION_REJECTED, detail="reCAPTCHA challenge presented",
+    ) is JoinFailureAttribution.EXOGENOUS_PLATFORM
+    assert attribute_join_failure(
+        JoinFailureReason.AWAITING_ADMISSION_REJECTED,
+        detail="google_meet_error_page: Google Meet showed an error page instead of the meeting; "
+               "no refusal by the host was seen",
     ) is JoinFailureAttribution.EXOGENOUS_PLATFORM
 
 

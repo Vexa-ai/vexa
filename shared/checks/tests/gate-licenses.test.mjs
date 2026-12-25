@@ -96,3 +96,48 @@ test("licenses: a pnpm that fails and prints nothing is a failure, and one that 
   assert.match(out, /✗ `pnpm licenses list --json` failed and reported nothing .*run `pnpm install` first/s, out);
   assert.equal(runGate("", 0).status, 0);
 });
+
+// gate:image-licenses in a minimal tree: nothing pinned, one bundled component declared by hand.
+function runImageGate(license) {
+  const dir = mkdtempSync(join(tmpdir(), "gate-image-licenses-"));
+  try {
+    mkdirSync(join(dir, "shared/docs/licenses"), { recursive: true });
+    writeFileSync(join(dir, "shared/docs/licenses/image-licenses.json"),
+      JSON.stringify({ images: [], bundled: [{ name: "voice-model", license, artifact: "vexaai/vexa-bot" }] }));
+    spawnSync("git", ["init", "-q"], { cwd: dir });
+    const r = spawnSync(process.execPath, [GATES, "image-licenses"], { cwd: dir, encoding: "utf8" });
+    return { status: r.status, out: `${r.stdout}\n${r.stderr}` };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("image-licenses: a non-commercial or no-derivatives Creative Commons licence is forbidden", () => {
+  for (const lic of ["CC-BY-NC-SA-4.0", "CC-BY-NC-4.0", "CC-BY-ND-4.0", "CC-BY-NC-ND-3.0"]) {
+    const { status, out } = runImageGate(lic);
+    assert.equal(status, 1, `${lic}: ${out}`);
+    assert.match(out, new RegExp(`FORBIDDEN \\(Cat X\\) bundled "voice-model": ${lic}`), `${lic}: ${out}`);
+  }
+});
+
+test("image-licenses: CC-BY is permissive and CC-BY-SA needs a logged reason", () => {
+  const a = runImageGate("CC-BY-4.0");
+  assert.equal(a.status, 0, a.out);
+  assert.match(a.out, /✓ gate:image-licenses — 0 pinned image\(s\) \+ 1 bundled component\(s\) declared & audited$/m, a.out);
+  const b = runImageGate("CC-BY-SA-4.0");
+  assert.equal(b.status, 1, b.out);
+  assert.match(b.out, /bundled "voice-model" is Cat-B \(CC-BY-SA-4\.0\) with no `reason`/, b.out);
+});
+
+test("a gate run outside a checkout warns that it read no checkout, and still runs", () => {
+  const { status, out } = runImageGate("MIT");
+  assert.equal(status, 0, out);
+  assert.match(out, /⚠ gates: \S+ holds no shared\/checks\/gates\.mjs — it is not the root of a checkout/, out);
+});
+
+test("a gate run from the root of the checkout does not warn", () => {
+  const root = join(dirname(GATES), "..", "..");
+  const r = spawnSync(process.execPath, [GATES, "lite-makefile"], { cwd: root, encoding: "utf8" });
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  assert.doesNotMatch(r.stderr, /⚠ gates:/, r.stderr);
+});

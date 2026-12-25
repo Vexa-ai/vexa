@@ -1,6 +1,7 @@
 """Seats, the Postgres side. The account lock is a Postgres advisory lock; a unique partial index backs the dedup."""
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Optional
@@ -10,7 +11,8 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm.attributes import flag_modified
 
 from vexa_meeting_api.bots.spawn.errors import (
-    DuplicateMeeting, MaxBotsExceeded, MeetingStopped, StartsBusy, stopped_reopen_detail,
+    AuthSessionBusy, DuplicateMeeting, MaxBotsExceeded, MeetingStopped, RoomStillLeaving, StartsBusy,
+    stopped_reopen_detail,
 )
 from vexa_meeting_api.bots.spawn.hot_launches import (
     archive_completion, archive_hot_launch, claim_earlier_run, mark_trail, merge_data, newest_used,
@@ -19,12 +21,44 @@ from vexa_meeting_api.bots.spawn.planned_claim import claimed_plan_data
 from vexa_meeting_api.bots.spawn.ports.meeting_rows import ENDED_BY_START, WORKLOAD_LEFT
 from vexa_meeting_api.bots.spawn.ports.seats import SEAT_STATUSES
 from vexa_meeting_api.bots.spawn.sql.meeting_rows import _row_to_dict, _write_failed
+from vexa_meeting_api.bots.spawn.sql.signed_in_profile import holds_sign_in
 from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT
+from vexa_meeting_api.meeting.retention.hold import assert_not_held, plan_loses
 from vexa_meeting_api.meeting.tables.stale_requested import stale_requested
 from vexa_meeting_api.meeting.tables.models import Meeting, new_session
 
-#: How long a start waits for another start of its account before it answers 503.
-ACCOUNT_LOCK_WAIT = "10s"
+#: How long a start waits for other starts of its account, in this process and in the database together,
+#: before it answers 503.
+ACCOUNT_WAIT_S = 10.0
+
+#: This process's starts of each account, one at a time: the lock, and how many hold it or wait for it.
+_turns: dict[int, tuple[asyncio.Lock, int]] = {}
+
+
+@asynccontextmanager
+async def account_turn(user_id):
+    """This process's starts of one account, one at a time, before any of them takes a database connection.
+    Only the one whose turn it is waits on ``account_lock`` holding a connection, so a burst of one account's
+    starts holds one connection of this process's pool, not one each. Yields the seconds left of
+    ``ACCOUNT_WAIT_S``, which ``account_lock`` waits at most; raises ``StartsBusy`` when none are left."""
+    deadline = asyncio.get_running_loop().time() + ACCOUNT_WAIT_S
+    lock, users = _turns.get(user_id) or (asyncio.Lock(), 0)
+    _turns[user_id] = (lock, users + 1)
+    try:
+        try:
+            await asyncio.wait_for(lock.acquire(), ACCOUNT_WAIT_S)
+        except asyncio.TimeoutError as e:
+            raise StartsBusy("Another start of this account is still being counted; retry shortly") from e
+        try:
+            yield deadline - asyncio.get_running_loop().time()
+        finally:
+            lock.release()
+    finally:
+        lock, users = _turns[user_id]
+        if users > 1:
+            _turns[user_id] = (lock, users - 1)
+        else:
+            del _turns[user_id]
 
 
 async def count_seats(db, user_id, exclude_meeting_id=None) -> int:
@@ -40,11 +74,11 @@ async def count_seats(db, user_id, exclude_meeting_id=None) -> int:
 
 
 @asynccontextmanager
-async def account_lock(db, user_id):
+async def account_lock(db, user_id, wait_s):
     """The caller's transaction under the per-user advisory lock (freed at its end). It waits at most
-    ``ACCOUNT_LOCK_WAIT`` for this or any later lock, then raises ``StartsBusy``."""
+    ``wait_s`` (at least a millisecond) for this or any later lock, then raises ``StartsBusy``."""
     try:
-        await db.execute(text(f"SET LOCAL lock_timeout = '{ACCOUNT_LOCK_WAIT}'"))
+        await db.execute(text(f"SET LOCAL lock_timeout = '{max(1, int(wait_s * 1000))}ms'"))
         # asyncpg needs a bound int param (not a literal-format string), so bind it explicitly.
         await db.execute(
             text("SELECT pg_advisory_xact_lock(:uid)").bindparams(bindparam("uid", user_id)))
@@ -96,24 +130,55 @@ async def end_stale_in_room(db, user_id, platform, native_meeting_id) -> list:
     return [_row_to_dict(m) for m in rows]
 
 
+#: The first key of the two-key advisory locks on a stored sign-in, apart from the one-key account locks.
+SIGN_IN_LOCK = 1
+
+
+async def refuse_busy_sign_in(db, data, *, exclude_meeting_id=None) -> None:
+    """The deployment's one stored sign-in runs one bot at a time. Starts of different accounts that name
+    it wait for each other here, in the caller's transaction, and ``AuthSessionBusy`` names the meeting
+    already using it. A bot account's sign-in may be in any number of meetings."""
+    path = (data or {}).get("auth_userdata_path")
+    if not path or (data or {}).get("bot_account_id") is not None:
+        return
+    await db.execute(text("SELECT pg_advisory_xact_lock(:space, hashtext(:path))").bindparams(
+        bindparam("space", SIGN_IN_LOCK), bindparam("path", path)))
+    stmt = select(Meeting.id).where(holds_sign_in(), Meeting.data["auth_userdata_path"].astext == path)
+    if exclude_meeting_id is not None:
+        stmt = stmt.where(Meeting.id != exclude_meeting_id)
+    busy = (await db.execute(stmt.limit(1))).scalars().first()
+    if busy is not None:
+        raise AuthSessionBusy(busy, path)
+
+
 def _taken(platform, native_meeting_id) -> str:
     return f"An active meeting already exists for {platform}/{native_meeting_id}"
 
 
 async def _refuse_taken_room(db, user_id, platform, native_meeting_id) -> None:
-    """``DuplicateMeeting`` when the account has an open row for the room, read under its lock."""
+    """``DuplicateMeeting`` when the account has an open row for the room, read under its lock;
+    ``RoomStillLeaving`` when that row's bot is leaving, which the unique index counts as open too."""
     dup = (
         await db.execute(
-            select(Meeting.id).where(
+            select(Meeting.status).where(
                 Meeting.user_id == user_id,
                 Meeting.platform == platform,
                 Meeting.platform_specific_id == native_meeting_id,
-                Meeting.status.in_(SEAT_STATUSES),
+                Meeting.status.in_((*SEAT_STATUSES, "stopping")),
             )
         )
-    ).scalars().first()
-    if dup is not None:
+    ).scalars().all()
+    if any(status in SEAT_STATUSES for status in dup):
         raise DuplicateMeeting(_taken(platform, native_meeting_id))
+    if dup:
+        raise RoomStillLeaving(platform, native_meeting_id)
+
+
+async def refuse_lossy_claim(db, plan, planned: dict, data) -> None:
+    """``HoldRefusal`` when this start would take a held plan out of its workspace or write over what it says of its
+    subject and its people, as an edit of the plan is refused. The caller holds the row's lock."""
+    if plan_loses(planned, dict(data or {})):
+        await assert_not_held(db, plan)
 
 
 async def _claim_planned_row(db, user_id, platform, native_meeting_id, data, *, claimed_at,
@@ -121,9 +186,9 @@ async def _claim_planned_row(db, user_id, platform, native_meeting_id, data, *, 
     """The account's planned row for the room (`idle`/`scheduled`), made this start's row, or None.
 
     Without it the unique partial index, which covers the planned statuses too, would refuse the
-    start. Spawn keys merge OVER the planned data; the plan's `title`, `scheduled_at`, `workspace_id`,
-    `auto_join` and `calendar_uid` survive, so that the plan, its workspace and the transcript live on
-    ONE row. A later calendar occurrence's `scheduled_at` does not: planned_claim.py."""
+    start. Spawn keys merge OVER the planned data; the plan's `title`, `scheduled_at`, `auto_join` and
+    `calendar_uid` survive, and its `workspace_id` unless the start names another, so that the plan, its
+    workspace and the transcript live on ONE row. A later calendar occurrence's `scheduled_at` does not: planned_claim.py."""
     claimable = (await db.execute(
         select(Meeting).where(
             Meeting.user_id == user_id,
@@ -135,6 +200,7 @@ async def _claim_planned_row(db, user_id, platform, native_meeting_id, data, *, 
     if claimable is None:
         return None
     planned = dict(claimable.data) if isinstance(claimable.data, dict) else {}
+    await refuse_lossy_claim(db, claimable, planned, data)
     # This start supersedes an earlier stop of the plan. A stop ends a planned row, so only a row an
     # older version wrote still has the mark; left on, it would stop the bot just asked for.
     planned.pop("stop_requested", None)
@@ -153,13 +219,15 @@ async def _claim_planned_row(db, user_id, platform, native_meeting_id, data, *, 
 def _refuse_stopped_or_deleting(m, data) -> None:
     """The last check before a row is started again, whoever asks. The caller holds the row's lock, so a
     stop or a deletion committing at the same time is either seen here or finds the row moved."""
+    from vexa_meeting_api.outputs.transcripts.ports import takes_no_more_words   # transcripts imports this package
+
     if data.get("stop_requested"):
         raise MeetingStopped(stopped_reopen_detail(m.id))
-    deletion_pending = data.get("artifact_deletion") or any(
+    closed = takes_no_more_words(data) or any(
         r.get("deletion_pending") for r in (data.get("recordings") or [])
         if isinstance(r, dict)
     )
-    if m.status not in ("completed", "failed") or deletion_pending:
+    if m.status not in ("completed", "failed") or closed:
         raise DuplicateMeeting("Terminal meeting is no longer reusable")
 
 
@@ -216,11 +284,12 @@ class SqlSeats:
             raise MaxBotsExceeded(user_id, max_concurrent)
 
         # Per-user serialization: hold the advisory lock for the whole transaction.
-        async with self._session_factory() as db, account_lock(db, user_id):
+        async with account_turn(user_id) as wait_s, self._session_factory() as db, account_lock(db, user_id, wait_s):
             # A stale `requested` row has no bot, and this start ends it; any other open row takes the room.
             ended = await end_stale_in_room(db, user_id, platform, native_meeting_id)
             await _refuse_taken_room(db, user_id, platform, native_meeting_id)
             await require_free_seat(db, user_id, max_concurrent, exclude_meeting_id=exclude_meeting_id)
+            await refuse_busy_sign_in(db, data, exclude_meeting_id=exclude_meeting_id)
             m = await _claim_planned_row(db, user_id, platform, native_meeting_id, data, claimed_at=claimed_at,
                                          preserve_schedule_until=preserve_planned_schedule_until)
             if m is None:
@@ -244,15 +313,18 @@ class SqlSeats:
     ) -> dict:
         # The per-user lock create_meeting_guarded takes, before the row lock: a continued run is a
         # start, and starts of one account are counted one at a time.
-        async with self._session_factory() as db, account_lock(db, user_id):
+        async with account_turn(user_id) as wait_s, self._session_factory() as db, account_lock(db, user_id, wait_s):
             await require_free_seat(db, user_id, max_concurrent, exclude_meeting_id=meeting_id)
             m = (
                 await db.execute(
                     select(Meeting).where(Meeting.id == meeting_id).with_for_update()
                 )
             ).scalars().first()
+            if m is None:
+                raise DuplicateMeeting("The meeting to continue no longer exists")
             data = dict(m.data) if isinstance(m.data, dict) else {}
             _refuse_stopped_or_deleting(m, data)
+            await refuse_busy_sign_in(db, data_patch, exclude_meeting_id=meeting_id)
             ended = await end_stale_in_room(db, user_id, m.platform, m.platform_specific_id)
             archive_hot_launch(data, m.status)
             m.status = "requested"

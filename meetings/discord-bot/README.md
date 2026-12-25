@@ -1,4 +1,4 @@
-# discord-bot — the Discord platform lane (#875)
+# discord-bot — the Discord platform lane
 
 **Community-contributed: written by a contributor, off until you turn it on.**
 
@@ -8,7 +8,7 @@ Python, not TypeScript, because the hard part is protocol work the rest of the t
 
 ## Why a second language for one platform
 
-`meetings/runtime`'s `WorkloadSpec.profile` is opaque (`runtime.v1`) — the kernel already resolves `meeting-bot` and `agent` to different image/command pairs (`vexa_runtime/profiles/deployment.py`). A third profile, `discord-bot`, pointed at its own Python image, is a drop-in, not an architectural exception (`meetings/runtime/README.md`, `meetings/runtime/vexa_runtime/README.md`).
+`meetings/runtime`'s `WorkloadSpec.profile` is opaque (`runtime.v1`) — the Runtime resolves each profile it registers (`meeting-bot`, `nextcloud-talk-bot`, `discord-bot`, and `meeting-bot-signed-in` when its image is set) to what it runs (`vexa_runtime/profiles/deployment.py`). The `discord-bot` profile points at its own Python image: a drop-in, not an architectural exception (`meetings/runtime/README.md`, `meetings/runtime/vexa_runtime/README.md`).
 
 ## Wire contracts (same seams every meeting-bot kind speaks)
 

@@ -114,7 +114,7 @@ async def apply(engine, *, batch: int = 200) -> int:
 async def run(database_url: str, *, do_apply: bool, batch: int = 200) -> dict:
     from sqlalchemy.ext.asyncio import create_async_engine
 
-    engine = create_async_engine(database_url, pool_size=1, max_overflow=0)
+    engine = create_async_engine(database_url, pool_size=1, max_overflow=0, hide_parameters=True)
     try:
         async with engine.connect() as conn:
             before = await survey(conn)

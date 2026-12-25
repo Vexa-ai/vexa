@@ -662,7 +662,7 @@ def test_model_refresh_preserves_auth_cache_and_forced_audio(suffix):
 
 @pytest.mark.parametrize("status,body", [
     (200, b"{}"), (200, b"not JSON"), (200, b'{"data":[{"id":"wrong"}]}'),
-    (200, b"x" * 1048577), (403, b""), (404, b""), (429, b""), (503, b""),
+    (200, b"x" * 1048577), (429, b""), (503, b""),
 ])
 def test_failed_discovery_never_submits_audio(status, body):
     with _ProbeServer({"/v1/models": status}) as srv:
@@ -672,15 +672,26 @@ def test_failed_discovery_never_submits_audio(status, body):
         assert [method for method, _, _ in srv.requests] == ["GET"]
 
 
+@pytest.mark.parametrize("status", [403, 404])
+@pytest.mark.parametrize("audio,configured", [(200, True), (401, False)])
+def test_a_model_list_that_refuses_the_key_is_settled_by_audio(status, audio, configured):
+    """A list behind other rights, or none at all, refuses no start by itself: audio decides, once."""
+    with _ProbeServer({"/v1/models": status, _STT_PATH: audio}) as srv:
+        row = cp.capability_health(_discovery_env(srv.base))["stt"]
+        assert (row["state"] == cp.CONFIGURED) is configured and row["probe"]["ok"] is configured
+        assert [method for method, _, _ in srv.requests] == ["GET", "POST"]
+
+
 @pytest.mark.parametrize("status", [500, 502, 503])
-def test_audio_server_errors_count_as_before(status):
-    """The default mode is unchanged: a status the declaration does not name still passes."""
+def test_an_audio_server_error_is_unreachable_and_refuses_no_bot(status):
+    """A service that answers with a fault of its own is not healthy, and may be back before the next bot asks."""
     with _ProbeServer({_STT_PATH: status}) as srv:
         env = _discovery_env(srv.base)
         del env["TRANSCRIPTION_HEALTH_PROBE"]
         row = cp.capability_health(env)["stt"]
-        assert row["state"] == cp.CONFIGURED
-        assert row["probe"] == {"ok": True, "status": status}
+        assert row["state"] == cp.MISCONFIGURED
+        assert (row["probe"]["kind"], row["probe"]["status"]) == ("unreachable", status)
+        assert "unreachable" not in cp.START_REFUSING_KINDS
         assert b"RIFF" in srv.audio
 
 

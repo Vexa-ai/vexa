@@ -344,3 +344,67 @@ async def test_acts_source_survives_a_raising_handler():
 
     await source.subscribe(bad_handler)
     await client.deliver(json.dumps({"action": "leave"}))  # must not raise out of deliver
+
+
+class _ScriptedPubSub:
+    """A redis pub/sub whose ``listen()`` plays one round per call: the messages of the round, then the
+    error it ends with, or quiet until it is closed."""
+
+    def __init__(self, *rounds):
+        self._rounds = list(rounds)
+        self.listens = 0
+
+    async def subscribe(self, channel):
+        self.channel = channel
+
+    async def listen(self):
+        self.listens += 1
+        messages, fault = self._rounds.pop(0) if self._rounds else ([], None)
+        for data in messages:
+            yield {"type": "message", "data": data}
+        if fault is not None:
+            raise fault
+        await asyncio.Event().wait()
+
+    async def close(self):
+        pass
+
+
+class _ScriptedRedis:
+    def __init__(self, pubsub):
+        self._pubsub = pubsub
+
+    def pubsub(self):
+        return self._pubsub
+
+
+async def _leave_heard_through(pubsub, monkeypatch) -> list:
+    from discord_bot.adapters import acts_redis
+
+    monkeypatch.setattr(acts_redis, "FIRST_RELISTEN_PAUSE_S", 0.01, raising=False)
+    client = acts_redis.RedisPubSubClient(_ScriptedRedis(pubsub))
+    received = []
+
+    async def on_act(act):
+        received.append(act)
+
+    await ActsSource(client, meeting_id=42, log=lambda m: None).subscribe(on_act)
+    try:
+        await _until(lambda: received)
+    finally:
+        await client.close()
+    return received
+
+
+async def test_a_leave_is_heard_after_a_message_that_is_not_utf8(monkeypatch):
+    leave = json.dumps({"action": "leave"}).encode()
+    received = await _leave_heard_through(_ScriptedPubSub(([b"\xff", leave], None)), monkeypatch)
+    assert received == [{"action": "leave"}]
+
+
+async def test_a_leave_is_heard_after_redis_drops_the_listener(monkeypatch):
+    leave = json.dumps({"action": "leave"}).encode()
+    pubsub = _ScriptedPubSub(([], ConnectionError("Connection reset by peer")), ([leave], None))
+    received = await _leave_heard_through(pubsub, monkeypatch)
+    assert received == [{"action": "leave"}]
+    assert pubsub.listens == 2

@@ -28,6 +28,8 @@ same key, the same gateway — and you get Vexa's meeting tools and prompts with
 The key lives in `VEXA_API_KEY`. Any key holding `bot` or `tx` reaches every tool, limited to
 the meetings its user owns or can see; only a `browser`-only key gets `403 Insufficient scope`. The
 key's prefix is a hint, not the truth — call `GET /auth/me` for the scopes you actually hold.
+REST calls, `GET /auth/me` included, take the key in the `X-API-Key` header; `Authorization: Bearer`
+is for `/mcp`.
 Full page: https://docs.vexa.ai/vexa-mcp
 
 ## Working in a checkout
@@ -62,7 +64,7 @@ Full page: https://docs.vexa.ai/vexa-mcp
 - **Prove a change on the fastest loop that shows the real behaviour**, not by building a release. Do not
   rerun a failure that repeats and call it a flake.
 - **Before you push:** `node shared/checks/fast.mjs`, and the tests of the packages you touched.
-  `node shared/checks/gates.mjs all` runs everything. A check proves what it reads and no more: run what a user
+  `shared/checks/check full` runs everything. A check proves what it reads and no more: run what a user
   will use, and say in the pull request what you did not check.
 - **A module added or moved, or a data flow changed,** updates `shared/docs/calm/architecture.calm.json` in the same
   change, then `pnpm seal:arch` (P23).

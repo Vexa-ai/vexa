@@ -23,6 +23,7 @@ src/
   submit.ts                     when a window goes to Whisper, and when it is closed instead
   confirm.ts                    what one Whisper answer means: rejected, final, a stable prefix, or a draft
   drafts.ts                     the draft on screen: replaced by its final or cleared, never left dangling
+  speaker-in-log.ts             a speaker in a log line: the length of the name, never the name
   local-agreement.ts            the pure rule: words stable across N answers may confirm
   tests/                        the rule against its golden cases
 ```

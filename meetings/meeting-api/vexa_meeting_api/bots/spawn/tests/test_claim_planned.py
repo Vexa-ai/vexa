@@ -17,6 +17,7 @@ import pytest
 
 from vexa_meeting_api.bots.spawn import request_bot
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
+from vexa_meeting_api.meeting.retention.hold import LegalHoldActive
 
 SECRET = "test-admin-token"
 USER = 7
@@ -62,6 +63,19 @@ async def test_claim_preserves_planned_keys_and_merges_spawn_keys():
     assert data["calendar_uid"] == "uid-1"
     # spawn keys merged over
     assert data["constructed_meeting_url"] == f"https://meet.google.com/{NID}"
+
+
+@pytest.mark.parametrize("workspace", ["ws-1", None])
+async def test_a_start_leaves_a_held_plan_in_its_workspace(workspace):
+    repo = InMemoryMeetingRepo()
+    mid = _seed_planned(repo)
+    repo._table.held_workspaces.add("ws-1")
+    for start in (repo.create_meeting_guarded, repo.create_meeting_queued):
+        with pytest.raises(LegalHoldActive):
+            await start(user_id=USER, platform=PLAT, native_meeting_id=NID, data={"workspace_id": "ws-2"})
+        assert (repo._meetings[mid]["status"], repo._meetings[mid]["data"]["workspace_id"]) == ("scheduled", "ws-1")
+    meeting = await request_bot(repo, FakeRuntimeClient(), **_KW, workspace_id=workspace)
+    assert (meeting["id"], repo._meetings[mid]["data"]["workspace_id"]) == (mid, "ws-1")
 
 
 async def test_manual_spawn_does_not_mark_far_future_calendar_occurrence_served():
@@ -111,7 +125,8 @@ async def test_the_start_of_a_due_plan_keeps_its_time_whatever_the_waiting_budge
     assert repo._meetings[mid]["data"]["scheduled_at"] == at
 
 
-async def test_calendar_sync_plans_the_later_occurrence_again_after_a_hand_start():
+@pytest.mark.parametrize("moved_by_user", [False, True])
+async def test_calendar_sync_plans_the_later_occurrence_again_after_a_hand_start(moved_by_user):
     """The reported fault, end to end over the fakes: the run ends, the feed still holds next week."""
     from vexa_meeting_api.schedule.calendar_sync.past_runs import finished_row
 
@@ -119,6 +134,9 @@ async def test_calendar_sync_plans_the_later_occurrence_again_after_a_hand_start
     mid = _seed_planned(repo)
     later = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
     repo._meetings[mid]["data"]["scheduled_at"] = later
+    if moved_by_user:
+        repo._meetings[mid]["data"].update(
+            calendar_scheduled_at=later, scheduled_at=(datetime.now(timezone.utc) + timedelta(days=6)).isoformat())
     event = {"uid": "uid-1", "scheduled_at": later}
     ended_as_that_occurrence = {**repo._meetings[mid], "status": "completed"}
     assert finished_row([ended_as_that_occurrence], event) is not None   # what suppressed it

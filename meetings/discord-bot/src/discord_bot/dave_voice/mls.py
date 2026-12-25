@@ -105,6 +105,10 @@ class MLSManager:
         return d
 
     def refresh_ratchets(self, ssrc_to_user: dict[int, int]) -> None:
+        """Wire each sender's key ratchet into its Decryptor, once a group exists: from the session description
+        when the call is encrypted from its start, or from epoch 1 when it turns encrypted later."""
+        if not self._initialized:
+            return
         for ssrc, user_id in ssrc_to_user.items():
             ratchet = self.session.get_key_ratchet(str(user_id))
             if ratchet is not None:

@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from vexa_meeting_api.bots.lifecycle.transcript_gaps import TOO_QUIET, heard_without_text
 from vexa_meeting_api.doors.outbound.stored_text import safe_text
 
 #: A start at or above this is an epoch second: an offset into a meeting never comes near it.
@@ -71,12 +72,15 @@ def render_gaps(raw: Any, meeting_start: Any) -> List[Dict[str, Any]]:
             a, b = float(start), float(end)
         else:
             a = b = None
+        # A stretch a voice was heard in that got no text: sent and answered, or too quiet for the bot to send.
+        what = ("voice heard, not sent" if g.get("reason") == TOO_QUIET else "voice heard, no text") \
+            if heard_without_text(g) else "not transcribed"
         if a is not None and b is not None:
             item["start_offset_s"] = round(max(0.0, a), 3)
             item["end_offset_s"] = round(max(0.0, b), 3)
-            item["label"] = f"gap {clock(a)}–{clock(b)} (not transcribed)"
+            item["label"] = f"gap {clock(a)}–{clock(b)} ({what})"
         else:
-            item["label"] = "gap (not transcribed)"
+            item["label"] = f"gap ({what})"
         out.append(item)
     out.sort(key=lambda x: x["start"])
     return out

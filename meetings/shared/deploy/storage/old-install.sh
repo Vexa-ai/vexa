@@ -46,9 +46,16 @@ case "${bot#docker.io/}" in
   *'$'*) ;;                                      # it follows IMAGE_TAG
   vexaai/*)
     bot_tag="${bot%@*}"; bot_tag="${bot_tag##*:}"
-    # vexa-bot's :dev and :latest on Docker Hub, and an image with no tag, are the 0.10 bot.
-    case "$bot_tag" in dev|latest|*/*) bot_tag=v012;; esac
-    if old_tag "$bot_tag"; then image_stop BROWSER_IMAGE "$bot" 'vexaai/vexa-bot:${IMAGE_TAG}'; fi;;
+    # vexa-bot's :dev and :latest on Docker Hub, and an image with no tag, are the 0.10 bot. One named by its
+    # digest alone does not say its release, so the start asks for the tag in front of the digest.
+    case "$bot_tag" in dev|latest) bot_tag=v012;; */*) [[ "$bot" == *@* ]] && bot_tag=digest || bot_tag=v012;; esac
+    if [ "$bot_tag" = digest ]; then
+      stopped=1
+      echo "STOP: BROWSER_IMAGE=$bot names a Vexa image by its digest alone, which does not say its release, and an"
+      echo "  image from before 0.14 would run with this release's settings: an old bot joins and none of its words are kept."
+      pinned="${bot#docker.io/}"
+      echo "  In $env_file set: BROWSER_IMAGE=${pinned%%@*}:<its tag>@${pinned#*@}"
+    elif old_tag "$bot_tag"; then image_stop BROWSER_IMAGE "$bot" 'vexaai/vexa-bot:${IMAGE_TAG}'; fi;;
 esac
 
 for key in INTERNAL_API_SECRET NEXTAUTH_SECRET; do
@@ -78,7 +85,7 @@ if [ "${OLD_RECORDINGS:-}" != leave ] && there "$old" && ! there "$new" && ! own
   stopped=1
   echo "STOP: this installation kept its recordings in MinIO (volume '$old'). This release stores recordings in a new, empty volume"
   echo "  ('$new'), so the old ones would not play. Nothing was started or changed in either volume."
-  echo "  Copy them first; the old volume is only read:"
+  echo "  Copy them first; the copy writes and deletes nothing in the old volume:"
   echo "      $copy"
   echo "  If MinIO's container is gone, add LEGACY_MINIO_IMAGE=<its image, such as minio/minio:latest>."
   case "$(value MINIO_ENDPOINT)" in minio:*|minio) echo "  Then set MINIO_ENDPOINT=storage:9000 in $env_file.";; esac

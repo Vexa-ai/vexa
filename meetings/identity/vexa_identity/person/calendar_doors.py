@@ -166,6 +166,8 @@ async def set_user_calendar(calendar_update: CalendarUpdate,
                                          bot_name=data.get("calendar_bot_name") or "Vexa")
                 connections.append(current)
             else:
+                # A pause is the person's own, lifted only by PATCH /user/calendars/{id}; the
+                # answer says `paused`.
                 current["ics_url"] = validate_ics_url(url)
         else:
             if current is not None:
@@ -199,6 +201,7 @@ async def get_user_calendar(user: User = Depends(get_current_user)):
         "ics_url_set": bool(masked and masked["ics_url_set"]),
         "ics_url_masked": masked["ics_url_masked"] if masked else None,
         "auto_join": masked["auto_join"] if masked else True,
+        "paused": bool(current) and not current.get("enabled", True),
         "bot_name": data.get("calendar_bot_name") or "Vexa",
         "auto_join_block": list(data.get("auto_join_block") or []),
     }
@@ -209,12 +212,13 @@ async def get_user_calendar(user: User = Depends(get_current_user)):
 #     secret URL crosses ONLY this internal hop (never a user-facing response). With `limit`
 #     the answer is one page of that many users in id order, each with all their connections,
 #     and `next_cursor` (null on the last page) asks for the next. Without `limit` it is every
-#     user at once, as a caller that does not page expects. ---
+#     user at once, as a caller that does not page expects. `user_id` asks for that one user. ---
 @router.get("/internal/calendar-configs", include_in_schema=False)
 async def list_calendar_configs(
     request: Request, db: AsyncSession = Depends(get_db),
     limit: Optional[int] = Query(default=None, ge=1, le=500),
     cursor: Optional[str] = Query(default=None, max_length=64),
+    user_id: Optional[int] = Query(default=None, ge=1, le=2147483647),
 ):
     check_internal(request)
     from sqlalchemy import or_
@@ -224,6 +228,8 @@ async def list_calendar_configs(
         User.data["calendar_ics_url"].astext.isnot(None),
         User.data["calendar_connections"].astext.isnot(None),
     ), User.data[pending_deletion.KEY].astext.is_(None)).order_by(User.id)
+    if user_id is not None:
+        query = query.where(User.id == user_id)
     if cursor is not None:
         query = query.where(User.id > decode_configs_cursor(cursor))
     if limit is not None:

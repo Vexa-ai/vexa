@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { register } from "@/instrumentation";
-import { settingProblems } from "@/lib/settings-check";
+import { refuseBadSettings, settingProblems } from "@/lib/settings-check";
 
 const SECRET = "0123456789abcdef".repeat(4);
 /** What Compose, Helm and Lite pass when their operator wrote nothing: a made secret, and empty lines. */
@@ -29,6 +29,15 @@ describe("the settings at the start", () => {
     expect(settingProblems()).toEqual([]);
     set({ SMTP_HOST: "relay.example.com", SMTP_FROM: "vexa@example.com", SMTP_PORT: "2525" });
     expect(settingProblems()).toEqual([]);
+  });
+
+  it("take an API address that ends in a slash, without the slash", () => {
+    set({ VEXA_API_URL: "http://gateway:9999/", VEXA_ADMIN_API_URL: "http://admin-api:9999/api//" });
+    const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+    refuseBadSettings();
+    expect(exit).not.toHaveBeenCalled();
+    expect(process.env.VEXA_API_URL).toBe("http://gateway:9999");
+    expect(process.env.VEXA_ADMIN_API_URL).toBe("http://admin-api:9999/api");
   });
 
   it.each([
@@ -58,6 +67,20 @@ describe("the settings at the start", () => {
   it("name what a mail login lacks", () => {
     set({ SMTP_HOST: "relay.example.com", SMTP_USER: "vexa@example.com" });
     expect(settingProblems()).toEqual([expect.stringMatching(/^SMTP_PASS is not set/)]);
+  });
+
+  it("name the public address that was read for sign-in mail", () => {
+    const relay = { SMTP_HOST: "relay.example.com", SMTP_FROM: "vexa@example.com" };
+    set({ ...relay, NEXT_PUBLIC_APP_URL: "dashboard.example.com" });
+    const [problem, ...more] = settingProblems();
+    expect(more).toEqual([]);
+    expect(problem).toMatch(/^NEXT_PUBLIC_APP_URL is not a web address/);
+    // Compose fills it from NEXTAUTH_URL, the one its operator writes.
+    expect(problem).toContain("(Compose: NEXTAUTH_URL, Lite: DASHBOARD_PUBLIC_URL, Helm: dashboard.publicUrl)");
+    expect(problem).not.toContain("dashboard.example.com");
+
+    set({ ...relay, NEXT_PUBLIC_APP_URL: "   " }); // written blank: NEXTAUTH_URL is the address
+    expect(settingProblems()).toEqual([]);
   });
 
   it("stop the process when wrong, with all of them at once", async () => {

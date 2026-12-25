@@ -14,7 +14,34 @@ _STATUS_COMPLETED = "completed"
 
 _STATUS_IN_PROGRESS = "in_progress"
 
+#: The meeting statuses after which its bot sends no more chunks.
+ENDED_STATUSES = ("completed", "failed")
+
 _SOURCE_BOT = "bot"
+
+#: The meeting ``data`` key that names the bot sessions whose recording its owner deleted.
+DELETED_SESSIONS = "recording_deleted_sessions"
+
+
+def bot_sessions(recordings: list) -> set:
+    """The sessions of the bot recordings in ``recordings``."""
+    return {r.get("session_uid") for r in recordings
+            if isinstance(r, dict) and r.get("source") == _SOURCE_BOT and r.get("session_uid")}
+
+
+def settle_deleted_sessions(data: dict, before: list, after: list, *, by_bot: bool, deleting: bool) -> None:
+    """Keep in ``data`` the sessions whose bot recording a delete removed, and refuse a bot's write that would
+    make a recording for one of them again: a chunk that lands after the delete finished must not bring the
+    recording back. Raises ``RecordingDeleted``."""
+    from vexa_meeting_api.outputs.recordings.errors import RecordingDeleted
+
+    deleted = set(data.get(DELETED_SESSIONS) or [])
+    if by_bot and bot_sessions(after) & deleted:
+        raise RecordingDeleted
+    if deleting:
+        gone = bot_sessions(before) - bot_sessions(after)
+        if gone - deleted:
+            data[DELETED_SESSIONS] = sorted(deleted | gone)
 
 
 def now_iso() -> str:
@@ -91,6 +118,23 @@ def mark_gaps(rec: dict, gaps: list[dict]) -> None:
         rec["gaps"] = gaps
 
 
+#: On a recording closed by ``close_unfinished``: its bot's final chunk had not come. That chunk, if it
+#: still comes, takes the mark back.
+CLOSED_WITHOUT_FINAL = "closed_without_final"
+
+
+def close_unfinished(rec: dict) -> bool:
+    """End a recording whose meeting is over but whose bot never sent its final chunk: it is complete as
+    far as it goes, and it says that its end may be missing. True when it was closed now."""
+    if rec.get("status") != _STATUS_IN_PROGRESS:
+        return False
+    rec["status"] = _STATUS_COMPLETED
+    rec["completed_at"] = now_iso()
+    rec["incomplete"] = True
+    rec[CLOSED_WITHOUT_FINAL] = True
+    return True
+
+
 def apply_chunk_to_recording(
     existing_rec: Optional[dict],
     *,
@@ -139,12 +183,26 @@ def apply_chunk_to_recording(
     prior_bytes = int((prior_same_type or {}).get("file_size_bytes") or 0) if prior_same_type else 0
     prior_chunk_count = int((prior_same_type or {}).get("chunk_count") or (1 if prior_same_type else 0))
     prior_first_chunk_at = (prior_same_type or {}).get("first_chunk_at") if prior_same_type else None
-    cumulative_bytes = (prior_bytes + file_size) if prior_same_type else file_size
-    cumulative_chunk_count = (prior_chunk_count + 1) if prior_same_type else 1
+    # The bot sends its chunks strictly in order, so a chunk numbered at or below the last one counted
+    # was counted already: a retry of the last one replaces it in the counts, and an earlier try that
+    # lands late changes neither the counts nor the last number. Either overwrote its own object.
+    last_seq = (prior_same_type or {}).get("chunk_seq")
+    late = type(last_seq) is int and chunk_seq < last_seq
+    last_size = file_size
+    if late:
+        last_size = int(prior_same_type.get("last_chunk_size_bytes") or 0)
+        chunk_seq = last_seq
+        cumulative_bytes, cumulative_chunk_count = prior_bytes, prior_chunk_count
+    else:
+        if chunk_seq == last_seq:
+            prior_bytes -= int(prior_same_type.get("last_chunk_size_bytes") or 0)
+            prior_chunk_count -= 1
+        cumulative_bytes = (prior_bytes + file_size) if prior_same_type else file_size
+        cumulative_chunk_count = (prior_chunk_count + 1) if prior_same_type else 1
     first_chunk_at = prior_first_chunk_at or now_iso()
     media_files = [mf for mf in prior_media_files if mf.get("type") != media_type]
 
-    # Pack U.7 — preserve a finalized master path against a late-chunk overwrite.
+    # A finalized master's path is kept against a late chunk's overwrite.
     prior_sp = (prior_same_type or {}).get("storage_path") or ""
     prior_is_final = bool((prior_same_type or {}).get("is_final"))
     master_finalized = (
@@ -158,7 +216,7 @@ def apply_chunk_to_recording(
     # guard an empty-final fold set storage_path to the zero-byte signal object, and GET .../raw
     # (which trusted is_final as "storage_path is playable") served 0 bytes for a confirmed upload.
     empty_signal = file_size == 0 and prior_same_type is not None
-    keep_prior_path = master_finalized or empty_signal
+    keep_prior_path = master_finalized or empty_signal or late
     new_storage_path = prior_sp if keep_prior_path else storage_path
     new_is_final = True if master_finalized else is_final
 
@@ -187,7 +245,7 @@ def apply_chunk_to_recording(
         "storage_path": new_storage_path,
         "storage_backend": backend,
         "file_size_bytes": cumulative_bytes,
-        "last_chunk_size_bytes": file_size,
+        "last_chunk_size_bytes": last_size,
         "chunk_count": cumulative_chunk_count,
         "duration_seconds": duration_seconds,
         "chunk_seq": chunk_seq,
@@ -211,9 +269,12 @@ def apply_chunk_to_recording(
     }
 
     if is_final:
+        closed_early = bool(rec_payload.pop(CLOSED_WITHOUT_FINAL, False))
+        if closed_early and not rec_payload.get("gaps"):
+            rec_payload.pop("incomplete", None)
         rec_payload["status"] = _STATUS_COMPLETED
         rec_payload["completed_at"] = now_iso()
-        status_transitioned = not was_completed
+        status_transitioned = not was_completed or closed_early
     elif not was_completed:
         # Terminal state is sticky — never downgrade COMPLETED → IN_PROGRESS on a stray late chunk.
         rec_payload["status"] = _STATUS_IN_PROGRESS

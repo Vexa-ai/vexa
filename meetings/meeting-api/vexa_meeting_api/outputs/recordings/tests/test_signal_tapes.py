@@ -13,11 +13,16 @@ in-memory fakes, OFFLINE (no MinIO, no DB). Two halves, and the second is the on
 """
 from __future__ import annotations
 
+import json
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api.bots.spawn import mint_meeting_token
+from vexa_meeting_api.meeting.retention.hold import HoldRefusal
 from vexa_meeting_api.outputs.recordings import (
     SIGNAL_PROMOTED_MARKER,
     build_router,
@@ -226,14 +231,15 @@ def _seed_tape(storage: InMemoryStorage, *, meeting_id: int, size: int, mtime: f
 
 NOW = 1_000_000.0
 OLD_ENOUGH = NOW - 10_000.0  # comfortably past min_age_s
+NO_HOLDS = InMemoryRecordingRepo().deleting
 
 
 async def test_janitor_is_a_no_op_under_budget():
     storage = InMemoryStorage()
     _seed_tape(storage, meeting_id=1, size=100, mtime=OLD_ENOUGH)
-    out = await sweep_signal_tapes(storage, budget_bytes=10_000, now=NOW)
+    out = await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=10_000, now=NOW)
     assert out == {"tapes": 1, "bytes": 200, "evicted": 0, "evicted_bytes": 0,
-                   "over_budget": False}
+                   "held": 0, "over_budget": False}
     assert storage.deleted == []
 
 
@@ -244,7 +250,7 @@ async def test_janitor_evicts_oldest_first_until_it_fits():
     p3 = _seed_tape(storage, meeting_id=3, size=100, mtime=OLD_ENOUGH - 100)   # newest
     # 600 bytes total, budget 450 → one tape (200B) evicted takes us to 400, and it stops there
     # rather than draining to empty.
-    out = await sweep_signal_tapes(storage, budget_bytes=450, now=NOW)
+    out = await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=450, now=NOW)
     assert out["evicted"] == 1 and out["bytes"] == 400 and out["over_budget"] is False
     assert not any(k.startswith(p1) for k in storage.blobs), "the oldest tape should be gone"
     assert any(k.startswith(p2) for k in storage.blobs)
@@ -257,7 +263,7 @@ async def test_janitor_evicts_a_tape_whole():
     storage = InMemoryStorage()
     p1 = _seed_tape(storage, meeting_id=1, size=100, mtime=OLD_ENOUGH)
     _seed_tape(storage, meeting_id=2, size=100, mtime=OLD_ENOUGH + 10)
-    await sweep_signal_tapes(storage, budget_bytes=250, now=NOW)
+    await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=250, now=NOW)
     assert [k for k in storage.blobs if k.startswith(p1)] == []
     assert sorted(storage.deleted) == [f"{p1}captured-signal.jsonl", f"{p1}stt.jsonl"]
 
@@ -268,7 +274,7 @@ async def test_janitor_spares_promoted_tapes_even_when_they_are_the_oldest():
     storage = InMemoryStorage()
     promoted = _seed_tape(storage, meeting_id=1, size=100, mtime=OLD_ENOUGH - 999, promoted=True)
     raw = _seed_tape(storage, meeting_id=2, size=100, mtime=OLD_ENOUGH)
-    out = await sweep_signal_tapes(storage, budget_bytes=250, now=NOW)
+    out = await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=250, now=NOW)
     assert out["evicted"] == 1
     assert any(k.startswith(promoted) for k in storage.blobs), "promoted tape was evicted"
     assert not any(k.startswith(raw) for k in storage.blobs)
@@ -279,7 +285,7 @@ async def test_janitor_refuses_loudly_when_only_promoted_tapes_remain(capsys):
     on, not silent unbounded growth — which is the exact failure this module exists to prevent."""
     storage = InMemoryStorage()
     _seed_tape(storage, meeting_id=1, size=500, mtime=OLD_ENOUGH, promoted=True)
-    out = await sweep_signal_tapes(storage, budget_bytes=100, now=NOW)
+    out = await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=100, now=NOW)
     assert out["evicted"] == 0 and out["over_budget"] is True
     assert storage.deleted == []
     assert "signal_tape_budget_unreclaimable" in capsys.readouterr().out
@@ -289,9 +295,127 @@ async def test_janitor_never_touches_an_in_flight_tape():
     """A sweep firing while a bot is uploading must not half-delete the tape arriving right now."""
     storage = InMemoryStorage()
     fresh = _seed_tape(storage, meeting_id=1, size=500, mtime=NOW - 5)  # seconds old
-    out = await sweep_signal_tapes(storage, budget_bytes=100, min_age_s=600, now=NOW)
+    out = await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=100, min_age_s=600, now=NOW)
     assert out["evicted"] == 0 and out["over_budget"] is True
     assert len([k for k in storage.blobs if k.startswith(fresh)]) == 2
+
+
+DAY = 86_400.0
+
+
+async def test_a_tape_past_its_age_goes_although_there_is_room():
+    storage = InMemoryStorage()
+    old = _seed_tape(storage, meeting_id=1, size=100, mtime=NOW - 3 * DAY)
+    young = _seed_tape(storage, meeting_id=2, size=100, mtime=NOW - 2 * DAY + 60)
+    out = await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=10_000, max_age_days=2, now=NOW)
+    assert out["evicted"] == 1 and out["bytes"] == 200
+    assert not [k for k in storage.blobs if k.startswith(old)] and [k for k in storage.blobs if k.startswith(young)]
+
+
+async def test_a_promoted_tape_has_an_age_of_its_own_and_promoting_does_not_make_it_younger():
+    storage = InMemoryStorage()
+    kept = _seed_tape(storage, meeting_id=1, size=100, mtime=NOW - 5 * DAY, promoted=True)
+    storage.mtimes[f"{kept}{SIGNAL_PROMOTED_MARKER}"] = NOW - DAY
+    await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=10_000, max_age_days=2, now=NOW)
+    assert storage.deleted == []
+    await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=10_000, max_age_days=2,
+                             promoted_max_age_days=5, now=NOW)
+    assert not [k for k in storage.blobs if k.startswith(kept)]
+
+
+async def test_a_promoted_tape_that_did_not_go_whole_is_still_promoted_and_goes_next_time(monkeypatch):
+    storage = InMemoryStorage()
+    prefix = _seed_tape(storage, meeting_id=1, size=100, mtime=NOW - 5 * DAY, promoted=True)
+    delete = storage.delete
+
+    async def refuses_one(key):
+        if key.endswith("stt.jsonl"):
+            raise OSError("not now")
+        await delete(key)
+    monkeypatch.setattr(storage, "delete", refuses_one)
+    out = await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=10_000, promoted_max_age_days=5, now=NOW)
+    assert out["evicted"] == 0 and set(storage.blobs) == {f"{prefix}stt.jsonl", f"{prefix}{SIGNAL_PROMOTED_MARKER}"}
+    monkeypatch.setattr(storage, "delete", delete)
+    await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=10_000, promoted_max_age_days=5, now=NOW)
+    assert storage.blobs == {}
+
+
+async def test_an_age_waits_for_an_upload_and_does_not_stop_the_budget():
+    storage = InMemoryStorage()
+    arriving = _seed_tape(storage, meeting_id=1, size=100, mtime=NOW - 3 * DAY)
+    storage.mtimes[f"{arriving}stt.jsonl"] = NOW - 5
+    aged = _seed_tape(storage, meeting_id=2, size=100, mtime=NOW - 2 * DAY)
+    oldest = _seed_tape(storage, meeting_id=3, size=100, mtime=NOW - DAY / 2)
+    newest = _seed_tape(storage, meeting_id=4, size=100, mtime=NOW - DAY / 4)
+    out = await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=450, max_age_days=1, now=NOW)
+    left = {k.rsplit("/", 1)[0] + "/" for k in storage.blobs}
+    assert left == {arriving, newest} and aged not in left and oldest not in left and out["evicted"] == 2
+
+
+async def test_the_budget_takes_no_tape_before_its_days_are_over_and_says_so(capsys):
+    storage = InMemoryStorage()
+    young = _seed_tape(storage, meeting_id=1, size=100, mtime=NOW - 7 * DAY + 60)
+    out = await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=100, keep_days=7, now=NOW)
+    assert out["evicted"] == 0 and out["over_budget"] is True and storage.deleted == []
+    assert "signal_tape_budget_unreclaimable" in capsys.readouterr().out
+    old = _seed_tape(storage, meeting_id=2, size=100, mtime=NOW - 7 * DAY)
+    await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=100, keep_days=7, now=NOW)
+    left = {k.rsplit("/", 1)[0] + "/" for k in storage.blobs}
+    assert young in left and old not in left
+    # An age is a promise: it does not wait for the days the budget waits for.
+    await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=10_000, keep_days=7, max_age_days=2, now=NOW)
+    assert storage.blobs == {}
+
+
+async def test_a_mark_past_its_end_leaves_an_ordinary_tape():
+    def until(seconds):
+        return json.dumps({"why": "no_words", "by": "service",
+                           "until": datetime.fromtimestamp(NOW + seconds, timezone.utc).isoformat()}).encode()
+
+    storage = InMemoryStorage()
+    ended = _seed_tape(storage, meeting_id=1, size=100, mtime=NOW - 3 * DAY, promoted=True)
+    running = _seed_tape(storage, meeting_id=2, size=100, mtime=NOW - 3 * DAY, promoted=True)
+    broken = _seed_tape(storage, meeting_id=3, size=100, mtime=NOW - 3 * DAY, promoted=True)
+    storage.blobs[f"{ended}{SIGNAL_PROMOTED_MARKER}"] = until(-1)
+    storage.blobs[f"{running}{SIGNAL_PROMOTED_MARKER}"] = until(1)
+    storage.blobs[f"{broken}{SIGNAL_PROMOTED_MARKER}"] = b"{"
+    await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=10_000, max_age_days=2, now=NOW)
+    assert {k.rsplit("/", 1)[0] + "/" for k in storage.blobs} == {running, broken}
+
+
+async def test_a_tape_marked_while_the_sweep_runs_stays(monkeypatch):
+    storage = InMemoryStorage()
+    prefix = _seed_tape(storage, meeting_id=1, size=100, mtime=NOW - 3 * DAY)
+    listed = storage.list_detailed
+
+    async def marked_right_after(p):
+        found = await listed(p)
+        storage.blobs[f"{prefix}{SIGNAL_PROMOTED_MARKER}"] = b""
+        return found
+    monkeypatch.setattr(storage, "list_detailed", marked_right_after)
+    await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=1, max_age_days=2, now=NOW)
+    assert storage.deleted == []
+
+
+async def test_a_mark_with_no_tape_beside_it_goes():
+    storage = InMemoryStorage()
+    prefix = signal_tape_prefix(user_id=USER, meeting_id=1, session_uid="s")
+    storage.blobs[f"{prefix}{SIGNAL_PROMOTED_MARKER}"] = b""
+    storage.mtimes[f"{prefix}{SIGNAL_PROMOTED_MARKER}"] = OLD_ENOUGH
+    await sweep_signal_tapes(storage, deleting=NO_HOLDS, now=NOW)
+    assert storage.blobs == {}
+
+
+async def test_an_age_leaves_a_tape_under_a_legal_hold():
+    @asynccontextmanager
+    async def held(*_):
+        raise HoldRefusal("held")
+        yield
+
+    storage = InMemoryStorage()
+    _seed_tape(storage, meeting_id=1, size=100, mtime=NOW - 3 * DAY)
+    out = await sweep_signal_tapes(storage, deleting=held, budget_bytes=10_000, max_age_days=1, now=NOW)
+    assert out["held"] == 1 and out["evicted"] == 0 and storage.deleted == []
 
 
 async def test_janitor_only_ever_looks_at_the_signal_prefix():
@@ -301,7 +425,7 @@ async def test_janitor_only_ever_looks_at_the_signal_prefix():
     storage.blobs["recordings/7/1/conn/audio/000000.wav"] = b"z" * 10_000
     storage.mtimes["recordings/7/1/conn/audio/000000.wav"] = OLD_ENOUGH - 99_999
     _seed_tape(storage, meeting_id=1, size=100, mtime=OLD_ENOUGH)
-    out = await sweep_signal_tapes(storage, budget_bytes=1, now=NOW)
+    out = await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=1, now=NOW)
     assert out["bytes"] == 0, "recording bytes must not count toward the tape budget"
     assert storage.blobs["recordings/7/1/conn/audio/000000.wav"] == b"z" * 10_000
     assert all(k.startswith("signal/") for k in storage.deleted)
@@ -314,7 +438,7 @@ async def test_janitor_ignores_stray_objects_under_the_signal_prefix():
     storage.blobs["signal/README"] = b"not a tape"
     storage.mtimes["signal/README"] = OLD_ENOUGH
     p1 = _seed_tape(storage, meeting_id=1, size=100, mtime=OLD_ENOUGH)
-    await sweep_signal_tapes(storage, budget_bytes=1, now=NOW)
+    await sweep_signal_tapes(storage, deleting=NO_HOLDS, budget_bytes=1, now=NOW)
     assert storage.blobs["signal/README"] == b"not a tape"
     assert not any(k.startswith(p1) for k in storage.blobs)
 

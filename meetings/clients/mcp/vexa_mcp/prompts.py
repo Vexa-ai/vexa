@@ -12,6 +12,13 @@ from typing import Dict, Optional
 
 import mcp.types as mcp_types
 
+from .tool_models import DEPLOYMENT_ENABLED as _DEPLOYMENT_ENABLED
+from .tool_models import NEVER_STARTED as _NEVER_STARTED
+from .tool_models import VALID_PLATFORMS
+_BOT_PLATFORMS = (" | ".join(p for p in VALID_PLATFORMS if p not in _NEVER_STARTED)
+                  + f" ({' and '.join(_DEPLOYMENT_ENABLED)} only where this deployment enables them)")
+_ALL_PLATFORMS = " | ".join(VALID_PLATFORMS)
+
 PROMPTS: Dict[str, mcp_types.Prompt] = {
     "vexa.meeting_prep": mcp_types.Prompt(
         name="vexa.meeting_prep",
@@ -25,7 +32,7 @@ PROMPTS: Dict[str, mcp_types.Prompt] = {
             ),
             mcp_types.PromptArgument(
                 name="platform",
-                description="google_meet | teams | zoom (optional if meeting_url is provided).",
+                description=f"{_BOT_PLATFORMS}; optional if meeting_url is provided.",
                 required=False,
             ),
             mcp_types.PromptArgument(
@@ -45,7 +52,7 @@ PROMPTS: Dict[str, mcp_types.Prompt] = {
         title="Vexa: During Meeting",
         description="Check bot status and retrieve current transcript snapshot.",
         arguments=[
-            mcp_types.PromptArgument(name="platform", description="google_meet | teams | zoom", required=True),
+            mcp_types.PromptArgument(name="platform", description=_BOT_PLATFORMS, required=True),
             mcp_types.PromptArgument(name="native_meeting_id", description="The platform's own meeting id — exactly the `native_meeting_id` the tools return", required=True),
         ],
     ),
@@ -54,14 +61,14 @@ PROMPTS: Dict[str, mcp_types.Prompt] = {
         title="Vexa: Post Meeting",
         description="Fetch transcript + recordings and produce follow-ups.",
         arguments=[
-            mcp_types.PromptArgument(name="platform", description="google_meet | teams | zoom", required=True),
+            mcp_types.PromptArgument(name="platform", description=_ALL_PLATFORMS, required=True),
             mcp_types.PromptArgument(name="native_meeting_id", description="The platform's own meeting id — exactly the `native_meeting_id` the tools return", required=True),
         ],
     ),
     "vexa.teams_link_help": mcp_types.Prompt(
         name="vexa.teams_link_help",
         title="Vexa: Teams Link Help",
-        description="Supported Teams links and passcode requirements.",
+        description="Supported Teams links and their passcodes.",
         arguments=[
             mcp_types.PromptArgument(name="meeting_url", description="Teams meeting URL from the user", required=False),
         ],
@@ -170,7 +177,7 @@ def get_prompt_result(name: str, arguments: Optional[Dict[str, str]] = None) -> 
                         "  - Prefer using `meeting_url` directly with `request_meeting_bot`.\n"
                         "- Enterprise `teams.microsoft.com/meet/<id>?p=<passcode>` short links are supported; "
                         "legacy `/l/meetup-join/...` links are forwarded as raw URLs.\n"
-                        "- If passcode fails validation, explain constraints (8-20 alphanumeric) and ask for a corrected link.\n\n"
+                        "- If the passcode is refused, show the reason Vexa gave and ask for a corrected link.\n\n"
                         "If a link is provided, call `parse_meeting_link` and show the extracted fields."
                     ),
                 )

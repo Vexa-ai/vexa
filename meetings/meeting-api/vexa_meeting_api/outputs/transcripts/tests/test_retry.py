@@ -1,6 +1,7 @@
 """An entry that could not be checked or stored through a fault of this service is tried again."""
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -171,6 +172,155 @@ async def test_a_withdrawn_segment_does_not_come_back(client, store, bus):
     await consume_segments(store, bus)
     assert await sweep(store, bus) == 0
     assert await client.hgetall(f"meeting:{MEETING}:segments") == {}
+
+
+async def test_a_withdrawal_whose_delete_failed_is_taken_again(client, bus):
+    class FailsOnce(Store):
+        fails = 1
+
+        async def delete_segments(self, meeting_id, segment_ids) -> None:
+            if self.fails:
+                self.fails -= 1
+                raise ConnectionError("redis is away")
+            await super().delete_segments(meeting_id, segment_ids)
+
+    store = FailsOnce(client)
+    await signed_xadd(bus, said("draft", completed=False))
+    await consume_segments(store, bus)
+    await signed_xadd(bus, {"type": "transcript_retract", "meeting_id": MEETING, "segment_ids": ["s1"]})
+    await consume_segments(store, bus)
+    await sweep(store, bus)
+    assert await waiting(client) == 0
+    assert await transcript(client, store) == []
+
+
+async def test_a_withdrawal_whose_delete_failed_leaves_the_finished_words_sent_after_it(client, bus):
+    class FailsOnce(Store):
+        fails = 1
+
+        async def delete_segments(self, meeting_id, segment_ids) -> None:
+            if self.fails:
+                self.fails -= 1
+                raise ConnectionError("redis is away")
+            await super().delete_segments(meeting_id, segment_ids)
+
+    store = FailsOnce(client)
+    await signed_xadd(bus, said("draft", completed=False))
+    await consume_segments(store, bus)
+    await signed_xadd(bus, {"type": "transcript_retract", "meeting_id": MEETING, "segment_ids": ["s1"]})
+    await consume_segments(store, bus)
+    await asyncio.sleep(0.002)
+    await signed_xadd(bus, said("said again"))
+    await consume_segments(store, bus)
+    await sweep(store, bus)
+    assert await waiting(client) == 0
+    assert await transcript(client, store) == ["said again"]
+
+
+async def test_a_withdrawal_whose_delete_failed_after_it_was_noted_leaves_the_finished_words_sent_after_it(
+        client, bus):
+    class NotesThenFails(Store):
+        fails = 1
+
+        async def delete_segments(self, meeting_id, segment_ids) -> None:
+            if self.fails:
+                self.fails -= 1
+                self._remember_withdrawn(meeting_id, segment_ids)
+                raise ConnectionError("redis is away")
+            await super().delete_segments(meeting_id, segment_ids)
+
+    store = NotesThenFails(client)
+    await signed_xadd(bus, said("draft", completed=False))
+    await consume_segments(store, bus)
+    await signed_xadd(bus, {"type": "transcript_retract", "meeting_id": MEETING, "segment_ids": ["s1"]})
+    await consume_segments(store, bus)
+    await asyncio.sleep(0.002)
+    await signed_xadd(bus, said("said again"))
+    await consume_segments(store, bus)
+    await sweep(store, bus)
+    assert await waiting(client) == 0
+    assert await transcript(client, store) == ["said again"]
+
+
+async def test_the_stored_rows_stay_until_the_live_copy_is_withdrawn():
+    from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
+
+    class LiveCopyStays(_Steps):
+        async def hdel(self, *_):
+            raise ConnectionError("redis is away")
+
+    steps = LiveCopyStays()
+    with pytest.raises(ConnectionError):
+        await SqlAlchemyTranscriptStore(steps.sessions, steps).delete_segments(MEETING, ["s1"])
+    assert "rows" not in steps.done
+
+
+class _Steps:
+    """A Redis and a database that write down what is done to them, in order."""
+
+    def __init__(self, fail_withdrawn=False):
+        self.done, self.fail_withdrawn = [], fail_withdrawn
+
+    def pipeline(self, **_):
+        steps = self
+
+        class Pipe:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                return False
+
+            def hset(self, *_, **__):
+                pass
+
+            def expire(self, *_):
+                pass
+
+            async def execute(self):
+                if steps.fail_withdrawn:
+                    raise ConnectionError("redis is away")
+                steps.done.append("withdrawn")
+
+        return Pipe()
+
+    async def hdel(self, *_):
+        self.done.append("live copy")
+
+    def sessions(self):
+        steps = self
+
+        class Session:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                return False
+
+            async def execute(self, *_):
+                steps.done.append("rows")
+
+            async def commit(self):
+                pass
+
+        return Session()
+
+
+async def test_a_withdrawal_is_written_before_the_draft_goes_and_again_after():
+    from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
+
+    steps = _Steps()
+    await SqlAlchemyTranscriptStore(steps.sessions, steps).delete_segments(MEETING, ["s1"])
+    assert steps.done == ["withdrawn", "live copy", "rows", "withdrawn"]
+
+
+async def test_a_withdrawal_that_cannot_be_written_is_taken_again():
+    from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
+
+    steps = _Steps(fail_withdrawn=True)
+    with pytest.raises(ConnectionError):
+        await SqlAlchemyTranscriptStore(steps.sessions, steps).delete_segments(MEETING, ["s1"])
+    assert steps.done == []
 
 
 async def test_a_late_withdrawal_leaves_the_words_stored_after_it(client, store, bus, monkeypatch):

@@ -1,0 +1,1 @@
+- **An old event that repeats often no longer slows calendar sync.** Its dates are worked out from close before today, not from the event's first date. The dates are the same.

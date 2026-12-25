@@ -16,7 +16,7 @@
  * Local  (BOT_HOST unset):         docker exec/logs … on the local daemon
  *
  * env: VIEWER(http://localhost:8090) · BOT_HOST · BOT_CONTAINER · REDIS_CONTAINER(vexa-redis-1)
- *      SINCE(ms) · POLL_S(2)
+ *      SINCE(ms) · POLL_S(2) · MEETING_ID(999001: the meeting the bot writes as)
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -31,6 +31,7 @@ const BOT = process.env.BOT_CONTAINER || 'bot-eval';
 const REDIS = process.env.REDIS_CONTAINER || 'vexa-redis-1';
 const SINCE = process.env.SINCE || '0';
 const POLL_MS = Number(process.env.POLL_S || 2) * 1000;
+const MEETING_ID = process.env.MEETING_ID || '999001';
 
 // Build a shell command that runs `inner` either on the bot host (ssh) or locally.
 const remote = (inner) => HOST ? `ssh ${HOST} ${JSON.stringify(inner)}` : inner;
@@ -70,7 +71,7 @@ function streamLifecycle() {
 const seenSeg = new Set();
 function pollTranscript() {
   const dump = remote(`docker exec ${REDIS} redis-cli XRANGE transcription_segments ${SINCE} +`);
-  const r = spawnSync('bash', ['-c', `${dump} | node ${JSON.stringify(READ_REDIS)}`], { encoding: 'utf8' });
+  const r = spawnSync('bash', ['-c', `${dump} | node ${JSON.stringify(READ_REDIS)} ${JSON.stringify(MEETING_ID)}`], { encoding: 'utf8' });
   if (r.status !== 0) { console.error(`[feed] transcript poll failed: ${(r.stderr || '').trim().slice(0, 160)}`); return; }
   let segs = [];
   try { segs = (JSON.parse(r.stdout || '{}').segments) || []; } catch { /* partial/empty */ }

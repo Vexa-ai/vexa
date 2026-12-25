@@ -1,44 +1,30 @@
 /**
- * The seam for a meeting backend that is not a page: it joins and captures by itself, and everything
- * after that is the bot's own: the same orchestrator and lifecycle events, the same per-channel
- * lane, STT and transcript sink, the same stop.
+ * Connects a meeting backend that is not a page (sources/port.ts): it joins and captures by itself, and
+ * everything after that is the bot's own: the same orchestrator and lifecycle events, the same lanes,
+ * STT and transcript sink, the same stop.
  *
- * No stock entry supplies one. A worker entry hands `main` a factory; without it, or when the
- * factory declines an invocation, the bot takes the browser path.
+ * Two ways lead here: an invocation that names an official source (sources/), and a worker entry that
+ * hands `main` a factory. Without either the bot takes the browser path.
  */
 import { createLivePipeline, serr } from '../transcription/index.js';
-import type { Invocation } from '../config/index.js';
 import type { ActControllers } from '../orchestrator/act-dispatch.js';
 import type { RemoteAudioActivityTap } from '../orchestrator/aloneness/index.js';
-import type { BotPipeline } from '../transcription/index.js';
+import type { BotPipeline, MissingRange } from '../transcription/index.js';
 import type { JoinDriver, Pipeline } from '../orchestrator/ports.js';
+import type { RefusalGate } from '../refusal/gate.js';
+import type { MeetingBackend, Participant, SourceEnd } from '../sources/port.js';
+import { createMixClock } from './mix-clock.js';
 
-/** What a backend's capture reports to the bot. */
-export interface BackendCapture {
-  /** One participant's audio: its stable channel, display name, mono 16 kHz PCM, start (epoch ms). */
-  audio(channel: number, name: string | undefined, pcm: Float32Array, tsMs: number): void;
-  /** Capture failed for good. `code` is a short machine word, never free text from the platform. */
-  fault(code: string): void;
+/** The backend's driver for a bot that is stopped before it asks to join: the meeting hears nothing of it. */
+export function neverJoins(join: JoinDriver): JoinDriver {
+  return { ...join, join: () => new Promise(() => { /* the stop ends it */ }), withdraw: async () => { /* nothing asked */ } };
 }
-
-export interface MeetingBackend {
-  /** Short name for log lines. */
-  name: string;
-  join: JoinDriver;
-  /** The participant identity behind a channel, for `speaker_key`: stable within the meeting. */
-  channelKey(channel: number): string;
-  /** Start capturing after admission and return the stop. MUST settle promptly: a wait for the host
-   *  (a recording permission, say) belongs behind it, since removal is watched only once the
-   *  pipeline has started. */
-  startCapture(capture: BackendCapture): Promise<() => Promise<void>>;
-}
-
-/** A backend for this invocation, or undefined to take the browser path. MUST NOT throw: a missing
- *  runtime or credential is a join failure, reported by the backend's own JoinDriver. */
-export type MeetingBackendFactory = (inv: Invocation) => MeetingBackend | undefined;
 
 /** The page capture's own gate: a frame counts as somebody's voice when its peak passes this. */
 export const PRESENCE_PEAK = 0.005;
+
+/** The channel of the one mix, as in the captured-signal tape. */
+const MIX = 999;
 
 /**
  * Backend capture into the bot's lane. A capture that fails for good keeps the bot seated, like a
@@ -50,26 +36,70 @@ export function createBackendPipeline(deps: {
   engine: BotPipeline;
   activity: RemoteAudioActivityTap;
   recordFault: (fault: { source: 'capture'; kind: 'capture_fault'; detail: string }) => void;
+  /** Decides which sound may go on. Whoever else wants sound reads it from here (refusal/README.md). */
+  gate: RefusalGate;
+  /** Who is behind a channel; the backend's own answer when left out. */
+  channelKey?: (channel: number) => string;
+  /** The participants told so far, by channel. */
+  people?: Map<number, Participant>;
+  onGap?: (gap: MissingRange) => void;
+  onEnded?: (why: SourceEnd) => void;
   log?: (m: string) => void;
 }): Pipeline {
-  const { backend, engine, activity } = deps;
+  const { backend, engine, activity, gate } = deps;
+  const channelKey = deps.channelKey ?? ((channel: number) => backend.channelKey(channel));
+  const people = deps.people ?? new Map<number, Participant>();
+  const mixed = backend.sound === 'mix';
+  let over = false, mismatched = false;
   const log = deps.log ?? ((m: string) => console.error(m));
   const fault = (code: string): void => {
     log(`[bot] ${backend.name}: capture failed (${code}); the bot stays seated without audio`);
     deps.recordFault({ source: 'capture', kind: 'capture_fault', detail: `${backend.name}: ${code}` });
+  };
+  const feedMix = createMixClock((pcm, tsMs) => engine.feedMixedAudio(pcm, tsMs));
+  gate.onPass(({ channel, name, pcm, tsMs }) => {
+    if (mixed) feedMix(pcm, tsMs);
+    else engine.feedAudio(channel, name, pcm, tsMs);
+  });
+  /** Takes a frame in and gives its peak, or nothing when the frame is not for the lane. */
+  const taken = (pcm: Float32Array, asMix: boolean): number | undefined => {
+    if (over) return undefined;
+    if (asMix !== mixed) {      // a mix passed off as one person, or the reverse: neither lane may take it
+      if (!mismatched) { mismatched = true; fault('sound_not_as_declared'); }
+      return undefined;
+    }
+    let peak = 0;
+    for (const sample of pcm) peak = Math.max(peak, Math.abs(sample));
+    if (peak > PRESENCE_PEAK) activity.observeRemoteEnergy(peak);
+    return peak;
   };
   return createLivePipeline({
     startCapture: async () => {
       activity.ready();
       return backend.startCapture({
         audio(channel, name, pcm, tsMs) {
-          let peak = 0;
-          for (const sample of pcm) peak = Math.max(peak, Math.abs(sample));
-          if (peak <= 1 / 32768) return;      // digital silence: the lane sees the gap, as in a call
-          if (peak > PRESENCE_PEAK) activity.observeRemoteEnergy(peak);
-          engine.feedAudio(channel, name, pcm, tsMs);
+          // Digital silence stays out: this lane reads every frame's own time and sees the gap, as in a call.
+          if ((taken(pcm, false) ?? 0) <= 1 / 32768) return;
+          gate.offer({ channel, name: name ?? people.get(channel)?.name, nameSource: 'platform', key: channelKey(channel), pcm, tsMs });
         },
+        mix(pcm, tsMs) {
+          // Nobody can be cut out of a mix, so it names nobody: only a closed gate stops it.
+          if (taken(pcm, true) !== undefined) gate.offer({ channel: MIX, nameSource: 'inferred', pcm, tsMs });
+        },
+        speaking(name, tMs, isEnd) { if (!over && mixed && name && gate.state === 'open') engine.recordHint(name, tMs, isEnd); },
         fault,
+        person(who) { people.set(who.channel, who); },
+        gap({ channel, fromMs, toMs, reason }) {
+          deps.onGap?.({ speakerName: people.get(channel)?.name ?? '', startMs: fromMs, endMs: toMs, reason });
+        },
+        ended(why) {
+          if (over) return;
+          over = true;
+          log(`[bot] ${backend.name}: ended (${why})`);
+          if (why === 'permission_withdrawn') gate.closeAll(why);     // what was not yet written or sent goes too
+          if (why !== 'meeting_ended') deps.recordFault({ source: 'capture', kind: 'capture_fault', detail: `${backend.name}: ${why}` });
+          deps.onEnded?.(why);
+        },
       });
     },
     engine,

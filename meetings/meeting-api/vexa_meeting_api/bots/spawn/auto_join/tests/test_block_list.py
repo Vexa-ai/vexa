@@ -148,6 +148,13 @@ def test_no_list_blocks_nothing():
     assert blocked_reason({"data": {}}, None, parse_block("")) is None
 
 
+def test_an_invitee_given_through_the_api_is_read_as_its_address():
+    row = {"data": {"attendees": ["ceo@partner.example", {"email": "x@other.example"}]}}
+    assert "invitee" in blocked_reason(row, parse_block("partner.example"))
+    assert "invitee" in blocked_reason(row, parse_block("other.example"))
+    assert blocked_reason(row, parse_block("nothing.example")) is None
+
+
 def test_the_organiser_is_read_from_what_calendar_sync_actually_stores():
     # The row shape above is not a guess: parse an ICS event and build its source exactly as
     # calendar sync does, then match it.

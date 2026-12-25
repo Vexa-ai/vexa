@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { adminAPI } from "@/lib/admin-api";
 import type {
   VexaUser,
-  VexaUserWithTokens,
+  AdminKey,
   CreateUserRequest,
   UpdateUserRequest,
   CreateTokenResponse,
@@ -12,7 +12,11 @@ import type {
 interface AdminState {
   // Data
   users: VexaUser[];
-  selectedUser: VexaUserWithTokens | null;
+  selectedUser: VexaUser | null;
+  /** The selected user's keys, those of signed-in browsers left out. */
+  tokens: AdminKey[];
+  /** Why the selected user's keys could not be listed, if they could not. */
+  tokensError: string | null;
 
   // Loading states
   isLoadingUsers: boolean;
@@ -29,10 +33,12 @@ interface AdminState {
   // Actions
   fetchUsers: () => Promise<void>;
   fetchUser: (userId: string) => Promise<void>;
+  fetchTokens: (userId: string) => Promise<void>;
   createUser: (data: CreateUserRequest) => Promise<VexaUser | null>;
   updateUser: (userId: string, data: UpdateUserRequest) => Promise<void>;
   createToken: (userId: string) => Promise<CreateTokenResponse | null>;
-  revokeToken: (tokenId: string) => Promise<void>;
+  /** True when admin-api revoked the key. */
+  revokeToken: (userId: string, tokenId: string) => Promise<boolean>;
   clearSelectedUser: () => void;
   clearLastCreatedToken: () => void;
   clearError: () => void;
@@ -41,6 +47,8 @@ interface AdminState {
 export const useAdminStore = create<AdminState>((set, get) => ({
   users: [],
   selectedUser: null,
+  tokens: [],
+  tokensError: null,
   isLoadingUsers: false,
   isLoadingUser: false,
   isCreatingUser: false,
@@ -64,13 +72,25 @@ export const useAdminStore = create<AdminState>((set, get) => ({
   fetchUser: async (userId: string) => {
     set({ isLoadingUser: true, error: null });
     try {
-      const user = await adminAPI.getUser(userId);
+      // The user shows even when the keys cannot be listed; the keys' card says so.
+      const [user] = await Promise.all([adminAPI.getUser(userId), get().fetchTokens(userId)]);
       set({ selectedUser: user, isLoadingUser: false });
     } catch (error) {
       set({
         error: (error as Error).message,
         isLoadingUser: false,
       });
+    }
+  },
+
+  fetchTokens: async (userId: string) => {
+    try {
+      const tokens = await adminAPI.listTokens(userId);
+      // Only keys the answer says are no sign-in's: an identity that does not say lists none, so a
+      // signed-in browser's key is never shown as one to revoke.
+      set({ tokens: tokens.filter((t) => t.sign_in === false), tokensError: null });
+    } catch (error) {
+      set({ tokens: [], tokensError: (error as Error).message });
     }
   },
 
@@ -115,8 +135,7 @@ export const useAdminStore = create<AdminState>((set, get) => ({
     try {
       const token = await adminAPI.createToken(userId);
       set({ lastCreatedToken: token, isCreatingToken: false });
-      // Refresh user to get updated token list
-      await get().fetchUser(userId);
+      await get().fetchTokens(userId);
       return token;
     } catch (error) {
       set({
@@ -127,27 +146,18 @@ export const useAdminStore = create<AdminState>((set, get) => ({
     }
   },
 
-  revokeToken: async (tokenId: string) => {
-    set({ error: null });
+  revokeToken: async (userId: string, tokenId: string) => {
+    let revoked = true;
     try {
       await adminAPI.revokeToken(tokenId);
-      // Update selected user's tokens
-      set((state) => ({
-        selectedUser: state.selectedUser
-          ? {
-              ...state.selectedUser,
-              api_tokens: state.selectedUser.api_tokens.filter(
-                (t) => t.id !== tokenId
-              ),
-            }
-          : null,
-      }));
-    } catch (error) {
-      set({ error: (error as Error).message });
+    } catch {
+      revoked = false;
     }
+    await get().fetchTokens(userId);
+    return revoked;
   },
 
-  clearSelectedUser: () => set({ selectedUser: null }),
+  clearSelectedUser: () => set({ selectedUser: null, tokens: [], tokensError: null }),
   clearLastCreatedToken: () => set({ lastCreatedToken: null }),
   clearError: () => set({ error: null }),
 }));

@@ -3,14 +3,15 @@
  * transcription engine. Its start() always resolves.
  */
 import type { Pipeline } from '../orchestrator/ports.js';
+import { stopSourceThenEngine } from '../orchestrator/bounded.js';
 
 /** The post-admission subsystem stages createLivePipeline sequences (used in fault labels). */
 export type LiveStage = 'capture-start' | 'recording-start' | 'engine-start';
 
 /**
- * Serialize a thrown value for a LOG LINE (#593 A1). Prefer the stack (names the throwing frame),
- * else `name: message`, else a safe JSON — NEVER `String(e)` (a DOM Event → "[object Event]", the
- * exact fidelity loss that hid the real #593 throw) and never bare `JSON.stringify` (throws on cycles).
+ * Serialize a thrown value for a LOG LINE. Prefer the stack (names the throwing frame), else
+ * `name: message`, else a safe JSON — never `String(e)` (a DOM Event → "[object Event]", which hides
+ * what was thrown) and never bare `JSON.stringify` (throws on cycles).
  */
 export function serr(e: unknown): string {
   const x = e as { message?: string; stack?: string; name?: string } | null | undefined;
@@ -29,25 +30,16 @@ export interface LivePipelineDeps {
   engine: Pipeline;
   /** Loud fault sink — which stage failed + the raw error (wired to console.error(serr) + publishFault). */
   onFault: (stage: LiveStage, e: unknown) => void;
-  /** Bounded retry for engine start (the pyannote model load). Default 3 attempts, 2s apart. */
+  /** Bounded retry for engine start (the segmentation model's load may fail, and a retry loads it again). Default 3 attempts, 2s apart. */
   retry?: { attempts: number; delayMs: number };
 }
 
 /**
- * The LIVE pipeline (composition-root seam) — THE #593 FIX. Wraps the page-side capture + recording
- * attach and the transcription-engine start into ONE Pipeline whose `start()` ALWAYS RESOLVES.
- *
- * Once the bot is admitted, a post-admission subsystem failure — a page-side capture/MediaRecorder
- * throw, or the mixed-lane pyannote model load rejecting (empty HF cache / no egress) — must DEGRADE
- * LOUDLY, never propagate out of `start()`. The orchestrator's backstop maps ANY `pipeline.start()`
- * throw to `leave('pipeline_start_failed')` + `join_failure` (correct for a truly unrecoverable
- * pipeline, and deliberately preserved), so keeping every recoverable failure INSIDE this seam is
- * what stops the ~120 ms self-evict. Every failure routes to `onFault` (→ console + the transcript
- * fault publisher → meeting-page banner) so "admitted but not transcribing" is loud, not silent.
- *
- * Browser-free BY CONSTRUCTION (takes thunks; imports no playwright/DOM) so it is L2-unit-provable
- * offline — the admitted→capture-start seam no unit covered before (#593 A4). index.ts binds the
- * thunks to the live page.
+ * The pipeline started once the bot is admitted: page capture, page recording and the engine, as one
+ * Pipeline whose start() always resolves. The orchestrator ends the meeting on any start() throw, so a
+ * failure the bot can live with goes to `onFault` (console, and the transcript fault publisher that
+ * shows it on the meeting page) and the bot stays. It takes thunks and imports no browser;
+ * wiring/browser-meeting.ts and wiring/meeting-backend.ts give it the real ones.
  */
 export function createLivePipeline(deps: LivePipelineDeps): Pipeline {
   const { startCapture, startRecording, engine, onFault } = deps;
@@ -72,28 +64,40 @@ export function createLivePipeline(deps: LivePipelineDeps): Pipeline {
     }
   };
 
+  /** Take down what is attached. Called again when the session ended while a start was under way: stop() ran before
+   *  there was anything to take down, and nothing more may start. */
+  const detach = async (): Promise<void> => {
+    const sc = stopCapture; stopCapture = null;
+    if (sc) await sc().catch(() => { /* best-effort — page may be closing */ });
+    const sr = stopRecording; stopRecording = null;
+    if (sr) await sr().catch(() => { /* best-effort — flush the final chunk → master assembly */ });
+  };
+
   return {
     async start(): Promise<void> {
       // capture-start — best-effort (a page media Event / exposeFunction reject must not evict).
       try { stopCapture = await startCapture(); }
       catch (e) { onFault('capture-start', e); }
+      if (stopped) return detach();
       // recording-start — best-effort.
       if (startRecording) {
         try { stopRecording = await startRecording(); }
         catch (e) { onFault('recording-start', e); }
+        if (stopped) return detach();
       }
-      // engine-start — non-fatal degrade + bounded retry (the pyannote model load; #593 root cause).
+      // engine-start — non-fatal degrade + bounded retry (the segmentation model's load may fail).
       await tryEngineStart(1);
       // NOTHING rethrows ⇒ the orchestrator never sees a pipeline.start() throw ⇒ no self-evict.
     },
-    async stop(): Promise<void> {
+    async stop(budgetMs?: number): Promise<void> {
       stopped = true;
       if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
-      const sc = stopCapture; stopCapture = null;
-      if (sc) await sc().catch(() => { /* best-effort — page may be closing */ });
-      const sr = stopRecording; stopRecording = null;
-      if (sr) await sr().catch(() => { /* best-effort — flush the final chunk → master assembly */ });
-      await engine.stop().catch(() => { /* best-effort; idempotent across double-stop */ });
+      await stopSourceThenEngine(detach, engine, budgetMs);
+    },
+    async stopCapture(): Promise<void> {
+      stopped = true;
+      if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+      await detach();
     },
   };
 }

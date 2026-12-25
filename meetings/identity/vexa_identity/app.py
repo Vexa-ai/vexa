@@ -15,8 +15,8 @@ from vexa_identity.callers.person_key import get_current_person, get_current_per
 from vexa_identity.deployment_settings import doors as deployment_settings
 from vexa_identity.membership import doors as membership_doors, principals, workspace_registry
 from vexa_identity.people.load import load_user
-from vexa_identity.person import (calendar_doors, model_doors, settings_doors, transcription_doors,
-                                  webhook_doors)
+from vexa_identity.person import (calendar_doors, model_doors, participant_audio_doors, settings_doors,
+                                  transcription_doors, webhook_doors)
 from vexa_identity.person.photo import doors as photo_doors
 from vexa_identity.person.profile import doors as profile_doors
 from vexa_identity.signin import admission, connect, doors as signin_doors, links
@@ -41,6 +41,7 @@ def create_app() -> FastAPI:
 
     # --- a person ---
     app.include_router(webhook_doors.router)          # /user/webhook
+    app.include_router(participant_audio_doors.router)    # /user/participant-audio
     app.include_router(calendar_doors.router)         # /user/calendars…, /user/calendar, /internal/calendar-configs
     app.include_router(model_doors.router)            # /user/models, /admin/users/{id}/models
     app.include_router(transcription_doors.router)    # /user/transcription

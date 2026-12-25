@@ -31,15 +31,15 @@ const file = ARGV.find((a) => !a.startsWith('--') && a !== STATUS);
 // issue_type → the brick that owns it + how to confirm it.
 const BRICK = {
   'mis-attribution': {
-    brick: '@vexa/gmeet-pipeline (gmeet-channel-binder — speaker↔channel attribution)',
+    brick: '@vexa/gmeet-pipeline (names carried from capture; the binding is GmeetChannelBinder in @vexa/gmeet-capture)',
     why: 'content self-IDs speaker X but the segment is labelled Y — a channel/glow mis-bind (cf. BASELINE.md host-name glow-leak).',
   },
   oversegment: {
-    brick: '@vexa/gmeet-pipeline (segmentation — LocalAgreement / pyannote despeckle)',
+    brick: '@vexa/gmeet-pipeline (segmentation — the confirmation window, speaker-streams/manager.ts)',
     why: 'one utterance split into several confirmed segments (mid-utterance cut or boundary-word dup).',
   },
   hijack: {
-    brick: '@vexa/gmeet-pipeline (gmeet-channel-binder — active-speaker flicker debounce)',
+    brick: '@vexa/gmeet-pipeline (names carried from capture; the glow debounce is in @vexa/gmeet-capture/speakers.ts)',
     why: 'a known silent/noise bot label reached the transcript — a flicker false-positive.',
   },
 };

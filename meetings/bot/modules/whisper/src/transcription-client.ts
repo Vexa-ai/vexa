@@ -23,6 +23,7 @@ export class TranscriptionClient {
   lastBodyBytes = 0;
   private readonly config: ResolvedConfig;
   private readonly gate: SttGate;
+  private readonly maySend: () => boolean;
   /** What the service has been found to accept. A refusal changes it for this and all later requests. */
   private shape: FormShape;
   /** Numbers the requests, so a timeout line can name one without its audio or text. */
@@ -30,6 +31,7 @@ export class TranscriptionClient {
 
   constructor(config: TranscriptionClientConfig) {
     this.config = resolveConfig(config);
+    this.maySend = config.maySend ?? (() => true);
     this.shape = {
       audioFormat: this.config.audioFormat, responseFormat: 'verbose_json',
       granularities: this.config.wordTimestamps ? 'plain' : 'none',
@@ -67,6 +69,10 @@ export class TranscriptionClient {
         // overloaded, released in the order they came.
         const release = await this.gate.acquire();
         let result: TranscriptionResult;
+        if (!this.maySend() || opts.wanted?.() === false) {
+          if (release()) this.gate.onOtherFailure();   // a probe that was not sent tells nothing: the next may try
+          return { text: '', language: language ?? 'unknown', duration: 0, segments: [] };
+        }
         try {
           const data = await sendRequest(this.config, prepared.request, prepared.timeoutMs);
           result = readAnswer(data, { audioSec, language, confidenceFilter: this.config.confidenceFilter, quietVoiceOnly });
@@ -77,7 +83,7 @@ export class TranscriptionClient {
         return dropSilentSegments(result, audioData, this.config.sampleRate, this.config.keepQuietVoice && quietVoiceOnly);
       } catch (err) {
         const fault = toFault(err);
-        if (fault.kind === 'timeout') {
+        if (fault.kind === 'timeout' && fault.status === undefined) {
           log(`[TranscriptionClient] [STT-TIMEOUT] request ${requestId} (${audioSec.toFixed(1)}s audio) `
             + `exceeded ${prepared.timeoutMs}ms on attempt ${attempt}/${attempts}`);
         }

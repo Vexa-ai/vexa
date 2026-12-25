@@ -270,11 +270,20 @@ if [ -n "$READY" ]; then
       actual "DELETE→$DEL_CODE · post-stop row: ${R2:-<absent>}"
       if [ -n "$STOPPED" ] && case "$DEL_CODE" in 2*) true;; *) false;; esac; then
         green "S7 stop"; else red "S7 stop" "DELETE /bots did not drive the bot to a terminal state"; fi
-    else
-      expected "bot already terminal (${ST:-absent}) — the stop route still ANSWERS (a route that is not there is a 404 \"Not Found\")"
+    elif [ -z "$ST" ]; then
+      expected "no meeting was made (S1 made no row) — DELETE /bots → 404 with a reason, from the route, not a route that is not there"
       api DELETE "/bots/$PLATFORM/$NATIVE"
-      actual "DELETE → $CODE"
-      case "$CODE:$BODY" in 404:*'"Not Found"'*) red "S7 stop" "DELETE /bots → no such route";; 2*|4*) green "S7 stop";; *) red "S7 stop" "DELETE /bots → ${CODE:-none} (route dead)";; esac
+      actual "DELETE → $CODE $(printf '%s' "$BODY" | head -c 200)"
+      case "$CODE:$BODY" in
+        404:*'"Not Found"'*) red "S7 stop" "DELETE /bots → no such route";;
+        404:*) green "S7 stop";;
+        *) red "S7 stop" "DELETE /bots → ${CODE:-none} for a meeting that was never made";;
+      esac
+    else
+      expected "bot already terminal ($ST) — DELETE /bots → 2xx, the meeting's state (already_stopped)"
+      api DELETE "/bots/$PLATFORM/$NATIVE"
+      actual "DELETE → $CODE $(printf '%s' "$BODY" | head -c 200)"
+      case "$CODE" in 2*) green "S7 stop";; *) red "S7 stop" "DELETE /bots → ${CODE:-none} for the probe's own ended meeting, whose row GET /meetings shows";; esac
     fi
   fi
 else skipped "S7 stop"; fi

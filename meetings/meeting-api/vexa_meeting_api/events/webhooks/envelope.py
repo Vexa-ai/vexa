@@ -20,10 +20,16 @@ INTERNAL_DATA_KEYS = frozenset({
     "transcription_provider",
     # For readers that ask the API.
     "transcript_gaps",
+    # The service's own bookkeeping (`outputs.transcripts.gap_fill`).
+    "gap_fill",
+    # How loud the call was: read from the row (`bots.lifecycle.audio_levels`).
+    "audio_levels",
     # When a stop was first asked for, and the bot's last write after it: read by the sweeps only.
     "stop_requested_at", "bot_wrote_at",
     # A runtime workload still to be deleted, and what a start heard of its workload (`bots.spawn`).
     "workload_left", "start_heard",
+    # The bot sessions whose recording its owner deleted (`outputs.recordings`).
+    "recording_deleted_sessions",
     # Which hot code and values the bot ran (`bots.hot`): the operator's, not the customer's.
     "bot_hot", "bot_hot_ran", "bot_hot_used", "bot_hot_before",
     # The booking stamp the auto-join sweep writes for the capacity reserve.
@@ -33,6 +39,8 @@ INTERNAL_DATA_KEYS = frozenset({
     # Names and speaking times of everybody in the meeting. They stay where the owner can erase
     # them; a copy at a webhook receiver is out of Vexa's reach.
     "retained_context",
+    # Who asked to be left out, until what they said before is erased.
+    "refused_speakers",
 })
 
 _OWNER_LOG_KEYS = frozenset({"bot_logs", "bot_logs_truncated"})

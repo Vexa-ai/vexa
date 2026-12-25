@@ -1,4 +1,4 @@
-"""DEEP INTEGRATION CASCADE — one meeting driven through the REAL meeting-api app, asserting the full
+"""One meeting driven through the REAL meeting-api app, asserting the full
 multi-module chain fires coherently end to end (not just each seam in isolation).
 
   POST /bots ─bots/spawn─► (workload spawned, session created)
@@ -66,6 +66,7 @@ class _CapturingWebhookTransport:
 
 
 def test_full_meeting_lifecycle_cascade():
+    """POST /bots, then joining, active and completed: each step is stored, sent on the socket and delivered once as a signed webhook."""
     repo = InMemoryMeetingRepo()
     runtime = FakeRuntimeClient()
     redis = _RecordingRedis()

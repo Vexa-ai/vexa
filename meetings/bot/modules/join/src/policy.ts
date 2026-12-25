@@ -10,8 +10,9 @@
  *
  * Every field is bounded. A value outside its bounds, of the wrong type, or unknown never fails a
  * join: that one field keeps its default and the problem is reported (`normalizeJoinPolicy().problems`),
- * which the bot logs. A field whose bound names another one (`"under"`) must stay below it: when a
- * changed value does not, both keep their defaults. The issued lobby budget
+ * which the bot logs. A field whose bound names another one (`"under"`) and that is set to other than
+ * its default must stay below that field's value: when it does not, both keep their defaults. A field
+ * left at its default is not compared, even when the field it names was lowered. The issued lobby budget
  * (automaticLeave.waitingRoomTimeout) still bounds every knock and wait.
  *
  * The bounds are ONE file, join-policy.bounds.json beside this one: meeting-api (bot_hot) reads it too,
@@ -119,7 +120,8 @@ export interface JitsiJoinPolicy {
   guestEntryTimeoutMs: number;
   /** How long the pre-join name field may take to appear. */
   prejoinTimeoutMs: number;
-  /** How long to look for the room-password prompt right after the join; the admission wait looks on. */
+  /** How long to look for the room-password prompt right after the join; the admission wait looks on. Also how long
+   *  the prompt may stay up after the password was submitted before the room counts as refusing it (password_wrong). */
   passwordPromptTimeoutMs: number;
   /** How often the page is read while the bot waits to be let in. */
   admissionPollMs: number;

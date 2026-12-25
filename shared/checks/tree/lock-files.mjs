@@ -1,6 +1,10 @@
 #!/usr/bin/env node
-// What an install downloads is held to the bytes a lock file names: every package a lock takes from a registry
-// carries its hash, no image or workflow resolves versions of its own, and an image's apt follows no redirect.
+// What an install downloads is held to the bytes a lock file names: every entry an npm, pnpm or uv lock takes
+// from elsewhere carries its hash; a lock kept apart from its package.json (APART) names what that package.json
+// asks for; a Dockerfile or workflow installs npm and pnpm packages from the lock (`npm ci`,
+// `pnpm install --frozen-lockfile`); an image's apt follows no redirect, and on the playwright and CUDA bases
+// takes its package lists over https; and a tracked lock, Dockerfile or workflow missing from the tree is named.
+// Other installers (pip, apt versions, curl) are not read.
 //
 //   node shared/checks/tree/lock-files.mjs [<folder of the tree>]
 //
@@ -75,7 +79,8 @@ export function check(root) {
     const name = basename(f);
     const read = { "package-lock.json": npmLock, "pnpm-lock.yaml": pnpmLock, "uv.lock": uvLock }[name]
       ?? (/^Dockerfile(\.(?!dockerignore)[\w-]+)?$/.test(name) || f.startsWith(".github/workflows/") ? looseInstalls : null);
-    if (!read || !existsSync(join(root, f))) continue;
+    if (!read) continue;
+    if (!existsSync(join(root, f))) { wrong.push(`${f}: tracked, but not in the tree, so nothing here could read it`); continue; }
     if (read !== looseInstalls) locks++;
     const text = readFileSync(join(root, f), "utf8");
     wrong.push(...read(text).map((w) => `${f}: ${w}`));

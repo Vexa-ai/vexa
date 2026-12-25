@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsx watch src/desktop.ts",
-    "test": "tsx src/tests/transcript-store.test.ts && tsx src/tests/mixed-lane-segment.test.ts && tsx src/tests/recording-sink.test.ts && tsx src/tests/recording-e2e.test.ts && tsx src/tests/health.test.ts && tsx src/tests/access.test.ts && tsx src/tests/bind.test.ts && tsx src/tests/origin.test.ts && tsx src/tests/tape.test.ts && tsx src/tests/ingest-subprotocol.test.ts && tsx src/tests/desktop-e2e.live.test.ts",
+    "test": "tsx src/tests/transcript-store.test.ts && tsx src/tests/mixed-lane-segment.test.ts && tsx src/tests/recording-sink.test.ts && tsx src/tests/recording-e2e.test.ts && tsx src/tests/ingest-session.test.ts && tsx src/tests/health.test.ts && tsx src/tests/access.test.ts && tsx src/tests/bind.test.ts && tsx src/tests/origin.test.ts && tsx src/tests/tape.test.ts && tsx src/tests/ingest-subprotocol.test.ts && tsx src/tests/desktop-e2e.live.test.ts",
     "check:isolation": "node scripts/check-isolation.js"
   },
   "dependencies": {

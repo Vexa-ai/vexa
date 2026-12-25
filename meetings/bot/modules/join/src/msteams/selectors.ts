@@ -46,24 +46,28 @@ export const teamsRejectionIndicators: string[] = [
   'text=Request denied',
   'text="Admission denied"',
   'text=Admission denied',
-  'text="Unable to join"',
-  'text=Unable to join',
-  'text="Connection failed"',
-  'text=Connection failed',
-  'text="Join failed"',
-  'text=Join failed',
 
   // Rejection dialog elements
   '[role="dialog"]:has-text("denied")',
   '[role="alertdialog"]:has-text("denied")',
-  '[role="dialog"]:has-text("failed")',
-  '[role="alertdialog"]:has-text("failed")',
 
   // Rejection button patterns that indicate failure/retry scenarios
   // NOTE: Be very specific here — broad selectors like button:has-text("OK"),
   // button[data-tid*="retry"], or [class*="error"] cause false positives on
   // Teams pre-join/lobby screens. Only include text-based denied indicators.
   'button[aria-label*="denied"]'
+];
+
+// Teams' own failed join (a network or service fault): no host said no, so the join may be tried again.
+export const teamsJoinFailureIndicators: string[] = [
+  'text="Unable to join"',
+  'text=Unable to join',
+  'text="Connection failed"',
+  'text=Connection failed',
+  'text="Join failed"',
+  'text=Join failed',
+  '[role="dialog"]:has-text("failed")',
+  '[role="alertdialog"]:has-text("failed")',
 ];
 
 // Teams removal/error state indicators
@@ -257,13 +261,33 @@ export const teamsLeaveButtonMatchers: BrowserContextButtonMatcher[] = [
   { css: 'input[type="submit"][value="Cancel"]' }
 ];
 
+// The leave when the toolbar hang-up button is not on screen (leave.ts). Only controls that take the bot
+// itself out: the hang-up and Leave controls first, then the waiting room's Cancel, which withdraws the
+// request to join. Never "End meeting", which ends the call for everyone when the bot is the organizer,
+// and never Close or Dismiss, which only shut a panel.
+export const teamsFallbackLeaveMatchers: BrowserContextButtonMatcher[] = [
+  { css: 'button[id="hangup-button"]' },
+  { css: 'button[data-tid="hangup-main-btn"]' },
+  { css: '[role="dialog"] button', text: 'Leave' },
+  { css: '[role="alertdialog"] button', text: 'Leave' },
+  { css: 'button[aria-label="Leave"]' },
+  { css: 'button[aria-label*="Leave"]' },
+  { css: 'button[aria-label*="leave"]' },
+  { text: 'Leave' },
+  { css: 'button[aria-label*="Hang up"]' },
+  { text: 'Hang up' },
+  { css: 'button[aria-label="Cancel"]' },
+  { text: 'Cancel' },
+  { css: 'input[type="button"][value="Cancel"]' },
+];
+
 // EXECUTION-CONTEXT DECLARATION — consumed by src/shared/tests/selector-validity.test.ts.
 // teamsLeaveButtonMatchers ships into page.evaluate and runs through
 // document.querySelector, so the gate's LANE 2 additionally CSS-parses every
 // `css` field: a Playwright-only `:has-text()` — invalid in that context —
 // would otherwise ship green as a dead selector. `text` fields are raw strings
 // matched against textContent in-page, never parsed as selectors.
-export const browserContextSelectorArrays: string[] = ['teamsLeaveButtonMatchers', 'teamsMicButtonSelectors'];
+export const browserContextSelectorArrays: string[] = ['teamsLeaveButtonMatchers', 'teamsFallbackLeaveMatchers', 'teamsMicButtonSelectors'];
 
 // ---- In-meeting microphone control (#1866: a voice bot reads it before it clicks it) ----
 // The meeting toolbar's mic toggle, labelled by its action ("Mute mic" / "Mute (Ctrl+Shift+M)" while the
@@ -276,3 +300,10 @@ export const teamsMicButtonSelectors: string[] = [
   'button[aria-label*="mute mic" i]',
   'button[aria-label*="Ctrl+Shift+M" i]',
 ];
+// The same toggle while the microphone is off: one of the selectors above whose label offers to unmute, or a
+// button labelled just "Unmute". Other buttons that offer to unmute ("Unmute Alex" in the roster, "Ask to unmute")
+// are not the bot's microphone.
+export const teamsMicOffSelector = [
+  ...teamsMicButtonSelectors.map((s) => `${s}[aria-label*="unmute" i]`),
+  'button[aria-label="Unmute" i]',
+].join(', ');

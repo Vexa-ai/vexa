@@ -15,17 +15,25 @@ from vexa_meeting_api.meeting.record.sql_annotate import SqlMeetingAnnotations
 from vexa_meeting_api.meeting.record.sql_delete import SqlMeetingDeletion
 from vexa_meeting_api.meeting.record.sql_list import SqlMeetingList
 from vexa_meeting_api.meeting.record.sql_planned import SqlPlannedMeetings
+from vexa_meeting_api.meeting.retention.sql import SqlRetention
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.meeting.sharing.sql import SqlShareStore, owned_by
 from vexa_meeting_api.outputs.transcripts.cursor import (
     RETRACTED_TTL_SEC, changed_after, changed_since, iso, retracted_key,
 )
+from vexa_meeting_api.outputs.transcripts.ports import (
+    ARTIFACT_DELETION_FIELD, SPEAKERS_ERASED_FIELD, takes_no_more_words,
+)
 from vexa_meeting_api.outputs.transcripts.segment_time import in_time_order, iso_utc, utc_now
 from vexa_meeting_api.outputs.transcripts.sql_import import SqlTranscriptImport
+from vexa_meeting_api.outputs.transcripts.sql_refusals import SqlRefusals
 from vexa_meeting_api.outputs.transcripts.sql_search import SqlTranscriptSearch
+from vexa_meeting_api.outputs.transcripts import voices_record
 from vexa_meeting_api.outputs.transcripts.sql_segments import (
     fill_absolute_times, persisted_segment, segment_to_api, segment_upsert_rows, write_segment_rows,
 )
+from vexa_meeting_api.outputs.transcripts.sql_speaker import SqlSpeakerErase
+from vexa_meeting_api.outputs.transcripts.sql_silencing import SqlSilencing
 
 log = logging.getLogger("meeting_api.collector.adapters")
 
@@ -36,7 +44,8 @@ def _text(v):
 
 class SqlAlchemyTranscriptStore(
     SqlShareStore, SqlMeetingList, SqlPlannedMeetings, SqlMeetingAnnotations,
-    SqlMeetingDeletion, SqlTranscriptSearch, SqlTranscriptImport,
+    SqlMeetingDeletion, SqlRetention, SqlTranscriptSearch, SqlTranscriptImport,
+    SqlSpeakerErase, SqlSilencing, SqlRefusals,
 ):
     """``TranscriptStore`` over a SQLAlchemy-async ``session_factory`` (the ``meetings`` /
     ``transcriptions`` tables; recordings/notes live in ``meeting.data`` JSONB — NO separate
@@ -50,7 +59,7 @@ class SqlAlchemyTranscriptStore(
         # numeric meeting_id → (native_meeting_id, platform). The id→native map is immutable for a
         # meeting row, so cache it forever once resolved (bounded by the live meeting set).
         self._native_cache: dict[int, tuple[str, str]] = {}
-        # Meeting ids whose transcript was deleted. Deletion is one-way, so a positive answer is
+        # Meeting ids whose transcript takes no more words. That is one-way, so a positive answer is
         # cached for the life of the process; a negative one never is.
         self._erased: set[int] = set()
 
@@ -83,7 +92,7 @@ class SqlAlchemyTranscriptStore(
 
         async with self._session_factory() as db:
             data = (await db.execute(select(Meeting.data).where(Meeting.id == mid))).scalars().first()
-        erased = isinstance(data, dict) and bool(data.get("artifact_deletion"))
+        erased = takes_no_more_words(data)
         if erased:
             self._erased.add(mid)
         return erased
@@ -163,6 +172,7 @@ class SqlAlchemyTranscriptStore(
             if sid not in seg_by_id:
                 order.append(sid)
             seg_by_id[sid] = s
+        voices_record.mark_lines(seg_by_id, data)
         # Snapshot every field the response body reads, INSIDE the live session (see docstring).
         snap = {
             "id": meeting.id,
@@ -244,21 +254,25 @@ class SqlAlchemyTranscriptStore(
         from vexa_meeting_api.outputs.transcripts.models import Meeting  # local re-export of the admin-api models
 
         async with self._session_factory() as db:
-            stmt = (
-                select(Meeting)
-                .where(
+            # The newest of the caller's meetings on the link whose transcript is not deleted: the
+            # rule authorize_subscribe applies to every reader of a link.
+            owned = (await db.execute(
+                select(Meeting.id, Meeting.data["artifact_deletion"]).where(
                     owned_by(Meeting, user_id),
                     Meeting.platform == platform,
                     Meeting.platform_specific_id == native_meeting_id,
-                )
-                .order_by(Meeting.created_at.desc())
-            )
-            meeting = (await db.execute(stmt)).scalars().first()
-            if not meeting:
-                return None
-            data = meeting.data if isinstance(meeting.data, dict) else {}
-            deletion_state = data.get("artifact_deletion") or {}
-            if deletion_state and deletion_state.get("state", "completed") == "completed":
+                ).order_by(Meeting.created_at.desc(), Meeting.id.desc())
+            )).all()
+            meeting = None
+            for mid, deletion in owned:
+                if share_access.deleted({"artifact_deletion": deletion}):
+                    continue
+                # Read again whole: a meeting deleted since the list was read gives way to the next one.
+                row = (await db.execute(select(Meeting).where(Meeting.id == mid))).scalars().first()
+                if row is not None and not share_access.deleted(row.data if isinstance(row.data, dict) else {}):
+                    meeting = row
+                    break
+            if meeting is None:
                 return None
             pg = await self._transcript_pg_part(db, meeting, since)
         # Session closed (transaction ended, connection returned to pool) BEFORE the Redis merge (#508).
@@ -314,33 +328,38 @@ class SqlAlchemyTranscriptStore(
             caller is a member of. ``member_workspaces`` is the caller's workspace-id set (gateway-injected
             x-user-workspaces). The binding IS the authorization: a member of the bound workspace sees the
             feed. Native-id collisions across tenants are handled by scanning candidates and matching the
-            binding, never by picking a row blindly."""
+            binding, never by picking a row blindly. A link used for several meetings names the newest the
+            caller may read whose transcript is not deleted."""
         from sqlalchemy import select
 
         from vexa_meeting_api.outputs.transcripts.models import Meeting
 
+        newest_first = (Meeting.created_at.desc(), Meeting.id.desc())
         async with self._session_factory() as db:
             owned = (await db.execute(
-                select(Meeting).where(
+                select(Meeting.id, Meeting.data["artifact_deletion"]).where(
                     owned_by(Meeting, user_id),
                     Meeting.platform == platform,
                     Meeting.platform_specific_id == native_meeting_id,
-                ).order_by(Meeting.created_at.desc()).limit(1)
-            )).scalars().first()
-            if owned:
-                return owned.id  # (a) owner
+                ).order_by(*newest_first)
+            )).all()
+            for mid, deletion in owned:
+                if not share_access.deleted({"artifact_deletion": deletion}):
+                    return mid  # (a) owner
             rows = (await db.execute(
-                select(Meeting).where(
+                select(Meeting.id, Meeting.data["workspace_id"], Meeting.data["transcript_viewers"],
+                       Meeting.data["artifact_deletion"]).where(
                     Meeting.platform == platform,
                     Meeting.platform_specific_id == native_meeting_id,
-                )
-            )).scalars().all()
-            for mtg in rows:
-                data = mtg.data if isinstance(mtg.data, dict) else {}
-                if member_workspaces and data.get("workspace_id") in member_workspaces:
-                    return mtg.id  # (b) member of the meeting's bound shared workspace (optional convenience)
-                if user_id in (data.get("transcript_viewers") or []):
-                    return mtg.id  # (c) redeemed an INDEPENDENT transcript-share link for this meeting
+                ).order_by(*newest_first)
+            )).all()
+            for mid, workspace_id, viewers, deletion in rows:
+                if share_access.deleted({"artifact_deletion": deletion}):
+                    continue
+                if member_workspaces and workspace_id in member_workspaces:
+                    return mid  # (b) member of the meeting's bound shared workspace (optional convenience)
+                if isinstance(viewers, list) and user_id in viewers:
+                    return mid  # (c) redeemed an INDEPENDENT transcript-share link for this meeting
             return None
 
     async def append_segment(self, meeting_id, segment) -> None:
@@ -394,17 +413,17 @@ class SqlAlchemyTranscriptStore(
     async def delete_segments(self, meeting_id, segment_ids) -> None:
         # Retraction: withdraw superseded/over-extended pending drafts by segment id. Two legs mirror the
         # append path — HDEL the live hash so an UN-flushed draft never reaches Postgres, and DELETE any
-        # rows the db-writer already flushed. Keyed on (meeting_id, segment_id). Idempotent.
+        # rows the db-writer already flushed. Keyed on (meeting_id, segment_id). Idempotent. A step that
+        # fails raises, so the withdrawal is taken again. The withdrawal is written first as well, so a flush
+        # that stores a copy it read before the delete finds it and deletes that row.
         ids = [str(s) for s in (segment_ids or []) if s]
         if not ids:
             return
+        await self._write_withdrawn(meeting_id, ids)
         # Leg 1: drop from the redis flush hash (before the db-writer persists an un-flushed draft).
         if self._redis is not None:
             from vexa_meeting_api.outputs.transcripts.db_writer import segments_hash_key
-            try:
-                await self._redis.hdel(segments_hash_key(meeting_id), *ids)
-            except Exception:  # noqa: BLE001 — best-effort; the DB delete is the durable backstop
-                pass
+            await self._redis.hdel(segments_hash_key(meeting_id), *ids)
         # Leg 2: delete any already-flushed rows.
         from sqlalchemy import bindparam
         from sqlalchemy import text as sql_text
@@ -415,32 +434,55 @@ class SqlAlchemyTranscriptStore(
         async with self._session_factory() as db:
             await db.execute(stmt, {"mid": int(meeting_id), "sids": ids})
             await db.commit()
-        await self._remember_withdrawn(meeting_id, ids)
+        await self._write_withdrawn(meeting_id, ids)
 
     async def _remember_withdrawn(self, meeting_id, ids) -> None:
         """Keep the ids for readers of ``?since=``. Called only once the deletes are done, so no reader
         drops a segment that a full read still returns."""
-        if self._redis is not None and ids:
-            try:
-                async with self._redis.pipeline(transaction=True) as pipe:
-                    pipe.hset(retracted_key(meeting_id), mapping={i: iso(utc_now()) for i in ids})
-                    pipe.expire(retracted_key(meeting_id), RETRACTED_TTL_SEC)
-                    await pipe.execute()
-            except Exception as e:  # noqa: BLE001 — the segments are gone either way
-                log.warning("withdrawn segments of meeting %s not remembered: %s", meeting_id, e)
+        try:
+            await self._write_withdrawn(meeting_id, ids)
+        except Exception as e:  # noqa: BLE001 — the segments are gone either way
+            log.warning("withdrawn segments of meeting %s not remembered: %s", meeting_id, e)
 
-    async def upsert_segments(self, meeting_id, segments) -> None:
+    async def _write_withdrawn(self, meeting_id, ids) -> None:
+        """Write when the ids were withdrawn; the last write is the time readers of ``?since=`` go by."""
+        if self._redis is not None and ids:
+            async with self._redis.pipeline(transaction=True) as pipe:
+                pipe.hset(retracted_key(meeting_id), mapping={i: iso(utc_now()) for i in ids})
+                pipe.expire(retracted_key(meeting_id), RETRACTED_TTL_SEC)
+                await pipe.execute()
+
+    async def upsert_segments(self, meeting_id, segments) -> bool:
         """The db-writer's durable sink — UPSERT a batch of flushed segments into ``transcriptions``
         on the segment identity ``(meeting_id, segment_id)`` (the partial unique index
         ``ix_transcription_meeting_segment`` in the admin-api authoritative schema), exactly the
         parent db-writer's ON CONFLICT statement: idempotent, a re-flushed rewrite lands as an
-        UPDATE, never a duplicate row."""
+        UPDATE, never a duplicate row.
+
+        The write holds a key-share lock on the meeting row and reads in the same transaction whether the
+        transcript takes no more words. The transcript delete holds that row ``FOR UPDATE`` while it deletes the
+        rows and stamps the meeting, so the two never interleave: a write that comes first is deleted with the
+        rest, and one that waits finds the stamp and writes nothing. Returns False, and nothing is written, when
+        the transcript takes no more words."""
+        from sqlalchemy import or_, select
+
+        from vexa_meeting_api.outputs.transcripts.models import Meeting
+
         rows = segment_upsert_rows(meeting_id, segments)
         if not rows:
-            return
+            return True
         async with self._session_factory() as db:
+            closed = (await db.execute(
+                select(or_(Meeting.data.has_key(ARTIFACT_DELETION_FIELD), Meeting.data.has_key(SPEAKERS_ERASED_FIELD)))
+                .where(Meeting.id == int(meeting_id)).with_for_update(read=True, key_share=True)
+            )).scalars().first()
+            if closed:
+                await db.rollback()
+                self._erased.add(int(meeting_id))
+                return False
             await write_segment_rows(db, rows)
             await db.commit()
+            return True
 
     async def settle_finalize_retry(self, meeting_id) -> bool:
         """After the db-writer drained a meeting's hash: a row that carries

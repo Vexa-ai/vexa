@@ -42,13 +42,15 @@ class Transcriber(Protocol):
 
     async def attempt(self, audio: Any, decoding: DecodingSettings, *, temperature: float,
                       language: Optional[str], prompt: Optional[str], hotwords: Optional[str], task: str,
-                      words: bool, max_speech_s: float, min_silence_ms: int) -> Attempt: ...
+                      words: bool, max_speech_s: float, min_silence_ms: int, deadline: float) -> Attempt:
+        """`deadline` is a `time.monotonic()` value; past it the call raises TimeoutError."""
 
 
 class WhisperTranscriber:
-    """faster-whisper, each call on a worker thread. There is one thread more than there are slots: a call
-    past its time limit keeps its thread until it returns, and the next request must still find one. Several
-    such calls at once can still hold every thread; only a process of its own could be ended for good."""
+    """faster-whisper, each call on a worker thread. A call past its deadline gives its thread back once the
+    piece of audio the model is decoding is done (up to about 30 s of sound; on a CPU, about as long to decode).
+    Until then it holds its thread. There is one thread more than there are slots, so the next request finds
+    one while a single late call finishes; several late calls at once can still make it wait."""
 
     def __init__(self, settings: ModelSettings, *, slots: int) -> None:
         self._settings = settings
@@ -88,8 +90,9 @@ class WhisperTranscriber:
         logger.info(f"Ready - Model loaded successfully")
 
     async def attempt(self, audio, decoding, *, temperature, language, prompt, hotwords, task, words,
-                      max_speech_s, min_silence_ms) -> Attempt:
+                      max_speech_s, min_silence_ms, deadline) -> Attempt:
         def run() -> Attempt:
+            _check(deadline)
             # The library decodes while its segments are read, so they are read here, on the worker thread.
             segments, info = self._model.transcribe(
                 audio,
@@ -116,7 +119,7 @@ class WhisperTranscriber:
                 word_timestamps=words,
             )
             return Attempt(info.language, getattr(info, "language_probability", 0.0),
-                           _as_dicts(segments, temperature, words))
+                           _as_dicts(segments, temperature, words, deadline))
 
         return await asyncio.get_running_loop().run_in_executor(self._threads, run)
 
@@ -141,9 +144,17 @@ def too_slow_for_cpu(size: str) -> bool:
     return size.strip().lower().startswith(("medium", "large"))
 
 
-def _as_dicts(segments: Iterable[Any], temperature: float, words: bool) -> list[dict]:
+def _check(deadline: float) -> None:
+    if time.monotonic() > deadline:
+        raise TimeoutError("past the request's time limit")
+
+
+def _as_dicts(segments: Iterable[Any], temperature: float, words: bool, deadline: float) -> list[dict]:
+    """Reading a segment makes the model decode the piece that holds it, so the deadline is checked after each
+    segment, before the next is read."""
     dicts = []
     for number, s in enumerate(segments):
+        _check(deadline)
         one = {
             "id": number,
             "seek": 0,

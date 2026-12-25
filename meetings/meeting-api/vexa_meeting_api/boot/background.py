@@ -49,6 +49,10 @@ LOOPS: tuple[Loop, ...] = (
     Loop("db-writer", loops_transcript.db_writer, lambda s: s.db_writer_interval, heartbeat=True),
     Loop("upload-deadline", loops_transcript.upload_deadline, lambda s: loops_transcript.UPLOAD_DEADLINE_INTERVAL_S,
          failed="upload deadline sweep failed"),
+    Loop("deferred-deletes", loops_transcript.deferred_deletes,
+         lambda s: loops_transcript.DEFERRED_DELETES_INTERVAL_S, failed="deferred delete retry failed"),
+    Loop("gap-words", loops_transcript.gap_words, lambda s: s.gap_words_interval,
+         failed="gap words tick failed"),
     Loop("ensure-fts-index", loops_transcript.ensure_fts_index, None,
          failed="ensure_fts_index failed — transcript search falls back to a sequential scan "
                 "until the next boot retries it"),
@@ -73,6 +77,14 @@ LOOPS: tuple[Loop, ...] = (
          failed="calendar sync tick failed"),
     Loop("signal-tape-janitor", loops_outbound.signal_tape_janitor, lambda s: s.signal_tape_janitor_interval,
          failed="signal tape janitor tick failed"),
+    Loop("retention-sweep", loops_outbound.retention_sweep, lambda s: s.retention_sweep_interval,
+         failed="retention sweep failed"),
+    Loop("recording-silence", loops_outbound.recording_silence, lambda s: loops_outbound.RECORDING_SILENCE_INTERVAL_S,
+         failed="silencing a recording failed"),
+    Loop("refused-speakers", loops_outbound.refused_speakers, lambda s: loops_outbound.REFUSED_SPEAKERS_INTERVAL_S,
+         failed="erasing what somebody said before they asked to be left out failed"),
+    Loop("read-log-expiry", loops_outbound.read_log_expiry, lambda s: loops_outbound.READ_LOG_EXPIRY_INTERVAL_S,
+         failed="read log expiry failed"),
 )
 # One more family is not in the table because its size is the deployment's: a
 # `system-webhook-drain:<target>` loop per operator target, so a dead target stalls only itself.
@@ -120,8 +132,8 @@ async def _run(loop: Loop, one_pass: Pass, parts: BootParts, guard) -> None:
                 await one_pass()
         except asyncio.CancelledError:
             raise
-        except Exception:
-            log.exception(loop.failed.format(name=loop.name))
+        except Exception as e:
+            log.error("%s: %s", loop.failed.format(name=loop.name), type(e).__name__)
         if loop.heartbeat:
             parts.watch.beat(loop.name)
         if loop.every is None:
@@ -154,5 +166,5 @@ async def _let_system_sends_land(parts: BootParts) -> None:
         left = await webhooks.drain_system_sends(parts.settings.loops.system_webhook_drain_on_shutdown)
         if left:
             log.warning("system webhook sends still in flight at shutdown: %d", left)
-    except Exception:
-        log.exception("system webhook sends could not be drained at shutdown")
+    except Exception as e:
+        log.error("system webhook sends could not be drained at shutdown: %s", type(e).__name__)

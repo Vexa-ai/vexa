@@ -4,7 +4,7 @@ production sides, `fakes.py` the in-process ones.
 """
 from __future__ import annotations
 
-from typing import Any, AsyncIterator, Callable, Optional, Protocol, runtime_checkable
+from typing import Any, AsyncIterator, BinaryIO, Callable, Optional, Protocol, runtime_checkable
 
 #: `recordings -> (new recordings, result)`: one change of a meeting's list, run under its row lock.
 RecordingsMutator = Callable[[list[dict]], "tuple[list[dict], Any]"]
@@ -18,7 +18,10 @@ class Storage(Protocol):
     #: ``s3``, ``azure`` or ``gcs``: which store this is, in the terms of ``storage_keys.store_of``.
     store: str
 
-    async def upload(self, key: str, data: bytes, *, content_type: str) -> None: ...
+    async def upload(self, key: str, data: "bytes | BinaryIO", *, content_type: str) -> None:
+        """Store one object under this key, in place of an earlier one. An open file, read from where it stands to its
+        end, is not taken into memory whole by the stores that can send it in pieces."""
+        ...
 
     async def list(self, prefix: str) -> list[str]:
         """Object keys under ``prefix`` (sorted) — used by finalize to gather a recording's chunks."""
@@ -26,7 +29,10 @@ class Storage(Protocol):
 
     async def get(self, key: str) -> bytes: ...
 
-    async def exists(self, key: str) -> bool: ...
+    async def exists(self, key: str) -> bool:
+        """False only when the store says the object is not there; raises ``StorageUnavailable`` when it
+        could not say."""
+        ...
 
     async def size(self, key: str) -> int:
         """Object byte size WITHOUT fetching the body — lets the raw media route resolve
@@ -72,10 +78,14 @@ class RecordingRepo(Protocol):
         ...
 
     async def mutate_recordings(self, meeting_id: int, mutator: RecordingsMutator, *,
-                                by_bot: bool = False):
+                                by_bot: bool = False, deleting: bool = False):
         """Read, change and write ``meeting.data['recordings']`` under one row lock, so concurrent
         chunk uploads and finalizing cannot lose each other's change. The only write of the list. Returns ``result``. ``by_bot`` is the bot's own chunk: after a stop it
         is what keeps the bot's teardown waiting (``bots.spawn.ports.quiet_since``).
+
+        ``deleting`` is an owner's delete: the sessions whose bot recording it removes are kept
+        (``record.DELETED_SESSIONS``), and a later ``by_bot`` write that would make a recording for one of
+        them again raises ``RecordingDeleted`` and writes nothing.
 
         Raises ``MeetingErased`` — without calling ``mutator`` — when the locked row is gone or
         carries an ``ArtifactDeletion`` stamp."""
@@ -83,6 +93,16 @@ class RecordingRepo(Protocol):
 
     async def owner_of(self, meeting_id: int) -> Optional[int]:
         """The ``user_id`` that owns ``meeting_id`` — used to scope ``GET /recordings`` listing."""
+        ...
+
+    async def meeting_ended(self, meeting_id: int) -> bool:
+        """True when the meeting is ``completed`` or ``failed``: its bot has left and sends no more chunks."""
+        ...
+
+    async def how_it_ended(self, session_uid: str) -> Optional[dict]:
+        """``{status, data, words}`` of the meeting whose newest bot is this one, once it is over: ``data`` is the
+        row's, ``words`` whether it has any transcript. ``None`` while it runs, when another bot came after this
+        one, and when it is deleted."""
         ...
 
     async def prepare_recording_deletion(
@@ -98,6 +118,11 @@ class RecordingRepo(Protocol):
 
     async def list_meeting_recordings(self, user_id: int) -> list[dict]:
         """Every recording across the user's meetings (for ``GET /recordings``)."""
+        ...
+
+    async def recording_holders(self, recording_id: int) -> list[dict]:
+        """``{"meeting_id", "user_id", "recording"}`` of each meeting whose recordings hold this id, whoever
+        owns it. Says nothing of who may read it: the caller decides that."""
         ...
 
     async def list_shared_recordings(self, user_id: int, member_workspaces: "set[str] | None" = None,

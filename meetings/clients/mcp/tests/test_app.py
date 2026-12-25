@@ -126,9 +126,12 @@ def test_request_meeting_bot_url_and_id_rejected(client, auth):
 
 def test_request_meeting_bot_409_reports_already_exists(client, gateway: FakeGateway, auth):
     gateway.routes[("POST", "/bots")] = (409, {"detail": "exists"})
-    gateway.routes[("GET", "/meetings")] = (200, [
-        {"platform": "google_meet", "native_meeting_id": "abc-defg-hij", "id": 7},
-    ])
+    # GET /meetings answers {"meetings": [...]} (meeting-api's record router).
+    gateway.routes[("GET", "/meetings")] = (200, {"meetings": [
+        {"platform": "google_meet", "native_meeting_id": "other-room-xy", "id": 6, "status": "active"},
+        {"platform": "google_meet", "native_meeting_id": "abc-defg-hij", "id": 5, "status": "completed"},
+        {"platform": "google_meet", "native_meeting_id": "abc-defg-hij", "id": 7, "status": "active"},
+    ]})
     r = client.post(
         "/request-meeting-bot",
         headers=auth,
@@ -138,6 +141,44 @@ def test_request_meeting_bot_409_reports_already_exists(client, gateway: FakeGat
     body = r.json()
     assert body["status"] == "already_exists"
     assert body["meeting"]["id"] == 7
+    assert body["detail"] == "exists"
+    lookup = [q for q in gateway.requests if q.url.path == "/meetings"][-1]
+    assert lookup.url.params["platform"] == "google_meet"
+    assert lookup.extensions["timeout"]["read"] == 10.0
+
+
+def test_request_meeting_bot_409_for_a_bot_waiting_in_the_queue_reports_already_exists(client, gateway: FakeGateway, auth):
+    """A second request while the first bot waits for a free place: the bot is there, not refused."""
+    gateway.routes[("POST", "/bots")] = (409, {"detail": "An active meeting already exists"})
+    gateway.routes[("GET", "/meetings")] = (200, {"meetings": [
+        {"platform": "google_meet", "native_meeting_id": "abc-defg-hij", "id": 8, "status": "queued"},
+    ]})
+    r = client.post(
+        "/request-meeting-bot",
+        headers=auth,
+        json={"native_meeting_id": "abc-defg-hij", "platform": "google_meet"},
+    )
+    body = r.json()
+    assert body["status"] == "already_exists"
+    assert body["meeting"]["id"] == 8
+
+
+def test_request_meeting_bot_409_without_a_bot_in_the_meeting_keeps_the_reason(client, gateway: FakeGateway, auth):
+    """A refusal that is not a bot already there (a stop that wins) names no older or stopped meeting."""
+    gateway.routes[("POST", "/bots")] = (409, {"detail": "the meeting was stopped"})
+    gateway.routes[("GET", "/meetings")] = (200, {"meetings": [
+        {"platform": "google_meet", "native_meeting_id": "abc-defg-hij", "id": 5, "status": "completed"},
+        {"platform": "google_meet", "native_meeting_id": "abc-defg-hij", "id": 7, "status": "stopping"},
+    ]})
+    r = client.post(
+        "/request-meeting-bot",
+        headers=auth,
+        json={"native_meeting_id": "abc-defg-hij", "platform": "google_meet"},
+    )
+    body = r.json()
+    assert body["status"] == "refused"
+    assert "meeting" not in body
+    assert body["detail"] == "the meeting was stopped"
 
 
 def test_update_bot_config_path_and_payload(client, gateway, auth):

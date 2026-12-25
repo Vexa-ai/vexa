@@ -14,8 +14,8 @@ class FakeRuntimeClient:
                  workloads: Optional[dict[str, dict]] = None):
         self._quota_exceeded = quota_exceeded
         self._fail = fail
-        # dead_on_arrival models a kernel that (against #718 C1) still answers 201 but with a workload
-        # that never started (state=stopped/start_failed). The HTTP adapter's body-state check (C2)
+        # dead_on_arrival models a runtime that still answers 201 but with a workload
+        # that never started (state=stopped/start_failed). The HTTP adapter's body-state check
         # must catch it, so the FAKE returns that shape verbatim rather than raising — the belt of the
         # belt-and-suspenders defense the adapter owns.
         self._dead_on_arrival = dead_on_arrival
@@ -37,7 +37,7 @@ class FakeRuntimeClient:
         return {"workloadId": spec["workloadId"], "state": "starting"}
 
     async def delete_workload(self, workload_id: str) -> None:
-        # Mirrors the HTTP adapter: an id the kernel doesn't track raises WorkloadUnknown (404).
+        # Mirrors the HTTP adapter: an id the runtime doesn't track raises WorkloadUnknown (404).
         # Absence is NOT evidence the underlying workload stopped; every caller must preserve that
         # distinction until it has a positive destroyed/teardown observation.
         if self._workloads is not None and workload_id not in self._workloads:

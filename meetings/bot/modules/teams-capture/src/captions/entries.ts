@@ -126,9 +126,10 @@ export function continuesFrom(previous: string, next: string): boolean {
   return b.startsWith(a) || a.startsWith(b);
 }
 
-/** Keeps Latin letters and digits only. */
+/** Keeps letters and digits of any script, with accents and other marks taken off. */
 function normalizeForContinuation(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
+  return value.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}\s]/gu, '')
+    .replace(/\s+/g, ' ').trim();
 }
 
 /** The elements matched by the first selector of the list that matches anything under root. */

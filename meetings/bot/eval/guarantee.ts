@@ -1,7 +1,8 @@
 /**
  * Transcription guarantee harness (#1783) — replays a known multi-speaker recording through the
  * bot's REAL lane for one platform (createBotPipeline: Meet per-channel + glow names, Zoom per-track,
- * Teams mixed audio + CSRC transport + speaker hints, voice note single owner channel) against a REAL
+ * Teams mixed audio + CSRC transport + speaker hints, voice note single owner channel, vexa_call through the
+ * call's own source) against a REAL
  * STT, in real time, with an injected fault, and prints one JSON line:
  *
  *   latency    utterance end → first visible text holding ≥80% of its words (p50/p95/p99, s)
@@ -9,6 +10,10 @@
  *   completeness ground-truth word recall in the final transcript, and the lane's word loss
  *   attribution share of matched words published under the right speaker
  *   lean       this process's CPU seconds and peak RSS (the lane only — no browser)
+ *
+ * A verdict rests on `words`. `completeness.in_order_coverage` and `attribution` come from the same alignment
+ * (right words; right names among the matched words), as runs recorded before `words` existed report them, so
+ * that a new run can be set beside an old one.
  *
  *   STT_URL=… STT_TOKEN=… npx tsx eval/guarantee.ts --fixture <dir> --platform google_meet --fault none
  *
@@ -21,6 +26,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createBotPipeline } from '../src/transcription/bot-pipeline.js';
+import { createCallSource, type CallRoomHandlers } from '../src/orchestrator/call/index.js';
 import { TranscriptionClient } from '@vexa/transcribe-whisper';
 
 const arg = (k: string, d?: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -139,6 +145,24 @@ if (platform === 'teams' || platform === 'voice_note') {
     const csrc = 1000 + chan(u.speaker);
     evs.push({ t: u.startMs - 1, run: () => { lane.recordTransportEvent?.({ csrc, active: true, tMs: T0 + u.startMs } as never); lane.recordHint(u.speaker, T0 + u.startMs, false); } });
     evs.push({ t: u.endMs + 1, run: () => { lane.recordTransportEvent?.({ csrc, active: false, tMs: T0 + u.endMs } as never); lane.recordHint(u.speaker, T0 + u.endMs, true); } });
+  }
+} else if (platform === 'vexa_call') {
+  // Every person's track runs the whole call, silence included, through the call's own source.
+  let room!: CallRoomHandlers;
+  const source = createCallSource({
+    room: { connect: async (h) => { room = h; }, disconnect: async () => {} },
+    feed: (channel, name, pcm, tsMs) => lane.feedAudio(channel, name, pcm, tsMs),
+    onEmpty: () => {}, emptyGraceMs: 1e9, firstJoinTimeoutMs: 1e9,
+  });
+  await source.start();
+  const total = Math.ceil((fx.durationMs / 1000) * SR);
+  for (const who of speakers) {
+    const track = new Int16Array(total);
+    for (const u of utt) if (u.speaker === who) u.pcm.forEach((v, i) => { track[Math.floor((u.startMs / 1000) * SR) + i] = Math.round(v * 32767); });
+    for (let o = 0; o < total; o += SR / 100) {
+      const frame = { data: track.subarray(o, o + SR / 100), sampleRate: SR, channels: 1 };
+      evs.push({ t: (o / SR) * 1000, run: () => room.audio({ identity: who, name: who }, frame) });
+    }
   }
 } else {
   // Per-participant tracks (Meet channels, Zoom tracks): a speaker's frames arrive while they speak.

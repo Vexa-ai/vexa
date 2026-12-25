@@ -8,9 +8,9 @@ So each domain declares its own routes beside its service, in a `routes.v1.json`
 as the `mcp.tools.v1` manifests and for the same reason: the domain that owns the door behind a
 route is the only one that can say what the route is and what it costs.
 
-    meetings/meeting-api/routes.v1.json                   46 rows
-    meetings/identity/routes.v1.json                   12
-    meetings/clients/mcp/vexa_mcp/routes.v1.json      12
+    meetings/meeting-api/routes.v1.json
+    meetings/identity/routes.v1.json
+    meetings/clients/mcp/vexa_mcp/routes.v1.json
     meetings/gateway/account/routes.v1.json   the hosted account door   ← present only where its URL is set
     meetings/gateway/vexa_gateway/routes.v1.json    5   the edge's OWN /health, /status, /version, /auth/me and
                                                           /internal/mcp/taint
@@ -352,13 +352,10 @@ def load_carried(candidates: Iterable[str], *, repo_root: Optional[pathlib.Path]
     asserted a door it cannot describe, would register the routes, and would serve rows no
     manifest scopes — the deny-by-default hole this module exists to close. It still refuses.
 
-    This function is called once at import, to publish CANDIDATES: "what would a complete
-    deployment of THIS cut serve". There, a domain the cut does not ship is not a fault, it is
+    This function is called once at import, to build the route table a complete deployment of
+    this cut would serve (`ROUTE_SCOPES`, `UNSCOPED_ROUTES`). There, a domain the cut does not ship is not a fault, it is
     the cut — and importing a package must not hard-require a file from a domain the product
-    does not include. Module scope asserting all five were on disk is what made `import vexa_gateway`
-    raise in the open-core cut and take every test module in the gateway conformance package
-    down at COLLECTION: an import-time hard requirement on optional substrate, the same class as
-    the import-time prompts read that was removed.
+    does not include: a cut without one domain would otherwise fail on `import vexa_gateway`.
 
     A quietly absent manifest cannot widen anything. It can only make the published table
     describe a smaller product — which is what a smaller product should publish.

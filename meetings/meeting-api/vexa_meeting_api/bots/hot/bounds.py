@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from vexa_meeting_api.bots.hot.run_shape import Run
-from vexa_meeting_api.bots.hot.storable import is_storable_phrase
+from vexa_meeting_api.machinery.infra.storable import is_storable_phrase
 
 
 def _table(*rel: str) -> dict:
@@ -131,7 +131,7 @@ def _value_ok(b: dict, v: Any, knocks: int = 1) -> bool:
         return isinstance(v, bool)
     if t in ("int", "number"):
         return ((is_int(v) or (t == "number" and isinstance(v, float) and math.isfinite(v)))
-                and b.get("min", -math.inf) <= v <= b.get("max", math.inf))
+                and (("off" in b and v == b["off"]) or b.get("min", -math.inf) <= v <= b.get("max", math.inf)))
     if t == "enum":
         return isinstance(v, str) and v in b["values"]
     if t == "string_list":

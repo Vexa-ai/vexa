@@ -62,5 +62,44 @@ export function repeatedTokens(text: string, confirmed: string): number {
   return 0;
 }
 
+/** A token: a run of letters, digits and apostrophes. "e-mail" is two. */
+const TOKEN = /[\p{L}\p{N}']+/gu;
+
 /** Tokens for comparing: "Hello." matches "hello". */
-const tokens = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
+const tokens = (text: string): string[] => text.toLowerCase().match(TOKEN) ?? [];
+
+/** `text` without its first `count` tokens, counted as `repeatedTokens` counts them, and without the spaces,
+ *  punctuation and dashes that followed them. A symbol that starts the next word ($, #, a quote) stays. */
+export function withoutLeadingTokens(text: string, count: number): string {
+  let end = 0;
+  let n = 0;
+  for (const m of text.matchAll(TOKEN)) {
+    if (++n > count) break;
+    end = m.index + m[0].length;
+  }
+  return text.slice(end).replace(/^[\s,.;:!?…–—，。、；：！？]+/u, '').trim();
+}
+
+/** How many letters, digits and apostrophes the first `count` tokens of `text` hold. */
+export function leadingTokenChars(text: string, count: number): number {
+  let chars = 0;
+  let n = 0;
+  for (const m of text.matchAll(TOKEN)) {
+    if (++n > count) break;
+    chars += m[0].length;
+  }
+  return chars;
+}
+
+/** How many words, from the first, lie wholly within the first `chars` letters, digits and apostrophes. Counted in
+ *  characters, not tokens, so that text written without spaces, one token over many words, is cut where its text is. */
+export function wordsWithinChars(words: TranscriptionWord[], chars: number): number {
+  let n = 0;
+  let taken = 0;
+  for (const w of words) {
+    n += (w.word.match(TOKEN) ?? []).reduce((sum, token) => sum + token.length, 0);
+    if (n > chars) break;
+    taken++;
+  }
+  return taken;
+}

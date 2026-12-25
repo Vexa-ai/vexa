@@ -9,12 +9,15 @@ diagnosable from the runtime service logs instead of vanishing into /dev/null.
 
 Group-scoped teardown: each workload is spawned as its own process-group leader
 (``start_new_session=True`` → leader pid == pgid). Every path that ends a workload — an observed
-self-exit, ``kill``/``cleanup``, and the kernel's stop sequence — signals the whole *group*
+self-exit, ``kill``/``cleanup``, and the Runtime's stop sequence — signals the whole *group*
 (``os.killpg``), so a workload's children (e.g. the bot's Chromium tree) are reaped with it instead
 of being reparented to PID 1 and stranded on the shared host. Declared limitation: descendants that
 detach into their OWN process group (the join module's debug-view x11vnc/websockify, spawned
 ``detached: true``) are out of any group signal's reach — a container/host restart still clears
-those."""
+those.
+
+A restart of the runtime alone leaves its children running. Each child's record (``records``) lets the
+new process find, watch and end them; their exit codes cannot be read, so their end reads as failed."""
 from __future__ import annotations
 
 import logging
@@ -23,7 +26,7 @@ import signal
 import subprocess
 from typing import Optional
 
-from vexa_runtime.backends.process import output
+from vexa_runtime.backends.process import output, records
 from vexa_runtime.backends.port import WorkloadHandle
 from vexa_runtime.backends.process.homes import HOMES_ROOT, StagedFile, make_home, remove_home, sweep_homes
 from vexa_runtime.backends.process.identity import (
@@ -67,9 +70,11 @@ class ProcessBackend:
 
     def __init__(self, *, homes_root: str = HOMES_ROOT, uids: Optional[WorkloadUids] = None) -> None:
         # Per-workload capture state: workloadId → (log path | None, failure already reported?).
-        # Process-local, like the kernel's handle map — absent after a restart, which is fine:
+        # Process-local, like the Runtime's handle map — absent after a restart, which is fine:
         # exit codes are unobservable without a live handle anyway.
         self._capture: dict[str, dict] = {}
+        # The children this process started, until they are cleaned up (workloadId → process).
+        self._children: dict[str, subprocess.Popen] = {}
         self._homes_root = homes_root
         self._uids = uids or WorkloadUids()
         if os.geteuid() == 0:
@@ -169,26 +174,74 @@ class ProcessBackend:
                 os.close(out_fd)  # the child holds its own fd; ours would only leak
         self._capture[workload_id] = {"log_path": log_path, "reported": False, "reaped": False,
                                       "home": identity.home if identity else None}
+        self._children[workload_id] = proc
+        records.keep(workload_id, proc.pid, runnable.annotations)
         return WorkloadHandle(id=workload_id, impl=proc)
 
+    def find(self, workload_id: str) -> Optional[WorkloadHandle]:
+        """The handle of a child a previous process of the runtime started, from its record; None
+        when there is none. A child that has ended is found too, so its end is seen."""
+        record = records.read(workload_id)
+        if record is None:
+            return None
+        return WorkloadHandle(id=workload_id, impl=records.FoundProcess(record["pid"], record["start"], record["uid"]))
+
+    def list_workload_containers(self, workload_id: Optional[str] = None, running_only: bool = False,
+                                 timeout_s: Optional[float] = None) -> list[dict]:
+        """The children this runtime started, by their records and by this process's own handles:
+        ``[{workload_id, name, running, exit_code, annotations, oom}, …]``. ``running_only`` keeps those
+        still running. The listing is local and always answers, so ``timeout_s`` bounds nothing. Never raises."""
+        found: dict[str, dict] = {}
+        try:
+            for record in records.read_all():
+                running = records.FoundProcess(record["pid"], record["start"], record["uid"]).poll() is None
+                found[record["workloadId"]] = {
+                    "workload_id": record["workloadId"], "name": record["workloadId"], "running": running,
+                    "exit_code": None if running else records.UNSEEN_EXIT,
+                    "annotations": record["annotations"], "oom": False,
+                }
+        except Exception as e:  # noqa: BLE001 — discovery must never crash its caller
+            log.warning("workload records could not be read: %s", e)
+        for wid, proc in list(self._children.items()):
+            code = proc.poll()
+            found.setdefault(wid, {"workload_id": wid, "name": wid, "annotations": {}, "oom": False})
+            found[wid].update(running=code is None, exit_code=code)
+        return [info for wid, info in found.items()
+                if (workload_id is None or wid == workload_id) and (info.get("running") or not running_only)]
+
+    def _proc(self, h: WorkloadHandle):
+        """The process behind a handle: a child of this process, or one found by its record (a handle
+        made from a listing names the workload only). None when there is neither."""
+        if isinstance(h._impl, str):  # type: ignore[attr-defined]
+            found = self.find(h.id)
+            if found is None:
+                return None
+            h._impl = found._impl  # type: ignore[attr-defined]
+        return h._impl  # type: ignore[attr-defined]
+
     def _release(self, workload_id: str) -> None:
-        """Give back what the child held: its workload uid and its HOME."""
-        state = self._capture.get(workload_id) or {}
+        """Give back what the child held: its workload uid and its HOME, and forget it."""
+        state = self._capture.pop(workload_id, None) or {}
+        self._children.pop(workload_id, None)
         home = state.pop("home", None)
         if home:
             remove_home(home, homes_root=self._homes_root)
         self._uids.release(workload_id)
 
     def exit_code(self, h: WorkloadHandle) -> Optional[int]:
-        code = h._impl.poll()  # type: ignore[attr-defined]
+        proc = self._proc(h)
+        code = proc.poll() if proc is not None else records.UNSEEN_EXIT
         if code is not None:
+            records.forget(h.id)
+            if isinstance(proc, records.FoundProcess):
+                proc.kill_group()
             # A workload that ended — for ANY reason, clean or not — reaps its group on first
             # observation (teardown is guaranteed here, not hoped for). The leader
             # is gone, so its children are already orphaned; SIGKILL the group with no grace. The
             # one-shot guard mirrors the failure-report pattern: exit_code is polled repeatedly.
-            self._reap_group_once(h)
             if code != 0:
                 self._report_failure(h.id, code)
+            self._reap_group_once(h)
         return code
 
     def _reap_group_once(self, h: WorkloadHandle) -> None:
@@ -223,22 +276,31 @@ class ProcessBackend:
         # Only the leader gets the SIGTERM: the bot's graceful-leave contract runs on the leader's
         # SIGTERM handler; a group-wide SIGTERM would also hit Chromium mid-leave. The group sweep
         # rides the observed exit (exit_code) and the kill() escalation, so children never survive.
-        if h._impl.poll() is None:  # type: ignore[attr-defined]
+        proc = self._proc(h)
+        if proc is not None and proc.poll() is None:
             self._suppress_report(h.id)
-            h._impl.terminate()  # type: ignore[attr-defined]
+            proc.terminate()
 
     def kill(self, h: WorkloadHandle) -> None:
         # Force path: SIGKILL the whole group, not just the leader — this is what reaps a child tree
-        # the leader would otherwise strand (the grace-expiry escalation of kernel.stop, and
+        # the leader would otherwise strand (the grace-expiry escalation of Runtime.stop, and
         # cleanup). The leader is a member of its own group, so this covers it too.
         self._suppress_report(h.id)
-        _signal_group(h._impl.pid, signal.SIGKILL)  # type: ignore[attr-defined]
+        proc = self._proc(h)
+        if isinstance(proc, records.FoundProcess):
+            proc.kill_group()
+        elif proc is not None:
+            _signal_group(proc.pid, signal.SIGKILL)
 
     def cleanup(self, h: WorkloadHandle) -> None:
         self.kill(h)
+        proc = self._proc(h)
         try:
-            h._impl.wait(timeout=2)  # type: ignore[attr-defined]
+            if proc is not None:
+                proc.wait(timeout=2)
         except Exception:
             pass
         self._release(h.id)
         self._capture.pop(h.id, None)
+        self._children.pop(h.id, None)
+        records.forget(h.id)

@@ -20,7 +20,7 @@ SET_BOT_IMAGE_OF_ENV = \
   _tag=$${IMAGE_TAG:-$$(_of IMAGE_TAG .env)}; _tag=$${_tag:-$$(_of IMAGE_TAG .env.example)}; \
   _bi=$$(_of BROWSER_IMAGE .env | sed "s/\$${IMAGE_TAG}/$$_tag/; s/\$$IMAGE_TAG/$$_tag/")
 
-.PHONY: signin-link stack-test stack-test-bot stack-test-mock stack-test-v010 provision-token up dev digest-audit down destroy help build ps logs bot _preflight _bot_check _creds_check _access _storage_note _old_install migrate-storage rotate-db-password
+.PHONY: calls signin-link stack-test stack-test-bot stack-test-mock stack-test-v010 provision-token up dev digest-audit down destroy help build ps logs bot _preflight _bot_check _creds_check _access _storage_note _failed_note _old_install migrate-storage rotate-db-password
 
 ## provision-token — mint (idempotently) an API token on this deployment.
 ## Needs ADMIN_TOKEN (the stack admin secret). Prints ONLY the token, so it pipes into a command:
@@ -111,11 +111,19 @@ up:
 	@echo "→ pulling the spawn-time bot image"; \
 	 $(SET_BOT_IMAGE_OF_ENV); \
 	 case "$$_bi" in vexaai/*) docker pull "$$_bi";; esac
-	$(COMPOSE) up -d --no-build || { $(MAKE) --no-print-directory _storage_note; exit 1; }
+	$(COMPOSE) up -d --no-build || { $(MAKE) --no-print-directory _storage_note; $(MAKE) --no-print-directory _failed_note; exit 1; }
 	@$(MAKE) --no-print-directory _storage_note
 	@$(MAKE) --no-print-directory _bot_check
 	@$(MAKE) --no-print-directory _creds_check
 	@$(MAKE) --no-print-directory _access
+
+## calls — the same stack with calls: a LiveKit server beside it, its keys minted into .env. Run it again to change
+## CALLS_HOST (the name browsers join at, through your TLS proxy) or CALLS_IP (this machine's address for media).
+calls:
+	@$(MAKE) --no-print-directory _preflight
+	@./mint-dev-env.sh .env
+	@./bin/calls-on .env "$(CALLS_HOST)" "$(CALLS_IP)"
+	@$(MAKE) --no-print-directory up
 
 ## dev — build the whole stack FROM THIS CHECKOUT, tagged :dev (the repo-wide 'dev = locally-built'
 ## convention) so a source build can never impersonate a published release image. The running stack's
@@ -124,7 +132,7 @@ dev:
 	@$(MAKE) --no-print-directory _preflight
 	@./mint-dev-env.sh .env
 	@IMAGE_TAG=dev $(MAKE) --no-print-directory _old_install
-	IMAGE_TAG=dev $(COMPOSE) up -d --build || { $(MAKE) --no-print-directory _storage_note; exit 1; }
+	IMAGE_TAG=dev $(COMPOSE) up -d --build || { $(MAKE) --no-print-directory _storage_note; IMAGE_TAG=dev $(MAKE) --no-print-directory _failed_note; exit 1; }
 	@$(MAKE) --no-print-directory _storage_note
 	@# Every remaining step must RUN and the target must exit non-zero naming EVERY gap. A missing
 	@# bot image must not hide behind a stack that came up "healthy" (#718 C4).
@@ -146,6 +154,20 @@ OLD_RECORDINGS ?=
 _old_install:
 	@OLD_RECORDINGS="$(OLD_RECORDINGS)" DATABASE_VOLUME=$(PROJECT)_postgres-data $(REPO_ROOT)/meetings/shared/deploy/storage/old-install.sh \
 	  .env $(LEGACY_MINIO_VOLUME) $(PROJECT)_storage-data "make -C meetings/shared/deploy/compose migrate-storage" "make up"
+
+## _failed_note — after a failed start, name each service that stopped with an error, restarts or is unhealthy,
+## with the last errors in its log: the cause (a full disk, a refused setting) is there, not in compose's own message.
+_failed_note:
+	@$(COMPOSE) ps -a --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' 2>/dev/null \
+	 | awk '$$2 == "restarting" || ($$2 == "exited" && $$3 != "0") || $$4 == "unhealthy" || $$4 == "starting" { print $$1, $$4 }' \
+	 | while read -r s health; do \
+	     err=$$($(COMPOSE) logs --no-log-prefix --tail 300 "$$s" 2>/dev/null \
+	       | grep -iE 'fatal|error|panic|refused|permission denied|no space|cannot|failed' | tail -n 5); \
+	     if [ "$$health" = starting ] && [ -z "$$err" ]; then continue; fi; \
+	     echo ""; echo "✗ $$s did not start. The last errors in its log:"; \
+	     printf '%s\n' "$$err" | sed 's/^/    /'; \
+	     echo "  The whole log: docker compose -p $(PROJECT) logs $$s"; \
+	   done; true
 
 ## _storage_note — surface the latest storage WARNING or STOP without failing if logs are unavailable.
 _storage_note:
@@ -206,8 +228,8 @@ bot:
 	   echo "✓ built $(BOT_IMAGE) — set BROWSER_IMAGE=$(BOT_IMAGE) in .env, then: make all"; \
 	 fi
 
-## _bot_check — FAIL LOUD if the meeting bot image isn't built locally. The bot is built here, never
-## pulled (the published vexaai/vexa-bot:dev is the old 0.10 line). Without this the failure was silent:
+## _bot_check — FAIL LOUD if the meeting bot image isn't on this host: `up` pulls vexaai/vexa-bot:$IMAGE_TAG, `dev`
+## and `bot` build it here (the published vexaai/vexa-bot:dev is the old 0.10 line). Without this the failure was silent:
 ## bots sat in `requested` and the meeting was reaped to `completed`/0-segments. Now it is screamingly visible.
 ##
 ## BOT_CHECK_STRICT=1 turns the warning into a non-zero EXIT (used by `dev` — an aborted build must never
@@ -231,8 +253,9 @@ _bot_check:
 	   if [ -n "$(BOT_CHECK_STRICT)" ]; then exit 1; fi; \
 	 fi
 
-## _creds_check — WARN (never fail) when .env leaves a capability unconfigured: empty STT creds mean
-## bots join + record but produce NO transcript.
+## _creds_check — WARN (never fail) when .env leaves a capability unconfigured: with empty STT creds a
+## bot asked for a transcript is refused (503) unless its person saved an endpoint of their own;
+## TRANSCRIBE_ENABLED=false starts bots that record only.
 _creds_check:
 	@_envv() { grep -E "^$$1=" .env 2>/dev/null | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$$//; s/[[:space:]]+$$//'; }; \
 	 stt=1; [ -n "$$(_envv TRANSCRIPTION_SERVICE_URL)" ] && [ -n "$$(_envv TRANSCRIPTION_SERVICE_TOKEN)" ] && stt=0; \
@@ -241,7 +264,8 @@ _creds_check:
 	   echo "═══════════════════════════════════════════════════════════"; \
 	   echo "  ⚠️  transcription is NOT configured (TRANSCRIPTION_SERVICE_URL /"; \
 	   echo "      TRANSCRIPTION_SERVICE_TOKEN empty in .env)."; \
-	   echo "      Bots will join and record but produce NO transcript."; \
+	   echo "      A bot asked for a transcript is refused (503); set"; \
+	   echo "      TRANSCRIBE_ENABLED=false for bots that record only."; \
 	   echo "      Get a free token at https://vexa.ai/account (or self-host"; \
 	   echo "      meetings/transcription/deploy), set both, then: make all"; \
 	   echo "═══════════════════════════════════════════════════════════"; \
@@ -249,7 +273,7 @@ _creds_check:
 	 fi
 ## migrate-storage — upgrading a stack that ran MinIO: copy every object from the old MinIO into the
 ## `storage` service and verify each one by SHA-256 (meetings/shared/deploy/storage/migrate-from-minio.sh + s3_copy.py,
-## run with the meeting-api image's Python). Resumable; deletes nothing; the old volume is only read.
+## run with the meeting-api image's Python). Resumable; the copy writes and deletes nothing in the old volume.
 ## It reads through the old `minio` container while Compose still runs it as an orphan, else through a
 ## temporary MinIO started from that container's image, else LEGACY_MINIO_IMAGE if it is on this
 ## machine (nothing is pulled). The new storage uses the .env MINIO_* pair; the old MinIO the pair
@@ -276,24 +300,25 @@ migrate-storage:
 	TOOLS_DIR=$(REPO_ROOT)/meetings/shared/deploy/storage NAME_PREFIX=$(PROJECT) RETRY_HINT="make -C meetings/shared/deploy/compose migrate-storage" \
 	COPY_ARGS="$(COPY_ARGS)" $(REPO_ROOT)/meetings/shared/deploy/storage/migrate-from-minio.sh
 
-## down — remove containers and the network; keep all data volumes.
+## down — remove containers and the networks, the calls profile's LiveKit included; keep all data volumes.
 down:
-	$(COMPOSE) down --remove-orphans
+	$(COMPOSE) --profile calls down --remove-orphans
 
 ## destroy — explicitly delete this stack's data volumes, including the database and recordings.
 destroy:
 ifeq ($(DESTROY),yes)
-	$(COMPOSE) down -v --remove-orphans
-	@echo "Deleted stack volumes: $(PROJECT)_redis-data $(PROJECT)_postgres-data $(PROJECT)_storage-data"
+	$(COMPOSE) --profile calls down -v --remove-orphans
+	@echo "Deleted every volume of the stack ($(PROJECT)_*): the database, recordings and Redis data, the connection broker's state and keys, and the identity and ticket signing keys."
 else
-	@echo "Refusing to delete data volumes. Use make destroy DESTROY=yes to delete the database, recordings and Redis data."
+	@echo "Refusing to delete data volumes. Use make destroy DESTROY=yes to delete every volume of the stack: the database, recordings and Redis data, the connection broker's state and keys, and the identity and ticket signing keys."
 	@exit 1
 endif
 
 help:
 	@echo "  make up                         # pull and start the stack"
+	@echo "  make calls [CALLS_HOST=…]       # the stack with calls on its own LiveKit server"
 	@echo "  make down                       # stop/remove containers; keep data volumes"
-	@echo "  make destroy DESTROY=yes        # delete stack data volumes (database, recordings, Redis)"
+	@echo "  make destroy DESTROY=yes        # delete every stack volume (database, recordings, Redis, broker state, keys)"
 	@echo "  make migrate-storage            # copy and verify recordings from an older MinIO install"
 
 ## _access — wait for admin-api, mint the self-host API key, print it + the URLs (used by `up`).
@@ -317,7 +342,7 @@ _access:
 	      echo "                  make -s -C meetings/shared/deploy/compose provision-token ADMIN_TOKEN=<your ADMIN_TOKEN>"; fi; \
 	 echo "    Sign in     : make -C meetings/shared/deploy/compose signin-link EMAIL=$(EMAIL)"; \
 	 STT=1; [ -n "$$(_envv TRANSCRIPTION_SERVICE_URL)" ] && [ -n "$$(_envv TRANSCRIPTION_SERVICE_TOKEN)" ] && STT=0; \
-	 if [ $$STT -eq 1 ]; then echo "    ⚠ transcription: not configured — bots record, NO transcript"; fi; \
+	 if [ $$STT -eq 1 ]; then echo "    ⚠ transcription: not configured — bots asked for a transcript are refused"; fi; \
 	 echo "═══════════════════════════════════════════════════════════"
 build:
 	$(COMPOSE) build

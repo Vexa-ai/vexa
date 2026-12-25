@@ -43,6 +43,7 @@ flowchart LR
   dashboard["dashboard"]
   flows_api["flows engine (external)"]
   credentials_vault["OpenBao (optional)"]
+  customer_audio_receiver["customer audio receiver"]
   customer_webhook["customer webhook"]
   own_caller["a service of the operator's own"]
   connected_service["connected service"]
@@ -56,6 +57,8 @@ flowchart LR
   meeting_api -->|"HTTP"| livekit
   meeting_api -->|"HTTPS"| transcription
   meeting_api -->|"HTTPS"| transcription
+  dashboard -->|"WebSocket"| livekit
+  bot -->|"WebSocket"| customer_audio_receiver
   bot -->|"WebSocket"| livekit
   admin_api -->|"HTTPS"| object_store
   meeting_api -->|"HTTPS"| runtime

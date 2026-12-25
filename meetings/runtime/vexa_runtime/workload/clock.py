@@ -1,4 +1,4 @@
-"""The Clock port — the kernel's one dependency on the passage of time. Enforcement sweeps and the
+"""The Clock port — the Runtime's one dependency on the passage of time. Enforcement sweeps and the
 job scheduler read "now" and sleep only through this port, so evals advance time deterministically
 (no wall-clock waits, no flakiness) while production uses the real wall clock."""
 from __future__ import annotations

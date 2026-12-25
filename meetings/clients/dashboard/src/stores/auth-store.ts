@@ -175,12 +175,14 @@ export const useAuthStore = create<AuthState>()(
             } else {
               set({ user: null, token: null, isAuthenticated: false, isLoading: false });
             }
+          } else if (response.status === 429 || response.status >= 500) {
+            throw new Error(`sign-in not checked: HTTP ${response.status}`);
           } else {
-            // Server returned 401 or error — clear stale localStorage
+            // The sign-in was refused — clear stale localStorage
             set({ user: null, token: null, isAuthenticated: false, isLoading: false });
           }
         } catch {
-          // Network error — if we have local data, keep it as fallback
+          // No verdict (network error, busy or failing server) — if we have local data, keep it as fallback
           const current = get();
           if (current.user && current.token) {
             set({ isAuthenticated: true, isLoading: false });

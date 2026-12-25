@@ -48,7 +48,7 @@ def segment_id_for(session_uid: str, index: int) -> str:
     return f"{session_uid}-{index:06d}"
 
 
-def parse_instant(raw) -> Optional[datetime]:
+def parse_instant_or_epoch(raw) -> Optional[datetime]:
     """ISO-8601 (``Z`` accepted) or epoch seconds → an aware UTC datetime. ``None`` when neither.
 
     Both shapes because the two callers already speak both: a calendar/export stamp is ISO, a
@@ -145,11 +145,11 @@ def occurrence_window(
     ``ended_at`` BEFORE the start is refused rather than swapped — an inverted window is a caller
     bug, and silently reordering it would seed the meeting at a time nobody asked for.
     """
-    start = parse_instant(started_at)
+    start = parse_instant_or_epoch(started_at)
     if start is None:
         return None, None, "'started_at' is required — ISO-8601 or epoch seconds"
     duration = max((float(s["end"]) for s in segments), default=0.0)
-    end = parse_instant(ended_at)
+    end = parse_instant_or_epoch(ended_at)
     if ended_at not in (None, "") and end is None:
         return None, None, "'ended_at' is neither ISO-8601 nor epoch seconds"
     if end is None:
@@ -178,5 +178,5 @@ def failed_upload(row_platform: str, row_status: str, data: dict, fault: dict) -
 
 def upload_overdue(data: dict, now: datetime) -> bool:
     """Whether an upload's job has outlived the deadline it was accepted with."""
-    deadline = parse_instant((data.get("upload") or {}).get("deadline"))
+    deadline = parse_instant_or_epoch((data.get("upload") or {}).get("deadline"))
     return deadline is not None and deadline < now

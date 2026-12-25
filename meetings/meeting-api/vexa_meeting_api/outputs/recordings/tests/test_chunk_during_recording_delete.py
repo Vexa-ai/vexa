@@ -67,3 +67,18 @@ async def test_a_chunk_racing_its_recordings_delete_is_not_folded_and_leaves_no_
         assert set(storage.blobs) == before_objects          # the in-flight chunk's object is gone
         assert [r["media_files"] for r in recs] == [r["media_files"] for r in before]
         assert recs[0]["deletion_pending"] is True
+
+
+@pytest.mark.parametrize("is_final", [False, True])
+async def test_a_chunk_after_its_recordings_delete_finished_does_not_bring_it_back(is_final):
+    repo = InMemoryRecordingRepo()
+    repo.seed(meeting_id=MEETING_ID, user_id=USER, session_uid=SESSION_UID, status="completed")
+    storage = InMemoryStorage()
+    first = await _chunk(repo, storage, 0)
+    assert await delete_owned_recording(repo, storage, user_id=USER, recording_id=first["recording_id"])
+    if is_final:
+        with pytest.raises(SessionNotFound):
+            await _chunk(repo, storage, 1, is_final=True)
+    else:
+        assert await _chunk(repo, storage, 1) == {"status": "pending"}
+    assert await repo.get_recordings(MEETING_ID) == [] and storage.blobs == {}

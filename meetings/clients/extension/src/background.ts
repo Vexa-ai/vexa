@@ -14,7 +14,7 @@
 import { detectMeeting, hasLeftMeeting, isMixedHost, MeetingRef } from './meeting';
 import { resolveEndpoints } from './endpoints';
 import { ingestSocket } from './ingest-socket';
-import { encodeAudioFrame, encodeEvent, encodeRecordingChunk } from '@vexa/capture-codec';
+import { encodeAudioFrame, encodeEvent, encodeRecordingChunk, decodeRecordingChunk } from '@vexa/capture-codec';
 import { type CaptureStatus, isActive, onFrameObserved, noSignalCheck } from './capture-liveness';
 import { MIC_INDEX, MIC_SETTING, hasOptInMic, micAllowed } from './local-mic';
 
@@ -378,29 +378,55 @@ function sendAudio(index: number, pcm: number[], speakerName?: string): void {
   ws.send(encodeAudioFrame(index, Date.now(), Float32Array.from(pcm), speakerName));
 }
 
+/** What of a WebM recording's first chunk holds no sound: everything before its first Cluster
+ *  (EBML header, Segment, Info, Tracks). Every later chunk needs it to play. */
+function webmHeaderOnly(bytes: Uint8Array): Uint8Array {
+  for (let i = 0; i + 4 <= bytes.length; i++) {
+    if (bytes[i] === 0x1f && bytes[i + 1] === 0x43 && bytes[i + 2] === 0xb6 && bytes[i + 3] === 0x75) return bytes.subarray(0, i);
+  }
+  return bytes;
+}
+/** A WebM recording's first chunk taken while paused, cut to its header: held, and sent before the first
+ *  chunk after Resume. A recording paused until it ends sends nothing. */
+let heldHeader: { session: number; frame: ArrayBuffer } | null = null;
+function sendHeldHeader(socket: WebSocket): void {
+  if (heldHeader && heldHeader.session === session) socket.send(heldHeader.frame);
+  heldHeader = null;
+}
+
 // Relay one recording.v1 chunk (offscreen tee) over the ingest WS. The frame is
 // ALREADY a capture-codec REC1 frame (encoded offscreen) — relay it as bytes; the
 // desktop's decodeRecordingChunk discriminates it from an audio frame. Same WS,
-// same paused/open guards as audio.
+// same paused/open guards as audio, but for a WebM recording's first chunk, whose
+// header is kept without its sound while paused.
 function sendRecordingFrame(frame: number[]): void {
-  if (state.paused) return;
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
-  ws.send(Uint8Array.from(frame).buffer);
+  const buf = Uint8Array.from(frame).buffer;
+  if (state.paused) {
+    const r = decodeRecordingChunk(buf);
+    if (r && r.seq === 0 && r.format === 'webm') heldHeader = { session, frame: encodeRecordingChunk(r.seq, r.isFinal, r.format, webmHeaderOnly(r.bytes)) };
+    return;
+  }
+  sendHeldHeader(ws);
+  ws.send(buf);
 }
 
 // Forward one RECORDING chunk (recording.v1) from the GMEET inpage tee over the
 // same WS. The inpage's @vexa/record-chunker emits base64 WebM/WAV (raw, NOT yet
 // a REC1 frame — unlike the offscreen tee, which pre-encodes); we decode + frame
 // it for the desktop's recording.v1 consumer (master.<fmt> on the final chunk).
-// Gated by `paused` like audio. (The mixed-lane offscreen tee uses RECORDING_CHUNK
-// → sendRecordingFrame above, which relays an already-encoded frame verbatim.)
+// Gated by `paused` like audio, but for a WebM recording's first chunk, whose header is kept
+// without its sound. (The mixed-lane offscreen tee uses RECORDING_CHUNK → sendRecordingFrame
+// above, which relays an already-encoded frame verbatim.)
 function sendRecordingChunk(seq: number, isFinal: boolean, mimeType: string, base64: string): void {
-  if (state.paused) return;
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
   const fmt = (mimeType || '').toLowerCase().includes('wav') ? 'wav' : 'webm';
+  if (state.paused && (seq !== 0 || fmt !== 'webm')) return;
   const bin = atob(base64 || '');
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (state.paused) { heldHeader = { session, frame: encodeRecordingChunk(seq, isFinal, fmt, webmHeaderOnly(bytes)) }; return; }
+  sendHeldHeader(ws);
   ws.send(encodeRecordingChunk(seq, isFinal, fmt, bytes));
 }
 
@@ -467,7 +493,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       state.paused = true; broadcastStatus(); shipTelemetry('pause');
       sendResponse({ ok: true }); break;
     case 'RESUME':
-      state.paused = false; broadcastStatus(); shipTelemetry('resume');
+      // The pause was silent on purpose: the no-signal grace runs again from now.
+      state.paused = false; lastFrameAt = Date.now(); broadcastStatus(); shipTelemetry('resume');
       sendResponse({ ok: true }); break;
     case 'RELOAD_NOW':
       // Dev escape hatch: force the deferred reload even mid-capture so a stale
@@ -498,7 +525,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // into a REC1 frame HERE (the offscreen tee pre-encodes; this lane doesn't).
       if (sender.tab && sender.tab.id !== state.tabId) break;
       sendRecordingChunk(msg.seq, msg.isFinal, msg.mimeType, msg.base64); break;
+    // Names, hints, chat and page diagnostics belong to the session of the captured tab only, as its
+    // audio does; a message with no tab comes from the extension's own pages.
     case 'speakers':
+      if (sender.tab && sender.tab.id !== state.tabId) break;
       Object.assign(lastSpeakerMap, msg.speakers || {});
       if (ws && ws.readyState === WebSocket.OPEN) {
         const ts = Date.now(); // capture.v1: index→name map → speaker-joined events
@@ -507,27 +537,34 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       break;
     case 'diag':
+      if (sender.tab && sender.tab.id !== state.tabId) break;
       if (msg.diag) pageDiags[`${msg.diag.top ? 'top' : 'sub'}:${msg.diag.frame || '?'}`] = msg.diag;
       break;
     case 'dom_probe':
       // RESEARCH: route the audio↔tile co-location probe to the desktop for logging.
+      if (sender.tab && sender.tab.id !== state.tabId) break;
       if (msg.probe && ws && ws.readyState === WebSocket.OPEN) ws.send(encodeEvent({ kind: 'dom-probe', ts: Date.now(), speaker: '', detail: { probe: msg.probe } } as any));
       break;
     case 'speaker_activity':
       // Timestamped DOM hint for the server-side cluster↔name binder.
       // Dropped while paused — hints must not describe un-shipped audio.
       if (state.paused) break;
+      if (sender.tab && sender.tab.id !== state.tabId) break;
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(encodeEvent({ kind: 'active-speaker', ts: Date.now(), speaker: msg.name || '', detail: { hint: msg.kind || 'dom-active', isEnd: !!msg.isEnd } }));
       }
       break;
     case 'chat-message':
       // capture.v1 `chat` event — sender + text from the Zoom/Teams chat panel.
+      // Dropped while paused: nothing said or typed during a pause is kept.
+      if (state.paused) break;
+      if (sender.tab && sender.tab.id !== state.tabId) break;
       if (ws && ws.readyState === WebSocket.OPEN && (msg.text || msg.sender)) {
         ws.send(encodeEvent({ kind: 'chat', ts: Date.now(), speaker: String(msg.sender || ''), text: String(msg.text || ''), detail: { source: 'meeting-chat' } }));
       }
       break;
     case 'capture-started':
+      if (sender.tab && sender.tab.id !== state.tabId) break;
       state.streams = msg.streams || 0; broadcastStatus(); break;
     case 'capture-stopped':
       break;

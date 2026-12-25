@@ -593,3 +593,30 @@ def test_more_running_calls_than_the_cursor_holds_answer_without_error():
     for _ in range(3):
         cursor, events = _read_as(client, HEAD, cursor)
         assert len(cursor) <= link_cursor.CURSOR_BUDGET
+
+
+@pytest.mark.parametrize("mark", [{"n": "x", "h": {}, "a": "o"}, {"n": 0, "h": [], "a": "o"},
+                                  {"n": 0, "h": [[1, 2]], "a": "o"}, {"n": 0, "w": "wide", "a": "o"}, "not a mark"])
+def test_a_cursor_with_a_broken_mark_follows_the_call_from_its_end(mark):
+    store = InMemoryTranscriptStore()
+    mid = store.seed_meeting(user_id=USER, platform="zoom", native_meeting_id="881", status="active",
+                             segments=[_seg(0, "Hello.")])
+    client = TestClient(create_app(store, redis=None))
+    cursor = link_cursor.encode_cursor({"s": {str(mid): "active"}, "m": {str(mid): mark}})
+    _, events = _read(client, cursor)
+    assert [e for e in events if e["type"] == "transcript"] == [], "followed from its end, nothing sent again"
+
+
+def test_a_cursor_id_that_is_not_plain_digits_is_dropped():
+    store = InMemoryTranscriptStore()
+    client = TestClient(create_app(store, redis=None))
+    cursor = link_cursor.encode_cursor({"s": {"\u00b2": "active", "1" * 12: "active"},
+                                        "m": {"\u00b2": {"n": 0, "h": {}, "a": "o"}}})
+    _, events = _read(client, cursor)
+    assert events == []
+
+
+def test_a_ten_digit_cursor_id_is_kept():
+    held = link_cursor.Following.from_cursor(link_cursor.encode_cursor(
+        {"s": {"2000000000": "active"}, "m": {"2000000000": {"n": 1, "h": {}, "a": "o"}}}))
+    assert held.held_ids() == ["2000000000"] and held.read_to["2000000000"]["n"] == 1

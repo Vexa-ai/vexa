@@ -9,7 +9,7 @@ from vexa_meeting_api.bots.hot.choice import Choice
 from vexa_meeting_api.bots.hot.launch_config import LONG_LINK, encode, fits
 from vexa_meeting_api.bots.hot.run import resolve
 from vexa_meeting_api.bots.hot.run_shape import IMAGE
-from vexa_meeting_api.bots.hot.storable import is_storable
+from vexa_meeting_api.machinery.infra.storable import is_storable
 
 ROLLOUT_KEY = "rollout.json"
 ROLLOUT_SCHEMA = "bot-hot-rollout.v1"

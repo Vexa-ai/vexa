@@ -147,8 +147,8 @@ async def test_the_erased_answer_reads_the_deletion_stamp(store):
 
 def test_the_sql_store_reads_the_same_stamp():
     """The production store needs a database this suite does not start; pin that it answers from
-    the row's deletion stamp, the field every transcript reader checks."""
+    the row by the rule the in-memory store uses."""
     from vexa_meeting_api.outputs.transcripts.sql import SqlAlchemyTranscriptStore
 
     src = inspect.getsource(SqlAlchemyTranscriptStore.transcript_erased)
-    assert "artifact_deletion" in src
+    assert "takes_no_more_words(data)" in src

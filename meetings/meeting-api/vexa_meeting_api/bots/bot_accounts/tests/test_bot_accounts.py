@@ -415,6 +415,43 @@ def test_the_view_proxies_novnc_files_for_the_owner(rig):
                            headers=rig.as_(OWNER)).status_code == 405
 
 
+def test_the_view_files_ask_the_runtime_nothing_and_an_expired_session_shows_none(rig):
+    sid = rig.open().json()["session_id"]
+    rig.upstream.files = {f"http://vexa-bs-{sid}:6080/app/f{n}.js": (200, "text/javascript", b"f")
+                          for n in range(10)}
+    asked = []
+    get_workload = rig.runtime.get_workload
+
+    async def counted(workload_id):
+        asked.append(workload_id)
+        return await get_workload(workload_id)
+    rig.runtime.get_workload = counted
+    for n in range(10):
+        assert rig.client.get(f"/bot-accounts/sessions/{sid}/view/app/f{n}.js",
+                              headers=rig.as_(OWNER)).status_code == 200
+    assert asked == []
+    now = rig.ba.clock()
+    rig.ba.clock = lambda: now + 10_000
+    before = len(rig.upstream.fetched)
+    assert rig.client.get(f"/bot-accounts/sessions/{sid}/view/app/f0.js", headers=rig.as_(OWNER)).status_code == 404
+    assert len(rig.upstream.fetched) == before
+
+
+def test_a_view_file_of_a_session_whose_workload_stopped_closes_it(rig):
+    sid = rig.open().json()["session_id"]
+
+    async def gone(url):
+        raise ConnectionError("no workload")
+
+    async def stopped(workload_id):
+        return {"workloadId": workload_id, "state": "stopped"}
+    rig.upstream.fetch = gone
+    rig.runtime.get_workload = stopped
+    r = rig.client.get(f"/bot-accounts/sessions/{sid}/view/vnc.html", headers=rig.as_(OWNER))
+    assert r.status_code == 404, r.text
+    assert rig.client.get(f"/bot-accounts/sessions/{sid}", headers=rig.as_(OWNER)).json()["status"] == "failed"
+
+
 @pytest.mark.parametrize("path", ["app/..%2F..%2Fetc/passwd", "app/%2e%2e/x.js", "etc/passwd",
                                   "app/.hidden", "app//x.js", "vnc.html%3Fx"])
 def test_the_view_refuses_anything_but_the_novnc_files(rig, path):
@@ -740,6 +777,40 @@ def test_a_bot_that_found_its_account_signed_out_flips_it_and_the_meeting_says_s
     assert rig.broker.accounts[acct["id"]]["state"] == "signed_out"
 
 
+def test_a_bot_from_an_older_sign_in_that_ends_signed_out_leaves_the_new_sign_in(rig):
+    """The account was signed in again while the bot ran: the bot's ending speaks of its own, older sign-in."""
+    acct, mid, inv = _spawned(rig)
+    _sign_in_again(rig, acct)
+    cb = "/bots/internal/callback/lifecycle"
+    auth = {"Authorization": f"Bearer {inv['token']}"}
+    assert rig.client.post(cb, headers=auth, json={"connection_id": inv["connectionId"], "status": "joining"}).status_code == 200
+    r = rig.client.post(cb, headers=auth, json={"connection_id": inv["connectionId"], "status": "failed", "exit_code": 1,
+                                                "failure_stage": "joining", "completion_reason": "auth_session_missing"})
+    assert r.status_code == 200, r.text
+    assert rig.broker.accounts[acct["id"]]["state"] == "ok"
+    assert ("state", "meeting-api") not in rig.broker.calls
+    assert "bot_account" not in rig.repo._meetings[mid]["data"]
+
+
+def test_a_check_that_finds_the_account_signed_in_is_no_new_sign_in(rig):
+    """A check between the bot's start and its signed-out ending keeps the sign-in: the ending still signs out."""
+    acct, mid, inv = _spawned(rig)
+    cid = rig.client.post(f"/bot-accounts/{acct['id']}/verify", headers=rig.as_(OWNER)).json()["check_id"]
+    check = {"Authorization": f"Bearer {rig.last_env()['token']}"}
+    r = rig.client.post(f"/internal/bot-accounts/checks/{cid}", headers=check, json={"logged_in": True, "detail": ""})
+    assert r.json() == {"account_id": acct["id"], "state": "ok"}
+    assert rig.broker.accounts[acct["id"]]["verified_at"] == acct["verified_at"]
+    cb = "/bots/internal/callback/lifecycle"
+    auth = {"Authorization": f"Bearer {inv['token']}"}
+    assert rig.client.post(cb, headers=auth, json={"connection_id": inv["connectionId"], "status": "joining"}).status_code == 200
+    before = len(rig.broker.calls)
+    rig.client.post(cb, headers=auth, json={"connection_id": inv["connectionId"], "status": "failed", "exit_code": 1,
+                                            "failure_stage": "joining", "completion_reason": "auth_session_missing"})
+    assert rig.broker.accounts[acct["id"]]["state"] == "signed_out"
+    assert rig.repo._meetings[mid]["data"]["bot_account"]["state"] == "signed_out"
+    assert [action for action, _actor in rig.broker.calls[before:]] == ["list", "state"]   # no profile files read
+
+
 def test_a_guest_bot_that_ends_signed_out_touches_no_account(rig):
     acct = rig.seed(f"user:{OWNER}")
     _spawn(rig, bot_account="none")
@@ -1043,13 +1114,18 @@ import time as _time
 from vexa_meeting_api.bots.bot_accounts import default_account as _default_account
 
 
-async def test_with_sessions_narrowed_a_customer_default_bot_never_asks_the_broker(rig):
+async def test_with_sessions_narrowed_a_customer_default_bot_takes_no_company_account(rig):
     _admins(rig)
     rig.seed("company", platform="zoom")
-    before = len(rig.broker.calls)
     assert await rig.ba.resolve_for_spawn(OWNER, "zoom", None, room=None) is None
-    assert len(rig.broker.calls) == before
     assert (await rig.ba.resolve_for_spawn(PERSON_ADMIN, "zoom", None, room=None)) is not None   # an admin still gets one
+
+
+async def test_with_sessions_narrowed_a_customer_default_bot_still_joins_as_their_own_account(rig):
+    _admins(rig)
+    rig.seed("company", platform="zoom")
+    own = rig.seed(f"user:{OWNER}", platform="zoom")
+    assert (await rig.ba.resolve_for_spawn(OWNER, "zoom", None, room=None))["id"] == own["id"]
 
 
 async def test_a_hung_broker_makes_a_default_bot_a_guest_within_the_bound(rig, monkeypatch):

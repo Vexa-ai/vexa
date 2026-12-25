@@ -1,4 +1,4 @@
-"""The workspace registry's internal doors (MIGRATION-0009).
+"""The workspace registry's internal doors (MIGRATION-0009-workspace-registry).
 
 Membership, visibility, connections and invites leave the workspace's git tree, where a
 contributor's page write made them owner, and become rows here:

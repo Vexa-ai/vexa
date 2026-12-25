@@ -63,7 +63,7 @@ async def run(store, mid, stt, *, user_id=7, replace=True, every_master=one_mast
     return await transcribe_meeting(
         store=store, stt=stt, resolve_master=first_master, user_id=user_id, meeting_id=mid,
         every_master=every_master, replace=replace,
-        versions=PreviousTranscripts(storage or InMemoryStorage()))
+        versions=PreviousTranscripts(storage or InMemoryStorage(), store.deleting))
 
 
 async def refused(store, mid, stt, **kw):
@@ -101,10 +101,10 @@ async def test_without_the_request_or_the_setting_a_transcript_is_refused_as_eve
     assert stt.calls == 0 and transcription_run.FIELD not in store._meetings[mid]["data"]
 
 
-async def test_with_the_setting_off_a_first_run_leaves_no_record():
+async def test_with_the_setting_off_a_first_run_frees_the_meeting_and_is_not_counted():
     store, mid = seeded(segments=[])
     await run(store, mid, Stt(heard("new")), replace=False, every_master=None)
-    assert transcription_run.FIELD not in store._meetings[mid]["data"]
+    assert (record(store, mid)["state"], record(store, mid)["recent"]) == ("done", [])
 
 
 @pytest.mark.parametrize("answer, kind", [
@@ -237,7 +237,7 @@ def test_the_route_replaces_only_with_both_settings_on(monkeypatch):
     async def stt_for(user_id):
         return Stt(heard("new words"))
 
-    app.include_router(build_router(store, stt_for, None, one_master, PreviousTranscripts(InMemoryStorage())))
+    app.include_router(build_router(store, stt_for, None, one_master, PreviousTranscripts(InMemoryStorage(), store.deleting)))
     client = TestClient(app)
 
     def post(features, body):
@@ -265,7 +265,7 @@ def test_the_route_takes_every_body_the_contract_shows(golden, monkeypatch):
     async def stt_for(user_id):
         return Stt(heard("new words"))
 
-    app.include_router(build_router(store, stt_for, None, one_master, PreviousTranscripts(InMemoryStorage())))
+    app.include_router(build_router(store, stt_for, None, one_master, PreviousTranscripts(InMemoryStorage(), store.deleting)))
     answer = TestClient(app).post(f"/meetings/{mid}/transcribe", json=json.loads(golden.read_text()),
                                   headers={"x-user-id": "7"})
     expected = {"language": (409, "already_transcribed"), "replace": (200, None), "restore": (404, "no_previous")}
@@ -277,7 +277,7 @@ def test_the_route_takes_every_body_the_contract_shows(golden, monkeypatch):
 
 async def restore(store, mid, storage, user_id=7):
     return await restore_transcript(
-        store=store, versions=PreviousTranscripts(storage), user_id=user_id, meeting_id=mid)
+        store=store, versions=PreviousTranscripts(storage, store.deleting), user_id=user_id, meeting_id=mid)
 
 
 async def test_the_replaced_text_is_kept_once_and_put_back():
@@ -301,7 +301,7 @@ async def test_two_quick_restores_lose_no_text():
     """The second change keeps its version after the first is stored and before the first tidies up."""
     store, mid = seeded()
     storage = InMemoryStorage()
-    versions = PreviousTranscripts(storage)
+    versions = PreviousTranscripts(storage, store.deleting)
     await run(store, mid, Stt(heard("second")), storage=storage)
     tidy, between = versions.drop, []
 
@@ -422,3 +422,38 @@ async def test_a_meeting_deleted_during_the_run_leaves_no_kept_text():
 
     assert await refused(store, mid, Stt(deleted), storage=storage) == "not_found"
     assert not storage.blobs
+
+
+ERASED = {"speakers_erased": [{"at": "2026-06-20T00:00:00Z", "segments": 1}]}
+
+
+@pytest.mark.parametrize("segments", [OLD, []])
+@pytest.mark.parametrize("replace", [True, False])
+async def test_a_recording_with_an_erased_persons_voice_is_not_transcribed(segments, replace):
+    store, mid = seeded(segments, data=dict(ERASED))
+    stt = Stt(heard("their words again"))
+    assert await refused(store, mid, stt, replace=replace) == "speaker_erased"
+    assert stt.calls == 0
+
+
+async def test_a_person_erased_while_the_recording_is_transcribed_does_not_come_back():
+    store, mid = seeded([])
+
+    async def erased_meanwhile():
+        store._meetings[mid]["data"].update(ERASED)
+        return heard("their words again")
+
+    # Where transcribing again is switched on, the run holds the meeting and the erase is refused instead.
+    assert await refused(store, mid, Stt(erased_meanwhile), replace=False, every_master=None) == "speaker_erased"
+    assert await texts(store, mid) == []
+
+
+async def test_the_earlier_transcript_can_be_put_back_after_an_erase():
+    """It lost the same person's words, so nothing of theirs returns with it."""
+    store, mid = seeded()
+    storage = InMemoryStorage()
+    await run(store, mid, Stt(heard("new words")), storage=storage)
+    store._meetings[mid]["data"].update(ERASED)
+    await restore_transcript(store=store, versions=PreviousTranscripts(storage, store.deleting),
+                             user_id=7, meeting_id=mid)
+    assert "old words" in await texts(store, mid)

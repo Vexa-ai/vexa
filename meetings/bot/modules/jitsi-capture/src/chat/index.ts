@@ -3,7 +3,8 @@
  */
 export { createJitsiChat } from './reader.js';
 export type { JitsiChat, JitsiChatMessage, JitsiChatOptions } from './reader.js';
-export { sendJitsiChatMessage } from './send.js';
+export { postJitsiChatMessage, sendJitsiChatMessage } from './send.js';
+export type { JitsiChatPost } from './send.js';
 export {
   jitsiChatContainerSelectors, jitsiChatMessageSelectors, jitsiChatSenderSelectors, jitsiChatTextSelectors,
 } from './selectors.js';

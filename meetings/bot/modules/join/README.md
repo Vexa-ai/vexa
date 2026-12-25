@@ -16,7 +16,7 @@ Platforms: Google Meet, Microsoft Teams, the Zoom web client, Jitsi Meet, Nextcl
 
 ```
 join/
-  package.json            three entry points: ".", "./node", "./url-redaction"
+  package.json            four entry points: ".", "./node", "./url-redaction", "./screenshot-dir"
   Dockerfile.env          the environment a join runs in (browser, display, input); the bot's image builds FROM it
   Makefile                watch a real join live: make debug / debug-cloud / debug-rate / check
   debug/                  the live debug harness, never shipped
@@ -128,7 +128,7 @@ rollout that names it, so update meeting-api before publishing one:
 | `jitsi` | `admissionCheckTries` | 3 | admission checks (`jitsi/admission.ts`) |
 | | `guestEntryTimeoutMs` | 6000 | wait for a guest-entry page (`jitsi/join.ts`) |
 | | `prejoinTimeoutMs` | 15000 | wait for the pre-join screen or the meeting |
-| | `passwordPromptTimeoutMs` | 5000 | wait for a password prompt |
+| | `passwordPromptTimeoutMs` | 5000 | wait for a password prompt; also how long the prompt may stay up after the password was submitted before the room counts as refusing it, never less than 5 s (`jitsi/password.ts`) |
 | | `admissionPollMs` | 2000 | time between two reads of the page while waiting to be let in (`jitsi/admission.ts`) |
 | | `removalMisses` | 3 | reads in a row without the meeting that count as removed (`jitsi/removal.ts`) |
 | | `notJoinedReads` | 2 | the same when Jitsi itself says it is not joined |

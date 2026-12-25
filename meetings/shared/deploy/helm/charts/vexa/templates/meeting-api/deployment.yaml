@@ -104,6 +104,9 @@ spec:
             # calendar.autoJoinBlock: domains/addresses auto-join never joins, for every account.
             - name: VEXA_AUTO_JOIN_BLOCK
               value: {{ (.Values.calendar | default dict).autoJoinBlock | default "" | quote }}
+            # meetingApi.retentionDays: finished meetings are erased after this many days. Empty: never.
+            - name: MEETING_RETENTION_DAYS
+              value: {{ .Values.meetingApi.retentionDays | default "" | toString | quote }}
             # meetingApi.meetingHostAllow: internal meeting hosts/networks a bot may join.
             - name: VEXA_MEETING_HOST_ALLOW
               value: {{ .Values.meetingApi.meetingHostAllow | default "" | quote }}
@@ -171,6 +174,19 @@ spec:
                   optional: true
             - name: VEXA_SYSTEM_WEBHOOK_URL
               value: {{ .Values.meetingApi.systemWebhookUrl | default "" | quote }}
+            {{- $readLog := .Values.meetingApi.readLog | default dict }}
+            - name: READ_LOG_ENABLED
+              value: {{ $readLog.enabled | default false | quote }}
+            - name: READ_LOG_STRICT
+              value: {{ $readLog.strict | default false | quote }}
+            - name: READ_LOG_KEEP_DAYS
+              value: {{ $readLog.keepDays | default "" | quote }}
+            - name: READ_LOG_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "vexa.adminTokenSecretName" . }}
+                  key: READ_LOG_DATABASE_URL
+                  optional: true
             - name: VEXA_SYSTEM_WEBHOOK_SECRET
               valueFrom:
                 secretKeyRef:
@@ -192,6 +208,18 @@ spec:
             # diagnostics.captureSignal (default "false"): no captured-signal tape unless turned on.
             - name: VEXA_CAPTURE_SIGNAL_DEFAULT
               value: {{ include "vexa.captureSignalDefault" . | quote }}
+            - name: VEXA_CAPTURE_SIGNAL_TERMS
+              value: {{ (.Values.diagnostics | default dict).captureSignalTerms | default "" | toString | quote }}
+            - name: SIGNAL_TAPE_MAX_AGE_DAYS
+              value: {{ $days := (.Values.diagnostics | default dict).captureSignalMaxAgeDays }}{{ ternary "" (toString $days) (kindIs "invalid" $days) | quote }}
+            - name: SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS
+              value: {{ $days := (.Values.diagnostics | default dict).captureSignalPromotedMaxAgeDays }}{{ ternary "" (toString $days) (kindIs "invalid" $days) | quote }}
+            - name: SIGNAL_TAPE_KEEP_DAYS
+              value: {{ $days := (.Values.diagnostics | default dict).captureSignalKeepDays }}{{ ternary "" (toString $days) (kindIs "invalid" $days) | quote }}
+            - name: SIGNAL_TAPE_FAULT_DAYS
+              value: {{ $days := (.Values.diagnostics | default dict).captureSignalFaultDays }}{{ ternary "" (toString $days) (kindIs "invalid" $days) | quote }}
+            - name: VEXA_CAPTURE_SIGNAL_NOTICE
+              value: {{ (.Values.diagnostics | default dict).captureSignalNotice | default "" | toString | quote }}
             # The runtime's own value: a longer time in a request's automatic_leave is shortened to it.
             - name: BOT_MAX_ACTIVE_MS
               value: {{ .Values.runtime.maxActiveMs | default "" | quote }}
@@ -314,8 +342,17 @@ spec:
               value: {{ .Values.meetingApi.calls.firstJoinTimeoutSeconds | default "30" | quote }}
             - name: CALL_MAX_PARTICIPANTS
               value: {{ .Values.meetingApi.calls.maxParticipants | default "50" | quote }}
+            - name: VEXA_PARTICIPANT_AUDIO
+              value: {{ .Values.meetingApi.participantAudio | default "false" | quote }}
+            - name: VEXA_ZOOM_LEAVE_OUT
+              value: {{ .Values.meetingApi.zoomLeaveOut | default "false" | quote }}
             - name: CALL_TRANSCRIPTION_SWITCHABLE
               value: {{ .Values.meetingApi.calls.transcriptionSwitchable | default "false" | quote }}
+            - name: CALL_OWN_SERVERS
+              value: {{ .Values.meetingApi.calls.ownServers | default "false" | quote }}
+            {{- if and (eq (toString .Values.meetingApi.calls.ownServers) "true") (not (include "vexa.botAccountsEnabled" .)) }}
+            {{- fail "meetingApi.calls.ownServers needs the credential broker with bot accounts (credentialBroker.enabled and credentialBroker.botAccounts): the LiveKit keys a person saves are kept there" }}
+            {{- end }}
             - name: CALL_TRANSCRIBE_SHARED_SCREEN
               value: {{ hasKey .Values.meetingApi.calls "transcribeSharedScreen" | ternary (toString .Values.meetingApi.calls.transcribeSharedScreen) "true" | quote }}
             {{- if include "vexa.botAccountsEnabled" . }}
@@ -331,6 +368,12 @@ spec:
             {{- end }}
             - name: VEXA_BOT_SIGNIN_EXTRA_HOSTS
               value: {{ .Values.credentialBroker.botSigninExtraHosts | default "" | quote }}
+            {{- end }}
+            {{- if include "vexa.browserSessionsOn" . }}
+            # Where a sign-in browser is reached: its Pod name under the headless Service the runtime
+            # puts it in (runtime/service-browser-sessions.yaml).
+            - name: VEXA_BOT_ACCOUNTS_WORKLOAD_HOST
+              value: {{ printf "vexa-{workload_id}.%s.%s.svc.%s" (include "vexa.browserSessionsService" .) .Release.Namespace .Values.global.clusterDomain | quote }}
             {{- end }}
             {{- if include "vexa.flowsApiUrl" . }}
             # The publish edge to flows (config.v1 publish-edge): meeting.started, meeting.completed and meeting.shared, best-effort,

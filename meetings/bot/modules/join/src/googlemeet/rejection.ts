@@ -152,11 +152,12 @@ export async function checkForGoogleRejection(page: Page, now: number = Date.now
   return (await classifyGoogleRejection(page, now)).rejected;
 }
 
-// Terminal admission verdicts carry an honest reason: a host denial says so, and an
-// unsolved captcha says THAT — both map to AdmissionError("denial") (PERMANENT, no
-// re-knock), which the JoinDriver records as `awaiting_admission_rejected`.
+// Terminal admission verdicts carry an honest reason: a host denial says so, an error page
+// says Meet showed an error, and an unsolved captcha says THAT — all map to
+// AdmissionError("denial") (PERMANENT, no re-knock), which the JoinDriver records as
+// `awaiting_admission_rejected`.
 export const REJECTION_MESSAGE: Record<GoogleRejectionReason, string> = {
   host_denial: "Bot admission was rejected by meeting admin",
-  error_page: "Bot admission was rejected by meeting admin",
+  error_page: "google_meet_error_page: Google Meet showed an error page instead of the meeting; no refusal by the host was seen",
   get captcha_unsolved() { return `Bot faced a reCAPTCHA challenge that went unsolved for ${Math.round(captchaSolveMs() / 1000)}s alongside a rejection screen`; },
 };

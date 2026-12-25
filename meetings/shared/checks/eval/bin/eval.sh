@@ -8,9 +8,9 @@
 #   ./bin/eval.sh corpus     # (re)generate the TTS clip pools (FORCE_REGEN=1)
 #   ./bin/eval.sh observe    # LIVE-watch a session's transcript dynamics (local, no secrets)
 #   ./bin/eval.sh replay <sig>  # replay a tape OR captured-signal.v1 into the desktop ingest (deterministic repro)
-#   ./bin/eval.sh analyze <p> <native> [--flag-issues] # score a transcript; --flag-issues emits flagged-issue.v1 (O-TEL-3)
-#   ./bin/eval.sh replay-test   # O-TEL-2 DETERMINISTIC replay gate (offline, no server) — the gate:replay target
-#   ./bin/eval.sh flag-test     # O-TEL-3 flag→store→surface→replay-routing eval (offline, no meeting)
+#   ./bin/eval.sh analyze <p> <native> [--flag-issues] # score a transcript; --flag-issues emits flagged-issue.v1
+#   ./bin/eval.sh replay-test   # the offline replay check (deterministic, no server) — the gate:replay target
+#   ./bin/eval.sh flag-test     # the offline flag check: flag→store→surface→replay-routing (no meeting)
 #   ./bin/eval.sh benchmark <tape> [p] [native] # LOSS oracle: re-transcribe full tape audio offline, diff vs live (needs STT env)
 # All knobs are env (see README / src/drive.mjs). e.g. GAP_MEAN=-0.5 ./bin/eval.sh drive
 set -euo pipefail
@@ -19,11 +19,11 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [ "${1:-}" = "observe" ] && exec node "$HERE/src/observe.mjs" "${@:2}"
 # `replay` re-sends a recorded tape into the LOCAL desktop ingest — no secrets needed.
 [ "${1:-}" = "replay" ] && exec node "$HERE/src/replay.mjs" "${@:2}"
-# 'analyze' scores a transcript from the LOCAL gateway — no secrets needed (--flag-issues = O-TEL-3 auto-flag).
+# 'analyze' scores a transcript from the LOCAL gateway — no secrets needed (--flag-issues also emits flags).
 [ "${1:-}" = "analyze" ] && exec node "$HERE/src/analyze.mjs" "${@:2}"
-# 'replay-test' is the O-TEL-2 DETERMINISTIC replay gate (offline, in the bot pkg where the lane resolves).
+# 'replay-test' is the offline replay check (deterministic, in the bot pkg where the lane resolves).
 [ "${1:-}" = "replay-test" ] && exec pnpm --filter @vexa/bot run replay
-# 'flag-test' is the O-TEL-3 flag→store→surface→replay-routing eval (offline, no meeting, no secrets).
+# 'flag-test' is the offline flag check: flag→store→surface→replay-routing (offline, no meeting, no secrets).
 [ "${1:-}" = "flag-test" ] && exec node "$HERE/flag.test.mjs" "${@:2}"
 # 'capture' checks RAW-SIGNAL health of a tape (ch999 minted? silent? stalls?) — no secrets.
 [ "${1:-}" = "capture" ] && exec node "$HERE/src/capture.mjs" "${@:2}"

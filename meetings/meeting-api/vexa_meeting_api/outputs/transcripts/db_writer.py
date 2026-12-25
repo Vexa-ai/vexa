@@ -12,6 +12,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from vexa_meeting_api.machinery.infra.logs import fault_trace
 from vexa_meeting_api.outputs.transcripts.open_drafts import is_csrc
 from vexa_meeting_api.outputs.transcripts.pipeline_settings import SETTINGS
 
@@ -40,8 +41,8 @@ async def db_writer_tick(
             total += await flush_meeting_segments(
                 redis_c, sink, meeting_id, immutability_threshold=immutability_threshold, now=now,
             )
-        except Exception:  # noqa: BLE001 — the next tick retries
-            log.exception("db-writer flush failed for meeting %s", meeting_id)
+        except Exception as e:  # noqa: BLE001 — the next tick retries
+            log.error("db-writer flush failed for meeting %s: %s", meeting_id, fault_trace(e))
     await _trim_segments_stream_logged(redis_c, now)
     return total
 
@@ -57,16 +58,18 @@ async def flush_meeting_segments(
     """Flush one meeting's settled segments to ``sink`` (``upsert_segments``). Returns the count
     stored. A threshold of 0 holds nothing back: no more updates are coming.
 
-    Hash fields are removed only after the write is confirmed; a failed write leaves the hash as it
-    was, re-arms its expiry and raises. A meeting whose transcript was deleted is dropped from Redis
-    instead of stored."""
+    Hash fields are removed only after the write is confirmed, and only those that still hold what was
+    stored; a failed write leaves the hash as it was, re-arms its expiry and raises. A meeting whose
+    transcript was deleted is dropped from Redis instead of stored."""
     threshold = SETTINGS.immutability_s if immutability_threshold is None else immutability_threshold
     hash_key = segments_hash_key(meeting_id)
     raw = await redis_c.hgetall(hash_key)
     if not raw:
-        await _leave_active_set(redis_c, meeting_id)
+        await _leave_if_drained(redis_c, hash_key, meeting_id)
         return 0
     batch, done_fields = _settled(raw, threshold, now or datetime.now(timezone.utc))
+    # Whether this flush took the words that were left, stored or refused: either way none wait any more.
+    took_words = bool(batch)
     if batch:
         # A check that cannot answer raises, which leaves the hash for the next tick.
         erased = getattr(sink, "transcript_erased", None)
@@ -74,13 +77,15 @@ async def flush_meeting_segments(
             await redis_c.delete(hash_key)
             await _leave_active_set(redis_c, meeting_id)
             return 0
-        await _store_or_rearm(redis_c, sink, meeting_id, batch)
+        if not await _store_or_rearm(redis_c, sink, meeting_id, batch):
+            log.info("db-writer: meeting %s takes no more words; %d segment(s) dropped", meeting_id, len(batch))
+            batch = []
+        # Before the fields leave the hash: when it fails, the next tick reads them again and tries again.
+        await _drop_withdrawn(redis_c, sink, meeting_id, batch, raw)
     if done_fields:
-        await redis_c.hdel(hash_key, *done_fields)
-    if not await redis_c.hlen(hash_key):
-        await _leave_active_set(redis_c, meeting_id)
-        if batch:
-            await _settle_finalize_retry(sink, meeting_id)
+        await _remove_unchanged(redis_c, hash_key, raw, done_fields)
+    if await _leave_if_drained(redis_c, hash_key, meeting_id) and took_words:
+        await _settle_finalize_retry(sink, meeting_id)
     return len(batch)
 
 
@@ -150,17 +155,65 @@ def _settled(raw: dict, threshold: float, now: datetime) -> "tuple[list[dict], l
     return batch, done_fields
 
 
-async def _store_or_rearm(redis_c, sink, meeting_id: int, batch: list[dict]) -> None:
-    """Store the batch. When that fails, re-arm the hash's expiry and raise: an ended meeting gets no
-    more appends, so a store that is down longer than the expiry would lose what is left."""
+async def _store_or_rearm(redis_c, sink, meeting_id: int, batch: list[dict]) -> bool:
+    """Store the batch; False when the store wrote nothing because the transcript takes no more words. When the
+    write fails, re-arm the hash's expiry and raise: an ended meeting gets no more appends, so a store that is down
+    longer than the expiry would lose what is left."""
     try:
-        await sink.upsert_segments(meeting_id, batch)
+        return await sink.upsert_segments(meeting_id, batch) is not False
     except Exception:
         try:
             await redis_c.expire(segments_hash_key(meeting_id), int(os.environ.get("REDIS_SEGMENT_TTL", "3600")))
         except Exception:  # noqa: BLE001 — the store's error matters more
             pass
         raise
+
+
+#: Tries to remove the stored fields while other writes reach the hash; the fields left are flushed again.
+_REMOVE_TRIES = 5
+
+
+async def _remove_unchanged(redis_c, hash_key: str, read: dict, fields: list) -> None:
+    """Remove the ``fields`` whose value is still the one in ``read``. A segment rewritten since the read
+    stays in the hash, and the next tick stores the new text."""
+    from redis.exceptions import WatchError
+
+    async with redis_c.pipeline(transaction=True) as pipe:
+        for _ in range(_REMOVE_TRIES):
+            try:
+                await pipe.watch(hash_key)
+                now = await pipe.hmget(hash_key, fields)
+                unchanged = [f for f, value in zip(fields, now) if value == read[f]]
+                pipe.multi()
+                if unchanged:
+                    pipe.hdel(hash_key, *unchanged)
+                await pipe.execute()
+                return
+            except WatchError:
+                continue
+
+
+async def _drop_withdrawn(redis_c, sink, meeting_id: int, batch: list[dict], read: dict) -> None:
+    """Delete the rows just stored of segments the bot withdrew after they were written: a withdrawal that ran
+    while this flush held its copy, or one whose removal from the hash failed. A segment written again since
+    is in the hash, and the next flush stores it over the row."""
+    withdrawn_of = getattr(sink, "retracted_segments", None)
+    if withdrawn_of is None:
+        return
+    withdrawn = await withdrawn_of(meeting_id)
+    stale = [s["segment_id"] for s in batch
+             if _later(_parse_updated_at(withdrawn.get(s["segment_id"])), _parse_updated_at(s.get("updated_at")))]
+    if not stale:
+        return
+    as_read = {_s(field): value for field, value in read.items()}
+    live = await redis_c.hmget(segments_hash_key(meeting_id), stale)
+    gone = [sid for sid, value in zip(stale, live) if value is None or value == as_read.get(sid)]
+    if gone:
+        await sink.delete_segments(meeting_id, gone)
+
+
+def _later(at: Optional[datetime], than: Optional[datetime]) -> bool:
+    return at is not None and than is not None and at > than
 
 
 async def _settle_finalize_retry(sink, meeting_id: int) -> None:
@@ -171,8 +224,34 @@ async def _settle_finalize_retry(sink, meeting_id: int) -> None:
         return
     try:
         await settle(meeting_id)
-    except Exception:  # noqa: BLE001
-        log.exception("db-writer: settling the finalize retry failed for meeting %s", meeting_id)
+    except Exception as e:  # noqa: BLE001
+        log.error("db-writer: settling the finalize retry failed for meeting %s: %s", meeting_id, fault_trace(e))
+
+
+async def _leave_if_drained(redis_c, hash_key: str, meeting_id: int) -> bool:
+    """Take the meeting out of the active set while its hash is empty, the check and the removal in one
+    transaction: a segment written in between ends the transaction and keeps the meeting in the set,
+    so the next tick flushes it. Returns whether the hash was empty. A Redis error before the hash was
+    read answers False and leaves the meeting in the set; a failed removal after it was read empty
+    answers True, since set upkeep is best-effort."""
+    from redis.exceptions import WatchError
+
+    try:
+        async with redis_c.pipeline(transaction=True) as pipe:
+            await pipe.watch(hash_key)
+            if await pipe.hlen(hash_key):
+                return False
+            pipe.multi()
+            pipe.srem(ACTIVE_MEETINGS_KEY, str(meeting_id))
+            try:
+                await pipe.execute()
+            except WatchError:
+                return False
+            except Exception:  # noqa: BLE001 — the hash was empty
+                pass
+    except Exception:  # noqa: BLE001 — the next tick reads the hash again
+        return False
+    return True
 
 
 async def _leave_active_set(redis_c, meeting_id: int) -> None:
@@ -187,8 +266,8 @@ async def _trim_segments_stream_logged(redis_c, now: Optional[datetime]) -> None
     try:
         now_ms = int((now or datetime.now(timezone.utc)).timestamp() * 1000)
         await _trim_segments_stream(redis_c, SETTINGS.stream_retention_s, now_ms)
-    except Exception:  # noqa: BLE001
-        log.exception("segment stream retention trim failed")
+    except Exception as e:  # noqa: BLE001
+        log.error("segment stream retention trim failed: %s", type(e).__name__)
 
 
 async def _trim_segments_stream(redis_c, retention_s: float, now_ms: int) -> None:

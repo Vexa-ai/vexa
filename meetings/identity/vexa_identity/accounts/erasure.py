@@ -2,13 +2,16 @@
 
 Recordings, transcripts and their files belong to meeting-api, and the rows identity removes are the
 only place that names those files. So meeting-api is asked first, through its own door
-(``POST /internal/users/{id}/erase``), and nothing here is deleted until it has confirmed."""
+(``POST /internal/users/{id}/erase``), and nothing here is deleted until it has confirmed. Before that, and
+again beside the deletion of the rows, a legal hold on the account or on any meeting of it refuses."""
 from __future__ import annotations
 
 import asyncio
 import os
 
 from fastapi import HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 
 from vexa_identity.callers.internal_secret import internal_secret
 from vexa_identity.declared_settings import settings
@@ -30,6 +33,22 @@ ADDRESS_MISSING = (f"{MEETING_API_URL_ENV} is not set, so the recordings of this
 HAS_MEETINGS = (f"{WITHOUT_MEETINGS_ENV} is on, but this account has meetings, so a Meeting API has recorded for it; the "
                 f"account was not deleted. Set {MEETING_API_URL_ENV} to its address and ask again")
 NOT_CONFIRMED = "the meetings service could not erase this person's meetings; the account was not deleted"
+
+HELD = "the account was not deleted: it, or a meeting of it, is under a legal hold"
+HOLD_UNREADABLE = "the account was not deleted: whether it is under a legal hold could not be read; try again"
+
+
+async def refuse_if_held(db, user_id: int) -> None:
+    """409 while a legal hold covers the account or a meeting of it, 503 when that cannot be read. Placing a
+    hold waits for the transaction of ``db``, so what it deletes after this is not held."""
+    try:
+        held = (await db.execute(select(func.account_held(user_id)))).scalar_one()
+    except SQLAlchemyError as exc:
+        log_event("legal_hold_unreadable", audience="operator", level="error", span="account.delete", user_id=user_id,
+                  fields={"error_type": type(exc).__name__})
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=HOLD_UNREADABLE) from exc
+    if held:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=HELD)
 
 
 def meeting_api_url() -> str:

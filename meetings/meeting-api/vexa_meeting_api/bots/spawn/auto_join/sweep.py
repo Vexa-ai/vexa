@@ -97,7 +97,7 @@ def due_rows(rows: list[dict], *, now: datetime,
     rejection, a spawn refusal): when the spawn SUCCEEDED and the bot then failed to join, the row
     went terminal carrying no backoff at all, calendar sync recreated a sibling for the same
     occurrence, and the sibling was immediately due — a fresh bot every sync interval until the
-    grace window closed (measured live 2026-08-17: meeting 90003 failed 20:06:25, sibling 90004
+    grace window closed (measured live 2026-08-17: a meeting failed 20:06:25, its sibling was
     created 20:06:35, dispatched 20:06:42). ``auto_join_last_attempt`` records the ATTEMPT rather
     than its outcome, so it survives the outcome — and calendar sync carries it onto the sibling it
     creates for the same occurrence, which is how the backoff outlives the row it was earned on.
@@ -106,7 +106,7 @@ def due_rows(rows: list[dict], *, now: datetime,
     for row in rows:
         data = row.get("data") if isinstance(row.get("data"), dict) else {}
         # THE USER SAID NO — checked first, before every rate and window rule below, because none of
-        # them can express "never" (F1, row 90006: DELETE on a still-`scheduled`
+        # them can express "never" (F1: DELETE on a still-`scheduled`
         # occurrence answered 200 and set `stop_requested`, and this sweep dispatched it anyway at
         # 02:52:16 — the bot joined a meeting the user had already cancelled). `occurrence.
         # disposition` enforces the same rule for TERMINAL rows; a scheduled row never reached it,
@@ -234,7 +234,7 @@ async def auto_join_tick(
     # `recording_enabled=False` for its own callers' safety, so a sweep that passed nothing spawned
     # every calendar bot with `capture_modes=None` — no recording pipeline, `data.recording_enabled
     # = false`, and a dashboard that says "No audio recording for this meeting" as if that were
-    # normal (#1216; meeting 90009 auto/0 recordings vs 90010 manual/893KB master.webm,
+    # normal (#1216; an auto-joined meeting with 0 recordings vs a manual one with an 893KB master.webm,
     # 10 of 10 auto-joined rows unrecorded). Resolved through the SAME resolver POST /bots uses, so
     # the two spawners cannot drift again; there is no per-user setting today, and this invents none.
     recording_enabled = resolve_spawn_flag("RECORDING_ENABLED", default=True)
@@ -260,144 +260,152 @@ async def auto_join_tick(
             )
 
     for row in due:
-        user_id = row["user_id"]
-        # THE OPERATOR SAID NEVER — checked before anything else can lead to a spawn.
-        reason = blocked_reason(row, deployment_block)
-        if reason:
-            await _stamp_error(row, reason, counter="blocked", event="auto_join_blocked")
-            continue
-        holder = live.get((user_id, row.get("platform"), row.get("native_meeting_id")))
-        if holder is not None and holder != row.get("id"):
-            # A bot is already in this room on another row — the classic shape is a manual
-            # "Send bot now" plus a calendar import of the same link that failed to adopt it
-            # (live 2026-08-17: rows 90001 live + 90002 imported, native mmm-nnnn-ppp). Refuse
-            # LOUDLY (P18): the row carries the reason the terminal renders, never a silent skip.
-            await _stamp_error(
-                row,
-                f"a bot is already in this meeting (meeting {holder}) — auto-join skipped so a "
-                f"second bot never joins",
-                counter="skipped_live", event="auto_join_skipped_live",
-            )
-            continue
-        ctx: Optional[dict]
-        if fetch_bot_context is None:
-            # No admin edge configured → the per-user cap is unresolvable. Fail closed: refuse to
-            # spawn rather than spawn uncapped, unless the operator explicitly opted in.
-            if not allow_uncapped:
-                counters["skipped_uncapped"] += 1
-                if not uncapped_warned:
-                    uncapped_warned = True
-                    log_event(
-                        "auto_join_skipped_uncapped", audience="operator", level="warning",
-                        span="meetings.auto_join", user_id=user_id, meeting_id=str(row["id"]),
-                        fields={"reason": "no ADMIN_API_URL/INTERNAL_API_SECRET — per-user cap "
-                                "unresolvable; refusing uncapped spawn. Set AUTO_JOIN_ALLOW_UNCAPPED=1 "
-                                "to opt into uncapped self-host spawns."})
-                continue
-            ctx = {}
-        else:
-            if user_id not in ctx_cache:
-                ctx_cache[user_id] = await fetch_bot_context(user_id)
-            ctx = ctx_cache[user_id]
-            if ctx is None:
-                # identity configured but unreachable — skip this tick rather than spawn uncapped
-                continue
-            # THE OWNER SAID NEVER. A list identity sent but this side cannot read is a refusal,
-            # never "no list": ignoring it would send the bot exactly where the owner forbade.
-            try:
-                owner_block = parse_block(ctx.get("auto_join_block") or [],
-                                          what="auto_join_block")
-            except ValueError:
-                await _stamp_error(row, "auto-join refused: this account's block list could not be "
-                                   "read", counter="blocked", event="auto_join_blocked")
-                continue
-            reason = blocked_reason(row, owner_block)
+        spawned_before = counters["spawned"]
+        try:
+            user_id = row["user_id"]
+            # THE OPERATOR SAID NEVER — checked before anything else can lead to a spawn.
+            reason = blocked_reason(row, deployment_block)
             if reason:
                 await _stamp_error(row, reason, counter="blocked", event="auto_join_blocked")
                 continue
+            holder = live.get((user_id, row.get("platform"), row.get("native_meeting_id")))
+            if holder is not None and holder != row.get("id"):
+                # A bot is already in this room on another row — the classic shape is a manual
+                # "Send bot now" plus a calendar import of the same link that failed to adopt it
+                # (live 2026-08-17: one row live + one imported, on one native id). Refuse
+                # LOUDLY (P18): the row carries the reason the terminal renders, never a silent skip.
+                await _stamp_error(
+                    row,
+                    f"a bot is already in this meeting (meeting {holder}) — auto-join skipped so a "
+                    f"second bot never joins",
+                    counter="skipped_live", event="auto_join_skipped_live",
+                )
+                continue
+            ctx: Optional[dict]
+            if fetch_bot_context is None:
+                # No admin edge configured → the per-user cap is unresolvable. Fail closed: refuse to
+                # spawn rather than spawn uncapped, unless the operator explicitly opted in.
+                if not allow_uncapped:
+                    counters["skipped_uncapped"] += 1
+                    if not uncapped_warned:
+                        uncapped_warned = True
+                        log_event(
+                            "auto_join_skipped_uncapped", audience="operator", level="warning",
+                            span="meetings.auto_join", user_id=user_id, meeting_id=str(row["id"]),
+                            fields={"reason": "no ADMIN_API_URL/INTERNAL_API_SECRET — per-user cap "
+                                    "unresolvable; refusing uncapped spawn. Set AUTO_JOIN_ALLOW_UNCAPPED=1 "
+                                    "to opt into uncapped self-host spawns."})
+                    continue
+                ctx = {}
+            else:
+                if user_id not in ctx_cache:
+                    ctx_cache[user_id] = await fetch_bot_context(user_id)
+                ctx = ctx_cache[user_id]
+                if ctx is None:
+                    # identity configured but unreachable — skip this tick rather than spawn uncapped
+                    continue
+                # THE OWNER SAID NEVER. A list identity sent but this side cannot read is a refusal,
+                # never "no list": ignoring it would send the bot exactly where the owner forbade.
+                try:
+                    owner_block = parse_block(ctx.get("auto_join_block") or [],
+                                              what="auto_join_block")
+                except ValueError:
+                    await _stamp_error(row, "auto-join refused: this account's block list could not be "
+                                       "read", counter="blocked", event="auto_join_blocked")
+                    continue
+                reason = blocked_reason(row, owner_block)
+                if reason:
+                    await _stamp_error(row, reason, counter="blocked", event="auto_join_blocked")
+                    continue
 
-        data = row.get("data") if isinstance(row.get("data"), dict) else {}
-        # Record the ATTEMPT before making it. Written first so it survives everything the attempt
-        # can do next — including the two outcomes that leave no trace on this row: a spawn that
-        # succeeds and a bot that then fails to join (the row goes terminal, and calendar sync
-        # recreates it), or a process death mid-spawn. The stamp is what ``due_rows`` and calendar
-        # sync both read to hold the next dispatch for one backoff interval.
-        await repo.merge_meeting_data(row["id"], {"auto_join_last_attempt": now.isoformat()})
-        try:
-            await request_bot(
-                repo, runtime,
-                for_plan=True,
-                authority=authority,
-                user_id=user_id,
-                platform=row["platform"],
-                native_meeting_id=row["native_meeting_id"],
-                meeting_url=data.get("constructed_meeting_url"),
-                bot_name=_calendar_bot_name(data) or ctx.get("bot_name"),
-                recording_enabled=recording_enabled,
-                transcribe_enabled=transcribe_enabled,
-                max_concurrent=ctx.get("max_concurrent"),
-                webhook_url=ctx.get("webhook_url"),
-                webhook_secret=ctx.get("webhook_secret"),
-                webhook_events=ctx.get("webhook_events"),
-                token_secret=token_secret,
-                redis_url=redis_url,
-                redis_grant=redis_grant,
-            )
-        except DuplicateMeeting:
-            # a manual "Send bot now" (or a racing sweep) already claimed it — success, not an error
-            counters["already"] += 1
-            continue
-        except MeetingStopped:
-            # The user stopped it between this tick's read and the spawn fence. Not an error and not
-            # a backoff-worthy failure: the row is already terminalized as stopped by the fence, and
-            # `due_rows` will never offer it again. Counted so the sweep's numbers stay honest.
-            counters["stopped"] += 1
-            log_event("auto_join_stopped", audience="user", span="meetings.auto_join",
+            data = row.get("data") if isinstance(row.get("data"), dict) else {}
+            # Record the ATTEMPT before making it. Written first so it survives everything the attempt
+            # can do next — including the two outcomes that leave no trace on this row: a spawn that
+            # succeeds and a bot that then fails to join (the row goes terminal, and calendar sync
+            # recreates it), or a process death mid-spawn. The stamp is what ``due_rows`` and calendar
+            # sync both read to hold the next dispatch for one backoff interval.
+            await repo.merge_meeting_data(row["id"], {"auto_join_last_attempt": now.isoformat()})
+            try:
+                await request_bot(
+                    repo, runtime,
+                    for_plan=True,
+                    authority=authority,
+                    user_id=user_id,
+                    platform=row["platform"],
+                    native_meeting_id=row["native_meeting_id"],
+                    meeting_url=data.get("constructed_meeting_url"),
+                    bot_name=_calendar_bot_name(data) or ctx.get("bot_name"),
+                    recording_enabled=recording_enabled,
+                    transcribe_enabled=transcribe_enabled,
+                    max_concurrent=ctx.get("max_concurrent"),
+                    webhook_url=ctx.get("webhook_url"),
+                    webhook_secret=ctx.get("webhook_secret"),
+                    webhook_events=ctx.get("webhook_events"),
+                    token_secret=token_secret,
+                    redis_url=redis_url,
+                    redis_grant=redis_grant,
+                )
+            except DuplicateMeeting:
+                # a manual "Send bot now" (or a racing sweep) already claimed it — success, not an error
+                counters["already"] += 1
+                continue
+            except MeetingStopped:
+                # The user stopped it between this tick's read and the spawn fence. Not an error and not
+                # a backoff-worthy failure: the row is already terminalized as stopped by the fence, and
+                # `due_rows` will never offer it again. Counted so the sweep's numbers stay honest.
+                counters["stopped"] += 1
+                log_event("auto_join_stopped", audience="user", span="meetings.auto_join",
+                          user_id=user_id, meeting_id=str(row["id"]),
+                          fields={"reason": "the user stopped this meeting while the bot was starting"})
+                continue
+            except (MaxBotsExceeded, QuotaExceeded, StartsBusy, TranscriptionNotConfigured) as e:
+                await _stamp_error(row, str(e) or "bot concurrency limit reached")
+                continue
+            except ServiceAuthorityDenied as e:
+                await _stamp_error(
+                    row,
+                    f"service not allowed ({e.reason}; decision {e.decision_id})",
+                )
+                continue
+            except ServiceAuthorityUnavailable:
+                await _stamp_error(row, "service authority unavailable")
+                continue
+            except SpawnFailed as e:
+                await _stamp_error(row, str(e))
+                continue
+            except SharedLoginRefused as e:
+                await _stamp_error(row, str(e))
+                continue
+            except MeetingHostRefused as e:
+                # The link's host is not the platform's, or reaches inside the deployment's network.
+                await _stamp_error(row, str(e))
+                continue
+            except Exception as e:  # noqa: BLE001 — one meeting's failure never costs the others their bot
+                # Raised, it would end the tick, and every row after this one would wait for a sweep that
+                # stops at the same row again. The error's own text may hold deployment details, so the
+                # row gets a fixed sentence and the log the error's type.
+                log_event("auto_join_unexpected_error", audience="system", level="error",
+                          span="meetings.auto_join", user_id=user_id, meeting_id=str(row["id"]),
+                          fields={"reason": type(e).__name__})
+                await _stamp_error(row, START_FAILED)
+                continue
+            counters["spawned"] += 1
+            spawned = booking.spawned_patch(row, now)
+            if spawned is not None:
+                await repo.merge_meeting_data(row["id"], spawned, quiet=True)
+            if data.get("auto_join_error"):
+                # a prior failure resolved — clear the stamp so the row reads clean
+                await repo.merge_meeting_data(row["id"], {
+                    "auto_join_error": None, "auto_join_next_retry": None,
+                })
+            log_event("auto_join_spawned", audience="user", span="meetings.auto_join",
                       user_id=user_id, meeting_id=str(row["id"]),
-                      fields={"reason": "the user stopped this meeting while the bot was starting"})
-            continue
-        except (MaxBotsExceeded, QuotaExceeded, StartsBusy, TranscriptionNotConfigured) as e:
-            await _stamp_error(row, str(e) or "bot concurrency limit reached")
-            continue
-        except ServiceAuthorityDenied as e:
-            await _stamp_error(
-                row,
-                f"service not allowed ({e.reason}; decision {e.decision_id})",
-            )
-            continue
-        except ServiceAuthorityUnavailable:
-            await _stamp_error(row, "service authority unavailable")
-            continue
-        except SpawnFailed as e:
-            await _stamp_error(row, str(e))
-            continue
-        except SharedLoginRefused as e:
-            await _stamp_error(row, str(e))
-            continue
-        except MeetingHostRefused as e:
-            # The link's host is not the platform's, or reaches inside the deployment's network.
-            await _stamp_error(row, str(e))
-            continue
-        except Exception as e:  # noqa: BLE001 — one meeting's failure never costs the others their bot
-            # Raised, it would end the tick, and every row after this one would wait for a sweep that
-            # stops at the same row again. The error's own text may hold deployment details, so the
-            # row gets a fixed sentence and the log the error's type.
-            log_event("auto_join_unexpected_error", audience="system", level="error",
-                      span="meetings.auto_join", user_id=user_id, meeting_id=str(row["id"]),
+                      fields={"platform": row["platform"], "native": row["native_meeting_id"]})
+        except Exception as e:  # noqa: BLE001 — a fault of one row never costs the rows after it their bot
+            log_event("auto_join_row_error", audience="system", level="error", span="meetings.auto_join",
+                      user_id=row.get("user_id"), meeting_id=str(row.get("id")),
                       fields={"reason": type(e).__name__})
-            await _stamp_error(row, START_FAILED)
-            continue
-        counters["spawned"] += 1
-        spawned = booking.spawned_patch(row, now)
-        if spawned is not None:
-            await repo.merge_meeting_data(row["id"], spawned, quiet=True)
-        if data.get("auto_join_error"):
-            # a prior failure resolved — clear the stamp so the row reads clean
-            await repo.merge_meeting_data(row["id"], {
-                "auto_join_error": None, "auto_join_next_retry": None,
-            })
-        log_event("auto_join_spawned", audience="user", span="meetings.auto_join",
-                  user_id=user_id, meeting_id=str(row["id"]),
-                  fields={"platform": row["platform"], "native": row["native_meeting_id"]})
+            if counters["spawned"] == spawned_before:     # a bot that started is not also an error
+                counters["errors"] += 1
 
     return counters

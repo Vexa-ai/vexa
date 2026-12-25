@@ -76,6 +76,11 @@ async function proxyRequest(
       return NextResponse.json(data, { status: response.status });
     }
 
+    // An answer with no body (a revoke's 204) is passed on with none: a Response refuses a body there.
+    if (response.status === 204 || response.status === 304) {
+      return new NextResponse(null, { status: response.status });
+    }
+
     // Non-JSON response
     const text = await response.text();
     return new NextResponse(text, {

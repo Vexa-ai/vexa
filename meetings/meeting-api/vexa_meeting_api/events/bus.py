@@ -1,4 +1,5 @@
-"""Meeting facts handed to an outside events API: a meeting started, completed, or was shared.
+"""Meeting facts handed to an outside events API (flows, at ``VEXA_FLOWS_API_URL``): a meeting started,
+completed, or was shared.
 
 A publish is a fact handed over, never a question: nothing a meeting does depends on whether it was
 heard, and a deployment with no events API configured runs meetings the same way. This serves an installation that runs an events engine
@@ -15,7 +16,7 @@ from vexa_meeting_api.events.ticket import with_ticket
 
 EVENT_MEETING_STARTED = "meeting.started"
 EVENT_MEETING_COMPLETED = "meeting.completed"
-#: The owner invited somebody, by address, to read this meeting (the terminal's Share dialog).
+#: The owner invited somebody, by address, to read this meeting (the dashboard's Share dialog).
 #: flows' `meeting_share` mails them the link. Published by the by-id share mint (`meeting/sharing/invite_mail.py`),
 #: and only when the owner asked for the mail (`notify`), so the attendee fan-out — which mints its
 #: own restricted grants and mails them itself — never sends a second mail.
@@ -43,8 +44,19 @@ def _flows_base() -> str:
     return (os.getenv("VEXA_FLOWS_API_URL") or "").rstrip("/")
 
 
+def events_api_configured() -> bool:
+    """Whether this deployment names an events API to publish to."""
+    return bool(_flows_base())
+
+
 def _flows_key() -> str:
     return (os.getenv("VEXA_FLOWS_API_KEY") or "").strip()
+
+
+#: What became of one fact handed over (``deliver``).
+LANDED = "landed"          # the intake answered 2xx
+NOT_SENT = "not_sent"      # certainly not taken: no intake here, a refusal, or no connection made
+UNKNOWN = "unknown"        # the request may have reached the intake: no answer in time, or a fault after connecting
 
 
 async def publish(event_type: str, source_event_id: str, refs: dict,
@@ -57,9 +69,16 @@ async def publish(event_type: str, source_event_id: str, refs: dict,
 
     AWAITED, not blocking — see ``TIMEOUT_S``. The caller is ``async def _apply_lifecycle_event``.
     """
+    return await deliver(event_type, source_event_id, refs, timeout=timeout) == LANDED
+
+
+async def deliver(event_type: str, source_event_id: str, refs: dict,
+                  *, timeout: Optional[float] = None) -> str:
+    """``publish``, answering ``LANDED``, ``NOT_SENT`` or ``UNKNOWN`` for a caller that must tell
+    a fact that was certainly not taken from one that may have been. NEVER raises."""
     base = _flows_base()
     if not base:
-        return False          # no flows domain here — the meeting still ran, nothing to tell
+        return NOT_SENT       # no flows domain here — the meeting still ran, nothing to tell
     # `refs` IS THE FIELD NAME ON THE WIRE (flows_integrations/flows_api.py `EventSubmission`), a
     # plain pydantic BaseModel that IGNORES an unknown key rather than refusing it — the shape
     # where a body spelled `subject_refs` was admitted 202 with `refs == {}` and every consumer
@@ -80,15 +99,16 @@ async def publish(event_type: str, source_event_id: str, refs: dict,
     try:
         async with httpx.AsyncClient(timeout=timeout or TIMEOUT_S) as client:
             r = await client.post(f"{base}/events", content=body, headers=headers)
-        return 200 <= r.status_code < 300
+        return LANDED if 200 <= r.status_code < 300 else NOT_SENT
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.UnsupportedProtocol, httpx.InvalidURL):
+        log.debug("flows publish %s was not sent (base=%s)", event_type, base, exc_info=True)
+        return NOT_SENT
     except Exception:  # noqa: BLE001 — see the module docstring: a publish is not a dependency
-        # SWALLOWED, NOT SILENT. The old shape returned False from a bare `except` and left no
-        # trace anywhere, so a flows address that had been wrong since a deploy looked exactly like
-        # a deployment with no flows domain. DEBUG, not warning: this fires per meeting lifecycle
-        # transition, and a deployment that has flows down does not need one line per meeting at
-        # warning level to be told so twice.
+        # Swallowed, not silent: the trace goes to debug here and the caller reads the False. The
+        # lifecycle callback writes the one warning per meeting start or end that did not land
+        # (`events_api_publish_failed`), so this line stays at debug and the warning is not doubled.
         log.debug("flows publish %s did not land (base=%s)", event_type, base, exc_info=True)
-        return False
+        return UNKNOWN
 
 
 def meeting_started_source_id(meeting_id) -> str:
@@ -166,10 +186,12 @@ def meeting_shared_refs(meeting_id, uid, email, grant_id, *, title="", inviter="
 
 
 async def publish_meeting_shared(meeting_id, uid, email, grant_id, *, title="", inviter="",
-                                 timeout: Optional[float] = None) -> bool:
+                                 timeout: Optional[float] = None) -> str:
+    """Hand over one invite mail's fact. Answers ``deliver``'s outcome: the hourly mail cap must
+    count a fact that may have been taken."""
     # The ticket names the OWNER: flows mints the recipient's link as `uid`.
     sid = meeting_shared_source_id(grant_id, email)
     refs = with_ticket(
         meeting_shared_refs(meeting_id, uid, email, grant_id, title=title, inviter=inviter), sid,
         uid=uid, meeting_id=meeting_id)
-    return await publish(EVENT_MEETING_SHARED, sid, refs, timeout=timeout)
+    return await deliver(EVENT_MEETING_SHARED, sid, refs, timeout=timeout)

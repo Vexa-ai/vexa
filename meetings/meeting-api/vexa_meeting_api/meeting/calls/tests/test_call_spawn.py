@@ -17,10 +17,15 @@ from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeeting
 from vexa_meeting_api.meeting.calls import Calls
 from vexa_meeting_api.meeting.calls.fakes import InMemoryCallRooms
 from vexa_meeting_api.meeting.calls.livekit_tokens import LiveKitConfig
+from vexa_meeting_api.meeting.calls.seat import account_identity
 
 SECRET = "test-admin-token"
 USER = {"x-user-id": "7"}
 SID = "s-0123456789abcdef0123456789abcdef"
+
+
+CFG = LiveKitConfig(url="wss://calls.example.test", api_key="APIkey1", api_secret="s" * 32,
+                    internal_url_override="ws://livekit:7880")
 
 
 def _claims(token: str) -> dict:
@@ -37,10 +42,8 @@ def env(monkeypatch):
     monkeypatch.delenv("CALL_TRANSCRIBE_SHARED_SCREEN", raising=False)
     runtime = FakeRuntimeClient()
     rooms = InMemoryCallRooms()
-    cfg = LiveKitConfig(url="wss://calls.example.test", api_key="APIkey1", api_secret="s" * 32,
-                        internal_url_override="ws://livekit:7880")
     client = TestClient(create_app(meeting_repo=InMemoryMeetingRepo(), runtime=runtime,
-                                   token_secret=SECRET, calls=Calls(cfg, rooms)))
+                                   token_secret=SECRET, calls=Calls(CFG, rooms)))
     return client, runtime, rooms
 
 
@@ -53,10 +56,11 @@ def test_a_call_creates_its_room_with_the_notice_and_spawns_a_hidden_listener(en
     assert body["platform"] == "vexa_call" and room.startswith("call-")
     meta = rooms.rooms[room]["metadata"]
     assert meta["transcribed"] is True and meta["transcription_switchable"] is False
-    assert meta["owner"] == "7" and meta["session_id"] == SID
+    assert meta["owner"] == account_identity(CFG, room, 7) and meta["session_id"] == SID
     assert meta["meeting_id"] == body["id"]
     inv = json.loads(runtime.specs[-1]["env"]["VEXA_BOT_CONFIG"])
     assert inv["platform"] == "vexa_call" and inv["meetingUrl"] is None
+    assert "ownServer" not in inv["call"]
     assert inv["call"]["url"] == "ws://livekit:7880" and inv["call"]["room"] == room
     assert inv["recordingEnabled"] is False
     video = _claims(inv["call"]["token"])["video"]
@@ -182,3 +186,43 @@ def test_a_started_call_keeps_its_room(monkeypatch):
     resp = client.post("/bots", headers=USER, json={"platform": "vexa_call"})
     assert resp.status_code == 201, resp.text
     assert list(rooms.rooms) == [resp.json()["native_meeting_id"]] and rooms.deleted == []
+
+
+class _RoomsThatCannotBeNamed(InMemoryCallRooms):
+    def __init__(self):
+        super().__init__()
+        self.naming_tries = 0
+        self.tried_at: list[float] = []
+
+    async def update_metadata(self, room, metadata):
+        import time
+
+        self.naming_tries += 1
+        self.tried_at.append(time.monotonic())
+        raise RuntimeError("room service unavailable")
+
+
+def test_a_started_call_whose_room_cannot_be_named_answers_201_and_logs_it(monkeypatch, capsys):
+    monkeypatch.setenv("MEETING_TOKEN_SECRET", SECRET)
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "http://stt:8000/v1/audio/transcriptions")
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "stt-token")
+    rooms = _RoomsThatCannotBeNamed()
+    cfg = LiveKitConfig(url="wss://calls.example.test", api_key="APIkey1", api_secret="s" * 32)
+    client = TestClient(create_app(meeting_repo=InMemoryMeetingRepo(), runtime=FakeRuntimeClient(),
+                                   token_secret=SECRET, calls=Calls(cfg, rooms)))
+    resp = client.post("/bots", headers=USER, json={"platform": "vexa_call"})
+    assert resp.status_code == 201, resp.text
+    assert list(rooms.rooms) == [resp.json()["native_meeting_id"]] and rooms.deleted == []
+    assert rooms.naming_tries == 2
+    assert capsys.readouterr().out.count('"event":"call_room_not_named"') == 1
+    # The caller is told, and the second try waited a moment for the room service.
+    assert resp.json()["room_named"] is False
+    from vexa_meeting_api.meeting.calls.start import RECORD_MEETING_PAUSE_S
+    assert rooms.tried_at[1] - rooms.tried_at[0] >= RECORD_MEETING_PAUSE_S
+
+
+def test_a_started_call_says_its_room_is_named(monkeypatch):
+    client, rooms = _client_with(monkeypatch, FakeRuntimeClient())
+    resp = client.post("/bots", headers=USER, json={"platform": "vexa_call"})
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["room_named"] is True

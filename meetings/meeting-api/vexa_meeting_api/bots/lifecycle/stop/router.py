@@ -9,13 +9,11 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 
-from vexa_meeting_api.bots.commands import (  # noqa: F401  chat, speak and the live settings change import from here
-    SUPPORTED_PLATFORMS as _SUPPORTED_PLATFORMS,
+from vexa_meeting_api.bots.commands import (  # noqa: F401  the app and tests take InMemoryCommandPublisher from here
     CommandPublisher,
     InMemoryCommandPublisher,
     NoActiveMeeting,
     UnsupportedPlatform,
-    active_rows,
 )
 from vexa_meeting_api.bots.lifecycle.occurrence import TERMINAL_STATUSES
 from vexa_meeting_api.bots.lifecycle.stop.errors import CommandBusUnavailable

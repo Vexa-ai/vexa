@@ -9,7 +9,7 @@
  * assemble → disk + gateway — the offline-provable L1→L3 slice, transport real, externals none.
  * Run: npx tsx src/recording-e2e.test.ts
  */
-import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
@@ -56,8 +56,10 @@ async function main() {
     const want = buildRecordingMaster('wav', [Buffer.from(c0), Buffer.from(c1)]);
 
     // 1) A real file landed on disk. The host sanitizes the session key
-    //    (`platform/native`) to a filesystem-safe name (non [A-Za-z0-9._-] → '_').
-    const onDisk = join(dir, `${`${platform}/${native}`.replace(/[^a-zA-Z0-9._-]/g, '_')}.wav`);
+    //    (`platform/native`) to a filesystem-safe name (non [A-Za-z0-9._-] → '_'), then adds the
+    //    time and a counter, so each master has a file of its own.
+    const prefix = `${`${platform}/${native}`.replace(/[^a-zA-Z0-9._-]/g, '_')}.`;
+    const onDisk = join(dir, readdirSync(dir).find((f) => f.startsWith(prefix) && f.endsWith('.wav')) ?? `${prefix}wav`);
     check('a real recording file is written to disk', existsSync(onDisk), onDisk);
     if (existsSync(onDisk)) {
       const bytes = readFileSync(onDisk);

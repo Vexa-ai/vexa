@@ -49,6 +49,13 @@ def _said(text: str, runnable: Runnable) -> str:
     return text.replace(runnable.secret_file.source, f"<{BOT_SECRET_FILE_ENV}>") if runnable.secret_file else text
 
 
+def _refused(verb: str, name: str, r, done: tuple[int, ...]) -> None:
+    """Raise when the daemon refused ``verb`` on the container: a stop must not be reported done over
+    a container that may still run. ``done`` holds the answers after which it no longer runs."""
+    if r.status_code not in done:
+        raise RuntimeError(f"docker {verb} {name} failed ({r.status_code}): {r.text.strip()[:200]}")
+
+
 class DockerBackend:
     name = "docker"
 
@@ -83,7 +90,9 @@ class DockerBackend:
 
         payload = create_body(workload_id, runnable, env)
         r = self.engine.request("POST", f"/containers/create?name={name}", json=payload)
-        if r.status_code == 409:  # stale container with this name — replace it
+        if r.status_code == 409:  # the name is taken: this workload's live container, a stale one, or another's
+            if self._still_running(name, workload_id):
+                return WorkloadHandle(id=workload_id, impl=name)
             self.engine.request("DELETE", f"/containers/{name}?force=true")
             r = self.engine.request("POST", f"/containers/create?name={name}", json=payload)
         if r.status_code not in (200, 201):
@@ -97,6 +106,25 @@ class DockerBackend:
             self.engine.request("DELETE", f"/containers/{cid}?force=true")
             raise RuntimeError(f"docker start {name} failed ({s.status_code}): {_said(s.text, runnable)}")
         return WorkloadHandle(id=workload_id, impl=name)
+
+    def _still_running(self, name: str, workload_id: str) -> bool:
+        """The container that holds ``name``: True when it is this workload's and still runs (that IS
+        the workload), False when it is this workload's and has ended (it may be replaced). Raises when
+        it cannot be read, belongs to another stack or another workload, or does not carry this runtime's
+        labels (``runtime.managed`` and this workload's ``runtime.workload_id``)."""
+        r = self.engine.request("GET", f"/containers/{name}/json")
+        if r.status_code == 404:
+            return False                                 # removed since the create: the name is free
+        if r.status_code != 200:
+            raise RuntimeError(f"docker create {name}: the name is taken and the container cannot be read "
+                               f"({r.status_code}); not replacing it")
+        body = r.json() or {}
+        labels = (body.get("Config") or {}).get("Labels") or {}
+        if (not in_stack_network(stack_networks(self._network_envs), body) or labels.get(MANAGED_LABEL) != "true"
+                or labels.get(WORKLOAD_ID_LABEL) != workload_id):
+            raise RuntimeError(f"container {name} exists and is not this runtime's workload {workload_id!r}; "
+                               f"not replacing it")
+        return bool((body.get("State") or {}).get("Running"))
 
     def find(self, workload_id: str) -> Optional[WorkloadHandle]:
         """Re-derive a live handle for a workload whose in-process handle was lost (restart): the
@@ -115,7 +143,8 @@ class DockerBackend:
             return None  # exists, but it is ANOTHER stack's container — not ours to touch
         return WorkloadHandle(id=workload_id, impl=name)
 
-    def list_workload_containers(self, workload_id: Optional[str] = None) -> list[dict]:
+    def list_workload_containers(self, workload_id: Optional[str] = None, running_only: bool = False,
+                                 timeout_s: Optional[float] = None) -> Optional[list[dict]]:
         """Discover the workload containers THIS backend spawned — running or exited — for boot
         re-adoption (the orphaned-live-bot fix): every ``start()`` stamps ``runtime.managed=true`` +
         ``runtime.workload_id``, so a label filter recovers them after the runtime process was
@@ -127,25 +156,45 @@ class DockerBackend:
         live bots. When the stack network is configured, both passes additionally filter on it —
         only containers attached to THIS stack's compose network are ever adopted.
 
-        Returns ``[{workload_id, name, running, exit_code, annotations}, …]``; never raises."""
+        Returns ``[{workload_id, name, running, exit_code, annotations}, …]``; never raises.
+
+        ``running_only`` asks the daemon for running containers alone and inspects none, and returns
+        None when the daemon did not answer, so an empty list means that none runs."""
         found: dict[str, dict] = {}
         networks = stack_networks(self._network_envs)
+        every = "" if running_only else "all=1&"
+        deadline = time.monotonic() + timeout_s if timeout_s else None
+
+        def _wait() -> dict:
+            if deadline is None:
+                return {}
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("the listing ran out of its time")
+            return {"timeout": left}
+
         try:
             def _filters(spec: dict) -> str:
                 if networks:
                     spec = {**spec, "network": list(networks)}
+                if running_only:
+                    spec = {**spec, "status": ["running"]}
                 return quote(json.dumps(spec), safe="")
 
-            r = self.engine.request("GET", f"/containers/json?all=1&filters={_filters({'label': [f'{MANAGED_LABEL}=true']})}")
+            r = self.engine.request("GET", f"/containers/json?{every}filters={_filters({'label': [f'{MANAGED_LABEL}=true']})}", **_wait())
             if r.status_code == 200:
                 for c in r.json():
                     wid = (c.get("Labels") or {}).get(WORKLOAD_ID_LABEL)
                     if wid:
                         found[wid] = self._adoptable(wid, c)
+            elif running_only:
+                return None
             # Fallback: prefix-named containers WITHOUT the labels (spawned before the labels
             # existed). Compose-owned services can share the prefix — exclude anything compose owns.
-            fallback_qs = f"?all=1&filters={_filters({})}" if networks else "?all=1"
-            r = self.engine.request("GET", f"/containers/json{fallback_qs}")
+            fallback_qs = f"?{every}filters={_filters({})}" if networks or running_only else "?all=1"
+            r = self.engine.request("GET", f"/containers/json{fallback_qs}", **_wait())
+            if r.status_code != 200 and running_only:
+                return None
             if r.status_code == 200:
                 for c in r.json():
                     labels = c.get("Labels") or {}
@@ -159,10 +208,12 @@ class DockerBackend:
                             break
         except Exception as e:  # noqa: BLE001 — discovery is a boot aid; it must never crash the boot
             logger.warning("workload container discovery failed: %s", e)
+            if running_only:
+                return None
         return [info for wid, info in found.items() if workload_id is None or wid == workload_id]
 
     def _adoptable(self, workload_id: str, c: dict) -> dict:
-        """Shape one /containers/json entry as an adoption record for the kernel."""
+        """Shape one /containers/json entry as an adoption record for the Runtime."""
         name = self._cname(workload_id)
         running = c.get("State") == "running"
         return {
@@ -175,12 +226,19 @@ class DockerBackend:
         }
 
     def exit_code(self, h: WorkloadHandle) -> Optional[int]:
-        return self._exit_from_inspect(h._impl)  # type: ignore[attr-defined]
+        # A container removed with no exit seen (by hand or by a clean-up) no longer runs, and whether it
+        # finished its work cannot be known, so it does not read as a clean exit.
+        return self._exit_from_inspect(h._impl, gone=1)  # type: ignore[attr-defined]
 
-    def _exit_from_inspect(self, name: str) -> Optional[int]:
+    def _exit_from_inspect(self, name: str, gone: Optional[int] = None) -> Optional[int]:
+        """The exit code of an ended container; None while it runs or cannot be read. ``gone`` is the
+        answer for a container that is not there."""
         r = self.engine.request("GET", f"/containers/{name}/json")
+        if r.status_code == 404 and gone is not None:
+            logger.info("container %s is gone and its exit was never observed; it is taken as failed", name)
+            return gone
         if r.status_code != 200:
-            return None  # gone/unknown → still-resolving
+            return None  # unknown → still-resolving
         state = r.json().get("State", {})
         if state.get("Running"):
             return None
@@ -189,13 +247,16 @@ class DockerBackend:
 
     def terminate(self, h: WorkloadHandle) -> None:
         # SIGTERM + a real grace window (RUNTIME_STOP_GRACE_SEC, default 30): a live meeting bot
-        # leaves the meeting / flushes / posts its terminal callback on SIGTERM within <25s. The
+        # leaves the meeting / flushes / posts its terminal callback on SIGTERM within its 28s watchdog. The
         # daemon SIGKILLs after the grace, so termination is still guaranteed.
         grace = stop_grace_sec()
-        self.engine.request("POST", f"/containers/{h._impl}/stop?t={grace}", timeout=grace + 30)  # type: ignore[attr-defined]
+        r = self.engine.request("POST", f"/containers/{h._impl}/stop?t={grace}", timeout=grace + 30)  # type: ignore[attr-defined]
+        _refused("stop", h._impl, r, done=(204, 304, 404))  # type: ignore[attr-defined]
 
     def kill(self, h: WorkloadHandle) -> None:
-        self.engine.request("POST", f"/containers/{h._impl}/kill")  # type: ignore[attr-defined]
+        r = self.engine.request("POST", f"/containers/{h._impl}/kill")  # type: ignore[attr-defined]
+        # 409: it is not running.
+        _refused("kill", h._impl, r, done=(204, 404, 409))  # type: ignore[attr-defined]
 
     def cleanup(self, h: WorkloadHandle) -> None:
         # Reclaim MUST be truthful: a failed force-delete while the container may still be running

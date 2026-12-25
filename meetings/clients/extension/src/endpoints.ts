@@ -17,11 +17,12 @@
  * Presets:
  *   - desktop : ws://localhost:9099/ingest  +  http://localhost:8056
  *               (the all-Node desktop pipeline — the default).
- *   - cloud   : ws://localhost:8092/ingest  +  http://localhost:8056
- *               (compose/helm/lite reached through a local port-forward/tunnel).
+ *   - custom  : ws://localhost:8092/ingest  +  http://localhost:8056
+ *               (a second fixed local port, for a capture server or tunnel the user runs there;
+ *               no deployment serves port 8092 itself).
  */
 
-export type Deployment = 'desktop' | 'cloud';
+export type Deployment = 'desktop' | 'custom';
 
 export const DEFAULT_DEPLOYMENT: Deployment = 'desktop';
 
@@ -33,7 +34,7 @@ export interface DeploymentPreset {
 /** Built-in presets, keyed by deployment. */
 export const DEPLOYMENT_PRESETS: Record<Deployment, DeploymentPreset> = {
   desktop: { ingestUrl: 'ws://localhost:9099/ingest', gatewayUrl: 'http://localhost:8056' },
-  cloud:   { ingestUrl: 'ws://localhost:8092/ingest', gatewayUrl: 'http://localhost:8056' },
+  custom:  { ingestUrl: 'ws://localhost:8092/ingest', gatewayUrl: 'http://localhost:8056' },
 };
 
 /** Settings shape this resolver reads (a subset of the stored config). */
@@ -52,9 +53,11 @@ export interface ResolvedEndpoints {
   gatewayUrl: string;
 }
 
-/** Normalize an arbitrary stored value to a known deployment (default otherwise). */
+/** Normalize an arbitrary stored value to a known deployment (default otherwise). `cloud` is the name
+ *  settings saved by earlier versions carry for `custom`. */
 export function normalizeDeployment(value: unknown): Deployment {
-  return value === 'cloud' || value === 'desktop' ? value : DEFAULT_DEPLOYMENT;
+  if (value === 'cloud') return 'custom';
+  return value === 'custom' || value === 'desktop' ? value : DEFAULT_DEPLOYMENT;
 }
 
 /**

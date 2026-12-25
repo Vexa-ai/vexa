@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run.sh — one command: validate the STANDALONE carved bot on a live Google Meet, end to end.
+# run.sh — one command: check the bot image on its own on a live Google Meet, end to end.
 #
 #   bash run.sh <meeting_id>          # e.g. bash run.sh abc-defg-hij
 #   MEETING=<id> bash run.sh
@@ -52,7 +52,7 @@ PORT="$VIEWER_PORT" node "$HERE/viewer/server.mjs" & VIEWER_PID=$!
 sleep 0.6
 echo "EYEBALL: $VIEWER   ← open to watch the bot live (transcript · lifecycle · verdict)"
 
-# ── 2. spawn the carved bot on the bot host (NO callback → console-sink lifecycle for feed.mjs) ──
+# ── 2. start the bot on the bot host (NO callback → console-sink lifecycle for feed.mjs) ──
 SINCE=$(( $(date +%s) * 1000 ))
 echo "[run] spawning $BOT_IMAGE into $GMEET_URL on $BOT_HOST (since=$SINCE) …"
 ssh "$BOT_HOST" '
@@ -79,7 +79,7 @@ echo "ADMIT: admit 'vexa-0.12-bot' in $GMEET_URL  — I am watching for the bot 
 
 # ── 3. feed bridge (background): bot-host logs+stream → viewer ──
 VIEWER="$VIEWER" BOT_HOST="$BOT_HOST" BOT_CONTAINER="$BOT_CONTAINER" REDIS_CONTAINER="$REDIS_CONTAINER" SINCE="$SINCE" \
-  node "$HERE/feed.mjs" & FEED_PID=$!
+  MEETING_ID="$MEETING_ID" node "$HERE/feed.mjs" & FEED_PID=$!
 
 # ── 4. wait for active (the human admits in the Meet UI) ──
 echo "[run] waiting up to ${WAIT_ADMIT_S}s for lifecycle 'active' …"
@@ -110,7 +110,7 @@ fi
 # ── 6. pull transcript.v1 from redis + score + verdict (+ attribution on red) ──
 echo "[run] pulling transcript from redis + scoring vs BASELINE …"
 ssh "$BOT_HOST" "docker exec $REDIS_CONTAINER redis-cli XRANGE transcription_segments $SINCE +" \
-  | node "$EVAL_DIR/src/read-redis-transcript.mjs" > "$OUT.json"
+  | node "$EVAL_DIR/src/read-redis-transcript.mjs" "$MEETING_ID" > "$OUT.json"
 
 set +e
 PLATFORM="$PLATFORM" NATIVE_ID="$NATIVE_ID" TRUTH_LOG="$TRUTH_LOG" VIEWER="$VIEWER" \

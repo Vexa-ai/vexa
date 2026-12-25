@@ -12,6 +12,8 @@ export { createGmeetCapture } from "./audio.js";
 export type { GmeetCapture } from "./audio.js";
 export { createGmeetSpeakers } from "./speakers.js";
 export type { GmeetSpeakers } from "./speakers.js";
+export { createGmeetPeople } from "./people.js";
+export type { GmeetPeopleState } from "./people.js";
 export { createGmeetCaptureV1, pickBoundName } from "./capture.js";
 export type { GmeetCaptureV1, GmeetCaptureV1Options } from "./capture.js";
 export { GmeetChannelBinder } from "./naming.js";

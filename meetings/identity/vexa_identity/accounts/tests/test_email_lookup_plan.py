@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import inspect
 
-from vexa_identity.accounts import user_doors, users
+from vexa_identity.accounts import internal_doors, user_doors, users
 from vexa_identity.accounts.emails import normalise_email
 from vexa_identity.schema.models import User
 
@@ -69,7 +69,7 @@ def test_both_case_folded_lookups_order_by_id():
     assert ".order_by(User.id)" in lookup, (
         "the lookup folds case with no ORDER BY — on an instance holding case-variant "
         "duplicates it returns whichever row the plan reached first")
-    for asks in (users.create, user_doors.get_user_by_email):
+    for asks in (users.create, user_doors.get_user_by_email, internal_doors.internal_user_id_by_email):
         src = inspect.getsource(asks)
         assert "find_by_email(" in src and "select(" not in src, f"{asks.__name__} looks an address up its own way"
     assert "users.create(" in inspect.getsource(user_doors.create_user)

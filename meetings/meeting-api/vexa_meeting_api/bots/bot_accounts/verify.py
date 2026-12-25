@@ -43,7 +43,9 @@ async def check_profile(ports: Ports, check_id: str, token: str) -> list:
 
 
 async def check_result(ports: Ports, check_id: str, token: str, body: Any) -> tuple[dict, Optional[str]]:
-    """The browser's verdict `{logged_in, detail}` sets the account `ok` or `signed_out`. Returns
+    """The browser's verdict `{logged_in, detail}` sets the account `ok` or `signed_out`. An account that
+    was `ok` when the check started and is still signed in is left as it is: a check is no new sign-in,
+    so the sign-in's `verified_at`, which running bots write back under, stays. Returns
     `{account_id, state}` and the workload to stop once the answer is sent. Logs `bot_account_verified`."""
     rec = await _open_check(ports, check_id, token)
     if not isinstance(body, dict) or not isinstance(body.get("logged_in"), bool):
@@ -52,7 +54,8 @@ async def check_result(ports: Ports, check_id: str, token: str, body: Any) -> tu
     detail = detail[:500] if isinstance(detail, str) else None
     state = "ok" if body["logged_in"] else "signed_out"
     try:
-        await ports.broker.state(rec["account_id"], state, actor=SERVICE_ACTOR)
+        if not (state == "ok" and rec.get("account_state") == "ok"):
+            await ports.broker.state(rec["account_id"], state, actor=SERVICE_ACTOR)
     except BrokerNotFound:
         raise BotAccountRefused(404, "no such bot account") from None
     except BrokerError as e:
@@ -83,7 +86,8 @@ async def _start_check(ports: Ports, user_id: int, check_id: str, account_id: st
     token = records.new_token()
     workload_id = f"bc-{check_id}"
     rec = {"check_id": check_id, "user_id": int(user_id), "account_id": account_id,
-           "platform": account["platform"], "workload_id": workload_id, "status": "checking",
+           "platform": account["platform"], "account_state": account.get("state"),
+           "workload_id": workload_id, "status": "checking",
            "detail": None, "token_hash": records.token_hash(token), "expires_at": records.iso(expires_ts),
            "expires_ts": expires_ts}
     await ports.store.save("check", check_id, rec, ttl_s=ttl)

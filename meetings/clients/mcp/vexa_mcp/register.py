@@ -70,8 +70,8 @@ from .paths import path_segment
 #: the requestBody-derived fields query parameters never needed (`FlowSubmission.steps: list[str]`,
 #: `.params: dict`) — a query-origin field never publishes either shape, so widening the map here
 #: changes nothing for a query-declared argument.
-#: How long an assembled tool waits for its owning route: longer than the gateway's buffered forward
-#: (30 s, gateway.adapters.FORWARD_TIMEOUT_S), so a slow service is reported by the gateway with
+#: How long a tool, assembled or built in, waits for its route: longer than the gateway's buffered forward
+#: (30 s, vexa_gateway.forward.http.FORWARD_BUDGET_S), so a slow service is reported by the gateway with
 #: the hop named, never as this client's own anonymous timeout (Vexa-ai/vexa#1783).
 TOOL_TIMEOUT_S = 35
 

@@ -79,7 +79,7 @@ export function RetranscribeButton({ meeting, hasText, onDone }: RetranscribeBut
   };
 
   const transcribe = () =>
-    vexaAPI.transcribeMeeting(meeting.id, language === "auto" ? undefined : language, true);
+    vexaAPI.transcribeMeeting(meeting.id, language === "auto" ? undefined : language, hasText);
   const restore = () => vexaAPI.restoreTranscript(meeting.id);
 
   const failure = error ?? (run?.state === "failed" ? transcriptionFailure(run) : null);

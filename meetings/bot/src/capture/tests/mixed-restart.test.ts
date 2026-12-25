@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startCaptureBridge } from '../bridge.js';
+import { createRefusalGate } from '../../refusal/gate.js';
 import type { BotPipeline } from '../../transcription/lane.js';
 import type { Invocation } from '../../config/index.js';
 
@@ -88,7 +89,7 @@ const telemetry = { captureFrame() { /* */ }, captureCsrc() { /* */ }, captureOb
 
 g.logBot = (m: string) => logs.push(m);
 const inv = { platform: 'jitsi', botName: 'Vexa Bot', connectionId: 'test' } as unknown as Invocation;
-const stop = await startCaptureBridge(page, inv, pipeline, telemetry as never);
+const stop = await startCaptureBridge(page, inv, pipeline, createRefusalGate(), telemetry as never);
 g.logBot = (m: string) => logs.push(m);
 await settle();
 /** Said when the mix destination is attached and again when capture starts over it. */

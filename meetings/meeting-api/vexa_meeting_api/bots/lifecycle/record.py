@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from vexa_meeting_api.bots.lifecycle.status import (
     FAILURE_STAGE_OF,
@@ -17,9 +17,15 @@ from vexa_meeting_api.bots.lifecycle.status import (
     TransitionSource,
     bot_status_from_persisted,
 )
+from vexa_meeting_api.machinery.infra.logs import log_event
 
 # A bot's log tail is capped so a runaway buffer cannot bloat the meeting row.
 BOT_LOGS_BYTE_BUDGET = 50 * 1024
+
+# Records one process keeps. An end that another replica handled never reaches this one, so the least
+# recently used record is dropped past this many; it is made again from the meeting row when its session
+# reports next.
+MAX_RECORDS = 10_000
 
 
 @dataclass
@@ -50,6 +56,8 @@ class MeetingRecord:
     recording_fault: Optional[Dict[str, Any]] = None
     # Audio the bot captured and will never transcribe; see transcript_gaps.py.
     transcript_gaps: Optional[List[Dict[str, Any]]] = None
+    # How loud the call was, numbers only; see audio_levels.py.
+    audio_levels: Optional[Dict[str, Any]] = None
     # Who was in the meeting and when the platform showed them speaking; see meeting/record/retained_context.py.
     retained_context: Optional[Dict[str, Any]] = None
     # Why a run never reached the meeting; set on a `failed` terminal only.
@@ -62,6 +70,9 @@ class MeetingRecord:
     # The person asked the bot to leave; read first when the run's end is attributed.
     stop_requested: bool = False
     last_transition_source: Optional[TransitionSource] = None
+    # The record's last move, `(from, to)`, when writing it to the meeting row failed: the sender's repeat
+    # of `to` is that move again, not a repeat.
+    unstored: Optional[Tuple[Optional[BotStatus], BotStatus]] = None
 
     @property
     def is_terminal(self) -> bool:
@@ -73,7 +84,7 @@ class MeetingRecord:
 
         Keys: status_transition, completion_reason, failure_stage, reason, join_evidence,
         bot_hot_ran, last_error, bot_logs, bot_logs_truncated, bot_resources, stop_requested,
-        stt_fault, recording_fault, transcript_gaps, retained_context. A key left out here is a fact no
+        stt_fault, recording_fault, transcript_gaps, audio_levels, retained_context. A key left out here is a fact no
         query can ask about.
         """
         d: Dict[str, Any] = {"status_transition": list(self.status_transition)}
@@ -106,31 +117,47 @@ class MeetingRecord:
             d["recording_fault"] = dict(self.recording_fault)
         if self.transcript_gaps:
             d["transcript_gaps"] = [dict(g) for g in self.transcript_gaps]
+        if self.audio_levels is not None:
+            d["audio_levels"] = {**self.audio_levels, "lanes": [dict(l) for l in self.audio_levels.get("lanes", [])]}
         if self.retained_context is not None:
             d["retained_context"] = dict(self.retained_context)
         return d
 
 
 class MeetingStore:
-    """Records in memory, keyed by `connection_id`. It holds no database handle.
+    """Records in memory, keyed by `connection_id`, least recently used first. It holds no database handle.
 
-    A record lost on restart is made again from the meeting row (`rehydrate`), not from here.
+    A record lost on restart, forgotten at its end or dropped past `max_records` is made again from the
+    meeting row (`rehydrate`), not from here.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, max_records: int = MAX_RECORDS) -> None:
         self._records: Dict[str, MeetingRecord] = {}
+        self._max_records = max_records
 
     def get(self, connection_id: str) -> Optional[MeetingRecord]:
         """The record of this session, or None."""
-        return self._records.get(connection_id)
+        rec = self._records.pop(connection_id, None)
+        if rec is not None:
+            self._records[connection_id] = rec
+        return rec
 
     def get_or_create(self, connection_id: str) -> MeetingRecord:
         """The record of this session, made empty when there is none."""
-        rec = self._records.get(connection_id)
+        rec = self.get(connection_id)
         if rec is None:
             rec = MeetingRecord(connection_id=connection_id)
             self._records[connection_id] = rec
+            while len(self._records) > self._max_records:
+                dropped = self._records.pop(next(iter(self._records)))
+                log_event("lifecycle_record_dropped", audience="system", level="warning", span="lifecycle.store",
+                          fields={"status": dropped.status.value if dropped.status else None,
+                                  "records": self._max_records})
         return rec
+
+    def forget(self, connection_id: str) -> None:
+        """Drop the record of a session that ended."""
+        self._records.pop(connection_id, None)
 
     def rehydrate(
         self,

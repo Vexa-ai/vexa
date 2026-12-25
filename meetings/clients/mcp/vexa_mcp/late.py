@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Any, Callable, Dict, Optional
+import time
+from typing import Any, Callable, Dict, Optional, Tuple
 
 import httpx
 from fastapi.openapi.utils import get_openapi
@@ -28,6 +29,8 @@ logger = logging.getLogger(__name__)
 
 REFRESH_ENV = "VEXA_MCP_REFRESH_SECONDS"
 DEFAULT_REFRESH_SECONDS = 30.0
+#: The same failure of a pending domain is logged again after this long, so a short log window still shows it.
+REPEAT_FAILURE_SECONDS = 3600.0
 
 
 def rederive_tools(mcp: Any) -> None:
@@ -60,6 +63,8 @@ class LateDomains:
         self._app, self._mcp, self._pending, self._bases = app, mcp, dict(pending), dict(bases)
         self._env, self._client = env, client
         self._transport, self._gateway_url = transport, gateway_url
+        self._failed: Dict[str, Tuple[str, float]] = {}   # domain -> (the failure last logged, when)
+        self._clock: Callable[[], float] = time.monotonic
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -105,16 +110,29 @@ class LateDomains:
                             current.by_domain[t.domain] = current.by_domain.get(t.domain, 0) + 1
                     self._bases[domain] = base
                     self._pending.pop(domain, None)
+                    self._failed.pop(domain, None)
                     joined.append(domain)
                     logger.warning("mcp: %s answered; its %d tool(s) joined the surface",
                                    domain, len(assembly.tools))
                 except discover_mod.DomainSilent:
+                    self._failed.pop(domain, None)
                     continue          # still down; asked again next round
                 except ManifestError as exc:
-                    logger.error("mcp: %s answered but its tools cannot be served: %s", domain, exc)
+                    message = f"mcp: {domain} answered but its tools cannot be served: {exc}"
+                    self._log_failure(domain, message, message)
                 except Exception as exc:  # noqa: BLE001 — the refresher outlives a bad round
-                    logger.error("mcp: late %s refresh failed (%s)", domain, type(exc).__name__)
+                    # Only the type is logged; the text tells one failure from another.
+                    self._log_failure(domain, f"{type(exc).__name__}: {exc}",
+                                      f"mcp: late {domain} refresh failed ({type(exc).__name__})")
         return joined
+
+    def _log_failure(self, domain: str, failure: str, message: str) -> None:
+        """Log a domain's failure when it is new or changed, and the same one again once an hour, not every round."""
+        now = self._clock()
+        last = self._failed.get(domain)
+        if last is None or last[0] != failure or now - last[1] >= REPEAT_FAILURE_SECONDS:
+            self._failed[domain] = (failure, now)
+            logger.error("%s", message)
 
     def start(self) -> None:
         if self._thread is not None or not self._pending:

@@ -1,0 +1,1 @@
+- **The meeting page offers Speak only once the bot is in the meeting.** While the bot was still joining the card was shown and every try failed, since a bot speaks only after it is admitted.

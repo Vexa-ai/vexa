@@ -43,7 +43,8 @@ def segment_to_api(seg: dict) -> dict:
         "text": seg.get("text", ""),
         "language": seg.get("language"),
     }
-    for k in ("speaker", "speaker_key", "completed", "segment_id", "source", "absolute_start_time", "absolute_end_time", "created_at"):
+    for k in ("speaker", "speaker_key", "speaker_from", "completed", "segment_id", "source", "absolute_start_time",
+              "absolute_end_time", "created_at"):
         if seg.get(k) is not None:
             out[k] = seg[k]
     return out
@@ -80,8 +81,15 @@ def segment_upsert_rows(meeting_id, segments) -> "list[dict]":
     """Normalize a batch of segments into the bind-parameter rows ``SEGMENT_UPSERT_SQL`` takes.
     A segment with no ``segment_id`` is skipped (0.12 ingest guarantees one; a legacy stray is
     skipped, not guessed) and an unparseable start/end likewise. ``source`` is carried, so a chat line
-    is still a chat line once it is durable."""
+    is still a chat line once it is durable. A character no row can hold is replaced, and a value longer
+    than its column is cut: one of them would fail the write of the whole batch, and of every later one with it."""
     from datetime import datetime as _dt
+
+    from vexa_meeting_api.machinery.infra.storable import text as storable
+    from vexa_meeting_api.outputs.transcripts.one_speaker import NAME_ROOM
+
+    def held(value, most=None):
+        return None if value is None else storable(value, most)
 
     rows = []
     for seg in segments:
@@ -97,9 +105,9 @@ def segment_upsert_rows(meeting_id, segments) -> "list[dict]":
             start, end = end, start
         rows.append({
             "mid": int(meeting_id), "start": start, "end": end,
-            "text": seg.get("text") or "", "speaker": seg.get("speaker"),
-            "lang": seg.get("language"), "uid": seg.get("session_uid"),
-            "segid": str(sid), "source": seg.get("source"), "created": _dt.utcnow(),
+            "text": storable(seg.get("text") or ""), "speaker": held(seg.get("speaker"), NAME_ROOM),
+            "lang": held(seg.get("language"), 10), "uid": held(seg.get("session_uid")),
+            "segid": storable(sid), "source": held(seg.get("source"), 32), "created": _dt.utcnow(),
         })
     return rows
 
@@ -119,6 +127,19 @@ async def speech_rows_of(db, meeting_id: int) -> "list[dict]":
     return [{"segment_id": r.segment_id or f"row:{r.id}", "start": r.start_time, "end": r.end_time,
              "text": r.text, "speaker": r.speaker, "language": r.language, "session_uid": r.session_uid,
              "source": r.source} for r in rows]
+
+
+async def transcribed_since(db, meeting_id: int, moment: float) -> bool:
+    """Whether a transcript made on request from the recording was stored after ``moment`` (epoch seconds). One
+    stored before it belongs to an earlier run of the meeting and cannot hold what was said later."""
+    from sqlalchemy import select
+
+    from vexa_meeting_api.outputs.transcripts.models import Transcription
+
+    after = datetime.fromtimestamp(moment, timezone.utc).replace(tzinfo=None)
+    return (await db.execute(select(Transcription.id).where(
+        Transcription.meeting_id == meeting_id, Transcription.source == "deferred", Transcription.created_at >= after,
+    ).limit(1))).first() is not None
 
 
 async def write_segment_rows(db, rows) -> None:

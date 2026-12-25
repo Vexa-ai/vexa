@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import exc, func, select
 from sqlalchemy.orm.attributes import flag_modified
 
 from vexa_meeting_api.bots.spawn.run_facts import with_run_facts
@@ -57,6 +57,30 @@ class SqlStatusBySession:
         data: Optional[dict] = None,
         only_from: Optional[str] = None,
         only_over: Optional[Callable[[Optional[str]], bool]] = None,
+    ) -> Optional[dict]:
+        """Raises `ConnectionError` when the database could not be reached, and what the database raises when
+        it refused the write."""
+        try:
+            return await self._update_meeting_status(
+                session_uid=session_uid, status=status, completion_reason=completion_reason,
+                failure_stage=failure_stage, data=data, only_from=only_from, only_over=only_over)
+        except (OSError, exc.OperationalError, exc.InterfaceError, exc.TimeoutError) as e:
+            raise ConnectionError("the meeting store could not be reached") from e
+        except exc.DBAPIError as e:
+            if e.connection_invalidated:
+                raise ConnectionError("the meeting store could not be reached") from e
+            raise
+
+    async def _update_meeting_status(
+        self,
+        *,
+        session_uid: str,
+        status: str,
+        completion_reason: Optional[str],
+        failure_stage: Optional[str],
+        data: Optional[dict],
+        only_from: Optional[str],
+        only_over: Optional[Callable[[Optional[str]], bool]],
     ) -> Optional[dict]:
         async with self._session_factory() as db:
             sess = (

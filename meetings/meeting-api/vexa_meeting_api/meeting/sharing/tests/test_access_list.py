@@ -230,10 +230,10 @@ def _capture(monkeypatch, landed=True):
     from vexa_meeting_api.events import bus as events
     sent = []
 
-    async def fake_publish(event_type, source_event_id, refs, *, timeout=None):
+    async def fake_deliver(event_type, source_event_id, refs, *, timeout=None):
         sent.append((event_type, source_event_id, refs))
-        return landed
-    monkeypatch.setattr(events, "publish", fake_publish)
+        return events.LANDED if landed else events.NOT_SENT
+    monkeypatch.setattr(events, "deliver", fake_deliver)
     return sent
 
 
@@ -303,6 +303,40 @@ def test_invite_mail_is_capped_per_owner_per_hour(monkeypatch):
     # without the mail, the owner can still invite and copy the link
     assert client.post(f"/meetings/{mid}/share", headers=_h(OWNER),
                        json={"mode": "restricted", "allowed_emails": ["p9@example.test"]}).status_code == 200
+
+
+def test_mails_that_did_not_land_leave_the_hourly_cap_untouched(monkeypatch):
+    from vexa_meeting_api.meeting.sharing import router as sharing
+    monkeypatch.setattr(sharing, "SHARE_MAILS_PER_OWNER_PER_HOUR", 2)
+    sent = _capture(monkeypatch, landed=False)
+    store, mid, client = _setup()
+    for i in range(3):
+        r = client.post(f"/meetings/{mid}/share", headers=_h(OWNER),
+                        json={"mode": "restricted", "allowed_emails": [f"p{i}@example.test"], "notify": True})
+        assert r.status_code == 200, r.text
+    assert len(sent) == 3
+
+
+def test_a_mail_whose_handover_timed_out_still_counts_toward_the_cap(monkeypatch):
+    """The intake may have taken a fact it did not answer in time, and then the mail goes out."""
+    import httpx
+
+    from vexa_meeting_api.meeting.sharing import router as sharing
+    monkeypatch.setattr(sharing, "SHARE_MAILS_PER_OWNER_PER_HOUR", 2)
+    monkeypatch.setenv("VEXA_FLOWS_API_URL", "http://flows.test")
+    sent = []
+
+    async def post(self, url, *args, **kwargs):
+        sent.append(url)
+        raise httpx.ReadTimeout("no answer in time")
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    store, mid, client = _setup()
+    answers = [client.post(f"/meetings/{mid}/share", headers=_h(OWNER),
+                           json={"mode": "restricted", "allowed_emails": [f"p{i}@example.test"], "notify": True})
+               for i in range(3)]
+    assert [r.status_code for r in answers] == [200, 200, 429]
+    assert answers[0].json()["notified"] == {"p0@example.test": False}
+    assert len(sent) == 2
 
 
 def test_a_mail_that_did_not_land_is_reported_and_the_invite_still_stands(monkeypatch):
@@ -386,6 +420,63 @@ def test_a_failed_lookup_leaves_the_reader_listed_and_still_removable():
     assert not _can_read(client, mid, INVITEE)
     # the pending invite is still withdrawable on its own row
     assert client.delete(f"/meetings/{mid}/share/{grant['id']}", headers=_h(OWNER)).json()["invites"] == []
+
+
+def test_one_slow_lookup_does_not_hold_the_view_or_the_other_names(monkeypatch):
+    import time
+
+    from vexa_meeting_api.meeting.sharing import reader_directory
+    monkeypatch.setattr(reader_directory, "TIMEOUT_S", 0.5)
+    readers = list(range(100, 125))
+
+    async def email_of(uid):
+        if uid == readers[0]:
+            await asyncio.sleep(30)
+        return f"r{uid}@example.test"
+    store, mid, client, _ = _legacy_setup(email_of)
+    store._meetings[mid]["data"]["transcript_viewers"] = readers
+    started = time.monotonic()
+    view = client.get(f"/meetings/{mid}/access", headers=_h(OWNER)).json()
+    assert time.monotonic() - started < 5
+    assert {p["user_id"] for p in view["people"] if p.get("email")} == set(readers[1:])
+
+
+def test_readers_identity_cannot_name_do_not_keep_the_next_from_being_named():
+    readers = list(range(100, 126))
+    lookup, calls = _lookup({readers[-1]: "last@example.test"})
+    store, mid, client, _ = _legacy_setup(lookup)
+    store._meetings[mid]["data"]["transcript_viewers"] = readers
+    first = client.get(f"/meetings/{mid}/access", headers=_h(OWNER)).json()
+    assert not [p for p in first["people"] if p.get("email")]
+    second = client.get(f"/meetings/{mid}/access", headers=_h(OWNER)).json()
+    assert [p["user_id"] for p in second["people"] if p.get("email")] == [readers[-1]]
+
+
+def test_a_reader_whose_lookup_failed_once_is_named_on_the_next_view():
+    answers = iter([None, LEGACY_EMAIL])
+
+    async def email_of(uid):
+        return next(answers)
+    store, mid, client, _ = _legacy_setup(email_of)
+    assert client.get(f"/meetings/{mid}/access", headers=_h(OWNER)).json()["people"][0]["email"] is None
+    assert client.get(f"/meetings/{mid}/access", headers=_h(OWNER)).json()["people"][0]["email"] == LEGACY_EMAIL
+
+
+def test_a_view_has_at_most_a_few_lookups_open_at_once():
+    readers = list(range(100, 125))
+    open_now, most = [0], [0]
+
+    async def email_of(uid):
+        open_now[0] += 1
+        most[0] = max(most[0], open_now[0])
+        await asyncio.sleep(0.01)
+        open_now[0] -= 1
+        return f"r{uid}@example.test"
+    store, mid, client, _ = _legacy_setup(email_of)
+    store._meetings[mid]["data"]["transcript_viewers"] = readers
+    view = client.get(f"/meetings/{mid}/access", headers=_h(OWNER)).json()
+    assert len([p for p in view["people"] if p.get("email")]) == len(readers)
+    assert most[0] <= 5, f"{most[0]} lookups were open at once"
 
 
 def test_the_backfill_never_runs_for_a_non_owner():

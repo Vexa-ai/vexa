@@ -79,7 +79,7 @@ const BUILT_IN = [
   { name: "meeting code", re: /(?<![\w-])[a-z]{3}-[a-z]{4}-[a-z]{3}(?![\w-])/g, ok: inventedCode },
   { name: "meeting number", re: /(?:zoom[\w.-]*\.(?:us|com)\/(?:j|w|s|wc)\/|teams\.[\w.-]+\/meet\/|\/meetup-join\/|native_meeting_id\\?["']?\s*[:=]\s*\\?["'])\d{9,17}(?!\d)/gi, ok: inventedNumber },
   { name: "meeting passcode", re: /(?:zoom[\w.-]*\.(?:us|com)\/(?:j|w|s|wc)\/\d+(?:\/join)?|teams\.[\w.-]+\/[^\s"'`]*?meet\/\d+)\?(?:[^\s"'`#]*?&)?(?:pwd|p)=[^&\s"'`#)\\]+/gi, ok: inventedPasscode },
-  { name: "record number in prose", re: /\b(?:rows?|meetings?|users?) (?!9000\d\b)\d{5,}\b/ },
+  { name: "record number in prose", re: /\b(?:rows?|meetings?|users?) \d{5,}\b/ },
   { name: "deployment revision", re: /\bstage rev \d+/i },
   { name: "decision cited, not stated", re: /\b(?:founder|owner) ruling|\bfounder(?:'s)? (?:ruled|decision|direction)s?\b|\bfounder,? \d{4}-\d\d|\bPRD (?:decision |§|\d)/i },
 ];

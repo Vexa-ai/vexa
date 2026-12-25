@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 
 from sqlalchemy import inspect, text
 
-from vexa_identity.__main__ import _connect_with_retry, _database_url
+from vexa_identity.__main__ import connect_with_retry, database_url
 from vexa_identity.migrate import _engine
 from vexa_identity.schema.models import Base
 from vexa_identity.schema.sync import concurrent_index_sql, ensure_schema
@@ -48,10 +48,14 @@ class Report:
     collisions: dict[str, list[dict]] = field(default_factory=dict)
     invalid_indexes: list[str] = field(default_factory=list)
     rows: dict[str, int] = field(default_factory=dict)      # every table the database holds
+    unscoped_keys: int = 0                                  # keys whose scopes are empty
 
     @property
     def blocked(self) -> bool:
         return bool(self.collisions or self.invalid_indexes)
+
+
+_UNSCOPED_KEYS = text("SELECT count(*) FROM api_tokens WHERE scopes IS NULL OR cardinality(scopes) = 0")
 
 
 def _predicate(index) -> str:
@@ -78,6 +82,8 @@ def read(conn, base=Base) -> Report:
     present = set(insp.get_table_names())
     for name in sorted(present):
         report.rows[name] = conn.execute(text(f'SELECT count(*) FROM "{name}"')).scalar()
+    if "api_tokens" in present and "scopes" in {c["name"] for c in insp.get_columns("api_tokens")}:
+        report.unscoped_keys = conn.execute(_UNSCOPED_KEYS).scalar()
     for table in base.metadata.sorted_tables:
         if table.name not in present:
             report.new_tables.append(table.name)
@@ -111,6 +117,11 @@ def _say(report: Report) -> None:
     log.info("tables to add: %s", ", ".join(report.new_tables) or "none")
     log.info("columns to add: %s", ", ".join(report.new_columns) or "none")
     log.info("unique indexes to add: %s", ", ".join(i.name for i in report.unique_indexes) or "none")
+    if report.unscoped_keys:
+        log.warning("API keys with no scopes: %d. This release refuses every request such a key makes, and the "
+                    "upgrade gives them none", report.unscoped_keys)
+    else:
+        log.info("API keys with no scopes: 0")
     for name in report.invalid_indexes:
         log.error("BLOCKED: index %s is INVALID, left by an interrupted build. Remove it, then run this "
                   "again: DROP INDEX CONCURRENTLY %s;", name, name)
@@ -135,7 +146,7 @@ async def upgrade(url: str, *, apply: bool) -> int:
                 await conn.execute(text("SET TRANSACTION READ ONLY"))
                 return await conn.run_sync(read)
 
-        before = await _connect_with_retry(_read)
+        before = await connect_with_retry(_read)
         _say(before)
         if before.blocked:
             log.error("STOP: nothing was changed")
@@ -172,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="[upgrade] %(message)s")
     try:
-        return asyncio.run(upgrade(_database_url(), apply=args.apply))
+        return asyncio.run(upgrade(database_url(), apply=args.apply))
     except Exception as exc:  # noqa: BLE001 — an operator tool reports one line and a non-zero exit
         log.error("STOP: %s: %s", type(exc).__name__, exc)
         return 1

@@ -93,6 +93,20 @@ curl -X POST "$API_BASE/bots" \
 A bot that keeps timing out in the lobby of hosts who admit slowly is a budget you can change
 today, not a defect you have to wait on.
 
+### Google Meet: asking to join again
+
+Google Meet ends a request to join that nobody answers after about 10 minutes. A bot set to ask again then
+sends a new request, so the host sees it a second time, while its lobby budget lasts. It asks again only
+when at least a minute of `max_wait_for_admission` is left and the request it replaces stayed open at least
+two minutes. Each request takes about 10 minutes of the budget: the default 15 minutes leaves about 5 minutes
+for a second request, 20 minutes, as in the request above, gives the second request its full 10 minutes, and a
+third needs more than about 21 minutes. When no request is answered, the meeting ends as `awaiting_admission_timeout`. A request the
+host **refuses** is final: the bot does not ask again.
+
+Off by default: the bot asks once. It is the Google Meet `maxRequests` field
+of the bots' join policy (1 to 6; 1 asks once), which a deployment sets through a [hot bots](/configuration#hot-bots)
+rollout.
+
 ## Reading a reason honestly
 
 ### "Did not complete" is not a fault
@@ -161,7 +175,7 @@ URL, passcode or query string, so the passcode redaction tested in `join-passcod
 holds. Who may send a bot is unchanged and enforced upstream. Tests in `prejoin-blocked.test.ts`:
 "the disabled button was never clicked", "the admission wait never ran (no waiting-room verdict
 was logged)", "a valid name still joins", "a button that enables a moment late is not a refusal". Module notes:
-[`msteams/README.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.1/meetings/bot/modules/join/src/msteams/README.md).
+[`msteams/README.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/bot/modules/join/src/msteams/README.md).
 
 ### A join Google Meet refuses (`google_meet_join_refused`)
 
@@ -208,7 +222,8 @@ The run ends at once as `failed` / `awaiting_admission_rejected`, and its reason
 - **What you can try:** a bot [signed in](/authenticated-bots) to a Zoom account of its own
   (`make login AUTH_PLATFORM=zoom`). Whether that passes the page has not been proven. For meetings of your own Zoom
   account there is also the experimental [native SDK path](/deployment-zoom-sdk).
-- Otherwise ask the host to record the meeting and [upload the recording](/api/meetings#upload-a-recording).
+- Otherwise, where the deployment switches on `meeting_upload` ([Feature switches](/configuration#feature-switches)), ask the
+  host to record the meeting and [upload the recording](/api/meetings#upload-a-recording).
 
 ### `left_alone` is a silence verdict, not a headcount
 

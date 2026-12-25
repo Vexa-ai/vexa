@@ -98,6 +98,19 @@ const tile = (id: string, name: string, opts: { speaking?: boolean; self?: boole
   sp.destroy();
 }
 {
+  // Every scan tells who is lit, one entry for each tile, and how many lit tiles have no readable name. Never the bot.
+  const scans: { lit: string[]; unnamed: number; all: string[] }[] = [];
+  setDoc(e('body', {}, [
+    tile('me', 'Host', { self: true, speaking: true }), tile('p1', 'Alice', { speaking: true }),
+    tile('p2', 'Alice', { speaking: true }), tile('p3', 'Bob'), tile('p4', '', { speaking: true }),
+  ]));
+  const sp = createGmeetSpeakers({ pollMs: 10, onScan: (lit, unnamed, all) => scans.push({ lit, unnamed, all }) });
+  tick(); tick();
+  check('a scan names each lit tile and counts the nameless ones', JSON.stringify(scans.at(-1)) === '{"lit":["Alice","Alice"],"unnamed":1,"all":["Alice","Alice","Bob"]}', JSON.stringify(scans.at(-1)));
+  check('it is told again although nothing changed', scans.length >= 2);
+  sp.destroy();
+}
+{
   // Junk names ("Google Participant (…", caption phrases) are filtered out.
   const hints: { name: string }[] = [];
   const junk = e('div', { 'data-participant-id': 'j1', class: 'Oaajhc' }, [ t('span', 'Google Participant (guest)', { class: 'notranslate' }) ]);
@@ -129,6 +142,31 @@ const tile = (id: string, name: string, opts: { speaking?: boolean; self?: boole
   check('a one-letter name and a very long one are on the record', present.join('|') === `J|${long}`);
   check('neither names a voice', sp3.litNames().length === 0);
   sp3.destroy();
+}
+{
+  // The head count: tiles other than the bot's own, how many show a name, whether the bot's own was found. No name.
+  const scans: unknown[] = [];
+  const unnamed = e('div', { 'data-participant-id': 'u1' }, []);
+  const guest = e('div', { 'data-participant-id': 'g1' }, [ t('span', 'Google Participant (guest)', { class: 'notranslate' }) ]);
+  setDoc(e('body', {}, [ tile('me', 'Bot', { self: true }), tile('p1', 'Alice'), tile('p2', 'J'), unnamed, guest ]));
+  const sp = createGmeetSpeakers({ pollMs: 10, rosterScanMs: 0, onRosterScan: (scan) => { scans.push(scan); throw new Error('consumer'); } });
+  tick();
+  check('the count leaves the bot out, counts unnamed and junk tiles, and names only shown names',
+    JSON.stringify(scans[0]) === JSON.stringify({ participants: 4, named: 2, selfSeen: true }));
+  check('it carries no name', !JSON.stringify(scans).includes('Alice'));
+  setDoc(e('body', {}, [ tile('me', 'Bot', { self: true }) ]));
+  tick();
+  check('the bot alone counts as nobody', JSON.stringify(scans[1]) === JSON.stringify({ participants: 0, named: 0, selfSeen: true }));
+  setDoc(e('body', {}, [ tile('me', 'Bot'), tile('p1', 'Alice') ]));
+  tick();
+  check('before the bot\'s own tile is marked, no tile counts as named',
+    JSON.stringify(scans[2]) === JSON.stringify({ participants: 2, named: 0, selfSeen: false }));
+  sp.destroy();
+  const every: unknown[] = [];
+  const sp2 = createGmeetSpeakers({ pollMs: 10, onRosterScan: (scan) => every.push(scan) });
+  tick(); tick(); tick();
+  check('by default it is counted once per 5 s, not on every poll', every.length === 1);
+  sp2.destroy();
 }
 
 if (failed) { console.error(`\n❌ gmeet-speakers: ${failed} checks FAILED.`); process.exit(1); }

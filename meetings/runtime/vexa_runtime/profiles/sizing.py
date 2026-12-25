@@ -12,7 +12,7 @@ from vexa_runtime.spec.shapes import Resources
 
 class ProfileResources(Resources):
     """A profile's deployment sizing: runtime.v1 ``Resources`` plus a CPU limit above the CPU
-    request. Kernel config, never contract — a ``WorkloadSpec`` parses ``resources`` as plain
+    request. Runtime config, never contract — a ``WorkloadSpec`` parses ``resources`` as plain
     ``Resources``, which forbids this field, so only the deployment can set it.
 
     The request stays the reservation the scheduler packs on; the limit lets the workload burst

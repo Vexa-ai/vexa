@@ -10,14 +10,7 @@ import time
 from typing import Callable, Dict, Optional
 
 from vexa_gateway import declared_settings
-
-#: What an on/off setting may say for "on", the same for this limiter and the address guard.
-_ENV_TRUTHY = frozenset(("1", "true", "yes", "on"))
-
-
-def env_truthy(raw: str | None) -> bool:
-    """True iff ``raw`` (stripped, lowercased) is one of ``1/true/yes/on``; ``None`` → False."""
-    return raw is not None and raw.strip().lower() in _ENV_TRUTHY
+from vexa_gateway.declared_settings import env_truthy
 
 
 class _Bucket:

@@ -22,6 +22,8 @@ export function wantsVideoCapture(inv: Invocation, env: NodeJS.ProcessEnv = proc
 export interface Capture {
   start(): void;
   stop(): Promise<void>;
+  /** End at once, without the segment under way. */
+  discard(): Promise<void>;
   cleanup(): Promise<void>;
   getStartTime(): number;
   getPlaylistPath(): string;
@@ -43,16 +45,38 @@ export async function stopBoth(stopAudio: () => Promise<void>, stopVideo?: () =>
   try { await stopAudio(); } finally { await stopVideo?.(); }
 }
 
-/** Start recording the screen. Returns the stop, which sends what is left; calling it again does nothing. */
-export function startVideoRecording(inv: Invocation, deps: VideoRecordingDeps): () => Promise<void> {
+export interface VideoRecording {
+  /** Stop and send what is left. Calling it again does nothing. */
+  stop(): Promise<void>;
+  /** Somebody refused: end at once. The segment under way and every one not sent yet are thrown away, and the
+   *  playlist is closed over those the server has. Also ends a `stop` that is still sending. */
+  discard(): Promise<void>;
+}
+
+/** The playlist with only the segments in `sent`; closed unless `closed` is false. */
+export function playlistOf(text: string, sent: ReadonlySet<string>, closed = true): string {
+  const out: string[] = [];
+  let entry: string[] = [];            // the tags that belong to the next segment
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith('#EXTINF')) entry = [line];
+    else if (/^chunk-\d+\.m4s$/.test(line)) { if (sent.has(line)) out.push(...entry, line); entry = []; }
+    else if (line && line !== '#EXT-X-ENDLIST') (entry.length ? entry : out).push(line);
+  }
+  return [...out, ...(closed ? ['#EXT-X-ENDLIST'] : []), ''].join('\n');
+}
+
+/** Start recording the screen. */
+export function startVideoRecording(inv: Invocation, deps: VideoRecordingDeps): VideoRecording {
   const { log } = deps;
   const url = inv.recordingUploadUrl?.replace(/\/upload$/, '/hls');
-  if (!deps.upload && !url) { log('video: no recording upload address, not recording'); return async () => {}; }
+  if (!deps.upload && !url) { log('video: no recording upload address, not recording'); return { stop: async () => {}, discard: async () => {} }; }
   const service = new RecordingService(inv.meeting_id ?? 0, inv.connectionId ?? '');
   const upload = deps.upload ?? ((data, name, isFinal, startedAtMs) =>
     service.uploadHlsFile(url!, inv.token ?? '', data, name, isFinal, startedAtMs));
 
   let giveUpAt = Infinity;
+  let discarded: Promise<void> | null = null;
+  const sent = new Set<string>();
   let queue: Promise<void> = Promise.resolve();
   // In order, one at a time. The first files wait for the audio's first chunk, which creates the
   // recording; until then the server answers 409, hence the retries.
@@ -61,10 +85,18 @@ export function startVideoRecording(inv: Invocation, deps: VideoRecordingDeps): 
       if (Date.now() > giveUpAt) return;
       for (let attempt = 1; ; attempt++) {
         try {
-          await upload(await fs.promises.readFile(absPath), name, isFinal, capture.getStartTime());
+          const file = await fs.promises.readFile(absPath);
+          // A playlist names only the segments the server has: one that was given up is not listed.
+          const data = name === 'playlist.m3u8'
+            ? Buffer.from(playlistOf(file.toString('utf8'), sent, isFinal || file.includes('#EXT-X-ENDLIST')))
+            : file;
+          if (discarded) return;
+          await upload(data, name, isFinal, capture.getStartTime());
+          sent.add(name);
           if (name.endsWith('.m4s')) await fs.promises.unlink(absPath);   // the disk holds only what is not sent
           return;
         } catch (e) {
+          if (discarded) return;
           if (attempt >= (giveUpAt < Infinity ? 2 : ATTEMPTS)) { log(`video: ${name} not uploaded: ${String(e)}`); return; }
           await new Promise((r) => setTimeout(r, deps.retryDelayMs ?? 5_000));
         }
@@ -83,14 +115,40 @@ export function startVideoRecording(inv: Invocation, deps: VideoRecordingDeps): 
   log('video: recording the screen');
 
   let stopped: Promise<void> | null = null;
-  return () => {
-    stopped ??= (async () => {
-      giveUpAt = Date.now() + STOP_MS;
-      await capture.stop();
-      send(capture, 'playlist.m3u8', capture.getPlaylistPath(), true);
-      await queue;
+  const discard = async (): Promise<void> => {
+    await capture.discard();
+    await queue;                       // at most the one upload under way, of a segment finished before
+    try {
+      const playlist = await fs.promises.readFile(capture.getPlaylistPath(), 'utf8').catch(() => '');
+      if (sent.has('init.mp4') && playlist) {
+        await upload(Buffer.from(playlistOf(playlist, sent)), 'playlist.m3u8', true, capture.getStartTime());
+      }
+    } catch (e) {
+      log(`video: the playlist was not closed: ${String(e)}`);
+    } finally {
       await capture.cleanup();
-    })();
-    return stopped;
+    }
+  };
+  return {
+    stop() {
+      stopped ??= discarded ?? (async () => {
+        giveUpAt = Date.now() + STOP_MS;
+        await capture.stop();
+        if (discarded) return discarded;
+        send(capture, 'playlist.m3u8', capture.getPlaylistPath(), true);
+        await queue;
+        if (discarded) return discarded;
+        await capture.cleanup();
+      })();
+      return stopped;
+    },
+    discard() {
+      if (!discarded) {
+        let done = (): void => {};
+        discarded = new Promise<void>((resolve) => { done = resolve; });   // set before anything else runs
+        void discard().finally(done);
+      }
+      return discarded;
+    },
   };
 }

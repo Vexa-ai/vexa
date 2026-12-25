@@ -22,3 +22,8 @@ class Sessions(Protocol):
     async def get_meeting_by_session(self, *, session_uid: str) -> Optional[dict]:
         """The meeting a session belongs to, with `latest_session_uid`."""
         ...
+
+    async def list_running_sessions(self) -> list[tuple[str, int]]:
+        """``(session_uid, meeting_id)`` of the newest session of each meeting a bot runs
+        (``BOT_RUNNING_STATUSES``)."""
+        ...

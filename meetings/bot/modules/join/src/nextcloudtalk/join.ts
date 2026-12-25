@@ -3,7 +3,7 @@ import { Page, Route } from "playwright";
 import { log, callJoiningCallback } from "../_host";
 import { BotConfig } from "../_host";
 import { AdmissionError } from "../shared/admission";
-import { parseTalkCallUrl, getTalkRoom } from "./api";
+import { parseTalkCallUrl, getTalkRoom, rememberTalkCall } from "./api";
 
 export function talkBotCredentials(env: NodeJS.ProcessEnv = process.env): { user: string; password: string } | null {
   const user = env.NEXTCLOUD_BOT_USER?.trim();
@@ -37,6 +37,7 @@ export async function joinNextcloudTalkMeeting(
 ): Promise<void> {
   if (!page) throw new Error("[NextcloudTalk] Page is required for Nextcloud Talk join");
   const call = parseTalkCallUrl(meetingUrl);
+  rememberTalkCall(page, call);
   const creds = talkBotCredentials();
   if (!creds) {
     log("[NextcloudTalk] NEXTCLOUD_BOT_USER or NEXTCLOUD_BOT_PASSWORD is not set in the bot environment");

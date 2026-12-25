@@ -73,7 +73,7 @@ def build_router(ba: BotAccounts, *, meeting_repo: Any = None, token_secret: Opt
     @router.get("/bot-accounts/sessions/{session_id}/view/{path:path}")
     async def view_browser_session(session_id: str, path: str,
                                    x_user_id: Optional[str] = Header(default=None)):
-        rec = await _answer(ba.owned_session(_user(x_user_id), session_id))
+        rec = await _answer(ba.owned_session(_user(x_user_id), session_id, refresh=False))
         ctype, body = await _answer(view_file(ba, rec, path))
         return Response(content=body, media_type=ctype,
                         headers={**NO_STORE, "x-content-type-options": "nosniff"})

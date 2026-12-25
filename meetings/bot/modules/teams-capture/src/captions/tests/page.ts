@@ -27,6 +27,7 @@ export function guestWrapper(rows: FakeEl[]): FakeEl {
 export interface Harness {
   captions: TeamsCaptionEvent[];
   observations: TeamsCaptionObservation[];
+  logs: string[];
   tick(ms: number): void;
   scan(): void;
   destroy(): void;
@@ -36,7 +37,9 @@ export function harness(root: FakeEl, opts: { selfName?: string; stabilizeMs?: n
   let clock = 1_000_000;              // an epoch-shaped fixed clock
   const captions: TeamsCaptionEvent[] = [];
   const observations: TeamsCaptionObservation[] = [];
+  const logs: string[] = [];
   const cc = createTeamsCaptions({
+    log: (l) => logs.push(l),
     onCaption: (c) => captions.push(c),
     onObservation: (o) => observations.push(o),
     now: () => clock,
@@ -47,6 +50,7 @@ export function harness(root: FakeEl, opts: { selfName?: string; stabilizeMs?: n
   return {
     captions,
     observations,
+    logs,
     tick(ms: number) { clock += ms; cc.scanNow(); },
     scan() { cc.scanNow(); },
     destroy() { cc.destroy(); },

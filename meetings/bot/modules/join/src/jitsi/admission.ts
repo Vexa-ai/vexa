@@ -208,11 +208,15 @@ export async function waitForJitsiMeetingAdmission(
     // The room-password dialog arrives over the XMPP round-trip and may land
     // DURING this wait (after join.ts's early 5s check) — answer it here too.
     // Idempotent: fills only if the dialog is present and not already submitted;
-    // throws password_required (fail fast) if no passcode was supplied.
+    // throws the passcode_required denial (fail fast) if no passcode was supplied.
     const pwResult = await fillPasswordPromptIfPresent(page, botConfig);
     if (pwResult === "submitted") {
       log("[Jitsi] Password dialog appeared during admission wait — submitted passcode");
       continue; // re-check admission promptly after the submit
+    }
+    if (pwResult === "wrong") {
+      // The same passcode can never open the room, so this ends the join for good rather than in a retry.
+      throw new AdmissionError("denial", "[Jitsi] password_wrong: the room did not take the password the bot was given");
     }
 
     // Track unknown state (neither admitted, nor lobby, nor terminal)

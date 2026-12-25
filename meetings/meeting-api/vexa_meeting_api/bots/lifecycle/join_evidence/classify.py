@@ -18,7 +18,7 @@ LOBBY_EXPIRY_FRACTION = 0.9
 
 # Words in the producer's message, matched lower-case. Each tuple moves a reason or an owner.
 
-#: The platform blocks automated joins, or takes no anonymous guests: no host decided that.
+#: The platform blocks automated joins, takes no anonymous guests, or shows an error page: no host decided that.
 PLATFORM_POLICY_MARKERS = (
     "zoom_requires_rtms",
     "zoom_app_only",
@@ -27,9 +27,13 @@ PLATFORM_POLICY_MARKERS = (
     "captcha",
     "bot detection",
     "bot-detection",
+    "google_meet_error_page",
     "unusual traffic",
     "teams_anonymous_join_refused",
 )
+#: The meeting asks for something the caller's launch did not give (a Zoom passcode), or does not take what it gave
+#: (a Jitsi room password): no host decided that.
+USER_ACTION_MARKERS = ("passcode_required", "password_wrong")
 #: The bot could not read the platform's state at all: the host never got the chance to decline.
 ADMISSION_FLOW_FAULT_MARKERS = (
     "no meeting indicators found",
@@ -55,6 +59,8 @@ NAVIGATION_MARKERS = (
     "unsupported platform",
     "control_plane_unreachable",
 )
+#: The platform's own failed join (Teams' "Connection failed"): nobody refused, and what failed is not known.
+PLATFORM_JOIN_FAILED_MARKERS = ("teams_join_failed",)
 #: What the bot reports for a join that ended on a page not in English.
 UI_LOCALE_MISMATCH_MARKER = "ui_locale_mismatch"
 
@@ -83,6 +89,8 @@ def classify_join_failure(
             return JoinFailureReason.NAVIGATION_FAILURE
         if detail_text and UI_LOCALE_MISMATCH_MARKER in detail_text.lower():
             return JoinFailureReason.UI_LOCALE_MISMATCH
+        if detail_text and any(marker in detail_text.lower() for marker in PLATFORM_JOIN_FAILED_MARKERS):
+            return JoinFailureReason.UNKNOWN
 
         in_lobby = bool(reached_lobby) or stage == "awaiting_admission"
         if in_lobby:
@@ -121,6 +129,10 @@ def attribute_join_failure(
             marker in text for marker in PLATFORM_POLICY_MARKERS
         ):
             return JoinFailureAttribution.EXOGENOUS_PLATFORM
+        if reason is JoinFailureReason.AWAITING_ADMISSION_REJECTED and any(
+            marker in text for marker in USER_ACTION_MARKERS
+        ):
+            return JoinFailureAttribution.USER_ACTION
         if reason is JoinFailureReason.AWAITING_ADMISSION_TIMEOUT and any(
             marker in text for marker in ADMISSION_FLOW_FAULT_MARKERS
         ):

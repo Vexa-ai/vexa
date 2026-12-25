@@ -37,12 +37,12 @@ function fakeGateway(input: RequestInfo | URL, init?: RequestInit): Promise<Resp
     stored.webhook_url = body.webhook_url;
     if (body.webhook_secret) stored.webhook_secret = body.webhook_secret;
     if (body.webhook_events) stored.webhook_events = body.webhook_events;
-    return Promise.resolve(new Response(JSON.stringify({ id: 42, data: {} })));
   }
   const secret = stored.webhook_secret;
   return Promise.resolve(
     new Response(
       JSON.stringify({
+        ...(method === "PUT" ? { id: 42, data: {} } : {}),
         webhook_url: stored.webhook_url,
         webhook_secret_set: Boolean(secret),
         webhook_secret: secret ? "********" + secret.slice(-4) : null,
@@ -96,7 +96,7 @@ describe("PUT /api/webhooks/config", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       endpoint_url: "https://hooks.example.com/v",
-      signing_secret_masked: "****cret",
+      signing_secret_masked: "********cret",
       events,
     });
     expect(stored).toEqual({
@@ -132,7 +132,7 @@ describe("PUT /api/webhooks/config", () => {
 
     expect(res.status).toBe(200);
     expect(stored.webhook_secret).toMatch(/^whsec_/);
-    expect((await res.json()).signing_secret_masked).toBe("****" + stored.webhook_secret!.slice(-4));
+    expect((await res.json()).signing_secret_masked).toBe("********" + stored.webhook_secret!.slice(-4));
   });
 
   it("reports a gateway refusal instead of claiming the save", async () => {
@@ -203,8 +203,9 @@ describe("POST /api/webhooks/rotate-secret", () => {
     const res = await POST();
 
     expect(res.status).toBe(200);
-    const { signing_secret } = await res.json();
+    const { signing_secret, signing_secret_masked } = await res.json();
     expect(signing_secret).toMatch(/^whsec_/);
+    expect(signing_secret_masked).toBe("********" + signing_secret.slice(-4));
     expect(stored).toEqual({
       webhook_url: "https://hooks.example.com/v",
       webhook_secret: signing_secret,

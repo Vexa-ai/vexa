@@ -1,10 +1,33 @@
 // src/timestamps.ts
 function parseUTCTimestamp(timestamp) {
-  const hasZone = /[zZ]$/.test(timestamp) || /[+-]\d{2}:\d{2}$/.test(timestamp);
-  return new Date(hasZone ? timestamp : `${timestamp}Z`);
+  const hasZone = /[zZ]$/.test(timestamp) || /[+-]\d{2}:?\d{2}$/.test(timestamp);
+  if (!hasZone) return /* @__PURE__ */ new Date(`${timestamp}Z`);
+  return new Date(timestamp.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+}
+var instants = /* @__PURE__ */ new Map();
+var INSTANTS_MAX = 1e5;
+function instantOf(timestamp) {
+  let at = instants.get(timestamp);
+  if (at === void 0) {
+    if (instants.size >= INSTANTS_MAX) instants.clear();
+    at = parseUTCTimestamp(timestamp).getTime();
+    instants.set(timestamp, at);
+  }
+  return at;
+}
+function compareTimestamps(a, b) {
+  const ta = instantOf(a);
+  const tb = instantOf(b);
+  const na = Number.isNaN(ta), nb = Number.isNaN(tb);
+  if (na !== nb) return na ? 1 : -1;
+  if (!na && ta !== tb) return ta - tb;
+  return a.localeCompare(b);
 }
 
 // src/dedup.ts
+function endTimeOf(seg) {
+  return seg.absolute_end_time || seg.absolute_start_time;
+}
 function normalizeText(t) {
   let s = (t || "").trim().toLowerCase();
   let end = s.length;
@@ -25,15 +48,17 @@ function deduplicateSegments(segments) {
       continue;
     }
     const segStart = parseUTCTimestamp(seg.absolute_start_time).getTime();
-    const segEnd = parseUTCTimestamp(seg.absolute_end_time).getTime();
+    const segEnd = parseUTCTimestamp(endTimeOf(seg)).getTime();
     const lastStart = parseUTCTimestamp(last.absolute_start_time).getTime();
-    const lastEnd = parseUTCTimestamp(last.absolute_end_time).getTime();
+    const lastEnd = parseUTCTimestamp(endTimeOf(last)).getTime();
     const segStartSec = segStart / 1e3;
     const segEndSec = segEnd / 1e3;
     const lastStartSec = lastStart / 1e3;
     const lastEndSec = lastEnd / 1e3;
     const sameText = (seg.text || "").trim() === (last.text || "").trim();
-    const overlaps = Math.max(segStartSec, lastStartSec) < Math.min(segEndSec, lastEndSec);
+    const segOpen = !seg.absolute_end_time;
+    const lastOpen = !last.absolute_end_time;
+    const overlaps = Math.max(segStartSec, lastStartSec) < Math.min(segEndSec, lastEndSec) || segOpen && segStartSec >= lastStartSec && segStartSec <= lastEndSec || lastOpen && lastStartSec >= segStartSec && lastStartSec <= segEndSec;
     const gapSec = (segStart - lastEnd) / 1e3;
     if (!overlaps && sameText && gapSec >= 0 && gapSec <= 1) {
       if (preferSeg(seg, last)) {
@@ -92,8 +117,8 @@ function deduplicateSegments(segments) {
 function preferSeg(seg, last) {
   if (seg.completed && !last.completed) return true;
   if (!seg.completed && last.completed) return false;
-  const segDur = parseUTCTimestamp(seg.absolute_end_time).getTime() - parseUTCTimestamp(seg.absolute_start_time).getTime();
-  const lastDur = parseUTCTimestamp(last.absolute_end_time).getTime() - parseUTCTimestamp(last.absolute_start_time).getTime();
+  const segDur = parseUTCTimestamp(endTimeOf(seg)).getTime() - parseUTCTimestamp(seg.absolute_start_time).getTime();
+  const lastDur = parseUTCTimestamp(endTimeOf(last)).getTime() - parseUTCTimestamp(last.absolute_start_time).getTime();
   return segDur > lastDur;
 }
 function upsertSegments(existing, incoming) {
@@ -144,7 +169,7 @@ function upsertSegments(existing, incoming) {
 }
 function sortSegments(segments) {
   return [...segments].sort(
-    (a, b) => a.absolute_start_time.localeCompare(b.absolute_start_time)
+    (a, b) => compareTimestamps(a.absolute_start_time, b.absolute_start_time)
   );
 }
 function sortByStartTime(segments) {
@@ -152,7 +177,7 @@ function sortByStartTime(segments) {
     const aStart = a.start_time ?? 0;
     const bStart = b.start_time ?? 0;
     if (aStart !== bStart) return aStart - bStart;
-    return a.absolute_start_time.localeCompare(b.absolute_start_time);
+    return compareTimestamps(a.absolute_start_time, b.absolute_start_time);
   });
 }
 function deduplicateByIdentity(segments) {
@@ -177,7 +202,7 @@ function groupSegments(segments, options = {}) {
   const getGroupKey = options.getGroupKey ?? defaultGetGroupKey;
   const maxChars = options.maxCharsPerGroup ?? DEFAULT_MAX_CHARS;
   const sorted = [...segments].sort(
-    (a, b) => a.absolute_start_time.localeCompare(b.absolute_start_time)
+    (a, b) => compareTimestamps(a.absolute_start_time, b.absolute_start_time)
   );
   const rawGroups = [];
   let current = null;
@@ -285,22 +310,33 @@ function retractSegments(state, segmentIds) {
   if (!changed) return null;
   return recomputeTranscripts(state);
 }
+function timeSpan(seg) {
+  const start = instantOf(seg.absolute_start_time);
+  const end = seg.absolute_end_time ? instantOf(seg.absolute_end_time) : NaN;
+  return { start, end: Number.isNaN(end) ? start : end };
+}
+var OVERLAP_SLACK_MS = 1e3;
+function spansOverlap(a, b) {
+  if (Number.isNaN(a.start) || Number.isNaN(b.start)) return true;
+  return a.start <= b.end + OVERLAP_SLACK_MS && b.start <= a.end + OVERLAP_SLACK_MS;
+}
 function recomputeTranscripts(state) {
   const confirmedBySpeaker = /* @__PURE__ */ new Map();
   for (const seg of state.confirmed.values()) {
     const speaker = seg.speaker || "";
-    if (!confirmedBySpeaker.has(speaker)) confirmedBySpeaker.set(speaker, /* @__PURE__ */ new Set());
-    confirmedBySpeaker.get(speaker).add((seg.text || "").trim());
+    if (!confirmedBySpeaker.has(speaker)) confirmedBySpeaker.set(speaker, []);
+    confirmedBySpeaker.get(speaker).push({ text: (seg.text || "").trim(), span: timeSpan(seg) });
   }
   const all = [...state.confirmed.values()];
   for (const [speaker, segs] of state.pendingBySpeaker) {
-    const confirmedTexts = confirmedBySpeaker.get(speaker);
+    const confirmed = confirmedBySpeaker.get(speaker);
     for (const seg of segs) {
       const pt = (seg.text || "").trim();
+      const span = timeSpan(seg);
       let isStale = false;
-      if (confirmedTexts) {
-        for (const ct of confirmedTexts) {
-          if (pt === ct || pt.startsWith(ct) || ct.startsWith(pt)) {
+      if (confirmed) {
+        for (const { text: ct, span: cspan } of confirmed) {
+          if ((pt === ct || pt.startsWith(ct) || ct.startsWith(pt)) && spansOverlap(span, cspan)) {
             isStale = true;
             break;
           }
@@ -310,7 +346,7 @@ function recomputeTranscripts(state) {
       all.push(seg);
     }
   }
-  all.sort((a, b) => a.absolute_start_time.localeCompare(b.absolute_start_time));
+  all.sort((a, b) => compareTimestamps(a.absolute_start_time, b.absolute_start_time));
   return all;
 }
 function addSegment(segments, segment) {

@@ -43,7 +43,7 @@ class WebhookSink:
         if scope == "per-client" and not is_event_enabled(events_config, envelope.get("event_type", "")):
             return DeliveryResult(status="suppressed")
         try:
-            validate_webhook_url(url, resolver=self._resolver)
+            url = validate_webhook_url(url, resolver=self._resolver).url
         except SSRFError as refused:
             return DeliveryResult(status="blocked", error=str(refused))
         return await send_or_queue(

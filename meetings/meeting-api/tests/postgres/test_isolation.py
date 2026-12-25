@@ -1,4 +1,4 @@
-"""The tenancy boundary, asserted against REAL Postgres instead of the in-memory fake (#1068).
+"""The tenancy boundary, asserted against REAL Postgres instead of the in-memory fake.
 
 ``test_xtenant_isolation.py`` proves the cross-tenant contract at the ROUTE seam over
 ``InMemoryTranscriptStore``: correct, fast, offline — and blind to the SQL that actually enforces
@@ -136,6 +136,35 @@ async def test_cross_user_isolation_on_real_postgres(pg_store):
                                         data={"transcript_viewers": [str(USER_B)]})
     assert string_viewer not in {m["id"] for m in await store.list_meetings(USER_B)}, \
         'a string "4002" viewer entry must not authorize the integer user 4002'
+
+
+@requires_pg
+async def test_a_link_used_for_two_meetings_a_reader_may_see_names_the_newest(pg_store):
+    store, sf = pg_store
+    for data in ({"transcript_viewers": [USER_B]}, {"workspace_id": "ws-1"}):
+        older = await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, data=data)
+        newer = await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, data=data)
+        assert older < newer
+        assert await store.authorize_subscribe(USER_B, PLATFORM, SHARED_NATIVE, {"ws-1"}) == newer
+
+
+@requires_pg
+async def test_a_deleted_meeting_on_a_link_gives_way_to_one_the_reader_may_see(pg_store):
+    store, sf = pg_store
+    gone = {"artifact_deletion": {"state": "completed"}}
+    await _seed_meeting(sf, user_id=USER_B, native=SHARED_NATIVE, data=gone)
+    shared = await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, data={"transcript_viewers": [USER_B]})
+    await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, data={"transcript_viewers": [USER_B], **gone})
+    assert await store.authorize_subscribe(USER_B, PLATFORM, SHARED_NATIVE) == shared
+
+
+@requires_pg
+async def test_an_owner_s_read_by_link_passes_over_their_deleted_newest_meeting(pg_store):
+    store, sf = pg_store
+    before = await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE)
+    await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, data={"artifact_deletion": {"state": "completed"}})
+    doc = await store.get_transcript(USER_A, PLATFORM, SHARED_NATIVE)
+    assert doc is not None and doc["id"] == before
 
 
 # ── 2 · 404-when-not-owned across the owner-scoped MUTATION surface ─────────────────────────────

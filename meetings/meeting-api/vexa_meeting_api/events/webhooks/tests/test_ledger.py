@@ -14,6 +14,7 @@ the P14 line (host only — never the URL or the secret).
 from __future__ import annotations
 
 import asyncio
+import json
 
 from fastapi.testclient import TestClient
 
@@ -141,3 +142,67 @@ def test_ledger_is_newest_first_and_capped():
     rows = asyncio.run(ledger.list(1))
     assert len(rows) == 3  # capped
     assert [r["event_id"] for r in rows] == ["evt_4", "evt_3", "evt_2"]  # newest first
+
+
+async def test_a_retry_that_delivers_is_the_newest_row_of_the_history(fake_redis):
+    """The first send answers 500 and is queued; the retry answers 200. The owner's history, in the Redis
+    ledger production uses, ends with the event delivered."""
+    from vexa_meeting_api.events.webhooks import RedisDeliveryLedger, RetryQueue, drain_retry_queue, ledger_writer
+    from vexa_meeting_api.events.webhooks.envelope import build_envelope
+    from vexa_meeting_api.events.webhooks.sink import send_or_queue
+
+    class _Resp:
+        def __init__(self, code):
+            self.status_code = code
+
+    answers = [500, 200]
+
+    async def transport(url, body, headers):
+        return _Resp(answers.pop(0))
+
+    ledger = RedisDeliveryLedger(fake_redis)
+    queue = RetryQueue(fake_redis)
+    envelope = build_envelope("meeting.completed", {"meeting": {"id": 12}})
+    first = await send_or_queue(transport=transport, queue=queue, url="https://hooks.example.com/x?token=t",
+                                envelope=envelope, webhook_secret=None, label="meeting:12", metadata=None)
+    assert first.status == "queued"
+    await ledger.record(7, build_delivery_record(event_type="meeting.completed", event_id=envelope["event_id"],
+                                                 target_host="hooks.example.com", outcome=first.status,
+                                                 status_code=500, meeting_id=12))
+
+    async def owner_of(meeting_id):
+        return 7 if meeting_id == 12 else None
+
+    entry = json.loads(await fake_redis.lindex(queue.key, 0))
+    await drain_retry_queue(fake_redis, transport, now=entry["next_retry_at"] + 1,
+                            on_outcome=ledger_writer(ledger, owner_of))
+    newest = (await ledger.list(7))[0]
+    assert (newest["event_id"], newest["outcome"], newest["status_code"]) == (envelope["event_id"], "delivered", 200)
+    assert newest["target_host"] == "hooks.example.com" and newest["attempt"] == 1
+
+
+async def test_a_retry_given_up_for_its_age_is_the_newest_row_of_the_history(fake_redis):
+    """An entry that waited past the age limit is given up unsent; the owner's history says it failed."""
+    from vexa_meeting_api.events.webhooks import RedisDeliveryLedger, RetryQueue, drain_retry_queue, ledger_writer
+    from vexa_meeting_api.events.webhooks.envelope import build_envelope
+    from vexa_meeting_api.events.webhooks.retry_queue import MAX_AGE_SECONDS
+
+    sent = []
+
+    async def transport(url, body, headers):
+        sent.append(url)
+
+    ledger = RedisDeliveryLedger(fake_redis)
+    queue = RetryQueue(fake_redis)
+    envelope = build_envelope("meeting.completed", {"meeting": {"id": 12}})
+    await queue.enqueue(url="https://hooks.example.com/x", envelope=envelope, label="meeting:12")
+    entry = json.loads(await fake_redis.lindex(queue.key, 0))
+
+    async def owner_of(meeting_id):
+        return 7 if meeting_id == 12 else None
+
+    await drain_retry_queue(fake_redis, transport, now=entry["created_at"] + MAX_AGE_SECONDS + 1,
+                            on_outcome=ledger_writer(ledger, owner_of))
+    assert sent == []
+    newest = (await ledger.list(7))[0]
+    assert (newest["event_id"], newest["outcome"], newest["attempt"]) == (envelope["event_id"], "failed", 0)

@@ -51,6 +51,14 @@ CASES = [
     ("GET", "/bots/status", "/bots/status"),
     ("GET", "/voice-notes/vn-abc/stream", "/voice-notes/{native_meeting_id}/stream"),
     ("POST", "/voice-notes/recorder", "/voice-notes/recorder"),
+    ("GET", "/calls", "/calls"),
+    ("GET", "/calls/server", "/calls/server"),
+    ("PUT", "/calls/server", "/calls/server"),
+    ("DELETE", "/calls/server", "/calls/server"),
+    ("POST", "/calls/call-0123456789ab/link", "/calls/{room}/link"),
+    ("POST", "/calls/call-0123456789ab/join", "/calls/{room}/join"),
+    ("DELETE", "/calls/call-0123456789ab/participants/g:0123456789abcdef", "/calls/{room}/participants/{identity}"),
+    ("DELETE", "/calls/call-0123456789ab", "/calls/{room}"),
     ("DELETE", "/bots/google_meet/abc-defg-hij", "/bots/{platform}/{native_meeting_id}"),
     ("PUT", "/bots/google_meet/abc-defg-hij/config", "/bots/{platform}/{native_meeting_id}/config"),
     ("POST", "/bots/google_meet/abc-defg-hij/speak", "/bots/{platform}/{native_meeting_id}/speak"),
@@ -68,6 +76,7 @@ CASES = [
     ("DELETE", "/meetings/42", "/meetings/{meeting_id}"),
     ("GET", "/transcripts/search", "/transcripts/search"),
     ("GET", "/link/events", "/link/events"),
+    ("GET", "/read-log", "/read-log"),
     ("GET", "/transcripts/google_meet/abc-defg-hij/signal",
      "/transcripts/{platform}/{native_meeting_id}/signal"),
     ("PATCH", "/meetings/google_meet/abc-defg-hij", "/meetings/{platform}/{native_meeting_id}"),
@@ -82,13 +91,30 @@ CASES = [
     ("PATCH", "/meetings/42/access", "/meetings/{meeting_id}/access"),
     ("DELETE", "/meetings/42/share/g1", "/meetings/{meeting_id}/share/{grant_id}"),
     ("DELETE", "/meetings/42/viewers/8", "/meetings/{meeting_id}/viewers/{viewer_id}"),
+    ("GET", "/legal-holds", "/legal-holds"),
+    ("POST", "/legal-holds", "/legal-holds"),
+    ("DELETE", "/legal-holds/7", "/legal-holds/{hold_id}"),
+    ("GET", "/retention-policies", "/retention-policies"),
+    ("PUT", "/retention-policies/workspace/w1", "/retention-policies/{scope}/{target}"),
+    ("DELETE", "/retention-policies/workspace/w1", "/retention-policies/{scope}/{target}"),
     ("POST", "/meetings/42/transcript-import", "/meetings/{meeting_id}/transcript-import"),
     ("GET", "/meetings/42/export", "/meetings/{meeting_id}/export"),
+    ("GET", "/meetings/42/signal-tapes", "/meetings/{meeting_id}/signal-tapes"),
+    ("PUT", "/meetings/42/signal-tapes/sess/mark", "/meetings/{meeting_id}/signal-tapes/{session_uid}/mark"),
+    ("DELETE", "/meetings/42/signal-tapes/sess/mark", "/meetings/{meeting_id}/signal-tapes/{session_uid}/mark"),
+    ("GET", "/meetings/42/signal-tapes/sess/stt", "/meetings/{meeting_id}/signal-tapes/{session_uid}/{part}"),
     ("POST", "/meetings/42/export", "/meetings/{meeting_id}/export"),
     ("GET", "/meetings/42/ics", "/meetings/{meeting_id}/ics"),
     ("POST", "/meetings/import", "/meetings/import"),
     ("POST", "/meetings/upload", "/meetings/upload"),
+    ("POST", "/meetings/42/speakers/erase", "/meetings/{meeting_id}/speakers/erase"),
     ("POST", "/meetings/42/transcribe", "/meetings/{meeting_id}/transcribe"),
+    ("POST", "/meetings/voice_note/abc-defg-hij/voices?meeting_id=42",
+     "/meetings/voice_note/{native_meeting_id}/voices"),
+    ("DELETE", "/meetings/voice_note/abc-defg-hij/voices?meeting_id=42",
+     "/meetings/voice_note/{native_meeting_id}/voices"),
+    ("PUT", "/meetings/voice_note/abc-defg-hij/voices/1?meeting_id=42",
+     "/meetings/voice_note/{native_meeting_id}/voices/{voice}"),
     ("POST", "/meetings/google_meet/abc-defg-hij/share",
      "/meetings/{platform}/{native_meeting_id}/share"),
     ("POST", "/meetings/google_meet/abc-defg-hij/workspace",
@@ -128,6 +154,9 @@ CASES = [
     ("GET", "/user/webhook", "/user/webhook"),
     ("PUT", "/user/webhook", "/user/webhook"),
     ("GET", "/user/webhook/deliveries", "/user/webhook/deliveries"),
+    ("GET", "/user/participant-audio", "/user/participant-audio"),
+    ("PUT", "/user/participant-audio", "/user/participant-audio"),
+    ("DELETE", "/user/participant-audio", "/user/participant-audio"),
     ("GET", "/user/models", "/user/models"),
     ("PUT", "/user/models", "/user/models"),
     ("GET", "/user/transcription", "/user/transcription"),
@@ -251,6 +280,13 @@ def test_bot_scope_still_runs_the_bot_lifecycle():
     assert client.get("/bots/status", headers=AUTH).status_code == 200
 
 
+def test_saving_and_deleting_the_sound_address_takes_the_bot_scope():
+    """A ``tx`` key reads the address, with its secret masked; a ``bot`` key changes it."""
+    path = "/user/participant-audio"
+    assert [_request(_client(["tx"]), method, path).status_code for method in ("GET", "PUT", "DELETE")] == [200, 403, 403]
+    assert [_request(_client(["bot"]), method, path).status_code for method in ("GET", "PUT", "DELETE")] == [200, 200, 200]
+
+
 def test_a_bot_and_tx_key_reaches_every_route():
     """The shape every real key has (the docs' own mint example is bot+tx) is unaffected end to end — no route in the matrix regresses to 403."""
     client = _client(["bot", "tx"])
@@ -339,9 +375,12 @@ def test_matrix_covers_every_declared_route():
 def test_unscoped_routes_are_identity_only():
     """The escape hatch stays small and deliberate: only /health (the LB probe), /status (the
     public maintenance read, #1964), /version (the running release, #1136), /auth/me (who am I), /internal/mcp/taint (an MCP server of the version before; it marks nothing) and
-    /connect (its bearer is an account setup token, which identity answers) may carry no scope."""
+    /connect (its bearer is an account setup token, which identity answers) may carry no scope, and the three rows of a
+    call's guest, whose body carries the call link's secret or their seat, which meeting-api verifies."""
     assert UNSCOPED_ROUTES == frozenset({("GET", "/health"), ("GET", "/status"), ("GET", "/version"), ("GET", "/auth/me"),
-                                         ("POST", "/connect"), ("POST", "/internal/mcp/taint")})
+                                         ("POST", "/connect"), ("POST", "/internal/mcp/taint"),
+                                         ("POST", "/calls/{room}/look"), ("POST", "/calls/{room}/guest"),
+                                         ("POST", "/calls/{room}/choice")})
 
 
 def test_scope_lookup_denies_when_the_matched_route_is_unknowable():
@@ -367,6 +406,7 @@ def test_route_scope_declarations_only_use_real_scopes():
 # --- one key does everything its owner may do (#1922) ---------------------------------------------
 # Every DELETE row in every manifest, crossed with each single scope and with no scope at all:
 # `bot` and `tx` pass the scope gate (ownership decides downstream); `browser` and none get 403.
+# One row takes `bot` alone: the address of participants' live sound.
 
 DELETE_CASES = [c for c in CASES if c[0] == "DELETE"]
 
@@ -383,7 +423,7 @@ def test_the_delete_matrix_covers_every_delete_row():
 ])
 def test_delete_rows_take_bot_or_tx_and_refuse_browser_and_none(method, url, template, scopes):
     r = _request(_client(scopes), method, url)
-    if set(scopes) & {"bot", "tx"}:
+    if set(scopes) & ({"bot"} if template == "/user/participant-audio" else {"bot", "tx"}):
         assert r.status_code != 403, f"{method} {url} with {scopes} must pass the scope gate"
     else:
         assert r.status_code == 403, f"{method} {url} with {scopes} → {r.status_code}, expected 403"

@@ -1,7 +1,7 @@
 # Default values for the Vexa Helm chart.
 #
-# The v0.12 carved control plane = 4 long-running services (gateway · admin-api · meeting-api ·
-# runtime) + infra (postgres · redis). Recordings go to YOUR S3-compatible bucket
+# The meeting services (gateway, admin-api, meeting-api, runtime, mcp, dashboard and more) and,
+# unless managed ones are set, postgres and redis. Recordings go to YOUR S3-compatible bucket
 # (`storage.s3`, required) — the chart runs no object store. The runtime
 # spawns the bot ON DEMAND (it is NOT a service here): with
 # runtime.backend=k8s it launches it as a Pod under its ServiceAccount/RBAC; with backend=docker
@@ -152,7 +152,7 @@ subjectTickets:
 # Recommended: override via --set-file / external secret tooling, or point existingSecretName at a
 # Secret carrying these keys: ADMIN_API_TOKEN, INTERNAL_API_SECRET, TRANSCRIPTION_SERVICE_TOKEN,
 # VEXA_SERVICE_AUTHORITY_SECRET, VEXA_SYSTEM_WEBHOOK_SECRET, VEXA_SYSTEM_WEBHOOK_TARGET_SECRETS,
-# RUNTIME_API_TOKEN, REDIS_PASSWORD, NEXTAUTH_SECRET.
+# RUNTIME_API_TOKEN, REDIS_PASSWORD, NEXTAUTH_SECRET. READ_LOG_DATABASE_URL is optional.
 # The deployment profile, the same word the mcp and transcription services read. Anything but
 # `production` (including unset) is a development posture.
 vexaEnv: "development"
@@ -172,6 +172,8 @@ secrets:
   serviceAuthoritySecret: ""        # exact-byte HMAC secret; required only when meetingApi.serviceAuthorityConfig is set
   systemWebhookSecret: ""           # exact-byte HMAC secret; required only when meetingApi.systemWebhookUrl is set
   systemWebhookTargetSecrets: ""    # JSON {name: secret}, one own secret per meetingApi.systemWebhookTargets entry
+  readLogDatabaseUrl: ""            # postgresql:// address of a login that may only add rows to read_log; empty:
+                                    # meeting-api's own login. With existingSecretName, carry READ_LOG_DATABASE_URL.
   mcpDelegationSecret: ""           # identity verifies delegation tokens (delegation.v1) with it. Generated at
                                     # install like the one above; with existingSecretName, carry
                                     # VEXA_MCP_DELEGATION_SECRET.
@@ -288,6 +290,20 @@ storage:
 # admin-api and meeting-api; an explicit platform or per-user setting still wins over it.
 diagnostics:
   captureSignal: "false"
+  # A tape is deleted this many days after it was stored, a promoted one after its own number. Empty: only the size
+  # budget deletes. Rendered as SIGNAL_TAPE_MAX_AGE_DAYS and SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS on meeting-api.
+  captureSignalMaxAgeDays: ""
+  captureSignalPromotedMaxAgeDays: ""
+  # For this many days the size budget deletes no tape, and the bucket may grow past it (SIGNAL_TAPE_KEEP_DAYS). The tape
+  # of a call that ended with a fault is marked to be kept for its own number (SIGNAL_TAPE_FAULT_DAYS). Empty: neither.
+  captureSignalKeepDays: ""
+  captureSignalFaultDays: ""
+  # The sentence that tells a meeting about its tape. While it is set, only a recorded meeting whose chat_notice was
+  # posted before anything was heard is taped, and the sentence is added to that notice (VEXA_CAPTURE_SIGNAL_NOTICE).
+  captureSignalNotice: ""
+  # The version of your terms an account must have accepted before its meetings are taped (POST /admin/users/{id}/terms).
+  # Quote it: a date without quotes is no text in YAML. VEXA_CAPTURE_SIGNAL_TERMS on admin-api and meeting-api.
+  captureSignalTerms: ""
 
 # Calendars (docs: /calendar-integration#enterprise-settings). Both are operator settings; no user
 # can change or widen them.
@@ -558,7 +574,9 @@ meetingApi:
   podLabels: {}
   defaultBotName: "Vexa"    # the bot's display name; used when a request omits bot_name, so this is what
                             # participants see. Blank it to get the service's VexaBot-{random}.
-  transcriptionServiceUrl: ""   # STT endpoint the spawned bot transcribes against (empty ⇒ capture only)
+  transcriptionServiceUrl: ""   # STT endpoint the spawned bot transcribes against (empty: a bot asked for a
+                                # transcript is refused with 503 unless its person saved an endpoint of
+                                # their own; a request with transcribe_enabled=false records only)
   # The deployment's default transcription language (docs: /how-to/transcription-language). Used by
   # every bot whose request and person set none. transcriptionLanguage: one code ("de"), or "" for
   # none. transcriptionAllowedLanguages: the codes detection is restricted to (["de", "en"]); when
@@ -572,6 +590,10 @@ meetingApi:
   # held to the same rule. Loopback, link-local/cloud metadata and reserved ranges are never allowed
   # (meeting-api refuses to start on such an entry). Rendered as VEXA_MEETING_HOST_ALLOW.
   meetingHostAllow: ""
+  # Erase a meeting's transcript, recordings and raw capture this many days after it ended. Those
+  # already older go first, from the first sweep on. Empty: nothing is erased by age. A meeting under a
+  # legal hold stays. Rendered as MEETING_RETENTION_DAYS.
+  retentionDays: ""
   # Optional service-authority.v1 adapter JSON. Empty preserves stock OSS allow-all. A configured
   # authority must use failure_policy=closed and mode=enforce|observe
   # (continuation_on_unavailable=stop|continue is optional, default continue); the secret lives under
@@ -585,14 +607,30 @@ meetingApi:
   # Further operator callbacks (JSON list, credential-free): [{"name":"brain","url":"https://…"}];
   # each name's secret goes in secrets.systemWebhookTargetSecrets.
   systemWebhookTargets: ""
+  # The read log (docs: /how-to/read-log): a row when a meeting, transcript or recording is opened. Rendered as
+  # READ_LOG_ENABLED, READ_LOG_STRICT and READ_LOG_KEEP_DAYS. A database login that may only add rows goes in
+  # secrets.readLogDatabaseUrl.
+  readLog:
+    enabled: false
+    strict: false                   # true: a read whose row cannot be written is refused
+    keepDays: ""                    # after how many days a row is removed; empty: never
   # Voice notes (docs: /minutes/voice-notes). The longest note, in seconds of audio
   # (VOICE_NOTE_MAX_DURATION_SEC), and how long a note's bot waits with neither audio nor Stop
   # before it ends the note (VOICE_NOTE_IDLE_TIMEOUT_SEC).
   voiceNoteMaxDurationSeconds: "1800"
   voiceNoteIdleTimeoutSeconds: "120"
+  # Whether POST /bots may ask for each participant's live sound, sent to the address the account saved
+  # (VEXA_PARTICIPANT_AUDIO; docs: /how-to/participant-audio).
+  participantAudio: "false"
+  # Whether POST /bots takes chat_leave_out_words on Zoom, where it is not measured in live meetings yet
+  # (VEXA_ZOOM_LEAVE_OUT; docs: /how-to/send-a-bot).
+  zoomLeaveOut: "false"
   # Calls (docs: /minutes/calls; only used when livekit.enabled): a call's limits, and whether the
   # person starting a call may start it untranscribed (CALL_TRANSCRIPTION_SWITCHABLE), and whether
   # the sound of a shared screen is transcribed too (CALL_TRANSCRIBE_SHARED_SCREEN).
+  # ownServers needs no livekit.enabled, but the credential broker with bot accounts, which keeps the
+  # person's LiveKit keys: whether a person may have rooms of a LiveKit server of their own
+  # transcribed (CALL_OWN_SERVERS; docs: /how-to/own-livekit).
   calls:
     maxDurationSeconds: "14400"
     emptyGraceSeconds: "30"
@@ -600,6 +638,7 @@ meetingApi:
     maxParticipants: "50"
     transcriptionSwitchable: "false"
     transcribeSharedScreen: "true"
+    ownServers: "false"
   # Authenticated-bot mode (deployment-scoped; docs: /authenticated-bots): botAuthenticated "true"
   # makes every spawned bot restore the provisioned browser session and join signed-in. The BOT_S3
   # values are the bots' READ-ONLY userdata-store pair (create it in your object store with
@@ -669,6 +708,9 @@ runtime:
   # VEXA_CAPTURE_SIGNAL_MAX_BYTES: the size at which a bot stops writing its captured-signal tape, as a
   # string ("262144000"); "" = 250 MiB.
   captureSignalMaxBytes: ""
+  # VEXA_CAPTURE_SIGNAL_PART_BYTES: the size of the parts in which a bot sends the tape's sound during the
+  # meeting, as a string of at least "1048576"; "" = whole, at the end.
+  captureSignalPartBytes: ""
   # VEXA_SCREENSHOT_DIR: the folder in the bot container for the pictures of a join; "" = /app/storage/screenshots.
   screenshotDir: ""
   # BOT_STT_HOTWORDS: names and domain words sent as hotwords with every bot transcription request
@@ -691,6 +733,9 @@ runtime:
   # How long a Zoom, Teams or Jitsi bot that has heard nobody yet waits, in milliseconds, as a quoted string. Empty uses the
   # bot's 15-minute default.
   neverHeardWindowMs: ""
+  # How long silence may last, in milliseconds as a quoted string, while the meeting page names somebody besides the bot
+  # (Teams, Google Meet). Empty or "0" keeps it off; when on, from 600000 to 7200000.
+  peopleStillHereWindowMs: ""
   # Longest time a bot stays in one meeting, in milliseconds, as a quoted string. Empty uses the bot's 4-hour default.
   maxActiveMs: ""
   # Google Meet refuses some anonymous knocks at random; the bot knocks again on the same page.
@@ -955,8 +1000,11 @@ livekit:
   udpPortStart: 50000
   udpPortEnd: 50100
   tcpPort: 7881
+  # true: the server learns its public address from a STUN server, and browsers are named the same one: LiveKit's
+  # public ones (Google, Twilio) unless stunServers lists others (host:port). false: nobody outside is asked.
   useExternalIp: true
   nodeIp: ""
+  stunServers: []
   turn:
     enabled: false
     domain: ""

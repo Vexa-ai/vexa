@@ -4,10 +4,10 @@ The transcript read-side + segment-ingestion the gateway proxies ``/transcripts`
 ``/meetings`` + ``/ws/authorize-subscribe`` to. Mounted by
 ``vexa_meeting_api.app.create_app``. Collaborators are
 injected as PORTS so the SAME app/worker runs with real adapters in prod and in-process fakes in
-tests — the O-API-1 conformance assertions therefore drive THIS shipped code.
+tests, and the conformance tests drive the code that ships.
 
 Public surface (the front door):
-  - ``create_app(store, redis, ...)`` — the FastAPI collector router-app: GET ``/transcripts/
+  - ``create_app(store, redis, ...)`` — the FastAPI app: GET ``/transcripts/
     {platform}/{native_meeting_id}`` (api.v1 ``TranscriptionResponse``), GET ``/meetings`` (api.v1
     ``MeetingListResponse``), POST ``/ws/authorize-subscribe`` (the gateway ``/ws`` authorizer
     hop), ``/health``. (When mounted into the unified app its routes are merged in;
@@ -27,7 +27,6 @@ the shipped collector; this package imports nothing from conformance.
 """
 from __future__ import annotations
 
-from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_status
 from vexa_meeting_api.outputs.transcripts.app import create_app
 from vexa_meeting_api.outputs.transcripts.ingest import ingest
 from vexa_meeting_api.outputs.transcripts.ports import PubSub, RedisBus, TranscriptStore
@@ -36,7 +35,6 @@ from vexa_meeting_api.outputs.transcripts.stream_worker import consume_segments
 
 __all__ = [
     "create_app",
-    "publish_user_meeting_status",
     "ingest",
     "consume_segments",
     "signed_entry",

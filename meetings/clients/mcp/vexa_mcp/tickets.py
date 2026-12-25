@@ -12,7 +12,7 @@ import os
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 if TYPE_CHECKING:
-    from .app import ReportIssue
+    from .tool_models import ReportIssue
 
 # --- report_issue (agent-filed tickets) -------------------------------------
 # Caps are defensive, not cosmetic: this route forwards caller-supplied text to an
@@ -23,9 +23,11 @@ _MAX_LOGS_CHARS = 4000
 # the same canonical pair so the MCP tool, the future API endpoint and the docs form all land one
 # shape in the sink — the agent-facing arguments below are composed into it server-side.
 _MAX_SUMMARY_CHARS = 64
-# Whole-body ceiling. The handler caps every field, but a caller can still push megabytes at the
-# JSON parser; this refuses before parsing. NOTE this is the HANDLER's cap — the public
-# (key-less) door must ALSO carry a body cap + per-IP limit at the GATEWAY layer (see README).
+# Whole-body ceiling, checked by the handler against the declared Content-Length after the body
+# is parsed. For a request that comes through the gateway, what keeps megabytes from the JSON parser
+# is the gateway's 1 MiB cap on structured bodies (meetings/gateway/vexa_gateway/admission/body_limit.py);
+# a request sent to this service directly meets no such cap. The key-less door in the design note
+# needs a per-IP limit AT THE GATEWAY (see README).
 _MAX_BODY_BYTES = 64 * 1024
 _FINGERPRINT_SAMPLE_CHARS = 200
 # Default salt for the caller fingerprint. A deployment SHOULD set

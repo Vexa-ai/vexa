@@ -13,7 +13,7 @@ code against this. Read this one if you are going to *depend* on it.
 
 ## 1. What runs where
 
-Five core domains behind one front door. The **gateway** is the only world-facing process: it
+Four core domains behind one front door. The **gateway** is the only world-facing process: it
 resolves `x-api-key` fail-closed, enforces per-route scopes, proxies the REST surface plus a
 `/ws` multiplex, and serves the public `/status` (with the `X-Vexa-Maintenance` header during
 maintenance). Everything else binds loopback or the internal network.
@@ -49,16 +49,19 @@ transcripts and authenticated-bot browser profiles: see [what is stored](/securi
 ### The egress answer, precisely
 
 The repository models its own egress as machine-checkable architecture. In
-[`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/shared/docs/calm/architecture.calm.json) every
-edge that carries tenant data to another system declares its egress posture: `bot → transcription`
-(audio) and `meeting-api → customer webhook` (meeting metadata). A CI gate (`pnpm gate:dataflow`,
+[`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/docs/calm/architecture.calm.json) every
+edge that carries tenant data to another system declares its egress posture: `bot → transcription`,
+`discord-bot → transcription` and `meeting-api → transcription` (audio; the last carries a meeting's recording sent for
+deferred transcription, and uploaded recordings),
+`bot → customer audio receiver` (each participant's live sound, sent to the `wss` address a customer saved, only
+for a meeting whose request asked for it) and `meeting-api → customer webhook` (meeting metadata). A CI gate (`pnpm gate:dataflow`,
 `gate:calm`) fails the build if that changes. The rendered view is
-[`shared/docs/views/egress.mmd`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/shared/docs/views/egress.mmd).
+[`shared/docs/views/egress.mmd`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/docs/views/egress.mmd).
 
 So the honest statement is conditional, and the condition is yours to set:
 
 - **Point `TRANSCRIPTION_SERVICE_URL` at your own STT** — the bundled GPU unit under
-  `meetings/transcription/deploy`, or any OpenAI-compatible endpoint — and audio never leaves your
+  `meetings/transcription/deploy`, or any OpenAI-compatible endpoint — and, while `VEXA_PARTICIPANT_AUDIO` is off (the default), audio never leaves your
   perimeter. This is the no-egress posture [Security & compliance](/security-compliance)
   describes.
 - **Leave it unset and follow the quickstart** and you are using hosted STT: the variable ships
@@ -113,7 +116,8 @@ and meeting bots are ephemeral Pods on top: neither is in the table.
 
 **Configuration surface.** `make all` seeds `.env` from `meetings/shared/deploy/compose/.env.example`, and
 the stack comes up on the defaults for all but one credential block you supply yourself: transcription
-(`TRANSCRIPTION_SERVICE_URL` + `_TOKEN` — without it bots join and record but produce no transcript).
+(`TRANSCRIPTION_SERVICE_URL` + `_TOKEN` — without it a bot asked for a transcript is refused with `503`, and
+`TRANSCRIBE_ENABLED=false` starts bots that record only).
 `make all` warns loudly about it rather than failing quietly.
 
 **Is it working?** `make probe` runs a full-journey smoke in **nine stages** — S0 ready, spawn,
@@ -164,15 +168,15 @@ what we do not ship.
 ## 4. How it fails
 
 Failure reasons are not prose. They are a **sealed contract** —
-[`lifecycle.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json),
+[`lifecycle.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json),
 one of the contracts frozen in `meetings/shared/checks/seals/contracts.json`, with a sha256 that CI refuses to let drift, and
 golden fixtures beside it.
 
 `BotStatus`: `joining · awaiting_admission · active · needs_help · completed · failed`.
 
 `CompletionReason` — the schema's own word for it is *operator-facing*: `stopped · left_alone ·
-startup_alone · evicted · awaiting_admission_timeout · awaiting_admission_rejected · join_failure ·
-auth_session_missing · meeting_not_found · validation_error · max_bot_time_exceeded`.
+startup_alone · evicted · awaiting_admission_timeout · awaiting_admission_rejected · platform_join_refused ·
+join_failure · auth_session_missing · meeting_not_found · validation_error · max_bot_time_exceeded`.
 
 `FailureStage`: `requested · joining · awaiting_admission · active` — which is what separates a
 broken node from a refused join. Events also carry `exit_code`, a `bot_logs` ring buffer, an
@@ -195,12 +199,12 @@ What is real and checkable:
   auto-ban, allow/deny lists — with an explicit kill switch (`GUARD_ENABLED`,
   `gateway.guard.enabled`).
 - **Procurement artifacts resolve**, and they are files, not assertions:
-  [`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/shared/docs/calm/architecture.calm.json) (FINOS
-  CALM), [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/.github/SECURITY.md),
-  [`.github/security-insights.yml`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/.github/security-insights.yml) (OpenSSF),
-  [`shared/docs/licenses/license-exceptions.json`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/shared/docs/licenses/license-exceptions.json) and
-  [`shared/docs/licenses/THIRD_PARTY_LICENSES.md`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/shared/docs/licenses/THIRD_PARTY_LICENSES.md), and
-  the CI gates at [`shared/checks/gates.mjs`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/shared/checks/gates.mjs).
+  [`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/docs/calm/architecture.calm.json) (FINOS
+  CALM), [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/.github/SECURITY.md),
+  [`.github/security-insights.yml`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/.github/security-insights.yml) (OpenSSF),
+  [`shared/docs/licenses/license-exceptions.json`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/docs/licenses/license-exceptions.json) and
+  [`shared/docs/licenses/THIRD_PARTY_LICENSES.md`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/docs/licenses/THIRD_PARTY_LICENSES.md), and
+  the CI gates at [`shared/checks/gates.mjs`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/checks/gates.mjs).
 
 What is **not** claimed, stated plainly so no one has to discover it in a questionnaire:
 
@@ -209,7 +213,7 @@ What is **not** claimed, stated plainly so no one has to discover it in a questi
   you can run yourself. If your process requires a certificate, this does not have one.
 - **Encryption at rest is planned, not shipped** — for transcripts and stored tokens.
   Today you bring your own disk or volume encryption.
-- **Mid-call bot control is partial**: the transcription language, speech and, on Google Meet and Jitsi, chat are
+- **Mid-call bot control is partial**: the transcription language, speech and, on Google Meet, Jitsi, Teams and Zoom, chat are
   served; screen share and an avatar are not.
 
 Full detail: [Security & compliance](/security-compliance).
@@ -240,7 +244,7 @@ licences, listed in the tree.
 | Operator hours / total cost of ownership | not measured; we publish an inventory of what runs, not a time or cost figure |
 | Third-party certification | none claimed |
 | Failure-taxonomy reference page | published: [Completion reasons](/troubleshooting/completion-reasons) |
-| Mid-call bot control | served for the transcription language (`PUT /bots/{platform}/{native_meeting_id}/config`), speech and, on Google Meet and Jitsi, chat; not for screen share or an avatar |
+| Mid-call bot control | served for the transcription language (`PUT /bots/{platform}/{native_meeting_id}/config`), speech and, on Google Meet, Jitsi, Teams and Zoom, chat; not for screen share or an avatar |
 | `TRANSCRIPTION_MODEL` on Helm | not values-plumbed; inject via `extraEnv` (compose and Lite plumb it) |
 | Jitsi transcripts | seen on 2026-08-20 with two synthetic speakers ([#883](https://github.com/Vexa-ai/vexa/issues/883)), not yet with real participants — Meet, Teams and Zoom are production |
 | LLM + webhook egress | real, operator-configured, not yet covered by the egress gate |

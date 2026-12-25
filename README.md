@@ -29,7 +29,8 @@ seen with synthetic speakers, not yet with real participants — [#883](https://
 
 Run the stack yourself, point it at your own transcription service, and own what your meetings
 produce. Run the speech service yourself and your sound goes to no one but the meeting platform. With
-a token from vexa.ai, the quicker way to try it, the sound goes to our hosted speech service.
+a token from vexa.ai, the quicker way to try it, the sound goes to
+our hosted speech service, which uses Cloudflare Workers AI.
 `TRANSCRIPTION_SERVICE_URL` decides which; it is empty until you set it.
 
 1. **Vexa is *in* the meeting.** A real bot joins Meet, Teams and Zoom — Jitsi tried live with
@@ -67,7 +68,8 @@ evaluation — everything runs in containers either way.
 
 **Prerequisites** — `make`, **Docker engine ≥ v26** (`make all` checks), and transcription: a free token at
 [vexa.ai/account](https://vexa.ai/account), or your own transcription unit
-(`meetings/transcription/deploy`, on a GPU or a CPU). With our token the meeting's sound goes to our speech service; with your own unit it
+(`meetings/transcription/deploy`, on a GPU or a CPU). With our token the meeting's sound goes to
+our hosted speech service, which uses Cloudflare Workers AI; with your own unit it
 does not. By default `POST /bots` **requires** STT and answers **503** when it is missing
 (`make all` warns when the credentials block in `.env` is empty). Capture-only is an explicit opt-out:
 `{"transcribe_enabled": false}` on the spawn (or set `TRANSCRIBE_ENABLED=false` for the deployment).
@@ -151,7 +153,7 @@ Single container (`make lite` — the all-in-one Vexa Lite image) or the full Co
 (`make all`). You get the full service: bots, transcripts, recordings and the dashboard.
 
 **2. Cloud — Helm on Kubernetes / OpenShift, scalable to thousands of users.**
-The chart in [`meetings/shared/deploy/helm`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/meetings/shared/deploy/helm) deploys the same control plane with
+The chart in [`meetings/shared/deploy/helm`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/deploy/helm) deploys the same control plane with
 `RUNTIME_BACKEND=k8s`: **every bot is its own Kubernetes workload** (a bare Pod), so capacity is your
 cluster's scheduler, not a bigger box — multi-tenant and multiuser from the start. K8s backend status is
 tracked honestly in [Status](#️-status--roadmap).
@@ -175,7 +177,8 @@ container, bound to loopback:
 - **Transcription is a separate GPU unit** — `make all` runs **GPU-free**; stand up the STT service
   (faster-whisper, OpenAI-compatible) from `meetings/transcription/deploy` on any GPU box and point `.env` at it.
   Or use a free hosted token at [vexa.ai/account](https://vexa.ai/account) while testing.
-- **Meeting data stays in your network** when the transcription service runs there too.
+- **Recordings and transcripts stay in your network** when the speech service runs there too, unless you send them out:
+  with a webhook, for example, or to an outside AI provider for the dashboard's chat.
 - **Targets** — `make all` (pulls) · `make dev` (builds from this checkout) · `make lite` ·
   `make probe` (full-journey smoke) · `make down` · `make help`. Expose the dashboard via a TLS reverse proxy for
   production; full guide in the [docs](https://docs.vexa.ai).
@@ -227,13 +230,18 @@ Companion** on the axes they structurally can't move:
 | Commercial model | Rented, per-seat subscription | **Owned** — Apache-2.0, no per-seat tax |
 | Adaptable | Generic; no custom vocabulary; vendor roadmap queue | **Your engineers extend it directly** — domain vocabulary, underserved languages, custom workflows |
 | Meeting platforms | Teams-only / Zoom-only | **Meet + Teams + Zoom** (+ Jitsi, tried with synthetic speakers only) |
-| Data control | Transits the vendor's cloud | **Stays inside your perimeter** with your own speech-to-text |
+| Data control | Transits the vendor's cloud | **Recordings and transcripts on your servers**; the sound goes only to the meeting platform and the speech service you set, unless you send it elsewhere |
 | Extensibility | Closed black box | Open source, API-first |
 
 What that means in practice:
 
-- **No meeting data goes to us** — your infrastructure, your transcription service. Small calls still go out, such as this one: sign-in
-  looks up a photo at Gravatar (`VEXA_PERSON_GRAVATAR=false` stops it).
+- **No meeting data goes to us when the speech service is your own** — your infrastructure, your transcription service.
+  With a token from vexa.ai, the sound of your meetings goes to Vexa's hosted speech service, which uses
+  Cloudflare Workers AI to turn it into text. Cloudflare processes it on its global network, so no region can be
+  chosen. See https://vexa.ai/legal/subprocessors. To keep the sound inside your own network,
+  [run your own speech service](https://docs.vexa.ai/deployment#transcription-the-separate-gpu-unit).
+  Small calls still go out either way, such as this one: sign-in looks up a photo at Gravatar (`VEXA_PERSON_GRAVATAR=false` stops it).
+  What can still go out, and to whom, is [listed](https://docs.vexa.ai/review/what-is-stored#what-leaves-the-install).
 - **Adaptive** — your engineers implement requirements directly: domain vocabulary, underserved
   languages, custom workflows. No vendor feature queue.
 - **Owned, not rented** — deploy once, extend without asking permission. No per-seat tax.
@@ -275,7 +283,7 @@ at `/mcp` for agent clients ([docs](https://docs.vexa.ai/vexa-mcp)). Full refere
 
 While a bot is in a meeting, `PUT /bots/{…}/config` changes its transcription language, `POST /bots/{…}/speak` says a
 text aloud (a bot started with `voice_agent_enabled`, on a deployment with a text-to-speech service),
-`POST /bots/{…}/chat` writes to the meeting chat on Google Meet and Jitsi (`422` on Teams and Zoom), and `/ws` streams
+`POST /bots/{…}/chat` writes to the meeting chat on Google Meet, Jitsi, Teams and Zoom, and `/ws` streams
 transcripts, meeting status and chat. See [Interactive bots](https://docs.vexa.ai/interactive-bots).
 
 ---
@@ -300,7 +308,7 @@ Honest state of **Vexa 0.15** (mirrors the [status page](https://docs.vexa.ai/ro
 | At-rest encryption (transcripts · recordings) | 🔵 Planned |
 | Change a running bot's transcription language | ✅ Available |
 | Send to the meeting chat (Google Meet, Jitsi) | 🆕 Served; not yet witnessed in a live Google Meet |
-| Speak in the meeting (Meet, Teams, Zoom, Jitsi) | ✅ Available ([guide](https://docs.vexa.ai/interactive-bots)); tried in a live meeting on Google Meet only |
+| Speak in the meeting (Meet, Teams, Zoom, Jitsi) | 🆕 Served ([guide](https://docs.vexa.ai/interactive-bots)); not yet heard in a live meeting with this release |
 
 ✅ Production · 🟡 In progress · 🔵 Planned
 
@@ -311,14 +319,14 @@ How many abilities each area has. The full list, with settings and guides, is on
 
 | Area | Works | Experimental |
 |---|---|---|
-| Meeting platforms | 13 | 6 |
-| The meeting bot | 19 | 6 |
-| Recording | 9 | 3 |
+| Meeting platforms | 13 | 11 |
+| The meeting bot | 19 | 9 |
+| Recording | 9 | 5 |
 | Transcription | 19 | 0 |
 | Speakers | 4 | 2 |
 | Calendar | 7 | 0 |
 | API and integrations | 20 | 0 |
-| Users and access | 11 | 1 |
+| Users and access | 15 | 2 |
 | Dashboard, extension and desktop | 12 | 0 |
 | Brain | 0 | 31 |
 | Installing and running | 17 | 1 |
@@ -358,6 +366,9 @@ we'd love to hear about it.
 | `turbo.json` | the order in which the TypeScript packages compile and test |
 | `.claude-plugin/marketplace.json` | makes the repository a Claude Code plugin marketplace with one plugin, `meetings/clients/claude-plugin` |
 | `glama.json` | names the maintainer for the Glama directory of MCP servers |
+| `server.json` | Vexa's hosted MCP endpoint as listed in the MCP server registry |
+| `osv-scanner.toml` | the dependency advisories the scan accepts, each with reason and expiry |
+| `.gitguardian.yaml` | the files the secret scanner skips: content hashes, not secrets |
 
 ---
 

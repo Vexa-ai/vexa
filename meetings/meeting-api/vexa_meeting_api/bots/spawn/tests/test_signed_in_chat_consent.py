@@ -173,6 +173,15 @@ async def test_a_queued_guest_that_became_signed_in_starts_without_them(monkeypa
     assert _dropped(capsys) == ["warning"]
 
 
+async def test_a_start_that_must_tell_the_meeting_first_is_never_run_without_telling(monkeypatch):
+    _deployment_session(monkeypatch)
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    with pytest.raises(ChatConsentRefused):
+        await request_bot(repo, runtime, user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij",
+                          for_plan=True, chat_notice_first=True, **CHAT, **KW)
+    assert runtime.specs == []
+
+
 async def test_a_calendars_start_goes_on_without_them(monkeypatch, capsys):
     _deployment_session(monkeypatch)
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()

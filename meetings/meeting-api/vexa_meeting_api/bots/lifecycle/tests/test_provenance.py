@@ -228,3 +228,31 @@ def test_finalize_retry_leaves_an_unflagged_row_alone(partial_on):
     assert settle_finalize_retry_data("completed", row["data"], 3, "t") is None
     row["data"]["transcript_finalize_failed"] = False
     assert settle_finalize_retry_data("completed", row["data"], 3, "t") is None
+
+
+# ── A stretch answered with no text is no gap in the service ─────────────────────────────────────
+
+ANSWERED_WITHOUT_TEXT = [
+    {"start": 10.0, "end": 12.5, "reason": "voice heard, no text kept"},
+    {"start": 20.0, "end": 21.5, "reason": "voice heard, its text cut as over silence"},
+]
+
+
+def test_stretches_answered_with_no_text_alone_leave_the_outcome_served(partial_on):
+    data = {"segments_captured": 3, "transcript_gaps": ANSWERED_WITHOUT_TEXT}
+    assert transcription_outcome_of("vexa", data) == "served"
+    row = meeting(segments=3)
+    row["data"]["transcript_gaps"] = ANSWERED_WITHOUT_TEXT
+    assert build_service_provenance(row)["transcription_outcome"] == "served"
+
+
+def test_beside_audio_never_transcribed_the_outcome_is_partial_as_before(partial_on):
+    lost = {"start": 30.0, "end": 31.0, "reason": "held-audio bound"}
+    data = {"segments_captured": 3, "transcript_gaps": ANSWERED_WITHOUT_TEXT + [lost]}
+    assert transcription_outcome_of("vexa", data) == "partial"
+
+
+def test_without_the_setting_they_change_nothing_either():
+    data = {"segments_captured": 3, "transcript_gaps": ANSWERED_WITHOUT_TEXT}
+    assert transcription_outcome_of("vexa", data) == "served"
+    assert transcription_outcome_of("vexa", {"segments_captured": 0, "transcript_gaps": ANSWERED_WITHOUT_TEXT}) == "no_output"

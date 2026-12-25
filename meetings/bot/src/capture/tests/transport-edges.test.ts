@@ -37,6 +37,7 @@ import { deafCaptureGuardAdapter } from '../../orchestrator/aloneness/deaf-captu
 // which is why this import is dynamic (a static one hoists above the delete).
 delete process.env.VEXA_CSRC_INACTIVE_MS;
 const { startCaptureBridge } = await import('../bridge.js');
+const { createRefusalGate } = await import('../../refusal/gate.js');
 const { makeCsrcSink, resolveCsrcInactiveMs } = await import('../transport-edges.js');
 const { makeObservationSink } = await import('../observations.js');
 
@@ -253,7 +254,7 @@ const inv = { platform: 'teams', botName: 'Vexa Bot', connectionId: 'test' } as 
 
 const t0 = Date.now();
 const activity = createRemoteAudioActivityTap();
-const stop = await startCaptureBridge(page, inv, pipeline, telemetry, undefined, activity);
+const stop = await startCaptureBridge(page, inv, pipeline, createRefusalGate(), telemetry, undefined, activity);
 const tick = (n = 1) => { for (const cb of [...intervals]) for (let i = 0; i < n; i++) cb(); };
 
 check('the mixed lane started the transport sensor (teams — the shared init, not a per-track branch)',

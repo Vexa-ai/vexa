@@ -19,6 +19,7 @@ from vexa_meeting_api.bots.lifecycle.record import (
     trim_bot_logs,
 )
 from vexa_meeting_api.bots.lifecycle.status import (
+    CHAT_NOT_READABLE,
     PRE_ACTIVE,
     TERMINAL,
     BotStatus,
@@ -31,6 +32,8 @@ from vexa_meeting_api.bots.lifecycle.status import (
     unasked_stop,
 )
 from vexa_meeting_api.bots.lifecycle.recording_fault import sanitize_recording_fault
+from vexa_meeting_api.bots.lifecycle.audio_levels import sanitize_audio_levels
+from vexa_meeting_api.bots.lifecycle.runtime_time import RUNTIME_TIMESTAMP, zoned_time
 from vexa_meeting_api.bots.lifecycle.transcript_gaps import count_transcript_gaps, sanitize_transcript_gaps
 from vexa_meeting_api.doors.outbound.stored_text import safe_text
 from vexa_meeting_api.meeting.record.retained_context import sanitize_retained_context
@@ -157,8 +160,11 @@ class LifecycleSink:
             rec.error_details = f"Bot exited with code {rec.exit_code}; reason: {rec.reason}"
         rec.join_evidence = capture_join_evidence(rec, event, frm)
         if unasked_stop(event.get("completion_reason"), stop_requested=rec.stop_requested,
-                        pre_active=pre_active):
+                        pre_active=pre_active, reason_text=event.get("reason")):
             rec.join_evidence = unasked_stop_evidence(rec.join_evidence)
+        elif event.get("reason") == CHAT_NOT_READABLE and not rec.stop_requested and rec.join_evidence:
+            # The bot calls every stop the user's; this one was its own.
+            rec.join_evidence = {**rec.join_evidence, "reason": "unknown", "attribution": "unknown", "source": "derived"}
 
     @staticmethod
     def _terminal_reason(
@@ -167,13 +173,15 @@ class LifecycleSink:
         """The bot's reason, unless the person stopped the run (`dominant_completion_reason`) or it is
         a stop nobody asked for (`unasked_stop`)."""
         raw = event.get("completion_reason")
-        if unasked_stop(raw, stop_requested=rec.stop_requested, pre_active=pre_active):
+        if unasked_stop(raw, stop_requested=rec.stop_requested, pre_active=pre_active,
+                        reason_text=event.get("reason")):
             raw = CompletionReason.JOIN_FAILURE.value
         raw = dominant_completion_reason(raw, stop_requested=rec.stop_requested)
         return CompletionReason(raw) if raw else None
 
     def _keep_forensics(self, rec: MeetingRecord, event: Dict[str, Any]) -> None:
-        """On a terminal: trimmed bot logs, resources, transcription and recording faults, transcript gaps, who was there."""
+        """On a terminal: trimmed bot logs, resources, transcription and recording faults, transcript gaps, how loud
+        the call was, who was there."""
         if event.get("bot_logs"):
             rec.bot_logs, rec.bot_logs_truncated = trim_bot_logs(list(event["bot_logs"]))
         if event.get("bot_resources"):
@@ -185,6 +193,9 @@ class LifecycleSink:
         if gaps:
             rec.transcript_gaps = gaps
             count_transcript_gaps(rec.connection_id, gaps)
+        levels = sanitize_audio_levels(event.get("audio_levels"))
+        if levels is not None:
+            rec.audio_levels = levels
         context = sanitize_retained_context(event.get("retained_context"))
         if context is not None:
             rec.retained_context = context
@@ -198,16 +209,27 @@ class LifecycleSink:
         source: TransitionSource,
     ) -> Dict[str, Any]:
         """One `status_transition` entry. The bot's own timestamp is kept when it sent one
-        (`timestamp_source: producer`), else the time of receipt (`receiver`)."""
+        (`timestamp_source: producer`); for an end the runtime confirmed, the time the runtime saw the workload
+        stop (`runtime`); else the time of receipt (`receiver`)."""
         producer_timestamp = event.get("timestamp")
+        runtime_timestamp = (
+            zoned_time(event.get(RUNTIME_TIMESTAMP))
+            if source is TransitionSource.RUNTIME_DESTROY and to in TERMINAL else None
+        )
+        if producer_timestamp:
+            timestamp, timestamp_source = producer_timestamp, "producer"
+        elif runtime_timestamp:
+            timestamp, timestamp_source = runtime_timestamp, "runtime"
+        else:
+            timestamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            timestamp_source = "receiver"
         entry: Dict[str, Any] = {
             "from": frm.value if frm is not None else None,
             "to": to.value,
             # The bot saw the admission or the leaving. The callback may come late, so its time of
             # receipt cannot be a billing clock.
-            "timestamp": producer_timestamp
-            or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            "timestamp_source": "producer" if producer_timestamp else "receiver",
+            "timestamp": timestamp,
+            "timestamp_source": timestamp_source,
             "source": source.value,
         }
         if rec.reason is not None and to in TERMINAL:

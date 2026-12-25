@@ -50,7 +50,7 @@ code loads a native addon.
    both `h/` and `libmeetingsdk.so`, not its parent archive directory.
 4. Use a native Linux host matching the downloaded architecture. The witnessed
    configuration used Linux x64, SDK **6.7.2.7020**, Node 22, Qt5 and PulseAudio.
-   Other SDK versions and architectures have not been validated by this branch.
+   Other SDK versions and architectures have not been validated in this release.
    Install the SDK's system prerequisites from the
    [Linux SDK documentation](https://developers.zoom.us/docs/meeting-sdk/linux/).
 
@@ -201,7 +201,7 @@ The probe reads join configuration from private JSON on stdin:
 Optional fields `onBehalfToken` and `zak` accept tokens obtained by the host's
 authorization integration. A meeting-link `pwd` parameter is not necessarily the
 plain meeting passcode. Tokens must never be passed as command-line arguments.
-The branch does not implement token issuance, OAuth callbacks or refresh storage.
+This release does not implement token issuance, OAuth callbacks or refresh storage.
 
 From the repository root, build the workspace modules and run:
 
@@ -239,7 +239,7 @@ There are separate authorization steps:
 
 During development, the Marketplace app's **Local Test → Add App Now → Allow**
 flow authorizes the app for the developer account. External users require the
-appropriate reviewed distribution. Vexa's native branch currently has no
+appropriate reviewed distribution. Vexa has no
 customer-facing Connect Zoom screen or callback/token store.
 
 Zoom's current documentation is inconsistent about assistant support: the

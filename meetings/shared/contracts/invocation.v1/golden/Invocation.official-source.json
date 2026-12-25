@@ -1,0 +1,13 @@
+{
+  "platform": "jitsi",
+  "meetingUrl": null,
+  "botName": "Vexa",
+  "redisUrl": "redis://redis:6379",
+  "nativeMeetingId": "weekly@meet.example.org",
+  "source": {
+    "kind": "jitsi_bridge",
+    "grant": {
+      "stream": "voice_note:meeting:1:audio"
+    }
+  }
+}

@@ -16,6 +16,8 @@ from vexa_meeting_api.events.webhooks.envelope import INTERNAL_DATA_KEYS, clean_
 from vexa_meeting_api.meeting.record.projection import (
     OPT_IN_KEYS, OWNER_ONLY_KEYS, RESPONSE_OMIT_KEYS, SENSITIVE_OMIT_KEYS, project_list_data, project_response_data,
 )
+from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
+from vexa_meeting_api.outputs.transcripts.ports import GONE_FIELDS, KEPT_FIELDS
 
 PACKAGE = Path(vexa_meeting_api.__file__).parent
 
@@ -26,11 +28,12 @@ SHOWN = frozenset({
     "workspace_id", "workspace_source", "workspace_unbound",
     # the calendar it came from, and whether a bot joins by itself
     "calendar_sources", "calendar_uid", "calendar_connection_id", "calendar_name", "calendar_managed",
+    "calendar_scheduled_at",
     "auto_join", "auto_join_user_set", "auto_join_waiting", "auto_join_error", "auto_join_last_attempt",
     "auto_join_next_retry",
     # what the run was asked for, and under what terms and account
     "constructed_meeting_url", "transcribe_enabled", "recording_enabled", "transcription_language",
-    "voice_agent_enabled", "chat_unavailable", "max_bot_time", "leave_times_held", "call", "voice_note", "room_principal", "admission_queue", "service_authority",
+    "voice_agent_enabled", "chat_unavailable", "chat_notice_first", "chat_leave_out_words", "max_bot_time", "leave_times_held", "source", "call", "voice_note", "room_principal", "admission_queue", "service_authority",
     "bot_account_id", "bot_account_verified_at",
     # how it went
     "status_transition", "stop_requested", "completion_reason", "completion_history", "failure_reason",
@@ -38,16 +41,19 @@ SHOWN = frozenset({
     # what it left
     "recordings", "segments_captured", "service_provenance", "transcript_finalize_failed", "transcript_import",
     "artifact_deletion", "delete_when_ended",
+    # the voices of a voice note: their state and the names a person gave
+    "voices",
 })
 
 #: Found by the reading below, but written on something else than a meeting's ``data``.
 NOT_ON_A_MEETING = frozenset({
-    "meeting", "status_change",                                         # an event's payload
+    "meeting", "status_change", "waiting",                              # an event's payload
     "sessions",                                                         # the answer to a start
     "room", "url", "session_id", "transcribed", "transcription_switchable", "max_duration_sec",  # a call's own part
     "listener_state", "listener_ts", "listener_mode", "listener_noted_index", "listener_noted_ts",  # `metadata`
     "segments", "segment_ids",                                          # a transcript message
     "last_sync", "counts", "calendar_id",                               # a calendar's sync state
+    "link",                                                             # a part of `auto_join_waiting`
 })
 
 #: What a function calls the ``data`` it writes to. The two short names are such a dict in one file only.
@@ -164,6 +170,15 @@ def test_every_written_key_is_named_as_shown_or_left_out(written):
     assert not new, (
         "these keys are written on a meeting's data and would go out in answers and webhooks. Bookkeeping of the "
         f"service belongs in SENSITIVE_OMIT_KEYS (meeting/record/projection.py); a key for readers, in SHOWN here: {new}")
+
+
+def test_every_written_key_is_named_as_kept_or_gone_when_the_meeting_is_deleted(written):
+    """The reading sees a key that is written by its name; a planned room's keys are written in a loop over their list."""
+    written = {**written, **dict.fromkeys(ROOM_PLAN_KEYS, "meeting/record/room_plan.py")}
+    new = {k: where for k, where in written.items() if k not in KEPT_FIELDS | GONE_FIELDS | (NOT_ON_A_MEETING - {"room"})}
+    assert not new, (
+        "these keys are written on a meeting's data and a deletion takes them out with nobody having said so. List each in "
+        f"outputs/transcripts/ports.py: KEPT_FIELDS when it must outlive the meeting, else GONE_FIELDS: {new}")
 
 
 def test_the_lists_name_only_what_is_written_and_no_key_twice(written):

@@ -203,3 +203,40 @@ def test_a_stamp_left_by_a_process_that_died_is_taken_up(client, meeting_api):
                  "\"attempts\": 1, \"last_attempt_at\": \"2026-01-01T00:00:00.000000Z\"}}' WHERE id = :u", u=uid)
     assert _retry(client, after=timedelta(0)) == 1
     assert not _exists(client, uid)
+
+
+def _registry(client, method, path, body=None):
+    r = client.request(method, f"/internal/registry{path}", headers=INTERNAL, json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _invite(name, by, emails=None):
+    return {"id": name, "hash": f"hash-{name}", "role": "viewer", "mode": "restricted" if emails else "open",
+            "expires_at": 4102444800, "created_by": str(by), **({"allowed_emails": emails} if emails else {})}
+
+
+def test_the_persons_places_and_invitations_go_and_the_workspace_stays(client):
+    uid, other = _user(client, "Going@example.test"), _user(client, "staying@example.test")
+    both = [{"subject": str(uid), "role": "owner", "email": "going@example.test"}, {"subject": str(other), "role": "owner", "added_by": str(uid)}]
+    _registry(client, "PUT", "/workspaces/team", {"members": both})
+    _registry(client, "PUT", "/workspaces/alone", {"members": both[:1]})
+    _registry(client, "PUT", "/rooms/r1/members", {"members": [{"subject": str(uid), "role": "member"},
+                                                             {"subject": str(other), "role": "owner"}]})
+    _registry(client, "PUT", "/workspaces/team/invites", {"invites": [
+        _invite("sent", uid), _invite("only-them", other, ["GOING@example.test"]),
+        _invite("two", other, ["going@example.test", "c@example.test"]),
+        _invite("longer", other, ["not-going@example.test"]), _invite("open", other)]})
+    paid = client.post("/internal/principals/workspace", headers=INTERNAL, json={"workspace_id": "team", "bills_to": uid})
+    assert paid.status_code == 200, paid.text
+
+    assert _delete(client, uid).status_code == 204
+    team = _registry(client, "GET", "/workspaces/team")
+    assert team["members"][0].get("added_by") is None
+    assert [m["subject"] for m in team["members"]] == [str(other)] and team["workspace"]["owner"] == str(other)
+    alone = _registry(client, "GET", "/workspaces/alone")
+    assert alone["members"] == [] and alone["workspace"]["owner"] is None
+    assert [m["subject"] for m in _registry(client, "GET", "/rooms/r1/members")["members"]] == [str(other)]
+    left = {i["id"]: i.get("allowed_emails") for i in _registry(client, "GET", "/workspaces/team/invites")["invites"]}
+    assert left == {"two": ["c@example.test"], "longer": ["not-going@example.test"], "open": None}
+    assert _sql(client, "SELECT bills_to FROM principals WHERE workspace_id = 'team'") == [(None,)]

@@ -82,7 +82,7 @@ export function createTurns(opts: TurnsOptions): Turns {
     }
     unresolvedTurns.delete(id);
     if (isSelfDisplayName(participant.name, opts.selfName)) return;
-    log(`🎤 [TeamsSpeakers] SPEAKER_START: ${participant.name} (${id})`);
+    log(`🎤 [TeamsSpeakers] SPEAKER_START: ${id}`);
     emitStart(participant);
   }
 
@@ -96,7 +96,7 @@ export function createTurns(opts: TurnsOptions): Turns {
     readMissingName(participant);
     if (!participant.name || isSelfDisplayName(participant.name, opts.selfName)) return;
     if (!namedTurns.delete(id)) return;
-    log(`🔇 [TeamsSpeakers] SPEAKER_END: ${participant.name} (${id})`);
+    log(`🔇 [TeamsSpeakers] SPEAKER_END: ${id}`);
     opts.onSpeaking(participant.name, id, true, now());
   }
 
@@ -129,7 +129,7 @@ export function createTurns(opts: TurnsOptions): Turns {
         const participant = opts.participants.byId(id);
         if (!participant) continue;
         readMissingName(participant);
-        if (participant.name) emitStart(participant);
+        if (participant.name && !isSelfDisplayName(participant.name, opts.selfName)) emitStart(participant);
       }
     },
     speakingIds: () => [...states].filter(([, held]) => held.speaking).map(([id]) => id),

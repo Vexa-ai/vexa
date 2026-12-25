@@ -1,4 +1,4 @@
-import { LIVE_VIEW_PREFIX } from "@/lib/live-view-socket";
+import { KEYED_SOCKET_PREFIXES } from "@/lib/keyed-sockets";
 
 /**
  * Which requests need a session. `src/proxy.ts` applies this to every request
@@ -19,6 +19,7 @@ export const PUBLIC_ROUTES: Readonly<Record<string, string>> = {
   "/api/auth/admin-verify": "admin sign-in: checks the admin token",
   "/api/auth/admin-logout": "admin sign-in: clears the admin session",
   "/api/config": "read by the sign-in page; calls no service",
+  "/api/call": "a guest of a call: the service checks the link or the seat in the body",
   "/api/health": "health check, also read by the sign-in page; takes no input",
 };
 
@@ -56,10 +57,10 @@ function canonicalPath(pathname: string): string | null {
   }
 }
 
-/** Whether a path, in any spelling, is under the live view's address. */
-export function underLiveView(pathname: string): boolean {
+/** Whether a path, in any spelling, is under the address of a socket that gets the person's key. */
+export function underKeyedSocket(pathname: string): boolean {
   const path = canonicalPath(pathname);
-  return path !== null && under(path, LIVE_VIEW_PREFIX);
+  return path !== null && KEYED_SOCKET_PREFIXES.some((prefix) => under(path, prefix));
 }
 
 /** `pathname` is the request path without the base path. */
@@ -70,7 +71,7 @@ export function requiredAccess(pathname: string): Access {
   const path = canonicalPath(pathname);
   if (path === null) return "user";
   if (under(path, "/api/admin")) return "admin";
-  if (["/api", LIVE_VIEW_PREFIX, ...SERVICE_REWRITES].some((prefix) => under(path, prefix))) return "user";
+  if (["/api", ...KEYED_SOCKET_PREFIXES, ...SERVICE_REWRITES].some((prefix) => under(path, prefix))) return "user";
 
   // Pages and static files.
   return "public";

@@ -59,3 +59,39 @@ def test_production_builders_never_mint_a_random_id(goldens):
     old `evt_{uuid4().hex}` default this set would have N distinct ids → red."""
     ids = {build_typed_envelope(_apply(goldens, "joining", "active"))["event_id"] for _ in range(4)}
     assert len(ids) == 1
+
+
+def test_a_status_entered_again_is_a_new_event(goldens):
+    """needs_help, awaiting_admission, needs_help in one run: the second request for help is an event
+    of its own, so a receiver that drops repeats by event_id still sees it; a resend of either keeps
+    its id."""
+    session = goldens["joining"]["connection_id"]
+    help_asked = {**goldens["needs-help-consent"], "connection_id": session}
+    waiting = {**goldens["joining"], "status": "awaiting_admission"}
+    sink = LifecycleSink(store=MeetingStore())
+    ids = []
+    for event in (goldens["joining"], help_asked, waiting, help_asked):
+        change = sink.apply_change(event, transition_source=TransitionSource.BOT_CALLBACK)
+        ids.append(build_status_change_envelope(change)["event_id"])
+        assert build_status_change_envelope(change)["event_id"] == ids[-1]
+    assert ids[1] != ids[3]
+    assert len(set(ids)) == 4
+    # the first entry into a status keeps the id it always had
+    assert ids[1] == derive_event_id(session, "meeting.status_change", "needs_help")
+
+
+def test_a_new_run_on_a_meeting_keeps_the_first_entry_ids(goldens):
+    """A continued meeting carries the trail of its earlier run; the new run's first entry into each
+    status keeps the id it always had."""
+    store = MeetingStore()
+    earlier = [{"from": None, "to": "joining"}, {"from": "joining", "to": "active"},
+               {"from": "active", "to": "completed"}]
+    session = goldens["joining"]["connection_id"]
+    store.rehydrate(session, None, {"status_transition": earlier})
+    sink = LifecycleSink(store=store)
+    sink.apply_change(goldens["joining"], transition_source=TransitionSource.BOT_CALLBACK)
+    active = {**goldens["joining"], "status": "active"}
+    change = sink.apply_change(active, transition_source=TransitionSource.BOT_CALLBACK)
+    assert build_status_change_envelope(change)["event_id"] == derive_event_id(
+        session, "meeting.status_change", "active")
+    assert build_typed_envelope(change)["event_id"] == derive_event_id(session, "meeting.started", "active")

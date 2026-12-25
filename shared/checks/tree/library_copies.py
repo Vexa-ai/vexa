@@ -20,8 +20,9 @@ PAIRS = {
 }
 
 #: Where the library is ahead of the contract's file on purpose: no error text of a live check is shown, a redirect
-#: keeps no earlier host's TLS name, a redirect of a live check is a fault of the configuration, and the check of
-#: the settings names every mistake at once.
+#: keeps no earlier host's TLS name, a host is dialled at its next checked address when one does not connect, a
+#: redirect of a live check is a fault of the configuration, and the check of the settings names every mistake at
+#: once.
 AHEAD = {"http_probe", "build_pinned_transport", "build_pinned_sync_transport", "is_set"}
 
 
@@ -51,7 +52,9 @@ def definitions(path: Path) -> dict:
 def differences() -> list:
     found = []
     for contract, library in PAIRS.items():
-        if not (ROOT / contract).exists() or not (ROOT / library).is_dir():
+        missing = [path for path in (contract, library) if not (ROOT / path).exists()]
+        if missing:
+            found.append(f"{' and '.join(missing)} not found: name where the pair stands now")
             continue
         ours: dict = {}
         for path in sorted((ROOT / library).glob("*.py")):

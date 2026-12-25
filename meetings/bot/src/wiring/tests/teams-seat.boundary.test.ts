@@ -24,6 +24,7 @@ import type { Invocation } from '../../config/index.js';
 import { createRemoteAudioActivityTap } from '../../orchestrator/aloneness/activity-tap.js';
 import type { JoinDriver } from '../../orchestrator/ports.js';
 import type { BotRecordingSink } from '../../recording/chunk-sink.js';
+import { createRefusalGate } from '../../refusal/gate.js';
 import type { BotPipeline } from '../../transcription/index.js';
 import { createTeamsSeat } from '../teams-seat.js';
 
@@ -114,7 +115,7 @@ async function main(): Promise<void> {
     check('the first page reads its config with the codec off', await codecOn() === false);
     const stopCapture = await seat.startCapture((on) => {
       const nth = codecs.push(undefined) - 1;
-      return startCaptureBridge(on, inv, lane, undefined, undefined, heard, undefined, (s, o) => { codecs[nth] = codecSeen(s, o) ?? codecs[nth]; });
+      return startCaptureBridge(on, inv, lane, createRefusalGate(), undefined, undefined, heard, undefined, (s, o) => { codecs[nth] = codecSeen(s, o) ?? codecs[nth]; });
     });
     const stopRecording = await seat.startRecording((on) => startRecording(on, inv, sink));
     check('the first page: no stream, no sound, nothing recorded', frames === 0 && chunks.length === 0 && activity.snapshot().firstTrackAt === undefined);

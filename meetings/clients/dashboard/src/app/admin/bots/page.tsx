@@ -43,14 +43,17 @@ import { vexaAPI } from "@/lib/api";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
 import { toast } from "sonner";
 import type { Meeting, MeetingStatus, Platform } from "@/types/vexa";
+import { botIsLive } from "@/types/vexa";
 
 const STATUS_CONFIG: Record<MeetingStatus, { label: string; color: string; icon: React.ElementType }> = {
   idle: { label: "Planned", color: "bg-gray-100 text-gray-700", icon: Clock },
   scheduled: { label: "Scheduled", color: "bg-blue-100 text-blue-700", icon: Clock },
+  queued: { label: "Queued", color: "bg-orange-100 text-orange-700", icon: Clock },
   requested: { label: "Requested", color: "bg-gray-100 text-gray-700", icon: Clock },
   joining: { label: "Joining", color: "bg-yellow-100 text-yellow-700", icon: Play },
   awaiting_admission: { label: "Waiting", color: "bg-orange-100 text-orange-700", icon: Clock },
   active: { label: "Active", color: "bg-green-100 text-green-700", icon: CheckCircle },
+  needs_help: { label: "Needs Help", color: "bg-amber-100 text-amber-700", icon: AlertTriangle },
   needs_human_help: { label: "Needs Help", color: "bg-amber-100 text-amber-700", icon: AlertTriangle },
   stopping: { label: "Stopping", color: "bg-slate-100 text-slate-700", icon: Loader2 },
   completed: { label: "Completed", color: "bg-blue-100 text-blue-700", icon: CheckCircle },
@@ -117,9 +120,7 @@ export default function AdminBotsPage() {
     }
   }, [stoppingBots, fetchData]);
 
-  const activeMeetings = meetings.filter(m =>
-    m.status === "requested" || m.status === "joining" || m.status === "awaiting_admission" || m.status === "active"
-  );
+  const activeMeetings = meetings.filter(m => botIsLive(m.status));
   const completedMeetings = meetings.filter(m => m.status === "completed");
   const failedMeetings = meetings.filter(m => m.status === "failed");
 
@@ -333,10 +334,10 @@ export default function AdminBotsPage() {
                 </TableHeader>
                 <TableBody>
                   {meetings.map((meeting) => {
-                    const statusConfig = STATUS_CONFIG[meeting.status];
+                    // A status this page does not know yet is shown by its own name.
+                    const statusConfig = STATUS_CONFIG[meeting.status] ?? { label: meeting.status, color: "bg-gray-100 text-gray-700", icon: Clock };
                     const StatusIcon = statusConfig.icon;
-                    const isActive = meeting.status === "requested" || meeting.status === "joining" ||
-                                   meeting.status === "awaiting_admission" || meeting.status === "active";
+                    const isActive = botIsLive(meeting.status);
                     const isStopping = stoppingBots.has(`${meeting.platform}:${meeting.platform_specific_id}`);
 
                     const duration = meeting.start_time && meeting.end_time

@@ -920,7 +920,7 @@ published; what is left of them is listed here.
   `v0.13.3`, rename any image overrides, and add the new repositories to a registry mirror. See
   [Image names from v0.13.3](/upgrade-image-names).
 
-- **Calls on your own media server (#1783).** `POST /bots {"platform":"vexa_call"}` starts an audio or video
+- **Calls on your own media server, experimental and off until you set it up (#1783).** `POST /bots {"platform":"vexa_call"}` starts an audio or video
   call on the deployment's own LiveKit server, an optional module (Compose profile `calls`, Helm
   `livekit.enabled`; not in Lite). Your application gives each participant a room token. A listener without a
   browser transcribes each participant's own audio, so attribution comes from the track, and the call is kept
@@ -1829,8 +1829,8 @@ Changes after 0.15.0. The release collector adds the pending fragments from `sha
 
 - **Compose obeys `VEXA_CAPTURE_SIGNAL_DEFAULT`.** Set to `false` in `.env`, it stops bots from keeping the raw sound, captions and speaker events of their meetings in the bucket. Compose used to pass the line to no service, so it did nothing. The default stays on, with recording off too; [Configuration](/configuration#captured-signal-tapes) says where the copy lies.
 
-- **The README and the docs say what leaves your servers.** With a token from vexa.ai the meeting's sound goes to our speech
-  service, with your own unit it does not, and a raw copy of it is kept also when recording is off. Both now stand beside the install steps, with the
+- **The README and the docs say what leaves your servers.** With a token from vexa.ai the meeting's sound goes to our hosted speech
+  service, which uses Cloudflare Workers AI; with your own unit it does not; and a raw copy of it is kept also when recording is off. Both now stand beside the install steps, with the
   setting that changes them. Sentences that promised more are gone.
 
 - **Meeting API: `GET /ready`.** It answers `503` when the database does not answer within two seconds or the transcript pipeline is stuck. The Helm chart's readiness probe asks it, so a pod that cannot reach the database gets no traffic after a minute (six failed probes; it was three) and none during its start. `/health`, which liveness asks, is unchanged: a database outage restarts nothing. Each replica keeps one more database connection for the question.
@@ -1880,6 +1880,67 @@ Changes after 0.15.0. The release collector adds the pending fragments from `sha
 
 - **The dashboard of your own installation no longer asks blog.vexa.ai for news.** Each signed-in browser asked for a list of
   notices about the hosted service. Only the hosted service (`NEXT_PUBLIC_HOSTED_MODE`) does so now.
+
+- **Your own Jitsi server can send a meeting's sound itself, with no bot in the room.** `"source": "jitsi_bridge"` in `POST /bots` uses it. Off until you declare the server in `VEXA_JITSI_SERVERS`. Jitsi shows nobody that the room is transcribed, so tell the people yourself. Not tried with a real server yet. See [the guide](/how-to/official-sources).
+
+- **Each participant's live audio, sent to your server.** Ask for it per meeting with `participant_audio: true` on `POST /bots`: a
+  bot in Google Meet opens a WebSocket to the address you saved and sends one stream per participant. The names are
+  inferred. Zoom is refused, because a participant there cannot refuse through the bot yet, and Microsoft Teams because it has
+  only a mixed sound. **Not available on Vexa's hosted service yet**; on your own server it is switched off until you switch it on.
+  Do not switch it on for a meeting that people can join late, unless you tell them yourself: the notice is posted once, and in our
+  test none of ten bots that joined later saw it. A name can be wrong, above all while two people speak at once: the guide has the figures.
+  No sound goes out before the notice stands in the meeting's chat, or while the bot cannot read the chat; no field changes that.
+  A request without `chat_stop_words` or `chat_notice` is refused with `422`, because then nobody could refuse, or know. See
+  [Receive each participant's live audio](/how-to/participant-audio).
+  Self-hosted: `VEXA_PARTICIPANT_AUDIO=true` (Helm: `meetingApi.participantAudio`) switches it on. Switch it
+  on after every service and the bot image are updated, and off before you go back: an older bot refuses a launch that asks
+  for this.
+
+- **A stop word in the meeting chat now ends the capture at once.** Before, the bot went on capturing while it left, sent
+  the speech it still held to be transcribed, and put the line and its writer in the transcript. Now it drops that
+  speech, does not store the last seconds of the recording, and does not publish the line. The meeting still
+  completes with `reason: chat_stop:<the word>`. See [Send a bot](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop).
+  The bot's log no longer holds who wrote in the chat and what.
+
+- **A bot can now wait until the meeting was told.** With `chat_notice_first: true` beside `chat_notice` on `POST /bots`,
+  nothing said or written before the notice is in the meeting's chat is transcribed, recorded or kept. A bot that cannot
+  post it leaves, with `reason: chat_notice_not_posted`. Google Meet and Jitsi. Off unless you ask for it. See
+  [Send a bot](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop).
+
+- **Jitsi: a chat line counts as posted only when it shows in the chat.** The bot now waits for it, up to 8 seconds, and the
+  line's status then says `failed` with `not_landed`. Before, a line handed to Jitsi was called `posted` at once. Where the
+  bot cannot read the chat, a line handed over still counts as posted.
+
+- **A calendar event no longer moves a meeting you planned by hand for another day (#1726).** When both use one meeting link, your plan keeps its time, and the bot goes to each in turn: the one that starts later is listed as waiting for the link until the other is over. A plan for the event's own time is still joined with it. See [Calendar sync](/how-to/calendar-sync).
+
+- **A new time you set on a meeting from your calendar is kept (#1726).** Calendar sync no longer puts the old time back, also for a time later than the event's. When the event itself moves in the calendar, the meeting follows it again. See [Calendar sync](/how-to/calendar-sync).
+
+- **Capture and chat log lines carry no names and no words.** What the bot logs while it reads speakers, captions and chat says how many characters or which numbered person, never the name or the text. The transcription step, and a bot in a call held in a LiveKit room, still name speakers in their own log lines.
+
+- **A Teams bot reads its microphone button before it mutes.** The mute shortcut is a toggle; it is no longer pressed on a microphone that is already off.
+
+- **A busy API no longer signs you out of the dashboard.** Only a refused key ends the sign-in; an overloaded or failing API keeps it.
+
+- **Health shows a failing speech service.** `/health` reports transcription as misconfigured when the speech service answers a test recording with an HTTP 5xx. Bots are still accepted. See [Custom STT](/how-to/custom-stt).
+
+- **Deleting a meeting also removes its title and the people in it.** The meeting's entry stays with its link, times,
+  settings, how the bot's visit went and the hosts that were sent participants' sound. The title, the calendar invitation with the invited people, `metadata`,
+  connected documents, chat messages and the people it was shared with are now deleted with it. Meetings deleted
+  earlier are not changed. A field of the entry that Vexa has no rule for goes too, and the Meeting API's log names it once
+  (`meeting_erase_unlisted_fields`), without what it held. See
+  [what is stored](/security-compliance#what-is-stored-and-by-what-default).
+
+- **Exporting a meeting with a screen recording answers what to do, not `500`.** A bundle cannot carry a screen
+  recording that is kept only as a playlist: the export now answers `409` and says to use `media=false`. When the same
+  recording also has the picture in one file, the meeting is exported with that file.
+
+- **A bot that dies is noticed within seconds.** The runtime looks for bots that ended by themselves every ten seconds and
+  reports them. Before, the end was found only when the meeting had been quiet for five minutes.
+
+- **Words that live recognition missed can be taken from the recording. Off by default.** Where the speech backend refused
+  some sound or did not answer, and the meeting has a recording, `TRANSCRIPT_GAP_WORDS_INTERVAL_S` above `0` has just those
+  stretches transcribed after the meeting and adds the words. It is charged to nobody. A meeting whose recording was
+  transcribed on request is left as it is.
 
 ## 0.13 — Minutes
 

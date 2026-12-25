@@ -6,9 +6,11 @@ Every delete is read back: ``erase_objects`` lists again, and whatever is still 
 """
 from __future__ import annotations
 
+from functools import partial
 from typing import Iterable, Optional
 
 from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.meeting.retention.hold import HeldStorage
 from vexa_meeting_api.outputs.recordings.errors import MeetingErased, ObjectsLeft
 from vexa_meeting_api.outputs.recordings.signal_tapes import signal_meeting_prefix
 from vexa_meeting_api.outputs.recordings.storage_keys import recording_stores
@@ -22,7 +24,7 @@ async def erase_objects(storage: Storage, keys: Iterable[str], *, prefix: Option
                         named: Iterable[str] = (), keep: Iterable[str] = ()) -> list[str]:
     """Delete ``keys``, then list again: ``ObjectsLeft`` when anything but ``keep`` is still under
     ``prefix``, or anything at one of the ``named`` keys. Returns the keys deleted. Existence is asked with ``list``, which raises on a
-    store fault; ``exists`` answers False for one."""
+    store fault, as ``exists`` does."""
     keys = list(keys)
     for key in keys:
         await storage.delete(key)
@@ -114,7 +116,7 @@ async def delete_owned_recording(
     repo: RecordingRepo, storage: Storage, *, user_id: int, recording_id: int
 ) -> Optional[dict]:
     """Delete one caller-owned recording; unknown and unowned ids are indistinguishable (None).
-    Raises ``MeetingNotTerminal`` while the meeting may still record.
+    Raises ``MeetingNotTerminal`` while the meeting may still record, ``HoldRefusal`` under a legal hold.
 
     Storage deletion completes before the atomic JSONB mutation.  A storage exception therefore
     leaves the recording metadata intact for a safe retry. A recording kept in another store is
@@ -127,14 +129,15 @@ async def delete_owned_recording(
     if recording is None:
         return None
     meeting_id = int(recording["meeting_id"])
-    deleted_keys = await delete_recording_objects(storage, recording)
+    held = HeldStorage(storage, partial(repo.deleting, user_id, meeting_id))
+    deleted_keys = await delete_recording_objects(held, recording)
 
     def _remove(current: list[dict]):
         remaining = [r for r in current if r.get("id") != recording_id]
         return remaining, len(remaining) != len(current)
 
     try:
-        await repo.mutate_recordings(meeting_id, _remove)
+        await repo.mutate_recordings(meeting_id, _remove, deleting=True)
     except MeetingErased:
         # The whole meeting's recordings are being deleted too. That delete owns the metadata now
         # and removes this entry with the rest; this recording's objects are already gone.

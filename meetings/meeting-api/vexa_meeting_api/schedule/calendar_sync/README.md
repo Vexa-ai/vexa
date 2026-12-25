@@ -18,15 +18,20 @@ domain).
   events still import honestly; only recognized links arm auto-join.
 - `sync_user(store, user_id, parsed, auto_join_default, …)` → upserts through the SAME planned-meeting
   store primitives `POST /meetings` uses (advisory-locked). Intent rows follow the feed; FSM rows
-  are never touched; a manual plan on the same link is ADOPTED (uid stamped), not duplicated;
+  are never touched; a manual plan on the same link and at the same time (within five minutes), or
+  with no time, is ADOPTED (uid stamped), not duplicated; one for another time keeps its time and
+  takes its place among the events on that link: an armed event before it gets the link, and the plan gets it
+  back when that event is over (`data.auto_join_waiting.link` remembers it);
   vanished/cancelled UIDs retire their still-planned rows. When two different events carry one link,
   the armed one that starts first holds it; the other keeps a link-less row and takes the link
   on the sweep after the holder is over. `data.auto_join_waiting` (`{code: "link_in_use", message}`)
   says so on that row. It is not a failure, and it names nothing of the other event: a row is read by
   people who may not see that one.
-  Two rules the whole-row semantics rest on:
+  Three rules the whole-row semantics rest on:
   `auto_join` is DERIVED from the connected calendars' policy **unless** the user pinned it on that
-  row (`data.auto_join_user_set`, written by `PATCH /meetings/{id}`), and rows imported before plural
+  row (`data.auto_join_user_set`, written by `PATCH /meetings/{id}`). A `scheduled_at` the user set there
+  is kept, with the event's own time beside it (`data.calendar_scheduled_at`), until the event gets another
+  time; an event that is over does not end a later time the user set. Rows imported before plural
   calendars — bare `data.calendar_uid`, no sources — are claimed only by the `legacy=True` connection,
   which is also the one that may retire them. A finished occurrence (the bot was there, or the user
   stopped it or had switched it off) is not planned again, and takes over no other plan, whether of its
@@ -75,7 +80,7 @@ The `calendar-sync` loop (`boot/loops_outbound.py`) runs one sweep per `CALENDAR
 (default 300 s): configs → grouped by user → up to `CALENDAR_SYNC_CONCURRENCY` (`sweep.py`) users at a time,
 each reading its meeting rows ONCE and threading them through that user's calendars over one shared
 pinned client (per-user try/except — one bad feed never stalls the sweep) → WS frames per changed
-row → `cal:sync:{user_id}` redis stamp (`last_sync`/`last_error`/counts, read back by the terminal's
+row → `cal:sync:{user_id}` redis stamp (`last_sync`/`last_error`/counts, read back by the dashboard's
 calendar popover). A config arrives in one of three shapes: live (feed URL), `deleted` (tombstone),
 or `paused` (`enabled: false`) — the latter two parse as an empty feed, so a disconnected or paused
 calendar leaves no meeting armed. Unset `ADMIN_API_URL`/`INTERNAL_API_SECRET` → the loop no-ops

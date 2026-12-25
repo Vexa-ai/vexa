@@ -282,7 +282,7 @@
   "../broker/tests/test_mail_form.py": "7626e904dee58bdecd7f4b33be2d2ecc7f7eb417f2f863186018f01a2d0acb9f",
   "../broker/tests/test_meeting_url.py": "267e2559df5bd57e4e52dd6521a5c59e226669b993ab2c1bafb30c2f19be8a8f",
   "../broker/tests/test_meetings_calls.py": "531261100c0cac5c18605bf55190858cc0416fa2baa93c355cc563fcff48a6be",
-  "../broker/tests/test_metadata_schema_sealed.py": "fdea6229168e269ed6a239159af57bd83f2a869e6edeeb60fa81fbf1e2ee6231",
+  "../broker/tests/test_metadata_schema_sealed.py": "cc00dda4fea3095fba3f942f248984e20ca8b394ca282c884ff8c46b1434eb86",
   "../broker/tests/test_oauth_engine.py": "644e3d723dc2745e6ba6a8dc49d6d148d7b12b4cda35258f53c07048e30aa82c",
   "../broker/tests/test_own_keys.py": "59f3020f6ed052716c30de055f3595bc42ea7012864aa9d6c07c1bcd6d2d061d",
   "../broker/tests/test_own_oauth.py": "5709d99de75e15a1241147234eb3d6cb3a7f8f326739b2241b0708bdb3972e64",

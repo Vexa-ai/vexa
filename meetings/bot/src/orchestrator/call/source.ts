@@ -29,9 +29,11 @@ export interface CallSource {
 
 export interface CallSourceOptions {
   room: CallRoom;
-  /** One frame for the lane: its channel, the speaker's name, mono 16 kHz samples, and the time
-   *  it arrived (the room delivers in real time). */
-  feed: (channel: number, name: string, pcm: Float32Array, tsMs: number) => void;
+  /** One frame for the lane: its channel, the speaker's name, mono 16 kHz samples, the time it
+   *  arrived (the room delivers in real time), and the participant it belongs to. */
+  feed: (channel: number, name: string, pcm: Float32Array, tsMs: number, identity: string) => void;
+  /** A participant asked to be left out of the transcript, or back in. */
+  onChoice?: (identity: string, out: boolean) => void;
   /** The room emptied or never filled. Called once. */
   onEmpty: (why: 'everyone_left' | 'nobody_joined' | 'room_closed') => void;
   /** How long an empty room is given for someone to come back. */
@@ -85,7 +87,7 @@ export function createCallSource(opts: CallSourceOptions): CallSource {
     if (!s) {
       s = { channel: channels.size, name: label(p.name || p.identity), frames: 0, audioSeconds: 0, silentFrames: 0 };
       channels.set(key, s);
-      log(`[bot] call: ${s.name} on channel ${s.channel}`);
+      log(`[bot] call: ${screen ? 'a shared screen' : 'a participant'} on channel ${s.channel}`);
     } else if (p.name && label(p.name) !== s.name) {
       s.name = label(p.name);
     }
@@ -104,6 +106,9 @@ export function createCallSource(opts: CallSourceOptions): CallSource {
       present.delete(p.identity);
       if (present.size === 0 && !ended) arm(p.left === 'leave' ? Math.min(LEAVE_GRACE_MS, opts.emptyGraceMs) : opts.emptyGraceMs, 'everyone_left');
     },
+    participantChose(p, out) {
+      if (!stopped) opts.onChoice?.(p.identity, out);
+    },
     audio(p, frame) {
       if (ended || stopped) return;
       const s = channelOf(p);
@@ -113,7 +118,7 @@ export function createCallSource(opts: CallSourceOptions): CallSource {
       s.frames++;
       s.audioSeconds += pcm.length / TARGET_RATE;
       // The listener stamps each frame as it arrives: the room delivers in real time.
-      opts.feed(s.channel, s.name, pcm, now());
+      opts.feed(s.channel, s.name, pcm, now(), p.identity);
     },
     disconnected(reason) {
       log(`[bot] call: room disconnected (${reason})`);
@@ -124,6 +129,8 @@ export function createCallSource(opts: CallSourceOptions): CallSource {
   return {
     async start() {
       await opts.room.connect(handlers);
+      // Stopped while it was connecting: the stop's leave came too early to take, so the room is left now.
+      if (stopped) { await opts.room.disconnect().catch(() => { /* best-effort */ }); return; }
       if (!everJoined) arm(opts.firstJoinTimeoutMs, 'nobody_joined');
     },
     async stop() {

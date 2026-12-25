@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from vexa_meeting_api.meeting.retention.fakes import InMemoryHoldCheck
 from vexa_meeting_api.outputs.recordings.errors import MeetingErased, MeetingNotTerminal
 
 
@@ -31,8 +32,8 @@ class InMemoryStorage:
         self._clock = 0.0
         self.deleted: list[str] = []
 
-    async def upload(self, key: str, data: bytes, *, content_type: str) -> None:
-        self.blobs[key] = data
+    async def upload(self, key: str, data, *, content_type: str) -> None:
+        self.blobs[key] = data if isinstance(data, bytes) else data.read()
         self.content_types[key] = content_type
         self._clock += 1.0
         self.mtimes[key] = self._clock
@@ -81,13 +82,14 @@ class InMemoryStorage:
         return key in self.blobs
 
 
-class InMemoryRecordingRepo:
+class InMemoryRecordingRepo(InMemoryHoldCheck):
     """A dict-backed ``RecordingRepo``. ``seed`` plants a meeting + its bot session."""
 
     def __init__(self):
         # meeting_id -> {user_id, recordings: [...]}; session_uid -> meeting_id
         self._meetings: dict[int, dict] = {}
         self._sessions: dict[str, int] = {}
+        self._holds: list[dict] = []
 
     def seed(
         self, *, meeting_id: int, user_id: int, session_uid: str, status: str = "active",
@@ -144,7 +146,7 @@ class InMemoryRecordingRepo:
     async def get_recordings(self, meeting_id: int) -> list[dict]:
         return list(self._meetings.get(meeting_id, {}).get("recordings", []))
 
-    async def mutate_recordings(self, meeting_id: int, mutator, *, by_bot: bool = False):
+    async def mutate_recordings(self, meeting_id: int, mutator, *, by_bot: bool = False, deleting: bool = False):
         # Read the LIVE list, apply, write back — synchronously (no await), so it is atomic within the
         # event loop (mirrors the SQL adapter's row-locked read→modify→write; G3).
         # An erased meeting refuses the write before the mutator runs (``MeetingErased``), as the SQL
@@ -154,11 +156,29 @@ class InMemoryRecordingRepo:
             raise MeetingErased(meeting_id)
         recordings = list(self._meetings[meeting_id].get("recordings", []))
         new_recordings, result = mutator(recordings)
+        from vexa_meeting_api.outputs.recordings.record import settle_deleted_sessions
+
+        settle_deleted_sessions(self._meetings[meeting_id], recordings, list(new_recordings),
+                                by_bot=by_bot, deleting=deleting)
         self._meetings[meeting_id]["recordings"] = list(new_recordings)
         return result
 
     async def owner_of(self, meeting_id: int) -> Optional[int]:
         return self._meetings.get(meeting_id, {}).get("user_id")
+
+    async def meeting_ended(self, meeting_id: int) -> bool:
+        from vexa_meeting_api.outputs.recordings.record import ENDED_STATUSES
+
+        return self._meetings.get(meeting_id, {}).get("status") in ENDED_STATUSES
+
+    async def how_it_ended(self, session_uid: str) -> Optional[dict]:
+        mid = self._sessions.get(session_uid)
+        meeting = self._meetings.get(mid)
+        newest = [s for s, m in self._sessions.items() if m == mid][-1:]
+        if (meeting is None or newest != [session_uid] or self._erased(mid)
+                or meeting["status"] not in ("completed", "failed")):
+            return None
+        return {"status": meeting["status"], "data": meeting["data"], "words": bool(meeting["data"].get("words"))}
 
     async def prepare_recording_deletion(self, user_id: int, recording_id: int) -> Optional[dict]:
         for meeting_id, meeting in self._meetings.items():
@@ -171,6 +191,7 @@ class InMemoryRecordingRepo:
                 continue
             if meeting.get("status") not in ("completed", "failed"):
                 raise MeetingNotTerminal()
+            self._assert_not_held(user_id, meeting_id)
             prepared = {**recording, "deletion_pending": True, "meeting_id": meeting_id}
             meeting["recordings"] = [
                 prepared if r.get("id") == recording_id else r
@@ -178,6 +199,10 @@ class InMemoryRecordingRepo:
             ]
             return prepared
         return None
+
+    async def recording_holders(self, recording_id: int) -> list[dict]:
+        return [{"meeting_id": mid, "user_id": m.get("user_id"), "recording": r}
+                for mid, m in self._meetings.items() for r in m.get("recordings", []) if r.get("id") == recording_id]
 
     async def list_meeting_recordings(self, user_id: int) -> list[dict]:
         out: list[dict] = []

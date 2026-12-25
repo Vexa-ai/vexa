@@ -4,7 +4,8 @@
 //   node shared/checks/fast.mjs [fast|full] [<name>] [--since <commit>]
 //
 // The fast parts run at once, and all of them run to the end, so one run names everything that is
-// wrong. Exit 0 when every part passed, 1 when one failed, 2 when the call names nothing to run.
+// wrong. Exit 0 when every part passed, 1 when one failed, 2 when the call names nothing to run or
+// there is no commit to compare with; then no part has started.
 
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -30,8 +31,14 @@ if (words.length || prefix.startsWith("-")) usage(`not understood: ${[prefix, ..
 const event = process.env.GITHUB_EVENT_NAME;
 let since;
 // Without a commit to compare with (a new branch's push names zeros), it is where the branch left main.
-const sinceCommit = () => (since ??= given && !/^0+$/.test(given) ? given
-  : execFileSync("git", ["merge-base", "origin/main", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim());
+const mergeBase = () => {
+  try { return execFileSync("git", ["merge-base", "origin/main", "HEAD"], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim(); }
+  catch (e) {
+    const said = String(e.stderr || e.message || "").trim().split("\n").pop();
+    return usage(`no commit to compare with: git merge-base origin/main HEAD failed (${said}). Fetch origin/main, or name a commit with --since <commit>`);
+  }
+};
+const sinceCommit = () => (since ??= given && !/^0+$/.test(given) ? given : mergeBase());
 const FILL = {
   "{since}": () => [sinceCommit()],
   // In Actions the script reads the pull request's own commits from the event.
@@ -45,11 +52,13 @@ const parts = readFileSync(join(HERE, "parts"), "utf8").split("\n")
   // A push's sign-off is checked by sign-off.yml.
   .filter((p) => !(event === "push" && p.command.includes("{commits}")));
 if (!parts.length) usage(`no part of \`parts\` begins with "${prefix}"`);
+// Every command is filled in before the first one starts, so a call that cannot be run starts none.
+for (const p of parts) p.argv = p.command.split(/\s+/).flatMap((w) => (FILL[w] ? FILL[w]() : [w]));
 
 const started = performance.now();
-const run = ({ name, command }) => new Promise((done) => {
+const run = ({ name, argv }) => new Promise((done) => {
   const t = performance.now();
-  const [bin, ...rest] = command.split(/\s+/).flatMap((w) => (FILL[w] ? FILL[w]() : [w]));
+  const [bin, ...rest] = argv;
   let out = "";
   const child = spawn(bin === "node" ? process.execPath : bin, rest, { cwd: ROOT });
   child.stdout.on("data", (c) => { out += c; });

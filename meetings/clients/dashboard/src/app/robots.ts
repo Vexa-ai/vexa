@@ -1,9 +1,12 @@
-// Tells search engines which pages to leave out.
+// Tells search engines which pages to leave out, and where this deployment's list of pages is.
 import { MetadataRoute } from "next";
+import { siteAddress } from "@/lib/site-address";
+
+// Built for each request, so the address is the running deployment's and not the build's.
+export const dynamic = "force-dynamic";
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://dashboard.vexa.ai";
-
+  const address = siteAddress();
   return {
     rules: [
       {
@@ -12,7 +15,6 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ["/api/", "/admin/", "/auth/"],
       },
     ],
-    sitemap: `${baseUrl}/sitemap.xml`,
+    ...(address ? { sitemap: `${address}/sitemap.xml` } : {}),
   };
 }
-

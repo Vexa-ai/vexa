@@ -1,13 +1,14 @@
 // The page of a person's webhook, its secret and its deliveries.
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Webhook,
   Loader2,
   Eye,
   EyeOff,
   RotateCw,
+  Copy,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,15 +22,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { useWebhookStore, type WebhookDeliveryStatus } from "@/stores/webhook-store";
+import { useWebhookStore, webhookSettings, type WebhookDeliveryStatus } from "@/stores/webhook-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/lib/utils";
+import { storedDestinationKey } from "@/lib/webhook-form";
 
 const WEBHOOK_EVENTS = [
   { key: "meeting.completed", label: "meeting.completed", defaultEnabled: true },
   { key: "meeting.started", label: "meeting.started", defaultEnabled: false },
   { key: "bot.failed", label: "bot.failed", defaultEnabled: false },
+  { key: "bot.waiting_for_admission", label: "bot.waiting_for_admission", defaultEnabled: false },
   { key: "meeting.status_change", label: "meeting.status_change", defaultEnabled: false },
+  { key: "transcript.speaker_erased", label: "transcript.speaker_erased", defaultEnabled: false },
 ];
 
 function StatusDot({ status }: { status: WebhookDeliveryStatus }) {
@@ -47,7 +51,8 @@ function StatusDot({ status }: { status: WebhookDeliveryStatus }) {
 }
 
 function StatusBadge({ code }: { code: number | null }) {
-  if (code === null) return <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-red-900/30 text-red-300">timeout</span>;
+  // No HTTP answer is recorded; the row's outcome says what happened to the send.
+  if (code === null) return <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-muted text-muted-foreground">no answer</span>;
   const isSuccess = code >= 200 && code < 300;
   return (
     <span
@@ -62,7 +67,7 @@ function StatusBadge({ code }: { code: number | null }) {
 }
 
 function formatResponseTime(ms: number | null): string {
-  if (ms === null) return "30s";
+  if (ms === null) return "";
   if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s`;
   return `${ms}ms`;
 }
@@ -94,6 +99,8 @@ export default function WebhooksPage() {
     saveConfig: saveWebhookConfig,
     testWebhook,
     rotateSecret,
+    revealedSecret,
+    clearRevealedSecret,
   } = useWebhookStore();
 
   const [webhookUrl, setWebhookUrl] = useState("");
@@ -116,13 +123,23 @@ export default function WebhooksPage() {
     }
   }, [user?.id, fetchDeliveries, fetchWebhookConfig]);
 
-  // Sync webhook config to local state
+  // A rotated secret is readable only on the visit that rotated it: cleared when the page opens, so an
+  // answer that came after the person left is not shown later, and when it closes.
   useEffect(() => {
-    if (webhookConfig) {
-      setWebhookUrl(webhookConfig.endpoint_url || "");
-      setWebhookSecret(webhookConfig.signing_secret_masked || "");
-      setWebhookEvents(webhookConfig.events || {});
-    }
+    clearRevealedSecret();
+    return clearRevealedSecret;
+  }, [clearRevealedSecret]);
+
+  // The form takes the stored address and events when they change on the server, and only then:
+  // rotating the secret answers with a new config whose address and events are the same, and the
+  // person's unsaved edits stay.
+  const shownDestination = useRef<string | null>(null);
+  useEffect(() => {
+    const key = storedDestinationKey(webhookConfig);
+    if (!webhookConfig || key === shownDestination.current) return;
+    shownDestination.current = key;
+    setWebhookUrl(webhookConfig.endpoint_url || "");
+    setWebhookEvents(webhookConfig.events || {});
   }, [webhookConfig]);
 
   const handleTestWebhook = async () => {
@@ -152,8 +169,6 @@ export default function WebhooksPage() {
       toast.success("Signing secret rotated", {
         description: "The new secret is active immediately.",
       });
-      setShowSecret(true);
-      setTimeout(() => setShowSecret(false), 10000);
     } catch (error) {
       toast.error("Failed to rotate secret", { description: (error as Error).message });
     } finally {
@@ -163,10 +178,8 @@ export default function WebhooksPage() {
 
   const handleSaveWebhookConfig = async () => {
     try {
-      await saveWebhookConfig({
-        endpoint_url: webhookUrl,
-        events: webhookEvents,
-      });
+      await saveWebhookConfig(webhookSettings(webhookUrl, webhookEvents, webhookSecret));
+      setWebhookSecret("");
       toast.success("Webhook settings saved");
     } catch (error) {
       toast.error("Failed to save settings", { description: (error as Error).message });
@@ -234,7 +247,7 @@ export default function WebhooksPage() {
                 type={showSecret ? "text" : "password"}
                 value={webhookSecret}
                 onChange={(e) => setWebhookSecret(e.target.value)}
-                placeholder="whsec_... or enter your own secret"
+                placeholder={webhookConfig?.signing_secret_masked || "whsec_... or enter your own secret"}
                 className="flex-1 font-mono text-sm"
               />
               <Button
@@ -261,8 +274,31 @@ export default function WebhooksPage() {
                 )}
               </Button>
             </div>
+            {revealedSecret && (
+              <div className="rounded-lg bg-emerald-950/30 border border-emerald-800/30 p-3 space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  New signing secret. Copy it now: it is not shown again.
+                </p>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 bg-muted rounded px-3 py-2 text-xs font-mono break-all">
+                    {revealedSecret}
+                  </code>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      navigator.clipboard.writeText(revealedSecret);
+                      toast.success("Copied to clipboard");
+                    }}
+                  >
+                    <Copy className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
             <p className="text-[11px] text-muted-foreground">
-              Use this secret to verify webhook signatures.
+              Use this secret to verify webhook signatures. Leave the field empty to keep the stored secret. An
+              endpoint saved with no secret gets one made for it, which is not shown: rotate it to read a new one.
             </p>
           </div>
 

@@ -155,14 +155,20 @@ function checkWebhook(root, errs) {
       const event = { ...completed, data: { ...completed.data, meeting: { ...completed.data?.meeting, data: golden } } };
       const bad = sent("MeetingData", golden) || sent("Envelope", event) || kept(event);
       if (bad) errs.push(`${at}: the broker's hook does not take a completed meeting that carries it: ${bad}`);
+    } else if (shape === "SpeakerErasedData") {
+      const event = { ...completed, event_type: "transcript.speaker_erased", data: golden };
+      const bad = sent(shape, golden) || sent("Envelope", event) || kept(event);
+      if (bad) errs.push(`${at}: the broker's hook does not take the event that carries it: ${bad}`);
+    } else if (shape === "Waiting") {
+      // Never delivered alone: it is the `data.waiting` of a bot.waiting_for_admission Envelope.
+      const waiting = readJson(root, `${WEBHOOK}/golden/Envelope.bot-waiting-for-admission.json`);
+      const event = { ...waiting, data: { ...waiting.data, waiting: golden } };
+      const bad = sent(shape, golden) || sent("Envelope", event) || kept(event);
+      if (bad) errs.push(`${at}: the broker's hook does not take the event that carries it: ${bad}`);
     } else if (shape === "SignatureHeaders") {
       for (const [field, format] of Object.entries(SHA256_TS))
         if (!format.test(header(golden, spec[field]) ?? ""))
           errs.push(`${at}: ${spec[field]} (the hook's ${field}) is missing or not in the shape of ${spec.format}`);
-    } else if (shape === "MeetingData") {
-      // Part of an Envelope's open `data`, which the hook takes as it is: held to the contract alone.
-      const bad = sent(shape, golden);
-      if (bad) errs.push(`${at}: not a webhook.v1 ${shape}: ${bad}`);
     } else errs.push(`${at}: ${shape} is a shape this check does not compare with the broker's hook`);
   }
   return { goldens: goldens.length, events: items?.length ?? 0 };

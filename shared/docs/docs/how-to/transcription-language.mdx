@@ -59,7 +59,7 @@ list 99. A key with scope `bot` or `tx` can read it.
 |---|---|---|
 | **Meeting** | `language` / `allowed_languages` on `POST /bots`; the same arguments of the MCP tool `request_meeting_bot` | whoever sends the bot |
 | **Person** | `PUT /user/transcription` | each person, for their own bots |
-| **Your history** | nothing to set: with no person default, the languages your last 10 finished meetings were spoken in (each at least 5% of their lines, 2 or 3 of them) | automatic |
+| **Your history** | off unless the deployment sets `VEXA_LANGUAGE_HISTORY_TIER=on` in meeting-api's own environment (Compose and Helm do not pass it from `.env` or the chart's values; on Helm use `meetingApi.extraEnv`); then, with no person default, the languages your last 10 finished meetings were spoken in (each at least 5% of their lines, 2 or 3 of them) | the operator switches it on |
 | **Deployment** | Helm `meetingApi.transcriptionLanguage` / `meetingApi.transcriptionAllowedLanguages`; env `DEFAULT_TRANSCRIPTION_LANGUAGE` / `DEFAULT_TRANSCRIPTION_ALLOWED_LANGUAGES` | the operator |
 
 The first level that sets anything decides the whole setting: **meeting, then person, then your
@@ -128,7 +128,7 @@ starts. It refuses to start on a value it cannot use, such as `German`, `de, en`
 language that is not in the list, and its log names the variable and the fix.
 
 Both keys, with their defaults, are listed in [Configuration → Transcription](/configuration#transcription-stt)
-and in the Helm values table ([`meetings/shared/deploy/helm/README.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.1/meetings/shared/deploy/helm/README.md#configuration-that-matters)).
+and in the Helm values table ([`meetings/shared/deploy/helm/README.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/shared/deploy/helm/README.md#configuration-that-matters)).
 
 ## Limits
 
@@ -159,7 +159,7 @@ and in the Helm values table ([`meetings/shared/deploy/helm/README.md`](https://
    (`422` if refused). It then reads the person's default out of the bot-context answer it already
    fetches from identity, and the deployment default from its environment. It takes the first level that
    is set.
-   When neither the meeting nor the person sets anything, it counts the languages of the transcript
+   When neither the meeting nor the person sets anything and `VEXA_LANGUAGE_HISTORY_TIER` is on, it counts the languages of the transcript
    segments of the person's last 10 completed meetings, from meeting-api's own tables. Two or three
    languages that each hold at least 5% of at least 50 segments become a restricted list with no pinned
    language (source `history`). This level comes before the deployment default and is not narrowed by
@@ -187,7 +187,7 @@ and in the Helm values table ([`meetings/shared/deploy/helm/README.md`](https://
 | The deployment default | the operator (Helm values or env) | meeting-api |
 | The history level | nobody: computed at spawn from the person's completed meetings' segments, never stored apart from the meeting's setting | meeting-api |
 
-**Contracts and routes.** [`transcription-language.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/meetings/shared/contracts/transcription-language.v1)
+**Contracts and routes.** [`transcription-language.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/contracts/transcription-language.v1)
 defines the setting, its levels, the stored shape and the live change, with goldens. `invocation.v1`
 already carried `language` and `allowedLanguages`, and `acts.v1` already carried `reconfigure`. Neither
 changed. The routes are `POST /bots`, `PUT /bots/{platform}/{native_meeting_id}/config` (api.v1 path,
@@ -210,8 +210,7 @@ The person's default is in identity. The meeting level is on the request.
   `gate:dataflow`.
 - **No duplication of the rule.** The levels are resolved in one place, `request_bot`, which every spawn
   path reaches. No client, flow or tool resolves defaults itself: the dashboard and the email flow send
-  nothing when no override is chosen. Ungated: reviewed. The flow test
-  `test_the_invited_bot_is_spawned_with_the_link_alone` pins that the invitation path sends no language.
+  nothing when no override is chosen. Ungated: reviewed.
 - **P14, P18 (config validated at boot, fail loud).** The deployment default is validated when
   meeting-api starts, and a refused value stops the boot naming the fix. A live change that reaches no
   bot is a `409` that changes nothing, and is never stored as if it had been applied (P21). The bot

@@ -2,7 +2,8 @@
 
 The body replaces the running setting (transcription-language.v1 `ConfigUpdate`, answered with `ConfigAccepted`).
 The stored setting is what the bot runs with, never what somebody asked for: it is written only for the bots that
-received the command.
+received the command. A bot that received it runs it even when its row could not be written: that row keeps the
+setting before, and the change is logged with the rows not written.
 """
 from __future__ import annotations
 
@@ -18,10 +19,12 @@ from vexa_meeting_api.bots.commands import (
     bot_command_channel,
     require_platform,
 )
+from vexa_meeting_api.bots.spawn.ports import is_leaving
 from vexa_meeting_api.doors.inbound.caller import resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import live_bot_guard
 from vexa_meeting_api.doors.outbound.workspace_roles import EDITOR_ROLES, RoleUnavailable, WorkspaceRoles
 from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.meeting.tables.statuses import BOT_RUNNING_STATUSES
 
 CONFIG_PATH = "/bots/{platform}/{native_meeting_id}/config"
 
@@ -30,7 +33,8 @@ RECONFIGURABLE_PLATFORMS = frozenset({"google_meet", "zoom", "teams", "jitsi", "
                                       "nextcloud_talk"})
 
 #: Rows with a bot that may be listening. A `stopping` bot is leaving; a planned row has no bot.
-RECONFIGURABLE_STATUSES = ("requested", "joining", "awaiting_admission", "active", "needs_human_help")
+#: A row of another of these statuses whose bot was asked to leave (`is_leaving`) is left out too.
+RECONFIGURABLE_STATUSES = tuple(sorted(BOT_RUNNING_STATUSES - {"stopping"}))
 
 
 @runtime_checkable
@@ -70,12 +74,12 @@ def build_reconfigure_router(repo: ReconfigureRows, publisher: CommandPublisher,
             raise HTTPException(status_code=404, detail="No active bot for this meeting")
         delivered = await _tell_bots(publisher, rows, tlang.reconfigure_act(setting, task))  # 503, 409
         effective = {**setting.as_dict(), "source": "meeting"}
-        for row in delivered:
-            await repo.merge_meeting_data(row["id"], {"transcription_language": effective})
+        not_stored = [row["id"] for row in delivered
+                      if not await _store_language(repo, row["id"], effective, user_id)]
         log_event("bot_language_changed", audience="user", span="bots.config",
                   user_id=user_id, meeting_id=str(delivered[0]["id"]),
                   fields={"language": setting.language, "allowed_languages": list(setting.allowed_languages),
-                          "bots": len(delivered)})
+                          "bots": len(delivered), "not_stored": len(not_stored)})
         return {
             "meeting_id": delivered[0]["id"],
             "platform": platform,
@@ -98,8 +102,13 @@ def _read_request(platform: str, body: Any) -> tuple:
 
 async def _own_rows(repo: ReconfigureRows, user_id: int, platform: str, native_meeting_id: str) -> list[dict]:
     """The caller's own rows for the room whose bot may be listening."""
-    return [r for r in await repo.find_active_rows(user_id, platform, native_meeting_id)
-            if r.get("status") in RECONFIGURABLE_STATUSES]
+    return [r for r in await repo.find_active_rows(user_id, platform, native_meeting_id) if _listening(r)]
+
+
+def _listening(row: dict) -> bool:
+    """The row has a bot that may be listening and was not asked to leave."""
+    status = row.get("status")
+    return status in RECONFIGURABLE_STATUSES and not is_leaving(status, (row.get("data") or {}).get("stop_requested"))
 
 
 async def _editable_member_rows(repo: ReconfigureRows, roles: WorkspaceRoles, user_id: int, platform: str,
@@ -114,7 +123,7 @@ async def _editable_member_rows(repo: ReconfigureRows, roles: WorkspaceRoles, us
     editable: list[dict] = []
     refused_role: Optional[str] = None
     for row in await repo.find_active_rows_bound(platform, native_meeting_id, sorted(member_of)):
-        if row.get("status") not in RECONFIGURABLE_STATUSES:
+        if not _listening(row):
             continue
         try:
             role = await roles.role_of(user_id, str((row.get("data") or {}).get("workspace_id") or ""))
@@ -131,6 +140,18 @@ async def _editable_member_rows(repo: ReconfigureRows, roles: WorkspaceRoles, us
             "only the meeting's owner or an owner or contributor of its workspace can change the "
             f"transcription language (your role: {refused_role})"))
     return editable
+
+
+async def _store_language(repo: ReconfigureRows, meeting_id: int, effective: dict, user_id: int) -> bool:
+    """Write the setting a bot now runs with to its row; whether it was written. The bot already has it, so a
+    failed write is logged and the other rows are still written."""
+    try:
+        await repo.merge_meeting_data(meeting_id, {"transcription_language": effective})
+    except Exception as e:  # noqa: BLE001
+        log_event("bot_language_store_failed", audience="system", level="warning", span="bots.config",
+                  user_id=user_id, meeting_id=str(meeting_id), fields={"error_type": type(e).__name__})
+        return False
+    return True
 
 
 async def _tell_bots(publisher: CommandPublisher, rows: list[dict], act: dict) -> list[dict]:

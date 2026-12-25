@@ -8,7 +8,10 @@ two channels, the one stream, append only — and the invocation carries that us
 service connection meeting-api uses. No other key, channel or command is in a bot's reach; the user is
 removed when the session reaches a terminal state, and any left behind is removed once it is older
 than the MeetingToken it was minted beside. Redis keeps no user across a restart, so :meth:`restore`
-defines again every user still in the index; the password is derived from
+defines again every user still in the index. A Redis that came back without its data has neither the
+index nor :data:`KEPT_KEY`; then the users of the sessions the meetings table holds as running are
+defined too, each kept for the usual age from that moment (a longer MeetingToken is not known there, so
+such a bot loses its user at that age). The password is derived from
 ``BOT_REDIS_PASSWORD_SECRET`` and the session, so a live bot's credential is valid again without telling
 it anything. Earlier releases derived it the same way from ``ADMIN_TOKEN``.
 
@@ -21,7 +24,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import time
-from typing import Callable, Optional
+from typing import Awaitable, Callable, Iterable, Optional
 from urllib.parse import quote, urlsplit, urlunsplit
 
 #: A bot's Redis user outlives its MeetingToken by this long, then goes on the next spawn.
@@ -30,6 +33,8 @@ USER_PREFIX = "vexa-bot-"
 #: Hash of the users this service defined: user name → "<connection id>|<meeting id>|<epoch seconds>",
 #: and "|<seconds it is kept>" when that is longer than for the others.
 INDEX_KEY = "vexa:acl:bots"
+#: Present while Redis keeps what this service wrote; its absence beside an absent index means Redis lost its data.
+KEPT_KEY = "vexa:acl:bots:kept"
 _LABEL = b"vexa-bot-redis.v1"
 MODE_PER_WORKLOAD = "per-workload"
 MODE_SHARED = "shared"
@@ -86,8 +91,10 @@ class BotRedisUsers:
     """Defines and removes bot users over meeting-api's own (async) Redis connection."""
 
     def __init__(self, client, service_url: str, *, secret: str, max_age_sec: float,
-                 now: Optional[Callable[[], float]] = None) -> None:
+                 now: Optional[Callable[[], float]] = None,
+                 running_sessions: Optional[Callable[[], Awaitable[Iterable[tuple[str, int]]]]] = None) -> None:
         self._r = client
+        self._running_sessions = running_sessions
         self._url = service_url
         self._secret = secret
         self._run_id: Optional[str] = None
@@ -106,6 +113,7 @@ class BotRedisUsers:
             await self._expire_stale()
             await self._r.execute_command("ACL", "SETUSER", user, *acl_rules(meeting_id, password))
             await self._r.hset(INDEX_KEY, user, f"{connection_id}|{int(meeting_id)}|{int(self._now())}{longer}")
+            await self._r.set(KEPT_KEY, "1")
         except Exception as e:  # noqa: BLE001 — any failure leaves the bot without a credential
             raise BotRedisError(f"the bot's Redis user could not be defined: {type(e).__name__}") from e
         return bot_url(self._url, user, password)
@@ -117,16 +125,40 @@ class BotRedisUsers:
         await self._r.hdel(INDEX_KEY, user)
 
     async def restore(self) -> int:
-        """Define again every indexed user Redis no longer has (it keeps none across a restart).
+        """Define again every user Redis no longer has (it keeps none across a restart): those in the
+        index; and, when Redis lost its data, those of the running sessions, indexed again from now.
         Returns how many were restored."""
-        restored = 0
-        for user, (connection_id, meeting_id, _granted, _keep) in (await self._index()).items():
+        index = await self._index()
+        sessions = {user: (connection_id, meeting_id)
+                    for user, (connection_id, meeting_id, _granted, _keep) in index.items()}
+        restored = await self._define_missing(sessions)
+        if self._running_sessions is not None and not index and not await self._r.exists(KEPT_KEY):
+            restored += await self._restore_running()
+        await self._r.set(KEPT_KEY, "1")
+        return restored
+
+    async def _restore_running(self) -> int:
+        """The users of the running sessions, from the meetings table. A session that ended while they
+        were defined loses its user again, so no ended session keeps one."""
+        running = {user_for(c): (c, int(m)) for c, m in await self._running_sessions()}
+        for user, (connection_id, meeting_id) in running.items():
+            await self._r.hset(INDEX_KEY, user, f"{connection_id}|{meeting_id}|{int(self._now())}")
+        defined = await self._define_missing(running)
+        still = {user_for(c) for c, _m in await self._running_sessions()}
+        for user, (connection_id, _meeting_id) in running.items():
+            if user not in still:
+                await self.revoke(connection_id)
+        return defined
+
+    async def _define_missing(self, sessions: dict[str, tuple[str, int]]) -> int:
+        defined = 0
+        for user, (connection_id, meeting_id) in sessions.items():
             if await self._r.execute_command("ACL", "GETUSER", user):
                 continue
             await self._r.execute_command(
                 "ACL", "SETUSER", user, *acl_rules(meeting_id, password_for(self._secret, connection_id)))
-            restored += 1
-        return restored
+            defined += 1
+        return defined
 
     async def restore_if_restarted(self) -> int:
         """:meth:`restore` the moment Redis is a new process (its ``run_id`` changed) — a live bot's

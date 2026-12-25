@@ -11,7 +11,7 @@ imported it: the API, the dashboard and recordings treat it like any recorded me
 Meetings are described in [Meetings](/core/meetings); the routes are in the
 [Meetings API](/api/meetings#export-and-import-a-meeting).
 
-The file format is a sealed, versioned contract, [`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/meetings/shared/contracts/meeting-bundle.v1),
+The file format is a sealed, versioned contract, [`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/contracts/meeting-bundle.v1),
 documented for anyone who wants to produce or read bundles outside Vexa.
 
 ## What travels, and what does not
@@ -77,14 +77,15 @@ person importing the same file gets their own copy.
 | Files in a bundle | 2,000 |
 | Transcript segments | 20,000, at most 8,000 characters each |
 | Annotations | 64 keys, 16 KiB |
+| Notes (`notes.md`) | 1 MiB, UTF-8 |
 | Recording formats | WebM, WAV, Matroska, MP4 (audio or video) |
 
 - **A transcript is required**: a bundle with no segments is refused.
 - A meeting with a bot still in it cannot be exported (`409`) — export it after it ends.
 - A bundle travels as a stream through the gateway in both directions — the upload is relayed as
   it arrives and the download chunk by chunk — so a slow link costs time, not success: either side
-  may pause for up to ten minutes between chunks. meeting-api still holds one bundle in memory while
-  it checks or writes it, which is what the 512 MiB cap bounds.
+  may pause for up to ten minutes between chunks. meeting-api keeps an upload past 1 MiB on disk while
+  it checks it, and each process reads at most two bundles at once.
 
 ## What you see when it is refused
 
@@ -103,6 +104,7 @@ Every refusal names one code, with a sentence saying what was wrong:
 | `invalid_part` | 422 | A part does not match the format (an unknown field included) |
 | `unsafe_media` | 422 | A recording that is not the container its name says |
 | `duplicate_import` | 409 | You already imported this file |
+| `busy` | 429 | The server is already reading two bundles; retry shortly |
 
 **Format versions.** Bundles are written in format 1.1, which adds `meeting.context`. A deployment
 that reads format 1.0 only refuses a 1.1 bundle as `invalid_part` (the field is unknown to it), not as
@@ -116,7 +118,7 @@ refused rather than produced without it).
 
 1. **Export request.** The client calls the gateway's `GET /meetings/{meeting_id}/export`. The
    gateway checks the key holds `bot` or `tx` against the `meetings/meeting-api/routes.v1.json` row and forwards
-   with the signed identity — for these three bundle routes as a STREAM (`_forward_meeting_bundle`):
+   with the signed identity — for these three bundle routes as a STREAM (`MeetingApi.forward_file`):
    the body relayed as it arrives, the answer chunk by chunk with its length and file name, under
    the bundle hop's own deadline (`BUNDLE_TIMEOUT`, ten minutes between chunks) instead of the
    buffered leg's 30 s, which every other route keeps.
@@ -160,10 +162,10 @@ is stable, distinct per deployment, and reveals nothing).
 
 | Rule | How this design meets it | Enforced by |
 |---|---|---|
-| P2 · P6 — couple through contracts, one front door | the feature is one meeting-api module, `meeting_api/bundle`, imported through its `__init__`; it reaches the store, recordings and storage only through the ports meeting-api already passes its other modules | `gate:isolation-py`, `gate:exports` |
-| P4 · P8 — a cross-deployment format is sealed and golden-pinned | `meeting-bundle.v1` is sealed in `meetings/shared/checks/seals/contracts.json`; its goldens are accepted and refused bundles; the exporter is byte-for-byte the golden, and the Python importer and the Node `validate.mjs` give every refused golden the same code | `gate:schema`, `gate:contract-version`, `test_meeting_bundle_contract.py` |
+| P2 · P6 — couple through contracts, one front door | the feature is one meeting-api module, `vexa_meeting_api/outputs/bundle`, imported through its `__init__`; it reaches the store, recordings and storage only through the ports meeting-api already passes its other modules | `gate:isolation-py`, `gate:exports` |
+| P4 · P8 — a cross-deployment format is sealed and golden-pinned | `meeting-bundle.v1` is sealed in `meetings/shared/checks/seals/contracts.json`; its goldens are accepted and refused bundles; the exporter is byte-for-byte the golden, and the Python importer and the Node `validate.mjs` give every refused golden the same code | `gate:schema`, `gate:contract-version`, `test_bundle_contract.py` |
 | One codec | meeting-api carries the contract's code split by idea, compared with it piece by piece; its copy of the schema is byte-identical | `test_bundle_contract.py`, `gate:fact-parity` (`meeting-bundle-schema`) |
-| P18 — fail loud | every refusal is a typed code with a sentence and a `meeting_bundle_refused` log event; an export that cannot read a recording is refused, never produced without it; a failed import is rolled back and raised | `test_meeting_bundle.py` (refusal and rollback tests) |
+| P18 — fail loud | every refusal is a typed code with a sentence and a `meeting_bundle_refused` log event; an export that cannot read a recording is refused, never produced without it; a failed import is rolled back and raised | `test_export_import.py` (refusal and rollback tests) |
 | P20 — complete mediation, default deny | both rows are scoped `bot` · `tx` (any API key; `browser` is refused) at the gateway and again in meeting-api; export is owner-only; import writes only the caller's own row. | `gate:access` scope matrix, the deny tests below |
 | P23 — one writer per carrier | the bundle file is a registered data carrier with meeting-api as its one writer; an import writes the meeting through the writers that already own each part, adding none | `gate:dataflow` (`shared/docs/calm/architecture.calm.json`, `meeting-bundle-file`) |
 | No duplication | the import reuses the transcript-import write (one definition of a segment upsert) and the recordings record shape; the codec is the only reader and writer of the format | review |
@@ -196,4 +198,4 @@ is stable, distinct per deployment, and reveals nothing).
 - [Meetings](/core/meetings) — what a meeting is, from plan to transcript.
 - [Meetings API § Export and import a meeting](/api/meetings#export-and-import-a-meeting) — the routes, statuses and refusals.
 - [Share a meeting](/how-to/share-a-meeting) — share a meeting inside one deployment instead of moving it.
-- [`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/meetings/shared/contracts/meeting-bundle.v1) — the file format, for producing or reading bundles outside Vexa.
+- [`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/contracts/meeting-bundle.v1) — the file format, for producing or reading bundles outside Vexa.

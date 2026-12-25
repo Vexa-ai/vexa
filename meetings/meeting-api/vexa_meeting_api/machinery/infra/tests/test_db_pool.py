@@ -46,6 +46,26 @@ def test_build_engine_applies_pool(monkeypatch):
     assert engine.pool._max_overflow == 3
 
 
+def test_a_failed_write_names_neither_the_words_nor_the_speaker():
+    """What a failed statement carried is in SQLAlchemy's error by default, and so in the log."""
+    pytest.importorskip("sqlalchemy")
+    pytest.importorskip("asyncpg")
+    from sqlalchemy.exc import DBAPIError
+
+    from vexa_meeting_api.outputs.transcripts.sql_segments import SEGMENT_UPSERT_SQL
+
+    engine = mdb.build_engine("postgresql+asyncpg://u:p@localhost:5432/vexa")
+
+    def error(hidden):
+        return str(DBAPIError(str(SEGMENT_UPSERT_SQL), {"speaker": "Priya Nair", "text": "we ship on Friday"},
+                              Exception("connection was closed"), hide_parameters=hidden))
+
+    assert "we ship on Friday" in error(False)
+    said = error(engine.sync_engine.hide_parameters)
+    assert "connection was closed" in said
+    assert "we ship on Friday" not in said and "Priya Nair" not in said
+
+
 def test_the_startup_packet_carries_no_planner_setting():
     """A pooler (PgBouncer) refuses a connection whose startup packet names a parameter it does not
     know, so the plan mode must not travel there."""

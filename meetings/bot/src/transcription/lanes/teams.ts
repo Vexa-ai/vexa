@@ -6,9 +6,10 @@ import { TeamsCsrcGmeetPipeline, type TeamsCsrcGmeetPipelineOptions } from '@vex
 import { hotLaunch } from '../../hot/env.js';
 import { orderedPairFromEnv } from '../../config/index.js';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
+import { mixedLevels } from '../audio-levels.js';
 import type { BotPipeline, HintCounters, Transcribe } from '../lane.js';
 import { teamsToBotSegment } from '../segments.js';
-import { boundedDispose, STOP_TRANSCRIBE_BUDGET_MS } from '../stop-budget.js';
+import { createLaneStop, STOP_TRANSCRIBE_BUDGET_MS, type SttActivity } from '../stop-budget.js';
 
 /** Teams is still a mixed CAPTURE lane, but its transcription lane is a set of CSRC-owned
  * virtual channels feeding the shared GMeet window. Keep the construction seam injectable so the
@@ -23,7 +24,7 @@ export type TeamsTranscriber = Pick<
   | 'recordRosterName'
   | 'recordRosterCoverage'
   | 'dispose'
-> & Partial<Pick<TeamsCsrcGmeetPipeline, 'missingRanges' | 'abandon'>>;
+> & Partial<Pick<TeamsCsrcGmeetPipeline, 'missingRanges' | 'abandon' | 'audioLevels'>>;
 
 export type TeamsTranscriberFactory = (options: TeamsCsrcGmeetPipelineOptions) => TeamsTranscriber;
 
@@ -69,6 +70,7 @@ export function createTeamsBotPipeline(
   selfName?: string,
   stopBudgetMs: number = STOP_TRANSCRIBE_BUDGET_MS,
   language?: () => string | undefined,
+  stt?: SttActivity,
 ): BotPipeline {
   const hintCounters: HintCounters = { received: 0, matched: 0, missed: 0 };
   const reportError = onError ?? ((error: unknown) => console.error(`[bot] pipeline(teams-csrc): ${String(error)}`));
@@ -96,7 +98,7 @@ export function createTeamsBotPipeline(
 
   return {
     async start() { /* lane is ready synchronously and begins on its first routed frame */ },
-    async stop() { await boundedDispose(() => transcriber.dispose(), stopBudgetMs, (reason) => transcriber.abandon?.(reason)); },
+    stop: createLaneStop(() => transcriber.dispose(), stopBudgetMs, (reason) => transcriber.abandon?.(reason), stt),
     feedAudio() { /* Teams supplies one decoded mixed stream */ },
     feedMixedAudio: (pcm, tsMs) => transcriber.feedMixedAudio(pcm, tsMs),
     recordHint: (name, tMs, isEnd) => {
@@ -109,5 +111,6 @@ export function createTeamsBotPipeline(
     recordRosterCoverage: (named, participants, tMs) => transcriber.recordRosterCoverage(named, participants, tMs),
     hintCounters,
     missingRanges: () => transcriber.missingRanges?.() ?? [],
+    audioLevels: () => mixedLevels(transcriber.audioLevels?.()),
   };
 }

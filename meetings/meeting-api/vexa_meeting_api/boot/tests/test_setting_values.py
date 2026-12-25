@@ -7,6 +7,7 @@ import pytest
 from vexa_meeting_api.bots import transcription_language
 from vexa_meeting_api.bots.spawn import admission, booking, room_memory
 from vexa_meeting_api.bots.spawn.invocation import resource_class
+from vexa_meeting_api.bots.voice import bots_have_a_voice
 from vexa_meeting_api.boot.settings import check_max_active, check_respawn_delays
 from vexa_meeting_api.machinery.infra.declared_settings import ConfigError, declaration, preflight, settings
 from vexa_meeting_api.machinery.infra.env_flags import env_flag
@@ -53,12 +54,14 @@ READERS = {
     "VEXA_MEET_ROOM_ROUTING": room_memory.routing_on,
     "CALL_TRANSCRIPTION_SWITCHABLE": lambda: CallLimits.from_env().transcription_switchable,
     "CALL_TRANSCRIBE_SHARED_SCREEN": lambda: CallLimits.from_env().screen_share_audio,
+    "CALL_OWN_SERVERS": lambda: CallLimits.from_env().own_servers,
 }
 ON_BY_DEFAULT = {"TRANSCRIBE_ENABLED", "RECORDING_ENABLED", "MEETING_API_FTS_BOOT_INDEX",
                  "CALL_TRANSCRIBE_SHARED_SCREEN"}
 #: Switches no earlier release had.
 NEW = {"VEXA_TRANSCRIPTION_OUTCOME_PARTIAL", "VEXA_RETRY_UNASKED_STOP", "VEXA_LIVE_FULL_DRAFTS",
-       "VEXA_CHECK_SAVED_STT", "VEXA_BOT_VOICE"}
+       "VEXA_CHECK_SAVED_STT", "VEXA_PARTICIPANT_AUDIO", "VEXA_BOT_VOICE", "CALL_OWN_SERVERS", "VEXA_ZOOM_LEAVE_OUT",
+       "READ_LOG_ENABLED", "READ_LOG_STRICT"}
 WRONG = {"boolean": "perhaps-planted", "integer": "planted-3.5", "number": "planted-2m",
          "word": "planted", "address": "planted.example.test:8080"}
 
@@ -92,6 +95,13 @@ def test_a_switch_keeps_the_meaning_each_word_had(key, word, meant, monkeypatch)
     assert settings.boolean(key, key in ON_BY_DEFAULT) is meant
     read = READERS.get(key, lambda: env_flag(key, key in ON_BY_DEFAULT))
     assert read() is meant
+
+
+@pytest.mark.parametrize("word,meant", [("y", ON), ("yes", ON), ("True", ON), ("n", OFF), ("off", OFF), ("", OFF)])
+def test_the_voice_is_on_for_every_word_the_start_accepts_as_yes(word, meant, monkeypatch):
+    preflight({**REQUIRED, "VEXA_BOT_VOICE": word})
+    monkeypatch.setenv("VEXA_BOT_VOICE", word)
+    assert bots_have_a_voice() is meant
 
 
 @pytest.mark.parametrize("key", ["VEXA_LOBBY_BUDGET_S", "VEXA_MEET_RESPAWN_PODS", "STOP_RECONCILE_MAX_S",

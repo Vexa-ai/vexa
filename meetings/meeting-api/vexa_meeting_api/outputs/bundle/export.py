@@ -88,15 +88,20 @@ async def _masters(recording_repo: RecordingRepo, storage: Storage, meeting_id: 
     """Every media file of every recording, oldest recording first, as
     ``media/recording-{n}-{type}.{format}``. Each master is finalized, then read. Raises
     ``MediaNotCarried``, ``NoPlayableMaster`` and ``MasterUnreadable``: a bundle is never
-    written with a recording missing."""
+    written with a recording missing. A screen recording's playlist is left out only when the same
+    recording has the picture as one file."""
     media: list = []
     recordings = await recording_repo.get_recordings(meeting_id)
     for rec in sorted(recordings, key=lambda r: str(r.get("created_at") or "")):
-        for mf in sorted(rec.get("media_files") or [], key=lambda m: str(m.get("type"))):
+        files = sorted(rec.get("media_files") or [], key=lambda m: str(m.get("type")))
+        in_one_file = any(mf.get("type") == "video" for mf in files)
+        for mf in files:
             mtype, fmt = mf.get("type"), mf.get("format")
+            if mtype == "hls" and in_one_file:
+                continue
             if mtype not in MEDIA_TYPES or fmt not in MEDIA_FORMATS:
-                raise MediaNotCarried(f"recording {rec.get('id')} holds a {mtype}/{fmt} media file "
-                                      "this bundle version cannot carry")
+                raise MediaNotCarried(f"recording {rec.get('id')} holds a {mtype}/{fmt} media file a bundle "
+                                      "cannot carry. Export with media=false and download the recording by itself")
             key = await finalize(recording_repo, storage, meeting_id=meeting_id,
                                  recording_id=rec["id"], media_type=mtype)
             if not key:
@@ -112,7 +117,8 @@ async def _masters(recording_repo: RecordingRepo, storage: Storage, meeting_id: 
 
 
 def _filename(title: Optional[str], meeting_id: int) -> str:
-    """The title as a lowercase slug of at most 60 characters, or ``meeting-{id}``, with
-    ``FILENAME_SUFFIX``."""
-    slug = "".join(c if c.isalnum() else "-" for c in (title or f"meeting-{meeting_id}").lower()).strip("-")[:60]
-    return f"{slug or 'meeting'}{FILENAME_SUFFIX}"
+    """The title as a lowercase ASCII slug of at most 60 characters, or ``meeting-{id}`` when the
+    title has no ASCII letter or digit, with ``FILENAME_SUFFIX``. ASCII only: the name goes into
+    a response header."""
+    slug = "".join(c if c.isascii() and c.isalnum() else "-" for c in (title or "").lower()).strip("-")[:60]
+    return f"{slug or f'meeting-{meeting_id}'}{FILENAME_SUFFIX}"

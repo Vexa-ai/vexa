@@ -94,7 +94,9 @@ async def upload_chunk(
         # A per-recording delete marks the entry (``deletion_pending``) before it erases the objects,
         # then removes it. A chunk that meets either state is not folded: the entry would come back
         # holding an object the delete has already listed past.
-        if (ex is not None and ex.get("deletion_pending")) or (ex is None and existing_rec is not None):
+        # Nor is one that comes after somebody was silenced in the recording: it may have the voice.
+        closed = existing_rec is not None if ex is None else ex.get("deletion_pending") or ex.get("silenced_at")
+        if closed:
             raise RecordingDeleted
         rid = ex["id"] if ex else recording_id
         payload, transitioned_ = apply_chunk_to_recording(

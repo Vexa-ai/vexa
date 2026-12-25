@@ -24,7 +24,7 @@ import {
   DEFAULT_UPLOAD_TIMEOUT_MS,
   uploadSignalTapes,
 } from '../upload.js';
-import { streamingTapeUploader } from '../upload-transport.js';
+import { requestSettlement, settleUrl, streamingTapeUploader, uploadDeadlineMs } from '../upload-transport.js';
 import { sttTapePath, type TapePart } from '../parts.js';
 import { resolveMaxTapeBytes, DEFAULT_MAX_TAPE_BYTES } from '../cap.js';
 import { createCaptureSignalRecorder } from '../recorder.js';
@@ -79,7 +79,12 @@ console.log('\n── tape size cap ──');
   try { rec.sink.captureFrame(frame(999)); rec.sink.captureHint({ speaker: 'S1', t: 1 } as never); }
   catch { threw = true; }
   check('a capped tape never throws into capture', !threw);
+  rec.sink.captureObservation?.({ type: 'observation', t: 1, source: 'bot', lane: 'gmeet', observation: {} });
   await rec.close();
+  const said = readFileSync(rec.observationsPath, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  check('a capped tape says once that it is partial, and from when',
+    said.length === 2 && said[0].type === 'sidecar_header' && said[1].source === 'tape'
+    && said[1].observation.kind === 'tape-capped' && Math.abs(said[1].t - Date.now()) < 60_000, JSON.stringify(said));
 }
 {
   // A generous cap is not reached — the ordinary case must be unaffected by the gate's existence.
@@ -87,6 +92,7 @@ console.log('\n── tape size cap ──');
   const rec = createCaptureSignalRecorder(inv(), { dir, maxBytes: 10 * 1024 * 1024 });
   for (let i = 0; i < 50; i++) rec.sink.captureFrame(frame(i));
   check('an ordinary session is not capped', !rec.isCapped());
+  check('and says nothing of a cap', !existsSync(rec.observationsPath));
   check('bytes are counted', rec.bytesWritten() > 500, String(rec.bytesWritten()));
   await rec.close();
 }
@@ -505,14 +511,15 @@ async function withServer(
 {
   // What meeting-api's own tests post to its route: the recording.v1 upload goldens.
   const uploads = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'modules', 'recording', 'src', 'contracts', 'golden', 'uploads');
-  for (const part of ['captured-signal', 'botlog'] as TapePart[]) {
+  for (const part of ['captured-signal', 'captured-signal.0001', 'botlog']) {
     const golden = JSON.parse(readFileSync(join(uploads, `tape-${part}.json`), 'utf8'));
     const { metadata, file } = golden;
     const path = join(tmp(), file.filename);
     writeFileSync(path, file.body);
     await withServer(() => 200, async (url, received) => {
       const session = inv({ connectionId: metadata.session_uid, meeting_id: metadata.meeting_id });
-      await streamingTapeUploader(session, url, DEFAULT_UPLOAD_TIMEOUT_MS)(part, path, metadata.file_size_bytes);
+      await streamingTapeUploader(session, url, DEFAULT_UPLOAD_TIMEOUT_MS,
+        part.endsWith('.0001') ? { canSayNo: () => true } : {})(part, path, metadata.file_size_bytes);
       const form = await new Response(received.body, { headers: { 'content-type': String(received.headers['content-type']) } }).formData();
       const sent = form.get('file') as File;
       const asSent = {
@@ -524,6 +531,12 @@ async function withServer(
       check(`${part}: posted as the golden`, isDeepStrictEqual(asSent, expected), JSON.stringify(asSent));
     });
   }
+  const word = JSON.parse(readFileSync(join(uploads, 'settle-tape.json'), 'utf8'));
+  await withServer(() => 200, async (url, received) => {
+    await requestSettlement(inv({ connectionId: word.body.session_uid }), url, word.body.keep);
+    check('the last word: posted as the golden', isDeepStrictEqual(JSON.parse(received.body), word.body), received.body);
+  });
+  check('its address is the golden\'s', settleUrl('http://x/internal/recordings/upload') === `http://x${word.path}`);
 }
 {
   const dir = tmp();
@@ -550,6 +563,36 @@ async function withServer(
     check('a hung receiver times out', msg.includes('timed out'), msg);
     check('the timeout is bounded', Date.now() - t0 < 5_000, `${Date.now() - t0}ms`);
   });
+}
+{
+  // A receiver that takes the body a little at a time keeps the socket busy, so only a deadline on the whole
+  // upload ends it.
+  const dir = tmp();
+  const path = join(dir, 't.captured-signal.jsonl');
+  const size = 32 * 1024 * 1024;
+  writeFileSync(path, Buffer.alloc(size, 0x78));
+  const server: Server = createServer((req, res) => {
+    req.on('data', () => { req.pause(); setTimeout(() => req.resume(), 20); });
+    req.on('end', () => { res.writeHead(200); res.end('{}'); });
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/internal/recordings/upload`;
+  try {
+    const upload = streamingTapeUploader(inv({ recordingUploadUrl: url }), url, 1_000, { minBytesPerSec: Infinity });
+    const t0 = Date.now();
+    const outcome = await Promise.race([
+      upload('captured-signal', path, size).then(() => 'uploaded', (e) => String(e)),
+      new Promise<string>((r) => setTimeout(() => r('still uploading'), 5_000)),
+    ]);
+    check('a trickling receiver fails the upload at its deadline', outcome.includes('timed out'), outcome);
+    check('the deadline holds', Date.now() - t0 < 2_500, `${Date.now() - t0}ms`);
+    // A large part on a slow but steady link is given the time its bytes take, not only the fixed bound.
+    check('a part\'s deadline grows with its size', uploadDeadlineMs(60_000, 0) === 60_000
+      && uploadDeadlineMs(60_000, 250 * 1024 * 1024) === 60_000 + 1_000_000, String(uploadDeadlineMs(60_000, 250 * 1024 * 1024)));
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise<void>((r) => server.close(() => r()));
+  }
 }
 {
   // A malformed URL must fail as a rejected upload, not as an uncaught throw out of the constructor.

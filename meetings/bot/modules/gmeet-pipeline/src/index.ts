@@ -12,8 +12,9 @@
  */
 export { createGmeetPipeline, formatCoverage } from './pipeline/gmeet-pipeline.js';
 export type { GmeetPipeline, GmeetPipelineOptions, TranscriptionProgress } from './pipeline/gmeet-pipeline.js';
-export { SpeakerStreamManager } from './speaker-streams/manager.js';
-export type { SpeakerStreamManagerConfig, CoverageStats, ProgressStats, SttPressureView, MissingRange } from './speaker-streams/manager.js';
+export { SpeakerStreamManager, VOICE_TEXT_OVER_SILENCE, VOICE_WITHOUT_TEXT } from './speaker-streams/manager.js';
+export { isMusicMarker } from '@vexa/transcribe-whisper';
+export type { SpeakerStreamManagerConfig, CoverageStats, LaneLevels, ProgressStats, SttPressureView, MissingRange } from './speaker-streams/manager.js';
 export { isHallucination } from './hallucinations/filter.js';
 export { setLogger } from './log.js';
 export type { TranscriptSegment, TranscriptSink, TimestampedWord, TranscriptMeta, Source } from './contracts/transcript-v1.js';

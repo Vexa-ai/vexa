@@ -10,6 +10,9 @@ BOT_RUNNING_STATUSES = frozenset({
     "requested", "joining", "awaiting_admission", "needs_help", "needs_human_help", "active", "stopping",
 })
 
+#: The statuses in which a bot waits for a person.
+WAITING_FOR_HELP = ("needs_help", "needs_human_help")
+
 #: The bot has NOT yet reached the meeting. `needs_help` is one: it is an escalation on the way in
 #: (`joining`/`awaiting_admission` → `needs_help` → `active`|`failed`), never a live state.
 PRE_ACTIVE_STATUSES = frozenset({"requested", "joining", "awaiting_admission", "needs_help"})

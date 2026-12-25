@@ -13,6 +13,9 @@ import pytest
 
 from datetime import datetime, timedelta, timezone
 
+from fastapi.testclient import TestClient
+
+from vexa_meeting_api.outputs.transcripts import create_app
 from vexa_meeting_api.schedule.calendar_sync import aggregate_stamps, parse_ics, sync_user
 from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
@@ -852,6 +855,112 @@ async def test_user_disarmed_meeting_stays_disarmed_across_sweeps():
     assert row["data"]["calendar_name"] == "Work calendar"
 
 
+def _patch_time(store, meeting_id, at):
+    answer = TestClient(create_app(store, redis=None)).patch(
+        f"/meetings/{meeting_id}", json={"scheduled_at": at}, headers={"x-user-id": str(USER)})
+    assert answer.status_code == 200, answer.text
+
+
+WORK = {"calendar_id": "work", "calendar_name": "Work"}
+WEEKLY_AT_15 = _event(start="20260701T150000Z", rrule="FREQ=WEEKLY")
+LATER, NEXT_WEEK = "2026-07-08T17:00:00+00:00", "2026-07-15T15:00:00+00:00"
+
+
+@pytest.mark.parametrize("calendar", [WORK, {}], ids=["plural", "legacy"])
+@pytest.mark.parametrize("at", ["2026-07-08T13:00:00+00:00", LATER, None])
+async def test_a_time_the_user_set_stays_until_the_event_moves(calendar, at):
+    store = InMemoryTranscriptStore()
+    await sync_user(store, USER, parse_ics(_ics(_event()), now=NOW), **calendar)
+    (row,) = await store.list_meetings(USER)
+    _patch_time(store, row["id"], "2026-07-08T12:00:00+00:00")
+    _patch_time(store, row["id"], at)
+    for title in ("Weekly sync", "Renamed"):       # another change of the event is no new time
+        await sync_user(store, USER, parse_ics(_ics(_event(summary=title)), now=NOW), **calendar)
+        (row,) = await store.list_meetings(USER)
+        assert (row["data"].get("scheduled_at"), row["data"]["title"]) == (at, title)
+        assert row["data"]["calendar_scheduled_at"] == "2026-07-08T15:00:00+00:00"
+
+    await sync_user(store, USER, parse_ics(_ics(_event(start="20260708T160000Z")), now=NOW), **calendar)
+    (row,) = await store.list_meetings(USER)
+    assert (row["status"], row["data"]["scheduled_at"]) == ("scheduled", "2026-07-08T16:00:00+00:00")
+    assert "calendar_scheduled_at" not in row["data"]
+
+
+async def test_a_second_calendar_minutes_off_keeps_the_time_the_user_set():
+    """Within the few minutes in which two times name one occurrence, the event has not moved."""
+    store = InMemoryTranscriptStore()
+    await sync_user(store, USER, parse_ics(_ics(_event()), now=NOW), **WORK)
+    (row,) = await store.list_meetings(USER)
+    _patch_time(store, row["id"], LATER)
+    await sync_user(store, USER, parse_ics(_ics(_event(start="20260708T150200Z")), now=NOW), **WORK)
+    await sync_user(store, USER, parse_ics(_ics(_event(uid="uid-2", start="20260708T150300Z")), now=NOW), calendar_id="home")
+    (row,) = await store.list_meetings(USER)
+    assert row["data"]["scheduled_at"] == LATER
+
+
+async def test_a_time_set_as_an_intent_stays_too():
+    store = InMemoryTranscriptStore()
+    await sync_user(store, USER, parse_ics(_ics(_event()), now=NOW), **WORK)
+    answer = TestClient(create_app(store, redis=None)).put(
+        "/meetings/google_meet/abc-defg-hij/intent", json={"intent": "scheduled", "at": LATER},
+        headers={"x-user-id": str(USER)})
+    assert answer.status_code == 200, answer.text
+    await sync_user(store, USER, parse_ics(_ics(_event()), now=NOW), **WORK)
+    (row,) = await store.list_meetings(USER)
+    assert row["data"]["scheduled_at"] == LATER
+
+
+async def test_another_calendar_with_the_same_meeting_keeps_the_time_the_user_set():
+    store = InMemoryTranscriptStore()
+    await sync_user(store, USER, parse_ics(_ics(_event()), now=NOW), **WORK)
+    (row,) = await store.list_meetings(USER)
+    _patch_time(store, row["id"], LATER)
+    for uid, home in (("uid-1", "home"), ("uid-2", "club")):
+        await sync_user(store, USER, parse_ics(_ics(_event(uid=uid)), now=NOW), calendar_id=home)
+    (row,) = await store.list_meetings(USER)
+    assert row["data"]["scheduled_at"] == LATER
+    assert [s["id"] for s in row["data"]["calendar_sources"]] == ["work", "home", "club"]
+
+
+@pytest.mark.parametrize("event", [_event(), WEEKLY_AT_15], ids=["once", "weekly"])
+async def test_a_later_time_the_user_set_outlives_the_events_own(event):
+    """At 15:16 the event is over: the feed has its next date or none. The bot is still due at 17:00."""
+    store = InMemoryTranscriptStore()
+    await sync_user(store, USER, parse_ics(_ics(event), now=NOW), **WORK)
+    (row,) = await store.list_meetings(USER)
+    _patch_time(store, row["id"], LATER)
+    await sync_user(store, USER, parse_ics(_ics(event), now=START + timedelta(minutes=16)), **WORK)
+    (kept,) = await store.list_meetings(USER)
+    assert (kept["id"], kept["data"]["scheduled_at"]) == (row["id"], LATER)
+
+    await sync_user(store, USER, parse_ics(_ics(event), now=START + timedelta(hours=3)), **WORK)
+    assert [r["data"]["scheduled_at"] for r in await store.list_meetings(USER)] == (
+        [NEXT_WEEK] if event is WEEKLY_AT_15 else [])
+
+
+async def test_an_event_called_off_takes_the_users_time_with_it():
+    store = InMemoryTranscriptStore()
+    await sync_user(store, USER, parse_ics(_ics(_event()), now=NOW), **WORK)
+    (row,) = await store.list_meetings(USER)
+    _patch_time(store, row["id"], LATER)
+    await sync_user(store, USER, parse_ics(_ics(_event(status="CANCELLED")), now=NOW), **WORK)
+    assert await store.list_meetings(USER) == []
+
+
+async def test_a_call_held_at_an_earlier_time_the_user_set_is_not_planned_again_at_the_events():
+    store = InMemoryTranscriptStore()
+    await sync_user(store, USER, parse_ics(_ics(WEEKLY_AT_15), now=NOW), **WORK)
+    (row,) = await store.list_meetings(USER)
+    _patch_time(store, row["id"], "2026-07-08T13:00:00+00:00")
+    store._meetings[row["id"]]["status"] = "completed"
+    store._meetings[row["id"]]["data"]["completion_reason"] = "normal_completion"
+    await sync_user(store, USER, parse_ics(_ics(WEEKLY_AT_15), now=START - timedelta(hours=1)), **WORK)
+    assert len(store._meetings) == 1
+    await sync_user(store, USER, parse_ics(_ics(WEEKLY_AT_15), now=START + timedelta(hours=1)), **WORK)
+    assert [r["data"]["scheduled_at"] for r in await store.list_meetings(USER) if r["status"] == "scheduled"] == [
+        NEXT_WEEK]
+
+
 # ---- rows imported before calendar_sources existed ---------------------------------------
 
 def _legacy_row(store, uid="uid-1", native="abc-defg-hij"):
@@ -1141,19 +1250,20 @@ async def test_a_nudged_start_keeps_the_attempt():
         assert key not in data
 
 
-async def test_adopting_a_manual_plan_for_another_occurrence_drops_its_attempt():
-    """Adoption writes ``scheduled_at`` too, so it follows the same rule as the by-UID path: a
-    manual plan on the link, stamped for another start, is adopted without those stamps."""
+async def test_adopting_a_plan_for_another_occurrence_drops_its_attempt():
+    """Adoption writes ``scheduled_at`` too, so it follows the same rule as the by-UID path: the
+    event's row from another calendar, stamped for another start, is adopted without those stamps."""
     store = InMemoryTranscriptStore()
     mid = store.seed_meeting(
         user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij",
         status="scheduled", data={"auto_join": True, "scheduled_at": START.isoformat(),
+                                  "calendar_sources": [{"id": "home", "uid": "uid-1"}],
                                   "auto_join_error": "bot workload failed to start",
                                   "auto_join_last_attempt": START.isoformat()},
     )
 
     result = await sync_user(store, USER, parse_ics(_ics(_event(start="20260715T150000Z")),
-                                                    now=START + timedelta(hours=2)))
+                                                    now=START + timedelta(hours=2)), calendar_id="work")
 
     assert result["counts"]["updated"] == 1
     data = store._meetings[mid]["data"]

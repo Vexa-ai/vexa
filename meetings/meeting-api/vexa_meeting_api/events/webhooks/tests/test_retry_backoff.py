@@ -259,6 +259,16 @@ async def test_sink_blocked_url_never_touches_transport():
     assert t.calls == 0
 
 
+async def test_sink_dials_the_address_it_checked():
+    t = ScriptedTransport()
+    sink = WebhookSink(transport=t, resolver=_PUBLIC)
+    env = build_envelope("meeting.completed", {"meeting": {"id": 1}})
+    res = await sink.deliver("  https://hooks.example.com/vexa\n", env, SECRET,
+                             events_config={"meeting.completed": True})
+    assert res.status != "blocked", res
+    assert [r["url"] for r in t.received] == ["https://hooks.example.com/vexa"]
+
+
 def test_ssrf_toctou_connect_time_pinning_present():
     # WH2 FIXED: the guard no longer returns a bare re-resolvable hostname URL string. It
     # returns a PinnedURL (a connection-safe handle) carrying the resolved-and-validated IP(s),
@@ -878,3 +888,51 @@ async def test_dead_letter_leaves_processing_empty(fake_redis):
     assert await fake_redis.llen(RETRY_QUEUE_KEY) == 0
     assert await fake_redis.llen(PROCESSING_KEY) == 0, "dead-lettered entry not stranded in processing"
     assert await fake_redis.llen(DEAD_LETTER_KEY) == 1, "it landed in the dead-letter list"
+
+
+async def test_a_silent_host_does_not_hold_up_another_hosts_retries(fake_redis):
+    """Entries of a host that times out are put back unsent after its first timeout in a pass, as they
+    were; another host's entry is sent in the same pass."""
+    calls: List[str] = []
+
+    async def transport(url, body, headers):
+        calls.append(url)
+        if "silent" in url:
+            raise TimeoutErr("no answer")
+        return _Resp(200)
+
+    queue = RetryQueue(fake_redis)
+    base = 65_000_000_000.0
+    for i in range(200):
+        await queue.enqueue(url="https://silent.example.com/hook", webhook_secret=SECRET, now=base,
+                            envelope=build_envelope("meeting.completed", {"m": i}))
+    await queue.enqueue(url="https://other.example.com/hook", webhook_secret=SECRET, now=base,
+                        envelope=build_envelope("meeting.completed", {"m": "other"}))
+    await drain_retry_queue(fake_redis, transport, now=base + BACKOFF_SCHEDULE[0] + 1)
+
+    assert calls.count("https://other.example.com/hook") == 1
+    assert calls.count("https://silent.example.com/hook") == 1
+    assert await queue.depth() == 200 and await fake_redis.llen(PROCESSING_KEY) == 0
+    attempts = sorted(json.loads(raw).get("attempt", 0) for raw in await fake_redis.lrange(RETRY_QUEUE_KEY, 0, -1))
+    assert attempts == [0] * 199 + [1], "only the one tried counts an attempt"
+
+
+async def test_a_silent_receiver_does_not_hold_up_another_on_the_same_host(fake_redis):
+    """Two customers' receivers share one host; the one that times out does not keep the other waiting."""
+    calls: List[str] = []
+
+    async def transport(url, body, headers):
+        calls.append(url)
+        if url.endswith("/silent"):
+            raise TimeoutErr("no answer")
+        return _Resp(200)
+
+    queue = RetryQueue(fake_redis)
+    base = 65_000_000_000.0
+    for path in ("silent", "other", "silent"):  # the silent one is met first, whichever end is drained
+        await queue.enqueue(url=f"https://hooks.example.com/{path}", webhook_secret=SECRET, now=base,
+                            envelope=build_envelope("meeting.completed", {"m": path}))
+    await drain_retry_queue(fake_redis, transport, now=base + BACKOFF_SCHEDULE[0] + 1)
+
+    assert calls.count("https://hooks.example.com/other") == 1
+    assert calls.count("https://hooks.example.com/silent") == 1

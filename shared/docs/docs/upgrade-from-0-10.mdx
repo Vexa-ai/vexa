@@ -12,7 +12,8 @@ drops nothing, and changes no value that 0.10 wrote. Nothing runs it on its own.
 ## Before you start
 
 1. **Pick a window with no meeting.** Stop the 0.10 services. A 0.10 bot cannot talk to this release.
-2. **Back up the database** and check that the file is not empty:
+2. **Back up the database** and check that the file is not empty. On bundled Compose or Lite use the
+   lines in [Bundled Compose or Lite](#bundled-compose-or-lite-move-the-data-into-the-new-database):
 
    ```bash
    pg_dump -U postgres vexa > vexa-0.10.sql
@@ -24,10 +25,55 @@ drops nothing, and changes no value that 0.10 wrote. Nothing runs it on its own.
    [Required changes](/upgrade-from-0-12#required-changes) and
    [Upgrade to 0.15](/upgrade-to-0-15) for what the services refuse to start without.
 
+## Bundled Compose or Lite: move the data into the new database
+
+The database that Compose or Lite started for 0.10 is not where this release looks. Compose 0.10 kept it
+in the volume `vexa_postgres-data`, and this release uses `vexa-v012_postgres-data`. Lite 0.10 kept it in
+the container `vexa-postgres`, on no named volume, and this release uses the container
+`vexa-lite-postgres`. Without this step the new release starts on an empty database: your meetings are
+missing and old API keys get `401`. With a database of your own, which both releases reach at the same
+address, skip it.
+
+1. Make the backup from the 0.10 database while its container still runs, with the line for your install,
+   and check it:
+
+   | Install | The line |
+   |---|---|
+   | Compose, in the 0.10 checkout | `docker compose -f deploy/compose/docker-compose.yml exec -T postgres pg_dump -U postgres vexa > vexa-0.10.sql` |
+   | Lite | `docker exec vexa-postgres pg_dump -U postgres vexa > vexa-0.10.sql` |
+
+   ```bash
+   grep -c 'PostgreSQL database dump complete' vexa-0.10.sql      # must print 1
+   ```
+
+2. Stop 0.10. On Compose keep its volume: never add `-v`. On Lite the backup is the copy you go back
+   with. Then start this release once as [Deployment](/deployment) or [Vexa Lite](/deployment-lite) says.
+   It starts on an empty database. The API key that Compose's `make all` prints now belongs to that empty
+   database and stops working after the next step: use your 0.10 keys.
+3. Stop everything that uses the new database, and leave the database itself running: on Compose every
+   service but `postgres`, on Lite the container `vexa-lite`. Then define `pg` with the line for your
+   install, and put the backup in place of the empty database:
+
+   | Install | The line |
+   |---|---|
+   | Compose, in this release's checkout | `pg() { docker compose -p vexa-v012 -f meetings/shared/deploy/compose/docker-compose.yml exec -T postgres "$@"; }` |
+   | Lite | `pg() { docker exec -i vexa-lite-postgres "$@"; }` |
+
+   ```bash
+   pg psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE vexa' -c 'CREATE DATABASE vexa'
+   pg psql -U postgres -d vexa -v ON_ERROR_STOP=1 -1 -q < vexa-0.10.sql >/dev/null && echo restored
+   ```
+
+   The first line refuses while anything is still connected, and changes nothing. The second writes
+   nothing if any statement fails.
+4. Prepare this database as below, while the services stay stopped, then start them again.
+
 ## Prepare the database
 
 Run the command from the new release's admin-api image, with `DB_HOST`, `DB_PORT`, `DB_NAME`,
-`DB_USER` and `DB_PASSWORD` set to the 0.10 database, before any new service starts. First without a
+`DB_USER` and `DB_PASSWORD` set to the 0.10 database (on bundled Compose or Lite, the new one you restored
+it into), before any new service starts, or on bundled Compose or Lite while they are stopped after the
+restore. First without a
 flag: it only reads, and says what it would add and what blocks it.
 
 ```bash

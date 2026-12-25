@@ -16,4 +16,20 @@ class CallsMisconfigured(Exception):
 
 
 class CallRequestRefused(ValueError):
-    """The request names a bad `session_id` or `transcribe`. The message is what a 422 carries."""
+    """A field of the request cannot be used. The message is what a 422 carries."""
+
+
+class NoSuchCall(Exception):
+    """The call has ended, never was, or was not opened to this caller. It does not say which."""
+
+
+class CallFull(Exception):
+    """As many people are in the call as it takes. Answered `409 call_full`."""
+
+
+class OwnServerUnavailable(RuntimeError):
+    """A person's own LiveKit server cannot be kept or used: no credential broker, or it did not answer."""
+
+
+class CallServerFailed(RuntimeError):
+    """The LiveKit server refused or did not answer. The message names the method and the status."""

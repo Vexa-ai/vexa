@@ -1,11 +1,9 @@
 /**
- * Typed join-failure evidence, produced AT THE SOURCE (#1059, #1058).
+ * Typed join-failure evidence, produced AT THE SOURCE.
  *
- * The bot is the only party that ever sees the platform. It holds the DOM verdict, the message the
- * join layer threw, and the clock that tells a twenty-second refusal apart from a thirteen-minute
- * wait nobody answered. By the time the control plane reads the row, all of it is gone — which is how
- * 83 consecutive production join failures came to carry `reason: None`, and how a Teams refusal and
- * a Meet lobby expiry ended up sharing one label.
+ * The bot is the only party that sees the platform: the page's verdict, the message the join layer
+ * threw, and the clock that tells a twenty-second refusal from a thirteen-minute wait nobody answered.
+ * The control plane sees none of it.
  *
  * So the classification happens HERE, on the evidence, and rides the terminal lifecycle.v1 event as
  * `join_evidence`. The control plane mirrors this taxonomy (`vexa_meeting_api/bots/lifecycle/join_evidence/`)
@@ -158,6 +156,8 @@ const PLATFORM_POLICY_MARKERS = [
   'captcha',
   'bot detection',
   'bot-detection',
+  // @vexa/join: Meet showed an error page instead of the meeting. No host refused.
+  'google_meet_error_page',
   'unusual traffic',
   // @vexa/join GoogleJoinRefusedError: Meet answered the knock with "You can't join this video call"
   // (CreateMeetingDevice 403). No request reached the host.
@@ -165,6 +165,14 @@ const PLATFORM_POLICY_MARKERS = [
   // @vexa/join: the Teams meeting takes no anonymous guests. No request reached the host.
   'teams_anonymous_join_refused',
 ];
+
+/** Markers that identify a refusal the caller's own launch caused (@vexa/join: the meeting asks for a passcode the
+ *  launch did not give, or a Jitsi room does not take the password the launch gave). No host decided it. */
+const USER_ACTION_MARKERS = ['passcode_required', 'password_wrong'];
+
+/** Markers that identify the platform's own failed join (@vexa/join: Teams showed "Connection failed" or the like).
+ *  Nobody refused, and when it came says nothing of who did: what failed is not known. */
+const PLATFORM_JOIN_FAILED_MARKERS = ['teams_join_failed'];
 
 /** Markers that identify a meeting that does not admit a guest from a browser at all (@vexa/join
  *  GOOGLE_GUEST_BLOCKED): Meet's own answer to every knock, on the meeting's own setting. */
@@ -230,7 +238,7 @@ function matches(text: string | undefined, markers: readonly string[]): boolean 
  *     browser that never loaded the page can die at any stage.
  *  3. Reached the lobby: the only exits without admission are a denial (case 1) or the budget
  *     expiring. Burned ≥ `LOBBY_EXPIRY_FRACTION` of the issued budget ⇒ expiry; out well inside it
- *     with no denial ⇒ the platform ended our wait — the #1058 split, read off the timing signature.
+ *     with no denial ⇒ the platform ended our wait, read off the timing signature.
  *  4. Never reached the lobby but was on the page ⇒ no admission signal ever appeared.
  *  5. Otherwise `unknown`, with the detail preserved.
  */
@@ -248,6 +256,8 @@ export function classifyJoinFailure(
     // The join layer's own typed verdict that the page was not in English: every reading it made
     // on that page (a timeout, a "rejection") is untrusted, so this outranks the outcome.
     if (matches(detail, [UI_LOCALE_MISMATCH_MARKER])) return 'ui_locale_mismatch';
+    // The platform said its own join failed: no timing below can make that a host's refusal.
+    if (matches(detail, PLATFORM_JOIN_FAILED_MARKERS)) return 'unknown';
 
     // Refused before any host was asked, and no knock can pass: the platform's refusal, never a host's.
     if (outcome === 'rejected' && matches(detail, GUEST_BLOCKED_MARKERS)) return 'platform_join_refused';
@@ -291,6 +301,9 @@ export function attributeJoinFailure(
     if (!text) return base;
     if (reason === 'awaiting_admission_rejected' && matches(text, PLATFORM_POLICY_MARKERS)) {
       return 'exogenous_platform';
+    }
+    if (reason === 'awaiting_admission_rejected' && matches(text, USER_ACTION_MARKERS)) {
+      return 'user_action';
     }
     if (reason === 'platform_join_refused' && matches(text, GUEST_BLOCKED_MARKERS)) {
       return 'exogenous_platform';

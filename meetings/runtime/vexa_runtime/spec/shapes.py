@@ -73,7 +73,7 @@ class Resources(BaseModel):
     """The workload's resource intent. ONE value per dimension: on Kubernetes ``cpu``/``memoryMb``
     set BOTH the container's request and its limit (Guaranteed QoS) — sealed v1 models no separate
     request/limit semantics. A deployment may give a profile a CPU limit above its request
-    (``profiles.ProfileResources``); that is kernel config and never part of this shape. The floors
+    (``profiles.ProfileResources``); that is Runtime config and never part of this shape. The floors
     mirror the JSON Schema's ``minimum: 0``, so a negative value is rejected at parse time and
     never reaches a backend."""
     model_config = {"extra": "forbid"}
@@ -83,7 +83,7 @@ class Resources(BaseModel):
 
 
 class WorkloadSpec(BaseModel):
-    """create() input — the kernel runs `profile` + `env` opaquely."""
+    """create() input — the Runtime runs `profile` + `env` opaquely."""
     model_config = {"extra": "forbid"}
     workloadId: str
     profile: str

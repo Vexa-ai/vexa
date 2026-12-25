@@ -18,7 +18,7 @@
 import { JSDOM } from 'jsdom';
 import * as fs from 'fs';
 import * as path from 'path';
-import { joinZoomMeeting, ZOOM_PREJOIN_HELD, ZOOM_NAME_INPUT_MISSING, ZOOM_APP_ONLY } from '../join';
+import { joinZoomMeeting, ZOOM_PREJOIN_HELD, ZOOM_NAME_INPUT_MISSING, ZOOM_APP_ONLY, ZOOM_ERROR_PAGE } from '../join';
 import { AdmissionError } from '../../shared/admission';
 import {
   classifyZoomPreJoin,
@@ -67,7 +67,7 @@ function snap(markup: string, url = WPK_URL): ZoomPreJoinSnapshot {
 }
 
 /** `signIn`: the page Zoom sends a signed-out account to, for its first `ms` after the shell. */
-interface PageOpts { redirectMs: number; holdMs: number; held?: string; signIn?: { url: string; ms: number } }
+interface PageOpts { redirectMs: number; holdMs: number; held?: string; signIn?: { url: string; ms: number }; prejoin?: string }
 
 /**
  * A page that plays Zoom's sequence on the virtual clock: the shell at the first URL, the `?wpk=`
@@ -81,7 +81,7 @@ function zoomPage(opts: PageOpts) {
     if (t < opts.redirectMs) return { markup: SHELL, url: FIRST_URL };
     if (opts.signIn && t < opts.redirectMs + opts.signIn.ms) return { markup: '<title>Sign In - Zoom</title><body>Sign In</body>', url: opts.signIn.url };
     if (t < opts.redirectMs + opts.holdMs) return { markup: opts.held ?? HOLD, url: WPK_URL };
-    return { markup: PREJOIN, url: WPK_URL };
+    return { markup: opts.prejoin ?? PREJOIN, url: WPK_URL };
   };
   const doc = () => { const c = current(); return new JSDOM(c.markup, { url: c.url }).window; };
   const typed: string[] = [];
@@ -159,10 +159,24 @@ async function run(opts: PageOpts, meetingUrl = FIRST_URL, config: object = {}) 
     const hidden = classifyZoomPreJoin(snap(PREJOIN.replace('id="input-for-name"', 'id="input-for-name" style="display:none"')));
     check('a hidden name input is not a name field', hidden.kind !== 'name_field', JSON.stringify(hidden));
     const err = classifyZoomPreJoin({ url: FIRST_URL, title: 'Error - Zoom', nameField: false, hold: null, text: 'This meeting link is invalid (3,001)' });
-    check('"Error - Zoom" is host-not-started', err.kind === 'host_not_started');
+    check('"Error - Zoom" that says the link is invalid is an error page, not the host', err.kind === 'error_page', JSON.stringify(err));
     const auth = classifyZoomPreJoin({ url: FIRST_URL, title: 'Zoom', nameField: false, hold: null, text: 'Sign in to join this meeting' });
     check('a sign-in page is auth_required', auth.kind === 'auth_required');
     check('an unreadable page (navigation in flight) is pending', classifyZoomPreJoin(null).kind === 'pending');
+  }
+
+  realConsoleLog('\n=== Zoom\'s error page for the whole wait: what the page said, never the host ===');
+  {
+    const ERROR_PAGE = '<title>Error - Zoom</title><body><div>This meeting link is invalid (3,001)</div></body>';
+    const r = await run({ redirectMs: 1500, holdMs: 24 * 3600_000, held: ERROR_PAGE });
+    const msg = String(r.error?.message ?? r.error);
+    check('the join fails when the wait runs out', r.error !== null, msg);
+    check('the failure names the error page', msg.includes(ZOOM_ERROR_PAGE), msg);
+    check('the failure does not say the host did not start', !/host did not start/i.test(msg), msg);
+    check('the failure says the cause is not known',
+      msg.includes('does not say whether the link is wrong or the meeting has not started'), msg);
+    check('the failure carries what the page said', msg.includes('This meeting link is invalid (3,001)'), msg);
+    check('the error page is not reported as a denial (the next bot may try)', !(r.error instanceof AdmissionError), msg);
   }
 
   realConsoleLog('\n=== the witness case: held 3 min on "another meeting in progress", then the pre-join ===');
@@ -209,6 +223,15 @@ async function run(opts: PageOpts, meetingUrl = FIRST_URL, config: object = {}) 
       String(r.error?.message));
     check('the message does not carry the passcode', !String(r.error?.message).includes('FakeTestPass'), String(r.error?.message));
     check('it gave up at ~30 s', r.elapsedMs >= 30_000 && r.elapsedMs < 40_000, `${r.elapsedMs}ms`);
+  }
+
+  realConsoleLog('\n=== a meeting that asks for a passcode the bot was not given ends for good ===');
+  {
+    const asks = PREJOIN.replace('id="input-for-name"', 'placeholder="Meeting Passcode" type="password" value=""><input id="input-for-name"');
+    const r = await run({ redirectMs: 0, holdMs: 0, prejoin: asks }, 'https://app.zoom.us/wc/70000000001/join', { passcode: '' });
+    check('outcome denial (permanent, never retried)', r.error instanceof AdmissionError && r.error.outcome === 'denial', String(r.error));
+    check('the message leads with passcode_required', String(r.error?.message).includes('passcode_required:'), String(r.error?.message));
+    check('it typed no name and did not click Join', !r.typed.includes('Vexa') && !r.joined, JSON.stringify(r.typed));
   }
 
   realConsoleLog('\n=== a meeting only the Zoom app may enter (end-to-end encryption) ends at once, for good ===');

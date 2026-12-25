@@ -347,7 +347,7 @@ def test_without_a_stop_the_bot_keeps_the_whole_wait():
 
     assert reconcile_grace_for_status("needs_help", 45, 300, 660) == 660
     assert reconcile_grace_for_status("needs_help", 45, 300, 660, stop_requested=True) == 45
-    assert reconcile_grace_for_status("active", 45, 300, 660, stop_requested=True) == 300
+    assert reconcile_grace_for_status("active", 45, 300, 660, stop_requested=True) == 45
     assert reconcile_grace_for_status("awaiting_admission", 45, 300, 660, stop_requested=True) == 660
 
 

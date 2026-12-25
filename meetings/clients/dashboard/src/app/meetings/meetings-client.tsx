@@ -19,13 +19,13 @@ import { ErrorState } from "@/components/ui/error-state";
 import { useMeetingsStore } from "@/stores/meetings-store";
 import { useJoinModalStore } from "@/stores/join-modal-store";
 import type { Platform, MeetingStatus, Meeting } from "@/types/vexa";
-import { getDetailedStatus } from "@/types/vexa";
+import { getDetailedStatus, needsHelp } from "@/types/vexa";
 import { DocsLink } from "@/components/docs/docs-link";
 import { getWebappUrl } from "@/lib/docs/webapp-url";
 import { Input } from "@/components/ui/input";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
 import { usePendingMeeting } from "@/hooks/use-pending-meeting";
-import type { InitialMeetingsPage } from "@/lib/meeting-list";
+import { meetingTitle, type InitialMeetingsPage } from "@/lib/meeting-list";
 
 function StatusDot({ status }: { status: string }) {
   return (
@@ -35,7 +35,7 @@ function StatusDot({ status }: { status: string }) {
         status === "completed" && "bg-emerald-400",
         status === "active" && "bg-emerald-400 animate-pulse",
         status === "joining" && "bg-blue-400",
-        status === "awaiting_admission" && "bg-amber-400",
+        (status === "awaiting_admission" || needsHelp(status)) && "bg-amber-400",
         status === "stopping" && "bg-amber-400",
         status === "failed" && "bg-red-400",
         status === "requested" && "bg-blue-400"
@@ -258,7 +258,7 @@ export default function MeetingsClient({ initialPage }: MeetingsClientProps) {
 
       {/* Meetings table */}
       {error ? (
-        <ErrorState error={error} onRetry={fetchMeetings} />
+        <ErrorState error={error} onRetry={handleRefresh} />
       ) : visibleSubscriptionRequired && visibleMeetings.length === 0 ? (
         <ErrorState
           type="subscription"
@@ -330,7 +330,7 @@ export default function MeetingsClient({ initialPage }: MeetingsClientProps) {
 function MeetingRow({ meeting }: { meeting: Meeting }) {
   const router = useRouter();
   const statusConfig = getDetailedStatus(meeting.status, meeting.data);
-  const displayTitle = meeting.data?.name || meeting.data?.title || meeting.platform_specific_id;
+  const displayTitle = meetingTitle(meeting);
   const participants = meeting.data?.participants || [];
 
   return (
@@ -357,7 +357,7 @@ function MeetingRow({ meeting }: { meeting: Meeting }) {
                 "text-xs",
                 (meeting.status === "completed") && "text-emerald-400",
                 (meeting.status === "active" || meeting.status === "joining") && "text-emerald-400",
-                (meeting.status === "awaiting_admission" || meeting.status === "stopping") && "text-amber-400",
+                (meeting.status === "awaiting_admission" || meeting.status === "stopping" || needsHelp(meeting.status)) && "text-amber-400",
                 meeting.status === "failed" && "text-red-400"
               )}
             >

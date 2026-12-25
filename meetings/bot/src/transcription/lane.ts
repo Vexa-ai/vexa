@@ -4,13 +4,23 @@
  *
  * The orchestrator sees only start and stop (the Pipeline port); the capture bridge holds this wider view.
  */
-import type { MissingRange } from '@vexa/gmeet-pipeline';
+import type { LaneLevels, MissingRange } from '@vexa/gmeet-pipeline';
 import type { TransportEvent } from '@vexa/mixed-pipeline';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 import type { Pipeline } from '../orchestrator/ports.js';
 import type { LaneHint } from './language.js';
 
-export type { MissingRange };
+export type { LaneLevels, MissingRange };
+
+/** How loud the call was, for the meeting's last event: the middle and the 10th percentile of the RMS of the
+ *  frames at or above the silence level, and the seconds of finals whose text the speech client cut as placed
+ *  over silence; for the call and per speaker lane (`ch-<channel>`). Numbers only: no audio, no words, no names. */
+export interface AudioLevels {
+  activeRmsP50: number;
+  activeRmsP10: number;
+  overSilenceSec: number;
+  lanes: LaneLevels[];
+}
 
 /** transcription.v1 round-trip — real adapter = TranscriptionClient.transcribe; L2/L3 = a mock. The lane
  *  supplies only audio + prompt; the closure carries the live transcription-language setting. */
@@ -30,6 +40,9 @@ export interface HintCounters {
 export interface BotPipeline extends Pipeline {
   /** One gmeet capture.v1 frame: CHANNEL index + glow NAME (undefined ⇒ no single glow now). */
   feedAudio(channel: number, glowName: string | undefined, pcm: Float32Array, tsMs: number): void;
+  /** Throw away what is held of a channel, unsent and unpublished, as its speaker asked. Only a lane whose channels
+   *  are one person each can. */
+  forget?(channel: number): void;
   /** One mixed (Zoom/Teams) capture.v1 frame: a single mixed PCM stream, named downstream. */
   feedMixedAudio(pcm: Float32Array, tsMs: number): void;
   /** A mixed-lane "who is lit" hint (platform active-speaker), windowed by the namer.
@@ -60,4 +73,6 @@ export interface BotPipeline extends Pipeline {
   missingRanges?(): MissingRange[];
   /** One line on where the captured audio went so far (seconds sent, skipped, lost; loudest level). */
   coverageLine?(): string;
+  /** How loud the call was (see AudioLevels). Read after stop() for the terminal lifecycle event. */
+  audioLevels?(): AudioLevels | undefined;
 }

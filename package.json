@@ -34,7 +34,6 @@
     "gate:db-schema": "node shared/checks/gates.mjs db-schema",
     "gate:db-budget": "node shared/checks/gates.mjs db-budget",
     "gate:release-witness": "node shared/checks/release/release-witness-gate.mjs",
-    "witness:script": "node shared/checks/release/release-witness-script.mjs",
     "witness:template": "node shared/checks/release/release-witness-template.mjs",
     "gate:dataflow": "node shared/checks/gates.mjs dataflow",
     "seal:contracts": "node shared/checks/gates.mjs seal",
@@ -49,7 +48,6 @@
     "gate:runtime-parity": "node shared/checks/gates.mjs runtime-parity",
     "gate:calm": "node shared/checks/gates.mjs calm",
     "gates": "node shared/checks/gates.mjs all",
-    "gates:fast": "node shared/checks/gates.mjs fast",
     "observe": "node meetings/shared/checks/eval/src/observe.mjs",
     "arch:viz": "node shared/checks/tree/arch-viz.mjs"
   },

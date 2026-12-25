@@ -179,6 +179,20 @@ async def test_a_queued_request_is_not_armed_where_bots_have_no_voice(monkeypatc
     assert "voiceAgentEnabled" not in runtime.specs[1]["env"]["BOT_CONFIG"]
 
 
+async def test_a_queued_zoom_start_keeps_its_stop_words_and_reads_the_chat_first(monkeypatch):
+    _context(monkeypatch, _ctx(**ON))
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    first = await _spawn(repo, runtime, A, "m-1")
+    queued = await request_bot(repo, runtime, user_id=A, platform="zoom", native_meeting_id="123456789",
+                               redis_url="r", token_secret=SECRET, max_concurrent=1, queue_when_full=True,
+                               key_id=KEY, chat_stop_words=["stop"])
+    assert queued["status"] == "queued"
+    repo.set_status(first["id"], "completed")
+    await admission_queue.admit_tick(repo, await _admit(repo, runtime))
+    invocation = json.loads(runtime.specs[1]["env"]["BOT_CONFIG"])
+    assert invocation["chatStopWords"] == ["stop"] and invocation["chatReadFirst"] is True
+
+
 async def test_the_sweep_admits_in_order_when_a_seat_frees(monkeypatch):
     monkeypatch.setenv("VEXA_BOT_VOICE", "true")
     _context(monkeypatch, _ctx(**ON))
@@ -682,6 +696,97 @@ async def test_a_queued_start_refused_at_admit_for_another_reason_fails(monkeypa
     auth.limit, auth.reason = 0, "insufficient_balance"
     counts = await admission_queue.admit_tick(repo, await _admit_with(repo, runtime, auth))
     assert counts["failed"] == 1
+    assert repo._meetings[q["id"]]["status"] == "failed"
+
+
+async def test_a_queued_start_waits_while_the_deciding_service_cannot_answer(monkeypatch):
+    from vexa_meeting_api.bots.authority import ServiceAuthorityUnreachable
+    _context(monkeypatch, _ctx(cap=5, **ON))
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    auth = _Authority(limit=1)
+    m1 = await _spawn(repo, runtime, A, "m-1", cap=5, authority=auth)
+    q = await _spawn(repo, runtime, A, "m-2", cap=5, authority=auth)
+    await _spawn(repo, runtime, B, "m-1", cap=5, authority=_Authority(limit=0))
+    repo.set_status(m1["id"], "completed")
+
+    class _Down(_Authority):
+        async def decide(self, request):
+            raise ServiceAuthorityUnreachable("down")
+
+    counts = await admission_queue.admit_tick(repo, await _admit_with(repo, runtime, _Down()))
+    assert counts["failed"] == 0 and counts["admitted"] == 0
+    assert repo._meetings[q["id"]]["status"] == "queued"
+    assert await repo.count_queued() == 2
+    counts = await admission_queue.admit_tick(repo, await _admit_with(repo, runtime, auth))
+    assert counts["admitted"] == 2 and repo._meetings[q["id"]]["status"] == "requested"
+
+
+async def test_a_queued_start_fails_when_the_deciding_service_answers_what_cannot_be_trusted(monkeypatch):
+    from vexa_meeting_api.bots.authority import ServiceAuthorityUnavailable
+    _context(monkeypatch, _ctx(cap=5, **ON))
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    auth = _Authority(limit=1)
+    m1 = await _spawn(repo, runtime, A, "m-1", cap=5, authority=auth)
+    q = await _spawn(repo, runtime, A, "m-2", cap=5, authority=auth)
+    repo.set_status(m1["id"], "completed")
+
+    class _Untrusted(_Authority):
+        async def decide(self, request):
+            raise ServiceAuthorityUnavailable("an answer the contract does not allow")
+
+    counts = await admission_queue.admit_tick(repo, await _admit_with(repo, runtime, _Untrusted()))
+    assert counts["failed"] == 1
+    assert repo._meetings[q["id"]]["status"] == "failed"
+
+
+async def test_a_key_answer_that_is_not_json_keeps_the_request_queued(monkeypatch):
+    import httpx
+    _context(monkeypatch, _ctx(**ON))
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    m1 = await _spawn(repo, runtime, A, "m-1")
+    q = await _spawn(repo, runtime, A, "m-2")
+    repo.set_status(m1["id"], "completed")
+    real = httpx.AsyncClient
+
+    def client(**kw):
+        return real(transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, text="<html>sign in</html>")), **kw)
+    monkeypatch.setattr(admission_recheck.httpx, "AsyncClient", client)
+    keys = admission_recheck.IdentityApiKeys("http://identity.test", "s")
+    counts = await admission_queue.admit_tick(repo, await _admit(repo, runtime, keys=keys))
+    assert counts["failed"] == 0
+    assert repo._meetings[q["id"]]["status"] == "queued"
+
+
+async def test_an_expired_request_that_already_left_the_queue_is_not_counted(monkeypatch):
+    _context(monkeypatch, _ctx(**ON))
+    monkeypatch.setenv("VEXA_BOT_ADMISSION_QUEUE_MAX_WAIT_S", "60")
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    await _spawn(repo, runtime, A, "m-1")
+    q = await _spawn(repo, runtime, A, "m-2")
+    read = repo.list_expired_queued
+
+    async def read_then_admitted_elsewhere(**kw):
+        rows = await read(**kw)
+        for row in rows:
+            repo.set_status(row["id"], "requested")
+        return rows
+    monkeypatch.setattr(repo, "list_expired_queued", read_then_admitted_elsewhere)
+    later = datetime.now(timezone.utc) + timedelta(seconds=61)
+    counts = await admission_queue.admit_tick(repo, await _admit(repo, runtime), now=later)
+    assert counts["expired"] == 0
+    assert repo._meetings[q["id"]]["status"] == "requested"
+
+
+async def test_a_queued_start_refused_by_the_runtime_after_admit_is_counted_as_failed(monkeypatch):
+    _context(monkeypatch, _ctx(**ON))
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    m1 = await _spawn(repo, runtime, A, "m-1")
+    q = await _spawn(repo, runtime, A, "m-2")
+    repo.set_status(m1["id"], "completed")
+    runtime._quota_exceeded = True
+    counts = await admission_queue.admit_tick(repo, await _admit(repo, runtime))
+    assert counts["failed"] == 1 and counts["admitted"] == 0
     assert repo._meetings[q["id"]]["status"] == "failed"
 
 

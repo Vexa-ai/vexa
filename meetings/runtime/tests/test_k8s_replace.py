@@ -75,3 +75,11 @@ def test_a_finished_pod_is_removed_once_its_exit_is_observed(cluster):
     assert backend.exit_code(h) == 3                    # later polls keep the recorded code
     backend.start("mtg-1", RUN, {})                     # and the name is free for the next run
     assert backend.exit_code(h) is None
+
+
+def test_find_reaches_only_a_pod_of_ours(cluster):
+    backend = K8sBackend(instance="rel")
+    h = backend.start("agent-7-chat-main", RUN, {})
+    assert backend.find("agent-7-chat-main") is not None
+    cluster.pods[h._impl]["metadata"]["labels"]["runtime.instance"] = "another-release"
+    assert backend.find("agent-7-chat-main") is None

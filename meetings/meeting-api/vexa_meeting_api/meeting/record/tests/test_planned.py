@@ -267,12 +267,27 @@ def test_a_rooms_planned_call_records_room_agenda_invitees_and_exports_ics(monke
     assert ics.status_code == 200 and ics.headers["content-type"].startswith("text/calendar")
     text = ics.text
     assert "DTSTART:20260710T150000Z" in text and "DTEND:20260710T154500Z" in text
-    assert "ATTENDEE;RSVP=TRUE:mailto:ana@example.com" in text and "SUMMARY:Install sync" in text
+    assert "ATTENDEE:mailto:ana@example.com" in text and "METHOD" not in text and "RSVP" not in text and "SUMMARY:Install sync" in text
     assert all(len(line.encode()) <= 75 for line in text.split("\r\n"))
     # the calendar event made by the creator's own click is recorded as the source of truth
     p = client.patch(f"/meetings/{row['id']}", json={"calendar_event_ref": "gcal:evt-123"}, headers=H)
     assert p.status_code == 200 and p.json()["data"]["calendar_event_ref"] == "gcal:evt-123"
     assert client.get(f"/meetings/{row['id']}/ics", headers={"x-user-id": "8"}).status_code == 404
+
+
+def test_invitees_sent_through_the_api_are_listed_once_as_invited(monkeypatch):
+    monkeypatch.setenv("VEXA_FEATURES", "all,rooms")
+    client, _store, _redis = _client()
+    r = client.post("/meetings", json={"title": "x", "scheduled_at": AT, "meeting_url": URL, "room": "s-room1",
+                                       "attendees": ["A@x.test", "a@x.test"]}, headers=H)
+    assert r.status_code == 201, r.text
+    people = client.get("/meetings/google_meet/abc-defg-hij/participants", headers=H).json()["participants"]
+    assert [p for p in people if p["source"] == "invite"] == [
+        {"name": None, "email": "a@x.test", "source": "invite"}]
+    ics = client.get(f"/meetings/{r.json()['id']}/ics", headers=H).text
+    assert ics.count("ATTENDEE:") == 1
+    # What the meeting's data carries out (to webhooks among others) keeps its shape: addresses.
+    assert r.json()["data"]["attendees"] == ["a@x.test"]
 
 
 def test_room_fields_are_refused_while_rooms_is_off_even_under_all(monkeypatch):
@@ -374,7 +389,7 @@ def test_the_ics_file_carries_only_well_formed_url_and_attendee_lines():
     text = room_plan.ics(row, now=datetime(2026, 10, 16, tzinfo=timezone.utc))
     lines = text.split("\r\n")
     assert not any(line.startswith("ORGANIZER") for line in lines)
-    assert [line for line in lines if line.startswith("ATTENDEE")] == ["ATTENDEE;RSVP=TRUE:mailto:ok@example.com"]
+    assert [line for line in lines if line.startswith("ATTENDEE")] == ["ATTENDEE:mailto:ok@example.com"]
     assert not any(line.startswith("URL:") for line in lines)
     ok = room_plan.ics({"id": 9, "data": {"scheduled_at": "2026-10-20T15:00:00Z",
                                           "constructed_meeting_url": "https://zoom.us/j/1234567890"}})

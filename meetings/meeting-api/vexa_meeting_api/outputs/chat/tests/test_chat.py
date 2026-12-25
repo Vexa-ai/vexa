@@ -85,8 +85,8 @@ def _message(meeting_id: int, segments: list[dict]) -> dict:
 # ── POST /bots/{platform}/{native}/chat → acts.v1 chat_send ─────────────────────────────────────
 
 
-def _seed(repo, *, status="active", native=NATIVE):
-    m = asyncio.run(repo.create_meeting(user_id=USER, platform=PLAT, native_meeting_id=native, data={}))
+def _seed(repo, *, status="active", native=NATIVE, platform=PLAT):
+    m = asyncio.run(repo.create_meeting(user_id=USER, platform=platform, native_meeting_id=native, data={}))
     sid = f"sess-{m['id']}"
     asyncio.run(repo.create_session(meeting_id=m["id"], session_uid=sid))
     if status != "requested":
@@ -165,7 +165,7 @@ def test_post_chat_rejects_an_unsupported_platform_with_422():
     assert pub.published == []
 
 
-@pytest.mark.parametrize("platform", ["zoom", "teams", "vexa_call"])
+@pytest.mark.parametrize("platform", ["nextcloud_talk", "vexa_call"])
 def test_post_chat_on_a_platform_whose_bot_has_no_chat_sender_is_422(platform):
     """In the Platform enum, but nothing in that meeting would type the line: refused, not queued."""
     client, repo, pub = _app()
@@ -173,6 +173,15 @@ def test_post_chat_on_a_platform_whose_bot_has_no_chat_sender_is_422(platform):
     r = client.post(f"/bots/{platform}/{NATIVE}/chat", headers=H, json={"text": "hi"})
     assert r.status_code == 422, r.text
     assert pub.published == []
+
+
+@pytest.mark.parametrize("platform", ["teams", "zoom"])
+def test_post_chat_where_the_chat_is_a_panel_is_queued_for_its_bot(platform):
+    client, repo, pub = _app()
+    _seed(repo, platform=platform)
+    r = client.post(f"/bots/{platform}/{NATIVE}/chat", headers=H, json={"text": "hi"})
+    assert r.status_code == 200, r.text
+    assert len(pub.published) == 1
 
 
 def test_post_chat_longer_than_the_cap_is_422():
@@ -360,6 +369,37 @@ def test_get_chat_with_no_chat_is_an_empty_list():
     r = _collector(store).get(f"/bots/{PLAT}/{NATIVE}/chat", headers=H)
     assert r.status_code == 200
     assert r.json() == {"messages": []}
+
+
+async def test_get_chat_with_meeting_id_reads_that_meeting_not_the_newest_on_the_link():
+    """A link reused for several meetings: the page of an older one reads its own chat."""
+    store = InMemoryTranscriptStore()
+    older = store.seed_meeting(user_id=USER, platform=PLAT, native_meeting_id=NATIVE,
+                               status="completed", created_at="2026-08-02T00:00:00Z")
+    newer = store.seed_meeting(user_id=USER, platform=PLAT, native_meeting_id=NATIVE,
+                               status="completed", created_at="2026-08-03T00:00:00Z")
+    bus = FakeRedisBus(fakeredis.aioredis.FakeRedis())
+    await ingest(store, bus, _message(older, [_chat_segment(1, "Alice", "in the older call")]))
+    await ingest(store, bus, _message(newer, [_chat_segment(2, "Bob", "in the newer call")]))
+    client = _collector(store)
+
+    r_old = client.get(f"/bots/{PLAT}/{NATIVE}/chat?meeting_id={older}", headers=H)
+    r_new = client.get(f"/bots/{PLAT}/{NATIVE}/chat", headers=H)
+
+    assert r_old.status_code == 200, r_old.text
+    assert [m["text"] for m in r_old.json()["messages"]] == ["in the older call"]
+    assert [m["text"] for m in r_new.json()["messages"]] == ["in the newer call"]
+
+
+def test_get_chat_with_a_meeting_id_not_the_callers_on_this_link_is_404():
+    store = InMemoryTranscriptStore()
+    store.seed_meeting(user_id=USER, platform=PLAT, native_meeting_id=NATIVE)
+    theirs = store.seed_meeting(user_id=8, platform=PLAT, native_meeting_id=NATIVE)
+    elsewhere = store.seed_meeting(user_id=USER, platform=PLAT, native_meeting_id="xyz-abcd-efg")
+    client = _collector(store)
+
+    assert client.get(f"/bots/{PLAT}/{NATIVE}/chat?meeting_id={theirs}", headers=H).status_code == 404
+    assert client.get(f"/bots/{PLAT}/{NATIVE}/chat?meeting_id={elsewhere}", headers=H).status_code == 404
 
 
 # ── ingest → va:meeting:{id}:chat (the ws.v1 ChatMessage producer) ──────────────────────────────

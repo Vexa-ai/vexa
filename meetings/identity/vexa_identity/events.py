@@ -24,7 +24,8 @@ new one (`boot_checks.warn_of_settings`).
 WHAT MAY NEVER HAPPEN is the reverse of a dropped publish: onboarding completing without the fact
 being recorded. That is a person who is signed in and has no seat, and nobody finds out until an
 invoice. The stamp is written on the person in the same transaction as the account, so the record of
-the fact survives a publish that never lands — a later sweep can replay from it.
+the fact survives a publish that never lands. Nothing sends such a fact again: a publish that does not
+land is logged at warning with the event and its id, and the stamp is what a replay would start from.
 """
 from __future__ import annotations
 
@@ -37,11 +38,11 @@ EVENT_ONBOARDING_COMPLETED = "onboarding.completed"
 
 log = logging.getLogger("admin_api.events")
 
-#: The org this deployment's identity knows for a person: none. Identity has no organisation
-#: concept — no column, no create field, nothing — so the ref is emitted EMPTY rather than omitted.
+#: The org this event states for a person: none. The event does not carry the person's org
+#: (users.org_id), so the ref is emitted EMPTY rather than omitted.
 #: A missing key cannot be told apart from a key nobody looked up, and the consumer that cannot
 #: tell will infer one from the email domain, which is a second place the answer lives. Named, so
-#: that the day identity does hold an org there is one place to change and a test that fails.
+#: that the day the event does carry the org there is one place to change and a test that fails.
 NO_ORG = ""
 
 #: Every person onboarded through this door gets the same seat. There is no seat model in identity
@@ -141,14 +142,22 @@ async def publish(event_type: str, source_event_id: str, subject_refs: dict,
     try:
         async with httpx.AsyncClient(timeout=timeout or TIMEOUT_S) as client:
             r = await client.post(f"{base}/events", content=body, headers=headers)
-        return 200 <= r.status_code < 300
-    except Exception:  # noqa: BLE001 — see the module docstring: a publish is not a dependency
-        # SWALLOWED, NOT SILENT. The old shape returned False from a bare `except` and left no
-        # trace, so a flows address that had been wrong since a deploy was indistinguishable from a
-        # deployment with no flows domain — on the one fact a paid deployment bills on. DEBUG
-        # because the person is already committed and a sweep can replay from the stamp.
-        log.debug("flows publish %s did not land (base=%s)", event_type, base, exc_info=True)
+    except Exception as e:  # noqa: BLE001 — see the module docstring: a publish is not a dependency
+        _not_landed(event_type, source_event_id, type(e).__name__)
         return False
+    if not 200 <= r.status_code < 300:
+        _not_landed(event_type, source_event_id, f"HTTP {r.status_code}")
+        return False
+    return True
+
+
+def _not_landed(event_type: str, source_event_id: str, reason: str) -> None:
+    """A fact that did not land is a WARNING in the service's own log: nothing sends it again, and a billing
+    domain counts on it. The line carries the event and its id only — never the body, the refs, the address or
+    the error's text."""
+    from vexa_identity import logs as obs
+    obs.log_event("flows_publish_not_landed", audience="system", level="warning",
+                  fields={"event_type": event_type, "source_event_id": source_event_id, "reason": reason})
 
 
 def onboarding_source_id(subject) -> str:
@@ -166,4 +175,4 @@ def onboarding_refs(subject, org, seat) -> dict:
     `seat` is what a billing domain charges for and `org` is what it charges; both are STATED here
     rather than left for a consumer to infer, because a consumer that infers them is a second place
     the answer lives."""
-    return {"subject": str(subject), "org": str(org or ""), "seat": str(seat or "member")}
+    return {"subject": str(subject), "org": str(org or ""), "seat": str(seat or DEFAULT_SEAT)}

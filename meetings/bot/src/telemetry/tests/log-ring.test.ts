@@ -109,6 +109,14 @@ async function main(): Promise<void> {
     check('the Redis password alone is masked, decoded or not',
       kept('AUTH redis/pass or redis%2Fpass') === 'AUTH *** or ***', kept('AUTH redis/pass or redis%2Fpass'));
     check('credentials in a URL of any scheme are masked', kept('open rediss://u:other@cache:1') === 'open rediss://***@cache:1', kept('open rediss://u:other@cache:1'));
+    {
+      const { c } = fakeConsole();
+      const source = { kind: 'invented', grant: { signature: 'grant-signature', servers: [{ url: 'wss://media.example/join?k=grant-key' }] } };
+      const ring = startBotLogRing({ console: c, secrets: launchSecrets({ ...launch, source }) });
+      c.error!(new Error('refused grant-signature at wss://media.example/join?k=grant-key'));
+      ring.stop();
+      check('all of a source\'s grant is masked, at any depth', !/grant-/.test(ring.tail()[0]), ring.tail()[0]);
+    }
     check('the call token is masked', kept('room call-token') === 'room ***', kept('room call-token'));
     const encoded = [encodeURIComponent(launch.passcode!), encodeURIComponent(launch.passcode!).toLowerCase(), 'p%40ss+w%2Frd%221'];
     check('a URL-encoded passcode is masked in each spelling', encoded.every((e) => kept(`path/${e}`) === 'path/***'), encoded.map((e) => kept(`path/${e}`)).join(' | '));

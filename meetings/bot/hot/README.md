@@ -2,9 +2,10 @@
 
 - `settings.bounds.json` — the ONE table of hot settings: group, name, the environment variable the code
   reads, type, the image's value and the bounds; `per_language`: a rollout may give it another value for
-  one language; `hot: false`: only the deployment's environment sets it, a launch never does. That marks a
+  one language; `off`: one value outside `min` to `max` that is taken too, and switches the setting off; `hot: false`: only the deployment's environment sets it, a launch never does. That marks a
   value that changes what a customer is billed or limited to, what is recorded or kept, or what people in the
-  meeting are told (today `capture.aloneSilenceWindowMs`: how long a bot stays alone is billed time). The bot
+  meeting are told (today `capture.aloneSilenceWindowMs` and `capture.peopleStillHereWindowMs`: how long a bot stays alone, or stays
+  while people are still there, is billed time). The bot
   drops such a value from a launch, meeting-api refuses a rollout that names one, and `bot-hot` refuses to
   sign one. The bot (`src/hot/env.ts`) and meeting-api (`bot_hot`) both read this file. Add a setting here, and read
   its variable at the place it is used.

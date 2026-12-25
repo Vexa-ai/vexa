@@ -410,3 +410,13 @@ def _json_dumps(rec):
     import json as _json
 
     return _json.dumps(rec)
+
+
+def test_a_deleted_meeting_s_row_sends_no_webhook():
+    """A deleted meeting's row keeps its webhook address but not its signing key: nothing is sent from it."""
+    from vexa_meeting_api.events.webhooks.customer import deliver_to_customer
+
+    sink = _CaptureSink()
+    row = {"id": 5, "data": {"webhook_url": "https://hook.example/x", "artifact_deletion": {"state": "completed"}}}
+    asyncio.run(deliver_to_customer(sink, None, row, ({"event_type": "meeting.completed"},), span="test"))
+    assert sink.calls == []

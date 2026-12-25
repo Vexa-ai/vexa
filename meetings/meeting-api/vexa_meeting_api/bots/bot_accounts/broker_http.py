@@ -22,9 +22,12 @@ from vexa_meeting_api.bots.bot_accounts.errors import (
 
 BROKER_URL_ENV = "VEXA_BOT_ACCOUNTS_BROKER_URL"
 BROKER_KEY_FILE_ENV = "VEXA_BOT_ACCOUNTS_KEY_FILE"
-#: The one route for bot accounts, and the one for a person's chosen Default per platform.
+#: The one route for bot accounts, the one for a person's chosen Default per platform, the one for their LiveKit server.
 BROKER_PATH = "/api/internal/bot-account"
 DEFAULTS_PATH = "/api/internal/default-credential"
+LIVEKIT_PATH = "/api/internal/livekit-server"
+#: What each route's answer must hold.
+ANSWERS = {BROKER_PATH: ("accounts", list), DEFAULTS_PATH: ("defaults", dict), LIVEKIT_PATH: ("server", (dict, type(None)))}
 ROLE = "bots"
 
 
@@ -109,8 +112,8 @@ class HttpBrokerClient:
             out = resp.json()
         except ValueError:
             raise BrokerError("the bot-account store answered a body that is not JSON") from None
-        if not isinstance(out, dict) or not isinstance(out.get("defaults" if path == DEFAULTS_PATH else "accounts"),
-                                                         dict if path == DEFAULTS_PATH else list):
+        field, kind = ANSWERS[path]
+        if not isinstance(out, dict) or field not in out or not isinstance(out[field], kind):
             raise BrokerError("the bot-account store answered an unexpected body")
         return out
 
@@ -156,3 +159,8 @@ class HttpBrokerClient:
                 else {"action": "clear", "owner": owner, "provider": platform, **({"if_id": if_id} if if_id else {})})
         out = await self._call(body, actor=actor, path=DEFAULTS_PATH)
         return dict(out["defaults"])
+
+    async def livekit_server(self, user_id: int, action: str, **fields: Any) -> tuple[Optional[dict], Optional[str]]:
+        who = f"user:{user_id}"
+        out = await self._call({"action": action, "owner": who, **fields}, actor=who, path=LIVEKIT_PATH)
+        return out["server"], out.get("token")

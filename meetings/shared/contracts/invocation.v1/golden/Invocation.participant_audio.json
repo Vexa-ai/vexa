@@ -1,0 +1,12 @@
+{
+  "platform": "google_meet",
+  "meetingUrl": "https://meet.google.com/xxx-xxxx-xxx",
+  "botName": "Vexa",
+  "redisUrl": "redis://redis:6379",
+  "chatNotice": "The sound of this call is passed on. Write stop recording to end it.",
+  "chatStopWords": ["stop recording"],
+  "participantAudio": {
+    "url": "wss://sound.example.com/vexa",
+    "secret": "placeholder-secret-placeholder-secret"
+  }
+}

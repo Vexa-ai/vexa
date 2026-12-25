@@ -12,7 +12,7 @@ from typing import FrozenSet, Mapping, Optional
 from fastapi import FastAPI, Request, WebSocket
 
 from vexa_gateway.admission import Admission
-from vexa_gateway.forward import run_multiplex, run_vnc_relay, run_voice_note_relay
+from vexa_gateway.forward import run_jitsi_relay, run_multiplex, run_vnc_relay, run_voice_note_relay
 from vexa_gateway.logs import TRACE_HEADER, get_trace_id
 from vexa_gateway.ports import Authorizer, RedisBus
 from vexa_gateway.route_table import Assembly
@@ -52,6 +52,18 @@ def register(app: FastAPI, authorizer: Authorizer, redis: RedisBus, table: Assem
             ws, native_meeting_id, authorizer=authorizer, route_scopes=table.scopes,
             sign_headers=voice_note_headers, dialer=voice_note_dialer or _production_dialer(),
             upstream_base=meeting_api.base_url, rate_limiter=rate_limiter)
+
+    # A self-hosted Jitsi server sends a room's sound, and the names in it. It holds no Vexa key: meeting-api knows
+    # the server by its own secret.
+    @app.websocket("/jitsi-bridge/{server_id}/stream")
+    async def jitsi_bridge_stream(ws: WebSocket, server_id: str):
+        await run_jitsi_relay(ws, server_id, "stream", dialer=voice_note_dialer or _production_dialer(),
+                              upstream_base=meeting_api.base_url)
+
+    @app.websocket("/jitsi-bridge/{server_id}/names")
+    async def jitsi_bridge_names(ws: WebSocket, server_id: str):
+        await run_jitsi_relay(ws, server_id, "names", dialer=voice_note_dialer or _production_dialer(),
+                              upstream_base=meeting_api.base_url)
 
     # The live view of a bot-account sign-in session, relayed to meeting-api. Held to the session's GET row.
     @app.websocket("/bot-accounts/sessions/{session_id}/vnc")

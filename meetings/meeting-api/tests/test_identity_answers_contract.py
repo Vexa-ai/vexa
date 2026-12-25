@@ -65,11 +65,11 @@ def identity(monkeypatch):
     return answers
 
 
-async def _started() -> tuple[dict, dict]:
+async def _started(**asked) -> tuple[dict, dict]:
     """The invocation and the meeting row of one start by the person."""
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     await request_bot(repo, runtime, user_id=PERSON, platform="google_meet", native_meeting_id="abc-defg-hij",
-                      redis_url="redis://redis:6379/0", token_secret=SECRET)
+                      redis_url="redis://redis:6379/0", token_secret=SECRET, **asked)
     return json.loads(runtime.specs[0]["env"]["BOT_CONFIG"]), next(iter(repo._meetings.values()))
 
 
@@ -85,6 +85,16 @@ async def test_a_start_runs_with_the_persons_settings(identity):
             invocation["transcriptionModel"], invocation["transcriptionServiceOwner"]) == (
         speech["url"], speech["token"], speech["model"], speech["provider"])
     assert row["data"]["meet_respawn"]["rule"] == golden[POLICY_KEY]
+
+
+async def test_the_live_sound_goes_to_the_persons_receiver_only_when_asked(identity, monkeypatch):
+    monkeypatch.setenv("VEXA_PARTICIPANT_AUDIO", "true")
+    identity("BotContext.full")
+    invocation, _ = await _started()
+    assert "participantAudio" not in invocation
+    invocation, _ = await _started(participant_audio=True, chat_stop_words=["stop recording"],
+                                   chat_notice="Write stop recording to end it.")
+    assert invocation["participantAudio"] == _golden("BotContext.full")["participant_audio"]
 
 
 async def test_the_bot_limits_decide_the_cap_and_the_queue(identity, monkeypatch):

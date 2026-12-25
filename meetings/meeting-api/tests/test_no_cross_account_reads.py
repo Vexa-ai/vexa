@@ -1,11 +1,7 @@
-"""P0 (release blocker) — the cross-tenant transcript leak + wrong-row hydration, encoded as red-then-green
-regressions at the collector's READ + INGEST seams.
-
-Root cause: ``native_meeting_id`` was used as BOTH the redis-stream key AND the transcript read key, but a
-native id is NOT unique — it collides across DIFFERENT users of the same meeting link (a cross-tenant LEAK)
-and across ONE user's repeated meeting rows (wrong-row hydration). The per-user meeting ROW id is the only
-correct key. These tests assert isolation across BOTH the stream/carrier path (ingest → tc:meeting:{key})
-and the REST read path (GET /transcripts/by-id/{row} vs the legacy native path).
+"""Transcripts are keyed by the meeting row, never by the meeting link: two people on one link, or one
+person's repeated rows, never read each other's words. A native id is not unique, so only the row id is a
+correct key. These tests assert it on both the stream path (ingest → tc:meeting:{key}) and the REST read
+path (GET /transcripts/by-id/{row} against the native path).
 
 Deterministic + offline: fakeredis + explicit ``ingest`` + a TestClient over the in-memory store.
 """

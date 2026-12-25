@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Mapping, Optional
 
 FEATURE = "rooms"
+FEATURES_HEADER = "x-user-features"
 KEYS = ("room", "agenda", "calendar_event_ref", "end_at", "cancelled_at")
 _ROOM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
 _EMAIL = re.compile(r"^[^@\s,;:<>]{1,64}@[^@\s,;:<>]{1,253}$")
@@ -27,9 +28,6 @@ _EMAIL = re.compile(r"^[^@\s,;:<>]{1,64}@[^@\s,;:<>]{1,253}$")
 #: (a value with a line break would otherwise become a property line of its own).
 _URL = re.compile(r"^https?://[^\s\x00-\x1f\x7f]{1,2000}$")
 DEFAULT_MINUTES = 30
-
-
-FEATURES_HEADER = "x-user-features"
 
 
 def switched_on(env: Optional[Mapping[str, str]] = None, headers: Optional[Mapping[str, str]] = None) -> bool:
@@ -80,7 +78,9 @@ def attendees(payload: dict) -> "tuple[Optional[list], Optional[str]]":
     if not isinstance(raw, list) or len(raw) > 100 or not all(isinstance(a, str) and _EMAIL.match(a.strip())
                                                               for a in raw):
         return None, "'attendees' must be a list of email addresses"
-    return [a.strip().lower() for a in dict.fromkeys(raw)], None
+    # Once per address, whatever its case. Kept as address strings: that is the shape the meeting's
+    # data carries out (webhooks among others); its readers take it beside calendar sync's objects.
+    return list(dict.fromkeys(x.strip().lower() for x in raw)), None
 
 
 def _dt(value) -> Optional[datetime]:
@@ -136,7 +136,9 @@ def sync_updates(row: dict, *, event_id: str, status: str, start: Optional[str] 
 
 
 def ics(row: dict, *, host: str = "vexa.ai", now: Optional[datetime] = None) -> Optional[str]:
-    """The row as a VCALENDAR with one VEVENT, or None when it has no time."""
+    """The row as a VCALENDAR with one VEVENT, or None when it has no time. A calendar object with no METHOD, not a
+    scheduling message: the person imports it, or sends it from their own calendar, which then is the organiser
+    who asks for answers. Its invitees are listed, which a published (METHOD:PUBLISH) event may not carry."""
     data = row.get("data") or {}
     start = _dt(data.get("scheduled_at"))
     if start is None:
@@ -144,7 +146,7 @@ def ics(row: dict, *, host: str = "vexa.ai", now: Optional[datetime] = None) -> 
     end = _dt(data.get("end_at")) or start + timedelta(minutes=DEFAULT_MINUTES)
     stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
     fmt = lambda d: d.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")  # noqa: E731
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Vexa//Rooms//EN", "METHOD:REQUEST",
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Vexa//Rooms//EN",
              "BEGIN:VEVENT", f"UID:meeting-{row.get('id')}@{host}", f"DTSTAMP:{stamp}",
              f"DTSTART:{fmt(start)}", f"DTEND:{fmt(end)}",
              f"SUMMARY:{_esc(data.get('title') or 'Call')}"]
@@ -157,6 +159,6 @@ def ics(row: dict, *, host: str = "vexa.ai", now: Optional[datetime] = None) -> 
         addr = str((a.get("email") if isinstance(a, dict) else a) or "")
         # only an address the API itself would accept: one line, no separators
         if addr and _EMAIL.match(addr) and not any(ord(ch) < 32 or ord(ch) == 127 for ch in addr):
-            lines.append(f"ATTENDEE;RSVP=TRUE:mailto:{addr}")
+            lines.append(f"ATTENDEE:mailto:{addr}")
     lines += ["END:VEVENT", "END:VCALENDAR"]
     return "\r\n".join(_fold(x) for x in lines) + "\r\n"

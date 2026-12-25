@@ -152,6 +152,85 @@ def test_ws_authorize_subscribe_rejects_unowned():
     assert len(body["errors"]) == 1
 
 
+async def test_a_link_used_for_two_meetings_a_viewer_may_read_names_the_newest():
+    from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
+
+    store = InMemoryTranscriptStore()
+    older, newer = (store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="abc-defg-hij",
+                                       data={"transcript_viewers": [9]}) for _ in range(2))
+    assert older < newer
+    assert await store.authorize_subscribe(9, "google_meet", "abc-defg-hij") == newer
+
+
+async def test_a_deleted_meeting_on_a_link_gives_way_to_one_the_viewer_may_read():
+    from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
+
+    store = InMemoryTranscriptStore()
+    gone = {"artifact_deletion": {"state": "completed"}}
+    store.seed_meeting(user_id=9, platform="google_meet", native_meeting_id="abc-defg-hij", data=gone)
+    shared = store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="abc-defg-hij",
+                                data={"transcript_viewers": [9]})
+    store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="abc-defg-hij",
+                       data={"transcript_viewers": [9], **gone})
+    assert await store.authorize_subscribe(9, "google_meet", "abc-defg-hij") == shared
+
+
+async def test_a_shared_meeting_reads_by_its_link_behind_many_newer_ones():
+    from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
+    from vexa_meeting_api.outputs.transcripts.read import TranscriptReads
+
+    store = InMemoryTranscriptStore()
+    shared = {"transcript_viewers": [9]}
+    old = store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="old-link", data=shared)
+    for i in range(51):
+        store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id=f"link-{i}", data=dict(shared))
+    doc = await TranscriptReads(store, lambda *a, **k: {}).room_transcript(9, "google_meet", "old-link", None, "test")
+    assert doc["id"] == old
+
+
+async def test_a_link_whose_own_meeting_was_deleted_reads_the_one_shared_with_the_caller():
+    from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
+    from vexa_meeting_api.outputs.transcripts.read import TranscriptReads
+
+    store = InMemoryTranscriptStore()
+    store.seed_meeting(user_id=9, platform="google_meet", native_meeting_id="room-x",
+                       data={"artifact_deletion": {"state": "completed"}})
+    shared = store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="room-x",
+                                data={"transcript_viewers": [9]})
+    doc = await TranscriptReads(store, lambda *a, **k: {}).room_transcript(9, "google_meet", "room-x", None, "test")
+    assert doc["id"] == shared
+
+
+async def test_an_owner_whose_newest_meeting_on_a_link_was_deleted_reads_the_one_before_as_their_own():
+    from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
+    from vexa_meeting_api.outputs.transcripts.read import TranscriptReads
+
+    store = InMemoryTranscriptStore()
+    before = store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="weekly")
+    store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="weekly",
+                       data={"artifact_deletion": {"state": "completed"}})
+    doc, owned = await TranscriptReads(store, lambda *a, **k: {}).room_transcript_owned(
+        7, "google_meet", "weekly", None, "test")
+    assert (doc["id"], owned) == (before, True)
+
+
+async def test_a_link_whose_only_meeting_was_deleted_answers_410():
+    from fastapi import HTTPException
+
+    from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
+    from vexa_meeting_api.outputs.transcripts.read import TranscriptReads
+
+    store = InMemoryTranscriptStore()
+    store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="room-y",
+                       data={"transcript_viewers": [9], "artifact_deletion": {"state": "completed"}})
+    try:
+        await TranscriptReads(store, lambda *a, **k: {}).room_transcript(9, "google_meet", "room-y", None, "test")
+    except HTTPException as e:
+        assert e.status_code == 410
+    else:
+        raise AssertionError("a deleted meeting was read")
+
+
 def test_ws_authorize_subscribe_empty_list_is_422():
     store, _ = _seeded()
     client = TestClient(create_app(store, redis=None))

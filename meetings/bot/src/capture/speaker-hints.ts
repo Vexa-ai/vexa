@@ -35,7 +35,7 @@ export function makeSpeakerHintSink(
       let t = tMs ?? Date.now();
       const skew = Math.abs(t - Date.now());
       if (skew > HINT_MAX_SKEW_MS) {
-        warn(`[bot] hint-clock-skew: hint tMs=${t} is ${Math.round(skew / 1000)}s off the epoch audio clock — page emitted a non-epoch timestamp; re-stamping (name=${name})`);
+        warn(`[bot] hint-clock-skew: hint tMs=${t} is ${Math.round(skew / 1000)}s off the epoch audio clock — page emitted a non-epoch timestamp; re-stamping`);
         t = Date.now();
       }
       if (telemetry?.captureHint) {

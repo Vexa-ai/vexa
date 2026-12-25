@@ -181,11 +181,12 @@ console.log('lane — no turn where none is due');
   check('the transport spine is left alone', transport.calls.length === 0);
 }
 
-console.log('lane — steady noise is asked about less and less');
+console.log('lane — steady noise is asked about less and less, down to once per four times the wait');
 {
   const { calls } = await runLane(seconds(300, 1), { hears: '' });
   const turns = calls.filter((c, i) => i === 0 || c.at - calls[i - 1].at > 10).length;
-  check('STT hears of it, in at most 4 separate tries over 5 minutes', turns >= 1 && turns <= 4, `${turns}`);
+  // 12 s, then 24 s, then 48 s of audible audio between tries, and no longer: real speech after it must still open a turn.
+  check('STT hears of it, in at most 7 separate tries over 5 minutes', turns >= 1 && turns <= 7, `${turns}`);
 }
 
 if (failed) { console.log(`\n❌ ${failed} check(s) failed`); process.exit(1); }

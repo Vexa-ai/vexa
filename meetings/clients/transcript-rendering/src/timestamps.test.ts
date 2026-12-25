@@ -24,6 +24,13 @@ describe('parseUTCTimestamp', () => {
     expect(d.getUTCMinutes()).toBe(30);
   });
 
+  it('parses timestamp with a timezone offset written without a colon', () => {
+    const d = parseUTCTimestamp('2024-01-15T10:30:00+0500');
+    // 10:30 +0500 = 05:30 UTC
+    expect(d.getUTCHours()).toBe(5);
+    expect(d.getUTCMinutes()).toBe(30);
+  });
+
   it('returns Invalid Date for empty string', () => {
     const d = parseUTCTimestamp('');
     expect(isNaN(d.getTime())).toBe(true);

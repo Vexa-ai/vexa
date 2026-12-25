@@ -50,6 +50,8 @@ export class FakeEl {
   set textContent(v: string) { this.ownText = v; this.kids = []; }
   getAttribute(n: string): string | null { return n in this.attrs ? this.attrs[n] : null; }
   setAttribute(n: string, v: string): void { this.attrs[n] = v; }
+  removeAttribute(n: string): void { delete this.attrs[n]; }
+  get isConnected(): boolean { let top: FakeEl = this; while (top.parentElement) top = top.parentElement; return top === page; }
   hasAttribute(n: string): boolean { return n in this.attrs; }
   get classList() { const s = new Set((this.attrs['class'] || '').split(/\s+/).filter(Boolean)); return { contains: (c: string) => s.has(c) }; }
   matches(sel: string): boolean { return compile(sel)(this); }
@@ -67,16 +69,23 @@ export const e = (tag: string, attrs: Record<string, string> = {}, kids: FakeEl[
 export const t = (tag: string, text: string, attrs: Record<string, string> = {}) => new FakeEl(tag, attrs, [], text);
 
 const g = globalThis as any;
-let intervalCb: (() => void) | null = null;
-g.setInterval = (cb: () => void) => { intervalCb = cb; return 1 as any; };
-g.clearInterval = () => {};
+const intervals = new Map<number, () => void>();
+let lastInterval = 0;
+g.setInterval = (cb: () => void) => { intervals.set(++lastInterval, cb); return lastInterval as any; };
+g.clearInterval = (id: number) => { intervals.delete(id); };
 const observers: Array<() => void> = [];
 g.MutationObserver = class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe() { observers.push(this.cb); } disconnect() {} };
+let page: FakeEl | null = null;
 export const setDoc = (root: FakeEl) => {
+  page = root;
   const all = () => [root, ...root.querySelectorAll('*')];
   g.document = { body: root, querySelector: (s: string) => all().find(compile(s)) || null, querySelectorAll: (s: string) => all().filter(compile(s)) };
 };
-export const tick = () => intervalCb?.();
+// The page's clock runs on, and each tick moves it by `ms` (by default past the reader's settle time).
+const realNow = Date.now.bind(Date);
+let ahead = 0;
+Date.now = () => realNow() + ahead;
+export const tick = (ms = 2500) => { ahead += ms; for (const cb of [...intervals.values()]) cb(); };
 export const mutate = () => observers.forEach((cb) => cb());
 
 // ── Meet chat-panel fixture: a message GROUP is one sender header + a run of messages,

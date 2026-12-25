@@ -124,8 +124,11 @@ async function main(): Promise<void> {
     setTimeout(() => fireLeave({ action: 'leave' }), 5);
     await runP;
     check(
-      'event-time: every lifecycle transition carries its producer timestamp exactly once',
-      JSON.stringify(lc.events.map((event) => event.timestamp)) === JSON.stringify(timestamps),
+      'event-time: every lifecycle transition carries its producer timestamp exactly once (the end: less the moment since the bot left)',
+      JSON.stringify(lc.events.slice(0, 3).map((event) => event.timestamp)) === JSON.stringify(timestamps.slice(0, 3))
+        && lc.events.length === 4
+        && Date.parse(timestamps[3]) - Date.parse(lc.events[3].timestamp) >= 0
+        && Date.parse(timestamps[3]) - Date.parse(lc.events[3].timestamp) < 1_000,
       JSON.stringify(lc.events),
     );
   }

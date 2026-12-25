@@ -35,3 +35,10 @@ def test_a_right_port_is_the_one_served(started, monkeypatch):
     monkeypatch.setenv("PORT", "9100")
     entrypoint.main()
     assert started == [("vexa_gateway.adapters:app", 9100)]
+
+
+def test_the_port_served_when_none_is_set_is_the_declared_default(started, monkeypatch):
+    monkeypatch.delenv("PORT", raising=False)
+    entrypoint.main()
+    declared = next(entry["default"] for entry in declared_settings.declaration["keys"] if entry["key"] == "PORT")
+    assert started == [("vexa_gateway.adapters:app", int(declared))]

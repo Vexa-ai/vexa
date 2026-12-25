@@ -2,7 +2,7 @@
 /**
  * arch-report.mjs — generate shared/docs/docs/governance/arch-compliance.mdx: each MODULARITY principle → the CI gate(s) that
  * read it → what each printed on this tree. The architecture guide names, for each rule, what reads it
- * (ARCHITECTURE.md §2/§4, P9). This renders that map for the modularity rules P2·P3·P4·P6·P12·P23, so
+ * (P9, shared/docs/docs/governance/architecture.mdx). This renders that map for the modularity rules P2·P3·P4·P6·P12·P23, so
  * the page shows the scripts' own output instead of a hand-written claim.
  *
  *   node shared/checks/tree/arch-report.mjs           # (re)generate shared/docs/docs/governance/arch-compliance.mdx
@@ -66,11 +66,6 @@ function render() {
     ...rows.map((r) => `| **${r.p}** | ${r.rule} | ${r.results.map((x) => `\`gate:${x.g}\``).join(" · ")} | ${r.results.map((x) => x.ev).join("; ")} | ${r.ok ? "✅" : "❌"} |`),
     "",
     `**Modularity verdict: ${allOk ? "all of these checks are green" : "RED — a modularity gate is failing"}.**`,
-    "",
-    "Per-service module structure (each a front-doored brick, independently testable): `meeting-api` =",
-    "`{boot · doors · bots · meeting · outputs · schedule · events · machinery · maintenance}`; `runtime` =",
-    "the kernel (imports nothing above); `gateway`/`identity` per their domains. The test lane is",
-    "gated too (`gate:test-isolation`) — a test cannot reach across a module boundary where prod imports can't.",
     "",
   ].join("\n");
 }

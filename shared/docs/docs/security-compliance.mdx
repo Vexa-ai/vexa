@@ -5,7 +5,9 @@ description: "The one-page answer for a security or procurement review — deplo
 
 Vexa is built for the buyer whose question is not *"which cloud?"* but *"how do we run this
 **without** a cloud?"* — banks, healthcare, government, and anyone whose meeting content cannot
-transit a vendor's infrastructure. This page collects what a security review asks for.
+transit a vendor's infrastructure. This page collects what a security review asks for. Beside it stand
+[every store and what deletes it](/review/what-is-stored), and two templates for your lawyer to finish: a
+[record of processing](/review/processing-record) and an [impact assessment](/review/impact-assessment).
 
 ## Deployment posture
 
@@ -19,11 +21,11 @@ transit a vendor's infrastructure. This page collects what a security review ask
   or `gateway.guard.enabled=false` to opt out). See [Configuration → Gateway edge protection](/configuration#gateway-edge-protection).
 - **Self-hosted STT, no egress.** Pair the stack with the
   [self-hosted transcription unit](/deployment#transcription-the-separate-gpu-unit) — bundled
-  GPU or CPU — and the audio path never calls out: ✅ **Docker
+  GPU or CPU — and, while `VEXA_PARTICIPANT_AUDIO` is off (the default), the audio path never calls out: ✅ **Docker
   Compose · Lite**, 🟡 **Kubernetes**, where the chart does not yet expose
   `TRANSCRIPTION_MODEL` as a value and you set it on the meeting-api Deployment
   via `extraEnv`, which the chart's own
-  [known boundaries](https://github.com/Vexa-ai/vexa/blob/v0.15.1/meetings/shared/deploy/helm/README.md) state.
+  [known boundaries](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/shared/deploy/helm/README.md) state.
   We have not run an install on a genuinely disconnected network, so we do not claim one: what
   a procurement review can hold us to is self-hosted with no egress, not a certified air gap.
 - **Bring your own speech-to-text.** The endpoint is configuration
@@ -40,14 +42,14 @@ These are the main things a meeting leaves in **your** database and object stora
 | **Transcript**, with each speaker's name | On | `transcribe_enabled: false` on the bot, or `TRANSCRIBE_ENABLED=false` |
 | **Recording** of the meeting's sound | On | `recording_enabled: false` on the bot, or `RECORDING_ENABLED=false` |
 | **Screen recording** | Off | Nothing to do; `RECORD_VIDEO=true` turns it on |
-| **Raw copy** for replaying a problem: the sound as the bot heard it, captions, who spoke when, the bot's log, the answers of the speech-to-text service and the final transcript | **On with Docker Compose and Lite. Off on Kubernetes.** | `VEXA_CAPTURE_SIGNAL_DEFAULT=false`. A `diagnostics.capture_signal` setting of an account or of the platform wins over it ([Configuration](/configuration#captured-signal-tapes)) |
+| **Raw copy** for replaying a problem: the sound as the bot heard it, captions, who spoke when, the bot's log, the answers of the speech-to-text service and the final transcript | **On with Docker Compose and Lite. Off on Kubernetes.** | `VEXA_CAPTURE_SIGNAL_DEFAULT=false`. A `diagnostics.capture_signal` setting of an account or of the platform wins over it. It can also be kept for a number of days only, and only where the meeting was told, and only for accounts that accepted your terms ([Configuration](/configuration#captured-signal-tapes)) |
 | **People**: who was shown in the meeting and when they were shown speaking | On | No setting turns it off. It is deleted with the meeting |
-| **Meeting chat** with each sender's name, on Google Meet and Jitsi | On, also when transcription is off | No setting turns it off. It is deleted with the meeting |
+| **Meeting chat** with each sender's name, on Google Meet and Jitsi, on Microsoft Teams for a bot that was given stop words, and on Zoom for one that was given stop words or leave-out words | On, also when transcription is off | No setting turns it off. It is deleted with the meeting |
 | **Screenshot of a failed join**: the meeting page as the bot saw it | On | No setting of its own. It is deleted with the meeting. On Google Meet more pictures stay on the Docker host, see below |
 | **Earlier transcript**, when a meeting is transcribed again | Kept when that happens | Nothing to do if you never transcribe again. It is deleted with the meeting |
 | **Last log lines of a failed bot**, which can hold names | Off | Nothing to do; `VEXA_BOT_FAILURE_LOGS=true` turns it on. It is deleted with the meeting |
 | **List of participants**: the name of everybody the bot saw, also of those who never spoke | Off | Nothing to do; `RETAIN_PARTICIPANTS=true` turns it on ([Configuration](/configuration)). It is deleted with the meeting |
-| **Calendar invitation**: title, description, the organiser and the people invited, with their email addresses | On for meetings from a connected calendar | Do not connect a calendar. **Deleting the meeting does not remove it** |
+| **Calendar invitation**: title, description, the organiser and the people invited, with their email addresses | On for meetings from a connected calendar | Do not connect a calendar. It is deleted with the meeting; of the event only its id and time and the calendar's name stay |
 
 <Warning>
 **Switching the recording off does not mean that nothing is kept.** The transcript is a setting of its own,
@@ -55,23 +57,29 @@ and with Docker Compose and Lite the raw copy keeps the sound of the meetings a 
 If you tell people that a meeting is not recorded, switch off the raw copy as well.
 </Warning>
 
-**How long.** Nothing is deleted by age. What the table lists stays until you
-[delete the meeting](/api/meetings). That leaves the meeting's entry, with its title, link and times, and any
-calendar invitation, and it reaches files only in the storage you use now, not in
+**How long.** Nothing is deleted by age until you [set an age](/how-to/retention). Until then what the table lists stays
+until you [delete the meeting](/api/meetings). Either way that leaves the meeting's entry, with its link, times, settings,
+how the bot's visit went, the address its webhooks went to and the hosts that were sent participants' sound, but no title,
+no invited people, no text and no webhook signing key. A meeting deleted before 0.15.3 keeps its title and any calendar
+invitation. Deleting reaches files only in the storage you use now, not in
 [one you used before](/configuration#recordings-in-azure-blob-storage). Raw copies together take up to 50 GiB; past that the
-oldest go first, except those you marked to keep.
+oldest go first, except those marked to be kept and those inside the days you set with
+[`SIGNAL_TAPE_KEEP_DAYS`](/configuration#captured-signal-tapes): with these, they may take more.
 
-**On the Docker host.** A bot first writes its raw copy inside its own container. On Google Meet it also saves pictures
+**On the Docker host.** A bot first writes its raw copy inside its own container, and with
+[`VEXA_CAPTURE_SIGNAL_PART_BYTES`](/configuration#a-long-meeting-in-parts) it deletes each part of the sound there once it is stored. On Google Meet it also saves pictures
 of the page there while it joins, on a successful join too, and with the raw copy switched off. With Docker Compose a
 finished bot's container stays, and the copy and the pictures with it: neither deleting the meeting nor the 50 GiB limit
 reaches them. Set
 `RUNTIME_STOPPED_RETENTION_SEC` to a number of seconds, and each finished container is removed with what is in it after
 that time; `0`, the default, keeps them. In Lite the copy goes when the bot ends. Backups of your database and storage are yours to expire.
 
-**What people in the meeting are told.** On Google Meet and Jitsi a bot can post a notice in the meeting's chat,
+**What people in the meeting are told.** On Google Meet, Jitsi, Microsoft Teams and Zoom a bot can post a notice in the meeting's chat,
 and leave when somebody writes a stop word you chose. Both are off until you ask for them when you
-[send the bot](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop). On Zoom and Microsoft Teams the bot cannot write in the chat; people see its name in the
-list of participants. Telling people, and asking them where your law requires it, is the task of whoever sends the bot.
+[send the bot](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop). On
+[Teams](/how-to/send-a-bot#notice-and-stop-words-on-teams) and [Zoom](/how-to/send-a-bot#notice-and-stop-words-on-zoom)
+this is an experiment not yet tried in a live meeting, and there the chat can be closed to the bot. Telling people, and
+asking them where your law requires it, is the task of whoever sends the bot.
 This page describes the software and is no legal advice: have your lawyer check what applies to you.
 
 ## Encryption
@@ -92,7 +100,7 @@ This page describes the software and is no legal advice: have your lawyer check 
 ## Outbound URLs
 
 A person can give the deployment a URL it will call: a webhook, a calendar feed, their own
-transcription endpoint. Every server-side fetch of such a URL goes through one guard, which refuses loopback, private, link-local (cloud
+transcription endpoint, a receiver of each participant's live sound. Every server-side fetch of such a URL goes through one guard, which refuses loopback, private, link-local (cloud
 metadata) and other internal ranges in every address notation, and pins the connection to the
 address it checked. An address is judged by where a connection to it lands, whichever notation it
 is written in, and the connection is made to the address that was checked, on every request and
@@ -103,12 +111,13 @@ The same check covers every caller:
 - webhook deliveries, and the webhook URL when it is saved;
 - calendar feeds, when the feed is saved and when it is fetched;
 - custom-service connections and their OAuth exchanges, in a brain's credential broker;
-- a person's own transcription endpoint, when it is saved and on every request the bot makes.
+- a person's own transcription endpoint, when it is saved and on every request the bot makes;
+- the receiver of each participant's live sound, when it is saved and on every connection the bot makes.
 
 A URL that is stored before it is used is checked as written when it is saved. A calendar feed,
-webhook or transcription endpoint that names an internal destination is refused with `422` at save
+webhook, transcription endpoint or sound receiver that names an internal destination is refused with `422` at save
 time, not at the first fetch. The rule, where it is enforced and its tests are in the
-[`outbound-url.v1` contract](https://github.com/Vexa-ai/vexa/blob/v0.15.1/meetings/shared/contracts/outbound-url.v1/README.md).
+[`outbound-url.v1` contract](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/shared/contracts/outbound-url.v1/README.md).
 The deployment's own endpoints, such as its bundled transcription service, are configuration, not
 user input, and are not held to it.
 
@@ -132,9 +141,10 @@ the runtime reporting a workload's state to meeting-api.
    lifetime is `MEETING_TOKEN_TTL_SECONDS` (default 18000 s), or as long as the bot can run when its longest
    time in the meeting (`BOT_MAX_ACTIVE_MS`, or a rollout's `capture.maxActiveMs`) needs more. It rides in the bot's
    `invocation.v1` as `token`.
-3. The bot presents it as `Authorization: Bearer <token>` on the three meeting-api doors it calls:
+3. The bot presents it as `Authorization: Bearer <token>` on the four meeting-api doors it calls:
    `POST /bots/internal/callback/lifecycle` (the session is the event's `connection_id`),
-   `POST /internal/recordings/upload` (the request's `session_uid`), and an authenticated bot's
+   `POST /internal/recordings/upload` and `POST /internal/recordings/signal/settle`, which says whether a raw copy, whole
+   or in parts, may be kept or goes because the meeting said no (the request's `session_uid`), and an authenticated bot's
    `PUT /internal/browser-session/{session_uid}`. Each door admits it through one function,
    `admit_session`: valid signature, unexpired `exp`, the MeetingToken `aud` and `scope`, and bound
    to exactly the session the request names. A recording chunk and a signal tape both arrive on the
@@ -206,7 +216,7 @@ door does not list.
 1. **The door listens on its own port.** It is port 8002 of the gateway process. No deploy surface
    publishes it: on compose it is reachable only on the compose network; on Kubernetes it has its
    own ClusterIP Service (`gateway-door`), and a NetworkPolicy admits only the peers you name. The door exists only where `VEXA_FLOWS_SERVICE_KEY` is set.
-2. **A fixed allow-list.** `FLOWS_OUTBOUND` in `meetings/gateway/vexa_gateway/service_door/app.py`
+2. **A fixed allow-list.** `FLOWS_OUTBOUND` in `meetings/gateway/vexa_gateway/service_door/calls.py`
    names every call flows makes, by domain, method and path. A call on it is forwarded to
    meeting-api or admin-api over the internal tier, naming the subject flows asked for. Anything else is
    `403 not_on_the_allow_list` and never leaves the gateway. Token minting (`/admin/*`), connections
@@ -263,14 +273,14 @@ Deny tests:
 
 | Protection | Test file | Tests |
 |---|---|---|
-| No session from a key; sign-ins end | `meetings/identity/vexa_identity/accounts/tests/test_session_credential.py`, `test_sign_in_expiry_backfill_pg.py` | `test_a_legacy_login_key_is_never_traded_for_a_session`, `test_sign_in_credentials_with_no_end_end_with_their_cookie` |
+| No session from a key; sign-ins end | `meetings/identity/vexa_identity/accounts/tests/test_session_credential.py`, `meetings/identity/vexa_identity/schema/tests/test_sign_in_expiry_backfill_pg.py` | `test_a_legacy_login_key_is_never_traded_for_a_session`, `test_sign_in_credentials_with_no_end_end_with_their_cookie` |
 | The websocket key travels outside the URL | `meetings/gateway/vexa_gateway/forward/tests/test_ws_key_subprotocol.py` | every test in the file |
 | An unconfirmed OAuth address signs nobody in | `meetings/clients/dashboard/tests/test_oauth_email.test.ts` | every test in the file |
 
 ## Tracing a request
 
 Every control-plane service writes one JSON object per log line, in one shape
-([`logevent.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/meetings/shared/contracts/logevent.v1)). The gateway
+([`logevent.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/contracts/logevent.v1)). The gateway
 mints a `trace_id` for each request, or takes it from your `X-Trace-Id`, and it is forwarded on every
 hop: gateway, meeting-api, runtime, the MCP service, the credential broker and identity.
 
@@ -285,14 +295,22 @@ jq -R -c --arg t "$TRACE_ID" 'fromjson? | select(.trace_id == $t)' all.jsonl
 
 The bot's in-meeting pipeline does not carry the trace yet.
 
+## Who read a meeting
+
+With `READ_LOG_ENABLED=true` the deployment writes a row when somebody opens a meeting, transcript or recording (lists,
+which show names and notes too, are not logged):
+who, how, what and when. A database trigger refuses to change a row, or to remove one before its age. The log is
+off by default. [Read log](/how-to/read-log) lists what is written, what is not, and what an administrator of the
+database can still do.
+
 ## Audit artifacts in the repo
 
 | Artifact | What it gives a reviewer |
 |---|---|
-| [`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/v0.15.1/shared/docs/calm/architecture.calm.json) | Machine-readable architecture (FINOS **CALM**): every service, data carrier, and flow — drift-gated in CI. See [Architecture as Code](/architecture/architecture-as-code). |
-| [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.1/.github/SECURITY.md) | Vulnerability reporting policy and contact. |
-| [`.github/security-insights.yml`](https://github.com/Vexa-ai/vexa/blob/v0.15.1/.github/security-insights.yml) | OpenSSF Security Insights manifest. |
-| [`shared/docs/licenses/license-exceptions.json`](https://github.com/Vexa-ai/vexa/blob/v0.15.1/shared/docs/licenses/license-exceptions.json) | FINOS license gating: deps are Category-A permissive; every exception is explicit and reasoned. |
+| [`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/calm/architecture.calm.json) | Machine-readable architecture (FINOS **CALM**): every service, data carrier, and flow — drift-gated in CI. See [Architecture as Code](/architecture/architecture-as-code). |
+| [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/.github/SECURITY.md) | Vulnerability reporting policy and contact. |
+| [`.github/security-insights.yml`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/.github/security-insights.yml) | OpenSSF Security Insights manifest. |
+| [`shared/docs/licenses/license-exceptions.json`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/licenses/license-exceptions.json) | FINOS license gating: deps are Category-A permissive; every exception is explicit and reasoned. |
 | [`LICENSE`](https://github.com/Vexa-ai/vexa/blob/main/LICENSE) | Apache-2.0. |
 | CI gates | Isolation, contract seals, config contract, license audit, and a full-stack readiness proof run on every push (`shared/checks/gates.mjs`). |
 
@@ -304,10 +322,10 @@ is the guided read of that table — what each artifact proves, what it does not
 
 At-rest encryption for transcripts and recordings is **planned, not shipped** — today
 you bring your own disk/volume encryption. Mid-call bot control covers the
-transcription language, speech and, on Google Meet and Jitsi, chat, but no screen share or avatar. Track both on the [status page](/roadmap/status).
+transcription language, speech and, on Google Meet, Jitsi, Teams and Zoom, chat, but no screen share or avatar. Track both on the [status page](/roadmap/status).
 
 ## Reporting a vulnerability
 
-Follow [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.1/.github/SECURITY.md) — report
+Follow [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/.github/SECURITY.md) — report
 privately to the maintainer contact listed there; please do not open public issues for
 security reports.

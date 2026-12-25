@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -26,7 +26,10 @@ TYPED_EVENT_BY_STATUS: Dict[BotStatus, str] = {
     BotStatus.ACTIVE: "meeting.started",
     BotStatus.COMPLETED: "meeting.completed",
     BotStatus.FAILED: "bot.failed",
+    BotStatus.AWAITING_ADMISSION: "bot.waiting_for_admission",
 }
+#: The meeting's own leave time that bounds a wait in the waiting room, in milliseconds.
+WAIT_LIMIT_KEY = "max_wait_for_admission"
 
 
 def _load_webhook_schema() -> dict:
@@ -48,18 +51,31 @@ def _conforms(obj: Dict[str, Any], shape: str) -> None:
     ).validate(obj)
 
 
-def derive_event_id(connection_id: Any, event_type: str, new_status: Any) -> str:
-    """The stable id of one logical event: a hash of session, event type and new status.
+def derive_event_id(connection_id: Any, event_type: str, new_status: Any, occurrence: int = 1) -> str:
+    """The stable id of one logical event: a hash of session, event type, new status and, from the
+    second time a run enters that status, which time it is.
 
     Delivery is at-least-once; every resend of the same event must carry the same id so a
-    receiver can drop the repeat.
+    receiver can drop the repeat. A run may enter one status again (`needs_help`, then
+    `awaiting_admission`, then `needs_help`): that is a new event with an id of its own.
     """
     key = f"{connection_id}|{event_type}|{new_status}"
+    if occurrence > 1:
+        key += f"|{occurrence}"
     return "evt_" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
 
 
 def _new_status_value(change: StatusChange) -> Any:
     return change.new_status.value if change.new_status is not None else None
+
+
+def _occurrence(change: StatusChange) -> int:
+    """Which time this run entered the change's new status, read from the record's trail. A run begins
+    at its last `joining`: a continued or restarted meeting keeps the trail of the runs before it."""
+    to = _new_status_value(change)
+    trail = [e for e in change.record.status_transition or [] if isinstance(e, dict)]
+    start = max((i for i, e in enumerate(trail) if e.get("to") == BotStatus.JOINING.value), default=0)
+    return max(1, sum(1 for entry in trail[start:] if entry.get("to") == to))
 
 
 def build_status_change_envelope(
@@ -77,7 +93,8 @@ def build_status_change_envelope(
         meeting = _minimal_meeting_projection(change)
     envelope = {
         "event_id": event_id
-        or derive_event_id(change.record.connection_id, "meeting.status_change", _new_status_value(change)),
+        or derive_event_id(change.record.connection_id, "meeting.status_change", _new_status_value(change),
+                           _occurrence(change)),
         "event_type": "meeting.status_change",
         "api_version": WEBHOOK_API_VERSION,
         "created_at": created_at
@@ -184,16 +201,44 @@ def typed_event_type(change: StatusChange) -> Optional[str]:
     return TYPED_EVENT_BY_STATUS.get(change.new_status)
 
 
+def _waiting(change: StatusChange, row_data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """`{since, until}`: when the bot reached the waiting room, and the latest it waits there when the meeting
+    states its waiting limit; `until` is null otherwise."""
+    trail = change.record.status_transition
+    since = trail[-1].get("timestamp") if trail and trail[-1].get("to") == change.new_status.value else None
+    if not isinstance(since, str):
+        since = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return {"since": since, "until": _wait_ends(since, row_data)}
+
+
+def _wait_ends(since: str, row_data: Optional[Dict[str, Any]]) -> Optional[str]:
+    leave = (row_data or {}).get("leave_times")
+    limit_ms = leave.get(WAIT_LIMIT_KEY) if isinstance(leave, dict) else None
+    if isinstance(limit_ms, bool) or not isinstance(limit_ms, int) or limit_ms <= 0:
+        return None
+    try:
+        start = datetime.fromisoformat(since.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if start.tzinfo is None:
+        return None
+    end = (start + timedelta(milliseconds=limit_ms)).astimezone(timezone.utc)
+    return end.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def build_typed_envelope(
     change: StatusChange,
     *,
     meeting: Optional[Dict[str, Any]] = None,
+    row_data: Optional[Dict[str, Any]] = None,
     event_id: Optional[str] = None,
     created_at: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
-    """`meeting.started`, `meeting.completed` or `bot.failed` for the move; None when it has none.
+    """`meeting.started`, `meeting.completed`, `bot.failed` or `bot.waiting_for_admission` for the move; None
+    when it has none.
 
-    `meeting.completed` carries the meeting alone; the other two also carry the move.
+    `meeting.completed` carries the meeting alone; the others also carry the move, and
+    `bot.waiting_for_admission` also `waiting`, read with `row_data`, the meeting row's stored data.
     """
     event_type = typed_event_type(change)
     if event_type is None:
@@ -210,9 +255,12 @@ def build_typed_envelope(
             "timestamp": ts,
             "transition_source": change.transition_source.value,
         }
+    if event_type == "bot.waiting_for_admission":
+        data["waiting"] = _waiting(change, row_data)
+        _conforms(data["waiting"], "Waiting")
     envelope = {
         "event_id": event_id
-        or derive_event_id(change.record.connection_id, event_type, _new_status_value(change)),
+        or derive_event_id(change.record.connection_id, event_type, _new_status_value(change), _occurrence(change)),
         "event_type": event_type,
         "api_version": WEBHOOK_API_VERSION,
         "created_at": ts,

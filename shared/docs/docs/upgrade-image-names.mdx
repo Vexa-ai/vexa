@@ -17,7 +17,7 @@ description: "The service images are now vexaai/vexa-SERVICE. What to change on 
 | `vexaai/v012-mcp` | `vexaai/vexa-mcp` |
 | `vexaai/v012-terminal` | `vexaai/vexa-terminal` |
 | `vexaai/v012-flows` | `vexaai/vexa-flows` |
-| none | `vexaai/vexa-credential-broker` |
+| `vexaai/v012-credential-broker` | `vexaai/vexa-credential-broker` |
 | none | `vexaai/vexa-dashboard` |
 
 0.15 publishes no `vexa-agent-api`, `vexa-agent-worker`, `vexa-terminal` or `vexa-flows`
@@ -29,7 +29,7 @@ description: "The service images are now vexaai/vexa-SERVICE. What to change on 
 
 This is one part of [Upgrading to Vexa 0.15](/upgrade-to-0-15): follow that page, and do this in it.
 
-- **Compose.** Set `IMAGE_TAG` in `.env` to the release, such as `v0.15.1` (the old default, `v012`, does not exist under the
+- **Compose.** Set `IMAGE_TAG` in `.env` to the release, such as `v0.15.3` (the old default, `v012`, does not exist under the
   new names). Remove `AGENT_IMAGE` and `AGENT_WORKER_IMAGE`.
 - **Helm.** Leave `global.imageTag` empty: the chart then installs its own release, `v<appVersion>`. If you had pinned it, remove it or set it to
   the new release, or the new chart starts old images. If your values override a component's `image.repository`, change it to the new name.
@@ -53,5 +53,5 @@ frozen for earlier releases keep the names they were frozen with.
 | Rule | How this design meets it | Enforced by |
 |---|---|---|
 | One source of truth | Every workflow, the candidate map and the tag audit derive the names from one module; compose, the chart and docs are checked against it. | `shared/checks/release/tests/image-names.test.mjs` |
-| Immutable install paths | The chart defaults to `v<appVersion>`, and compose's `.env.example` pins the release tag; compose itself falls back to `${IMAGE_TAG:-dev}` when `IMAGE_TAG` is unset. Lite's Makefile still falls back to the moving `v012` tag when `.env` sets none. | `shared/checks/release/tests/image-names.test.mjs`, `meetings/shared/deploy/helm/tests/test_template.sh` |
+| Immutable install paths | The chart defaults to `v<appVersion>`, and compose's `.env.example` pins the release tag; compose itself falls back to `${IMAGE_TAG:-dev}` when `IMAGE_TAG` is unset. Lite's Makefile falls back to the same release tag, which it reads from compose's template, when `.env` sets none. | `shared/checks/release/tests/image-names.test.mjs`, `meetings/shared/deploy/helm/tests/test_template.sh`; no check reads Lite's fallback |
 | The same bytes from candidate to release | A re-published candidate copies the pinned digest and reads it back under its name. | `release-images.yml` readback |

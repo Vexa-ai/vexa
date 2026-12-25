@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 
+from vexa_shared.meeting_tables.index_texts import MEETING_EVENT_TIME_SQL, listed_first_sql
+
 from vexa_meeting_api.meeting.record.retained_context import list_fields
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.meeting.sharing.sql import owned_by
@@ -162,10 +164,8 @@ class SqlMeetingList:
             # start_time, created_at) (MIGRATION-0005); the fake mirrors it via projection.list_order_key.
             # Internal enumeration (get-by-id filter, /bots/status, calendar sync) keeps created_at DESC
             # (id DESC breaks ties) — _resolve_owned_native's "newest owned row" is that order.
-            _pin_sql = "status IN ({})".format(
-                ", ".join(f"'{s}'" for s in sorted(LIST_PIN_STATUSES)))
-            pin_col = literal_column(f"({_pin_sql})", Boolean)
-            evt_col = literal_column("meeting_event_time(data, start_time, created_at)")
+            pin_col = literal_column(listed_first_sql(), Boolean)
+            evt_col = literal_column(MEETING_EVENT_TIME_SQL)
             branch_order = ((pin_col.desc(), evt_col.desc(), Meeting.id.desc()) if list_view
                             else (Meeting.created_at.desc(), Meeting.id.desc()))
             statuses = (frozenset(status) if isinstance(status, (list, tuple, set, frozenset))

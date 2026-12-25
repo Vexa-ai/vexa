@@ -1,5 +1,5 @@
 /**
- * The door of `call/`: a Vexa call, where the bot is a hidden listener in a LiveKit room and every
+ * The door of `call/`: a Vexa call, where the bot only listens in a LiveKit room and every
  * participant's audio track is its own transcript channel.
  */
 export {

@@ -1,10 +1,10 @@
 /**
- * The voice note's stream reader — `AudioStreamReader` over Redis XREAD (#1783).
+ * The voice note's stream reader — `AudioStreamReader` over Redis XREAD.
  *
  * meeting-api appends each capture.v1 frame the browser sent to `voice_note:meeting:{id}:audio`
  * (field `f`, the frame's bytes), a keepalive (field `alive`) while a note is paused and, when the
  * person says Stop, one entry with field `end`. This
- * adapter reads that stream for `../voice-note.ts`. Binary-safe: frames are read as buffers.
+ * adapter reads that stream for `../recording/voice-note.ts`. Binary-safe: frames are read as buffers.
  *
  * A dedicated connection: XREAD BLOCK holds its connection for the whole block, so it must not share
  * one with the transcript writer or the acts subscriber. The bot's Redis user may read this one key

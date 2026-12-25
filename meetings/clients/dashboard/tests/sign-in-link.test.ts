@@ -12,6 +12,7 @@ vi.mock("next/headers", () => ({
       sessionCookies.set(...cookie);
       (sessionCookies.store as CookieStore).set(...cookie);
     },
+    delete: (name: string) => (sessionCookies.store as CookieStore).delete(name),
   }),
 }));
 const mail = vi.hoisted(() => ({ sent: vi.fn() }));

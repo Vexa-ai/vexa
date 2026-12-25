@@ -17,14 +17,12 @@ from __future__ import annotations
 import os
 from typing import Iterable, List, Optional, Tuple
 
-from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.future import select
 
 from vexa_identity import allow_list
+from vexa_identity.accounts import users
 from vexa_identity.allow_list import ENV_KEY, WILDCARD, env_entries, is_address, matches, normalize_email
 from vexa_identity.signin.admin_claim import ADMIN_EMAILS_ENV, admin_claimed, admin_emails, claim_record
-from vexa_identity.schema.models import User
 from vexa_identity.signin import admin_account, admin_claim, claim_code
 from vexa_identity.signin.allowed_now import effective_allow
 
@@ -111,9 +109,7 @@ async def admit(email: str, db: AsyncSession, *, claim_code_value: Optional[str]
     email = allow_list.normalize_email(email)
     if not allow_list.is_address(email):
         return False, WHY_NOT_ALLOWED
-    user = (await db.execute(
-        select(User).where(func.lower(User.email) == email).limit(1)
-    )).scalars().first()
+    user = await users.find_by_email(db, email)
     data = user.data if user is not None and isinstance(user.data, dict) else {}
     admins, _ = admin_claim.admin_emails()
     allow = await effective_allow(db)

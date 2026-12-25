@@ -20,7 +20,7 @@ Every existing row reads `key`; nothing anybody sees changes until the terminal 
     `VEXA_TERMINAL_SESSION_SECRET` (constant-time). Unset → 503; wrong or missing → 403.
   - Body `{user_id, name?, expires_in?}`. It answers `{token, id, user_id, scopes, credential_class: "session"}`.
   - The token keeps the `vxa_browser_…` prefix shape; its scopes are `bot,tx,browser`.
-  - A workspace principal's account (MIGRATION-0009) is refused: nobody signs in as a workspace.
+  - A workspace principal's account (MIGRATION-0009-principals) is refused: nobody signs in as a workspace.
 - `/admin/users/{id}/tokens` writes `kind = 'key'` and has no parameter that reaches `kind`.
 - `/internal/validate` answers `credential_class` for every bearer: `session` for a `session` row,
   `key` for every other key (legacy rows included), `delegation` for a `vxd_` token.

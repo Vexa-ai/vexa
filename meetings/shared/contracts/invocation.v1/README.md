@@ -65,6 +65,10 @@ minimum bot version above: upgrade bots and meeting-api together. `sessionRestor
 case: a bot that predates it refuses an invocation carrying it, so a deployment sends bot-account
 joins only to bots that know the field.
 
+**An official source: `source`.** `{kind, grant}` names a platform's own way in instead of the browser. `grant` is
+SECRET, for this one meeting only, and its shape is the source's own. A bot that predates the field refuses an
+invocation that carries it, so upgrade bots before a deployment offers any source; a launch without one is unchanged.
+
 ## Where the browser may go: `meetingHostAllow`
 meeting-api holds a caller's `meetingUrl` to the platform's hosts and to public addresses before it
 spawns a bot, and the bot holds every navigation of its browser to the same rule: a top-level

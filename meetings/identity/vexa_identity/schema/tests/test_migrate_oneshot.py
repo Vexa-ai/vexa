@@ -103,3 +103,21 @@ def test_it_gives_up_after_three_minutes_and_says_what_is_left(monkeypatch):
     behind = KeyHashes(1, "valid and unique")
     left, tries, slept = _finish(monkeypatch, [behind] * 100)
     assert (left, slept, len(tries)) == (behind, key_hashes.TRY_FOR_S, 18)
+
+
+def test_an_index_that_is_not_unique_is_reported_once_and_not_waited_on(monkeypatch, caplog):
+    """No try can make a hand-made index unique: the step says how to replace it and ends."""
+    wrong = KeyHashes(0, "valid but not unique")
+    with caplog.at_level("ERROR"):
+        left, tries, slept = _finish(monkeypatch, [wrong] * 100)
+    assert (left, tries, slept) == (wrong, [], 0)
+    reports = [r.getMessage() for r in caplog.records if "not unique" in r.getMessage()]
+    assert len(reports) == 1
+    report = reports[0]
+    # Replaced without a moment with no index: counted, built under a new name, then swapped.
+    steps = ["HAVING count(*) > 1", "CREATE UNIQUE INDEX CONCURRENTLY ux_api_tokens_token_hash_new ON api_tokens",
+             "DROP INDEX CONCURRENTLY ux_api_tokens_token_hash;",
+             "ALTER INDEX ux_api_tokens_token_hash_new RENAME TO ux_api_tokens_token_hash"]
+    assert all(step in report for step in steps), report
+    assert [report.index(step) for step in steps] == sorted(report.index(step) for step in steps)
+    assert "on its own" in report

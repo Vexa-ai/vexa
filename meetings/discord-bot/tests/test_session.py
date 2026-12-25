@@ -208,6 +208,30 @@ async def test_reconfigure_act_updates_language():
     assert transcript.segments[0]["language"] == "fr"
 
 
+async def test_one_allowed_language_is_the_language_transcribed():
+    t, asked = [0.0], []
+    session, _, transcript = _session(clock=lambda: t[0], invocation=_invocation(allowedLanguages=["de"]))
+
+    async def transcribe(wav, language):
+        asked.append(language)
+        return "hallo"
+    session._transcribe = transcribe
+    session.on_pcm(1, _pcm_seconds(1.0))
+    t[0] = 10.0
+    await session.flush_ready()
+    assert asked == ["de"] and transcript.segments[0]["language"] == "de"
+
+
+async def test_a_reconfigure_to_one_allowed_language_is_taken():
+    t = [0.0]
+    session, _, transcript = _session(clock=lambda: t[0], invocation=_invocation(language="fr"))
+    await session.handle_act({"action": "reconfigure", "language": None, "allowedLanguages": ["es"]})
+    session.on_pcm(1, _pcm_seconds(1.0))
+    t[0] = 10.0
+    await session.flush_ready()
+    assert transcript.segments[0]["language"] == "es"
+
+
 @pytest.mark.parametrize("act", [
     {"action": "speak", "text": "hi"}, {"action": "speak_audio", "audioBase64": "AA=="}, {"action": "chat_send", "text": "hi"},
     {"action": "chat_send", "text": "hi", "id": "r1"}, {"action": "chat_read"}, {"action": "screen_stop"},

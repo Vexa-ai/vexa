@@ -171,8 +171,8 @@ def main(argv: list[str] | None = None) -> int:
             before = parse_before(a.before)
         except ValueError:
             ap.error(f"--before {a.before!r} is not an ISO-8601 instant (e.g. 2026-11-01T09:00:00Z)")
-    from vexa_identity.__main__ import _database_url  # noqa: PLC0415
-    return asyncio.run(run(_database_url(), a.apply, a.max_rows, grace, a.batch, before=before))
+    from vexa_identity.__main__ import database_url  # noqa: PLC0415
+    return asyncio.run(run(database_url(), a.apply, a.max_rows, grace, a.batch, before=before))
 
 
 if __name__ == "__main__":

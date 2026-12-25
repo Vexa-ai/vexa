@@ -108,3 +108,31 @@ def test_a_billing_check_is_no_sign_of_the_bot(answer, debt):
             assert row.status == "stopping" and row.updated_at > before
 
     with_repo(scenario)
+
+
+def test_a_write_the_database_refuses_raises_what_it_raised():
+    async def scenario(repo, _sessions):
+        row = await repo.create_meeting(user_id=1, platform="google_meet", native_meeting_id="m", data={})
+        await repo.create_session(meeting_id=row["id"], session_uid="s")
+        with pytest.raises(Exception) as refused:
+            await repo.update_meeting_status(session_uid="s", status="active", data={"name": "a\u0000b"})
+        assert not isinstance(refused.value, ConnectionError)
+
+    with_repo(scenario)
+
+
+def test_a_database_that_cannot_be_reached_is_a_connection_error():
+    async def go():
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+        from vexa_meeting_api.bots.spawn.sql.meeting_repo import SqlAlchemyMeetingRepo
+
+        engine = create_async_engine("postgresql+asyncpg://nobody@127.0.0.1:9/none")
+        try:
+            with pytest.raises(ConnectionError):
+                await SqlAlchemyMeetingRepo(async_sessionmaker(engine)).update_meeting_status(
+                    session_uid="s", status="active")
+        finally:
+            await engine.dispose()
+
+    asyncio.run(go())

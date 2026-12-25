@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 
+from vexa_meeting_api.meeting.retention.hold import leaves_workspace
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 
 
@@ -12,6 +13,8 @@ class InMemoryShares:
         mid = self._find_selected(user_id, platform, native_meeting_id, meeting_id)
         if mid is None:
             return None
+        if leaves_workspace(self._meetings[mid]["data"], workspace_id):
+            self._assert_not_held(user_id, mid)
         self._meetings[mid]["data"]["workspace_id"] = workspace_id
         return workspace_id
 
@@ -118,6 +121,22 @@ class InMemoryShares:
                 return None
             return share_access.access_view(d, meeting_id=mid, owner_id=owner)
         return self._owned_row_edit(user_id, meeting_id, edit)
+
+    async def forget_viewer(self, user_id):
+        from vexa_meeting_api.meeting.retention.hold import LegalHoldActive
+
+        done = {"left": 0, "held": 0}
+        for mid, m in self._meetings.items():
+            if m.get("user_id") == user_id or user_id not in ((m.get("data") or {}).get("transcript_viewers") or []):
+                continue
+            try:
+                self._assert_not_held(m["user_id"], mid)
+            except LegalHoldActive:
+                done["held"] += 1
+                continue
+            share_access.forget_viewer(m["data"], user_id)
+            done["left"] += 1
+        return done
 
     async def remove_share_viewer(self, user_id, meeting_id, viewer_id):
         from vexa_meeting_api.meeting.sharing import access_list as share_access

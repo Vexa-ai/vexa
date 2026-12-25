@@ -18,6 +18,8 @@ Protocols structurally — no inheritance required.
 """
 from __future__ import annotations
 
+import copy
+import re
 from datetime import datetime
 from typing import Any, AsyncIterator, Callable, Optional, Protocol, runtime_checkable
 
@@ -40,12 +42,41 @@ _DELETION_BACKUP_RESIDUALS = "expire_under_deployment_retention_policy"
 #: ``meeting.data`` key set when a meeting is deleted while its bot still runs; the deletion then
 #: completes at the terminal lifecycle callback.
 DELETE_WHEN_ENDED_FIELD = "delete_when_ended"
+#: Set inside it when a legal hold kept that deletion from being done; it is done once the hold is lifted.
+WAITS_FOR_HOLD = "waits_for_hold"
+#: How many such deletions one pass of the retry tries at most, and how many waiting ones it reads.
+DEFERRED_DELETES_PER_PASS = 50
+DEFERRED_DELETES_READ = 1000
+#: A meeting that ended less than this long ago is left to its own end, which runs the delete itself.
+DEFERRED_DELETE_SETTLE_S = 60
 
 
-#: The ``meeting.data`` keys that go with a deleted meeting: what was recorded, said and derived, who may read
-#: it, and who was there. ``bot_logs`` and ``speaker_events`` name the people in the room too.
-ERASED_FIELDS = ("recordings", "processed", "notes", "share_grants", "transcript_viewers", "transcription_run",
-                 "retained_context", "participants", "bot_logs", "speaker_events")
+def deferred_delete_left(status: Any, data: Any) -> bool:
+    """A meeting that ended, was deleted while its bot ran, and whose deletion has not completed."""
+    if status not in ("completed", "failed") or not isinstance(data, dict) or not data.get(DELETE_WHEN_ENDED_FIELD):
+        return False
+    if isinstance(data.get(DELETE_WHEN_ENDED_FIELD), dict) and data[DELETE_WHEN_ENDED_FIELD].get(WAITS_FOR_HOLD):
+        return False    # a legal hold keeps it; the retention sweep finishes it once the hold is lifted
+    stamp = data.get(ARTIFACT_DELETION_FIELD)
+    return not (isinstance(stamp, dict) and stamp.get("state", "completed") == "completed")
+
+
+#: ``meeting.data`` key: when somebody's words were taken out of this transcript, ``[{"at", "segments"}]``. Whose
+#: they were is not kept.
+SPEAKERS_ERASED_FIELD = "speakers_erased"
+
+#: Who asked in the meeting's chat to be left out: their names, until what they said before is erased (``refusals.py``).
+REFUSED_SPEAKERS_FIELD = "refused_speakers"
+
+#: The silencing of one person in the recording, and the times it needs until it is done (``outputs/silence``).
+SILENCING_FIELD = "recording_silencing"
+SILENCING_TIMES_FIELD = "recording_silencing_times"
+
+
+def takes_no_more_words(data: Any) -> bool:
+    """Whether nothing may be added to this meeting's transcript any more: it was deleted, or one person's words
+    were taken out of it. The row does not know whose, so a late line cannot be told from theirs."""
+    return isinstance(data, dict) and bool(data.get(ARTIFACT_DELETION_FIELD) or data.get(SPEAKERS_ERASED_FIELD))
 
 
 def deletion_stamp(state: str, *, at: str, prior: "Optional[dict]" = None) -> dict:
@@ -74,6 +105,132 @@ def meeting_is_erased(data: Any) -> bool:
         log_event("artifact_deletion_unreadable", audience="operator", level="warning",
                   span="meetings.deletion", fields={"type": type(stamp).__name__})
     return True
+
+
+#: What a finished meeting's row keeps in ``data`` when the meeting is erased. Everything else goes, also a field that is
+#: not known here: one that names somebody or quotes what was said cannot be left by forgetting it. A new field that has
+#: to outlive the meeting, because billing or the calendar sync reads it, is added here; one with people in it is not, nor
+#: the title: it often names somebody.
+KEPT_FIELDS = frozenset({
+    # the meeting, and where it belongs
+    "scheduled_at", "calendar_scheduled_at", "end_at", "cancelled_at", "constructed_meeting_url", "meeting_url", "workspace_id",
+    "workspace_source", "workspace_unbound", "room", "room_principal", "share_settings",
+    # the calendar event it came from, by which the calendar sync knows that this event is over
+    "calendar_uid", "calendar_managed", "calendar_connection_id", "calendar_name", "calendar_event_ref",
+    "calendar_sources", "auto_join", "auto_join_user_set", "auto_join_waiting", "auto_join_last_attempt",
+    "auto_join_next_retry", "booking",
+    # what the bot was asked to do
+    "transcribe_enabled", "recording_enabled", "transcription_language", "transcription_provider",
+    "voice_agent_enabled", "max_bot_time", "bot_account_id", "bot_account_verified_at", "auth_userdata_path", "call",
+    "voice_note", "webhook_url", "webhook_events", "bot_hot", "bot_hot_used", "bot_hot_before",
+    # how its runs went, and what they count for
+    "status_transition", "completion_reason", "completion_history", "failure_stage",
+    "join_evidence", "bot_hot_ran", "bot_resources", "stop_requested", "stop_requested_at", "bot_wrote_at",
+    "start_heard", "workload_left", "meet_respawn", "admission_queue", "stt_fault", "recording_fault",
+    "transcript_gaps", "transcript_finalize_failed", "segments_captured", "service_authority", "service_provenance",
+    "billing_treatment", "transcript_import", "upload",
+    # which hosts were sent the participants' sound
+    "outbound_events",
+    # the deletion
+    ARTIFACT_DELETION_FIELD, DELETE_WHEN_ENDED_FIELD, ACCOUNT_ERASED_FIELD,
+})
+_HOT_RAN = {"join", "capture", "joined", "confirm", "audio_ms", "no_audio_ms", "audio_signal", "source", "version", "sha256",
+            "key_id", "fallback", "load_ms", "requested"}
+#: The kept fields in which texts, names or the calendar's copy of an event may lie, and the keys that stay in them at any
+#: depth: ids, codes, times and counts. Every other key goes, as above: a text that explains a failure may quote a page, an
+#: address or a name. ``doors/outbound/stored_text.py`` lists the fields with free text (``TEXT_KEYS``).
+KEPT_WITHIN = {
+    "share_settings": {"recording"},
+    "calendar_sources": {"id", "name", "uid", "auto_join", "bot_name"},
+    "status_transition": {"from", "to", "timestamp", "timestamp_source", "source", "completion_reason", "failure_stage"},
+    "completion_history": {"completion_reason", "failure_stage", "reopened_at"},
+    "join_evidence": {"reason", "attribution", "source", "stage", "lobby_budget_ms", "node",
+                      "timings", "time_to_lobby_ms", "time_in_lobby_ms", "total_ms",
+                      "platform_response", "call", "status", "codes", "refused_at", "cta"},
+    "call": {"session_id", "transcribed", "transcription_switchable", "max_duration_sec"},   # no room, no server
+    "stt_fault": {"kinds", "kind", "count", "status", "first_at", "total"},
+    "recording_fault": {"kind"},
+    "transcript_gaps": {"start", "end", "absolute_start_time", "absolute_end_time"},
+    "bot_hot_ran": _HOT_RAN,
+    "bot_hot_before": _HOT_RAN | {"bot_hot", "bot_hot_ran", "variant", "reason", "rollout_rev", "fingerprint", "launched",
+                                  "status", "completion_reason", "stopped"},
+    "meet_respawn": {"attempts", "at", "refused", "signed_in"},        # how the room admits a bot (room_memory.py)
+    "outbound_events": {"participant_audio_hosts"},
+}
+
+
+#: What goes with the meeting, by name. A field in neither list goes too, and ``report_unlisted_fields`` names it in the
+#: log, so that one that should have been kept is noticed.
+GONE_FIELDS = frozenset({
+    # what was planned, written, said and recorded, and who was there
+    "title", "name", "agenda", "notes", "docs", "metadata", "attendees", "participants", "retained_context", "speaker_events",
+    "chat_messages", "recordings", "recording_deleted_sessions", "processed", "transcription_run", "gap_fill", "audio_levels",
+    "voices", "voices_lines",
+    # whose words were taken out or refused, and the silencing of one person in the recording
+    "speakers_erased", "refused_speakers", "recording_silencing", "recording_silencing_times", "chat_leave_out_words",
+    # who may read it
+    "share_grants", "share_removed", "share_viewers", "transcript_viewers",
+    # texts about failures, which may quote a page or name somebody
+    "reason", "failure_reason", "last_error", "error_details", "auto_join_error", "bot_logs", "bot_logs_truncated",
+    # what a run needed while it ran, and what was sent for it
+    "source", "source_keep", "queued_request", "leave_times", "leave_times_held", "chat_notice_first", "chat_unavailable",
+    "webhook_delivery", "webhook_deliveries", "transcript_finalize_retried_at",
+    # how loud the call was
+    "audio_levels",
+    # the key its webhooks were signed with: the last one is sent from the row as it was read before the erase
+    "webhook_secret",
+})
+_FIELD_NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
+_reported: set = set()
+
+
+#: Fields that say, by being there, that transcription failed for a part of the meeting. What a meeting is charged for is
+#: worked out from them, also after the erase, so one that was filled stays filled whatever it held.
+_FAULT_LEFT = {"stt_fault": {"kind": "unknown"}, "transcript_gaps": [{}]}
+
+
+#: Texts beside settings and codes, in two more kept fields.
+LOST_WITHIN = {"bot_hot": "problems", "service_authority": "message"}
+
+#: The known codes of a platform's answer, the rollout's variants a launch was not given, and host names.
+_WHOLE = ("codes", "stopped", "participant_audio_hosts")
+
+
+def _only(keys: set, value: Any) -> Any:
+    """The named keys of an object, or of each object of a list. In a list, what is no object goes. Kept whole: those in
+    ``_WHOLE``."""
+    if isinstance(value, dict):
+        return {k: v if k in _WHOLE else _only(keys, v) for k, v in value.items() if k in keys}
+    return [_only(keys, v) for v in value if isinstance(v, dict)] if isinstance(value, list) else value
+
+
+def without_erased_fields(data: dict) -> dict:
+    """``data`` after the erase. Doing it again changes nothing, which is how a row is known to be erased."""
+    kept = {key: value for key, value in data.items() if key in KEPT_FIELDS}
+    for field, keys in KEPT_WITHIN.items():
+        if field in kept:
+            kept[field] = _only(keys, kept[field]) if isinstance(kept[field], (dict, list)) else None
+    for field, key in LOST_WITHIN.items():
+        if isinstance(kept.get(field), dict):
+            kept[field] = {k: v for k, v in kept[field].items() if k != key}
+    for field, left in _FAULT_LEFT.items():
+        if data.get(field) and not kept[field]:
+            kept[field] = copy.deepcopy(left)
+    return kept
+
+
+def report_unlisted_fields(data: Any) -> None:
+    """Name in the log the fields of an erased meeting's ``data`` that are in neither list, each once in the life of the
+    process. Never a value; what does not look like a field's name is only counted, since it may be somebody's text."""
+    new = {k for k in data if k not in KEPT_FIELDS and k not in GONE_FIELDS} - _reported if isinstance(data, dict) else set()
+    if not new:
+        return
+    from vexa_meeting_api.machinery.infra.logs import log_event
+
+    _reported.update(new)
+    names = sorted(k for k in new if _FIELD_NAME.fullmatch(k))
+    log_event("meeting_erase_unlisted_fields", audience="system", level="warning", span="meetings.deletion",
+              fields={"names": names, "others": len(new) - len(names)})
 
 
 def erased_meeting_cache_keys(meeting_id) -> tuple[str, ...]:
@@ -122,7 +279,7 @@ class TranscriptStore(Protocol):
         ``TranscriptionResponse`` shape ``get_transcript`` returns, or ``None`` when unauthorized.
 
         P0 (wrong-row hydration fix): ``get_transcript`` resolves ``(user, platform, native_id)`` to
-        the NEWEST matching row, so a user with several rows on the same native link always reads the
+        the NEWEST matching row whose transcript is not deleted, so a user with several rows on the same native link always reads the
         latest — the terminal can't address an OLDER row's notes. This by-ROW-id path lets the
         terminal fetch EXACTLY the row it is displaying (each row is a distinct meeting run). Still
         owner-scoped: a row owned by another user returns ``None`` (404), never another tenant's data."""
@@ -262,8 +419,88 @@ class TranscriptStore(Protocol):
 
         Returns the completed row summary, ``{"error": "conflict", ...}`` when the row is inside the
         bot FSM (this never fights the FSM — a live meeting is completed by its bot, not by an
-        import), or ``None`` when the caller owns no such row (→ 404, no existence oracle).
+        import), ``{"error": "speaker_erased"}`` when one person's words were taken out of the row's
+        transcript, or ``None`` when the caller owns no such row (→ 404, no existence oracle).
         """
+        ...
+
+    async def begin_speaker_erase(self, user_id: int, meeting_id: int, name: str, *,
+                                  all_with_this_name: bool, silence: Optional[dict] = None,
+                                  account: bool = False) -> dict:
+        """OWNER-scoped: whether the words of the person called ``name`` may be taken out now. ``{"run": ...}``,
+        the row's ``transcription_run`` record, or ``{"refused": kind}`` (``not_found``, ``unsaved``, and
+        ``one_speaker.refusal``). Raises ``HoldRefusal`` under a legal hold.
+
+        ``silence``, ``{"store": ..., "earlier": [...]}``: the person is to be silenced in the recording too, which is
+        in that storage; ``earlier`` are the rows of the kept earlier transcripts. The times it needs are written on
+        the row, and ``silencing`` is its id; or it is refused for a reason of ``silence.record.planned``. Without
+        it nothing is written.
+
+        ``account``: nobody asks as the owner, so a room's meeting that the account pays for is reached too
+        (``access_list.deletable``)."""
+        ...
+
+    async def erase_speaker(self, user_id: int, meeting_id: int, name: str, *, all_with_this_name: bool, run: dict,
+                            versions: dict, version_segments: int, scrubbed_before: bool,
+                            silencing: Optional[str] = None, account: bool = False) -> dict:
+        """OWNER-scoped, one transaction under the row lock: delete the person's rows, chat lines included, take
+        their name off the row and mark it (``one_speaker.after_erase``). Refuses as ``begin_speaker_erase``
+        does, and with ``changed`` when ``run`` is no longer the row's record: another transcript was made or
+        put back since the earlier ones were gone through.
+
+        ``versions`` is what each earlier transcript has left, ``version_segments`` how many were taken out of
+        them. Answers ``segments``, ``chat_messages``, ``rows`` (how many rows went, with ``segment_ids`` those that
+        had an id), ``removed``, ``segments_without_speaker``,
+        ``people_with_this_name``, ``free_text``, ``recordings``, ``marked`` and ``row``, the meeting as it was.
+        ``silencing``, what ``begin_speaker_erase`` answered: that cut is due with this commit, and the answer's
+        ``silencing`` is its record. ``account`` as in ``begin_speaker_erase``."""
+        ...
+
+    async def change_silencing(self, meeting_id: int, change: Callable, *, destroys: bool = False) -> Any:
+        """Run ``change(data) -> (data, result)`` on the meeting's ``data`` under the row lock, store what it made, and
+        return ``result``; None when there is no such meeting. ``destroys``: refused under a legal hold."""
+        ...
+
+    async def note_silencing(self, meeting_id: int) -> None:
+        """Tell the loop that this meeting has a recording to silence. ``silencing_settled`` takes it back, and
+        ``silencings_noted`` answers the meetings noted."""
+        ...
+
+    async def silencing_settled(self, meeting_id: int) -> None: ...
+
+    async def silencings_noted(self) -> list: ...
+
+    async def find_silencings(self) -> list:
+        """Every meeting with an unfinished silencing, read from the table: what a lost note left behind."""
+        ...
+
+    async def remember_refusal(self, meeting_id: int, name: str) -> None:
+        """Keep the name of somebody who asked to be left out, and tell the loop. Raises when it could not be stored."""
+        ...
+
+    async def refusals_noted(self, *, search: bool = False) -> list:
+        """The meetings the loop was told of. ``search``: also every one the table has, for a note that was lost."""
+        ...
+
+    async def refusals_of(self, meeting_id: int) -> Optional[dict]:
+        """``user_id``, ``status``, ``ended_s_ago`` (None when the end is not known), ``names`` of those who asked, and
+        ``seen``, every name the transcript and the row have. None when there is no such meeting."""
+        ...
+
+    async def forget_refusal(self, meeting_id: int, name: str) -> None:
+        """What this person said is erased: their name goes too."""
+        ...
+
+    async def refusals_settled(self, meeting_id: int) -> None:
+        """Take the meeting off the loop's list."""
+        ...
+
+    async def forget_live_transcript(self, meeting_id: int, segment_ids: list) -> None:
+        """Drop the meeting's live copies from Redis, and keep ``segment_ids`` as withdrawn for ``?since=``."""
+        ...
+
+    async def speaker_was_erased(self, meeting_id: int) -> bool:
+        """Whether one person's words were taken out of this transcript (``data.speakers_erased``)."""
         ...
 
     async def start_transcription_run(self, user_id: int, meeting_id: int, *, lease_sec: int,
@@ -272,12 +509,14 @@ class TranscriptStore(Protocol):
         ``{"run_id": ...}``, or ``{"refused": kind}`` (``not_found``, ``not_completed``,
         ``already_running``, ``too_many_runs``, ``unsaved``: live segments are still to be stored). The
         hold ends with the run, or after ``lease_sec`` when its process died (``transcription_run``).
-        ``counted`` False: the run sends nothing to the speech backend, and is outside the daily bound."""
+        ``counted`` False: the run is outside the daily bound: one that sends nothing to the speech backend, and
+        a meeting's first transcript, which was never bounded."""
         ...
 
     async def speech_rows(self, meeting_id: int) -> dict:
-        """What a replacement removes: ``{"rows", "started_at", "run"}``, the stored speech rows with every
-        field that is written back, the meeting's start in epoch seconds, and its ``transcription_run``."""
+        """What a replacement removes: ``{"rows", "started_at", "run", "voices"}``, the stored speech rows with every
+        field that is written back, the meeting's start in epoch seconds, its ``transcription_run`` and its
+        ``voices`` record. An ``outcome`` of ``replace_transcript`` that holds ``voices`` writes that record."""
         ...
 
     async def replace_transcript(self, meeting_id: int, run_id: str, segments: list, *, replaced: list,
@@ -286,6 +525,38 @@ class TranscriptStore(Protocol):
         transaction; captured chat rows stay. None when done. Nothing is written and a reason returned when
         the run no longer holds the meeting (``not_found``) or its rows are not ``replaced`` any more
         (``changed``)."""
+        ...
+
+    async def refuse_voices(self, user_id: int, meeting_id: int) -> Optional[dict]:
+        """Someone in the room said no to voices: in one transaction under the row's lock, the lines a voice
+        labelled get back the speaker they had, ``meeting.data.voices`` becomes ``withdrawn`` and no run that
+        started before it may write (``voices_record``). ``{"lines_restored"}``, or None when the caller owns
+        no such meeting."""
+        ...
+
+    async def meetings_with_gaps(self, ended_after, now, *, most: int = 20) -> list:
+        """``[{"id", "user_id"}]`` of the meetings that ended after ``ended_after`` with sound that was never
+        transcribed (``gap_fill.wanted``) and whose next step is due, the longest ended first."""
+        ...
+
+    async def start_gap_fill(self, meeting_id: int, now, *, lease_sec: int) -> Optional[dict]:
+        """Begin a step and count it (``gap_fill.begun``): ``{"run_id", "gaps", "fill"}``, or None when none is due,
+        somebody transcribes the meeting, or its live rows are not stored yet."""
+        ...
+
+    async def fail_gap_fill(self, meeting_id: int, run_id: str) -> None:
+        """Give the meeting back with nothing added (``gap_fill.failed``)."""
+        ...
+
+    async def save_gap_fill(self, meeting_id: int, run_id: str, fill: dict, *, rows: list, gaps: list,
+                            heard_in) -> bool:
+        """End a step: ``rows`` are added, no other row is touched, and ``gaps`` are what is still missing, all in
+        one transaction. False, and nothing written, when the step may no longer write (``gap_fill.filled``) or a
+        transcript made on request has the words by now (``transcribed_since``)."""
+        ...
+
+    async def transcribed_since(self, meeting_id: int, moment: float) -> bool:
+        """Whether a transcript made on request from the recording was stored after ``moment`` (epoch seconds)."""
         ...
 
     async def fail_transcription_run(self, meeting_id: int, run_id: str, reason: str) -> None:
@@ -338,11 +609,11 @@ class TranscriptStore(Protocol):
         ...
 
     async def transcript_erased(self, meeting_id: int) -> bool:
-        """Whether the meeting's owner deleted (or is deleting) its transcript: the row carries
-        ``data.artifact_deletion``. Ingest refuses every message for such a meeting and the db-writer
-        flushes nothing for it, so a segment that arrives after the delete re-creates no feed, no
-        live hash and no rows. Cross-user (the collector is the trusted internal consumer). An
-        unknown id is not erased."""
+        """Whether the meeting's transcript takes no more words (``takes_no_more_words``): its owner deleted
+        it, is deleting it, or had one person's words taken out of it. Ingest refuses every message for such
+        a meeting and the db-writer flushes nothing for it, so a segment that arrives afterwards re-creates no
+        feed, no live hash and no rows. Cross-user (the collector is the trusted internal consumer). An unknown
+        id is not erased."""
         ...
 
     async def append_segment(self, meeting_id: int, segment: dict) -> None:
@@ -453,7 +724,8 @@ class TranscriptStore(Protocol):
 
         ``updates`` carries only the keys the caller sent (PATCH semantics): ``title`` (None
         clears), ``scheduled_at`` (ISO8601; None clears → status flips to ``idle``; a value flips
-        to ``scheduled``), ``platform``+``native_meeting_id``+``constructed_meeting_url`` (from a
+        to ``scheduled``), ``scheduled_at_user_set`` (the user set that time: a calendar's row keeps the
+        event's own as ``data.calendar_scheduled_at``), ``platform``+``native_meeting_id``+``constructed_meeting_url`` (from a
         parsed ``meeting_url``), ``workspace_id`` (None unbinds), ``auto_join`` (bool),
         ``auto_join_error``/``auto_join_last_attempt``/``auto_join_next_retry`` (None clears; only
         calendar sync sends them, when it moves the row to another occurrence — never a PATCH body).
@@ -567,6 +839,11 @@ class TranscriptStore(Protocol):
         with ``account=True``; without it they stay owner-scoped."""
         ...
 
+    async def forget_viewer(self, user_id: int) -> dict:
+        """Take this person out of the sharing of every meeting of others that they can read by a share. A meeting
+        they were removed from before is not looked for, and one under a legal hold stays as it is. Returns ``{left, held}``: how many meetings of each."""
+        ...
+
     async def mark_account_erased(self, user_id: int, meeting_id: int) -> None:
         """Record that everything of this meeting is erased for the account's delete, its caches included,
         so a repeated call goes on with the next one. A row that is gone already is no error."""
@@ -610,6 +887,12 @@ class TranscriptStore(Protocol):
         """Whether ``mark_delete_when_ended`` was recorded for this owner's meeting."""
         ...
 
+    async def deferred_deletes_left(self) -> list[tuple[int, int]]:
+        """``(owner, meeting id)`` of every ended meeting that carries ``DELETE_WHEN_ENDED_FIELD``, whose
+        deletion has not completed and whose row was last written ``DEFERRED_DELETE_SETTLE_S`` or more
+        ago, oldest first, at most ``DEFERRED_DELETES_READ``."""
+        ...
+
     async def finalize_completed_artifact_deletion(
         self, user_id: int, meeting_id: int, *, account: bool = False
     ) -> Optional[bool]:
@@ -620,6 +903,10 @@ class TranscriptStore(Protocol):
         calls on the tombstone are successful no-ops.
         """
         ...
+
+    # A legal hold on the meeting, its account or its workspace refuses each of the deletions above with
+    # ``meeting.retention.hold.HoldRefusal``, decided under the same row lock. The holds themselves, and the
+    # ages after which meetings are erased, are ``meeting.retention.sql.SqlRetention``.
 
 
 @runtime_checkable

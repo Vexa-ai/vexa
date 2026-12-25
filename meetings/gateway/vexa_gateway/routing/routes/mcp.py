@@ -15,6 +15,10 @@ from vexa_gateway.routing.paths import tail_path
 
 MESSAGE_METHODS = ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 
+#: A message carries one tool call, which waits up to 35 s for its own forward through this gateway
+#: (vexa_mcp.register.TOOL_TIMEOUT_S). This hop outlasts it, so the inner hop that was slow is the one named.
+MCP_MESSAGE_TIMEOUT_S = 40.0
+
 
 def register(app: FastAPI, forwarder: Forwarder, mcp_url: str) -> None:
     """Register the ``/mcp`` rows. Their manifest admits a worker's delegation token on each of them."""
@@ -33,14 +37,16 @@ def register(app: FastAPI, forwarder: Forwarder, mcp_url: str) -> None:
 
     @app.api_route("/mcp", methods=MESSAGE_METHODS)
     async def mcp_message(request: Request):
-        return await forwarder.buffered(request.method, f"{base}/mcp", request, api_key=mcp_key(request))
+        return await forwarder.buffered(request.method, f"{base}/mcp", request, api_key=mcp_key(request),
+                                       timeout=MCP_MESSAGE_TIMEOUT_S)
 
     @app.api_route("/mcp/{path:path}", methods=MESSAGE_METHODS)
     async def mcp_message_path(path: str, request: Request):
         tail, refusal = tail_path(path, request)
         if refusal is not None:
             return refusal
-        return await forwarder.buffered(request.method, f"{base}/mcp/{tail}", request, api_key=mcp_key(request))
+        return await forwarder.buffered(request.method, f"{base}/mcp/{tail}", request, api_key=mcp_key(request),
+                                       timeout=MCP_MESSAGE_TIMEOUT_S)
 
 
 def mcp_key(request: Request) -> Optional[str]:

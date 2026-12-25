@@ -9,9 +9,9 @@ description: "Where we are — honestly."
 [Changelog](/changelog) says what changed. The tables below were started on the 0.12 line: a row with a
 date tells what was seen on that date.
 
-## What 0.12 is
+## How Vexa is built
 
-0.12 is a **complete refactoring of the 0.10 line into software of the same shape** — the same
+Vexa is a **refactoring of the 0.10 line into software of the same shape**, begun on the 0.12 line — the same
 services, the same wire surface (`api.v1` sealed hash-equal to 0.10.x's OpenAPI) — rebuilt so
 that **every service is a modular monolith**.
 
@@ -47,21 +47,20 @@ workloads), transcription → `transcript.v1`, redis [streaming](/how-to/stream-
 
 <Note>
 The live pickup queue is the [Vexa Roadmap board](https://github.com/orgs/Vexa-ai/projects/2)
-(grouped by contributor lane) with milestone [`v0.12.x`](https://github.com/Vexa-ai/vexa/milestones)
+(grouped by contributor lane) with the release milestones on [GitHub](https://github.com/Vexa-ai/vexa/milestones)
 as the version gate. How to contribute:
-[CONTRIBUTING](https://github.com/Vexa-ai/vexa/blob/v0.15.1/.github/CONTRIBUTING.md).
+[CONTRIBUTING](https://github.com/Vexa-ai/vexa/blob/v0.15.3/.github/CONTRIBUTING.md).
 </Note>
 
-The planned features, the [modules](/architecture/modules) each touches, and status. The
-core features are **⬜ planned**; planned meetings, auto-join, and ICS calendar sync are **✅ done**
-(OAuth calendars are **deferred**). See [Identity](/core/identity) for the auth and
+The planned features, the [modules](/architecture/modules) each touches, and their status. Transcript
+encryption is still **⬜ planned** and OAuth calendars are **deferred**; the rest is **✅ done**. See [Identity](/core/identity) for the auth and
 encryption detail.
 
 | Feature | Status | Module(s) it touches |
 |---|---|---|
-| **Auth spine** — opaque token → `User` → scoped access end-to-end | ⬜ planned | meetings/identity (admin-api), meetings/gateway |
-| **Real meetings list** — the live, persisted list of a user's meetings on the surface | ⬜ planned | meetings (meeting-api), meetings/gateway, meetings/clients/dashboard |
-| **Routines: scheduled meetings** — a `routine.v1` / `schedule.v1` job that joins on a cron | ⬜ planned | meetings/runtime (scheduler), meetings |
+| **Auth spine** — opaque token → `User` → scoped access end-to-end | ✅ done | meetings/identity (admin-api), meetings/gateway |
+| **Real meetings list** — the live, persisted list of a user's meetings on the surface | ✅ done | meetings (meeting-api), meetings/gateway, meetings/clients/dashboard |
+| **Routines: scheduled meetings** — a job that joins on a cron | 🟦 dropped — scheduled work belongs to an external flows engine ([ADR-0046](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md)) | — |
 | **WebSocket coverage** — the `/ws` multiplex fanning transcripts · bot status · chat ([guide](/how-to/stream-transcript)) | ✅ done | meetings/gateway (ws.v1), meetings, meetings/clients/dashboard |
 | **Transcript encryption** — encrypt transcripts at rest in the meetings database (the SSOT); protect the redis carrier (auth/TLS/ACLs) | ⬜ planned | meetings, meetings/identity |
 | **User-token hashing** — API tokens are found by a hash; an operator command erases the stored values ([Data at rest](/core/identity#data-at-rest-encryption)) | ✅ done | meetings/identity (admin-api) |
@@ -79,7 +78,7 @@ transports pass in CI; it is **not** an end-to-end claim.
 |---|---|---|---|---|
 | **Live meeting feed** (the transcript as the call runs) | ✅ built + proven live | ✅ `WS /ws` and `GET /transcripts/{platform}/{native_meeting_id}` | ✅ the meeting page renders the live transcript | Vexa runs no model of its own during a meeting. See [Stream a transcript](/how-to/stream-transcript). |
 | **Jitsi Meet capture** (meet.jit.si + self-hosted) | 🟡 built; transcripts seen with synthetic speakers — join adapter, admission (incl. late password dialog), `jitsi-capture` module | ✅ platform `jitsi` accepted on `POST /bots` (full `meeting_url` required, like Zoom) | ✅ link parser recognizes the deployment's `VEXA_JITSI_HOSTS` | **Transcripts are not proven with real participants.** On 2026-08-20 a run in a self-hosted Jitsi room with two synthetic speakers returned 41 transcript segments, 35 attributed to a speaker ([#883](https://github.com/Vexa-ai/vexa/issues/883)). Rooms with a password, chat from several people and more than two speakers are not tried live. Meet, Teams and Zoom are production. |
-| **Bot browser view** (watch the bot's browser live) | n/a | ❌ none | ❌ none | Not a product feature today. noVNC/x11vnc is baked into the bot image and the lite supervisor **for operator debugging only** (localhost-bound). |
+| **Bot browser view** (watch the bot's browser live) | n/a | ❌ none | ❌ none | Watching a meeting bot's browser is not a product feature. The one browser a person sees live is the sign-in session of a [bot account](/how-to/bot-accounts), off until the operator adds `browser_bots` to `VEXA_FEATURES`. noVNC/x11vnc is baked into the bot image and the lite supervisor **for operator debugging only** (localhost-bound). |
 | **Voice agent — TTS speak** | ✅ the audio path (acts.v1 `speak` → TTS → `tts_sink` → virtual mic), now serialised one utterance at a time with the meeting-UI mic read before it is switched ([#1866](https://github.com/Vexa-ai/vexa/issues/1866)) | ✅ `POST`/`DELETE /bots/{platform}/{native_meeting_id}/speak` served by meeting-api; `voice_agent_enabled` on `POST /bots` arms the bot; `TTS_SERVICE_URL`/`TTS_API_TOKEN`/`TTS_VOICE` reach spawned bots | ❌ none | Supplied audio (`audio_base64`) is served and proven by the test suites only; the eval rig's `drive` step stays with [#514](https://github.com/Vexa-ai/vexa/issues/514). Proven by the meeting-api, gateway, runtime and bot test suites, and live on Google Meet (Vexa Lite with a Kokoro TTS: a line heard and transcribed by a second bot, a stop that cut speech within 0.2 s, the rate limit and the queue cap); Teams, Zoom and Jitsi by the test suites only. Reference: [Meetings API](/api/meetings). |
 | **Recording playback** | ✅ capture + chunking proven (acquire) | ✅ live + module-tested — `GET /recordings`, `/{id}`, `/{id}/master`, `…/raw` through the gateway | ✅ a player on the meeting's page | The full live loop (in-meeting capture → object storage → playback) has **not** been validated end-to-end. Retrieval durability is prepared as [#509](https://github.com/Vexa-ai/vexa/issues/509); the E2E playback proof is a declared roadmap-board direction. |
 | **User webhooks** (your URL, signed events) | — | ✅ built + module-tested — self-serve config (URL/secret/events, secret-masked) and the `webhook.v1` HMAC delivery module with retry queue | 🟡 the dashboard's Webhooks page saves the settings and lists the deliveries; not yet checked on a deployment | **Delivery is proven in production.** A production walk on 2026-07-19 (v0.12.15) put `meeting.status_change` / `meeting.completed` / `bot.failed` into an external `webhook.site` inbox from prod IPs, matched one-for-one by meeting-api's outcome log at `code=200`. The delivery history, `GET /user/webhook/deliveries`, records the outcome of each event's first attempt and keeps the last 100 per user; it is module-tested and has not been walked in production ([#841](https://github.com/Vexa-ai/vexa/issues/841)). Tests still drive a fake in-memory receiver, so CI does not cover the network leg. [#519](https://github.com/Vexa-ai/vexa/issues/519)/[#520](https://github.com/Vexa-ai/vexa/issues/520) closed completed in July. `PUT /user/webhook` still answers with the whole user record — [#1241](https://github.com/Vexa-ai/vexa/issues/1241). |
@@ -97,11 +96,11 @@ per-row verification notes:
 |---|---|
 | Mid-call bot config (`PUT …/config`) | **served** for the transcription language (`language`, `allowed_languages`), `202` ([#516](https://github.com/Vexa-ai/vexa/issues/516)) |
 | Voice agent / TTS speak (`POST`/`DELETE …/speak`) | **served** ([#1866](https://github.com/Vexa-ai/vexa/issues/1866)) for a bot started with `voice_agent_enabled: true` on a deployment with `TTS_SERVICE_URL`: meeting-api publishes the `acts.v1` `speak` (carrying the request id) to one bot, which plays one utterance at a time with its mic read before it is switched; `DELETE` stops it. Proven by the meeting-api, gateway, runtime and bot test suites, and live on Google Meet (Vexa Lite with a Kokoro TTS: a line heard and transcribed by a second bot, a stop that cut speech within 0.2 s, the rate limit and the queue cap); Teams, Zoom and Jitsi by the test suites only. Supplied audio (`audio_base64`) is proven by the test suites only |
-| In-meeting chat (`GET`/`POST …/chat`) | **served on Google Meet and Jitsi** ([#1089](https://github.com/Vexa-ai/vexa/issues/1089)): read returns the captured `source: "chat"` segments, each new line is pushed live over `/ws` as `chat_message`, write hands an `acts.v1` `chat_send` to the bot, and `GET …/chat/{request_id}` reads whether the bot reported the line posted. The Meet reader and sender drive Meet's chat DOM and have **not yet been witnessed in a live Meet**. The Teams and Zoom chat readers exist as modules with no production call site, and write answers `422` there. Teams repair: [#500](https://github.com/Vexa-ai/vexa/issues/500) |
-| Interactive bots beyond speak and chat (screen share · avatar) | contract-sealed, never served — **retiring from `api.v1`** per [ADR-0035](https://github.com/Vexa-ai/vexa/blob/v0.15.1/shared/docs/adr/0035-interactive-capabilities-live-behind-one-act-endpoint.md) / [#1089](https://github.com/Vexa-ai/vexa/issues/1089): no bot handler, no named demand |
+| In-meeting chat (`GET`/`POST …/chat`) | **served on Google Meet, Jitsi, Teams and Zoom** ([#1089](https://github.com/Vexa-ai/vexa/issues/1089)): read returns the captured `source: "chat"` segments, each new line is pushed live over `/ws` as `chat_message`, write hands an `acts.v1` `chat_send` to the bot, and `GET …/chat/{request_id}` reads whether the bot reported the line posted. The Meet reader and sender drive Meet's chat DOM and have **not yet been witnessed in a live Meet**, nor have those of Teams and Zoom in a live meeting there; on Teams the chat is read only for a bot started with `chat_stop_words`, on Zoom for one started with `chat_stop_words` or `chat_leave_out_words`. Teams: [#500](https://github.com/Vexa-ai/vexa/issues/500) |
+| Interactive bots beyond speak and chat (screen share · avatar) | contract-sealed, never served — **retiring from `api.v1`** per [ADR-0035](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/adr/0035-interactive-capabilities-live-behind-one-act-endpoint.md) / [#1089](https://github.com/Vexa-ai/vexa/issues/1089): no bot handler, no named demand |
 | Transcript public share links | contract-sealed, not mounted (was dashboard-coupled) — declared on the roadmap board; the sealed-vs-served reconcile is [#541](https://github.com/Vexa-ai/vexa/issues/541) |
 | Meeting participants endpoint (`GET …/participants`) | **served** ([#451](https://github.com/Vexa-ai/vexa/issues/451)): see [Meetings API](/api/meetings) |
 | `discord` ingest platform | **served** for the users named in `DISCORD_USERS`, off by default ([#463](https://github.com/Vexa-ai/vexa/issues/463)): see [Discord voice channels](/how-to/discord). Community-contributed: written by a contributor, off until you turn it on. Proven by the test suites only |
-| Zoom authorized join (OBF/ZAK tokens, native SDK) | not carried — 0.12 joins Zoom via web client only; declared on the roadmap board (Zoom lane, with [#515](https://github.com/Vexa-ai/vexa/issues/515)/[#518](https://github.com/Vexa-ai/vexa/issues/518)/[#538](https://github.com/Vexa-ai/vexa/issues/538)/[#539](https://github.com/Vexa-ai/vexa/issues/539)) |
+| Zoom authorized join (OBF/ZAK tokens, native SDK) | not carried — Vexa joins Zoom via the web client; a native Meeting SDK path exists only as an operator-supplied experiment ([Native SDK evaluation](/deployment-zoom-sdk)); declared on the roadmap board (Zoom lane, with [#515](https://github.com/Vexa-ai/vexa/issues/515)/[#518](https://github.com/Vexa-ai/vexa/issues/518)/[#538](https://github.com/Vexa-ai/vexa/issues/538)/[#539](https://github.com/Vexa-ai/vexa/issues/539)) |
 | Segment-latency env knobs | **served**: `BOT_SPEAKER_*` on the runtime, see [Configuration](/configuration) ([#535](https://github.com/Vexa-ai/vexa/issues/535)) |
-| Swagger auth-scheme fixes | not carried — and not cosmetic: all 61 secured operations reference a scheme that doesn't exist, so Swagger auth and generated clients fail · prepared: [#531](https://github.com/Vexa-ai/vexa/issues/531) |
+| Swagger auth-scheme fixes | **fixed**: every secured operation references a scheme defined in `components.securitySchemes`, and the `api.v1` check refuses one that does not ([#531](https://github.com/Vexa-ai/vexa/issues/531)) |
