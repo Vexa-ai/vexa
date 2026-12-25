@@ -544,7 +544,8 @@ already active on that link; `429` past your concurrency limit, `202` with `stat
 [the concurrency refusal](/api/errors#by-surface).
 
 With transcription requested (the default) and STT unconfigured, the spawn is **refused loud** —
-`503` naming `TRANSCRIPTION_SERVICE_URL` / `TRANSCRIPTION_SERVICE_TOKEN`. Two ways out: set the
+`503`, "transcription is not set up on this server"; meeting-api's log names the setting
+(`TRANSCRIPTION_SERVICE_URL` / `TRANSCRIPTION_SERVICE_TOKEN`). Two ways out: set the
 backend for your account over the API — [`PUT /user/transcription`](/api/settings#transcription-backend),
 which overrides the deployment default without a restart (the save is checked: an endpoint
 that rejects the token, can't pay or has a wrong path answers `422` and is not saved) — or set
