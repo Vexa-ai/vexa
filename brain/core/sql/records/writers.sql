@@ -16,10 +16,11 @@ ALTER FUNCTION core_shape_warn(uuid, uuid, text, text[]) OWNER TO core_rec;     
 ALTER FUNCTION core_end_rec(uuid, text, jsonb) OWNER TO core_rec;                     -- an end, or its undo (records/ends.sql)
 ALTER FUNCTION core_lapse_rec(uuid, uuid, smallint, timestamptz) OWNER TO core_rec;   -- a grant past its end time (records/ends.sql)
 ALTER FUNCTION core_lost_rec(uuid, uuid) OWNER TO core_rec;                           -- an owner that is gone (records/owners.sql)
+ALTER FUNCTION core_erased_rec(uuid, bigint) OWNER TO core_rec;                       -- that an erase took facts out (records/erase.sql)
 
 SET LOCAL ROLE core_rec;
 GRANT EXECUTE ON FUNCTION core_key_rec(uuid, text, text, uuid), core_shape_warn(uuid, uuid, text, text[]), core_end_rec(uuid, text, jsonb),
-  core_lapse_rec(uuid, uuid, smallint, timestamptz), core_lost_rec(uuid, uuid) TO core_owner;   -- called by the owner's functions
+  core_lapse_rec(uuid, uuid, smallint, timestamptz), core_lost_rec(uuid, uuid), core_erased_rec(uuid, bigint) TO core_owner;   -- called by the owner's functions
 GRANT EXECUTE ON FUNCTION link_rec() TO core_owner;                                                -- to put it on the links' table as a trigger
 GRANT EXECUTE ON FUNCTION core_receipt(text, text, jsonb) TO core_app;                          -- called by the API
 

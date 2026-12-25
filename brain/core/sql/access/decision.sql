@@ -37,6 +37,22 @@ BEGIN
   RETURN c;
 END$$;
 
+-- w may change d for good without the right s -kind-> d and without anything w wrote: d is w's own creation, or another change right with no
+-- end reaches it, held by w, a group of theirs or everyone. A link w wrote counts only on a record w made: whoever holds a right until a time can
+-- write themselves a second one, or file the record in a collection of their own, and neither may stand behind making the first one longer.
+CREATE FUNCTION core_changes_apart(w uuid, s uuid, k smallint, d uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  WITH RECURSIVE up(n) AS (
+      SELECT d
+      UNION
+      SELECT i.dst FROM up JOIN public.link i ON i.src = up.n AND i.kind = 5
+       WHERE i.by <> w OR EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = i.src AND c.holder = w)),
+    held(h) AS (SELECT w UNION SELECT c.anc FROM public.closure c WHERE c.node = w AND c.kind = 1
+                UNION SELECT '00000000-0000-0000-0000-000000000001'::uuid)
+  SELECT EXISTS (SELECT 1 FROM up JOIN public.link a ON a.dst = up.n AND a.kind = 3 AND a.until IS NULL AND a.src IN (SELECT h FROM held)
+                  WHERE NOT (a.src = s AND a.kind = k AND a.dst = d)
+                    AND (a.by <> w OR EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = a.dst AND c.holder = w)))
+$$;
+
 -- ---- The laws
 -- Who may add and who may end a link.
 --   member, in    add: change on both ends.   end: the source itself (it leaves), or change on either end.
@@ -48,6 +64,7 @@ END$$;
 -- And, whatever rights the caller has:
 --   · a person joins a group by their own hand, with their consent (a fact they wrote, used once), or with a signed pass (access/joining.sql)
 --   · only the holder ends the change link of a node's creator, or a person's change on their own node
+--   · nobody moves the end of a right they hold to a later time; of a right their group holds, only who may change the record for good without it
 --   · a person or a group is never filed in a collection
 --   · only an operator makes a record readable by everyone: by a grant to "all" on it, or by filing it where "all" may already see
 --   · a setup is landed by the scope's creator, on "all" by an operator
@@ -96,7 +113,8 @@ BEGIN
     ELSIF adding THEN
       ok := public.core_may_change(l.dst);
     ELSE
-      ok := l.src = me OR CASE WHEN EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = l.dst AND k.holder = l."by")
+      ok := l.src = me OR CASE WHEN EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = l.dst AND k.holder = l."by"
+                                                   AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = k.holder AND e.source = 'erase' AND e.body->>'op' = 'erase'))
                                THEN EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = l.dst AND k.holder = me)
                                ELSE public.core_may_change(l.dst) END;
     END IF;
@@ -154,6 +172,12 @@ BEGIN
                   WHERE a.dst = ANY (ARRAY[l.dst] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = l.dst AND c.kind = 5))
                     AND a.kind IN (2, 3) AND a.src = everyone AND (a.until IS NULL OR a.until > now())) AND NOT public.core_public_grantor(me) THEN
     ok := false; told := true; why := 'everyone may see that collection: filing a record there makes it readable by everyone, and only the operator group does that';
+  END IF;
+  -- a right given until a time is not made longer by the one it was given to, alone or through a group
+  IF ok AND op = 'renew' AND l.kind IN (2, 3)
+     AND (l.src = me OR (EXISTS (SELECT 1 FROM public.closure c WHERE c.node = me AND c.kind = 1 AND c.anc = l.src)
+                         AND NOT public.core_changes_apart(me, l.src, l.kind, l.dst))) THEN
+    ok := false; why := 'nobody moves the end of a right they hold to a later time';
   END IF;
   -- a bounded caller gives up its own grant or leaves; it adds none, and removes nobody else's. What it may add is its own person
   -- node's first change link, which the core writes

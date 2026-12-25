@@ -5,11 +5,6 @@
 -- complete. The next window starts where this one ends: nothing lost, nothing twice. Inside a window facts come in id order.
 SET ROLE core_owner;
 
--- A row's 32-bit xid widened to 64 bits; exact for rows younger than 2^31 transactions.
-CREATE FUNCTION core_xid_full(x xid, cur xid8) RETURNS numeric LANGUAGE sql IMMUTABLE AS $$
-  SELECT cur::text::numeric - ((((cur::text::numeric % 4294967296) - x::text::numeric) + 4294967296) % 4294967296)
-$$;
-
 -- The top of a new window.
 CREATE FUNCTION core_stream_mark() RETURNS TABLE (h numeric, t timestamptz) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT pg_snapshot_xmin(pg_current_snapshot())::text::numeric, now()     -- t is kept in the answer for the callers; unused
@@ -63,8 +58,56 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT s.h, now(), s.h < s.now_h FROM s
 $$;
 
+-- ---- One transaction in pieces
+-- A transaction can hold more facts than one statement reads in its bound. core_stream reads its whole window before it takes a page, so a
+-- window that is one such transaction costs the whole transaction on every page. These two read one piece of one transaction, by the index
+-- fact_tx (tx, id) alone: nothing of the transaction outside (after, upto] is read. Only a transaction that has ended for every reader is
+-- cut (below the snapshot's xmin, as a window's top is): its facts no longer change, so the pieces miss nothing and repeat nothing.
+-- core_stream_cut answers a fact id without the access filter: a caller learns how many facts a transaction holds, never their nodes, text
+-- or writers, as core_stream_top tells which transactions hold facts. Filtering it would read the transaction's facts and judge their
+-- nodes, which is the cost these two exist to avoid.
+
+-- Where a piece of transaction lo ends: the id of the lim-th fact after `after`, or NULL when fewer are left. Reads the index only.
+CREATE FUNCTION core_stream_cut(lo numeric, after bigint, lim int) RETURNS bigint
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF nullif(current_setting('core.caller', true), '') IS NULL OR lo IS NULL THEN RETURN NULL; END IF;
+  IF lo < 0 OR lo >= pg_snapshot_xmin(pg_current_snapshot())::text::numeric THEN
+    RAISE EXCEPTION 'transaction % has not ended for every reader', lo USING ERRCODE = '22023';
+  END IF;
+  RETURN (SELECT f.id FROM public.fact f WHERE f.tx = lo::text::xid8 AND f.id > coalesce(after, 0)
+           ORDER BY f.id OFFSET greatest(least(coalesce(lim, 100), 1000), 1) - 1 LIMIT 1);
+END$$;
+
+-- core_stream on one piece of transaction lo: its facts with after < id <= upto, on the nodes given (or all), that the caller may see.
+CREATE FUNCTION core_stream_part(lo numeric, after bigint, upto bigint, nodes uuid[], lim int)
+RETURNS TABLE (id bigint, node uuid, body jsonb, source text, by uuid, at timestamptz)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off SET plan_cache_mode = force_generic_plan AS $$
+#variable_conflict use_column
+DECLARE res text[];
+BEGIN
+  IF nullif(current_setting('core.caller', true), '') IS NULL OR lo IS NULL OR upto IS NULL THEN RETURN; END IF;
+  IF lo < 0 OR lo >= pg_snapshot_xmin(pg_current_snapshot())::text::numeric THEN
+    RAISE EXCEPTION 'transaction % has not ended for every reader', lo USING ERRCODE = '22023';
+  END IF;
+  res := ARRAY(SELECT r.source FROM public.core_reserved_source r);
+  RETURN QUERY
+    WITH w AS MATERIALIZED (
+      SELECT f.id, f.node, public.core_fact_change_only(f.source, f.body, res) AS co,
+             CASE WHEN f.source = 'core' AND f.body ? 'lapsed' THEN public.core_lapse_seen(f.node, f.body) ELSE false END AS ls
+        FROM public.fact f
+       WHERE f.tx = lo::text::xid8 AND f.id > coalesce(after, 0) AND f.id <= upto
+         AND (nodes IS NULL OR f.node = ANY (nodes))),
+    v AS MATERIALIZED (SELECT a.id, a.chg FROM public.core_access(ARRAY(SELECT DISTINCT w.node FROM w)) a),
+    k AS MATERIALIZED (
+      SELECT w.id, w.node FROM w LEFT JOIN v ON v.id = w.node WHERE (v.id IS NOT NULL AND (v.chg OR NOT w.co)) OR w.ls   -- as core_stream
+       ORDER BY w.id LIMIT greatest(least(coalesce(lim, 100), 1000), 1))
+    SELECT f.id, f.node, f.body, f.source, f.by, f.at FROM k JOIN public.fact f ON f.node = k.node AND f.id = k.id
+     ORDER BY f.id;
+END$$;
+
 -- ---- Who may call these
 GRANT EXECUTE ON FUNCTION
   core_stream_mark(), core_stream(numeric, numeric, timestamptz, bigint, uuid[], int), core_stream_changes(numeric, int),
-  core_stream_top(numeric, int)
+  core_stream_top(numeric, int), core_stream_cut(numeric, bigint, int), core_stream_part(numeric, bigint, bigint, uuid[], int)
  TO core_app;

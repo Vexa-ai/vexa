@@ -37,6 +37,13 @@ CREATE VIEW record_head AS
    WHERE NOT (SELECT public.core_heads_filled()) AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id)
      AND (CASE WHEN n.body IS JSON OBJECT AND n.body !~* '[[.backslash.]]u(0000|d[89a-f])' THEN n.body::json->>'kind' WHEN n.body IS JSON OBJECT THEN '' END) = '';
 REVOKE ALL ON record_head FROM PUBLIC;
+-- The kind of one record, as record_head gives it, read by its id: a read that knows the ids asks this, and does not read, for each id, every
+-- record without a head whose text the kind index cannot read. Once the fill is done it reads the head alone.
+CREATE FUNCTION core_kind_of(x uuid) RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT CASE WHEN h.node IS NOT NULL THEN h.kind
+              WHEN NOT public.core_heads_filled() THEN (SELECT public.b2_json(n.body) ->> 'kind' FROM public.node n WHERE n.id = x) END
+    FROM (SELECT x AS id) v LEFT JOIN public.node_head h ON h.node = v.id
+$$;
 -- A body that is not a JSON object has no kind, and one that starts like an object but does not parse has none either, as b2_json reads it.
 CREATE FUNCTION node_head_set() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE k text;

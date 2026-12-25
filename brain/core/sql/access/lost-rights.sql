@@ -1,7 +1,8 @@
 -- A filing never outlives the right it was made with. When a writer loses the last route to change a node, the links it wrote on that
 -- node (an `in` link out of it, a grant on it) end in the same transaction.
 --   at once    the writer's change link or membership ends, a change grant of its group ends, a change grant on a container ends
---   later      a grant that expires by the clock, a node taken out of a shared container, a membership broken more than one group up:
+--   the clock  a grant reaches its end time: the worker's clock writes the lapse and then ends them (core_lapse_due, records/ends.sql)
+--   later      a node taken out of a shared container, a membership broken more than one group up:
 --              core_filing_check counts these and core_filing_repair ends them
 SET ROLE core_owner;
 
@@ -37,6 +38,61 @@ BEGIN
   RETURN ended;
 END$$;
 
+-- The same for change rights the clock ended. Each is noted here with its record, and the worker's clock goes on with them a little at a time: only
+-- the record of the right and what is filed in it are looked at, and only what the holder, or a member of a holder that is a group, wrote there.
+-- The place is kept after each, so a right on a large collection holds nobody up, and its end is on the record before the first of them.
+CREATE TABLE lapse_sweep (
+  src    uuid NOT NULL,                    -- who held the right
+  dst    uuid NOT NULL,                    -- the record it was on
+  at     timestamptz NOT NULL DEFAULT now(),
+  node   uuid,                             -- the last record looked at, and the last writer on it
+  writer uuid,
+  PRIMARY KEY (src, dst)
+);
+ALTER TABLE lapse_sweep ENABLE ROW LEVEL SECURITY;
+ ALTER TABLE lapse_sweep FORCE ROW LEVEL SECURITY;   -- owner only
+
+-- Goes on for about ms milliseconds; true when something is left. It has the lock of the filings (7005) meanwhile, as an end by hand; when the caller
+-- has written already it does not wait for that lock (wait: false), for whoever has it may wait for what the caller wrote.
+CREATE FUNCTION core_lapse_sweep(ms numeric, wait boolean) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE t0 timestamptz := clock_timestamp(); q record; r record; ns uuid[]; full_time boolean := false;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.lapse_sweep) THEN RETURN false; END IF;
+  IF wait THEN PERFORM pg_advisory_xact_lock(7005);
+  ELSIF NOT pg_try_advisory_xact_lock(7005) THEN RETURN true; END IF;
+  t0 := clock_timestamp();
+  INSERT INTO public.core_sweeping VALUES (pg_current_xact_id()) ON CONFLICT DO NOTHING;
+  PERFORM set_config('core.sweep', '1', true);
+  <<rights>>
+  FOR q IN SELECT s.src, s.dst, s.node, s.writer FROM public.lapse_sweep s ORDER BY s.at, s.src, s.dst LOOP
+    LOOP
+      ns := ARRAY(SELECT x.n FROM (SELECT q.dst AS n UNION SELECT c.node FROM public.closure c WHERE c.anc = q.dst AND c.kind = 5) x
+                   WHERE q.node IS NULL OR x.n >= q.node ORDER BY x.n LIMIT 200);
+      FOR r IN SELECT DISTINCT l.n, l.w FROM (SELECT i.src AS n, i.by AS w FROM public.link i WHERE i.src = ANY (ns) AND i.kind = 5
+                                              UNION ALL SELECT g.dst, g.by FROM public.link g WHERE g.dst = ANY (ns) AND g.kind IN (2, 3) AND g.src <> g.dst) l
+                WHERE (l.w = q.src OR EXISTS (SELECT 1 FROM public.closure c WHERE c.node = l.w AND c.kind = 1 AND c.anc = q.src))
+                  AND NOT EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = l.n AND k.holder = l.w)
+                  AND (q.node IS NULL OR l.n > q.node OR q.writer IS NULL OR l.w > q.writer)
+                ORDER BY 1, 2 LOOP
+        PERFORM public.core_sweep_node(r.w, r.n);
+        IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN
+          UPDATE public.lapse_sweep s SET node = r.n, writer = r.w WHERE s.src = q.src AND s.dst = q.dst;
+          full_time := true; EXIT rights;
+        END IF;
+      END LOOP;
+      IF cardinality(ns) < 200 THEN DELETE FROM public.lapse_sweep s WHERE s.src = q.src AND s.dst = q.dst; EXIT; END IF;
+      q.node := ns[200]; q.writer := 'ffffffff-ffff-ffff-ffff-ffffffffffff';
+      IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN
+        UPDATE public.lapse_sweep s SET node = q.node, writer = q.writer WHERE s.src = q.src AND s.dst = q.dst;
+        full_time := true; EXIT rights;
+      END IF;
+    END LOOP;
+  END LOOP;
+  PERFORM set_config('core.sweep', '', true);
+  DELETE FROM public.core_sweeping WHERE xid = pg_current_xact_id();
+  RETURN full_time;
+END$$;
+
 CREATE FUNCTION link_sweep() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE m uuid;
 BEGIN
@@ -63,6 +119,34 @@ END$$;
 CREATE TRIGGER link_sweep_d AFTER DELETE ON link FOR EACH ROW WHEN (OLD.kind IN (1, 3)) EXECUTE FUNCTION link_sweep();
 CREATE TRIGGER link_sweep_u AFTER UPDATE OF until ON link FOR EACH ROW WHEN (OLD.kind = 3) EXECUTE FUNCTION link_sweep();
 
+-- ---- Sight given through a permission
+-- A person who permits a connection to act for them (a record of kind Grant) sees what the permission is on: a see link from the person's own
+-- group, until the permission's own end, with a mark on the record: a fact of source grant-sight that names the group and the permission.
+-- When the permission ends sooner (its record is ended, or a fact says it is revoked or expired) the link ends in the same transaction, so no
+-- read ever finds the sight without the permission. A link without the mark, or written by another hand than the mark, is not touched.
+CREATE INDEX fact_sight_through ON fact ((body->>'grant')) WHERE source = 'grant-sight';
+
+CREATE FUNCTION core_sight_end(permission uuid) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE m record; n integer := 0; k integer; was text := current_setting('core.sweep', true);
+BEGIN
+  FOR m IN SELECT DISTINCT f.node, f.body->>'group' AS grp, f.by AS writer FROM public.fact f
+            WHERE f.source = 'grant-sight' AND f.body->>'grant' = permission::text AND pg_input_is_valid(f.body->>'group', 'uuid') ORDER BY 1, 2, 3 LOOP
+    PERFORM set_config('core.sweep', '1', true);
+    DELETE FROM public.link l USING LATERAL (                -- only while the newest mark of the link's writer still names this permission
+        SELECT x.by, x.body FROM public.fact x WHERE x.node = m.node AND x.body->>'kind' = 'grant-sight' AND x.source = 'grant-sight' AND x.body->>'group' = m.grp AND x.by = m.writer
+         ORDER BY x.at DESC, x.id DESC LIMIT 1) t
+     WHERE l.src = m.grp::uuid AND l.dst = m.node AND l.kind = 2 AND l.by = t.by AND t.body->>'grant' = permission::text AND NOT t.body ? 'dropped';
+    GET DIAGNOSTICS k = ROW_COUNT; n := n + k;
+    PERFORM set_config('core.sweep', coalesce(was, ''), true);
+  END LOOP;
+  RETURN n;
+END$$;
+CREATE FUNCTION permission_over() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN PERFORM public.core_sight_end(NEW.node); RETURN NULL; END$$;
+CREATE TRIGGER permission_ended AFTER INSERT ON node_end FOR EACH ROW EXECUTE FUNCTION permission_over();
+CREATE TRIGGER permission_revoked AFTER INSERT ON fact FOR EACH ROW
+  WHEN (NEW.body->>'kind' = 'grant' AND NEW.body->>'state' IN ('revoked', 'expired')) EXECUTE FUNCTION permission_over();
+
 -- ---- What the moment cannot decide
 -- core_may_change for a named person. It only reads; it never sets the caller.
 CREATE FUNCTION core_changes_as(w uuid, x uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -76,10 +160,14 @@ $$;
 
 -- (writer, node): the writer wrote a filing or a grant on a node it did not create and, those links set aside, cannot change: no live change
 -- grant there written by someone else, and no filing by someone else into a container it may change. The sweep's own answer, without writing.
+-- What an erased maker wrote on the node it made is left out: whoever has the maker's place now stands behind it (records/erase.sql).
 CREATE FUNCTION core_filing_stale() RETURNS TABLE (writer uuid, node uuid) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT q.w, q.n FROM (SELECT DISTINCT l.by AS w, CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END AS n FROM public.link l
             WHERE l.kind IN (2, 3, 5) AND NOT (l.kind IN (2, 3) AND l.src = l.dst)
-              AND NOT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END AND c.holder = l.by)) q
+              AND NOT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END AND c.holder = l.by)
+              AND NOT (EXISTS (SELECT 1 FROM public.fact e WHERE e.node = l.by AND e.source = 'erase' AND e.body->>'op' = 'erase')
+                       AND EXISTS (SELECT 1 FROM public.fact m WHERE m.node = CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END AND m.by = l.by
+                                      AND m.source = 'core' AND m.body->>'op' = 'node.create'))) q
    WHERE NOT EXISTS (SELECT 1 FROM public.link a WHERE a.dst = q.n AND a.kind = 3 AND a.by <> q.w AND (a.until IS NULL OR a.until > now())
                         AND COALESCE(a.src, a.src) = ANY (ARRAY(SELECT q.w UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = q.w AND c.kind = 1
                                                                 UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid)))
@@ -111,6 +199,67 @@ BEGIN
   FOR r IN SELECT * FROM public.core_filed_groups() LOOP
     PERFORM set_config('core.caller', coalesce(nullif(me, ''), public.core_operator()::text, r.wrote::text), true);
     DELETE FROM public.link l WHERE l.src = r.src AND l.dst = r.dst AND l.kind = 5; t := t + 1;
+  END LOOP;
+  PERFORM set_config('core.sweep', '', true); PERFORM set_config('core.caller', coalesce(me, ''), true);
+  DELETE FROM public.core_sweeping WHERE xid = pg_current_xact_id();
+  RETURN t;
+END$$;
+
+-- ---- What a right with an end time left behind
+-- (writer, node): of the stale filings and grants above, those a change right that ran out on the node stood behind.
+CREATE FUNCTION core_lapse_left() RETURNS TABLE (writer uuid, node uuid) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT s.writer, s.node FROM public.core_filing_stale() s
+   WHERE EXISTS (SELECT 1 FROM public.link a WHERE a.kind = 3 AND a.until <= now()
+                    AND a.dst = ANY (ARRAY[s.node] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = s.node AND c.kind = 5))
+                    AND COALESCE(a.src, a.src) = ANY (ARRAY(SELECT s.writer UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = s.writer AND c.kind = 1)))
+$$;
+
+-- Rights somebody gave until a time, which their holder, or a member of a holder that is a group, then moved to a later time or to none, with that
+-- given time. Whoever may change the record for good without the right is left out. Read from the change record: the two halves of an act carry
+-- one pair number.
+CREATE FUNCTION core_lapse_moved() RETURNS TABLE (src uuid, dst uuid, kind smallint, given timestamptz) LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+  SELECT m.src, m.dst, m.kind, min(g.until) FROM (
+      SELECT DISTINCT l.src, l.dst, l.kind, l.until, u.by AS mover FROM public.fact u
+        JOIN public.link l ON l.src = u.node AND l.kind = (u.body->>'kind')::smallint AND l.kind IN (2, 3) AND l.by <> u.by
+        JOIN public.fact d ON d.node = l.dst AND d.source = 'core' AND d.body->>'lid' = u.body->>'lid' AND d.body->>'side' = 'dst'
+       WHERE u.source = 'core' AND u.body->>'op' = 'link.until' AND u.body->>'side' = 'src'
+         AND (u.by = u.node OR EXISTS (SELECT 1 FROM public.closure c WHERE c.node = u.by AND c.kind = 1 AND c.anc = u.node))) m
+   CROSS JOIN LATERAL (
+      SELECT (d.body->>'until')::timestamptz AS until FROM public.fact d
+        JOIN public.fact u ON u.node = m.src AND u.source = 'core' AND u.body->>'lid' = d.body->>'lid' AND u.body->>'side' = 'src'
+       WHERE d.node = m.dst AND d.source = 'core' AND d.body->>'side' = 'dst' AND d.body->>'kind' = m.kind::text
+         AND (d.body->>'op' = 'link.add' OR (d.body->>'op' = 'link.until' AND d.by IS DISTINCT FROM public.core_worker())) AND d.by <> m.mover
+       ORDER BY d.id DESC LIMIT 1) g
+   WHERE g.until IS NOT NULL AND (m.until IS NULL OR m.until > g.until) AND NOT public.core_changes_apart(m.mover, m.src, m.kind, m.dst)
+   GROUP BY m.src, m.dst, m.kind
+$$;
+
+-- How many there are: a number to look at, not a fault. A brain has them from before rights ended this way, and for the moment until the worker's
+-- clock has run.
+CREATE FUNCTION core_lapse_count() RETURNS bigint LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$
+  SELECT (SELECT count(*) FROM public.core_lapse_left()) + (SELECT count(*) FROM public.core_lapse_moved()) $$;
+
+-- Puts each moved end back to the time that was given, then ends what the rights that ran out left behind. An end put back uncovers what was
+-- made under it, which the count could not see before, so it runs until a pass changes nothing. Nothing calls it: it takes sight away from
+-- people who have it, so whoever runs this brain decides, after the count. A change link a node needs stays, and stays counted.
+CREATE FUNCTION core_lapse_repair() RETURNS int LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE r record; t int := 0; k int; me text := current_setting('core.caller', true);
+BEGIN
+  PERFORM pg_advisory_xact_lock(7005);
+  INSERT INTO public.core_sweeping VALUES (pg_current_xact_id()) ON CONFLICT DO NOTHING;
+  PERFORM set_config('core.sweep', '1', true);
+  PERFORM set_config('core.caller', coalesce(nullif(me, ''), public.core_operator()::text), true);
+  LOOP
+    k := 0;
+    FOR r IN SELECT * FROM public.core_lapse_moved() LOOP
+      BEGIN
+        UPDATE public.link l SET until = r.given WHERE l.src = r.src AND l.dst = r.dst AND l.kind = r.kind; k := k + 1;
+      EXCEPTION WHEN check_violation THEN NULL;                             -- the last change link of the node
+      END;
+    END LOOP;
+    FOR r IN SELECT * FROM public.core_lapse_left() LOOP k := k + public.core_sweep_node(r.writer, r.node); END LOOP;
+    t := t + k; EXIT WHEN k = 0;
   END LOOP;
   PERFORM set_config('core.sweep', '', true); PERFORM set_config('core.caller', coalesce(me, ''), true);
   DELETE FROM public.core_sweeping WHERE xid = pg_current_xact_id();

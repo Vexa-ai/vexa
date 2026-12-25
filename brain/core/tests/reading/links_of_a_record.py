@@ -60,14 +60,16 @@ for caller in (A, B, X, D):
     for nid in (H, ns[0], ns[1], COL):
         for ek in (None, ["Card"], ["Hub", "Note"]):
             for llim in (1, 7, 1000):
+                o = w.run_owner(caller, "SELECT id, kind, dir FROM core_node_links(%s, NULL, %s, NULL, NULL, NULL, %s)", (nid, ek, llim))
                 with As(app, caller) as c:
-                    o = c.execute("SELECT id, kind, dir FROM core_node_links(%s, NULL, %s, NULL, NULL, NULL, %s)", (nid, ek, llim)).fetchall()
                     n = c.execute("SELECT id, kind, dir FROM core_link_list(%s, NULL, %s, NULL, NULL, NULL, %s, false)", (nid, ek, llim)).fetchall()
                 same += o == n; diff += o != n
 C.add("core_link_list with no kind and ended false answers core_node_links' rows in its order", diff == 0 and same > 0, "%d same, %d different" % (same, diff))
-C.add("core_app cannot call it without a caller (no rows)", w.run(None, "SELECT count(*) FROM core_node_links(%s, NULL, NULL, NULL, NULL, NULL, 10)", (H,))[0][0] == 0)
-C.add("PUBLIC may not execute it (granted to core_app only)",
-      w.one("SELECT has_function_privilege('public', 'core_node_links(uuid,int,text[],text,smallint,uuid,int)', 'EXECUTE')") is False)
+C.add("without a caller it answers no rows", w.run_owner(None, "SELECT count(*) FROM core_node_links(%s, NULL, NULL, NULL, NULL, NULL, 10)", (H,))[0][0] == 0)
+C.add("neither PUBLIC nor core_app may execute it; core_app may execute core_link_list",
+      w.one("SELECT has_function_privilege('public', 'core_node_links(uuid,int,text[],text,smallint,uuid,int)', 'EXECUTE')") is False
+      and w.one("SELECT has_function_privilege('core_app', 'core_node_links(uuid,int,text[],text,smallint,uuid,int)', 'EXECUTE')") is False
+      and w.one("SELECT has_function_privilege('core_app', 'core_link_list(uuid,int,text[],text,smallint,uuid,int,boolean)', 'EXECUTE')") is True)
 
 # cost: a node with 3,000 links, links_limit=1, the owner (who holds a grant on every node it made)
 H2 = mk(A, json.dumps({"kind": "Hub"}))

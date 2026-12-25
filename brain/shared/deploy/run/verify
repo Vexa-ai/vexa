@@ -13,6 +13,10 @@ if rep=$(P -F' ' -c "SELECT name, faults FROM core_report.verify_report()" 2>/de
       echo "verify: $f $n (listed: grants an ended identity gave stay in force)"
     elif [ "$f" = core_deleted_sign_ins ]; then
       echo "verify: $f $n (listed: sign-in records, with an email, of people who deleted themselves before the delete took them)"
+    elif [ "$f" = core_lapse_count ]; then
+      echo "verify: $f $n (listed: what was given under rights that have run out since, and still stands)"
+    elif [ "${f%_count}" != "$f" ]; then
+      echo "verify: $f $n (a number to look at, not a fault)"
     elif [ "$n" = 0 ]; then echo "verify: $f ok (0)"; else echo "verify: FAULT: $f = $n (rows that differ from what it re-derives)"; bad=1; fi
   done <<< "$rep"
   [ -n "$rep" ] || { echo "verify: FAULT: the report returned nothing"; bad=1; }

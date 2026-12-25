@@ -17,7 +17,7 @@ from files import ledger
 
 FIRST = 118
 MOVED, NEW = "core_steps_moved", "core_steps_new"
-BORN_WITH = ("core_reserved_source", "core_setting", "core_write_row", "core_write_rule", "core_write_rule_yes")
+BORN_WITH = ("core_reserved_source", "core_setting", "core_write_row", "core_write_rule_yes")
 C = Checks()
 
 
