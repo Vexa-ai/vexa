@@ -219,8 +219,8 @@ def check(sch, args):
     the bounds a declared tool's Field states"""
     if not isinstance(args, dict): raise errors.Fail(400, "arguments must be an object")
     props = sch.get("properties", {})
-    for k in sch.get("required", []):
-        if k not in args: raise errors.Fail(400, "missing input %r" % k)
+    need = [k for k in sch.get("required", []) if k not in args]
+    if need: raise errors.Fail(400, "missing input %r: this tool needs %s" % (need[0], ", ".join(map(repr, sch.get("required", [])))))
     for k, v in args.items():
         if k not in props:
             if sch.get("additionalProperties") is False: raise errors.Fail(400, "unknown input %r" % k)

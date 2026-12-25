@@ -1,0 +1,203 @@
+# The Brain on one machine: PostgreSQL, the schema install, brain-api and Edge.
+# Start it with `./brain install <your address>` in this folder; the script makes every secret here, in ./secrets, before
+# anything starts, and never uses a default value. README.md says what each part is and how to undo it.
+name: ${BRAIN_PROJECT:-brain}
+
+x-brain: &brain
+  image: ${BRAIN_IMAGE:?set by ./brain install (images.env)}
+  pull_policy: ${BRAIN_PULL:-missing}
+  restart: "no"
+  # the user who ran ./brain install: the files in ./secrets are theirs alone (mode 600), and only these containers read them
+  user: "${BRAIN_UID:?set by ./brain install}:${BRAIN_GID:?set by ./brain install}"
+  read_only: true
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  tmpfs: [/tmp:size=64m]
+  labels: &labels
+    vexa.stack: ${BRAIN_STACK_LABEL:-brain}
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:?set by ./brain install (images.env)}
+    pull_policy: ${BRAIN_PULL:-missing}
+    restart: unless-stopped
+    labels: *labels
+    user: "${BRAIN_UID:?set by ./brain install}:${BRAIN_GID:?set by ./brain install}"
+    # durable commits: the core refuses a write when they are off
+    command: [postgres, -c, synchronous_commit=on, -c, max_connections=100]
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/brain/postgres.password
+      # a folder below the volume's top: the server runs as you, and may set the mode of a folder it made itself
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+      - ./secrets/db/postgres.password:/run/brain/postgres.password:ro
+      - ./secrets/db/core_app.password:/run/brain/core_app.password:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U postgres -d state"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    networks: [brain]
+
+  # Installs the schema on the empty database, or moves it forward to the image's step. Runs once and ends.
+  migrate:
+    <<: *brain
+    networks: [brain]
+    depends_on:
+      postgres: {condition: service_healthy}
+    entrypoint: [/bin/sh, -c]
+    command:
+      - |
+        # the password goes by the environment, never in a command line that every user of the host can list
+        export PGPASSWORD="$$(cat /run/brain/postgres.password)"
+        export MIGRATE_DSN="host=postgres dbname=state user=postgres"
+        /app/shared/deploy/run/entry migrate || exit 1
+        # the worker's collections, for an image whose migrate does not make them yet (this clone's file; a second run writes nothing)
+        psql "$$MIGRATE_DSN" -X -q -v ON_ERROR_STOP=1 -f /run/brain/worker-collections.sql > /dev/null
+    environment:
+      FIRST_OPERATOR_EMAIL: ${BRAIN_OPERATOR_EMAIL:-}
+      APP_ROLE: core_app
+    volumes:
+      - ./secrets/db/postgres.password:/run/brain/postgres.password:ro
+      - ../sql/worker-collections.sql:/run/brain/worker-collections.sql:ro
+
+  brain-api:
+    <<: *brain
+    networks: [brain]
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
+    entrypoint: [/bin/sh, -c]
+    command:
+      - 'BRAIN_DSN="host=postgres dbname=state user=core_app password=$$(cat /run/brain/core_app.password)" exec /app/shared/deploy/run/entry api'
+    environment:
+      BRAIN_PUBKEY: /run/brain/signer.pub
+      BRAIN_OPERATOR: ${BRAIN_OPERATOR:-}
+      PANEL_ORIGIN: ${BRAIN_ORIGIN:?set by ./brain install}
+      BRAIN_POOL_MIN: "2"
+      BRAIN_POOL_MAX: "12"
+      # sign-in: by a link `./brain signin-link` prints, or with Google when ./brain install was given a client (README.md, «Sign-in»)
+      BRAIN_GOOGLE_CLIENT_ID: ${BRAIN_GOOGLE_CLIENT_ID:-}
+      BRAIN_GOOGLE_SECRET_FILE: ${BRAIN_GOOGLE_SECRET_FILE:-}
+      BRAIN_GOOGLE_ALLOW: ${BRAIN_GOOGLE_ALLOW:-}
+      BRAIN_GOOGLE_HD: ${BRAIN_GOOGLE_HD:-}
+      BRAIN_GOOGLE_OPERATOR: ${BRAIN_GOOGLE_OPERATOR:-}
+      BRAIN_OPEN_SIGNIN: ${BRAIN_OPEN_SIGNIN:-}
+      BRAIN_SIGNIN_LINK: ${BRAIN_SIGNIN_LINK:-}
+      BRAIN_SESSION_KEY_FILE: ${BRAIN_SESSION_KEY_FILE:-}
+      BRAIN_SESSION_EPOCH: ${BRAIN_SESSION_EPOCH:-}
+    volumes:
+      - ./secrets/api:/run/brain:ro
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/readyz', timeout=3).status == 200 else 1)"]
+      interval: 3s
+      timeout: 4s
+      retries: 40
+      start_period: 5s
+
+  # The one door from outside. Its rules are the files of brain/edge in this checkout, laid over the image.
+  edge:
+    image: ${EDGE_IMAGE:?set by ./brain install (images.env)}
+    pull_policy: ${BRAIN_PULL:-missing}
+    restart: unless-stopped
+    labels: *labels
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    tmpfs: [/tmp:size=16m]
+    user: "10001:10001"
+    depends_on:
+      brain-api: {condition: service_healthy}
+    command: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
+    environment:
+      EDGE_HOST: ${BRAIN_HOST:?set by ./brain install}
+      EDGE_CORE: brain-api:8080
+      EDGE_CONNECTIONS: "off"
+      EDGE_CERTIFICATES: ${EDGE_CERTIFICATES:-local}
+      XDG_DATA_HOME: /data
+      XDG_CONFIG_HOME: /tmp/config
+    volumes:
+      - ../../../edge/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../../edge/hosts:/etc/caddy/hosts:ro
+      - edgedata:/data
+    ports:
+      - "${BRAIN_BIND:-127.0.0.1}:${BRAIN_HTTPS_PORT:-8443}:8443"
+      - "${BRAIN_BIND:-127.0.0.1}:${BRAIN_HTTP_PORT:-8480}:8080"
+    networks: [brain]
+
+  # Not started by `up`: `./brain token` mints a short token for the operator with the signing key, which no service holds.
+  token:
+    <<: *brain
+    network_mode: none
+    profiles: [tools]
+    depends_on: []
+    entrypoint: [python, -B, -c]
+    command:
+      - |
+        import os, sys
+        from core.api.request import caller_tokens
+        key = caller_tokens.load_key("/run/brain/signer.key")
+        print(caller_tokens.mint(key, None, os.environ["SUB"], int(os.environ.get("SECONDS_VALID", "3600"))))
+    environment:
+      SUB: ${SUB:-}
+      SECONDS_VALID: ${SECONDS_VALID:-3600}
+    volumes:
+      - ./secrets/admin/signer.key:/run/brain/signer.key:ro
+
+  # Not started by `up`: `./brain packages` installs packages as the operator, from the copy of brain/ that ./brain wrote
+  # into .packages/ at the commit this clone stands at. It reaches brain-api on its own loopback.
+  packages:
+    <<: *brain
+    profiles: [tools]
+    depends_on: []
+    network_mode: service:brain-api
+    working_dir: /src/brain/installer
+    entrypoint: [/bin/sh, -c]
+    command:
+      - |
+        set -e
+        umask 077
+        python -B -m pkg.released_copy "$$PKG_BUILD"
+        PYTHONPATH=/src/brain python -B -c 'import os; from core.api.request import caller_tokens as t; print(t.mint(t.load_key("/run/brain/signer.key"), None, os.environ["SUB"], 900))' > /tmp/operator.token
+        python -B -m pkg try install --brain http://127.0.0.1:8080 --token-file /tmp/operator.token $$PKG_NAMES
+        python -B -m pkg install --brain http://127.0.0.1:8080 --token-file /tmp/operator.token $$PKG_NAMES
+        rm -f /tmp/operator.token
+    environment:
+      SUB: ${BRAIN_OPERATOR:-}
+      PKG_BUILD: ${PKG_BUILD:-}
+      PKG_NAMES: ${PKG_NAMES:-base shell starter}
+      PKG_PACKAGES: /src/brain/packages
+      PYTHONPATH: /src/brain/installer
+      PYTHONDONTWRITEBYTECODE: "1"
+      HOME: /tmp
+    volumes:
+      - ./.packages/brain:/src/brain
+      - ./secrets/admin/signer.key:/run/brain/signer.key:ro
+
+  # Not started by `up`: makes the signing key pair into ./secrets, once, on the first install.
+  keys:
+    <<: *brain
+    network_mode: none
+    profiles: [tools]
+    depends_on: []
+    read_only: false
+    entrypoint: [python, -B, -c]
+    command:
+      - |
+        from core.api.request import caller_tokens
+        caller_tokens.keygen("/out")
+    volumes:
+      - ./secrets/admin:/out
+
+volumes:
+  pgdata:
+    labels: *labels
+  edgedata:
+    labels: *labels
+
+networks:
+  brain:
+    labels: *labels

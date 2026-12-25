@@ -51,7 +51,7 @@ STATE_COOKIE = ("__Host-brain-mcp", "brain-mcp")      # (https, loopback): its o
 def configure(signin_cfg, env=None):
     """-> the settings, or None when Google sign-in is off. Unsafe redirect settings refuse the start."""
     import os
-    if not signin_cfg: return None
+    if not signin_cfg or signin_cfg.get("link"): return None   # its sign-in is a provider's round trip; a brain signing in by link has none
     E = (env if env is not None else os.environ).get
     if (E("BRAIN_MCP_OAUTH") or "1").strip() == "0": return None
     red = [x.strip() for x in (E("BRAIN_MCP_REDIRECTS") or ",".join(auth_clients.REDIRECTS)).split(",") if x.strip()]

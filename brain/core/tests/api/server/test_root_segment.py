@@ -95,6 +95,10 @@ ROOTF.pop("/")
 PATHS["/"] = FILE
 r2 = get("/")
 C.add("no root file / : a segment answers what / answers then too (the declared path's 302)", r2[0] == 302 and get("/ekwis") == r2, (r2, get("/ekwis")))
+robots = ROOTF.pop("/robots")
+r3 = get("/")
+C.add("no root file at all and / declared: / still answers the declared path's 302", r3[0] == 302 and dict(r3[2]).get("location") == "https://web.example.org/", r3)
+ROOTF["/robots"] = robots
 PATHS.pop("/")
 C.add("nothing serves / : a segment is 404, as / is", get("/")[0] == 404 and get("/ekwis")[0] == 404)
 srv.shutdown()

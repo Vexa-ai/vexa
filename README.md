@@ -326,7 +326,9 @@ How many abilities each area has. The full list, with settings and guides, is on
 <!-- capabilities:end -->
 
 **Brain** (experimental) keeps what a group knows, its meetings included, as records, and decides in the
-database who may see each one. What it is and how to install it: [`brain/README.md`](brain/README.md).
+database who may see each one. `make all` above starts the meetings stack only. To run the Brain on one machine with
+Docker Compose: `brain/shared/deploy/compose/brain install you@example.com`
+([how](brain/shared/deploy/compose/README.md)); what it is: [`brain/README.md`](brain/README.md).
 
 ---
 

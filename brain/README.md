@@ -19,11 +19,19 @@ installer writes through the brain's own API.
 
 ## Install it
 
-The image is `core/Dockerfile` and the chart `shared/deploy/helm/charts/brain`. [`shared/deploy/README.md`](shared/deploy/README.md)
-says what an install provides: a Postgres server, its two logins, the public key that callers' tokens are checked with, and the
-panel's address. Then install the example packages as [`packages/README.md`](packages/README.md) shows.
+**On one machine**, with Docker Compose: from a clone of this repository,
 
-The key pair that callers' tokens are signed and checked with is yours to make, once. Make it in a folder outside this clone: a
+    brain/shared/deploy/compose/brain install you@example.com
+
+starts PostgreSQL, brain-api and Edge, makes every secret on that machine and names you the first operator.
+[`shared/deploy/compose/README.md`](shared/deploy/compose/README.md) says what it does, how to install the example packages, and how
+to stop or remove it.
+
+**On Kubernetes**, the chart is `shared/deploy/helm/charts/brain`. [`shared/deploy/README.md`](shared/deploy/README.md) says what an
+install provides: a Postgres server, its two logins, the public key that callers' tokens are checked with, and the panel's address.
+Then install the example packages as [`packages/README.md`](packages/README.md) shows.
+
+On Kubernetes, the key pair that callers' tokens are signed and checked with is yours to make, once (the compose install makes its own). Make it in a folder outside this clone: a
 file inside it is a change `pkg install` refuses. From `brain/`, with the packages of `core/api/requirements.txt` installed:
 
     mkdir -m 700 ~/brain-keys
@@ -38,15 +46,18 @@ ML-DSA-65, the command stops and makes no key; make the Ed25519 pair with OpenSS
     openssl genpkey -algorithm ed25519 -out ~/brain-keys/signer.key
     openssl pkey -in ~/brain-keys/signer.key -pubout -out ~/brain-keys/signer.pub
 
-No image of the brain is published yet. Build the two you need here, in `brain/`, and push them to a registry your cluster can
-pull from; the chart takes the broker's by the digest it has there (`broker.image.digest`):
+The image is published on Docker Hub as `vexaai/vexa-brain:<commit>`, tagged by the commit of branch 1.0 it was made from (not every commit has one); the
+compose install names the one it was tested with in `shared/deploy/compose/images.env`. To make one yourself, in `brain/`:
 
     docker build -f core/Dockerfile --build-arg BRAIN_BUILD=<label> -t brain:<label> .
-    docker build -t brain-broker:<label> ../broker
+
+The broker is made from `../broker` (`docker build -t brain-broker:<label> ../broker`); its published image is
+`vexaai/vexa-credential-broker`, whose tags follow the meetings releases, not the Brain's commits.
 
 Sign-in is off by default. To turn it on (`googleSignin.enabled`), the chart needs an https address (`api.panelOrigin`) and a Google
 OAuth client with the redirect address `<api.panelOrigin>/api/auth/callback/google`, also when you add other
-[providers](shared/deploy/signin/README.md). The broker needs sign-in on.
+[providers](shared/deploy/signin/README.md). The broker needs sign-in on. Without sign-in the API and `/mcp` still answer a token
+signed with the key pair the Brain was installed with (`./brain token` in the compose install).
 
 Who may then sign in with Google is set by `googleSignin.open`:
 

@@ -341,6 +341,44 @@
     "x-match": "exact"
    }
   },
+  "/api/auth/link": {
+   "delete": {
+    "operationId": "DELETE /api/auth/link",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/link",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/link",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/link",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
   "/api/auth/pair/approve": {
    "delete": {
     "operationId": "DELETE /api/auth/pair/approve",
@@ -3814,7 +3852,7 @@
     "mcp.auth.well_known": "1ca053a2af92a3c0"
    }
   },
-  "http main exact /api/auth/providers /api/auth/signin/google /api/auth/callback/google /api/auth/callback/own /api/auth/signout /api/auth/test/new /api/auth/test/switch /api/auth/test/back /api/auth/test/enter /api/auth/test/delete /api/auth/delete /api/auth/delete/cancel": {
+  "http main exact /api/auth/providers /api/auth/signin/google /api/auth/callback/google /api/auth/callback/own /api/auth/signout /api/auth/test/new /api/auth/test/switch /api/auth/test/back /api/auth/test/enter /api/auth/test/delete /api/auth/delete /api/auth/delete/cancel /api/auth/link": {
    "face": "http",
    "match": "exact",
    "methods": [
@@ -3836,7 +3874,8 @@
     "/api/auth/test/enter",
     "/api/auth/test/delete",
     "/api/auth/delete",
-    "/api/auth/delete/cancel"
+    "/api/auth/delete/cancel",
+    "/api/auth/link"
    ],
    "pins": {
     "H.at_api": "5a0283820388c558",
@@ -3854,6 +3893,7 @@
     "signin.attach.attach_back": "ad1f7034377807b3",
     "signin.credentials.credential_of": "90df35af5c085e52",
     "signin.credentials.unused": "b0a83c8733a746f8",
+    "signin.link.redeem": "37514c1771d118cd",
     "signin.new_account.provider_person": "c0a8d284fc7175df",
     "signin.round_trip.callback": "2fc7fb316808f581",
     "signin.round_trip.cookie": "dc874338eeecc853",
@@ -3861,7 +3901,7 @@
     "signin.round_trip.own_delete_door": "76cee51f00fa4504",
     "signin.round_trip.start": "41f0809a4dd48947",
     "signin.sealed_values.safe_callback": "57ce30c800316085",
-    "signin.session.answer": "74f1533ea81cd5d2",
+    "signin.session.answer": "394c3ec95c0999c8",
     "signin.session.strict": "e5d23882299bd3c6"
    }
   },
@@ -3941,7 +3981,7 @@
    "pins": {
     "H.at_api": "5a0283820388c558",
     "H.pair": "820ba360b20cf708",
-    "H.shell": "8930c8be60aa0c28",
+    "H.shell": "1c58b28720e06694",
     "signin.attach.attach_bind": "bcacaf995249ff00",
     "signin.attach.attach_proof": "fbe74a0f2f5e3b33",
     "signin.attach.attach_seen": "eefd98d3804c6472",
@@ -4017,7 +4057,7 @@
     "signin.config.through": "70ec92edb2d58052",
     "signin.round_trip.callback": "2fc7fb316808f581",
     "signin.round_trip.exchange": "e9e830557a842907",
-    "signin.session.answer": "74f1533ea81cd5d2"
+    "signin.session.answer": "394c3ec95c0999c8"
    }
   },
   "http main prefix /api/auth/signin/": {
@@ -4042,7 +4082,7 @@
     "signin.provider._entry": "d3ba2aa057fdb8b5",
     "signin.provider.added": "3084c054ca156d98",
     "signin.round_trip.start": "41f0809a4dd48947",
-    "signin.session.answer": "74f1533ea81cd5d2"
+    "signin.session.answer": "394c3ec95c0999c8"
    }
   },
   "http main prefix /api/connections/": {
@@ -4138,7 +4178,7 @@
    ],
    "pins": {
     "H.own_page": "3faffbc63795f7e2",
-    "H.shell": "8930c8be60aa0c28",
+    "H.shell": "1c58b28720e06694",
     "connections.calls.call": "b709c387146adbc7",
     "connections.calls.door_session": "35797f2572c97184",
     "connections.own_keys._door_key": "9ff300f12de0d836",

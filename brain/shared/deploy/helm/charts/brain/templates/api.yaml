@@ -148,6 +148,16 @@ spec:
         - {name: BRAIN_SIGNIN_PROVIDERS, value: {{ $ps | toJson | quote }}}   # core/api/signin/provider.py added: it checks every field and refuses the start
         {{- end }}
         {{- end }}
+        {{- if .Values.signinLink.enabled }}
+        {{- $l := .Values.signinLink }}
+        {{- if .Values.googleSignin.enabled }}{{ fail "signinLink and googleSignin never together" }}{{ end }}
+        {{- if .Values.devMockSignin.enabled }}{{ fail "signinLink and devMockSignin never together" }}{{ end }}
+        {{- if not (hasPrefix "https://" (toString .Values.api.panelOrigin)) }}{{ fail "signinLink: api.panelOrigin must be this site's https origin" }}{{ end }}
+        - {name: BRAIN_SIGNIN_LINK, value: "1"}   # core/api/signin/link.py: the operator's own command prints a one-time link
+        - {name: BRAIN_SESSION_KEY_FILE, value: /keys/session/{{ $l.sessionKey.key }}}
+        - {name: BRAIN_SESSION_EPOCH, value: {{ required "signinLink.epoch: one value per release" $l.epoch | quote }}}
+        - {name: BRAIN_SESSION_SECONDS, value: {{ $l.sessionSeconds | quote }}}
+        {{- end }}
         {{- if .Values.broker.enabled }}
         # the core stands in for the signed-in person at the broker (core/api/connections/calls.py): its human and sensors keys only.
         # No BRAIN_BROKER_PRESS_KEY_FILE: the server presses (/press/, core/api/connections/server_press.py) are off in this chart
@@ -207,6 +217,9 @@ spec:
         - {name: signin-{{ .id }}, mountPath: /keys/signin/{{ .id }}, readOnly: true}
         {{- end }}
         {{- end }}
+        {{- if .Values.signinLink.enabled }}
+        - {name: session, mountPath: /keys/session, readOnly: true}
+        {{- end }}
         {{- if .Values.broker.enabled }}
         - {name: broker, mountPath: /keys/broker, readOnly: true}
         {{- end }}
@@ -231,6 +244,9 @@ spec:
       {{- range .Values.googleSignin.providers }}
       - {name: signin-{{ .id }}, secret: {secretName: {{ required (printf "googleSignin.providers %s: clientSecret.name" .id) (.clientSecret | default dict).name }}}}
       {{- end }}
+      {{- end }}
+      {{- if .Values.signinLink.enabled }}
+      - {name: session, secret: {secretName: {{ required "signinLink.sessionKey.name" .Values.signinLink.sessionKey.name }}}}
       {{- end }}
       {{- if .Values.broker.enabled }}
       - {name: broker, secret: {secretName: {{ required "broker.keysSecretName" .Values.broker.keysSecretName | quote }}, items: [{key: human.key, path: human.key}, {key: sensors.key, path: sensors.key}]}}

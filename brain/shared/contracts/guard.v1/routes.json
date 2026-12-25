@@ -12,6 +12,7 @@
  "h:auth:/api/auth/callback/own",
  "h:auth:/api/auth/delete",
  "h:auth:/api/auth/delete/cancel",
+ "h:auth:/api/auth/link",
  "h:auth:/api/auth/providers",
  "h:auth:/api/auth/signin/google",
  "h:auth:/api/auth/signout",

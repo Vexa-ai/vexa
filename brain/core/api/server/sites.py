@@ -34,7 +34,10 @@ class Sites:
             qs = urlparse(s.path).query
             if f.status != 404 or not web_paths.one_segment(m, p, qs): raise
         return s.root_answer(m, "/", q, "/?" + qs if qs else "/")
-    def root_answer(s, m, p, q, full): return s.shell(m, p, q, root=True) if p in s.shell_map() else s.by_path(p, full)
+    def root_answer(s, m, p, q, full):
+        if p == "/" and not s.shell_map() and not web_paths.WEBAPP_ORIGIN:   # a brain with nothing installed says so at its root
+            return s.shell(m, p, q, root=True)
+        return s.shell(m, p, q, root=True) if p in s.shell_map() else s.by_path(p, full)
 
     def own_site(s):
         """a door whose auth is "session" (POST /v1/tool): no Authorization header at all (refused, not read as a bearer), Sec-Fetch-Site
@@ -56,7 +59,7 @@ class Sites:
         public file the shell names from the root (its paths list). Served unsandboxed on this origin: every node web.shell names is
         held by the setup that declares it, landed on "all" by its admin; else 404."""
         mp = s.shell_map()
-        if not mp: raise errors.Fail(404, "no such path")         # nothing declares the shell: fails closed
+        if not mp: raise errors.Fail(404, "nothing is served here yet: no installed setup declares web.shell")   # fails closed, and says why
         key = p if root else "/panel" if p == "/app" else unquote(p).rstrip("/") or "/panel"   # the export names files like [[...rest]]
         nid = mp.get(key) or (None if root or re.search(r"\.[A-Za-z0-9]{1,6}$", key) else mp.get("/panel"))
         if not nid: raise errors.Fail(404, "no such path")

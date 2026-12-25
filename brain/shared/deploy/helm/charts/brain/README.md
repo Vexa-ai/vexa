@@ -77,8 +77,16 @@ secrets:
 ```
 
 Signing in through
-Google or another provider is `googleSignin`, off here ([signin](../../../signin/README.md)): until it is set, only a token signed with
-`signer.key` is let in, and the page signs nobody in.
+Google or another provider is `googleSignin`, off here ([signin](../../../signin/README.md)). With no provider, `signinLink` lets people
+in by a one-time link the operator prints in a brain-api pod (`python -m core.api.signin.link <address>`), with its own session key
+Secret and epoch. With neither, only a token signed with `signer.key` is let in, and the page signs nobody in. The broker needs one
+of the two.
+
+A person signed in by link has a member's standing, without the limits of a person invited from outside, for as long as
+`signinLink` is on; one person's session cannot be ended alone, only all of them by turning it off. A link is for people you
+would put on an allow-list. A person is made from the address, not from a Google account, so people who signed in with Google
+before are new, empty persons after a move to `signinLink`. With `signinLink`, the broker's Gmail and Calendar consent needs
+`broker.calendarClient`: the Google sign-in client it otherwise uses is not set.
 
 **6. The install.** The migrate job fills the database first and prints the operator's id. Without `migrate.firstOperatorEmail` helm
 stops before anything is made. Point the public address, with its TLS, at the Service `brain-api`, port 8080.
@@ -98,7 +106,7 @@ helm upgrade brain brain/shared/deploy/helm/charts/brain -f "$BI/values.yaml" --
 ```
 
 **8. The packages.** An empty brain has no page to open. With `SIGNER_KEY="$BI/signer.key"` and the operator's id,
-[install Base, Shell and Starter](../../../../../packages/README.md#install). People can sign in to the page once `googleSignin` is set.
+[install Base, Shell and Starter](../../../../../packages/README.md#install). People can sign in to the page once `googleSignin` or `signinLink` is set.
 
 Then take `$BI` off this machine, the signing key to a place of its own. The installing role's login stays in the namespace, in the
 Secret `brain-migrate`: the migrate job uses it at each upgrade, and the verify job every 30 minutes. `secrets.verifyDsn` gives the

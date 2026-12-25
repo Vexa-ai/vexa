@@ -96,6 +96,7 @@ def configure(scfg, env=None):
     if not origin:
         if E("CONFIRM_PORT"): raise SystemExit("refused: CONFIRM_PORT is set but CONFIRM_ORIGIN is not")
         return None
+    if scfg and scfg.get("link"): raise SystemExit("refused: the confirm origin needs a sign-in provider; this brain signs in by link")
     _check_origin(scfg, E, origin)
     port = _check_port(E)
     base = _session_keys(scfg, E)

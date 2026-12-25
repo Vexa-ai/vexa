@@ -23,6 +23,7 @@ LOOPBACK = ("127.0.0.1", "localhost", "::1")
 PERSON_NS = uuid.UUID("5b0c1d8e-3f47-5a21-9e6d-2c8b7f4a1e90")   # subject -> person id: uuid5(PERSON_NS, "<operator>:<sub>")
 LANDING = "/panel"
 ORIGIN_ENV = "PANEL_ORIGIN"   # this site's own origin; server/app.py reads the same setting
+LINK_ENV = "BRAIN_SIGNIN_LINK"   # 1: people sign in only by a link the operator's own command prints (link.py); no provider is set
 BODY_CAP = 65536
 
 
@@ -69,6 +70,11 @@ def configure(env=None):
     raises SystemExit (start refused)."""
     E, V, name = (env if env is not None else os.environ).get, PROVIDER.var, PROVIDER.name
     cid = (E(V("CLIENT_ID")) or "").strip()
+    link = (E(LINK_ENV) or "0").strip()
+    if link not in ("0", "1"): raise SystemExit("refused: %s is 1 (sign-in by link) or 0 (off, the default)" % LINK_ENV)
+    if link == "1":
+        if cid or E("BRAIN_SIGNIN_PROVIDERS"): raise SystemExit("refused: %s and a sign-in provider never together: sign-in by link is for a brain with none" % LINK_ENV)
+        return cfg_link(E)
     if not cid:
         for k in (V("SECRET_FILE"), V("ALLOW"), V("HD"), V("OPERATOR"), "BRAIN_SESSION_KEY_FILE", "BRAIN_OPEN_SIGNIN", "BRAIN_SIGNIN_PROVIDERS"):
             if E(k): raise SystemExit("refused: %s is set but %s is not (%s sign-in is off without it)" % (k, V("CLIENT_ID"), name))
@@ -95,6 +101,29 @@ def configure(env=None):
             "state_cookie": "__Host-brain-signin" if secure else "brain-signin",
             "owner_cookie": "__Host-brain-owner" if secure else "brain-owner"}
     return dict(cfg, added=cfg_added(E, cfg))
+
+
+def cfg_link(E):
+    """-> the settings of sign-in by link: this site's origin and its session key, which the command that prints a link reads too, so
+    the key file is required. Nobody is admitted by a list or by open sign-in; there is no provider, no step-up and no added provider"""
+    for k in ("BRAIN_OPEN_SIGNIN", "BRAIN_TEST_E2E_PERSON", "CONFIRM_ORIGIN"):
+        if (E(k) or "").strip() not in ("", "0"): raise SystemExit("refused: %s is not for sign-in by link" % k)
+    if not E("BRAIN_SESSION_KEY_FILE"): raise SystemExit("refused: sign-in by link needs BRAIN_SESSION_KEY_FILE (the command that prints a link reads it too)")
+    origin, secure, _ = cfg_origin(E, "link")
+    key, gen, mgen = cfg_keys(E)
+    secs = int(E("BRAIN_SESSION_SECONDS") or 12 * 3600)
+    if not 300 <= secs <= 12 * 3600: raise SystemExit("refused: BRAIN_SESSION_SECONDS is 300..43200")
+    _, nodes, ra, rm, wday, wmin, bcap, bmode = cfg_open(E)
+    return {"link": True, "e2e_owner": None, "delete_delay": own_delete.delay_of(E), "delete_marker": own_delete.marker_of(E),
+            "open": False, "invited_only": False, "open_nodes": nodes, "rate_address": ra, "rate_minute": rm, "writes_day": wday,
+            "writes_minute": wmin, "open_body": bcap, "count_only": bmode == "count", "client_id": None, "secret_file": None,
+            "origin": origin, "secure": secure, "allow": [], "hd": [], "op": None, "stepup": [], "token_url": None, "gen": gen, "seconds": secs,
+            "k_state": hmac.new(key, b"state", hashlib.sha256).digest(), "k_session": hmac.new(key, b"session", hashlib.sha256).digest(),
+            "k_mcp": hmac.new(key, b"mcp", hashlib.sha256).digest(), "mgen": mgen,
+            "k_who": hmac.new(key, b"who-attest/v1", hashlib.sha256).digest(),
+            "session_cookie": "__Host-brain-session" if secure else "brain-session",
+            "state_cookie": "__Host-brain-signin" if secure else "brain-signin",
+            "owner_cookie": "__Host-brain-owner" if secure else "brain-owner", "added": {}}
 
 
 def cfg_origin(E, name):

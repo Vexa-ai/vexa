@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+# brain · the Brain on one machine with Docker Compose. README.md in this folder says what each command does.
+#
+#   ./brain install <your address>   make the secrets (first time only), start everything, wait until it answers
+#   ./brain token [person id]        a token for the API and /mcp, valid one hour; the operator's when no id is given
+#   ./brain packages [names]          install packages as the operator (base shell starter when none are named)
+#   ./brain signin-link [address]    a sign-in link for the browser, valid ten minutes, once (a person of its own; the operator acts by token)
+#   ./brain status                   what runs, and whether the Brain answers
+#   ./brain stop                     stop everything; the data stays
+#   ./brain uninstall --yes          stop everything and delete the data and the secrets of this install
+#
+# Settings for `install`, read from the environment (all optional):
+#   BRAIN_HOST         the name people open in the browser (default localhost)
+#   BRAIN_HTTPS_PORT   the port Edge listens on for https (default 8443); BRAIN_HTTP_PORT for http (default 8480)
+#   BRAIN_BIND         the address the ports are opened on (default 127.0.0.1: this machine only)
+#   EDGE_CERTIFICATES  `local` (default): a certificate from Edge's own issuer, which browsers warn about;
+#                      `public`: from Let's Encrypt, for a public name whose ports 80 and 443 reach this machine
+#   BRAIN_PROJECT      the Compose project name (default brain); BRAIN_STACK_LABEL the label vexa.stack (default brain)
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET_FILE, GOOGLE_ALLOW, GOOGLE_DOMAINS   Google sign-in (README.md, «Sign-in»)
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+cd "$here"
+say() { printf '%s\n' "$*"; }
+die() { printf 'brain: %s\n' "$*" >&2; exit 1; }
+
+compose_version=$(docker compose version --short 2>/dev/null) || die "Docker Compose 2.20 or later is needed (the command \`docker compose\`): https://docs.docker.com/compose/install/"
+IFS=. read -r cv_major cv_minor _ <<< "${compose_version#v}"
+[[ "$cv_major" =~ ^[0-9]+$ && "$cv_minor" =~ ^[0-9]+$ ]] && { [ "$cv_major" -gt 2 ] || { [ "$cv_major" = 2 ] && [ "$cv_minor" -ge 20 ]; }; } \
+  || die "Docker Compose 2.20 or later is needed; this machine has $compose_version: https://docs.docker.com/compose/install/"
+dc() { docker compose --env-file "$here/.env" "$@"; }
+
+random_hex() { od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; }
+put() {   # put <file> <value>: a secret file only its owner can read, written once and never replaced
+  [ -s "$1" ] && return 0
+  (umask 077; printf '%s' "$2" > "$1")
+}
+setting() {   # setting <name> <value>: one line of .env, replaced in place
+  local tmp; tmp=$(mktemp "$here/.env.XXXXXX")
+  { grep -v "^$1=" "$here/.env" 2>/dev/null || true; printf '%s=%s\n' "$1" "$2"; } > "$tmp"
+  chmod 600 "$tmp"; mv "$tmp" "$here/.env"
+}
+value() { sed -n "s/^$1=//p" "$here/.env" 2>/dev/null | tail -1; }
+
+install() {
+  local email=${1:-}
+  [ -n "$email" ] || email=$(value BRAIN_OPERATOR_EMAIL)
+  [ -n "$email" ] || die "usage: ./brain install <your address> (the first operator of this Brain)"
+  [[ "$email" =~ ^[^@[:space:]]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || die "not one address: $email"
+  local host=${BRAIN_HOST:-$(value BRAIN_HOST)}; host=${host:-localhost}
+  local port=${BRAIN_HTTPS_PORT:-$(value BRAIN_HTTPS_PORT)}; port=${port:-8443}
+  [[ "$host" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die "BRAIN_HOST: one lower-case name, such as brain.example.com or localhost"
+  [[ "$port" =~ ^[0-9]{2,5}$ ]] || die "BRAIN_HTTPS_PORT: a port number"
+
+  # Who the containers run as: you, so that the secrets below are yours alone. PostgreSQL refuses to run as root, so an
+  # install by root runs them as uid 10001 and gives that uid the secrets.
+  local uid gid; uid=$(id -u); gid=$(id -g)
+  if [ "$uid" = 0 ]; then uid=10001; gid=10001; fi
+
+  say "1/6 secrets, made here and kept in $here/secrets (never sent anywhere)"
+  mkdir -p secrets/db secrets/api secrets/admin
+  chmod 700 secrets secrets/db secrets/api secrets/admin
+  put secrets/db/postgres.password "$(random_hex)"
+  put secrets/db/core_app.password "$(random_hex)"
+  cp -p secrets/db/core_app.password secrets/api/core_app.password
+
+  [ -f .env ] || (umask 077; : > .env)
+  # shellcheck disable=SC1091
+  . "$here/images.env"
+  setting BRAIN_IMAGE "${BRAIN_IMAGE_OVERRIDE:-$BRAIN_IMAGE}"
+  setting EDGE_IMAGE "${EDGE_IMAGE_OVERRIDE:-$EDGE_IMAGE}"
+  setting POSTGRES_IMAGE "${POSTGRES_IMAGE_OVERRIDE:-$POSTGRES_IMAGE}"
+  setting BRAIN_UID "$uid"; setting BRAIN_GID "$gid"
+  setting BRAIN_OPERATOR_EMAIL "$email"
+  setting BRAIN_HOST "$host"; setting BRAIN_HTTPS_PORT "$port"
+  setting BRAIN_HTTP_PORT "${BRAIN_HTTP_PORT:-$(value BRAIN_HTTP_PORT)}"; [ -n "$(value BRAIN_HTTP_PORT)" ] || setting BRAIN_HTTP_PORT 8480
+  setting BRAIN_BIND "${BRAIN_BIND:-$(value BRAIN_BIND)}"; [ -n "$(value BRAIN_BIND)" ] || setting BRAIN_BIND 127.0.0.1
+  setting EDGE_CERTIFICATES "${EDGE_CERTIFICATES:-$(value EDGE_CERTIFICATES)}"; [ -n "$(value EDGE_CERTIFICATES)" ] || setting EDGE_CERTIFICATES local
+  [ -z "${BRAIN_PROJECT:-}" ] || setting BRAIN_PROJECT "$BRAIN_PROJECT"
+  [ -z "${BRAIN_STACK_LABEL:-}" ] || setting BRAIN_STACK_LABEL "$BRAIN_STACK_LABEL"
+  [ -z "${BRAIN_PULL:-}" ] || setting BRAIN_PULL "$BRAIN_PULL"
+  if [ "$port" = 443 ]; then setting BRAIN_ORIGIN "https://$host"; else setting BRAIN_ORIGIN "https://$host:$port"; fi
+  # in a branch, not in a condition, so that a failing step inside either ends the install
+  if [ -n "${GOOGLE_CLIENT_ID:-}$(value BRAIN_GOOGLE_CLIENT_ID)" ]; then google; else signin_link; fi
+  if [ "$(id -u)" = 0 ]; then chown -R 10001:10001 secrets; fi
+
+  say "2/6 the signing key of this Brain's tokens"
+  if [ ! -s secrets/admin/signer.key ]; then dc --profile tools run --rm --no-deps keys >/dev/null; fi
+  [ -s secrets/admin/signer.pub ] || die "the signing key was not made (secrets/admin/signer.pub is missing)"
+  cp -p secrets/admin/signer.pub secrets/api/signer.pub
+  if [ "$(id -u)" = 0 ]; then chown -R 10001:10001 secrets; fi
+
+  say "3/6 PostgreSQL and the schema"
+  dc up -d --wait postgres
+  dc run --rm migrate | sed 's/^/    /'
+  local op
+  op=$(dc exec -T postgres psql -U postgres -d state -Atc "SELECT core_operator()" | tr -d '\r')
+  [[ "$op" =~ ^[0-9a-f-]{36}$ ]] || die "the database names no operator; see: docker compose logs migrate"
+  setting BRAIN_OPERATOR "$op"
+
+  say "4/6 brain-api and Edge"
+  dc up -d --wait --remove-orphans postgres brain-api edge
+
+  say "5/6 a request through Edge"
+  check_edge || die "Edge does not answer on https://$host:$port: see ./brain status and docker compose logs edge"
+
+  say "6/6 the example packages: the page, people, companies, deals and meetings"
+  if [ -z "$(value BRAIN_PACKAGES_INSTALLED)" ]; then
+    # its own process, so that its first failing step ends it and that failure reaches this line
+    "$here/brain" packages base shell starter 2>&1 | sed 's/^/    /' || die "the packages were not installed; the Brain runs. Try again: ./brain packages"
+    setting BRAIN_PACKAGES_INSTALLED "$(date -u +%Y-%m-%dT%H:%MZ)"
+  else
+    say "    installed already ($(value BRAIN_PACKAGES_INSTALLED)); ./brain packages installs them again"
+  fi
+
+  say ""
+  say "The Brain runs at $(value BRAIN_ORIGIN)"
+  say "  operator: $email (person $op)"
+  if [ -n "$(value BRAIN_GOOGLE_CLIENT_ID)" ] && [ -n "$(value BRAIN_GOOGLE_HD)" ]; then
+    say "  sign in: open $(value BRAIN_ORIGIN)/panel and sign in with Google as $email"
+  elif [ -n "$(value BRAIN_GOOGLE_CLIENT_ID)" ]; then
+    say "  sign in with Google: only addresses on this Brain's invite list, and a new Brain's list is empty (README.md, «Sign-in»)"
+    say "  the API and /mcp take a token: ./brain token   (valid one hour)"
+  elif [ "$(value BRAIN_SIGNIN_LINK)" = 1 ]; then
+    say "  sign in: ./brain signin-link <address>   prints a link for a browser (ten minutes, once)"
+    say "  a link makes a person of its own, not the operator: the operator acts by token: ./brain token   (valid one hour)"
+  else
+    say "  sign-in in the browser is off (no Google client given; README.md, «Sign-in»)."
+    say "  the API and /mcp take a token: ./brain token   (valid one hour)"
+  fi
+  [ "$(value EDGE_CERTIFICATES)" != local ] || say "  the certificate is Edge's own: your browser will warn once (README.md, «The certificate»)"
+}
+
+signin_link() {   # sign-in by a one-time link, when no Google client is given and the image knows it
+  setting BRAIN_SIGNIN_LINK ""
+  local image label; image=$(value BRAIN_IMAGE); label=$(value BRAIN_STACK_LABEL); label=${label:-brain}
+  if ! docker image inspect "$image" >/dev/null 2>&1 && [ "$(value BRAIN_PULL)" != never ]; then
+    docker pull -q "$image" >/dev/null || die "the image $image could not be fetched; is this machine online?"
+  fi
+  if ! docker run --rm --pull never --label "vexa.stack=$label" --entrypoint test "$image" -f /app/core/api/signin/link.py >/dev/null 2>&1; then
+    say "note: this image has no sign-in by link; the API takes a token (./brain token)"; return 0
+  fi
+  put secrets/api/session.key "$(random_hex)" || die "the session key could not be written into secrets/api"
+  setting BRAIN_SESSION_KEY_FILE /run/brain/session.key
+  [ -n "$(value BRAIN_SESSION_EPOCH)" ] || setting BRAIN_SESSION_EPOCH "$(date +%s)"
+  setting BRAIN_SIGNIN_LINK 1
+}
+
+google() {   # Google sign-in, only when a client is given (or was given at an earlier install); nothing about it is set otherwise
+  local id=${GOOGLE_CLIENT_ID:-$(value BRAIN_GOOGLE_CLIENT_ID)}
+  if [ -z "${GOOGLE_CLIENT_ID:-}" ]; then return 0; fi
+  [ -r "${GOOGLE_CLIENT_SECRET_FILE:-}" ] || die "GOOGLE_CLIENT_SECRET_FILE: the file holding the client secret"
+  [ "$(value BRAIN_HOST)" != localhost ] || say "note: Google sign-in on localhost works only in a browser on this machine"
+  local allow=${GOOGLE_ALLOW:-$(value BRAIN_OPERATOR_EMAIL)} domains=${GOOGLE_DOMAINS:-} a d ok
+  if [ -n "$domains" ]; then   # the Brain refuses to start when an allowed address is outside the domains: say it here
+    for a in ${allow//,/ }; do
+      ok=; for d in ${domains//,/ }; do [ "${a##*@}" != "$d" ] || ok=1; done
+      [ -n "$ok" ] || die "GOOGLE_ALLOW: $a is not in GOOGLE_DOMAINS ($domains); set GOOGLE_ALLOW to addresses in those domains"
+    done
+  fi
+  (umask 077; cp "$GOOGLE_CLIENT_SECRET_FILE" secrets/api/google_client_secret) || die "the client secret could not be copied into secrets/api"
+  put secrets/api/session.key "$(random_hex)" || die "the session key could not be written into secrets/api"
+  setting BRAIN_SIGNIN_LINK ""   # never both: the Brain refuses to start with a link and a provider
+  setting BRAIN_GOOGLE_CLIENT_ID "$id"
+  setting BRAIN_GOOGLE_SECRET_FILE /run/brain/google_client_secret
+  setting BRAIN_SESSION_KEY_FILE /run/brain/session.key
+  setting BRAIN_SESSION_EPOCH "$(date +%s)"
+  if [ -n "$domains" ]; then
+    setting BRAIN_GOOGLE_ALLOW "$allow"; setting BRAIN_GOOGLE_HD "$domains"; setting BRAIN_GOOGLE_OPERATOR "$(value BRAIN_OPERATOR_EMAIL)"
+  else
+    # a personal Google account has no Workspace domain, so it signs in through the invite list, not the allow-list
+    setting BRAIN_OPEN_SIGNIN invited
+  fi
+}
+
+check_edge() {   # GET /readyz through Edge, from inside the stack, by the name people use (Edge answers only to that name)
+  local host i; host=$(value BRAIN_HOST)
+  for i in $(seq 1 30); do
+    if dc exec -T -e EDGE_NAME="$host" brain-api python -c '
+import os, socket, ssl, sys
+name = os.environ["EDGE_NAME"]
+c = ssl.create_default_context(); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE   # Edge may hold its own certificate
+with c.wrap_socket(socket.create_connection(("edge", 8443), 5), server_hostname=name) as t:
+    t.sendall(("GET /readyz HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % name).encode())
+    sys.exit(0 if t.recv(64).startswith(b"HTTP/1.1 200") else 1)
+' >/dev/null 2>&1; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+token() {
+  [ -f .env ] || die "not installed here: ./brain install <your address>"
+  local sub=${1:-$(value BRAIN_OPERATOR)}
+  [[ "$sub" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || die "a person id (a uuid)"
+  SUB=$sub dc --profile tools run --rm --no-deps -e SUB="$sub" token
+}
+
+packages() {   # installs packages as the operator, from this clone's own commit
+  [ -f .env ] || die "not installed here: ./brain install <your address>"
+  command -v git >/dev/null || die "git is needed: the packages are taken from this clone's commit"
+  local top commit names=${*:-base shell starter}
+  top=$(git -C "$here" rev-parse --show-toplevel) || die "this folder is not in a git clone"
+  commit=$(git -C "$top" rev-parse HEAD)
+  [ -z "$(git -C "$top" status --porcelain -- brain)" ] || say "note: brain/ has changes that are not committed; they are not installed"
+  rm -rf .packages; mkdir -p .packages
+  git -C "$top" archive "$commit" brain | tar x -C .packages
+  if [ "$(id -u)" = 0 ]; then chown -R 10001:10001 .packages; fi
+  PKG_BUILD=$commit PKG_NAMES=$names dc --profile tools run --rm --no-deps -e PKG_BUILD="$commit" -e PKG_NAMES="$names" packages
+  rm -rf .packages
+  say "installed: $names. Open $(value BRAIN_ORIGIN)/panel"
+}
+
+signin_link_cmd() {
+  [ -f .env ] || die "not installed here: ./brain install <your address>"
+  [ "$(value BRAIN_SIGNIN_LINK)" = 1 ] || die "sign-in by link is off here (Google sign-in is set, or the image has none)"
+  local addr=${1:-$(value BRAIN_OPERATOR_EMAIL)}
+  dc exec -T brain-api python -B -m core.api.signin.link "$addr"
+}
+
+status() {
+  [ -f .env ] || die "not installed here: ./brain install <your address>"
+  dc ps
+  if check_edge; then say "the Brain answers at $(value BRAIN_ORIGIN)"; else say "the Brain does not answer through Edge"; exit 1; fi
+}
+
+case "${1:-}" in
+  install) shift; install "$@";;
+  token) shift; token "$@";;
+  packages) shift; packages "$@";;
+  signin-link) shift; signin_link_cmd "$@";;
+  status) status;;
+  stop) dc down;;
+  uninstall)
+    [ "${2:-}" = --yes ] || die "this deletes every record of this Brain and its secrets: ./brain uninstall --yes"
+    dc --profile tools down -v --remove-orphans
+    rm -rf secrets .env;;
+  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
+esac
