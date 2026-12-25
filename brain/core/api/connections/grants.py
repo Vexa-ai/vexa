@@ -1,6 +1,5 @@
 """How a connection is first made: the press that agrees, who may press, and the shape of a new one."""
 
-import calendar
 import datetime
 import json
 import re
@@ -245,7 +244,7 @@ def sight_net(dry=False):
 
 
 def _when(t):
-    try: return calendar.timegm(time.strptime(t, "%Y-%m-%dT%H:%M:%SZ")) if isinstance(t, str) else None
+    try: return datetime.datetime.strptime(t, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp() if isinstance(t, str) else None
     except (ValueError, OverflowError): return None
 
 

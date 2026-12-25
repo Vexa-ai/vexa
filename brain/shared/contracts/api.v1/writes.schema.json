@@ -117,7 +117,7 @@
   "mcp.auth_clients._cimd_addrs": "9543db3abbf583ca",
   "mcp.auth_clients._cimd_doc": "120c9b7af5c2929a",
   "mcp.auth_tokens.bearer_caller": "e048ddf61329c604",
-  "mcp.endpoint.handle": "b4b0e1ea04c3ab25",
+  "mcp.endpoint.handle": "32b28ce8ff637919",
   "records.signed.verify_press": "580a76334096fd6d",
   "request.caller_tokens.agent_of": "febc4dec67b6b7ce",
   "request.caller_tokens.check": "0d7024aef9c690f7",
@@ -155,7 +155,7 @@
   "signin.session.session": "0341567d025fb12b",
   "signin.session.session_caller": "f241aa1244b38247",
   "signin.session.signout": "7eb1871c0dcca538",
-  "tools.call.call_tool": "2aa93a6a8260bc2e"
+  "tools.call.call_tool": "76c683378198a7d8"
  },
  "title": "brain core writes, acts, callers, pins"
 }

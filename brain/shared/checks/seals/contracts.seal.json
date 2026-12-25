@@ -1,8 +1,8 @@
 {
  "shared/checks/seals/broker.seal.json": "0b5ad8750c304ad290a6aa42cbeafb90cb1848a1905b4bb5ed68fb79c69805b7",
- "shared/checks/seals/core.seal.json": "1e25e4c01fc6da353625d9c9d75322bbba12d37802cd1a4b0da372476313e415",
+ "shared/checks/seals/core.seal.json": "c07ef648608498aefc7736b93057655f03968184379a4a8be965be9a88a1d0f9",
  "shared/contracts/agent-jobs.v1": "ce901db7d8438ee927e14aaeaee6a3470414764c3785562522fb959097ca5eb5",
- "shared/contracts/api.v1": "d1bac6e7c8f009a4a08865eb68492b372c7aa16284d733a1098c7cdb70f58fd7",
+ "shared/contracts/api.v1": "de22fc9a9173e8b472ffed40854fbe5dacc86b6c5139fa44190ded9e10796bf0",
  "shared/contracts/automation.v1": "9a64a3ba4997bbdec4f00a3c78e93b20c003a3c8bbf419da0877b2bbc8a433ed",
  "shared/contracts/broker.v1": "7e549ce7af86c9120e80fc6285393b3d4e59ddfd6c56bbf448fa02fd9ee44eba",
  "shared/contracts/inference.v1": "2cb3b8e3868fde2f50b73b7e4918cde8c21d8a4bf2a088142540d4ea1a7e6b23",
