@@ -21,6 +21,10 @@ from .tool_models import (_DB_ID_DESC, _DELETE_ASKED_DESC, _DELETE_REFUSED, _ID_
 TRANSCRIPT_PAGE = 200
 
 
+#: How long the lookup after a refused request waits, so that the request and its lookup together
+#: stay within about one tool call's time.
+LOOKUP_TIMEOUT_S = 10.0
+
 #: The meeting statuses in which a bot is in the meeting or on its way in (meeting-api's running statuses,
 #: without ``stopping``: that bot is leaving).
 BOT_IN_MEETING_STATUSES = frozenset({
@@ -158,7 +162,8 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
                 platform = payload.get("platform")
                 native = payload.get("native_meeting_id")
                 detail = getattr(e, "detail", None)
-                meetings = await make_request("GET", f"{base_url}/meetings", api_key, params={"platform": platform})
+                meetings = await make_request("GET", f"{base_url}/meetings", api_key, params={"platform": platform},
+                                              timeout=LOOKUP_TIMEOUT_S)
                 rows = meetings.get("meetings") if isinstance(meetings, dict) else None
                 for m in rows if isinstance(rows, list) else []:
                     if (isinstance(m, dict) and m.get("platform") == platform and m.get("native_meeting_id") == native
