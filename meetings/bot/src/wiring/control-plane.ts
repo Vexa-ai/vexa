@@ -6,7 +6,7 @@
  * meeting then ends in a clean `failed`.
  */
 import { createClient } from 'redis';
-import type { Invocation, LifecycleEvent } from '../config/index.js';
+import { meetingChannelId, type Invocation, type LifecycleEvent } from '../config/index.js';
 import type { ActReport, ActsSource, ChatSendReport, ControlPlaneProbe, LifecycleSink } from '../orchestrator/ports.js';
 import { createHttpLifecycleSink } from '../adapters/lifecycle-http.js';
 import { createRedisTranscriptSink, redisTranscriptClientFrom } from '../adapters/transcript-redis.js';
@@ -74,13 +74,6 @@ export function wireControlPlane(inv: Invocation, hotLaunch: HotLaunch): Control
       for (const client of connections) await client.quit().catch(() => { /* best-effort */ });
     },
   };
-}
-
-/** The meeting id that keys the redis transcript/acts channels (0.11 control-plane convention:
- *  the numeric `meeting_id`). Falls back to the platform native id / connection id when the
- *  numeric id is absent (e.g. self-host paths), so the channels are always well-formed. */
-function meetingChannelId(inv: Invocation): string | number {
-  return inv.meeting_id ?? inv.nativeMeetingId ?? inv.connectionId ?? 'session';
 }
 
 /** A lifecycle sink that only logs: used without a callback URL, and before the invocation is valid. */

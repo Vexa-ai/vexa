@@ -11,6 +11,7 @@
  */
 
 import type { RetainedMeetingContext } from '../orchestrator/retained-context.js';
+import type { Invocation } from './config.js';
 
 // ── lifecycle.v1 ──────────────────────────────────────────────────────────────────────
 
@@ -147,6 +148,12 @@ export const ACT_ACTIONS: readonly ActAction[] = [
 
 /** The redis pub/sub channel carrying a meeting's command bus (acts.v1). */
 export const actsChannel = (meetingId: string | number): string => `bot_commands:meeting:${meetingId}`;
+
+/** The id that keys a meeting's redis transcript and command channels: meeting-api's numeric meeting_id, else the
+ *  native id or the connection id, so a bot run without meeting-api still has well-formed channels. */
+export function meetingChannelId(inv: Invocation): string | number {
+  return inv.meeting_id ?? inv.nativeMeetingId ?? inv.connectionId ?? 'session';
+}
 
 /** Narrow a raw decoded message to an Act (null for anything off-contract; unknown actions ignored). */
 export function parseAct(msg: unknown): Act | null {
