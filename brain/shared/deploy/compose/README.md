@@ -69,6 +69,9 @@ The link is valid ten minutes and opens once: send it to that person, who opens 
 person of its own. Only someone who can run commands in this folder can make a link. An image made before sign-in by link has
 none: `install` then says so, and the API and `/mcp` take only the operator's token.
 
+The page has no sign-out button yet. To sign out, the browser sends `POST /api/auth/signout` with its session cookie, and the
+session ends at once.
+
 The API and `/mcp` also answer the operator's token from `./brain token` (one hour), for example in an MCP client:
 
 ```json
