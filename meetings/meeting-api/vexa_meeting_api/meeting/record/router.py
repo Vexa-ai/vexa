@@ -9,7 +9,8 @@ from fastapi import APIRouter, HTTPException, Header, Query, Request
 from fastapi.responses import JSONResponse
 
 from vexa_meeting_api.doors.inbound.caller import instant_param, resolve_user_id
-from vexa_meeting_api.meeting.record.projection import own_row
+from vexa_meeting_api.meeting.record.projection import own_row, project_response_data
+from vexa_meeting_api.meeting.record.retained_context import detail_fields
 from vexa_meeting_api.meeting.record.row_selection import resolve_owned_native, selected_row
 from vexa_meeting_api.machinery.infra.instants import iso
 from vexa_meeting_api.meeting.tables.statuses import BOT_RUNNING_STATUSES
@@ -52,7 +53,6 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
     # --- GET /meetings → api.v1 MeetingListResponse ---
     @router.get("/meetings")
     async def get_meetings(
-        request: Request,
         x_user_id: Optional[str] = Header(default=None),
         x_user_workspaces: Optional[str] = Header(default=None),
         limit: Optional[int] = Query(default=None, ge=1, le=100),
@@ -103,7 +103,6 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
     # and without the metadata / updated_after filters, plus `has_more` for the proxy's pagination. ---
     @router.get("/bots")
     async def list_bots(
-        request: Request,
         x_user_id: Optional[str] = Header(default=None),
         limit: Optional[int] = Query(default=None, ge=1, le=100),
         offset: Optional[int] = Query(default=None, ge=0),
@@ -128,7 +127,6 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
     # for a person's help included; terminal rows are excluded. Owner-scoped via X-User-Id. ---
     @router.get("/bots/status")
     async def bots_status(
-        request: Request,
         x_user_id: Optional[str] = Header(default=None),
         platform: Optional[str] = Query(default=None),
     ):
@@ -169,9 +167,6 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         x_user_id: Optional[str] = Header(default=None),
         x_user_workspaces: Optional[str] = Header(default=None),
     ):
-        from vexa_meeting_api.meeting.record.projection import project_response_data
-        from vexa_meeting_api.meeting.record.retained_context import detail_fields
-
         user_id = resolve_user_id(x_user_id)
         member_workspaces = {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
         meetings = await store.list_meetings(
