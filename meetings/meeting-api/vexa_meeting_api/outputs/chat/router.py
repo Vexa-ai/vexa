@@ -47,9 +47,9 @@ ANSWERS: dict[type[Exception], int] = {
 }
 
 
-def build_chat_router(repo: ChatRows, publisher: CommandPublisher,
-                      rate_limit: Optional[ChatRateLimit] = None,
-                      ledger: Optional[ChatDeliveryLedger] = None) -> APIRouter:
+def build_router(repo: ChatRows, publisher: CommandPublisher,
+                 rate_limit: Optional[ChatRateLimit] = None,
+                 ledger: Optional[ChatDeliveryLedger] = None) -> APIRouter:
     """The chat routes. The per-meeting limit and the delivery records live in the command bus's
     Redis unless a `rate_limit` or `ledger` is given."""
     router = APIRouter()

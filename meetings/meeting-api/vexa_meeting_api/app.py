@@ -327,7 +327,7 @@ def create_app(
 
     # --- chat-send: POST /bots/{platform}/{native_meeting_id}/chat → acts.v1 `chat_send` on the same
     #     command bus (outputs/chat) ---
-    from vexa_meeting_api.outputs.chat.router import build_chat_router
+    from vexa_meeting_api.outputs.chat.router import build_router as build_chat_router
 
     app.include_router(build_chat_router(meeting_repo, command_publisher))
 
