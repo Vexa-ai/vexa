@@ -30,10 +30,12 @@ def record_path(owner: str) -> str:
 
 
 def listener_token(server: dict, room: str, ttl_sec: int) -> str:
-    """A LiveKit access token (HS256) for one room: subscribe only, not hidden."""
+    """A LiveKit access token (HS256) for one room: subscribe only, not hidden. Each token has an identity of its
+    own: the server puts out a participant when another joins with the same identity, and two listeners may be in
+    one room (two accounts that saved the same server, or a start while the one before still leaves)."""
     now = int(time.time())
     claims = {
-        "iss": server["api_key"], "sub": LISTENER_IDENTITY, "name": LISTENER_NAME, "nbf": now, "exp": now + ttl_sec,
+        "iss": server["api_key"], "sub": f"{LISTENER_IDENTITY}-{uuid.uuid4().hex[:12]}", "name": LISTENER_NAME, "nbf": now, "exp": now + ttl_sec,
         "video": {"room": room, "roomJoin": True, "canSubscribe": True, "canPublish": False, "canPublishData": False},
     }
     signed = ".".join(_b64(json.dumps(part, separators=(",", ":")).encode())
