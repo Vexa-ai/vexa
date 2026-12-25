@@ -253,12 +253,16 @@ class SqlAlchemyTranscriptStore(
                     Meeting.platform_specific_id == native_meeting_id,
                 ).order_by(Meeting.created_at.desc(), Meeting.id.desc())
             )).all()
-            mid = next((m for m, deletion in owned
-                        if not share_access.deleted({"artifact_deletion": deletion})), None)
-            if mid is None:
-                return None
-            meeting = (await db.execute(select(Meeting).where(Meeting.id == mid))).scalars().first()
-            if not meeting or share_access.deleted(meeting.data if isinstance(meeting.data, dict) else {}):
+            meeting = None
+            for mid, deletion in owned:
+                if share_access.deleted({"artifact_deletion": deletion}):
+                    continue
+                # Read again whole: a meeting deleted since the list was read gives way to the next one.
+                row = (await db.execute(select(Meeting).where(Meeting.id == mid))).scalars().first()
+                if row is not None and not share_access.deleted(row.data if isinstance(row.data, dict) else {}):
+                    meeting = row
+                    break
+            if meeting is None:
                 return None
             pg = await self._transcript_pg_part(db, meeting, since)
         # Session closed (transaction ended, connection returned to pool) BEFORE the Redis merge (#508).
