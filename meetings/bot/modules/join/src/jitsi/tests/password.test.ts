@@ -98,11 +98,12 @@ async function main() {
   {
     const { page, state } = makePageStub({ dialogVisibleAfterPolls: 0 });
     (globalThis as any).APP = { conference: { isJoined: () => state.joined } };
-    let threw = "";
+    let threw: any;
     try { await fillPasswordPromptIfPresent(page, { passcode: "" } as any); }
-    catch (e: any) { threw = String(e.message); }
-    check("dialog present without passcode → throws password_required",
-      threw.includes("password_required"));
+    catch (e: any) { threw = e; }
+    check("dialog present without passcode → a passcode_required denial, as on Zoom, not a retried failure",
+      threw instanceof AdmissionError && threw.outcome === "denial" && String(threw.message).includes("passcode_required"),
+      `${threw?.outcome ?? ""} ${threw?.message ?? threw}`);
   }
 
   console.log("\n=== waitForJitsiMeetingAdmission — late dialog answered in the poll loop ===");
@@ -131,8 +132,8 @@ async function main() {
     let err = "";
     try { await waitForJitsiMeetingAdmission(page, 30000, { passcode: "" } as any); }
     catch (e: any) { err = String(e.message); }
-    check("late dialog without passcode → fail fast with password_required",
-      err.includes("password_required"));
+    check("late dialog without passcode → fail fast with passcode_required",
+      err.includes("passcode_required"));
   }
 
   {

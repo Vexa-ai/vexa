@@ -4,6 +4,7 @@ import { BotConfig } from "../_host";
 import { jitsiPasswordInputSelector } from "./selectors";
 import { redactMeetingUrl } from "../shared/url-redaction";
 import { addLandedHost, findJitsiFrame, isMeetingFrame, jitsiFrame } from "./frame";
+import { AdmissionError } from "../shared/admission";
 
 // Shared password-prompt fill, callable from BOTH the post-join check (join.ts)
 // and the admission poll loop (admission.ts). The prompt arrives over the XMPP
@@ -31,9 +32,9 @@ export type PasswordFillResult = "absent" | "submitted" | "already-submitted" | 
 /**
  * Fill + submit the room-password dialog IF it is currently present.
  * Instantaneous presence check (no long wait) — safe to call on every
- * admission-poll iteration. Throws the structured `password_required` error
- * when the dialog is up but no passcode was supplied (fail fast: the dialog
- * never self-dismisses). Answers "wrong" when the dialog is still up a full
+ * admission-poll iteration. Throws the `passcode_required` denial when the
+ * dialog is up but no passcode was supplied (fail fast: the dialog never
+ * self-dismisses, and a retry without a passcode meets it again), as Zoom does. Answers "wrong" when the dialog is still up a full
  * password-prompt window after the submit: the room did not take the passcode.
  *
  * The password is typed only into a frame of the meeting's own host or of a known Jitsi host
@@ -61,8 +62,9 @@ export async function fillPasswordPromptIfPresent(
 
   const passcode = botConfig.passcode || "";
   if (!passcode) {
-    throw new Error(
-      "[Jitsi] password_required: room is password-protected but botConfig.passcode is empty; " +
+    throw new AdmissionError(
+      "denial",
+      "[Jitsi] passcode_required: room is password-protected but botConfig.passcode is empty; " +
       "pass the room password to the embedder",
     );
   }
