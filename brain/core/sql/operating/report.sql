@@ -23,6 +23,9 @@ BEGIN
   name := 'core_deleted_sign_ins'; faults := (SELECT count(*) FROM (SELECT DISTINCT e.node FROM public.fact e WHERE e.source = 'erase' AND e.body->>'op' = 'erase') g
      WHERE EXISTS (SELECT 1 FROM public.fact v WHERE v.node = public.core_key_id_of(public.core_operator(), 'identity:' || g.node)
                       AND v.source = 'signin' AND v.body->>'kind' = 'verified_email')); RETURN NEXT;
+  -- a number, not a fault: how many people signed in by the open sign-up, by their budget records; no id
+  name := 'core_open_people_count'; faults := (SELECT count(*) FROM public.record_head h JOIN public.node n ON n.id = h.node
+     WHERE h.kind = 'Budget' AND n.id = public.core_key_id_of(public.core_operator(), 'node-budget:' || (public.b2_json(n.body)->>'of'))); RETURN NEXT;
 END$$;
 
 GRANT USAGE ON SCHEMA core_report TO core_verify;
