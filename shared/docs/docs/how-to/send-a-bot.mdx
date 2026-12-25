@@ -418,7 +418,8 @@ The request cannot be taken back during the meeting.
 
 **What they said before the line is erased after the meeting**, by itself: the lines under that name and the chat
 messages they wrote, as if you had asked to [erase one speaker](/how-to/retention#erase-what-one-person-said). It begins about
-two minutes after the meeting ends, and your [webhook](/webhooks) is told `transcript.speaker_erased`. The same happens when the
+two minutes after the meeting ends, and your [webhook](/webhooks) is told `transcript.speaker_erased` when you selected that
+event in `webhook_events`: it is off until you do, so a copy kept from `meeting.completed` still holds the lines. The same happens when the
 bot could not tell the person apart and left. Until then the lines are in the transcript, and copies that were already taken,
 by a webhook, an export or an open page, are out of Vexa's reach. What also stays:
 
