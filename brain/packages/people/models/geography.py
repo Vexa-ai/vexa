@@ -6,7 +6,7 @@ from .person import Person
 
 class Region(Node):
     """Geographic grouping of countries."""
-    countries = Reverse(Country.region)
+    countries = Reverse(Country.region)   # Country is declared below; the installer reads the file whole  # noqa: F821
     name = Field(max=80, required=True)
     access = Access(see=TheGroup, change=TheGroup)
 
