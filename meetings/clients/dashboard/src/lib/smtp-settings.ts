@@ -2,6 +2,7 @@
  * The mail relay of the emailed sign-in link, read from the SMTP_* settings.
  * The one place that decides whether mail is set up, and how it is sent.
  */
+import { publicAddress } from "@/lib/site-address";
 
 /** What each deployment calls the settings that can be missing. */
 const NAMES = {
@@ -32,17 +33,6 @@ export type SmtpSettings =
 
 function faulty(setting: SmtpSetting, why: string, what = "is not set"): SmtpSettings {
   return { state: "faulty", setting, reason: `${setting} ${what} (${NAMES[setting]}), ${why}. No mail is sent.` };
-}
-
-/** An absolute http(s) address without a login in it, and without a slash at its end; else null. */
-function publicAddress(value: string): string | null {
-  try {
-    const url = new URL(value);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
-    return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
-  } catch {
-    return null;
-  }
 }
 
 export function smtpSettings(): SmtpSettings {
