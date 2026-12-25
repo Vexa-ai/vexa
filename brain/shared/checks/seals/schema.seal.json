@@ -585,13 +585,13 @@
  },
  "postgres_major": 17,
  "roles": {
-  "core_app": "super False inherit True createrole False createdb False login True bypassrls False connlimit -1 member of -",
+  "core_app": "super False inherit True createrole False createdb False login True bypassrls False connlimit 40 member of -",
   "core_owner": "super False inherit True createrole False createdb False login False bypassrls True connlimit -1 member of -",
   "core_rec": "super False inherit True createrole False createdb False login False bypassrls True connlimit -1 member of -",
   "core_verify": "super False inherit True createrole False createdb False login True bypassrls False connlimit 1 member of -"
  },
  "schemas": {
-  "brain_deploy": "owner spike grants core_app=U/spike spike=UC/spike",
+  "brain_deploy": "owner postgres grants core_app=U/postgres postgres=UC/postgres",
   "core_report": "owner core_owner grants core_owner=UC/core_owner core_verify=U/core_owner",
   "public": "owner core_owner grants core_app=U/core_owner core_owner=UC/core_owner core_rec=U/core_owner"
  },
@@ -602,7 +602,7 @@
  },
  "tables": {
   "brain_deploy.schema_version": {
-   "(table)": "table owner spike grants core_app=r/spike spike=arwdDxtm/spike rls off",
+   "(table)": "table owner postgres grants core_app=r/postgres postgres=arwdDxtm/postgres rls off",
    "applied_at": "timestamp with time zone NOT NULL DEFAULT now()",
    "build": "text NOT NULL",
    "compat_min": "integer",
