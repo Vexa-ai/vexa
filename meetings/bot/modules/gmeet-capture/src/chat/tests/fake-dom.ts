@@ -81,7 +81,11 @@ export const setDoc = (root: FakeEl) => {
   const all = () => [root, ...root.querySelectorAll('*')];
   g.document = { body: root, querySelector: (s: string) => all().find(compile(s)) || null, querySelectorAll: (s: string) => all().filter(compile(s)) };
 };
-export const tick = () => { for (const cb of [...intervals.values()]) cb(); };
+// The page's clock runs on, and each tick moves it by `ms` (by default past the reader's settle time).
+const realNow = Date.now.bind(Date);
+let ahead = 0;
+Date.now = () => realNow() + ahead;
+export const tick = (ms = 2500) => { ahead += ms; for (const cb of [...intervals.values()]) cb(); };
 export const mutate = () => observers.forEach((cb) => cb());
 
 // ── Meet chat-panel fixture: a message GROUP is one sender header + a run of messages,

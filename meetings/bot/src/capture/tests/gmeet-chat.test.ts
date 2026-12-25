@@ -111,7 +111,11 @@ g.MutationObserver = class { constructor(private cb: () => void) {} observe() { 
 g.window = g;
 // The gmeet AUDIO capture is not under test here — mark it started so the bridge skips it.
 g.__vexaGmeetCapture = { stop() { /* */ } };
-const tick = () => intervals.forEach((cb) => cb());
+// The page's clock runs on, and each tick moves it past the reader's settle time.
+const realNow = Date.now.bind(Date);
+let ahead = 0;
+Date.now = () => realNow() + ahead;
+const tick = () => { ahead += 2500; intervals.forEach((cb) => cb()); };
 const mutate = () => observers.forEach((cb) => cb());
 
 new Function(readFileSync(BUNDLE, 'utf8'))();
@@ -133,7 +137,7 @@ const chats: Array<{ sender: string; text: string }> = [];
 const stop = await startCaptureBridge(page, inv('google_meet'), pipeline, createRefusalGate(), undefined,
   { onLine: (sender, text) => { chats.push({ sender, text }); } });
 check('the gmeet branch started the chat reader from the bundle', !!g.__vexaGmeetChat);
-tick();   // the reader takes the lines on screen as standing once two looks in a row agree
+tick();   // the reader takes the lines on screen as standing once the list has stood still
 check('history on screen at start is not delivered', chats.length === 0, JSON.stringify(chats));
 
 // 1. READ
