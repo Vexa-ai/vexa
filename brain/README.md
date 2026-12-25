@@ -25,9 +25,14 @@ installer writes through the brain's own API.
 
 starts PostgreSQL, brain-api and Edge, makes every secret on that machine and names you the first operator.
 It installs three packages: Base, the Shell and Starter, the small way to begin (meetings, people, companies and deals in one
-package). It does not install Meetings, People, Calls, Jobs, Wiki or the desks (Sales, Support, Hiring). The full way is
-`base shell jobs people calls wiki meetings`, named in place of `base shell starter` as [`packages/README.md`](packages/README.md)
-shows: a brain takes Starter or People and Calls, never both. With Meetings and a broker on, signing in with Google sends that
+package). It does not install Meetings, People, Calls, Jobs, Wiki or the desks (Sales, Support, Hiring). For the full way,
+name its packages before the first install (a brain takes Starter or People and Calls, never both):
+
+    BRAIN_PACKAGES="base shell jobs people calls wiki" brain/shared/deploy/compose/brain install you@example.com
+
+Meetings is not part of it: it needs a credential broker beside the brain, and without one its install is refused. People, Calls
+and the desks are used signed in: what a person makes stays in their own account, and a person of another account sees none of it.
+The operator's token is for installing, not for making records. With Meetings and a broker on, signing in with Google sends that
 person's Google sign-in token to the hosted meetings service, so that it knows the same person
 ([`packages/meetings/README.md`](packages/meetings/README.md)); without both, the token is not sent there.
 [`shared/deploy/compose/README.md`](shared/deploy/compose/README.md) says what it does, how to install the example packages, and how

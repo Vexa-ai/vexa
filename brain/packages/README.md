@@ -36,7 +36,11 @@ python3 -m pkg install --brain https://brain.example.com --token-file "$HOME/ope
 
 `try` says what would change and for whom, and writes nothing. `install` says it again and writes it: every package named, or none.
 
-For the full way, name `base shell jobs people calls wiki meetings` in both commands instead.
+These commands are for a brain without Starter: on one that the one-command install made, Starter is there already and People
+and Calls are refused beside it, so name the full way with `BRAIN_PACKAGES` before that install instead ([`../README.md`](../README.md)).
+For the full way here, name `base shell jobs people calls wiki` in both commands instead. Meetings needs a credential broker beside
+the brain; without one its install is refused. People, Calls and the desks are then used signed in, each person in their own
+account; the operator's token is for installing, not for making records.
 
 The token is a credential and lasts an hour: delete the file when the install is done.
 
