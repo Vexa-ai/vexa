@@ -109,4 +109,34 @@ C.add("a reader with a later mark joins the open feed: one upstream call", OPENE
       (OPENED, b.marks()[:3]))
 C.add("every feed is gone when its readers have left", until(lambda: not feed.FEEDS), feed.FEEDS)
 
+# 3. a reader who joins in the moment the last reader leaves gets a live feed, not one whose upstream is being closed
+GATE.clear(); OPENED.clear(); feed.FEEDS.clear()
+JOINED, end = [], feed.Feed.end
+def end_with_a_join(s):
+    if not JOINED: JOINED.append(feed.feed_get(s.key, "me", D, "race", {"m": 1}, None, object())[0])   # the join lands between the leave and the close
+    end(s)
+feed.Feed.end = end_with_a_join
+gone = H(fail=True)
+tg = join(gone, None, "race"); tg.join(5)
+feed.Feed.end = end
+C.add("a reader joining as the last one leaves gets a feed of its own, not the ending one",
+      JOINED and JOINED[0] is not None and not JOINED[0].resp.closed.is_set() and OPENED == [None, None], (OPENED, JOINED))
+GATE.set()
+
+# 4. a reader who joins in the moment the upstream itself ends gets a live feed, not the one that is over
+GATE.clear(); OPENED.clear(); feed.FEEDS.clear()
+JOINED.clear()
+def end_after_over(s):
+    if s.over and not JOINED: JOINED.append(feed.feed_get(s.key, "me", D, "over", {"m": 1}, 1100, object())[0])   # between over and the close
+    end(s)
+feed.Feed.end = end_after_over
+tok = object()
+first = feed.feed_get(("conn-a", "me", "over", json.dumps({"m": 1}, sort_keys=True, separators=(",", ":"))), "me", D, "over", {"m": 1}, None, tok)[0]
+first.done(tok)                                                        # its one reader needs no line: the feed keeps what it keeps
+until(lambda: len(first.lines) == 500)
+GATE.set(); until(lambda: JOINED)
+feed.Feed.end = end
+C.add("a reader joining as the upstream ends gets a feed of its own, not the one that is over",
+      JOINED and JOINED[0] is not None and JOINED[0] is not first and OPENED == [None, 1100], (OPENED, JOINED, first))
+
 C.done("test_feed")

@@ -26,7 +26,7 @@ class Feed:
     def take(s, slot, after):
         """count in a reader whose lines start after `after`: True when every one of them is here, else False and it is not counted"""
         with s.cv:
-            if mark_of(after) < s.kept_from: return False
+            if s.over or mark_of(after) < s.kept_from: return False
             s.need[slot] = mark_of(after); return True
 
     def done(s, slot, mark=None):
@@ -92,6 +92,7 @@ def feed_join(h, me, owner, tid, d, call, args, after):
         with FEEDS_LK:
             f.readers -= 1
             last = f.readers <= 0
+            if last and FEEDS.get(f.key) is f: del FEEDS[f.key]   # under the same lock: a reader coming now opens a new feed
         if last: f.end()
 
 
