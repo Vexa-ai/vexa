@@ -19,9 +19,13 @@ import { addLandedHost, findJitsiFrame, isMeetingFrame, jitsiFrame } from "./fra
 // submit means the passcode was wrong; looping the submit would spam the
 // deployment and mask the failure).
 const submittedPages = new WeakMap<object, number>();
+/** How long the room has, at least, to close the dialog after the submit before the passcode is taken as wrong. The
+ *  prompt window may be set shorter to join faster; a refusal is final, so its wait does not shrink with it. */
+const WRONG_PASSWORD_AFTER_MIN_MS = 5_000;
 const withheldPages = new WeakSet<object>();   // the withholding is logged once per page
 
-/** "wrong": the dialog is still up join_policy jitsi.passwordPromptTimeoutMs after the passcode was submitted. */
+/** "wrong": the dialog is still up after the passcode was submitted, for join_policy jitsi.passwordPromptTimeoutMs and
+ *  never less than WRONG_PASSWORD_AFTER_MIN_MS. */
 export type PasswordFillResult = "absent" | "submitted" | "already-submitted" | "wrong";
 
 /**
@@ -51,7 +55,8 @@ export async function fillPasswordPromptIfPresent(
   }
   const submittedAt = submittedPages.get(page as unknown as object);
   if (submittedAt !== undefined) {
-    return Date.now() - submittedAt >= joinPolicy().jitsi.passwordPromptTimeoutMs ? "wrong" : "already-submitted";
+    const wrongAfterMs = Math.max(joinPolicy().jitsi.passwordPromptTimeoutMs, WRONG_PASSWORD_AFTER_MIN_MS);
+    return Date.now() - submittedAt >= wrongAfterMs ? "wrong" : "already-submitted";
   }
 
   const passcode = botConfig.passcode || "";
