@@ -4,7 +4,8 @@
 only when all of it is gone, read back from the object store. Each meeting goes through the erase
 ``DELETE /meetings/{id}`` runs (``meeting/record/delete.py``): its files first, then its rows, so a failure leaves the rest addressable.
 A meeting done with is marked (``mark_account_erased``) and a repeated call skips it, so every call moves on
-however many meetings there are. Then whatever is still under the account's own object prefixes.
+however many meetings there are. Then their saved LiveKit server, and whatever is still under the account's own
+object prefixes.
 
 Anything still listed after its delete, and any store fault, answers 502 and logs ``account_erase_failed``:
 the caller keeps the account and asks again.
@@ -51,7 +52,8 @@ async def sweep_prefix(storage: Storage, prefix: str, *, since: float) -> tuple[
 
 
 def build_router(store: TranscriptStore, storage: Storage, *, erase_meeting: Callable[..., Awaitable[dict]],
-                 meeting_stopper: Callable[..., Awaitable], internal_secret: str) -> APIRouter:
+                 meeting_stopper: Callable[..., Awaitable], internal_secret: str,
+                 forget_server: Callable[[int], Awaitable]) -> APIRouter:
     router = APIRouter()
 
     async def _stop(user_id: int, rows: list[dict]) -> None:
@@ -97,6 +99,7 @@ def build_router(store: TranscriptStore, storage: Storage, *, erase_meeting: Cal
                 if e.status_code != 404:   # 404: the person deleted this one meanwhile
                     raise
             await store.mark_account_erased(user_id, row["id"])
+        await forget_server(user_id)
         objects = earlier = 0
         since = min((r["created_at"] for r in rows if r["created_at"] is not None), default=None)
         if since is not None:   # an account with no meeting has no file: what is there is an earlier account's

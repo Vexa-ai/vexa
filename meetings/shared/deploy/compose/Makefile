@@ -20,7 +20,7 @@ SET_BOT_IMAGE_OF_ENV = \
   _tag=$${IMAGE_TAG:-$$(_of IMAGE_TAG .env)}; _tag=$${_tag:-$$(_of IMAGE_TAG .env.example)}; \
   _bi=$$(_of BROWSER_IMAGE .env | sed "s/\$${IMAGE_TAG}/$$_tag/; s/\$$IMAGE_TAG/$$_tag/")
 
-.PHONY: signin-link stack-test stack-test-bot stack-test-mock stack-test-v010 provision-token up dev digest-audit down destroy help build ps logs bot _preflight _bot_check _creds_check _access _storage_note _old_install migrate-storage rotate-db-password
+.PHONY: calls signin-link stack-test stack-test-bot stack-test-mock stack-test-v010 provision-token up dev digest-audit down destroy help build ps logs bot _preflight _bot_check _creds_check _access _storage_note _old_install migrate-storage rotate-db-password
 
 ## provision-token — mint (idempotently) an API token on this deployment.
 ## Needs ADMIN_TOKEN (the stack admin secret). Prints ONLY the token, so it pipes into a command:
@@ -116,6 +116,14 @@ up:
 	@$(MAKE) --no-print-directory _bot_check
 	@$(MAKE) --no-print-directory _creds_check
 	@$(MAKE) --no-print-directory _access
+
+## calls — the same stack with calls: a LiveKit server beside it, its keys minted into .env. Run it again to change
+## CALLS_HOST (the name browsers join at, through your TLS proxy) or CALLS_IP (this machine's address for media).
+calls:
+	@$(MAKE) --no-print-directory _preflight
+	@./mint-dev-env.sh .env
+	@./bin/calls-on .env "$(CALLS_HOST)" "$(CALLS_IP)"
+	@$(MAKE) --no-print-directory up
 
 ## dev — build the whole stack FROM THIS CHECKOUT, tagged :dev (the repo-wide 'dev = locally-built'
 ## convention) so a source build can never impersonate a published release image. The running stack's
@@ -294,6 +302,7 @@ endif
 
 help:
 	@echo "  make up                         # pull and start the stack"
+	@echo "  make calls [CALLS_HOST=…]       # the stack with calls on its own LiveKit server"
 	@echo "  make down                       # stop/remove containers; keep data volumes"
 	@echo "  make destroy DESTROY=yes        # delete every stack volume (database, recordings, Redis, broker state, keys)"
 	@echo "  make migrate-storage            # copy and verify recordings from an older MinIO install"

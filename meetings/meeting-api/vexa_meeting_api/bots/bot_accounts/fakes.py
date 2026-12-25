@@ -26,6 +26,7 @@ class FakeBroker:
     ``fail=True`` makes every call a ``BrokerError``."""
 
     def __init__(self, *, fail: bool = False):
+        self.servers: dict[int, dict] = {}               # user id -> their LiveKit server
         self.accounts: dict[str, dict] = {}
         self.files: dict[str, list[tuple[str, bytes]]] = {}
         self.calls: list[tuple[str, str]] = []
@@ -45,6 +46,18 @@ class FakeBroker:
             mine.pop(platform, None)
         self.chosen[owner] = mine
         return dict(mine)
+
+    async def livekit_server(self, user_id, action, **fields):
+        self._check(f"livekit_{action}", f"user:{user_id}")
+        if action == "save":
+            self.servers[user_id] = dict(fields)
+        elif action == "delete":
+            self.servers.pop(user_id, None)
+        kept = self.servers.get(user_id)
+        if kept is None:
+            return None, None
+        shown = {"url": kept["url"], "api_key": kept["api_key"], "saved_at": _now_iso()}
+        return shown, f"token-for-{fields['room']}" if action == "listen" else None
 
     def _check(self, action: str, actor: str) -> None:
         self.calls.append((action, actor))

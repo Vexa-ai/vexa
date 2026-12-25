@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Optional
+
+from vexa_meeting_api.meeting.calls.errors import NoSuchCall
 
 
 @dataclass
@@ -25,6 +28,22 @@ class InMemoryCallRooms:
     async def delete_room(self, room: str) -> None:
         self.rooms.pop(room, None)
         self.deleted.append(room)
+
+    async def read_metadata(self, room: str) -> Optional[dict]:
+        found = self.rooms.get(room)
+        return dict(found["metadata"]) if found else None
+
+    async def set_attributes(self, room: str, identity: str, attributes: dict) -> None:
+        self._participant(room, identity).setdefault("attributes", {}).update(attributes)
+
+    async def remove_participant(self, room: str, identity: str) -> None:
+        self.rooms[room]["participants"].remove(self._participant(room, identity))
+
+    def _participant(self, room: str, identity: str) -> dict:
+        for p in (self.rooms.get(room) or {}).get("participants") or []:
+            if p.get("identity") == identity:
+                return p
+        raise NoSuchCall()
 
     async def list_participants(self, room: str) -> list[dict]:
         return list((self.rooms.get(room) or {}).get("participants") or [])

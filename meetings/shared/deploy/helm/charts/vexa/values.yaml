@@ -598,6 +598,8 @@ meetingApi:
   # Calls (docs: /minutes/calls; only used when livekit.enabled): a call's limits, and whether the
   # person starting a call may start it untranscribed (CALL_TRANSCRIPTION_SWITCHABLE), and whether
   # the sound of a shared screen is transcribed too (CALL_TRANSCRIBE_SHARED_SCREEN).
+  # ownServers needs no livekit.enabled: whether a person may have rooms of a LiveKit server of their own
+  # transcribed (CALL_OWN_SERVERS; docs: /how-to/own-livekit).
   calls:
     maxDurationSeconds: "14400"
     emptyGraceSeconds: "30"
@@ -605,6 +607,7 @@ meetingApi:
     maxParticipants: "50"
     transcriptionSwitchable: "false"
     transcribeSharedScreen: "true"
+    ownServers: "false"
   # Authenticated-bot mode (deployment-scoped; docs: /authenticated-bots): botAuthenticated "true"
   # makes every spawned bot restore the provisioned browser session and join signed-in. The BOT_S3
   # values are the bots' READ-ONLY userdata-store pair (create it in your object store with
@@ -949,8 +952,11 @@ livekit:
   udpPortStart: 50000
   udpPortEnd: 50100
   tcpPort: 7881
+  # true: the server learns its public address from a STUN server, and browsers are named the same one: LiveKit's
+  # public ones (Google, Twilio) unless stunServers lists others (host:port). false: nobody outside is asked.
   useExternalIp: true
   nodeIp: ""
+  stunServers: []
   turn:
     enabled: false
     domain: ""

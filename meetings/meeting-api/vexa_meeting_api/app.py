@@ -7,6 +7,7 @@ its own folder.
 """
 from __future__ import annotations
 
+from functools import partial
 from typing import Awaitable, Callable, Optional
 
 from fastapi import FastAPI, HTTPException
@@ -391,11 +392,13 @@ def create_app(
     app.include_router(collector_router)
 
     # --- account delete: identity has this service erase what it stores for the person, first ---
+    from vexa_meeting_api.meeting.calls import forget
     from vexa_meeting_api.meeting.record.account_erase import build_router as _build_account_erase_router
 
     app.include_router(_build_account_erase_router(
         transcript_store, storage, erase_meeting=collector_router.erase_meeting,
-        meeting_stopper=stop_router.stop_meeting, internal_secret=internal_secret or ""))
+        meeting_stopper=stop_router.stop_meeting, internal_secret=internal_secret or "",
+        forget_server=partial(forget, bot_accounts.broker)))
 
     # --- recordings: chunk upload + finalize → meeting.data JSONB (recording.v1) ---
     if recording_repo is None:
@@ -434,6 +437,10 @@ def create_app(
     from vexa_meeting_api.outputs.voice_notes import build_recorder_router as _build_voice_note_recorder_router
     app.include_router(_build_voice_note_recorder_router())
 
+    # --- calls: the link, joining, the participant's choice, ending (meeting/calls) ---
+    from vexa_meeting_api.meeting.calls import build_router as _build_calls_router
+    app.include_router(_build_calls_router(calls, bot_accounts.broker))
+
     # --- jitsi bridge: a declared Jitsi server sends a room's sound, and the names in it ---
     from vexa_meeting_api.platforms import jitsi_bridge as _jitsi
     from vexa_meeting_api.platforms.jitsi_bridge.door import Door as _JitsiDoor
@@ -442,7 +449,6 @@ def create_app(
         writer=voice_note_writer, start_room=jitsi_start_room)))
 
     # --- upload: POST /meetings/upload — a recording becomes a meeting (#1694) ---
-    from functools import partial
 
     from vexa_meeting_api.bots.spawn.language_catalog import transcription_backend
     from vexa_meeting_api.outputs.transcripts import publish_user_meeting_status

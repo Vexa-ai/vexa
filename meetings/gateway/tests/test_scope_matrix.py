@@ -51,6 +51,14 @@ CASES = [
     ("GET", "/bots/status", "/bots/status"),
     ("GET", "/voice-notes/vn-abc/stream", "/voice-notes/{native_meeting_id}/stream"),
     ("POST", "/voice-notes/recorder", "/voice-notes/recorder"),
+    ("GET", "/calls", "/calls"),
+    ("GET", "/calls/server", "/calls/server"),
+    ("PUT", "/calls/server", "/calls/server"),
+    ("DELETE", "/calls/server", "/calls/server"),
+    ("POST", "/calls/call-0123456789ab/link", "/calls/{room}/link"),
+    ("POST", "/calls/call-0123456789ab/join", "/calls/{room}/join"),
+    ("DELETE", "/calls/call-0123456789ab/participants/g:0123456789abcdef", "/calls/{room}/participants/{identity}"),
+    ("DELETE", "/calls/call-0123456789ab", "/calls/{room}"),
     ("DELETE", "/bots/google_meet/abc-defg-hij", "/bots/{platform}/{native_meeting_id}"),
     ("PUT", "/bots/google_meet/abc-defg-hij/config", "/bots/{platform}/{native_meeting_id}/config"),
     ("POST", "/bots/google_meet/abc-defg-hij/speak", "/bots/{platform}/{native_meeting_id}/speak"),
@@ -349,9 +357,12 @@ def test_matrix_covers_every_declared_route():
 def test_unscoped_routes_are_identity_only():
     """The escape hatch stays small and deliberate: only /health (the LB probe), /status (the
     public maintenance read, #1964), /version (the running release, #1136), /auth/me (who am I), /internal/mcp/taint (an MCP server of the version before; it marks nothing) and
-    /connect (its bearer is an account setup token, which identity answers) may carry no scope."""
+    /connect (its bearer is an account setup token, which identity answers) may carry no scope, and the three rows of a
+    call's guest, whose body carries the call link's secret or their seat, which meeting-api verifies."""
     assert UNSCOPED_ROUTES == frozenset({("GET", "/health"), ("GET", "/status"), ("GET", "/version"), ("GET", "/auth/me"),
-                                         ("POST", "/connect"), ("POST", "/internal/mcp/taint")})
+                                         ("POST", "/connect"), ("POST", "/internal/mcp/taint"),
+                                         ("POST", "/calls/{room}/look"), ("POST", "/calls/{room}/guest"),
+                                         ("POST", "/calls/{room}/choice")})
 
 
 def test_scope_lookup_denies_when_the_matched_route_is_unknowable():

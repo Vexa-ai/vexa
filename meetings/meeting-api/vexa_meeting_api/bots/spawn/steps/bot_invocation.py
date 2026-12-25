@@ -64,7 +64,7 @@ def bot_invocation(ask: SpawnRequest, *, meeting_id: int, session_uid: str, redi
         chat_notice_first=None if ask.no_browser else ask.chat_notice_first,
         chat_stop_words=None if ask.no_browser else ask.chat_stop_words,
         participant_audio=participant_audio,
-        meeting_host_allow=None if ask.no_page else (allowance_entries() or None),
+        meeting_host_allow=(allowance_entries() or None) if _reaches_a_given_address(ask) else None,
         # no everyoneLeftTimeout unless the caller set one: the bot has its own default for silence
         automatic_leave=None if ask.no_page else leave_times(ask),
         transcribe_enabled=ask.transcribe_enabled,
@@ -100,6 +100,11 @@ def bot_workload(ask: SpawnRequest, row: dict, *, session_uid: str, invocation: 
 
 def _meeting_api(ask: SpawnRequest) -> str:
     return ask.meeting_api_url or os.getenv("MEETING_API_URL", "http://meeting-api:8080")
+
+
+def _reaches_a_given_address(ask) -> bool:
+    """The bot goes to an address a person gave: a meeting's page, or the LiveKit server of their own."""
+    return not ask.no_page or bool(ask.is_call and ask.call_invocation.get("ownServer"))
 
 
 def _recording(ask: SpawnRequest, bot_context: dict) -> dict:

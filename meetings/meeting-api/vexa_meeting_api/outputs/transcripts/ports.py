@@ -125,6 +125,7 @@ KEPT_WITHIN = {
     "join_evidence": {"reason", "attribution", "source", "stage", "lobby_budget_ms", "node",
                       "timings", "time_to_lobby_ms", "time_in_lobby_ms", "total_ms",
                       "platform_response", "call", "status", "codes", "refused_at", "cta"},
+    "call": {"session_id", "transcribed", "transcription_switchable", "max_duration_sec"},   # no room, no server
     "stt_fault": {"kinds", "kind", "count", "status", "first_at", "total"},
     "recording_fault": {"kind"},
     "transcript_gaps": {"start", "end", "absolute_start_time", "absolute_end_time"},

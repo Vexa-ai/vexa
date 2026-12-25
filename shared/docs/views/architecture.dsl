@@ -152,8 +152,9 @@ edges:
   meeting-api -write-> livekit  # creates a call's room with its transcription notice (Twirp room service)
   meeting-api -read-> transcription  # asks a deployment-owned STT backend which model it serves (GET /health -> model, cached 5 min) to answer GET /transcription/languages; a customer's own endpoint is never asked for its model, and is tested before a spawn only with VEXA_CHECK_SAVED_STT on
   meeting-api -call-> transcription  # an uploaded recording (POST /meetings/upload) -> this deployment's STT backend, in 30 s windows at the deferred tier; a customer's own endpoint is never called (the upload is refused)
+  dashboard -call-> livekit  # the call page, in a participant's browser: joins one room with the token meeting-api signed for them, publishes and receives sound and video
   bot -call-> customer-audio-receiver  # each participant's live sound (participant-audio.v1), Google Meet, only for a meeting whose request asked for it
-  bot -read-> livekit  # the call listener: joins hidden and subscribe-only, and transcribes every audio track each participant publishes, on that participant's channel
+  bot -read-> livekit  # the call listener: joins hidden and subscribe-only, and transcribes every audio track each participant publishes, on that participant's channel. For a room on a person's own LiveKit server it connects to that server instead, and is seen there
   admin-api -write-> object-store
   meeting-api -req-> runtime  # meeting-api drives the kernel with Authorization: Bearer RUNTIME_API_TOKEN (runtime.v1 CallerCredential): POST /workloads to spawn a bot, GET /workloads/{id} to read it and DELETE /workloads/{id} to tear it down; its RuntimeEvents come back signed on rt-ma
   meeting-api -req-> admin-api  # GET /internal/calendar-configs discovers secret-gated calendar connections for sync and disconnect cleanup
@@ -195,7 +196,7 @@ edges:
   brain-pkg -req-> brain-api  # an install is one batch of writes through the API, as the installing identity
   dashboard -req-> admin-api  # the dashboard's server, with the admin key: finds or makes the account of a person signing in, mints their API key, and the admin pages
   flows-api -req-> gateway  # every call the external flows engine makes into another domain goes through the gateway's SERVICE DOOR (meetings/gateway/vexa_gateway/service_door/app.py, port 8002, never published) with the flows tier's one credential VEXA_FLOWS_SERVICE_KEY. The door forwards only its fixed allow-list (FLOWS_OUTBOUND): admin-api over the internal tier with the named subject, meeting-api with the subject's identity signed by the gateway (scopes bot+tx); anything else is a 403 at the door. A call made for a person (transcript.read, bot.dispatch, room.bills_to) also carries the subject tickets of the fact or routine that caused it (X-Vexa-Subject-Ticket, subject-ticket.v1), signed by that fact's producer; the door verifies them under the producers' public keys and refuses the call (403 subject_ticket_required / subject_ticket_refused) unless one names that subject, class and meeting. flows holds no INTERNAL_API_SECRET and no admin key, and a domain never knows flows exists
-  meeting-api -req-> credentials-broker  # meeting-api to the credential broker, signed role assertions (credential-broker.v1): it stores, lists and removes a person's bot accounts and leases one account to one bot session
+  meeting-api -req-> credentials-broker  # meeting-api to the credential broker, signed role assertions (credential-broker.v1): it stores, lists and removes a person's bot accounts and leases one account to one bot session; it keeps a person's own LiveKit server and signs the listener's token for one room of it, and never answers its secret
   bot, discord-bot deployed-in runtime
   gateway, meeting-api, admin-api, runtime, redis, postgres, object-store, transcription deployed-in deploy
 

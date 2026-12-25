@@ -318,6 +318,8 @@ spec:
               value: {{ .Values.meetingApi.participantAudio | default "false" | quote }}
             - name: CALL_TRANSCRIPTION_SWITCHABLE
               value: {{ .Values.meetingApi.calls.transcriptionSwitchable | default "false" | quote }}
+            - name: CALL_OWN_SERVERS
+              value: {{ .Values.meetingApi.calls.ownServers | default "false" | quote }}
             - name: CALL_TRANSCRIBE_SHARED_SCREEN
               value: {{ hasKey .Values.meetingApi.calls "transcribeSharedScreen" | ternary (toString .Values.meetingApi.calls.transcribeSharedScreen) "true" | quote }}
             {{- if include "vexa.botAccountsEnabled" . }}

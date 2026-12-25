@@ -23,7 +23,7 @@ reach.
 | consumes | a client on a person's behalf | `credential-broker.v1`, role `agent`, plus the gateway's `X-Vexa-Identity` for the same person (`gateway-identity.v1`) | request, prepare, list, read, draft, call — results only |
 | consumes | a Git client on a person's behalf | `credential-broker.v1`, role `git`, plus the gateway's `X-Vexa-Identity` for the same person | the person's Git token and deploy keys, and the deploy keys of shared workspaces signed as theirs |
 | consumes | a server that signed the person in | `credential-broker.v1`, role `human` | consent, credential save, disconnect, delete |
-| consumes | meeting-api (`vexa_meeting_api/bots/bot_accounts/`) | `credential-broker.v1`, role `bots` (no `X-Vexa-Identity`; meeting-api acts for a bot) | bot accounts — saved signed-in browser profiles (ADR-0049): list by owner, get, put, state, delete |
+| consumes | meeting-api (`vexa_meeting_api/bots/bot_accounts/`) | `credential-broker.v1`, role `bots` (no `X-Vexa-Identity`; meeting-api acts for a bot) | bot accounts — saved signed-in browser profiles (ADR-0049): list by owner, get, put, state, delete; a person's own LiveKit server: save, read without its secret, delete, and a listener's token signed with it |
 | calls | Google OAuth, Gmail, Calendar APIs | fixed URLs in `providers.py` | tokens, reads, drafts |
 | calls | a human-approved HTTPS endpoint | `secret_service.py` (public addresses only, DNS pinned, no redirects) | one custom-service request |
 | stores | its state volume, or an operator's OpenBao | `store.py` | encrypted credential versions |

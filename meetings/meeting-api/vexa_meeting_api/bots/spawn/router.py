@@ -102,16 +102,28 @@ def build_router(
         user_id, room_principal = caller.user_id, caller.room_principal
         body = await read_body(request)
         target = read_target(body)
-        # A call is a room on this deployment's LiveKit server: no URL, an id we mint, and
+        # A call is a room on this deployment's LiveKit server, or one the person names on their own.
+        # On ours: no URL, an id we mint, and
         # the room created (with its transcription notice) before the row and the listener exist.
         prepared_call = None
         if target.platform == CALL_PLATFORM:
-            from vexa_meeting_api.meeting.calls import CallsMisconfigured, CallsNotDeployed, prepare_call
+            from vexa_meeting_api.meeting.calls import (
+                CallsMisconfigured, CallsNotDeployed, OwnServerUnavailable, prepare_call, prepare_own_room,
+            )
+            own_room = body.get("livekit_room")
+            # The key pair is the person's: somebody else in their workspace does not reach it through them.
+            if own_room is not None and room_principal is not None:
+                raise HTTPException(status_code=403, detail="only its owner may use a saved LiveKit server")
             try:
-                prepared_call = await prepare_call(calls, user_id=user_id, session_id=body.get("session_id"),
+                prepared_call = await prepare_own_room(
+                    bot_accounts.broker if bot_accounts is not None else None, user_id=user_id, room=own_room,
+                    transcribe=body.get("transcribe"),
+                ) if own_room is not None else await prepare_call(calls, user_id=user_id, session_id=body.get("session_id"),
                                                    transcribe=body.get("transcribe"))
             except CallsNotDeployed as e:
                 raise HTTPException(status_code=503, detail={"error": "calls_not_deployed", "message": str(e)})
+            except OwnServerUnavailable as e:
+                raise HTTPException(status_code=503, detail={"error": "own_server_unavailable", "message": str(e)})
             except CallsMisconfigured as e:
                 log_event("bot_spawn_calls_misconfigured", audience="system", level="error", span="bots.create",
                           fields={"setting": e.setting, "minimum": e.minimum})

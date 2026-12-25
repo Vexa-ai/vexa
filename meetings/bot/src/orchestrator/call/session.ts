@@ -7,7 +7,7 @@ import type { JoinDriver, Pipeline } from '../ports.js';
 import type { CallSource } from './source.js';
 import { stopSourceThenEngine } from '../bounded.js';
 
-/** Nobody admits a hidden listener: the call is active the moment the room is joined (the pipeline's
+/** Nobody admits the listener: the call is active the moment the room is joined (the pipeline's
  *  start does the joining). */
 export function createCallJoinDriver(): JoinDriver {
   return {

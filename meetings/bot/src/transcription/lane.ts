@@ -30,6 +30,9 @@ export interface HintCounters {
 export interface BotPipeline extends Pipeline {
   /** One gmeet capture.v1 frame: CHANNEL index + glow NAME (undefined ⇒ no single glow now). */
   feedAudio(channel: number, glowName: string | undefined, pcm: Float32Array, tsMs: number): void;
+  /** Throw away what is held of a channel, unsent and unpublished, as its speaker asked. Only a lane whose channels
+   *  are one person each can. */
+  forget?(channel: number): void;
   /** One mixed (Zoom/Teams) capture.v1 frame: a single mixed PCM stream, named downstream. */
   feedMixedAudio(pcm: Float32Array, tsMs: number): void;
   /** A mixed-lane "who is lit" hint (platform active-speaker), windowed by the namer.

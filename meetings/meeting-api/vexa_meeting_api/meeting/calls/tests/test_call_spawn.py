@@ -17,10 +17,15 @@ from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeeting
 from vexa_meeting_api.meeting.calls import Calls
 from vexa_meeting_api.meeting.calls.fakes import InMemoryCallRooms
 from vexa_meeting_api.meeting.calls.livekit_tokens import LiveKitConfig
+from vexa_meeting_api.meeting.calls.seat import account_identity
 
 SECRET = "test-admin-token"
 USER = {"x-user-id": "7"}
 SID = "s-0123456789abcdef0123456789abcdef"
+
+
+CFG = LiveKitConfig(url="wss://calls.example.test", api_key="APIkey1", api_secret="s" * 32,
+                    internal_url_override="ws://livekit:7880")
 
 
 def _claims(token: str) -> dict:
@@ -37,10 +42,8 @@ def env(monkeypatch):
     monkeypatch.delenv("CALL_TRANSCRIBE_SHARED_SCREEN", raising=False)
     runtime = FakeRuntimeClient()
     rooms = InMemoryCallRooms()
-    cfg = LiveKitConfig(url="wss://calls.example.test", api_key="APIkey1", api_secret="s" * 32,
-                        internal_url_override="ws://livekit:7880")
     client = TestClient(create_app(meeting_repo=InMemoryMeetingRepo(), runtime=runtime,
-                                   token_secret=SECRET, calls=Calls(cfg, rooms)))
+                                   token_secret=SECRET, calls=Calls(CFG, rooms)))
     return client, runtime, rooms
 
 
@@ -53,10 +56,11 @@ def test_a_call_creates_its_room_with_the_notice_and_spawns_a_hidden_listener(en
     assert body["platform"] == "vexa_call" and room.startswith("call-")
     meta = rooms.rooms[room]["metadata"]
     assert meta["transcribed"] is True and meta["transcription_switchable"] is False
-    assert meta["owner"] == "7" and meta["session_id"] == SID
+    assert meta["owner"] == account_identity(CFG, room, 7) and meta["session_id"] == SID
     assert meta["meeting_id"] == body["id"]
     inv = json.loads(runtime.specs[-1]["env"]["VEXA_BOT_CONFIG"])
     assert inv["platform"] == "vexa_call" and inv["meetingUrl"] is None
+    assert "ownServer" not in inv["call"]
     assert inv["call"]["url"] == "ws://livekit:7880" and inv["call"]["room"] == room
     assert inv["recordingEnabled"] is False
     video = _claims(inv["call"]["token"])["video"]

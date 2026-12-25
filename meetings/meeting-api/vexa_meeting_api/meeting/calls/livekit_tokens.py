@@ -25,7 +25,7 @@ LISTENER_IDENTITY = "vexa-listener"
 PARTICIPANT_GRANT = {"roomJoin": True, "canPublish": True, "canSubscribe": True, "canPublishData": True}
 LISTENER_GRANT = {"roomJoin": True, "hidden": True, "canSubscribe": True,
                   "canPublish": False, "canPublishData": False}
-ADMIN_GRANT = {"roomAdmin": True, "roomCreate": True}
+ADMIN_GRANT = {"roomAdmin": True, "roomCreate": True, "roomList": True}
 
 
 @dataclass(frozen=True)
@@ -80,11 +80,12 @@ class LiveKitConfig:
 
 def participant_token(cfg: LiveKitConfig, *, room: str, identity: str, name: Optional[str] = None,
                       ttl_sec: int = DEFAULT_PARTICIPANT_TTL_SEC, now: Optional[float] = None,
-                      metadata: Optional[str] = None) -> str:
-    """A person's token: join this one room, publish (audio, video), subscribe, send data."""
+                      metadata: Optional[str] = None, attributes: Optional[dict] = None) -> str:
+    """A person's token: join this one room, publish (audio, video), subscribe, send data. It does not let them
+    change their own name, metadata or `attributes`."""
     video = {"room": room, **PARTICIPANT_GRANT}
     return _sign(_claims(cfg, identity=identity, video=video, ttl_sec=ttl_sec, now=now, name=name,
-                         metadata=metadata), cfg.api_secret)
+                         metadata=metadata, attributes=attributes), cfg.api_secret)
 
 
 def listener_token(cfg: LiveKitConfig, *, room: str, ttl_sec: int, now: Optional[float] = None) -> str:
@@ -102,7 +103,8 @@ def admin_token(cfg: LiveKitConfig, *, room: str, now: Optional[float] = None) -
 
 
 def _claims(cfg: LiveKitConfig, *, identity: str, video: dict, ttl_sec: int, now: Optional[float],
-            name: Optional[str] = None, metadata: Optional[str] = None) -> dict:
+            name: Optional[str] = None, metadata: Optional[str] = None,
+            attributes: Optional[dict] = None) -> dict:
     t = int(time.time() if now is None else now)
     claims: dict[str, Any] = {"iss": cfg.api_key, "sub": identity, "nbf": t, "exp": t + int(ttl_sec),
                               "video": video}
@@ -110,6 +112,8 @@ def _claims(cfg: LiveKitConfig, *, identity: str, video: dict, ttl_sec: int, now
         claims["name"] = name
     if metadata:
         claims["metadata"] = metadata
+    if attributes:
+        claims["attributes"] = attributes
     return claims
 
 

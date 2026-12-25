@@ -15,6 +15,7 @@ index is [`overview.mdx`](overview.mdx); nav order lives in `../docs.json`.
 | `share-a-meeting.mdx` | give other people a meeting's transcript |
 | `move-a-meeting.mdx` | move a meeting between deployments as one file |
 | `calls.mdx` | hold a call on your own deployment |
+| `own-livekit.mdx` | transcribe a room on a LiveKit server you run |
 | `voice-notes.mdx` | record a voice note and get its transcript |
 | `bot-accounts.mdx` | join as a signed-in account |
 | `transcription-language.mdx` | choose the languages of a transcript |

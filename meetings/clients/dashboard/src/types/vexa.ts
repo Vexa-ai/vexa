@@ -1,7 +1,7 @@
 // The shapes of the API's answers, as the dashboard reads them.
 // Vexa API Types
 
-export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk" | "discord" | "browser_session";
+export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk" | "discord" | "vexa_call" | "browser_session";
 
 export type MeetingStatus =
   | "idle"
@@ -324,6 +324,14 @@ export const PLATFORM_CONFIG = {
     color: "bg-indigo-500",
     textColor: "text-indigo-600",
     bgColor: "bg-indigo-50",
+    icon: "video",
+    placeholder: "",
+  },
+  vexa_call: {
+    name: "Vexa call",
+    color: "bg-emerald-500",
+    textColor: "text-emerald-700",
+    bgColor: "bg-emerald-50",
     icon: "video",
     placeholder: "",
   },

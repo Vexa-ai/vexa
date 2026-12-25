@@ -286,6 +286,21 @@ if grep -q 'bind_addresses: \["127.0.0.1"\]' <<< "$LK_BIND"; then
 else
   echo "  FAIL: livekit.bindAddresses did not reach the server config"; fail=1
 fi
+# The relay may reach the server's own address, and no other private one.
+LK_NODE="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set livekit.enabled=true \
+  --set livekit.url=wss://calls.example.test --set livekit.nodeIp=10.1.2.3 --show-only templates/livekit/deployment.yaml)"
+if ! grep -q 'allow_restricted' <<< "$LK_DEP" && grep -qF 'allow_restricted_peer_cidrs: ["10.1.2.3/32"]' <<< "$LK_NODE"; then
+  echo "  OK: the livekit relay is allowed the node's own address only"
+else
+  echo "  FAIL: the livekit relay's allowed addresses did not render as expected"; fail=1
+fi
+if ! grep -q 'stun_servers' <<< "$LK_DEP" \
+   && helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set livekit.enabled=true --set livekit.url=wss://calls.example.test \
+        --set livekit.useExternalIp=false --set livekit.nodeIp=10.1.2.3 --show-only templates/livekit/deployment.yaml | grep -qF 'stun_servers: ["10.1.2.3:3478"]'; then
+  echo "  OK: with no outside address to learn, livekit names no public STUN server"
+else
+  echo "  FAIL: livekit's STUN servers did not render as expected"; fail=1
+fi
 # TURN over TLS is off by default; on, it renders the TLS port, the certificate paths and the Secret
 # mount, and it refuses to render without a domain and a Secret, or on a privileged port.
 LK_TLS_ARGS=(--set livekit.enabled=true --set livekit.url=wss://calls.example.test --set livekit.turn.enabled=true
@@ -1290,6 +1305,7 @@ tb "extraCA from an OpenShift injected trusted-CA ConfigMap (key ca-bundle.crt) 
 tb "extraCA naming both a configMap and a secret is refused" '! helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --set global.extraCA.configMap=a,global.extraCA.secret=b >/dev/null 2>&1'
 
 SCR_ON="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/meeting-api/deployment.yaml)"
+tb "calls.ownServers is off by default" 'grep -A1 "name: CALL_OWN_SERVERS$" <<< "$SCR_ON" | has -F "value: \"false\""'
 tb "calls.transcribeSharedScreen by default: the shared screen is transcribed" 'grep -A1 "name: CALL_TRANSCRIBE_SHARED_SCREEN$" <<< "$SCR_ON" | has -F "value: \"true\""'
 SCR_OFF="$(helm template vexa "$CHART" -n vexa -f "$CHART/values-test.yaml" --show-only templates/meeting-api/deployment.yaml --set meetingApi.calls.transcribeSharedScreen=false)"
 tb "calls.transcribeSharedScreen=false (a boolean) renders \"false\"" 'grep -A1 "name: CALL_TRANSCRIBE_SHARED_SCREEN$" <<< "$SCR_OFF" | has -F "value: \"false\""'

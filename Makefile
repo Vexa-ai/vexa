@@ -1,13 +1,14 @@
 # =============================================================================
 # Vexa open-core — top-level deploy entrypoint (Docker Compose)
 # =============================================================================
-.PHONY: all up dev down destroy bot lite probe bank-profile login check help
+.PHONY: all up calls dev down destroy bot lite probe bank-profile login check help
 
 SURFACE ?= compose
 
 help:
 	@echo "Vexa deploy:"
 	@echo "  make all   full Docker Compose stack from the PUBLISHED images (bot included — pulled)"
+	@echo "  make calls full stack with calls on its own LiveKit server (CALLS_HOST=<name behind your TLS proxy>)"
 	@echo "  make dev   full stack built from THIS checkout, tagged :dev (contributors)"
 	@echo "  make bot   build the meeting bot from source into vexa/vexa-bot:dev (dev path)"
 	@echo "  make lite  single-container Vexa Lite from the published image"
@@ -23,6 +24,9 @@ check:               ## every fast check of the tree — see shared/checks
 
 all up:              ## full compose stack
 	@$(MAKE) --no-print-directory -C meetings/shared/deploy/compose up
+
+calls:               ## full compose stack with calls: see shared/docs/docs/how-to/calls.mdx
+	@$(MAKE) --no-print-directory -C meetings/shared/deploy/compose calls CALLS_HOST="$(CALLS_HOST)" CALLS_IP="$(CALLS_IP)"
 
 lite:                ## single-container Vexa Lite (provision + run + verify) — see meetings/shared/deploy/lite
 	@$(MAKE) --no-print-directory -C meetings/shared/deploy/lite all
