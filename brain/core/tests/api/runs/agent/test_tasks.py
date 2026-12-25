@@ -213,7 +213,9 @@ class TaskTest(unittest.TestCase):
                     self.assertEqual(said["reason"], "stale_revision")
                     self.assertIn("Read it again", said["error"])
                 else:
-                    self.assertEqual(said, {"error": "No committed result. Check the arguments and try again."})
+                    self.assertEqual(said["reason"], "not_allowed")
+                    self.assertIn("not allowed", said["error"])
+                    self.assertNotIn("try again", said["error"].replace("trying it again will not", ""))
 
     def test_wrong_lease(self):
         self.core.toolsession.lease_of = lambda *a: {"job":"another"}

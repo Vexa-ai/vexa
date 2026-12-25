@@ -182,9 +182,10 @@ class Hands:
         s.bounded(c, s.changed(ops, refs, results))
 
     def shown(s, nid):
-        """The person is known to see the record. A read refused for now: not known, so the answer is withheld."""
+        """The person is known to see the record: True or False; None when the read was refused for now, which is not known, so the
+        answer is withheld all the same."""
         try: return records_nodes.node_or_none(s.person, nid) is not None
-        except errors.Fail: return False
+        except errors.Fail as f: return None if errors.for_now(f) else False
 
     def passed_on(s, value):
         """the answer as the model gets it: whole when the person sees every record in it, else withheld"""
@@ -192,7 +193,10 @@ class Hands:
         if s.wrote:
             seen = s.person == s.me or all(s.shown(x) for x in sorted(ids))
             return agent_answers.public_result(value) if seen else {"done": True}
-        if s.person != s.me and (not ids or not all(s.shown(x) for x in sorted(ids))):
-            return {"error": "the answer holds something the person this run is for may not see"}
+        if s.person != s.me:
+            known = [s.shown(x) for x in sorted(ids)]
+            if ids and None in known and False not in known:
+                return {"error": "the records in this answer cannot be checked now; this answer is not given, try again later"}
+            if not ids or not all(known): return {"error": "the answer holds something the person this run is for may not see"}
         s.told |= ids; s.counted = s.counted or not ids
         return agent_answers.public_result(value)
