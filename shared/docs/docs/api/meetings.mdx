@@ -171,21 +171,23 @@ curl -OJ -H "X-API-Key: $API_KEY" "$API_BASE/meetings/12345/ics"
 BEGIN:VCALENDAR
 VERSION:2.0
 PRODID:-//Vexa//Rooms//EN
-METHOD:REQUEST
+METHOD:PUBLISH
 BEGIN:VEVENT
 UID:meeting-12345@vexa.ai
 DTSTAMP:20260709T120000Z
 DTSTART:20260710T150000Z
 DTEND:20260710T153000Z
 SUMMARY:Q3 kickoff with Acme
+DESCRIPTION:Agenda: Scope and owners
 URL:https://meet.google.com/abc-defg-hij
+ATTENDEE:mailto:ana@example.com
 END:VEVENT
 END:VCALENDAR
 ```
 
 The event has the meeting's `title` (`Call` when it has none), `scheduled_at` as its start, and an end 30
-minutes later unless the meeting holds its own end. The link and each invitee address the meeting holds
-are added when there are any.
+minutes later unless the meeting holds its own end. The agenda, the link and each invitee address the
+meeting holds are added when there are any.
 
 - `409` when the meeting has no `scheduled_at` yet.
 - `404` for a meeting that is not yours, a meeting only shared with you included.

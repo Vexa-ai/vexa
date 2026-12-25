@@ -138,7 +138,8 @@ def sync_updates(row: dict, *, event_id: str, status: str, start: Optional[str] 
 
 
 def ics(row: dict, *, host: str = "vexa.ai", now: Optional[datetime] = None) -> Optional[str]:
-    """The row as a VCALENDAR with one VEVENT, or None when it has no time."""
+    """The row as a VCALENDAR with one VEVENT, or None when it has no time. Published, not an invitation: the
+    person imports it, or sends it from their own calendar, which then is the organiser who asks for answers."""
     data = row.get("data") or {}
     start = _dt(data.get("scheduled_at"))
     if start is None:
@@ -146,7 +147,7 @@ def ics(row: dict, *, host: str = "vexa.ai", now: Optional[datetime] = None) -> 
     end = _dt(data.get("end_at")) or start + timedelta(minutes=DEFAULT_MINUTES)
     stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
     fmt = lambda d: d.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")  # noqa: E731
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Vexa//Rooms//EN", "METHOD:REQUEST",
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Vexa//Rooms//EN", "METHOD:PUBLISH",
              "BEGIN:VEVENT", f"UID:meeting-{row.get('id')}@{host}", f"DTSTAMP:{stamp}",
              f"DTSTART:{fmt(start)}", f"DTEND:{fmt(end)}",
              f"SUMMARY:{_esc(data.get('title') or 'Call')}"]
@@ -159,6 +160,6 @@ def ics(row: dict, *, host: str = "vexa.ai", now: Optional[datetime] = None) -> 
         addr = str((a.get("email") if isinstance(a, dict) else a) or "")
         # only an address the API itself would accept: one line, no separators
         if addr and _EMAIL.match(addr) and not any(ord(ch) < 32 or ord(ch) == 127 for ch in addr):
-            lines.append(f"ATTENDEE;RSVP=TRUE:mailto:{addr}")
+            lines.append(f"ATTENDEE:mailto:{addr}")
     lines += ["END:VEVENT", "END:VCALENDAR"]
     return "\r\n".join(_fold(x) for x in lines) + "\r\n"
