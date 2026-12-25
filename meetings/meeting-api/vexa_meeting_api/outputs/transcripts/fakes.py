@@ -324,14 +324,18 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
         for sid in ids:
             segs.pop(sid, None)
 
-    async def upsert_segments(self, meeting_id, segments) -> None:
+    async def upsert_segments(self, meeting_id, segments) -> bool:
         """The db-writer's durable sink (the dict stands in for the ``transcriptions`` table):
-        upsert by ``segment_id`` — idempotent, a re-flush updates in place."""
+        upsert by ``segment_id`` — idempotent, a re-flush updates in place. Like the SQL store, a
+        meeting whose transcript is deleted takes nothing, and the answer is False."""
+        if await self.transcript_erased(meeting_id):
+            return False
         m = self._row_or_placeholder(meeting_id)
         for seg in segments:
             sid = seg.get("segment_id")
             if sid:
                 m["segments"][sid] = dict(seg)
+        return True
 
     async def settle_finalize_retry(self, meeting_id) -> bool:
         """Mirror of the SqlAlchemy store's settle: clear ``transcript_finalize_failed`` on a

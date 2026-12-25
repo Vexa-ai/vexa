@@ -300,6 +300,26 @@ async def test_a_segment_rewritten_while_it_is_stored_is_stored_in_its_new_text(
     assert await redis_c.hlen(key) == 0
 
 
+async def test_a_transcript_deleted_between_the_check_and_the_write_is_not_written_back(store, bus, redis_c):
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "Hello")])["payload"]))
+    await consume_segments(store, bus)
+
+    class DeletedMeanwhile:
+        """The store, and the owner's delete, which lands after the flush asked whether it was deleted."""
+
+        def __getattr__(self, name):
+            return getattr(store, name)
+
+        async def upsert_segments(self, meeting_id, segments):
+            store._meetings[meeting_id]["data"]["artifact_deletion"] = {"state": "completed"}
+            return await store.upsert_segments(meeting_id, segments)
+
+    assert await flush_meeting_segments(redis_c, DeletedMeanwhile(), 1, now=later()) == 0
+    assert _durable_texts(store) == []
+    assert await redis_c.exists(segments_hash_key(1)) == 0
+    assert await redis_c.smembers(ACTIVE_MEETINGS_KEY) == set()
+
+
 async def test_a_draft_withdrawn_while_it_is_stored_is_not_kept(store, bus, redis_c):
     await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "draft", completed=False)])["payload"]))
     await consume_segments(store, bus)
