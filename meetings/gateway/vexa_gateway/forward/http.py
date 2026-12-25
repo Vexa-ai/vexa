@@ -28,8 +28,10 @@ CONNECT_RETRY_WINDOW_S = 20.0
 _CONNECT_BACKOFF_S = (0.25, 0.5, 1.0, 2.0)
 
 #: The whole of a buffered forward, from the request's arrival, its admission and connection attempts included,
-#: when the caller names no deadline: the client's own deadline holds each phase of one attempt only. The MCP's
-#: tool call waits 35 s, so it still gets the gateway's answer that names the hop.
+#: when the caller names no deadline, and the forward client's own deadline for each phase of one attempt.
+#: THE HOPS ARE ORDERED (Vexa-ai/vexa#1783): each inner hop gives up before the one that called it, so the
+#: hop that was slow is the one that says so — the MCP tool call waits 35 s (vexa_mcp.register.TOOL_TIMEOUT_S),
+#: this forward 30 s, the credential broker's call to a connected service 12 s.
 FORWARD_BUDGET_S = 30.0
 
 #: Answer headers the MCP transport is carried by. Dropping `mcp-session-id` would break the session.
