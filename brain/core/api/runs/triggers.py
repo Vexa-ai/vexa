@@ -482,10 +482,13 @@ class Triggers:
 
     def body_after(s, me, n, b):
         """the body the edit event b left on the node n, read as me: n's own when b made its current revision, else the body at b's
-        revision, from the node's history. Not readable there (not kept, me holds no change, or the read failed): n's own body"""
+        revision, from the node's history. Not readable there (not kept, me holds no change, or the read failed): n's own body. A read
+        refused for now raises: it says nothing of the revision, and fire() is tried again (busy_past)."""
         if not forms.is_int(b.get("rev")) or b["rev"] == n.get("rev"): return records_nodes.body_of(n)
         try: return records_nodes.body_of(records_nodes.get_revision(me, n["id"], b["rev"]))
-        except Exception: return records_nodes.body_of(n)   # a database error too: the event is still fired, as before
+        except Exception as e:
+            errors.raise_busy(e)
+            return records_nodes.body_of(n)   # a database error too: the event is still fired, as before
 
     def busy_past(s, k, me, ev, f):
         """fire() refused for now on the event k = (event id, run_as) -> True when the automation it was matching has now been refused
