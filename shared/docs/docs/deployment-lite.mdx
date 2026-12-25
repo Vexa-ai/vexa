@@ -53,7 +53,8 @@ Make API keys under **API Keys** on the dashboard's Profile page. With a mail re
 Microsoft client set, the login page offers those too, for existing accounts only unless
 `ALLOW_REGISTRATIONS=true`: see [Authentication](/authentication#who-may-sign-in-to-the-dashboard).
 
-Pass `-e VEXA_ADMIN_EMAILS=you@example.com` to name the instance's administrators.
+Name the instance's administrators with `VEXA_ADMIN_EMAILS=you@example.com` in the `.env` that Lite reads (or
+`-e VEXA_ADMIN_EMAILS=…` on a `docker run` of your own), then run `make lite` again.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
@@ -124,7 +125,7 @@ database inside it), and on an unset password or one published in this repositor
 The dashboard's signing secret has no default. Leave `NEXTAUTH_SECRET` unset and the container
 mints one on first boot and keeps it in `/var/lib/vexa/state` (the `vexa-lite-state` volume under
 `make lite`); or set it in `.env` to a value of at least 32 bytes (`openssl rand -hex 32`). The
-entrypoint refuses a shorter value or one published in this repository.
+dashboard refuses to start on a shorter value or one published in this repository.
 
 **The admin API** listens on the container's loopback only. If your own control plane creates users and
 keys from another container, set `ADMIN_API_HOST=0.0.0.0` and `ADMIN_TOKEN`, put both containers on a

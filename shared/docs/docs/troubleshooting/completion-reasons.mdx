@@ -222,7 +222,8 @@ The run ends at once as `failed` / `awaiting_admission_rejected`, and its reason
 - **What you can try:** a bot [signed in](/authenticated-bots) to a Zoom account of its own
   (`make login AUTH_PLATFORM=zoom`). Whether that passes the page has not been proven. For meetings of your own Zoom
   account there is also the experimental [native SDK path](/deployment-zoom-sdk).
-- Otherwise ask the host to record the meeting and [upload the recording](/api/meetings#upload-a-recording).
+- Otherwise, where the deployment switches on `meeting_upload` ([Feature switches](/configuration#feature-switches)), ask the
+  host to record the meeting and [upload the recording](/api/meetings#upload-a-recording).
 
 ### `left_alone` is a silence verdict, not a headcount
 

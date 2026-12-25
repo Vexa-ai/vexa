@@ -76,8 +76,9 @@ The only thing that changes between platforms is the `platform` value.
 
     Zoom needs the whole `meeting_url`; the number alone is a `422`.
 
-    Zoom joins via the **web client**; the native SDK / OBF-token path is not
-    carried and returns with the Zoom track — see [Roadmap → Status](/roadmap/status).
+    Zoom joins via the **web client**. A native Meeting SDK path exists only as an operator-supplied
+    experiment ([Native SDK evaluation](/deployment-zoom-sdk)); OBF/ZAK authorized join is not carried —
+    see [Roadmap → Status](/roadmap/status).
   </Tab>
   <Tab title="Microsoft Teams">
     ```bash

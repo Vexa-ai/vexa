@@ -37,4 +37,7 @@ Set `VEXA_JITSI_SERVERS`, a list of servers with the user each belongs to and th
 API: with Docker Compose or Lite in `.env` (Lite hands the whole file to its container), with Helm under `meetingApi.extraEnv`, since the chart has no value of its own for it. The Jitsi
 administrator points the server at Vexa and installs one small module that sends the names. The steps for both are in the
 README of the folder `meetings/meeting-api/vexa_meeting_api/platforms/jitsi_bridge` of the Vexa repository.
+If your server's name carries neither `jitsi` nor a `meet` label (such as `calls.example.org`), also list it in
+`VEXA_JITSI_HOSTS`, comma-separated, or its links are not recognised.
+
 End-to-end encrypted rooms cannot be transcribed.

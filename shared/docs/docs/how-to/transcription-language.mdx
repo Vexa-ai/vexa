@@ -59,7 +59,7 @@ list 99. A key with scope `bot` or `tx` can read it.
 |---|---|---|
 | **Meeting** | `language` / `allowed_languages` on `POST /bots`; the same arguments of the MCP tool `request_meeting_bot` | whoever sends the bot |
 | **Person** | `PUT /user/transcription` | each person, for their own bots |
-| **Your history** | off unless the deployment sets `VEXA_LANGUAGE_HISTORY_TIER=on`; then, with no person default, the languages your last 10 finished meetings were spoken in (each at least 5% of their lines, 2 or 3 of them) | the operator switches it on |
+| **Your history** | off unless the deployment sets `VEXA_LANGUAGE_HISTORY_TIER=on` in meeting-api's own environment (Compose and Helm do not pass it from `.env` or the chart's values; on Helm use `meetingApi.extraEnv`); then, with no person default, the languages your last 10 finished meetings were spoken in (each at least 5% of their lines, 2 or 3 of them) | the operator switches it on |
 | **Deployment** | Helm `meetingApi.transcriptionLanguage` / `meetingApi.transcriptionAllowedLanguages`; env `DEFAULT_TRANSCRIPTION_LANGUAGE` / `DEFAULT_TRANSCRIPTION_ALLOWED_LANGUAGES` | the operator |
 
 The first level that sets anything decides the whole setting: **meeting, then person, then your

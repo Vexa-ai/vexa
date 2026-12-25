@@ -69,7 +69,7 @@ old names, 0.15 only under the new ones.
 - **If you skip it:** the images of 0.15 are not found.
 - **Do:** change those names to `vexaai/vexa-*` and add the new repositories to a mirror's
   allow-list. The MCP service's source moved from `core/meetings/services/mcp` to
-  `core/gateway/services/mcp`. The full table is in [Image names](/upgrade-image-names).
+  `core/gateway/services/mcp` in 0.13, and is at `meetings/clients/mcp` in 0.15. The full table is in [Image names](/upgrade-image-names).
 
 ### Database schema
 
@@ -345,6 +345,9 @@ flows service: see [Upgrading to 0.15](/upgrade-to-0-15).
 
 ### Unproven features are off by default
 
+In 0.15 the switches and their names are those of [Feature switches](/configuration#feature-switches); the list
+below is 0.13's.
+
 Features that are built but not yet proven ship behind switches, and the release default is **off**:
 `shared_chats`, `notifications`, `calls`, `crm`, `browser_bots`, `folder_drop`, `chat_history_tools`,
 `calendar_write`, `workspace_forget` and `agent_messages`.
@@ -497,11 +500,11 @@ On without configuration:
 
 None of these is on until you configure it:
 
-- **Calls** in a chat with other people, on the deployment's own LiveKit server: Compose profile
+- **Calls**, optional and self-hosted, on the deployment's own LiveKit server: Compose profile
   `calls` (`docker compose --profile calls up -d livekit`) with `LIVEKIT_URL`, `LIVEKIT_API_KEY` and
   `LIVEKIT_API_SECRET` in `.env`; Helm `livekit.enabled: true` and `livekit.url`; not in Lite. The
-  firewall must admit the UDP media range. Also switch on `calls` in `VEXA_FEATURES`. See
-  [Calls](/how-to/calls).
+  firewall must admit the UDP media range. In 0.13 they also needed `calls` in `VEXA_FEATURES`; 0.15
+  has no such switch and keeps calls off until the server is set up. See [Calls](/how-to/calls).
 
 - **Minutes**, the terminal's chat, meetings and workspaces.
 - **Connections**: Gmail, Calendar, Git and custom services, held by the new credential broker
@@ -510,7 +513,8 @@ None of these is on until you configure it:
 - **Sign-in by emailed link**: set `NEXTAUTH_URL` (Helm `terminal.publicUrl`) and the
   `VEXA_MAIL_SMTP_*` relay. See [Publishing behind a reverse proxy](/deployment#publishing-behind-a-reverse-proxy).
 - **Sign-in through your own OpenID Connect provider** (ADFS, Keycloak), and
-  `VEXA_SIGNIN_METHODS` (Helm `terminal.signinMethods`) to offer only some doors.
+  `VEXA_SIGNIN_METHODS` (Helm `terminal.signinMethods`) to offer only some doors. Both left with the
+  terminal in 0.15: see [Upgrading to 0.15](/upgrade-to-0-15#settings-that-have-no-effect-any-more).
 - **Bot mailbox on any IMAP server**, not only Gmail: `VEXA_MAIL_IMAP_*` (Helm `flows.mail.imap`).
 - **Transcription language** per deployment, person and meeting (Helm
   `meetingApi.transcriptionLanguage`).

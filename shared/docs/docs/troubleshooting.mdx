@@ -26,7 +26,8 @@ curl -H "X-API-Key: $API_KEY" "$API_BASE/bots/status"
   handshake. Fix: set `BROWSER_IMAGE=vexaai/vexa-bot:${IMAGE_TAG}` in `.env`, as `.env.example` has it, and
   run `make all` again. For a bot you build yourself: `make bot`, and point `BROWSER_IMAGE` at the built tag.
 - **Bad meeting id** — `native_meeting_id` is the id *inside* the join URL (e.g. `abc-defg-hij`), not the
-  whole URL. Wrong platform value also fails: use `google_meet`, `zoom`, or `teams`.
+  whole URL. Wrong platform value also fails: use `google_meet`, `zoom`, `teams` or `jitsi` (`discord` and
+  `nextcloud_talk` where the operator allows them).
 - **Waiting room / admission** — on Meet and Teams the bot may be parked in a lobby until a host admits
   it. Admit it like any guest. A run that ended in the lobby says so:
   [`awaiting_admission_timeout` or `awaiting_admission_rejected`](/troubleshooting/completion-reasons),
@@ -41,7 +42,7 @@ curl -H "X-API-Key: $API_KEY" "$API_BASE/bots/status"
   `ResolveMeetingSpace` or `CreateMeetingDevice`. No host was asked, so admitting the bot can't
   fix it. The bot knocks up to 10 times by itself, and up to 3 bots are tried. If Meet refuses them all, the
   run ends `platform_join_refused`, its reason text (`data.reason`) contains
-  `google_meet_join_refused`, and the failure is attributed to the platform, not to your host.
+  `google_meet_join_refused`, and the failure is counted on Vexa's side (`system_fault`), not your host's.
   Send the bot again later. When Meet answers that the meeting does not admit guests joining from a
   browser, the bot stops at once and its reason text says so. Details:
   [A join Google Meet refuses](/troubleshooting/completion-reasons#a-join-google-meet-refuses-google_meet_join_refused).
@@ -62,8 +63,8 @@ curl -H "X-API-Key: $API_KEY" "$API_BASE/bots/status"
   guests to verify by email code or sign in. Teams refuses the bot without asking the host, so nobody
   can admit it. The run ends at once as `awaiting_admission_rejected`, attributed to the platform. Ask
   the organizer to allow anonymous guests in the meeting options.
-- **Concurrency cap** — a user can run at most `max_concurrent_bots` bots at once (set when the user was
-  created). Stop an existing bot or raise the cap.
+- **Concurrency cap** — a user can run at most as many bots at once as their account's cap allows; the
+  operator sets it and can change it. Stop an existing bot, or ask the operator to raise the cap.
 
 ## Authenticated bot fails or joins signed-out
 
@@ -205,7 +206,7 @@ of audio.
   `loudest_skipped` that of the loudest window not sent because it held no speech: a level well above
   silence there is worth a look.
 - `[TranscriptionClient] timeout (attempt n/4)` lines mean requests are outliving
-  `BOT_STT_TIMEOUT_SEC` (default 90 s). Raise it, or move to a faster backend. Requests that answer
+  `BOT_STT_TIMEOUT_SEC` (default 90 s). Raise it, up to 300 s, or move to a faster backend. Requests that answer
   within it are waited for, however long they take.
 - Repeated `[SpeakerStreams] [FILTERED] Hallucination … 10 characters` lines on short windows are the
   STT answering near-silence, often with "Thank you.". The log gives the length and never the words. They are filtered out and are not missing speech.
@@ -263,8 +264,9 @@ to every spawned bot.
   flight never exceed the gate's bound", "a hung request gets one duplicate beside it, not a chain of
   them", "the loss line names the missing time range"). Ungated beyond the package suites: reviewed.
 - **P7, configuration by environment.** The new keys are declared in the runtime's `config.v1`
-  contract and forwarded the same way as the existing `BOT_SPEAKER_*` keys. A timeout under 20 s is
-  refused with a warning, and the default stays in force. Gates: `gate:config-contract` and the bot
+  contract and forwarded the same way as the existing `BOT_SPEAKER_*` keys. The runtime refuses to start
+  with a timeout under 20 s or over 300 s and names the range; a bot given such a value any other way
+  logs a warning and keeps the 90 s default. Gates: `gate:config-contract` and the bot
   `config` test.
 - **Data ownership.** This check sends and stores no audio of its own. What a meeting does leave is listed in
   [What is stored](/security-compliance#what-is-stored-and-by-what-default). The coverage line carries durations and two loudness
@@ -394,7 +396,8 @@ workaround is a container restart.
 - Port already in use → override the host port (e.g. `API_GATEWAY_HOST_PORT`) in `meetings/shared/deploy/compose/.env`.
 - Stop and restart: `make down`, then `make all`. Compose `make down` keeps data volumes.
   To deliberately wipe the stack, use `make destroy DESTROY=yes`, then
-  `make all`. Destroy removes the database, recordings and Redis data.
+  `make all`. Destroy removes every volume of the stack: the database, recordings and Redis data, the connection
+  broker's state and keys (saved bot accounts and connections), and the identity and ticket signing keys.
 - Storage readiness failed → inspect `docker compose -p vexa-v012 logs storage-init` from
   `meetings/shared/deploy/compose`. The failure names the configured endpoint, bucket and failed operation.
   Check credentials and bucket/probe permissions. After a MinIO upgrade, old recordings remain
