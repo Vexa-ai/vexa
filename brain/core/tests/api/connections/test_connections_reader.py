@@ -79,8 +79,12 @@ C.add("a lim past 500 falls back to 200", len(reader.reader_read(ME, NODE, "tran
 C.add("a pick that names no list is refused", fails(lambda: reader.reader_read(ME, NODE, "transcript.get", "/id"), 404))
 C.add("a pick that is not a pointer is refused", fails(lambda: reader.reader_read(ME, NODE, "transcript.get", "segments[0]"), 400))
 # the broker's refusal comes back as the core's
-broker.door_request = lambda *x, **k: (409, {"error": "connect first"})
+broker.door_request = lambda *x, **k: (409, {"status": "refused", "reason": "connect first"})
 C.add("no Grant: the door's 409 comes back", fails(lambda: reader.reader_read(ME, NODE, "transcript.get"), 409))
+def words(f):
+    try: f()
+    except FakeServer.Fail as e: return e.msg
+C.add("no Grant: the refusal says why", words(lambda: reader.reader_read(ME, NODE, "transcript.get")) == "connect first")
 # connections off: nothing at all
 calls.CFG = None
 C.add("connections off: not found", fails(lambda: reader.reader_read(ME, NODE, "transcript.get"), 404))

@@ -144,7 +144,7 @@ def reader_read(me, tid, call, pick=None, after=None, lim=None, args=None):
     args = reader_args(got[2], d["reader_calls"][call], {})
     if args is None: raise errors.Fail(404, "not found")
     st, a = broker.door_request(got[0], d["connection"], call, args, d["automation"], d["broker"], by=me)
-    if st != 200: raise errors.Fail(st, (a or {}).get("error") if isinstance(a, dict) else "the connection refused", reason="connection")
+    if st != 200: raise errors.Fail(st, str(a.get("reason") or "the connection refused") if isinstance(a, dict) else "the connection refused", reason="connection")
     if pick is None: return a
     return pick_list(a, pick, after, lim)
 
