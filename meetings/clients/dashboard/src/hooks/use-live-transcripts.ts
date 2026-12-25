@@ -35,7 +35,8 @@ interface UseLiveTranscriptsReturn {
 const PING_INTERVAL = 25000; // 25 seconds
 const INITIAL_RECONNECT_DELAY = 1000; // 1 second
 const MAX_RECONNECT_DELAY = 30000; // 30 seconds
-const MAX_RECONNECT_ATTEMPTS = 10;
+// The gateway closes with these when the key may not follow the meeting; asking again cannot help.
+const REFUSED_CLOSE_CODES = new Set([4401, 4403]);
 
 /**
  * Hook for managing live transcript updates via WebSocket.
@@ -64,6 +65,10 @@ export function useLiveTranscripts(
   const mountedRef = useRef(true);
   const reconnectAttemptsRef = useRef(0);
   const bootstrappedRef = useRef(false);
+  // The text on the page may lack lines: the first load failed, or the socket was closed for a while.
+  const staleRef = useRef(false);
+  // While the text is loaded again, what the socket brings waits here, to be applied on top of it.
+  const heldRef = useRef<MessageEvent[] | null>(null);
 
   // Store refs for stable callbacks
   const onStatusChangeRef = useRef(onStatusChange);
@@ -113,8 +118,19 @@ export function useLiveTranscripts(
       bootstrappedRef.current = true;
     } catch (error) {
       console.error("[LiveTranscripts] Bootstrap from REST API failed:", error);
-      // Continue anyway - WebSocket will provide segments
+      // Continue anyway - WebSocket will provide segments, and the next connect loads it again
       bootstrappedRef.current = true;
+      staleRef.current = true;
+    }
+  }, [platform, nativeId, bootstrapTranscripts]);
+
+  // Load the whole text again, for the lines said while the socket was closed.
+  const reloadFromRest = useCallback(async () => {
+    try {
+      bootstrapTranscripts(await vexaAPI.getTranscripts(platform, nativeId));
+      staleRef.current = false;
+    } catch (error) {
+      console.error("[LiveTranscripts] Reload from REST API failed:", error);
     }
   }, [platform, nativeId, bootstrapTranscripts]);
 
@@ -192,7 +208,7 @@ export function useLiveTranscripts(
       const ws = openLiveSocket(wsUrl, authToken);
       wsRef.current = ws;
 
-      ws.onopen = () => {
+      ws.onopen = async () => {
         if (!mountedRef.current) return;
 
         console.log("[LiveTranscripts] Connected");
@@ -215,9 +231,26 @@ export function useLiveTranscripts(
             ws.send(JSON.stringify({ action: "ping" }));
           }
         }, PING_INTERVAL);
+
+        // Subscribed first, so nothing said during the load is missed; then the load, then what came meanwhile.
+        if (staleRef.current) {
+          heldRef.current = [];
+          await reloadFromRest();
+          const held = heldRef.current ?? [];
+          heldRef.current = null;
+          for (const event of held) handleMessage(event);
+        }
       };
 
       ws.onmessage = (event) => {
+        if (heldRef.current) {
+          heldRef.current.push(event);
+          return;
+        }
+        handleMessage(event);
+      };
+
+      function handleMessage(event: MessageEvent) {
         if (!mountedRef.current) return;
 
         try {
@@ -292,7 +325,7 @@ export function useLiveTranscripts(
         } catch (error) {
           console.error("[LiveTranscripts] Failed to parse message:", error);
         }
-      };
+      }
 
       ws.onerror = (event) => {
         // WebSocket onerror events are often empty - actual error details come from onclose
@@ -354,25 +387,28 @@ export function useLiveTranscripts(
           pingIntervalRef.current = null;
         }
 
-        // Auto-reconnect if not intentionally closed
+        staleRef.current = true;
+
+        if (REFUSED_CLOSE_CODES.has(event.code)) {
+          shouldReconnectRef.current = false;
+          setConnectionError("This key may not follow the meeting live.");
+          return;
+        }
+
+        // Auto-reconnect if not intentionally closed, for as long as the page is open
         if (shouldReconnectRef.current && event.code !== 1000) {
           reconnectAttemptsRef.current += 1;
           const attempts = reconnectAttemptsRef.current;
           setReconnectAttempts(attempts);
 
-          if (attempts <= MAX_RECONNECT_ATTEMPTS) {
-            const delay = getReconnectDelay(attempts);
-            console.log(`[LiveTranscripts] Reconnecting in ${delay}ms (attempt ${attempts}/${MAX_RECONNECT_ATTEMPTS})`);
+          const delay = getReconnectDelay(attempts);
+          console.log(`[LiveTranscripts] Reconnecting in ${delay}ms (attempt ${attempts})`);
 
-            reconnectTimeoutRef.current = setTimeout(() => {
-              if (mountedRef.current && shouldReconnectRef.current) {
-                connect();
-              }
-            }, delay);
-          } else {
-            console.log("[LiveTranscripts] Max reconnect attempts reached");
-            setConnectionError("Connection lost. Max reconnect attempts reached.");
-          }
+          reconnectTimeoutRef.current = setTimeout(() => {
+            if (mountedRef.current && shouldReconnectRef.current) {
+              connect();
+            }
+          }, delay);
         }
       };
     } catch (error) {
@@ -392,6 +428,7 @@ export function useLiveTranscripts(
     updateMeetingStatus,
     addChatMessage,
     getReconnectDelay,
+    reloadFromRest,
     cleanup,
   ]);
 
@@ -406,6 +443,7 @@ export function useLiveTranscripts(
       setReconnectAttempts(0);
       reconnectAttemptsRef.current = 0;
       bootstrappedRef.current = false;
+      staleRef.current = false;
       return;
     }
 
