@@ -1,15 +1,10 @@
 /**
- * @vexa/teams-capture — MS Teams' contribution to the mixed lane.
- *
- * Like Zoom, Teams delivers one mixed audio stream (captured by
- * @vexa/mixed-capture-core); this module provides the WHO signal:
- *   - createTeamsSpeakers: watches Teams' voice-level "blue-square" outline to
- *     detect the active speaker → a mixed-capture.v1 `hint` (kind 'dom-outline').
- *   - createTeamsChat: reads the chat panel (content tier).
- *   - createTeamsCaptions: reads Teams' live closed captions when they are ON —
- *     an ALTERNATIVE speaker-attribution SOURCE (Teams attributes each caption to
- *     a named participant itself). Best-effort and DIAGNOSTIC in this iteration:
- *     it feeds neither the transcript nor the mixed-pipeline name binder.
+ * The front door of @vexa/teams-capture. Teams gives one mixed audio stream (from
+ * @vexa/mixed-capture-core); this module says who speaks and what is written.
+ *   - createTeamsSpeakers: a hint when a participant's voice-level outline starts or stops.
+ *   - createTeamsChat: each new chat message once.
+ *   - createTeamsCaptions: Teams' live captions, for diagnostics only; they feed neither the
+ *     transcript nor the naming.
  */
 export { createTeamsSpeakers } from './speakers/watcher.js';
 export { teamsNameFromStream, plausibleNameFromLeaves } from './speakers/tile-name.js';

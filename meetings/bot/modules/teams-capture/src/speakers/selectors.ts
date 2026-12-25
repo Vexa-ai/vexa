@@ -1,15 +1,19 @@
 /**
- * Every selector the speaker watcher uses; the one place they are written.
- *
- * Teams changes its page between releases, so each list is tried in order, the most exact first.
- * Other modules that need a Teams selector import it from here.
+ * The selectors the speaker watcher uses. Teams changes its page between releases, so each list is
+ * tried in order, the most exact first.
  */
+
+/** The element Teams animates while a participant's microphone carries sound. A tile without it
+ *  can never produce a hint. */
+export const VOICE_LEVEL_SELECTOR = '[data-tid="voice-level-stream-outline"]';
+/** The wrapper that holds one participant's stream; its data-tid carries the display name. */
+export const STREAM_WRAPPER_SELECTOR = '[data-stream-type][data-tid]';
 
 /** Where a participant may be on the page. The voice-level outline and its stream wrapper come
  *  first: they join the speaking signal to the name without depending on the gallery layout. */
 export const teamsParticipantSelectors: string[] = [
-  '[data-tid="voice-level-stream-outline"]',
-  '[data-stream-type][data-tid]',
+  VOICE_LEVEL_SELECTOR,
+  STREAM_WRAPPER_SELECTOR,
   '[data-tid*="participant"]',
   '[aria-label*="participant"]',
   '[data-tid*="roster"]',
@@ -70,11 +74,6 @@ export const teamsMeetingContainerSelectors: string[] = [
   'body',
 ];
 
-/** The element Teams animates while a participant's microphone carries sound. A tile without it
- *  can never produce a hint. */
-export const VOICE_LEVEL_SELECTOR = '[data-tid="voice-level-stream-outline"]';
-/** The wrapper that holds one participant's stream; its data-tid carries the display name. */
-export const STREAM_WRAPPER_SELECTOR = '[data-stream-type][data-tid]';
 /** Ancestors stable enough to stand for one participant when there is no stream wrapper. */
 export const STABLE_PARTICIPANT_ROOT_SELECTOR = [
   '[data-participant-id]',
