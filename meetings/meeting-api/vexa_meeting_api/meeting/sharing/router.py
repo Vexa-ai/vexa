@@ -51,8 +51,8 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
     # --- The OWNER's side of a share: who can read this meeting, and taking it back.
     #
     # Minting and redeeming existed; seeing who holds the capability and revoking it did not, so a
-    # share was a one-way door. These four routes are owner-scoped by ROW id exactly like the mint
-    # above — a row that is not the caller's 404s like an unknown one — and the rule they apply is
+    # share was a one-way door. These four routes are owner-scoped by ROW id exactly like the share
+    # mint below — a row that is not the caller's 404s like an unknown one — and the rule they apply is
     # `share_access` (pure, shared with the fake store). Removing someone takes their id out of
     # `transcript_viewers`, the set every read path consults: REST reads refuse them at once, and the
     # two live paths (agent-api's SSE, the gateway `/ws`) re-check access while open and end the
@@ -121,8 +121,8 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
         return JSONResponse(content=view)
 
     # --- POST /meetings/{platform}/{native_meeting_id}/workspace → BIND the meeting to a shared workspace
-    # (meetings.data.workspace_id). Owner-scoped. Members of that workspace can then subscribe to this
-    # meeting's live transcript feed (authorize_subscribe branch b). Many meetings → one workspace. ---
+    # (meetings.data.workspace_id). Owner-scoped. Members of that workspace can then follow its live
+    # transcript. Many meetings → one workspace. ---
     @router.post("/meetings/{platform}/{native_meeting_id}/workspace", dependencies=[Depends(require_person)])
     async def bind_workspace(
         platform: str,
@@ -226,7 +226,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
     #
     # Route ordering / shadowing: this path is THREE segments (`meetings/{id}/share`) and the pair
     # route is FOUR — Starlette compiles a full-path regex per route, so on segment count alone
-    # neither can swallow the other, the same property the gateway's by-row-id notes rely on. The
+    # neither can swallow the other. The
     # `meeting_id: int` annotation is belt-and-braces: a non-numeric id is refused by validation here
     # rather than being resolved as some other kind of name. Registered BEFORE the pair route anyway,
     # matching the `by-id` precedent at the top of this file.
