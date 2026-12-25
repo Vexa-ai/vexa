@@ -20,7 +20,7 @@ SET_BOT_IMAGE_OF_ENV = \
   _tag=$${IMAGE_TAG:-$$(_of IMAGE_TAG .env)}; _tag=$${_tag:-$$(_of IMAGE_TAG .env.example)}; \
   _bi=$$(_of BROWSER_IMAGE .env | sed "s/\$${IMAGE_TAG}/$$_tag/; s/\$$IMAGE_TAG/$$_tag/")
 
-.PHONY: signin-link stack-test stack-test-bot stack-test-mock stack-test-v010 provision-token up dev digest-audit down destroy help build ps logs bot _preflight _bot_check _creds_check _access _storage_note _old_install migrate-storage rotate-db-password
+.PHONY: signin-link stack-test stack-test-bot stack-test-mock stack-test-v010 provision-token up dev digest-audit down destroy help build ps logs bot _preflight _bot_check _creds_check _access _storage_note _failed_note _old_install migrate-storage rotate-db-password
 
 ## provision-token — mint (idempotently) an API token on this deployment.
 ## Needs ADMIN_TOKEN (the stack admin secret). Prints ONLY the token, so it pipes into a command:
@@ -111,7 +111,7 @@ up:
 	@echo "→ pulling the spawn-time bot image"; \
 	 $(SET_BOT_IMAGE_OF_ENV); \
 	 case "$$_bi" in vexaai/*) docker pull "$$_bi";; esac
-	$(COMPOSE) up -d --no-build || { $(MAKE) --no-print-directory _storage_note; exit 1; }
+	$(COMPOSE) up -d --no-build || { $(MAKE) --no-print-directory _storage_note; $(MAKE) --no-print-directory _failed_note; exit 1; }
 	@$(MAKE) --no-print-directory _storage_note
 	@$(MAKE) --no-print-directory _bot_check
 	@$(MAKE) --no-print-directory _creds_check
@@ -124,7 +124,7 @@ dev:
 	@$(MAKE) --no-print-directory _preflight
 	@./mint-dev-env.sh .env
 	@IMAGE_TAG=dev $(MAKE) --no-print-directory _old_install
-	IMAGE_TAG=dev $(COMPOSE) up -d --build || { $(MAKE) --no-print-directory _storage_note; exit 1; }
+	IMAGE_TAG=dev $(COMPOSE) up -d --build || { $(MAKE) --no-print-directory _storage_note; IMAGE_TAG=dev $(MAKE) --no-print-directory _failed_note; exit 1; }
 	@$(MAKE) --no-print-directory _storage_note
 	@# Every remaining step must RUN and the target must exit non-zero naming EVERY gap. A missing
 	@# bot image must not hide behind a stack that came up "healthy" (#718 C4).
@@ -146,6 +146,20 @@ OLD_RECORDINGS ?=
 _old_install:
 	@OLD_RECORDINGS="$(OLD_RECORDINGS)" DATABASE_VOLUME=$(PROJECT)_postgres-data $(REPO_ROOT)/meetings/shared/deploy/storage/old-install.sh \
 	  .env $(LEGACY_MINIO_VOLUME) $(PROJECT)_storage-data "make -C meetings/shared/deploy/compose migrate-storage" "make up"
+
+## _failed_note — after a failed start, name each service that stopped with an error, restarts or is unhealthy,
+## with the last errors in its log: the cause (a full disk, a refused setting) is there, not in compose's own message.
+_failed_note:
+	@$(COMPOSE) ps -a --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' 2>/dev/null \
+	 | awk '$$2 == "restarting" || ($$2 == "exited" && $$3 != "0") || $$4 == "unhealthy" || $$4 == "starting" { print $$1, $$4 }' \
+	 | while read -r s health; do \
+	     err=$$($(COMPOSE) logs --no-log-prefix --tail 300 "$$s" 2>/dev/null \
+	       | grep -iE 'fatal|error|panic|refused|permission denied|no space|cannot|failed' | tail -n 5); \
+	     if [ "$$health" = starting ] && [ -z "$$err" ]; then continue; fi; \
+	     echo ""; echo "✗ $$s did not start. The last errors in its log:"; \
+	     printf '%s\n' "$$err" | sed 's/^/    /'; \
+	     echo "  The whole log: docker compose -p $(PROJECT) logs $$s"; \
+	   done; true
 
 ## _storage_note — surface the latest storage WARNING or STOP without failing if logs are unavailable.
 _storage_note:
