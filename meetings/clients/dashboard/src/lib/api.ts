@@ -264,10 +264,12 @@ export const vexaAPI = {
     }
   },
 
-  // Update meeting data (title, notes, participants, languages)
+  // Write the person's own description of a meeting. The API stores a title on a row in any
+  // status (POST /meetings/{id}/annotate); notes, participants and languages have no route that
+  // stores them, so asking for one is refused here rather than sent to be refused there.
   async updateMeetingData(
-    platform: Platform,
-    nativeId: string,
+    _platform: Platform,
+    _nativeId: string,
     meetingId: string,
     data: {
       name?: string;
@@ -276,10 +278,15 @@ export const vexaAPI = {
       languages?: string[];
     }
   ): Promise<Meeting> {
-    const response = await fetch(withBasePath(`/api/vexa/meetings/${platform}/${nativeId}${meetingQuery(meetingId)}`), {
-      method: "PATCH",
+    const unstored = (["notes", "participants", "languages"] as const).filter((k) => data[k] !== undefined);
+    if (unstored.length > 0) {
+      throw new VexaAPIError(`The meeting's ${unstored.join(", ")} cannot be saved: only its title can.`, 422);
+    }
+    if (data.name === undefined) throw new VexaAPIError("Nothing to save.", 422);
+    const response = await fetch(withBasePath(`/api/vexa/meetings/${encodeURIComponent(meetingId)}/annotate`), {
+      method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ data }),
+      body: JSON.stringify({ title: data.name }),
     });
     const raw = await handleResponse<RawMeeting>(response);
     return mapRawMeeting(raw);

@@ -35,7 +35,7 @@ describe("calls by meeting link name the meeting row", () => {
     await vexaAPI.getChatMessages(PLAT, NATIVE, "11");
 
     expect(fetchMock.mock.calls.map((c) => [c[0], c[1]?.method ?? "GET"])).toEqual([
-      [`/api/vexa/meetings/${PLAT}/${NATIVE}?meeting_id=11`, "PATCH"],
+      ["/api/vexa/meetings/11/annotate", "POST"],
       [`/api/vexa/meetings/${PLAT}/${NATIVE}?meeting_id=11`, "DELETE"],
       [`/api/vexa/bots/${PLAT}/${NATIVE}/chat?meeting_id=11`, "GET"],
     ]);
