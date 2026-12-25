@@ -11,8 +11,8 @@ import unittest
 from unittest.mock import patch
 
 from core.api.runs.agent.assignment import Assignment
-from core.api.runs.agent.model_door import ListenerRefused
-from core.api.runs.agent.tasks import CloudTask
+from core.api.runs.agent.model_door import ListenerRefused, ResearchError
+from core.api.runs.agent.tasks import CloudTask, STOPPED, stop_code
 
 
 class TaskTest(unittest.TestCase):
@@ -222,6 +222,34 @@ class TaskTest(unittest.TestCase):
         with self.assertRaises(ListenerRefused):
             self.execute()
         self.assertFalse(self.seen)
+
+    def test_a_stop_says_why(self):
+        """the person reads what to do, the log names the reason, and neither holds the error's own text"""
+        class Stale(Exception):
+            status = 409
+        private = "text of a private record"
+        cases = [(ListenerRefused(code), code) for code in STOPPED] + [
+            (ListenerRefused(private), "unknown"), (ListenerRefused(None), "unknown"), (ListenerRefused(), "unknown"),
+            (ResearchError("budget_exceeded"), "budget_exceeded"), (ResearchError(private), "unknown"),
+            (Stale(private), "lost_race"), (TimeoutError(private), "unavailable"), (KeyError(private), "unknown")]
+        job = dict(id="4b1f2a52-6f0c-4a57-9d6c-0d1a7b1f0c11", rev=1, body=dict(submission="100.x"))
+        self.core.toolsession.new_session = lambda person: "session"
+        self.policy.update({name: name for name in ("claim", "report", "finish", "fail")})
+        self.tools.update({name: (dict(id=name, vouched=True),) for name in ("claim", "fail")})
+        self.agent.dispatch = lambda *a: (self.b, 100)
+        self.agent.bind = lambda *a: None
+        for error, code in cases:
+            sent = []
+            self.agent.call = lambda name, **args: sent.append((name, args)) or {"rev": 2}
+            with self.subTest(error=repr(error)), patch.object(self.agent, "execute", side_effect=error), \
+                    self.assertLogs(level="WARNING") as log:
+                self.assertEqual(stop_code(error), code)
+                self.agent.update(job, self.action)
+                self.assertEqual([name for name, _ in sent], ["claim", "fail"])
+                self.assertEqual(sent[1][1]["next"], STOPPED[code])
+                self.assertIn(" " + code, log.output[0])
+                self.assertNotIn(private, log.output[0] + str(sent))
+        self.assertTrue(all(len(words) <= 200 for words in STOPPED.values()))
 
 
 if __name__ == "__main__":

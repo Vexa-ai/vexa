@@ -3503,10 +3503,10 @@
    "offers": 1
   },
   "core/api/runs/agent/tasks.py": {
-   "budget": 2,
-   "job": 19,
+   "hold": 1,
+   "job": 20,
    "mcp": 10,
-   "model": 14,
+   "model": 13,
    "package": 2,
    "prompt": 1,
    "sources": 2,

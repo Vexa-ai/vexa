@@ -36,7 +36,7 @@ def fits(part, value):
 def events(request):
     """what a model service streams back: text, or one call of the last tool it was offered"""
     tools = json.loads(request.content).get("tools")
-    block = {"type": "tool_use", "id": "call_1", "name": tools[-1]["name"], "input": {}} if tools else {"type": "text", "text": ""}
+    block = {"type": "tool_use", "id": "call_1", "name": tools[-1]["name"], "input": {}, "caller": {"type": "direct"}} if tools else {"type": "text", "text": ""}
     delta = {"type": "input_json_delta", "partial_json": "{}"} if tools else {"type": "text_delta", "text": "Hello"}
     return [
         {"type": "message_start", "message": {"usage": {"input_tokens": 10}}},
@@ -159,3 +159,25 @@ def test_the_contract_names_no_one_who_serves_a_model():
     text = " ".join(p.read_text() for p in CONTRACT.rglob("*") if p.is_file()).lower()
     served = [part for name in inference.RATES for part in name.split("-") if part.isalpha()]
     assert not [word for word in [*served, httpx.URL(inference.URL).host.split(".")[-2]] if word in text]
+
+
+FIRST_ROUND = GOLDEN["accept-07-the-first-round-with-tools"]["value"]
+
+
+@pytest.mark.parametrize("extra, passes", [
+    ({"caller": {"type": "direct"}}, True), ({}, True),
+    ({"caller": {"type": "code_execution_20260120", "tool_id": "srvtoolu_1"}}, False), ({"caller": None}, False), ({"other": 1}, False)])
+def test_who_made_a_streamed_call(ask, service, extra, passes):  # noqa: F811
+    """a call the model makes itself passes, with no word of who made it; any other caller or field ends the turn"""
+    def answer(request):
+        stream = events(request)
+        stream[1]["content_block"].pop("caller")
+        stream[1]["content_block"].update(extra)
+        return httpx.Response(200, stream=httpx.ByteStream(b"".join(b"data: " + json.dumps(e).encode() + b"\n\n" for e in stream)))
+    service.answer = answer
+    last = said(ask(FIRST_ROUND))
+    if passes:
+        call, = last["answer"]["content"]
+        assert set(call) == {"type", "id", "name", "input"}
+    else:
+        assert last == {"status": "failed", "reason": "bad_model_response"}
