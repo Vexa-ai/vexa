@@ -14,6 +14,8 @@ import crypto from "node:crypto";
 const env = process.env;
 const PORT = Number(env.PORT || 8000);
 const TOKEN = env.TOKEN || "";
+// Without a key of its own it would take anyone's sound and pass it on to the speech service.
+if (TOKEN.length < 16) { console.error("TOKEN of 16 characters or more is required"); process.exit(2); }
 const USER = { user_id: 7, email: "room@example.test", name: "Room tester" };
 const PIECE_SEC = Number(env.PIECE_SEC || 5);
 const RATE = 16_000;
