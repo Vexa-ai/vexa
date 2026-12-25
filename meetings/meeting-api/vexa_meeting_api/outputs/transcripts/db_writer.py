@@ -75,7 +75,9 @@ async def flush_meeting_segments(
             await redis_c.delete(hash_key)
             await _leave_active_set(redis_c, meeting_id)
             return 0
-        await _store_or_rearm(redis_c, sink, meeting_id, batch)
+        if not await _store_or_rearm(redis_c, sink, meeting_id, batch):
+            log.info("db-writer: meeting %s takes no more words; %d segment(s) dropped", meeting_id, len(batch))
+            batch = []
         # Before the fields leave the hash: when it fails, the next tick reads them again and tries again.
         await _drop_withdrawn(redis_c, sink, meeting_id, batch, raw)
     if done_fields:
@@ -153,11 +155,12 @@ def _settled(raw: dict, threshold: float, now: datetime) -> "tuple[list[dict], l
     return batch, done_fields
 
 
-async def _store_or_rearm(redis_c, sink, meeting_id: int, batch: list[dict]) -> None:
-    """Store the batch. When that fails, re-arm the hash's expiry and raise: an ended meeting gets no
-    more appends, so a store that is down longer than the expiry would lose what is left."""
+async def _store_or_rearm(redis_c, sink, meeting_id: int, batch: list[dict]) -> bool:
+    """Store the batch; False when the store wrote nothing because the transcript takes no more words. When the
+    write fails, re-arm the hash's expiry and raise: an ended meeting gets no more appends, so a store that is down
+    longer than the expiry would lose what is left."""
     try:
-        await sink.upsert_segments(meeting_id, batch)
+        return await sink.upsert_segments(meeting_id, batch) is not False
     except Exception:
         try:
             await redis_c.expire(segments_hash_key(meeting_id), int(os.environ.get("REDIS_SEGMENT_TTL", "3600")))
