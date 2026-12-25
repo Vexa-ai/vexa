@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from core.api.runs.agent.research import Research
+from core.api.runs.agent_answers import selection
 
 MODEL = "claude-sonnet-4-6"
 
@@ -48,6 +49,12 @@ class WebTest(unittest.TestCase):
         r.update(job)
         self.assertEqual(tools[-1][0], "fail_agent_job")
         self.assertNotIn("save_web_update", [x[0] for x in tools])
+
+    def test_a_half_filled_profile_of_another_role(self):
+        def profile(role, model):
+            return dict(by="me", body=dict(kind="ModelProfile", role=role, connection="connection", model=model))
+        self.assertEqual(selection([profile("research", MODEL), profile("default", "")], "me", "research"), ("connection", MODEL))
+        self.assertIsNone(selection([profile("research", ""), profile("default", MODEL)], "me", "research"))
 
 
 if __name__ == "__main__":

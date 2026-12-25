@@ -49,8 +49,8 @@ def selection(profiles, person, role):
         if not isinstance(p, dict):
             continue
         if p.get("kind") == "ModelProfile" and p.get("role") in (role, "default"):
-            if not all(isinstance(p.get(k), str) and p[k] for k in ("connection", "model")):
-                return None
-            own.setdefault(p["role"], []).append((p["connection"], p["model"]))
+            complete = all(isinstance(p.get(k), str) and p[k] for k in ("connection", "model"))
+            # a half-filled profile leaves its own role unchosen, never the other
+            own.setdefault(p["role"], []).append((p["connection"], p["model"]) if complete else None)
     matches = own.get(role, own.get("default", []))
     return matches[0] if len(matches) == 1 else None
