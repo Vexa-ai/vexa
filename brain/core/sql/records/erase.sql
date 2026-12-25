@@ -263,7 +263,8 @@ BEGIN
        told AS (SELECT public.core_erased_rec(g.node, count(*)) AS facts FROM gone g GROUP BY g.node)
   SELECT coalesce(sum(t.facts), 0) INTO nf2 FROM told t;
   UPDATE public.fact SET by = '00000000-0000-0000-0000-000000000001'
-   WHERE (by = me OR by = ANY (t)) AND (source = 'core:erase' OR (source NOT IN ('core', 'erase') AND left(source, 5) <> 'core:'));
+   WHERE (by = me OR by = ANY (t)) AND (source = 'core:erase' OR (source NOT IN ('core', 'erase') AND left(source, 5) <> 'core:'))
+     AND EXISTS (SELECT 1 FROM public.node WHERE id = '00000000-0000-0000-0000-000000000001');   -- a brain without "all" keeps the tombstone's id
   DELETE FROM public.search_idx WHERE node = ANY (t);
   DELETE FROM public.node_end WHERE node = ANY (t);     -- side tables keyed by node, as search_idx and meter
   DELETE FROM public.core_carry WHERE node = ANY (t);
