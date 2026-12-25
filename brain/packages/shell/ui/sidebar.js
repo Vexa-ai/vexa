@@ -2234,7 +2234,7 @@ function mount(doc, root, opts) {
     [].forEach.call(n.querySelectorAll ? n.querySelectorAll("li.shell-pinned > .shell-unpin") : [], function (x) {
       x.addEventListener("click", function (ev) {
         ev.preventDefault(); ev.stopPropagation();
-        const id = x.parentNode.getAttribute("data-id"), ent = pinnedEntry(id);
+        const id = x.parentNode.getAttribute("data-id"), ent = id ? pinnedEntry({ id: id }) : null;
         if (!ent || !model || !opts.write) return;
         const ops = unpinOps(model.pins, ent, model);
         model = toggled(model, ent, false); drawNav(); drawPin();
