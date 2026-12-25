@@ -848,3 +848,17 @@ def test_config_is_explicit_and_fail_closed_when_enabled() -> None:
             }),
             "VEXA_SERVICE_AUTHORITY_SECRET": "fixture-secret",
         })
+
+
+def test_a_continued_meeting_s_new_run_is_not_admitted_by_its_earlier_run() -> None:
+    from vexa_meeting_api.bots.authority.minute_boundaries import _admitted_at
+
+    def step(to, at):
+        return {"to": to, "timestamp": at, "timestamp_source": "producer"}
+
+    trail = [step("joining", "2026-12-25T09:00:00Z"), step("active", "2026-12-25T09:01:00Z"),
+             step("completed", "2026-12-25T09:30:00Z"), step("joining", "2026-12-25T10:30:00Z"),
+             step("needs_help", "2026-12-25T10:31:00Z")]
+    assert _admitted_at({"data": {"status_transition": trail}}) is None
+    trail.append(step("active", "2026-12-25T10:32:00Z"))
+    assert _admitted_at({"data": {"status_transition": trail}}).isoformat().startswith("2026-12-25T10:32")
