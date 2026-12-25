@@ -4,6 +4,7 @@
 #   ./brain install <your address>   make the secrets (first time only), start everything, wait until it answers
 #   ./brain token [person id]        a token for the API and /mcp, valid one hour; the operator's when no id is given
 #   ./brain packages [names]          install packages as the operator (base shell starter when none are named)
+#   ./brain signin-link [address]    a sign-in link for the browser, valid ten minutes, once; yours when no address is given
 #   ./brain status                   what runs, and whether the Brain answers
 #   ./brain stop                     stop everything; the data stays
 #   ./brain uninstall --yes          stop everything and delete the data and the secrets of this install
@@ -75,7 +76,7 @@ install() {
   [ -z "${BRAIN_STACK_LABEL:-}" ] || setting BRAIN_STACK_LABEL "$BRAIN_STACK_LABEL"
   [ -z "${BRAIN_PULL:-}" ] || setting BRAIN_PULL "$BRAIN_PULL"
   if [ "$port" = 443 ]; then setting BRAIN_ORIGIN "https://$host"; else setting BRAIN_ORIGIN "https://$host:$port"; fi
-  google
+  google || signin_link
   if [ "$(id -u)" = 0 ]; then chown -R 10001:10001 secrets; fi
 
   say "2/6 the signing key of this Brain's tokens"
@@ -112,6 +113,9 @@ install() {
   say "  operator: $email (person $op)"
   if [ -n "$(value BRAIN_GOOGLE_CLIENT_ID)" ]; then
     say "  sign in: open $(value BRAIN_ORIGIN)/panel and sign in with Google as $email"
+  elif [ "$(value BRAIN_SIGNIN_LINK)" = 1 ]; then
+    say "  sign in: ./brain signin-link $email   prints a link for your browser (ten minutes, once)"
+    say "  the API and /mcp also take a token: ./brain token   (valid one hour)"
   else
     say "  sign-in in the browser is off (no Google client given; README.md, «Sign-in»)."
     say "  the API and /mcp take a token: ./brain token   (valid one hour)"
@@ -119,9 +123,23 @@ install() {
   [ "$(value EDGE_CERTIFICATES)" != local ] || say "  the certificate is Edge's own: your browser will warn once (README.md, «The certificate»)"
 }
 
-google() {   # Google sign-in, only when a client is given; nothing about it is set otherwise
-  local id=${GOOGLE_CLIENT_ID:-}
-  [ -n "$id" ] || return 0
+signin_link() {   # sign-in by a one-time link, when no Google client is given and the image knows it
+  setting BRAIN_SIGNIN_LINK ""
+  local image label; image=$(value BRAIN_IMAGE); label=$(value BRAIN_STACK_LABEL); label=${label:-brain}
+  if ! docker image inspect "$image" >/dev/null 2>&1 && [ "$(value BRAIN_PULL)" != never ]; then docker pull -q "$image" >/dev/null; fi
+  if ! docker run --rm --pull never --label "vexa.stack=$label" --entrypoint test "$image" -f /app/core/api/signin/link.py >/dev/null 2>&1; then
+    say "note: this image has no sign-in by link; the API takes a token (./brain token)"; return 0
+  fi
+  put secrets/api/session.key "$(random_hex)"
+  setting BRAIN_SESSION_KEY_FILE /run/brain/session.key
+  [ -n "$(value BRAIN_SESSION_EPOCH)" ] || setting BRAIN_SESSION_EPOCH "$(date +%s)"
+  setting BRAIN_SIGNIN_LINK 1
+}
+
+google() {   # Google sign-in, only when a client is given (or was given at an earlier install); nothing about it is set otherwise
+  local id=${GOOGLE_CLIENT_ID:-$(value BRAIN_GOOGLE_CLIENT_ID)}
+  [ -n "$id" ] || return 1
+  if [ -z "${GOOGLE_CLIENT_ID:-}" ]; then return 0; fi
   [ -r "${GOOGLE_CLIENT_SECRET_FILE:-}" ] || die "GOOGLE_CLIENT_SECRET_FILE: the file holding the client secret"
   [ "$(value BRAIN_HOST)" != localhost ] || say "note: Google sign-in on localhost works only in a browser on this machine"
   (umask 077; cp "$GOOGLE_CLIENT_SECRET_FILE" secrets/api/google_client_secret)
@@ -177,6 +195,13 @@ packages() {   # installs packages as the operator, from this clone's own commit
   say "installed: $names. Open $(value BRAIN_ORIGIN)/panel"
 }
 
+signin_link_cmd() {
+  [ -f .env ] || die "not installed here: ./brain install <your address>"
+  [ "$(value BRAIN_SIGNIN_LINK)" = 1 ] || die "sign-in by link is off here (Google sign-in is set, or the image has none)"
+  local addr=${1:-$(value BRAIN_OPERATOR_EMAIL)}
+  dc exec -T brain-api python -B -m core.api.signin.link "$addr"
+}
+
 status() {
   [ -f .env ] || die "not installed here: ./brain install <your address>"
   dc ps
@@ -187,6 +212,7 @@ case "${1:-}" in
   install) shift; install "$@";;
   token) shift; token "$@";;
   packages) shift; packages "$@";;
+  signin-link) shift; signin_link_cmd "$@";;
   status) status;;
   stop) dc down;;
   uninstall)
