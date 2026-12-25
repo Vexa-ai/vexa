@@ -86,3 +86,51 @@ def test_a_meeting_link_comes_only_from_a_meeting_host():
     assert video_link({"location": "https://zoom.us/j/123?pwd=x"}) == "https://zoom.us/j/123?pwd=x"
     assert video_link({"description": "join http://meet.google.com/x or https://evil.test/meet.google.com"}) is None
     assert video_link({"location": "https://user:pw@meet.google.com/x"}) is None
+
+
+def test_a_read_that_runs_out_of_pages_resumes_where_it_stopped(monkeypatch):
+    from credential_broker import calendar_sync
+    monkeypatch.setattr(calendar_sync, "PAGES_MAX", 2)
+    seen = []
+
+    def respond(req):
+        params = dict(req.url.params)
+        seen.append(params)
+        page = params.get("pageToken", "p1")
+        body = {"items": [{"id": "e-" + page, "status": "confirmed", "summary": page}]}
+        body.update({"p1": {"nextPageToken": "p2"}, "p2": {"nextPageToken": "p3"}, "p3": {"nextSyncToken": "tok-9"}}[page])
+        return httpx.Response(200, json=body)
+    now = datetime(2027, 3, 1, tzinfo=timezone.utc)
+    with httpx.Client(transport=httpx.MockTransport(respond)) as c:
+        first = calendar_changes({"access_token": "x"}, None, http=c, now=now)
+        second = calendar_changes({"access_token": "x"}, first["cursor"], http=c)
+    assert [e["event_id"] for e in first["items"]] == ["e-p1", "e-p2"] and not first["resync_required"]
+    assert first["cursor"] and len(first["cursor"]) <= 4096
+    assert [e["event_id"] for e in second["items"]] == ["e-p3"] and second["cursor"] == "tok-9"
+    resumed = seen[2]
+    assert resumed["pageToken"] == "p3" and "syncToken" not in resumed
+    assert (resumed["timeMin"], resumed["timeMax"]) == (seen[0]["timeMin"], seen[0]["timeMax"])
+
+
+def test_a_resume_cursor_that_cannot_be_read_asks_for_a_new_read():
+    def respond(req):
+        raise AssertionError("nothing is read for a cursor that cannot be read")
+    with httpx.Client(transport=httpx.MockTransport(respond)) as c:
+        for cursor in ("page:", "page:not-base64!", "page:" + "e30="):
+            assert calendar_changes({"access_token": "x"}, cursor, http=c) == {
+                "items": [], "cursor": None, "resync_required": True}
+
+
+def test_a_page_token_google_no_longer_takes_asks_for_a_new_read(monkeypatch):
+    from credential_broker import calendar_sync
+    monkeypatch.setattr(calendar_sync, "PAGES_MAX", 1)
+
+    def respond(req):
+        if "pageToken" in req.url.params:
+            return httpx.Response(400, json={"error": {"message": "Invalid page token"}})
+        return httpx.Response(200, json={"items": [], "nextPageToken": "p2"})
+    with httpx.Client(transport=httpx.MockTransport(respond)) as c:
+        first = calendar_changes({"access_token": "x"}, None, http=c, now=datetime(2027, 3, 1, tzinfo=timezone.utc))
+        again = calendar_changes({"access_token": "x"}, first["cursor"], http=c)
+    assert first["cursor"].startswith("page:")
+    assert again == {"items": [], "cursor": None, "resync_required": True}

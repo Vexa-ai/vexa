@@ -46,7 +46,7 @@ async def run_jitsi_relay(ws: WebSocket, server_id: str, door: str, *, dialer: S
             await _pump(ws, upstream)
     except (OSError, asyncio.TimeoutError) as error:
         log_event("jitsi_bridge_upstream_unreachable", audience="system", level="error", span="jitsi-bridge",
-                  fields={"error": type(error).__name__})
+                  fields={"error": type(error).__name__, "status": getattr(error, "status", None)})
         try:
             await ws.close(code=4502)
         except Exception:  # noqa: BLE001 - the caller may already be gone

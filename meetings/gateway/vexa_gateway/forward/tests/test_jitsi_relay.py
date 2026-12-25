@@ -6,6 +6,7 @@ from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from test_voice_relay import FakeDialer, _client
+from conftest import VALID_KEY, FakeAuthorizer, FakeDownstream, FakeRedis
 
 BEARER = {"authorization": "Bearer a-secret-made-for-this-test"}
 
@@ -66,3 +67,41 @@ def test_a_door_that_is_down_closes_and_the_bridge_tries_again():
         with pytest.raises(WebSocketDisconnect) as gone:
             ws.receive_text()
     assert gone.value.code == 4502
+
+
+
+@pytest.mark.parametrize("path, headers, event", [
+    ("/jitsi-bridge/office/stream?room=a", BEARER, "jitsi_bridge_upstream_unreachable"),
+    ("/voice-notes/vn-abc/stream", {"x-api-key": VALID_KEY}, "voice_note_upstream_unreachable")])
+@pytest.mark.parametrize("status", [404, 403])
+def test_a_door_that_refuses_the_upgrade_closes_like_one_that_is_down(path, headers, event, status):
+    """A meeting-api that answers the upgrade with an HTTP status (no such route, a refused identity), dialled by the
+    real client: the socket closes 4502 and the log keeps the status."""
+    from http import HTTPStatus
+    from threading import Thread
+
+    from websockets.sync.server import serve
+
+    from vexa_gateway import create_app
+    from vexa_gateway.adapters import WebsocketsDialer
+    from vexa_gateway.logs import capture
+
+    lines: list = []
+    with serve(lambda _: None, "127.0.0.1", 0,
+               process_request=lambda conn, _: conn.respond(HTTPStatus(status), "refused\n")) as upstream:
+        Thread(target=upstream.serve_forever, daemon=True).start()
+        port = upstream.socket.getsockname()[1]
+        app = create_app(FakeAuthorizer(), FakeDownstream(), FakeRedis(),
+                         meeting_api_url=f"http://127.0.0.1:{port}", voice_note_dialer=WebsocketsDialer())
+        capture(lines)
+        try:
+            with TestClient(app).websocket_connect(path, headers=headers) as ws:
+                with pytest.raises(WebSocketDisconnect) as gone:
+                    while True:
+                        ws.receive_text()
+        finally:
+            capture(None)
+            upstream.shutdown()
+    assert gone.value.code == 4502
+    logged = [line for line in lines if line["event"] == event]
+    assert logged and logged[0]["fields"]["status"] == status

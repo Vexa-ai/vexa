@@ -22,7 +22,7 @@ name, a single label) is refused before any lookup.
 |---|---|
 | `ssrf.py` | the canonical implementation (Python, stdlib only). Vendored verbatim into each Python image that fetches such a URL; `shared/checks/parity.json` fact `outbound-url-guard` fails the build when a copy differs. |
 | `outbound-url.schema.json` | the shape of the case table (sealed). |
-| `golden/outbound-url-vectors.json` | the case table: addresses, host names and URLs, each with its verdict. Both implementations' test suites read a byte-identical copy (fact `outbound-url-vectors`): meeting-api `tests/test_outbound_url_vectors.py` and `@vexa/transcribe-whisper` `src/tests/url-guard.test.ts`. |
+| `golden/outbound-url-vectors.json` | the case table: addresses, host names and URLs, each with its verdict. Both implementations' test suites read a byte-identical copy (fact `outbound-url-vectors`): meeting-api `tests/test_outbound_url_vectors.py` and `@vexa/transcribe-whisper` `src/tests/url-guard.test.ts`. The credential broker's `tests/test_ssrf_vectors.py` reads this file itself and holds the broker's copy of `ssrf.py`. |
 | `validate.mjs` | `gate:schema`: the golden and every copy a suite reads conform. |
 
 **Changing the rule:** edit `ssrf.py` and the table here, copy both verbatim over every site the
