@@ -48,7 +48,8 @@ def refuse_over_limits(limits, parts):
 def refuse_shared_provider(brain, made):
     """The broker runs one Connection for each credential provider, and for a provider two running Connections name it runs neither:
     so a coming Connection may not name a provider that a Connection in force names under another name, unless that one goes with
-    this request (it is one of the coming packages' own, in the release they replace)."""
+    this request (it is one of the coming packages' own, in the release they replace); nor may two coming Connections name one provider
+    under two names, whichever packages of the request they are in."""
     coming, names = {}, set()
     for _, parts in made:
         package = json.loads(parts["release.json"])["package"]
@@ -57,6 +58,9 @@ def refuse_shared_provider(brain, made):
                 body = json.loads(text)
                 names.add(body["name"])
                 provider = (body.get("credential") or {}).get("provider")
+                if provider in coming and coming[provider][1] != body["name"]:
+                    raise Refused("%s's Connection %s and %s's Connection %s name the same credential provider %s: the broker runs one "
+                                  "Connection a provider" % (coming[provider] + (package, body["name"], provider)))
                 if provider:
                     coming[provider] = (package, body["name"])
     if not coming:
