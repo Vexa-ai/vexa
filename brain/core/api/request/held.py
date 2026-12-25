@@ -1,4 +1,4 @@
-"""Requests that go on after their thread has returned: a socket kept for a stream, and an answer that another thread gives later."""
+"""Sockets the server leaves open after their request's thread returns, for a stream; whoever keeps one closes it."""
 
 SOCKETS: set = set()       # sockets the server leaves open when their request's thread returns; whoever keeps one closes it
 
