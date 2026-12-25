@@ -23,7 +23,7 @@ from vexa_meeting_api.outputs.transcripts.ports import RedisBus, TranscriptStore
 from vexa_meeting_api.bots.lifecycle.record import MeetingStore
 from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
 from vexa_meeting_api.bots.lifecycle.callbacks.router import mount_lifecycle
-from vexa_meeting_api.machinery.infra.logs import TraceMiddleware
+from vexa_meeting_api.machinery.infra.logs import TraceMiddleware, log_event as _log_event
 from vexa_meeting_api.release_version import VERSION
 
 
@@ -383,7 +383,7 @@ def create_app(
     # --- transcripts: transcripts + meetings + ws-authorize (api.v1) ---
     if transcript_store is None:
         transcript_store = _collector_fakes().InMemoryTranscriptStore()
-    collector_router = _build_collector_router(transcript_store, redis,
+    collector_router = _build_collector_router(transcript_store, redis, log_event=_log_event,
                                                calendar_sync_now=calendar_sync_now,
                                                calendar_sync_status=calendar_sync_status,
                                                artifact_object_deleter=_delete_recording_objects,
@@ -416,7 +416,6 @@ def create_app(
     # meeting. Composed over the same three ports as the routes above — the transcript store, the
     # recording repo and object storage — so an import lands every byte through its one writer.
     from vexa_meeting_api.outputs import bundle as _bundle
-    from vexa_meeting_api.machinery.infra.logs import log_event as _log_event
 
     app.include_router(_bundle.build_router(
         transcript_store, recording_repo, storage,
