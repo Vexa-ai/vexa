@@ -35,7 +35,8 @@ class Sites:
             if f.status != 404 or not web_paths.one_segment(m, p, qs): raise
         return s.root_answer(m, "/", q, "/?" + qs if qs else "/")
     def root_answer(s, m, p, q, full):
-        if p == "/" and not s.shell_map(): return s.shell(m, p, q, root=True)   # a brain with nothing installed says so at its root
+        if p == "/" and not s.shell_map() and not web_paths.WEBAPP_ORIGIN:   # a brain with nothing installed says so at its root
+            return s.shell(m, p, q, root=True)
         return s.shell(m, p, q, root=True) if p in s.shell_map() else s.by_path(p, full)
 
     def own_site(s):

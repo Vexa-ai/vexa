@@ -50,7 +50,9 @@ services:
     entrypoint: [/bin/sh, -c]
     command:
       - |
-        export MIGRATE_DSN="host=postgres dbname=state user=postgres password=$$(cat /run/brain/postgres.password)"
+        # the password goes by the environment, never in a command line that every user of the host can list
+        export PGPASSWORD="$$(cat /run/brain/postgres.password)"
+        export MIGRATE_DSN="host=postgres dbname=state user=postgres"
         /app/shared/deploy/run/entry migrate || exit 1
         # the worker's collections, for an image whose migrate does not make them yet (this clone's file; a second run writes nothing)
         psql "$$MIGRATE_DSN" -X -q -v ON_ERROR_STOP=1 -f /run/brain/worker-collections.sql > /dev/null

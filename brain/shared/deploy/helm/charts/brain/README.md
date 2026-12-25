@@ -82,6 +82,12 @@ in by a one-time link the operator prints in a brain-api pod (`python -m core.ap
 Secret and epoch. With neither, only a token signed with `signer.key` is let in, and the page signs nobody in. The broker needs one
 of the two.
 
+A person signed in by link has a member's standing, without the limits of a person invited from outside, for as long as
+`signinLink` is on; one person's session cannot be ended alone, only all of them by turning it off. A link is for people you
+would put on an allow-list. A person is made from the address, not from a Google account, so people who signed in with Google
+before are new, empty persons after a move to `signinLink`. With `signinLink`, the broker's Gmail and Calendar consent needs
+`broker.calendarClient`: the Google sign-in client it otherwise uses is not set.
+
 **6. The install.** The migrate job fills the database first and prints the operator's id. Without `migrate.firstOperatorEmail` helm
 stops before anything is made. Point the public address, with its TLS, at the Service `brain-api`, port 8080.
 

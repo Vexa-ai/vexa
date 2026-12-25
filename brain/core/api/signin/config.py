@@ -22,8 +22,8 @@ PICTURE = None                   # a profile picture's address: https on the pro
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 PERSON_NS = uuid.UUID("5b0c1d8e-3f47-5a21-9e6d-2c8b7f4a1e90")   # subject -> person id: uuid5(PERSON_NS, "<operator>:<sub>")
 LANDING = "/panel"
-ORIGIN_ENV = "PANEL_ORIGIN"
-LINK_ENV = "BRAIN_SIGNIN_LINK"   # 1: people sign in only by a link the operator's own command prints (link.py); no provider is set   # this site's own origin; server/app.py reads the same setting
+ORIGIN_ENV = "PANEL_ORIGIN"   # this site's own origin; server/app.py reads the same setting
+LINK_ENV = "BRAIN_SIGNIN_LINK"   # 1: people sign in only by a link the operator's own command prints (link.py); no provider is set
 BODY_CAP = 65536
 
 

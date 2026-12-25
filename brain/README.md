@@ -31,7 +31,7 @@ to stop or remove it.
 install provides: a Postgres server, its two logins, the public key that callers' tokens are checked with, and the panel's address.
 Then install the example packages as [`packages/README.md`](packages/README.md) shows.
 
-The image is published on Docker Hub as `vexaai/vexa-brain:<commit>`, one tag for each commit of branch 1.0 it was made from; the
+The image is published on Docker Hub as `vexaai/vexa-brain:<commit>`, tagged by the commit of branch 1.0 it was made from (not every commit has one); the
 compose install names the one it was tested with in `shared/deploy/compose/images.env`. To make one yourself, in `brain/`:
 
     docker build -f core/Dockerfile --build-arg BRAIN_BUILD=<label> -t brain:<label> .
