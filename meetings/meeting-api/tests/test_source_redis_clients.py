@@ -1,10 +1,10 @@
-"""#528 · B1 (meeting-api lane) — the standing gate: no bare Redis client construction.
+"""The standing check: no bare Redis client construction.
 
 A stdlib-``ast`` gate over ``vexa_meeting_api/**/*.py``. It fails on any Redis client construction
 (``redis.from_url`` / ``aioredis.from_url`` / any ``*.from_url`` alias, or ``Redis(...)`` /
 ``StrictRedis(...)``) whose kwargs lack BOTH ``socket_timeout`` AND ``health_check_interval`` — the
-"bare client" shape that, on the 2026-04-21 / 04-26 incidents, kept broken connections after a Redis
-outage until every service was manually restarted (no timeout → the socket never raises; no health
+"bare client" shape that keeps broken connections after a Redis outage
+until every service is restarted by hand (no timeout → the socket never raises; no health
 check → the pool never revalidates).
 
 Rooted at meeting_api only (the runtime lane has a twin at meetings/runtime/tests). Zero new deps —

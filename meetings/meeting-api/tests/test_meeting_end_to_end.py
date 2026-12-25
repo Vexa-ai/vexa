@@ -1,4 +1,4 @@
-"""DEEP INTEGRATION CASCADE — one meeting driven through the REAL meeting-api app, asserting the full
+"""One meeting driven through the REAL meeting-api app, asserting the full
 multi-module chain fires coherently end to end (not just each seam in isolation).
 
   POST /bots ─bots/spawn─► (workload spawned, session created)

@@ -1,4 +1,4 @@
-"""Adversarial robustness / failure-mode eval for meeting-api (0.12 maturity hardening).
+"""Adversarial robustness / failure-mode eval for meeting-api.
 
 Injects faults + concurrency into the SHIPPED code paths to assert graceful degradation
 (P18 fail-loud-but-attributable: a fault is SURFACED/logged, not silently swallowed AND not
