@@ -1,7 +1,7 @@
 [project]
 name = "vexa-admin-api"
 version = "0.15.3"
-description = "Identity service carve (admin-api: users, scoped tokens, /internal/validate) + the Group-1 backing-stack evals (postgres·redis·admin-api)."
+description = "Identity: accounts, API keys and sessions, and POST /internal/validate, which the Gateway asks for every call."
 requires-python = ">=3.11"
 dependencies = [
     "sqlalchemy>=2.0",
