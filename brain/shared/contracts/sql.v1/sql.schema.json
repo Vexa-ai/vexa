@@ -808,10 +808,28 @@
    "sql": "reading/changes.sql",
    "writes": []
   },
+  "core_stream_cut(numeric, bigint, integer)": {
+   "caller": "any",
+   "refuses": [
+    "22023"
+   ],
+   "returns": "bigint",
+   "sql": "reading/changes.sql",
+   "writes": []
+  },
   "core_stream_mark()": {
    "caller": "any",
    "refuses": [],
    "returns": "TABLE(h numeric, t timestamp with time zone)",
+   "sql": "reading/changes.sql",
+   "writes": []
+  },
+  "core_stream_part(numeric, bigint, bigint, uuid[], integer)": {
+   "caller": "any",
+   "refuses": [
+    "22023"
+   ],
+   "returns": "TABLE(id bigint, node uuid, body jsonb, source text, by uuid, at timestamp with time zone)",
    "sql": "reading/changes.sql",
    "writes": []
   },
