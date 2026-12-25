@@ -549,7 +549,7 @@ class Triggers:
         a = s.firing
         if b["n"] < runs_state.FIRE_BUSY_TRIES or now - b["since"] < runs_state.FIRE_BUSY_S or a is None or a["id"] in b["skip"]: return False
         # the event's node is shared: every automation left that the event itself does not rule out (before_node), never one it could not fire
-        left = [x for x in autos if x["id"] not in b["skip"] and s.before_node(x, ev)] if s.firing_node else [a]
+        left = [x for x in autos if x["id"] not in b["skip"] and Triggers.before_node(s, x, ev)] if s.firing_node else [a]
         b["n"] = 0
         for x in left:
             b["skip"].add(x["id"]); runs_state.bump("refused")
@@ -596,7 +596,7 @@ class Triggers:
                 if skip and a["id"] in skip: continue
                 s.firing = a
                 ab = records_nodes.body_of(a); t = ab["trigger"]
-                if not s.before_node(a, ev, count=True): continue
+                if not Triggers.before_node(s, a, ev, count=True): continue
                 if n is None: s.firing_node = True; n = records_nodes.node_or_none(me, ev["node"]) or {}; s.firing_node = False   # read for all automations
                 if records_nodes.body_of(n).get("kind") != t["kind"]: continue
                 # the worker's own items fire nothing, nor the operator's from before the worker had its own identity
