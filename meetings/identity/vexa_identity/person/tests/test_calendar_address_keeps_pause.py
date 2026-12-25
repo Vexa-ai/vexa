@@ -1,9 +1,8 @@
-"""PUT /user/calendar with a new address connects a paused calendar, and nothing else unpauses it.
+"""PUT /user/calendar keeps a pause the person set, and its answer says so.
 
-The singular door shows ``ics_url_set`` and knows no pause, so a new address saved onto the person's
-calendar must reach meeting-api's calendar sync as a live connection, not as a paused one whose
-meetings are never joined. Re-sending the same address, or saving while another calendar is active,
-lifts no pause.
+A pause is lifted only through PATCH /user/calendars/{id}. A new address saved through the singular
+door, the same address sent again, or a save while another calendar is active leaves the calendar
+paused, so its meetings are not joined; the answer carries ``paused`` so the caller sees it.
 
 Offline: the DB session and the caller are stubbed, so no Postgres and no docker.
 """
@@ -59,13 +58,23 @@ def client(monkeypatch, person):
         yield c
 
 
-def test_a_new_address_on_a_paused_calendar_reaches_the_sync_as_live(client, person):
+def test_a_new_address_on_a_paused_calendar_keeps_the_pause_and_says_so(client, person):
     r = client.put("/user/calendar", json={"ics_url": NEW})
     assert r.status_code == 200, r.text
     assert r.json()["ics_url_set"] is True
+    assert r.json()["paused"] is True
+    [entry] = internal_connections(person.data, person.id)
+    assert entry.get("paused") is True
+    assert person.data["calendar_connections"][0]["ics_url"] == NEW
+
+
+def test_a_calendar_that_is_not_paused_answers_so(client, person):
+    person.data["calendar_connections"][0]["enabled"] = True
+    r = client.put("/user/calendar", json={"ics_url": NEW})
+    assert r.status_code == 200, r.text
+    assert r.json()["paused"] is False
     [entry] = internal_connections(person.data, person.id)
     assert "paused" not in entry
-    assert entry["ics_url"] == NEW
 
 
 def test_the_same_address_sent_again_keeps_the_pause(client, person):
