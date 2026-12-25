@@ -26,6 +26,9 @@ const TX_TOKEN = process.env.TRANSCRIPTION_SERVICE_TOKEN || '';
 if (!TX) { console.error('[benchmark] set TRANSCRIPTION_SERVICE_URL (+_TOKEN) — the same STT the desktop uses'); process.exit(1); }
 if (!TX.endsWith('/v1/audio/transcriptions')) TX += '/v1/audio/transcriptions';
 const LANG = process.env.STT_LANGUAGE || undefined;
+if (!LANG && /^[a-z]{2}$/.test(process.env.LANG || '')) {
+  console.error(`[benchmark] LANG=${process.env.LANG} is the shell's locale here, not the speech language: set STT_LANGUAGE=${process.env.LANG}`);
+}
 const RATE = 16000;
 const CHUNK_S = Number(process.env.CHUNK_S || 24);
 const MATCH_W = Number(process.env.MATCH_WINDOW_S || 12);
