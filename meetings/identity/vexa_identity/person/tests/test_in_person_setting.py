@@ -32,6 +32,15 @@ class _Result:
     def scalar_one(self):
         return self._rows[0]
 
+    def scalars(self):
+        return self
+
+    def first(self):
+        return self._rows[0] if self._rows else None
+
+    def all(self):
+        return list(self._rows)
+
 
 class _Session:
     def __init__(self, users):
