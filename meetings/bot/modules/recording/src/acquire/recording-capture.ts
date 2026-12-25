@@ -23,7 +23,7 @@ const SEGMENT_SECONDS = '15';
 const FRAMES_PER_SECOND = '10';
 /** The size both bot images start their X display with. */
 const DISPLAY_SIZE = '1920x1080';
-export const RECORD_AUDIO_SOURCE = 'record_sink.monitor';
+const RECORD_AUDIO_SOURCE = 'record_sink.monitor';
 
 /** The whole ffmpeg command line for one recording into `dir`. */
 export function captureArgs(dir: string, env: NodeJS.ProcessEnv): string[] {
