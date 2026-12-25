@@ -122,7 +122,7 @@
   "request.caller_tokens.agent_of": "febc4dec67b6b7ce",
   "request.caller_tokens.check": "0d7024aef9c690f7",
   "request.caller_tokens.verify": "c87fcdbb3363540b",
-  "server.app.main": "ec048d15434ce06c",
+  "server.app.main": "584eeba84bf9ae93",
   "server.routes.door": "360014445964ebf7",
   "server.routes.pick": "5c24c3fa4e65ab45",
   "signin.accounts_for_tests.redeem_link": "bce0878dd949364a",
