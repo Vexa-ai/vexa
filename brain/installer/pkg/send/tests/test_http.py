@@ -87,6 +87,17 @@ class OverHttp(unittest.TestCase):
         self.brain.apply({})
         self.assertEqual(len(self.server.asked), 2)
 
+    def test_a_write_that_ran_past_the_bound_is_sent_once_more_only(self):
+        bound = 503, {"reason": "bound", "error": "retry smaller"}
+        self.answers(bound, (200, WHOLE))
+        self.assertEqual(self.brain.apply({}).digest, "0")
+        self.server.asked[:] = []
+        self.answers(bound, bound, (200, WHOLE))
+        with self.assertRaises(send.Refused) as caught:
+            self.brain.apply({})
+        self.assertEqual(caught.exception.reason, "bound")
+        self.assertEqual(len(self.server.asked), 2)
+
     def test_part_of_an_answer_is_no_answer(self):
         for says in ((200, b'{"changes": ['), (200, {"digest": "0", "changes": []}), (502, b"away"), (500, {"error": "lost"})):
             self.answers(says)
