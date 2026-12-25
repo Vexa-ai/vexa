@@ -70,8 +70,7 @@ async function call(signal: (n: number) => number, sec: number, answer: Answer, 
   if (turn) emit({ kind: 'speaker→silence', tMs: T0 + (frames * FRAME / SR) * 1000, confidence: 0.9 });
   await sleep(300);
   await tc.dispose();
-  const levels = (tc as { audioLevels?: () => { activeSec: number; activeRmsP50: number; overSilenceSec: number } }).audioLevels?.()
-    ?? { activeSec: 0, activeRmsP50: 0, overSilenceSec: -1 };
+  const levels = tc.audioLevels();
   return { confirmed, missing: tc.missingRanges(), levels, loudest };
 }
 const only = (missing: { reason: string }[], reason: string) => missing.length === 1 && missing[0].reason === reason;
