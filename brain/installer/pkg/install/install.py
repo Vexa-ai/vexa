@@ -41,26 +41,30 @@ def line_of(sources, name):
     return read.package_line(name, files)
 
 
-def changes_for(verb, names, brain, roots=None):
-    """[Change]: one for each package, in the order they come into force."""
+def changes_for(verb, names, brain, roots=None, outside_range=()):
+    """[Change]: one for each package, in the order they come into force. outside_range: the packages in force that may be left using a
+    coming one by a range that leaves it out (said, not refused)."""
     if verb == "end":
         return [Change(record["package"], record["version"]) for record in (kept.in_force(brain, name) for name in dict.fromkeys(map(str.lower, names)))]
     if verb not in ("install", "back"):
         raise read.Refused("%s changes nothing: install, back or end" % verb)
     roots = roots or [packages_root()]
     made = releases(names, brain, roots) if verb == "install" else earlier(names, brain, roots)
-    notes = refuse(brain, made, read.from_disk(*roots))
+    notes = refuse(brain, made, read.from_disk(*roots), back=verb == "back", outside_range=outside_range)
     folders = read.folders(*roots) if verb == "install" else {}
     return [change(brain, name, parts, source_of(folders[name]) if name in folders else None, notes.get(name, ())) for name, parts in made]
 
 
-def refuse(brain, made, sources):
+def refuse(brain, made, sources, back=False, outside_range=()):
     """What the installer itself judges of these releases, whether they are new or were in force before. What it lets through and the
-    author should know comes back, by package."""
-    kept.check_uses(brain, [json.loads(parts["release.json"]) for _, parts in made])
+    author should know comes back, by package. Going back is never held by a range of a package that uses it, nor is an install for
+    the packages outside_range names: that is only said."""
+    manifests = [json.loads(parts["release.json"]) for _, parts in made]
+    kept.check_uses(brain, manifests)
+    used_by = kept.check_used_by(brain, manifests, refusing=not back, leave=outside_range)
     limits, notes = brain.read("operator:limits") or {}, {}
-    for name, parts in made:
-        notes[name] = kept.check_types(brain, parts, name)
+    for (name, parts), manifest in zip(made, manifests):
+        notes[name] = [*used_by.get(manifest["package"], ()), *kept.check_types(brain, parts, name)]
         checks.refuse_over_limits(limits, parts)
     checks.refuse_crowding(brain, made)
     nowhere = declared.refuse_undeclared(brain, made, sources)
