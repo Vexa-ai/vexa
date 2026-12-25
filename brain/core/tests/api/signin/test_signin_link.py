@@ -1,0 +1,79 @@
+"""Sign-in by link (signin/link.py, config.cfg_link): the settings it starts with and refuses, and the link itself: sealed under its own
+key, bound to this site's generation, expiring, and refused when changed. Offline: no database, no brain-api.
+  python3 core/tests/api/signin/test_signin_link.py"""
+
+import os
+import sys
+import tempfile
+import time
+import urllib.parse
+
+BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+sys.path.insert(0, BRAIN)
+
+from core.api.signin import config
+from core.api.signin import link
+from core.api.signin import sealed_values
+
+FAILED = []
+
+
+def check(ok, what):
+    print(("ok   " if ok else "FAIL ") + what)
+    if not ok: FAILED.append(what)
+
+
+def refused(env):
+    try: config.configure(env)
+    except SystemExit as e: return str(e)
+    return None
+
+
+TMP = tempfile.mkdtemp(prefix="link-test-")
+KEY = os.path.join(TMP, "session.key"); open(KEY, "wb").write(os.urandom(32))
+OTHER = os.path.join(TMP, "other.key"); open(OTHER, "wb").write(os.urandom(32))
+ON = {"BRAIN_SIGNIN_LINK": "1", "PANEL_ORIGIN": "https://brain.example.test", "BRAIN_SESSION_KEY_FILE": KEY, "BRAIN_SESSION_EPOCH": "1"}
+
+cfg = config.configure(ON)
+check(bool(cfg) and cfg["link"] and cfg["client_id"] is None and cfg["allow"] == [] and not cfg["open"] and cfg["added"] == {},
+      "BRAIN_SIGNIN_LINK=1 alone: sign-in is on, by link, with no provider, list or open sign-in")
+check(config.configure({"PANEL_ORIGIN": "https://brain.example.test"}) is None, "unset: sign-in stays off, as before")
+check(refused(dict(ON, BRAIN_GOOGLE_CLIENT_ID="cid")) is not None, "refused together with Google sign-in")
+check(refused(dict(ON, BRAIN_SIGNIN_PROVIDERS="[]")) is not None, "refused together with an added provider")
+check(refused(dict(ON, BRAIN_OPEN_SIGNIN="1")) is not None, "refused together with open sign-in")
+check(refused({k: v for k, v in ON.items() if k != "BRAIN_SESSION_KEY_FILE"}) is not None, "refused without a session key file")
+check(refused(dict(ON, PANEL_ORIGIN="http://brain.example.test")) is not None, "refused at plain http outside loopback")
+check(refused(dict(ON, BRAIN_SIGNIN_LINK="yes")) is not None, "refused for a value that is not 0 or 1")
+
+url, x = link.make(cfg, "Ada@Example.test")
+u = urllib.parse.urlsplit(url)
+check(url.startswith("https://brain.example.test" + link.PATH + "?t="), "the link is on this site's own path")
+check(0 < x - time.time() <= link.LINK_SECONDS, "it ends within %d s" % link.LINK_SECONDS)
+q = urllib.parse.parse_qs(u.query)
+t = link.read(cfg, q)
+check(bool(t) and t["e"] == "ada@example.test" and len(t["j"]) >= 20, "read back: the address, lower case, and a random use id")
+check("ada" not in q["t"][0], "the address is not readable in the link without the key")
+check(link.read(dict(cfg, k_session=b"x" * 32), q) is None, "a link sealed under another key is not ours")
+check(sealed_values.unseal(cfg["k_session"], q["t"][0]) is None, "a link is never a session: the session key does not open it")
+check(link.read(dict(cfg, gen="another"), q) is None, "a link of another generation (a new epoch or key) is not ours")
+raw, sig = q["t"][0].split(".")
+check(link.read(cfg, {"t": [raw + "." + sig[:-2] + ("AA" if sig[-2:] != "AA" else "BB")]}) is None, "a changed link is not ours")
+other = config.configure(dict(ON, BRAIN_SESSION_KEY_FILE=OTHER))
+check(link.read(other, q) is None, "another brain's key does not open it")
+for bad in ("", "two@a.test three@b.test", "no-at-sign", "a@b", "x" * 250 + "@example.test"):
+    try: link.make(cfg, bad); check(False, "refused: %r" % bad)
+    except ValueError: check(True, "refused: %r" % bad[:40])
+try: link.make(None, "ada@example.test"); check(False, "refused while sign-in by link is off")
+except ValueError: check(True, "refused while sign-in by link is off")
+
+op = "018bcfe5-6801-7382-8dcc-509a6f75849b"
+p = link.link_person(op, "Ada@example.test")
+check(p == link.link_person(op, "ada@example.test") and p != link.link_person(op, "bob@example.test"), "one person per address")
+s = {"p": p, "e": "ada@example.test", "m": "a", "lk": 1}
+check(link.live(cfg, s, op), "a session it opened lives while link sign-in is on")
+check(not link.live(dict(cfg, link=False), s, op), "and ends when it is off")
+check(not link.live(cfg, dict(s, e="bob@example.test"), op), "it stands for its own address only")
+check(not link.live(cfg, dict(s, p=op), op), "nobody signs in as the install root")
+
+print("%d failed" % len(FAILED))
+sys.exit(1 if FAILED else 0)

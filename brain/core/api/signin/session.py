@@ -68,6 +68,7 @@ from core.api.request import errors
 from core.api.signin import admit
 from core.api.signin import config
 from core.api.signin import credentials
+from core.api.signin import link
 from core.api.signin import pair
 from core.api.signin import round_trip
 from core.api.signin import sealed_values
@@ -167,9 +168,14 @@ def answer(h, m, p, q):
     if n: h.rfile.read(n)                                              # no path here reads a body
     want = {"/api/auth/signout": "POST", "/api/auth/test/new": "POST", "/api/auth/test/switch": "POST",
             "/api/auth/test/back": "POST", "/api/auth/test/delete": "POST", "/api/auth/delete/cancel": "POST"}.get(p, "GET")
-    if p in ("/api/auth/test/enter", "/api/auth/delete") and m in ("GET", "POST"): want = m   # enter's page, then its press; delete: its state, then its start
+    if p in ("/api/auth/test/enter", "/api/auth/delete", link.PATH) and m in ("GET", "POST"): want = m   # enter's page, then its press; delete: its state, then its start
     if m != want: return h.send(405, {"error": "%s only" % want}, headers=OWN + [("Allow", want)])
     if p == "/api/auth/test/enter" and m == "GET": return accounts_for_tests.test_redeem(cfg, h, q)
+    if cfg.get("link"):                                                  # sign-in by link: no provider, no round trip
+        if p == "/api/auth/providers": return h.send(200, {}, headers=OWN)
+        if p == link.PATH and m == "GET": return link.redeem(cfg, h, q)
+        if p.startswith(("/api/auth/signin/", "/api/auth/callback/")): return h.send(404, {"error": "this brain signs people in by a link its operator makes"}, headers=OWN)
+    elif p == link.PATH: return h.send(404, {"error": "no such path"}, headers=OWN)
     if p == "/api/auth/providers":
         return h.send(200, {x.id: {"id": x.id, "name": x.name, "type": x.type, "signinUrl": cfg["origin"] + config.signin_path(x),
                                    "callbackUrl": cfg["origin"] + config.callback_path(x)} for x in map(config.doors, config.every(cfg))}, headers=OWN)
@@ -178,6 +184,7 @@ def answer(h, m, p, q):
         if p == config.callback_path(config.doors(v)): return round_trip.callback(v, h, q)
     if p == "/api/auth/delete" and m == "GET": return round_trip.own_delete_door(cfg, h, p, q, m)
     if not same_site_write(cfg, h): return h.send(403, {"error": "this needs this site's own Origin"}, headers=OWN)
+    if p == link.PATH: return link.redeem(cfg, h, q)
     if p.startswith("/api/auth/test/"): return accounts_for_tests.test_door(cfg, h, p, q)
     if p in ("/api/auth/delete", "/api/auth/delete/cancel"): return round_trip.own_delete_door(cfg, h, p, q, m)
     return signout(cfg, h)
@@ -196,7 +203,9 @@ def mode_live(cfg, s, m, op):
     """the sealed session's mode still admits its person (a: allow-list, c: open, t: made by its owner), through the provider it came by"""
     v = config.through(cfg, s.get("i"))
     if v is None or (v is not cfg and m != "c"): return False                  # its provider was taken off; an added one gives only open sessions
-    if m == "a":
+    if m == "a" and s.get("lk"):                                          # opened by a link (link.py)
+        if not link.live(cfg, s, op): return False
+    elif m == "a":
         if not admit.admitted(cfg, s.get("e"), s.get("hd")): return False      # admission narrowed since: the cookie stops working
         if s.get("p") == op: return False   # nobody signs in as the install root
     elif m == "c":
