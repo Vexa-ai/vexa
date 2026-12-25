@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, Mic, Pause, Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {
 } from "@/lib/room/recorder";
 import { CONFIRMATION, readSwitch, setSwitch } from "@/lib/room/voices";
 import { BetaMark } from "@/components/ui/beta-mark";
+import { useAuthStore } from "@/stores/auth-store";
 
 const time = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const clock = (sec: number) => {
@@ -48,7 +49,10 @@ function Notice() {
 }
 
 function Ready({ problem }: { problem: string | null }) {
-  const [trace, setTrace] = useState<Trace | null>(readTrace);
+  // Read again once the signed-in person is known: the trace is only shown to its owner.
+  const person = useAuthStore((state) => state.user?.id);
+  const [seen, setSeen] = useState(false);
+  const trace = useMemo<Trace | null>(() => (seen || !person ? null : readTrace()), [seen, person]);
   return (
     <div className="space-y-4">
       {trace && (
@@ -58,7 +62,7 @@ function Ready({ problem }: { problem: string | null }) {
             {trace.waitingSec >= 1 && ` About ${Math.round(trace.waitingSec)} seconds were not sent and are gone.`} What
             was sent is in your <Link href="/meetings" className="underline">meetings</Link>.
           </p>
-          <Button size="sm" variant="outline" onClick={() => { clearTrace(); setTrace(null); }}>OK</Button>
+          <Button size="sm" variant="outline" onClick={() => { clearTrace(); setSeen(true); }}>OK</Button>
         </Warning>
       )}
       {problem && <Warning><p>{problem}</p></Warning>}
