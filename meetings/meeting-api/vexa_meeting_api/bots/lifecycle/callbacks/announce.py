@@ -22,6 +22,7 @@ from vexa_meeting_api.events.webhooks import (
     track_send,
 )
 from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.meeting.sharing import access_list as share_access
 
 SPAN = "lifecycle.callback"
 #: The events a system sink takes when it names none.
@@ -162,7 +163,8 @@ async def _deliver_to_customer(parts: CallbackParts, envelopes: tuple, row: Opti
         return
     data = row.get("data") if isinstance(row.get("data"), dict) else {}
     url = data.get("webhook_url")
-    if not url:
+    if not url or share_access.deleted(data):
+        # A deleted meeting's row keeps its address but not the key its webhooks are signed with.
         return
     for envelope in envelopes:
         if envelope is None:
