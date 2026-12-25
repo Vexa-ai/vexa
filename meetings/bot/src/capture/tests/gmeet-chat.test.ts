@@ -253,8 +253,8 @@ mutate(); tick();
     ((arg as { name?: string }).name === 'prepareGmeetChatSend' ? { composer: 'c', send: 's', before: looks++ } : true) } as never;
   const sender = createChatSender(slowPage, inv('google_meet'), { lineLimitMs: 100 });
   const [late, next] = await Promise.all([sender.send('slow'), sender.send('next')]);
-  check('a line past its limit is a failure, and the next is typed only once it has ended',
-    !late.sent && next.sent && typed.join() === 'slow,sent,next,sent', typed.join());
+  check('a line past its limit is a failure, presses nothing after it, and the next is typed only once it has ended',
+    !late.sent && next.sent && typed.join() === 'slow,next,sent', typed.join());
 }
 
 // ── A line's limit holds three land waits: the trusted path's, its check after a step threw, and the page-side one. ──
