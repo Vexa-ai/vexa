@@ -9,7 +9,7 @@
 # invoke.v1 / unit.v1 schemas BY PATH at import (walking up to find `meetings/contracts/...` and
 # `agent/contracts/...`), so those frozen files must be vendored into the image alongside src/.
 # python:3.12-slim (Debian 13), pinned by digest; uv past its advisories (fixed in 0.11.15).
-FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 
 RUN pip install --no-cache-dir uv==0.11.33
 

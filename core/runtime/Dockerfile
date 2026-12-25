@@ -5,13 +5,13 @@
 # DOCKER_NETWORK. The K8sBackend (RUNTIME_BACKEND=k8s, used by deploy/helm) shells out to `kubectl`,
 # which is why the static binary below is bundled — inert for the docker/process paths.
 # Build context: runtime/ (pyproject.toml + uv.lock + src/).
-FROM python:3.12-slim@sha256:05cda9777409a9c3ffddd94a4c476b79f0769a0b4857f0c7ed9226b6800b0d6f
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 
 # kubectl — only invoked by the K8sBackend (RUNTIME_BACKEND=k8s). Pinned static binary, verified against
 # the release's published SHA-256; harmless for the default docker/process backends. Arch-aware so the
-# image builds on amd64 and arm64 hosts. A supported release built with a supported Go (1.35.9: Go 1.26):
+# image builds on amd64 and arm64 hosts. A supported release built with a supported Go (1.36.8: Go 1.26.11):
 # the K8sBackend uses only `create -f -`, `get pod` and `delete pod`, core v1 calls every cluster serves.
-ARG KUBECTL_VERSION=v1.35.9
+ARG KUBECTL_VERSION=v1.36.8
 RUN set -eux; \
     apt-get update && apt-get install -y --no-install-recommends ca-certificates curl; \
     arch="$(dpkg --print-architecture)"; case "$arch" in amd64) karch=amd64;; arm64) karch=arm64;; *) karch="$arch";; esac; \
