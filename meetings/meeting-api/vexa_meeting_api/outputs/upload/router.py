@@ -21,7 +21,7 @@ from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, Re
 
 from vexa_meeting_api.doors.inbound.caller import resolve_user_id
 from vexa_meeting_api.machinery.infra import features
-from vexa_meeting_api.outputs.transcripts.import_ import normalize_segments, parse_instant, session_uid_for
+from vexa_meeting_api.outputs.transcripts.import_ import normalize_segments, parse_instant_or_epoch, session_uid_for
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.outputs.upload import audio
 from vexa_meeting_api.outputs.upload.audio import UploadFault
@@ -139,7 +139,7 @@ def build_router(store, backend: Callable[[int], Awaitable[tuple]], publish: Cal
         if authority_configured:
             raise HTTPException(status_code=403, detail="this deployment's service authority admits bots only")
         names = _names(participants)
-        started = parse_instant(started_at)
+        started = parse_instant_or_epoch(started_at)
         if started_at and started is None:
             raise HTTPException(status_code=422, detail="'started_at' is neither ISO-8601 nor epoch seconds")
         if started and started > datetime.now(timezone.utc):
