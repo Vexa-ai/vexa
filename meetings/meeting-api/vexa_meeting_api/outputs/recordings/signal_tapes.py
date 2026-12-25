@@ -64,8 +64,8 @@ SIGNAL_TAPE_PART_FORMATS = {"botlog": "txt"}
 _NUMBERED_SOUND = re.compile(r"captured-signal\.(?!0000)[0-9]{4}")
 
 # Promotion marker: an object beside a tape that keeps it, saying why and until when (signal_tape_marks.py). An object
-# rather than a DB flag, so the janitor stays pure storage and needs no DB session. The mark stops keeping the tape at
-# its end date, and goes with its meeting.
+# rather than a DB flag, so the janitor stays pure storage and needs no DB session. A mark with an end date stops keeping
+# the tape then; an empty mark has none. Either goes with its meeting.
 SIGNAL_PROMOTED_MARKER = "PROMOTED"
 
 # An object beside a tape whose meeting said no: every later part is refused (signal_tape_withdrawal.py).
