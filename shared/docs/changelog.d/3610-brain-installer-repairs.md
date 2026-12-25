@@ -1,0 +1,8 @@
+- **`python3 -m pkg install` sends an install at most once more when the brain answers that it ran past its time limit.** That limit counts the wait for a database connection too, so a busy brain may give this answer to a small install; a second such answer ends the install and says so, instead of sending the same request three more times while other writes wait.
+- **The version of a release is written into the `package = Package(...)` statement itself.** An example of that line in the module's docstring is left as it is, and the release is no longer refused for a version that did not move.
+- **A file a package names that is not UTF-8 text is refused by its path,** instead of stopping the installer with an error of its own.
+- **An `any_of` automation keeps its whole name when it fits,** and a schedule with no `for_each` may hold a request guarded by `when`, as it may hold an unguarded one. An installed `any_of` automation whose name was cut gets its whole name at the next install of its package, which makes that a new release of it.
+- **A sign-in whose answer is not what it asks for ends in one sentence,** for example when a front page answers in place of the brain.
+- **`python3 -m pkg.schema to-link --write` goes on one record at a time when the brain twice took a batch back for another write,** instead of stopping with the batch reported as unknown; a record the brain was still too busy for is listed as left, to be written by the same `--write` again.
+- **A zipped answer that is cut before its end, or has more after it, is refused** instead of being read as whole.
+- **`from pkg import Grant` works in an editor and under Python,** as the other words of a package do.
