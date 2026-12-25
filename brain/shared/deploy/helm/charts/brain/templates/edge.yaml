@@ -112,6 +112,10 @@ metadata:
   {{- end }}
 spec:
   type: LoadBalancer   # the brain's own cloud load balancer ((2)): its own address; DNS for edge.host points there
+  {{- with .Values.edge.externalTrafficPolicy }}
+  {{- if not (has . (list "Cluster" "Local")) }}{{ fail (printf "edge.externalTrafficPolicy is Cluster or Local, not %q" .) }}{{ end }}
+  externalTrafficPolicy: {{ . }}
+  {{- end }}
   selector: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}edge}
   ports:
   - {name: http, port: 80, targetPort: http}

@@ -229,6 +229,8 @@ edge:                     # the brain's OWN front door (brain/edge). Off by defa
   storageClass: ""        # empty: the cluster's default
   localCerts: false       # STAND ONLY: Caddy's internal CA instead of Let's Encrypt
   serviceAnnotations: {}  # on Service <fullname>-edge (Linode: service.beta.kubernetes.io/linode-loadbalancer-tags)
+  externalTrafficPolicy: ""   # empty: the cluster's default (Cluster: every node forwards to the edge). Local: only the node that runs the
+                          # edge answers the load balancer's health check, so removing another node cuts no connection
   nodeSelector: {}
   tolerations: []
   resources: {requests: {cpu: 20m, memory: 32Mi}, limits: {cpu: 200m, memory: 128Mi}}
