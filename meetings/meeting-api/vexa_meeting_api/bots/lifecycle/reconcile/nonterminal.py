@@ -120,8 +120,9 @@ async def reconcile_stale_nonterminal_sweep(
 
 
 def default_preactive_grace() -> float:
-    """The shortest wait before a bot not yet admitted may be ended: the waiting-room budget it was started
-    with (``VEXA_LOBBY_BUDGET_S``) and a minute for its own last report. Shorter, the sweep would end bots
+    """The shortest wait before a bot not yet admitted may be ended: the deployment's waiting-room budget as
+    it is set now (``VEXA_LOBBY_BUDGET_S``; a caller's longer ``max_wait_for_admission`` is not counted) and a
+    minute for its own last report. Shorter, the sweep would end bots
     that are still inside the time the service gave them."""
     from vexa_meeting_api.bots.spawn.request_options import lobby_budget_ms
 

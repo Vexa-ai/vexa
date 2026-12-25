@@ -245,7 +245,7 @@ def chat_notice_first_field(value: Optional[object], notice: Optional[str]) -> O
 
 def lobby_budget_ms() -> int:
     """The lobby budget in ms: ``VEXA_LOBBY_BUDGET_S``, default 900. Read at call time, so every window
-    derived from it sees the value the bot was given. An unreadable or non-positive value gives the
+    derived from it sees the value as it is set now, not a caller's ``max_wait_for_admission``. An unreadable or non-positive value gives the
     default: a bot handed zero gives up before it knocks."""
     raw = os.getenv(LOBBY_BUDGET_ENV)
     if raw is None or not raw.strip():
