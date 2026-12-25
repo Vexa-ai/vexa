@@ -128,7 +128,7 @@ rollout that names it, so update meeting-api before publishing one:
 | `jitsi` | `admissionCheckTries` | 3 | admission checks (`jitsi/admission.ts`) |
 | | `guestEntryTimeoutMs` | 6000 | wait for a guest-entry page (`jitsi/join.ts`) |
 | | `prejoinTimeoutMs` | 15000 | wait for the pre-join screen or the meeting |
-| | `passwordPromptTimeoutMs` | 5000 | wait for a password prompt; also how long the prompt may stay up after the password was submitted before the room counts as refusing it (`jitsi/password.ts`) |
+| | `passwordPromptTimeoutMs` | 5000 | wait for a password prompt; also how long the prompt may stay up after the password was submitted before the room counts as refusing it, never less than 5 s (`jitsi/password.ts`) |
 | | `admissionPollMs` | 2000 | time between two reads of the page while waiting to be let in (`jitsi/admission.ts`) |
 | | `removalMisses` | 3 | reads in a row without the meeting that count as removed (`jitsi/removal.ts`) |
 | | `notJoinedReads` | 2 | the same when Jitsi itself says it is not joined |
