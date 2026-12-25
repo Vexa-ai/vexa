@@ -7,7 +7,7 @@
  * admission wait.
  */
 import { Page } from "playwright";
-import { log } from "../_host";
+import { log, joinPolicy } from "../_host";
 import { teamsContinueWithoutMediaSelectors } from "./selectors";
 
 /**
@@ -54,19 +54,24 @@ export async function isTeamsAvConfirmModalVisible(page: Page): Promise<boolean>
   return await page.locator(selector).first().isVisible().catch(() => false);
 }
 
+/** What became of the modal: it was not there; it was dismissed and no press of "Join now" went through; or it
+ *  was dismissed and "Join now" was pressed. */
+export type AvConfirmOutcome = "absent" | "dismissed" | "rejoined";
+
 // Clear the Teams "Continue without audio or video" confirm modal if present,
 // then re-click "Join now". This modal can keep the pre-join "Join now" button
 // in the DOM, which the waiting-room checks below would otherwise read as a
-// lobby forever (Vexa-ai/vexa#467). See modals.ts. Returns true if a modal was
-// dismissed.
-export async function clearAvConfirmModalAndRejoin(page: Page): Promise<boolean> {
-  const dismissed = await dismissTeamsAvConfirmModal(page);
-  if (dismissed) {
-    const joinAgain = page.locator('button:has-text("Join now")').first();
-    if (await joinAgain.isVisible().catch(() => false)) {
-      await joinAgain.click().catch(() => {});
-      log("✅ Re-clicked 'Join now' after clearing AV-confirmation modal");
-    }
+// lobby forever (Vexa-ai/vexa#467).
+export async function clearAvConfirmModalAndRejoin(page: Page): Promise<AvConfirmOutcome> {
+  if (!(await dismissTeamsAvConfirmModal(page))) return "absent";
+  const joinAgain = page.locator('button:has-text("Join now")').first();
+  if (!(await joinAgain.isVisible().catch(() => false))) return "dismissed";
+  try {
+    await joinAgain.click({ timeout: joinPolicy().teams.joinNowRetryTimeoutMs });
+  } catch (err: any) {
+    log(`⚠️ 'Join now' could not be re-clicked after the AV-confirmation modal (${String(err?.message || err).split("\n")[0]})`);
+    return "dismissed";
   }
-  return dismissed;
+  log("✅ Re-clicked 'Join now' after clearing AV-confirmation modal");
+  return "rejoined";
 }

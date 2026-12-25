@@ -81,6 +81,7 @@ function prejoinPage(enabledAfter: number, failingClicks = 0, leaves = false) {
           throw new Error('locator.click: Timeout 30000ms exceeded.\nCall log: another element intercepts pointer events');
         }
         clicks.push(sel);
+        left = true;
       } else throw new Error(`no element for ${sel}`);
     },
     fill: async (v: string) => { filled.push(v); },
