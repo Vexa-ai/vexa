@@ -138,7 +138,8 @@ class Worker(loading.Loading, triggers.Triggers, schedules.Schedules, fan_out.Fa
             if s.op_ok: s.wid, s.since = want, n["at"]   # never edited, so `at` is when it was made
             if not s.op_ok: print("worker: REFUSING to run: BRAIN_OPERATOR %s and worker identity %s are not the database's (%s, %s)" % (s.op, want, op, w), flush=True)
             if not whole:   # the window would end inside no transaction: no automation runs rather than some read half
-                print("worker: REFUSING to run: the database lacks %s, which the worker reads the change stream with; no automation runs"
+                print("worker: REFUSING to run: the database lacks %s, or this login may not run them; the worker reads the change"
+                      " stream with them, so no automation runs"
                       " until a process starts on a database that has them" % " and ".join(changes.NEEDS), flush=True)
                 s.op_ok = False
         return s.op_ok

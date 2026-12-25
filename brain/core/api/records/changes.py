@@ -63,16 +63,18 @@ def window(caller, lo, hi, t, after, nodes, lim, upto=None):
 
 # One transaction may hold more facts than a statement can read in its bound (an install, an import or an erase of a million records). A
 # window [lo, hi) cannot end inside a transaction, so such a window would be read whole on every page. The worker's window may therefore
-# begin and end inside one transaction: its place is (transaction, fact id), and each piece is read by core_stream_part through the index
-# of (tx, id) alone. Nothing is skipped (a committed transaction's facts no longer change) and nothing is read twice (the next piece begins
-# after the last id of this one). The worker does not run on a database without these two (NEEDS): it says so at its start.
+# begin and end inside one transaction: its place is (transaction, fact id). core_stream_cut finds where a piece ends by the index of
+# (tx, id) alone; core_stream_part reads the piece with core_stream's own filter of what the caller may see. Nothing is skipped (a committed
+# transaction's facts no longer change) and nothing is read twice (the next piece begins after the last id of this one). The worker does not
+# run on a database without these two (NEEDS), or where it may not run them: it says so at its start.
 NEEDS = ("core_stream_cut(numeric, bigint, integer)", "core_stream_part(numeric, bigint, bigint, uuid[], integer)")
 
 
 def has_needs(cn):
-    """False when the database lacks a function of NEEDS; asked once, at the worker's start"""
-    return cn.execute("SELECT to_regprocedure('core_stream_cut(numeric, bigint, integer)') IS NOT NULL"
-                      " AND to_regprocedure('core_stream_part(numeric, bigint, bigint, uuid[], integer)') IS NOT NULL").fetchone()[0]
+    """False when the database lacks a function of NEEDS or this login may not run it; asked once, at the worker's start"""
+    return cn.execute("SELECT coalesce(has_function_privilege(to_regprocedure('core_stream_cut(numeric, bigint, integer)'), 'EXECUTE'), false)"
+                      " AND coalesce(has_function_privilege(to_regprocedure('core_stream_part(numeric, bigint, bigint, uuid[], integer)'),"
+                      " 'EXECUTE'), false)").fetchone()[0]
 
 
 def cut(caller, tx, after, lim):
