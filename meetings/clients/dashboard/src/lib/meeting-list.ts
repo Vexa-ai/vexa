@@ -39,6 +39,13 @@ export function mapRawMeeting(raw: RawMeeting): Meeting {
   };
 }
 
+// The room of a call made inside Vexa while it runs; null for any other meeting, a planned row with no
+// native id among them.
+export function liveCallRoom(meeting: Meeting): string | null {
+  const room = meeting.platform_specific_id;
+  return meeting.platform === "vexa_call" && meeting.status === "active" && room?.startsWith("call-") ? room : null;
+}
+
 export function isHiddenDeletedMeeting(meeting: Meeting): boolean {
   return meeting.data?.redacted === true || !meeting.platform_specific_id;
 }

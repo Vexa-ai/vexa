@@ -27,6 +27,8 @@ block, lets people in, and closes the room when the meeting ends. `POST /bots` s
 Environment: `LIVEKIT_URL`, `LIVEKIT_INTERNAL_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`,
 `CALL_MAX_DURATION_SEC`, `CALL_EMPTY_GRACE_SEC`, `CALL_FIRST_JOIN_TIMEOUT_SEC`,
 `CALL_MAX_PARTICIPANTS`, `CALL_TRANSCRIPTION_SWITCHABLE`, `CALL_TRANSCRIBE_SHARED_SCREEN`,
-`CALL_OWN_SERVERS`.
+`CALL_OWN_SERVERS`. `LIVEKIT_API_SECRET` also keys each call's link secret, its seats and the owner's identity in the
+room: a new secret ends every link and seat of the calls going on, and their owners can no longer manage them, so change
+it between calls.
 Without `LIVEKIT_URL` a `vexa_call` request answers `503 calls_not_deployed`, unless it names a room on the
 person's own server (`livekit_room`), which needs `CALL_OWN_SERVERS` and the credential broker instead.

@@ -4,3 +4,5 @@
   set one. Deleting a meeting now also erases the invited people, `metadata`, the document links,
   the calendar event's text and the texts that explain a failure. The upgrade adds two tables and a trigger to the database. See
   [Retention and legal hold](/how-to/retention).
+  Identity's schema step makes them; until it has, the Meeting API is not ready and gets no requests. Place no hold until
+  every Meeting API replica runs this version: an older one still deletes the transcript and files of a held meeting.

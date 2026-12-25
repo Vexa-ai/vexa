@@ -679,3 +679,13 @@ async def test_a_failed_flush_logs_where_it_failed_and_not_what_was_said(store, 
     line = "".join(r.getMessage() for r in caplog.records)
     assert "db-writer flush failed for meeting 1: RuntimeError" in line and "db_writer.py" in line
     assert words not in caplog.text
+
+
+async def test_a_batch_the_store_refuses_is_not_counted_as_stored(redis_c):
+    class Closed:
+        async def upsert_segments(self, meeting_id, segments):
+            return False
+
+    await redis_c.hset(segments_hash_key(1), "s1", json.dumps(_seg("s1", 1.0, "late words")))
+    assert await flush_meeting_segments(redis_c, Closed(), 1, now=later()) == 0
+    assert await redis_c.hlen(segments_hash_key(1)) == 0

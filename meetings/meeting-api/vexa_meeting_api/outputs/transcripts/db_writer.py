@@ -72,10 +72,12 @@ async def flush_meeting_segments(
         # A check that cannot answer raises, which leaves the hash for the next tick.
         erased = getattr(sink, "transcript_erased", None)
         if erased is not None and await erased(meeting_id):
-            return await _drop_erased(redis_c, hash_key, meeting_id)
+            await redis_c.delete(hash_key)
+            await _leave_active_set(redis_c, meeting_id)
+            return 0
         if not await _store_or_rearm(redis_c, sink, meeting_id, batch):
-            # The transcript was deleted between the check and the write: the store wrote nothing.
-            return await _drop_erased(redis_c, hash_key, meeting_id)
+            log.info("db-writer: meeting %s takes no more words; %d segment(s) dropped", meeting_id, len(batch))
+            batch = []
         # Before the fields leave the hash: when it fails, the next tick reads them again and tries again.
         await _drop_withdrawn(redis_c, sink, meeting_id, batch, raw)
     if done_fields:
@@ -151,17 +153,10 @@ def _settled(raw: dict, threshold: float, now: datetime) -> "tuple[list[dict], l
     return batch, done_fields
 
 
-async def _drop_erased(redis_c, hash_key: str, meeting_id: int) -> int:
-    """A meeting whose transcript was deleted: its segments in flight are dropped, never stored."""
-    await redis_c.delete(hash_key)
-    await _leave_active_set(redis_c, meeting_id)
-    return 0
-
-
 async def _store_or_rearm(redis_c, sink, meeting_id: int, batch: list[dict]) -> bool:
-    """Store the batch. Returns False when the store refused it because the meeting's transcript is
-    deleted. When the store fails, re-arm the hash's expiry and raise: an ended meeting gets no
-    more appends, so a store that is down longer than the expiry would lose what is left."""
+    """Store the batch; False when the store wrote nothing because the transcript takes no more words. When the
+    write fails, re-arm the hash's expiry and raise: an ended meeting gets no more appends, so a store that is down
+    longer than the expiry would lose what is left."""
     try:
         return await sink.upsert_segments(meeting_id, batch) is not False
     except Exception:

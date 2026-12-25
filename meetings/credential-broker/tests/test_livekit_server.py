@@ -44,6 +44,13 @@ def test_a_listener_is_let_into_one_room_to_hear_and_nothing_else(signed):
     assert SECRET not in answer.text
 
 
+def test_two_listeners_in_one_room_do_not_put_each_other_out(signed):
+    call(signed, SAVE)
+    asked = {"action": "listen", "owner": "user:42", "room": "Weekly sync", "ttl_sec": 600}
+    first, second = (claims_of(call(signed, asked).json()["token"], SECRET)["sub"] for _ in range(2))
+    assert first != second and first.startswith("vexa-transcription-") and second.startswith("vexa-transcription-")
+
+
 def test_one_person_never_reaches_anothers_server(signed):
     call(signed, SAVE)
     for body in ({"action": "read", "owner": "user:7"},

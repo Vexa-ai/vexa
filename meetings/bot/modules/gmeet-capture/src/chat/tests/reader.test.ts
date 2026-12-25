@@ -23,6 +23,7 @@ const check = (name: string, cond: boolean, detail?: string) => {
   setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list, area])]));
   const lines: string[] = [];
   const chat = createGmeetChat({ onMessage: (m) => got.push(m), log: (l) => lines.push(l) });
+  tick();
 
   check('history on screen when the panel opens is primed, not emitted', got.length === 0, JSON.stringify(got));
   check('the reader reports itself primed on the matched container',
@@ -69,6 +70,7 @@ const check = (name: string, cond: boolean, detail?: string) => {
   const list = e('div', { jsname: 'xySENc' }, [group('Bo', [['m2', 'b']]).el, group('Bo', [['m3', 'c']]).el]);
   setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list, composerArea().area])]));
   const chat = createGmeetChat({ onMessage: (m) => got.push(m), onFirstLook: (n) => looks.push(n) });
+  tick();   // the lines on screen stand once two looks agree
   check('the first look says how many lines there were, once', looks.join() === '2');
   const shown = [...list.kids];
   shown.forEach((l) => l.remove());
@@ -92,6 +94,7 @@ const check = (name: string, cond: boolean, detail?: string) => {
   const list = e('div', { jsname: 'xySENc' }, [plain('Ada', 'stop')]);
   setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list, composerArea().area])]));
   const chat = createGmeetChat({ onMessage: (m) => got.push(m) });
+  tick();   // the lines on screen stand once two looks agree
   list.append(plain('Ada', 'stop'));
   mutate(); tick();
   check('without ids: the same words by the same person again are a new line, once', got.length === 1, JSON.stringify(got));
@@ -105,6 +108,7 @@ const check = (name: string, cond: boolean, detail?: string) => {
   const { area, send } = composerArea();
   setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list, area])]));
   const chat = createGmeetChat({ onMessage: (m) => got.push(m) });
+  tick();   // the lines on screen stand once two looks agree
   // Meet renders the sent line (under a label that is not "You") when the send button is clicked.
   onClick((el) => { if (el === send) { list.append(group('Vexa Notetaker', [['s1', 'auto reply']]).el); mutate(); } });
   const ok = await sendGmeetChatMessage('auto reply');
@@ -120,6 +124,7 @@ const check = (name: string, cond: boolean, detail?: string) => {
   const list2 = e('div', { jsname: 'xySENc' }, []);
   setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list2, composerArea().area])]));
   const chat2 = createGmeetChat({ selfName: 'Vexa Notetaker', onMessage: (m) => named.push(m) });
+  tick();   // the lines on screen stand once two looks agree
   list2.append(group('Vexa Notetaker', [['n1', 'typed by hand into the bot']]).el);
   mutate();
   check('a message under the bot\'s own display name (selfName) is skipped', named.length === 0, JSON.stringify(named));
@@ -136,6 +141,7 @@ const check = (name: string, cond: boolean, detail?: string) => {
   const ownLine = (id: string, text: string) => e('div', { class: 'Ss4fHf' }, [t('div', '9:47 PM', { class: 'MuzmKe' }), e('div', { class: 'beTDc' }, [message(id, text)])]);
   setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list, area])]));
   const chat = createGmeetChat({ selfName: 'Vexa B', onMessage: (m) => got.push(m) });
+  tick();   // the lines on screen stand once two looks agree
   onClick((el) => { if (el === send) { const pending = ownLine('tmp-1', textarea.value); list.append(pending); mutate(); pending.remove(); list.append(ownLine('srv-9', textarea.value)); mutate(); } });
   const ok = await sendGmeetChatMessage('car22d-B-plain-run1');
   onClick(null);
@@ -168,6 +174,24 @@ const check = (name: string, cond: boolean, detail?: string) => {
   chat.destroy();
 }
 
+// ── The toggle says "open" before the list is drawn: a line drawn then is an old one ──
+{
+  const got: GmeetChatMessage[] = [];
+  const list = e('div', { jsname: 'xySENc' }, []);
+  const { area } = composerArea();
+  setDoc(e('body', {}, [toolbar(true), e('aside', {}, [list, area])]));
+  const chat = createGmeetChat({ onMessage: (m) => got.push(m) });
+  list.append(group('Alice', [['s1', 'stop']]).el);
+  mutate();
+  tick();
+  check('a line drawn after the first look and before the list settles is not emitted', got.length === 0, JSON.stringify(got));
+  check('the reader primes once two looks agree', chat.getState().primed, JSON.stringify(chat.getState()));
+  list.append(group('Bob', [['s2', 'hello']]).el);
+  mutate();
+  check('a line written after that is emitted', got.length === 1 && got[0].sender === 'Bob', JSON.stringify(got));
+  chat.destroy();
+}
+
 // ── Whether a line written now would be read ──
 {
   const list = e('div', { jsname: 'xySENc' }, []);
@@ -175,6 +199,7 @@ const check = (name: string, cond: boolean, detail?: string) => {
   setDoc(e('body', {}, [bar, aside]));
   const toggle = bar.querySelector('button[aria-label*="Chat with everyone" i]')!;
   const chat = createGmeetChat({ onMessage: () => { /* not looked at here */ } });
+  tick();
   check('an open chat in which no line was found yet is not known to be readable', !chat.getState().reading);
   list.append(group('You', [['n1', 'the notice']]).el);
   mutate();

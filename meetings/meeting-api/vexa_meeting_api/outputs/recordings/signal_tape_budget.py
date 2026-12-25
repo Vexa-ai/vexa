@@ -259,7 +259,7 @@ def _report(tapes: dict[str, dict], total: int, *, evicted: int, evicted_bytes: 
                           "promoted_bytes": promoted_bytes, "tapes": len(tapes), "held": held,
                           "hint": "every remaining tape is promoted, under a legal hold or too young to go "
                                   "(SIGNAL_TAPE_MIN_AGE_S, SIGNAL_TAPE_KEEP_DAYS) — "
-                                  "raise SIGNAL_TAPE_BUDGET_BYTES or un-promote fixtures"})
+                                  "raise SIGNAL_TAPE_BUDGET_BYTES, or wait for the marks to reach their end dates"})
         return
     log_event("signal_tape_budget_swept", audience="operator", span="recordings.signal.janitor",
               fields={"evicted": evicted, "evicted_bytes": evicted_bytes,

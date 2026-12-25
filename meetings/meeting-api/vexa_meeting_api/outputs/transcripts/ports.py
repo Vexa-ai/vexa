@@ -42,6 +42,8 @@ _DELETION_BACKUP_RESIDUALS = "expire_under_deployment_retention_policy"
 #: ``meeting.data`` key set when a meeting is deleted while its bot still runs; the deletion then
 #: completes at the terminal lifecycle callback.
 DELETE_WHEN_ENDED_FIELD = "delete_when_ended"
+#: Set inside it when a legal hold kept that deletion from being done; it is done once the hold is lifted.
+WAITS_FOR_HOLD = "waits_for_hold"
 #: How many such deletions one pass of the retry tries at most, and how many waiting ones it reads.
 DEFERRED_DELETES_PER_PASS = 50
 DEFERRED_DELETES_READ = 1000
@@ -57,8 +59,7 @@ def deferred_delete_left(status: Any, data: Any) -> bool:
         return False    # a legal hold keeps it; the retention sweep finishes it once the hold is lifted
     stamp = data.get(ARTIFACT_DELETION_FIELD)
     return not (isinstance(stamp, dict) and stamp.get("state", "completed") == "completed")
-# Set inside it when a legal hold kept that deletion from being done; it is done once the hold is lifted.
-WAITS_FOR_HOLD = "waits_for_hold"
+
 
 #: ``meeting.data`` key: when somebody's words were taken out of this transcript, ``[{"at", "segments"}]``. Whose
 #: they were is not kept.

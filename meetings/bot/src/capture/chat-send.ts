@@ -134,13 +134,15 @@ function sendThroughJitsi(meeting: Page, text: string, landWaitMs: number): Prom
  * sendTextMessage and waits for the line to come back (postJitsiChatMessage). Not gated on voiceAgentEnabled: chat is a
  * text act, not a voice one. Every other platform reports `unsupported_platform`.
  *
- * One line at a time: a second one waits until the first is out, as both are typed in one field.
+ * One line at a time: a second one waits until the first is out, as both are typed in one field. A send that takes
+ * longer than its limit (LINE_LIMIT_MS at least) is a `page_error`, and the next one goes once it has ended, or after
+ * one more limit.
  *
  * The outcome is logged here (`chat_send: sent …` once the line is in the meeting, else
  * `chat_send_failed reason=<ChatSendFailure>`; never the text) and returned; the act handler (act-dispatch.ts) reports
  * it to meeting-api when the act carried an `id`.
  */
-export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs?: number; lineLimitMs?: number } = {}): ChatSender {
+export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs?: number; lineLimitMs?: number; stepsMs?: number } = {}): ChatSender {
   const { platform } = inv;
   const landWaitMs = opts.landWaitMs ?? LAND_WAIT_MS;
   const panel = PANEL_SENDERS[platform];
@@ -161,7 +163,8 @@ export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs
     }
   };
 
-  const lineLimitMs = opts.lineLimitMs ?? lineLimitFor(landWaitMs);
+  // A page that stops answering ends that send, so the lines after it are not held for the rest of the meeting.
+  const lineLimitMs = opts.lineLimitMs ?? (opts.stepsMs === undefined ? lineLimitFor(landWaitMs) : landWaitMs + opts.stepsMs);
   const report = (text: string, r: ChatSendResult): ChatSendResult => {
     if (r.sent) console.log(`[bot] chat_send: sent via ${r.via}, chars=${text.length}`);
     else console.error(`[bot] chat_send_failed reason=${r.reason} platform=${platform} chars=${text.length}`);

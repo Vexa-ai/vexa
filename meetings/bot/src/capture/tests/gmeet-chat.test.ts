@@ -137,6 +137,7 @@ check('the bundle watches who joins when somebody asked for it', typeof utils?.c
 (g.__vexaPeople as (arrivals: number, readable: boolean) => void)(2, true);
 check('and a joining crosses to the bridge', JSON.stringify(people) === '[{"arrivals":2,"readable":true}]', JSON.stringify(people));
 check('the gmeet branch started the chat reader from the bundle', !!g.__vexaGmeetChat);
+tick();   // the reader takes the lines on screen as standing once two looks in a row agree
 check('history on screen at start is not delivered', chats.length === 0, JSON.stringify(chats));
 
 // 1. READ

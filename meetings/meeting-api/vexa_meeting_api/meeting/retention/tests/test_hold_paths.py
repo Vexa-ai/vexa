@@ -230,6 +230,15 @@ async def test_the_calendar_moves_a_held_plan_and_leaves_its_subject_and_people(
         assert (data["title"], data["attendees"], data["scheduled_at"]) == ("Plan", PEOPLE, event["scheduled_at"])
 
 
+async def test_a_cancelled_event_leaves_its_held_plan_without_a_bot():
+    store = _store(status="scheduled", attendees=PEOPLE, calendar_uid="u1", calendar_managed=True,
+                   scheduled_at="2027-01-01T09:00:00+00:00", auto_join=True)
+    await _hold(store)
+    await sync_user(store, USER, {"events": [], "cancelled_uids": ["u1"]})
+    data = store._meetings[MEETING]["data"]
+    assert (data["title"], data["attendees"], data["auto_join"]) == ("Plan", PEOPLE, False)
+
+
 async def test_an_erase_leaves_no_person_and_nothing_written_about_the_meeting():
     source = {"id": "c", "uid": "u1", "event": {"component": {"properties": {"ATTENDEE": "ann@example.test"}}}}
     store = _store(attendees=PEOPLE, metadata={"summary": "Ann agreed"}, docs=[{"path": "ann"}], agenda="ann",
