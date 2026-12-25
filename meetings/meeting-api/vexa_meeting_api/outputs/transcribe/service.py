@@ -143,7 +143,6 @@ async def transcribe_meeting(
         raise TranscribeFault("not_found", f"meeting {meeting_id} not found for this user")
     spoken = _speech(doc)
     if spoken and not (replace and every_master):
-        # A meeting with transcript rows is refused, typed.
         raise TranscribeFault(
             "already_transcribed",
             f"meeting {meeting_id} already has {len(spoken)} transcript segments",
