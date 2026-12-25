@@ -383,6 +383,25 @@ async def test_a_redis_error_in_the_empty_check_leaves_the_meeting_for_the_next_
     assert await redis_c.smembers(ACTIVE_MEETINGS_KEY) == set()
 
 
+async def test_a_failed_flush_logs_the_error_class_and_none_of_the_words(store, bus, redis_c, caplog):
+    """A database error quotes the statement's parameters, the words among them; the log keeps only its class."""
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "private words")])["payload"]))
+    await consume_segments(store, bus)
+
+    class StoreDown:
+        def __getattr__(self, name):
+            return getattr(store, name)
+
+        async def upsert_segments(self, meeting_id, segments):
+            raise RuntimeError(f"insert failed, parameters: {segments!r}")
+
+    with caplog.at_level("DEBUG"):
+        assert await db_writer_tick(redis_c, StoreDown(), now=later()) == 0
+    assert "db-writer flush failed for meeting 1: RuntimeError" in caplog.text
+    assert "private words" not in caplog.text
+    assert all(r.exc_info is None for r in caplog.records)
+
+
 async def test_a_draft_withdrawn_while_it_is_stored_is_not_kept(store, bus, redis_c):
     await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "draft", completed=False)])["payload"]))
     await consume_segments(store, bus)

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
 from typing import Optional
 
 from vexa_meeting_api.boot.parts import BootParts, Pass
@@ -42,7 +43,9 @@ def system_webhook_drain_tasks(parts: BootParts, guard) -> list[asyncio.Task]:
     own queue so a dead target never stalls a customer's deliveries or another target's."""
 
     def on_error(sink) -> None:
-        log.exception("system webhook retry-drain tick failed (target=%s)", sink.name)
+        failure = sys.exc_info()[0]
+        log.error("system webhook retry-drain tick failed (target=%s): %s",
+                  sink.name, failure.__name__ if failure else "unknown")
 
     return [
         asyncio.create_task(

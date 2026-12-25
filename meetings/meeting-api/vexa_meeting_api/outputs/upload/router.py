@@ -109,7 +109,7 @@ def build_router(store, backend: Callable[[int], Awaitable[tuple]], publish: Cal
             fault = e if isinstance(e, UploadFault) else UploadFault(
                 "upload", "timeout" if isinstance(e, TimeoutError) else "internal")
             if fault.kind == "internal":
-                log.exception("upload job for meeting %s failed", meeting_id)
+                log.error("upload job for meeting %s failed: %s", meeting_id, type(e).__name__)
             log_event("meeting_upload_failed", audience="user", level="warning", span="meetings.upload",
                       user_id=user_id, meeting_id=str(meeting_id), fields={**fault.as_dict(), "error": type(e).__name__})
             failed = await store.fail_upload(meeting_id, fault.as_dict())

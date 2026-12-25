@@ -40,8 +40,8 @@ async def db_writer_tick(
             total += await flush_meeting_segments(
                 redis_c, sink, meeting_id, immutability_threshold=immutability_threshold, now=now,
             )
-        except Exception:  # noqa: BLE001 — the next tick retries
-            log.exception("db-writer flush failed for meeting %s", meeting_id)
+        except Exception as e:  # noqa: BLE001 — the next tick retries
+            log.error("db-writer flush failed for meeting %s: %s", meeting_id, type(e).__name__)
     await _trim_segments_stream_logged(redis_c, now)
     return total
 
@@ -226,8 +226,8 @@ async def _settle_finalize_retry(sink, meeting_id: int) -> None:
         return
     try:
         await settle(meeting_id)
-    except Exception:  # noqa: BLE001
-        log.exception("db-writer: settling the finalize retry failed for meeting %s", meeting_id)
+    except Exception as e:  # noqa: BLE001
+        log.error("db-writer: settling the finalize retry failed for meeting %s: %s", meeting_id, type(e).__name__)
 
 
 async def _leave_if_drained(redis_c, hash_key: str, meeting_id: int) -> bool:
@@ -268,8 +268,8 @@ async def _trim_segments_stream_logged(redis_c, now: Optional[datetime]) -> None
     try:
         now_ms = int((now or datetime.now(timezone.utc)).timestamp() * 1000)
         await _trim_segments_stream(redis_c, SETTINGS.stream_retention_s, now_ms)
-    except Exception:  # noqa: BLE001
-        log.exception("segment stream retention trim failed")
+    except Exception as e:  # noqa: BLE001
+        log.error("segment stream retention trim failed: %s", type(e).__name__)
 
 
 async def _trim_segments_stream(redis_c, retention_s: float, now_ms: int) -> None:

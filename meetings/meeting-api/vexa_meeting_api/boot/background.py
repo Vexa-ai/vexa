@@ -124,8 +124,8 @@ async def _run(loop: Loop, one_pass: Pass, parts: BootParts, guard) -> None:
                 await one_pass()
         except asyncio.CancelledError:
             raise
-        except Exception:
-            log.exception(loop.failed.format(name=loop.name))
+        except Exception as e:
+            log.error("%s: %s", loop.failed.format(name=loop.name), type(e).__name__)
         if loop.heartbeat:
             parts.watch.beat(loop.name)
         if loop.every is None:
@@ -158,5 +158,5 @@ async def _let_system_sends_land(parts: BootParts) -> None:
         left = await webhooks.drain_system_sends(parts.settings.loops.system_webhook_drain_on_shutdown)
         if left:
             log.warning("system webhook sends still in flight at shutdown: %d", left)
-    except Exception:
-        log.exception("system webhook sends could not be drained at shutdown")
+    except Exception as e:
+        log.error("system webhook sends could not be drained at shutdown: %s", type(e).__name__)

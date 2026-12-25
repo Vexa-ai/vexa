@@ -49,7 +49,7 @@ async def synthesize_terminal_for_dead_workload(
                  event["status"], info.get("meeting_id"), workload_id, state, info.get("status"))
         return True
     except Exception as e:  # noqa: BLE001
-        log.warning("runtime-callback: synthetic terminal POST failed for %s: %s", workload_id, e)
+        log.warning("runtime-callback: synthetic terminal POST failed for %s: %s", workload_id, type(e).__name__)
         return False
 
 
@@ -75,7 +75,7 @@ async def _meeting_of_workload(repo: Any, workload_id: str, log: Any) -> Optiona
     try:
         return await repo.find_by_container(bot_container_id=workload_id)
     except Exception as e:  # noqa: BLE001
-        log.warning("runtime-callback: find_by_container failed for %s: %s", workload_id, e)
+        log.warning("runtime-callback: find_by_container failed for %s: %s", workload_id, type(e).__name__)
         return None
 
 

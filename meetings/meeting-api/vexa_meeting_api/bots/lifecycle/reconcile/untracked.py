@@ -62,8 +62,8 @@ async def escalate_untracked_zombie(
         await post_lifecycle(event)
         tracker.pop(meeting_id, None)
         return True
-    except Exception:  # noqa: BLE001
-        log.exception("untracked-escalation failed for meeting %s", meeting_id)
+    except Exception as e:  # noqa: BLE001
+        log.error("untracked-escalation failed for meeting %s: %s", meeting_id, type(e).__name__)
         return False
 
 
