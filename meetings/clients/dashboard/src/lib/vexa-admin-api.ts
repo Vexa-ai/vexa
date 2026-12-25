@@ -129,11 +129,11 @@ async function adminRequest<T>(
   }
 
   const url = `${VEXA_ADMIN_API_URL}${path}`;
+  // The limit holds until the body is read, not only until the headers come.
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeout);
-
     const response = await fetch(url, {
       ...options,
       headers: {
@@ -143,8 +143,6 @@ async function adminRequest<T>(
       },
       signal: controller.signal,
     });
-
-    clearTimeout(timeoutId);
 
     if (!response.ok) {
       const error = await parseErrorResponse(response);
@@ -173,13 +171,22 @@ async function adminRequest<T>(
       };
     }
 
+    // Node's fetch rejects with "fetch failed" and keeps why in err.cause. The operator's log
+    // names the reason and the setting; the person is told only that the service is not there.
+    const cause = (err as Error & { cause?: { code?: unknown } }).cause;
+    const why = typeof cause?.code === "string" ? cause.code : err.message;
+    const unreachable = "The account service cannot be reached right now. Please try again later.";
+    if (/fetch|network|ENOTFOUND|getaddrinfo|ECONNREFUSED/.test(err.message)) {
+      console.error(`[admin-api] cannot reach admin-api (${why}); check VEXA_ADMIN_API_URL`);
+    }
+
     // Handle network errors
     if (err.message.includes("fetch") || err.message.includes("network") || err.message.includes("ENOTFOUND")) {
       return {
         success: false,
         error: {
           code: "NETWORK_ERROR",
-          message: "Cannot reach Vexa API. Check your network connection and VEXA_API_URL.",
+          message: unreachable,
           details: err.message,
           status: 0,
         },
@@ -192,7 +199,7 @@ async function adminRequest<T>(
         success: false,
         error: {
           code: "DNS_ERROR",
-          message: "Cannot resolve Vexa API hostname. Check VEXA_API_URL configuration.",
+          message: unreachable,
           details: err.message,
           status: 0,
         },
@@ -221,6 +228,8 @@ async function adminRequest<T>(
         status: 0,
       },
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 

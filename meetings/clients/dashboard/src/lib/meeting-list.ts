@@ -52,13 +52,25 @@ const PINNED_STATUSES = new Set<Meeting["status"]>([
   "scheduled", "requested", "joining", "awaiting_admission", "active", "stopping",
 ]);
 
+/** The ISO forms the server reads: a date and a time joined by `T` or a space, then `Z`, an
+ *  offset as `+HH`, `+HHMM` or `+HH:MM`, or nothing, which means UTC. A date alone is UTC. */
+const TIMED = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(?:([zZ])|([+-]\d{2})(?::?(\d{2}))?)?$/;
+
+function utcTime(value: string): number {
+  const timed = TIMED.exec(value.trim());
+  if (!timed) return Date.parse(value);
+  const [, date, time, z, offsetHours, offsetMinutes] = timed;
+  const zone = z ? "Z" : offsetHours ? `${offsetHours}:${offsetMinutes ?? "00"}` : "Z";
+  return Date.parse(`${date}T${time}${zone}`);
+}
+
 function eventTime(meeting: Meeting): number {
   const scheduled = typeof meeting.data?.scheduled_at === "string"
-    ? Date.parse(meeting.data.scheduled_at) : NaN;
+    ? utcTime(meeting.data.scheduled_at) : NaN;
   if (!Number.isNaN(scheduled)) return scheduled;
-  const start = meeting.start_time ? Date.parse(meeting.start_time) : NaN;
+  const start = meeting.start_time ? utcTime(meeting.start_time) : NaN;
   if (!Number.isNaN(start)) return start;
-  const created = Date.parse(meeting.created_at);
+  const created = utcTime(meeting.created_at);
   return Number.isNaN(created) ? 0 : created;
 }
 
