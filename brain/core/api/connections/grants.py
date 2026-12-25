@@ -15,7 +15,6 @@ from core.api.records import batch
 from core.api.records import erase
 from core.api.records import keys as records_keys
 from core.api.records import nodes
-from core.api.request import errors
 from core.api.request import transaction
 from core.api.signin import config
 from core.api.signin import new_account as signin_new_account
