@@ -40,6 +40,9 @@ logger = logging.getLogger("vexa_runtime.workload")
 
 #: How long a stop waits for the exit of a workload it has killed before it says that none was seen.
 KILL_WAIT_SEC = 5.0
+#: How long the record of a destroyed workload is kept, so that a destroy asked again still answers
+#: `destroyed`: far longer than any caller goes on asking.
+DESTROYED_KEEP_SEC = 24 * 3600.0
 
 
 class Runtime:
@@ -74,6 +77,8 @@ class Runtime:
         # One create at a time for each workload id: workloadId → [lock, creates holding or waiting].
         self._creating: dict[str, list] = {}
         self._creating_guard = threading.Lock()
+        # When each destroyed workload was seen destroyed by this process (workloadId → clock time).
+        self._destroyed_at: dict[str, float] = {}
 
     def _now(self) -> str:
         return datetime.fromtimestamp(self.clock.now(), timezone.utc).isoformat()
@@ -367,8 +372,23 @@ class Runtime:
         status = record.status
         status.state = RuntimeState.destroyed
         self._persist(record.spec, status)
+        self._destroyed_at.setdefault(workload_id, self.clock.now())
         self._emit(workload_id, RuntimeState.destroyed)
         return status
+
+    def forget_destroyed(self, keep_sec: float = DESTROYED_KEEP_SEC) -> list[str]:
+        """Remove the records, and the handles, of workloads destroyed at least ``keep_sec`` ago; return
+        their ids. A destroyed record this process did not see destroyed is kept ``keep_sec`` from now."""
+        now, forgotten = self.clock.now(), []
+        destroyed = {r.spec.workloadId for r in self.store.list() if r.status.state is RuntimeState.destroyed}
+        for workload_id in destroyed:
+            if now - self._destroyed_at.setdefault(workload_id, now) < keep_sec:
+                continue
+            self.store.delete(workload_id)
+            self._handles.pop(workload_id, None)
+            forgotten.append(workload_id)
+        self._destroyed_at = {k: v for k, v in self._destroyed_at.items() if k in destroyed and k not in forgotten}
+        return forgotten
 
 
 def _coerce_registry(profiles) -> ProfileRegistry:

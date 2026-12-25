@@ -1,5 +1,5 @@
-"""Stops a workload that has been idle, or alive, longer than its spec or its profile allows, and removes
-finished ones after a while."""
+"""Stops a workload that has been idle, or alive, longer than its spec or its profile allows, removes
+finished ones after a while, and forgets destroyed ones after a day."""
 from __future__ import annotations
 
 import logging
@@ -49,6 +49,10 @@ class Enforcer:
                 continue
             stopped.append(workload_id)
         self._touched = {k: v for k, v in list(self._touched.items()) if k in running}
+        try:
+            self.runtime.forget_destroyed()
+        except Exception as e:  # noqa: BLE001 — what is not removed now is removed at the next sweep
+            logger.warning("destroyed workloads could not be removed: %s", e)
         return stopped
 
     def sweep_stopped(self, retention_sec: float, profiles: Collection[str]) -> list[str]:
