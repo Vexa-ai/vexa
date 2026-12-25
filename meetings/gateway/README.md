@@ -52,6 +52,7 @@ Inside, each part may use only the parts below it: `app.py` wires `routing`, whi
 ```
 meetings/gateway/
 ├── README.md                 this page
+├── account/                  the route manifest of the hosted /account/* door; no code
 ├── vexa_gateway/             the service's package
 │   ├── __init__.py           the package's front door: create_app, run_multiplex, the route table, the ports
 │   ├── __main__.py           python -m vexa_gateway: serve the Gateway
@@ -79,6 +80,7 @@ meetings/gateway/
 │   │   └── removed_forms.py  request forms and settings the Gateway does not take: what to use instead
 │   ├── forward/              send the call on, hand the answer back
 │   │   ├── http.py           the forwards over HTTP: buffered, streamed, an event stream; names the hop that failed
+│   │   ├── jitsi_relay.py    a declared Jitsi server's sockets, relayed to the Meeting API
 │   │   ├── multiplex.py      /ws: one socket on which a client follows the meetings it subscribes to
 │   │   ├── vnc_relay.py      the live view of a bot-account sign-in session, relayed to the Meeting API
 │   │   └── voice_relay.py    a voice note's audio, relayed to the Meeting API
@@ -92,7 +94,9 @@ meetings/gateway/
 │       ├── __init__.py       the shared log under this service's name
 │       └── scrub.py          keys never reach a log line
 └── tests/                    tests of the whole service only; a code folder's own tests lie in its tests/ subfolder
-    └── conformance/          drives the shipped Gateway against its contracts, with stand-ins behind it; see its README
+    ├── conformance/          drives the shipped Gateway against its contracts, with stand-ins behind it; see its README
+    ├── meeting-status-ws/    a meeting's status frame from the Meeting API reaches a socket unchanged; a package of its own
+    └── webhook-signing/      a user's webhook secret signs their delivery, through Gateway, Identity and Meeting API; a package of its own
 ```
 
 ## Doors and seams
@@ -103,6 +107,7 @@ The contracts are kept in `meetings/shared/contracts/`.
 |---|---|---|
 | in | Clients, over HTTP | `api.v1`, the public API |
 | in | Clients, over the `/ws` socket | `ws.v1`, the socket frames |
+| in | A self-hosted Jitsi server's sockets | relayed to the Meeting API, which checks the server's secret |
 | reads | Each service's `routes.v1.json` | `routes.v1`, a service's route manifest |
 | out | Identity: whose key is this? | `identity.v1` |
 | out | Identity: `POST /connect` and most of `/user/*`, forwarded | the call as the client sent it |
