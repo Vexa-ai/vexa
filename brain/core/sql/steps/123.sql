@@ -1,20 +1,23 @@
--- What         an erase gives nobody a new right: a record that would be left with nobody else to change it stays readable to whom it is now and
+-- What         an erase gives no stranger a right: a record that would be left with nobody else to change it stays readable to whom it is now and
 --              changeable by nobody, with no link to the person left on it; and an erase is not refused any more when a record of the
 --              person's own wrote on others' records. An install says such a record when it no longer fits its kind, and passes it by
 -- Rows         none is written, changed or deleted by the step. The health report gets two numbers, no fault: core_stranded_count, the records an
 --              erase left that nobody may change, and core_stranded_timed_count, those of them read only by rights that end.
---              core_creator_check counts records whose erased maker still has the maker's place while a living person had a lasting right to
---              change them; core_creator_repair gives the place on, only when whoever runs the brain calls it
+--              A third number, core_creator_count: records whose erased maker still has the maker's place while a living person had a lasting
+--              right to change them; core_creator_repair gives the place on, only when whoever runs the brain calls it
 -- Access       at an erase, from this step on. WIDER, two things only: the maker's place on a record goes to the living person who had a lasting
 --              right of their own to change it before the erase, the longest held; and where nobody had, the place stays with the tombstone and
 --              whoever may still change the record may end what the erased maker gave. NARROWER: what the erased person gave on others'
---              records ends, but for the last right to change one. Nobody new reads or changes anything
+--              records ends, but for the last right to change one. Nobody new reads or changes anything.
+--              NARROWER also: the first right to change a record is let in only for a record made in that statement, so a record an erase left with
+--              no right to change on it cannot be taken by anyone, whatever function writes the link
 --              GONE with the person, where it stayed before: a record on which somebody else's right to change ran out and nobody else sees;
 --              records of a kind declared erase.person:<Kind> that nobody else reads; a group only they were in; what
 --              their own records wrote on others' records, but the change record, limits and the sum of what was used; the tool sessions of
 --              their records; and the whole erase, where that refusal stopped it. A record that stays named as a writer keeps its id only
 --              STAYS, where it went before: the limits the person set on others' records and one sum of what they used there, and a mark that says
 --              how many facts went. None of the three names the person: they stand in the name of "all"
+-- Use          a use given back (zero or less) on a meter whose limit a newer setup dropped goes through, so long as the sum stays at zero or more
 -- Way back     a new step with the functions of step 122; the functions this step adds are then called by nothing
 -- from_sql: 31cc4c6e7942417d
 -- compat_min: 56
@@ -57,6 +60,7 @@ BEGIN
   ELSIF l.kind IN (2, 3) THEN
     why := CASE WHEN adding THEN 'it needs the right to change the record' ELSE 'a right is ended by its holder or by one who may change the record; what the maker gave, by the maker or the holder' END;
     IF op = 'add' AND l.kind = 3 AND l.src = me AND NOT EXISTS (SELECT 1 FROM public.link x WHERE x.dst = l.dst AND x.kind = 3)
+       AND pg_trigger_depth() > 1 AND current_setting('core.new_node', true) = l.dst::text
        AND EXISTS (SELECT 1 FROM public.node n WHERE n.id = l.dst) THEN
       ok := true;                                    -- a new node's first change link (written by node_owner)
     ELSIF adding THEN
@@ -137,6 +141,28 @@ BEGIN
     told := false; why := 'a session with a time bound gives no right, joins and files nothing, and ends only its own';
   END IF;
   RETURN (ok, CASE WHEN ok IS NOT TRUE THEN why END, told)::public.core_answer;   -- a link with an end missing is not known here: the table refuses it
+END$$;
+
+CREATE OR REPLACE FUNCTION node_owner() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller(); b timestamptz := public.core_bounded_until(); bt text := current_setting('core.bounded', true); op uuid;
+BEGIN
+  IF public.core_caller_ended() THEN RAISE EXCEPTION 'caller % has ended: no new node', me USING ERRCODE = '42501'; END IF;
+  PERFORM set_config('core.new_node', NEW.id::text, true);   -- the one node whose first change link core_laws lets in
+  IF b IS NULL OR NEW.id = me THEN
+    INSERT INTO public.link (src, dst, kind) VALUES (me, NEW.id, 3);
+    INSERT INTO public.core_creator (node, holder) VALUES (NEW.id, me);
+    RETURN NULL;
+  END IF;
+  op := public.core_operator();
+  IF op IS NULL OR op = me THEN RAISE EXCEPTION 'a bounded caller needs an operator other than itself' USING ERRCODE = '42501'; END IF;
+  -- the two links are the operator's acts, stamped by = operator (as core_join acts as each side): the sweep never counts
+  -- them as the maker's, and the laws protect them as the creator's. The caller and the mark are put back before anything else runs.
+  PERFORM set_config('core.caller', op::text, true); PERFORM set_config('core.bounded', '', true);
+  INSERT INTO public.link (src, dst, kind) VALUES (op, NEW.id, 3);               -- the node's first change link: the operator's, lasting
+  INSERT INTO public.core_creator (node, holder) VALUES (NEW.id, op);
+  INSERT INTO public.link (src, dst, kind, until) VALUES (me, NEW.id, 3, b);     -- the maker's change, ending at the bounded time
+  PERFORM set_config('core.caller', me::text, true); PERFORM set_config('core.bounded', bt, true);
+  RETURN NULL;
 END$$;
 
 CREATE OR REPLACE FUNCTION core_filing_stale() RETURNS TABLE (writer uuid, node uuid) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -242,7 +268,7 @@ CREATE OR REPLACE FUNCTION core_creator_pass(gone uuid[]) RETURNS bigint LANGUAG
                   WHERE c.node = h.node AND h.heir IS NOT NULL RETURNING 1)
   SELECT count(*) FROM moved $$;
 
-CREATE OR REPLACE FUNCTION core_creator_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+CREATE OR REPLACE FUNCTION core_creator_count() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT count(*) FROM public.core_creator c WHERE c.node <> c.holder
      AND (NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = c.holder)
           OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = c.holder AND f.source = 'erase' AND f.body->>'op' = 'erase'))
@@ -266,14 +292,21 @@ CREATE OR REPLACE FUNCTION core_changed_by_someone(n uuid) RETURNS boolean LANGU
                              AND NOT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = c.src AND f.source = 'erase' AND f.body->>'op' = 'erase')))) $$;
 
 CREATE OR REPLACE FUNCTION core_erase_locked(n uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder <> n
+  SELECT (EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder <> n
                     AND EXISTS (SELECT 1 FROM public.fact e WHERE e.node = c.holder AND e.source = 'erase' AND e.body->>'op' = 'erase'))
+          OR (EXISTS (SELECT 1 FROM public.fact e WHERE e.source = 'erase' AND e.body->>'op' = 'erase')
+              AND NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = n AND c.kind = 3 AND c.until IS NULL
+                                 AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = c.src AND e.source = 'erase' AND e.body->>'op' = 'erase'))))
+     AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = n AND e.source = 'erase' AND e.body->>'op' = 'erase')
      AND NOT public.core_changed_by_someone(n) $$;
 
 CREATE OR REPLACE FUNCTION core_stranded() RETURNS TABLE (locked bigint, timed bigint) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WITH gone AS (SELECT DISTINCT e.node FROM public.fact e WHERE e.source = 'erase' AND e.body->>'op' = 'erase'),
        s AS (SELECT x.n FROM (SELECT l.dst AS n FROM public.link l JOIN gone g ON g.node = l.src WHERE l.kind = 3 AND l.dst <> l.src
-                               UNION SELECT c.node FROM public.core_creator c JOIN gone g ON g.node = c.holder WHERE c.node <> c.holder) x
+                               UNION SELECT c.node FROM public.core_creator c JOIN gone g ON g.node = c.holder WHERE c.node <> c.holder
+                               UNION SELECT o.id FROM public.node o WHERE EXISTS (SELECT 1 FROM gone)
+                                        AND NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = o.id AND c.kind = 3 AND c.until IS NULL
+                                                           AND c.src NOT IN (SELECT node FROM gone))) x
               WHERE x.n NOT IN (SELECT node FROM gone) AND NOT public.core_changed_by_someone(x.n))
   SELECT count(*), count(*) FILTER (WHERE
            EXISTS (SELECT 1 FROM public.link r WHERE r.kind IN (2, 3) AND r.until > now() AND r.src NOT IN (SELECT node FROM gone)
@@ -598,7 +631,27 @@ BEGIN
   RETURN answer;
 END$$;
 
--- the health report: the two numbers of what an erase left that nobody may change
+CREATE OR REPLACE FUNCTION fact_meter() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE k text := NEW.body->>'meter'; a bigint; u bigint; l bigint;
+BEGIN
+  IF k IS NULL THEN RETURN NEW; END IF;
+  IF NEW.body ? 'limit' THEN
+    INSERT INTO public.meter (node, key, lim) VALUES (NEW.node, k, (NEW.body->>'limit')::bigint)
+      ON CONFLICT (node, key) DO UPDATE SET lim = EXCLUDED.lim;
+    RETURN NEW;
+  END IF;
+  a := (NEW.body->>'use')::bigint;
+  IF a IS NULL THEN RETURN NEW; END IF;
+  UPDATE public.meter SET used = used + a WHERE node = NEW.node AND key = k AND (used + a <= lim OR (lim IS NULL AND a <= 0));   -- waits for the row lock, then re-checks
+  IF NOT FOUND THEN
+    SELECT used, lim INTO u, l FROM public.meter WHERE node = NEW.node AND key = k;
+    IF l IS NULL THEN RAISE EXCEPTION 'no limit declared for meter %', k USING ERRCODE = 'VX002'; END IF;
+    RAISE EXCEPTION 'over limit: used % + % > limit %', u, a, l USING ERRCODE = 'VX001';
+  END IF;
+  RETURN NEW;
+END$$;
+
+-- the health report: the numbers of what an erase left that nobody may change, and of makers' places that could pass on
 CREATE OR REPLACE FUNCTION core_report.verify_report() RETURNS TABLE (name text, faults bigint) LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE f text; n bigint; m bigint;
@@ -627,6 +680,8 @@ BEGIN
   name := 'core_stranded_timed_count'; faults := m; RETURN NEXT;
   -- and what was given under rights that have run out since, and still stands
   name := 'core_lapse_count'; faults := public.core_lapse_count(); RETURN NEXT;
+  -- a number, not a fault: places of makers an erase took that a living holder of change could take, for core_creator_repair
+  name := 'core_creator_count'; faults := public.core_creator_count(); RETURN NEXT;
 END$$;
 RESET ROLE;
 
