@@ -556,7 +556,8 @@ still failing? See [Troubleshooting](/troubleshooting#bot-joins-but-there’s-no
 
 A bot that left too early (it was removed, the call dropped, or it was left alone) can be followed by a new
 bot on the **same meeting record**: send `"continue_meeting": true`. The new run's transcript, recordings
-and participants join those already there, under the same `id`.
+and participants join those already there, under the same `id`. The earlier run's
+[gaps](#where-sound-was-lost) do not: they are cleared when the new bot starts.
 
 ```bash POST /bots
 curl -X POST "$API_BASE/bots" \
@@ -754,7 +755,8 @@ curl -H "X-API-Key: $API_KEY" "$API_BASE/transcripts/by-id/12345?include_gaps=tr
 - `speaker` is there when the lost sound was one person's.
 - `reason` is the bot's own words for why it was not transcribed.
 - The bot reports gaps when it leaves the meeting, so a running meeting has `gaps: []`. It reports at most
-  500 for one run. On a continued meeting, a run that reports gaps replaces the earlier run's.
+  500 for one run. Continuing a meeting clears the earlier run's gaps when the new bot starts, whether or not
+  the new run reports any; words already taken from the recording for them stay in the transcript.
 - Without `include_gaps`, the answer has no `gaps` field.
 
 The sound of a gap may still be in the meeting's [recording](#recordings), where recording is on. A deployment
@@ -919,8 +921,8 @@ returns these keys, but cuts each `calendar_sources` entry to `id`, `name`, `aut
 The list is also **paged**: with no `limit`, a default page size of `50` applies (pass `limit`, 1 to 100,
 and `offset` to page explicitly). `GET /bots` returns `has_more: true` when more rows remain past the current page.
 Pass `exclude_planned=true` to either endpoint when rendering run/transcript history: the server
-keeps only meetings in `requested`, `joining`, `awaiting_admission`, `active`, `stopping`, `completed` or
-`failed` before applying `limit` and `offset`, so it also leaves out `needs_help` and `queued` meetings. An explicit `status=...`
+keeps only meetings in `requested`, `joining`, `awaiting_admission`, `needs_help`, `active`, `stopping`,
+`completed` or `failed` before applying `limit` and `offset`, so it also leaves out `queued` meetings. An explicit `status=...`
 filter takes precedence. This keeps future Calendar entries on schedule surfaces without letting
 them consume a history page.
 
