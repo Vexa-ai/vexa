@@ -467,6 +467,7 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings, InMemoryRetentio
         m["segments"].update({r["segment_id"]: dict(r) for r in rows})
         m["data"] = data
         return True
+
     async def _erasable(self, user_id, meeting_id, name, all_with_this_name, account):
         from vexa_meeting_api.outputs.transcripts import one_speaker
         from vexa_meeting_api.outputs.transcripts.db_writer import segments_hash_key

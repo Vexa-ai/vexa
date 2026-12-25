@@ -18,7 +18,8 @@
  * On Teams the page's reader applies the same rule itself, with the time from `countsFrom`, and hands over only lines that
  * count (modules/teams-capture/README.md).
  *
- * The bot's own lines never stop it. On Google Meet, Jitsi and Teams the chat readers skip them. On Zoom every line is looked
+ * The bot's own lines never stop it. On Google Meet and Teams the chat readers skip them, and on Jitsi the reader of the
+ * app's state does; Jitsi's page reader, used when that state is not there, does not. On Zoom every line is looked
  * at, whoever's name it stands under. On Teams and Zoom the chat sender refuses to write a line that is a stop word
  * or a leave-out word (capture/chat-send.ts).
  */
