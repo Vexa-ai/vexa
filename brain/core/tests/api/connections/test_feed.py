@@ -1,0 +1,112 @@
+"""The live feed (connections/feed.py), offline: the broker's stream is a stand-in that sends the lines of one transcript above the
+mark it is asked for, then stays open until the test lets it end. One line for each check; exit 1 on any failure."""
+
+import os
+import sys
+
+BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+sys.path.insert(0, BRAIN)
+
+from core.api.connections import broker
+from core.api.connections import feed
+from core.tests import client
+import io, json, threading, time
+
+C = client.Checks()
+MARKS = list(range(1, 1101))           # the transcript: one line for each mark, more than the feed keeps at once (FEED_KEEP)
+OPENED = []                             # the marks each upstream call was opened with
+
+
+class Upstream:
+    """a broker stream: the lines above `after`, then open until `gate` is set or the reader side closes it"""
+    def __init__(s, after, gate):
+        s.after, s.gate, s.closed = after, gate, threading.Event()
+
+    def __iter__(s):
+        for m in MARKS:
+            if m > (s.after or 0): yield json.dumps({"mark": m, "line": "line %d" % m}).encode()
+        while not (s.gate.is_set() or s.closed.is_set()): time.sleep(0.01)
+
+    def close(s): s.closed.set()
+
+
+GATE = threading.Event()
+
+
+def door_stream(owner, connection, call, args, automation, broker_id, after=None):
+    OPENED.append(after); return 200, Upstream(after, GATE)
+
+
+broker.door_stream = door_stream
+feed.feed_right = lambda *a: True
+feed.FEED_RECHECK_S = 0.05
+
+
+class Out(io.BytesIO):
+    def __init__(s, fail=False): super().__init__(); s.fail = fail
+    def write(s, b):
+        if s.fail: raise OSError("the reader went away")
+        return super().write(b)
+
+
+class H:
+    """the handler of one reader's request"""
+    def __init__(s, fail=False): s.wfile, s.sent = Out(fail), []
+    def send_response(s, st): s.status = st
+    def send_header(s, k, v): pass
+    def end_headers(s): pass
+    def send(s, st, r): s.sent.append((st, r))
+    def marks(s): return [json.loads(x)["mark"] for x in s.wfile.getvalue().splitlines()]
+
+
+D = {"connection": "conn-a", "automation": "a", "broker": "b"}
+
+
+def join(h, after, call="live"):
+    t = threading.Thread(target=feed.feed_join, args=(h, "me", "me", "tid", D, call, {"m": 1}, after), daemon=True); t.start(); return t
+
+
+def until(f, s=5.0):
+    end = time.monotonic() + s
+    while time.monotonic() < end:
+        if f(): return True
+        time.sleep(0.01)
+    return False
+
+
+# 1. a second reader who joins with an earlier mark than the first gets every line between the two marks
+a, b = H(), H()
+ta = join(a, 1000)
+until(lambda: a.marks()[-1:] == [1100])
+tb = join(b, 10)
+until(lambda: b.marks()[-1:] == [1100])
+GATE.set(); ta.join(5); tb.join(5)
+C.add("the first reader gets the lines after its own mark", a.marks() == list(range(1001, 1101)), a.marks()[:3])
+C.add("a reader joining with an earlier mark gets the lines from its own mark on, more than the feed keeps at once, none missing",
+      b.marks() == list(range(11, 1101)), (b.marks()[:3], len(b.marks())))
+C.add("the earlier reader was given an upstream call of its own, from its own mark", OPENED == [1000, 10], OPENED)
+
+# 1b. a reader with no mark reads from the start, as the upstream does: it does not join a feed opened at a mark
+GATE.clear(); OPENED.clear(); feed.FEEDS.clear()
+a, b = H(), H()
+ta = join(a, 300, "fresh")
+until(lambda: a.marks()[-1:] == [1100])
+tb = join(b, None, "fresh")
+until(lambda: b.marks()[-1:] == [1100])
+GATE.set(); ta.join(5); tb.join(5)
+C.add("a reader with no mark gets every line from the start, by an upstream call of its own", b.marks() == MARKS and OPENED == [300, None],
+      (OPENED, b.marks()[:3], len(b.marks())))
+
+# 2. a reader joining with a later mark than the feed's start still shares the one upstream call
+GATE.clear(); OPENED.clear(); feed.FEEDS.clear()
+a, b = H(), H()
+ta = join(a, 10, "share")
+until(lambda: a.marks()[-1:] == [1100])
+tb = join(b, 900, "share")
+until(lambda: b.marks()[-1:] == [1100])
+GATE.set(); ta.join(5); tb.join(5)
+C.add("a reader with a later mark joins the open feed: one upstream call", OPENED == [10] and b.marks() == list(range(901, 1101)),
+      (OPENED, b.marks()[:3]))
+C.add("every feed is gone when its readers have left", until(lambda: not feed.FEEDS), feed.FEEDS)
+
+C.done("test_feed")
