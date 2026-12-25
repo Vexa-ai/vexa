@@ -21,8 +21,8 @@ from .tool_models import (_DB_ID_DESC, _DELETE_ASKED_DESC, _DELETE_REFUSED, _ID_
 TRANSCRIPT_PAGE = 200
 
 
-#: How long the lookup after a refused request waits, so that the request and its lookup together
-#: stay within about one tool call's time.
+#: How long the lookup after a refused request waits: the tool answers at most this long after the
+#: request itself has answered.
 LOOKUP_TIMEOUT_S = 10.0
 
 #: The meeting statuses in which a bot is in the meeting or on its way in (meeting-api's running statuses,
