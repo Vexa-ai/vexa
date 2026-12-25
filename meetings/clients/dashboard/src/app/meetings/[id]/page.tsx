@@ -1981,8 +1981,8 @@ export default function MeetingDetailPage() {
             </CardContent>
           </Card>
 
-          {/* TTS - Speak in Meeting */}
-          {(currentMeeting.status === "active" || currentMeeting.status === "joining") && (
+          {/* TTS - Speak in Meeting: only a bot in the meeting can speak */}
+          {currentMeeting.status === "active" && (
             <TtsSpeakCard platform={currentMeeting.platform} nativeId={currentMeeting.platform_specific_id} />
           )}
 
