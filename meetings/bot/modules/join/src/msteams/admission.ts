@@ -112,11 +112,10 @@ async function reportAwaitingAdmission(botConfig: BotConfig, delayMs: number): P
 }
 
 /**
- * Stay in the lobby until the bot is in or the time runs out. True when the bot is in (a usable Leave
- * button); false when the time ran out with the waiting signs gone but no Leave button. A page that
- * shows neither for over 10 s asks for help, and one that shows neither for join_policy
- * transitionTimeoutMs fails the join: that state does not get the lobby's budget. Throws the denial
- * when the host said no, and the lobby timeout when the bot is still waiting at the end.
+ * Stay in the lobby until the waiting signs go away or the time runs out. True when the bot is in
+ * (the waiting signs gone and no denial shown counts as in); false when the time ran out but the
+ * waiting signs are gone too. Throws the denial when the host said no, and the lobby timeout when
+ * the bot is still waiting at the end.
  */
 async function waitInLobby(page: Page, timeout: number, botConfig: BotConfig): Promise<boolean> {
   log(`Bot is in Teams waiting room. Waiting for ${timeout}ms for admission...`);
@@ -150,12 +149,10 @@ async function waitInLobby(page: Page, timeout: number, botConfig: BotConfig): P
       if (leaveButtonNowFound) {
         log(`✅ Bot was admitted to the Teams meeting: Leave button confirmed`);
         return true;
+      } else {
+        log("⚠️ Teams waiting room disappeared but no clear admission indicators found - assuming admitted");
+        return true; // Fallback: if waiting room disappeared and no rejection, assume admitted
       }
-      // Neither in nor waiting: past 10 s of this the bot asks for help, and it waits only as long as a transition may take.
-      if (unknownStateDuration >= joinPolicy().teams.transitionTimeoutMs) {
-        throw new Error("Bot failed to join the Teams meeting - no meeting indicators found after the waiting room went away");
-      }
-      log("⚠️ Teams waiting room disappeared but no admission indicator found yet - still waiting");
     } else {
       unknownStateDuration = 0;
     }

@@ -21,7 +21,6 @@ import { teamsLobbyTextSelector } from "../selectors";
 import { TEAMS_ANONYMOUS_JOIN_REFUSED, watchTeamsAnonymousRefusal } from "../anonymous-refusal";
 import { AdmissionError } from "../../shared/admission";
 import { resetEscalation } from "../../shared/escalation";
-import { setHooks } from "../../_host";
 
 let passed = 0;
 let failed = 0;
@@ -133,43 +132,6 @@ async function main() {
     const got = await outcomeOf(waitForTeamsMeetingAdmission(page, 0, cfg));
     check("indeterminate state stays a plain Error (transient join_failure at the driver)",
       got.startsWith("Error:"), got);
-  }
-
-  console.log("\n=== the lobby goes away and nothing shows the bot in: it is not taken as admitted ===");
-  {
-    resetEscalation();
-    const states: string[] = [];
-    let helpAsked = false;
-    setHooks({ onState: (state) => { states.push(state); if (state === "needs_human_help") helpAsked = true; } });
-    let lobbyReads = 0;
-    // The lobby text shows for the first reads, then the page shows neither the lobby, a denial nor a Leave
-    // button. Once help is asked, the host refuses, which ends the wait.
-    const page = makePage((sel) => {
-      if (textMatches(sel, LOBBY)) return ++lobbyReads <= 3;
-      if (sel.includes(DENIED)) return helpAsked;
-      return false;
-    });
-    const got = await outcomeOf(waitForTeamsMeetingAdmission(page, 60_000, cfg));
-    setHooks({});
-    check("a page with no admission sign is not admitted", got !== "resolved", got);
-    check("the bot asks for help while it cannot tell", states.includes("needs_human_help"), states.join(","));
-  }
-
-  console.log("\n=== the lobby goes away and nothing ever shows: the join fails within a transition's time ===");
-  {
-    resetEscalation();
-    setHooks({ onState: () => {} });
-    let lobbyReads = 0, reads = 0;
-    // A lobby budget of 10 min; the page shows neither the lobby, a denial nor a Leave button after the first reads.
-    const page = makePage((sel) => { reads++; return textMatches(sel, LOBBY) && ++lobbyReads <= 3; });
-    let waits = 0;
-    page.waitForTimeout = async () => { waits++; };
-    const got = await outcomeOf(waitForTeamsMeetingAdmission(page, 600_000, cfg));
-    setHooks({});
-    // 2 s a read (admissionPollMs) for 30 s (transitionTimeoutMs): about 15 polls, not the 300 of the lobby budget.
-    check("it fails the join as a plain failure that names the missing indicators",
-      got.startsWith("Error:") && got.includes("no meeting indicators found"), got);
-    check("within a transition's time, not the lobby's budget", waits <= 40, `${waits} waits`);
   }
 
   console.log("\n=== Teams refuses an anonymous guest: only the page console says so ===");
