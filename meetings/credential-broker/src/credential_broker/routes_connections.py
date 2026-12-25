@@ -23,6 +23,7 @@ import hmac
 import json
 import re
 import secrets
+import sqlite3
 import time
 import uuid
 from typing import Optional
@@ -172,7 +173,7 @@ def build(b: Broker) -> APIRouter:
         except (ValueError, secret_service.ServiceError) as e:
             # Both raise only fixed sentences of this package's own (connection_setup, secret_service).
             raise HTTPException(422, f"Invalid setup specification: {e}") from None
-        with b.lock:
+        with b.connection_lock(cid), b.lock:
             current = b.connection(who, cid)
             previous = json.loads(current["setup_spec"] or "{}")
             if previous.get("oauth") and not spec.get("oauth"):
@@ -238,7 +239,7 @@ def build(b: Broker) -> APIRouter:
                 host = (urlsplit(body.endpoint).hostname or "").lower() if body.endpoint else ""
         except secret_service.ServiceError as e:
             raise HTTPException(400, str(e)) from None
-        with b.lock:
+        with b.connection_lock(cid), b.lock:
             current = b.connection(who, cid)
             if current["setup_spec"] and (body.setup_request != current["setup_request"] or current["setup_spec"] != row["setup_spec"]):
                 raise HTTPException(409, "Setup changed; review the updated form and save again")
@@ -252,7 +253,7 @@ def build(b: Broker) -> APIRouter:
     @router.post("/api/connections/{cid}/oauth-application")
     def save_oauth_application(cid: str, request: Request, body: OAuthApplicationBody):
         who = b.identity(request, {"human"})
-        with b.lock:
+        with b.connection_lock(cid), b.lock:
             row = b.connection(who, cid)
             spec = json.loads(row["setup_spec"] or "{}")
             if row["provider"] != "custom_secret" or not spec.get("oauth"):
@@ -316,7 +317,7 @@ def build(b: Broker) -> APIRouter:
                 raise HTTPException(403, "Authorization expired or does not belong to this session")
             b.sql("DELETE FROM oauth_states WHERE state_hash=?", (state_hash,))
         cid = pending["connection"]
-        with b.lock:
+        with b.connection_lock(cid):
             row = b.connection(who, cid)
             if error or not code:
                 b.audit(who, cid, "oauth.authorize", "refused")
@@ -330,11 +331,12 @@ def build(b: Broker) -> APIRouter:
                 else:
                     value = providers.tokens(row["provider"], b.google(), code=code, verifier=verifier, redirect=b.redirect(),
                                              grant=pending.get("grant_name") or "")
-                saved = b.put(cid, {"value": value}, owner=who["actor"])
                 account = providers.account_email(row["provider"], value)
-                b.audit(who, cid, "oauth.authorize", "stored", receipt_id=saved.receipt, version=saved.version)
-                b.sql("UPDATE connections SET status=?,version=?,account=?,grants=? WHERE id=?",
-                      ("ready", saved.version, account, " ".join(providers.permissions(row["provider"], value.get("scope", ""))), cid))
+                with b.lock:
+                    saved = b.put(cid, {"value": value}, owner=who["actor"])
+                    b.audit(who, cid, "oauth.authorize", "stored", receipt_id=saved.receipt, version=saved.version)
+                    b.sql("UPDATE connections SET status=?,version=?,account=?,grants=? WHERE id=?",
+                          ("ready", saved.version, account, " ".join(providers.permissions(row["provider"], value.get("scope", ""))), cid))
             except (providers.ProviderError, HTTPException, secret_service.ServiceError):
                 b.refused("oauth", "exchange_refused", "/api/auth/callback/google")
                 b.audit(who, cid, "oauth.authorize", "refused")
@@ -349,7 +351,7 @@ def build(b: Broker) -> APIRouter:
     @router.post("/api/connections/{cid}/disconnect")
     def disconnect(cid: str, request: Request):
         who = b.identity(request, {"human"})
-        with b.lock:
+        with b.connection_lock(cid), b.lock:
             b.connection(who, cid)
             b.audit(who, cid, "connection.disconnect", "requested")
             # Every stored version of the account's credential is destroyed first; a store that
@@ -364,7 +366,7 @@ def build(b: Broker) -> APIRouter:
     @router.post("/api/connections/{cid}/delete")
     def delete_connection(cid: str, request: Request):
         who = b.identity(request, {"human"})
-        with b.lock:
+        with b.connection_lock(cid), b.lock:
             b.connection(who, cid)
             b.audit(who, cid, "connection.delete", "requested")
             # The credential and the OAuth application, every stored version, before the row says so.
@@ -380,7 +382,7 @@ def build(b: Broker) -> APIRouter:
         who = b.identity(request, {"agent", "human"}, unwatched_ok=True)
         action_policy.require_regime(who, action_policy.effective(body.policy), "/api/connections/{cid}/read")
         operation = uuid.uuid4().hex
-        with b.lock:
+        with b.connection_lock(cid):
             row = b.connection(who, cid)
             expected = "google_calendar" if body.action == "calendar.events" else "google_email"
             if row["provider"] != expected or row["status"] != "ready":
@@ -393,7 +395,7 @@ def build(b: Broker) -> APIRouter:
             except (providers.ProviderError, UpstreamFault, HTTPException):
                 b.audit(who, cid, body.action, "failed", operation=operation, version=row["version"])
                 raise
-        # Token rotation is serialized; independent account reads must not hold the global lock.
+        # Token rotation is serialized per connection; the read itself holds no lock.
         try:
             # The connected address comes from the broker's own row (Gmail's profile answer at
             # consent), never from the body: AccountReadBody forbids extra fields.
@@ -431,6 +433,14 @@ def build(b: Broker) -> APIRouter:
             return fingerprint, json.loads(prior["result"])
         return fingerprint, None
 
+    def claim(who, cid, request_id, fingerprint):
+        """Marks ``request_id`` as started. A call with the same id that reached this point first,
+        on another connection, holds it: this one is refused as `idempotent` refuses a reuse."""
+        try:
+            b.sql("INSERT INTO draft_requests VALUES (?,?,?,?,?)", (request_id, who["actor"], cid, fingerprint, ""))
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "Request ID already used") from None
+
     def credential(who, cid, row, operation, action, scope, permission, instruction):
         """The stored grant, or the permission_required answer when it lacks ``scope``."""
         value = b.must_get(cid, row["version"], owner=who["actor"])["value"]
@@ -449,7 +459,7 @@ def build(b: Broker) -> APIRouter:
         # A write: never for a worker without a person in the loop, whatever policy it forwards.
         who = b.identity(request, {"agent", "human"})
         policy = action_policy.effective(body.policy)
-        with b.lock:
+        with b.connection_lock(cid):
             row = b.connection(who, cid)
             if row["provider"] != "google_email" or row["status"] != "ready":
                 raise HTTPException(409, "Gmail connection is not ready")
@@ -482,7 +492,7 @@ def build(b: Broker) -> APIRouter:
                                        "No draft has been saved. Do not construct a link.")
             if answer is not None:
                 return answer
-            b.sql("INSERT INTO draft_requests VALUES (?,?,?,?,?)", (body.request_id, who["actor"], cid, fingerprint, ""))
+            claim(who, cid, body.request_id, fingerprint)
             try:
                 result = providers.create_gmail_draft(
                     value, body.recipient, body.subject, body.body, cc=body.cc, bcc=body.bcc,
@@ -516,7 +526,7 @@ def build(b: Broker) -> APIRouter:
         who = b.identity(request, {"agent", "human"})
         policy = action_policy.effective(body.policy)
         unknown = "Calendar change outcome unknown; check your calendar before retrying"
-        with b.lock:
+        with b.connection_lock(cid):
             row = b.connection(who, cid)
             if row["provider"] != "google_calendar" or row["status"] != "ready":
                 raise HTTPException(409, "Google Calendar connection is not ready")
@@ -540,7 +550,7 @@ def build(b: Broker) -> APIRouter:
                                        "permission. Nothing was changed. Do not construct a link.")
             if answer is not None:
                 return answer
-            b.sql("INSERT INTO draft_requests VALUES (?,?,?,?,?)", (body.request_id, who["actor"], cid, fingerprint, ""))
+            claim(who, cid, body.request_id, fingerprint)
             fields = body.model_dump(include={"title", "start", "end", "description", "location", "attendees"})
             try:
                 result = providers.write_calendar_event(
@@ -573,8 +583,8 @@ def build(b: Broker) -> APIRouter:
         b.audit(who, cid, "credential.read", "retrieved", operation=operation, version=row["version"])
         try:
             if value.get("oauth_application"):
-                # Single-use refresh tokens require a fresh read under the shared lock.
-                with b.lock:
+                # Single-use refresh tokens require a fresh read under the connection's lock.
+                with b.connection_lock(cid):
                     row = b.connection(who, cid)
                     if row["status"] != "ready":
                         raise HTTPException(409, "Service connection is not ready")
