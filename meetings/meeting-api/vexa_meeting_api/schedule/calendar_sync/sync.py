@@ -530,7 +530,10 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
         try:
             deleted = await store.delete_planned_meeting(user_id, row["id"])
         except HoldRefusal:
-            continue        # the plan stays while a legal hold covers it; a later sync cancels it
+            # The plan stays while a legal hold covers it, and sends no bot to a link whose event is gone;
+            # a later sync cancels it.
+            await _update_plan(store, user_id, row["id"], {"auto_join": False})
+            continue
         if deleted:
             _forget(rows, row["id"])
             out["cancelled"].append({"id": row["id"], "native": row.get("native_meeting_id"),
