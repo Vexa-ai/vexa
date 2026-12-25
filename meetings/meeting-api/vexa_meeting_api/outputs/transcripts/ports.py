@@ -141,7 +141,7 @@ KEPT_WITHIN = {
 GONE_FIELDS = frozenset({
     # what was planned, written, said and recorded, and who was there
     "title", "name", "agenda", "notes", "docs", "metadata", "attendees", "participants", "retained_context", "speaker_events",
-    "chat_messages", "recordings", "processed", "transcription_run", "gap_fill",
+    "chat_messages", "recordings", "processed", "transcription_run", "gap_fill", "audio_levels",
     # who may read it
     "share_grants", "share_removed", "share_viewers", "transcript_viewers",
     # texts about failures, which may quote a page or name somebody
