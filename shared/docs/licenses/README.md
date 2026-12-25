@@ -13,6 +13,7 @@ SBOM ([`shared/checks/release/sbom.mjs`](../../checks/release/sbom.mjs)).
 | File | Artifact | Licence |
 | --- | --- | --- |
 | `onnx-community-pyannote-segmentation-3.0.LICENSE.txt` | `onnx-community/pyannote-segmentation-3.0` (mixed-lane diarization weights) | MIT |
+| (owed) `nvidia-nemotron-3-diarization.OpenMDW-1.1.txt` | `nvidia/Nemotron-3-Diarization` (voice separator, supplied by the operator, not baked) | OpenMDW-1.1 |
 | `moby-profiles.LICENSE.txt` | Moby's default seccomp profile, modified and vendored as `meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json` (copied beside it as `seccomp-userns.LICENSE.txt`) | Apache-2.0 |
 
 **Adding an artifact:** drop its verbatim upstream licence here, `COPY` it next to the
