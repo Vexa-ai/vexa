@@ -1,11 +1,11 @@
 #!/bin/bash
-# The state-core stand. One command brings up a resource-limited Postgres, runs a spike's test, and removes it.
-#   shared/stand/stand.sh run a1     one spike (its own container, its own port, removed afterwards)
-#   shared/stand/stand.sh all        every spike in spikes/, one after another
-#   shared/stand/stand.sh clean      remove any container this stand left behind
-#   shared/stand/stand.sh ls         spikes and their last result
-#   KEEP=1 shared/stand/stand.sh run a1   leave the container up afterwards, to look inside (it still self-destructs)
-# A spike is a folder spikes/<id>-<name>/ (id = a1, b3, ...) with PASS.md (question + pass line, written before the run),
+# The stand. One command brings up a resource-limited Postgres, runs one test of core/tests/runner/root/spikes on it, and removes it.
+#   core/tests/runner/root/stand/stand.sh run check     one spike (its own container, its own port, removed afterwards)
+#   core/tests/runner/root/stand/stand.sh all           every spike in spikes/, one after another
+#   core/tests/runner/root/stand/stand.sh clean         remove any container this stand left behind
+#   core/tests/runner/root/stand/stand.sh ls            spikes and their last result
+#   KEEP=1 core/tests/runner/root/stand/stand.sh run check   leave the container up afterwards, to look inside (it still self-destructs)
+# A spike is a folder spikes/<id>-<name>/ (id = the folder's first word, e.g. check) with PASS.md (question + pass line, written before the run),
 # run.sh (the test), and optionally stand.env (CPUS, MEM, SHM, SB, PGARGS, MAXLIFE).
 # run.sh gets PGHOST PGPORT PGUSER PGPASSWORD, PSQL (psql inside the container), PY (the venv python),
 # FIXTURE (stand/fixture.sh: load a named, seeded data set and verify its checksum), LIB (shared harness), RESULTS (folder; it must write $RESULTS/<ID>.json with a "pass" field), SPIKE (the id, upper case).
