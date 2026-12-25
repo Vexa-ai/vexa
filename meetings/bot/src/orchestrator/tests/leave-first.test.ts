@@ -23,14 +23,14 @@ function deadlineAt(): Deadline & { set(at: number): void } {
 }
 
 /** The engine's words come 60 s after the stop unless a budget cuts it. */
-async function run(signalAt?: 'before' | 'during') {
+async function run(signalAt?: 'before' | 'during', never = false) {
   const t0 = Date.now();
   const steps: Array<[string, number]> = [];
   const mark = (s: string) => steps.push([s, Date.now() - t0]);
   let budgets: Array<number | undefined> = [];
   let finish: () => void = () => { /* */ };
   const owed = new Promise<void>((r) => { finish = r; });
-  const timer = setTimeout(() => { mark('words'); finish(); }, 60_000);
+  const timer = never ? undefined : setTimeout(() => { mark('words'); finish(); }, 60_000);
   const pipeline = {
     async start() { /* */ },
     async stopCapture() { mark('capture stopped'); },
@@ -58,6 +58,12 @@ async function main(): Promise<void> {
   const during = await run('during');
   check('a signal during the wait gives the running stop its budget', during.budgets.length === 2 && during.budgets[0] === undefined
     && typeof during.budgets[1] === 'number' && (during.at('done') ?? Infinity) < 50_000, JSON.stringify(during));
+  check('after the leave, that budget keeps back only the report', (during.budgets[1] ?? 0) >= 25_000, JSON.stringify(during.budgets));
+
+  const stuck = await run(undefined, true);
+  check('a stop that outlives the 10 min bound is given a last budget, so what is owed is recorded as missing',
+    stuck.budgets.length === 2 && typeof stuck.budgets[1] === 'number' && stuck.at('cut') !== undefined
+    && (stuck.at('done') ?? Infinity) <= 610_000, JSON.stringify(stuck));
 
   const signalled = await run('before');
   check('under a signal the engine stops before the leave', (signalled.at('cut') ?? Infinity) <= (signalled.at('left') ?? -1), JSON.stringify(signalled.steps));

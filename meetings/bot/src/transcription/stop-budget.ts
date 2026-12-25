@@ -1,10 +1,14 @@
 /**
  * How long a stopping bot waits for its lane. With no termination signal it waits for the words still owed while the
- * speech service answers or has a request out, not held past the speech client's own request ceiling; once nothing is
- * on its way (a dead service fails its requests or holds them past that ceiling) it waits one stop budget more. A termination signal's budget cuts the wait. Either way, audio still owed at the end is
- * recorded as missing and the stop goes on.
+ * speech service has a request out, not held past the speech client's own request ceiling (nor, while the client
+ * holds requests back from an overloaded service, past that ceiling and the longest hold); once nothing is on its way
+ * it waits until one stop budget after the last answer. A termination signal's budget cuts the wait. Either way, audio
+ * still owed at the end is recorded as missing and the stop goes on.
  */
 import { DEFAULT_STT_REQUEST_TIMEOUT_MS } from '@vexa/transcribe-whisper';
+
+/** The longest one hold of an overloaded speech service lasts (the client's longest honoured Retry-After, ms). */
+const LONGEST_HOLD_MS = 120_000;
 import type { SttPressure } from '@vexa/transcribe-whisper';
 import type { Transcribe } from './lane.js';
 
@@ -55,8 +59,10 @@ export class SttActivity {
     void since;
     const now = Date.now();
     const holdEnd = this.pressure?.lastBackoffEndMs() ?? 0;
-    if (this.sent.size > 0 && this.pressure?.backingOff()) return true;
-    for (const at of this.sent.values()) if (now - Math.max(at, holdEnd) < this.heldMs) return true;
+    // While the client holds requests back, one is on its way for one hold more; a service that keeps the client
+    // holding past that is taken as dead, like one that holds a request.
+    const held = this.pressure?.backingOff() ? LONGEST_HOLD_MS : 0;
+    for (const at of this.sent.values()) if (now - Math.max(at, holdEnd) < this.heldMs + held) return true;
     return false;
   }
 }
