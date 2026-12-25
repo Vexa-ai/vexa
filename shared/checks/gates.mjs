@@ -2051,7 +2051,7 @@ function gateBrainPackages() {
   for (const [cmd, ...args] of [
     [...BRAIN_PYTHON, "brain/installer/run_tests.py"],
     [...BRAIN_PYTHON, "brain/installer/alone.py", "base", "shell", "starter"],
-    ["node", "--test", "brain/packages/shell/tests/read_test.mjs"],
+    ["node", "--test", "brain/installer/pkg/tests/small/shell/tests/read_test.mjs"],
   ]) {
     const r = spawnSync(cmd, args, { cwd: ROOT, encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
     if (r.status !== 0) return fail([`gate:brain-packages — ${args.at(-1)}:\n${`${r.stdout || ""}${r.stderr || r.error || ""}`.slice(-2000)}`]);

@@ -1,4 +1,4 @@
-"""The page of the packages over made-up records, on this machine only, for looking at a change in a browser.
+"""A plain page (the small Shell in pkg/tests/small) over made-up records, on this machine only, for looking at a change in a browser.
 
 It answers the few reads the page makes, in the shape the core answers them, with a sign-in that always says yes. It decides no
 rights and keeps nothing.
@@ -77,7 +77,7 @@ def door(parts, case, ui):
             if path.startswith("/v1/"):
                 if not state["signed_in"]:
                     return self.answer({"error": "sign in"}, 401)
-                got = ({"caller": "ann", "node": {"body": json.dumps({"name": "Ann"}), "rev": 1}} if path == "/v1/whoami" else
+                got = ({"caller": "priya", "node": {"body": json.dumps({"name": "Priya"}), "rev": 1}} if path == "/v1/whoami" else
                        find(q) if path == "/v1/find" else nodes(q) if path == "/v1/nodes" else one(path.rpartition("/")[2]))
                 return self.answer(got) if got else self.answer({"error": "not found"}, 404)
             if path in ("/icons.json", "/components.json"):

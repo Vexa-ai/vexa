@@ -1,7 +1,7 @@
 """A package tried alone: made into a release, installed into a stand-in brain, its pages worked out, its tools run.
 
     python3 alone.py <package>...            run each package's tests/alone.json; exit 1 if anything differs
-    python3 alone.py --page <package>        the same packages and records, as a page at http://127.0.0.1:8931/panel
+    python3 alone.py --page <package>        the same packages and records, on a plain page at http://127.0.0.1:8931/panel
 
 No brain, no key and no network: the brain and every outside service are the stand-ins of doubles/. The packages a package uses
 are installed with it. Packages are looked for in brain/packages, or in the folder PKG_PACKAGES names.
@@ -20,6 +20,8 @@ from pkg import install, release, send
 from pkg.corepath import packages_root
 from pkg.read import folders, from_disk
 
+# The plain page that --page serves: ui/ of the small Shell the installer is tested with.
+PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pkg", "tests", "small", "shell", "ui")
 NO_CASE = {"records": {}, "links": [], "outside": {}, "tools": [], "pages": {}}
 
 
@@ -115,7 +117,7 @@ def try_package(name, root):
     brain, wrong = installed(list(parts), root)
     if wrong:
         return wrong
-    for person in sorted({tool["as"] for tool in case["tools"]} or {"ann"})[:1]:
+    for person in sorted({tool["as"] for tool in case["tools"]} or {"priya"})[:1]:
         brain.put(case["records"], case["links"], person)
     tools = {body["name"]: body for held in parts.values() for body in held.values() if body.get("kind") == "Tool"}
     return wrong + differs_in_pages(parts, case) + differs_in_tools(brain, tools, Outside(case["outside"]), case["tools"])
@@ -128,7 +130,7 @@ def main(args):
         return 2
     if args[0] == "--page":
         parts = with_used(args[1], root)
-        serve(parts, case_of(args[1], root), os.path.join(folders(root)["shell"], "ui"))
+        serve(parts, case_of(args[1], root), PAGE)
         return 0
     wrong = ["%s: %s" % (name, line) for name in args for line in try_package(name, root)]
     print("\n".join(wrong) or "all as written")
