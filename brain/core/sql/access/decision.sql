@@ -108,6 +108,7 @@ BEGIN
   ELSIF l.kind IN (2, 3) THEN
     why := CASE WHEN adding THEN 'it needs the right to change the record' ELSE 'a right is ended by its holder or by one who may change the record; what the maker gave, by the maker or the holder' END;
     IF op = 'add' AND l.kind = 3 AND l.src = me AND NOT EXISTS (SELECT 1 FROM public.link x WHERE x.dst = l.dst AND x.kind = 3)
+       AND pg_trigger_depth() > 1 AND current_setting('core.new_node', true) = l.dst::text
        AND EXISTS (SELECT 1 FROM public.node n WHERE n.id = l.dst) THEN
       ok := true;                                    -- a new node's first change link (written by node_owner)
     ELSIF adding THEN

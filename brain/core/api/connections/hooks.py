@@ -107,6 +107,21 @@ def erase_hooks(me):
     return len(rows)
 
 
+def erase_stopped(me, run):
+    """an erase of `me` in its order: the person is stopped first (core_erase_stop, in a transaction of its own, so every door refuses
+    them from then on), then their group hooks and their connections are ended at the broker, then `run` erases. When any of it fails
+    the stop is taken back, nothing is erased, and the error goes on"""
+    with transaction.tx(me) as c: c.execute("SELECT core_erase_stop(true)").fetchone()
+    try:
+        erase_hooks(me); erase_connections(me)
+        return run()
+    except BaseException:
+        try:
+            with transaction.tx(me) as c: c.execute("SELECT core_erase_stop(false)").fetchone()
+        except Exception: pass
+        raise
+
+
 def erase_connections(me):
     """after erase_hooks and before core_erase_self: each connection of `me` at the far side is deleted there and its grant revoked at the
     provider. Its 200 counts; anything else refuses the erase, nothing erased. No broker configured: there are none"""

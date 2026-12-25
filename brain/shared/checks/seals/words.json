@@ -2186,7 +2186,7 @@
    "moved": 10
   },
   "core/api/connections/grants.py": {
-   "account": 58,
+   "account": 56,
    "address": 3,
    "ask": 4,
    "asked": 1,
@@ -2197,7 +2197,7 @@
    "email": 2,
    "ends": 1,
    "google": 5,
-   "hold": 3,
+   "hold": 4,
    "human": 5,
    "install": 1,
    "join": 1,
@@ -2218,7 +2218,7 @@
    "who": 4
   },
   "core/api/connections/hooks.py": {
-   "broker": 11,
+   "broker": 12,
    "connect": 1,
    "context": 4,
    "gate": 1,
@@ -2766,19 +2766,17 @@
    "takes": 1
   },
   "core/api/records/changes.py": {
-   "ask": 4,
-   "asked": 2,
+   "ask": 3,
+   "asked": 1,
    "changes": 1,
-   "ends": 4,
-   "hold": 3,
-   "install": 1,
+   "ends": 2,
+   "hold": 2,
    "join": 1,
    "min": 2,
    "never": 4,
    "our": 1,
-   "page": 3,
-   "part": 5,
-   "row": 4,
+   "page": 2,
+   "row": 2,
    "rule": 1,
    "url": 1,
    "waiting": 2,
@@ -2960,7 +2958,7 @@
   "core/api/records/signed.py": {
    "ask": 1,
    "asked": 1,
-   "context": 3,
+   "context": 2,
    "ends": 2,
    "hold": 2,
    "join": 19,
@@ -3502,19 +3500,16 @@
    "ask": 1,
    "asked": 1,
    "broker": 8,
-   "changes": 8,
-   "ends": 2,
-   "hold": 4,
+   "changes": 7,
+   "hold": 3,
    "makes": 1,
    "min": 2,
    "moved": 5,
-   "never": 12,
+   "never": 11,
    "page": 1,
-   "part": 1,
-   "rule": 1,
    "seen": 3,
    "takes": 3,
-   "triggers": 15,
+   "triggers": 13,
    "who": 6
   },
   "core/api/runs/upkeep.py": {
@@ -3525,11 +3520,10 @@
    "ask": 3,
    "asked": 1,
    "broker": 7,
-   "changes": 5,
+   "changes": 1,
    "context": 2,
    "ends": 9,
    "hold": 8,
-   "join": 1,
    "moved": 1,
    "never": 3,
    "release": 1,
@@ -4442,7 +4436,7 @@
    "rule": 12,
    "seen": 3,
    "sources": 1,
-   "takes": 113,
+   "takes": 114,
    "test": 2,
    "who": 11
   },
@@ -4815,7 +4809,7 @@
    "package": 1,
    "row": 2,
    "rule": 5,
-   "takes": 3,
+   "takes": 4,
    "who": 5
   },
   "core/sql/records/history.sql": {
@@ -5100,6 +5094,7 @@
    "account": 10,
    "ask": 1,
    "asked": 1,
+   "broker": 1,
    "budget": 4,
    "changes": 15,
    "connect": 4,
@@ -5107,21 +5102,22 @@
    "ends": 10,
    "hold": 4,
    "install": 8,
-   "join": 3,
+   "join": 4,
    "mail": 2,
    "makes": 2,
+   "min": 1,
    "moved": 7,
-   "never": 7,
+   "never": 8,
    "package": 29,
    "page": 2,
    "part": 10,
    "plan": 7,
    "release": 56,
-   "row": 3,
+   "row": 4,
    "rule": 5,
    "shell": 3,
    "stage": 6,
-   "takes": 3,
+   "takes": 4,
    "waiting": 1,
    "who": 8
   },
@@ -9092,29 +9088,14 @@
   },
   "shared/contracts/worker.v1/README.md": {
    "changes": 5,
-   "ends": 1,
-   "hold": 1,
-   "never": 4,
-   "part": 2
-  },
-  "shared/contracts/worker.v1/golden/accept-13-a-piece-of-one-transaction.json": {
-   "part": 1
-  },
-  "shared/contracts/worker.v1/golden/accept-14-a-piece-answers-two-facts-oldest-first.json": {
-   "part": 1
-  },
-  "shared/contracts/worker.v1/golden/refuse-12-a-piece-with-no-end.json": {
-   "part": 1
+   "never": 3
   },
   "shared/contracts/worker.v1/worker.schema.json": {
    "changes": 1,
-   "description": 31,
+   "description": 20,
    "draft": 1,
-   "ends": 1,
    "min": 2,
-   "never": 1,
-   "part": 2,
-   "ref": 22
+   "ref": 16
   }
  },
  "clean": {

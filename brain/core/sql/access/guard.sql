@@ -51,6 +51,7 @@ CREATE FUNCTION node_owner() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER S
 DECLARE me uuid := public.core_caller(); b timestamptz := public.core_bounded_until(); bt text := current_setting('core.bounded', true); op uuid;
 BEGIN
   IF public.core_caller_ended() THEN RAISE EXCEPTION 'caller % has ended: no new node', me USING ERRCODE = '42501'; END IF;
+  PERFORM set_config('core.new_node', NEW.id::text, true);   -- the one node whose first change link core_laws lets in
   IF b IS NULL OR NEW.id = me THEN
     INSERT INTO public.link (src, dst, kind) VALUES (me, NEW.id, 3);
     INSERT INTO public.core_creator (node, holder) VALUES (NEW.id, me);

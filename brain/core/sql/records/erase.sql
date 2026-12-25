@@ -153,7 +153,7 @@ CREATE FUNCTION core_creator_pass(gone uuid[]) RETURNS bigint LANGUAGE sql SET s
 
 -- Records whose maker was erased and still has the place while somebody could take it on. Nothing calls the repair: it changes who may end a
 -- right, so whoever runs this brain decides, after the check.
-CREATE FUNCTION core_creator_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+CREATE FUNCTION core_creator_count() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT count(*) FROM public.core_creator c WHERE c.node <> c.holder
      AND (NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = c.holder)
           OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = c.holder AND f.source = 'erase' AND f.body->>'op' = 'erase'))
@@ -177,19 +177,27 @@ CREATE FUNCTION core_changed_by_someone(n uuid) RETURNS boolean LANGUAGE sql STA
                              AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = c.src)
                              AND NOT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = c.src AND f.source = 'erase' AND f.body->>'op' = 'erase')))) $$;
 
--- Whether record n is one an erase left that nobody may change for good: its maker's place is a tombstone's, and nobody may change it.
+-- Whether record n is one an erase left that nobody may change for good: its maker's place is a tombstone's, or no lasting right to change
+-- it is left but a tombstone's, and nobody may change it.
 CREATE FUNCTION core_erase_locked(n uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder <> n
+  SELECT (EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder <> n
                     AND EXISTS (SELECT 1 FROM public.fact e WHERE e.node = c.holder AND e.source = 'erase' AND e.body->>'op' = 'erase'))
+          OR (EXISTS (SELECT 1 FROM public.fact e WHERE e.source = 'erase' AND e.body->>'op' = 'erase')
+              AND NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = n AND c.kind = 3 AND c.until IS NULL
+                                 AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = c.src AND e.source = 'erase' AND e.body->>'op' = 'erase'))))
+     AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = n AND e.source = 'erase' AND e.body->>'op' = 'erase')
      AND NOT public.core_changed_by_someone(n) $$;
 
 -- Records an erase left that nobody may change for good: still read by whom they were, changed by nobody: those whose maker is a tombstone,
--- and those a tombstone still holds a right to change on.
+-- those a tombstone still holds a right to change on, and, once anyone was erased, those with no lasting right to change left on them.
 -- locked counts them; timed, those of them nobody reads but by rights that end, so that no one reads them once the last runs out.
 CREATE FUNCTION core_stranded() RETURNS TABLE (locked bigint, timed bigint) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WITH gone AS (SELECT DISTINCT e.node FROM public.fact e WHERE e.source = 'erase' AND e.body->>'op' = 'erase'),
        s AS (SELECT x.n FROM (SELECT l.dst AS n FROM public.link l JOIN gone g ON g.node = l.src WHERE l.kind = 3 AND l.dst <> l.src
-                               UNION SELECT c.node FROM public.core_creator c JOIN gone g ON g.node = c.holder WHERE c.node <> c.holder) x
+                               UNION SELECT c.node FROM public.core_creator c JOIN gone g ON g.node = c.holder WHERE c.node <> c.holder
+                               UNION SELECT o.id FROM public.node o WHERE EXISTS (SELECT 1 FROM gone)
+                                        AND NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = o.id AND c.kind = 3 AND c.until IS NULL
+                                                           AND c.src NOT IN (SELECT node FROM gone))) x
               WHERE x.n NOT IN (SELECT node FROM gone) AND NOT public.core_changed_by_someone(x.n))
   SELECT count(*), count(*) FILTER (WHERE
            EXISTS (SELECT 1 FROM public.link r WHERE r.kind IN (2, 3) AND r.until > now() AND r.src NOT IN (SELECT node FROM gone)
@@ -197,6 +205,25 @@ CREATE FUNCTION core_stranded() RETURNS TABLE (locked bigint, timed bigint) LANG
            AND NOT EXISTS (SELECT 1 FROM public.link r WHERE r.kind IN (2, 3) AND r.until IS NULL AND r.src NOT IN (SELECT node FROM gone)
                       AND r.dst = ANY (ARRAY(SELECT s.n UNION ALL SELECT a.anc FROM public.closure a WHERE a.node = s.n AND a.kind = 5))))
     FROM s $$;
+
+-- An erase stops the person first, in a transaction of its own, before anything outside the brain is told to end what is theirs: from the
+-- mark 'begin' on, every door of the API refuses them as ended, so no connection, hook or sign-in is made between those calls and the erase.
+-- 'resume' takes the stop back when the erase did not run. Only the person marks themselves; the erase itself reads neither.
+CREATE FUNCTION core_erase_stop(stop boolean) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller(); now_op text;
+BEGIN
+  IF me IS NULL OR me = '00000000-0000-0000-0000-000000000001'::uuid THEN RAISE EXCEPTION 'only a person stops themselves for an erase' USING ERRCODE = '42501'; END IF;
+  IF me = public.core_operator() THEN
+    RAISE EXCEPTION 'this brain''s operator cannot be erased: "all" keeps a live operator' USING ERRCODE = '23514'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.node WHERE id = me) THEN RAISE EXCEPTION 'the caller is not a node' USING ERRCODE = '42501'; END IF;
+  IF EXISTS (SELECT 1 FROM public.fact WHERE node = me AND source = 'erase' AND body->>'op' = 'erase') THEN RETURN false; END IF;
+  now_op := (SELECT f.body->>'op' FROM public.fact f WHERE f.node = me AND f.source = 'erase' AND f.body->>'op' IN ('begin', 'resume')
+              ORDER BY f.id DESC LIMIT 1);
+  IF (now_op = 'begin') = stop THEN RETURN false; END IF;
+  IF NOT stop AND now_op IS NULL THEN RETURN false; END IF;
+  INSERT INTO public.fact (node, body, source) VALUES (me, jsonb_build_object('op', CASE WHEN stop THEN 'begin' ELSE 'resume' END), 'erase');
+  RETURN true;
+END$$;
 
 CREATE FUNCTION core_erase_self(act_hash text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE me uuid := public.core_caller(); t uuid[]; named uuid[]; n uuid; acts jsonb; nn bigint; nl bigint; nf bigint; nf2 bigint; r jsonb;
@@ -289,4 +316,4 @@ BEGIN
 END$$;
 
 -- ---- Who may call these
-GRANT EXECUTE ON FUNCTION core_erase_self(text), core_erase_hooks() TO core_app;
+GRANT EXECUTE ON FUNCTION core_erase_self(text), core_erase_hooks(), core_erase_stop(boolean) TO core_app;
