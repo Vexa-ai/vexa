@@ -25,6 +25,10 @@ from vexa_meeting_api.bots.spawn.steps import (
     transcription_backend, transcription_language,
 )
 from vexa_meeting_api.bots.voice import bots_have_a_voice
+from vexa_meeting_api.machinery.infra import features
+
+#: The feature whose voice notes keep their owner's ``in_person`` setting from their start.
+ROOM_VOICES = "room_voices"
 from vexa_meeting_api.bots.workloads import QuotaExceeded, RuntimeClient
 
 
@@ -68,6 +72,8 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
     facts = run_facts(ask, language=language, provider=backend.provider, authority=admitted.record,
                       signed_in=signed_in, hot=hot, bot_context=context, chat_unavailable=chat_unavailable,
                       leave_times_held=leave_times_held, participant_audio=sound)
+    if ask.is_voice_note and features.named(ROOM_VOICES):
+        facts = replace(facts, in_person=await identity.in_person_of(ask.user_id))
     seat = await take_seat(repo, runtime, ask, facts, session_uid=session_uid, stored_url=link.stored, cap=cap,
                            reused=reused, account_full=admitted.account_full, bot_context=context)
     if seat.queued:

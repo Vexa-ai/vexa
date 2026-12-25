@@ -45,7 +45,14 @@ class Separator(Protocol):
 def pieces(separator: Separator, samples: np.ndarray) -> List[Piece]:
     """The pieces of `samples` in which each voice speaks, in order of start. Voice numbers count from 1 in the
     order the voices first speak, so the numbers carry nothing of the model's own slots."""
-    active = separator.activity(samples) > THRESHOLD
+    frames = separator.activity(samples)
+    expected = int(len(samples) / RATE / FRAME_S)
+    if abs(frames.shape[0] - expected) > max(2, expected // 100):
+        # Times are read as FRAME_S per frame; a model with another step would scale every time wrongly.
+        del frames
+        raise ValueError("the separator's frames do not cover the sound")
+    active = frames > THRESHOLD
+    del frames
     try:
         found: List[tuple] = []
         for slot in range(active.shape[1]):
@@ -95,13 +102,15 @@ class VoicesSettings:
     model_dir: Optional[str]
     device: str = "cpu"
     threads: int = 4
+    longest_s: float = 1800.0   # the longest sound taken: one voice note
 
 
 def read_voices_settings(env: Optional[Mapping[str, str]] = None) -> VoicesSettings:
     env = os.environ if env is None else env
     folder = (env.get("VOICES_MODEL_DIR") or "").strip() or None
     return VoicesSettings(folder, (env.get("VOICES_DEVICE") or "cpu").strip(),
-                          int((env.get("VOICES_THREADS") or "4").strip()))
+                          int((env.get("VOICES_THREADS") or "4").strip()),
+                          float((env.get("VOICES_LONGEST_S") or "1800").strip()))
 
 
 def separator_from(settings: VoicesSettings) -> Optional[Callable[[], Separator]]:

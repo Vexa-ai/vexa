@@ -49,7 +49,7 @@ async def db():
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     async with sessions() as s:
         meeting = Meeting(user_id=7, platform="voice_note", platform_specific_id="n1", status="completed",
-                          data={"kept": 1}, start_time=datetime.now(timezone.utc).replace(tzinfo=None),
+                          data={"kept": 1, "voice_note": {"in_person": "in-person.v1"}}, start_time=datetime.now(timezone.utc).replace(tzinfo=None),
                           end_time=datetime.now(timezone.utc).replace(tzinfo=None))
         s.add(meeting)
         await s.flush()
@@ -135,6 +135,8 @@ async def test_one_no_removes_the_labels_at_once(db):
 
 
 async def test_a_run_that_started_before_the_no_writes_nothing(db):
+    from sqlalchemy import text
+
     from vexa_meeting_api.outputs.transcribe import TranscribeFault
 
     store, mid, engine = db
@@ -142,8 +144,12 @@ async def test_a_run_that_started_before_the_no_writes_nothing(db):
     async def meanwhile():
         assert (await store.refuse_voices(7, mid))["lines_restored"] == 0
         assert (await store.note_voices(mid, "working")) is False
+        # the process that took the «no» runs behind the one that started the run
+        async with engine.begin() as conn:
+            await conn.execute(text("UPDATE meetings SET data = jsonb_set(data, '{voices,at}', "
+                                    "'\"2000-01-01T00:00:00Z\"') WHERE id = :id"), {"id": mid})
 
     with pytest.raises(TranscribeFault) as e:
         await label(store, mid, gate=meanwhile)
-    assert e.value.kind == "not_found"
+    assert e.value.kind == "withdrawn"
     assert {v[3] for v in (await rows(engine, mid)).values()} == {"Phone", None}

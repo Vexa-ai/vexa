@@ -101,3 +101,33 @@ def test_the_separator_loads_once():
     for _ in range(2):
         assert c.post("/v1/audio/voices", files={"file": ("a.wav", wav(), "audio/wav")}).status_code == 200
     assert loads == [1]
+
+
+class Coarse(Stand):
+    """A model whose frames are 80 ms, not the 10 ms the times are read in."""
+
+    def activity(self, samples):
+        frames = super().activity(samples)
+        return frames[::8].copy()
+
+
+def test_frames_that_do_not_cover_the_sound_fail_rather_than_shrink_every_time():
+    r = service(lambda: Coarse()).post("/v1/audio/voices", files={"file": ("a.wav", wav(), "audio/wav")})
+    assert (r.status_code, r.json()["detail"]) == (500, "voices_failed")
+
+
+def test_a_sound_longer_than_the_longest_is_refused_before_the_model_runs():
+    stand = Stand()
+    settings = Settings(api_token=TOKEN, model=ModelSettings(device="cpu"), decoding=DecodingSettings(),
+                        load=LoadSettings(max_active=2))
+    app = create_app(settings, WhisperTranscriber(settings.model, slots=2), separator=lambda: stand,
+                     voices_longest_s=2.0)
+    r = TestClient(app, headers={"X-API-Key": TOKEN}).post(
+        "/v1/audio/voices", files={"file": ("a.wav", wav(3.0), "audio/wav")})
+    assert (r.status_code, r.json()["detail"]) == (413, "too_long")
+    assert stand.held == []
+
+
+def test_the_longest_sound_is_a_voice_note_unless_the_operator_says_otherwise():
+    assert read_voices_settings({}).longest_s == 1800.0
+    assert read_voices_settings({"VOICES_LONGEST_S": "600"}).longest_s == 600.0

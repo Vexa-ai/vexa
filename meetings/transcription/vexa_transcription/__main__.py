@@ -22,8 +22,9 @@ def production_app(env: Optional[Mapping[str, str]] = None) -> FastAPI:
     """The app on the real model, which loads when the app starts."""
     settings = read_settings(env)
     logger.info(f"Quality params - {settings.decoding}")
+    voices = read_voices_settings(env)
     return create_app(settings, WhisperTranscriber(settings.model, slots=settings.load.max_active),
-                      separator=separator_from(read_voices_settings(env)))
+                      separator=separator_from(voices), voices_longest_s=voices.longest_s)
 
 
 def log_format(worker_id: str) -> str:

@@ -488,7 +488,7 @@ def create_app(
     from vexa_meeting_api.outputs.transcribe.voices_router import build_voices_router, switched_on as _voices_on
 
     async def _voices_separator(user_id: int):
-        return voices_separator if voices_separator is not None else _voices.separator_for(*await _stt_backend(user_id))
+        return voices_separator if voices_separator is not None else _voices.separator_from_env()
 
     _switch = voices_switch or _voices.IdentitySwitch(_os.getenv("ADMIN_API_URL") or "",
                                                       _os.getenv("INTERNAL_API_SECRET") or "")

@@ -26,6 +26,7 @@ class RunFacts:
     chat_unavailable: Optional[list] = None  # what the request asked for in the chat and this bot cannot do
     leave_times_held: Optional[dict] = None  # the leave times that were shortened, with the value that applies
     sound_host: Optional[str] = None        # the host each participant's live sound is sent to
+    in_person: Optional[str] = None         # a voice note's owner's ``in_person`` setting when it started
 
 
 def run_facts(ask: SpawnRequest, *, language: dict, provider: Optional[str], authority: dict, signed_in: SignIn,
@@ -58,7 +59,8 @@ def new_row(ask: SpawnRequest, facts: RunFacts, constructed_url: Optional[str]) 
     if ask.is_call:
         data["call"] = dict(ask.call_data)
     if ask.is_voice_note:
-        data["voice_note"] = {"max_duration_sec": ask.voice_note_max_sec}
+        data["voice_note"] = {"max_duration_sec": ask.voice_note_max_sec,
+                              **({"in_person": facts.in_person} if facts.in_person else {})}
     if not ask.no_page:
         data["leave_times"] = recorded_leave_times(ask)
     if ask.source is not None:
