@@ -7,8 +7,10 @@ them in the release and writes them nowhere; this test prints each such step as 
 import ast
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OPEN = os.path.join(HERE, "..", "..", "..", "installer")
@@ -188,7 +190,13 @@ SIDEBAR = os.path.join(HERE, "..", "ui", "sidebar.js")
 
 
 def node(payload):
-    answer = subprocess.run(["node", "-e", NODE, SIDEBAR], capture_output=True, text=True, input=json.dumps(payload))
+    """sidebar.js is a browser script that also exports for node; a copy of ui/ in a folder of its own loads as CommonJS whatever
+    package.json lies above this tree (the repository's root sets "type": "module", under which `module` is not defined)"""
+    with tempfile.TemporaryDirectory() as folder:
+        ui = os.path.join(folder, "ui")
+        shutil.copytree(os.path.dirname(SIDEBAR), ui)
+        answer = subprocess.run(["node", "-e", NODE, os.path.join(ui, "sidebar.js")], capture_output=True, text=True,
+                                input=json.dumps(payload))
     if answer.returncode:
         print(answer.stderr)
     return json.loads(answer.stdout or "{}")
@@ -204,6 +212,10 @@ def apply(ops):
 
 pins = brain.sid("shell:pins")
 pages = [brain.add("page:%d" % i, {"kind": "Document", "name": name}) for i, name in enumerate(["Plan", "Notes", "Gone"])]
+if shutil.which("node") is None:
+    print("skip the panel's presses and the sidebar: no node here to run ui/sidebar.js")
+    print("%d failed, %d held" % (failures, holds))
+    sys.exit(1 if failures else 0)
 ops = node({"mode": "ops", "pins": pins, "pages": pages})
 check("press: start makes the person's Pins at their own key", [o.get("key") for o in ops.get("start", [])] == ["shell:pins"],
       ops.get("start"))
