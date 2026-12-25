@@ -193,7 +193,7 @@ with quiet(): w.run_held(item(st), None)
 st.busy = {CARD: state.BUSY_STEP + 1}
 with quiet(): w.run_held(item(st), None)
 check("overload: after an item busy past its last pause, the next one gets only the first pauses", [x["state"] for x in st.runs()] == ["failed", "failed"], st.runs())
-w.busy_short_till = 0.0; st.busy = {CARD: state.BUSY_STEP + 1}
+w.busy_cut_till = 0.0; st.busy = {CARD: state.BUSY_STEP + 1}
 with quiet(): w.run_held(item(st), None)
 check("overload: ...and once that has passed, every pause again", [x["state"] for x in st.runs()] == ["failed", "failed", "done"], st.runs())
 

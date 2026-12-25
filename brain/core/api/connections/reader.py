@@ -145,7 +145,7 @@ def reader_read(me, tid, call, pick=None, after=None, lim=None, args=None):
     args = reader_args(got[2], d["reader_calls"][call], {})
     if args is None: raise errors.Fail(404, "not found")
     st, a = broker.door_request(got[0], d["connection"], call, args, d["automation"], d["broker"], by=me)
-    if st != 200:   # the door's own refusal words reach the caller; the broker's reach only the owner; a fault is named only as a fault
+    if st != 200:   # the door's own refusal words reach the caller, others only the owner; a fault is named only as a fault
         said = a.get("reason") if st < 500 and isinstance(a, dict) else None
         if got[0] != me and not door_word(said): said = None   # the owner's connection state is the owner's
         raise errors.Fail(st, str(said or ("the connection failed" if st >= 500 else "the connection refused")), reason="connection")
@@ -154,7 +154,7 @@ def reader_read(me, tid, call, pick=None, after=None, lim=None, args=None):
 
 
 def door_word(said):
-    """the reason is one the connections door itself gives (broker.not_granted), not one the broker sent"""
+    """the reason is one the connections door itself gives (not_granted), not one the broker sent"""
     return isinstance(said, str) and (said == "connect first" or said.startswith("not_covered: "))
 
 

@@ -379,7 +379,7 @@ def narrower(held, want):
 def calls_as_declared(person, written, d, widen=False):
     """after a Grant write that found the person's Grant there already (an earlier write's, `existing`): its calls are made the
     declared ones, as the person, at its revision, so a Grant written before the declaration named calls (or other ones) allows what
-    a new Grant would. widen: only after the person's consent to this account (account_grant_write); at sign-in a Grant is only
+    a new Grant would. widen: only right after the person's consent, at the consent door; at sign-in a Grant is only
     narrowed, and a declaration that would let it do more waits for that consent. One already so is left as it is. A fault is logged
     and changes nothing else: the next write of that Grant tries again. -> whether it was edited"""
     r = written[0] if isinstance(written, list) and written and isinstance(written[0], dict) else {}
@@ -416,7 +416,7 @@ def account_grant_write(cfg, person, session, provider, cid):
                                    {"op": "link", "src": d["broker"], "dst": "t", "kind": "change"},
                                    {"op": "link", "src": str(op), "dst": "t", "kind": "see"}])
         gid = str(written[0]["id"])
-        calls_as_declared(person, written, d, widen=True)   # the person consented to this account just now
+        calls_as_declared(person, written, d, widen=True)   # the person consented just now
         grant_sight(person, d["connection"], d["automation"])   # the Grant's holder sees what it is a Grant on, while it is live
         st, a = calls.call(cfg, "human", person, session, "POST", "/api/connections/%s/grant" % cid,
                      json.dumps({"grant": gid}, separators=(",", ":")).encode())
@@ -491,7 +491,7 @@ def new_entry(d, k, e):
 def grant_of(person, connection, run_as): return records_keys.key_id(person, "grant:%s:%s" % (connection, run_as))
 
 
-NOT_COVERED = "the grant does not cover %s"   # grant_problem's word for a call the Grant's calls leave out: connecting again does not change it
+NOT_COVERED = "the grant does not cover %s"   # grant_problem's word for a call the Grant's calls leave out, which a new sign-in does not change
 
 
 def grant_problem(g, facts, person, connection, automation, broker, call=None):

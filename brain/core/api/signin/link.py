@@ -67,7 +67,7 @@ PAGE = ("<!doctype html><meta charset=utf-8><title>Sign in</title><body style='f
 
 
 def headers():
-    """the headers of every answer at the link's path: kept by no cache, since its URL holds a credential until it is used"""
+    """the headers of every answer at the link's path: kept by no cache, since its link carries a credential until it is used"""
     return session.OWN + [("Cache-Control", "no-store")]
 
 

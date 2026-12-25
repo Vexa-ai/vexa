@@ -115,8 +115,8 @@ def door_grant(person, connection, automation, broker, call=None):
 
 
 def not_granted(why, call):
-    """the door's refusal when door_grant found no Grant that holds -> (http status, answer): 403 not_covered, naming the call, when the
-    person's Grant holds but its calls leave this one out, since connecting again writes the same calls; else 409 "connect first"."""
+    """the door's refusal when door_grant found no good Grant -> (http status, answer): 403 not_covered, naming the call, when the
+    person's Grant is good but its calls leave this one out, since connecting again writes the same calls; else 409 "connect first"."""
     if call is not None and why == grants.NOT_COVERED % call:
         return 403, {"status": "refused", "reason": "not_covered: this connection does not allow %s" % call}
     return 409, {"status": "refused", "reason": "connect first"}

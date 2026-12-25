@@ -48,7 +48,7 @@ class Feed:
                 with s.cv:
                     s.lines.append((x["mark"], x["line"])); s.cv.notify_all()
                     until = time.monotonic() + FEED_LAG_S
-                    # A reader behind holds the lines it still needs while every reader is behind (catching up from a mark), at most
+                    # A reader behind keeps the lines it still needs while every reader is behind (catching up from a mark), at most
                     # FEED_LAG_S; once one reader has every line but the newest, it waits for no one, and those behind are cut off at once.
                     while len(s.lines) > FEED_KEEP and any(m < s.lines[0][0] for m in s.need.values()):
                         left = until - time.monotonic()

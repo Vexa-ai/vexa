@@ -149,7 +149,7 @@ def account_nodes(person, grant=True):
                          {"op": "link", "src": keys.OPERATOR, "dst": group, "kind": "see"},
                          {"op": "link", "src": d["automation"], "dst": person, "kind": "see"}])   # the account record's `about` link needs sight of the Person
         above.grants.grant_sight(person, d["connection"], d["automation"])   # its holder sees what it is a Grant on, while live
-        above.grants.calls_as_declared(person, written, d)           # a Grant there already is narrowed to what the declaration names now, never widened
+        above.grants.calls_as_declared(person, written, d)           # a Grant there already is narrowed to what the declaration names now, not widened
     except Exception as e:   # a database busy now included: the next sign-in writes it
         print("signin: no Grant written for %s now (%s); the next sign-in writes it" % (person, type(e).__name__), flush=True)
 

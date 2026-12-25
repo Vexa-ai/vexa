@@ -492,9 +492,9 @@ class Triggers:
 
     def busy_past(s, k, me, ev, f):
         """fire() refused for now on the event k = (event id, run_as) -> True when the automation it was matching has now been refused
-        FIRE_BUSY_TRIES times in a row on this event: its run is filed as refused by the core, and the event is fired again at once without
-        it. Else False, and the event is fired again on the next turn. So one read that is always past its bound holds the stream back a
-        bounded number of turns, never for good."""
+        FIRE_BUSY_TRIES turns running on this event: its run is filed as refused by the core, and the event is fired again at once without
+        it. Else False, and the event is fired again on the next turn. So one read that is always past its bound keeps the stream back a
+        bounded number of turns, not for good."""
         if not errors.for_now(f): return False
         b = s.fire_busy.setdefault(k, {"n": 0, "skip": set()})
         b["n"] += 1
