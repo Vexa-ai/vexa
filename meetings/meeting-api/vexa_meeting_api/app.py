@@ -1,9 +1,9 @@
 """``create_app(...) -> FastAPI``: the whole meeting-api as one app.
 
-Every collaborator is a port. One left out falls back to an in-memory stand-in, so the same app runs with
-real adapters in production (``boot/wiring.py``) and in one process in the tests and the gateway's
-conformance suite. This file says which parts are mounted and what each is given; what a part does is in
-its own folder.
+Every collaborator is a port. One left out falls back to an in-memory stand-in, or, for a few, to the
+adapter the environment names; so the same app runs with real adapters in
+production (``boot/wiring.py``) and in one process in the tests and the gateway's conformance suite.
+This file says which parts are mounted and what each is given; what a part does is in its own folder.
 """
 from __future__ import annotations
 

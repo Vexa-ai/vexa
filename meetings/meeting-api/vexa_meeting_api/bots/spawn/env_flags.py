@@ -31,11 +31,8 @@ def resolve_spawn_flag(
     explicit False (a request body that says ``""`` asked for off), and anything else raises
     ``InvalidFlagValue`` rather than being ``bool()``-coerced (which turned ``"false"`` into True).
 
-    It lives HERE, not in ``router.py``, because the HTTP route is not the only spawner: the
-    auto-join sweep spawns the same bots and must resolve the same way. When the sweep read no
-    default at all it inherited ``request_bot``'s ``recording_enabled=False`` and every
-    calendar-joined bot silently skipped recording while every manual bot recorded (#1216, proven
-    on one deployment by meetings 90009/90010). One resolver is what makes that drift impossible.
+    It lives here, not in ``router.py``, because the calendar's sweep starts bots too and must read
+    each flag the same way.
     """
     if value is None:
         return env_flag(env_name, default)
@@ -68,7 +65,8 @@ def capture_signal_default(raw: Optional[str] = None) -> bool:
 
     Strict where ``env_flag`` is lenient on purpose: ``env_flag`` keeps the default on a typo
     because its default is the product working; this switch's safe side depends on the deployment,
-    so no side may be chosen for the operator. The boot calls this once (``__main__``)."""
+    so no side may be chosen for the operator. The boot checks it once (``boot/settings.py``), so a bad
+    value stops the start."""
     value = os.getenv(CAPTURE_SIGNAL_DEFAULT_ENV) if raw is None else raw
     if value is None or not value.strip():
         return True

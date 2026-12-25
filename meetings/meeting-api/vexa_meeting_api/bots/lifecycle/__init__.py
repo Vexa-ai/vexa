@@ -1,6 +1,6 @@
 """A meeting's status, moved only by evidence from the bot and the runtime (lifecycle.v1).
 
-The folder's one door: other folders import these names and nothing deeper.
+The names other folders use most; routers, sweeps and a few tables are imported from their own files.
 """
 from vexa_meeting_api.bots.lifecycle.join_evidence import (
     JoinFailureAttribution,

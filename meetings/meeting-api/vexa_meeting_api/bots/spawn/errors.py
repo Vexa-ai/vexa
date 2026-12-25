@@ -5,11 +5,10 @@ from typing import Optional
 
 
 class MaxBotsExceeded(Exception):
-    """meeting-api's OWN per-user concurrency pre-check rejected the spawn (P3e) — HTTP 429.
+    """The caller already has as many bots starting, waiting or in a call as their cap allows → HTTP 429.
 
-    Raised BEFORE the runtime call when the user already has ``max_concurrent`` ACTIVE bots
-    (excluding infra ``browser_session``). Distinct from ``QuotaExceeded`` (the kernel's backstop),
-    but both map to 429 at the route."""
+    Checked before the runtime is asked; the runtime's own quota (``QuotaExceeded``) stands behind it
+    and maps to 429 too. ``browser_session`` workloads do not count."""
 
     def __init__(self, user_id: int, cap: int):
         self.user_id = user_id
@@ -116,12 +115,11 @@ class MeetingStopped(Exception):
     Two spawn paths raise it, both from the same rule (an explicit stop is final: it stops the bot
     and no new bot is started on the meeting):
 
-      * **the spawn fence** — a DELETE landed while this very spawn was in flight
-        (row 90008): DELETE 0.4s after POST answered 200 and flagged the row, then the workload was
-        created and the bot joined, because the stop's direct teardown targeted a workload that did
-        not exist yet and the leave command was published before the bot could subscribe.
+      * **the spawn fence** — a DELETE landed while this very spawn was in flight: the stop's
+        teardown can miss a workload that does not exist yet, and its leave command can be published
+        before the bot subscribes, so the start itself must refuse.
       * **``continue_meeting``** — reopening a row the user STOPPED would resurrect exactly the run
-        they ended (a continue resurrected 90008 to ``requested`` with ``stop_requested`` still true).
+        they ended.
 
     A stopped meeting is not a broken one: a fresh ``POST /bots`` (without ``continue_meeting``)
     starts a new run on a new row, and that is the documented path. The detail string says so."""
@@ -136,7 +134,7 @@ class DuplicateMeeting(Exception):
 
     Raised by ``MeetingRepo.create_meeting_guarded`` (the atomic dedup) — either because the in-txn
     dedup query found an active row, or because the unique partial index on active rows rejected the
-    concurrent insert (the DB-level backstop). Re-exported from ``service`` for the router's mapping."""
+    concurrent insert (the DB-level backstop)."""
 
 
 class RoomStillLeaving(DuplicateMeeting):
