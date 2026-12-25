@@ -42,12 +42,40 @@ export interface StatusTransition {
   finalized_by?: string;
 }
 
+/** The language setting of a meeting's bot: no language is automatic detection, among the list when one is given. */
+export interface TranscriptionLanguage {
+  language: string | null;
+  allowed_languages: string[];
+  source?: string;
+}
+
+/** The language a running bot is set to: a code, "auto", or undefined when the meeting holds no setting. */
+export function botLanguage(data?: MeetingData): string | undefined {
+  const setting = data?.transcription_language;
+  if (!setting) return undefined;
+  return setting.language ?? "auto";
+}
+
+/** What a listener should know of the stretches missing from a meeting's recordings, or null when none is. */
+export function recordingGapNotice(recordings: RecordingData[]): string | null {
+  const incomplete = recordings.filter((r) => r.incomplete);
+  if (!incomplete.length) return null;
+  const gaps = incomplete.flatMap((r) => r.gaps ?? []);
+  if (!gaps.length) return "Parts of this recording are missing.";
+  const seconds = Math.max(1, Math.round(gaps.reduce((sum, g) => sum + (g.end_ms - g.start_ms), 0) / 1000));
+  return gaps.length === 1
+    ? `1 part of this recording is missing, about ${seconds} s.`
+    : `${gaps.length} parts of this recording are missing, about ${seconds} s in all.`;
+}
+
 export interface MeetingData {
   name?: string;
   title?: string;
   notes?: string;
   participants?: string[];
   languages?: string[];
+  /** The language the bot transcribes in, as meeting-api last set it. */
+  transcription_language?: TranscriptionLanguage;
   // Bot status details (may be populated by Vexa API)
   error?: string;
   error_code?: string;
@@ -129,7 +157,8 @@ export interface CreateBotRequest {
 }
 
 export interface BotConfigUpdate {
-  language?: string;
+  /** A language code, or null for automatic detection. */
+  language?: string | null;
   task?: "transcribe" | "translate";
   bot_name?: string;
 }
@@ -398,6 +427,7 @@ export function getDetailedStatus(status: MeetingStatus, data?: MeetingData): De
           bgColor: "bg-green-100 dark:bg-green-950/50",
           description: "Meeting ended naturally",
         };
+      case "evicted":
       case "kicked":
       case "removed":
         return {
@@ -555,6 +585,13 @@ export interface RecordingPlaybackUrl {
   video: string | null;
 }
 
+/** A stretch missing from a recording, in ms from its start. */
+export interface RecordingGap {
+  start_ms: number;
+  end_ms: number;
+  reason: string;
+}
+
 export interface RecordingData {
   id: number;
   meeting_id: number;
@@ -566,6 +603,9 @@ export interface RecordingData {
   completed_at: string | null;
   media_files: RecordingMediaFile[]; // deprecated in v0.10.6.1; removed in v0.10.7
   playback_url?: RecordingPlaybackUrl | null; // v0.10.6.1 canonical
+  /** Set when parts of the recording are missing; `gaps` says which. */
+  incomplete?: boolean;
+  gaps?: RecordingGap[];
 }
 
 // ==========================================
