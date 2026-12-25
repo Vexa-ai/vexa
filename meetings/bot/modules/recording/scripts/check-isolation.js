@@ -20,7 +20,7 @@ const violations = [];
     else if (e.name.endsWith(".ts")) {
       files++;
       const src = readFileSync(p, "utf8");
-      for (const m of src.matchAll(/from\s+['"]([^'"]+)['"]|require\(\s*['"]([^'"]+)['"]\s*\)/g)) {
+      for (const m of src.matchAll(/(?:from|import)\s+['"]([^'"]+)['"]|(?:require|import)\(\s*['"]([^'"]+)['"]\s*\)/g)) {
         const spec = m[1] || m[2];
         if (spec.startsWith(".")) continue;                 // intra-package
         const bare = spec.startsWith("node:") ? spec.slice(5) : spec;   // node:fs ≡ fs

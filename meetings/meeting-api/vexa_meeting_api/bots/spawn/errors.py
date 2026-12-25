@@ -116,12 +116,12 @@ class MeetingStopped(Exception):
     Two spawn paths raise it, both from the same rule (an explicit stop is final: it stops the bot
     and no new bot is started on the meeting):
 
-      * **the spawn fence** — a DELETE landed while this very spawn was in flight
-        (row 90008): DELETE 0.4s after POST answered 200 and flagged the row, then the workload was
+      * **the spawn fence** — a DELETE landed while this very spawn was in flight:
+        DELETE 0.4s after POST answered 200 and flagged the row, then the workload was
         created and the bot joined, because the stop's direct teardown targeted a workload that did
         not exist yet and the leave command was published before the bot could subscribe.
       * **``continue_meeting``** — reopening a row the user STOPPED would resurrect exactly the run
-        they ended (a continue resurrected 90008 to ``requested`` with ``stop_requested`` still true).
+        they ended (a continue resurrected such a row to ``requested`` with ``stop_requested`` still true).
 
     A stopped meeting is not a broken one: a fresh ``POST /bots`` (without ``continue_meeting``)
     starts a new run on a new row, and that is the documented path. The detail string says so."""

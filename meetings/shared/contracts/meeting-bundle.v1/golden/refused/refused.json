@@ -30,6 +30,11 @@
     "why": "a part changed after the manifest hashed it"
   },
   {
+    "bundle": "media-refused-before-notes.zip",
+    "code": "manifest_mismatch",
+    "why": "an undeclared media part beside a binary notes.md: notes.md is checked last"
+  },
+  {
     "bundle": "missing-manifest.zip",
     "code": "not_a_bundle",
     "why": "a zip without manifest.json"
