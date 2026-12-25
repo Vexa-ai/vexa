@@ -19,7 +19,7 @@ export function publicAddress(value: string): string | null {
  */
 export function configuredAddress(): string {
   const env = process.env;
-  return (env.NEXT_PUBLIC_APP_URL || env.NEXTAUTH_URL || "").trim();
+  return env.NEXT_PUBLIC_APP_URL?.trim() || env.NEXTAUTH_URL?.trim() || "";
 }
 
 /** The address search engines are given, or null when the deployment names none or no valid one. */
