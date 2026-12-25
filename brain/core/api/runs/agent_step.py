@@ -194,7 +194,10 @@ class Hands:
             seen = s.person == s.me or all(s.shown(x) for x in sorted(ids))
             return agent_answers.public_result(value) if seen else {"done": True}
         if s.person != s.me:
-            known = [s.shown(x) for x in sorted(ids)]
+            known = []
+            for x in sorted(ids):   # the first record the person may not see decides: no read after it
+                known.append(s.shown(x))
+                if known[-1] is False: break
             if ids and None in known and False not in known:
                 return {"error": "the records in this answer cannot be checked now; this answer is not given, try again later"}
             if not ids or not all(known): return {"error": "the answer holds something the person this run is for may not see"}
