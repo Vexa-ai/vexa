@@ -28,6 +28,23 @@ function stalledBody(status: number) {
   }));
 }
 
+describe("a call to admin-api that cannot connect", () => {
+  it.each(["ECONNREFUSED", "ENOTFOUND"])("(%s) tells the person no setting, and the log names the right one", async (code) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code }) });
+    }));
+
+    const { error } = await findUserByEmail("ada@example.com");
+    expect(error?.code).toBe("NETWORK_ERROR");
+    expect(error?.message).toBe("The account service cannot be reached right now. Please try again later.");
+    const said = log.mock.calls.flat().join(" ");
+    expect(said).toContain(code);
+    expect(said).toContain("VEXA_ADMIN_API_URL");
+    expect(said).not.toMatch(/VEXA_API_URL|admin-key|ada@example\.com/);
+  });
+});
+
 describe("a call to admin-api whose body stalls", () => {
   it("ends at its time limit", async () => {
     vi.useFakeTimers();
