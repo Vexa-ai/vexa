@@ -1,7 +1,7 @@
 # The Brain on one machine
 
 One command starts the Brain with Docker Compose: PostgreSQL, the schema install, brain-api and Edge, the web server in front.
-It needs Docker with Compose 2.24 or later (`docker compose version`), git, and a clone of this repository.
+It needs Docker with Compose 2.20 or later (`docker compose version`), git, and a clone of this repository.
 
 ```bash
 git clone -b 1.0 https://github.com/Vexa-ai/vexa && cd vexa
@@ -59,15 +59,22 @@ For a name the world can reach, set `BRAIN_HOST`, `BRAIN_HTTPS_PORT=443`, `BRAIN
 
 ## Sign-in
 
-The page needs sign-in. With no Google client, people sign in by a link that you print on this machine:
+The page needs sign-in. The image that `images.env` names was made before sign-in by link, so with it `install` says the image
+has none, and the API and `/mcp` take only the operator's token (below). With an image that has it and no Google client, people
+sign in by a link that you print on this machine:
 
 ```bash
-./brain signin-link ada@example.com     # your own address when none is given
+./brain signin-link ada@example.com
 ```
 
-The link is valid ten minutes and opens once: send it to that person, who opens it and presses «Sign in». Each address is a
-person of its own. Only someone who can run commands in this folder can make a link. An image made before sign-in by link has
-none: `install` then says so, and the API and `/mcp` take only the operator's token.
+The link is valid ten minutes and opens once: the person opens it and presses «Sign in». It reaches them only when `BRAIN_HOST`
+is a name their browser can reach and `BRAIN_BIND` opens the port to them; with the defaults it opens only on this machine.
+
+Give a link only to someone you would let in as a member: a person signed in by link may read and write what any member
+may, without the limits a person invited from outside has, for as long as sign-in by link is on. You cannot end one such
+person's session alone; turning sign-in by link off ends them all. Each address is a person of its own: a link for your own
+address is not the operator, who acts by token. Whoever can run commands in this folder, use Docker on this machine or read
+`secrets/api` can make a link.
 
 The API and `/mcp` also answer the operator's token from `./brain token` (one hour), for example in an MCP client:
 
