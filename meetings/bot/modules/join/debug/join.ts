@@ -42,9 +42,11 @@ if (!isMeetUrl && !isTeamsUrl && !isZoomUrl) {
 
   // AUTH_PROFILE set → authenticated join: a persistent context with a saved login
   // profile (produced by @vexa/remote-browser `make login`). The brick skips guest
-  // name-entry and joins as the signed-in account. Args mirror getAuthenticatedBrowserArgs
-  // (inlined — the join debug image has no remote-browser dep). NOT incognito: it would
-  // wipe the stored cookies that make the join authenticated.
+  // name-entry and joins as the signed-in account. Args are getAuthenticatedBrowserArgs
+  // (inlined — the join debug image has no remote-browser dep) followed by the join args, as
+  // the bot launches a signed-in browser. NOT incognito: it would wipe the stored cookies that
+  // make the join authenticated. One difference stays: site isolation is off here, while the bot
+  // turns it on for a signed-in browser (--site-per-process).
   const AUTH_PROFILE = process.env.AUTH_PROFILE;
   let page: any;
   let cleanup: () => Promise<void>;
@@ -55,7 +57,9 @@ if (!isMeetUrl && !isTeamsUrl && !isZoomUrl) {
       "--disable-infobars", "--disable-gpu", "--disable-features=IsolateOrigins,site-per-process",
       "--disable-site-isolation-trials", "--in-process-gpu", "--use-fake-ui-for-media-stream",
       "--use-file-for-fake-video-capture=/dev/null", "--disable-features=VizDisplayCompositor",
-      "--password-store=basic", "--remote-debugging-port=9222",
+      "--password-store=basic",
+      ...getJoinBrowserArgs().filter((arg) => arg !== "--incognito"),
+      "--remote-debugging-port=9222",
     ];
     const ctx = await chromium.launchPersistentContext(AUTH_PROFILE, {
       headless: false, ignoreDefaultArgs: ["--enable-automation"], args: authArgs, viewport: null,

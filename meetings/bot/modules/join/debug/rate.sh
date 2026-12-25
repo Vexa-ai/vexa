@@ -10,8 +10,9 @@
 #           frequency from an IP, not on the room, so use distinct meetings.
 #   COUNT = max attempts (default 10).  GAP = seconds between attempts (default 30).
 #
-# Outcome per attempt → /tmp/mj-rate.log. The attempt # where JOIN-STATE flips to
-# `blocked` is the throttle threshold for this egress at this cadence.
+# Outcome per attempt → /tmp/mj-rate.log: state=blocked when the join reported a block, else the
+# harness's RESULT. The attempt # where it flips to `blocked` is the throttle threshold for this
+# egress at this cadence.
 #
 # NOTE: reliable *automatic* block detection is #444 (the visible-challenge /
 # blank-page detector). Until it lands, also watch the live browser at
@@ -32,13 +33,16 @@ while IFS= read -r url; do
   [ -z "${url// }" ] && continue
   i=$((i + 1)); [ "$i" -gt "$COUNT" ] && break
   ts=$(date +%H:%M:%S)
-  state=$(docker run --rm \
+  out=$(docker run --rm \
             -v "$PWD/src:/pkg/src" -v "$PWD/debug:/pkg/debug" \
-            -e MEETING_URL="$url" "$IMAGE" 2>&1 \
-          | grep -oE "JOIN-STATE: [a-z_]+" | tail -1 || true)
-  line="[$ts] #$i  ${state:-JOIN-STATE: ?}  ($url)"
+            -e MEETING_URL="$url" "$IMAGE" 2>&1 || true)
+  # A block is reported as a join state and the join goes on, so it is looked for in every
+  # state line; otherwise the outcome is the harness's RESULT line.
+  if grep -q "\[JOIN-STATE\] blocked" <<<"$out"; then state="state=blocked"
+  else state=$(grep -oE "admitted=[a-z]+ state=[a-z_]+" <<<"$out" | tail -1 || true); fi
+  line="[$ts] #$i  ${state:-state=?}  ($url)"
   echo "$line" | tee -a "$LOG"
   sleep "$GAP"
 done < "$URLS"
 
-echo "→ $LOG — attempt # where JOIN-STATE flips to 'blocked' = the throttle threshold."
+echo "→ $LOG — attempt # where the state flips to 'blocked' = the throttle threshold."
