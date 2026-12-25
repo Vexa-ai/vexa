@@ -25,7 +25,7 @@ from vexa_identity.callers.internal_secret import check_internal
 from vexa_identity.people.load import load_user
 
 #: Identity's MCP tool manifest, served at `/.well-known/mcp-tools.json`. It sits inside
-#: the package so the image, whose build context is this service, carries it.
+#: the package because, of this service's folders, the image copies only vexa_identity/ and admin_api/ (Dockerfile).
 _MCP_MANIFEST = Path(__file__).resolve().parents[1] / "mcp.tools.v1.json"
 
 
