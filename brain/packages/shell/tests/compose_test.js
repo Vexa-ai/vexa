@@ -189,9 +189,9 @@ function brainOf(rec, view) {
     ok("phone: out, fold and only pass the check; anything else is refused", check(PH, CONTRACT).length === 0
       && check({ v: "composition.v1", reads: {}, page: { c: "frame", p: { title: "x" }, phone: "hide" } }, CONTRACT).some(function (m) { return /phone is out, fold or only/.test(m) }), check(PH, CONTRACT));
     const ph = (await draw(doc, PH, CONTRACT, brainOf(record, null), KEY)).el;
-    ok("phone: each drawn element carries its phone class", [ph.all("shell-phone-only").length, ph.all("shell-phone-fold").length, ph.all("shell-phone-out").length], [2, 1, 1]);
+    same("phone: each drawn element carries its phone class", [ph.all("shell-phone-only").length, ph.all("shell-phone-fold").length, ph.all("shell-phone-out").length], [2, 1, 1]);
     const fvs = ph.all("shell-figure-v").map(function (x) { return x.textContent });
-    ok("figures: newest is the first row's date; count is past their end and not done or dropped; none is the missing mark", fvs, ["15 Dec", "2", MISSING]);
+    same("figures: newest is the first row's date; count is past their end and not done or dropped; none is the missing mark", fvs, ["15 Dec", "2", MISSING]);
     const cs = ph.all("shell-checklist-short")[0];
     ok("checklist short: its order, its title, who · due; no note, no next", !!cs && cs.all("shell-checklist-n")[0].textContent === "1" && cs.all("shell-checklist-note").length === 0
       && cs.all("shell-checklist-next").length === 0 && /^Ruth \u00b7 due /.test(cs.all("shell-checklist-meta")[0].textContent), cs && cs.all("shell-checklist-meta")[0].textContent);
@@ -325,7 +325,7 @@ function brainOf(rec, view) {
       const day = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10), past = await draw(doc, late(new Date(Date.now() - 8 * 6e4).toISOString()), CONTRACT, brainOf(record, null), KEY);
       const soon = await draw(doc, late(new Date(Date.now() + 8 * 6e4).toISOString()), CONTRACT, brainOf(record, null), KEY), today = await draw(doc, late(day(0)), CONTRACT, brainOf(record, null), KEY), gone = await draw(doc, late(day(-1)), CONTRACT, brainOf(record, null), KEY);
       const shows = (d) => { const l = d.el.all("shell-progress-late")[0]; return !!l && !l.hidden };
-      ok("progress: next past its finish-by says “· late”; not yet, or a day not over yet, doesn't", [shows(past), shows(soon), shows(today), shows(gone), past.el.all("shell-progress-late")[0].textContent], [true, false, false, true, " \u00b7 late"]); }
+      same("progress: next past its finish-by says “· late”; not yet, or a day not over yet, doesn't", [shows(past), shows(soon), shows(today), shows(gone), past.el.all("shell-progress-late")[0].textContent], [true, false, false, true, "\u00b7 late"]); }
     ok("progress: updated says how long since the newest update", bar && /^Updated 12 min ago \u00b7 \d\d:\d\d$/.test(bar.all("shell-progress-updated")[0].textContent), bar && bar.all("shell-progress-updated")[0].textContent);
     ok("progress: a segment a row, done ones mint", bar && bar.all("shell-progress-seg").length === 3 && bar.all("shell-progress-seg-done").length === 1);
     const chips = pr.el.all("shell-chip");
@@ -374,7 +374,7 @@ function brainOf(rec, view) {
   { const BUT = function (when) { return { v: "composition.v1", reads: { it: { call: "read", args: { key: { subject: true } } } }, page: { c: "frame", p: { title: "x" }, kids: [
       { c: "section", p: { title: "After", when: { read: "it", of: "/fields/status" }, but: "active|joining" }, kids: [{ c: "text", p: { value: "full" } }] }] } } };
     const shownFor = async function (st) { const d = (await draw(doc, BUT(st), CONTRACT, recBrain({ name: "S", fields: st == null ? {} : { status: st } }), KEY)).el; return d.all("shell-section").filter(function (x) { return !x.hidden }).length };
-    ok("section but: hidden while when is one of its words; drawn for another, an unknown or an empty one", [await shownFor("active"), await shownFor("completed"), await shownFor("weird"), await shownFor(""), await shownFor(null)], [0, 1, 1, 1, 1]) }
+    same("section but: hidden while when is one of its words; drawn for another, an unknown or an empty one", [await shownFor("active"), await shownFor("completed"), await shownFor("weird"), await shownFor(""), await shownFor(null)], [0, 1, 1, 1, 1]) }
   const said = await draw(doc, one("kv", { missing: "Can't check", rows: [{ label: "A", value: { read: "it", of: "/fields/a" } }, { label: "N", value: { read: "it", of: "/fields/n" }, as: "count" },
     { label: "F", value: { read: "it", of: "/fields/f" }, none: "None yet", none_if: { read: "it", of: "/fields/n" } }, { label: "G", value: { read: "it", of: "/fields/g" }, none: "None yet", none_if: { read: "it", of: "/fields/m" } }] }),
     CONTRACT, recBrain({ name: "P", fields: { n: 0 } }), KEY);
@@ -388,7 +388,7 @@ function brainOf(rec, view) {
   ok("kv read: the newest run of that source's automation, never another's", sr.el.all("dd")[0].textContent.includes("00:00") && !sr.el.all("dd")[0].textContent.includes("09:00"), sr.el.all("dd")[0].textContent);
   sr = await srcRow([run("a1", "2026-12-11T00:00:00Z")], "sample-source"); await tick(); ok("kv read: the source alone names it too", sr.el.all("dd")[0].textContent !== "Can't check", sr.el.all("dd")[0].textContent);
   sr = await srcRow([run("a1", "2026-12-11T00:00:00Z", { ok: false, state: "failed", error: "users.list: 502" })]); await tick();
-  ok("kv read: a failed run says it can't be checked, its error on hover", [sr.el.all("dd")[0].textContent, sr.el.all("dd")[0].attrs && sr.el.all("dd")[0].attrs.title], ["Can't check", "users.list: 502"]);
+  same("kv read: a failed run says it can't be checked, its error on hover", [sr.el.all("dd")[0].textContent, sr.el.all("dd")[0].attrs && sr.el.all("dd")[0].attrs.title], ["Can't check", "users.list: 502"]);
   sr = await srcRow([]); await tick(); ok("kv read: never ran, the same", sr.el.all("dd")[0].textContent === "Can't check", sr.el.all("dd")[0].textContent);
   ok("draw: a list of texts reads as one line", blank.el.all("dd")[1].textContent === "x-io.test, y-io.test");
   const refsPage = one("refs", { items: { read: "it", of: "/fields/orgs" }, empty: "None" });

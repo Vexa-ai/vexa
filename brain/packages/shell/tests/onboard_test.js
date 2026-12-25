@@ -16,3 +16,4 @@ t("none", s.onboardState(null, now).state === "none");
 const ops = s.onboardOps("pins-id", id, true);
 t("ops one fact on Pins", ops.length === 1 && ops[0].body.kind === "onboard" && ops[0].body.done === true && ops[0].node === "pins-id");
 console.log(ok + " ok, " + bad + " failed");
+process.exit(bad ? 1 : 0);
