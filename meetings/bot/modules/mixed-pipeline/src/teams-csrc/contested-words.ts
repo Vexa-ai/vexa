@@ -189,7 +189,7 @@ function mergedIntervals(spans: TeamsRoutedSpan[], csrc: number): Array<{ start:
 }
 
 /** 2. The longest run of identical consecutive words in both rows. */
-function longestCommonContiguous(left: Array<{ normalized: string }>, right: Array<{ normalized: string }>): { leftStart: number; rightStart: number; length: number } {
+export function longestCommonContiguous(left: Array<{ normalized: string }>, right: Array<{ normalized: string }>): { leftStart: number; rightStart: number; length: number } {
   let best = { leftStart: 0, rightStart: 0, length: 0 };
   /** For each word of `right`, how long the run ending there was with the previous word of `left`. */
   let runs = new Uint16Array(right.length + 1);

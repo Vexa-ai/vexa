@@ -5,6 +5,7 @@
 import { TeamsCsrcGmeetPipeline, type TeamsCsrcGmeetPipelineOptions } from '@vexa/mixed-pipeline';
 import { hotLaunch } from '../../hot/env.js';
 import { orderedPairFromEnv } from '../../config/index.js';
+import { CSRC_RESOLVED_INACTIVE_MS } from '../../capture/transport-edges.js';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
 import { mixedLevels } from '../audio-levels.js';
 import type { BotPipeline, HintCounters, Transcribe } from '../lane.js';
@@ -44,6 +45,8 @@ const TEAMS_TUNING = {
   },
   persistTimeoutMs: Number(process.env.BOT_TEAMS_PERSIST_TIMEOUT_MS || 4000),
   onsetGapMs: Number(process.env.BOT_TEAMS_ONSET_GAP_MS || 1000),
+  // The sensor says a source is quiet this long after its last sound.
+  sourceQuietMs: CSRC_RESOLVED_INACTIVE_MS,
   sttRetryBaseMs: STT_RETRY_BASE_MS,
   sttRetryMaxMs: STT_RETRY_MAX_MS,
 };
@@ -72,6 +75,7 @@ export function createTeamsBotPipeline(
   language?: () => string | undefined,
 ): BotPipeline {
   const hintCounters: HintCounters = { received: 0, matched: 0, missed: 0 };
+  let refusedRows = 0;
   const reportError = onError ?? ((error: unknown) => console.error(`[bot] pipeline(teams-csrc): ${String(error)}`));
 
   const transcriber = createTranscriber({
@@ -87,7 +91,11 @@ export function createTeamsBotPipeline(
         : sink.publish(teamsToBotSegment(segment));
       void task?.catch(reportError);
     },
-    onRejectedOwnership: (segment, intervals) => {
+    onRejectedOwnership: (segment, intervals, misfit) => {
+      refusedRows++;
+      // Counts and the reason only: never the text or the speaker.
+      console.warn(`[bot] teams transcript row refused: reason=${misfit.reason} over_ms=${Math.round(misfit.overMs)}`
+        + ` words=${segment.text.trim().split(/\s+/).length} refused_rows=${refusedRows}`);
       try {
         onObservation?.('teams-csrc-ownership-rejected', { segment, intervals }, segment.endMs);
       } catch { /* diagnostics never break the transcript lane */ }

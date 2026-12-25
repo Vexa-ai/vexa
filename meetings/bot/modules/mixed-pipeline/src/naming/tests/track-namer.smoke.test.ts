@@ -653,6 +653,30 @@ check('identity suffix normalization keeps its existing semantics without a back
     n.nameFor('2') === 'Bo', `${n.nameFor('2')} — ${JSON.stringify(n.stats().evidence)}`);
 }
 
+// ── A source that is still speaking when the clock moves ─────────────────────────────────────────
+{
+  const n = namer();
+  n.setTrackActive('1', true, 0);
+  for (let t = 0; t < 8000; t += 100) {
+    if (t % 2000 === 1000) n.recordHint('Ana', t);
+    n.tick(t);
+  }
+  check('a long turn names its speaker while it lasts, not only by its last seconds', n.nameFor('1') === 'Ana', JSON.stringify(n.stats()));
+}
+{
+  // Ben talks throughout and no tile shows it; Ana's tile is lit while track 2 speaks over Ben.
+  const n = namer();
+  n.setTrackActive('1', true, 0);
+  for (let t = 0; t < 20_000; t += 100) {
+    if (t === 4000 || t === 12_000) n.setTrackActive('2', true, t);
+    if (t === 7000 || t === 15_000) n.setTrackActive('2', false, t);
+    if (t === 5000 || t === 13_000) n.recordHint('Ana', t);
+    if (t === 8000 || t === 16_000) n.recordHint('Ana', t, true);
+    n.tick(t);
+  }
+  check('time when another source is still speaking is not evidence for either', n.nameFor('1') === null && n.nameFor('2') === null, JSON.stringify(n.stats()));
+}
+
 // ── Teams' canonical-identity floor ─────────────────────────────────────────────────────────────
 {
   const n = namer({ requireCanonicalDisplayName: true });

@@ -413,6 +413,19 @@ async function main(): Promise<void> {
       `${JSON.stringify(named)} ${ajv.errorsText(validateSeg.errors)}`);
     check('Teams cleared draft retracts its exact durable id',
       sink.retracted.includes('csrc-840:1:2000'), JSON.stringify(sink.retracted));
+
+    const warned: string[] = [];
+    const warn = console.warn;
+    console.warn = (line: string) => { warned.push(line); };
+    options!.onRejectedOwnership!({
+      csrc: 201, speaker: 'Alice', sourceKey: 'csrc-201:1', segmentId: 'csrc-201:1:3000',
+      text: 'three private words', startMs: 3_000, endMs: 9_000, completed: true, language: 'en',
+    }, [], { reason: 'ends-after-source', overMs: 900 });
+    console.warn = warn;
+    check('a refused Teams row is one log line of counts, without its text or speaker',
+      warned.length === 1
+        && warned[0] === '[bot] teams transcript row refused: reason=ends-after-source over_ms=900 words=3 refused_rows=1',
+      JSON.stringify(warned));
     await pipe.stop();
     check('Teams stop flushes/disposes the CSRC/GMeet lane', disposed);
   }

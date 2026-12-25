@@ -13,7 +13,7 @@ transcription lanes and the STT filters against a real STT service.
 | `verdict.mjs` | scores with `analyze.mjs` and `judge.py` against [`BASELINE.md`](../../shared/checks/eval/BASELINE.md); exits 0 or 1 |
 | `attribute.mjs` | on a failure, names the package the failing metric points at |
 | `verify.sh` | offline self-test of the verdict: a clean fixture passes, a mislabelled one fails |
-| `guarantee.ts` | replays a synthetic multi-speaker fixture through a platform's real lane, with an injected STT fault; reports latency, completeness and attribution |
+| `guarantee.ts` | replays a synthetic multi-speaker fixture through a platform's real lane, with an injected STT fault; reports right words and right words under the right name in percent of the words said, and latency |
 | `confidence.ts` | records what an STT returns per segment and scores candidate confidence rules on it |
 | `config.env.example` | settings of a run; copy to `config.env` (ignored by git) |
 

@@ -12,12 +12,18 @@ export interface WhisperSegment {
   end: number;
 }
 
+/** A piece of audio and when it was spoken. */
+export interface AudioChunk {
+  samples: Float32Array;
+  startMs: number;
+}
+
 export interface SpeakerWindow {
   speakerId: string;
   speakerName: string;
 
   // Audio
-  chunks: Float32Array[];
+  chunks: AudioChunk[];
   totalSamples: number;
 
   // Time (ms)
@@ -80,13 +86,26 @@ export function newSpeakerWindow(speakerId: string, speakerName: string, nowMs: 
   };
 }
 
+/** Add audio at the end. Without `startMs` it follows the audio held, or starts now when none is. */
+export function appendAudio(window: SpeakerWindow, samples: Float32Array, startMs: number | undefined, sampleRate: number, nowMs: number): void {
+  const last = window.chunks.at(-1);
+  const chunk = { samples, startMs: startMs ?? (last ? chunkEndMs(last, sampleRate) : nowMs) };
+  if (!last) window.windowStartMs = chunk.startMs;
+  window.chunks.push(chunk);
+  window.totalSamples += samples.length;
+}
+
+function chunkEndMs(chunk: AudioChunk, sampleRate: number): number {
+  return chunk.startMs + (chunk.samples.length / sampleRate) * 1000;
+}
+
 /** The audio held, as one array. */
 export function windowAudio(window: SpeakerWindow): Float32Array {
   const audio = new Float32Array(window.totalSamples);
   let offset = 0;
-  for (const chunk of window.chunks) {
-    audio.set(chunk, offset);
-    offset += chunk.length;
+  for (const { samples } of window.chunks) {
+    audio.set(samples, offset);
+    offset += samples.length;
   }
   return audio;
 }
@@ -104,24 +123,28 @@ function forgetAnswers(window: SpeakerWindow): void {
 
 /**
  * Drop the audio of text just confirmed: up to Whisper's segment end when it is given (the audio
- * after it may hold speech not confirmed yet), else all of it. Answers must agree afresh.
+ * after it may hold speech not confirmed yet), else all of it. The window then starts when the audio
+ * left over was spoken, however late the answer came. Answers must agree afresh.
  */
-export function dropConfirmedAudio(window: SpeakerWindow, sampleRate: number, nowMs: number, segmentEndSec?: number): void {
+export function dropConfirmedAudio(window: SpeakerWindow, sampleRate: number, segmentEndSec?: number): void {
   let excess = segmentEndSec === undefined
     ? window.totalSamples
     : Math.min(Math.floor(segmentEndSec * sampleRate), window.totalSamples);
-  if (excess !== 0) {
+  const last = window.chunks.at(-1);
+  if (last) {
     window.totalSamples -= excess;
-    const kept: Float32Array[] = [];
+    const kept: AudioChunk[] = [];
     for (const chunk of window.chunks) {
-      if (excess >= chunk.length) { excess -= chunk.length; continue; }
-      kept.push(excess > 0 ? chunk.subarray(excess) : chunk);
+      if (excess >= chunk.samples.length) { excess -= chunk.samples.length; continue; }
+      kept.push(excess > 0
+        ? { samples: chunk.samples.subarray(excess), startMs: chunk.startMs + (excess / sampleRate) * 1000 }
+        : chunk);
       excess = 0;
     }
     window.chunks = kept;
+    window.windowStartMs = kept[0]?.startMs ?? chunkEndMs(last, sampleRate);
   }
   forgetAnswers(window);
-  window.windowStartMs = nowMs;
   // A turn that closes now must not publish the draft of the window left behind. Its row stays on
   // screen until the next answer replaces it: clearing it here would make the live text flicker.
   window.pendingDraftText = '';
@@ -141,8 +164,9 @@ export function trimTailAfter(window: SpeakerWindow, tMs: number, sampleRate: nu
   let excess = dropped;
   while (excess > 0 && window.chunks.length > 0) {
     const last = window.chunks.pop()!;
-    if (last.length > excess) window.chunks.push(last.subarray(0, last.length - excess));
-    excess -= Math.min(excess, last.length);
+    const held = last.samples.length;
+    if (held > excess) window.chunks.push({ ...last, samples: last.samples.subarray(0, held - excess) });
+    excess -= Math.min(excess, held);
   }
   window.totalSamples = keep;
   forgetAnswers(window);

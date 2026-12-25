@@ -9,30 +9,40 @@ import type { TransportEvent } from '../turns/index.js';
 /** One stretch during which a source was audible. `endMs` is absent while it still is. */
 export interface CsrcOwnershipInterval { startMs: number; endMs?: number }
 
+/** The audio a turn received, first sample to last. */
+export interface TurnAudio { startMs: number; endMs: number }
+
+/** Why a row does not fit, and by how much. */
+export interface OwnershipMisfit {
+  reason: 'source-never-audible' | 'starts-before-source' | 'ends-after-source';
+  /** How far past the tolerance the row reaches; 0 when there is nothing to measure against. */
+  overMs: number;
+}
+
 /**
- * Does [startMs, endMs] fit inside what the source owned?
+ * Why a row at [startMs, endMs] does not fit what the source owned during its turn; undefined when it fits.
  *
- * Intervals closer than `bridgeGapMs` are joined first (a short off/on flicker is one stretch).
+ * The turn decides which pauses it spans: every interval its audio touched is one stretch, whatever
+ * lies between them. A second limit on pauses here would refuse a turn the lane had kept whole.
  * The row may start up to `lookbackMs` before the stretch, because transcribed speech can begin
  * before Teams reports the source active, and run up to `endSlackMs` past its end.
  */
-export function spanFitsCsrcOwnership(
+export function ownershipMisfit(
   intervals: CsrcOwnershipInterval[],
+  turnAudio: TurnAudio,
   startMs: number,
   endMs: number,
   lookbackMs = 600,
   endSlackMs = 400,
-  bridgeGapMs = 1000,
-): boolean {
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return false;
-  const stretches: Array<{ startMs: number; endMs: number }> = [];
-  for (const interval of intervals.slice().sort((a, b) => a.startMs - b.startMs)) {
-    const end = interval.endMs ?? Infinity;
-    const last = stretches[stretches.length - 1];
-    if (last && interval.startMs <= last.endMs + bridgeGapMs) last.endMs = Math.max(last.endMs, end);
-    else stretches.push({ startMs: interval.startMs, endMs: end });
-  }
-  return stretches.some((owned) => startMs >= owned.startMs - lookbackMs && endMs <= owned.endMs + endSlackMs);
+): OwnershipMisfit | undefined {
+  const touched = intervals.filter((interval) =>
+    interval.startMs <= turnAudio.endMs && (interval.endMs ?? Infinity) >= turnAudio.startMs);
+  if (touched.length === 0) return { reason: 'source-never-audible', overMs: 0 };
+  const earlyMs = Math.min(...touched.map((interval) => interval.startMs)) - lookbackMs - startMs;
+  if (earlyMs > 0) return { reason: 'starts-before-source', overMs: earlyMs };
+  const lateMs = Math.max(startMs, endMs) - Math.max(...touched.map((interval) => interval.endMs ?? Infinity)) - endSlackMs;
+  if (lateMs > 0) return { reason: 'ends-after-source', overMs: lateMs };
+  return undefined;
 }
 
 /** The per-source record the check reads. */
@@ -46,6 +56,12 @@ export class OwnershipLog {
     const open = intervals.find((interval) => interval.endMs === undefined);
     if (event.active && !open) intervals.push({ startMs: event.tMs });
     if (!event.active && open) open.endMs = event.tMs;
+  }
+
+  /** When the source really sounded: Teams' "off" is concluded only `quietMs` after the last sound. */
+  soundingFor(csrc: number, quietMs: number): Array<{ startMs: number; endMs: number }> {
+    return (this.bySource.get(csrc) ?? []).map(({ startMs, endMs }) =>
+      ({ startMs, endMs: Math.max(startMs, (endMs ?? Infinity) - quietMs) }));
   }
 
   /** A copy of the source's stretches, oldest first. */

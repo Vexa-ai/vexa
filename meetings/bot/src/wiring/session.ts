@@ -11,7 +11,9 @@ import type { MeetingResult } from '../orchestrator/run.js';
 import type { Orchestrator } from '../orchestrator/index.js';
 import type { HotLaunch } from '../hot/env.js';
 import type { createBotRecordingSink } from '../recording/chunk-sink.js';
-import { createBotPipeline, createTranscribe, type BotPipeline, type Transcribe } from '../transcription/index.js';
+import {
+  createBotPipeline, createTranscribe, EmptyTranscriptWatch, type BotPipeline, type Transcribe,
+} from '../transcription/index.js';
 import type { RefusalGate } from '../refusal/gate.js';
 import { transcribeUntilRefused } from '../refusal/after-refusal.js';
 import type { ControlPlane } from './control-plane.js';
@@ -60,13 +62,17 @@ export function engineFor(
   // The gate stands inside the tape's tap, so an answer that comes after a refusal is not taped either.
   const send = createTranscribe(inv, parts.language.control, undefined, process.env, gate && (() => gate.state !== 'closed'));
   const transcribe = gate ? transcribeUntilRefused(send, gate) : send;
-  const engine = createBotPipeline(inv, parts.telemetry.transcript, {
-    transcribe: watch(parts.telemetry.tapTranscribe(transcribe)),
+  const empty = new EmptyTranscriptWatch(inv.platform);
+  const lane = createBotPipeline(inv, empty.sink(parts.telemetry.transcript), {
+    transcribe: empty.transcribe(watch(parts.telemetry.tapTranscribe(transcribe))),
     languageControl: parts.language.control,
     config: parts.laneConfig,
     onError: (e) => { parts.health.sttFaults.record(e); console.error(`[bot] pipeline fault: ${String(e)}`); },
     ...rest,
   });
+  // A meeting that is not transcribed ends without words by design.
+  const transcribing = inv.transcribeEnabled !== false && !!inv.transcriptionServiceUrl;
+  const engine = transcribing ? empty.lane(lane) : lane;
   parts.health.setEngine(engine);
   return engine;
 }

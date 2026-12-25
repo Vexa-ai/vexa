@@ -2,8 +2,8 @@
  * The Teams path: mixed audio and source on/off events go in, named transcript rows come out.
  *
  * This file is wiring and lifecycle. Each rule lives in its own file: routing (`channelizer`),
- * what a lane owned (`ownership`), outages (`stt-outage`), rows (`transcript-rows`), duplicate
- * phrases (`contest-ledger`), names (`../naming`).
+ * what a lane owned (`ownership`), outages (`stt-outage`), rows (`transcript-rows`), whose a word
+ * is (`doubled-words`), duplicate phrases (`contest-ledger`), names (`../naming`).
  */
 import {
   GmeetCompatibleBuffer,
@@ -19,10 +19,12 @@ import type { TransportEvent } from '../turns/index.js';
 import { PROVISIONAL_SPEAKER, SILENCE_RMS, teamsWindowHallucinationRule } from '../transcriber/index.js';
 import type { MissingRange } from '../transcriber/index.js';
 import { TeamsCsrcChannelizer, type TeamsCsrcChannelizerHealth, type TeamsCsrcVirtualFrame } from './channelizer.js';
-import { OwnershipLog, type CsrcOwnershipInterval } from './ownership.js';
+import { OwnershipLog, type CsrcOwnershipInterval, type OwnershipMisfit } from './ownership.js';
 import { HeldAudioBound, SttOutagePolicy } from './stt-outage.js';
 import { TranscriptRows, type TeamsCsrcTranscriptSegment } from './transcript-rows.js';
 import { ContestLedger } from './contest-ledger.js';
+import { timedWords } from './doubled-words.js';
+import { Loudness } from './loudness.js';
 
 const SAMPLE_RATE = 16_000;
 const msOf = (pcm: Float32Array): number => pcm.length / SAMPLE_RATE * 1000;
@@ -52,8 +54,8 @@ export interface TeamsTranscribeContext {
 export interface TeamsCsrcGmeetPipelineOptions {
   transcribe: (pcm: Float32Array, prompt?: string, context?: TeamsTranscribeContext) => Promise<TranscriptionResult>;
   onSegment: (segment: TeamsCsrcTranscriptSegment) => void;
-  /** A confirmed row was refused because its time does not fit what its source owned. */
-  onRejectedOwnership?: (segment: TeamsCsrcTranscriptSegment, intervals: CsrcOwnershipInterval[]) => void;
+  /** A completed row was refused because its time does not fit what its source owned. Once per row. */
+  onRejectedOwnership?: (segment: TeamsCsrcTranscriptSegment, intervals: CsrcOwnershipInterval[], misfit: OwnershipMisfit) => void;
   /** Every frame the channelizer actually routes. For evaluation and telemetry. */
   onRoutedFrame?: (frame: TeamsCsrcVirtualFrame) => void;
   onError?: (error: unknown) => void;
@@ -69,6 +71,8 @@ export interface TeamsCsrcGmeetPipelineOptions {
   flickerHoldMs?: number;
   /** How far a segment may run past the end of what its source owned. Default: 600 ms. */
   ownershipSlackMs?: number;
+  /** How long a source has been quiet when its "off" arrives. Default: 800 ms, the sensor's own. */
+  sourceQuietMs?: number;
   /** A draft not yet confirmed after this long is published as durable. Default: 4000 ms. */
   persistTimeoutMs?: number;
   /** Transcription window tuning. Defaults are identical to Google Meet. */
@@ -104,6 +108,8 @@ export class TeamsCsrcGmeetPipeline {
   private readonly outage: SttOutagePolicy;
   private readonly rows: TranscriptRows;
   private readonly contests: ContestLedger;
+  private readonly loudness = new Loudness(SAMPLE_RATE);
+  private readonly sourceQuietMs: number;
   private readonly onsetGapMs: number;
   /** Each source's current turn. */
   private readonly lanes = new Map<number, { sourceKey: string; turn: number; lastAudioMs: number }>();
@@ -125,6 +131,7 @@ export class TeamsCsrcGmeetPipeline {
   constructor(private readonly options: TeamsCsrcGmeetPipelineOptions) {
     this.onsetGapMs = Math.max(0, options.onsetGapMs ?? 1000);
     this.levels = new LevelCount(SAMPLE_RATE, options.buffer?.silenceRmsThreshold ?? SILENCE_RMS);
+    this.sourceQuietMs = Math.max(0, options.sourceQuietMs ?? 800);
     this.ownership = new OwnershipLog();
     this.outage = new SttOutagePolicy(options);
     this.contests = new ContestLedger();
@@ -147,11 +154,12 @@ export class TeamsCsrcGmeetPipeline {
       labelFor: (csrc) => this.namer.labelFor(String(csrc)),
       ownership: this.ownership,
       contests: this.contests,
+      sounding: (csrc) => this.ownership.soundingFor(csrc, this.sourceQuietMs),
+      mix: this.loudness,
       onSegment: options.onSegment,
       onRejectedOwnership: options.onRejectedOwnership,
       ownershipLookbackMs: Math.max(0, options.ownershipLookbackMs ?? 1200),
       ownershipSlackMs: Math.max(0, options.ownershipSlackMs ?? 600),
-      onsetGapMs: this.onsetGapMs,
       persistTimeoutMs: Math.max(0, options.persistTimeoutMs ?? 4000),
     });
     this.channelizer = new TeamsCsrcChannelizer({
@@ -177,6 +185,7 @@ export class TeamsCsrcGmeetPipeline {
 
   /** One frame of the mixed stream. Routes it, moves the namer's clock, promotes overdue drafts. */
   feedMixedAudio(pcm: Float32Array, tsMs: number): void {
+    this.loudness.note(pcm, tsMs);
     this.channelizer.feedAudio(pcm, tsMs);
     this.namer.tick(tsMs + msOf(pcm));
     this.rows.promoteTimedOutDrafts(tsMs);
@@ -184,10 +193,12 @@ export class TeamsCsrcGmeetPipeline {
 
   /** A source became audible or went quiet. Feeds the namer, the ownership log and the channelizer. */
   recordTransportEvent(event: TransportEvent): void {
-    this.namer.setTrackActive(String(event.csrc), event.active, event.tMs);
+    const soundMs = event.active ? event.tMs : event.tMs - this.sourceQuietMs;
+    this.namer.setTrackActive(String(event.csrc), event.active, soundMs);
     this.ownership.record(event);
     this.rows.ownershipChanged(event.csrc);
     this.channelizer.recordTransportEvent(event);
+    this.rows.sourceChanged(soundMs);
   }
 
   /** Teams' active-speaker hint. It names a lane; it never cuts audio. */
@@ -277,7 +288,7 @@ export class TeamsCsrcGmeetPipeline {
       lane = { sourceKey: `csrc-${csrc}:${turn}`, turn, lastAudioMs: tsMs };
       this.lanes.set(csrc, lane);
       this.turnCount++;
-      this.rows.openTurn(lane.sourceKey, csrc);
+      this.rows.openTurn(lane.sourceKey, csrc, tsMs);
       this.window.addSpeaker(lane.sourceKey, `CSRC ${csrc}`);
     }
     lane.lastAudioMs = tsMs;
@@ -303,6 +314,7 @@ export class TeamsCsrcGmeetPipeline {
   ): Promise<void> {
     const csrc = this.rows.turn(sourceKey)?.csrc;
     this.unanswered.push(sourceKey);
+    const startMs = this.window.getBufferStartMs(sourceKey);
     try {
       if (csrc === undefined) throw new Error(`unknown CSRC source ${sourceKey}`);
       const trigger = triggerKind(bufferTrigger);
@@ -313,6 +325,7 @@ export class TeamsCsrcGmeetPipeline {
         audio, startMs: endMs - msOf(audio), endMs, text: (text ?? '').trim(), overSilence: overSilence ?? [], publishedAfter: false,
       });
       this.contests.recordSubmission({ sourceKey, segments: segments ?? [], observedAtMs: this.rows.turn(sourceKey)?.audioEndMs });
+      this.rows.noteAnswer(sourceKey, timedWords(segments ?? [], this.contests.clock(csrc, startMs)));
       this.window.handleTranscriptionResult(sourceKey, (text ?? '').trim(), segments?.at(-1)?.end, segments, language);
       this.rows.refreshContests(sourceKey);
     } catch (error) {

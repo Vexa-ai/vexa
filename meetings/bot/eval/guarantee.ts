@@ -6,6 +6,8 @@
  *
  *   latency    utterance end → first visible text holding ≥80% of its words (p50/p95/p99, s)
  *   efficiency request bytes per audio second, largest request (bytes, audio s), peak requests in flight
+ *   words      in percent of the words truly said: right words, and right words under the right speaker;
+ *              the whole call, then speech alone and speech over another voice
  *   completeness ground-truth word recall in the final transcript, and the lane's word loss
  *   attribution share of matched words published under the right speaker
  *   lean       this process's CPU seconds and peak RSS (the lane only — no browser)
@@ -17,6 +19,9 @@
  * Fixture: <dir>/fixture.json {sampleRate, durationMs, utterances:[{speaker,text,startMs,endMs,file}]}
  * with each utterance's mono f32le PCM in <dir>/<file>. Generated from synthetic voices, never from a
  * real meeting.
+ *
+ * Jitsi and Teams get one mixed stream and the names beside it, at the times a real page gives them (see "the clock of
+ * the evidence" below).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -126,20 +131,64 @@ const lane = createBotPipeline(inv, sink as never, { transcribe, onError: () => 
 type Ev = { t: number; run: () => void };
 const evs: Ev[] = [];
 const chan = (s: string) => speakers.indexOf(s);
-if (platform === 'teams' || platform === 'voice_note') {
-  // One stream: the whole room mixed (Teams) or the owner's microphone (voice note), continuous.
+// The clock of the evidence. A page never tells who speaks at the moment they start or stop.
+/** A lit tile trails the voice by this much, when it lights and when it goes dark. Jitsi's own state is quicker. */
+const TILE_LAG_MS = platform === 'jitsi' ? 250 : 1000;
+/** While a person speaks, the page says so again this often. */
+const TILE_REPEAT_MS = 2000;
+/** A transport source is seen at the next poll, stamped with the time it was heard. */
+const SOURCE_POLL_MS = 100;
+/** A transport source counts as quiet only after this much silence, stamped at the poll that concludes it. */
+const SOURCE_QUIET_MS = 800;
+/** From the change in the voice to the stamp: the silence above and up to a poll and a half on top. */
+const sourceLagMs = (nth: number) => SOURCE_QUIET_MS + (nth * 67) % 152;
+/** `--late-marks true`: the start of a voice is stamped as late as its end. */
+const lateMarks = arg('late-marks') === 'true';
+
+/** When a voice is audible, with pauses shorter than `joinMs` closed. */
+const stretchesOf = (speaker: string, joinMs: number) => {
+  const joined: { startMs: number; endMs: number }[] = [];
+  for (const u of utt.filter((x) => x.speaker === speaker).sort((a, b) => a.startMs - b.startMs)) {
+    const last = joined.at(-1);
+    if (last && u.startMs - last.endMs < joinMs) last.endMs = Math.max(last.endMs, u.endMs);
+    else joined.push({ startMs: u.startMs, endMs: u.endMs });
+  }
+  return joined;
+};
+const tileEvents = (speaker: string) => {
+  const say = (t: number, isEnd: boolean) => evs.push({ t, run: () => lane.recordHint(speaker, T0 + t, isEnd) });
+  for (const { startMs, endMs } of stretchesOf(speaker, 0)) {
+    for (let t = startMs; t < endMs; t += TILE_REPEAT_MS) say(t + TILE_LAG_MS, false);
+    say(endMs + TILE_LAG_MS, true);
+  }
+};
+const sourceEvents = (speaker: string) => {
+  const csrc = 1000 + chan(speaker);
+  const say = (t: number, active: boolean, tMs: number) =>
+    evs.push({ t, run: () => lane.recordTransportEvent?.({ csrc, active, tMs: T0 + tMs } as never) });
+  stretchesOf(speaker, SOURCE_QUIET_MS).forEach(({ startMs, endMs }, nth) => {
+    const onMs = lateMarks ? startMs + sourceLagMs(nth + 1) : startMs;
+    const offMs = endMs + sourceLagMs(nth);
+    if (onMs >= offMs) return;
+    say(onMs + SOURCE_POLL_MS, true, onMs);
+    say(offMs, false, offMs);
+  });
+};
+
+if (platform === 'teams' || platform === 'jitsi' || platform === 'voice_note') {
+  // One stream: the whole room mixed (Teams, Jitsi) or the owner's microphone (voice note), continuous.
   const total = Math.ceil((fx.durationMs / 1000) * SR);
   const mix = new Float32Array(total);
-  for (const u of utt) mix.set(u.pcm, Math.floor((u.startMs / 1000) * SR));
+  for (const u of utt) {
+    const at = Math.floor((u.startMs / 1000) * SR);
+    u.pcm.forEach((v, n) => { if (at + n < total) mix[at + n] += v; });
+  }
   for (let o = 0; o < total; o += FRAME) {
     const t = (o / SR) * 1000, frame = mix.subarray(o, Math.min(total, o + FRAME));
-    evs.push({ t, run: () => platform === 'teams' ? lane.feedMixedAudio(frame, T0 + t) : lane.feedAudio(0, OWNER, frame, T0 + t) });
+    evs.push({ t, run: () => platform === 'voice_note' ? lane.feedAudio(0, OWNER, frame, T0 + t) : lane.feedMixedAudio(frame, T0 + t) });
   }
-  if (platform === 'teams') for (const u of utt) {
-    const csrc = 1000 + chan(u.speaker);
-    evs.push({ t: u.startMs - 1, run: () => { lane.recordTransportEvent?.({ csrc, active: true, tMs: T0 + u.startMs } as never); lane.recordHint(u.speaker, T0 + u.startMs, false); } });
-    evs.push({ t: u.endMs + 1, run: () => { lane.recordTransportEvent?.({ csrc, active: false, tMs: T0 + u.endMs } as never); lane.recordHint(u.speaker, T0 + u.endMs, true); } });
-  }
+  if (platform !== 'voice_note') speakers.forEach(tileEvents);
+  if (platform === 'teams') speakers.forEach(sourceEvents);
 } else {
   // Per-participant tracks (Meet channels, Zoom tracks): a speaker's frames arrive while they speak.
   for (const u of utt) for (let o = 0; o < u.pcm.length; o += FRAME) {
@@ -166,17 +215,19 @@ const ref: { w: string; spk: string; i: number; t: number }[] = [];
 utt.forEach((u, i) => { for (const w of norm(u.text)) ref.push({ w, spk: expectSpeaker(u.speaker), i, t: u.startMs }); });
 const hyp: { w: string; spk: string }[] = [];
 for (const s of finals) for (const w of norm(s.text)) hyp.push({ w, spk: s.speaker ?? '' });
-// LCS over words (rolling rows kept for the backtrack).
+// The alignment with the most right words and, among those, the most under the right speaker.
 const R = ref.length, H = hyp.length;
-const dp = new Uint16Array((R + 1) * (H + 1));
+const WORD = 1 << 14;
+const worth = (r: typeof ref[number], h: typeof hyp[number]) => WORD + (r.spk === h.spk ? 1 : 0);
+const dp = new Float64Array((R + 1) * (H + 1));
 for (let i = 1; i <= R; i++) for (let j = 1; j <= H; j++) {
   const k = i * (H + 1) + j;
-  dp[k] = ref[i - 1].w === hyp[j - 1].w ? dp[k - H - 2] + 1 : Math.max(dp[k - H - 1], dp[k - 1]);
+  dp[k] = ref[i - 1].w === hyp[j - 1].w ? Math.max(dp[k - H - 2] + worth(ref[i - 1], hyp[j - 1]), dp[k - H - 1], dp[k - 1]) : Math.max(dp[k - H - 1], dp[k - 1]);
 }
 const hit = new Array<string | null>(R).fill(null);
 for (let i = R, j = H; i > 0 && j > 0;) {
   const k = i * (H + 1) + j;
-  if (ref[i - 1].w === hyp[j - 1].w && dp[k] === dp[k - H - 2] + 1) { hit[i - 1] = hyp[j - 1].spk; i--; j--; }
+  if (ref[i - 1].w === hyp[j - 1].w && dp[k] === dp[k - H - 2] + worth(ref[i - 1], hyp[j - 1])) { hit[i - 1] = hyp[j - 1].spk; i--; j--; }
   else if (dp[k - H - 1] >= dp[k - 1]) i--; else j--;
 }
 const matchedN = hit.filter((h) => h !== null).length;
@@ -186,6 +237,57 @@ const bucket = (key: (r: typeof ref[number]) => string) => {
   ref.forEach((r, i) => { const k = key(r); const v = m.get(k) ?? [0, 0]; v[1]++; if (hit[i] !== null) v[0]++; m.set(k, v); });
   return Object.fromEntries([...m].map(([k, [h, n]]) => [k, +(h / n).toFixed(3)]));
 };
+/** In percent of the words truly said, over the words of the utterances asked for. */
+const wordShares = (of: (u: typeof utt[number]) => boolean) => {
+  const said = ref.flatMap((r, k) => (of(utt[r.i]) ? [{ spk: r.spk, got: hit[k] }] : []));
+  const percent = (n: number) => (said.length ? +((100 * n) / said.length).toFixed(1) : null);
+  return {
+    said: said.length,
+    right_words_pct: percent(said.filter((w) => w.got !== null).length),
+    right_words_right_name_pct: percent(said.filter((w) => w.got === w.spk).length),
+  };
+};
+/**
+ * The same words judged person by person. One order for the whole meeting cannot hold two people who
+ * talk at once: their words interleave, and a word published twice then fits more easily than one
+ * published once. Here each person's words are aligned only with what was published under their
+ * name, within `NEAR_MS` of when it was said. What is left over is, in this order: a word another
+ * person said and nobody was credited with; a word somebody is already credited with, again; a word
+ * nobody said there.
+ */
+const NEAR_MS = 3000;
+const byPerson = () => {
+  const words = finals.flatMap((s) => norm(s.text).map((w) => ({ w, spk: s.speaker ?? '', a: segMs(s).a - T0, b: segMs(s).b - T0, used: false })));
+  const said = ref.map((r) => ({ ...r, end: utt[r.i].endMs, credited: false }));
+  type Heard = typeof words[number];
+  type Said = typeof said[number];
+  const near = (r: Said, h: Heard) => r.w === h.w && h.a - NEAR_MS <= r.end && r.t <= h.b + NEAR_MS;
+  for (const person of new Set(said.map((r) => r.spk))) {
+    const rs = said.filter((r) => r.spk === person), hs = words.filter((h) => h.spk === person);
+    const best = Array.from({ length: rs.length + 1 }, () => new Uint32Array(hs.length + 1));
+    for (let i = 1; i <= rs.length; i++) for (let j = 1; j <= hs.length; j++) {
+      best[i][j] = Math.max(best[i - 1][j], best[i][j - 1], near(rs[i - 1], hs[j - 1]) ? best[i - 1][j - 1] + 1 : 0);
+    }
+    for (let i = rs.length, j = hs.length; i > 0 && j > 0;) {
+      if (best[i][j] === best[i - 1][j]) i--;
+      else if (best[i][j] === best[i][j - 1]) j--;
+      else { rs[--i].credited = true; hs[--j].used = true; }
+    }
+  }
+  const rightName = said.filter((r) => r.credited).length;
+  let otherName = 0, noName = 0, again = 0, neverSaid = 0;
+  for (const h of words.filter((x) => !x.used)) {
+    const free = said.find((r) => !r.credited && near(r, h));
+    if (free) { free.credited = true; if (said.some((r) => r.spk === h.spk)) otherName++; else noName++; }
+    else if (said.some((r) => near(r, h))) again++;
+    else neverSaid++;
+  }
+  const percent = (n: number) => +((100 * n) / said.length).toFixed(1);
+  return { right_words_pct: percent(rightName + otherName + noName), right_words_right_name_pct: percent(rightName),
+    right_words_other_name: otherName, right_words_no_name: noName, extra_said_again: again, extra_never_said: neverSaid };
+};
+const overAnother = (u: typeof utt[number]) =>
+  utt.some((v) => v.speaker !== u.speaker && v.startMs < u.endMs && u.startMs < v.endMs);
 const pct = (arr: number[], p: number) => { const v = [...arr].sort((x, y) => x - y); return v.length ? +v[Math.min(v.length - 1, Math.ceil(p * v.length) - 1)].toFixed(1) : null; };
 const latOf = (at: (number | undefined)[]) => utt.map((u, i) => (at[i] !== undefined ? (at[i]! - (T0 + u.endMs)) / 1000 : Infinity));
 const latA = latOf(seenAt), latB = latOf(draftAt);
@@ -201,6 +303,7 @@ console.log(JSON.stringify({
     max_request_audio_s: +maxAudioSec.toFixed(1), peak_in_flight: peakInFlight,
     requests_per_min: +(reqNo / (fx.durationMs / 60_000)).toFixed(1),
     reprocess_factor: +(sentAudioSec / audioSec).toFixed(2), stt_rtf: sentAudioSec ? +(sttSec / sentAudioSec).toFixed(2) : null },
+  words: { ...wordShares(() => true), alone: wordShares((u) => !overAnother(u)), over_another: wordShares(overAnother), by_person: byPerson() },
   completeness: { in_order_coverage: +(matchedN / R).toFixed(3), ref_words: R, per_10min: bucket((r) => String(Math.floor(r.t / 600_000))),
     per_speaker_count: Object.keys(bucket((r) => r.spk)).length, per_speaker: Object.values(bucket((r) => r.spk)), stop_to_complete_s: +(stopMs / 1000).toFixed(1) },
   extra_words: { published: H, inserted: H - matchedN, ...(process.env.SHOW_TEXT === 'synthetic' ? { text: finals.map((s) => s.text).join(' | ') } : {}) },

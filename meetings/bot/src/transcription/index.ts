@@ -8,5 +8,6 @@ export { createLivePipeline, serr, type LivePipelineDeps, type LiveStage } from 
 export { createTranscribe, languageControlFrom } from './stt.js';
 export { languageActHandler, observationOf, summarize, type LanguageControl, type LanguageObservation } from './language.js';
 export { createSttFaultReporter, type SttFaultReporter, type SttFaultSummary } from './stt-faults.js';
+export { EmptyTranscriptWatch } from './empty-transcript.js';
 export { describeGaps, mergeDegraded, transcriptGapsReport } from './transcript-gaps.js';
 export { audioLevelsReport } from './audio-levels.js';

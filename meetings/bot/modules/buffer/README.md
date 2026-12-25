@@ -25,7 +25,7 @@ src/
   drafts.ts                     the draft on screen: replaced by its final or cleared, never left dangling
   speaker-in-log.ts             a speaker in a log line: the length of the name, never the name
   local-agreement.ts            the pure rule: words stable across N answers may confirm
-  tests/                        the rule against its golden cases
+  tests/                        the rule against its golden cases, and the times a window keeps
 ```
 
 Read `gmeet-compatible-buffer.ts` first: its public methods, top to bottom, are the whole life of a window. `submit.ts` and `confirm.ts` hold its two decisions, each a function from a window to a verdict; the buffer carries the verdict out.
