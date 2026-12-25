@@ -1,7 +1,8 @@
 """How long the words of a meeting stay in a kept answer, and which request brings them back.
 
 Each reading has a request_id of its own and is kept for 24 hours from that reading. The same id answers from the kept copy and
-does not make the time longer; another id reads the service again. The two reads of a recap leave no copy at all. The rows are held here in the encrypted file itself."""
+does not make the time longer; another id reads the service again. The two reads of a recap leave no copy at all, nor do a
+link's secret and a seat's token. The rows are held here in the encrypted file itself."""
 from __future__ import annotations
 
 import sqlite3
@@ -104,6 +105,18 @@ def test_no_answer_of_a_recap_read_is_stored_and_a_repeat_reads_again(kept, read
     kept.up.answers[READ] = (410, DELETED)
     assert read(rid, call)["reason"] == "gone"
     assert kept.rows(rid) == [] and b"green door" not in kept.path.read_bytes()
+
+
+@pytest.mark.parametrize("call,path,answer", [
+    ("call.link", "/calls/call-0123456789ab/link", {"room": "call-0123456789ab", "invite": "the-secret-of-a-link"}),
+    ("call.join", "/calls/call-0123456789ab/join", {"room": "call-0123456789ab", "token": "the-secret-of-a-seat"})])
+def test_a_link_s_secret_and_a_seat_s_token_are_never_stored(kept, ask, world, monkeypatch, call, path, answer):  # noqa: F811
+    monkeypatch.setattr(kept.door.b.store, "put", lambda path, data, **more: pytest.fail("written: " + path))
+    kept.up.answers[path] = (200, answer)
+    rid = str(uuid.uuid4())
+    got = world[0](call=call, args={"room": "call-0123456789ab"}, grant="44444444-4444-4444-8444-444444444449", connection="vexa-meetings", rid=rid)
+    assert got.json()["answer"] == answer
+    assert kept.rows(rid) == [] and b"the-secret-of" not in kept.path.read_bytes()
 
 
 def test_an_old_copy_is_deleted_with_no_request_coming_in(kept, read, monkeypatch):
