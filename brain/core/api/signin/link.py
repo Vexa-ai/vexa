@@ -66,26 +66,31 @@ PAGE = ("<!doctype html><meta charset=utf-8><title>Sign in</title><body style='f
         "<h1>Sign in</h1><p>as %s</p><form method=post><button type=submit>Sign in</button></form></body>")
 
 
+def headers():
+    """the headers of every answer at the link's path: kept by no cache, since its URL holds a credential until it is used"""
+    return session.OWN + [("Cache-Control", "no-store")]
+
+
 def redeem(cfg, h, q):
     """GET: this site's page with one press, so a link opened by a preview or a mail scanner is not used. POST (this site's Origin,
     checked by session.answer): signs the browser in as the link's person, once. Used or expired: 410; not a link of ours: 403"""
     t = read(cfg, q)
-    if not t: return h.send(403, {"error": "not a sign-in link of this site"}, headers=session.OWN)
-    gone = lambda: h.send(410, {"error": "this sign-in link was used or has expired: ask the operator for a new one"}, headers=session.OWN)
+    if not t: return h.send(403, {"error": "not a sign-in link of this site"}, headers=headers())
+    gone = lambda: h.send(410, {"error": "this sign-in link was used or has expired: ask the operator for a new one"}, headers=headers())
     if t["x"] < time.time(): return gone()
     op = admit.records_keys.OPERATOR
     person = link_person(op, t["e"])
-    if person == op: return h.send(403, {"error": "not a sign-in link of this site"}, headers=session.OWN)
+    if person == op: return h.send(403, {"error": "not a sign-in link of this site"}, headers=headers())
     if h.command == "GET":
         if used(person, t): return gone()
         body = PAGE % re.sub(r"[^A-Za-z0-9@._+-]", "", t["e"])
-        return h.send(200, raw=body.encode(), ctype="text/html; charset=utf-8", headers=session.OWN)
+        return h.send(200, raw=body.encode(), ctype="text/html; charset=utf-8", headers=headers())
     if admit.after_erase(person) != person:                              # its account was deleted: a link never opens another one
-        return h.send(403, {"error": "the account of this address was deleted; it does not sign in by link again"}, headers=session.OWN)
+        return h.send(403, {"error": "the account of this address was deleted; it does not sign in by link again"}, headers=headers())
     new = new_account.new_person(person)
-    if not new_account.own_nodes(person): return h.send(503, {"error": "busy, retry"}, headers=session.OWN)
+    if not new_account.own_nodes(person): return h.send(503, {"error": "busy, retry"}, headers=headers())
     try: taken = use(person, t)
-    except Exception: return h.send(503, {"error": "busy, retry"}, headers=session.OWN)
+    except Exception: return h.send(503, {"error": "busy, retry"}, headers=headers())
     if taken: return gone()
     new_account.account_nodes(person)                                    # what a new account gets; never refuses
     if new: new_account.profile(person, {"name": t["e"]})
@@ -93,7 +98,7 @@ def redeem(cfg, h, q):
     sess = sealed_values.seal(cfg["k_session"], {"g": cfg["gen"], "p": person, "e": t["e"], "hd": "", "m": "a", "lk": 1,
                                                  "x": now + cfg["seconds"], "s": secrets.token_urlsafe(16)})
     print(json.dumps({"signin": "link", "person": person}), flush=True)   # never the link itself: it is a credential until used
-    return h.send(303, raw=b"", ctype="text/plain", headers=session.OWN + [("Location", cfg["origin"] + config.LANDING),
+    return h.send(303, raw=b"", ctype="text/plain", headers=headers() + [("Location", cfg["origin"] + config.LANDING),
                   round_trip.cookie(cfg, cfg["session_cookie"], sess, cfg["seconds"], "Strict")])
 
 

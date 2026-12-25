@@ -75,5 +75,15 @@ check(not link.live(dict(cfg, link=False), s, op), "and ends when it is off")
 check(not link.live(cfg, dict(s, e="bob@example.test"), op), "it stands for its own address only")
 check(not link.live(cfg, dict(s, p=op), op), "nobody signs in as the install root")
 
+# the page a link opens, and every answer at its path, is kept by no cache: its address holds the credential until it is used
+class H:
+    command, sent = "GET", []
+    def send(s, st, body=None, raw=None, ctype=None, headers=None): s.sent.append((st, dict(headers or [])))
+used0, link.used = link.used, lambda person, t: False
+h = H(); link.redeem(cfg, h, q); h2 = H(); h2.sent = []; link.redeem(cfg, h2, {"t": ["not-ours"]})
+link.used = used0
+check(h.sent and h.sent[0][0] == 200 and h.sent[0][1].get("Cache-Control") == "no-store", "the link's page is answered no-store")
+check(h2.sent and h2.sent[0][0] == 403 and h2.sent[0][1].get("Cache-Control") == "no-store", "...and so is a refusal at the link's path")
+
 print("%d failed" % len(FAILED))
 sys.exit(1 if FAILED else 0)
