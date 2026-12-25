@@ -59,7 +59,8 @@ def build_engine(database_url: str, **pool):
 
 def database_probe(database_url: str, *, serves_when: str = "SELECT true"):
     """A question the database answers at once: ``await ask()`` raises when it does not, or when its answer to
-    ``serves_when`` is not true, so a process whose schema is not made yet gets no traffic.
+    ``serves_when`` is not true, so a process whose schema is not made yet gets no traffic. A second column of
+    the answer, when there is one, is the plain reason it is not, and becomes the error's text.
 
     On a connection of its own, one for the process: a busy pool is not a database that is gone.
     """
@@ -70,7 +71,13 @@ def database_probe(database_url: str, *, serves_when: str = "SELECT true"):
 
     async def ask() -> None:
         async with engine.connect() as connection:
-            if (await connection.execute(text(serves_when))).scalar() is not True:
-                raise LookupError("the database lacks what this process needs")
+            row = (await connection.execute(text(serves_when))).first()
+            if row is None or row[0] is not True:
+                reason = row[1] if row is not None and len(row) > 1 and row[1] else None
+                raise NotReady(reason or "the database lacks what this process needs")
 
     return ask
+
+
+class NotReady(LookupError):
+    """The database answers, and says this process cannot serve yet; the text is safe to show and log."""

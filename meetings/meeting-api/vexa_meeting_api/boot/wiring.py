@@ -38,7 +38,7 @@ from vexa_meeting_api.outputs.transcripts.db_writer import finalize_meeting
 from vexa_meeting_api.outputs.transcripts.stream_worker import CONSUMER_GROUP, STREAM_NAME
 from vexa_meeting_api.outputs.voice_notes import RedisAudioStreamWriter
 from vexa_meeting_api.schedule.calendar_sync import build_user_sync
-from vexa_shared.meeting_tables.legal_hold import HOLD_FUNCTIONS_MADE
+from vexa_shared.meeting_tables.legal_hold import HOLD_TABLES_READABLE
 
 log = logging.getLogger("meeting_api.entrypoint")
 
@@ -119,7 +119,7 @@ def build_production_app(settings: Optional[Settings] = None):
         calls=Calls.from_env(),
         bot_accounts=bot_accounts,
         pipeline_watch=watch,
-        database_answers=database_probe(stores.database_url, serves_when=HOLD_FUNCTIONS_MADE),
+        database_answers=database_probe(stores.database_url, serves_when=HOLD_TABLES_READABLE),
         read_log=read_log,
     )
 

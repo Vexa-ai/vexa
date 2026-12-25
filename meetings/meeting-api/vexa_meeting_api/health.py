@@ -23,6 +23,10 @@ from vexa_meeting_api.machinery.infra.logs import log_event
 #: Each question the probes ask is cut off after this long: a probe that hangs is no probe.
 PROBE_TIMEOUT_S = 2.0
 
+#: The database's answer to /ready is kept this long: however often and from however many callers /ready is
+#: read, one process asks the database at most once in this time, one catalog question on one connection.
+DATABASE_ANSWER_KEPT_S = 5.0
+
 UNAVAILABLE = "unavailable"
 
 
@@ -50,6 +54,7 @@ def build_router(watch: Optional[PipelineWatch] = None,
     """The open routes every probe reads. No caller identity. ``database_answers`` raises when the database
     does not; an app without one leaves it out."""
     router = APIRouter()
+    database = _DatabaseAnswer(database_answers) if database_answers is not None else None
     capability_rows = CapabilityRows()  # reads off the event loop: a row may ask the speech service
 
     @router.get("/health")
@@ -67,24 +72,60 @@ def build_router(watch: Optional[PipelineWatch] = None,
 
     @router.get("/ready")
     async def ready():
-        checks = {}
-        if database_answers is not None:
-            checks["database"] = await _answers(database_answers)
+        checks, body = {}, {}
+        if database is not None:
+            reason = await database.read()
+            checks["database"] = reason is None
+            if reason is not None:
+                body["reason"] = reason
         if watch is not None:
             checks["pipeline"] = not (await pipeline_health(watch))[1]
         ok = all(checks.values())
-        return JSONResponse({"status": "ready" if ok else "not_ready", "service": "meeting-api", "checks": checks},
-                            status_code=200 if ok else 503)
+        return JSONResponse({"status": "ready" if ok else "not_ready", "service": "meeting-api", "checks": checks,
+                             **body}, status_code=200 if ok else 503)
 
     return router
 
 
-async def _answers(ask: Callable[[], Awaitable[None]]) -> bool:
+async def _answers(ask: Callable[[], Awaitable[None]]) -> Optional[str]:
+    """None when the database answers that this process can serve; otherwise the reason, safe to show: the
+    database's own words only when it gave them as a reason (``NotReady``), never a driver error's text."""
+    from vexa_meeting_api.machinery.infra.db import NotReady  # noqa: PLC0415
+
     try:
         await asyncio.wait_for(ask(), timeout=PROBE_TIMEOUT_S)
-        return True
+        return None
+    except NotReady as e:
+        return str(e)
+    except asyncio.TimeoutError:
+        return "the database did not answer in time"
     except Exception:  # noqa: BLE001 — any failure is the answer
-        return False
+        return "the database did not answer"
+
+
+class _DatabaseAnswer:
+    """The last answer, asked again only after ``DATABASE_ANSWER_KEPT_S``, by one caller at a time. A change of
+    answer is logged once, with its reason."""
+
+    def __init__(self, ask: Callable[[], Awaitable[None]]):
+        self._ask, self._lock = ask, asyncio.Lock()
+        self._at: Optional[float] = None
+        self._reason: Optional[str] = None
+        self._logged: object = ...
+
+    async def read(self) -> Optional[str]:
+        async with self._lock:
+            now = time.monotonic()
+            if self._at is None or now - self._at >= DATABASE_ANSWER_KEPT_S:
+                self._reason, self._at = await _answers(self._ask), now
+                if self._reason != self._logged:
+                    self._logged = self._reason
+                    if self._reason is None:
+                        log_event("ready_database", audience="operator", span="health.ready", fields={"ready": True})
+                    else:
+                        log_event("not_ready_database", level="warning", audience="operator", span="health.ready",
+                                  fields={"ready": False, "reason": self._reason})
+            return self._reason
 
 
 async def pipeline_health(watch: PipelineWatch) -> "tuple[dict, bool]":

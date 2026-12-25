@@ -284,8 +284,9 @@ async def test_a_deletion_that_waits_is_listed_once_the_hold_is_lifted(db):
 
 
 async def test_the_readiness_question_sees_the_hold_functions(db):
-    from vexa_shared.meeting_tables.legal_hold import HOLD_FUNCTIONS_MADE
+    from vexa_shared.meeting_tables.legal_hold import HOLD_TABLES_READABLE
 
-    assert (await db.sql(HOLD_FUNCTIONS_MADE))[0][0] is True
+    assert tuple((await db.sql(HOLD_TABLES_READABLE))[0]) == (True, None)
     await db.sql("DROP FUNCTION account_held(integer)")
-    assert (await db.sql(HOLD_FUNCTIONS_MADE))[0][0] is False
+    ready, reason = (await db.sql(HOLD_TABLES_READABLE))[0]
+    assert ready is False and "not made yet" in reason

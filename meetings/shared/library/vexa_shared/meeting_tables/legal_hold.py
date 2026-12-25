@@ -52,10 +52,28 @@ BEGIN
 END $fn$
 """
 
-#: True once the schema step has made the functions every deletion asks. A service that deletes is not ready
-#: before: it would refuse every deletion meanwhile. The question takes no lock.
-HOLD_FUNCTIONS_MADE = ("SELECT to_regprocedure('meeting_held(integer,integer,text)') IS NOT NULL "
-                       "AND to_regprocedure('account_held(integer)') IS NOT NULL")
+#: Whether this login can serve deletions: the functions every deletion asks are made, and it can read the holds
+#: and the ages. Two columns: ready, and when not, one plain reason naming what is missing and the statement that
+#: gives it. A service that deletes is not ready before: it would refuse every deletion meanwhile. Catalog reads
+#: only; the question takes no lock and reads no row.
+HOLD_TABLES_READABLE = """
+WITH t AS (SELECT to_regclass('legal_holds') AS holds, to_regclass('retention_policies') AS ages),
+why AS (SELECT CASE
+    WHEN to_regprocedure('meeting_held(integer,integer,text)') IS NULL OR to_regprocedure('account_held(integer)') IS NULL
+         OR t.holds IS NULL OR t.ages IS NULL
+        THEN 'the legal hold functions or tables are not made yet; identity''s start makes them (MIGRATION-0014)'
+    WHEN NOT has_table_privilege(t.holds, 'SELECT') OR NOT has_table_privilege(t.ages, 'SELECT')
+        THEN format('the login %1$s cannot read %2$s; the owner of the tables gives: '
+                    'GRANT SELECT, INSERT, UPDATE ON legal_holds TO %1$I; '
+                    'GRANT SELECT, INSERT, UPDATE, DELETE ON retention_policies TO %1$I; '
+                    'GRANT USAGE, SELECT ON SEQUENCE %3$s TO %1$I',
+                    current_user,
+                    concat_ws(' and ', CASE WHEN NOT has_table_privilege(t.holds, 'SELECT') THEN 'legal_holds' END,
+                                       CASE WHEN NOT has_table_privilege(t.ages, 'SELECT') THEN 'retention_policies' END),
+                    pg_get_serial_sequence('legal_holds', 'id'))
+    END AS reason FROM t)
+SELECT reason IS NULL, reason FROM why
+"""
 
 #: What the schema step makes before the tables, in this order. Making them again changes nothing.
 HOLD_FUNCTIONS = (MEETING_HELD, ACCOUNT_HELD, REFUSE_HELD_DELETE)

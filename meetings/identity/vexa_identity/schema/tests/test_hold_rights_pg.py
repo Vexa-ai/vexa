@@ -103,3 +103,25 @@ def test_a_function_owned_by_another_login_stops_the_start(logins):
     ensure_schema_sync(logins["root"], Base)
     with pytest.raises(SchemaRightMissing, match=r"ALTER FUNCTION meeting_event_time"):
         ensure_schema_sync(logins["hr_idn"], Base)
+
+
+def test_tables_made_without_rights_stay_so_and_readiness_names_the_statement(logins):
+    """Tables made by a start that gave no rights: this start gives none, and meeting-api's readiness says
+    which statement its login needs; once the owner gives it, it is ready."""
+    from vexa_shared.meeting_tables.legal_hold import HOLD_TABLES_READABLE
+
+    _older_database(logins)
+    ensure_schema_sync(logins["hr_idn"], Base)
+    for t in NEW:
+        _run(logins["hr_idn"], f"REVOKE ALL ON {t} FROM hr_mapi")
+    _run(logins["hr_idn"], "REVOKE ALL ON SEQUENCE legal_holds_id_seq FROM hr_mapi")
+    ensure_schema_sync(logins["hr_idn"], Base)
+    ready, reason = _run(logins["hr_mapi"], HOLD_TABLES_READABLE)[0]
+    assert ready is False
+    assert "cannot read legal_holds and retention_policies" in reason
+    statements = reason.split("gives: ", 1)[1].split("; ")
+    assert statements[0] == "GRANT SELECT, INSERT, UPDATE ON legal_holds TO hr_mapi"
+    for statement in statements:
+        _run(logins["hr_idn"], statement)
+    assert tuple(_run(logins["hr_mapi"], HOLD_TABLES_READABLE)[0]) == (True, None)
+    assert tuple(_run(logins["hr_ro"], HOLD_TABLES_READABLE)[0])[0] is False
