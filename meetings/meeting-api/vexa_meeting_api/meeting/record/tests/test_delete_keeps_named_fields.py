@@ -206,4 +206,3 @@ def test_every_key_a_bot_s_record_writes_is_named_kept_or_gone():
         retained_context={}, join_evidence={}, bot_hot_ran={}, stop_requested=True,
     )
     assert set(record.data) - KEPT_FIELDS - GONE_FIELDS == set()
-
