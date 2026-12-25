@@ -39,11 +39,11 @@ export const AUTH_LOGIN_URLS: Record<AuthPlatform, string> = {
 };
 
 /** How long the account page is given to settle, and how often its URL is read meanwhile. */
-export const SETTLE_FIRST_MS = 2500;
-export const SETTLE_STEP_MS = 1000;
+const SETTLE_FIRST_MS = 2500;
+const SETTLE_STEP_MS = 1000;
 /** A URL counts as settled only once this long has passed and it read the same twice in a row. */
-export const SETTLE_MIN_MS = 5000;
-export const SETTLE_BUDGET_MS = 10_000;
+const SETTLE_MIN_MS = 5000;
+const SETTLE_BUDGET_MS = 10_000;
 
 /**
  * The account pages a signed-in browser stays on, per platform: the probe URL, plus the page the

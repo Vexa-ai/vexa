@@ -1,8 +1,8 @@
 /**
  * A person signs in once, in a browser they see over VNC, and the session is saved.
  *
- * The browser opens the platform's sign-in page and waits. Cookies are polled without navigating
- * away while the person types. When a session cookie appears, the sign-in is confirmed with
+ * The browser opens the platform's sign-in page and waits. While the person types, the page's URL
+ * is read without navigating away. Once it has left the sign-in pages, the sign-in is confirmed with
  * validateLoggedIn, optionally copied to a backup folder, and the browser is closed, which writes
  * the profile folder. That folder is the saved session.
  *
@@ -16,6 +16,9 @@ import { launchPersistentBrowser } from './browser';
 import { getBrowserSessionArgs } from './args';
 import { validateLoggedIn, AUTH_LOGIN_URLS } from './validate';
 import { AUTH_NAVIGATION_DOMAINS, extraHostEntry, restrictNavigation } from './navigation';
+import { saveSessionLocal } from './session/local-store';
+import { cleanStaleLocks, ensureBrowserDataDir } from './session/profile-dir';
+import { prepareSignInProfile } from './session/preferences';
 
 /**
  * Where a sign-in browser may navigate: the platform's own domains, and for Zoom the Google and
@@ -26,9 +29,6 @@ export const SIGNIN_NAVIGATION_DOMAINS: Record<AuthPlatform, readonly string[]> 
   teams: AUTH_NAVIGATION_DOMAINS.teams,
   zoom: [...AUTH_NAVIGATION_DOMAINS.zoom, "accounts.google.com", "login.microsoftonline.com", "login.live.com"],
 };
-import { saveSessionLocal } from './session/local-store';
-import { cleanStaleLocks, ensureBrowserDataDir } from './session/profile-dir';
-import { prepareSignInProfile } from './session/preferences';
 
 /** How to run one sign-in. */
 export interface ProvisionLoginOptions {
@@ -73,10 +73,9 @@ export async function provisionLogin(opts: ProvisionLoginOptions): Promise<Login
   console.log(`[remote-browser] login: opened ${loginUrl} — sign in via VNC (:6080). Waiting up to ${Math.round(timeoutMs / 1000)}s...`);
   try { await page.goto(loginUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 }); } catch { /* keep polling regardless */ }
 
-  // Detect login by the page LEAVING the sign-in / OAuth pages — a reliable,
-  // non-disruptive signal — then confirm with validateLoggedIn. (Polling auth cookies
-  // is unreliable: Zoom sets an anonymous _zm_ssid the instant the sign-in page loads,
-  // which is NOT a logged-in signal and previously caused a false-positive early exit.)
+  // Signed in is read from the page leaving the sign-in / OAuth pages, then confirmed by
+  // validateLoggedIn. A cookie alone is no sign: Zoom sets an anonymous _zm_ssid as soon as its
+  // sign-in page loads.
   const onAuthPage = (u: string) =>
     !u || /about:blank|\/signin|\/login|accounts\.google\.com|login\.microsoftonline\.com|login\.live\.com/i.test(u);
   const deadline = Date.now() + timeoutMs;
