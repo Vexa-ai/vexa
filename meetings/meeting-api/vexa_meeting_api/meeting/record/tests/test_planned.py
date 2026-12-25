@@ -267,7 +267,7 @@ def test_a_rooms_planned_call_records_room_agenda_invitees_and_exports_ics(monke
     assert ics.status_code == 200 and ics.headers["content-type"].startswith("text/calendar")
     text = ics.text
     assert "DTSTART:20260710T150000Z" in text and "DTEND:20260710T154500Z" in text
-    assert "ATTENDEE:mailto:ana@example.com" in text and "METHOD:PUBLISH" in text and "RSVP" not in text and "SUMMARY:Install sync" in text
+    assert "ATTENDEE:mailto:ana@example.com" in text and "METHOD" not in text and "RSVP" not in text and "SUMMARY:Install sync" in text
     assert all(len(line.encode()) <= 75 for line in text.split("\r\n"))
     # the calendar event made by the creator's own click is recorded as the source of truth
     p = client.patch(f"/meetings/{row['id']}", json={"calendar_event_ref": "gcal:evt-123"}, headers=H)

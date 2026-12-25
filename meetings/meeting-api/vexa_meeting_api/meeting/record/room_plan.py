@@ -138,8 +138,9 @@ def sync_updates(row: dict, *, event_id: str, status: str, start: Optional[str] 
 
 
 def ics(row: dict, *, host: str = "vexa.ai", now: Optional[datetime] = None) -> Optional[str]:
-    """The row as a VCALENDAR with one VEVENT, or None when it has no time. Published, not an invitation: the
-    person imports it, or sends it from their own calendar, which then is the organiser who asks for answers."""
+    """The row as a VCALENDAR with one VEVENT, or None when it has no time. A calendar object with no METHOD, not a
+    scheduling message: the person imports it, or sends it from their own calendar, which then is the organiser
+    who asks for answers. Its invitees are listed, which a published (METHOD:PUBLISH) event may not carry."""
     data = row.get("data") or {}
     start = _dt(data.get("scheduled_at"))
     if start is None:
@@ -147,7 +148,7 @@ def ics(row: dict, *, host: str = "vexa.ai", now: Optional[datetime] = None) -> 
     end = _dt(data.get("end_at")) or start + timedelta(minutes=DEFAULT_MINUTES)
     stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
     fmt = lambda d: d.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")  # noqa: E731
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Vexa//Rooms//EN", "METHOD:PUBLISH",
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Vexa//Rooms//EN",
              "BEGIN:VEVENT", f"UID:meeting-{row.get('id')}@{host}", f"DTSTAMP:{stamp}",
              f"DTSTART:{fmt(start)}", f"DTEND:{fmt(end)}",
              f"SUMMARY:{_esc(data.get('title') or 'Call')}"]
