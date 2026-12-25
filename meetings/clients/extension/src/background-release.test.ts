@@ -231,7 +231,7 @@ async function main() {
   const header = [0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02, 0x03];   // EBML … Tracks
   const cluster = (b: number) => [0x1f, 0x43, 0xb6, 0x75, b, b, b];   // a Cluster: sound
   const recs = (sock: Socket) => sock.sent.map((b) => decodeRecordingChunk(b)).filter((r) => r);
-  const b64 = (bytes: number[]) => Buffer.from(bytes).toString('base64');
+  const b64 = (bytes: number[]) => btoa(String.fromCharCode(...bytes));
   for (const [tab, viaFrame] of [[MEET, false], [ZOOM, true]] as const) {
     const sock = await start(tab);
     say({ type: 'PAUSE' });
@@ -245,7 +245,7 @@ async function main() {
     const got = recs(sock);
     const lane = viaFrame ? 'offscreen frame' : 'page chunk';
     check(`${lane}: the first chunk is sent while paused`, got.some((r) => r!.seq === 0), JSON.stringify(got.map((r) => r!.seq)));
-    check(`${lane}: without its sound`, Buffer.compare(Buffer.from(got.find((r) => r!.seq === 0)?.bytes ?? []), Buffer.from(header)) === 0);
+    check(`${lane}: without its sound`, [...(got.find((r) => r!.seq === 0)?.bytes ?? [])].join() === header.join());
     check(`${lane}: a later chunk is not sent while paused, one after Resume is`, got.map((r) => r!.seq).join() === '0,2', JSON.stringify(got.map((r) => r!.seq)));
     await stop();
   }
