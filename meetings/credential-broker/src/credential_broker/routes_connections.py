@@ -337,15 +337,23 @@ def build(b: Broker) -> APIRouter:
                     b.audit(who, cid, "oauth.authorize", "stored", receipt_id=saved.receipt, version=saved.version)
                     b.sql("UPDATE connections SET status=?,version=?,account=?,grants=? WHERE id=?",
                           ("ready", saved.version, account, " ".join(providers.permissions(row["provider"], value.get("scope", ""))), cid))
-            except (providers.ProviderError, HTTPException, secret_service.ServiceError):
+            except HTTPException as exc:
+                if exc.status_code < 500:
+                    b.refused("oauth", "exchange_refused", "/api/auth/callback/google")
+                    b.audit(who, cid, "oauth.authorize", "refused")
+                    return {"connection_id": cid, "status": "refused"}
+                # The store failed (503, store_unavailable), or the callback address is not set (503):
+                # an outage, answered as one.
+                b.audit(who, cid, "oauth.authorize", "failed")
+                raise
+            except (providers.ProviderError, secret_service.ServiceError):
                 b.refused("oauth", "exchange_refused", "/api/auth/callback/google")
                 b.audit(who, cid, "oauth.authorize", "refused")
                 return {"connection_id": cid, "status": "refused"}
-            except UpstreamFault as exc:
-                # The consent did not complete because the token endpoint was down: a fault, typed.
-                b.fault(exc.source, exc.kind, route="/api/auth/callback/google")
+            except UpstreamFault:
+                # The token endpoint was down or answered unusably: the app's handler answers 503/502.
                 b.audit(who, cid, "oauth.authorize", "failed")
-                return {"connection_id": cid, "status": "refused"}
+                raise
         return {"connection_id": cid, "status": "connected"}
 
     @router.post("/api/connections/{cid}/disconnect")
