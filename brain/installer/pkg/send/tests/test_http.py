@@ -1,5 +1,6 @@
 """What the brain answers over HTTP, and what it means. Runs against a server on this machine."""
 import contextlib
+import gzip
 import http.server
 import io
 import json
@@ -167,6 +168,18 @@ class OverHttp(unittest.TestCase):
         self.answers((None, b"nonsense\r\n\r\n"), (200, {"nodes": []}))
         with mock.patch.object(time, "sleep"):
             self.assertIsNone(self.brain.read("installed:notes"))
+
+    def test_a_read_whose_zipped_answer_was_cut_is_asked_again_and_a_write_is_not(self):
+        cut = (200, gzip.compress(b'{"nodes": []}')[:-8], ("Content-Encoding", "gzip"))
+        self.answers(cut, (200, {"nodes": []}))
+        with mock.patch.object(time, "sleep"):
+            self.assertIsNone(self.brain.read("installed:notes"))
+        self.assertEqual(len(self.server.asked), 2)
+        self.server.asked[:] = []
+        self.answers(cut, (200, WHOLE))
+        with mock.patch.object(time, "sleep"), self.assertRaises(send.NoAnswer):
+            self.brain.apply({})
+        self.assertEqual(len(self.server.asked), 1)
 
     def shown(self, stop):
         """All that the command prints when it ends with this"""
