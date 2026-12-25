@@ -46,7 +46,7 @@ async function meeting(how: How) {
     evidence: buildJoinEvidence, lifecycle, join, pipeline, acts: noopActs(), aloneness: noopAloneness(),
     recording: recording as never,
   } as never);
-  crash = (o as unknown as { crash?: (t: string) => void }).crash;
+  crash = o.crash;
   const runP = o.run();
   await sleep(5_000);
   const admittedAt = events.find((e) => e.status === 'active')?.at ?? 0;
@@ -71,7 +71,11 @@ async function main(): Promise<void> {
   check('a leave that never settles: the end is stamped when its bound ran out', never.stamp - never.stopAt <= LEAVE_BOUND_MS + 1_000
     && never.reported - never.stamp >= 60_000, JSON.stringify(never));
 
-  for (const m of [asked, engineFirst, never]) {
+  const crashed = await meeting('page crashed');
+  check('a crashed page: the end is stamped when the end began', Math.abs(crashed.stamp - crashed.stopAt) <= 1_000
+    && crashed.reported - crashed.stamp >= 60_000, JSON.stringify(crashed));
+
+  for (const m of [asked, engineFirst, never, crashed]) {
     check('the stamp is never before the admission nor after the report', m.stamp >= m.admittedAt && m.stamp <= m.reported, JSON.stringify(m));
   }
 

@@ -49,10 +49,9 @@ export async function tearDown(
   active: { reason: CompletionReason; pageDied: boolean; release(): void },
   recordingKey: string,
   deadline?: Deadline,
-  clock: () => string = () => new Date().toISOString(),
-): Promise<string> {
+): Promise<number> {
   active.release();
-  const began = clock();
+  const began = Date.now();
   // When the bot was last in the call: when its leave settled, or when the leave's bound ran out; a dead page leaves
   // nothing to press, so the bot was out when the end began.
   let leftAt = began;
@@ -65,7 +64,7 @@ export async function tearDown(
     let left = false;
     const handOff = signalToStop(deps.pipeline, deadline, () => (left ? REPORT_RESERVE_MS : LEAVE_BOUND_MS + REPORT_RESERVE_MS));
     const delivered = deps.recording?.close(recordingKey);
-    if (!active.pageDied) { await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline); leftAt = clock(); }
+    if (!active.pageDied) { await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline); leftAt = Date.now(); }
     left = true;
     await waitOrCut(deps.pipeline, stop, REPORT_RESERVE_MS, deadline);
     handOff.done();
@@ -82,7 +81,7 @@ export async function tearDown(
   handOff.done();
   const delivered = deps.recording?.close(recordingKey);
   // A dead meeting page leaves nothing to press Leave on.
-  if (!active.pageDied) { await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline); leftAt = clock(); }
+  if (!active.pageDied) { await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline); leftAt = Date.now(); }
   // The process ends after the report: chunks still waiting on storage go before it.
   if (delivered) await within(delivered, RECORDING_DRAIN_BOUND_MS, REPORT_RESERVE_MS, deadline);
   return leftAt;
