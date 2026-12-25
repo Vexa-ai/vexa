@@ -1973,7 +1973,6 @@ function gateBankProfile() {
   console.log("  ✓ gate:bank-profile — bank profile green: install, posture and meeting");
   return true;
 }
-const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "product-version": gateProductVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, capabilities: gateCapabilities, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "image-sources": gateImageSources, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "brain-meetings": gateBrainMeetings, "brain-packages": gateBrainPackages, "brain-install": gateBrainInstall };
 // gate:image-sources — every path a Dockerfile copies from its context exists (release/image-sources.mjs).
 // Reads files, runs no docker: a COPY of a removed folder otherwise fails only when the image is made.
 function gateImageSources() {
@@ -2100,6 +2099,56 @@ function gateBrainMeetings() {
   console.log(`  ✓ gate:brain-meetings — ${res.calls} meetings path(s) the brain names are published · ${res.events} kept event(s) and ${res.goldens} webhook.v1 golden(s) fit the broker contract's example hook · not read, pinned by hash only: the hook the Connection declares and ${res.hashed} call(s)`);
   return true;
 }
+
+const GATES = {
+  readme: gateReadme,
+  "lite-makefile": gateLiteMakefile,
+  "docs-version": gateDocsVersion,
+  "product-version": gateProductVersion,
+  "docs-links": gateDocsLinks,
+  dataflow: gateDataflow,
+  calm: gateCalm,
+  isolation: gateIsolation,
+  "isolation-py": gateIsolationPy,
+  exports: gateExports,
+  graph: gateGraph,
+  "graph-py": gateGraphPy,
+  schema: gateSchema,
+  "contract-version": gateContractVersion,
+  "config-contract": gateConfigContract,
+  "db-schema": gateDbSchema,
+  "db-budget": gateDbBudget,
+  python: gatePython,
+  stack: gateStack,
+  node: gateNode,
+  health: gateHealth,
+  access: gateAccess,
+  tracing: gateTracing,
+  replay: gateReplay,
+  telemetry: gateTelemetry,
+  eval: gateEval,
+  licenses: gateLicenses,
+  "image-licenses": gateImageLicenses,
+  "runtime-parity": gateRuntimeParity,
+  compose: gateCompose,
+  "execution-env": gateExecutionEnv,
+  "test-isolation": gateTestIsolation,
+  "arch-report": gateArchReport,
+  capabilities: gateCapabilities,
+  "compose-stress": gateComposeStress,
+  "compose-chaos": gateComposeChaos,
+  "bank-profile": gateBankProfile,
+  "eval-baseline": gateEvalBaseline,
+  "contract-conformance": gateContractConformance,
+  "domain-doors": gateDomainDoors,
+  "image-sources": gateImageSources,
+  "fact-parity": gateFactParity,
+  "vendor-payload": gateVendorPayload,
+  "host-demands": gateHostDemands,
+  "brain-meetings": gateBrainMeetings,
+  "brain-packages": gateBrainPackages,
+  "brain-install": gateBrainInstall,
+};
 
 const which = process.argv[2] || "all";
 
