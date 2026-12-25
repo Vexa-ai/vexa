@@ -25,6 +25,16 @@ Sound that was captured and never transcribed live is filled in without being as
 `TRANSCRIPT_GAP_WORDS_INTERVAL_S` is above 0 (`gap_words.py`, `gap_ranges.py`). It takes only the stretches the bot
 reported as missing, adds rows with the source `recording`, changes no other row and is charged to nobody.
 
+## Voices of a voice note (beta)
+
+`voices.py` and `voices_router.py`: after a voice note ends, its lines are labelled «Voice 1», «Voice 2» from the
+transcription service's separator (`/v1/audio/voices`, times and voice numbers only), where the deployment names
+`room_voices` in `VEXA_FEATURES` and the owner's identity setting `in_person` is `in-person.v1`. Only the speaker of
+a line changes, through `replace_transcript`; the record is `outputs/transcripts/voices_record.py` (`data.voices`
+for readers, `data.voices_lines` kept inside). `DELETE .../voices` puts the speakers back at once and no run that
+started before it may write. Routes: `/meetings/voice_note/{native_meeting_id}/voices[/{n}]?meeting_id=`. Tests:
+`tests/test_voices.py`, and `tests/postgres/test_room_voices.py` over Postgres.
+
 ## Front door
 - `build_router(store, stt_for, resolve_master, every_master, versions)`: the mountable route (the unified app mounts it).
 - `transcribe_meeting(...)`: the flow core (callable directly in tests): owner-only,

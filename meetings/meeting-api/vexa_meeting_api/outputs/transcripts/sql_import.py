@@ -5,6 +5,7 @@ from datetime import timezone
 from typing import Optional
 
 from vexa_meeting_api.meeting.sharing.sql import owned_by
+from vexa_meeting_api.outputs.transcripts import voices_record
 from vexa_meeting_api.outputs.transcripts.segment_time import iso_utc, utc_now
 from vexa_meeting_api.outputs.transcripts.sql_segments import (
     segment_upsert_rows, speech_rows_of, transcribed_since, write_segment_rows,
@@ -162,6 +163,8 @@ class SqlTranscriptImport:
                 "rows": await speech_rows_of(db, int(meeting_id)),
                 "started_at": start.replace(tzinfo=start.tzinfo or timezone.utc).timestamp() if start else None,
                 "run": (data or {}).get(transcription_run.FIELD) or {},
+                "voices": (data or {}).get(voices_record.SHOWN) or {},
+                "voices_lines": (data or {}).get(voices_record.LINES) or {},
             }
 
     async def _finish_transcription_run(self, meeting_id, run_id, outcome, *, segments=None,
@@ -185,6 +188,9 @@ class SqlTranscriptImport:
                 await db.execute(delete(Transcription).where(
                     Transcription.meeting_id == meeting.id, Transcription.source.is_distinct_from("chat")))
                 await write_segment_rows(db, segment_upsert_rows(meeting.id, segments))
+            for key in (voices_record.SHOWN, voices_record.LINES):
+                if key in outcome:
+                    data[key] = outcome.pop(key)
             data[transcription_run.FIELD] = transcription_run.finished(
                 data[transcription_run.FIELD], utc_now(), **outcome)
             meeting.data = data
@@ -203,6 +209,50 @@ class SqlTranscriptImport:
 
     async def fail_transcription_run(self, meeting_id, run_id, reason) -> None:
         await self._finish_transcription_run(meeting_id, run_id, {"state": "failed", "reason": reason})
+
+    async def refuse_voices(self, user_id, meeting_id) -> "Optional[dict]":
+        from sqlalchemy import select
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from vexa_meeting_api.outputs.transcripts.models import Meeting
+
+        async with self._session_factory() as db:
+            meeting = (await db.execute(
+                select(Meeting).where(Meeting.id == int(meeting_id), owned_by(Meeting, user_id)).with_for_update()
+            )).scalars().first()
+            if meeting is None:
+                return None
+            data = dict(meeting.data or {})
+            back = voices_record.restored(await speech_rows_of(db, meeting.id), data)
+            if back:
+                await write_segment_rows(db, segment_upsert_rows(meeting.id, back))
+            data[voices_record.SHOWN] = voices_record.withdrawn(utc_now())
+            data.pop(voices_record.LINES, None)
+            meeting.data = data
+            flag_modified(meeting, "data")
+            await db.commit()
+            return {"lines_restored": len(back), "voices": data[voices_record.SHOWN]}
+
+    async def note_voices(self, meeting_id, state) -> bool:
+        from sqlalchemy import select
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from vexa_meeting_api.outputs.transcripts.models import Meeting
+
+        async with self._session_factory() as db:
+            meeting = (await db.execute(
+                select(Meeting).where(Meeting.id == int(meeting_id)).with_for_update())).scalars().first()
+            if meeting is None:
+                return False
+            data = dict(meeting.data or {})
+            shown = data.get(voices_record.SHOWN) or {}
+            if shown.get("state") == "withdrawn":
+                return False
+            data[voices_record.SHOWN] = {**shown, "names": shown.get("names") or {}, "state": state}
+            meeting.data = data
+            flag_modified(meeting, "data")
+            await db.commit()
+            return True
 
     async def meetings_with_gaps(self, ended_after, now, *, most=20) -> list:
         from sqlalchemy import text

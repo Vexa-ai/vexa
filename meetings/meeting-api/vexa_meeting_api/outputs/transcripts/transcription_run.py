@@ -12,6 +12,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from vexa_meeting_api.outputs.transcripts.voices_record import withdrawn_at
+
 FIELD = "transcription_run"
 TERMINAL_STATUSES = ("completed", "failed")
 
@@ -62,8 +64,10 @@ def finished(run: dict, now: datetime, **outcome) -> dict:
 
 
 def holds(status: str, data: dict, run_id: str) -> bool:
-    """Whether ``run_id`` may still write: it is the row's running run, and the meeting is neither
-    deleted nor live again."""
+    """Whether ``run_id`` may still write: it is the row's running run, the meeting is neither
+    deleted nor live again, and nobody in the room said no to voices since the run started."""
     run = data.get(FIELD) or {}
+    no = withdrawn_at(data)
     return (run.get("id") == run_id and run.get("state") == "running"
-            and status in TERMINAL_STATUSES and not data.get("artifact_deletion"))
+            and status in TERMINAL_STATUSES and not data.get("artifact_deletion")
+            and not (no and no >= run.get("started_at", "")))

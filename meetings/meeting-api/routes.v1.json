@@ -373,6 +373,33 @@
     },
     {
       "method": "POST",
+      "path": "/meetings/voice_note/{native_meeting_id}/voices",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "DELETE",
+      "path": "/meetings/voice_note/{native_meeting_id}/voices",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "PUT",
+      "path": "/meetings/voice_note/{native_meeting_id}/voices/{voice}",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "POST",
       "path": "/meetings/{meeting_id}/transcript-import",
       "scopes": [
         "bot",

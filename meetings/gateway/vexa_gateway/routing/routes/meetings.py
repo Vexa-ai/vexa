@@ -297,6 +297,19 @@ def register(app: FastAPI, meeting_api: MeetingApi) -> None:
     async def transcribe_meeting(meeting_id: int, request: Request):
         return await meeting_api.forward(request, timeout=TRANSCRIBE_TIMEOUT_S)
 
+    # The voices of a voice note (beta). Telling them apart waits for the separator.
+    @app.post("/meetings/voice_note/{native_meeting_id}/voices")
+    async def label_voices(native_meeting_id: str, request: Request):
+        return await meeting_api.forward(request, timeout=TRANSCRIBE_TIMEOUT_S)
+
+    @app.delete("/meetings/voice_note/{native_meeting_id}/voices")
+    async def withdraw_voices(native_meeting_id: str, request: Request):
+        return await meeting_api.forward(request)
+
+    @app.put("/meetings/voice_note/{native_meeting_id}/voices/{voice}")
+    async def name_voice(native_meeting_id: str, voice: str, request: Request):
+        return await meeting_api.forward(request)
+
     @app.delete("/meetings/{meeting_id}", status_code=204)
     async def delete_planned_meeting(meeting_id: int, request: Request):
         return await meeting_api.forward(request)
