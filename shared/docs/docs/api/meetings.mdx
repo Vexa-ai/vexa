@@ -661,6 +661,11 @@ If a legacy or mixed-version run lacks provider ownership or producer timestamps
 `null` or absent. Consumers must treat that as unresolved provenance; do not reconstruct it from
 `transcribe_enabled`, current user settings, endpoint URLs, or meeting start/end time.
 
+Each entry of a meeting's `data.status_transition` says where its `timestamp` comes from in
+`timestamp_source`: `producer` (the time the bot sent), `runtime` (for an end found after the bot was
+lost: the time the runtime saw its workload stopped, which can be later than the bot left) or `receiver`
+(the time the service recorded the move). Treat a value you do not know like `receiver`.
+
 ## Get the transcript
 
 ```bash GET /transcripts/{platform}/{native_meeting_id}
