@@ -5,7 +5,7 @@ from .company import Company
 
 class Sector(Node):
     """Broad economic classification shared by industries."""
-    industries = Reverse(Industry.sector)
+    industries = Reverse(Industry.sector)   # Industry is declared below; the installer reads the file whole  # noqa: F821
     companies = Reverse(Company.sectors)
     name = Field(max=80, required=True)
     access = Access(see=TheGroup, change=TheGroup)

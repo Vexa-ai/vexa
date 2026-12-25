@@ -15,7 +15,7 @@ class Person(Node):
     employers = Relation("Company", via=WorksAt)
     leads = Relation("Company", via=Leads)
     manager = Relation("Person", via=ReportsTo)
-    reports = Reverse(Person.manager)
+    reports = Reverse(Person.manager)   # Person is the class being declared; the installer reads the file whole  # noqa: F821
     country = Relation(Country, via=BasedIn)
     pages = Relation(PublicPage, via=Publishes)
     tags = Relation(Tag, via=TaggedWith)
