@@ -135,7 +135,7 @@ def main():
     C.add("5 the right of who made a record is theirs to end: the release says so and writes nothing", ways(look) == ["misfits"] and got[:2] == ("23514", "apply_in_the_way") and link(p0, theirs, 3) and B.last() == was, (look, got[:3] if isinstance(got, tuple) else got))
     B.write(p0, [{"op": "edit", "id": theirs, "rev": 1, "body": {"kind": "Note", "title": "5"}}])
     gone = w.person(9970, J({"kind": "Person", "name": "p9"})); left = B.node(gone, "x9", {"kind": "Note", "title": "nine"})
-    B.write(gone, [{"op": "link", "src": op, "dst": left, "kind": "see"}]); st, _ = erase_self(w, gone)
+    B.write(gone, [{"op": "link", "src": op, "dst": left, "kind": "see"}, {"op": "link", "src": p1, "dst": left, "kind": "see"}]); st, _ = erase_self(w, gone)
     done = put("5 a record an erase left that nobody may change does not fit", v("1.3.3"))
     C.add("5 it is said, passed by and not marked", st == "done" and {"record": left, "stage": "passed by"}.items() <= next((m for m in done.get("marked", []) if m["record"] == left), {}).items()
           and not says(left, "substrate") and link(gone, left, 3) and not link(op, left, 3) and link(op, left, 2), (st, done.get("marked")))

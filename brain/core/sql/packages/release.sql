@@ -484,7 +484,7 @@ BEGIN
       USING ERRCODE = '23514', CONSTRAINT = 'apply_in_the_way', DETAIL = answer::text;
   ELSIF only_these IS NOT NULL THEN
     kinds := ARRAY(SELECT DISTINCT k FROM (SELECT x->>'change' FROM jsonb_array_elements(changes) x UNION SELECT x->>'moves' FROM jsonb_array_elements(access) x
-                                           UNION SELECT 'misfits' WHERE jsonb_array_length(marked) > 0) z(k) WHERE k <> ALL (only_these) ORDER BY 1);
+                                           UNION SELECT 'misfits' WHERE marked @? '$[*] ? (@.stage != "passed by")') z(k) WHERE k <> ALL (only_these) ORDER BY 1);
     IF cardinality(kinds) > 0 THEN
       RAISE EXCEPTION 'more would happen than was named: %', array_to_string(kinds, ', ') USING ERRCODE = '23514', CONSTRAINT = 'apply_not_only_these', DETAIL = answer::text;
     END IF;
