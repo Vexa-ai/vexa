@@ -61,6 +61,7 @@ import { StatusHistory } from "@/components/meetings/status-history";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
 import { vexaAPI } from "@/lib/api";
 import { withBasePath } from "@/lib/base-path";
+import { liveCallRoom } from "@/lib/meeting-list";
 import { audioDownloads } from "@/lib/audio-download";
 import { toast } from "sonner";
 import { LanguagePicker } from "@/components/language-picker";
@@ -1157,9 +1158,9 @@ export default function MeetingDetailPage() {
               </div>
             </div>
           )}
-          {currentMeeting.platform_specific_id.startsWith("call-") && currentMeeting.platform === "vexa_call" && currentMeeting.status === "active" && (
+          {liveCallRoom(currentMeeting) && (
             <Button asChild className="h-9 gap-2">
-              <a href={withBasePath(`/call/${currentMeeting.platform_specific_id}`)}><Video className="h-4 w-4" /> Open the call</a>
+              <a href={withBasePath(`/call/${liveCallRoom(currentMeeting)}`)}><Video className="h-4 w-4" /> Open the call</a>
             </Button>
           )}
           {currentMeeting.status === "active" && (
