@@ -196,12 +196,19 @@ class DockerBackend:
         }
 
     def exit_code(self, h: WorkloadHandle) -> Optional[int]:
-        return self._exit_from_inspect(h._impl)  # type: ignore[attr-defined]
+        # A container removed with no exit seen (by hand or by a clean-up) no longer runs, and whether it
+        # finished its work cannot be known, so it does not read as a clean exit.
+        return self._exit_from_inspect(h._impl, gone=1)  # type: ignore[attr-defined]
 
-    def _exit_from_inspect(self, name: str) -> Optional[int]:
+    def _exit_from_inspect(self, name: str, gone: Optional[int] = None) -> Optional[int]:
+        """The exit code of an ended container; None while it runs or cannot be read. ``gone`` is the
+        answer for a container that is not there."""
         r = self.engine.request("GET", f"/containers/{name}/json")
+        if r.status_code == 404 and gone is not None:
+            logger.info("container %s is gone and its exit was never observed; it is taken as failed", name)
+            return gone
         if r.status_code != 200:
-            return None  # gone/unknown → still-resolving
+            return None  # unknown → still-resolving
         state = r.json().get("State", {})
         if state.get("Running"):
             return None
