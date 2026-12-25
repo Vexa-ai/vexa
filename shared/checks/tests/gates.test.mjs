@@ -92,7 +92,7 @@ test("the under-count error names the file:line it read the literal from, not ju
   assert.match(r.out, rx(`${PROD_FILE}:1`));
 });
 
-test("a path that spells a literal is not parsed as one (the match is the record's final field)", () => {
+test("a path that spells a literal is not parsed as one (only the line is read)", () => {
   // The file must CONTAIN a real literal or git grep emits no record for it at all and the parse is
   // never reached — the fixture has to produce `…/pool_size=99_zz.py:1:pool_size=3`. pool_size=3 is
   // UNDER the declared 5, so this can only red if the parse reads the 99 out of the path.
@@ -121,6 +121,47 @@ test("a production file using the *_test.py suffix is still counted (production 
 test("a test-only create_async_engine does not invent a service in the budget", () => {
   const r = withPlanted(PHANTOM_TEST_FILE, "engine = create_async_engine(FAKE_URL)\n", runDbBudget);
   assert.equal(r.green, true, `a test fixture phantomed the gateway into the connection budget:\n${r.out}`);
+});
+
+// ── a pool is held to the budget of the service that runs it ────────────────────────────────────
+
+test("a setting default above the budget reds the service that reads it, and only that one", () => {
+  const prod = "meetings/meeting-api/vexa_meeting_api/zz_planted_pool.py";
+  const body = '    "pool_size": settings.integer("DB_POOL_SIZE", 50),\n    "max_overflow": settings.integer("DB_MAX_OVERFLOW", 10),\n';
+  const r = withPlanted(prod, body, runDbBudget);
+  assert.equal(r.green, false, `a default pool of 50 in meeting-api stayed green:\n${r.out}`);
+  assert.match(r.out, rx(`meeting-api: code sets pool_size=50 (${prod}:1)`));
+  assert.doesNotMatch(r.out, /admin-api: code sets/, `admin-api was blamed for meeting-api's pool:\n${r.out}`);
+  assert.doesNotMatch(r.out, /max_overflow=10/, `a default at the budget was read as over it:\n${r.out}`);
+});
+
+test("a literal in one service's code does not red another service", () => {
+  const r = withPlanted(PROD_FILE, POOL_LITERALS, runDbBudget);
+  assert.match(r.out, /admin-api: code sets pool_size=20/);
+  assert.doesNotMatch(r.out, /meeting-api: code sets/, `meeting-api was blamed for admin-api's pool:\n${r.out}`);
+});
+
+test("a setting default is read in either quote and when named, and a comment line is not a setting", () => {
+  const prod = "meetings/meeting-api/vexa_meeting_api/zz_planted_pool.py";
+  const quoted = withPlanted(prod, "size = settings.integer('DB_POOL_SIZE', default=40)\n", runDbBudget);
+  assert.match(quoted.out, rx(`meeting-api: code sets pool_size=40 (${prod}:1)`), quoted.out);
+  const comment = withPlanted(prod, '# e.g. settings.integer("DB_POOL_SIZE", 40) or pool_size=40\n', runDbBudget);
+  assert.equal(comment.green, true, `a comment was read as a pool:\n${comment.out}`);
+});
+
+test("a pool set in a service the budget does not list is RED, naming the service", () => {
+  const prod = "meetings/gateway/zz_planted_pool.py";
+  const r = withPlanted(prod, POOL_LITERALS, runDbBudget);
+  assert.equal(r.green, false, `a pool of 20 in an unlisted service stayed green:\n${r.out}`);
+  assert.match(r.out, rx(`'gateway' sets a pool of 20 (${prod}:1) but is absent from db-budget.json`));
+});
+
+test("a literal in the shared library counts for every service", () => {
+  const shared = "meetings/shared/library/vexa_shared/zz_planted_pool.py";
+  const r = withPlanted(shared, POOL_LITERALS, runDbBudget);
+  assert.equal(r.green, false, `a shared-library pool of 20 stayed green:\n${r.out}`);
+  assert.match(r.out, /admin-api: code sets pool_size=20/);
+  assert.match(r.out, /meeting-api: code sets pool_size=20/);
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════
