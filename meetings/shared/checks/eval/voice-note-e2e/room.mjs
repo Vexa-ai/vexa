@@ -63,6 +63,12 @@ try {
   await page.waitForURL((url) => !url.pathname.startsWith("/auth"), { timeout: 60_000 });
   await page.getByRole("button", { name: "Toggle menu" }).click();
   await page.getByRole("link", { name: "Record a room" }).click();
+  // Off until the person switches it on and confirms.
+  await page.getByText(/Switch on recording a room|Tell everyone first/).first().waitFor({ timeout: 60_000 });
+  if (await page.getByText("Switch on recording a room").isVisible()) {
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Switch on" }).click();
+  }
   await page.getByText("Tell everyone first").waitFor();
   await shot("1-ready");
 
@@ -121,7 +127,7 @@ try {
   // The text is among the meetings, under a name that says what it is.
   await page.getByRole("button", { name: "Toggle menu" }).click();
   await page.getByRole("link", { name: "Meetings", exact: true }).click();
-  const row = page.getByText(/^Voice note, /).locator("visible=true").first();
+  const row = page.getByText(/^Room recording \(beta\), /).locator("visible=true").first();
   await row.waitFor({ timeout: 20_000 });
   await shot("6-meetings");
   await row.click();
