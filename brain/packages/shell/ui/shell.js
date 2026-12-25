@@ -169,7 +169,9 @@ function icon(paths) {
 
 async function signInPage() {
   side.hidden = true;
-  const providers = Object.values(await get("/api/auth/providers"));
+  // A brain with no sign-in set up has no providers path: it answers 404, which here means no providers.
+  const providers = Object.values(await get("/api/auth/providers")
+    .catch((e) => { if (e instanceof Answer && e.status === 404) return {}; throw e; }));
   const back = location.pathname.startsWith("/panel") ? location.pathname : "/panel";
   const buttons = providers.map((p) => {
     const u = new URL(p.signinUrl, location.origin);

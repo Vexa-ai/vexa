@@ -137,8 +137,8 @@ broker:
   # each a /32) on 443 and 6443. owner (a lower-case uuid) and connection (a Connection's name) go together and need namespace and
   # connectionsCollection: VEXA_BROKER_E2E_OWNER and VEXA_BROKER_E2E_CONNECTION on the broker, BRAIN_TEST_E2E_PERSON on brain-api.
   e2e: {namespace: "", apiServer: [], expirySeconds: 3600, owner: "", connection: ""}
-worker:                     # core/api/runs/worker.py: scripts as data, run on triggers (operator's scripts only, until the run pass)
-  enabled: false            # needs operator + secrets.workerToken
+worker:                     # a separate worker Deployment, which the image does not run: its entry has no worker role
+  enabled: false            # keep false: the worker is a thread inside brain-api, started by api.operator
   replicas: 1
   operator: ""              # the operator's identity id; empty = api.operator; the worker refuses to start as anyone else
   tick: 2                   # seconds between reads of the scripts, the stream and the queue

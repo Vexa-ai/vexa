@@ -80,6 +80,12 @@ def tool_node(tool, where, find_type, find_link_code, seed_key=None):
                 raise Refused(where + ": do.create(own_key=...) needs the Tool's own key (tool:<pkg>/<name>), which the package gives")
             call["key"] = own_tool_key(seed_key, call.pop("own_key"))
     made_here(calls)
+    if tool.on and any(c["op"] == "edit" and c["id"] != OPEN_RECORD_ID for c in calls):   # the core refuses such a Tool when it is
+        raise Refused(where + ": a tool with on edits only the open record: do.edit(on=it, ...)")   # written (tools/problems.py)
+    named = [c["id"] for c in calls if c["op"] == "edit" and isinstance(c["id"], dict)]   # the open record, or one an input names
+    for n, record in enumerate(named):                  # each edit is checked against the revision read before the call: a second
+        if record in named[:n]:                         # edit of the same record would always be stale (409)
+            raise Refused("%s: do.edit changes %s twice; make it one edit" % (where, "it" if record == OPEN_RECORD_ID else "arg." + record["$in"]))
     # two records edited in one call are at two revisions: each edit takes its own, <the record's input>_rev (edit_brief could never save, its one rev held against both)
     by_id = [c for c in calls if c["op"] == "edit" and c.get("rev") == {"$in": "rev"}]
     if len({c["id"]["$in"] for c in by_id}) > 1:
@@ -158,8 +164,8 @@ def held(body, others=()):
     other = sorted({c["op"] for c in body["calls"]} - WRITE_OPS - set(READ_STEPS))
     if other:
         why.append("%s is no op of the core's write" % ", ".join(other))
-    if body.get("like_open"):                         # the core has it (LIKE_OPEN_STEP) but refuses a Tool that says it until
-        why.append("the core takes no like_open yet")  # every replica runs step-51 code (9 Dec: 400 on install)
+    if body.get("like_open"):                         # the core refuses such a Tool until every replica runs step-51 code (LIKE_OPEN_STEP)
+        why.append("the installer writes no like_open tool yet; the core takes one only once every replica runs step-51 code")
     why += stranded(body, others)
     return why
 

@@ -101,5 +101,31 @@ check("3 v1 is not v12", edit({}, ver) == 409 and json.loads(b.records[rid]["bod
 st = dict(edit_text, patch=[{"path": ["stage"], "is": "pen"}, {"path": ["stage"], "set": "closed"}])
 check("3 a stage name inside another is refused", edit({}, st) == 409 and json.loads(b.records[rid]["body"])["stage"] == "open")
 
+
+# ---- 4. on the core's own guard: a move is refused on a record of another kind in the same stage ----------------------------------
+from core.api.language import computed_fields                # noqa: E402
+
+
+class Fail(Exception):
+    pass
+
+
+def fail(status, message, reason):
+    raise Fail(reason)
+
+
+def move_on(record):
+    bound = computed_fields.bind([dict(close, id=rid, rev=1)], lambda v: v)[0]
+    try:
+        computed_fields.resolved(bound, json.dumps(record), fail); return "ok"
+    except Fail as e:
+        return str(e)
+
+
+check("4 the core takes the move tool's guard as it is written", computed_fields.step_problems(0, close) == [],
+      computed_fields.step_problems(0, close))
+check("4 a record of another kind in the same stage is refused", move_on({"kind": "Other", "stage": "open"}) == "guard_failed")
+check("4 a Thing in the stage passes the guard", move_on({"kind": "Thing", "stage": "open"}) == "ok")
+
 print("expect_is: %s" % ("FAILED %d" % failed if failed else "ok"))
 sys.exit(1 if failed else 0)

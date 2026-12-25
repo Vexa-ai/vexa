@@ -98,11 +98,12 @@ check("Flow: each move with no act is a tool that names its record by id and rev
       and drop["input_schema"]["required"] == ["from", "record", "rev"], (pull, drop))
 check("Flow: a move from several stages takes the one the agent read, as from, limited to those stages",
       drop["input_schema"]["properties"]["from"]["enum"] == ["draft", "out"]
-      and drop["calls"][0]["patch"][0] == {"path": ["stage"], "is": {"$in": "from"}}, drop["calls"])
-check("Flow: the tool moves the stage only from the stage it leaves (checked as the core writes), and records the move as a fact",
-      pull["calls"] == [
+      and drop["calls"][0]["patch"][1] == {"path": ["stage"], "is": {"$in": "from"}}, drop["calls"])
+check("Flow: the tool moves the stage only of an Item and from the stage it leaves (checked as the core writes), and records the "
+      "move as a fact", pull["calls"] == [
     {"op": "edit", "id": {"$in": "record"}, "rev": {"$in": "rev"},
-     "patch": [{"path": ["stage"], "is": "out"}, {"path": ["stage"], "set": "draft"}]},
+     "patch": [{"check": {"op": "eq", "args": [{"$field": "kind"}, "Item"]}, "say": "only a record of kind Item moves through Review"},
+               {"path": ["stage"], "is": "out"}, {"path": ["stage"], "set": "draft"}]},
     {"op": "fact", "node": {"$in": "record"}, "body": {"kind": "moved", "move": "pull", "to": "draft"},
      "source": "tool:pull_review"}], pull["calls"])
 check("Flow: a move that needs an act has no tool", "tools/send_review.json" not in feed)
