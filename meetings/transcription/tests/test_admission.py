@@ -76,6 +76,52 @@ async def test_a_deferred_request_leaves_the_reserved_slot_to_live_meetings():
     await held.end()
 
 
+async def test_deferred_requests_that_waited_never_take_the_reserved_slot():
+    """Two deferred requests come in while a slot is being handed to a waiting live request, so the service
+    looks one slot short of full and both pass the first checks. The tier has room for one: the first waits
+    for its slot, the second is refused at once rather than after a wait, and the reserved slot stays free."""
+    slots = Slots(LoadSettings(max_active=2, realtime_reserved=1, fail_fast=False))
+    first_ends, rest_end, deferred_end = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    peak = {"deferred": 0}
+
+    async def live(ends: asyncio.Event):
+        async with slots.take("realtime"):
+            await ends.wait()
+
+    async def deferred():
+        await first_ends.wait()
+        async with slots.take("deferred"):
+            peak["deferred"] = max(peak["deferred"], slots.active["deferred"])
+            await deferred_end.wait()
+
+    tasks = [asyncio.create_task(live(first_ends)), asyncio.create_task(live(rest_end))]
+    await asyncio.sleep(0)
+    tasks.append(asyncio.create_task(live(rest_end)))
+    await asyncio.sleep(0)
+    assert slots.waiting == 1
+    later = [asyncio.create_task(deferred()), asyncio.create_task(deferred())]
+    await asyncio.sleep(0)
+    first_ends.set()
+    for _ in range(5):
+        await asyncio.sleep(0)
+    # The case itself: the freed slot went to the live request that waited, and the first deferred one waits.
+    assert slots.active == {"realtime": 2, "deferred": 0} and slots.waiting == 1
+    assert later[1].done(), "the second deferred request waits for a slot it may not use"
+    refused = later[1].exception()
+    assert isinstance(refused, HTTPException) and refused.detail == NO_DEFERRED
+    assert refused.headers == {"Retry-After": "1"}
+    rest_end.set()
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert peak["deferred"] == 1, "two deferred requests ran in a service that keeps one slot for live meetings"
+    deferred_end.set()
+    await later[0]
+    await asyncio.gather(*tasks)
+    assert slots.active == {"realtime": 0, "deferred": 0} and slots.waiting == 0
+    async with slots.take("realtime"), slots.take("realtime"):
+        pass
+
+
 async def test_a_caller_that_gives_up_while_waiting_leaves_nothing_behind():
     slots = Slots(LoadSettings(max_active=1, fail_fast=False))
     held = Held(slots)
