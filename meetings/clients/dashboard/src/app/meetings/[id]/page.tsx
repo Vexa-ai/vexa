@@ -64,7 +64,7 @@ import { withBasePath } from "@/lib/base-path";
 import { audioDownloads } from "@/lib/audio-download";
 import { toast } from "sonner";
 import { LanguagePicker } from "@/components/language-picker";
-import { WHISPER_LANGUAGE_CODES, getLanguageDisplayName } from "@/lib/languages";
+import { WHISPER_LANGUAGE_CODES, languageSettingLabel } from "@/lib/languages";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -1363,6 +1363,7 @@ export default function MeetingDetailPage() {
                 <div className="flex items-center gap-0.5 shrink-0 ml-0.5">
                   <LanguagePicker
                     value={currentLanguage ?? "auto"}
+                    label={currentLanguage === botLanguage(currentMeeting.data) ? languageSettingLabel(currentMeeting.data) : undefined}
                     onValueChange={handleLanguageChange}
                     disabled={isUpdatingConfig}
                     compact
@@ -1829,13 +1830,13 @@ export default function MeetingDetailPage() {
 
               {/* Languages (read-only when not active) */}
               {currentMeeting.status !== "active" &&
-                botLanguage(currentMeeting.data) && (
+                languageSettingLabel(currentMeeting.data) && (
                   <div className="flex items-center gap-3">
                     <Globe className="h-4 w-4 text-muted-foreground" />
                     <div>
                       <p className="text-sm font-medium">Language</p>
                       <p className="text-sm text-muted-foreground">
-                        {getLanguageDisplayName(botLanguage(currentMeeting.data)!)}
+                        {languageSettingLabel(currentMeeting.data)}
                       </p>
                     </div>
                   </div>

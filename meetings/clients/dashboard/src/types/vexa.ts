@@ -61,11 +61,11 @@ export function recordingGapNotice(recordings: RecordingData[]): string | null {
   const incomplete = recordings.filter((r) => r.incomplete);
   if (!incomplete.length) return null;
   const gaps = incomplete.flatMap((r) => r.gaps ?? []);
-  if (!gaps.length) return "Parts of this recording are missing.";
+  if (!gaps.length) return "Parts of this meeting's recordings are missing.";
   const seconds = Math.max(1, Math.round(gaps.reduce((sum, g) => sum + (g.end_ms - g.start_ms), 0) / 1000));
   return gaps.length === 1
-    ? `1 part of this recording is missing, about ${seconds} s.`
-    : `${gaps.length} parts of this recording are missing, about ${seconds} s in all.`;
+    ? `1 part of this meeting's recordings is missing, about ${seconds} s.`
+    : `${gaps.length} parts of this meeting's recordings are missing, about ${seconds} s in all.`;
 }
 
 export interface MeetingData {
@@ -428,6 +428,12 @@ export function getDetailedStatus(status: MeetingStatus, data?: MeetingData): De
           description: "Meeting ended naturally",
         };
       case "evicted":
+        return {
+          label: "Left Meeting",
+          color: "text-orange-600 dark:text-orange-400",
+          bgColor: "bg-orange-100 dark:bg-orange-950/50",
+          description: "The bot was removed from the meeting, or lost its access to it",
+        };
       case "kicked":
       case "removed":
         return {

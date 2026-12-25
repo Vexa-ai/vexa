@@ -29,6 +29,8 @@ export interface LanguagePickerProps {
   triggerClassName?: string;
   placeholder?: string;
   compact?: boolean;
+  /** What the button says, when the value alone does not say it (a list the bot detects among). */
+  label?: string;
 }
 
 export function LanguagePicker({
@@ -38,6 +40,7 @@ export function LanguagePicker({
   triggerClassName,
   placeholder = "Select language",
   compact = false,
+  label,
 }: LanguagePickerProps) {
   const [open, setOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
@@ -64,7 +67,7 @@ export function LanguagePicker({
     [onValueChange]
   );
 
-  const displayValue = getLanguageDisplayName(value);
+  const displayValue = label ?? getLanguageDisplayName(value);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

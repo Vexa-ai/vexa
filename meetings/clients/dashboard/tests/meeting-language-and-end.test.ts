@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { languageSettingLabel } from "@/lib/languages";
 import { botLanguage, getDetailedStatus, recordingGapNotice, type MeetingData, type RecordingData } from "@/types/vexa";
 
 const page = readFileSync(new URL("../src/app/meetings/[id]/page.tsx", import.meta.url), "utf8");
@@ -26,22 +27,33 @@ describe("the language of a running bot", () => {
     expect(botLanguage(data({ language: null, allowed_languages: [], source: "auto" }))).toBe("auto");
     expect(botLanguage(data({ language: null, allowed_languages: ["de", "en"], source: "user" }))).toBe("auto");
     expect(botLanguage({} as MeetingData)).toBeUndefined();
+  });
+
+  it("names the list a bot detects among, rather than calling it Auto", () => {
+    const data = (setting: MeetingData["transcription_language"]) => ({ transcription_language: setting }) as MeetingData;
+    expect(languageSettingLabel(data({ language: null, allowed_languages: ["ru", "en"], source: "history" }))).toBe("Auto-detect: Russian, English");
+    expect(languageSettingLabel(data({ language: null, allowed_languages: [], source: "auto" }))).toBe("Auto-detect");
+    expect(languageSettingLabel(data({ language: "de", allowed_languages: [], source: "meeting" }))).toBe("German");
+    expect(languageSettingLabel({} as MeetingData)).toBeUndefined();
+    expect(page).toContain("label={currentLanguage === botLanguage(currentMeeting.data) ? languageSettingLabel(currentMeeting.data) : undefined}");
     expect(page).not.toContain("data?.languages");
   });
 });
 
-describe("a meeting whose bot was removed", () => {
-  it("is labelled Removed when meeting-api says the bot was evicted", () => {
-    expect(getDetailedStatus("completed", { completion_reason: "evicted" }).label).toBe("Removed");
+describe("a meeting whose bot was put out", () => {
+  it("says the bot left, without claiming somebody removed it", () => {
+    const status = getDetailedStatus("completed", { completion_reason: "evicted" });
+    expect(status.label).toBe("Left Meeting");
+    expect(status.description).toBe("The bot was removed from the meeting, or lost its access to it");
   });
 });
 
 describe("a recording with parts missing", () => {
   it("says how many parts are missing and for how long", () => {
     const gaps = [{ start_ms: 1000, end_ms: 4000, reason: "upload_failed" }, { start_ms: 9000, end_ms: 11000, reason: "unknown" }];
-    expect(recordingGapNotice([recording({ incomplete: true, gaps })])).toBe("2 parts of this recording are missing, about 5 s in all.");
-    expect(recordingGapNotice([recording({ incomplete: true, gaps: [gaps[0]] })])).toBe("1 part of this recording is missing, about 3 s.");
-    expect(recordingGapNotice([recording({ incomplete: true })])).toBe("Parts of this recording are missing.");
+    expect(recordingGapNotice([recording({ incomplete: true, gaps })])).toBe("2 parts of this meeting's recordings are missing, about 5 s in all.");
+    expect(recordingGapNotice([recording({ incomplete: true, gaps: [gaps[0]] })])).toBe("1 part of this meeting's recordings is missing, about 3 s.");
+    expect(recordingGapNotice([recording({ incomplete: true })])).toBe("Parts of this meeting's recordings are missing.");
   });
 
   it("says nothing of a whole recording", () => {
