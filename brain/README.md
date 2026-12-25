@@ -24,6 +24,12 @@ installer writes through the brain's own API.
     brain/shared/deploy/compose/brain install you@example.com
 
 starts PostgreSQL, brain-api and Edge, makes every secret on that machine and names you the first operator.
+It installs three packages: Base, the Shell and Starter, the small way to begin (meetings, people, companies and deals in one
+package). It does not install Meetings, People, Calls, Jobs, Wiki or the desks (Sales, Support, Hiring). The full way is
+`base shell jobs people calls wiki meetings`, named in place of `base shell starter` as [`packages/README.md`](packages/README.md)
+shows: a brain takes Starter or People and Calls, never both. With Meetings and a broker on, signing in with Google sends that
+person's Google sign-in token to the hosted meetings service, so that it knows the same person
+([`packages/meetings/README.md`](packages/meetings/README.md)); without both, the token is not sent there.
 [`shared/deploy/compose/README.md`](shared/deploy/compose/README.md) says what it does, how to install the example packages, and how
 to stop or remove it.
 
