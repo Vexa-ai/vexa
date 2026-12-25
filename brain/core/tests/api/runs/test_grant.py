@@ -236,6 +236,16 @@ world(group=False); NODES[GID] = grant_node(ended={"at": _NOW.isoformat()})
 got = broker.door_grant(PERSON, "vexa-meetings", ME, BRK, "lines")
 check("bug 1: the door's own request under an ended Grant is refused too (door_grant)", got[0] is None and outcomes.reason_word(got[1] or "", "refused") == "grant ended", got)
 
+# A Grant that holds but whose calls leave the call out is no missing connection: connecting again writes the same calls
+_g = grant_node(); _b = json.loads(_g["body"]); _b["calls"] = ["meta"]; _g["body"] = json.dumps(_b)
+world(group=False); NODES[GID] = _g; SENT.clear()
+got = broker.door_request(PERSON, "vexa-meetings", "lines", {}, ME, BRK)
+check("door: a call the person's Grant does not cover: 403 not_covered, naming the call, nothing sent",
+      got == (403, {"status": "refused", "reason": "not_covered: this connection does not allow lines"}) and SENT == [], (got, SENT))
+world(group=False); SENT.clear()
+got = broker.door_request(PERSON, "vexa-meetings", "lines", {}, ME, BRK)
+check("door: no Grant at all: 409 connect first, nothing sent", got == (409, {"status": "refused", "reason": "connect first"}) and SENT == [], (got, SENT))
+
 # Unend takes the end away: get_node no longer answers `ended`, and the same Grant signs again
 r = req(grant=grant_node())
 check("unend: the Grant brought back (no `ended`) signs again, one request sent", r == "done" and len(SENT) == 1, (r, SENT))

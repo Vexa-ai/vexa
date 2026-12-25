@@ -491,6 +491,9 @@ def new_entry(d, k, e):
 def grant_of(person, connection, run_as): return records_keys.key_id(person, "grant:%s:%s" % (connection, run_as))
 
 
+NOT_COVERED = "the grant does not cover %s"   # grant_problem's word for a call the Grant's calls leave out: connecting again does not change it
+
+
 def grant_problem(g, facts, person, connection, automation, broker, call=None):
     """the tests on a Grant node g ({body, by, at}) and its `grant` facts ([{body, by}]) -> None, or why it does not hold:
     written by the person, naming this connection, person and automation, unexpired, at most 365 days, never revoked or expired,
@@ -502,7 +505,7 @@ def grant_problem(g, facts, person, connection, automation, broker, call=None):
     gb = nodes.body_of(g)
     if check.check("broker.schema.json#/$defs/grant", gb) or gb.get("connection") != connection or gb.get("person") != person or gb.get("automation") != automation:
         return "the grant does not name this connection, person and automation"
-    if call is not None and gb.get("calls") and call not in gb["calls"]: return "the grant does not cover %s" % call
+    if call is not None and gb.get("calls") and call not in gb["calls"]: return NOT_COVERED % call
     try: exp = datetime.datetime.fromisoformat(gb["expires"].replace("Z", "+00:00"))
     except ValueError: return "the grant's expiry is not a time"
     if exp <= datetime.datetime.now(datetime.timezone.utc): return "the grant expired"
