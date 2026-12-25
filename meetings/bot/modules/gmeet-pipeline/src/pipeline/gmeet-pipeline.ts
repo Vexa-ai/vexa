@@ -19,7 +19,7 @@
  * CONTRACT BOUNDARY: identity is CARRIED (the glow bound it at capture), never
  * derived. No diarizer, no post-hoc window-match.
  */
-import { SpeakerStreamManager, type CoverageStats, type MissingRange, type ProgressStats, type SpeakerStreamManagerConfig, type SttPressureView } from '../speaker-streams/manager.js';
+import { SpeakerStreamManager, type CoverageStats, type LaneLevels, type MissingRange, type ProgressStats, type SpeakerStreamManagerConfig, type SttPressureView } from '../speaker-streams/manager.js';
 import { log } from '../log.js';
 import { isHallucination } from '../hallucinations/filter.js';
 import { quietVoiceSegments, type TranscriptionResult } from '@vexa/transcribe-whisper';
@@ -124,6 +124,9 @@ export interface GmeetPipeline {
   progress(): ProgressStats;
   /** Captured audio that will never be transcribed, by capture time (empty when nothing was lost). */
   missingRanges(): MissingRange[];
+  /** Per speaker lane, named `ch-<channel>` by its capture channel: how loud its frames at or above the
+   *  silence level were, and the seconds cut as over silence. Numbers only. */
+  laneLevels(): LaneLevels[];
   /** STOP BUDGET: the host will not wait any longer — every window still owed is recorded as
    *  missing now (the lane's own close accounting), so the terminal report can carry it. */
   abandon(): void;
@@ -133,7 +136,8 @@ export interface GmeetPipeline {
 export function formatCoverage(c: CoverageStats): string {
   const pct = c.capturedSec > 0 ? Math.round((c.transcribedSec / c.capturedSec) * 100) : 0;
   return `[COVERAGE] captured=${c.capturedSec}s submitted=${c.submittedSec}s transcribed=${c.transcribedSec}s ` +
-    `(${pct}% of captured) no_speech=${c.noSpeechSec}s short=${c.shortSec}s dropped=${c.droppedSec}s loudest=${c.loudestRms} loudest_skipped=${c.loudestSkippedRms}`;
+    `(${pct}% of captured) no_speech=${c.noSpeechSec}s short=${c.shortSec}s dropped=${c.droppedSec}s over_silence=${c.overSilenceSec}s ` +
+    `active_rms_p50=${c.activeRmsP50} active_rms_p10=${c.activeRmsP10} loudest=${c.loudestRms} loudest_skipped=${c.loudestSkippedRms}`;
 }
 
 export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
@@ -144,6 +148,8 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   const inflight = new Set<Promise<void>>();
   // Per channel: the CURRENT turn's stream key, bound name, last-audio time, turn counter.
   const chan = new Map<number, { key: string; name: string; lastMs: number; turn: number }>();
+  /** Each channel's lane key (`channelKey`, which may be a participant's identity) to its channel number. */
+  const channelOfLane = new Map<string, number>();
 
   // Emit the SEALED transcript.v1 shape (snake_case, segment_id + completed, source
   // in the contract's enum) — the pipeline IS the transcript.v1 producer, so its
@@ -264,6 +270,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
         const segs = r?.segments, text = (r?.text || '').trim();
         // A quiet window none of whose text was kept says nothing about the language either.
         const lang = quiet && !text ? undefined : langOf(r?.language);
+        if (r?.overSilence?.length) mgr.noteOverSilence(speakerId, requestId, r.overSilence, !!text);
         mgr.handleTranscriptionResult(speakerId, text, segs?.[segs.length - 1]?.end, segs, lang, requestId);
       } catch (e) {
         opts.onError?.(e);                          // P18: report the fault, don't swallow it…
@@ -515,6 +522,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
         const turn = (st ? st.turn : 0) + 1;
         const base = opts.channelKey?.(channel) ?? `ch-${channel}`;
         const key = `${base}:${turn}`;
+        channelOfLane.set(base, channel);
         st = { key, name: glowName || UNKNOWN, lastMs: tsMs, turn };
         chan.set(channel, st);
         // A channel's successive turns form one publication-order group: a later turn's words never
@@ -543,6 +551,8 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     coverage: () => mgr.coverage(),
     progress: () => mgr.progress(),
     missingRanges: () => mgr.missingRanges(),
+    // A lane is named by its channel number, never by the identity the host may key it with.
+    laneLevels: () => mgr.laneLevels().map((l) => ({ ...l, lane: `ch-${channelOfLane.get(l.lane) ?? '?'}` })),
     abandon: () => {
       mgr.removeAll();
       // The host will not wait: drafts still open or being reconfirmed are confirmed as they are.

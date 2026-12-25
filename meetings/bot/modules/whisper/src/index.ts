@@ -18,6 +18,11 @@ export {
 export type { ConfidenceFilterMode } from './confidence.js';
 export { voicedSeconds } from './voice.js';
 export {
+  LEVEL_STEPS, LevelCount, VOICE_TEXT_OVER_SILENCE, VOICE_UNDER_SEND_LEVEL, VOICE_WITHOUT_TEXT, VOICE_WITHOUT_TEXT_SEC,
+  isMusicMarker, levelAt, levelStep,
+} from './heard.js';
+export type { HeardLevels } from './heard.js';
+export {
   SsrfError, allowanceAdmitsHost, allowanceAdmitsIp, guardedLookup, isBlockedHostname, isBlockedIp,
   isNeverAllowedIp, literalAddress, parseAllowance, resolveHost, validateUrl,
 } from './url-guard.js';

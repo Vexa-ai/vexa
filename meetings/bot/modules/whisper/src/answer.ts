@@ -72,7 +72,8 @@ export function dropSilentSegments(result: TranscriptionResult, audio: Float32Ar
   const all = result.segments.length;
   if (kept.length === all) return result;
   log(`[STT] dropped ${all - kept.length}/${all} segment(s) placed over silence`);
-  return { ...result, segments: kept, text: textOf(kept) };
+  const overSilence = result.segments.filter((s) => !kept.includes(s)).map((s) => ({ start: s.start, end: s.end }));
+  return { ...result, segments: kept, text: textOf(kept), overSilence };
 }
 
 function logDropped(dropped: TranscriptionSegment[], of: number, filter: ConfidenceFilterMode): void {

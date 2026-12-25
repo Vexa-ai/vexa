@@ -89,6 +89,8 @@ export function startMixedCapture({ isTeams, mainAudioGraceMs, mainAudioSilenceM
     w.__vexaMixCtx = null;
     w.__vexaMixDest = null;
     w.__vexaMixStreamRefs = [];
+    w.__vexaMixNodes = null;
+    w.__vexaStreamProbes = null;
     w.__vexaMixedCapture = null;
     w.__vexaMixTopology = 0;
     w.__vexaMixCaptureStartedMs = null;   // time spent deaf says nothing about the picked stream
@@ -113,6 +115,7 @@ export function startMixedCapture({ isTeams, mainAudioGraceMs, mainAudioSilenceM
       }
       w.__vexaMixDest = w.__vexaMixCtx.createMediaStreamDestination();
       w.__vexaMixSeen = new Set();   // a new destination has no stream attached yet
+      w.__vexaMixNodes = new Map();  // stream id → the source node feeding the destination
       return true;
     } catch (e) {
       w.logBot?.('[mixed] mix destination unavailable: ' + String(e));
@@ -139,12 +142,66 @@ export function startMixedCapture({ isTeams, mainAudioGraceMs, mainAudioSilenceM
         // PRESENCE IS NOT LIVENESS. A mainAudio track that appears and then carries pure silence
         // passes the absence check forever, so the bot captures nothing while the real tracks sit
         // mirrored and unused — and the lane's own csrc→pyannote watchdog cannot rescue it,
-        // because that demotion needs ENERGETIC audio to fire. Latch the verdict once (so the
-        // pick cannot oscillate as the fallback's own audio arrives) and keep reporting it.
+        // because that demotion needs ENERGETIC audio to fire. Latch the verdict (so the pick
+        // cannot oscillate as the fallback's own audio arrives) and keep reporting it, until the
+        // mix's own stream is heard again.
+        const choose = (): any => select(streams, {
+          firstMissMs: w.__vexaTeamsNoMainSince ?? null,
+          nowMs: Date.now(),
+          graceMs: mainAudioGraceMs,
+          mainAudioSilent: !!w.__vexaTeamsMainAudioDead,
+          mainAudioCapturedMs: w.__vexaMixCaptureStartedMs ? Date.now() - w.__vexaMixCaptureStartedMs : 0,
+        });
+        let sel = choose();
+        const main = (sel.main || []) as Array<any>;
+        // Each stream's own level, sampled on every rescan by an analyser that feeds nothing: whether the
+        // tracks left out of the mix carry sound, and whether a mix that was given up speaks again.
+        const probeMs = (s: any): number => {
+          const ctx = w.__vexaMixCtx;
+          if (!s?.id || typeof ctx?.createAnalyser !== 'function') return 0;
+          try {
+            const probes = (w.__vexaStreamProbes = w.__vexaStreamProbes || new Map()) as Map<string, any>;
+            let probe = probes.get(s.id);
+            if (!probe) {
+              const analyser = ctx.createAnalyser();
+              analyser.fftSize = 2048;
+              const source = ctx.createMediaStreamSource(s);
+              source.connect(analyser);
+              probes.set(s.id, probe = { analyser, source, buf: new Float32Array(analyser.fftSize) });
+            }
+            probe.analyser.getFloatTimeDomainData(probe.buf);
+            let sum = 0;
+            for (let i = 0; i < probe.buf.length; i++) sum += probe.buf[i] * probe.buf[i];
+            const loud = probe.buf.length && Math.sqrt(sum / probe.buf.length) >= mainAudioEnergyRms;
+            return loud ? (probe.buf.length / (ctx.sampleRate || 16000)) * 1000 : 0;
+          } catch { return 0; }
+        };
+        // A stream that has left the call takes its probe with it.
+        const probes = w.__vexaStreamProbes as Map<string, any> | undefined;
+        if (probes) {
+          const present = new Set(streams.map((s: any) => s?.id));
+          for (const [id, probe] of [...probes]) {
+            if (present.has(id)) continue;
+            try { probe.source?.disconnect?.(); } catch { /* already gone */ }
+            probes.delete(id);
+          }
+        }
+        if (!w.__vexaTeamsMainAudioDead && main.length) {
+          for (const s of streams) if (!main.includes(s)) w.__vexaMixOthersEnergeticMs = (w.__vexaMixOthersEnergeticMs || 0) + probeMs(s);
+        }
+        if (w.__vexaTeamsMainAudioDead && main.some((s) => probeMs(s) > 0)) {
+          // The mix speaks after all: it is the one stream again, and the tracks added beside it are let go below.
+          w.__vexaTeamsMainAudioDead = false;
+          w.__vexaMixOthersEnergeticMs = 0;
+          w.logBot?.('[mixed] MAIN-AUDIO BACK — the given-up mix carries sound again; capturing it alone');
+          w.__vexaObservation?.('mixed', { type: 'main-audio-back', platform: 'teams', tMs: Date.now() }, Date.now());
+          sel = choose();
+        }
         const provedSilent = w.VexaBrowserUtils?.mainAudioProvedSilent;
         if (!w.__vexaTeamsMainAudioDead && provedSilent?.({
           captureStartedMs: w.__vexaMixCaptureStartedMs ?? null,
           energeticMs: w.__vexaMixEnergeticMs || 0,
+          othersEnergeticMs: w.__vexaMixOthersEnergeticMs || 0,
           nowMs: Date.now(),
           silenceMs: mainAudioSilenceMs,
         })) {
@@ -163,14 +220,9 @@ export function startMixedCapture({ isTeams, mainAudioGraceMs, mainAudioSilenceM
             silenceMs: mainAudioSilenceMs,
             tMs: Date.now(),
           }, Date.now());
+          sel = choose();
         }
-        const sel = select(streams, {
-          firstMissMs: w.__vexaTeamsNoMainSince ?? null,
-          nowMs: Date.now(),
-          graceMs: mainAudioGraceMs,
-          mainAudioSilent: !!w.__vexaTeamsMainAudioDead,
-          mainAudioCapturedMs: w.__vexaMixCaptureStartedMs ? Date.now() - w.__vexaMixCaptureStartedMs : 0,
-        });
+        w.__vexaTeamsMixOutcome = sel.outcome;
         if (sel.outcome === 'main-audio') { w.__vexaTeamsNoMainSince = null; }
         else { w.__vexaTeamsNoMainSince = w.__vexaTeamsNoMainSince || Date.now(); }
         // Re-emitted on EVERY falling-back rescan, deliberately: the latched one-shot warning it
@@ -194,10 +246,36 @@ export function startMixedCapture({ isTeams, mainAudioGraceMs, mainAudioSilenceM
       w.__vexaMixTopology = n;
       w.__vexaObservation?.('mixed', { type: 'mix-topology', streams: n, tMs: Date.now() }, Date.now());
     };
+    // While the mix alone is captured, a track connected beside it earlier (before the mix arrived, or while it
+    // was given up) is let go: its audio is already inside the mix.
+    if (isTeams && w.__vexaTeamsMixOutcome === 'main-audio') {
+      const keep = new Set(streams.map((s: any) => s?.id));
+      const refs = (w.__vexaMixStreamRefs || []) as Array<any>;
+      let letGo = 0;
+      for (const id of [...w.__vexaMixSeen]) {
+        if (keep.has(id)) continue;
+        letGo++;
+        try { w.__vexaMixNodes?.get(id)?.disconnect?.(); } catch { /* already gone */ }
+        w.__vexaMixNodes?.delete(id);
+        w.__vexaMixSeen.delete(id);
+        const at = refs.findIndex((s) => s?.id === id);
+        if (at >= 0) refs.splice(at, 1);
+        w.logBot?.('[mixed] let go of a stream the mix already carries');
+      }
+      if (letGo) {
+        // What was heard so far came partly from the streams let go: the mix is judged afresh on its own sound.
+        w.__vexaMixEnergeticMs = 0;
+        w.__vexaMixOthersEnergeticMs = 0;
+        w.__vexaMixCaptureStartedMs = Date.now();
+      }
+      reportTopology();
+    }
     for (const s of streams) {
       if (!s || w.__vexaMixSeen.has(s.id)) continue;
       try {
-        w.__vexaMixCtx.createMediaStreamSource(s).connect(w.__vexaMixDest);
+        const node = w.__vexaMixCtx.createMediaStreamSource(s);
+        node.connect(w.__vexaMixDest);
+        (w.__vexaMixNodes = w.__vexaMixNodes || new Map()).set(s.id, node);
         w.__vexaMixSeen.add(s.id);
         (w.__vexaMixStreamRefs = w.__vexaMixStreamRefs || []).push(s);
         w.logBot?.('[mixed] connected remote stream ' + w.__vexaMixSeen.size);

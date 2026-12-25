@@ -1,6 +1,8 @@
 import { log } from '../log.js';
 import { isHallucination } from '../hallucinations/filter.js';
-import { voicedSeconds } from '@vexa/transcribe-whisper';
+import {
+  LEVEL_STEPS, VOICE_TEXT_OVER_SILENCE, VOICE_WITHOUT_TEXT, VOICE_WITHOUT_TEXT_SEC, levelAt, levelStep, voicedSeconds,
+} from '@vexa/transcribe-whisper';
 import { longestCommonWordPrefix, speakerInLog } from '@vexa/transcribe-buffer';
 
 /**
@@ -168,6 +170,10 @@ interface SpeakerBuffer {
   /** A hard-cap request is in flight for the window ending at this buffered-sample index
    *  (`callbackStampedFrames` only); its response finalizes that window and keeps the rest. */
   capCutSample?: number;
+  /** The request whose answer the speech client cut text from as placed over silence. */
+  overSilenceSeq?: number;
+  /** Stretch-absolute sample ranges already counted as cut over silence: a window sent again is not counted twice. */
+  overSilenceCounted?: [number, number][];
 }
 
 /** The window values one language may have of its own. */
@@ -291,7 +297,34 @@ export interface CoverageStats {
   loudestRms: number;
   /** RMS of the loudest window skipped as holding no speech: silence, or something worth a look. */
   loudestSkippedRms: number;
+  /** The middle and the 10th percentile of the RMS of the frames at or above the silence level
+   *  (`silenceRmsThreshold`), weighted by their length; 0 with none. A level, not a voice check: steady
+   *  noise above that level counts too. */
+  activeRmsP50: number;
+  activeRmsP10: number;
+  /** Seconds of audio sent in a final whose text the speech client cut as placed over silence, each second once. */
+  overSilenceSec: number;
 }
+
+/** The same three numbers for one speaker lane (a channel, all its turns), and its seconds at or above
+ *  the silence level. `lane` is the lane's key in the manager. */
+export interface LaneLevels {
+  lane: string;
+  activeSec: number;
+  activeRmsP50: number;
+  activeRmsP10: number;
+  overSilenceSec: number;
+}
+
+export { VOICE_TEXT_OVER_SILENCE, VOICE_WITHOUT_TEXT };
+/** The words a speech model writes, alone or in brackets, for music it heard. */
+const MUSIC_WORDS = new Set(['music', 'musique', 'música', 'musica', 'musik', 'muziek', 'muzyka', 'музыка', 'müzik', '音楽', '音乐', '음악']);
+/** Whether an answer only marks music ("[Music]", "(музыка)", "♪ ♪"): a melody passes the pitch check. */
+export function isMusicMarker(text: string): boolean {
+  const core = text.toLowerCase().replace(/[\s[\](){}*♪♫♬.!…-]+/gu, '');
+  return core ? MUSIC_WORDS.has(core) : /[♪♫♬]/u.test(text);
+}
+
 
 type Outcome = 'transcribed' | 'no-speech' | 'short' | 'dropped' | 'moved';
 
@@ -377,6 +410,8 @@ export class SpeakerStreamManager {
   private stats = { captured: 0, submitted: 0, transcribed: 0, noSpeech: 0, short: 0, dropped: 0 };
   private loudestRms = 0;
   private loudestSkippedRms = 0;
+  /** Per speaker lane: samples of frames at or above the silence level by level step, and samples cut as over silence. */
+  private levels = new Map<string, { steps: Float64Array; overSilence: number }>();
   /** Rate limit for the held-audio-cap loss line (ms timestamp of the last one). */
   private lastCapLossLogMs = 0;
   private capLossSinceLog = 0;
@@ -434,7 +469,9 @@ export class SpeakerStreamManager {
   private markMissing(speakerName: string, startMs: number, endMs: number, reason: string): void {
     if (!(endMs > startMs)) return;
     const last = this.missing[this.missing.length - 1];
-    if (last && last.speakerName === speakerName && last.reason === reason && startMs - last.endMs <= 50 && startMs >= last.startMs) {
+    // Contiguous with, or overlapping, the last range of the same speaker and reason: one range.
+    if (last && last.speakerName === speakerName && last.reason === reason && startMs - last.endMs <= 50 && last.startMs - endMs <= 50) {
+      last.startMs = Math.min(last.startMs, startMs);
       last.endMs = Math.max(last.endMs, endMs);
       return;
     }
@@ -498,7 +535,28 @@ export class SpeakerStreamManager {
       droppedSec: sec(this.stats.dropped),
       loudestRms: Math.round(this.loudestRms * 1e4) / 1e4,
       loudestSkippedRms: Math.round(this.loudestSkippedRms * 1e4) / 1e4,
+      ...this.levelsOver([...this.levels.values()]),
     };
+  }
+
+  /** Per speaker lane: how loud its frames at or above the silence level were, and how much was cut as over silence. */
+  laneLevels(): LaneLevels[] {
+    return [...this.levels].map(([lane, l]) => ({
+      lane, activeSec: Math.round((l.steps.reduce((n, v) => n + v, 0) / this.sampleRate) * 10) / 10, ...this.levelsOver([l]),
+    }));
+  }
+
+  private levelsOver(lanes: { steps: Float64Array; overSilence: number }[]): Pick<CoverageStats, 'activeRmsP50' | 'activeRmsP10' | 'overSilenceSec'> {
+    const steps = new Float64Array(LEVEL_STEPS);
+    for (const l of lanes) for (let i = 0; i < LEVEL_STEPS; i++) steps[i] += l.steps[i];
+    const cut = lanes.reduce((n, l) => n + l.overSilence, 0);
+    return { activeRmsP50: levelAt(steps, 0.5), activeRmsP10: levelAt(steps, 0.1), overSilenceSec: Math.round((cut / this.sampleRate) * 10) / 10 };
+  }
+
+  private levelsOf(lane: string): { steps: Float64Array; overSilence: number } {
+    let l = this.levels.get(lane);
+    if (!l) this.levels.set(lane, l = { steps: new Float64Array(LEVEL_STEPS), overSilence: 0 });
+    return l;
   }
 
   /** True when the speaker's turn owes nothing more: no request in flight, no deferred final, no
@@ -644,7 +702,10 @@ export class SpeakerStreamManager {
     this.stats.captured += audioData.length;
     const level = rms(audioData);
     this.loudestRms = Math.max(this.loudestRms, level);
-    if (level >= this.silenceRmsThreshold) this.lastVoicedAtMs = Date.now();
+    if (level >= this.silenceRmsThreshold) {
+      this.lastVoicedAtMs = Date.now();
+      this.levelsOf(buffer.orderGroup).steps[levelStep(level)] += audioData.length;
+    }
     // Noise floor: follows quiet frames at once, rises only slowly (speech never becomes the floor).
     const floor = this.noiseFloor.get(speakerId);
     this.noiseFloor.set(speakerId, floor === undefined ? Math.min(level, 0.003) : level < floor ? level : floor + 0.002 * (level - floor));
@@ -762,6 +823,7 @@ export class SpeakerStreamManager {
         // already showed good text as pending. Finalize THAT instead of dropping
         // the turn — the "pending then lost" loss. emitSegment self-guards.
         if (buffer.lastTranscript) this.emitSegment(buffer, buffer.lastTranscript);
+        else this.markVoiceWithoutText(buffer, buffer.confirmedSamples + buffer.answerSamples);
         this.fullReset(buffer, buffer.lastTranscript ? 'transcribed' : 'no-speech');
       }
       return false;
@@ -776,6 +838,7 @@ export class SpeakerStreamManager {
         // The FINAL submit hallucinated, but earlier pending text was clean —
         // finalize the last good text rather than losing the whole turn.
         if (buffer.lastTranscript) this.emitSegment(buffer, buffer.lastTranscript);
+        else this.markVoiceWithoutText(buffer, buffer.confirmedSamples + buffer.answerSamples, trimmed);
         this.fullReset(buffer, buffer.lastTranscript ? 'transcribed' : 'no-speech');
       }
       return false;
@@ -1249,6 +1312,57 @@ export class SpeakerStreamManager {
       log(`[SpeakerStreams] [AUDIO-DROPPED] ${speakerInLog(buffer.speakerName)}: ${(samples / this.sampleRate).toFixed(1)}s lost — ` +
           `${reason ?? 'unspecified'} (total dropped ${(this.stats.dropped / this.sampleRate).toFixed(1)}s)`, 'error');
     }
+  }
+
+  /** What the speech client cut from the answer to `requestId` as placed over silence, by the cut segments'
+   *  times (seconds from the start of the audio sent). Call it before `handleTranscriptionResult` with the
+   *  same request. Only a final's answer counts (a draft's cut tail may still get text in the final): each
+   *  second of the lane's audio once, and, when the answer still holds text, a cut span with a voice of a
+   *  second or more is recorded as missing. A stale answer is not counted. */
+  noteOverSilence(routeKey: string, requestId: number, spans: { start: number; end: number }[], textLeft: boolean): void {
+    const buffer = this.routes.get(routeKey) ?? this.buffers.get(routeKey);
+    const req = buffer?.outstanding.get(requestId);
+    if (!buffer || !req || !spans.length || req.superseded || req.generation < buffer.generation
+      || req.baseAbs !== buffer.absBase + buffer.confirmedSamples) return;
+    const final = (buffer.idleSubmitted || buffer.capCutSample !== undefined || req.quietVoiceOnly) && !buffer.pendingFinal;
+    if (!final) return;
+    // An empty final over a standing draft publishes the draft: that audio got text, so nothing is counted as cut.
+    if (!textLeft && buffer.idleSubmitted && buffer.capCutSample === undefined && buffer.lastTranscript) return;
+    buffer.overSilenceSeq = requestId;
+    const sent = Math.min(Math.round(req.audioSec * this.sampleRate), this.unconfirmedSamples(buffer));
+    const counted = buffer.overSilenceCounted ?? [];
+    for (const span of spans) {
+      const a = Math.max(0, Math.floor(span.start * this.sampleRate)), b = Math.min(sent, Math.ceil(span.end * this.sampleRate));
+      if (!(b > a)) continue;
+      const from = req.baseAbs + a, to = req.baseAbs + b;
+      const seen = counted.reduce((n, [x, y]) => n + Math.max(0, Math.min(to, y) - Math.max(from, x)), 0);
+      this.levelsOf(buffer.orderGroup).overSilence += Math.max(0, to - from - seen);
+      counted.push([from, to]);
+      if (textLeft) this.markVoiceInRange(buffer, buffer.confirmedSamples + a, buffer.confirmedSamples + b, VOICE_TEXT_OVER_SILENCE);
+    }
+    buffer.overSilenceCounted = counted.length > 64 ? counted.slice(-64) : counted;
+  }
+
+  /** A final was answered for the audio from `confirmedSamples` to `end` and none of its text is published.
+   *  An answer that only marks music says what was heard: no voice is claimed for it. */
+  private markVoiceWithoutText(buffer: SpeakerBuffer, end: number, answer = ''): void {
+    if (isMusicMarker(answer)) return;
+    const cut = buffer.overSilenceSeq !== undefined && buffer.overSilenceSeq === buffer.lastAcceptedSeq;
+    this.markVoiceInRange(buffer, buffer.confirmedSamples, end, cut ? VOICE_TEXT_OVER_SILENCE : VOICE_WITHOUT_TEXT);
+  }
+
+  /** Record buffered samples [from, to) as missing for `reason` when they hold a voice of a second or more. It
+   *  asks for nothing again and changes no text: a reader can tell this audio from audio never sent. */
+  private markVoiceInRange(buffer: SpeakerBuffer, from: number, to: number, reason: string): void {
+    const end = Math.min(to, buffer.totalSamples);
+    if (!(end > from) || from < buffer.confirmedSamples) return;
+    const voiced = voicedSeconds(this.windowAudio(buffer, end).subarray(from - buffer.confirmedSamples), this.sampleRate, this.silenceRmsThreshold);
+    if (voiced < VOICE_WITHOUT_TEXT_SEC) return;
+    const at = (sample: number) => this.callbackStampedFrames ? this.captureTimeAt(buffer, sample)
+      : buffer.windowStartMs + ((sample - buffer.confirmedSamples) / this.sampleRate) * 1000;
+    this.markMissing(buffer.speakerName, at(from), at(end), reason);
+    log(`[SpeakerStreams] [VOICE-NO-TEXT] ${speakerInLog(buffer.speakerName)}: ${((end - from) / this.sampleRate).toFixed(1)}s with ` +
+        `${voiced.toFixed(1)}s of voice — ${reason}`, 'error');
   }
 
   // ── Private ──────────────────────────────────────────────────
@@ -1896,6 +2010,7 @@ export class SpeakerStreamManager {
     log(`[SpeakerStreams] Quiet voice final for ${speakerInLog(buffer.speakerName)}: ${published} segment(s) published ` +
         `over ${((end - buffer.confirmedSamples) / this.sampleRate).toFixed(1)}s`);
     buffer.capCutSample = undefined;
+    if (!published) this.markVoiceWithoutText(buffer, end, whole);
     const outcome: Outcome = published ? 'transcribed' : 'no-speech';
     if (end >= buffer.totalSamples) { this.fullReset(buffer, outcome); return; }
     this.account(buffer, outcome, end - buffer.confirmedSamples);
@@ -1935,6 +2050,7 @@ export class SpeakerStreamManager {
       this.onSegmentPending(buffer.speakerId, buffer.speakerName, '', buffer.pendingDraftStartMs);
     }
     log(`[SpeakerStreams] Hard cap finalized for ${speakerInLog(buffer.speakerName)} (${(cut / this.sampleRate).toFixed(1)}s)`);
+    if (!text) this.markVoiceWithoutText(buffer, cut, transcript);
     this.account(buffer, text ? 'transcribed' : 'no-speech', Math.max(0, cut - buffer.confirmedSamples));
     buffer.confirmedSamples = cut;
     const retainedStartMs = this.captureTimeAt(buffer, cut);
@@ -1981,6 +2097,7 @@ export class SpeakerStreamManager {
     buffer.submittedEndSample = undefined;
     buffer.lastTranscriptEndSample = undefined;
     buffer.capCutSample = undefined;
+    buffer.overSilenceCounted = [];
     buffer.generation++;
   }
 }

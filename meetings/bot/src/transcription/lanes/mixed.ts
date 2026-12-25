@@ -10,6 +10,7 @@ import {
   type TurnSourceObservation,
 } from '@vexa/mixed-pipeline';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
+import { mixedLevels } from '../audio-levels.js';
 import type { BotPipeline, HintCounters, Transcribe } from '../lane.js';
 import { chunkToBotSegment } from '../segments.js';
 import { boundedDispose, STOP_TRANSCRIBE_BUDGET_MS } from '../stop-budget.js';
@@ -19,7 +20,7 @@ import { boundedDispose, STOP_TRANSCRIBE_BUDGET_MS } from '../stop-budget.js';
  *  (name, KIND, tMs) without the pyannote model load. */
 export type MixedTranscriber =
   Pick<ChunkedTranscriber, 'feedAudio' | 'recordHint' | 'dispose'>
-  & Partial<Pick<ChunkedTranscriber, 'recordTransportEvent' | 'recordCaption' | 'recordRosterName' | 'recordRosterCoverage' | 'missingRanges' | 'abandon'>>;
+  & Partial<Pick<ChunkedTranscriber, 'recordTransportEvent' | 'recordCaption' | 'recordRosterName' | 'recordRosterCoverage' | 'missingRanges' | 'abandon' | 'audioLevels'>>;
 
 export type MixedTranscriberFactory = (cb: ChunkedTranscriberCallbacks) => Promise<MixedTranscriber>;
 
@@ -139,5 +140,6 @@ export function createMixedBotPipeline(
     recordRosterCoverage: (named, participants, tMs) => { transcriber?.recordRosterCoverage?.(named, participants, tMs); },
     hintCounters,
     missingRanges: () => transcriber?.missingRanges?.() ?? [],
+    audioLevels: () => mixedLevels(transcriber?.audioLevels?.()),
   };
 }

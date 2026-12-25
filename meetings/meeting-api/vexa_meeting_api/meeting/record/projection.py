@@ -153,6 +153,9 @@ OPT_IN_KEYS = frozenset({
     "transcript_gaps",
     # How far the words of such audio were taken from the recording (``outputs.transcripts.gap_fill``).
     "gap_fill",
+    # How loud the call was, numbers only (``bots.lifecycle.audio_levels``). No route serves it: it is read from
+    # the row.
+    "audio_levels",
     # When a stop was asked for and when the stopping bot last wrote: read by the sweeps (``bots.spawn.ports``).
     "stop_requested_at", "bot_wrote_at",
     # A runtime workload still to be deleted (``bots.spawn.ports``).

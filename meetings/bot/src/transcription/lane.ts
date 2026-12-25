@@ -4,13 +4,23 @@
  *
  * The orchestrator sees only start and stop (the Pipeline port); the capture bridge holds this wider view.
  */
-import type { MissingRange } from '@vexa/gmeet-pipeline';
+import type { LaneLevels, MissingRange } from '@vexa/gmeet-pipeline';
 import type { TransportEvent } from '@vexa/mixed-pipeline';
 import type { TranscriptionResult } from '@vexa/transcribe-whisper';
 import type { Pipeline } from '../orchestrator/ports.js';
 import type { LaneHint } from './language.js';
 
-export type { MissingRange };
+export type { LaneLevels, MissingRange };
+
+/** How loud the call was, for the meeting's last event: the middle and the 10th percentile of the RMS of the
+ *  frames at or above the silence level, and the seconds of finals whose text the speech client cut as placed
+ *  over silence; for the call and per speaker lane (`ch-<channel>`). Numbers only: no audio, no words, no names. */
+export interface AudioLevels {
+  activeRmsP50: number;
+  activeRmsP10: number;
+  overSilenceSec: number;
+  lanes: LaneLevels[];
+}
 
 /** transcription.v1 round-trip — real adapter = TranscriptionClient.transcribe; L2/L3 = a mock. The lane
  *  supplies only audio + prompt; the closure carries the live transcription-language setting. */
@@ -60,4 +70,6 @@ export interface BotPipeline extends Pipeline {
   missingRanges?(): MissingRange[];
   /** One line on where the captured audio went so far (seconds sent, skipped, lost; loudest level). */
   coverageLine?(): string;
+  /** How loud the call was (see AudioLevels). Read after stop() for the terminal lifecycle event. */
+  audioLevels?(): AudioLevels | undefined;
 }

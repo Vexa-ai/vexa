@@ -16,8 +16,8 @@ import {
   createRetainedContextCollector, retainsParticipants, type RetainedContextCollector,
 } from '../orchestrator/retained-context.js';
 import {
-  createSttFaultReporter, describeGaps, mergeDegraded, transcriptGapsReport, type BotPipeline, type MissingRange,
-  type SttFaultReporter,
+  audioLevelsReport, createSttFaultReporter, describeGaps, mergeDegraded, transcriptGapsReport, type BotPipeline,
+  type MissingRange, type SttFaultReporter,
 } from '../transcription/index.js';
 
 /** A source that flaps must not grow the list without end; the terminal event carries fewer anyway. */
@@ -39,8 +39,8 @@ export interface MeetingHealth {
   setSecondEntry(read: () => SecondEntryReport | undefined): void;
   /** Sound the source says it lost before it reached the lane. */
   recordGap(range: MissingRange): void;
-  /** What degraded the meeting, for the terminal event: a recording that holds nothing, the speech-to-text faults, and
-   *  every stretch of audio a lane will never transcribe. */
+  /** What degraded the meeting, for the terminal event: a recording that holds nothing, the speech-to-text faults,
+   *  every stretch of audio a lane will never transcribe, and how loud the call was (numbers only). */
   degraded(recording?: { report(): Record<string, unknown> | undefined }): Record<string, unknown> | undefined;
   stop(): void;
 }
@@ -95,7 +95,7 @@ export function wireMeetingHealth(inv: Invocation, env: NodeJS.ProcessEnv): Meet
       if (line) console.error(line);
       const again = secondEntry();
       return mergeDegraded(recording?.report(), sttFaults.report(), transcriptGapsReport(ranges),
-        again ? { second_entry: again } : undefined);
+        audioLevelsReport(engine?.audioLevels?.()), again ? { second_entry: again } : undefined);
     },
     stop: stopDeafLane,
   };

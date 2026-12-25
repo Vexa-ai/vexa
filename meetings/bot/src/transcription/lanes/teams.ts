@@ -6,6 +6,7 @@ import { TeamsCsrcGmeetPipeline, type TeamsCsrcGmeetPipelineOptions } from '@vex
 import { hotLaunch } from '../../hot/env.js';
 import { orderedPairFromEnv } from '../../config/index.js';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
+import { mixedLevels } from '../audio-levels.js';
 import type { BotPipeline, HintCounters, Transcribe } from '../lane.js';
 import { teamsToBotSegment } from '../segments.js';
 import { boundedDispose, STOP_TRANSCRIBE_BUDGET_MS } from '../stop-budget.js';
@@ -23,7 +24,7 @@ export type TeamsTranscriber = Pick<
   | 'recordRosterName'
   | 'recordRosterCoverage'
   | 'dispose'
-> & Partial<Pick<TeamsCsrcGmeetPipeline, 'missingRanges' | 'abandon'>>;
+> & Partial<Pick<TeamsCsrcGmeetPipeline, 'missingRanges' | 'abandon' | 'audioLevels'>>;
 
 export type TeamsTranscriberFactory = (options: TeamsCsrcGmeetPipelineOptions) => TeamsTranscriber;
 
@@ -112,5 +113,6 @@ export function createTeamsBotPipeline(
     recordRosterCoverage: (named, participants, tMs) => transcriber.recordRosterCoverage(named, participants, tMs),
     hintCounters,
     missingRanges: () => transcriber.missingRanges?.() ?? [],
+    audioLevels: () => mixedLevels(transcriber.audioLevels?.()),
   };
 }
