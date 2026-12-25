@@ -1,7 +1,5 @@
 """recordings — chunk upload + finalize → master in ``meeting.data`` JSONB (recording.v1).
 
-Front door (P6): import from here, never a deep module path.
-
 Port of the parent ``recordings.internal_upload_recording`` + ``recording_finalizer`` + the
 ``recording_jsonb`` writer. The bot streams recording chunks (authenticated by the MeetingToken it
 carries); each chunk lands in object storage and is folded into the recording's JSONB payload under
