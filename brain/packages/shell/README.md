@@ -1,22 +1,18 @@
-# Shell
+# shell · what people see
 
-The page of a brain, in plain files with no framework and no build step.
+Draws everything from what installed packages declare. It declares the components a page
+may name, in Python; the compiler writes them out as the JSON the panel reads. A component is added when a package's View needs
+it, never ahead.
 
-| File | Its one concern |
-| --- | --- |
-| `package.py` | the five components a page may use |
-| `ui/host.html` | the document |
-| `ui/shell.js` | sign-in, sidebar, lists and record pages |
-| `ui/read.js` | what a view's read answers for one record |
-| `ui/shell.css` | how it looks, light and dark, wide and narrow |
-| `ui/icons/` | the sidebar's icons, one path-only SVG each; `default.svg` must stay |
+| Path | What |
+|---|---|
+| `package.py` | what the Shell is, and the sections it is split into |
+| `views/` | the components a page may name (about 60), the Shell's words (`words.py`), colours (`colors.py`) and sidebar entries |
+| `models/` | its two Types, PanelPresence and Contribution |
+| `ui/` | the panel's code that reads the brain; start at `ui/host.html` |
+| `tests/` | its tests |
+| `tools/` | the catalog generator, run by hand and not in `files` (`pin.py` is the package's own: the sidebar and panel tools) |
 
-**What a package gives it.** An `Entry` puts a list in the sidebar. A `View` draws a record from `frame`, `section`, `kv`,
-`thread` and `refs`. A kind with no view is shown as a table of its fields.
-
-**What it may not do.** The page asks the brain as the person signed in, so the brain decides what is seen. It follows only
-the installed packages and types the brain marks as its operator's. What a record holds is put on the page as text, and becomes
-a link only when it is an `https` address or one on the same site.
-
-**Addresses.** `/panel`, `/panel/list/<Kind>` and `/panel/record/<id>`. The brain serves the page at every address under
-`/panel`, so each can be reloaded and shared.
+Some of what the Shell declares serves packages that are not in this repository, and is unused on an install without them: the
+components Sourced, Checklist, Progress, Figures, Concerns and Nextsteps, and the sidebar's Spaces heading, under which the
+Shell's own Waiting and Shared stand.

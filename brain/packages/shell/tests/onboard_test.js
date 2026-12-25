@@ -1,0 +1,18 @@
+const s = require("../ui/sidebar.js");
+let ok = 0, bad = 0; const t = (n, c) => { if (c) ok++; else { bad++; console.log("FAIL", n) } };
+const id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+t("id from structuredContent", s.onboardJobId({ structuredContent: { results: [{ id: id.toUpperCase() }] } }) === id);
+t("id from text", s.onboardJobId({ content: [{ text: JSON.stringify({ results: [{ id }] }) }] }) === id);
+t("no id", s.onboardJobId({ content: [{ text: "nope" }] }) === "");
+const now = Date.parse("2026-12-20T19:00:00Z");
+t("waiting", s.onboardState({ stage: "waiting" }, now).state === "waiting");
+t("claimed no beat: working", s.onboardState({ stage: "claimed" }, now).state === "working");
+t("claimed fresh", s.onboardState({ stage: "claimed", beat: "2026-12-20T18:59:30Z", said: "x" }, now).said === "x");
+t("claimed quiet: asking you", s.onboardState({ stage: "claimed", beat: "2026-12-20T18:57:00Z" }, now).state === "asking");
+t("claimed gone", s.onboardState({ stage: "claimed", beat: "2026-12-20T18:20:00Z" }, now).state === "stopped");
+t("done", s.onboardState({ stage: "done", summary: "Calls: yes" }, now).summary === "Calls: yes");
+t("failed", s.onboardState({ stage: "failed" }, now).state === "failed");
+t("none", s.onboardState(null, now).state === "none");
+const ops = s.onboardOps("pins-id", id, true);
+t("ops one fact on Pins", ops.length === 1 && ops[0].body.kind === "onboard" && ops[0].body.done === true && ops[0].node === "pins-id");
+console.log(ok + " ok, " + bad + " failed");

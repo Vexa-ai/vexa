@@ -3,14 +3,54 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="same-origin">
-<title>Brain</title>
-<link rel="stylesheet" href="/shell.css">
-<script type="module" src="/shell.js"></script>
+<meta name="color-scheme" content="light dark">
+<title>Vexa</title>
+<script>
+/* The page's first reads, started here before any file of the Shell arrives: the same paths as host.js earlyPaths (tests/early_test.js
+   holds them equal) and the compiled contracts. host.js takes each answer once (makeBrain's early); one it never takes is dropped. */
+(function (w) {
+  var t = null; try { t = w.sessionStorage.getItem("brain.token") } catch (e) {}
+  var h = { Accept: "application/json" }; if (t) h.Authorization = "Bearer " + t;
+  var got = {}, enc = encodeURIComponent, q = new URLSearchParams(w.location.search), ty = q.get("t"), o = q.get("o");
+  function start(k, p) { got[k] = p; p.catch(function () {}) }
+  function v1(p) { start(p, w.fetch("/v1" + p, p === "/health" ? { cache: "no-store" } : { headers: h, credentials: "same-origin", cache: "no-store" })) }
+  function key(k) { return "/nodes?key=" + enc(k) + "&of=operator&facts_limit=1&links_limit=1" }
+  var V = {/*shell-v*/};   // each file's ?v= (16 hex of its sha256), written in by the compiler: the core keeps such a file a year
+  ["components.json", "words.json", "icons.json"].forEach(function (f) { start("file:" + f, w.fetch("{/*shell-at*/}/" + f + (V[f] ? "?v=" + V[f] : ""), { cache: V[f] ? "default" : "no-cache" })) });   // named by its bytes: the copy the browser has is the file
+  v1("/health"); v1("/whoami?space=0"); v1(key("collection:packages"));
+  v1("/nodes?key=" + enc("shell:pins") + "&of=me&links_limit=200&facts_limit=20&fact_kinds=" + ["current_group", "pin_order", "unpinned", "theme", "use", "workspace", "brand_name", "brand_name_saved", "onboard"].map(enc).join(","));
+  if (q.get("p") !== "settings" && !(o && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o)) && ty && /^[A-Z][A-Za-z0-9]{0,63}$/.test(ty))
+    { v1(key("type:" + ty)); v1(key("kind:" + ty)) }   // its Kind too: the Flow a list's stage tabs come from (host.js flowOf)
+  if (q.get("p") !== "settings" && o && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(o))
+    v1("/node/" + enc(o.toLowerCase()) + "?facts_limit=20");   // as host.js route() names it
+  w.shellEarly = { take: function (k) { var r = got[k] || null; delete got[k]; return r } };
+})(window);
+</script>
+<link rel="stylesheet" href="{/*shell-at*/}/colors.css">
+<link rel="stylesheet" href="{/*shell-at*/}/shell.css">
+<link rel="stylesheet" href="{/*shell-at*/}/overview.css">
 </head>
 <body>
-<nav id="side" aria-label="Lists"></nav>
-<main id="main" tabindex="-1"><p class="soft">Loading…</p></main>
-<noscript>This page needs JavaScript.</noscript>
+<div id="app"></div>
+<script src="{/*shell-at*/}/words.js"></script>
+<script src="{/*shell-at*/}/when.js"></script>
+<script src="{/*shell-at*/}/drawable.js"></script>
+<script src="{/*shell-at*/}/board.js"></script>
+<script src="{/*shell-at*/}/tally.js"></script>
+<script src="{/*shell-at*/}/statements.js"></script>
+<script src="{/*shell-at*/}/sentences.js"></script>
+<script src="{/*shell-at*/}/boxes.js"></script>
+<script src="{/*shell-at*/}/pages.js"></script>
+<script src="{/*shell-at*/}/head.js"></script>
+<script src="{/*shell-at*/}/share.js"></script>
+<script src="{/*shell-at*/}/intake.js"></script>
+<script src="{/*shell-at*/}/catalog.js"></script>
+<script src="{/*shell-at*/}/compose.js"></script>
+<script src="{/*shell-at*/}/presence.js"></script>
+<script src="{/*shell-at*/}/activity.js"></script>
+<script src="{/*shell-at*/}/overview.js"></script>
+<script src="{/*shell-at*/}/shortcuts.js"></script>
+<script src="{/*shell-at*/}/sidebar.js"></script>
+<script src="{/*shell-at*/}/host.js"></script>
 </body>
 </html>
