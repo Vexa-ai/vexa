@@ -3035,7 +3035,7 @@ function headGist(s) {
             var q = c.appendChild(el("blockquote", "shell-suggest-quote")); q.textContent = String(val(r.quote));   // its quote marks are the stylesheet's (no literal on the screen)
             var qm = c.appendChild(el("p", "shell-suggest-from")), qh = has(val(r.src)) ? hrefOf(brain, val(r.src)) : null;
             if (has(val(r.who))) qm.appendChild(doc.createTextNode(String(val(r.who)) + " · "));
-            var qa = qm.appendChild(el(qh ? "a" : "span", "")); if (qh) qa.setAttribute("href", qh + (secs(val(r.at)) != null ? (qh.indexOf("?") < 0 ? "?" : "&") + "t=" + secs(val(r.at)) : ""));
+            var qa = qm.appendChild(el(qh ? "a" : "span", "")); if (qh) qa.setAttribute("href", qh + (secs(val(r.at)) != null ? (qh.indexOf("?") < 0 ? "?" : "&") + "at=" + secs(val(r.at)) : ""));
             qa.textContent = String(val(r.call) || "") + (secs(val(r.at)) != null ? " · " + clock(secs(val(r.at))) : "");
           }
           if (has(val(r.why))) put(c, "p", "shell-suggest-why", val(r.why));
@@ -4687,7 +4687,7 @@ function headGist(s) {
           if (ck) put(li, "span", "shell-citation-kind shell-citation-kind-" + ck, has(ciS["cite_" + ck]) ? ciS["cite_" + ck] : ck.charAt(0).toUpperCase() + ck.slice(1));
           var ch = pageHref(val(r.href)) || recordHref(val(r.src)), cat = val(r.at), cs = secs(cat);
           // a call's moment: its page opened at that second
-          if (ch && !/^https:/.test(ch) && cs != null && !WHEN.parse(String(cat))) ch += (ch.indexOf("?") < 0 ? "?" : "&") + "t=" + cs;
+          if (ch && !/^https:/.test(ch) && cs != null && !WHEN.parse(String(cat))) ch += (ch.indexOf("?") < 0 ? "?" : "&") + "at=" + cs;
           var ct = li.appendChild(el(ch ? "a" : "span", "shell-citation-title")); ct.textContent = has(val(r.title)) ? String(val(r.title)) : MARK();
           if (ch) { ct.setAttribute("href", ch); if (/^https:/.test(ch)) { ct.setAttribute("target", "_blank"); ct.setAttribute("rel", "noopener noreferrer") } }
           if (has(cat)) { var cw = WHEN.parse(String(cat)) ? ((WHEN.day(String(cat)) || "") + " " + (WHEN.time(String(cat)) || "")).trim() : cs != null ? clock(cs) : "";
@@ -4708,7 +4708,7 @@ function headGist(s) {
         if (has(tv) && has(val(p.cite))) try {   // a doc from research: [n] links its source; a claim with none is marked
           var cmap = {}; (rows(p.cites) || []).forEach(function (c) { var n0 = String(val(c.n) || "").replace(/\D/g, ""); if (!n0) return;
             var u0 = String(val(c.url) || ""), h0 = /^https:\/\//.test(u0) ? u0 : (has(val(c.src)) ? hrefOf(brain, val(c.src)) : null);
-            if (h0 && !/^https:/.test(h0) && secs(val(c.at)) != null) h0 += (h0.indexOf("?") < 0 ? "?" : "&") + "t=" + secs(val(c.at));
+            if (h0 && !/^https:/.test(h0) && secs(val(c.at)) != null) h0 += (h0.indexOf("?") < 0 ? "?" : "&") + "at=" + secs(val(c.at));
             cmap[n0] = { title: String(val(c.title) || ""), href: h0 } });
           Array.prototype.forEach.call(e.querySelectorAll("p, li"), function (pe) {
             var cited = false, walk = function (nd) {

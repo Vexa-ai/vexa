@@ -910,7 +910,7 @@ function brainOf(rec, view) {
       createTextNode: function (v) { const n = new Node("#text"); n._text = String(v); n.nodeType = 3; n.nodeValue = String(v); return n } });
     const ec = (await draw(doc3, TC, CONTRACT, wb(false), KEY)).el;
     const sups = ec.all("shell-cite").map(function (s) { return s.childNodes[0].getAttribute("href") });
-    ok("wiki: [n] links its url or its call as before, and #r<n> when it has neither", sups.join("|") === "https://larkfield.example|/?o=" + CALL + "&t=75|#r3", sups);
+    ok("wiki: [n] links its url or its call as before, and #r<n> when it has neither", sups.join("|") === "https://larkfield.example|/?o=" + CALL + "&at=75|#r3", sups);
     // cite_to list: the citation mark, [n] in brackets, every one to its line in References (#r<n>)
     { const TL = wpage([{ c: "text", p: { value: "Founded in 2001 by three engineers in a garage, it grew quickly [1] and then [2] again.", cite: "on", cite_to: "list", cites: [{ n: "1", title: "Site", url: "https://larkfield.example" }, { n: "2", title: "A call", src: CALL, at: "75" }] } }]);
       ok("wiki: cite_to passes the check", check(TL, CONTRACT).length === 0, check(TL, CONTRACT));
@@ -953,7 +953,7 @@ function brainOf(rec, view) {
     ok("wiki: each with its kind in the Shell's words", eci.all("shell-citation-kind").map(function (k) { return k.textContent }).join() === [WORDS.sentences.cite_site, WORDS.sentences.cite_call, WORDS.sentences.cite_fact, "Podcast"].join(),
        eci.all("shell-citation-kind").map(function (k) { return k.textContent }));
     const ct = eci.all("shell-citation-title").map(function (t) { return t.textContent + "@" + t.getAttribute("href") });
-    ok("wiki: the title links its page: https as given, a source record by id (a call at its second)", ct.join("|") === "Larkfield home@https://larkfield.example|First call@/?o=" + CALL + "&t=75|Headcount@/?o=" + ID1 + "|Unknown kind@null", ct);
+    ok("wiki: the title links its page: https as given, a source record by id (a call at its second)", ct.join("|") === "Larkfield home@https://larkfield.example|First call@/?o=" + CALL + "&at=75|Headcount@/?o=" + ID1 + "|Unknown kind@null", ct);
     ok("wiki: the words quoted, and when", eci.all("shell-citation-words").map(function (q) { return q.tagName + ":" + q.textContent }).join() === "q:we started in a garage"
        && eci.all("shell-citation-at").length === 2 && eci.all("shell-citation-at")[1].getAttribute("datetime") === "2026-11-02T10:30:00Z", eci.all("shell-citation-at").map(function (t) { return t.textContent }));
     // Categories
