@@ -73,6 +73,7 @@ if (process.env.TRANSCRIPT_FILE) {
   const _h = process.env.VEXA_API_KEY ? { 'X-API-Key': process.env.VEXA_API_KEY } : {};
   try { res = await fetch(`${GATEWAY}/transcripts/${PLATFORM}/${encodeURIComponent(NATIVE)}`, { headers: _h }); }
   catch (e) { console.error(`[analyze] gateway ${GATEWAY} unreachable (${e.message})`); process.exit(1); }
+  if (!res.ok) { console.error(`[analyze] gateway ${GATEWAY} answered HTTP ${res.status}`); process.exit(1); }
   d = await res.json();
 }
 const segs = (d.segments || []).slice().sort((a, b) => (a.start || 0) - (b.start || 0));

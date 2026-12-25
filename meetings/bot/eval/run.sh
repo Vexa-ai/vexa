@@ -79,7 +79,7 @@ echo "ADMIT: admit 'vexa-0.12-bot' in $GMEET_URL  — I am watching for the bot 
 
 # ── 3. feed bridge (background): bot-host logs+stream → viewer ──
 VIEWER="$VIEWER" BOT_HOST="$BOT_HOST" BOT_CONTAINER="$BOT_CONTAINER" REDIS_CONTAINER="$REDIS_CONTAINER" SINCE="$SINCE" \
-  node "$HERE/feed.mjs" & FEED_PID=$!
+  MEETING_ID="$MEETING_ID" node "$HERE/feed.mjs" & FEED_PID=$!
 
 # ── 4. wait for active (the human admits in the Meet UI) ──
 echo "[run] waiting up to ${WAIT_ADMIT_S}s for lifecycle 'active' …"
@@ -110,7 +110,7 @@ fi
 # ── 6. pull transcript.v1 from redis + score + verdict (+ attribution on red) ──
 echo "[run] pulling transcript from redis + scoring vs BASELINE …"
 ssh "$BOT_HOST" "docker exec $REDIS_CONTAINER redis-cli XRANGE transcription_segments $SINCE +" \
-  | node "$EVAL_DIR/src/read-redis-transcript.mjs" > "$OUT.json"
+  | node "$EVAL_DIR/src/read-redis-transcript.mjs" "$MEETING_ID" > "$OUT.json"
 
 set +e
 PLATFORM="$PLATFORM" NATIVE_ID="$NATIVE_ID" TRUTH_LOG="$TRUTH_LOG" VIEWER="$VIEWER" \

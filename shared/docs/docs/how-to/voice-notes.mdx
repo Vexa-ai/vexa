@@ -39,8 +39,9 @@ E2E_API_KEY="$API_KEY" uv run --no-project --with httpx --with websockets \
   python meetings/shared/checks/eval/voice-note-e2e/client.py --gateway "$API_BASE" --wav speech.wav
 ```
 
-It plays the file into a voice note at the speed of speech, stops, waits for the end and prints the text. The transcription
-service must be set, as for a call.
+It plays the file into a voice note at the speed of speech, stops, waits for the end and prints the text. It exits 1
+when no audio was acknowledged, the note did not complete or it has no transcript, and `stream_error` gives the
+server's refusal, if there was one. The transcription service must be set, as for a call.
 
 ### Limits
 

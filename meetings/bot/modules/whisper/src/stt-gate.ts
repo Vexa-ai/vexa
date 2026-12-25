@@ -87,7 +87,9 @@ export class SttGate implements SttPressure {
           if (released) return probe;
           released = true;
           this.inFlight--;
-          this.pump();
+          // The caller reports how the request ended right after it releases: an overload pause must hold before
+          // the next held request is let go.
+          queueMicrotask(() => this.pump());
           return probe;
         });
       };
