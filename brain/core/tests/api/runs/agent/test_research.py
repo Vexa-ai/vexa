@@ -56,6 +56,16 @@ class WebTest(unittest.TestCase):
         self.assertEqual(selection([profile("research", MODEL), profile("default", "")], "me", "research"), ("connection", MODEL))
         self.assertIsNone(selection([profile("research", ""), profile("default", MODEL)], "me", "research"))
 
+    def test_a_submission_without_its_proof(self):
+        core = SimpleNamespace(mcp=SimpleNamespace(declared=lambda p: {"request_web_update": ({"id":"tool"},)}),
+                               session_submission=lambda me, name, args, at: "expected")
+        b = dict(kind="AgentJob", role="web_research", stage="waiting", intent="update",
+                 about="page", request="request", how="prompt", submission="100")
+        for body in (b, dict(b, submission="100.\u00e9"), {k: v for k, v in dict(b, submission="100.x").items() if k != "about"}):
+            with self.subTest(body=body), self.assertNoLogs(level="WARNING"):
+                self.assertFalse(Research(core, "me").valid(dict(id="page:request", by="me", rev=1, body=body)))
+
+
 
 if __name__ == "__main__":
     unittest.main()

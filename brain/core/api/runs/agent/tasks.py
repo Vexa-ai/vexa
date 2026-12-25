@@ -23,12 +23,17 @@ class CloudTask(CoreDoor):
                 or b.get("stage") != "waiting" or b.get("executor") != "cloud_mcp"
                 or b.get("request") != f"mcp-full-v2-{rev}"):
             return None
-        raw, proof = b["submission"].split(".")
-        args = dict(job=job["id"], rev=rev, request=b["request"], dispatch=b["dispatch"])
+        try:
+            raw, proof = b["submission"].split(".")
+            raw = int(raw)
+            proof.encode("ascii")   # a proof is hex: compare_digest refuses any other text
+            args = dict(job=job["id"], rev=rev, request=b["request"], dispatch=b["dispatch"])
+        except (AttributeError, KeyError, ValueError):
+            return None
         tools = self.core.mcp.declared(self.person)
         sender = tools["dispatch_mcp_task"][0]
         if not sender.get("vouched") or not hmac.compare_digest(
-                self.core.session_submission(self.person, sender["id"], args, int(raw)), proof):
+                self.core.session_submission(self.person, sender["id"], args, raw), proof):
             return None
         binding = json.loads(b["dispatch"])
         if (binding.get("scope") != "caller-mcp-v2" or binding.get("creator") != policy["creator"]
@@ -38,7 +43,7 @@ class CloudTask(CoreDoor):
         key = self.core.toolsession.input_key_text(creator["id"], {"args":[b["about"]]})
         if not creator.get("vouched") or self.core.seedkeys.key_id(self.person, key) != job["id"]:
             return None
-        return binding, int(raw)
+        return binding, raw
 
     def update(self, job, action):
         parsed = self.dispatch(job, action)

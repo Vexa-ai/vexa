@@ -99,6 +99,14 @@ class TaskTest(unittest.TestCase):
                        dict(body=dict(b,dispatch="{}")),dict(body=dict(b,about="other"))):
             self.assertIsNone(self.agent.dispatch(dict(job,**change),self.action))
 
+    def test_a_submission_without_its_proof(self):
+        args = dict(job="task",rev=1,request="mcp-full-v2-1",dispatch=json.dumps(self.b))
+        b = dict(stage="waiting",kind="Queue",about="target",executor="cloud_mcp",
+                 request=args["request"],dispatch=args["dispatch"],submission="100")
+        for body in (b, dict(b,submission="100.\u00e9"), {k:v for k,v in dict(b,submission="100.x").items() if k != "dispatch"}):
+            with self.subTest(body=body):
+                self.assertIsNone(self.agent.dispatch(dict(id="task",body=body,rev=2,by="me"),self.action))
+
     def test_legacy_signed_request(self):
         for prefix,scope in [("mcp-ref-",None),("mcp-full-v2-",None),("mcp-ref-","caller-mcp-v2")]:
             args = dict(job="task",rev=1,request=prefix+"1",dispatch=json.dumps(dict(self.b,scope=scope)))

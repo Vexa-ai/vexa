@@ -89,6 +89,14 @@ class ChatTest(unittest.TestCase):
                                  "declared", "find",                          # not read again
                                  "declared", "find", "get_node", "declared"]) # read again once the request tool changed
 
+    def test_a_submission_without_its_proof(self):
+        core = SimpleNamespace(mcp=SimpleNamespace(declared=lambda person: {"request_chat": ({"id": "tool"},)}),
+                               session_submission=lambda person, tool, args, at: "expected")
+        b = dict(kind="ChatRequest", stage="waiting", thread="t", prompt="p", request="r", submission="100")
+        for body in (b, dict(b, submission="100.\u00e9"), {k: v for k, v in dict(b, submission="100.x").items() if k != "prompt"}):
+            with self.subTest(body=body):
+                self.assertFalse(Dialogue(core, "me").valid(dict(id="request", by="me", rev=1, body=body)))
+
     def test_consent_is_read_before_each_tool(self):
         def consent():
             raise ListenerRefused("changed")

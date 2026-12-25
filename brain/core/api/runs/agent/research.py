@@ -31,10 +31,15 @@ class Research(CoreDoor):
                 ("AgentJob", "web_research", "waiting", "update")):
             return False
         name = "request_web_update"
-        at, proof = b["submission"].split(".")
-        args = dict(about=b["about"], prompt=b["how"], request=b["request"])
+        try:
+            at, proof = b["submission"].split(".")
+            at = int(at)
+            proof.encode("ascii")   # a proof is hex: compare_digest refuses any other text
+            args = dict(about=b["about"], prompt=b["how"], request=b["request"])
+        except (AttributeError, KeyError, ValueError):
+            return False
         tool = self.core.mcp.declared(self.person)[name][0]
-        if not hmac.compare_digest(self.core.session_submission(self.person, tool["id"], args, int(at)), proof):
+        if not hmac.compare_digest(self.core.session_submission(self.person, tool["id"], args, at), proof):
             return False
         key = self.core.toolsession.input_key_text(tool["id"], {"args": [b["about"], b["request"]]})
         return self.core.seedkeys.key_id(self.person, key) == job["id"]

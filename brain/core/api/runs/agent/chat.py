@@ -29,11 +29,16 @@ class Dialogue(CoreDoor):
             return False
         mode = "request_brain_chat" if "binding" in b else "request_chat"
         tool = self.core.mcp.declared(self.person)[mode][0]["id"]
-        args = {k: b[k] for k in ("thread", "prompt", "request")}
-        if "binding" in b:
-            args["binding"] = b["binding"]
-        at, proof = b["submission"].split(".")
-        expected = self.core.session_submission(self.person, tool, args, int(at))
+        try:
+            args = {k: b[k] for k in ("thread", "prompt", "request")}
+            if "binding" in b:
+                args["binding"] = b["binding"]
+            at, proof = b["submission"].split(".")
+            at = int(at)
+            proof.encode("ascii")   # a proof is hex: compare_digest refuses any other text
+        except (AttributeError, KeyError, ValueError):
+            return False
+        expected = self.core.session_submission(self.person, tool, args, at)
         if not hmac.compare_digest(expected, proof):
             return False
         key = self.core.toolsession.input_key_text(tool, {"args": [b["thread"], b["request"]]})
