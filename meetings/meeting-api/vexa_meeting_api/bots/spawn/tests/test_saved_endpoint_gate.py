@@ -116,9 +116,10 @@ def test_a_rejecting_saved_endpoint_refuses_before_any_row(stub, status, kind, c
     assert stub["env"]["requests"] == [], "the env backend must receive no probe traffic"
 
 
-@pytest.mark.parametrize("status", [200, 400])
+@pytest.mark.parametrize("status", [200, 400, 500, 503])
 def test_a_working_saved_endpoint_spawns_and_nothing_leaks(stub, status, caplog):
-    stub["status"] = status  # 400: a model-validating vendor refusing whisper-1 is still ok
+    # 400: a model-validating vendor refusing whisper-1 is still ok; 5xx: down now, which refuses no bot
+    stub["status"] = status
     caplog.set_level(logging.DEBUG)
     r, repo = _spawn()
     assert r.status_code == 201, r.text

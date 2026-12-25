@@ -38,12 +38,12 @@ export function readTeamsRosterPanelState(
           if (!(entry instanceof HTMLElement)) continue;
           if (seenEntries.has(entry)) continue;
           seenEntries.add(entry);
-          // OUR OWN ROW IS NOT A PARTICIPANT — dropped before it can be named OR counted, and by
+          // Our own row is not a participant: it is dropped before it is named or counted, and by
           // the raw display string rather than the resolved one, so a bot name the candidate guard
           // refuses (the generated `VexaBot-<hex>`) still leaves as self instead of as unresolved.
           if (isSelfParticipantSurface(entry, opts?.selfName)) continue;
           // Same resolution order as a tile, minus the stream wrapper a roster row does not have:
-          // stable attributes first, then the structural leaf scan (#1121) as the rot-proof floor.
+          // stable attributes first, then the text leaves, which survive class renames.
           // The panel is name-authoritative, so a bare-lowercase row is a person, not a label.
           const name = extractTeamsSpeakerName(entry, { nameContext: { rosterAuthoritative: true } });
           entries.push(name || null);

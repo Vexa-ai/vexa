@@ -12,7 +12,7 @@ Each guide is a complete path to one outcome. They assume you've finished the
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account).
-Self-hosted: `make all` prints a key when the stack comes up.
+Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
 
 ## Capture
 
@@ -26,11 +26,17 @@ Self-hosted: `make all` prints a key when the stack comes up.
   <Card title="Stream a transcript over WebSocket" icon="bolt" href="/how-to/stream-transcript">
     Per-segment push instead of polling.
   </Card>
+  <Card title="Receive each participant's live audio" icon="wave-square" href="/how-to/participant-audio">
+    One stream per participant to your own server, from Google Meet. On your own deployment only, off until the operator switches it on.
+  </Card>
   <Card title="Use a custom STT endpoint" icon="microphone" href="/how-to/custom-stt">
     Point meeting transcription at your own OpenAI-compatible ASR service.
   </Card>
   <Card title="Retrieve a recording" icon="circle-play" href="/how-to/recordings">
     List recordings and stream the audio from your own storage.
+  </Card>
+  <Card title="Set how long meetings are kept" icon="scale-balanced" href="/how-to/retention">
+    Erase meetings after a number of days, and hold those that must not be deleted.
   </Card>
   <Card title="Capture now, transcribe later" icon="clock-rotate-left" href="/how-to/deferred-transcription">
     Record without transcribing, then run the audio through your own speech-to-text.
@@ -49,6 +55,9 @@ Self-hosted: `make all` prints a key when the stack comes up.
   <Card title="Share a meeting" icon="share" href="/how-to/share-a-meeting">
     Let named people, or anyone with a link, read one meeting's transcript.
   </Card>
+  <Card title="See who read a meeting" icon="list-check" href="/how-to/read-log">
+    Keep a log of who opened a meeting, transcript or recording, and search it.
+  </Card>
   <Card title="Move a meeting" icon="box-archive" href="/how-to/move-a-meeting">
     Export a meeting as one file and import it into another deployment.
   </Card>
@@ -61,10 +70,10 @@ Self-hosted: `make all` prints a key when the stack comes up.
     Stream your own audio and get a transcript, with no meeting to join.
   </Card>
   <Card title="Calls" icon="phone" href="/how-to/calls">
-    Host a call on your own media server, transcribed per speaker.
+    Optional and self-hosted: hold a call on your own LiveKit server, transcribed per speaker. Off until the operator sets it up.
   </Card>
   <Card title="Bot accounts" icon="id-badge" href="/how-to/bot-accounts">
-    Sign an account in once and let your bots join as it.
+    Sign an account in once and let your bots join as it. Off until the operator switches it on.
   </Card>
   <Card title="Connect your agent" icon="plug" href="/vexa-mcp">
     The meeting tools and prompts over MCP.

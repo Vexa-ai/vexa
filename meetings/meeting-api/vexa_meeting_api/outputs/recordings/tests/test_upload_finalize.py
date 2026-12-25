@@ -647,3 +647,75 @@ def test_a_persisted_path_outside_the_owners_namespace_is_never_deleted():
 
     assert mine in keys
     assert theirs not in keys, "a foreign-owner path must never enter the delete set"
+
+
+async def test_a_retried_chunk_is_counted_once():
+    """A chunk sent again under the same sequence number overwrites its object, so the counts stay those
+    of the objects stored, and a master made after it is current."""
+    from vexa_meeting_api.outputs.recordings.finalize import master_is_current
+
+    repo, storage = _seeded()
+    for seq, size in ((0, 4), (0, 6), (1, 8)):
+        receipt = await upload_chunk(repo, storage, token_meeting_id=MEETING_ID, session_uid=SESSION_UID,
+                                     data=_wav(size), media_format="wav", chunk_seq=seq, is_final=False)
+    mf = (await repo.get_recordings(MEETING_ID))[0]["media_files"][0]
+    assert mf["chunk_count"] == 2
+    assert mf["file_size_bytes"] == len(_wav(6)) + len(_wav(8))
+
+    await finalize_master(repo, storage, meeting_id=MEETING_ID, recording_id=receipt["recording_id"])
+    mf = (await repo.get_recordings(MEETING_ID))[0]["media_files"][0]
+    assert master_is_current(mf)
+
+
+async def test_an_earlier_try_that_lands_late_is_not_counted_again():
+    """The first try of chunk 0 is folded only after its retry and chunk 1: it changes no count and does not
+    take the last number back."""
+    repo, storage = _seeded()
+    for seq, size in ((0, 4), (1, 8), (0, 4)):
+        await upload_chunk(repo, storage, token_meeting_id=MEETING_ID, session_uid=SESSION_UID,
+                           data=_wav(size), media_format="wav", chunk_seq=seq, is_final=False)
+    mf = (await repo.get_recordings(MEETING_ID))[0]["media_files"][0]
+    assert mf["chunk_count"] == 2
+    assert mf["file_size_bytes"] == len(_wav(4)) + len(_wav(8))
+    assert mf["chunk_seq"] == 1 and mf["last_chunk_size_bytes"] == len(_wav(8))
+
+
+async def test_a_recording_without_its_final_chunk_is_closed_once_the_meeting_ended():
+    """A bot that died sent no final chunk. While the meeting runs its recording stays in progress; once the
+    meeting has ended, a read closes it and says its end may be missing."""
+    repo, storage = _seeded()
+    receipt = await upload_chunk(repo, storage, token_meeting_id=MEETING_ID, session_uid=SESSION_UID,
+                                 data=_wav(), media_format="wav", chunk_seq=0, is_final=False)
+    rid = receipt["recording_id"]
+
+    await finalize_master(repo, storage, meeting_id=MEETING_ID, recording_id=rid)
+    assert (await repo.get_recordings(MEETING_ID))[0]["status"] == "in_progress"
+
+    repo._meetings[MEETING_ID]["status"] = "failed"
+    await finalize_master(repo, storage, meeting_id=MEETING_ID, recording_id=rid)
+    rec = (await repo.get_recordings(MEETING_ID))[0]
+    assert rec["status"] == "completed" and rec["completed_at"]
+    assert rec["incomplete"] is True
+
+
+async def test_a_final_chunk_after_the_close_makes_the_recording_whole_again(monkeypatch):
+    """The meeting's row can end while the stopping bot still sends its last chunks. A read in that time
+    closes the recording; its final chunk, when it comes, takes the mark back and completes it."""
+    from vexa_meeting_api.outputs.recordings import finalize, upload
+
+    events = []
+    for module in (finalize, upload):
+        monkeypatch.setattr(module, "log_event", lambda name, **kw: events.append((name, kw.get("fields"))))
+    repo, storage = _seeded()
+    receipt = await upload_chunk(repo, storage, token_meeting_id=MEETING_ID, session_uid=SESSION_UID,
+                                 data=_wav(), media_format="wav", chunk_seq=0, is_final=False)
+    repo._meetings[MEETING_ID]["status"] = "completed"
+    await finalize_master(repo, storage, meeting_id=MEETING_ID, recording_id=receipt["recording_id"])
+    assert [f["incomplete"] for n, f in events if n == "recording_completed"] == [True]
+
+    await upload_chunk(repo, storage, token_meeting_id=MEETING_ID, session_uid=SESSION_UID,
+                       data=b"", media_format="wav", chunk_seq=1, is_final=True)
+    rec = (await repo.get_recordings(MEETING_ID))[0]
+    assert rec["status"] == "completed"
+    assert "incomplete" not in rec and "closed_without_final" not in rec
+    assert [n for n, _ in events].count("recording_completed") == 2

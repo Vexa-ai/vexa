@@ -637,6 +637,18 @@
    ]
   },
   {
+   "unique-id": "participant-audio.v1",
+   "node-type": "contract",
+   "name": "participant-audio.v1",
+   "description": "participant-audio.v1 — each participant's live sound, bot to the address a customer saved (meetings)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/participant-audio.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
    "unique-id": "webhook.v1",
    "node-type": "contract",
    "name": "webhook.v1",
@@ -1426,10 +1438,22 @@
    ]
   },
   {
+   "unique-id": "customer-audio-receiver",
+   "node-type": "service",
+   "name": "customer audio receiver",
+   "description": "the wss address a customer saved for participant-audio.v1. The bot resolves and checks the host at each connection, pins the connection to the checked address, and sends nothing until the receiver proves it holds the account's secret",
+   "interfaces": [
+    {
+     "unique-id": "customer-audio-receiver-ws",
+     "type": "api"
+    }
+   ]
+  },
+  {
    "unique-id": "customer-webhook",
    "node-type": "service",
    "name": "customer webhook",
-   "description": "a subscriber URL a customer registers for webhook.v1 deliveries (meeting.*, bot.failed, recording.ready, transcription.ready). Every delivery passes the outbound URL guard (vexa_shared.outbound_url): the host is resolved, every address is checked against the refused ranges, and the connection is pinned to the checked address",
+   "description": "a subscriber URL a customer registers for webhook.v1 deliveries (meeting.*, bot.failed, recording.ready, transcription.ready, transcript.speaker_erased). Every delivery passes the outbound URL guard (vexa_shared.outbound_url): the host is resolved, every address is checked against the refused ranges, and the connection is pinned to the checked address",
    "interfaces": [
     {
      "unique-id": "customer-webhook-endpoint",
@@ -1806,6 +1830,7 @@
       "transcription.v1",
       "transcription-language.v1",
       "transcript.v1",
+      "participant-audio.v1",
       "webhook.v1",
       "transcription",
       "segments-stream",
@@ -2228,7 +2253,7 @@
      }
     }
    },
-   "description": "deferred transcription of a master recording (POST /meetings/{id}/transcribe, #525) via TRANSCRIPTION_SERVICE_URL",
+   "description": "deferred transcription of a master recording (POST /meetings/{id}/transcribe, #525) via TRANSCRIPTION_SERVICE_URL, decoded and sent in 30 s windows at the deferred tier",
    "protocol": "HTTPS",
    "metadata": [
     {
@@ -2563,6 +2588,65 @@
    }
   },
   {
+   "unique-id": "dash-livekit",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "dashboard"
+     },
+     "destination": {
+      "node": "livekit"
+     }
+    }
+   },
+   "protocol": "WebSocket",
+   "metadata": [
+    {
+     "access": "call"
+    }
+   ],
+   "description": "the call page, in a participant's browser: joins one room with the token meeting-api signed for them, publishes and receives sound and video"
+  },
+  {
+   "unique-id": "bot-participant-audio",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "customer-audio-receiver",
+      "interface": "customer-audio-receiver-ws"
+     }
+    }
+   },
+   "description": "each participant's live sound (participant-audio.v1), Google Meet, only for a meeting whose request asked for it",
+   "protocol": "WebSocket",
+   "metadata": [
+    {
+     "access": "call"
+    }
+   ],
+   "controls": {
+    "data-egress": {
+     "description": "meeting sound leaves for an address the customer saved, only when a request asks for it; the outbound URL guard refuses private, loopback, link-local and metadata addresses, and both ends prove the account's secret first",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/no-egress.requirement.json",
+       "config": {
+        "control-id": "vexa-no-egress",
+        "name": "Tenant data egress",
+        "description": "The posture of tenant data on this edge: where it goes and whether leaving the tenant is approved.",
+        "dataClass": "audio",
+        "destination": "external-saas",
+        "egressApproved": true
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
    "unique-id": "bot-livekit",
    "relationship-type": {
     "connects": {
@@ -2580,7 +2664,7 @@
      "access": "read"
     }
    ],
-   "description": "the call listener: joins hidden and subscribe-only, and transcribes every audio track each participant publishes, on that participant's channel"
+   "description": "the call listener: joins hidden and subscribe-only, and transcribes every audio track each participant publishes, on that participant's channel. For a room on a person's own LiveKit server it connects to that server instead, and is seen there"
   },
   {
    "unique-id": "admin-object-store",
@@ -3024,7 +3108,7 @@
      }
     }
    },
-   "description": "the bot's calls back: every lifecycle.v1 event to POST /bots/internal/callback/lifecycle, the start-time bot-hot.v1 confirm of a launch that names a hot bundle to POST /bots/internal/hot/launch (which run to load now: the recorded one, the default's, or none), and every recording chunk to POST /internal/recordings/upload, each with Authorization: Bearer <MeetingToken> (invocation.v1 token), bound to the bot's own session; meeting-api refuses another session's token with 401. An authenticated bot's session write-back is the third call, on its own edge (bot-session-writeback)",
+   "description": "the bot's calls back: every lifecycle.v1 event to POST /bots/internal/callback/lifecycle, the start-time bot-hot.v1 confirm of a launch that names a hot bundle to POST /bots/internal/hot/launch (which run to load now: the recorded one, the default's, or none), every recording chunk and raw-copy part to POST /internal/recordings/upload, and POST /internal/recordings/signal/settle with what becomes of the raw copy, whole or in parts, each with Authorization: Bearer <MeetingToken> (invocation.v1 token), bound to the bot's own session; meeting-api refuses another session's token with 401. An authenticated bot's session write-back has its own edge (bot-session-writeback)",
    "protocol": "HTTP",
    "metadata": [
     {
@@ -3288,7 +3372,7 @@
      }
     }
    },
-   "description": "signed webhook.v1 delivery of meeting lifecycle, recording and transcription-ready events to the customer's registered URL",
+   "description": "signed webhook.v1 delivery of meeting lifecycle, recording, transcription-ready and speaker-erased events to the customer's registered URL",
    "protocol": "HTTPS",
    "metadata": [
     {
@@ -3477,7 +3561,7 @@
      "contract": "credential-broker.v1"
     }
    ],
-   "description": "meeting-api to the credential broker, signed role assertions (credential-broker.v1): it stores, lists and removes a person's bot accounts and leases one account to one bot session"
+   "description": "meeting-api to the credential broker, signed role assertions (credential-broker.v1): it stores, lists and removes a person's bot accounts and leases one account to one bot session; it keeps a person's own LiveKit server and signs the listener's token for one room of it, and never answers its secret"
   }
  ],
  "flows": [

@@ -1,6 +1,6 @@
 """Take in one message of the bots' segment stream: store what it says and publish it live.
 
-A message is one of six kinds (transcript.v1), and each has one handler below; ``ingest`` only
+A message is one of eight kinds (transcript.v1), and each has one handler below; ``ingest`` only
 chooses it. Whether the entry may speak for its meeting is decided before it gets here
 (``stream_worker.admitted``). What is published is best-effort: the words are stored by then, so a
 failed publish is logged and never raised, or the batch would stay unacknowledged and be stored again.
@@ -13,7 +13,7 @@ from typing import Any, Awaitable, Callable, Optional
 
 from vexa_meeting_api.bots.commands import ActResults
 from vexa_meeting_api.machinery.infra.env_flags import env_flag
-from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.machinery.infra.logs import fault_name, log_event
 from vexa_meeting_api.outputs.chat.segments import chat_channel, chat_frame, is_chat
 from vexa_meeting_api.outputs.transcripts.open_drafts import is_csrc, is_open_draft, open_drafts
 from vexa_meeting_api.outputs.transcripts.ports import RedisBus, TranscriptStore
@@ -79,7 +79,8 @@ async def _mark_session_end(store: TranscriptStore, redis: RedisBus, data: dict)
 
 async def _retract_drafts(store: TranscriptStore, redis: RedisBus, data: dict) -> int:
     """``transcript_retract``: delete the drafts the bot withdrew, mark the feed, tell the live
-    channel, and give each speaker who lost an open draft their remaining set. Stores nothing."""
+    channel, and give each speaker who lost an open draft their remaining set. Stores nothing. A delete that
+    fails raises, so the message is taken again."""
     meeting_id = _meeting_id(data)
     seg_ids = data.get("segment_ids")
     if meeting_id is None or not isinstance(seg_ids, list) or not seg_ids:
@@ -91,10 +92,7 @@ async def _retract_drafts(store: TranscriptStore, redis: RedisBus, data: dict) -
     withdrawn = [before[sid] for sid in ids if sid in before]
     affected = list(dict.fromkeys(
         r.get("speaker") or "" for r in withdrawn if is_open_draft(r) and not is_csrc(r)))
-    try:
-        await store.delete_segments(meeting_id, ids)
-    except Exception as e:  # noqa: BLE001 — a failed delete still tells the readers
-        _log_publish_failure(meeting_id, e)
+    await store.delete_segments(meeting_id, ids)
     remaining = {k: v for k, v in before.items() if k not in set(ids)}
     try:
         await redis.xadd(_transcript_stream(meeting_id), {"type": "retract", "segment_ids": ids})
@@ -155,6 +153,16 @@ async def _keep_act_result(act_results: Optional[ActResults], data: dict) -> int
     return 0
 
 
+async def _keep_refusal(store: TranscriptStore, redis: RedisBus, data: dict) -> int:
+    """``participant_refused``: somebody asked to be left out. Their name is kept until what they said before is erased,
+    after the meeting (``meeting/record/erase_refused.py``). It is no transcript text, so nothing is published. A store
+    that does not answer raises, and the entry is taken again."""
+    meeting_id, name = _meeting_id(data), data.get("speaker")
+    if meeting_id is not None and isinstance(name, str):
+        await store.remember_refusal(meeting_id, name)
+    return 0
+
+
 #: transcript.v1 message type -> what is done with it. ``act_result`` is handled in ``ingest``; any other
 #: type is ignored.
 HANDLERS: dict[str, Handler] = {
@@ -164,6 +172,7 @@ HANDLERS: dict[str, Handler] = {
     "transcript_retract": _retract_drafts,
     "transcription_progress": _report_progress,
     "chat_send_result": _settle_chat_send,
+    "participant_refused": _keep_refusal,
 }
 
 
@@ -210,7 +219,7 @@ async def _erased(store: TranscriptStore, meeting_id: int) -> bool:
     try:
         return bool(await store.transcript_erased(meeting_id))
     except Exception as e:  # noqa: BLE001 — the check never aborts the batch
-        _log("segment_erased_check_failed", meeting_id=meeting_id, error=str(e))
+        _log("segment_erased_check_failed", meeting_id=meeting_id, error=fault_name(e))
         return False
 
 

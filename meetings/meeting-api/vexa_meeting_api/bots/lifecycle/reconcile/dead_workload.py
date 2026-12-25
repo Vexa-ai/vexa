@@ -5,11 +5,11 @@ before its last report leaves its meeting ``stopping``, and the sweep deletes an
 """
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any, Awaitable, Callable, Optional
 
 from vexa_meeting_api.bots.lifecycle.reconcile.stage import WAS_ACTIVE_STATUSES, failed_event
 from vexa_meeting_api.bots.lifecycle.reconcile.workload_probe import TERMINAL_WORKLOAD_STATES
+from vexa_meeting_api.bots.lifecycle.runtime_time import zoned_time
 from vexa_meeting_api.meeting.tables.statuses import PRE_ACTIVE_STATUSES
 
 
@@ -40,7 +40,7 @@ async def synthesize_terminal_for_dead_workload(
     event = _terminal_event(info, state)
     if event is None:
         return False
-    produced_at = _runtime_event_timestamp(event_at)
+    produced_at = zoned_time(event_at)
     if produced_at is not None:
         event["timestamp"] = produced_at
     try:
@@ -49,7 +49,7 @@ async def synthesize_terminal_for_dead_workload(
                  event["status"], info.get("meeting_id"), workload_id, state, info.get("status"))
         return True
     except Exception as e:  # noqa: BLE001
-        log.warning("runtime-callback: synthetic terminal POST failed for %s: %s", workload_id, e)
+        log.warning("runtime-callback: synthetic terminal POST failed for %s: %s", workload_id, type(e).__name__)
         return False
 
 
@@ -75,7 +75,7 @@ async def _meeting_of_workload(repo: Any, workload_id: str, log: Any) -> Optiona
     try:
         return await repo.find_by_container(bot_container_id=workload_id)
     except Exception as e:  # noqa: BLE001
-        log.warning("runtime-callback: find_by_container failed for %s: %s", workload_id, e)
+        log.warning("runtime-callback: find_by_container failed for %s: %s", workload_id, type(e).__name__)
         return None
 
 
@@ -115,15 +115,3 @@ def _never_admitted_reason(status: str, state: str, stop_requested: bool) -> str
     if status == "needs_help":
         return f"workload {state} while waiting for human help (never admitted)"
     return f"workload {state} before the bot reported (never started)"
-
-
-def _runtime_event_timestamp(value: Any) -> Optional[str]:
-    """The runtime's own time of the event, or None when it sent none with a time zone."""
-    if not isinstance(value, str) or not value.strip():
-        return None
-    timestamp = value.strip()
-    try:
-        parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return timestamp if parsed.tzinfo is not None else None

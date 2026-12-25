@@ -5,7 +5,8 @@ assembles the rows. A route with no row is denied. This module publishes the tab
 every service it carries, finds the row a request matched, and lists the routes an app serves without a row.
 
 Every scoped row declares ``["bot", "tx"]``, so the two are one capability: a key holding either sends bots
-and reads what its user owns or sees through a workspace. Ownership is checked by the service behind the
+and reads what its user owns or sees through a workspace. Two rows take ``bot`` alone: ``PUT`` and ``DELETE
+/user/participant-audio``. Ownership is checked by the service behind the
 row. ``browser`` grants no route here: a key holding only it can ask ``GET /auth/me`` and nothing else.
 """
 from __future__ import annotations
@@ -22,9 +23,6 @@ from vexa_gateway.route_table.manifest import RouteKey
 #: has no manifest; importing the package only publishes a smaller table.
 SERVICES: FrozenSet[str] = frozenset({"gateway", "meetings", "identity", "mcp"})
 _ASSEMBLED = manifest.load_carried(SERVICES)
-
-#: The services this build carries a manifest for.
-CARRIED_DOMAINS: FrozenSet[str] = frozenset(_ASSEMBLED.domains)
 
 #: The scopes each row requires; holding any one of them admits the key.
 ROUTE_SCOPES: Dict[RouteKey, FrozenSet[str]] = dict(_ASSEMBLED.scopes)

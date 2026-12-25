@@ -39,7 +39,7 @@ not inline in a node.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
 
 ## The five steps
 
@@ -77,8 +77,8 @@ required. Self-hosted: `make all` prints a key when the stack comes up.
     ```
 
     `native_meeting_id` is the id **inside** the join URL (`abc-defg-hij`), not the whole URL. A URL
-    that isn't a recognizable meeting link is refused with a `422`. Zoom, Teams, and Jitsi work the
-    same way with a different `platform` — see [Send a bot](/how-to/send-a-bot).
+    that isn't a recognizable meeting link is refused with a `422`. Teams works the
+    same way with a different `platform`; Zoom and Jitsi need the whole `meeting_url`, and `platform` with `native_meeting_id` alone is refused with `422` — see [Send a bot](/how-to/send-a-bot).
 
     On Meet and Teams the bot may sit in the lobby until a host admits it.
   </Step>
@@ -99,7 +99,7 @@ required. Self-hosted: `make all` prints a key when the stack comes up.
     {
       "segments": [
         { "speaker": "Jane Liu", "text": "Let's lock the renewal pricing by July 1.",
-          "start": 12.4, "end": 15.1, "language": "en", "completed": true, "confidence": 0.93 }
+          "start": 12.4, "end": 15.1, "language": "en", "completed": true }
       ]
     }
     ```
@@ -131,8 +131,8 @@ Everything above works unchanged against a self-hosted deployment; only `API_BAS
 constraint is reachability:
 
 - **n8n and Vexa on the same host** — point n8n at `http://localhost:18056`.
-- **n8n in Docker, Vexa on the host** — `http://host.docker.internal:18056`, or put both on one
-  Docker network and use the gateway's service name.
+- **n8n in Docker, Vexa on the host** — the gateway's host port listens on `127.0.0.1` only, so on Linux a container does not reach it as `http://host.docker.internal:18056`: put both on one
+  Docker network and use the gateway's service name (`http://gateway:8000`).
 - **n8n cloud, Vexa self-hosted** — the gateway must be reachable from the internet over HTTPS.
   Terminate TLS at a reverse proxy in front of it; don't expose the gateway port directly.
 

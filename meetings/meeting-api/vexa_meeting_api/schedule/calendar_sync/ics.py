@@ -67,7 +67,7 @@ def parse_ics(text: str, *, now: datetime,
               lookback_s: float = DEFAULT_LOOKBACK_S,
               redact_values: tuple[str, ...] = (),
               changeover: Optional[tuple] = None) -> dict:
-    """Parse an ICS feed → ``{"events": [PlannedEvent], "cancelled_uids": [uid]}``.
+    """Parse an ICS feed → ``{"events": [PlannedEvent], "cancelled_uids": [uid], "since": start of the window}``.
 
     PlannedEvent = ``{uid, title, scheduled_at, platform, native_meeting_id, meeting_url}`` —
     ONE per UID (the next upcoming occurrence). Events WITHOUT a recognizable meeting link
@@ -78,8 +78,8 @@ def parse_ics(text: str, *, now: datetime,
 
     ``changeover``: the deployment moves from stepping series in UTC to the event's own timezone
     (``local_time_changeover``). An event then carries the other time its occurrence may have been planned
-    at as ``also_at``. The result carries ``since``, the start of the window, and ``quiet_uids``, the series
-    that are in the calendar with no date in the window: the other reading may have one."""
+    at as ``also_at``. The result carries ``quiet_uids``, the series that are in the calendar with no date in
+    the window: the other reading may have one."""
     from icalendar import Calendar
 
     window_start = now - timedelta(seconds=lookback_s)
@@ -151,7 +151,7 @@ def parse_ics(text: str, *, now: datetime,
         occurrence, comp, also_at = min(candidates, key=lambda t: t[0])
 
         link = _pick_meeting_link(comp)
-        # no recognizable link → import LINK-LESS (fail loud; the terminal shows "no link")
+        # no recognizable link → import LINK-LESS (fail loud; the dashboard shows "no link")
         platform, native_id, url = link if link else (None, None, None)
         # the joinable link is stored and handed to the bot, which joins as a guest: a host-only
         # token (`zak`) on it would be stored for nothing and echoed by everything that reads it
@@ -176,7 +176,6 @@ def parse_ics(text: str, *, now: datetime,
             "metadata": event_metadata,
             **({"also_at": also_at.isoformat()} if also_at else {}),
         })
-    return {"events": events, "cancelled_uids": cancelled,
+    return {"events": events, "cancelled_uids": cancelled, "since": window_start.isoformat(),
             **({"unreadable_uids": unreadable} if unreadable else {}),
-            **({"quiet_uids": quiet} if changeover else {}),
-            **({"since": window_start.isoformat()} if changeover or unreadable else {})}
+            **({"quiet_uids": quiet} if changeover else {})}

@@ -107,3 +107,29 @@ def test_a_meeting_nobody_asked_to_delete_keeps_its_artifacts_when_it_ends():
                       "timestamp": "2026-10-14T10:05:00.000Z"})
     assert "artifact_deletion" not in store._meetings[mid]["data"]
     assert storage.blobs
+
+
+@pytest.mark.parametrize("stop_answer, bot, said", [
+    (422, "not_asked", "could not be asked to leave"),
+    (503, "shutting_down", "being shut down"),
+])
+def test_a_scheduled_delete_whose_bot_cannot_be_asked_to_leave_answers_202_and_says_so(stop_answer, bot, said):
+    """The deletion is recorded before the bot is asked, and completes at the end either way: a stop
+    that cannot be sent is no failed delete. When the command bus is down the stop still shuts the
+    bot down, and the answer says that rather than that it was not asked."""
+    from fastapi import HTTPException
+
+    from vexa_meeting_api.meeting.record.delete import MeetingDeletion, scheduled_body
+    from vexa_meeting_api.outputs.transcripts.ports import DELETE_WHEN_ENDED_FIELD
+
+    async def stopper(*_a):
+        raise HTTPException(status_code=stop_answer, detail="cannot ask the bot")
+
+    store = InMemoryTranscriptStore()
+    mid = store.seed_meeting(user_id=OWNER, platform="google_meet", native_meeting_id=NATIVE, status="active")
+    deletion = MeetingDeletion(store, None, lambda *a, **k: {}, meeting_stopper=stopper)
+    receipt = asyncio.run(deletion.delete(OWNER, mid))
+    assert receipt == {"kind": "deferred", "bot": bot}
+    assert store._meetings[mid]["data"].get(DELETE_WHEN_ENDED_FIELD)
+    detail = scheduled_body(mid, bot=receipt["bot"])["detail"]
+    assert said in detail and "is leaving" not in detail

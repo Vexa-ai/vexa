@@ -105,16 +105,17 @@ def render_tool_error(status_code: int, body_text: str) -> str:
     return "\n".join(lines)
 
 
-#: The pin this service's two library seams are true of. Spelled here as well as in `pyproject.toml`
+#: The pin this service's library seams are true of. Spelled here as well as in `pyproject.toml`
 #: so the boot message can name it.
 FASTAPI_MCP_PIN = "fastapi-mcp==0.4.0"
 
 
-def require_library_seam(mcp: Any, attribute: str) -> None:
+def require_library_seam(mcp: Any, attribute: str,
+                         purpose: str = "this service wraps it to decide what an agent reads on a tool call") -> None:
     """Fail the boot, naming the attribute, when the pinned library stops carrying a seam we wrap.
 
-    THIS SERVICE WRAPS TWO PRIVATE ATTRIBUTES of `fastapi-mcp` — `_request` here and
-    `_execute_api_tool` in `notices` — because both are the only points where what an agent reads is
+    THIS SERVICE WRAPS PRIVATE ATTRIBUTES of `fastapi-mcp`. Two decide what an agent reads —
+    `_request` here and `_execute_api_tool` in `notices` — because both are the only points where that is
     decided, and wrapping them leaves the success path, the headers, the mount and the argument
     handling the library's. A private attribute carries no compatibility promise, so the dependency
     is PINNED to an exact version (see :data:`FASTAPI_MCP_PIN`), not to a range: a rename inside what
@@ -125,12 +126,14 @@ def require_library_seam(mcp: Any, attribute: str) -> None:
     quietly. Without it the failure is an `AttributeError` from the middle of `create_app`, naming
     a line rather than the contract — and if anyone ever softened that to a `getattr` default, the
     service would boot and simply stop rendering refusals structurally, which is the silent version
-    of the same defect.
+    of the same defect. `streamable_http` holds the seams it reads of the HTTP transport
+    (`TRANSPORT_SEAMS`) and the session manager's `_task_group` to the same check, with its own
+    ``purpose``.
     """
     if not hasattr(mcp, attribute):
         raise RuntimeError(
-            f"{type(mcp).__name__}.{attribute} is gone: this service wraps it to decide what an "
-            f"agent reads on a tool call. The dependency is pinned to {FASTAPI_MCP_PIN} precisely "
+            f"{type(mcp).__name__}.{attribute} is gone: {purpose}. "
+            f"The dependency is pinned to {FASTAPI_MCP_PIN} precisely "
             "because it is a private attribute — re-read the library's call path and re-point the "
             "wrapper before moving the pin.")
 

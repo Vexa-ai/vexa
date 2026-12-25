@@ -13,12 +13,27 @@ from .gateway import Gateway
 from .link_parser import ParseMeetingLinkResponse, parse_meeting_url
 from .paths import path_segment
 from .tool_models import (_DB_ID_DESC, _DELETE_ASKED_DESC, _DELETE_REFUSED, _ID_DESC, _LEGACY_ID_DESC,
-                          _LEGACY_PLATFORM_DESC, _PLATFORM_DESC, VALID_PLATFORMS, AnnotateMeeting,
+                          _LEGACY_PLATFORM_DESC, _PLATFORM_DESC, _PLATFORM_FILTER_DESC, VALID_PLATFORMS, AnnotateMeeting,
                           OpenBrowserSession, ParseMeetingLinkRequest, RequestMeetingBot, SpeakInMeeting,
                           UpdateBotConfig, VerifyBotAccount)
 
 #: The most segments one transcript answer carries (see the paging note in the tool).
 TRANSCRIPT_PAGE = 200
+
+
+#: How long the lookup after a refused request waits: the tool answers at most this long after the
+#: request itself has answered.
+LOOKUP_TIMEOUT_S = 10.0
+
+#: The meeting statuses in which a bot is in the meeting or on its way in (meeting-api's running statuses,
+#: without ``stopping``: that bot is leaving).
+BOT_IN_MEETING_STATUSES = frozenset({
+    "requested", "joining", "awaiting_admission", "needs_help", "needs_human_help", "active",
+})
+
+#: A bot the person asked for that waits for a free place: meeting-api refuses a second request for
+#: its meeting as it does for a running one.
+BOT_WAITING_STATUSES = frozenset({"queued"})
 
 
 def with_meeting_refs(result: Any) -> Any:
@@ -144,16 +159,22 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
         try:
             return await make_request("POST", url, api_key, payload)
         except HTTPException as e:
-            # Common idempotency case: the meeting already exists for this key.
+            # A 409 is a bot already in this meeting or waiting for it, or another refusal (a stop
+            # that wins, a stored sign-in busy elsewhere). Its detail always goes back;
+            # `already_exists` and the meeting only when a bot runs in it or waits for it, `refused`
+            # otherwise.
             if e.status_code == 409:
-                meetings = await make_request("GET", f"{base_url}/meetings", api_key)
                 platform = payload.get("platform")
                 native = payload.get("native_meeting_id")
-                if isinstance(meetings, list):
-                    for m in meetings:
-                        if isinstance(m, dict) and m.get("platform") == platform and m.get("native_meeting_id") == native:
-                            return {"status": "already_exists", "meeting": m}
-                return {"status": "already_exists", "detail": getattr(e, "detail", None)}
+                detail = getattr(e, "detail", None)
+                meetings = await make_request("GET", f"{base_url}/meetings", api_key, params={"platform": platform},
+                                              timeout=LOOKUP_TIMEOUT_S)
+                rows = meetings.get("meetings") if isinstance(meetings, dict) else None
+                for m in rows if isinstance(rows, list) else []:
+                    if (isinstance(m, dict) and m.get("platform") == platform and m.get("native_meeting_id") == native
+                            and m.get("status") in BOT_IN_MEETING_STATUSES | BOT_WAITING_STATUSES):
+                        return {"status": "already_exists", "detail": detail, "meeting": m}
+                return {"status": "refused", "detail": detail}
             raise
 
     # `get_bot_status` and `get_recording` are meetings' own tools now (meetings/meeting-api/mcp.tools.v1.json,
@@ -203,7 +224,7 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
         limit: Optional[int] = Query(20, ge=1, le=100, description="Max meetings to return (default 20)"),
         offset: Optional[int] = Query(0, ge=0, description="Number of meetings to skip"),
         status: Optional[str] = Query(None, description="Filter by status: active, completed, failed"),
-        platform: Optional[str] = Query(None, description="Filter by platform: google_meet, teams, zoom"),
+        platform: Optional[str] = Query(None, description=_PLATFORM_FILTER_DESC),
         metadata_filter: Optional[str] = Query(
             None,
             description=(

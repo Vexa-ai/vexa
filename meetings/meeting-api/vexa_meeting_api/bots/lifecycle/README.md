@@ -46,5 +46,6 @@ The table is in `status.py`. The meeting row has two more statuses, which the bo
 | `provenance.py` | which services a run used, as facts that name no person |
 | `recording_fault.py` | recording was on and nothing was recorded: the kind and the cause, bounded |
 | `transcript_gaps.py` | audio the bot captured and never transcribed, bounded and counted |
+| `audio_levels.py` | how loud a call was: numbers only, bounded, unknown keys refused |
 
 Read `status.py` first, then `sink.py`, `callbacks/apply.py`, `stop/router.py` and `reconcile/`.

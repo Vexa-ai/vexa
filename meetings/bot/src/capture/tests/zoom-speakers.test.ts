@@ -38,6 +38,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { startCaptureBridge } from '../bridge.js';
+import { createRefusalGate } from '../../refusal/gate.js';
 import type { Invocation } from '../../config/index.js';
 import type { BotPipeline } from '../../transcription/lane.js';
 import type { RemoteAudioActivityTap } from '../../orchestrator/aloneness/activity-tap.js';
@@ -153,7 +154,7 @@ let elapsedMs = 0;
 Date.now = () => epoch + elapsedMs;
 Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => elapsedMs } });
 const t0 = Date.now();
-const stop = await startCaptureBridge(page, inv, pipeline, telemetry, undefined, activity);
+const stop = await startCaptureBridge(page, inv, pipeline, createRefusalGate(), telemetry, undefined, activity);
 
 // The resolver the bridge built from the bundle — wrap it to observe what reaches it, delegating so
 // the real algorithm still runs.

@@ -31,7 +31,7 @@ print(f"calm-prune: removed nodes {sorted(dropped)}")
 PY
 fi
 
-# Drop the internal "observe" script (pointed into the purged meetings/shared/checks/eval).
+# Drop the internal "observe" script from the carved package.json.
 if [ -f package.json ]; then
   if command -v jq >/dev/null; then
     tmp=$(mktemp); jq 'del(.scripts.observe)' package.json > "$tmp" && mv "$tmp" package.json

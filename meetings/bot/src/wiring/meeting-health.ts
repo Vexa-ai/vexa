@@ -9,14 +9,19 @@ import type { SecondEntryReport } from '../join/second-entry.js';
 import type { AlonenessSource } from '../orchestrator/ports.js';
 import {
   captureFaultLeaveFault, createDeafLaneMonitor, createRemoteAudioActivityTap, createSilenceAlonenessSource,
-  deafLaneFault, resolveAloneSilenceWindowMs, resolveNeverHeardWindowMs, type DeafLaneMonitor, type RemoteAudioActivityTap,
+  deafLaneFault, resolveAloneSilenceWindowMs, resolveNeverHeardWindowMs, resolvePeopleStillHereWindowMs, type DeafLaneMonitor,
+  type RemoteAudioActivityTap,
 } from '../orchestrator/aloneness/index.js';
 import {
   createRetainedContextCollector, retainsParticipants, type RetainedContextCollector,
 } from '../orchestrator/retained-context.js';
 import {
-  createSttFaultReporter, describeGaps, mergeDegraded, transcriptGapsReport, type BotPipeline, type SttFaultReporter,
+  audioLevelsReport, createSttFaultReporter, describeGaps, mergeDegraded, transcriptGapsReport, type BotPipeline,
+  type MissingRange, type SttFaultReporter,
 } from '../transcription/index.js';
+
+/** A source that flaps must not grow the list without end; the terminal event carries fewer anyway. */
+const MAX_SOURCE_GAPS = 500;
 
 export interface MeetingHealth {
   activity: RemoteAudioActivityTap;
@@ -32,8 +37,10 @@ export interface MeetingHealth {
   setCaptureRepair(restart: () => void): void;
   /** Where to read whether the bot entered the call a second time, and why. */
   setSecondEntry(read: () => SecondEntryReport | undefined): void;
-  /** What degraded the meeting, for the terminal event: a recording that holds nothing, the speech-to-text faults, and
-   *  every stretch of audio a lane will never transcribe. */
+  /** Sound the source says it lost before it reached the lane. */
+  recordGap(range: MissingRange): void;
+  /** What degraded the meeting, for the terminal event: a recording that holds nothing, the speech-to-text faults,
+   *  every stretch of audio a lane will never transcribe, and how loud the call was (numbers only). */
   degraded(recording?: { report(): Record<string, unknown> | undefined }): Record<string, unknown> | undefined;
   stop(): void;
 }
@@ -47,22 +54,26 @@ export function wireMeetingHealth(inv: Invocation, env: NodeJS.ProcessEnv): Meet
   }) : undefined;
   const activity = createRemoteAudioActivityTap();
   let engine: BotPipeline | undefined;
+  const sourceGaps: MissingRange[] = [];
   let restartCapture: (() => void) | undefined;
   let secondEntry: () => SecondEntryReport | undefined = () => undefined;
 
   const aloneSilenceWindowMs = resolveAloneSilenceWindowMs(inv.automaticLeave?.everyoneLeftTimeout, env);
   const neverHeardWindowMs = resolveNeverHeardWindowMs(
-    inv.platform, inv.automaticLeave?.everyoneLeftTimeout, aloneSilenceWindowMs, env);
+    inv.platform, inv.automaticLeave?.everyoneLeftTimeout, aloneSilenceWindowMs, env, undefined, !!inv.source);
+  const peopleStillHereWindowMs = resolvePeopleStillHereWindowMs(
+    inv.automaticLeave?.everyoneLeftTimeout, aloneSilenceWindowMs, env);
   const aloneness = createSilenceAlonenessSource({
     activity,
     windowMs: aloneSilenceWindowMs,
     neverHeardWindowMs,
+    peopleStillHereWindowMs,
     onCaptureFault: () => restartCapture?.(),
     // The meeting then ends `left_alone`; this fault tells that leave apart from a room that emptied.
     onCaptureFaultLeave: (i) => sttFaults.record(captureFaultLeaveFault(i)),
   });
   console.log(`[bot] aloneness: silence adapter + deaf-capture guard enabled (window_ms=${aloneSilenceWindowMs},`
-    + ` never_heard_window_ms=${neverHeardWindowMs ?? 'none'})`);
+    + ` never_heard_window_ms=${neverHeardWindowMs ?? 'none'}, people_still_here_window_ms=${peopleStillHereWindowMs ?? 'none'})`);
 
   const deafLane = createDeafLaneMonitor({
     activity,
@@ -77,13 +88,14 @@ export function wireMeetingHealth(inv: Invocation, env: NodeJS.ProcessEnv): Meet
     setEngine(e) { engine = e; },
     setCaptureRepair(restart) { restartCapture = restart; },
     setSecondEntry(read) { secondEntry = read; },
+    recordGap(range) { if (sourceGaps.length < MAX_SOURCE_GAPS) sourceGaps.push(range); },
     degraded(recording) {
-      const ranges = engine?.missingRanges?.() ?? [];
+      const ranges = [...(engine?.missingRanges?.() ?? []), ...sourceGaps];
       const line = describeGaps(ranges);
       if (line) console.error(line);
       const again = secondEntry();
       return mergeDegraded(recording?.report(), sttFaults.report(), transcriptGapsReport(ranges),
-        again ? { second_entry: again } : undefined);
+        audioLevelsReport(engine?.audioLevels?.()), again ? { second_entry: again } : undefined);
     },
     stop: stopDeafLane,
   };

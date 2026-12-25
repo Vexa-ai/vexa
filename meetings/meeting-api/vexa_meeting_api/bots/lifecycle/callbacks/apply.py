@@ -1,10 +1,12 @@
 """The one entry every status change goes through: check, advance, persist, close, announce.
 
-Both doors, and every sweep that ends a meeting, come here. Only the check and the advance can refuse the event.
-Everything after them is best-effort and logged: a bot's callback must not fail on a side effect.
+Both doors, and every sweep that ends a meeting, come here. The check and the advance can refuse the event, and
+a meeting store that cannot be reached asks for it again. Everything after the write is best-effort and logged: a
+bot's callback must not fail on a side effect.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, Optional
 
 import jsonschema
@@ -20,7 +22,7 @@ from vexa_meeting_api.bots.lifecycle.sink import StatusChange
 from vexa_meeting_api.bots.lifecycle.status import IllegalTransition, TransitionSource, moves_row_forward
 from vexa_meeting_api.bots.lifecycle.status_webhook import build_status_change_envelope
 from vexa_meeting_api.machinery.infra import metrics
-from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.machinery.infra.logs import fault_name, log_event
 from vexa_meeting_api.meeting.record.retained_context import with_sanitized_context
 
 SPAN = "lifecycle.callback"
@@ -36,7 +38,8 @@ async def apply_lifecycle_event(
     """Apply one lifecycle.v1 event and run everything that follows from it. Answers a status and a body:
 
     200 `accepted`; 200 `ignored` for a bot that is no longer its meeting's newest; 422 for a body that breaks
-    the contract; 409 for a move the state machine does not allow. `force_terminal_on_destroy` lets a
+    the contract; 409 for a move the state machine does not allow; 503 when the move could not be stored, so
+    the sender sends it again. `force_terminal_on_destroy` lets a
     workload the runtime confirmed gone end its meeting from any status that is not an end.
     """
     body = with_sanitized_context(body)
@@ -48,7 +51,7 @@ async def apply_lifecycle_event(
 
     await _restore_record(parts, body)
     try:
-        change = await _advance(parts, body, transition_source, force_terminal_on_destroy)
+        change = _unstored_again(await _advance(parts, body, transition_source, force_terminal_on_destroy))
         # Made before the record grows by what closing the meeting adds to it.
         status_change = None if change.no_op else build_status_change_envelope(change)
         row, ahead = (None, None) if change.no_op else await _persist(parts, change)
@@ -56,6 +59,8 @@ async def apply_lifecycle_event(
             change = _take_row(parts, body, change, ahead, transition_source, force_terminal_on_destroy)
     except IllegalTransition as refused:
         return 409, illegal(refused)
+    except _NotStored:
+        return 503, {"status": "error", "detail": "the status could not be stored; send it again"}
 
     if change.no_op:
         # A repeat (the bot sends its end up to three times) is acknowledged and sends nothing twice.
@@ -70,6 +75,8 @@ async def apply_lifecycle_event(
         await announce(parts, change, status_change, row)
 
     log_advanced(change)
+    if change.record.is_terminal:
+        parts.sink.store.forget(change.record.connection_id)
     return 200, accepted(change)
 
 
@@ -95,7 +102,7 @@ async def _superseded(parts: CallbackParts, body: dict) -> bool:
     try:
         is_newest = await newest(session_uid=connection_id)
     except Exception as e:  # noqa: BLE001
-        _warn("lifecycle_newest_check_failed", error=str(e))
+        _warn("lifecycle_newest_check_failed", error=fault_name(e))
         return False
     if is_newest is not False:
         return False
@@ -145,13 +152,15 @@ async def _stored_state(parts: CallbackParts, connection_id: str, failed_event: 
     try:
         return await parts.meetings.get_lifecycle_state_by_session(session_uid=connection_id)
     except Exception as e:  # noqa: BLE001
-        _warn(failed_event, error=str(e))
+        _warn(failed_event, error=fault_name(e))
         return None
 
 
 async def _persist(parts: CallbackParts, change: StatusChange) -> tuple[Optional[dict], Optional[dict]]:
     """Write the move to the meeting row, unless the row is at or past it: `(the row written, the state of a
-    row that is ahead)`. Both None when the write failed or no row has this session.
+    row that is ahead)`. Both None when no row has this session, or when the store refused the write: the same
+    write would be refused again. A store that could not be reached raises `_NotStored` and marks the record,
+    so the sender's repeat of the event writes the move again.
 
     The row decides, under its lock: this replica's record may be behind what another one has stored.
     """
@@ -160,9 +169,15 @@ async def _persist(parts: CallbackParts, change: StatusChange) -> tuple[Optional
 
     try:
         row = await write_record(parts, change, change.record.data, only_over=forward)
-    except Exception as e:  # noqa: BLE001
+    except ConnectionError as e:
         _warn("lifecycle_persist_failed", error=str(e))
+        change.record.unstored = (change.old_status, change.new_status)
+        raise _NotStored() from e
+    except Exception as e:  # noqa: BLE001
+        _warn("lifecycle_persist_failed", error=fault_name(e))
+        change.record.unstored = None
         return None, None
+    change.record.unstored = None
     if isinstance(row, dict):
         return row, None
     stored = await _stored_state(parts, change.record.connection_id, "lifecycle_refresh_failed")
@@ -190,7 +205,19 @@ async def _keep_first_audio_report(parts: CallbackParts, change: StatusChange) -
             session_uid=rec.connection_id, status="active",
             data={"bot_hot_ran": {**rec.bot_hot_ran, "joined": True}}, only_from="active")
     except Exception as e:  # noqa: BLE001
-        _warn("bot_hot_audio_persist_failed", error=str(e))
+        _warn("bot_hot_audio_persist_failed", error=fault_name(e))
+
+
+def _unstored_again(change: StatusChange) -> StatusChange:
+    """A repeat of a move whose write failed is that move again."""
+    unstored = change.record.unstored
+    if change.no_op and unstored is not None and unstored[1] == change.new_status:
+        return replace(change, old_status=unstored[0], no_op=False, hot_report=False)
+    return change
+
+
+class _NotStored(Exception):
+    """The move was not written to the meeting row."""
 
 
 def illegal(refused: IllegalTransition) -> dict:

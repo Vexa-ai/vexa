@@ -8,7 +8,7 @@ violate the active-row unique index. Importing only the next occurrence sidestep
 EVERY upcoming event
 imports. Events with a RECOGNIZABLE meeting link (Meet/Zoom/Teams via ``meeting.record.meeting_link``)
 import armed; events WITHOUT one import as LINK-LESS planned rows (``platform='unknown'``,
-no native id) so the terminal can render the honest "bot not armed — no link" state instead of
+no native id) so the dashboard can render the honest "bot not armed — no link" state instead of
 the event silently vanishing. A link appearing in a later feed sweep arms the existing row.
 ``STATUS:CANCELLED`` events and UIDs that vanish from the feed cancel their still-planned row;
 a row the bot FSM owns (live/completed) is NEVER touched by sync.
@@ -16,7 +16,10 @@ a row the bot FSM owns (live/completed) is NEVER touched by sync.
 Two DIFFERENT events on one link (a standing room reused by a second invite) cannot both hold it:
 the active-row index allows one row per link. The armed event that starts first holds it; the other
 keeps a LINK-LESS row marked ``auto_join_waiting``, and takes the link on the sweep after the holder
-is over (``_ranks_before``, ``claim_link``).
+is over (``_ranks_before``, ``claim_link``). A meeting the user planned by hand for another time takes its
+place in that line: an armed event before it gets the link, and the plan, its time unchanged, gets the link back
+when that event is over (``return_links``). One planned for the event's own time, or for no time, is that
+event's and is adopted.
 
 Adoption by link is by (platform, native) over EVERY non-terminal row, intent AND live. An
 imported event whose meeting is already running attaches its calendar identity to that live row
@@ -54,13 +57,14 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from vexa_meeting_api.meeting.retention.hold import PLAN_CONTENT, HoldRefusal
 from vexa_meeting_api.schedule.calendar_sync.occurrences import as_utc, parse_iso
 from vexa_meeting_api.schedule.calendar_sync.past_runs import (
     TERMINAL, attempt_reset, finished_row, follows_a_finished, is_later, is_over, spent_attempt,
 )
 from vexa_meeting_api.schedule.calendar_sync.sources import (
-    attach_live_source, auto_join_user_set, calendar_sources, is_managed, is_other_event, replace_source,
-    source_entry, source_updates, switched_off,
+    at_the_users_time, attach_live_source, auto_join_user_set, calendar_sources, is_managed, is_other_event,
+    outlives_its_event, replace_source, source_entry, source_updates, switched_off,
 )
 
 log = logging.getLogger(__name__)
@@ -99,6 +103,35 @@ LINK_IN_USE = {
 }
 
 
+def _waiting_with_link(row: dict) -> dict:
+    """What a user's own plan carries while an event has its link. No feed says that link again, so the
+    row remembers it; it is this meeting's own link, which its readers saw before."""
+    data = row.get("data") or {}
+    return {**LINK_IN_USE, "link": {"platform": row.get("platform"),
+                                    "native_meeting_id": row.get("native_meeting_id"),
+                                    "constructed_meeting_url": data.get("constructed_meeting_url")}}
+
+
+def _waits(data: dict) -> bool:
+    waiting = data.get("auto_join_waiting")
+    return isinstance(waiting, dict) and waiting.get("code") == LINK_IN_USE["code"]
+
+
+def _remembered(data: dict) -> dict:
+    """The link a waiting plan gets back; empty for a calendar's own row, whose feed says it."""
+    return (data["auto_join_waiting"].get("link") or {}) if _waits(data) else {}
+
+
+async def _update_plan(store, user_id: int, meeting_id: int, updates: dict) -> Optional[dict]:
+    """Bring a plan in line with its event. Under a legal hold its title and its people stay as they are, and the
+    rest, its time and its link, still follows the calendar. None when that leaves nothing to write."""
+    try:
+        return await store.update_planned_meeting(user_id, meeting_id, updates)
+    except HoldRefusal:
+        allowed = {key: value for key, value in updates.items() if key not in PLAN_CONTENT}
+        return await store.update_planned_meeting(user_id, meeting_id, allowed) if allowed else None
+
+
 async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: bool = True,
                     calendar_id: Optional[str] = None,
                     calendar_name: Optional[str] = None,
@@ -112,9 +145,10 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
 
     Rules: a legacy row is matched by ``data.calendar_uid``; plural feeds match the tuple
     ``(calendar connection id, UID)`` carried in ``data.calendar_sources``. An INTENT-status row follows the feed
-    (time/title/link moves, cancellation); a row the bot FSM owns is NEVER touched; a feed event
-    colliding with a MANUALLY planned row for the same (platform, native) ADOPTS that row (stamps
-    the uid) instead of duplicating it.
+    (time/title/link moves, cancellation), but keeps a time the user set on it until the event itself gets
+    another one; a row the bot FSM owns is NEVER touched; a feed event
+    colliding with a MANUALLY planned row for the same (platform, native) and time ADOPTS that row
+    (stamps the uid) instead of duplicating it.
 
     ``legacy`` marks the ONE connection that inherited the singular pre-plural feed: only its
     sweep claims rows carrying a bare ``calendar_uid``, so a second calendar never cancels them.
@@ -196,6 +230,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
     finished_uids = {ev["uid"] for ev in events if finished_row(finished_rows.get(ev["uid"], ()), ev)}
     # What a series' plan stands for: a finished occurrence says nothing about the plan of a later date.
     feed_times = {ev["uid"]: ev["scheduled_at"] for ev in events if ev["uid"] not in finished_uids}
+    since = as_utc(parse_iso(parsed.get("since")))
     wanted: set = set()   # plans on a link that another event of this feed needs
 
     def index_link(row: dict) -> None:
@@ -210,21 +245,59 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                                "status": row.get("status"),
                                "when": (row.get("data") or {}).get("scheduled_at")})
 
+    def _is_past(when: Any) -> bool:
+        at = as_utc(parse_iso(when))
+        return None not in (at, since) and at < since
+
+    async def release(holder: dict, waiting: Optional[dict]) -> Any:
+        return await _update_plan(store, user_id, holder["id"], {
+            "platform": "unknown", "native_meeting_id": None, "constructed_meeting_url": None,
+            "auto_join_waiting": waiting,
+        })
+
+    async def return_links() -> None:
+        """Give a plan made by hand its link back once no meeting before it needs that link."""
+        for plan in [r for r in rows if r.get("status") in _INTENT and not r.get("shared")]:
+            data = plan.get("data") if isinstance(plan.get("data"), dict) else {}
+            link = _remembered(data)
+            if not link or plan.get("native_meeting_id"):
+                continue
+            holder = next((r for r in rows if not r.get("shared") and r.get("status") not in TERMINAL
+                           and (r.get("platform"), r.get("native_meeting_id"))
+                           == (link["platform"], link["native_meeting_id"])), None)
+            if holder is not None:
+                held = holder.get("data") if isinstance(holder.get("data"), dict) else {}
+                if (holder.get("status") not in _INTENT or not is_managed(held) or _is_past(data.get("scheduled_at"))
+                        or not _ranks_before(True, data.get("scheduled_at"),
+                                             held.get("auto_join") is not False, held.get("scheduled_at"))):
+                    continue
+                released = await release(holder, LINK_IN_USE)
+                if not isinstance(released, dict) or released.get("error"):
+                    continue
+                record_update(released)
+            returned = await _update_plan(store, user_id, plan["id"], dict(link))
+            if isinstance(returned, dict) and not returned.get("error"):
+                record_update(returned)
+
     async def claim_link(ev: dict, holder: dict, auto_join: bool) -> bool:
         """Take ``ev``'s link from the event holding it when ``ev`` ranks before it. True when the
         link is free for ``ev``; otherwise its row waits without one. Never taken from a row
-        the bot FSM owns or one the user planned by hand."""
+        the bot FSM owns. From one the user planned by hand only an armed event takes it, and only
+        an earlier one, unless the plan's time is over."""
         held = holder.get("data") if isinstance(holder.get("data"), dict) else {}
         held_uid = next((s.get("uid") for s in calendar_sources(held) if s.get("id") == calendar_id),
                         held.get("calendar_uid"))
-        held_when = feed_times.get(held_uid) or held.get("scheduled_at")
-        if (holder.get("status") in _INTENT and is_managed(held)
-                and _ranks_before(auto_join, ev["scheduled_at"],
-                                  bool(held.get("auto_join", True)), held_when)):
-            released = await store.update_planned_meeting(user_id, holder["id"], {
-                "platform": "unknown", "native_meeting_id": None, "constructed_meeting_url": None,
-                "auto_join_waiting": LINK_IN_USE,
-            })
+        held_when = (not held.get("calendar_scheduled_at") and feed_times.get(held_uid)) or held.get("scheduled_at")
+        managed = is_managed(held)
+        if managed:
+            yields = _ranks_before(auto_join, ev["scheduled_at"], bool(held.get("auto_join", True)), held_when)
+        else:
+            over = _is_past(held.get("scheduled_at"))
+            yields = over or (auto_join and held_when is not None
+                              and _ranks_before(True, ev["scheduled_at"], True, held_when))
+        if holder.get("status") in _INTENT and yields:
+            waiting = LINK_IN_USE if managed else None if over else _waiting_with_link(holder)
+            released = await release(holder, waiting)
             if isinstance(released, dict) and not released.get("error"):
                 index_link(released)
                 for uid, known in by_uid.items():
@@ -247,6 +320,9 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                 if not is_later(row, ev):
                     by_uid[ev["uid"]] = row  # a plan for nothing: retired below, like that of a cancelled event
                 continue
+            if outlives_its_event(data, since):
+                continue
+            ev = at_the_users_time(ev, data)
             updates: dict = {}
             if calendar_id:
                 sources = calendar_sources(data)
@@ -277,7 +353,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                         updates["platform"] = "unknown"
                         updates["native_meeting_id"] = None
                         updates["constructed_meeting_url"] = None
-                    if data.get("auto_join_waiting") != LINK_IN_USE:
+                    if not _waits(data) or _remembered(data).get("native_meeting_id") not in (None, link[1]):
                         updates["auto_join_waiting"] = LINK_IN_USE
             elif data.get("auto_join_waiting"):
                 updates["auto_join_waiting"] = None    # the event has no link any more
@@ -286,15 +362,21 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                 updates["attendees"] = ev.get("attendees") or []
             if not updates:
                 continue
-            updated = await store.update_planned_meeting(user_id, row["id"], updates)
+            updated = await _update_plan(store, user_id, row["id"], updates)
             if isinstance(updated, dict) and not updated.get("error"):
                 index_link(updated)
                 record_update(updated)
             continue
 
-        # no row for this uid — adopt a manual plan on the same link, else create
+        # no row for this uid — adopt a manual plan on the same link for the same time, else create
         # (a link-less event has no native identity to adopt by — always creates)
         manual = by_native.get(link) if ev["native_meeting_id"] else None
+        if ev["native_meeting_id"] and (manual is None or is_other_event(manual, ev, calendar_id)):
+            # An earlier event may have the link of the plan this event joins.
+            manual = next((r for r in rows if r.get("status") in _INTENT and not r.get("shared")
+                           and (known := _remembered(r.get("data") or {}))
+                           and (known["platform"], known["native_meeting_id"]) == link
+                           and not is_other_event(r, ev, calendar_id)), manual)
         if finished and manual is not None and manual.get("status") in _INTENT:
             continue  # that plan is for another date: moving it here would send a bot to a finished one
         shared_with = manual if manual is not None and is_other_event(manual, ev, calendar_id) else None
@@ -302,6 +384,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             if manual.get("status") in _INTENT:
                 wanted.add(manual["id"])
                 manual_data = manual.get("data") or {}
+                ev = at_the_users_time(ev, manual_data)
                 sources = calendar_sources(manual_data)
                 if calendar_id:
                     source = source_entry(
@@ -317,21 +400,19 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                     )
                 else:
                     source_patch = {"calendar_uid": ev["uid"]}
-                adopted = await store.update_planned_meeting(user_id, manual["id"], {
-                    **source_patch,
-                    "scheduled_at": ev["scheduled_at"],
-                    **attempt_reset(manual_data, ev["scheduled_at"]),
-                })
+                if manual_data.get("scheduled_at") != ev["scheduled_at"]:
+                    source_patch["scheduled_at"] = ev["scheduled_at"]
+                    source_patch.update(attempt_reset(manual_data, ev["scheduled_at"]))
+                adopted = await _update_plan(store, user_id, manual["id"], source_patch)
                 if isinstance(adopted, dict) and not adopted.get("error"):
-                    by_uid_row = dict(adopted)
-                    by_native[(ev["platform"], ev["native_meeting_id"])] = by_uid_row
+                    index_link(adopted)
                     _remember(rows, adopted)
                     out["updated"].append({"id": adopted["id"], "native": adopted.get("native_meeting_id"),
                                            "status": adopted.get("status"),
                                            "when": (adopted.get("data") or {}).get("scheduled_at")})
             else:
                 # an FSM row on that link (live/joining/stopping) — it IS this event's meeting.
-                # Stamp the calendar identity onto it so the terminal shows the link and the next
+                # Stamp the calendar identity onto it so the dashboard shows the link and the next
                 # sweep matches it by UID; never create a sibling the auto-join sweep would send a
                 # SECOND bot for, and never touch status / auto_join / scheduled_at.
                 attached = await attach_live_source(
@@ -416,9 +497,11 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             continue
         data = row.get("data") if isinstance(row.get("data"), dict) else {}
         at = as_utc(parse_iso(data.get("scheduled_at")))
-        still_ahead = at is not None and "since" in parsed and at >= as_utc(parse_iso(parsed["since"]))
+        still_ahead = None not in (at, since) and at >= since
         if uid in unreadable_uids and still_ahead:
             continue    # when the event happens is unknown, so what is planned stays until its time is over
+        if uid not in parsed.get("cancelled_uids", ()) and outlives_its_event(data, since):
+            continue
         if calendar_id:
             sources = calendar_sources(data)
             remaining = [source for source in sources if source.get("id") != calendar_id]
@@ -431,8 +514,8 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                 )
                 if not remaining and not managed:
                     patch.pop("auto_join", None)
-                updated = await store.update_planned_meeting(
-                    user_id, row["id"], patch,
+                updated = await _update_plan(
+                    store, user_id, row["id"], patch,
                 )
                 if isinstance(updated, dict) and not updated.get("error"):
                     _remember(rows, updated)
@@ -446,11 +529,19 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
             # wants no bot for it. So it stays until its time is over.
             if still_ahead:
                 continue
-        deleted = await store.delete_planned_meeting(user_id, row["id"])
+        try:
+            deleted = await store.delete_planned_meeting(user_id, row["id"])
+        except HoldRefusal:
+            # The plan stays while a legal hold covers it, and sends no bot to a link whose event is gone;
+            # a later sync cancels it.
+            await _update_plan(store, user_id, row["id"], {"auto_join": False})
+            continue
         if deleted:
             _forget(rows, row["id"])
             out["cancelled"].append({"id": row["id"], "native": row.get("native_meeting_id"),
                                      "status": "deleted", "when": None})
+
+    await return_links()
 
     out["counts"] = {k: len(v) for k, v in out.items() if isinstance(v, list)}
     return out

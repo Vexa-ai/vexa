@@ -1,28 +1,19 @@
 #!/bin/sh
-# pre-push — the gate suite is the bar (ARCHITECTURE.md P9): no push that isn't
+# pre-push — the gate suite is the bar (P9, shared/docs/docs/governance/architecture.mdx): no push that isn't
 # gate-green. Zero-dependency by design (P17) — a committed hook activated via
 # `core.hooksPath` (the root package.json `prepare` script wires it on install),
 # not husky.
 #
-# This hook does not print a bypass instruction, and that is deliberate
-# (Vexa-ai/vexa#1625) — shared/checks/hooks/tests/pre-push-hook.test.mjs holds the whole file to it. Every
-# failure used to end by naming git's own hook-skipping flag, which three workers hit on
-# 2026-09-06 for a reason that was not a code defect at all: `uv` was installed in
-# ~/.local/bin and the hook's PATH did not contain it, so gate:contract-conformance died
-# on `uv: not found` and the hook's own message taught the move that also skips a REAL
-# conformance break. An environment gap and a broken contract produced the identical
-# instruction. So: resolve the tools first (below), and when one is genuinely absent say
-# how to install it.
+# This hook never names git's flag that skips hooks: that flag skips a real failure too.
+# Its test (tests/pre-push-hook.test.mjs) holds the file to that. A tool it cannot find is named,
+# with how to install it.
 root="$(git rev-parse --show-toplevel)" || exit 1
 cd "$root" || exit 1
-# Git exports GIT_DIR (and sometimes GIT_WORK_TREE/GIT_INDEX_FILE) into hook processes. Anything
-# the gates run that shells out to git — a test that makes its own repository above all — would inherit them
-# and operate on THIS repo with its own tmp cwd as the work tree: a test's `git add -A && git
-# commit` then REWRITES THE BRANCH BEING PUSHED (this once shredded a feature branch with ~180
-# junk commits). This unset is the hook layer's guard.
+# Git exports GIT_DIR and its kin into a hook. A test that makes a repository of its own would
+# inherit them and commit into this one, so they are unset here.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_ALTERNATE_OBJECT_DIRECTORIES
 
-# ── the tools the gates shell out to ────────────────────────────────────────────────── (#1625)
+# ── the tools the gates shell out to ──────────────────────────────────────────────────
 # A hook does not run under the user's login shell: it inherits whatever PATH the caller had, and
 # for a GUI git client, an editor's built-in terminal or an agent shell that is often little more
 # than /usr/bin:/bin. Every user-scoped install therefore goes missing — astral's uv installer

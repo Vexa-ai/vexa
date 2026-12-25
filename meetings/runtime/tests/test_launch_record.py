@@ -40,9 +40,10 @@ def _spec(**fields) -> WorkloadSpec:
 def _start(backend, clock, posted) -> Runtime:
     """A runtime process as it comes up: nothing in memory, then what it finds."""
     runtime = Runtime(backend=backend, profiles={"meeting-bot": Runnable(image="bot")}, grace_sec=0.05, clock=clock)
-    create_app(runtime, callback_queue=CallbackQueue(poster=lambda url, event, _h: posted.append((url, event)) or 200),
-               **KEYS)
+    queue = CallbackQueue(poster=lambda url, event, _h: posted.append((url, event)) or 200)
+    create_app(runtime, callback_queue=queue, **KEYS)
     runtime.adopt()
+    runtime.events_sent = queue.wait_sent          # the events go out from the queue's own thread
     return runtime
 
 
@@ -64,6 +65,7 @@ def test_a_restarted_runtime_tells_the_same_address_and_keeps_profile_and_start(
     cluster.pods["vexa-mtg-1"]["status"] = {
         "phase": "Failed", "containerStatuses": [{"state": {"terminated": {"exitCode": 5}}}]}
     again.get("mtg-1")
+    assert again.events_sent()
     ((url, event),) = posted
     assert (url, event["state"], event["exitCode"]) == (CB, "stopped", 5)
 
@@ -76,6 +78,7 @@ def test_a_restarted_runtime_stops_a_workload_at_its_own_limit_counted_from_its_
     assert Enforcer(again).sweep() == []
     clock.at += 600
     assert Enforcer(again).sweep() == ["mtg-1"]
+    assert again.events_sent()
     assert posted[-1][1]["stopReason"] == StopReason.max_lifetime.value
 
 

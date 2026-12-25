@@ -1,0 +1,13 @@
+{
+  "type": "hello",
+  "version": "participant-audio.v1",
+  "meeting_id": 1234,
+  "platform": "google_meet",
+  "native_meeting_id": "abc-defg-hij",
+  "connection_id": "conn-1",
+  "format": {
+    "encoding": "pcm_s16le",
+    "sample_rate": 16000,
+    "channels": 1
+  }
+}

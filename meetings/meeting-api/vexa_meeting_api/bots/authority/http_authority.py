@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import time
 from datetime import datetime, timezone
 from typing import Optional
@@ -12,11 +13,20 @@ import httpx
 
 from vexa_meeting_api.bots.authority.config import ServiceAuthorityConfig
 from vexa_meeting_api.bots.authority.decision import ServiceAuthorityDecision
-from vexa_meeting_api.bots.authority.errors import ServiceAuthorityUnavailable, ServiceAuthorityUnreachable
+from vexa_meeting_api.bots.authority.errors import (
+    ServiceAuthorityNoVerdict,
+    ServiceAuthorityUnavailable,
+    ServiceAuthorityUnreachable,
+)
 from vexa_meeting_api.bots.authority.request import ServiceAuthorityRequest
 
 HEADER_SIGNATURE = "X-Webhook-Signature"     # "sha256=" + HMAC-SHA256 of "<timestamp>.<body>" with the secret
 HEADER_TIMESTAMP = "X-Webhook-Timestamp"     # unix seconds
+
+#: Answers that refuse the call itself and say nothing about the customer.
+NO_VERDICT_STATUSES = frozenset({401, 403, 404, 429})
+
+logger = logging.getLogger(__name__)
 
 
 class HttpServiceAuthority:
@@ -35,8 +45,8 @@ class HttpServiceAuthority:
 
     async def decide(self, request: ServiceAuthorityRequest) -> ServiceAuthorityDecision:
         """Posts the request and parses the decision. No connection, a timeout or a 5xx raises
-        ServiceAuthorityUnreachable; any other failure (another status outside 2xx, a body the contract
-        does not allow) raises ServiceAuthorityUnavailable."""
+        ServiceAuthorityUnreachable; 401, 403, 404 or 429 raises ServiceAuthorityNoVerdict; any other failure
+        (another status outside 2xx, a body the contract does not allow) raises ServiceAuthorityUnavailable."""
         body = request.to_json_bytes()
         headers = self._signed_headers(body)
         try:
@@ -77,6 +87,10 @@ class HttpServiceAuthority:
         """The 2xx body as a decision for ``request``; enforced only in mode "enforce"."""
         if response.status_code >= 500:
             raise ServiceAuthorityUnreachable(f"authority returned HTTP {response.status_code}")
+        if response.status_code in NO_VERDICT_STATUSES:
+            logger.error("service_authority_call_refused status=%s action=%s: no decision on the customer; "
+                         "check the authority's secret, clock and route", response.status_code, request.action)
+            raise ServiceAuthorityNoVerdict(f"authority refused the call with HTTP {response.status_code}")
         if not 200 <= response.status_code < 300:
             raise ValueError(f"authority returned HTTP {response.status_code}")
         return ServiceAuthorityDecision.from_wire(

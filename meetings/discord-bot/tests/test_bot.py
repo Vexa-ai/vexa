@@ -10,6 +10,8 @@ bot.py needs a live Discord gateway, per its own module docstring, and is not co
 
 import asyncio
 
+import pytest
+
 from discord_bot.bot import _on_connect_task_done
 from discord_bot.contracts import conforms_lifecycle_event
 from discord_bot.session import failed_event
@@ -288,3 +290,285 @@ def test_only_a_person_disconnecting_the_bot_is_an_eviction():
     _on_voice_closed(dropped, 1006)
     assert kicked.calls == [("stop", "evicted")]
     assert dropped.calls == [("fail", "the Discord voice connection closed (1006)")]
+
+
+def test_the_redis_link_that_dies_without_a_word_ends_in_an_error_within_30_s():
+    # A listener blocked on a read hears no error from a lost node or a split network unless the kernel probes the
+    # link; then the read fails and the command listener listens again.
+    import socket
+
+    from discord_bot.bot import _redis_client
+
+    kwargs = _redis_client("redis://redis:6379").connection_pool.connection_kwargs
+    assert kwargs["socket_keepalive"] is True
+    opts = kwargs["socket_keepalive_options"]
+    assert opts[socket.TCP_KEEPIDLE] + opts[socket.TCP_KEEPINTVL] * opts[socket.TCP_KEEPCNT] <= 30
+
+
+# ---- _flush_loop: one failed publish loses one segment, not the rest of the call ------------
+
+
+class _TranscriptThatFailsOnce:
+    def __init__(self):
+        self.calls = 0
+        self.segments = []
+
+    async def publish(self, segment):
+        self.calls += 1
+        if self.calls == 1:
+            raise ConnectionError("Connection reset by peer")
+        self.segments.append(segment)
+
+
+async def test_a_failed_publish_does_not_end_the_flush_loop(monkeypatch):
+    import discord_bot.bot as bot_mod
+    from discord_bot.audio import BYTES_PER_SEC
+    from discord_bot.session import MeetingSession
+
+    monkeypatch.setattr(bot_mod, "FLUSH_POLL_S", 0.01)
+    t = [0.0]
+    transcript = _TranscriptThatFailsOnce()
+
+    async def transcribe(wav, language):
+        return "hello"
+
+    async def name_for(uid):
+        return f"user-{uid}"
+
+    class _Lifecycle:
+        async def emit(self, event):
+            pass
+
+    session = MeetingSession(
+        invocation={"platform": "discord", "connectionId": "c-1"}, lifecycle=_Lifecycle(),
+        transcript=transcript, transcribe=transcribe, name_for=name_for, now=lambda: t[0],
+    )
+    one_second = b"\x00\x00" * (BYTES_PER_SEC // 2)
+    stop_event = asyncio.Event()
+    loop_task = asyncio.create_task(bot_mod._flush_loop(session, stop_event))
+    try:
+        session.on_pcm(1, one_second)
+        t[0] = 10.0
+        async with asyncio.timeout(2):
+            while transcript.calls < 1:
+                await asyncio.sleep(0.01)
+        session.on_pcm(2, one_second)
+        t[0] = 20.0
+        async with asyncio.timeout(2):
+            while not transcript.segments:
+                await asyncio.sleep(0.01)
+    finally:
+        stop_event.set()
+        await asyncio.gather(loop_task, return_exceptions=True)
+    assert [s["speaker_key"] for s in transcript.segments] == ["discord:2"]
+
+
+# ---- _teardown: a speech service that never answers does not hold back the end --------------
+
+
+async def test_teardown_reports_completed_when_the_transcriber_never_answers(monkeypatch):
+    import discord_bot.bot as bot_mod
+    from discord_bot.audio import BYTES_PER_SEC
+    from discord_bot.session import MeetingSession
+
+    monkeypatch.setattr(bot_mod, "STOP_TRANSCRIBE_BUDGET_S", 0.2, raising=False)
+    events = []
+
+    class _Lifecycle:
+        async def emit(self, event):
+            events.append(event)
+
+    class _Transcript:
+        async def publish(self, segment):
+            pass
+
+    async def transcribe_never(wav, language):
+        await asyncio.Event().wait()
+
+    async def name_for(uid):
+        return f"user-{uid}"
+
+    session = MeetingSession(
+        invocation={"platform": "discord", "connectionId": "c-1"}, lifecycle=_Lifecycle(),
+        transcript=_Transcript(), transcribe=transcribe_never, name_for=name_for,
+    )
+    session.on_pcm(1, b"\x00\x00" * (BYTES_PER_SEC // 2))
+    session.request_stop("stopped")
+
+    class _Closer:
+        async def close(self):
+            pass
+
+        async def aclose(self):
+            pass
+
+    async with asyncio.timeout(3):
+        await bot_mod._teardown(
+            session=session, dave_client=None, voice_protocol=None, client=_Closer(),
+            connect_task=None, background_tasks=[], acts_client=None, redis_client=_Closer(),
+        )
+    assert [(e["status"], e.get("completion_reason")) for e in events] == [("completed", "stopped")]
+
+
+@pytest.mark.parametrize("raw, seconds", [(None, 90.0), ("180", 180.0), ("10", 90.0), ("slow", 90.0)])
+def test_the_speech_timeout_is_the_deployments_setting_as_for_the_browser_bot(raw, seconds):
+    from discord_bot.bot import _stt_timeout_s
+
+    assert _stt_timeout_s({} if raw is None else {"BOT_STT_TIMEOUT_SEC": raw}) == seconds
+
+
+# ---- a stop while an utterance is being transcribed -----------------------------------------
+
+
+async def test_an_utterance_in_transcription_at_stop_is_published_once_before_completed(monkeypatch):
+    import discord_bot.bot as bot_mod
+    from discord_bot.audio import BYTES_PER_SEC
+    from discord_bot.session import MeetingSession
+
+    monkeypatch.setattr(bot_mod, "FLUSH_POLL_S", 0.01)
+    t = [0.0]
+    order = []
+    in_transcription = asyncio.Event()
+    answer = asyncio.Event()
+
+    class _Lifecycle:
+        async def emit(self, event):
+            order.append(event["status"])
+
+    class _Transcript:
+        async def publish(self, segment):
+            order.append(segment["speaker_key"])
+
+    async def slow_transcribe(wav, language):
+        in_transcription.set()
+        await answer.wait()
+        return "hello"
+
+    async def name_for(uid):
+        return f"user-{uid}"
+
+    session = MeetingSession(
+        invocation={"platform": "discord", "connectionId": "c-1"}, lifecycle=_Lifecycle(),
+        transcript=_Transcript(), transcribe=slow_transcribe, name_for=name_for, now=lambda: t[0],
+    )
+    stop_event = asyncio.Event()
+    loop_task = asyncio.create_task(bot_mod._flush_loop(session, stop_event))
+    session.on_pcm(1, b"\x00\x00" * (BYTES_PER_SEC // 2))
+    t[0] = 10.0
+    async with asyncio.timeout(2):
+        await in_transcription.wait()
+
+    session.request_stop("stopped")
+    stop_event.set()
+    asyncio.get_running_loop().call_later(0.1, answer.set)
+
+    class _Closer:
+        async def close(self):
+            pass
+
+        async def aclose(self):
+            pass
+
+    async with asyncio.timeout(3):
+        await bot_mod._teardown(
+            session=session, dave_client=None, voice_protocol=None, client=_Closer(),
+            connect_task=None, background_tasks=[loop_task], acts_client=None, redis_client=_Closer(),
+        )
+    assert order == ["discord:1", "completed"]
+
+
+async def test_an_utterance_answered_after_the_stop_budget_never_follows_completed(monkeypatch):
+    import discord_bot.bot as bot_mod
+    from discord_bot.audio import BYTES_PER_SEC
+    from discord_bot.session import MeetingSession
+
+    monkeypatch.setattr(bot_mod, "FLUSH_POLL_S", 0.01)
+    monkeypatch.setattr(bot_mod, "STOP_TRANSCRIBE_BUDGET_S", 0.1)
+    t = [0.0]
+    order = []
+    in_transcription = asyncio.Event()
+    answer = asyncio.Event()
+
+    class _Lifecycle:
+        async def emit(self, event):
+            order.append(event["status"])
+
+    class _Transcript:
+        async def publish(self, segment):
+            order.append(segment["speaker_key"])
+
+    async def slow_transcribe(wav, language):
+        in_transcription.set()
+        await answer.wait()
+        return "hello"
+
+    async def name_for(uid):
+        return f"user-{uid}"
+
+    session = MeetingSession(
+        invocation={"platform": "discord", "connectionId": "c-1"}, lifecycle=_Lifecycle(),
+        transcript=_Transcript(), transcribe=slow_transcribe, name_for=name_for, now=lambda: t[0],
+    )
+    stop_event = asyncio.Event()
+    loop_task = asyncio.create_task(bot_mod._flush_loop(session, stop_event))
+    session.on_pcm(1, b"\x00\x00" * (BYTES_PER_SEC // 2))
+    t[0] = 10.0
+    async with asyncio.timeout(2):
+        await in_transcription.wait()
+
+    session.request_stop("stopped")
+    stop_event.set()
+    asyncio.get_running_loop().call_later(0.3, answer.set)  # after the budget, while the bot disconnects
+
+    class _SlowClient:
+        async def close(self):
+            await asyncio.sleep(0.5)
+
+    class _Redis:
+        async def aclose(self):
+            pass
+
+    async with asyncio.timeout(3):
+        await bot_mod._teardown(
+            session=session, dave_client=None, voice_protocol=None, client=_SlowClient(),
+            connect_task=None, background_tasks=[loop_task], acts_client=None, redis_client=_Redis(),
+        )
+    await asyncio.sleep(0.4)
+    assert order == ["completed"]
+
+
+# ---- run(): a setting the bot cannot start without is reported -------------------------------
+
+
+@pytest.mark.parametrize("missing", ["DISCORD_TOKEN", "nativeMeetingId"])
+async def test_a_missing_start_setting_is_reported_as_failed(monkeypatch, missing):
+    import json
+
+    import discord_bot.bot as bot_mod
+
+    posted = []
+
+    async def post(url, headers, body):
+        posted.append(json.loads(body))
+        return True, 200
+
+    monkeypatch.setattr(bot_mod, "_http_post", post)
+    config = {
+        "platform": "discord", "meetingUrl": "https://discord.com/channels/1/2", "botName": "Vexa",
+        "nativeMeetingId": "2", "redisUrl": "redis://redis:6379", "connectionId": "c-1",
+        "meetingApiCallbackUrl": "http://meeting-api:8080/runtime/callback",
+    }
+    env = {"DISCORD_TOKEN": "x"}
+    if missing == "DISCORD_TOKEN":
+        env = {}
+    else:
+        del config["nativeMeetingId"]
+    env["VEXA_BOT_CONFIG"] = json.dumps(config)
+
+    assert await bot_mod.run(env) == 1
+    # A deployment without its token is our fault, not the request's; the reason is read by the meeting's owner.
+    expected = {"DISCORD_TOKEN": ("join_failure", "this deployment has no Discord bot token"),
+                "nativeMeetingId": ("validation_error", "the meeting names no Discord voice channel")}[missing]
+    assert [(e["status"], e["failure_stage"], e["completion_reason"], e["reason"]) for e in posted] == [
+        ("failed", "requested", *expected)]
+    conforms_lifecycle_event(posted[0])

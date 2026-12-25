@@ -77,9 +77,9 @@ export const zoomInMeetingMarkers = [
   '.footer-button-base__button',
 ];
 
-// ---- Host-not-started / invalid meeting ----
-// When host hasn't started: title="Error - Zoom", text="This meeting link is invalid (3,001)"
-export const zoomInvalidMeetingText = 'This meeting link is invalid';
+// ---- Zoom's error page ----
+// title="Error - Zoom", text such as "This meeting link is invalid (3,001)". Zoom serves it for a link that
+// leads to no meeting and also for a meeting whose host has not started it, so the page does not say which.
 export const zoomInvalidMeetingTitle = 'Error - Zoom';
 
 // ---- Self-refreshing hold page (instead of the pre-join) ----

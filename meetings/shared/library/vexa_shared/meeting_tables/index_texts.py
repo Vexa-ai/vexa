@@ -1,7 +1,8 @@
 """The SQL text that an index and the query it serves must share.
 
-The planner uses an expression index only when its text equals the query's character for character, so
-both sides take the text from here.
+The planner uses an expression index only when its text equals the query's character for character. The
+table declarations and meeting-api's list query both take the text from here; the live-meeting-set fact of
+shared/checks/parity.json holds meeting-api's LIST_PIN_STATUSES, which its in-memory list uses, equal to it.
 """
 from __future__ import annotations
 
@@ -17,8 +18,8 @@ MEETING_EVENT_TIME_SQL = "meeting_event_time(data, start_time, created_at)"
 
 
 def listed_first_sql() -> str:
-    """``(status IN (...))`` over ``LISTED_FIRST_STATUSES``: in the list query's ORDER BY and in the two
-    indexes that serve it."""
+    """``(status IN (...))`` over ``LISTED_FIRST_STATUSES``: the two indexes that serve the list query's
+    ORDER BY."""
     return f"(status IN ({_quoted(LISTED_FIRST_STATUSES)}))"
 
 

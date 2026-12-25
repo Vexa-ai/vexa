@@ -39,6 +39,7 @@ class FakeApi:
         self.config_maps: dict[str, dict] = {}
         self.calls: list[tuple[str, str, Optional[dict], Optional[dict]]] = []
         self.namespaces: list[str] = []
+        self.timeouts: list[Optional[float]] = []
         #: labelSelector → items, answered as given (instead of filtering the stored Pods).
         self.list_answers = list_answers
         #: (method, resource) → (status, reason): that call fails with that Status.
@@ -65,7 +66,8 @@ class FakeApi:
         return self
 
     def __call__(self, method: str, path: str, *, body: Optional[dict] = None,
-                 params: Optional[dict] = None) -> tuple[int, dict]:
+                 params: Optional[dict] = None, timeout: Optional[float] = None) -> tuple[int, dict]:
+        self.timeouts.append(timeout)
         self.calls.append((method, path, copy.deepcopy(params), copy.deepcopy(body)))
         m = _PATH.match(path)
         assert m, f"not a core v1 namespaced path of the backend's: {path}"

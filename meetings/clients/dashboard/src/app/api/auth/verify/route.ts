@@ -67,6 +67,29 @@ function linkRefused(reason: LinkRefusal): NextResponse {
   }
 }
 
+/** What a person is told once the link is used up: it works once, so trying it again cannot help. */
+const LINK_SPENT = "This link has been used and cannot be tried again. Please request a new one.";
+
+/**
+ * A sign-in that failed after its link was used up. The browser asked to be this link's person, so
+ * a session it still holds from an earlier sign-in is ended: it must not go on as someone else.
+ * The answer offers no retry and, unless the address itself was refused, asks for a new link, since
+ * the same link is refused from now on.
+ */
+async function failedAfterSpend(answer: NextResponse<VerifyErrorResponse>): Promise<NextResponse> {
+  const cookieStore = await cookies();
+  cookieStore.delete(getAuthCookieName());
+  cookieStore.delete(getUserInfoCookieName());
+  const said = await answer.json();
+  // A refused address gets no new link either, so it is told only why it was refused.
+  if (answer.status === 403) return NextResponse.json({ ...said, canRetry: false }, { status: answer.status });
+  const reason = said.error.replace(/\s*(Please )?try again[^.]*\.$/i, "").replace(/([^.!?])$/, "$1.");
+  return NextResponse.json(
+    { ...said, error: `${reason} ${LINK_SPENT}`, canRetry: false },
+    { status: answer.status }
+  );
+}
+
 /**
  * Convert API error to HTTP response
  */
@@ -116,6 +139,7 @@ export async function POST(request: NextRequest) {
   const refused = refuseOtherOrigin(request.headers);
   if (refused) return refused;
 
+  let spent = false;
   try {
     const body = await request.json();
     const { token } = body;
@@ -128,6 +152,7 @@ export async function POST(request: NextRequest) {
     // failure after it costs the person a new link and never lets one link sign in twice.
     const link = await spendLink(token, request.cookies.get(BROWSER_COOKIE)?.value);
     if (!link.ok) return linkRefused(link.reason);
+    spent = true;
     const email = link.email;
 
     // Step 2: Try to find existing user
@@ -144,7 +169,7 @@ export async function POST(request: NextRequest) {
       isNewUser = true;
     } else if (findResult.error) {
       // API error occurred
-      return apiErrorToResponse(findResult.error, "Failed to verify account");
+      return failedAfterSpend(apiErrorToResponse(findResult.error, "Failed to verify account"));
     }
 
     // Step 3: Create new user if needed
@@ -153,9 +178,9 @@ export async function POST(request: NextRequest) {
       const refusal = await registrationRefusal(email);
 
       if (refusal) {
-        return refusal.status === 403
+        return failedAfterSpend(refusal.status === 403
           ? errorResponse(refusal.message, 403, "REGISTRATION_BLOCKED")
-          : errorResponse(refusal.message, 503, "SERVICE_UNAVAILABLE", undefined, true);
+          : errorResponse(refusal.message, 503, "SERVICE_UNAVAILABLE", undefined, true));
       }
 
       // Create the user
@@ -170,13 +195,13 @@ export async function POST(request: NextRequest) {
             if (retryFind.success && retryFind.data) {
               user = retryFind.data;
             } else {
-              return apiErrorToResponse(createResult.error, "Failed to create account");
+              return failedAfterSpend(apiErrorToResponse(createResult.error, "Failed to create account"));
             }
           } else {
-            return apiErrorToResponse(createResult.error, "Failed to create account");
+            return failedAfterSpend(apiErrorToResponse(createResult.error, "Failed to create account"));
           }
         } else {
-          return errorResponse("Failed to create account", 500, "CREATE_FAILED");
+          return failedAfterSpend(errorResponse("Failed to create account", 500, "CREATE_FAILED"));
         }
       } else {
         user = createResult.data;
@@ -188,9 +213,9 @@ export async function POST(request: NextRequest) {
 
     if (!tokenResult.success || !tokenResult.data) {
       if (tokenResult.error) {
-        return apiErrorToResponse(tokenResult.error, "Failed to create session");
+        return failedAfterSpend(apiErrorToResponse(tokenResult.error, "Failed to create session"));
       }
-      return errorResponse("Failed to create session", 500, "TOKEN_CREATE_FAILED");
+      return failedAfterSpend(errorResponse("Failed to create session", 500, "TOKEN_CREATE_FAILED"));
     }
 
     const apiToken = tokenResult.data.token;
@@ -241,12 +266,13 @@ export async function POST(request: NextRequest) {
       return errorResponse("Invalid request format", 400, "INVALID_REQUEST");
     }
 
-    return errorResponse(
+    const unexpected = errorResponse(
       "An unexpected error occurred. Please try again.",
       500,
       "INTERNAL_ERROR",
       err.message,
       true
     );
+    return spent ? failedAfterSpend(unexpected) : unexpected;
   }
 }

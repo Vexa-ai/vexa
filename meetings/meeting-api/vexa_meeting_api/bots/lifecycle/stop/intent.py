@@ -13,6 +13,7 @@ from vexa_meeting_api.bots.lifecycle.occurrence import TERMINAL_STATUSES
 from vexa_meeting_api.bots.lifecycle.stop.ports import StopRows
 from vexa_meeting_api.bots.lifecycle.stop.teardown import reread
 from vexa_meeting_api.bots.spawn.ports import STOP_REQUESTED_AT
+from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.meeting.tables.statuses import PRE_ACTIVE_STATUSES
 
 _SENDS: set[asyncio.Task] = set()
@@ -79,8 +80,12 @@ def _announce_stopping(sink: Any, row: dict, session_uid: str, old_status: Any) 
         _SENDS.add(task)
         task.add_done_callback(_SENDS.discard)
         track_send(task)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001 — the stop already happened; announcing it is best-effort
+        try:
+            log_event("meeting_stopping_announce_failed", audience="system", level="warning", span="bots.stop",
+                      meeting_id=row.get("id"), fields={"status": "stopping", "error_type": type(e).__name__})
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def _iso(value: Any) -> Any:

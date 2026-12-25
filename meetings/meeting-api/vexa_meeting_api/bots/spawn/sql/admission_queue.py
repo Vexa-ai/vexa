@@ -9,13 +9,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.attributes import flag_modified
 
 from vexa_meeting_api.bots.spawn.errors import (
-    DuplicateMeeting, MaxBotsExceeded, MeetingStopped, stopped_reopen_detail,
+    DuplicateMeeting, MaxBotsExceeded, MeetingStopped, RoomStillLeaving, stopped_reopen_detail,
 )
-from vexa_meeting_api.bots.spawn.hot_launches import mark_trail, merge_data
+from vexa_meeting_api.bots.spawn.hot_launches import claim_earlier_run, mark_trail, merge_data
 from vexa_meeting_api.bots.spawn.planned_claim import claimed_plan_data
 from vexa_meeting_api.bots.spawn.ports.seats import SEAT_STATUSES
 from vexa_meeting_api.bots.spawn.sql.meeting_rows import _row_to_dict
-from vexa_meeting_api.bots.spawn.sql.seats import account_lock, end_stale_in_room, require_free_seat
+from vexa_meeting_api.bots.spawn.sql.seats import (
+    account_lock, account_turn, end_stale_in_room, refuse_busy_sign_in, refuse_lossy_claim, require_free_seat,
+)
 from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT
 from vexa_meeting_api.meeting.tables.models import Meeting, new_session
 
@@ -41,19 +43,21 @@ class SqlAdmissionQueue:
         (``admission_queue.py``), under the per-account lock and with the same dedup as a start: an open bot
         or a queued request for the room is a ``DuplicateMeeting``; a planned row for the room is
         moved to ``queued`` instead of writing a second row. No session, no seat."""
-        async with self._session_factory() as db, account_lock(db, user_id):
+        async with account_turn(user_id) as wait_s, self._session_factory() as db, account_lock(db, user_id, wait_s):
             ended = await end_stale_in_room(db, user_id, platform, native_meeting_id)
             dup = (await db.execute(
-                select(Meeting.id).where(
+                select(Meeting.status).where(
                     Meeting.user_id == user_id,
                     Meeting.platform == platform,
                     Meeting.platform_specific_id == native_meeting_id,
-                    Meeting.status.in_((*SEAT_STATUSES, "queued")),
+                    Meeting.status.in_((*SEAT_STATUSES, "queued", "stopping")),
                 )
-            )).scalars().first()
-            if dup is not None:
+            )).scalars().all()
+            if any(status != "stopping" for status in dup):
                 raise DuplicateMeeting(
                     f"An active meeting already exists for {platform}/{native_meeting_id}")
+            if dup:
+                raise RoomStillLeaving(platform, native_meeting_id)
             if max_queued is not None:
                 waiting = int((await db.execute(
                     select(func.count()).select_from(Meeting).where(
@@ -70,8 +74,10 @@ class SqlAdmissionQueue:
             )).scalars().first()
             if planned is not None:
                 kept = dict(planned.data) if isinstance(planned.data, dict) else {}
+                await refuse_lossy_claim(db, planned, kept, data)
                 kept.pop("stop_requested", None)
                 kept.pop(STOP_REQUESTED_AT, None)
+                claim_earlier_run(kept)
                 planned.status = "queued"
                 planned.end_time = None
                 planned.bot_container_id = None
@@ -103,11 +109,12 @@ class SqlAdmissionQueue:
         session_uid: Optional[str] = None,
     ) -> dict:
         """Move a ``queued`` row to ``requested`` if its account has a free seat, counted under the
-        per-account lock as a start is. ``MaxBotsExceeded`` leaves it queued; a row that is no longer
+        per-account lock as a start is, and the stored sign-in it names free (``AuthSessionBusy``, as
+        for a start). ``MaxBotsExceeded`` leaves it queued; a row that is no longer
         queued (stopped, expired) is a ``DuplicateMeeting``, a stopped one ``MeetingStopped``."""
         if max_concurrent is not None and max_concurrent <= 0:
             raise MaxBotsExceeded(user_id, max_concurrent)
-        async with self._session_factory() as db, account_lock(db, user_id):
+        async with account_turn(user_id) as wait_s, self._session_factory() as db, account_lock(db, user_id, wait_s):
             m = (await db.execute(
                 select(Meeting).where(Meeting.id == meeting_id, Meeting.user_id == user_id).with_for_update()
             )).scalars().first()
@@ -117,8 +124,10 @@ class SqlAdmissionQueue:
             if data.get("stop_requested"):
                 raise MeetingStopped(stopped_reopen_detail(meeting_id))
             await require_free_seat(db, user_id, max_concurrent, exclude_meeting_id=meeting_id)
+            merged = merge_data(data, data_patch)
+            await refuse_busy_sign_in(db, merged, exclude_meeting_id=meeting_id)
             m.status = "requested"
-            m.data = mark_trail(merge_data(data, data_patch))
+            m.data = mark_trail(merged)
             flag_modified(m, "data")
             if session_uid:
                 db.add(new_session(m.id, session_uid))

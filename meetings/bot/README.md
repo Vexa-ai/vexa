@@ -2,8 +2,9 @@
 
 ## Purpose
 
-The disposable meeting-joining browser bot (P7 worker). It boots from a single `invocation.v1`
-config in `VEXA_BOT_CONFIG`, joins a Google Meet / Zoom / Teams call over a humanized browser,
+The disposable meeting-joining bot. It boots from a single `invocation.v1` config in
+`VEXA_BOT_CONFIG`, joins a Google Meet, Zoom, Teams, Jitsi or Nextcloud Talk call over a humanized
+browser (or reads a platform's official source, a Vexa call or a voice note instead),
 captures audio, transcribes it (`@vexa/transcribe-whisper`), and publishes confirmed
 `transcript.v1` segments + `lifecycle.v1` status — then dies. Node/TS because the join+capture
 domain lives in the browser/Playwright ecosystem; it's a modular monolith behind ports — the
@@ -19,7 +20,7 @@ composition root (`src/index.ts`).
 | publishes | collector [Py] | redis stream `transcription_segments` (XADD) | `transcript.v1` durable segment feed |
 | publishes | gateway → dashboard | redis pub/sub `tc:meeting:{id}:mutable` | live mutable `transcript.v1` segment |
 | produces | meeting-api | HTTP POST → `inv.meetingApiCallbackUrl` | `lifecycle.v1` status events (retry/backoff) |
-| produces | meeting-api | HTTP POST → `inv.recordingUploadUrl` | assembled recording master (multipart) |
+| produces | meeting-api | HTTP POST → `inv.recordingUploadUrl` | each recording chunk as it is made (multipart); meeting-api assembles the recording |
 | consumes | userdata store (S3) | `aws` CLI with the invocation's read-only `s3*` pair (`@vexa/remote-browser`), authenticated mode only | before launch, the stored session's [`session-profile.v1`](../shared/contracts/session-profile.v1) paths, read-only |
 | consumes | meeting-api | HTTP GET → `inv.sessionRestoreUrl` (`Authorization: Bearer <token>`), authenticated mode with a saved bot account, before launch | the bot account's profile, a `session-profile.v1` `WritebackBody`; only profile paths are written, one bad entry refuses all of it |
 | produces | meeting-api | HTTP PUT → `inv.sessionWritebackUrl` (`Authorization: Bearer <token>`), authenticated mode with a store or a bot account, on clean teardown | the rotated session, a `session-profile.v1` `WritebackBody`; no field ⇒ no write-back |
@@ -33,7 +34,7 @@ composition root (`src/index.ts`).
 and everything after that stays the bot's own. The stock entry passes none. The one that does is an
 operator's own image ([native meeting process](side_processes/native-meeting/README.md)).
 
-### Pre-join reachability gate (#530)
+### Before the join: can the bot report?
 
 Before any meeting navigation, the orchestrator makes the FIRST `joining` emit **load-bearing**
 (`orchestrator.ts` → `emitJoining`): the HTTP sink's `emitReachable` reports whether the meeting-api
@@ -50,6 +51,22 @@ join** and terminate fast with a typed, attributed outcome instead of an opaque 
 | `0` | clean terminal (`completed`, or a user `stop` withdraw) |
 | `1` | join / runtime failure (`join_failure`, `validation_error`, admission rejected/timeout) |
 | `3` | **control plane unreachable** — both the meeting-api callback and redis were unreachable at boot; the bot refused to join (`failed`, `failure_stage: requested`, `infra_fault: control_plane_unreachable`). Distinguishes a **broken node** from a **broken join** in one `kubectl describe`. |
+
+**How long a stopping bot lives.** Stopped by a termination signal, the engine stops first, then the bot leaves (up to
+8 s; a call or a voice note stops its capture first, which is its leave), then it waits up to 90 s for the recording's last chunks to reach storage; all of it ends within the signal grace:
+`BOT_SIGTERM_GRACE_MS`, else 2 s under the runtime's `RUNTIME_STOP_GRACE_SEC`, else 28 s, and the engine records what it
+could not transcribe in time as missing. Stopped any other way (a stop word, the time cap, a stop command, the call
+ended), every bot stops listening and leaves at once (a call leaves its room, taken as left after 8 s when the room does not confirm it, a voice note reads what is left of its stream,
+for at most 5 s, a meeting backend stops its capture), and only then waits for the words it is owed. The wait lasts while the speech
+service has a request out, each counted from when it was sent or from the end of the client's last hold of an
+overloaded service, and taken as lost once it is out longer than the request timeout (`BOT_STT_TIMEOUT_SEC`, else
+90 s), or, while the client holds requests back, longer than that and 120 s more; then until 25 s after the last
+answer; at most 2 min, after which the stop gets 2 s more. Whatever is still owed when the wait ends is
+recorded as missing. After a stop command meeting-api removes the bot 45–125 s later, and its termination signal then
+cuts the wait. The end is stamped with when the bot left the call, not when it reports. Until the bot reports it
+completed, the meeting is shown as running and holds its place among the account's bots at once. A meeting that ended by itself has no such removal:
+each signal tape part then gets its upload timeout plus its size at 256 KiB/s (about 17 minutes for 250 MB). The bot's
+seat on the node stays taken until it ends.
 
 ## The image's browser policy
 
@@ -130,21 +147,11 @@ so removing it early would refuse every viewer.
 
 Unit/integration: `pnpm test` (chained `tsx` runs — no build step). Browser-session mode and the HTTP
 restore are offline-tested with fakes and a loopback meeting-api (`src/session/tests/browser-session.test.ts`,
-`src/session/tests/restore.test.ts`). Levels:
-**L1** config ajv goldens · **L2** orchestrator `lifecycle.v1` state machine (fake ports) — incl. the
-#530 reachability gate (both-channels-down ⇒ no join, exit 3, `control_plane_unreachable`; either-channel
-up ⇒ proceed) · **L3** transport adapters (lifecycle-http `emitReachable` reachability verdict ·
-transcript-redis · acts-redis), pipeline lane, recording
-assembler, replay tape. **L4** (browser/capture/speak/upload legs) runs via the standalone harness in
+`src/session/tests/restore.test.ts`). The tests cover the config
+ajv goldens; the orchestrator's `lifecycle.v1` state machine with stand-in ports, including the
+reachability gate (both channels down ⇒ no join, exit 3, `control_plane_unreachable`; either channel
+up ⇒ proceed); the transport adapters (lifecycle-http's `emitReachable` verdict, transcript-redis,
+acts-redis), the pipeline lane, the recording upload and the replay tape. The browser, capture, speak
+and upload legs run against a live meeting through the harness in
 [`eval/`](./eval): `make -C eval run MEETING=<id>` drives a live Meet with synthetic speakers and an
 autonomous PASS/FAIL verdict (`make -C eval verify` for the offline oracle self-test).
-
-## Status
-
-- ✅ delivered — `invocation.v1` boot config (parse + ajv-validate, fail-fast)
-- ✅ delivered — orchestrator `lifecycle.v1` state machine (joining → admission → active → completed/failed)
-- ✅ delivered — `transcript.v1` egress (redis stream + mutable pub/sub)
-- ✅ delivered — `lifecycle.v1` HTTP callback (retry/backoff, never crashes the bot)
-- ✅ delivered — `acts.v1` ingress (redis subscriber; unknown acts dropped, never thrown)
-- ✅ delivered — recording assembler core (webm/wav/seq, L2/L3)
-- 🟡 partial — browser join + capture + recording-upload + speak (wired; L4-gated, proven on VM via `eval/`, not unit tests)

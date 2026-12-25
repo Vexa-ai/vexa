@@ -1,30 +1,34 @@
-# Release publication tooling
+# release
 
-This directory contains release-time instruments that do not enter any Vexa
-runtime image.
+What a release needs, read and checked before anything is pushed: the version, the image names and labels,
+the licences and SBOM, the candidate map, and the sign-off. Nothing here enters a Vexa runtime image.
 
-`version.mjs` lists every place that repeats the version in the root `VERSION` file, and writes a new one
-to all of them (`node shared/checks/release/version.mjs set X.Y.Z`). A version written anywhere else fails
-`gate:product-version`.
+| File | What it holds |
+|---|---|
+| `version.mjs` | every place that repeats the root `VERSION`; `set X.Y.Z` writes a new one to all of them. A version written anywhere else fails `gate:product-version` |
+| `product-version.mjs` | the check behind `gate:product-version`: the version is written in `VERSION` and only where `version.mjs set` writes it |
+| `image-names.mjs` | the one place a release image is named, `vexaai/vexa-<service>`. It also knows the `v012-` names that 0.13.3 and earlier carry, for the frozen candidate maps; `tests/image-names.test.mjs` fails any surface that writes an old name outside them |
+| `image-sources.mjs` | `gate:image-sources`: every path a Dockerfile copies from its context exists |
+| `image-labels.mjs` | every published image names the commit it was made from, its repository and its version, on each platform and read by digest; `release-images.yml` sets the labels and runs it after the push |
+| `version-tag.mjs` | a published version tag stays on the image it names: `release-images.yml` asks it before every push of a version tag |
+| `stable-needs-map.mjs` | refuses a stable version that has no candidate map while a pre-release of it is on Docker Hub |
+| `candidate-image-map.mjs` | validates a frozen candidate map (below) |
+| `registry-candidate-validate.mjs` | the images of a candidate are, by digest, those its map names |
+| `registry-manifest-alias.mjs` | gives an image already in the registry its release tag, only when its map checks out |
+| `dockerhub-tag-audit.mjs` | asks Docker Hub, before a release pushes, whether a tag it wants is already taken |
+| `release-checks-gate.mjs` | a commit is released only when its own checks are green: `gates.yml`, `security.yml` and `sign-off.yml` |
+| `dco-range.mjs` | the sign-off of every commit of a pull request, with no commit ceiling |
+| `release-witness-script.mjs` | writes the witness script for a release from the pull requests merged since the previous tag |
+| `release-witness-template.mjs` | scaffolds a release's witness receipt from the same batch |
+| `release-witness-gate.mjs` | refuses to promote a release without a well-formed witness receipt for its version |
+| `changelog-collect.mjs` | gathers the per-PR changelog fragments into the changelog at release time |
+| `pinned-images.mjs` | every third-party image a deploy surface pins: the list `gate:image-licenses` audits and `security.yml` scans |
+| `python-licenses.mjs` | the Python half of `gate:licenses`: every Python package an image installs is licence-classified |
+| `npm-locks.mjs` | the npm projects that install from their own `package-lock.json`, outside the pnpm tree |
+| `sbom.mjs` | the SPDX 2.3 SBOM of a release |
+| `moved-paths.mjs` | makes `shared/docs/moved-paths.md`, the table of old and new paths for someone who keeps a fork, from the renames in the history and the hand list `shared/checks/settings/moved-paths.json`. Without `write` it only checks that every new path exists |
 
-`image-names.mjs` is the one place a release image is named: `vexaai/vexa-<service>`. v0.13.3 is the
-single transition release that also pushes each service image under its old `v012-<service>` repository
-name in the same push (one digest); `LEGACY_DUAL_PUSH_ENDS_AFTER` stops it from v0.13.4.
-`image-names.test.mjs` fails any surface that still writes an old name outside the frozen records.
-
-`moved-paths.mjs` makes `shared/docs/moved-paths.md`, the table of old and new paths for someone who keeps a fork, from the
-renames in the history and the hand list `shared/checks/settings/moved-paths.json`. Without `write` it only checks that every
-new path exists.
-
-`stable-needs-map.mjs` stops a stable version that has no candidate map once a pre-release of it is on Docker Hub, before
-anything is made or pushed.
-
-`image-labels.mjs` proves that every published image names the commit it was made from, its repository and its
-version, on each platform and read by digest. `release-images.yml` sets the labels and runs it after the push; the
-file it leaves (`published-images-<version>`) holds the digests in the shape of a candidate map's `images`.
-
-`version-tag.mjs` keeps a published version tag on the image it names: `release-images.yml` asks it before every push of a
-version tag, and another image under that tag stops the run.
+## Candidate maps
 
 `brain-image.yml` publishes the Brain's core image of one commit, `vexaai/vexa-brain:<commit>`, without a release. The
 tag is one linux/amd64 image, not an index, and names its commit in its label and in `BRAIN_BUILD`; both are read back with

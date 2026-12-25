@@ -3,9 +3,37 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
-import type { MeetingStatus } from "@/types/vexa";
+import { botIsLive, needsHelp, type MeetingStatus } from "@/types/vexa";
+import { useRuntimeConfig } from "@/hooks/use-runtime-config";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_VEXA_PUBLIC_API_URL || "https://api.vexa.ai";
+const PLACEHOLDER_API_URL = "https://your-api-address";
+
+export interface ApiAddress {
+  /** Base for REST calls, such as https://api.example.com */
+  http: string;
+  /** Base for the WebSocket, ws:// for http and wss:// for https */
+  ws: string;
+  /** The address without its scheme, for labels */
+  host: string;
+}
+
+/**
+ * The API address to show in copyable commands: the deployment's public address,
+ * or a placeholder when the deployment does not declare one.
+ */
+export function apiAddress(publicApiUrl?: string | null): ApiAddress {
+  const http = (publicApiUrl ?? "").trim().replace(/\/+$/, "") || PLACEHOLDER_API_URL;
+  return {
+    http,
+    ws: http.replace(/^http(s?):\/\//, "ws$1://"),
+    host: http.replace(/^https?:\/\//, ""),
+  };
+}
+
+function usePublicApiAddress(): ApiAddress {
+  const { config } = useRuntimeConfig();
+  return apiAddress(config?.publicApiUrl);
+}
 
 interface WsEvent {
   direction: "out" | "in";
@@ -32,6 +60,7 @@ function buildEvents(
   wsConnected: boolean,
   wsConnecting: boolean,
   segmentCount: number,
+  wsBase: string,
 ): WsEvent[] {
   const events: WsEvent[] = [];
   const now = new Date();
@@ -50,20 +79,22 @@ function buildEvents(
     failed: -1,
   };
 
-  const currentStep = STATUS_ORDER[status] ?? -1;
+  // A bot asks for help from joining or from the waiting room. The log knows only the status now, so
+  // it shows the steps every such bot has passed, up to joining.
+  const currentStep = needsHelp(status) ? STATUS_ORDER.joining : STATUS_ORDER[status] ?? -1;
 
-  // 1. Connection
-  if (wsConnected || wsConnecting || currentStep >= 0) {
+  // 1. Connection: only while this page's own socket is open or opening
+  if (wsConnected || wsConnecting) {
     events.push({
       direction: "out",
       type: "connect",
-      payload: { url: `${API_BASE_URL.replace(/^http/, 'ws')}/ws` },
+      payload: { url: `${wsBase}/ws` },
       ts: ts(30),
     });
   }
 
   // 2. Subscribe
-  if (wsConnected || currentStep >= 0) {
+  if (wsConnected) {
     events.push({
       direction: "out",
       type: "subscribe",
@@ -276,8 +307,9 @@ export function WsEventLog({
   segmentCount,
 }: WsEventLogProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const api = usePublicApiAddress();
 
-  const events = buildEvents(status, platform, nativeId, wsConnected, wsConnecting, segmentCount);
+  const events = buildEvents(status, platform, nativeId, wsConnected, wsConnecting, segmentCount, api.ws);
 
   // Auto-scroll to bottom when events change
   useEffect(() => {
@@ -286,7 +318,7 @@ export function WsEventLog({
     }
   }, [events.length]);
 
-  const isLive = status === "requested" || status === "joining" || status === "awaiting_admission" || status === "active";
+  const isLive = botIsLive(status);
 
   return (
     <div className="rounded-[16px] border border-border overflow-hidden shadow-lg bg-[#111111]">
@@ -298,7 +330,7 @@ export function WsEventLog({
           <span className="w-[11px] h-[11px] rounded-full bg-[#28c840]" />
         </div>
         <span className="text-[11px] text-gray-500 font-mono">
-          WebSocket · {API_BASE_URL.replace(/^https?:\/\//, '')}/ws
+          Example events · {api.host}/ws
         </span>
         {isLive && (
           <div className="flex items-center gap-1.5">
@@ -402,9 +434,10 @@ export function RestTranscriptsPreview({
   nativeId,
   token,
 }: RestTranscriptsPreviewProps) {
+  const api = usePublicApiAddress();
   const displayToken = token ? maskToken(token) : "vx_sk_...";
   const copyToken = token || "YOUR_API_KEY";
-  const curlCommand = `curl ${API_BASE_URL}/transcripts/${platform}/${nativeId} \\\n  -H 'X-API-Key: ${copyToken}'`;
+  const curlCommand = `curl ${api.http}/transcripts/${platform}/${nativeId} \\\n  -H 'X-API-Key: ${copyToken}'`;
 
   return (
     <div className="rounded-[16px] border border-border overflow-hidden shadow-lg bg-[#111111]">
@@ -429,7 +462,7 @@ export function RestTranscriptsPreview({
         <div>
           <span className="text-gray-300">curl </span>
           <span className="text-[#6ee7b7]">
-            {API_BASE_URL}/transcripts/{platform}/{nativeId}
+            {api.http}/transcripts/{platform}/{nativeId}
           </span>
           <span className="text-gray-300"> \</span>
         </div>
@@ -444,7 +477,7 @@ export function RestTranscriptsPreview({
         <div className="flex items-center gap-1.5">
           <span className="w-[6px] h-[6px] rounded-full bg-emerald-400" />
           <span className="text-[10px] text-gray-600">
-            REST API · {API_BASE_URL.replace(/^https?:\/\//, '')}
+            REST API · {api.host}
           </span>
         </div>
         <span className="text-[10px] text-gray-700">
@@ -464,10 +497,11 @@ interface RestRecordingsPreviewProps {
 export function RestRecordingsPreview({
   token,
 }: RestRecordingsPreviewProps) {
+  const api = usePublicApiAddress();
   const displayToken = token ? maskToken(token) : "vx_sk_...";
   const copyToken = token || "YOUR_API_KEY";
-  const curlListCommand = `curl ${API_BASE_URL}/recordings \\\n  -H 'X-API-Key: ${copyToken}'`;
-  const curlDownloadCommand = `curl -L ${API_BASE_URL}/recordings/{id}/media/{media_id}/raw \\\n  -H 'X-API-Key: ${copyToken}' \\\n  -o recording.wav`;
+  const curlListCommand = `curl ${api.http}/recordings \\\n  -H 'X-API-Key: ${copyToken}'`;
+  const curlDownloadCommand = `curl -L ${api.http}/recordings/{id}/media/{media_id}/raw \\\n  -H 'X-API-Key: ${copyToken}' \\\n  -o recording.wav`;
   const fullCopy = `${curlListCommand}\n\n${curlDownloadCommand}`;
 
   return (
@@ -493,7 +527,7 @@ export function RestRecordingsPreview({
         <div>
           <span className="text-gray-300">curl </span>
           <span className="text-[#6ee7b7]">
-            {API_BASE_URL}/recordings
+            {api.http}/recordings
           </span>
           <span className="text-gray-300"> \</span>
         </div>
@@ -509,7 +543,7 @@ export function RestRecordingsPreview({
           <div>
             <span className="text-gray-300">curl -L </span>
             <span className="text-[#6ee7b7]">
-              {API_BASE_URL}/recordings/{'{'}<span className="text-[#fca5a5]">id</span>{'}'}/media/{'{'}<span className="text-[#fca5a5]">media_id</span>{'}'}/raw
+              {api.http}/recordings/{'{'}<span className="text-[#fca5a5]">id</span>{'}'}/media/{'{'}<span className="text-[#fca5a5]">media_id</span>{'}'}/raw
             </span>
             <span className="text-gray-300"> \</span>
           </div>
@@ -530,7 +564,7 @@ export function RestRecordingsPreview({
         <div className="flex items-center gap-1.5">
           <span className="w-[6px] h-[6px] rounded-full bg-emerald-400" />
           <span className="text-[10px] text-gray-600">
-            REST API · {API_BASE_URL.replace(/^https?:\/\//, '')}
+            REST API · {api.host}
           </span>
         </div>
         <span className="text-[10px] text-gray-700">

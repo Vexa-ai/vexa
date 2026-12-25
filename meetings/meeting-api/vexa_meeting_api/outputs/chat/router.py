@@ -10,7 +10,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
 from vexa_meeting_api.doors.inbound.caller import resolve_user_id
-from vexa_meeting_api.bots.lifecycle.stop.router import CommandPublisher
+from vexa_meeting_api.bots.commands import CommandPublisher
 from vexa_meeting_api.doors.inbound.regime import live_bot_guard
 from vexa_meeting_api.outputs.chat.delivery import ChatDeliveryLedger
 from vexa_meeting_api.outputs.chat.errors import (
@@ -47,9 +47,9 @@ ANSWERS: dict[type[Exception], int] = {
 }
 
 
-def build_chat_router(repo: ChatRows, publisher: CommandPublisher,
-                      rate_limit: Optional[ChatRateLimit] = None,
-                      ledger: Optional[ChatDeliveryLedger] = None) -> APIRouter:
+def build_router(repo: ChatRows, publisher: CommandPublisher,
+                 rate_limit: Optional[ChatRateLimit] = None,
+                 ledger: Optional[ChatDeliveryLedger] = None) -> APIRouter:
     """The chat routes. The per-meeting limit and the delivery records live in the command bus's
     Redis unless a `rate_limit` or `ledger` is given."""
     router = APIRouter()

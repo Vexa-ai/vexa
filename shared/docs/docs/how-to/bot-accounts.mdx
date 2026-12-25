@@ -31,6 +31,11 @@ Only the deployment's admin account (`VEXA_ADMIN_ACCOUNT`) and, unless `VEXA_BRO
 instance admins change them. They pick **Me** or **Company** before signing a new one in: it starts at **Company**
 for the admin account and at **Me** for an instance admin. Everyone else's accounts are their own.
 
+Who may open a sign-in session at all is `VEXA_BROWSER_BOTS_WHO` on meeting-api: `all` (the default), `admins`, or
+`admin_account`; anyone else is refused `403`. Who may send a bot as a company account is `VEXA_COMPANY_BOT_USE`:
+`admins` by default (instance admins and the admin account), or `all`, `admin_account`, `none`. Compose and Helm pass
+neither: set them in meeting-api's own environment.
+
 **Sign in again** on a **Signed out** account opens a browser session for that same account; signing in replaces
 its saved sign-in. **Delete** destroys the saved sign-in, and bots stop joining as it.
 
@@ -60,7 +65,9 @@ your server and give the page only that:
 
 - `POST /bot-accounts/sessions/{id}/ticket` returns a ticket for one connection, valid for at most 120 seconds.
   The page opens the socket with the subprotocol `vexa.ticket.<ticket>`.
-- A ticket is accepted only from an origin the operator lists in `VEXA_VNC_TICKET_ORIGINS`.
+- A ticket is accepted only from a page origin listed exactly, comma-separated, in `VEXA_VNC_TICKET_ORIGINS` on the
+  gateway; only https origins and `http://localhost` count. Compose and Helm do not pass it, so set it in the
+  gateway's own environment. Unset, no ticket is accepted and the view needs an API key.
 - A server-side client may use the key itself, in the `x-api-key` header or as `vexa.key.<key>`.
 
 The socket closes with `4401` (not authenticated), `4403` (not allowed), `4404` (no such session of yours),

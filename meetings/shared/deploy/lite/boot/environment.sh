@@ -55,6 +55,19 @@ default_service_settings() {
   export ALLOW_REGISTRATIONS="${ALLOW_REGISTRATIONS:-false}"
 
   export DEFAULT_BOT_NAME="${DEFAULT_BOT_NAME:-Vexa}"
+  # After how many days a finished meeting is erased (empty = never).
+  export MEETING_RETENTION_DAYS="${MEETING_RETENTION_DAYS:-}"
+  export SIGNAL_TAPE_MAX_AGE_DAYS="${SIGNAL_TAPE_MAX_AGE_DAYS:-}"
+  export SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS="${SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS:-}"
+  export SIGNAL_TAPE_KEEP_DAYS="${SIGNAL_TAPE_KEEP_DAYS:-}"
+  export SIGNAL_TAPE_FAULT_DAYS="${SIGNAL_TAPE_FAULT_DAYS:-}"
+  export VEXA_CAPTURE_SIGNAL_TERMS="${VEXA_CAPTURE_SIGNAL_TERMS:-}"
+  export VEXA_CAPTURE_SIGNAL_NOTICE="${VEXA_CAPTURE_SIGNAL_NOTICE:-}"
+  # It is handed on inside a quoted line of the supervisor's file.
+  case "$VEXA_CAPTURE_SIGNAL_NOTICE" in
+      *'"'*) echo "ERROR: VEXA_CAPTURE_SIGNAL_NOTICE holds a double quote - refusing to start. Write it without one." >&2
+             exit 1;;
+  esac
   # The deployment's default transcription language (empty = none): a code, and/or a comma list.
   export DEFAULT_TRANSCRIPTION_LANGUAGE="${DEFAULT_TRANSCRIPTION_LANGUAGE:-}"
   export DEFAULT_TRANSCRIPTION_ALLOWED_LANGUAGES="${DEFAULT_TRANSCRIPTION_ALLOWED_LANGUAGES:-}"
@@ -63,6 +76,7 @@ default_service_settings() {
   # profile forwards configured values to every spawned bot process.
   export BOT_ALONE_SILENCE_WINDOW_MS="${BOT_ALONE_SILENCE_WINDOW_MS:-}"
   export BOT_NEVER_HEARD_WINDOW_MS="${BOT_NEVER_HEARD_WINDOW_MS:-}"
+  export BOT_PEOPLE_STILL_HERE_WINDOW_MS="${BOT_PEOPLE_STILL_HERE_WINDOW_MS:-}"
   export BOT_MAX_ACTIVE_MS="${BOT_MAX_ACTIVE_MS:-}"
   export BOT_SPEAKER_MIN_AUDIO_SEC="${BOT_SPEAKER_MIN_AUDIO_SEC:-}"
   export BOT_SPEAKER_SUBMIT_INTERVAL_SEC="${BOT_SPEAKER_SUBMIT_INTERVAL_SEC:-}"
@@ -79,6 +93,7 @@ default_service_settings() {
   export BOT_LANGUAGE_RECHECK_SEC="${BOT_LANGUAGE_RECHECK_SEC:-}"
   export VEXA_MISSED_OPEN_MS="${VEXA_MISSED_OPEN_MS:-}"
   export VEXA_CAPTURE_SIGNAL_MAX_BYTES="${VEXA_CAPTURE_SIGNAL_MAX_BYTES:-}"
+  export VEXA_CAPTURE_SIGNAL_PART_BYTES="${VEXA_CAPTURE_SIGNAL_PART_BYTES:-}"
   export VEXA_SCREENSHOT_DIR="${VEXA_SCREENSHOT_DIR:-}"
   export VEXA_GOOGLE_JOIN_MAX_KNOCKS="${VEXA_GOOGLE_JOIN_MAX_KNOCKS:-}"
   export VEXA_GOOGLE_REKNOCK_BACKOFF_MS="${VEXA_GOOGLE_REKNOCK_BACKOFF_MS:-}"
@@ -112,12 +127,18 @@ default_service_settings() {
   # signing secret remains a separate inherited environment value and is never printed below.
   export VEXA_SERVICE_AUTHORITY_CONFIG="${VEXA_SERVICE_AUTHORITY_CONFIG:-}"
   export VEXA_SERVICE_AUTHORITY_SECRET="${VEXA_SERVICE_AUTHORITY_SECRET:-}"
+  export VEXA_PARTICIPANT_AUDIO="${VEXA_PARTICIPANT_AUDIO:-false}"
+  export VEXA_ZOOM_LEAVE_OUT="${VEXA_ZOOM_LEAVE_OUT:-false}"
   export VEXA_SYSTEM_WEBHOOK_URL="${VEXA_SYSTEM_WEBHOOK_URL:-}"
   export VEXA_SYSTEM_WEBHOOK_SECRET="${VEXA_SYSTEM_WEBHOOK_SECRET:-}"
   export VEXA_SYSTEM_WEBHOOK_ALLOW_PRIVATE_HTTP="${VEXA_SYSTEM_WEBHOOK_ALLOW_PRIVATE_HTTP:-false}"
   export VEXA_SYSTEM_WEBHOOK_TIMEOUT_S="${VEXA_SYSTEM_WEBHOOK_TIMEOUT_S:-10}"
   export VEXA_SYSTEM_WEBHOOK_TARGETS="${VEXA_SYSTEM_WEBHOOK_TARGETS:-}"
   export VEXA_SYSTEM_WEBHOOK_TARGET_SECRETS="${VEXA_SYSTEM_WEBHOOK_TARGET_SECRETS:-}"
+  export READ_LOG_ENABLED="${READ_LOG_ENABLED:-false}"
+  export READ_LOG_STRICT="${READ_LOG_STRICT:-false}"
+  export READ_LOG_KEEP_DAYS="${READ_LOG_KEEP_DAYS:-}"
+  export READ_LOG_DATABASE_URL="${READ_LOG_DATABASE_URL:-}"
 
   # A company IdP the bot-account sign-in browser may also reach (comma-separated exact hosts; no wildcards).
   export VEXA_BOT_SIGNIN_EXTRA_HOSTS="${VEXA_BOT_SIGNIN_EXTRA_HOSTS:-}"

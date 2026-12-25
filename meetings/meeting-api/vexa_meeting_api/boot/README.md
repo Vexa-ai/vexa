@@ -9,6 +9,7 @@ the operator commands import it.
 | `__init__.py` | names the package; import from the file that holds the part |
 | `settings.py` | every environment reading, once, each refusing the boot when it cannot be used |
 | `wiring.py` | `build_production_app`: the real adapter for each port of `create_app` |
+| `official_sources.py` | which official ways into a meeting this deployment offers, by its settings |
 | `parts.py` | `BootParts`: the real objects the app and the loops share, and `Pass`, one pass of a loop |
 | `status_frames.py` | the `meeting.status` frame a person's open pages follow, for auto-join and the calendar sync |
 | `background.py` | `LOOPS`, the table of loops, and the one way a pass is repeated, guarded and stopped |

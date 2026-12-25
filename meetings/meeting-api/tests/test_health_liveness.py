@@ -62,17 +62,16 @@ def _unified_health(*, pending, lag=0, pending_alarm=0):
     return TestClient(app).get("/health")
 
 
-def test_pending_depth_degrades():
-    """Orphan present: the group PEL total is N=5 above the alarm → /health reports
-    ``pipeline.pending_depth == 5``, ``status: degraded``, HTTP 503.
-
-    RED on head: /health has only ``consumer_lag`` (= 0 for a delivered-but-un-acked orphan), so it
-    stays ``ok`` / 200 and the stall is invisible."""
+def test_pending_depth_is_reported_and_keeps_the_replica_in_service():
+    """Delivered-but-unacknowledged entries above the alarm: /health reports ``pipeline.pending_depth == 5``
+    and names it in ``over_alarm``, and stays ``ok`` / 200. The depth is the shared group's, the same at
+    every replica; a replica that died mid-batch is mended by another's reclaim, not by a restart."""
     r = _unified_health(pending=5, pending_alarm=0)
-    assert r.status_code == 503, r.text
+    assert r.status_code == 200, r.text
     body = r.json()
-    assert body["status"] == "degraded"
+    assert body["status"] == "ok"
     assert body["pipeline"]["pending_depth"] == 5
+    assert body["pipeline"]["over_alarm"] == ["pending_depth"]
 
 
 def test_pending_depth_zero_is_ok():

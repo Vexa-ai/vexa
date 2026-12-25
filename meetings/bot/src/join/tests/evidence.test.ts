@@ -236,8 +236,43 @@ check(
     === 'exogenous_platform',
 );
 check(
+  'a Zoom meeting that asks for a passcode the launch did not give is the caller\'s, not the host declining',
+  attributeJoinFailure(
+    'awaiting_admission_rejected',
+    '[Zoom Web] passcode_required: meeting requires a passcode but botConfig.passcode is empty; pass passcode to the embedder or include ?pwd=... in the meeting URL',
+  ) === 'user_action',
+);
+{
+  // The evidence block of the join that ended so, as the driver hands it on.
+  const block = buildJoinEvidence('rejected', 'joining', {
+    detail: '[Zoom Web] passcode_required: meeting requires a passcode but botConfig.passcode is empty', reachedLobby: false,
+  });
+  check('its evidence block says the caller\'s, not the host\'s', block?.attribution === 'user_action', JSON.stringify(block));
+}
+check(
+  'a Jitsi room that does not take the password the launch gave is the caller\'s, not the host declining',
+  attributeJoinFailure(
+    'awaiting_admission_rejected',
+    '[Jitsi] password_wrong: the room did not take the password the bot was given',
+  ) === 'user_action',
+);
+{
+  // Teams showed its own "Connection failed" a few seconds into the waiting room.
+  const block = buildJoinEvidence('error', 'awaiting_admission', {
+    detail: 'teams_join_failed: Teams showed that the join failed', reachedLobby: true, timeInLobbyMs: 5_000, lobbyBudgetMs: 600_000,
+  });
+  check('Teams\' own failed join is no host\'s refusal in the evidence',
+    block?.reason === 'unknown' && block?.attribution === 'unknown', JSON.stringify(block));
+}
+check(
   'a refused Meet knock classifies as a rejection, whatever the timing',
   classifyJoinFailure('rejected', { detail: 'google_meet_join_refused: Google Meet refused the join on 3 of 3 knocks', reachedLobby: false }) === 'awaiting_admission_rejected',
+);
+check(
+  'a Meet error page is the platform\'s, not the host declining',
+  attributeJoinFailure('awaiting_admission_rejected',
+    'google_meet_error_page: Google Meet showed an error page instead of the meeting; no refusal by the host was seen')
+    === 'exogenous_platform',
 );
 check(
   'a captcha wall is exogenous, not the host declining',

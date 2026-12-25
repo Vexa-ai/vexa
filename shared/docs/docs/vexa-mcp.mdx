@@ -52,7 +52,7 @@ and `record_voice_note` come from the meeting service. There are also four promp
 | `search_transcripts` | `GET /transcripts/search` |
 | `annotate_meeting` | `POST /meetings/{platform}/{native}/annotate` (or `/meetings/{meeting_db_id}/annotate`) — sets the title and merges metadata keys |
 | `get_meeting_chat` | `GET /bots/{platform}/{native}/chat` |
-| `speak_in_meeting` | `POST /bots/{platform}/{native}/speak` — said out loud to everyone present; refused without the explicit acknowledgement. The bot must have been sent with `voice_agent_enabled: true` (a `request_meeting_bot` field), else `409` |
+| `speak_in_meeting` | `POST /bots/{platform}/{native}/speak` — said out loud to everyone present; refused without the explicit acknowledgement. The bot must have been sent with `voice_agent_enabled: true` (a `request_meeting_bot` field), on a deployment whose bots have a voice (`VEXA_BOT_VOICE`, on when `TTS_SERVICE_URL` is set), else `409` |
 | `report_issue` | files a ticket to the deployment's ticket sink (`VEXA_TICKET_SINK_URL`); `503` when none is configured |
 | `browser_session_open` | `POST /bot-accounts/sessions` — opens a live browser in which the person signs a bot account in |
 | `bot_accounts_list` | `GET /bot-accounts` |
@@ -78,8 +78,8 @@ At start-up the server asks each deployed domain for its tool manifest (`mcp.too
 the union beside the tools above — one server, one tool list. Identity adds the person's own settings
 (`settings`, `settings_set`, `workspace_regime`, `workspace_regime_set`); with an external flows engine, its
 tools join (`whats_waiting`, `report_friction` and the rest). Each is a route its domain serves, and the
-tool's arguments and description are that route's own. Four flows tools work for the deployment's admin account
-(`VEXA_ADMIN_ACCOUNT`) only: `flows_submit`, `flow_lifecycle`, `mail_settings` and `friction_list`.
+tool's arguments and description are that route's own. A flows tool works for the deployment's admin account
+(`VEXA_ADMIN_ACCOUNT`) only when its manifest declares `auth: admin`.
 
 ## Connect a client
 
@@ -88,7 +88,7 @@ authenticated front door.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
 
 The clients in the first group take the address and the key directly. The examples use the hosted address;
 self-hosted, put your gateway's `/mcp` in its place, such as `http://localhost:18056/mcp` on Docker Compose.
@@ -270,7 +270,7 @@ Deny tests:
 | Test file | Tests |
 |---|---|
 | `meetings/gateway/vexa_gateway/routing/tests/test_delegated_mcp.py` | `test_a_delegation_bearer_is_refused_on_rest_routes_called_directly` · `test_a_valid_re_entry_is_refused_on_a_route_the_mcp_does_not_call_back` · `test_a_re_entry_marker_must_be_the_edges_own_signature_for_the_same_delegation` · `test_without_a_signing_key_there_is_no_re_entry` · `test_a_vxd_bearer_is_held_to_the_mcp_door_even_if_identity_answers_without_a_delegation` · `test_a_delegation_bearer_opens_no_identity_read_and_no_socket` · `test_a_worker_is_the_admin_only_for_an_admin_person_in_the_loop_and_only_on_re_entry` |
-| `meetings/gateway/vexa_gateway/route_table/tests/test_route_policy.py` | `test_an_unscoped_row_cannot_admit_a_delegation` · `test_mcp_reentry_beside_delegation_refuses_to_boot` · `test_mcp_reentry_on_a_catch_all_refuses_to_boot` · `test_the_shipped_manifests_admit_a_worker_on_the_mcp_door_and_the_friction_report_only` · `test_without_the_flag_the_mcp_s_callback_refuses_its_re_entry` |
+| `meetings/gateway/vexa_gateway/route_table/tests/test_route_policy.py` | `test_an_unscoped_row_cannot_admit_a_delegation` · `test_mcp_reentry_beside_delegation_refuses_to_boot` · `test_mcp_reentry_on_a_catch_all_refuses_to_boot` · `test_the_shipped_manifests_admit_a_worker_on_the_mcp_door_only` · `test_without_the_flag_the_mcp_s_callback_refuses_its_re_entry` |
 | `meetings/gateway/vexa_gateway/routing/tests/test_catch_all_paths.py` | `test_the_mcp_tail_is_held_to_the_same_rule` |
 | `meetings/clients/mcp/tests/test_callback_routes.py` | `test_every_flagged_meetings_and_gateway_row_is_one_a_tool_calls` |
 | `meetings/clients/mcp/tests/test_reentry.py` | `test_a_request_with_no_signed_identity_carries_none` · `test_the_marker_is_held_per_request_and_never_leaks_into_the_next_one` |
@@ -282,10 +282,11 @@ Deny tests:
 
 ## What is not available
 
-- **Tools blocked on API parity** — these wrap REST routes the public API does not expose yet, and
-  will be ported when the routes land: `delete_recording` · `get_recording_media_download` ·
-  `get_recording_config` / `update_recording_config` · `create_transcript_share_link` ·
-  `get_meeting_bundle`.
+- **Tools not ported yet** — `delete_recording` · `get_recording_media_download` ·
+  `create_transcript_share_link` · `get_meeting_bundle`: their routes are served
+  (`DELETE /recordings/{recording_id}`, `GET /recordings/{recording_id}/media/{media_file_id}/download`,
+  `POST /meetings/{meeting_id}/share`, `GET /meetings/{meeting_id}/export`), but they are not tools yet.
+  `get_recording_config` / `update_recording_config` have no route: `/recording-config` answers `404`.
 - **`update_meeting_data` is not a tool.** Its route is public (`PATCH /meetings/{platform}/{native_meeting_id}`,
   see [Meetings API](/api/meetings)), but the tool is not ported; `annotate_meeting` sets the title and metadata.
 

@@ -9,7 +9,9 @@
  */
 
 import { JSDOM } from 'jsdom';
-import { teamsMicButtonSelectors } from '../selectors';
+import type { Page } from 'playwright';
+import { muteMicrophone } from '../join-now';
+import { teamsMicButtonSelectors, teamsMicOffSelector } from '../selectors';
 
 let passed = 0, failed = 0;
 function check(name: string, actual: unknown, expected: unknown) {
@@ -35,5 +37,33 @@ check('shortcut-labelled toggle is found', firstMatch(`${decoys}<button aria-lab
 check('legacy #microphone-button is still found', firstMatch(`<button id="microphone-button" aria-label="Mute"></button>`), 'Mute');
 check('the options buttons alone match nothing', firstMatch(decoys), null);
 
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed) process.exit(1);
+// ── muting after "Join now": the shortcut is a toggle, so what the button shows decides ──
+async function muteWith(label: string | null, others = ''): Promise<{ presses: number; label: string | null }> {
+  let now = label, presses = 0;
+  const shownOff = () => new JSDOM(`${others}${now === null ? '' : `<button aria-label="${now}"></button>`}`)
+    .window.document.querySelector(teamsMicOffSelector) !== null;
+  const page = {
+    locator: () => ({ first: () => ({ isVisible: async () => shownOff() }) }),
+    keyboard: { press: async () => { presses++; if (now) now = now === 'Mute mic' ? 'Unmute mic' : 'Mute mic'; } },
+    waitForTimeout: async () => {},
+  };
+  await muteMicrophone(page as unknown as Page);
+  return { presses, label: now };
+}
+async function muting(): Promise<void> {
+  const on = await muteWith('Mute mic');
+  check('mic on: pressed once, and it ends off', `${on.presses} ${on.label}`, '1 Unmute mic');
+  const off = await muteWith('Unmute mic');
+  check('mic already off: not pressed, and it stays off', `${off.presses} ${off.label}`, '0 Unmute mic');
+  check('no button on the page: pressed once', (await muteWith(null)).presses, 1);
+  const roster = '<button aria-label="Unmute Alex"></button><button aria-label="Ask to unmute"></button>';
+  const beside = await muteWith('Mute mic', roster);
+  check('mic on, other buttons offer to unmute someone: pressed once, and it ends off', `${beside.presses} ${beside.label}`, '1 Unmute mic');
+  check('a toggle labelled just "Unmute" is read as off', (await muteWith('Unmute', roster)).presses, 0);
+  check('a legacy toggle shown off is read as off', (await muteWith(null, '<button id="microphone-button" aria-label="Unmute"></button>')).presses, 0);
+}
+
+muting().then(() => {
+  console.log(`\n${passed} passed, ${failed} failed`);
+  if (failed) process.exit(1);
+});

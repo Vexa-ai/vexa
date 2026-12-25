@@ -11,20 +11,14 @@
  * rendering as speaking, emits debounced start/stop HINTS per name, and exposes
  * litNames() (who is lit now). It NEVER itself attaches a name to audio. Two
  * consumers use the signal:
- *  - gmeet (capture.v1): gmeet-capture-v1 stamps the lit name onto each audio
+ *  - gmeet (capture.v1): the capture stamps the lit name onto each audio
  *    chunk AT THE SOURCE — binding identity to audio, not to a segment.
  *  - mixed (zoom/teams): the downstream ClusterNameBinder resolves clusters to
  *    these `dom-active` hints (cluster-vote, hysteresis), cross-validated vs audio.
  *
- * Speaking detection — NO auto-learn:
- *  The previous self-healing "learn a CSS class after the known ones go silent
- *  10s" heuristic was REMOVED. It mislearned a busy non-speaking class and stuck
- *  every channel to one name (the all-one-speaker collapse). Obfuscated class
- *  matching is a known-bad foundation we're replacing. For now detection uses the
- *  known classes ONLY (no learning ⇒ worst case a tile reads as not-speaking and
- *  stays provisional `ch-N`, never *wrongly* named). `probeDom()` dumps the live
- *  DOM structure so the robust, non-obfuscated signal can be designed from real
- *  data (audio-element ↔ participant-id linkage, aria/role speaking markers).
+ * Speaking is read from the known classes only: a tile with none reads as not speaking and stays
+ * provisional (`ch-N`), never wrongly named. `probeDom()` dumps the live DOM for designing a sturdier
+ * signal (audio-element ↔ participant-id linkage, aria/role speaking markers).
  */
 
 export interface GmeetSpeakersOptions {
@@ -40,12 +34,27 @@ export interface GmeetSpeakersOptions {
    *  (the data-self-name marker can render late). Lets the channel binder pin a sticky
    *  self name it refuses to bind to any remote channel — the leak-proof backstop. */
   onSelf?: (name: string) => void;
+  /** Every scan: the name of each non-self tile lit right now (one entry for each tile), how many lit ones have no
+   *  readable name, and the names of all non-self tiles on the page. */
+  onScan?: (lit: string[], unnamed: number, tiles: string[]) => void;
   /** Log sink (defaults to console.log). */
   log?: (msg: string) => void;
   /** Poll interval (ms). Default 250. */
   pollMs?: number;
   /** How often a participant who stays is reported again (ms). Default 30000. */
   presenceMs?: number;
+  /** The page's head count, every `rosterScanMs`: tiles other than the local one, how many of them show a name, and
+   *  whether the local tile was found. Until it is found no tile counts as named, since the local tile, whose marker
+   *  can render late, would be one of them. Counts only, never a name. */
+  onRosterScan?: (scan: GmeetRosterScan) => void;
+  /** How often the head count is reported (ms). Default 5000. */
+  rosterScanMs?: number;
+}
+
+export interface GmeetRosterScan {
+  participants: number;
+  named: number;
+  selfSeen: boolean;
 }
 
 export interface GmeetTileInfo {
@@ -113,6 +122,8 @@ export function createGmeetSpeakers(opts: GmeetSpeakersOptions = {}): GmeetSpeak
   const presenceMs = opts.presenceMs ?? 30_000;
   const reportedPresent = new Map<string, number>();   // name → when onParticipant last reported it
   const reportedSelf = new Set<string>();   // self names already reported via onSelf (fire once each)
+  const rosterScanMs = opts.rosterScanMs ?? 5_000;
+  let rosterScannedAt = -Infinity;
 
   // ── DOM reading ─────────────────────────────────────────────────
 
@@ -204,6 +215,24 @@ export function createGmeetSpeakers(opts: GmeetSpeakersOptions = {}): GmeetSpeak
       if (last !== undefined && nowMs - last < presenceMs) continue;
       reportedPresent.set(name, nowMs);
       try { opts.onParticipant?.(name); } catch { /* consumer error */ }
+    }
+
+    if (opts.onRosterScan && nowMs - rosterScannedAt >= rosterScanMs) {
+      rosterScannedAt = nowMs;
+      const others = tiles.filter(t => !t.self);
+      const selfSeen = tiles.some(t => t.self);
+      const scan: GmeetRosterScan = {
+        participants: others.length,
+        named: selfSeen ? others.filter(t => shownName(t.el) !== null).length : 0,
+        selfSeen,
+      };
+      try { opts.onRosterScan(scan); } catch { /* consumer error */ }
+    }
+
+    if (opts.onScan) {
+      const others = tiles.filter(t => !t.self), lit = others.filter(t => t.speaking);
+      const names = (of: GmeetTileInfo[]): string[] => of.flatMap(t => (t.name ? [t.name] : []));
+      try { opts.onScan(names(lit), lit.filter(t => !t.name).length, names(others)); } catch { /* consumer error */ }
     }
 
     // Currently-lit, non-self, named tiles.

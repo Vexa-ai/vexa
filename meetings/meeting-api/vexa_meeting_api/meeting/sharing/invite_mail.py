@@ -34,7 +34,7 @@ async def mail_the_invite(store: TranscriptStore, log_event: Callable[..., dict]
     just minted — never a secret: meeting-api keeps grants as hashes at rest, and the flows
     event store is not a second place to keep a working credential. The title is the owner's
     words and goes out as bounded plain text (`share_mail_title`)."""
-    from vexa_meeting_api.events.bus import publish_meeting_shared, share_mail_title
+    from vexa_meeting_api.events.bus import LANDED, NOT_SENT, publish_meeting_shared, share_mail_title
 
     title = ""
     try:
@@ -44,9 +44,11 @@ async def mail_the_invite(store: TranscriptStore, log_event: Callable[..., dict]
     except Exception:  # noqa: BLE001 — the title is a nicety in a subject line
         title = ""
     inviter = request.headers.get("x-user-email") or ""
-    landed = await publish_meeting_shared(meeting_id, user_id, email, minted.get("id"),
-                                          title=title, inviter=inviter)
-    await store.stamp_share_mail(user_id, meeting_id, minted.get("id"))
+    outcome = await publish_meeting_shared(meeting_id, user_id, email, minted.get("id"),
+                                           title=title, inviter=inviter)
+    landed = outcome == LANDED
+    if outcome != NOT_SENT:   # the hourly cap counts every mail that may have gone out
+        await store.stamp_share_mail(user_id, meeting_id, minted.get("id"))
     log_event("meeting_share_mail_handed_over", audience="user", span="meetings.share.notify",
               user_id=user_id, meeting_id=str(meeting_id), fields={"landed": bool(landed)})
     return {email: bool(landed)}

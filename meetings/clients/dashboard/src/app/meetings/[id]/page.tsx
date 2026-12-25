@@ -46,8 +46,10 @@ import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ErrorState } from "@/components/ui/error-state";
+import { MeetingDeleted } from "@/components/meetings/meeting-deleted";
 import { TranscriptViewer } from "@/components/transcript/transcript-viewer";
-import { BotStatusIndicator, BotFailedIndicator } from "@/components/meetings/bot-status-indicator";
+import { BotStatusIndicator, BotFailedIndicator, statusEnteredAt } from "@/components/meetings/bot-status-indicator";
+import { waitingSince } from "@/components/meetings/at-the-door";
 import { PlatformIcon } from "@/components/meetings/platform-icon";
 import { WsEventLog, RestTranscriptsPreview, RestRecordingsPreview } from "@/components/meetings/ws-event-log";
 // ChatPanel removed — chat messages now render inline in TranscriptViewer
@@ -55,15 +57,18 @@ import { AIChatPanel } from "@/components/ai";
 import { useMeetingsStore } from "@/stores/meetings-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { useLiveTranscripts } from "@/hooks/use-live-transcripts";
-import { PLATFORM_CONFIG, getDetailedStatus } from "@/types/vexa";
-import type { MeetingStatus, Meeting, RecordingData } from "@/types/vexa";
+import { PLATFORM_CONFIG, botLanguage, getDetailedStatus, needsHelp, recordingGapNotice } from "@/types/vexa";
+import type { MeetingStatus, Meeting, Platform, RecordingData } from "@/types/vexa";
 import { StatusHistory } from "@/components/meetings/status-history";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
 import { vexaAPI } from "@/lib/api";
+import { meetingTitle } from "@/lib/meeting-list";
 import { withBasePath } from "@/lib/base-path";
+import { liveCallRoom } from "@/lib/meeting-list";
+import { audioDownloads } from "@/lib/audio-download";
 import { toast } from "sonner";
 import { LanguagePicker } from "@/components/language-picker";
-import { WHISPER_LANGUAGE_CODES, getLanguageDisplayName } from "@/lib/languages";
+import { WHISPER_LANGUAGE_CODES, languageSettingLabel } from "@/lib/languages";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -85,8 +90,6 @@ import {
 import {
   exportToTxt,
   exportToJson,
-  exportToSrt,
-  exportToVtt,
   downloadFile,
   generateFilename,
 } from "@/lib/export";
@@ -111,6 +114,7 @@ export default function MeetingDetailPage() {
     isLoadingTranscripts,
     isUpdatingMeeting,
     error,
+    meetingDeleted,
     fetchMeeting,
     refreshMeeting,
     fetchTranscripts,
@@ -162,7 +166,7 @@ export default function MeetingDetailPage() {
   
   // Bot config state
   const [currentLanguage, setCurrentLanguage] = useState<string | undefined>(
-    currentMeeting?.data?.languages?.[0] || "auto"
+    botLanguage(currentMeeting?.data) ?? "auto"
   );
   const [isUpdatingConfig, setIsUpdatingConfig] = useState(false);
 
@@ -395,7 +399,7 @@ export default function MeetingDetailPage() {
   // Handle meeting status change from WebSocket
   const handleStatusChange = useCallback((status: MeetingStatus) => {
     // Refetch when status changes so we get latest data and post-meeting artifacts.
-    if (status === "active" || status === "needs_human_help" || status === "stopping" || status === "completed" || status === "failed") {
+    if (status === "active" || needsHelp(status) || status === "stopping" || status === "completed" || status === "failed") {
       fetchMeeting(meetingId);
     }
     if (
@@ -436,13 +440,11 @@ export default function MeetingDetailPage() {
     setIsUpdatingConfig(true);
     try {
       await vexaAPI.updateBotConfig(currentMeeting.platform, currentMeeting.platform_specific_id, {
-        language: newLanguage === "auto" ? undefined : newLanguage,
+        language: newLanguage === "auto" ? null : newLanguage,
         task: "transcribe",
       });
       setCurrentLanguage(newLanguage);
-      updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, {
-        languages: [newLanguage],
-      });
+      refreshMeeting(meetingId);
       toast.success("Language updated successfully");
     } catch (error) {
       toast.error("Failed to update language", {
@@ -451,7 +453,7 @@ export default function MeetingDetailPage() {
     } finally {
       setIsUpdatingConfig(false);
     }
-  }, [currentMeeting, updateMeetingData]);
+  }, [currentMeeting, refreshMeeting, meetingId]);
 
 
   const handleDeleteMeeting = useCallback(async () => {
@@ -475,7 +477,7 @@ export default function MeetingDetailPage() {
   }, [currentMeeting, deleteMeeting, router]);
 
   // Handle export
-  const handleExport = useCallback((format: "txt" | "json" | "srt" | "vtt") => {
+  const handleExport = useCallback((format: "txt" | "json") => {
     if (!currentMeeting) {
       toast.error("No meeting selected");
       return;
@@ -498,14 +500,6 @@ export default function MeetingDetailPage() {
       case "json":
         content = exportToJson(currentMeeting, transcripts);
         mimeType = "application/json";
-        break;
-      case "srt":
-        content = exportToSrt(transcripts);
-        mimeType = "text/plain";
-        break;
-      case "vtt":
-        content = exportToVtt(transcripts);
-        mimeType = "text/vtt";
         break;
     }
 
@@ -618,7 +612,7 @@ export default function MeetingDetailPage() {
   const isBrowserSession = currentMeeting?.platform === "browser_session" || currentMeeting?.data?.mode === "browser_session";
   const shouldUseWebSocket =
     !isBrowserSession &&
-    (currentMeeting?.status === "active" || isEarlyState || isStoppingState);
+    (currentMeeting?.status === "active" || needsHelp(currentMeeting?.status) || isEarlyState || isStoppingState);
   
   const {
     isConnecting: wsConnecting,
@@ -652,19 +646,18 @@ export default function MeetingDetailPage() {
     }
   }, [currentMeeting]);
 
-  // Show detected language from backend first (meeting.data.languages or from segments), then user can change via toggle
+  // Show the bot's language setting; a meeting that holds none shows the language its segments were detected in
   const validLangCodes = useMemo(
     () => new Set(WHISPER_LANGUAGE_CODES),
     []
   );
   useEffect(() => {
     if (!currentMeeting) return;
-    const fromData = currentMeeting.data?.languages?.[0];
-    if (fromData && fromData !== "auto") {
+    const fromData = botLanguage(currentMeeting.data);
+    if (fromData) {
       setCurrentLanguage(fromData);
       return;
     }
-    // When not set by backend, use first detected language from segments (backend returns it per segment)
     const fromSegment = transcripts.find(
       (t) => t.language && t.language !== "unknown" && validLangCodes.has(t.language)
     )?.language;
@@ -694,7 +687,7 @@ export default function MeetingDetailPage() {
     // Always refresh transcript/recording artifacts when entering post-meeting flow.
     if ((meetingStatus === "stopping" || meetingStatus === "completed") && meetingPlatform && meetingNativeId) {
       fetchTranscripts(meetingPlatform, meetingNativeId, meetingNumericId);
-      fetchChatMessages(meetingPlatform, meetingNativeId);
+      if (meetingNumericId) fetchChatMessages(meetingPlatform, meetingNativeId, meetingNumericId);
       return;
     }
 
@@ -703,16 +696,16 @@ export default function MeetingDetailPage() {
     // transcripts are invisible after page reload during active meetings.
     if (meetingPlatform && meetingNativeId) {
       fetchTranscripts(meetingPlatform, meetingNativeId, meetingNumericId);
-      fetchChatMessages(meetingPlatform, meetingNativeId);
+      if (meetingNumericId) fetchChatMessages(meetingPlatform, meetingNativeId, meetingNumericId);
     }
   }, [meetingStatus, shouldUseWebSocket, isBrowserSession, meetingPlatform, meetingNativeId, meetingNumericId, fetchTranscripts, fetchChatMessages]);
 
   // Also fetch chat messages for active meetings (WS handles real-time, REST bootstraps)
   useEffect(() => {
-    if (shouldUseWebSocket && meetingPlatform && meetingNativeId) {
-      fetchChatMessages(meetingPlatform, meetingNativeId);
+    if (shouldUseWebSocket && meetingPlatform && meetingNativeId && meetingNumericId) {
+      fetchChatMessages(meetingPlatform, meetingNativeId, meetingNumericId);
     }
-  }, [shouldUseWebSocket, meetingPlatform, meetingNativeId, fetchChatMessages]);
+  }, [shouldUseWebSocket, meetingPlatform, meetingNativeId, meetingNumericId, fetchChatMessages]);
 
   // Recording masters are finalized asynchronously after the bot stops. The
   // status WebSocket can report "completed" before playback_url/audio is ready,
@@ -726,7 +719,7 @@ export default function MeetingDetailPage() {
       if (cancelled) return;
       refreshMeeting(meetingId);
       fetchTranscripts(meetingPlatform, meetingNativeId, meetingNumericId, { silent: true });
-      fetchChatMessages(meetingPlatform, meetingNativeId);
+      if (meetingNumericId) fetchChatMessages(meetingPlatform, meetingNativeId, meetingNumericId);
     };
 
     refreshPostMeetingArtifacts();
@@ -761,7 +754,7 @@ export default function MeetingDetailPage() {
 
     setIsSavingNotes(true);
     try {
-      await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, {
+      await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, currentMeeting.id, {
         notes: trimmedNotes,
       });
       setIsEditingNotes(false);
@@ -827,6 +820,10 @@ export default function MeetingDetailPage() {
     }
     return null;
   }, [playbackTime, isPlaybackActive, recordingFragments, sessionStartMsBySessionUid]);
+
+  if (meetingDeleted) {
+    return <MeetingDeleted />;
+  }
 
   if (error) {
     return (
@@ -909,6 +906,9 @@ export default function MeetingDetailPage() {
           onFragmentChange={handleFragmentChange}
           compact
         />
+        {recordingGapNotice(recordings) && (
+          <p className="px-1 text-xs text-muted-foreground">{recordingGapNotice(recordings)}</p>
+        )}
       </div>
     ) : noAudioRecordingForMeeting ? (
       <div className="flex items-center gap-2 px-4 py-2 bg-muted/50 rounded-lg border text-sm text-muted-foreground">
@@ -959,7 +959,7 @@ export default function MeetingDetailPage() {
                   if (e.key === "Enter" && editedTitle.trim()) {
                     setIsSavingTitle(true);
                     try {
-                      await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, {
+                      await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, currentMeeting.id, {
                         name: editedTitle.trim(),
                       });
                       setIsEditingTitle(false);
@@ -984,7 +984,7 @@ export default function MeetingDetailPage() {
                     if (!editedTitle.trim()) return;
                     setIsSavingTitle(true);
                     try {
-                      await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, {
+                      await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, currentMeeting.id, {
                         name: editedTitle.trim(),
                       });
                       setIsEditingTitle(false);
@@ -1015,7 +1015,7 @@ export default function MeetingDetailPage() {
             <div className="flex items-center gap-3 min-w-0">
               <div className="flex items-center gap-2 group min-w-0">
                 <h1 className="text-xl font-bold tracking-tight truncate">
-                  {currentMeeting.data?.name || currentMeeting.data?.title || currentMeeting.platform_specific_id}
+                  {meetingTitle(currentMeeting)}
                 </h1>
                 <Button
                   size="icon"
@@ -1136,26 +1136,30 @@ export default function MeetingDetailPage() {
                     <ClipboardCopy className="h-4 w-4 mr-2" />
                     Copy to clipboard
                   </DropdownMenuItem>
-                  {hasRecordingAudio && (
+                  {audioDownloads(recordingFragments, String(currentMeeting?.data?.name || currentMeeting?.data?.title || "recording")).map((item) => (
                     <DropdownMenuItem
+                      key={item.href}
                       onClick={() => {
-                        if (recordingFragments.length > 0) {
-                          const link = document.createElement("a");
-                          link.href = recordingFragments[0].src;
-                          link.download = `${currentMeeting?.data?.name || currentMeeting?.data?.title || "recording"}.webm`;
-                          link.click();
-                        }
+                        const link = document.createElement("a");
+                        link.href = item.href;
+                        link.download = item.filename;
+                        link.click();
                       }}
                     >
                       <Download className="h-4 w-4 mr-2" />
-                      Download audio
+                      {item.label}
                     </DropdownMenuItem>
-                  )}
+                  ))}
                 </DropdownMenuContent>
               </DropdownMenu>
               <DocsLink href="/docs/cookbook/share-transcript-url" />
               </div>
             </div>
+          )}
+          {liveCallRoom(currentMeeting) && (
+            <Button asChild className="h-9 gap-2">
+              <a href={withBasePath(`/call/${liveCallRoom(currentMeeting)}`)}><Video className="h-4 w-4" /> Open the call</a>
+            </Button>
           )}
           {currentMeeting.status === "active" && (
             <div className="flex items-center">
@@ -1296,7 +1300,7 @@ export default function MeetingDetailPage() {
                       if (e.key === "Enter" && editedTitle.trim()) {
                         setIsSavingTitle(true);
                         try {
-                          await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, {
+                          await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, currentMeeting.id, {
                             name: editedTitle.trim(),
                           });
                           setIsEditingTitle(false);
@@ -1320,7 +1324,7 @@ export default function MeetingDetailPage() {
                       if (!editedTitle.trim()) return;
                       setIsSavingTitle(true);
                       try {
-                        await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, {
+                        await updateMeetingData(currentMeeting.platform, currentMeeting.platform_specific_id, currentMeeting.id, {
                           name: editedTitle.trim(),
                         });
                         setIsEditingTitle(false);
@@ -1345,7 +1349,7 @@ export default function MeetingDetailPage() {
                   }}
                 >
                   <span className="text-xs font-semibold truncate">
-                    {currentMeeting.data?.name || currentMeeting.data?.title || currentMeeting.platform_specific_id}
+                    {meetingTitle(currentMeeting)}
                   </span>
                   <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 text-muted-foreground" />
                 </div>
@@ -1363,6 +1367,7 @@ export default function MeetingDetailPage() {
                 <div className="flex items-center gap-0.5 shrink-0 ml-0.5">
                   <LanguagePicker
                     value={currentLanguage ?? "auto"}
+                    label={currentLanguage === botLanguage(currentMeeting.data) ? languageSettingLabel(currentMeeting.data) : undefined}
                     onValueChange={handleLanguageChange}
                     disabled={isUpdatingConfig}
                     compact
@@ -1458,21 +1463,20 @@ export default function MeetingDetailPage() {
                       <ClipboardCopy className="h-4 w-4 mr-2" />
                       Copy to clipboard
                     </DropdownMenuItem>
-                    {hasRecordingAudio && (
+                    {audioDownloads(recordingFragments, String(currentMeeting?.data?.name || currentMeeting?.data?.title || "recording")).map((item) => (
                       <DropdownMenuItem
+                        key={item.href}
                         onClick={() => {
-                          if (recordingFragments.length > 0) {
-                            const link = document.createElement("a");
-                            link.href = recordingFragments[0].src;
-                            link.download = `${currentMeeting?.data?.name || currentMeeting?.data?.title || "recording"}.webm`;
-                            link.click();
-                          }
+                          const link = document.createElement("a");
+                          link.href = item.href;
+                          link.download = item.filename;
+                          link.click();
                         }}
                       >
                         <Download className="h-4 w-4 mr-2" />
-                        Download audio
+                        {item.label}
                       </DropdownMenuItem>
-                    )}
+                    ))}
                 </DropdownMenuContent>
               </DropdownMenu>
               <DocsLink href="/docs/cookbook/share-transcript-url" />
@@ -1561,9 +1565,9 @@ export default function MeetingDetailPage() {
         </div>
       )}
 
-      {/* Collapsible AI Prompt Section - Mobile Only */}
+      {/* Collapsible AI Prompt Section, opened from the export menu on any screen */}
       {isChatgptPromptExpanded && (
-        <div className="lg:hidden sticky top-0 z-50 bg-card text-card-foreground rounded-lg border shadow-sm overflow-hidden animate-in slide-in-from-top-2 duration-200">
+        <div className="sticky top-0 z-50 bg-card text-card-foreground rounded-lg border shadow-sm overflow-hidden animate-in slide-in-from-top-2 duration-200">
           <div className="p-3 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">AI Prompt</span>
@@ -1614,8 +1618,8 @@ export default function MeetingDetailPage() {
               status={currentMeeting.status}
               platform={currentMeeting.platform}
               meetingId={currentMeeting.platform_specific_id}
-              createdAt={currentMeeting.created_at}
-              updatedAt={currentMeeting.updated_at}
+              statusSince={statusEnteredAt(currentMeeting.status, currentMeeting.data)}
+              waitingSince={waitingSince(currentMeeting.data?.status_transition, currentMeeting.updated_at)}
               transcribeEnabled={currentMeeting.data?.transcribe_enabled !== false}
               onStopped={() => {
                 fetchMeeting(meetingId);
@@ -1624,7 +1628,7 @@ export default function MeetingDetailPage() {
           )}
 
           {/* Show escalation banner when bot needs human help */}
-          {currentMeeting.status === "needs_human_help" && (
+          {needsHelp(currentMeeting.status) && (
             <Card className="border-orange-500/50 bg-orange-500/5">
               <CardContent className="pt-6 pb-6">
                 <div className="flex flex-col items-center text-center">
@@ -1714,6 +1718,11 @@ export default function MeetingDetailPage() {
               playbackAbsoluteTime={playbackAbsoluteTime}
               isPlaybackActive={isPlaybackActive}
               onSegmentClick={canUseSegmentPlayback ? handleSegmentClick : undefined}
+              canTranscribe={
+                runtimeConfig?.canTranscribe === true &&
+                (currentMeeting.status === "completed" || currentMeeting.status === "failed") &&
+                hasRecordingAudio
+              }
               canRetranscribe={
                 runtimeConfig?.canRetranscribe === true &&
                 (currentMeeting.status === "completed" || currentMeeting.status === "failed") &&
@@ -1825,14 +1834,13 @@ export default function MeetingDetailPage() {
 
               {/* Languages (read-only when not active) */}
               {currentMeeting.status !== "active" &&
-                currentMeeting.data?.languages &&
-                currentMeeting.data.languages.length > 0 && (
+                languageSettingLabel(currentMeeting.data) && (
                   <div className="flex items-center gap-3">
                     <Globe className="h-4 w-4 text-muted-foreground" />
                     <div>
-                      <p className="text-sm font-medium">Languages</p>
+                      <p className="text-sm font-medium">Language</p>
                       <p className="text-sm text-muted-foreground">
-                        {currentMeeting.data.languages.map(getLanguageDisplayName).join(", ")}
+                        {languageSettingLabel(currentMeeting.data)}
                       </p>
                     </div>
                   </div>
@@ -1972,8 +1980,8 @@ export default function MeetingDetailPage() {
             </CardContent>
           </Card>
 
-          {/* TTS - Speak in Meeting */}
-          {(currentMeeting.status === "active" || currentMeeting.status === "joining") && (
+          {/* TTS - Speak in Meeting: only a bot in the meeting can speak */}
+          {currentMeeting.status === "active" && (
             <TtsSpeakCard platform={currentMeeting.platform} nativeId={currentMeeting.platform_specific_id} />
           )}
 
@@ -2067,7 +2075,7 @@ function MeetingDetailSkeleton() {
   );
 }
 
-function TtsSpeakCard({ platform, nativeId }: { platform: string; nativeId: string }) {
+function TtsSpeakCard({ platform, nativeId }: { platform: Platform; nativeId: string }) {
   const [text, setText] = useState("");
   const [isSpeaking, setIsSpeaking] = useState(false);
   const speakTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -2080,12 +2088,7 @@ function TtsSpeakCard({ platform, nativeId }: { platform: string; nativeId: stri
     if (speakTimeoutRef.current) clearTimeout(speakTimeoutRef.current);
     speakTimeoutRef.current = setTimeout(() => setIsSpeaking(false), estimatedMs);
     try {
-      const response = await fetch(`/api/vexa/bots/${platform}/${nativeId}/speak`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: text.trim(), voice: "alloy" }),
-      });
-      if (!response.ok) throw new Error(await response.text());
+      await vexaAPI.speak(platform, nativeId, text.trim(), "alloy");
       setText("");
     } catch (error) {
       toast.error("Speak failed: " + (error as Error).message);
@@ -2096,8 +2099,11 @@ function TtsSpeakCard({ platform, nativeId }: { platform: string; nativeId: stri
 
   async function handleStop() {
     try {
-      await fetch(`/api/vexa/bots/${platform}/${nativeId}/speak`, { method: "DELETE" });
-    } catch {}
+      await vexaAPI.stopSpeaking(platform, nativeId);
+    } catch (error) {
+      toast.error("Stop failed: " + (error as Error).message);
+      return;
+    }
     setIsSpeaking(false);
     if (speakTimeoutRef.current) clearTimeout(speakTimeoutRef.current);
   }

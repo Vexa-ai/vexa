@@ -57,9 +57,11 @@ def validate_url(url: str, resolver: Optional[Resolver] = None, *, what: str = "
     ``resolver`` replaces DNS (tests); ``resolve=False`` checks the URL as written — scheme, literal address, host name —
     without a lookup, for a WRITE that only stores the URL (the fetch that follows resolves and
     pins). ``what`` names the URL in the message the person sees. ``allow`` is an operator's
-    allowance for this kind of fetch, never a user's (see ``OperatorAllowance``)."""
+    allowance for this kind of fetch, never a user's (see ``OperatorAllowance``). The answer's ``.url`` is
+    the text that was checked: ``url`` without the white space around it."""
+    url = (url or "").strip()
     try:
-        parts = urlsplit((url or "").strip())
+        parts = urlsplit(url)
         port = parts.port
     except ValueError:
         raise SSRFError(f"{what} is not a valid URL") from None

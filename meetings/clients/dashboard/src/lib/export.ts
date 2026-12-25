@@ -1,4 +1,5 @@
 import type { Meeting, TranscriptSegment } from "@/types/vexa";
+import { PLATFORM_CONFIG } from "@/types/vexa";
 import { format } from "date-fns";
 import { parseUTCTimestamp } from "@/lib/utils";
 
@@ -12,16 +13,6 @@ function formatTimestamp(seconds: number): string {
     return `${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   }
   return `${minutes.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
-}
-
-// Format for SRT timestamps (HH:MM:SS,mmm)
-function formatSrtTime(seconds: number): string {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const secs = Math.floor(seconds % 60);
-  const ms = Math.floor((seconds % 1) * 1000);
-
-  return `${hours.toString().padStart(2, "0")}:${minutes.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")},${ms.toString().padStart(3, "0")}`;
 }
 
 // Calculate meeting duration
@@ -47,7 +38,9 @@ export function exportToTxt(meeting: Meeting, segments: TranscriptSegment[]): st
   output += "=".repeat(60) + "\n\n";
 
   output += `Meeting ID: ${meeting.platform_specific_id}\n`;
-  output += `Platform: ${meeting.platform === "google_meet" ? "Google Meet" : "Microsoft Teams"}\n`;
+  // A platform this dashboard does not know yet has no entry; it is named as the API names it.
+  const platformName = (PLATFORM_CONFIG as Record<string, { name: string }>)[meeting.platform]?.name ?? meeting.platform;
+  output += `Platform: ${platformName}\n`;
 
   if (meeting.start_time) {
     output += `Date: ${format(parseUTCTimestamp(meeting.start_time), "PPPp")}\n`;
@@ -106,31 +99,6 @@ export function exportToJson(meeting: Meeting, segments: TranscriptSegment[]): s
   return JSON.stringify(exportData, null, 2);
 }
 
-export function exportToSrt(segments: TranscriptSegment[]): string {
-  return segments
-    .map((segment, index) => {
-      const start = formatSrtTime(segment.start_time);
-      const end = formatSrtTime(segment.end_time);
-      return `${index + 1}\n${start} --> ${end}\n${segment.speaker}: ${segment.text}\n`;
-    })
-    .join("\n");
-}
-
-export function exportToVtt(segments: TranscriptSegment[]): string {
-  let output = "WEBVTT\n\n";
-
-  output += segments
-    .map((segment, index) => {
-      const start = formatTimestamp(segment.start_time) + ".000";
-      const end = formatTimestamp(segment.end_time) + ".000";
-      return `${index + 1}\n${start} --> ${end}\n${segment.speaker}: ${segment.text}\n`;
-    })
-    .join("\n");
-
-  return output;
-}
-
-// Download helper
 export function downloadFile(content: string, filename: string, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);

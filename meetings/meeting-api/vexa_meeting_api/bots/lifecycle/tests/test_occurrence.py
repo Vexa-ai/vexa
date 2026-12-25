@@ -271,7 +271,7 @@ def test_stop_dominance_at_the_writers(cell: Cell):
 
     The classifier reads `data`; these produce it. A reason written as `join_failure` on a stopped
     row is re-dispatchable to every consumer that never looks at the flag — including
-    ``retry.py``'s TRANSIENT/PERMANENT taxonomy, which is what actually let 90008 back in."""
+    ``retry.py``'s TRANSIENT/PERMANENT taxonomy, which is what actually let a stopped row back in."""
     assert dominant_completion_reason(cell.reason, stop_requested=True) == "stopped"
     # ...while a run nobody stopped keeps its own reason, unchanged.
     assert dominant_completion_reason(cell.reason, stop_requested=False) == cell.reason

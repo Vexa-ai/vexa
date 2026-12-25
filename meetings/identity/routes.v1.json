@@ -116,6 +116,31 @@
     },
     {
       "method": "GET",
+      "path": "/user/participant-audio",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "PUT",
+      "path": "/user/participant-audio",
+      "scopes": [
+        "bot"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "DELETE",
+      "path": "/user/participant-audio",
+      "scopes": [
+        "bot"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "GET",
       "path": "/user/settings",
       "scopes": [
         "bot",

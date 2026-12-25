@@ -29,7 +29,7 @@ NOT_TOOLS = set("""
     opened_by session_id ui_action verified_at view_path vnc_password ws_path
     browser_bots google_meet nextcloud_talk open_browser_session signed_out vexa_call voice_note
     mail_join mail_minutes mail_prep mail_rsvp crm_deal your_key your_value
-    vexa_api_key vexa_mcp_url
+    vexa_api_key vexa_mcp_url guest_prelobby_failure guest_retry retry_signed_in
 """.split())
 
 WORD = re.compile(r"(?<![\w./{-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![\w/])")

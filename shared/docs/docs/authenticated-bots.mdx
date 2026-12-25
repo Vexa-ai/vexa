@@ -210,7 +210,7 @@ configuration, which holds its tokens and the storage key.
 
 **The session is restored read-only and written back through meeting-api.** The bot lists the
 stored prefix with its read-only `BOT_S3_*` pair and downloads only the paths the
-[`session-profile.v1`](https://github.com/Vexa-ai/vexa/blob/v0.15.1/meetings/shared/contracts/session-profile.v1/README.md)
+[`session-profile.v1`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/shared/contracts/session-profile.v1/README.md)
 contract names, each within its size limit. Anything else in the prefix stays where it is and is
 not restored. On clean teardown the bot sends its rotated session to meeting-api (see
 [Session lifetime](#3-session-lifetime-—-the-session-stays-alive-because-it-is-used)).
@@ -342,7 +342,7 @@ Deny tests:
 |---|---|---|
 | Write-back admission | `meetings/meeting-api/vexa_meeting_api/bots/session_profile/tests/test_write_back.py` | `test_unauthenticated_caller_is_refused`, `test_another_sessions_token_is_refused`, `test_token_for_another_meeting_is_refused`, `test_superseded_bot_is_refused_and_the_live_one_accepted`, `test_meeting_ended_long_ago_is_refused`, `test_authenticated_mode_off_is_refused`, `test_bot_pair_reusing_a_root_key_refuses_the_write_too`, `test_file_outside_the_profile_refuses_the_whole_write`, `test_traversal_or_odd_name_is_refused`, `test_oversized_body_is_refused_before_it_is_parsed`, `test_shipped_app_mounts_the_route_internal_only` |
 | Write-back URL only in authenticated mode | `meetings/meeting-api/vexa_meeting_api/bots/spawn/tests/test_signed_in_spawn.py` | `test_build_invocation_carries_the_write_back_url_only_beside_authenticated`, `test_second_concurrent_authenticated_spawn_refused`, `test_incomplete_config_refuses_before_any_db_write` |
-| The bots' pair is not a root key | `meetings/meeting-api/vexa_meeting_api/boot/tests/test_auth_session_storage.py`, `test_bot_storage_key_reuse.py` | `test_a_bots_pair_that_reuses_a_root_key_refuses_the_boot_naming_no_value`, `test_bot_pair_reusing_a_root_half_is_refused_with_nothing_spawned` |
+| The bots' pair is not a root key | `meetings/meeting-api/vexa_meeting_api/boot/tests/test_auth_session_storage.py`, `meetings/meeting-api/vexa_meeting_api/bots/spawn/tests/test_bot_storage_keys.py` | `test_a_bots_pair_that_reuses_a_root_key_refuses_the_boot_naming_no_value`, `test_bot_pair_reusing_a_root_half_is_refused_with_nothing_spawned` |
 | Navigation rule and site isolation | `meetings/bot/modules/remote-browser/src/tests/navigation.test.ts` | checks `refused: <platform> <url>`, `an off-list navigation is aborted`, `site isolation is turned on`, `no flag turns it off` |
 | Navigation in real Chromium | `meetings/bot/src/join/tests/signed-in-navigation.boundary.test.ts` | checks `a navigation to another host is refused`, `an iframe to another host never reaches it`, `a popup to another host never reaches it`, `a redirect off the list ends on about:blank` |
 | Sandbox and browser environment | `meetings/bot/modules/remote-browser/src/tests/sandbox.test.ts` | checks `another launch failure is raised, never retried without the sandbox`, `browserEnv drops <key>`, `the launch asks Playwright for the sandbox` |

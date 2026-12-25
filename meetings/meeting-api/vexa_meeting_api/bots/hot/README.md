@@ -21,7 +21,6 @@ both, and a meeting that is continued keeps those of the runs before in `meeting
 | `launch_config.py` | the launch document a bot receives, and its size limit |
 | `report.py` | the bot's report of what it ran, reduced to what the contract names |
 | `bounds.py` | the bounds tables, loaded by path, and holding values to them |
-| `storable.py` | what text a database row can hold: the one place that knows |
 | `verdict_watch.py` | the automatic stop's verdict kept fresh: one shared look, and what a process holds |
 | `rollout_memory.py` | which launches write `data.bot_hot_used`, so a restart refuses an older rollout |
 | `autostop/` | the automatic stop itself ([README](autostop/README.md)): `thresholds.py` its numbers, `outcome.py` what one launch says, `verdict.py` the judgement on one content, `stopped.py` the verdict on a whole rollout |
@@ -92,7 +91,7 @@ written once its row is committed. A starting meeting-api asks for the newest of
   holds to a row of its own.
 - A rollout no bot was launched on is not remembered across a restart. An older one can then be accepted, as if the newer had
   not been published yet.
-- The row is raised under its lock (`merge_data` in `bots/spawn/ports.py`): of two processes that launch one room at once, the newer rollout stays.
+- The row is raised under its lock (`merge_data` in `bots/spawn/hot_launches.py`): of two processes that launch one room at once, the newer rollout stays.
 - **A revision signed too high** makes every process that used it refuse all normal ones, after a restart too. the publisher signs only
   the next one, so this takes a signature made another way. The way back, in this order: `VEXA_BOT_HOT_SOURCE` unset; every process that used it ended;
   `data.bot_hot_used` of that revision removed from the meetings, which is a write to customers' rows; then on again.

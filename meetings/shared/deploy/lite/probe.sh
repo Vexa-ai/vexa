@@ -9,7 +9,7 @@
 # gateway front door. Lite runs the REAL bot as an in-container process, so the
 # mode is `real`: a dead synthetic meeting → a truthful named terminal.
 #
-# Overrides: GATEWAY_URL · VEXA_API_KEY · ADMIN_TOKEN · APP_CONTAINER · PROBE_* (see journey.sh)
+# Overrides: GATEWAY_URL · VEXA_API_KEY · ADMIN_TOKEN (default: the container's own) · APP_CONTAINER · PROBE_* (see journey.sh)
 # =============================================================================
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,17 +34,24 @@ if [ -z "${VEXA_API_KEY:-}" ]; then
   done
   [ -n "$ADMIN_PORT" ] || { echo "probe: admin-api not reachable on 8001/8057 inside $APP" >&2; exit 1; }
   ADMIN="http://localhost:$ADMIN_PORT"
-  uid="$(X curl -s "$ADMIN/admin/users/email/probe@vexa.ai" -H "X-Admin-API-Key: $ADMIN_TOKEN" \
-         | sed -n 's/.*"id":\([0-9]*\).*/\1/p')"
+  # A call to admin-api inside the container. Its key reaches curl on standard input, never on a command
+  # line: the shell's ADMIN_TOKEN, else the key the container's admin-api holds.
+  admin() {
+    if [ -n "$ADMIN_TOKEN" ]; then
+      printf 'X-Admin-API-Key: %s\n' "$ADMIN_TOKEN" | docker exec -i "$APP" curl -s -H @- "$@"
+    else
+      docker exec -i "$APP" sh -c 'printf "X-Admin-API-Key: %s\n" "$(cat /run/vexa/admin-token)" | curl -s -H @- "$@"' sh "$@"
+    fi
+  }
+  uid="$(admin "$ADMIN/admin/users/email/probe@vexa.ai" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')"
   if [ -z "$uid" ]; then
-    uid="$(X curl -s -X POST "$ADMIN/admin/users" -H "X-Admin-API-Key: $ADMIN_TOKEN" \
-           -H 'Content-Type: application/json' \
+    uid="$(admin -X POST "$ADMIN/admin/users" -H 'Content-Type: application/json' \
            -d '{"email":"probe@vexa.ai","name":"Probe","max_concurrent_bots":3}' \
            | sed -n 's/.*"id":\([0-9]*\).*/\1/p')"
   fi
   [ -n "$uid" ] || { echo "probe: could not create/find the probe user" >&2; exit 1; }
-  VEXA_API_KEY="$(X curl -s -X POST "$ADMIN/admin/users/$uid/tokens?scopes=bot,tx" \
-                  -H "X-Admin-API-Key: $ADMIN_TOKEN" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
+  VEXA_API_KEY="$(admin -X POST "$ADMIN/admin/users/$uid/tokens?scopes=bot,tx" \
+                  | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
   [ -n "$VEXA_API_KEY" ] || { echo "probe: could not mint a bot,tx token" >&2; exit 1; }
 fi
 

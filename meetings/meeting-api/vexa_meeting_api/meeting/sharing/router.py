@@ -8,9 +8,10 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Header, Query, Request
 from fastapi.responses import JSONResponse
 
-from vexa_meeting_api.doors.inbound.caller import resolve_user_id
+from vexa_meeting_api.doors.inbound.caller import json_body, resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import require_person
 from vexa_meeting_api.doors.inbound.workspace_write import require_writable
+from vexa_meeting_api.machinery import read_log
 from vexa_meeting_api.meeting.record.row_selection import selected_row
 from vexa_meeting_api.meeting.sharing import reader_directory as _reader_directory
 from vexa_meeting_api.meeting.sharing.invite_mail import mail_the_invite, notify_payload
@@ -26,13 +27,13 @@ if TYPE_CHECKING:
 # is checked at the door instead of being trusted downstream.
 SHARE_MODES = frozenset({"open", "restricted"})
 
-# A workspace invite token handed through for the share mail (agent-api's `secrets.token_urlsafe`).
+# One plain email address: no display name, list separator, comment or control character.
 _ONE_ADDRESS = re.compile(r"[^@\s,;<>()\[\]\\\"\x00-\x1f\x7f]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,253}[A-Za-z0-9])?\.[A-Za-z]{2,63}")
 
 #: Invite emails one owner may have flows send in an hour, across all their meetings.
 SHARE_MAILS_PER_OWNER_PER_HOUR = 30
 
-SHARE_DEFAULT_TTL_SEC = 86_400                  # 24h — unchanged default
+SHARE_DEFAULT_TTL_SEC = 86_400                  # 24h
 
 SHARE_MIN_TTL_SEC = 60                          # a link nobody can redeem in time is not a share
 
@@ -43,15 +44,80 @@ SHARE_MAX_TTL_SEC = 30 * 24 * 60 * 60           # 30d — a capability, not a se
 SHARE_MAX_ALLOWED_EMAILS = 200
 
 
+def _share_payload(payload) -> "tuple[str, list, int]":
+    """mode | allowed_emails | ttl out of a share-mint body, defaulted and VALIDATED the same
+    way for both address shapes.
+
+    `restricted` + allowed_emails is what makes a forwarded mail grant nothing — and that is
+    exactly why `mode` has to be checked against the closed set. `validate_transcript_grant`
+    gates on `mode == "restricted"` and nothing else, so ANY other string — `"Restricted"`,
+    `"restrcted"`, `""` — is stored verbatim and read back as an OPEN share. A typo in a caller
+    minted a link anyone authenticated could redeem, silently, while the caller believed they
+    had restricted it. Refusing an unknown mode is the whole fix; the caller finds out at mint
+    time instead of the recipient finding out later.
+
+    The other two are denial-of-service shaped rather than disclosure shaped, and both used to
+    be unbounded: a non-numeric `expires_in_sec` raised inside `int()` and became a 500 (an
+    unhandled exception on a public route), and neither the TTL nor `allowed_emails` had a
+    ceiling, so one request could plant a share lasting a century or a JSONB grant with a
+    million addresses in it — on the meeting row every read of that meeting loads."""
+    if not isinstance(payload, dict):
+        payload = {}
+
+    mode = str(payload.get("mode", "open")).strip() or "open"
+    if mode not in SHARE_MODES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"'mode' must be one of {sorted(SHARE_MODES)} — got {mode!r}",
+        )
+
+    emails = payload.get("allowed_emails")
+    if emails is None or emails == "":
+        emails = []
+    if not isinstance(emails, list):
+        raise HTTPException(status_code=422, detail="'allowed_emails' must be a list")
+    if len(emails) > SHARE_MAX_ALLOWED_EMAILS:
+        raise HTTPException(
+            status_code=422,
+            detail=(f"'allowed_emails' holds {len(emails)} entries; the maximum is "
+                    f"{SHARE_MAX_ALLOWED_EMAILS} — the list is stored on the meeting row and "
+                    "read back on every access check"),
+        )
+    emails = [str(e).strip() for e in emails if str(e).strip()]
+    # ONE ADDRESS PER ENTRY: an entry is matched against a verified address and may be
+    # the recipient of a mail, so a value that could expand into several recipients — a comma,
+    # a semicolon, whitespace, angle brackets, a control character — is refused, not stored.
+    bad = [e for e in emails if not _ONE_ADDRESS.fullmatch(e)]
+    if bad:
+        raise HTTPException(status_code=422,
+                            detail=f"'allowed_emails' entries must each be one address — refused {bad[0]!r}")
+
+    raw_ttl = payload.get("expires_in_sec", SHARE_DEFAULT_TTL_SEC)
+    if raw_ttl in (None, ""):
+        raw_ttl = SHARE_DEFAULT_TTL_SEC
+    if isinstance(raw_ttl, bool):    # `True` is an int in python and is not a duration
+        raise HTTPException(status_code=422, detail="'expires_in_sec' must be a number")
+    try:
+        ttl = int(raw_ttl)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="'expires_in_sec' must be a number")
+    # CLAMPED, not refused: an out-of-range TTL is a caller asking for something we will not
+    # give, not a malformed request, and the safe direction is the shorter link. The floor
+    # keeps a share usable long enough to be redeemed at all.
+    ttl = max(SHARE_MIN_TTL_SEC, min(ttl, SHARE_MAX_TTL_SEC))
+    return mode, emails, ttl
+
+
 def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], reader_email: Optional[Callable] = None) -> APIRouter:
     """The routes. Mounted before the other meeting routes: `{id}/viewers/{person}` has the length of `{platform}/{native}/docs`."""
     router = APIRouter()
+    unanswered = _reader_directory.Unanswered()
 
     # --- The OWNER's side of a share: who can read this meeting, and taking it back.
     #
     # Minting and redeeming existed; seeing who holds the capability and revoking it did not, so a
-    # share was a one-way door. These four routes are owner-scoped by ROW id exactly like the mint
-    # above — a row that is not the caller's 404s like an unknown one — and the rule they apply is
+    # share was a one-way door. These four routes are owner-scoped by ROW id exactly like the share
+    # mint below — a row that is not the caller's 404s like an unknown one — and the rule they apply is
     # `share_access` (pure, shared with the fake store). Removing someone takes their id out of
     # `transcript_viewers`, the set every read path consults: REST reads refuse them at once, and the
     # two live paths (agent-api's SSE, the gateway `/ws`) re-check access while open and end the
@@ -70,11 +136,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
         unnamed = [p["user_id"] for p in view.get("people", []) if not p.get("email")]
         lookup = reader_email if reader_email is not None else _reader_directory.from_env()
         if unnamed and lookup is not None:
-            emails = {}
-            for uid in unnamed[:_reader_directory.MAX_LOOKUPS]:
-                email = await lookup(uid)
-                if email:
-                    emails[uid] = email
+            emails = await _reader_directory.look_up(lookup, unnamed, unanswered)
             if emails:
                 view = await store.backfill_share_roster(user_id, meeting_id, emails) or view
                 log_event("meeting_share_roster_backfilled", audience="system",
@@ -87,10 +149,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
     async def set_share_access(meeting_id: int, request: Request,
                                x_user_id: Optional[str] = Header(default=None)):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         recording = payload.get("recording") if isinstance(payload, dict) else None
         if not isinstance(recording, bool):
             raise HTTPException(status_code=422, detail="'recording' must be true or false")
@@ -124,8 +183,8 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
         return JSONResponse(content=view)
 
     # --- POST /meetings/{platform}/{native_meeting_id}/workspace → BIND the meeting to a shared workspace
-    # (meetings.data.workspace_id). Owner-scoped. Members of that workspace can then subscribe to this
-    # meeting's live transcript feed (authorize_subscribe branch b). Many meetings → one workspace. ---
+    # (meetings.data.workspace_id). Owner-scoped. Members of that workspace can then follow its live
+    # transcript. Many meetings → one workspace. ---
     @router.post("/meetings/{platform}/{native_meeting_id}/workspace", dependencies=[Depends(require_person)])
     async def bind_workspace(
         platform: str,
@@ -135,10 +194,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
         meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         workspace_id = str(payload.get("workspace_id", "")).strip() if isinstance(payload, dict) else ""
         if not workspace_id:
             raise HTTPException(status_code=422, detail="'workspace_id' is required")
@@ -157,69 +213,6 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
         )
         return JSONResponse(content={"workspace_id": bound})
 
-    def _share_payload(payload) -> "tuple[str, list, int]":
-        """mode | allowed_emails | ttl out of a share-mint body, defaulted and VALIDATED the same
-        way for both address shapes.
-
-        `restricted` + allowed_emails is what makes a forwarded mail grant nothing — and that is
-        exactly why `mode` has to be checked against the closed set. `validate_transcript_grant`
-        gates on `mode == "restricted"` and nothing else, so ANY other string — `"Restricted"`,
-        `"restrcted"`, `""` — is stored verbatim and read back as an OPEN share. A typo in a caller
-        minted a link anyone authenticated could redeem, silently, while the caller believed they
-        had restricted it. Refusing an unknown mode is the whole fix; the caller finds out at mint
-        time instead of the recipient finding out later.
-
-        The other two are denial-of-service shaped rather than disclosure shaped, and both used to
-        be unbounded: a non-numeric `expires_in_sec` raised inside `int()` and became a 500 (an
-        unhandled exception on a public route), and neither the TTL nor `allowed_emails` had a
-        ceiling, so one request could plant a share lasting a century or a JSONB grant with a
-        million addresses in it — on the meeting row every read of that meeting loads."""
-        if not isinstance(payload, dict):
-            payload = {}
-
-        mode = str(payload.get("mode", "open")).strip() or "open"
-        if mode not in SHARE_MODES:
-            raise HTTPException(
-                status_code=422,
-                detail=f"'mode' must be one of {sorted(SHARE_MODES)} — got {mode!r}",
-            )
-
-        emails = payload.get("allowed_emails")
-        if emails is None or emails == "":
-            emails = []
-        if not isinstance(emails, list):
-            raise HTTPException(status_code=422, detail="'allowed_emails' must be a list")
-        if len(emails) > SHARE_MAX_ALLOWED_EMAILS:
-            raise HTTPException(
-                status_code=422,
-                detail=(f"'allowed_emails' holds {len(emails)} entries; the maximum is "
-                        f"{SHARE_MAX_ALLOWED_EMAILS} — the list is stored on the meeting row and "
-                        "read back on every access check"),
-            )
-        emails = [str(e).strip() for e in emails if str(e).strip()]
-        # ONE ADDRESS PER ENTRY: an entry is matched against a verified address and may be
-        # the recipient of a mail, so a value that could expand into several recipients — a comma,
-        # a semicolon, whitespace, angle brackets, a control character — is refused, not stored.
-        bad = [e for e in emails if not _ONE_ADDRESS.fullmatch(e)]
-        if bad:
-            raise HTTPException(status_code=422,
-                                detail=f"'allowed_emails' entries must each be one address — refused {bad[0]!r}")
-
-        raw_ttl = payload.get("expires_in_sec", SHARE_DEFAULT_TTL_SEC)
-        if raw_ttl in (None, ""):
-            raw_ttl = SHARE_DEFAULT_TTL_SEC
-        if isinstance(raw_ttl, bool):    # `True` is an int in python and is not a duration
-            raise HTTPException(status_code=422, detail="'expires_in_sec' must be a number")
-        try:
-            ttl = int(raw_ttl)
-        except (TypeError, ValueError):
-            raise HTTPException(status_code=422, detail="'expires_in_sec' must be a number")
-        # CLAMPED, not refused: an out-of-range TTL is a caller asking for something we will not
-        # give, not a malformed request, and the safe direction is the shorter link. The floor
-        # keeps a share usable long enough to be redeemed at all.
-        ttl = max(SHARE_MIN_TTL_SEC, min(ttl, SHARE_MAX_TTL_SEC))
-        return mode, emails, ttl
-
     # --- POST /meetings/{meeting_id}/share → the SAME mint, addressed by the ROW's primary key.
     #
     # Why it exists: the (platform, native) pair is not an identity. A meeting planned from an invite
@@ -229,7 +222,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
     #
     # Route ordering / shadowing: this path is THREE segments (`meetings/{id}/share`) and the pair
     # route is FOUR — Starlette compiles a full-path regex per route, so on segment count alone
-    # neither can swallow the other, the same property the gateway's by-row-id notes rely on. The
+    # neither can swallow the other. The
     # `meeting_id: int` annotation is belt-and-braces: a non-numeric id is refused by validation here
     # rather than being resolved as some other kind of name. Registered BEFORE the pair route anyway,
     # matching the `by-id` precedent at the top of this file.
@@ -322,10 +315,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
         x_user_email: Optional[str] = Header(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         token = str(payload.get("token", "")).strip() if isinstance(payload, dict) else ""
         if not token:
             raise HTTPException(status_code=422, detail="'token' is required")
@@ -335,6 +325,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
         if result.get("error"):
             code = 403 if result["error"] in ("not_allowed", "revoked", "expired") else 400
             raise HTTPException(status_code=code, detail=result["error"])
+        await read_log.note_read(request, read_log.SHARE_LINK, read_log.What(int(result["meeting_id"])))
         log_event("transcript_share_accepted", audience="user", span="meetings.transcript.accept",
                   user_id=user_id, meeting_id=str(result.get("meeting_id")), fields={})
         return JSONResponse(content=result)

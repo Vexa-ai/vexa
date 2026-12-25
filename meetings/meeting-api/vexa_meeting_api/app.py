@@ -1,12 +1,13 @@
 """``create_app(...) -> FastAPI``: the whole meeting-api as one app.
 
-Every collaborator is a port. One left out falls back to an in-memory stand-in, so the same app runs with
-real adapters in production (``boot/wiring.py``) and in one process in the tests and the gateway's
-conformance suite. This file says which parts are mounted and what each is given; what a part does is in
-its own folder.
+Every collaborator is a port. One left out falls back to an in-memory stand-in, or, for a few, to the
+adapter the environment names; so the same app runs with real adapters in
+production (``boot/wiring.py``) and in one process in the tests and the gateway's conformance suite.
+This file says which parts are mounted and what each is given; what a part does is in its own folder.
 """
 from __future__ import annotations
 
+from functools import partial
 from typing import Awaitable, Callable, Optional
 
 from fastapi import FastAPI, HTTPException
@@ -23,7 +24,11 @@ from vexa_meeting_api.outputs.transcripts.ports import RedisBus, TranscriptStore
 from vexa_meeting_api.bots.lifecycle.record import MeetingStore
 from vexa_meeting_api.bots.lifecycle.sink import LifecycleSink
 from vexa_meeting_api.bots.lifecycle.callbacks.router import mount_lifecycle
-from vexa_meeting_api.machinery.infra.logs import TraceMiddleware
+from vexa_meeting_api.machinery import read_log as _read_log
+from vexa_meeting_api.machinery.infra.declared_settings import settings
+from vexa_meeting_api.machinery.infra.logs import TraceMiddleware, log_event as _log_event
+from vexa_meeting_api.meeting.retention import router as _retention_router
+from vexa_meeting_api.meeting.retention.hold import HeldStorage
 from vexa_meeting_api.release_version import VERSION
 
 
@@ -41,6 +46,11 @@ def create_app(
     storage: Optional["_recordings.Storage"] = None,
     # transcribe port (#525) — None calls the STT backend the caller's own bots would use
     stt: Optional["object"] = None,
+    # the voice separator of a voice note's voices — None asks the service at VOICES_SERVICE_URL
+    voices_separator: Optional["object"] = None,
+    # whether a person switched recording in a room on (outputs/transcribe/voices.py) — None asks identity's
+    # admin-api from ADMIN_API_URL / INTERNAL_API_SECRET
+    voices_switch: Optional["object"] = None,
     # lifecycle store
     meeting_store: Optional[MeetingStore] = None,
     token_secret: Optional[str] = None,
@@ -91,6 +101,11 @@ def create_app(
     # A voice note's audio door (voice_notes): appends the frames a person streams to the note's
     # Redis stream. None → the in-memory writer (the in-process harness).
     voice_note_writer: Optional["object"] = None,
+    # The rooms a declared Jitsi server may send sound for, and the start of one by itself
+    # (platforms/jitsi_bridge). None → in this process, and nothing starts by itself.
+    jitsi_rooms: Optional["object"] = None,
+    jitsi_servers: Optional["object"] = None,       # None → read from the environment
+    jitsi_start_room: Optional["object"] = None,
     # A call's LiveKit server (calls.Calls): None → this deployment has no calls, and
     # POST /bots {"platform": "vexa_call"} answers 503 calls_not_deployed.
     calls: Optional["object"] = None,
@@ -99,10 +114,14 @@ def create_app(
     # signed-out hook. None → one with no broker (every bot-account route answers 409) over the
     # runtime below and an in-memory session store.
     bot_accounts: Optional["object"] = None,
+    # The official sources this deployment can prepare for a meeting, by kind (bots/spawn/source.py).
+    source_grants: Optional[dict] = None,
     # the heartbeats and the backlog of the background loops. None → /health leaves the pipeline out.
     pipeline_watch: Optional[health.PipelineWatch] = None,
     # asks the database one short question, raising when it does not answer. None → /ready leaves it out.
     database_answers: Optional[Callable[[], Awaitable[None]]] = None,
+    # who read which meeting, and when (machinery/read_log). None → the log is off.
+    read_log: Optional["_read_log.ReadLog"] = None,
 ) -> FastAPI:
     """Build the unified meeting-api app from the injected ports.
 
@@ -160,6 +179,8 @@ def create_app(
 
     # GET /health and /ready, open: every probe reads them. The pipeline section is there when the loops are.
     app.include_router(health.build_router(pipeline_watch, database_answers))
+    # Every route that shows a meeting writes to this log (read_log.note_read).
+    app.state.read_log = read_log or _read_log.ReadLog()
     # What reads this Redis by name: the replay guard of the runtime's callbacks.
     app.state.pipeline_redis = pipeline_watch.redis if pipeline_watch is not None else None
 
@@ -212,9 +233,14 @@ def create_app(
     # router (mounted below) owns that deletion, so the hook reaches it through this late binding.
     _deferred_delete: list = []
 
+    # A voice note that ended is told apart by voice where its owner switched it on; bound below.
+    _voices_after_end: list = []
+
     async def _meeting_ended(user_id, meeting_id):
         if _deferred_delete and user_id is not None:
             await _deferred_delete[0](int(user_id), int(meeting_id))
+        if _voices_after_end and user_id is not None:
+            _voices_after_end[0](int(user_id), int(meeting_id))
 
     # A call's meeting ended: its room is marked ended (and removed when nobody is in it), so the
     # session's next start makes a fresh meeting (meeting/calls/end.py). None without calls.
@@ -224,6 +250,18 @@ def create_app(
 
         async def _call_ended(meeting_row):
             await end_call_room(calls, meeting_row)
+
+    from vexa_meeting_api.bots.spawn.steps import forget_source
+
+    async def _source_ended(meeting_row: dict, run: str) -> dict:
+        return await forget_source(meeting_repo, source_grants, meeting_row, run=run)
+
+    tape_fault_days = settings.integer("SIGNAL_TAPE_FAULT_DAYS", None)
+
+    async def _tape_ended(meeting_row: dict, run: str, reason: Optional[str]) -> None:
+        await _recordings.settle_signal_tape_at_end(
+            recording_repo, storage, deleting=transcript_store.deleting, meeting_id=meeting_row["id"],
+            session_uid=run, reason=reason, fault_days=tape_fault_days)
 
     # --- lifecycle: bot lifecycle callbacks + FSM (lifecycle.v1), PERSISTED to the meeting row ---
     sink = LifecycleSink(store=meeting_store if meeting_store is not None else MeetingStore())
@@ -257,29 +295,24 @@ def create_app(
         bot_account_terminal=bot_accounts.on_terminal,
         meeting_ended=_meeting_ended,
         call_ended=_call_ended,
+        source_ended=_source_ended,
+        tape_ended=_tape_ended,
         runtime=runtime,
     )
 
     # --- bots.spawn: POST /bots (invocation.v1 + runtime.v1) ---
-    # A fresh meeting must start on an EMPTY transcript stream. Wire a redis-backed purge (None offline)
-    # so the spawn can clear tc:meeting:{new_row_id} on a FRESH insert — a reused row id (e.g. after a DB
-    # id-sequence reset without a redis flush) would otherwise carry a prior generation's stale
-    # session_end and the terminal would show "Meeting ended" before the first word. continue_meeting is
-    # untouched (it keeps the reused row's stream). See bots/spawn/request_bot.py.
-    #
     # No `fetch_bot_context` here: `request_bot` resolves this person's default bot name out of the
     # spawn context it already fetches for the transcription backend and the capture-signal
     # decision. Injecting a second fetcher made POST /bots ask identity for the same body twice.
-    _stream_purge = None
     app.include_router(_spawn.build_router(
         meeting_repo,
         runtime,
         service_authority,
-        transcript_stream_purge=_stream_purge,
         redis_grant=bot_redis.grant if bot_redis is not None else None,
         calls=calls,
         bot_accounts=bot_accounts,
         system_webhook_sink=system_webhook_sink,
+        source_grants=source_grants,
     ))
 
     # --- user-stop: DELETE /bots/{platform}/{native_meeting_id} (bots/lifecycle/stop over redis) ---
@@ -308,6 +341,13 @@ def create_app(
     app.include_router(build_reconfigure_router(meeting_repo, command_publisher,
                                                 workspace_roles or workspace_roles_from_env()))
 
+    # --- the read log's search: GET /read-log ---
+    async def _is_admin(user_id: int) -> bool:
+        return (await bot_accounts.admin.roles(user_id))["is_admin"]
+
+    app.include_router(_read_log.build_router(app.state.read_log, is_admin=_is_admin,
+                                              roles=workspace_roles or workspace_roles_from_env()))
+
     # --- the languages a caller's bots can transcribe: GET /transcription/languages
     #     (transcription-language.v1 LanguageCatalog) ---
     #     The caller's backend is read through the same bot-context hop a spawn makes.
@@ -319,7 +359,7 @@ def create_app(
 
     # --- chat-send: POST /bots/{platform}/{native_meeting_id}/chat → acts.v1 `chat_send` on the same
     #     command bus (outputs/chat) ---
-    from vexa_meeting_api.outputs.chat.router import build_chat_router
+    from vexa_meeting_api.outputs.chat.router import build_router as build_chat_router
 
     app.include_router(build_chat_router(meeting_repo, command_publisher))
 
@@ -334,10 +374,15 @@ def create_app(
     if storage is None:
         storage = _recordings_fakes().InMemoryStorage()
 
+    def _held_storage(user_id, meeting_id) -> HeldStorage:
+        """The storage, whose deletes for this meeting a legal hold refuses."""
+        return HeldStorage(storage, partial(transcript_store.deleting, user_id or 0, meeting_id))
+
     async def _delete_recording_objects(recording: dict) -> list[str]:
         from vexa_meeting_api.outputs.recordings.deletion import delete_recording_objects
 
-        return await delete_recording_objects(storage, recording)
+        held = _held_storage(recording.get("user_id"), recording["meeting_id"])
+        return await delete_recording_objects(held, recording)
 
     def _refuse_other_store(recording: dict) -> None:
         from vexa_meeting_api.outputs.recordings.deletion import RecordingInAnotherStore, refuse_other_store
@@ -350,14 +395,16 @@ def create_app(
     async def _delete_meeting_fixtures(user_id: int, meeting_id: int) -> list[str]:
         from vexa_meeting_api.outputs.recordings.deletion import delete_meeting_fixtures
         from vexa_meeting_api.outputs.join_screenshots import delete_meeting_screenshots
-        deleted = await delete_meeting_fixtures(storage, user_id=user_id, meeting_id=meeting_id)
+        held = _held_storage(user_id, meeting_id)
+        deleted = await delete_meeting_fixtures(held, user_id=user_id, meeting_id=meeting_id)
         # The join-failure screenshots of every attempt go with the meeting.
-        deleted += await delete_meeting_screenshots(storage, meeting_id=meeting_id)
+        deleted += await delete_meeting_screenshots(held, meeting_id=meeting_id)
         # So does the transcript a new one replaced.
         from vexa_meeting_api.outputs.transcribe import delete_previous_transcripts
-        deleted += await delete_previous_transcripts(storage, user_id=user_id, meeting_id=meeting_id)
+        deleted += await delete_previous_transcripts(held, user_id=user_id, meeting_id=meeting_id)
         # Erasing a meeting's artifacts also drops a voice note's audio stream, if one is left.
-        await _drop_voice_note_stream(meeting_id)
+        async with transcript_store.deleting(user_id, meeting_id):
+            await _drop_voice_note_stream(meeting_id)
         return deleted
 
     # A completed delete tells the named system targets, so a listening system can take it off the owner's list.
@@ -366,31 +413,73 @@ def create_app(
     def _announce_deleted(row, *, user_id, meeting_id):
         _announce_deleted_to(system_webhook_sink, row, user_id=user_id, meeting_id=meeting_id)
 
+    def _announce_speaker_erased(row, **what):
+        webhooks.announce_speaker_erased(webhook_sink, delivery_ledger, row, **what)
+
+    async def _has_raw_capture(user_id, meeting_id) -> bool:
+        from vexa_meeting_api.outputs.recordings.signal_tapes import SIGNAL_MARKERS, signal_meeting_prefix
+
+        prefix = signal_meeting_prefix(user_id=user_id, meeting_id=meeting_id)
+        return any(key.rsplit("/", 1)[-1] not in SIGNAL_MARKERS for key in await storage.list(prefix))
+
+    async def _delete_raw_capture(user_id: int, meeting_id: int) -> int:
+        from vexa_meeting_api.outputs.recordings.deletion import delete_meeting_fixtures
+
+        return len(await delete_meeting_fixtures(_held_storage(user_id, meeting_id), user_id=user_id,
+                                                 meeting_id=meeting_id))
+
     # --- transcripts: transcripts + meetings + ws-authorize (api.v1) ---
     if transcript_store is None:
         transcript_store = _collector_fakes().InMemoryTranscriptStore()
-    collector_router = _build_collector_router(transcript_store, redis,
+    from vexa_meeting_api.outputs.transcribe import PreviousTranscripts
+
+    earlier_transcripts = PreviousTranscripts(storage, transcript_store.deleting)
+    collector_router = _build_collector_router(transcript_store, redis, log_event=_log_event,
                                                calendar_sync_now=calendar_sync_now,
                                                calendar_sync_status=calendar_sync_status,
                                                artifact_object_deleter=_delete_recording_objects,
                                                artifact_store_check=_refuse_other_store,
                                                fixture_object_deleter=_delete_meeting_fixtures,
                                                meeting_stopper=stop_router.stop_meeting,
-                                               meeting_deleted=_announce_deleted)
+                                               meeting_deleted=_announce_deleted,
+                                               earlier_transcripts=earlier_transcripts,
+                                               raw_capture=_has_raw_capture,
+                                               speaker_erased=_announce_speaker_erased,
+                                               recordings_store=getattr(storage, "store", None),
+                                               raw_capture_deleter=_delete_raw_capture)
     _deferred_delete.append(collector_router.complete_deferred_delete)
+    # The retry of a delete that the meeting's end did not finish (boot/loops_transcript.deferred_deletes).
+    app.state.complete_left_deferred = collector_router.complete_left_deferred
     app.include_router(collector_router)
 
     # --- account delete: identity has this service erase what it stores for the person, first ---
+    from vexa_meeting_api.meeting.calls import forget
     from vexa_meeting_api.meeting.record.account_erase import build_router as _build_account_erase_router
+
+    from vexa_meeting_api.bots.bot_accounts import forget_person as _forget_person
 
     app.include_router(_build_account_erase_router(
         transcript_store, storage, erase_meeting=collector_router.erase_meeting,
-        meeting_stopper=stop_router.stop_meeting, internal_secret=internal_secret or ""))
+        meeting_stopper=stop_router.stop_meeting, forget_sign_ins=partial(_forget_person, bot_accounts),
+        forget_server=partial(forget, bot_accounts.broker), internal_secret=internal_secret or ""))
+
+    # --- retention: legal holds and the ages after which meetings are erased. The sweep erases a meeting
+    #     the way DELETE /meetings/{id} does, so the loop takes that erase from the app (boot/loops_outbound.py). ---
+    _retention_router.answer_held(app)
+    app.include_router(_retention_router.build_router(
+        transcript_store, is_admin=_is_admin, roles=workspace_roles or workspace_roles_from_env(),
+        default_days=settings.integer("MEETING_RETENTION_DAYS", None)))
+    app.state.erase_meeting = collector_router.erase_meeting
+    app.state.speaker_erase = collector_router.speaker_erase
 
     # --- recordings: chunk upload + finalize → meeting.data JSONB (recording.v1) ---
     if recording_repo is None:
         recording_repo = _recordings_fakes().InMemoryRecordingRepo()
-    app.include_router(_recordings.build_router(recording_repo, storage, token_secret=token_secret))
+    app.include_router(_recordings.build_router(
+        recording_repo, storage, token_secret=token_secret,
+        tape_fault_days=tape_fault_days, tape_deleting=transcript_store.deleting))
+    # The raw copies a bot kept (signal/), for an instance admin, each read with a row in the read log.
+    app.include_router(_recordings.build_signal_tape_router(recording_repo, storage, is_admin=_is_admin))
     # One join-failure PNG per attempt, beside the recordings (join_screenshots/): same edge, same
     # credential, its own keyspace.
     from vexa_meeting_api.outputs.join_screenshots import build_router as _build_join_screenshot_router
@@ -400,7 +489,6 @@ def create_app(
     # meeting. Composed over the same three ports as the routes above — the transcript store, the
     # recording repo and object storage — so an import lands every byte through its one writer.
     from vexa_meeting_api.outputs import bundle as _bundle
-    from vexa_meeting_api.machinery.infra.logs import log_event as _log_event
 
     app.include_router(_bundle.build_router(
         transcript_store, recording_repo, storage,
@@ -424,11 +512,20 @@ def create_app(
     from vexa_meeting_api.outputs.voice_notes import build_recorder_router as _build_voice_note_recorder_router
     app.include_router(_build_voice_note_recorder_router())
 
-    # --- upload: POST /meetings/upload — a recording becomes a meeting (#1694) ---
-    from functools import partial
+    # --- calls: the link, joining, the participant's choice, ending (meeting/calls) ---
+    from vexa_meeting_api.meeting.calls import build_router as _build_calls_router
+    app.include_router(_build_calls_router(calls, bot_accounts.broker))
 
+    # --- jitsi bridge: a declared Jitsi server sends a room's sound, and the names in it ---
+    from vexa_meeting_api.platforms import jitsi_bridge as _jitsi
+    from vexa_meeting_api.platforms.jitsi_bridge.door import Door as _JitsiDoor
+    app.include_router(_jitsi.build_router(_JitsiDoor(
+        servers=_jitsi.servers_from_env() if jitsi_servers is None else jitsi_servers, rooms=jitsi_rooms or _jitsi.InMemoryExpectedRooms(),
+        writer=voice_note_writer, start_room=jitsi_start_room)))
+
+    # --- upload: POST /meetings/upload — a recording becomes a meeting (#1694) ---
     from vexa_meeting_api.bots.spawn.language_catalog import transcription_backend
-    from vexa_meeting_api.outputs.transcripts import publish_user_meeting_status
+    from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_status
     from vexa_meeting_api.outputs.upload import build_router as _build_upload_router
 
     async def _stt_backend(user_id: int) -> tuple:
@@ -450,8 +547,36 @@ def create_app(
 
     app.include_router(_transcribe.build_router(
         transcript_store, _recording_stt, _transcribe.master_audio_resolver(recording_repo, storage),
-        _transcribe.every_master_resolver(recording_repo, storage), _transcribe.PreviousTranscripts(storage),
+        _transcribe.every_master_resolver(recording_repo, storage),
+        earlier_transcripts,
         authority_configured=_authority_configured))
+
+    # --- voices: /meetings/voice_note/{native_meeting_id}/voices — who spoke when in a voice note (beta) ---
+    import asyncio as _asyncio
+    import os as _os
+
+    from vexa_meeting_api.outputs.transcribe import voices as _voices
+    from vexa_meeting_api.outputs.transcribe.voices_router import build_voices_router, switched_on as _voices_on
+
+    async def _voices_separator(user_id: int):
+        return voices_separator if voices_separator is not None else _voices.separator_from_env()
+
+    _switch = voices_switch or _voices.IdentitySwitch(_os.getenv("ADMIN_API_URL") or "",
+                                                      _os.getenv("INTERNAL_API_SECRET") or "")
+    _every_master = _transcribe.every_master_resolver(recording_repo, storage)
+    app.include_router(build_voices_router(transcript_store, _voices_separator, _every_master, _switch))
+    _voices_running: set = set()
+
+    def _voices_when_ended(user_id: int, meeting_id: int) -> None:
+        if not _voices_on():
+            return
+        task = _asyncio.get_running_loop().create_task(_voices.after_note_ends(
+            store=transcript_store, separator_for=_voices_separator, every_master=_every_master, switch=_switch,
+            user_id=user_id, meeting_id=meeting_id))
+        _voices_running.add(task)
+        task.add_done_callback(_voices_running.discard)
+
+    _voices_after_end.append(_voices_when_ended)
 
     route_scopes.require_every_route_listed(app)
     return app

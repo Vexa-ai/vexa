@@ -26,7 +26,7 @@ derives it from the key.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account).
-Self-hosted: `make all` prints a key when the stack comes up.
+Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
 
 `make all` mints a key as part of bring-up and **prints it** (along with the service URLs) when the
 stack is ready — copy it from the `make all` output and use it as your `X-API-Key`.
@@ -78,10 +78,10 @@ is refused with `422` — never silently dropped.
 | Scope | Grants |
 |---|---|
 | `bot` | every API route — bots, meetings, transcripts, recordings, calendar, settings, `/mcp` — limited to what the key's user owns or was given a share of |
-| `tx` | the same as `bot`: every route takes either one |
+| `tx` | the same as `bot`, but for saving or deleting the address of [participants' live audio](/how-to/participant-audio): those two calls take `bot` only |
 | `browser` | browser-tool capabilities. **Reaches no API route today** — a browser-only key can call [`/auth/me`](/api/settings#identity) and nothing else |
 
-`bot` and `tx` are equivalent: one key sends a bot, reads and streams its transcript, and deletes
+But for those two calls, `bot` and `tx` are equivalent: one key sends a bot, reads and streams its transcript, and deletes
 the meetings and recordings its user owns. Ownership and shares decide which records a
 key reaches, not its scope. The default mint (no scope named) gives `bot`, which is enough for
 everything. The `/user/*` routes are the [Settings API](/api/settings) — model credentials,
@@ -90,8 +90,8 @@ transcription backend, and webhook delivery, stored per key owner.
 Every route requires a scope. A key that holds none of the scopes a route accepts gets `403`,
 whichever route it is.
 
-Keys are prefixed by their primary scope — `vxa_bot_…`, `vxa_tx_…`, `vxa_browser_…`. A key without a
-recognized scope is rejected.
+Keys are prefixed by their primary scope — `vxa_bot_…`, `vxa_tx_…`, `vxa_browser_…`. A key that
+holds none of `bot`, `tx` and `browser` is refused with `403` on every route.
 
 ## Rotating and revoking
 
@@ -119,16 +119,21 @@ credentials of sign-ins, so you cannot delete one there by mistake.
 curl -X DELETE "$ADMIN/admin/users/1" -H "X-Admin-API-Key: $ADMIN_TOKEN"
 ```
 
-`204` means the account is gone, with its meetings, transcripts, participant lists, recordings and keys. The Meeting
+`204` means the account is gone, with its meetings, transcripts, participant lists, recordings and keys, its saved
+[bot sign-ins](/how-to/bot-accounts), its places in workspaces and rooms, the workspace invitations it sent or was named in, and its access to meetings
+that others shared with it. A workspace
+stays with its other members. One that this person alone owned has no owner afterwards. The Meeting
 API erases the recording files first and lists the object store again to see that they are gone; only then are the
-rows deleted. It cannot be undone. Copies in your own backups, and old versions in a bucket that keeps versions, expire
-by your own policy.
+rows deleted. It cannot be undone. Copies in your own backups, and old versions in a bucket that keeps versions, stay
+until you, or a rule you set on the bucket, remove them.
 
 | Answer | What it means |
 |---|---|
-| `409` | A bot of this person is in a meeting, or something was added to the account while it was being erased. The deletion is pending. With `VEXA_MEETING_DELETE_LIVE=stop` on the Meeting API the bot is asked to leave; otherwise the deletion goes on when the meeting ends. To end it sooner, stop the bot before you delete the account. |
-| `502` | The Meeting API did not confirm, or files are still in the object store. Some meetings may already be erased. The deletion is pending. |
+| `409` `the account was not deleted: it, or a meeting of it, is under a legal hold` | A [legal hold](/how-to/retention#legal-hold) covers the account or one of its meetings. When no deletion was pending, nothing was recorded: call again once the hold is lifted. When one was pending, it stays pending, the account stays closed, and it is tried again until the hold is lifted; the request shows the hold as its last error. |
+| `409` | A bot of this person is in a meeting, a browser is open in which they sign a bot account in, or something was added to the account while it was being erased. The deletion is pending. With `VEXA_MEETING_DELETE_LIVE=stop` on the Meeting API the bot is asked to leave; otherwise the deletion goes on when the meeting ends. To end it sooner, stop the bot before you delete the account. |
+| `502` | The Meeting API did not confirm, the store of saved sign-ins did not answer, or files are still in the object store. Some meetings may already be erased. The deletion is pending. |
 | `503` | admin-api has no `MEETING_API_URL`, so the recordings cannot be erased. Nothing was changed: set the address and call again. |
+| `503` `the account was not deleted: whether it is under a legal hold could not be read; try again` | The database did not answer whether a legal hold covers the account. Nothing was recorded for this call: call again. A deletion that was already pending stays pending. |
 
 **A pending deletion is tried again** every 5 to 10 minutes until it succeeds, also after a restart. You can call the
 delete again to try at once. Meanwhile the account is closed: its keys and dashboard sessions are refused, it cannot sign
@@ -142,7 +147,8 @@ To withdraw a pending deletion and open the account again:
 curl -X DELETE "$ADMIN/admin/users/1/deletion" -H "X-Admin-API-Key: $ADMIN_TOKEN"
 ```
 
-It answers with the account, or `404` when no deletion is pending. Meetings that were already erased do not come back.
+It answers with the account, or `404` when no deletion is pending. Meetings, bot sign-ins and access to
+other people's meetings that were already erased do not come back.
 
 admin-api finds the Meeting API at `MEETING_API_URL`, which compose, Helm and Lite set. If you run
 admin-api yourself, give it the address at which it reaches the Meeting API, such as
@@ -150,8 +156,24 @@ admin-api yourself, give it the address at which it reaches the Meeting API, suc
 address no account is deleted. The log of admin-api says at its start, and whenever it changes, whether it reaches the
 Meeting API: `meeting_api_reachable` or `meeting_api_unreachable`. If your install has no Meeting API at all, say so with `VEXA_WITHOUT_MEETINGS=true` on
 admin-api: accounts are then deleted without asking one. An account that has meetings is still refused, because a Meeting
-API has recorded for it. Signed-in bot accounts are kept by the secret store: remove them first
-with `DELETE /bot-accounts/{id}`.
+API has recorded for it.
+
+What stays, and where:
+
+- **Meetings of other people.** Their transcripts and recordings can hold the person's name, words and voice, and a calendar
+  invitation their address. The owner of a meeting can delete [one speaker's words](/how-to/retention) in it, or the whole meeting.
+- **Invitations to read a meeting of someone else** keep the address they were sent to when the person never accepted, was
+  removed from the meeting again, had the invitation turned off, accepted it under an earlier address of theirs, or accepted
+  it in a release that did not note who came in. A meeting they were removed from also keeps their account number. This
+  goes when the owner deletes the meeting.
+- **Meetings under a [legal hold](/how-to/retention)** keep whom they were shared with, also after the hold is lifted.
+- **The [read log](/how-to/read-log)**, if you switched it on: account numbers only, until its age.
+- **Bot accounts of the company**, which belong to everybody.
+- **Services the person connected to the assistant**, which the [credential broker](/connections) keeps. Have them delete those
+  connections before you delete the account.
+- **Saved bot sign-ins, if the Meeting API has no address of the credential broker** (`VEXA_BOT_ACCOUNTS_BROKER_URL`): it cannot
+  see them. If you once saved some and then switched the broker off, connect it again before you delete the account. A Meeting
+  API older than this release does not remove them either, so update it together with admin-api.
 
 <Warning>
 Give every install a recordings bucket of its own, and empty the bucket when you reset the database. The

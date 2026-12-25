@@ -176,7 +176,7 @@ async function main(): Promise<void> {
     check('epoch tMs passes through unchanged', got[0]?.tMs === epoch, String(got[0]?.tMs));
     check('non-epoch tMs re-stamped to epoch (never silently binds nothing)',
       got[1] !== undefined && Math.abs(got[1].tMs - Date.now()) < 5000, String(got[1]?.tMs));
-    check('the skew warns LOUDLY, typed', warns.length === 1 && /hint-clock-skew/.test(warns[0] ?? ''), JSON.stringify(warns));
+    check('the skew warns LOUDLY, typed, without the name', warns.length === 1 && /hint-clock-skew/.test(warns[0] ?? '') && !/Bob/.test(warns[0] ?? ''), JSON.stringify(warns));
     check('undefined tMs falls back to Node epoch', got[2] !== undefined && Math.abs(got[2].tMs - Date.now()) < 5000 && got[2].isEnd === true, JSON.stringify(got[2]));
   }
 

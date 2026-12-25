@@ -16,8 +16,8 @@ Beside that it keeps scheduled jobs: an HTTP call that waits until it is due and
 
 ## How it works
 
-1. A caller sends `POST /workloads` with a spec: a profile name, env and resources. Every route but `/health` and
-   `/metrics` requires the caller credential, a bearer token (`RUNTIME_API_TOKEN`). The Runtime does not start
+1. A caller sends `POST /workloads` with a spec: a profile name, env and resources. Every route but `/health`, `/live`
+   and `/metrics` requires the caller credential, a bearer token (`RUNTIME_API_TOKEN`). The Runtime does not start
    without one.
 2. **Service** checks the credential and hands the spec to `Runtime.create`. `app.py` is the route table, on one
    screen; `service/` holds the handlers.
@@ -28,7 +28,8 @@ Beside that it keeps scheduled jobs: an HTTP call that waits until it is due and
    may set, the mounts and a safe name.
 5. Every change of state becomes an event. `workload/events.py` delivers it to the workload's `callbackUrl`, signed at
    each attempt (`X-Runtime-Signature`) with a secret of its own (`RUNTIME_CALLBACK_SECRET`). One the receiver does not
-   accept is tried again every five seconds, for an hour. With Redis, waiting events outlive a restart.
+   accept is tried again every five seconds, for an hour. A workload that ends by itself is noticed within about ten
+   seconds, with no one asking for it. With Redis, waiting events outlive a restart.
 6. `stop` goes `running` → `stopping` → `stopped`: terminate, wait `RUNTIME_STOP_GRACE_SEC`, then kill. `destroy`
    removes the backend's resources. `workload/limits.py` stops a workload that has been idle or alive longer than its
    spec or its profile allows, checked every five seconds. No route reports activity yet, so an idle limit counts from
@@ -41,13 +42,14 @@ Beside that it keeps scheduled jobs: an HTTP call that waits until it is due and
    request, retries with backoff, and arms a cron job again. It needs Redis; without it the schedule routes answer 503.
 
 `__main__.py` chooses the backend and the stores and starts what happens on its own, each in a thread of its own: due
-jobs, undelivered events, limits, and the removal of finished bots.
+jobs, undelivered events, limits, workloads that ended by themselves, and the removal of finished bots.
 
 ## The tree
 
 [`vexa_runtime/`](vexa_runtime/README.md) is the package. Each folder in it has a page that says why every file exists.
 `tests/` holds the tests. The `Dockerfile` is run from the repository's root, since the image also holds the shared
-library.
+library. `remove-stack-bots.sh` removes the bot containers of one Compose stack, found by the runtime's labels and that
+stack's networks; the root `make destroy` runs it before it removes the stack.
 
 ## Doors and seams
 
@@ -55,7 +57,7 @@ library.
 |---|---|---|
 | in | Meeting API | `runtime.v1`: `POST /workloads`, `GET /workloads`, `GET /workloads/{id}`, `POST /workloads/{id}/stop`, `DELETE /workloads/{id}`; bearer token required |
 | in | a caller with the same token | `schedule.v1`: `POST /schedule`, `GET /schedule`, `DELETE /schedule/{job_id}` |
-| in | anyone | `GET /health`, `GET /metrics`; no token |
+| in | anyone | `GET /health`, `GET /live`, `GET /metrics`; no token |
 | out | the workload's `callbackUrl` | `runtime.v1` `RuntimeEvent`, signed with `X-Runtime-Signature` |
 | out | the target of a scheduled job | the HTTP request the `schedule.v1` job carries |
 | out | Docker, Kubernetes, or a child process | the Backend port (`vexa_runtime/backends/port.py`) |

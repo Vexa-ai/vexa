@@ -1,9 +1,9 @@
 ---
 title: "Kubernetes (Helm)"
-description: "Deploy Vexa on Kubernetes or OpenShift with the Helm chart — a Pod per bot, scalable to thousands of users."
+description: "Deploy Vexa on Kubernetes or OpenShift with the Helm chart — a Pod per bot, so capacity is your cluster's."
 ---
 
-The Helm chart at [`meetings/shared/deploy/helm/charts/vexa`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/meetings/shared/deploy/helm)
+The Helm chart at [`meetings/shared/deploy/helm/charts/vexa`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/deploy/helm)
 deploys the same control plane as the Compose stack, with the runtime pointed at the cluster:
 `RUNTIME_BACKEND=k8s` makes **every bot its own bare Pod**
 (`restart: Never`), so capacity is your cluster's scheduler — not a bigger box.
@@ -17,10 +17,13 @@ deploys the same control plane as the Compose stack, with the runtime pointed at
 | postgres | StatefulSet (or point values at your managed DB) |
 | redis (Valkey) | Deployment |
 | object storage | **not deployed** — recordings go to your own S3 bucket ([`storage.s3`](#object-storage), required) |
-| DB migrations | Job |
+| DB migrations | Job, opt-in (`migrations.enabled`) |
 | pgbouncer | optional connection pooling |
-| RBAC for the k8s spawn backend | Role/RoleBinding scoped to Pod create/watch/delete |
-| NetworkPolicy for meeting-api, the runtime and spawned Pods | on by default (`networkPolicy.enabled`): only the gateway, the MCP service, the runtime and meeting bots reach meeting-api; an external flows engine reaches only the gateway's service door (below); only meeting-api reaches the runtime. Spawned bots take no inbound connection and reach only DNS, addresses outside `networkPolicy.workloads.privateCidrs`, meeting-api and redis. **An STT service, S3 or proxy your bots reach on a private address must be added** with `networkPolicy.workloads.bot.extraEgress`. Spawned Pods mount no ServiceAccount token. Needs a CNI that enforces NetworkPolicy |
+| RBAC for the k8s spawn backend | Role/RoleBinding: `pods` create, delete, get, list, watch; `pods/log` get; `secrets` create; with `runtime.botKeysConfigMap` set, `get` on that one ConfigMap |
+| credential broker | Deployment + PVC (1Gi by default), on by default (`credentialBroker.enabled`): saved bot accounts and connections |
+| bot seccomp profile | DaemonSet writing the profile into the kubelet's seccomp directory on bot nodes (`runtime.botSandbox.installer`) |
+| postgres password | hook Job that moves the bundled Postgres off a published password |
+| NetworkPolicy for meeting-api, the runtime and spawned Pods | on by default (`networkPolicy.enabled`): only the gateway, the MCP service, the runtime and meeting bots reach meeting-api; an external flows engine reaches only the gateway's service door (below); only meeting-api reaches the runtime. Spawned bots take no inbound connection, but for the browser a person signs a bot account in through: with `browser_bots` in `features`, bot accounts in the credential broker and the `k8s` runtime, meeting-api reaches it on 6080 under the headless Service `<release>-vexa-bs`. Spawned bots reach only DNS, addresses outside `networkPolicy.workloads.privateCidrs`, meeting-api and redis. **An STT service, S3 or proxy your bots reach on a private address must be added** with `networkPolicy.workloads.bot.extraEgress`. Spawned Pods mount no ServiceAccount token. Needs a CNI that enforces NetworkPolicy |
 
 The gateway, admin-api, meeting-api (and the migrations Job), MCP and dashboard images run as
 uid 10001, and their pods set `runAsNonRoot` with that uid and `fsGroup`. So does the runtime on the
@@ -68,6 +71,7 @@ What the chart allows its own Pods:
 | postgres | admin-api, meeting-api, pgbouncer, the migrations Job, `networkPolicy.postgres.extraFrom` | nothing |
 | redis | the chart's Pods and the Pods the runtime spawns | nothing |
 | spawned bots | nothing | their own policies (see the table above) |
+| sign-in browser (with `browser_bots`, bot accounts in the broker and the `k8s` runtime) | meeting-api, on 6080 | as spawned bots |
 
 The settings, all under `networkPolicy`:
 
@@ -146,7 +150,8 @@ helm install vexa meetings/shared/deploy/helm/charts/vexa -n vexa \
   --set storage.s3.existingSecret=vexa-s3
 ```
 
-Keep these three secret values: every later `helm upgrade` must pass the same ones (or use `--reuse-values`).
+Keep `secrets.internalApiSecret`: every later `helm upgrade` must pass the same value (or use
+`--reuse-values`). The admin token is kept from the chart's own Secret when left empty.
 `secrets.nextauthSecret` may also be left out: the chart then keeps the
 value its own Secret already holds, or generates one on first install. It refuses a value shorter than
 32 bytes or one published in this repository. When a GitOps tool renders the chart with `helm template`
@@ -159,7 +164,7 @@ full list of what such a render must supply is under
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
 
 ### Is this install actually working? — `make probe SURFACE=helm`
 
@@ -324,15 +329,22 @@ diagnostics:
 | Value | Default | Meaning |
 |---|---|---|
 | `diagnostics.captureSignal` | `"false"` | The deployment's default for taping. `"true"` or `"false"`; any other value stops `helm install` and `helm template` with a message naming the value. |
+| `diagnostics.captureSignalMaxAgeDays` | `""` | Delete a tape this many days after it was stored. Empty: only the size budget deletes. |
+| `diagnostics.captureSignalPromotedMaxAgeDays` | `""` | The same for a promoted tape. |
+| `diagnostics.captureSignalKeepDays` | `""` | For this many days the size budget deletes no tape. The bucket may then grow past the budget. |
+| `diagnostics.captureSignalFaultDays` | `""` | Mark the tape of a call that ended with a fault to be kept for this many days. See [Keep one longer](/how-to/read-log#keep-one-longer). |
+| `diagnostics.captureSignalNotice` | `""` | The sentence that tells a meeting about its tape. While it is set, only a recorded meeting that was told first is taped. See [Configuration](/configuration#captured-signal-tapes), also before you go back to an older version. |
+| `diagnostics.captureSignalTerms` | `""` | The version of your terms an account must have accepted before its meetings are taped. |
 
-The value is also listed in the [Helm chart README](https://github.com/Vexa-ai/vexa/blob/v0.15.1/meetings/shared/deploy/helm/README.md#configuration-that-matters),
+The value is also listed in the [Helm chart README](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/shared/deploy/helm/README.md#configuration-that-matters),
 and the variable it sets, `VEXA_CAPTURE_SIGNAL_DEFAULT`, in [Configuration](/configuration#captured-signal-tapes).
 
 The chart value is the last word only when nobody has said otherwise. An administrator can change
 it without a redeploy, for every account (`PUT /internal/settings/diagnostics` with
 `{"capture_signal": "true"}` or `"false"`; an empty string clears it) or for one account
-(`diagnostics.capture_signal` on the user record). Order of precedence: the account's setting, then
-the platform setting, then `diagnostics.captureSignal`.
+(`diagnostics.capture_signal` on the user record). While `diagnostics.captureSignalTerms` is set, an account that has not
+accepted that version is not taped, whatever the settings say. Otherwise the account's setting decides, then the platform
+setting, then `diagnostics.captureSignal`.
 
 **Limits.** The switch decides whether new bots tape; a bot already in a meeting keeps the decision
 it started with. Tapes already in the bucket are not deleted by turning the switch off; delete them
@@ -348,12 +360,13 @@ under `signal/` in your bucket, or with the meeting (the delete control erases a
    on meeting-api (`vexa.captureSignalDefault` in `_helpers.tpl`, which refuses any other value).
 2. When meeting-api spawns a bot (`POST /bots`, or the calendar auto-join sweep), it asks identity
    for the owner's spawn context: `GET /internal/users/{id}/bot-context` on admin-api.
-3. admin-api answers `capture_signal` as a real boolean, always: the account's
+3. admin-api answers `capture_signal` as a real boolean, always: `false` when `VEXA_CAPTURE_SIGNAL_TERMS` is set and the
+   account has not accepted that version, else the account's
    `diagnostics.capture_signal`, else the platform setting `diagnostics.capture_signal`, else
-   `VEXA_CAPTURE_SIGNAL_DEFAULT` (`_resolve_capture_signal`).
+   `VEXA_CAPTURE_SIGNAL_DEFAULT` (`resolve_capture_signal`).
 4. meeting-api takes that boolean as final. If it got no boolean (identity unreachable, or an older
-   admin-api), it falls back to its own `VEXA_CAPTURE_SIGNAL_DEFAULT`, so on this chart a blip
-   cannot switch taping on (`_capture_signal_from_context`).
+   admin-api), it tapes nothing while `VEXA_CAPTURE_SIGNAL_TERMS` is set, and otherwise falls back to its own
+   `VEXA_CAPTURE_SIGNAL_DEFAULT`, so on this chart a blip cannot switch taping on (`capture_signal_from_context`).
 5. The decision travels to the bot as `captureSignalEnabled` in its invocation. With `false`, the bot
    records no tape and uploads nothing under `signal/`.
 
@@ -404,8 +417,8 @@ limits and the start. It holds no environment value and no credential.
 
 ### Scheduling spawned Pods on a tainted / dedicated pool
 
-A spawned bot Pod is created with `kubectl run` — it is **not** a child of the runtime
-Deployment, so it does **not** inherit `global.nodeSelector` / `global.tolerations`. On a cluster
+A spawned bot Pod is created by the runtime itself, which posts a complete Pod manifest to the API
+server. It is **not** a child of the runtime Deployment, so it does **not** inherit `global.nodeSelector` / `global.tolerations`. On a cluster
 whose nodes are all tainted (the standard pool-segregation pattern — dedicated, spot/temp, or GPU
 node pools), a spawned Pod with no tolerations sits `Pending` forever (`untolerated taint(s)`) and
 the meeting silently fails while the runtime itself — a Deployment that *does* apply those
@@ -492,9 +505,9 @@ drops a spec's `RUNTIME_K8S_*` env keys.
 
 <Warning>
 **Spawned-workload commands must exist in the target image under k8s (entrypoint-replace)
-semantics.** A runtime profile may carry a `command`; the k8s backend passes it as
-`kubectl run --command -- …`, which **replaces** the image `ENTRYPOINT` (it becomes the Pod's
-`argv[0]`). So a command path that is not present in the image `StartError`s **every** spawn on
+semantics.** A runtime profile may carry a `command`; the k8s backend writes it as
+the container's `command` in the Pod manifest, which **replaces** the image `ENTRYPOINT` (it becomes
+the Pod's `argv[0]`). So a command path that is not present in the image `StartError`s **every** spawn on
 k8s — even though the Docker backend, which *appends* the command to the entrypoint as arguments,
 silently ignores the same bad path. The meeting-bot profile therefore carries **no** command: the
 bot image's own `ENTRYPOINT` (`/app/entrypoint.sh`) boots it on every backend. At release time an
@@ -513,10 +526,13 @@ on a large node with a small limit transcripts could stall.
 
 ### Namespace LimitRange defaults
 
-A spawned bot Pod carries **no resource requests or limits of its own** — the chart does not
-stamp any onto it. On a plain namespace that is fine (the Pod is unbounded and the scheduler places it
-on capacity). In a **quota-controlled namespace**, however, a `LimitRange` supplies the defaults, and
-whatever it says is what the bot gets.
+A spawned bot Pod carries the size in `runtime.workloadResources.meetingBot`: by default 1 CPU and
+2048 MiB, each as request and limit. The 2048 MiB default is sized for a small test cluster: for real
+meetings, Microsoft Teams above all, set `runtime.workloadResources.meetingBot.memoryMb` to `2560` or
+more (see the warning below). `runtime.workloadResources.meetingBot.cpuLimit` gives a CPU limit above
+the request, so a bot can use a node's idle cores; the Pod is then Burstable, not Guaranteed. Set its `cpu` and `memoryMb` to `""` and the Pod declares none;
+in a **quota-controlled namespace** a `LimitRange` then supplies the defaults, and whatever it says is
+what the bot gets.
 
 The bot runs a real browser. Either run Vexa's spawn namespace with **no `LimitRange` at all**, or
 give that namespace the defaults Vexa's own production runs:
@@ -595,9 +611,12 @@ drains it through the normal persist path — so no transcript segments are orph
 pod dies mid-batch. The reclaim only fires once a batch has idled past
 `COLLECTOR_RECLAIM_MIN_IDLE_MS` (default `60000`), so a live peer's in-flight batch is never
 stolen. `/health` exposes `pipeline.pending_depth` (the group's delivered-but-un-acked
-count) alongside `pipeline.consumer_lag`, and degrades to `503` once it exceeds
-`PIPELINE_PENDING_ALARM` (default `100`) — a stuck batch is a reportable state, not a silent
-stall.
+count) alongside `pipeline.consumer_lag`, and names either one in `pipeline.over_alarm` once it
+exceeds `PIPELINE_PENDING_ALARM` (default `100`) or `PIPELINE_LAG_ALARM` (default `500`) — a stuck
+batch is a reportable state, not a silent stall: each replica also logs a `pipeline_over_alarm`
+warning when a number passes its alarm, and `pipeline_alarm_cleared` when it is back under. Both
+numbers belong to the group every replica shares, so neither fails `/health` or `/ready`: only a
+loop of the replica itself that stops finishing passes does.
 
 A pod's hostname changes on **every recreate** (a rolling deploy, a pod restart, a compose
 `--force-recreate`), so each new container joins `collector_group` under a **new**
@@ -752,7 +771,8 @@ reach it with `kubectl port-forward` during evaluation, or enable the Ingress ab
 
 ## Calls (optional)
 
-[Calls](/how-to/calls) run on a self-hosted LiveKit media server. It is off by default:
+[Calls](/how-to/calls) are experimental. They run on a self-hosted LiveKit media server and are off
+unless you set `livekit.enabled`:
 
 ```bash
 helm upgrade --install vexa meetings/shared/deploy/helm/charts/vexa -n vexa \
@@ -783,12 +803,15 @@ When calls are enabled, the chart does four things:
 | `livekit.hostNetwork` | `true` |
 | `livekit.bindAddresses` | empty: signalling listens on the pod's own IP only |
 | `livekit.resources` | see `values.yaml` |
+| `meetingApi.participantAudio` | `"false"` (`VEXA_PARTICIPANT_AUDIO`) |
+| `meetingApi.zoomLeaveOut` | `"false"` (`VEXA_ZOOM_LEAVE_OUT`): [leave one person out on Zoom](/how-to/send-a-bot#leave-one-person-out-on-zoom), not measured yet |
 | `meetingApi.calls.maxDurationSeconds` | `14400` (`CALL_MAX_DURATION_SEC`) |
 | `meetingApi.calls.emptyGraceSeconds` | `30` (`CALL_EMPTY_GRACE_SEC`) |
 | `meetingApi.calls.firstJoinTimeoutSeconds` | `30` (`CALL_FIRST_JOIN_TIMEOUT_SEC`) |
 | `meetingApi.calls.maxParticipants` | `50` (`CALL_MAX_PARTICIPANTS`) |
 | `meetingApi.calls.transcriptionSwitchable` | `"false"` (`CALL_TRANSCRIPTION_SWITCHABLE`) |
 | `meetingApi.calls.transcribeSharedScreen` | `"true"` (`CALL_TRANSCRIBE_SHARED_SCREEN`) |
+| `meetingApi.calls.ownServers` | `"false"` (`CALL_OWN_SERVERS`) |
 
 **Network.** Media needs each node's own UDP range, which is why `livekit.hostNetwork` defaults to
 `true`. Route `livekit.url` to the Service's port 7880 through your Ingress as a WebSocket.
@@ -907,7 +930,7 @@ restricted environment every bank-ready release is tested against.
 ### What we test against
 
 This is what we test against. Every release that is called bank-ready has passed the **bank profile**
-([`meetings/shared/deploy/helm/tests/hardened-cluster`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/meetings/shared/deploy/helm/tests/hardened-cluster)) on its exact
+([`meetings/shared/deploy/helm/tests/hardened-cluster`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/deploy/helm/tests/hardened-cluster)) on its exact
 commit: a cluster set up the way a bank's platform team sets one up, with the chart installed by
 someone who holds only the rights listed under [Required permissions](#required-permissions).
 
@@ -952,7 +975,7 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 | N4 | DNS (TCP/UDP 53) to the cluster DNS Pods only: kube-dns/CoreDNS in `kube-system` by default, `openshift-dns` on 53 and 5353 with `values-openshift.yaml` | every chart Pod and spawned Pod | Name resolution | Yes | Nothing to avoid. A cluster whose DNS runs elsewhere sets `networkPolicy.dns.to` and `.ports`. |
 | N5 | Meeting bots reach the public internet on any port (private ranges refused) | meeting bots (`bot-egress`) | Meeting platforms carry media over UDP and TCP on ports and addresses they choose per call. | Yes | For an on-premises Jitsi, name its host in `VEXA_MEETING_HOST_ALLOW`. |
 | N7 | The endpoints you configure, and only those: your speech-to-text URL (empty by default); SMTP for mail; the webhook URLs users add (private addresses refused unless allowed) | meeting-api, bots, dashboard | Each is a feature you turn on by configuring it. | Only for the features you use | Leave it unset. On Kubernetes each one is reachable only once listed in `networkPolicy.controlPlane.egress` (N3). |
-| N10 | LiveKit on the node's network, with its UDP media range open (`livekit.hostNetwork`, on when calls are on) | calls (`livekit.enabled`, opt-in) | WebRTC media to browsers outside the cluster | Only with calls | Leave calls off. With `livekit.hostNetwork: false` you expose the UDP range yourself ([Calls](#calls-optional)). |
+| N10 | LiveKit on the node's network, with its UDP media range open (`livekit.hostNetwork`, on when calls are on) | calls (`livekit.enabled`, opt-in, experimental) | WebRTC media to browsers outside the cluster | Only with calls | Leave calls off. With `livekit.hostNetwork: false` you expose the UDP range yourself ([Calls](#calls-optional)). |
 
 **Filesystem and nodes**
 
@@ -969,7 +992,7 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 | ID | Requirement | Who needs it | Why | Strictly needed? | How to avoid it |
 |---|---|---|---|---|---|
 | S1 | A Secret with your object-storage keys (`storage.s3.existingSecret`), created by you | meeting-api, runtime | Recordings live in your bucket | Yes | — |
-| S2 | Generated Secrets (gateway signing key, admin token, internal secret, database password, credential-broker keys), kept across upgrades with `lookup` | the chart | Each service's own credential | Yes | Each has an `existingSecret` value to bring your own ([Secrets the chart generates](#secrets-the-chart-generates)). Under GitOps or `helm template`, where `lookup` returns nothing, set them explicitly. |
+| S2 | Generated Secrets (gateway signing key, admin token, database password, credential-broker keys), kept across upgrades with `lookup`; `secrets.internalApiSecret` is not generated, you set it | the chart | Each service's own credential | Yes | Each has an `existingSecret` value to bring your own ([Secrets the chart generates](#secrets-the-chart-generates)). Under GitOps or `helm template`, where `lookup` returns nothing, set them explicitly. |
 
 **Images**
 
@@ -981,7 +1004,7 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 
 | ID | Requirement | Who needs it | Why | Strictly needed? | How to avoid it |
 |---|---|---|---|---|---|
-| K1 | A namespaced Role: `pods` create, delete, get, list, watch; `pods/log` get; `secrets` create | the runtime (`runtime.backend: k8s`, the default) | One Pod per meeting bot; each Pod's credential env rides a Secret the runtime creates and never reads | Yes | — |
+| K1 | A namespaced Role: `pods` create, delete, get, list, watch; `pods/log` get; `secrets` create; with `runtime.botKeysConfigMap` set, `configmaps` get on that one ConfigMap | the runtime (`runtime.backend: k8s`, the default) | One Pod per meeting bot; each Pod's credential env rides a Secret the runtime creates and never reads | Yes | — |
 | K2 | A short-lived hook Role (one Secret, the Postgres Pod's `exec`, named Deployments) | the post-upgrade password-rotation Job, only when the in-chart Postgres still has a published password | Moves an install off a published password | Only then | `database.existingSecret`, or an external Postgres. |
 | K3 | Nothing cluster-scoped: no ClusterRole, no CRD, no namespace | — | — | — | — |
 | K4 | Jobs and Helm hooks: the migration Job (pre-upgrade, opt-in); the password-rotation Job (K2). No CronJob. | the components named | Schema setup before the services start | Yes, for the features on | — |
@@ -995,7 +1018,7 @@ are the chart's own `values.yaml`; "opt-in" means off until you set it.
 | ID | Requirement | Who needs it | Why | Strictly needed? | How to avoid it |
 |---|---|---|---|---|---|
 | C1 | Control plane requests: the sum of each component's `resources` in `values.yaml`; gateway, admin-api, meeting-api and dashboard run two replicas each | the chart's Deployments | Two replicas keep a rolling upgrade available | The floor: yes | `replicaCount` and `resources` per component. |
-| C2 | Each meeting bot: 1 CPU and 2 GiB, Guaranteed | spawned Pods | A browser per meeting | Yes | `runtime.workloadScheduling` per class; see [Bot CPU limit](#bot-cpu-limit-and-speech-segmentation-threads). |
+| C2 | Each meeting bot: 1 CPU and 2 GiB by default, Guaranteed unless `cpuLimit` is set; raise memory to 2560 MiB for real meetings ([Namespace LimitRange defaults](#namespace-limitrange-defaults)) | spawned Pods | A browser per meeting | Yes | `runtime.workloadScheduling` per class; see [Bot CPU limit](#bot-cpu-limit-and-speech-segmentation-threads). |
 
 **Compose and Lite, where they differ**
 
@@ -1025,7 +1048,7 @@ Kubernetes lets you create a Role only with rights you hold yourself (or with th
 `bind` verbs). So the deployer also needs every right the chart's Roles grant:
 
 - **The runtime's Role** (`<release>-runtime`, bound to its own ServiceAccount): `pods` create,
-  delete, get, list and watch; `pods/log` get; `secrets` create. The runtime spawns one bare Pod per
+  delete, get, list and watch; `pods/log` get; `secrets` create; with `runtime.botKeysConfigMap` set, `configmaps` get on that one ConfigMap. The runtime spawns one bare Pod per
   bot, and each Pod's credential env rides its own Secret, which the runtime
   creates and never reads, lists or deletes.
 - **The password-rotation hook Role**, only on an upgrade that replaces a published or pending
@@ -1070,7 +1093,7 @@ It does three things, each of which a default install gets wrong on a `restricte
 
 The bundled Postgres image needs a passwd entry for its uid, which `restricted-v2`'s random uid does
 not have. Use an external Postgres (`postgres.enabled: false`, `database.*`); see the chart's
-[known boundaries](https://github.com/Vexa-ai/vexa/blob/v0.15.1/meetings/shared/deploy/helm/README.md).
+[known boundaries](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/shared/deploy/helm/README.md).
 
 ### A TLS-inspecting proxy: your root CA in every Pod
 
@@ -1203,7 +1226,7 @@ declared ([Control-plane egress](#control-plane-egress)); meeting bots keep thei
 
 **One gap on this path, and it is this chart's:** `TRANSCRIPTION_MODEL` is **not values-plumbed**
 — set it on the meeting-api Deployment via `extraEnv` until it lands, which the
-chart's own [known boundaries](https://github.com/Vexa-ai/vexa/blob/v0.15.1/meetings/shared/deploy/helm/README.md)
+chart's own [known boundaries](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/shared/deploy/helm/README.md)
 state. Compose and Lite plumb it as a first-class setting. So no egress is ✅ on **Compose and
 Lite** and 🟡 **here**. We have not run an install on a genuinely disconnected network, so we do
 not claim one: what a procurement review can hold us to is self-hosted with no egress, not a

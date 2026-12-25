@@ -17,7 +17,7 @@ export type {
   TurnSource, TurnSourceCallbacks, TurnSourceHealth, TransportEvent, TurnCloseReason,
   TurnOpenedEvent, TurnGrownEvent, TurnClosedEvent,
 } from './turns/index.js';
-export { ClusterNameBinder, TrackNamer, correlateSourcesToNames, speakerLabel } from './naming/index.js';
+export { ClusterNameBinder, TrackNamer, correlateSourcesToNames, normalizeNameForIdentity, speakerLabel } from './naming/index.js';
 export type {
   Interval, Binding, CorrelationResult, CorrelatorOptions,
   TrackNaming, TrackEvidence, TrackNamerOptions,

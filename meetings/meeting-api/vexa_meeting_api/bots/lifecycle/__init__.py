@@ -1,6 +1,6 @@
 """A meeting's status, moved only by evidence from the bot and the runtime (lifecycle.v1).
 
-The folder's one door: other folders import these names and nothing deeper.
+The names other folders use most; routers, sweeps and a few tables are imported from their own files.
 """
 from vexa_meeting_api.bots.lifecycle.join_evidence import (
     JoinFailureAttribution,
@@ -28,7 +28,6 @@ from vexa_meeting_api.bots.lifecycle.occurrence import (
 from vexa_meeting_api.bots.lifecycle.provenance import LIFECYCLE_CONTRACT_VERSION
 from vexa_meeting_api.bots.lifecycle.stop.user_stop import (
     classify_user_stop,
-    leave_command_channel,
     leave_command_payload,
     request_stop,
     stop_event_for,
@@ -56,7 +55,6 @@ __all__ = [
     "build_typed_envelope",
     "typed_event_type",
     "classify_user_stop",
-    "leave_command_channel",
     "leave_command_payload",
     "request_stop",
     "stop_event_for",

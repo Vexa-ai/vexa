@@ -10,7 +10,7 @@ export type TranscriptionFaultKind =
   | 'unauthorized'       // 401, 403: bad or expired token
   | 'rate_limited'       // 429
   | 'unavailable'        // 5xx or a network error
-  | 'timeout'            // no answer in time
+  | 'timeout'            // no answer in time, or 408 from the service
   | 'bad_request'        // any other 4xx, or an endpoint the URL guard refused
   | 'unknown';
 
@@ -34,6 +34,7 @@ export class TranscriptionError extends Error {
 export function classifyHttp(status: number, detail?: string, retryAfterMs?: number): TranscriptionError {
   if (status === 402) return new TranscriptionError('payment_required', status, detail, false);
   if (status === 401 || status === 403) return new TranscriptionError('unauthorized', status, detail, false);
+  if (status === 408) return new TranscriptionError('timeout', status, detail, true);
   if (status === 429) return new TranscriptionError('rate_limited', status, detail, true, true, retryAfterMs);
   if (status === 503 || (status >= 500 && bodySaysOverloaded(detail))) {
     return new TranscriptionError('unavailable', status, detail, true, true, retryAfterMs);

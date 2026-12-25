@@ -10,19 +10,35 @@ import {
   type GmeetCompatibleBufferConfig,
   type GmeetCompatibleSubmissionTrigger,
 } from '@vexa/transcribe-buffer';
-import type { TranscriptionResult } from '@vexa/transcribe-whisper';
+import {
+  LevelCount, VOICE_TEXT_OVER_SILENCE, VOICE_WITHOUT_TEXT, VOICE_WITHOUT_TEXT_SEC, isMusicMarker, voicedSeconds,
+  type HeardLevels, type TranscriptionResult,
+} from '@vexa/transcribe-whisper';
 import { TrackNamer } from '../naming/index.js';
 import type { TransportEvent } from '../turns/index.js';
-import { teamsWindowHallucinationRule } from '../transcriber/index.js';
+import { PROVISIONAL_SPEAKER, SILENCE_RMS, teamsWindowHallucinationRule } from '../transcriber/index.js';
 import type { MissingRange } from '../transcriber/index.js';
 import { TeamsCsrcChannelizer, type TeamsCsrcChannelizerHealth, type TeamsCsrcVirtualFrame } from './channelizer.js';
 import { OwnershipLog, type CsrcOwnershipInterval } from './ownership.js';
-import { SttOutagePolicy } from './stt-outage.js';
+import { HeldAudioBound, SttOutagePolicy } from './stt-outage.js';
 import { TranscriptRows, type TeamsCsrcTranscriptSegment } from './transcript-rows.js';
 import { ContestLedger } from './contest-ledger.js';
 
 const SAMPLE_RATE = 16_000;
 const msOf = (pcm: Float32Array): number => pcm.length / SAMPLE_RATE * 1000;
+/** The most stretches of voice without text one call keeps. */
+const MAX_HEARD_RANGES = 1000;
+
+/** A turn's last answer: what it was given and what came back, until the turn closes. Never published. */
+interface LastAnswer {
+  audio: Float32Array;
+  startMs: number;
+  endMs: number;
+  text: string;
+  overSilence: { start: number; end: number }[];
+  /** Text of this turn was published after this answer came. */
+  publishedAfter: boolean;
+}
 
 /** What the transcription call is told about the window it is given. */
 export interface TeamsTranscribeContext {
@@ -64,6 +80,9 @@ export interface TeamsCsrcGmeetPipelineOptions {
   /** After dispose begins, failed requests are retried back to back until this deadline (ms);
    *  then the window is given up and reported. Default 120000. */
   finalPassMs?: number;
+  /** The most audio the requests waiting for a retry hold together (ms); past it the oldest are given up and
+   *  reported. Default 600000. */
+  heldAudioMaxMs?: number;
 }
 
 export interface TeamsCsrcGmeetPipelineHealth extends TeamsCsrcChannelizerHealth {
@@ -91,12 +110,21 @@ export class TeamsCsrcGmeetPipeline {
   private turnCount = 0;
   /** Transcription requests not yet answered, and turns not yet flushed. */
   private readonly inFlight = new Set<Promise<void>>();
+  /** The requests not yet answered, by turn. */
+  private readonly inFlightOf = new Map<string, Set<Promise<void>>>();
   private readonly closing = new Set<Promise<void>>();
   /** The turn of each request not yet answered. */
   private readonly unanswered: string[] = [];
+  /** How loud the routed frames were: numbers only. */
+  private readonly levels: LevelCount;
+  /** Each open turn's last answer. */
+  private readonly lastAnswer = new Map<string, LastAnswer>();
+  /** Stretches a voice was heard in that got no text. */
+  private readonly heard: MissingRange[] = [];
 
   constructor(private readonly options: TeamsCsrcGmeetPipelineOptions) {
     this.onsetGapMs = Math.max(0, options.onsetGapMs ?? 1000);
+    this.levels = new LevelCount(SAMPLE_RATE, options.buffer?.silenceRmsThreshold ?? SILENCE_RMS);
     this.ownership = new OwnershipLog();
     this.outage = new SttOutagePolicy(options);
     this.contests = new ContestLedger();
@@ -138,8 +166,11 @@ export class TeamsCsrcGmeetPipeline {
     this.window.onSegmentReady = (sourceKey, _name, audio, trigger) => this.submit(sourceKey, audio, trigger);
     this.window.onSegmentPending = (sourceKey, _name, text, startMs, language) =>
       this.rows.draft(sourceKey, text, startMs, language);
-    this.window.onSegmentConfirmed = (sourceKey, _name, text, startMs, endMs, segmentId, language) =>
+    this.window.onSegmentConfirmed = (sourceKey, _name, text, startMs, endMs, segmentId, language) => {
+      const last = this.lastAnswer.get(sourceKey);
+      if (last && text.trim()) last.publishedAfter = true;
       this.rows.confirm(sourceKey, segmentId, text, startMs, endMs, language);
+    };
   }
 
   // ── what goes in ──────────────────────────────────────────────────────────────────────────────
@@ -155,6 +186,7 @@ export class TeamsCsrcGmeetPipeline {
   recordTransportEvent(event: TransportEvent): void {
     this.namer.setTrackActive(String(event.csrc), event.active, event.tMs);
     this.ownership.record(event);
+    this.rows.ownershipChanged(event.csrc);
     this.channelizer.recordTransportEvent(event);
   }
 
@@ -197,6 +229,7 @@ export class TeamsCsrcGmeetPipeline {
     await this.flush();
     this.namer.finish();
     this.window.removeAll();
+    for (const sourceKey of [...this.lastAnswer.keys()]) this.noteVoiceWithoutText(sourceKey);
   }
 
   /** The host will wait no longer: every window still without an answer is recorded as missing with `reason`.
@@ -211,8 +244,14 @@ export class TeamsCsrcGmeetPipeline {
   /** Sources that have had a lane. */
   activeCsrcs(): number[] { return [...this.lanes.keys()]; }
 
-  /** Every window this path gave up on, by capture time (epoch ms). */
-  missingRanges(): MissingRange[] { return this.outage.missingRanges(); }
+  /** Every window this path gave up on, and every stretch a voice was heard in that got no text, by capture
+   *  time (epoch ms). */
+  missingRanges(): MissingRange[] {
+    return [...this.outage.missingRanges(), ...this.heard.map((range) => ({ ...range }))].sort((a, b) => a.startMs - b.startMs);
+  }
+
+  /** How loud the routed audio was, and how much of it was cut as over silence. */
+  audioLevels(): HeardLevels { return this.levels.levels(); }
 
   health(): TeamsCsrcGmeetPipelineHealth {
     return {
@@ -242,6 +281,7 @@ export class TeamsCsrcGmeetPipeline {
       this.window.addSpeaker(lane.sourceKey, `CSRC ${csrc}`);
     }
     lane.lastAudioMs = tsMs;
+    this.levels.addFrame(pcm);
     this.rows.noteAudio(lane.sourceKey, tsMs + msOf(pcm));
     this.window.feedAudio(lane.sourceKey, pcm, tsMs);
   }
@@ -250,7 +290,12 @@ export class TeamsCsrcGmeetPipeline {
    *  result back to the window, and give the word times to the contest ledger. */
   private submit(sourceKey: string, audio: Float32Array, trigger?: GmeetCompatibleSubmissionTrigger): void {
     const prompt = this.window.getLastConfirmedText(sourceKey) || undefined;
-    track(this.inFlight, this.transcribe(sourceKey, audio, prompt, trigger ?? 'input-gap'));
+    const job = this.transcribe(sourceKey, audio, prompt, trigger ?? 'input-gap');
+    track(this.inFlight, job);
+    const own = this.inFlightOf.get(sourceKey) ?? new Set<Promise<void>>();
+    this.inFlightOf.set(sourceKey, own);
+    track(own, job);
+    void job.finally(() => { if (!own.size) this.inFlightOf.delete(sourceKey); });
   }
 
   private async transcribe(
@@ -262,17 +307,35 @@ export class TeamsCsrcGmeetPipeline {
       if (csrc === undefined) throw new Error(`unknown CSRC source ${sourceKey}`);
       const trigger = triggerKind(bufferTrigger);
       const context = { csrc, sourceKey, forced: trigger === 'forced', trigger, bufferTrigger };
-      const { text, segments, language } = await this.outage.run(() => this.options.transcribe(audio, prompt, context));
+      const { text, segments, language, overSilence } = await this.outage.run(() => this.options.transcribe(audio, prompt, context), audio.length);
+      const endMs = this.rows.turn(sourceKey)?.audioEndMs ?? 0;
+      this.lastAnswer.set(sourceKey, {
+        audio, startMs: endMs - msOf(audio), endMs, text: (text ?? '').trim(), overSilence: overSilence ?? [], publishedAfter: false,
+      });
       this.contests.recordSubmission({ sourceKey, segments: segments ?? [], observedAtMs: this.rows.turn(sourceKey)?.audioEndMs });
       this.window.handleTranscriptionResult(sourceKey, (text ?? '').trim(), segments?.at(-1)?.end, segments, language);
       this.rows.refreshContests(sourceKey);
     } catch (error) {
       const endMs = this.rows.turn(sourceKey)?.audioEndMs ?? Date.now();
+      this.lastAnswer.delete(sourceKey);
+      if (error instanceof HeldAudioBound && this.window.hasSpeaker(sourceKey)) {
+        this.giveUpWindow(sourceKey, csrc, endMs, error);
+        return;
+      }
       this.outage.recordGivenUp(`CSRC ${csrc ?? sourceKey}`, endMs - msOf(audio), endMs, error);
       this.window.handleTranscriptionResult(sourceKey, '');
     } finally {
       this.unanswered.splice(this.unanswered.indexOf(sourceKey), 1);
     }
+  }
+
+  /** The held-audio bound gave a window up: everything the window holds is recorded as missing and leaves it, so it
+   *  is not sent again and no later text covers the gap. An open turn goes on in an empty window. */
+  private giveUpWindow(sourceKey: string, csrc: number | undefined, endMs: number, error: HeldAudioBound): void {
+    const startMs = this.window.getBufferStartMs(sourceKey);
+    this.outage.recordGivenUp(`CSRC ${csrc ?? sourceKey}`, Math.min(startMs, endMs), endMs, error);
+    this.window.removeSpeaker(sourceKey);
+    if (csrc !== undefined && this.lanes.get(csrc)?.sourceKey === sourceKey) this.window.addSpeaker(sourceKey, `CSRC ${csrc}`);
   }
 
   /** A turn will not be fed again: flush it, then release its key so timers and bookkeeping do
@@ -282,13 +345,51 @@ export class TeamsCsrcGmeetPipeline {
       .catch((error) => this.options.onError?.(error))
       .finally(() => {
         this.window.removeSpeaker(sourceKey);
+        this.noteVoiceWithoutText(sourceKey);
         this.rows.releaseTurn(sourceKey);
       }));
   }
 
+  /** Flush one turn and wait for its own requests: another lane's outage does not hold it. */
   private async flushTurn(sourceKey: string): Promise<void> {
     await this.window.flushSpeaker(sourceKey, true);
-    await this.answered();
+    for (let own = this.inFlightOf.get(sourceKey); own?.size; own = this.inFlightOf.get(sourceKey)) await Promise.all([...own]);
+  }
+
+  /** A turn has closed. When its last answer was followed by no published text and the audio it answered holds a
+   *  voice of a second or more, that audio is recorded as missing; when text was published, each part of it the
+   *  speech client cut as over silence is. One mixed stream, so no speaker is claimed. It asks for nothing again
+   *  and changes no text. */
+  private noteVoiceWithoutText(sourceKey: string): void {
+    const last = this.lastAnswer.get(sourceKey);
+    this.lastAnswer.delete(sourceKey);
+    if (!last) return;
+    const spans = last.overSilence
+      .map(({ start, end }) => [Math.max(0, Math.floor(start * SAMPLE_RATE)), Math.min(last.audio.length, Math.ceil(end * SAMPLE_RATE))])
+      .filter(([a, b]) => b > a);
+    this.levels.overSilence += spans.reduce((n, [a, b]) => n + b - a, 0);
+    const minRms = this.options.buffer?.silenceRmsThreshold ?? SILENCE_RMS;
+    const voiced = (a: number, b: number) => voicedSeconds(last.audio.subarray(a, b), SAMPLE_RATE, minRms) >= VOICE_WITHOUT_TEXT_SEC;
+    const at = (sample: number) => last.startMs + (sample / SAMPLE_RATE) * 1000;
+    if (!last.publishedAfter) {
+      if (!isMusicMarker(last.text) && voiced(0, last.audio.length)) {
+        this.recordHeard(last.startMs, last.endMs, spans.length ? VOICE_TEXT_OVER_SILENCE : VOICE_WITHOUT_TEXT);
+      }
+      return;
+    }
+    for (const [a, b] of spans) if (voiced(a, b)) this.recordHeard(at(a), at(b), VOICE_TEXT_OVER_SILENCE);
+  }
+
+  /** Stretches of one reason that touch or overlap become one range. */
+  private recordHeard(startMs: number, endMs: number, reason: string): void {
+    if (!(endMs > startMs)) return;
+    const same = this.heard.find((r) => r.reason === reason && startMs - r.endMs <= 50 && r.startMs - endMs <= 50);
+    if (same) {
+      same.startMs = Math.min(same.startMs, startMs);
+      same.endMs = Math.max(same.endMs, endMs);
+    } else if (this.heard.length < MAX_HEARD_RANGES) {
+      this.heard.push({ speakerName: PROVISIONAL_SPEAKER, startMs, endMs, reason });
+    }
   }
 
   /** Every request sent so far has been answered or given up. */

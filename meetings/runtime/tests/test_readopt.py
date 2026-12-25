@@ -15,6 +15,8 @@ These tests prove, against a FAKE docker socket / fake kubectl:
 from __future__ import annotations
 
 import json
+import time
+from types import SimpleNamespace
 from typing import Optional
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -25,6 +27,7 @@ from vexa_runtime.app import create_app
 
 from _caller import KEYS, caller_client
 from vexa_runtime.backends.port import WorkloadHandle
+from vexa_runtime.backends.docker import backend as docker_backend
 from vexa_runtime.backends.docker.backend import DockerBackend
 from vexa_runtime.spec.shapes import RuntimeState, WorkloadSpec, WorkloadStatus
 from vexa_runtime.profiles.deployment import default_registry
@@ -65,11 +68,17 @@ class FakeDockerSession:
             entries = []
             label_filter = None
             network_filter = None
+            status_filter = None
             if "filters" in q:
                 filters = json.loads(q["filters"][0])
                 label_filter = filters.get("label", [])
                 network_filter = filters.get("network", [])
+                status_filter = filters.get("status")
             for name, c in self.containers.items():
+                state = "running" if c.get("running") else "exited"
+                # the daemon lists exited containers only when asked for all, and a status filter keeps its states
+                if (state != "running" and not q.get("all")) or (status_filter and state not in status_filter):
+                    continue
                 labels = c.get("labels", {})
                 if label_filter and not all(
                     labels.get(k) == v for k, v in (f.split("=", 1) for f in label_filter)
@@ -123,6 +132,55 @@ def _backend(containers: dict[str, dict]) -> tuple[DockerBackend, FakeDockerSess
 
 
 LABELS = {"runtime.managed": "true", "runtime.workload_id": "mtg-2-d93eee39"}
+
+
+def test_docker_running_listing_asks_for_running_containers_and_inspects_none():
+    containers = {f"vexa-old-{i}": {"labels": {"runtime.managed": "true", "runtime.workload_id": f"old-{i}"},
+                                    "running": False, "exit_code": 0} for i in range(200)}
+    containers["vexa-mtg-2-d93eee39"] = {"labels": dict(LABELS), "running": True}
+    be, fake = _backend(containers)
+    found = be.list_workload_containers(running_only=True)
+    assert [i["workload_id"] for i in found] == ["mtg-2-d93eee39"]
+    assert len(fake.calls) == 2                                     # the two listings, no inspect
+    for _, url in fake.calls:
+        query = parse_qs(urlparse(url).query)
+        assert "all" not in query and json.loads(query["filters"][0])["status"] == ["running"]
+
+
+def test_docker_running_listing_tells_no_answer_from_none_running():
+    be, fake = _backend({})
+    assert be.list_workload_containers(running_only=True) == []
+    fake.request = lambda method, url, **kw: _Resp(500, {"message": "daemon down"})
+    assert be.list_workload_containers(running_only=True) is None
+    assert be.list_workload_containers() == []                    # the boot's listing stays as it was
+
+
+def _timed(monkeypatch, fake, spent: float) -> list:
+    """Each call to the daemon takes ``spent`` seconds of a clock the listing reads; the waits it was given."""
+    waits, ask, clock = [], fake.request, {"now": 100.0}
+
+    def request(method, url, **kw):
+        waits.append(kw.get("timeout"))
+        clock["now"] += spent
+        return ask(method, url, **kw)
+
+    fake.request = request
+    monkeypatch.setattr(docker_backend, "time", SimpleNamespace(monotonic=lambda: clock["now"], sleep=time.sleep))
+    return waits
+
+
+def test_docker_running_listing_with_a_timeout_bounds_the_whole_listing(monkeypatch):
+    be, fake = _backend({})
+    waits = _timed(monkeypatch, fake, 2.0)
+    assert be.list_workload_containers(running_only=True, timeout_s=3.0) == []
+    assert waits == [3.0, 1.0]
+
+
+def test_docker_running_listing_that_runs_out_of_its_time_did_not_answer(monkeypatch):
+    be, fake = _backend({})
+    waits = _timed(monkeypatch, fake, 3.0)
+    assert be.list_workload_containers(running_only=True, timeout_s=3.0) is None
+    assert waits == [3.0]
 
 
 # ── DockerBackend discovery ──────────────────────────────────────────────────────────────────────

@@ -40,23 +40,46 @@ def _instant(value: Any) -> Optional[datetime]:
 
 def is_leaving(status: Optional[str], stop_requested: Any) -> bool:
     """A bot asked to leave, whose row is held to the short stop window. A stop of a bot that waits for
-    help keeps ``needs_help``, so that the row still says it never got in."""
-    return status == "stopping" or (status == "needs_help" and bool(stop_requested))
+    help keeps ``needs_help``, so that the row still says it never got in. An ``active`` row with a stop was
+    stopped before it was let in: the stop route writes ``stopping`` over a bot already in the meeting."""
+    return status == "stopping" or (status in ("needs_help", "active") and bool(stop_requested))
 
 
 def quiet_since(status: Optional[str], updated_at: Any, data: Any, grace: float) -> Optional[datetime]:
     """When a row's ``grace`` started. A leaving row's (``is_leaving``) is its stop, or its bot's own last write after
-    it, so that the row is due at most ``stop_max_s()`` after the stop. A stop recorded before the time was
-    kept has only ``updated_at``, as has every other status."""
+    it, so that the row is due at most ``stop_max_s()`` after the stop. An ``active`` row let in after its stop
+    counts from its admission instead, so the bot has the whole window to leave by itself. A stop recorded
+    before the time was kept has only ``updated_at``, as has every other status."""
     data = data if isinstance(data, dict) else {}
     leaving = is_leaving(status, data.get("stop_requested"))
     stopped = _instant(data.get(STOP_REQUESTED_AT)) if leaving else None
     if stopped is None:
         return _instant(updated_at)
+    if status == "active":
+        admitted = _admitted_at(data)
+        if admitted is not None and admitted > stopped:
+            stopped = min(admitted, stopped + _longest_wait_for_admission())
     wrote = _instant(data.get(BOT_WROTE_AT))
     if wrote is None or wrote <= stopped:
         return stopped
     return min(wrote, stopped + timedelta(seconds=max(0.0, stop_max_s() - grace)))
+
+
+def _admitted_at(data: dict) -> Optional[datetime]:
+    """When the row last moved to ``active``, from its ``status_transition`` trail."""
+    for entry in reversed(data.get("status_transition") or []):
+        if isinstance(entry, dict) and entry.get("to") == "active":
+            return _instant(entry.get("timestamp"))
+    return None
+
+
+def _longest_wait_for_admission() -> timedelta:
+    """The latest an admission can follow a stop: the deployment's waiting-room budget as it is set now; a
+    caller's longer ``max_wait_for_admission`` is not counted. A time
+    from the bot's own clock past it does not put the stop window off."""
+    from vexa_meeting_api.bots.spawn.request_options import lobby_budget_ms
+
+    return timedelta(milliseconds=lobby_budget_ms())
 
 
 def reconcile_grace_for_status(

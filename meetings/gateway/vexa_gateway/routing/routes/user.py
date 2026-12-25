@@ -5,8 +5,6 @@ that work; their rows sit here because the person finds them under /user.
 """
 from __future__ import annotations
 
-from urllib.parse import quote
-
 from fastapi import FastAPI, Request
 
 from vexa_gateway.forward import Forwarder
@@ -25,6 +23,19 @@ def register(app: FastAPI, forwarder: Forwarder, meeting_api: MeetingApi, identi
     @app.get("/user/webhook")
     async def get_user_webhook(request: Request):
         return await forwarder.buffered("GET", f"{identity_url}/user/webhook", request)
+
+    # Where this person's bots send each participant's live sound. The secret is shown once, by the save.
+    @app.put("/user/participant-audio")
+    async def set_user_participant_audio(request: Request):
+        return await forwarder.buffered("PUT", f"{identity_url}/user/participant-audio", request)
+
+    @app.get("/user/participant-audio")
+    async def get_user_participant_audio(request: Request):
+        return await forwarder.buffered("GET", f"{identity_url}/user/participant-audio", request)
+
+    @app.delete("/user/participant-audio")
+    async def delete_user_participant_audio(request: Request):
+        return await forwarder.buffered("DELETE", f"{identity_url}/user/participant-audio", request)
 
     # Settings and the workspace regime. The MCP's settings tools call back through these rows.
     @app.get("/user/settings")
@@ -92,7 +103,10 @@ def register(app: FastAPI, forwarder: Forwarder, meeting_api: MeetingApi, identi
 
     @app.get("/user/directory/profiles/{handle}")
     async def read_directory_profile(handle: str, request: Request):
-        return await forwarder.buffered("GET", f"{identity_url}/user/directory/profiles/{quote(handle, safe='')}", request)
+        segment, error = path_segment(handle)
+        if error is not None:
+            return error
+        return await forwarder.buffered("GET", f"{identity_url}/user/directory/profiles/{segment}", request)
 
     # What became of each webhook delivery, as meeting-api recorded it.
     @app.get("/user/webhook/deliveries")

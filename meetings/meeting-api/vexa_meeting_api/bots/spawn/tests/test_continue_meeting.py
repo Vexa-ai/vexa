@@ -107,3 +107,25 @@ async def test_continue_without_prior_terminal_creates_fresh_meeting():
 def _only_session(repo: InMemoryMeetingRepo, meeting_id: int) -> str:
     uids = [s["session_uid"] for s in repo.sessions if s["meeting_id"] == meeting_id]
     return uids[0]
+
+
+def test_a_continued_meeting_starts_without_the_sound_the_run_before_lost():
+    """That sound may have been for the caller's own backend, and a finished fill would hide this run's gaps."""
+    import asyncio
+
+    from vexa_meeting_api.bots.spawn import request_bot
+    from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
+
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+
+    def start(**kw):
+        return asyncio.run(request_bot(repo, runtime, redis_url="r", token_secret="s", user_id=1,
+                                       meeting_api_url="http://meeting-api:8080", platform="google_meet",
+                                       native_meeting_id="abc-defg-hij", **kw))
+
+    row = repo._meetings[start()["id"]]
+    row["status"] = "completed"
+    row["data"].update(transcript_gaps=[{"start": 1.0, "end": 2.0}], gap_fill={"done": True})
+    start(continue_meeting=True)
+    assert len(repo._meetings) == 1
+    assert not row["data"].get("transcript_gaps") and not row["data"].get("gap_fill")

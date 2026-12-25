@@ -8,7 +8,8 @@ from __future__ import annotations
 import time
 from typing import Any, Awaitable, Callable, Optional
 
-from vexa_meeting_api.bots.lifecycle.reconcile.stage import LIVENESS_GATED, failed_event
+from vexa_meeting_api.bots.lifecycle.reconcile.stage import LIVENESS_GATED, failed_event, not_stored
+from vexa_meeting_api.bots.lifecycle.runtime_time import RUNTIME_TIMESTAMP, runtime_stopped_at
 from vexa_meeting_api.bots.lifecycle.reconcile.untracked import (
     UNTRACKED_SINCE,
     escalate_untracked_zombie,
@@ -23,6 +24,7 @@ from vexa_meeting_api.bots.lifecycle.reconcile.workload_probe import (
 )
 from vexa_meeting_api.bots.lifecycle.status import dominant_completion_reason
 from vexa_meeting_api.bots.spawn.ports import is_leaving
+from vexa_meeting_api.machinery.infra.logs import fault_trace
 from vexa_meeting_api.meeting.tables.statuses import PRE_ACTIVE_STATUSES
 
 
@@ -49,8 +51,8 @@ async def reconcile_stale_nonterminal_sweep(
             stop_grace=stop_grace, active_grace=active_grace,
             preactive_grace=active_grace if preactive_grace is None else preactive_grace,
         )
-    except Exception:  # noqa: BLE001
-        log.exception("nonterminal-reconcile: list_stale_nonterminal failed")
+    except Exception as error:  # noqa: BLE001
+        log.error("nonterminal-reconcile: list_stale_nonterminal failed: %s", fault_trace(error))
         return 0
     reconciled = 0
     tracker = UNTRACKED_SINCE if untracked_since is None else untracked_since
@@ -69,9 +71,9 @@ async def reconcile_stale_nonterminal_sweep(
             )
 
         probe_info = None
-        # A bot its user stopped on its way in is meant to be gone: it is removed without a question.
-        stopped_early = stop_requested and status in PRE_ACTIVE_STATUSES
-        if status in LIVENESS_GATED and bot_container_id and not stopped_early:
+        # A bot its user stopped on its way in is meant to be gone, also when it was let in after the stop:
+        # it is removed without a question.
+        if status in LIVENESS_GATED and bot_container_id and not stop_requested:
             probe, probe_info = await probe_bot_workload(runtime, bot_container_id, log=log)
             if probe == "untracked":
                 log_workload_untracked(meeting_id, status, bot_container_id)
@@ -103,19 +105,24 @@ async def reconcile_stale_nonterminal_sweep(
         event = _terminal_event(status, session_uid, bot_container_id, probe_info, stop_requested)
         try:
             result = await post_lifecycle(event)
+            if not_stored(result):
+                log.warning("nonterminal-reconcile could not store %s for meeting %s (status %s) → %s; "
+                            "the next sweep tries again", event["status"], meeting_id, status, result)
+                continue
             reconciled += 1
             log.info("nonterminal-reconcile %s meeting %s (status %s, session %s) → %s",
                      event["status"], meeting_id, status, session_uid, result)
-        except Exception:  # noqa: BLE001
-            log.exception("nonterminal-reconcile failed for meeting %s (status %s)", meeting_id, status)
+        except Exception as error:  # noqa: BLE001
+            log.error("nonterminal-reconcile failed for meeting %s (status %s): %s", meeting_id, status, fault_trace(error))
 
     forget_tracked_again(tracker, seen_untracked)
     return reconciled
 
 
 def default_preactive_grace() -> float:
-    """The shortest wait before a bot not yet admitted may be ended: the waiting-room budget it was started
-    with (``VEXA_LOBBY_BUDGET_S``) and a minute for its own last report. Shorter, the sweep would end bots
+    """The shortest wait before a bot not yet admitted may be ended: the deployment's waiting-room budget as
+    it is set now (``VEXA_LOBBY_BUDGET_S``; a caller's longer ``max_wait_for_admission`` is not counted) and a
+    minute for its own last report. Shorter, the sweep would end bots
     that are still inside the time the service gave them."""
     from vexa_meeting_api.bots.spawn.request_options import lobby_budget_ms
 
@@ -130,7 +137,8 @@ def _terminal_event(
     stop_requested: bool,
 ) -> dict[str, Any]:
     """``completed`` for a bot that was in the meeting; ``failed`` with the runtime's answer and the join
-    evidence for one that was not. A user's stop is carried through either way."""
+    evidence for one that was not. A user's stop is carried through either way, and so is the time the runtime
+    saw the workload stop, when it gave one."""
     if status in PRE_ACTIVE_STATUSES:
         event = failed_event(
             session_uid=session_uid, status=status, stop_requested=stop_requested,
@@ -145,4 +153,7 @@ def _terminal_event(
         }
     if stop_requested:
         event["data"] = {"stop_requested": True}
+    stopped_at = runtime_stopped_at(probe_info)
+    if stopped_at is not None:
+        event[RUNTIME_TIMESTAMP] = stopped_at
     return event

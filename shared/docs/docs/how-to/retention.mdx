@@ -1,0 +1,259 @@
+---
+title: "Retention and legal hold"
+description: "Erase meetings after a number of days, erase what one person said, and keep the ones that must not be deleted."
+---
+
+Vexa keeps every meeting until somebody deletes it. You can set an **age**: finished meetings older than it are
+erased. And you can place a **legal hold**: what it covers is not deleted through Vexa, by age or by hand.
+Whoever runs the deployment and has its database can still lift a hold or delete.
+
+The API key is a person's own, as for the other calls. An **instance admin** may set both for everybody. The
+**owner of a workspace** may set both for that workspace.
+
+## Set an age
+
+The age is a number of days, counted from the meeting's end, or from its start when no end was written. For one
+meeting the first of these applies:
+
+1. the age of the workspace the meeting is bound to;
+2. the age of the account the meeting belongs to;
+3. the age of the installation, `MEETING_RETENTION_DAYS` ([Configuration](/configuration));
+4. none: the meeting is kept.
+
+So an age is a setting, not a limit: the owner of a workspace can set a longer or a shorter one than the installation's,
+also for their colleagues' meetings in that workspace, and can change one that an admin set. A workspace's age wins over
+the account's, longer or shorter: a shorter one erases the account's meetings in that workspace sooner than the account's
+owner set. Nobody whose meetings an age erases is told.
+
+<Warning>
+An age also applies to the meetings you already have. The next sweep starts within an hour and goes on, one meeting after
+the other, until none is older; with many old meetings that takes hours. An erased meeting cannot be brought back. Place the
+holds you need first. If you set a wrong age, take it away: the sweep stops within a thousand meetings.
+</Warning>
+
+```bash Erase the meetings of a workspace after 90 days
+curl -X PUT "$API_BASE/retention-policies/workspace/$WORKSPACE_ID" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" -d '{"days": 90}'
+```
+
+| Request | What it does |
+|---|---|
+| `GET /retention-policies` | the ages that are set, and the installation's own as `default_days`. The owner of a workspace adds `?scope=workspace&target=<id>` |
+| `PUT /retention-policies/{scope}/{target}` | set `days`, 1 to 36500. `scope` is `workspace` or `account`; `target` is its id |
+| `DELETE /retention-policies/{scope}/{target}` | take the age away; the next one in the list above applies |
+
+Erasing by age does what `DELETE /meetings/{meeting_id}` does:
+
+- **Erased:** the transcript, the recordings, the raw capture, the screenshots and the earlier transcripts; the notes, the
+  `metadata`, the agenda and the links to documents; the names and addresses of who took part, was invited or could read
+  the meeting; the text of the calendar event; the failed bot's own log lines.
+- **Kept:** the meeting's row, with its times, its platform and link, its account and workspace, the ids of its
+  calendar event and the calendar's name, the bot's settings, how its run went as codes, times and counts, and the date
+  of the deletion. Texts that explain a failure are removed, as they may quote a name or an address. Every
+  other field of the row's `data` is removed, also one that an older release wrote.
+
+The title goes too, as it often names a person. A meeting that was deleted before this release keeps what that release left on
+its row. A linked document itself is not deleted.
+
+The sweep reads each meeting back before it counts it as erased, and tries a failed one again at its next pass.
+Planned and running meetings are never erased by age, nor is a finished
+one that has neither an end nor a start.
+
+## Erase what one person said
+
+When somebody who spoke does not agree to be in the transcript, the owner of the meeting can take that person's words out
+of it. The meeting has to have ended. Where a person [asked in the meeting's chat](/how-to/send-a-bot#leave-one-person-out-on-google-meet)
+to be left out, Vexa does this by itself after the meeting.
+
+```bash Erase one speaker
+curl -X POST "$API_BASE/meetings/42/speakers/erase" -H "X-API-Key: $API_KEY" \
+  -H "Content-Type: application/json" -d '{"speaker": "Ann Example"}'
+```
+
+`speaker` is the name exactly as the transcript shows it, capital letters included. There is no undo.
+
+**Removed:**
+
+- every line of the transcript under that name, the chat messages they wrote included;
+- the same lines in the [earlier transcript](/api/meetings#transcribe-again) that is kept after transcribing again;
+- the live copy in Redis;
+- the name in the list of who took part, with the times that person spoke;
+- the name on the times that were not transcribed. The time itself stays;
+- chat and speaking times that a meeting from version 0.10 keeps apart from its transcript;
+- in processed notes: a note under that name, or made from one of the removed lines.
+
+**Not removed.** The answer says which of these the meeting has, under `still_there`:
+
+| What stays | In the answer | How to remove it |
+|---|---|---|
+| The voice in the recording | `recordings`, the ids | [silence the person](#silence-the-person-in-the-recording), or `DELETE /recordings/{recording_id}` for each: this deletes the whole recording |
+| The raw capture, if it was switched on | `raw_capture`: `true`, `false`, or `null` when the storage did not say | it is never cut. Send `"raw_capture": "delete"` with the request: this deletes all of the meeting's raw capture |
+| Lines without a speaker, which may be theirs | `segments_without_speaker`, `earlier_segments_without_speaker` | read them; only deleting the whole meeting removes them |
+| Text that may quote or name the person: the title, notes, `metadata`, agenda, documents, invited people, calendar event, processed notes, a failed bot's log | `not_searched`, the fields that have something in them | change them yourself, or delete the meeting |
+
+Nor does it reach:
+
+- what **other people** said about the person, or a line of somebody else in which their voice was heard too;
+- what the meeting keeps about **a bot that failed**: the error, what it saw while joining, and the screenshot of a failed
+  join, which can show names. Only deleting the meeting removes them;
+- **backups** of the database and of the storage, older versions of a file where the bucket keeps them, and logs;
+- **the bot's stream in Redis**, which keeps its last entries until newer ones push them out;
+- **copies that already left**: exports, webhooks, files and answers that people, apps and agents have taken.
+
+A meeting that was exported with its recording and imported again is a new meeting. Vexa does not know there that
+somebody's words were erased, so its recording can be transcribed, and the words come back. Delete such copies too.
+
+```json The answer: counts, never the name or the words
+{
+  "meeting_id": 42,
+  "status": "erased",
+  "removed": {"segments": 31, "chat_messages": 2, "earlier_transcript_segments": 0,
+              "names": 1, "speaker_events": 58, "processed_notes": 0},
+  "people_with_this_name": 1,
+  "still_there": {"recordings": [9001], "raw_capture": false, "segments_without_speaker": 3,
+                  "earlier_segments_without_speaker": 0, "not_searched": ["title", "notes"]}
+}
+```
+
+`"status": "nothing_left"` means that nothing under that name was found: it was erased before, or **the name is spelled
+differently in the transcript**. Check the transcript before you tell the person that it is done. It does not close the
+meeting: what follows under [Afterwards](#afterwards) holds once an answer said `erased`.
+
+### Silence the person in the recording
+
+Without being asked for it, Vexa does not touch the recording. Ask for it in the same request, because the erase removes the
+times that are needed:
+
+```bash Erase one speaker and silence them in the recording
+curl -X POST "$API_BASE/meetings/42/speakers/erase" -H "X-API-Key: $API_KEY" \
+  -H "Content-Type: application/json" -d '{"speaker": "Ann Example", "recordings": "silence"}'
+```
+
+The words go at once. The recording is cut in the background, which can take minutes. Until `state` is `done` the voice is
+still in it. Read how far it is with `GET /meetings/{meeting_id}`, in `data.recording_silencing`; only the owner sees it:
+
+| `state` | What it means |
+|---|---|
+| `planned` | The request ended before the words were erased. Send it again |
+| `waiting` | The words are gone, the recording is not cut yet. With a `reason`, a try failed or a legal hold is in force, and it is tried again |
+| `removing` | The silenced file is the recording. The files before it are being deleted |
+| `done` | `silenced_seconds` is how much was silenced, `others_words_seconds` how much of that had words of other people |
+| `failed` | The recording is as it was, **with the voice**, and `reason` says why. Its times are gone, so it cannot be asked for again: delete the recording |
+
+**What is silenced.** Vexa does not recognise voices. It keeps only the sound of lines that the transcript gives to somebody
+else by name, and silences all the rest: the person's lines, the times the meeting page showed them speaking, lines without a
+speaker, sound that was not transcribed, and every pause. Three seconds before and after each of the person's times go too,
+and what others said over them. The file keeps its length, so the times of the transcript still fit.
+
+**What can stay.** Look at these before you tell the person that their voice is gone:
+
+- a line of theirs that the transcript gives to **somebody else by name**;
+- something they said **while somebody else was speaking** that got no line of its own. It is caught only when the bot kept
+  who the page showed speaking ([`RETAIN_PARTICIPANTS`](/configuration)). `speaker_events` in the record says so: `complete`,
+  `partial` or `none`;
+- the **raw capture**, unless you ask to delete it;
+- older versions of the file where the bucket keeps them, backups, and copies that already left.
+
+The sound that is kept is encoded once more, with a small loss. If a person was silenced in a recording, no late part of it is
+accepted any more.
+
+**When it is refused.** If the times cannot be trusted, the whole request is refused with `409` and a `code`, and nothing is
+changed. Then erase the words without `recordings`, and delete the recording:
+
+| `code` | Why |
+|---|---|
+| `recording_has_video` | There is a [screen recording](/how-to/recordings#screen-recording). The picture would still show the person: Vexa does not change pictures |
+| `several_recordings` | The meeting was recorded more than once |
+| `recording_incomplete`, `recording_unfinished` | Parts of the recording, or its end, are missing |
+| `recording_clock_unknown`, `transcript_clock_unknown`, `recording_clock_mismatch` | The times of the transcript cannot be found in the recording: for example, it was uploaded, or transcribed from the recording |
+| `recording_format`, `recording_place_unknown`, `recording_in_another_store` | The file cannot be opened or changed here |
+| `no_speaker_times` | There is no time at which this person spoke. After an erase without `recordings` it is too late to ask |
+| `no_recording`, `silencing_unfinished` | There is nothing to cut, or files of another person's silencing are still being deleted: try again in a minute |
+
+The length of the file is checked against the clock only when it is cut. If it does not fit, the words are gone and the state is
+`failed` with `recording_clock_mismatch`.
+
+If you restore a backup from before the erase, the words and the voice are back. Vexa keeps no list of erasures to apply
+again: keep the meeting ids and names you were asked to erase for as long as you keep backups.
+
+### Two people with one name
+
+A line of the transcript names its speaker by the display name only. When the bot saw more than one participant with the
+name, the answer is `409` with `code: "ambiguous_speaker"` and nothing is removed. Send `"all_with_this_name": true` to
+erase the words of all of them. `people_with_this_name` is how many the bot saw; `null` means that the meeting has no
+full list of who took part, so Vexa cannot tell. A person who changed their name during the call has lines under each name:
+ask once for each.
+
+### Afterwards
+
+- The recording is not transcribed again (`409`, `speaker_erased`): that would write the person's words down again. There is
+  no switch for it, and Vexa does not keep whose words were erased. The earlier transcript can still be put back: it lost the
+  same words.
+- No more words are added to this meeting by anybody: a late line is dropped, a transcript cannot be imported over it, and a
+  bot sent to the same link starts a new meeting.
+- The webhook event [`transcript.speaker_erased`](/webhooks#events) has the ids of the removed lines, so that a system with a
+  copy can delete them. It is off until you select it, and goes to the address the meeting was started with. Readers that ask
+  with `?since=` get the ids in [`retracted_segment_ids`](/api/meetings) for one hour. When a request was refused halfway and
+  you sent it again, the ids of the lines the first one removed may be missing from both: compare such a copy with the
+  transcript.
+- After a downgrade to a version without this, the meeting is open again: its recording can be transcribed and late lines are
+  stored. What was removed stays removed. The names of people who [asked to be left out](/how-to/send-a-bot#leave-one-person-out-on-google-meet)
+  and whose lines still wait to be erased are then shown with the meeting, so let the running meetings end and wait two hours
+  before you downgrade. During an update an older Meeting API replica runs beside the new ones the same way: erase nobody
+  until every replica runs this version.
+
+A meeting under a legal hold answers `409` and keeps everything.
+
+## Legal hold
+
+```bash Hold one meeting
+curl -X POST "$API_BASE/legal-holds" -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"scope": "meeting", "target": "42", "reason": "Case 2027-114"}'
+```
+
+Who may place a hold: on one meeting or an account, an **instance admin** only (named by `VEXA_ADMIN_EMAILS`, as
+[Vexa Lite](/deployment-lite) shows); on a workspace, an instance admin or the **owner of that workspace**. Any other key
+is answered `403`.
+
+`scope` is `meeting`, `account` or `workspace`. A hold on an account or a workspace covers the meetings it has now and
+the ones that come later. An account or a workspace that does not exist is accepted too: check that `meetings` is not 0.
+
+| Request | What it does |
+|---|---|
+| `POST /legal-holds` | place a hold. The answer has its `id`, how many `meetings` it covers now, and how many of them were deleted, or partly deleted, before it (`meetings_deleted_before`) |
+| `GET /legal-holds` | every hold, the lifted ones too: who placed it, when and why, and who lifted it. The owner of a workspace adds `?scope=workspace&target=<id>` |
+| `DELETE /legal-holds/{hold_id}` | lift a hold. The owner of a workspace cannot lift one that an admin placed |
+
+A deletion goes step by step, one file after the other. When the answer to `POST /legal-holds` arrives, the step under way
+has finished and no other can start. So a meeting that was being deleted at that moment stays partly deleted, and is
+counted in `meetings_deleted_before`. If the step under way takes too long, the answer is `503` and the hold is **not**
+placed: ask again.
+
+While it is in force:
+
+- Deleting the meeting, one of its recordings, or the account it belongs to answers `409` with
+  `code: "legal_hold"`, and nothing more is deleted. An account is refused when any one of its meetings is held.
+- Erasing what one person said is refused the same way.
+- Changing or removing a title, notes, metadata or a linked document that is already there is refused the same way.
+  Adding to them is not.
+- A planned meeting keeps its title, its agenda and the people invited; people can be added. Its time, its link and its
+  bot's settings can still be changed, by hand and by the calendar, so a held workspace can move its calls. What the calendar sends
+  about the event itself is updated too.
+- The meeting cannot be moved out of its workspace, also not by sending a bot to a planned meeting's room with another
+  `workspace_id`: that request answers `409` and no bot is sent. An import cannot write over it.
+- Transcribing the recording again is allowed. Every earlier transcript is kept.
+- The raw capture of the meeting stays, also when the storage budget for raw capture is used up.
+- A deletion asked for during the meeting (`VEXA_MEETING_DELETE_LIVE=stop`) waits, and is done after the hold is lifted.
+
+If the holds cannot be read, every deletion is refused with `503`, the timed ones too, and meeting-api logs `legal_hold_unreadable`.
+
+## What a hold does not cover
+
+- **Backups.** A backup of the database or of the storage goes only when your own rules remove it. In a bucket that keeps
+  versions, deleting a backup only hides it: the old version stays until a rule for old versions removes it.
+- **Logs**, and what was already sent to a webhook or another system.
+- **The storage itself.** A lifecycle rule on the bucket, or a person with access to it, can delete the files.
+- **What a bot corrects while the meeting runs.** A piece of live text that is replaced by a better one is not kept.
+- **An earlier Vexa version.** After a downgrade the holds are ignored. Do not downgrade while one is in force. During an
+  update an older Meeting API replica still runs beside the new ones and ignores them too: place a hold only once every
+  replica runs this version.

@@ -71,8 +71,10 @@ make all          # full Docker Compose stack — pulls the published images (bo
 
 <Note>
 `make all` seeds `.env` from `.env.example` on first run and mints a self-host API key for you
-(via `meetings/shared/deploy/compose/bin/provision-token`). **The seeded `.env` ships with every credential empty**
-— `make all` prints a warning box (and ⚠ lines in the banner) until you fill in the STT pair, which
+(via `meetings/shared/deploy/compose/bin/provision-token`). It also fills in every
+secret the stack needs (the admin key, the database, Redis and storage passwords, the internal keys and
+`NEXTAUTH_SECRET`), and keeps a value of your own. Only the transcription pair stays empty:
+`make all` prints a warning box (and ⚠ lines in the banner) until you fill in the STT pair, which
 transcripts need, in `.env`. To mint additional scoped keys yourself, see
 [Authentication](/authentication).
 </Note>

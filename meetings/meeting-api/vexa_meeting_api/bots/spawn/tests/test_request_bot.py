@@ -7,6 +7,7 @@ import pytest
 
 from vexa_meeting_api.bots.spawn import DuplicateMeeting, QuotaExceeded, request_bot, SpawnFailed
 from vexa_meeting_api.bots.spawn.fakes import FakeRuntimeClient, InMemoryMeetingRepo
+from vexa_meeting_api.bots.spawn.steps import launch
 from vexa_meeting_api.bots.spawn.tests.bots_client import SECRET, USER
 
 
@@ -27,35 +28,6 @@ async def test_request_bot_eager_creates_session_and_spawns(monkeypatch):
     assert len(repo.sessions) == 1
     spawned = json.loads(runtime.specs[0]["env"]["BOT_CONFIG"])
     assert repo.sessions[0]["session_uid"] == spawned["connectionId"]
-
-
-async def test_fresh_spawn_purges_transcript_stream_but_continue_does_not(monkeypatch):
-    """A FRESH meeting must start on an EMPTY transcript stream, so a reused row id (e.g. after a DB
-    id-sequence reset without a redis flush) can't carry a prior generation's session_end → the
-    terminal showing "Meeting ended" before the first word. The injected purge fires with the new row
-    id on a fresh insert, and NOT on continue_meeting (which intentionally keeps the reused stream)."""
-    monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
-    monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
-    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
-    purged: list[int] = []
-
-    async def _purge(mid):
-        purged.append(mid)
-
-    kw = dict(redis_url="r", token_secret=SECRET, meeting_api_url="http://meeting-api:8080",
-              transcript_stream_purge=_purge)
-
-    first = await request_bot(repo, runtime, user_id=USER, platform="google_meet",
-                              native_meeting_id="abc-defg-hij", **kw)
-    assert purged == [first["id"]]            # fresh insert → the NEW row's stream is purged
-
-    # the meeting completes; a CONTINUED bot reuses the SAME row and must NOT purge (keeps continuity)
-    repo.set_status(first["id"], "completed")
-    purged.clear()
-    second = await request_bot(repo, runtime, user_id=USER, platform="google_meet",
-                               native_meeting_id="abc-defg-hij", continue_meeting=True, **kw)
-    assert second["id"] == first["id"]
-    assert purged == []                       # continue_meeting KEEPS the reused row's stream
 
 
 def test_iso_utc_marks_naive_utc_with_z():
@@ -90,6 +62,41 @@ async def test_request_bot_quota_propagates(monkeypatch):
     with pytest.raises(QuotaExceeded):
         await request_bot(repo, runtime, user_id=USER, platform="google_meet",
                           native_meeting_id="x", redis_url="r", token_secret=SECRET)
+
+
+async def test_a_runtime_quota_refusal_fails_the_row_so_a_retry_is_not_a_duplicate(monkeypatch):
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
+    repo = InMemoryMeetingRepo()
+    runtime = FakeRuntimeClient(quota_exceeded=True)
+    kw = dict(user_id=USER, platform="google_meet", native_meeting_id="q", redis_url="r", token_secret=SECRET)
+    with pytest.raises(QuotaExceeded):
+        await request_bot(repo, runtime, **kw)
+    assert [m["status"] for m in repo._meetings.values()] == ["failed"]
+    reason = next(iter(repo._meetings.values()))["data"]["failure_reason"]
+    assert reason == launch.QUOTA_REFUSED and "kernel" not in reason
+    assert await repo.count_active_bots(user_id=USER) == 0
+    runtime._quota_exceeded = False
+    again = await request_bot(repo, runtime, **kw)
+    assert again["status"] == "requested"
+
+
+async def test_a_quota_refusal_does_not_write_over_a_stop_that_came_first(monkeypatch):
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "https://stt.vexa.ai")
+    monkeypatch.setenv("TRANSCRIPTION_SERVICE_TOKEN", "tok-test")
+    repo = InMemoryMeetingRepo()
+
+    class _StoppedThenRefused(FakeRuntimeClient):
+        async def create_workload(self, spec):
+            row = next(iter(repo._meetings.values()))
+            row["data"]["stop_requested"] = True
+            raise QuotaExceeded("owner quota exceeded")
+
+    with pytest.raises(QuotaExceeded):
+        await request_bot(repo, _StoppedThenRefused(), user_id=USER, platform="google_meet",
+                          native_meeting_id="q", redis_url="r", token_secret=SECRET)
+    row = next(iter(repo._meetings.values()))
+    assert row["status"] == "requested" and row["data"]["stop_requested"] is True
 
 
 # ── #718: a workload DEAD AT START is refused, the row is failed with the reason, no `requested` lingers
@@ -129,3 +136,8 @@ async def test_request_bot_spawnfailed_fails_the_row(monkeypatch):
         await request_bot(repo, runtime, user_id=USER, platform="google_meet",
                           native_meeting_id="boom", redis_url="r", token_secret=SECRET)
     assert list(repo._meetings.values())[0]["status"] == "failed"
+
+
+async def test_continuing_a_meeting_whose_row_is_gone_is_refused_as_taken():
+    with pytest.raises(DuplicateMeeting, match="no longer exists"):
+        await InMemoryMeetingRepo().reopen_meeting(meeting_id=404, user_id=USER)

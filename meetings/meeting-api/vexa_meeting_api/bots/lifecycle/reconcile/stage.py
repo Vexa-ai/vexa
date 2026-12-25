@@ -1,11 +1,11 @@
 """Which end a meeting gets for the stage its bot was lost in.
 
 A bot that never reached ``active`` (``PRE_ACTIVE_STATUSES``) failed; one that did is completed.
-Every sweep reads the stages from here.
+Every sweep reads the stages from here, and whether the end it sent was stored.
 """
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
 
 from vexa_meeting_api.bots.lifecycle.status import dominant_completion_reason
 from vexa_meeting_api.meeting.tables.statuses import PRE_ACTIVE_STATUSES
@@ -81,3 +81,9 @@ def reconcile_join_evidence(
         return build_join_evidence(reason=reason, stage=status, source=source, detail=detail)
     except Exception:  # noqa: BLE001
         return None
+
+
+def not_stored(status: Any) -> bool:
+    """The lifecycle entry answered that the end could not be stored now (a 5xx): the row is as it was,
+    and the next sweep ends it."""
+    return isinstance(status, int) and status >= 500

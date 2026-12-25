@@ -221,3 +221,78 @@ async def test_the_production_repo_refuses_under_its_row_lock():
         await SqlAlchemyRecordingRepo(lambda: db).mutate_recordings(
             MEETING_ID, lambda recs: (calls.append(recs), (recs, None))[1])
     assert calls == [] and db.commits == 0
+
+
+# ── one recording deleted while its master is built ──────────────────────────────────────────────
+
+class _DeleteRecordingDuringUpload(InMemoryStorage):
+    """Storage whose next upload lets the owner's delete of one recording begin while the master is
+    being stored, before finalize stamps it."""
+
+    def __init__(self, repo: InMemoryRecordingRepo):
+        super().__init__()
+        self._repo, self.armed, self.recording_id = repo, False, None
+
+    async def upload(self, key, data, *, content_type):
+        await super().upload(key, data, content_type=content_type)
+        if self.armed:
+            self.armed = False
+            await self._repo.prepare_recording_deletion(USER, self.recording_id)
+
+
+async def test_a_master_built_while_its_recording_is_deleted_does_not_stay():
+    repo = InMemoryRecordingRepo()
+    repo.seed(meeting_id=MEETING_ID, user_id=USER, session_uid=SESSION_UID)
+    storage = _DeleteRecordingDuringUpload(repo)
+    receipt = await _chunk(repo, storage, 0, is_final=True)
+    repo._meetings[MEETING_ID]["status"] = "completed"
+
+    storage.armed, storage.recording_id = True, receipt["recording_id"]  # the next upload is the master
+    assert await finalize_master(
+        repo, storage, meeting_id=MEETING_ID, recording_id=receipt["recording_id"],
+    ) is None
+    assert not any(k.rsplit("/", 1)[-1].startswith("master.") for k in storage.blobs)
+
+    # Once the delete has begun, finalize builds nothing.
+    assert await finalize_master(
+        repo, storage, meeting_id=MEETING_ID, recording_id=receipt["recording_id"],
+    ) is None
+    assert not any(k.rsplit("/", 1)[-1].startswith("master.") for k in storage.blobs)
+
+
+class _SilenceDuringUpload(InMemoryStorage):
+    """Storage whose next upload lets a silenced file take the recording's place while the master is stored."""
+
+    def __init__(self, repo: InMemoryRecordingRepo):
+        super().__init__()
+        self._repo, self.armed = repo, False
+
+    async def upload(self, key, data, *, content_type):
+        await super().upload(key, data, content_type=content_type)
+        if self.armed:
+            self.armed = False
+
+            def _moved(recs):
+                for r in recs:
+                    for m in r.get("media_files", []):
+                        m["storage_path"] = "silenced/elsewhere/master.wav"
+                return recs, None
+
+            await self._repo.mutate_recordings(MEETING_ID, _moved)
+
+
+async def test_a_master_built_while_a_silenced_file_takes_its_place_does_not_stay():
+    repo = InMemoryRecordingRepo()
+    repo.seed(meeting_id=MEETING_ID, user_id=USER, session_uid=SESSION_UID)
+    storage = _SilenceDuringUpload(repo)
+    receipt = await _chunk(repo, storage, 0, is_final=True)
+    repo._meetings[MEETING_ID]["status"] = "completed"
+
+    storage.armed = True  # the next upload is the master, read from parts that still have the voice
+    assert await finalize_master(
+        repo, storage, meeting_id=MEETING_ID, recording_id=receipt["recording_id"],
+    ) is None
+    assert not any(k.rsplit("/", 1)[-1].startswith("master.") for k in storage.blobs)
+    (mf,) = (await repo.get_recordings(MEETING_ID))[0]["media_files"]
+    assert mf["storage_path"] == "silenced/elsewhere/master.wav"
+    assert mf.get("finalized_by") is None

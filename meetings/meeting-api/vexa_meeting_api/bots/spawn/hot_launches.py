@@ -53,7 +53,7 @@ def archive_hot_launch(data: dict, status: str) -> dict:
 
 def claim_earlier_run(data: dict) -> dict:
     """A plan (``idle``/``scheduled``) a launch claims can hold a run that ended before PUT …/intent made it a plan again.
-    Called by both ``create_meeting_guarded`` claims: that run is kept as ``reopen_meeting`` keeps it, and the launch that
+    Called by every claim of a plan, started or queued: that run is kept as ``reopen_meeting`` keeps it, and the launch that
     claims the row starts without its choice, its report or its ending, so what the bot reports next is of this launch."""
     archive_hot_launch(data, _run_status(data, "idle"))
     data.pop("bot_hot", None)
@@ -137,7 +137,7 @@ def hot_launches(rows: list, fingerprint: str, *, content: Optional[str] = None,
 
 # The terminal attribution ``reopen_meeting`` used to DELETE. A continued run is a second run on one
 # row, so the first run's ending is history, not noise: erasing it left no record that the row had
-# ever completed, which is how a resurrected row (row 90008) read as if it had never ended.
+# ever completed, which is how a resurrected row read as if it had never ended.
 _COMPLETION_HISTORY_KEY = "completion_history"
 _ARCHIVED_KEYS = ("completion_reason", "failure_stage", "failure_reason")
 _COMPLETION_HISTORY_CAP = 20

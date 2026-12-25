@@ -14,7 +14,7 @@
  *      bundle's senders and reader share one recent-sent set). A send counts only once Meet shows
  *      the line in the message list: a line that never shows is `sent: false, not_landed`, logged
  *      `chat_send_failed`, never `chat_send: sent`.
- *   3. jitsi routes to sendJitsiChatMessage (the conference's own API); a platform with no chat
+ *   3. jitsi routes to postJitsiChatMessage (the conference's own API); a platform with no chat
  *      sender reports unsupported_platform without touching the page.
  * RED at any base where the bundle lacks createGmeetChat or the gmeet branch of the bridge does
  * not start it: zero chat arrivals.
@@ -24,7 +24,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { startCaptureBridge } from '../bridge.js';
-import { createChatSender } from '../chat-send.js';
+import { createRefusalGate } from '../../refusal/gate.js';
+import { createChatSender, lineLimitFor } from '../chat-send.js';
 import type { Invocation } from '../../config/index.js';
 import type { BotPipeline } from '../../transcription/lane.js';
 
@@ -110,7 +111,11 @@ g.MutationObserver = class { constructor(private cb: () => void) {} observe() { 
 g.window = g;
 // The gmeet AUDIO capture is not under test here — mark it started so the bridge skips it.
 g.__vexaGmeetCapture = { stop() { /* */ } };
-const tick = () => intervals.forEach((cb) => cb());
+// The page's clock runs on, and each tick moves it past the reader's settle time.
+const realNow = Date.now.bind(Date);
+let ahead = 0;
+Date.now = () => realNow() + ahead;
+const tick = () => { ahead += 2500; intervals.forEach((cb) => cb()); };
 const mutate = () => observers.forEach((cb) => cb());
 
 new Function(readFileSync(BUNDLE, 'utf8'))();
@@ -129,8 +134,14 @@ const pipeline: BotPipeline = {
 const inv = (platform: string) => ({ platform, botName: 'Vexa Bot', connectionId: 'test' }) as unknown as Invocation;
 
 const chats: Array<{ sender: string; text: string }> = [];
-const stop = await startCaptureBridge(page, inv('google_meet'), pipeline, undefined, (sender, text) => chats.push({ sender, text }));
+const people: unknown[] = [];
+const stop = await startCaptureBridge(page, inv('google_meet'), pipeline, createRefusalGate(), undefined,
+  { onLine: (sender, text) => { chats.push({ sender, text }); } }, undefined, undefined, undefined, (seen) => people.push(seen));
+check('the bundle watches who joins when somebody asked for it', typeof utils?.createGmeetPeople === 'function' && !!g.__vexaGmeetPeople);
+(g.__vexaPeople as (arrivals: number, readable: boolean) => void)(2, true);
+check('and a joining crosses to the bridge', JSON.stringify(people) === '[{"arrivals":2,"readable":true}]', JSON.stringify(people));
 check('the gmeet branch started the chat reader from the bundle', !!g.__vexaGmeetChat);
+tick();   // the reader takes the lines on screen as standing once the list has stood still
 check('history on screen at start is not delivered', chats.length === 0, JSON.stringify(chats));
 
 // 1. READ
@@ -195,34 +206,81 @@ check('WRITE: an unlanded send logs chat_send_failed with its reason and never "
   botLog.filter((l) => l.includes('chat_send_failed reason=not_landed')).length === 2 && !botLog.some((l) => l.includes('chat_send: sent')),
   JSON.stringify(botLog));
 
-// 2d. Playwright's error for a failed step quotes the text it was typing: the log keeps the first line only.
+// 2d. Playwright's error for a failed step quotes the text it was typing: the log keeps the kind of the error only.
 botLog.length = 0;
 capture(true);
 const failingPage = {
   ...(page as object),
   locator: () => ({ first: () => ({
-    async fill(t: string) { throw new Error(`locator.fill: Timeout 5000ms exceeded.\nCall log:\n  - fill("${t}")`); },
+    async fill(t: string) { throw Object.assign(new Error(`locator.fill: Timeout 5000ms exceeded.\nCall log:\n  - fill("${t}")`), { name: 'TimeoutError' }); },
   }) }),
 } as never;
 const retried = await createChatSender(failingPage, inv('google_meet')).send('words for the room only');
 capture(false);
 check('WRITE: a failed trusted step is logged without the text, and the page-side sender sends it',
-  retried.sent && botLog.some((l) => l.includes('Timeout 5000ms exceeded')) && !botLog.some((l) => l.includes('words for the room')),
+  retried.sent && botLog.some((l) => l.includes('trusted path failed (TimeoutError)')) && !botLog.some((l) => l.includes('words for the room')),
   JSON.stringify(botLog));
 mutate(); tick();
+
+// ── Two lines at once: one after the other through the page's one text field, and one that hangs lets the next go. ──
+{
+  const typed: string[] = [];
+  let hang = true;
+  const field = {
+    first: () => field, isEnabled: async () => true, press: async () => { /* not used */ }, click: async () => { typed.push('sent'); },
+    fill: async (text: string) => { typed.push(text); if (text === 'hangs' && hang) await new Promise(() => { /* for ever */ }); await new Promise((r) => setTimeout(r, 10)); },
+  };
+  let looks = 0;
+  const slowPage = { ...page, locator: () => field, evaluate: async (_fn: unknown, arg: unknown) =>
+    ((arg as { name?: string }).name === 'prepareGmeetChatSend' ? { composer: 'c', send: 's', before: looks++ } : true) } as never;
+  const two = createChatSender(slowPage, inv('google_meet'), { lineLimitMs: 100 });
+  const [a, b] = await Promise.all([two.send('first'), two.send('second')]);
+  check('two lines at once: the second waits for the first', a.sent && b.sent && typed.join() === 'first,sent,second,sent', typed.join());
+  typed.length = 0;
+  const [c, d] = await Promise.all([two.send('hangs'), two.send('after it')]);
+  check('a line that hangs is a failure, and the next still goes', !c.sent && d.sent && typed.join() === 'hangs,after it,sent', typed.join());
+  hang = false;
+}
+// ── A line that runs past its limit and then goes on is not typed over: the next one waits for it to end. ──
+{
+  const typed: string[] = [];
+  const field = {
+    first: () => field, isEnabled: async () => true, press: async () => { /* not used */ }, click: async () => { typed.push('sent'); },
+    fill: async (text: string) => { typed.push(text); await new Promise((r) => setTimeout(r, text === 'slow' ? 150 : 10)); },
+  };
+  let looks = 0;
+  const slowPage = { ...page, locator: () => field, evaluate: async (_fn: unknown, arg: unknown) =>
+    ((arg as { name?: string }).name === 'prepareGmeetChatSend' ? { composer: 'c', send: 's', before: looks++ } : true) } as never;
+  const sender = createChatSender(slowPage, inv('google_meet'), { lineLimitMs: 100 });
+  const [late, next] = await Promise.all([sender.send('slow'), sender.send('next')]);
+  check('a line past its limit is a failure, presses nothing after it, and the next is typed only once it has ended',
+    !late.sent && next.sent && typed.join() === 'slow,next,sent', typed.join());
+}
+
+// ── A line's limit holds three land waits: the trusted path's, its check after a step threw, and the page-side one. ──
+check('the default land wait keeps the 45 s line limit', lineLimitFor(8_000) === 45_000, String(lineLimitFor(8_000)));
+check('a long land wait gets a limit past three of them', lineLimitFor(45_000) > 3 * 45_000, String(lineLimitFor(45_000)));
+
 
 // 3. jitsi + unsupported platforms
 const jitsiSent: string[] = [];
 g.APP = { conference: { _room: { sendTextMessage: (t: string) => jitsiSent.push(t) } } };
+// The conference shows the bot's own line once its server sent it round.
+const jitsiChat: { messages: unknown[] } = { messages: [] };
+g.APP.store = { getState: () => ({ 'features/chat': jitsiChat }) };
+g.APP.conference._room.sendTextMessage = (t: string) => {
+  jitsiSent.push(t);
+  jitsiChat.messages = [...jitsiChat.messages, { id: 'own', message: t, messageType: 'local' }];
+};
 const jok = await createChatSender(page, inv('jitsi')).send('hi jitsi');
-check('jitsi chat_send goes through sendJitsiChatMessage (the conference API)', jok.sent && JSON.stringify(jitsiSent) === '["hi jitsi"]', JSON.stringify(jitsiSent));
+check('jitsi chat_send goes through postJitsiChatMessage (the conference API)', jok.sent && JSON.stringify(jitsiSent) === '["hi jitsi"]', JSON.stringify(jitsiSent));
 // Embedded jitsi: the conference API is in an <iframe>, and the page around it has none.
 const embeddedSent: string[] = [];
 const embeddedFrame = {
   async evaluate(fn: (arg: unknown) => unknown, arg: unknown) {
     const saved = { APP: g.APP, bundle: g.VexaBrowserUtils };
     g.APP = { conference: { _room: { sendTextMessage: (t: string) => embeddedSent.push(t) } } };
-    g.VexaBrowserUtils = { sendJitsiChatMessage: (t: string) => { g.APP.conference._room.sendTextMessage(t); return true; } };
+    g.VexaBrowserUtils = { postJitsiChatMessage: async (t: string) => { g.APP.conference._room.sendTextMessage(t); return 'shown'; } };
     try { return await fn(arg); } finally { g.APP = saved.APP; g.VexaBrowserUtils = saved.bundle; }
   },
 };
@@ -239,7 +297,7 @@ check('jitsi chat_send reaches a conference inside an iframe',
   eok.sent && JSON.stringify(embeddedSent) === '["hi embedded"]' && jitsiSent.length === 1, JSON.stringify([eok, embeddedSent, jitsiSent]));
 let touched = false;
 const spyPage = { async evaluate() { touched = true; return true; } } as never;
-const zok = await createChatSender(spyPage, inv('zoom')).send('hi zoom');
+const zok = await createChatSender(spyPage, inv('nextcloud_talk')).send('hi there');
 check('a platform with no chat sender reports unsupported_platform without touching the page',
   !zok.sent && zok.reason === 'unsupported_platform' && !touched, JSON.stringify(zok));
 

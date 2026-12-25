@@ -19,7 +19,7 @@ from vexa_identity.deployment_settings.effective import effective_models, resolv
 from vexa_identity.deployment_settings.settings import TRANSCRIPTION_FIELDS, read_platform_setting
 from vexa_identity.people.account_view import UserResponse
 from vexa_identity.people.load import load_user
-from vexa_identity.person import transcription_prefs as transcription_language_mod
+from vexa_identity.person import participant_audio as participant_audio_mod, transcription_prefs as transcription_language_mod
 from vexa_identity.schema.models import User
 from vexa_identity.signin import admin_account
 
@@ -114,6 +114,11 @@ async def get_bot_context(user_id: str, request: Request, db: AsyncSession = Dep
             resp["webhook_secret"] = data["webhook_secret"]
         if data.get("webhook_events"):
             resp["webhook_events"] = data["webhook_events"]
+    # Where each participant's live sound goes, only when the person saved an address. Stating it switches
+    # nothing on: a bot sends sound only when its request asks for it.
+    sound = participant_audio_mod.for_bot_context(data)
+    if sound:
+        resp[participant_audio_mod.KEY] = sound
     # The effective transcription backend (user pref > platform setting) — the bot spawn overrides
     # its env-derived TRANSCRIPTION_SERVICE_URL/TOKEN with this when present. The token crosses
     # ONLY this internal hop.

@@ -1,15 +1,19 @@
 // The shapes of the API's answers, as the dashboard reads them.
 // Vexa API Types
 
-export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk" | "discord" | "browser_session";
+export type Platform = "google_meet" | "teams" | "zoom" | "jitsi" | "nextcloud_talk" | "discord" | "vexa_call" | "browser_session" | "voice_note";
 
 export type MeetingStatus =
   | "idle"
   | "scheduled"
+  /** A bot asked for over the account's bot limit, waiting for a free place. */
+  | "queued"
   | "requested"
   | "joining"
   | "awaiting_admission"
   | "active"
+  | "needs_help"
+  /** The name older rows still carry for needs_help. */
   | "needs_human_help"
   | "stopping"
   | "completed"
@@ -40,12 +44,40 @@ export interface StatusTransition {
   finalized_by?: string;
 }
 
+/** The language setting of a meeting's bot: no language is automatic detection, among the list when one is given. */
+export interface TranscriptionLanguage {
+  language: string | null;
+  allowed_languages: string[];
+  source?: string;
+}
+
+/** The language a running bot is set to: a code, "auto", or undefined when the meeting holds no setting. */
+export function botLanguage(data?: MeetingData): string | undefined {
+  const setting = data?.transcription_language;
+  if (!setting) return undefined;
+  return setting.language ?? "auto";
+}
+
+/** What a listener should know of the stretches missing from a meeting's recordings, or null when none is. */
+export function recordingGapNotice(recordings: RecordingData[]): string | null {
+  const incomplete = recordings.filter((r) => r.incomplete);
+  if (!incomplete.length) return null;
+  const gaps = incomplete.flatMap((r) => r.gaps ?? []);
+  if (!gaps.length) return "Parts of this meeting's recordings are missing.";
+  const seconds = Math.max(1, Math.round(gaps.reduce((sum, g) => sum + (g.end_ms - g.start_ms), 0) / 1000));
+  return gaps.length === 1
+    ? `1 part of this meeting's recordings is missing, about ${seconds} s.`
+    : `${gaps.length} parts of this meeting's recordings are missing, about ${seconds} s in all.`;
+}
+
 export interface MeetingData {
   name?: string;
   title?: string;
   notes?: string;
   participants?: string[];
   languages?: string[];
+  /** The language the bot transcribes in, as meeting-api last set it. */
+  transcription_language?: TranscriptionLanguage;
   // Bot status details (may be populated by Vexa API)
   error?: string;
   error_code?: string;
@@ -113,6 +145,10 @@ export interface TranscriptSegment {
   updated_at?: string;
   /** Stable segment identity from bot: {session_uid}:{speakerId}:{seq} */
   segment_id?: string;
+  /** Which voice inside this meeting, such as "voice:1", when voices were told apart. */
+  speaker_key?: string | null;
+  /** Where the name came from: the platform, a voice, or a person who named it. */
+  speaker_from?: string | null;
 }
 
 export interface CreateBotRequest {
@@ -127,7 +163,8 @@ export interface CreateBotRequest {
 }
 
 export interface BotConfigUpdate {
-  language?: string;
+  /** A language code, or null for automatic detection. */
+  language?: string | null;
   task?: "transcribe" | "translate";
   bot_name?: string;
 }
@@ -273,6 +310,14 @@ export function getSpeakerColor(speaker: string, speakerList: string[]): Speaker
 
 // Platform display helpers
 export const PLATFORM_CONFIG = {
+  voice_note: {
+    name: "Voice note",
+    color: "bg-red-500",
+    textColor: "text-red-700",
+    bgColor: "bg-red-50",
+    icon: "mic",
+    placeholder: "",
+  },
   google_meet: {
     name: "Google Meet",
     color: "bg-green-500",
@@ -325,6 +370,14 @@ export const PLATFORM_CONFIG = {
     icon: "video",
     placeholder: "",
   },
+  vexa_call: {
+    name: "Vexa call",
+    color: "bg-emerald-500",
+    textColor: "text-emerald-700",
+    bgColor: "bg-emerald-50",
+    icon: "video",
+    placeholder: "",
+  },
   browser_session: {
     name: "Browser",
     color: "bg-gray-500",
@@ -339,10 +392,12 @@ export const PLATFORM_CONFIG = {
 export const MEETING_STATUS_CONFIG: Record<MeetingStatus, { label: string; color: string; bgColor: string }> = {
   idle: { label: "Planned", color: "text-slate-600 dark:text-slate-400", bgColor: "bg-slate-100 dark:bg-slate-900/50" },
   scheduled: { label: "Scheduled", color: "text-blue-600 dark:text-blue-400", bgColor: "bg-blue-100 dark:bg-blue-950/50" },
+  queued: { label: "Queued", color: "text-amber-600 dark:text-amber-400", bgColor: "bg-amber-100 dark:bg-amber-950/50" },
   requested: { label: "Requested", color: "text-blue-600 dark:text-blue-400", bgColor: "bg-blue-100 dark:bg-blue-950/50" },
   joining: { label: "Joining", color: "text-blue-600 dark:text-blue-400", bgColor: "bg-blue-100 dark:bg-blue-950/50" },
   awaiting_admission: { label: "Waiting", color: "text-amber-600 dark:text-amber-400", bgColor: "bg-amber-100 dark:bg-amber-950/50" },
   active: { label: "Active", color: "text-green-600 dark:text-green-400", bgColor: "bg-green-100 dark:bg-green-950/50" },
+  needs_help: { label: "Needs Help", color: "text-orange-600 dark:text-orange-400", bgColor: "bg-orange-100 dark:bg-orange-950/50" },
   needs_human_help: { label: "Needs Help", color: "text-orange-600 dark:text-orange-400", bgColor: "bg-orange-100 dark:bg-orange-950/50" },
   stopping: { label: "Stopping", color: "text-slate-600 dark:text-slate-400", bgColor: "bg-slate-100 dark:bg-slate-900/50" },
   completed: { label: "Completed", color: "text-green-600 dark:text-green-400", bgColor: "bg-green-100 dark:bg-green-950/50" },
@@ -355,6 +410,16 @@ export interface DetailedStatusInfo {
   color: string;
   bgColor: string;
   description?: string;
+}
+
+/** A bot blocked in the meeting that waits for a person: needs_help, or the name older rows still carry. */
+export function needsHelp(status: string | null | undefined): boolean {
+  return status === "needs_help" || status === "needs_human_help";
+}
+
+/** A bot that is in the meeting or on its way in, and can be stopped. */
+export function botIsLive(status: string | null | undefined): boolean {
+  return status === "requested" || status === "joining" || status === "awaiting_admission" || status === "active" || needsHelp(status);
 }
 
 export function getDetailedStatus(status: MeetingStatus, data?: MeetingData): DetailedStatusInfo {
@@ -384,6 +449,13 @@ export function getDetailedStatus(status: MeetingStatus, data?: MeetingData): De
           color: "text-green-600 dark:text-green-400",
           bgColor: "bg-green-100 dark:bg-green-950/50",
           description: "Meeting ended naturally",
+        };
+      case "evicted":
+        return {
+          label: "Left Meeting",
+          color: "text-orange-600 dark:text-orange-400",
+          bgColor: "bg-orange-100 dark:bg-orange-950/50",
+          description: "The bot was removed from the meeting, or lost its access to it",
         };
       case "kicked":
       case "removed":
@@ -436,7 +508,7 @@ export function getDetailedStatus(status: MeetingStatus, data?: MeetingData): De
   }
 
   // For escalated meetings
-  if (status === "needs_human_help") {
+  if (needsHelp(status)) {
     return {
       label: "Needs Help",
       color: "text-orange-600 dark:text-orange-400",
@@ -542,6 +614,13 @@ export interface RecordingPlaybackUrl {
   video: string | null;
 }
 
+/** A stretch missing from a recording, in ms from its start. */
+export interface RecordingGap {
+  start_ms: number;
+  end_ms: number;
+  reason: string;
+}
+
 export interface RecordingData {
   id: number;
   meeting_id: number;
@@ -553,6 +632,9 @@ export interface RecordingData {
   completed_at: string | null;
   media_files: RecordingMediaFile[]; // deprecated in v0.10.6.1; removed in v0.10.7
   playback_url?: RecordingPlaybackUrl | null; // v0.10.6.1 canonical
+  /** Set when parts of the recording are missing; `gaps` says which. */
+  incomplete?: boolean;
+  gaps?: RecordingGap[];
 }
 
 // ==========================================
@@ -569,15 +651,17 @@ export interface VexaUser {
   created_at: string;
 }
 
-export interface VexaUserWithTokens extends VexaUser {
-  api_tokens: APIToken[];
-}
-
-export interface APIToken {
-  id: string;
-  token: string; // Only visible once at creation
-  user_id: string;
-  created_at: string;
+/** A key as admin-api lists it: what it is, never its value, which is shown once when it is made. */
+export interface AdminKey {
+  id: number;
+  user_id: number;
+  scopes: string[];
+  name: string | null;
+  created_at: string | null;
+  last_used_at: string | null;
+  expires_at: string | null;
+  /** The key of a signed-in browser, not one the person made. */
+  sign_in: boolean;
 }
 
 export interface CreateUserRequest {

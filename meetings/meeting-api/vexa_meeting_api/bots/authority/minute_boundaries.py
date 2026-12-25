@@ -11,7 +11,11 @@ from typing import Any, Optional
 from vexa_meeting_api.bots.authority.contract import TRANSCRIPTION_PROVIDERS
 from vexa_meeting_api.bots.authority.debt import concurrency_when_served, debt_by_boundary, due_minutes
 from vexa_meeting_api.bots.authority.decision import ServiceAuthorityDecision
-from vexa_meeting_api.bots.authority.errors import ServiceAuthorityUnavailable, ServiceAuthorityUnreachable
+from vexa_meeting_api.bots.authority.errors import (
+    ServiceAuthorityNoVerdict,
+    ServiceAuthorityUnavailable,
+    ServiceAuthorityUnreachable,
+)
 from vexa_meeting_api.bots.authority.ports import AuthoritySessions, ServiceAuthority
 from vexa_meeting_api.bots.authority.request import ServiceAuthorityRequest
 from vexa_meeting_api.bots.authority.wire_time import parse_time
@@ -145,15 +149,17 @@ async def _ask(
     *,
     live: bool,
 ) -> Optional[ServiceAuthorityDecision]:
-    """The decision on one minute. Without a trustworthy one a running session is denied, unless the
-    authority is only unreachable and the deployment keeps its bots through that: then None, and the
-    session is not asked about again in this sweep. An ended session always gets None."""
+    """The decision on one minute. Without a trustworthy one a running session in enforce mode is
+    denied, unless the authority is only unreachable or refused the call itself (no decision on the
+    customer) and the deployment keeps its bots through that.
+    Otherwise None: the minute is booked as debt and the session is not asked about again in this
+    sweep. An ended session, and any session in observe mode, gets None."""
     try:
         decision = await authority.decide(request)
     except ServiceAuthorityUnavailable as exc:
         done.faults += 1                 # one per meeting and sweep, not one per minute
-        reached = not isinstance(exc, ServiceAuthorityUnreachable)
-        if live and (reached or not authority.continue_when_unavailable):
+        reached = not isinstance(exc, (ServiceAuthorityUnreachable, ServiceAuthorityNoVerdict))
+        if live and authority.mode == "enforce" and (reached or not authority.continue_when_unavailable):
             return ServiceAuthorityDecision.unavailable(request, observed_at)
         done.unreachable = 0 if reached else done.unreachable + 1
         return None
@@ -186,13 +192,15 @@ def _stop_pending(admission: dict[str, Any]) -> bool:
 
 
 def _admitted_at(row: dict[str, Any]) -> Optional[datetime]:
-    """When the bot itself reported it was in the meeting, by its latest such report; None when there
-    is none or it cannot be read."""
+    """When this run's bot itself reported it was in the meeting, by its latest such report; None when
+    there is none or it cannot be read. A continued meeting keeps the trail of its earlier runs: only the
+    part from this run's last ``joining`` counts, so an earlier run's admission is never this run's."""
     data = row.get("data") if isinstance(row.get("data"), dict) else {}
     transitions = data.get("status_transition")
     if not isinstance(transitions, list):
         return None
-    for item in reversed(transitions):
+    joined = [i for i, item in enumerate(transitions) if isinstance(item, dict) and item.get("to") == "joining"]
+    for item in reversed(transitions[joined[-1]:] if joined else transitions):
         if (
             isinstance(item, dict)
             and item.get("to") == "active"

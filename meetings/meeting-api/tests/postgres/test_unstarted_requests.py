@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 import logging
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -14,6 +15,8 @@ from vexa_meeting_api.bots.lifecycle.stop import teardown
 from tests.postgres.test_seat_count import H, USER, _run, pytestmark  # noqa: F401
 
 A, B = "aaa-aaaa-aaa", "bbb-bbbb-bbb"
+#: A plan's start a week ahead, so it never turns into a past date.
+PLANNED_AT = (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
 LOG = logging.getLogger("requested-rows")
 
 
@@ -87,7 +90,7 @@ def test_a_start_that_ends_early_is_ended_by_the_sweep(monkeypatch, how):
 
     async def body(c):
         if how == "a plan":
-            await c.row(A, status="scheduled", data={"scheduled_at": "2027-01-01T10:00:00Z"})
+            await c.row(A, status="scheduled", data={"scheduled_at": PLANNED_AT})
         if how == "continued":
             mid = await c.row(A, status="completed", data={"completion_reason": "left_alone"})
             await c.repo.create_session(meeting_id=mid, session_uid="s-first")
@@ -799,10 +802,11 @@ async def _swept_after_a_stop(c, status):
     return await c.status(mid), c.runtime.deleted
 
 
-def test_the_sweep_leaves_a_stopped_bot_that_got_in_to_the_probe():
-    """Only a bot stopped on its way in is deleted unasked."""
+def test_the_sweep_deletes_a_bot_let_in_after_its_stop():
+    """An `active` row with a stop was stopped before it was let in: the stop route writes `stopping` over a bot
+    already in the meeting. Its bot is deleted without a question, and the meeting ends as one that took place."""
     async def body(c):
-        assert await _swept_after_a_stop(c, "active") == ("active", [])
+        assert await _swept_after_a_stop(c, "active") == ("completed", ["w"])
     _run(body)
 
 

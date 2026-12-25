@@ -7,6 +7,33 @@ A voice note is a recording with no meeting platform involved: your application 
 transcribes it as it arrives, by the same pipeline a meeting's bot uses. It is kept as a meeting, so its
 status, transcript, sharing, export and deletion all work like any other.
 
+## Record a room with a phone
+
+This is a **beta**. Words may be missing, most of all when two people talk at once or speak far from the phone.
+
+It is off until you switch it on: the page asks you to confirm that you will tell everyone in the room and record only when
+they agree, and that you will not use it for people in Illinois, Texas or Colorado. The switch is your own setting
+`in_person`: only you change it, with your own sign-in. The page reads it again before each part it records, so switching
+it off in another tab ends a recording that runs. It is a switch of the room page: a voice note started through the API
+does not read it.
+
+Open the dashboard on the phone, choose **Record a room**, tell everyone in the room, and press **Start recording**. The text
+appears on the page as people speak, and stays in your meetings. Nothing is installed.
+
+- Keep the page open and in front. A call, another app or a locked screen can stop the microphone; the page then says that it
+  hears nothing, and lists the times it missed.
+- When the network goes, the phone keeps up to 30 minutes of sound and sends it later. Do not close the page before that.
+- A recording longer than the limit below continues as the next part, a meeting of its own.
+- After 5 minutes without the microphone, or 15 without speech, the recording pauses until someone presses **Resume**.
+- **Someone said no** ends the recording at once, throws away the sound that was not sent, and offers to delete the text.
+  Words that had already reached Vexa may be written down until you delete it.
+- After the recording ends, where the deployment has telling voices apart switched on, Vexa may tell the voices apart as
+  **Voice 1**, **Voice 2**, for that recording only, and you can rename them. Where it is off, the page shows no voices. Voices can be mixed up. No voice print is kept, and no voice is compared with another meeting. **Someone does
+  not want voices told apart** removes the labels.
+- The dashboard must be served over HTTPS: browsers give no microphone to a page without it.
+
+In many places you may not record people without telling them, or without everyone's consent. Check what applies to you.
+
 ## Record one
 
 1. **Start the note.** This makes the meeting and its bot:
@@ -39,8 +66,9 @@ E2E_API_KEY="$API_KEY" uv run --no-project --with httpx --with websockets \
   python meetings/shared/checks/eval/voice-note-e2e/client.py --gateway "$API_BASE" --wav speech.wav
 ```
 
-It plays the file into a voice note at the speed of speech, stops, waits for the end and prints the text. The transcription
-service must be set, as for a call.
+It plays the file into a voice note at the speed of speech, stops, waits for the end and prints the text. It exits 1
+when no audio was acknowledged, the note did not complete or it has no transcript, and `stream_error` gives the
+server's refusal, if there was one. The transcription service must be set, as for a call.
 
 ### Limits
 
@@ -161,7 +189,7 @@ a `browser`-only key is refused). A worker's delegation token cannot open the so
 |---|---|
 | `meetings/meeting-api/vexa_meeting_api/outputs/voice_notes/tests/test_voice_note.py` · `test_the_note_is_the_callers_own`, `test_a_frame_that_is_not_capture_audio_is_refused`, `test_the_cap_ends_the_note_and_counts_across_reconnects` | ownership, frames, the cap |
 | `meetings/meeting-api/vexa_meeting_api/outputs/voice_notes/tests/test_limits.py` | pace, keepalive and text-frame budgets, the stream's expiry and deletion |
-| `meetings/gateway/vexa_gateway/forward/tests/test_voice_relay.py` · `test_a_caller_the_edge_does_not_accept_is_refused_before_any_dial`, `test_a_key_without_the_bot_scope_is_refused`, `test_the_per_user_rate_limit_applies_when_the_socket_opens` | the edge |
+| `meetings/gateway/vexa_gateway/forward/tests/test_voice_relay.py` · `test_a_caller_the_edge_does_not_accept_is_refused_before_any_dial`, `test_a_browser_only_key_is_refused`, `test_the_per_user_rate_limit_applies_when_the_socket_opens` | the edge |
 | `meetings/meeting-api/vexa_meeting_api/outputs/voice_notes/tests/test_recorder.py` · `test_a_background_worker_is_refused`; `test_regime.py` (`POST /voice-notes/recorder` in `GATED`) | the recorder request is refused with nobody present |
 | `meetings/meeting-api/vexa_meeting_api/bots/spawn/tests/test_workload_redis.py` · `test_a_bot_may_read_its_own_voice_note_stream_and_nothing_else` | the bot's Redis reach |
 

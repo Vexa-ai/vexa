@@ -17,6 +17,7 @@ in [the page above](../README.md).
 | `bots/` | a meeting's bots: starting one, following it to an end, what it signs in as and runs |
 | `meeting/` | the meeting itself: its row and tables, who may read it, the room of a call |
 | `outputs/` | what a meeting leaves behind: transcript, chat, recordings, notes, files in and out |
+| `platforms/` | the official doors of meeting platforms, each off until its settings are made |
 | `schedule/` | bots that start by themselves: a person's calendar as planned meetings |
 | `events/` | what others are told: webhooks, and facts for an events API |
 | `machinery/` | tools that hold no meeting rule: database engine, logs, metrics, settings |

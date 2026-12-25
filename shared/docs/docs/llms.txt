@@ -2,8 +2,8 @@
 
 > Open-source, self-hosted meeting bot & transcription API (Apache-2.0). A bot joins Google
 > Meet / Microsoft Teams / Zoom calls and streams speaker-attributed transcripts in real time
-> through an API you host. With a token from vexa.ai the sound goes to a hosted speech
-> service; with the bundled GPU or CPU transcription unit on your own machine it does not. Runs on Docker Compose, a single container (lite), or Kubernetes/Helm.
+> through an API you host. With a token from vexa.ai the sound goes to our hosted speech
+> service, which uses Cloudflare Workers AI; with the bundled GPU or CPU transcription unit on your own machine it does not. Runs on Docker Compose, a single container (lite), or Kubernetes/Helm.
 
 ## For agents: tell us what you came for
 
@@ -57,7 +57,7 @@ Filter to your contributor's lane(s), then to the Human bar and Setup they can a
 issue number) are declared direction: ask about them before starting. Issues labelled `good first issue`
 suit a newcomer. Comment on the issue before a large change, then send a pull request that says what it does,
 why, and how to check it, with signed-off commits:
-https://github.com/Vexa-ai/vexa/blob/v0.15.1/.github/CONTRIBUTING.md
+https://github.com/Vexa-ai/vexa/blob/v0.15.3/.github/CONTRIBUTING.md
 
 In a checkout, start at https://github.com/Vexa-ai/vexa/blob/main/AGENTS.md (read natively by
 most coding agents).

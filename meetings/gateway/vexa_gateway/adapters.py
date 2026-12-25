@@ -24,6 +24,7 @@ from contextlib import asynccontextmanager
 from typing import Optional
 
 from vexa_gateway.admission import identity_token
+from vexa_gateway.forward import http as forward_http
 from vexa_gateway.logs import TRACE_HEADER, get_trace_id
 from vexa_gateway.ports import AuthUnavailable
 
@@ -205,12 +206,6 @@ def load_signing_key(path: str):
 
 
 
-#: The buffered forward's deadline. THE HOPS ARE ORDERED (Vexa-ai/vexa#1783): each inner hop gives
-#: up before the one that called it, so the hop that was slow is the one that says so — the MCP
-#: tool call waits 35 s (vexa_mcp.register.TOOL_TIMEOUT_S), this forward 30 s, the credential
-#: broker's call to a connected service 12 s.
-FORWARD_TIMEOUT_S = 30.0
-
 #: Seconds an unused connection to a service is kept. The services close one after 5 s (uvicorn's default). Kept as long
 #: here, a request could go out on a connection that was just being closed, and its caller got a 502.
 IDLE_CONNECTION_S = 2.0
@@ -237,7 +232,7 @@ def build_auth_and_downstream(admin_api_url: str, meeting_api_url: str, *, ident
     import httpx
 
     forward_client = httpx.AsyncClient(
-        timeout=FORWARD_TIMEOUT_S,
+        timeout=forward_http.FORWARD_BUDGET_S,
         limits=httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=IDLE_CONNECTION_S),
     )
     auth_client = httpx.AsyncClient(
@@ -332,6 +327,14 @@ def build_production_app(
     return app
 
 
+class UpstreamHandshakeFailed(ConnectionError):
+    """The upstream did not complete the socket upgrade; ``status`` is the HTTP status it answered, if any."""
+
+    def __init__(self, reason: str, status: Optional[int]) -> None:
+        super().__init__(reason if status is None else f"{reason} {status}")
+        self.status = status
+
+
 class WebsocketsDialer:
     """The voice-note relay's upstream dial (voice_relay.SocketDialer) over the ``websockets``
     client. Imported lazily: only the image carries it (production dependency group)."""
@@ -344,7 +347,7 @@ class WebsocketsDialer:
         import contextlib
 
         from websockets.asyncio.client import connect
-        from websockets.exceptions import ConnectionClosed
+        from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
         from vexa_gateway.forward.voice_relay import UpstreamClosed
 
@@ -371,9 +374,19 @@ class WebsocketsDialer:
 
         @contextlib.asynccontextmanager
         async def _cm():
-            async with connect(url, additional_headers=dict(headers), open_timeout=open_timeout,
-                               max_size=max_size, ping_interval=20) as conn:
+            try:
+                conn = await connect(url, additional_headers=dict(headers), open_timeout=open_timeout,
+                                     max_size=max_size, ping_interval=20)
+            except InvalidHandshake as e:
+                # The upstream answered the upgrade with an HTTP status, or with no readable handshake: to the
+                # relays that is an upstream they cannot reach, the same as a refused connection. The status
+                # goes with it, so the log tells a refusal from an upstream that is down.
+                status = getattr(getattr(e, "response", None), "status_code", None)
+                raise UpstreamHandshakeFailed(type(e).__name__, status) from None
+            try:
                 yield _Socket(conn)
+            finally:
+                await conn.close()
 
         return _cm()
 

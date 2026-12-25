@@ -7,7 +7,7 @@
 //
 //   STAGGER_S  seconds between launches (default 10 — keeps IP from blocking)
 //   BOT_NAME_PREFIX  display-name prefix (default 'spk') → "spk-Boris", …
-//   LANG       meeting language (default 'en')
+//   MEETING_LANGUAGE  meeting language (default 'en')
 //   WAIT_S     how long to wait for all bots to reach 'active' (default 180; 0 = don't wait)
 //
 //   source secrets.env first (VEXA_BASE, NATIVE_ID, PLATFORM, TOK_*).
@@ -20,7 +20,10 @@ const ONLY = (process.env.ONLY_KEYS || '').split(',').map((s) => s.trim()).filte
 const SPEAKERS = ONLY.length ? ALL.filter((s) => ONLY.includes(s.key)) : ALL;
 const STAGGER_S = Number(process.env.STAGGER_S ?? 10);
 const PREFIX = process.env.BOT_NAME_PREFIX || 'spk';
-const LANG = process.env.LANG || 'en';
+const LANG = process.env.MEETING_LANGUAGE || 'en';
+if (!process.env.MEETING_LANGUAGE && /^[a-z]{2}$/.test(process.env.LANG || '')) {
+  console.error(`[launch] LANG=${process.env.LANG} is the shell's locale here, not the meeting's: set MEETING_LANGUAGE=${process.env.LANG}`);
+}
 const WAIT_S = Number(process.env.WAIT_S ?? 180);
 
 const MEETING_URL = process.env.MEETING_URL || '';   // full join link (Teams /meet/ etc.) — carries the passcode

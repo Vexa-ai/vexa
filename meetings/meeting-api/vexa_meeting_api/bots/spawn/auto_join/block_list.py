@@ -139,9 +139,12 @@ def _organisers(data: dict) -> list[str]:
 
 
 def _attendees(data: dict) -> list[str]:
+    """Calendar sync stores invitees as ``{"email": ...}``; one given through the API is its address."""
     raw = data.get("attendees")
-    return [a["email"] for a in raw if isinstance(a, dict) and isinstance(a.get("email"), str)] \
-        if isinstance(raw, list) else []
+    if not isinstance(raw, list):
+        return []
+    return [a if isinstance(a, str) else a["email"] for a in raw
+            if isinstance(a, str) or (isinstance(a, dict) and isinstance(a.get("email"), str))]
 
 
 def _link_hosts(row: dict, data: dict) -> list[str]:

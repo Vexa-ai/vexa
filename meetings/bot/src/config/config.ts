@@ -18,13 +18,12 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import type { Ajv, ValidateFunction } from 'ajv';
 import addFormatsDefault from 'ajv-formats';
 import { readFileSync } from 'node:fs';
-
-// verbatimModuleSyntax (tsconfig.base): the CJS default export of ajv-formats isn't
-// synthesized as callable, so bind its call signature explicitly. Runtime is unchanged.
-const addFormats = addFormatsDefault as unknown as (ajv: Ajv) => Ajv;
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { settingProblem } from './language-setting.js';
+
+// ajv-formats is CommonJS: under verbatimModuleSyntax its default export is not typed as callable.
+const addFormats = addFormatsDefault as unknown as (ajv: Ajv) => Ajv;
 
 // 'discord' is here only because the type mirrors invocation.v1: its bot is a service of its own
 // (meetings/discord-bot).
@@ -50,6 +49,13 @@ export function isPerTrackLanePlatform(p: Platform | string): boolean {
   return p === 'zoom' || p === 'nextcloud_talk';
 }
 
+/** Whether nothing may be kept before the bot can read the meeting's chat. On Teams and Zoom the chat is in the page only
+ *  while a panel is open, so words the bot has to read there always ask for it, also from a sender that does not say so. */
+export function readsChatFirst(inv: Pick<Invocation, 'platform' | 'chatReadFirst' | 'chatStopWords' | 'chatLeaveOutWords'>): boolean {
+  return inv.chatReadFirst === true || ((inv.platform === 'teams' || inv.platform === 'zoom')
+    && !!(inv.chatStopWords?.length || inv.chatLeaveOutWords?.length));
+}
+
 /** invocation.v1 `VoiceNote`: the note's stream and its limits (present iff platform is voice_note). */
 export interface VoiceNote {
   audioStream: string;
@@ -58,12 +64,14 @@ export interface VoiceNote {
   speakerName?: string;
 }
 
-/** invocation.v1 `Call`: the LiveKit room the listener joins hidden (present iff platform is vexa_call). */
+/** invocation.v1 `Call`: the LiveKit room the listener joins (present iff platform is vexa_call). */
 export interface Call {
-  /** The LiveKit server address inside the deployment (ws:// or wss://). */
+  /** The LiveKit server as the bot reaches it (ws:// or wss://). */
   url: string;
+  /** The server is the user's own and not this deployment's: it is reached only through `adapters/livekit-guarded.ts`. */
+  ownServer?: boolean;
   room: string;
-  /** The listener's own token: hidden, subscribe-only, this room only. */
+  /** The listener's own token: subscribe-only, this room only. */
   token: string;
   maxDurationSec: number;
   /** How long an emptied room is given before the call ends. */
@@ -72,6 +80,13 @@ export interface Call {
   firstJoinTimeoutSec?: number;
   /** Transcribe the audio of a screen a participant shares (policy; absent ⇒ on). */
   screenShareAudio?: boolean;
+}
+
+/** invocation.v1 `Source`: the platform itself hands over the sound; no browser opens. */
+export interface OfficialSource {
+  kind: string;
+  /** SECRET: what this one meeting needs to reach the source. Each source checks its own. Never logged. */
+  grant?: Record<string, unknown>;
 }
 
 /** Whether the platform's speaking hint is the server's own voice verdict for a named participant (Jitsi's
@@ -98,6 +113,7 @@ export interface Invocation {
   nativeMeetingId?: string;
   voiceNote?: VoiceNote;
   call?: Call;
+  source?: OfficialSource;
   // ── identity / control plane ──
   token?: string;
   connectionId?: string;
@@ -142,11 +158,30 @@ export interface Invocation {
   /** the operator's meeting-host allowance (meeting-api VEXA_MEETING_HOST_ALLOW): exact host names and
    *  CIDRs the browser's navigations may also reach when they resolve privately */
   meetingHostAllow?: string[];
-  // ── chat consent (chat-consent.ts; google_meet and jitsi, the platforms with a chat sender) ──
+  // ── chat consent (chat-consent.ts; on the platforms whose chat the bot writes and reads: google_meet, jitsi, teams, zoom) ──
   /** posted once into the meeting chat the moment the bot is admitted */
   chatNotice?: string;
+  /** keep nothing before `chatNotice` is in the chat, and leave if it cannot be posted (reason `chat_notice_not_posted`) */
+  chatNoticeFirst?: boolean;
+  /** keep nothing before the chat can be read, and leave when it cannot be (reason `chat_not_readable`) */
+  chatReadFirst?: boolean;
   /** whole chat lines from another participant that make the bot leave (`completed`, reason `chat_stop:<word>`) */
   chatStopWords?: string[];
+  /** where each participant's live sound is sent (participant-audio.v1), and the secret both sides prove; absent ⇒ off */
+  participantAudio?: { url: string; secret: string };
+  /** whole chat lines that leave their writer out of the capture while the bot stays (google_meet, zoom; no recording, no tape) */
+  chatLeaveOutWords?: string[];
+}
+
+/** One person can be left out only where the bot is told who is speaking, and only of what it hears speaker by speaker:
+ *  the recording and the raw copy hold everybody. */
+function leaveOutProblem(inv: Invocation): string | undefined {
+  if (!inv.chatLeaveOutWords) return undefined;
+  if (inv.platform !== 'google_meet' && inv.platform !== 'zoom') return `not available on ${inv.platform}`;
+  if (!inv.chatNotice || !inv.chatNoticeFirst) return 'needs chatNotice and chatNoticeFirst: people have to know the word before they are heard';
+  if (inv.recordingEnabled) return 'not together with recordingEnabled';
+  if (inv.captureSignalEnabled !== false) return 'needs captureSignalEnabled: false';
+  return undefined;
 }
 
 /** Thrown when VEXA_BOT_CONFIG is missing / not JSON / off-contract. The composition root
@@ -194,6 +229,8 @@ export function parseInvocation(raw: string | undefined): Invocation {
   if (languageProblem) {
     throw new InvocationError(`invocation.v1: VEXA_BOT_CONFIG transcription language — ${languageProblem}`);
   }
+  const leaveOut = leaveOutProblem(data as Invocation);
+  if (leaveOut) throw new InvocationError(`invocation.v1: VEXA_BOT_CONFIG chatLeaveOutWords — ${leaveOut}`);
   return data as Invocation;
 }
 

@@ -160,7 +160,7 @@ export async function POST(request: NextRequest) {
     if (smtp.state === "faulty") console.error("Sign-in mail is misconfigured:", smtp.reason);
 
     if (!smtpEnabled && isDirectLoginAllowed(request)) {
-      console.log("Direct login enabled for local/dev dashboard:", email);
+      console.log("Direct login: signing in without a mailed link");
       return handleDirectLogin(email);
     }
 

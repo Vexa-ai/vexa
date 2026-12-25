@@ -15,11 +15,17 @@ from vexa_meeting_api.bots.spawn.env_flags import InvalidFlagValue, resolve_spaw
 from vexa_meeting_api.bots.spawn.invocation import MAX_BOT_TIME
 from vexa_meeting_api.doors.inbound import identity_token
 from vexa_meeting_api.doors.inbound.workspace_write import require_writable, writable_workspaces
+from vexa_meeting_api.machinery.infra.env_flags import env_switch
 
 BOT_NAME_MAX_LEN = 100
 CHAT_NOTICE_MAX_CHARS = 2000            # the longest message the chat route sends
 CHAT_STOP_WORDS_MAX = 20
 CHAT_STOP_WORD_MAX_CHARS = 64
+# The platforms whose bot reads the meeting's chat. The ones it can also write to: outputs/chat/send.py.
+CHAT_READ_PLATFORMS = frozenset({"google_meet", "jitsi", "teams", "zoom"})
+#: Where the bot hears each participant apart.
+# Not zoom: the bot does not check there, while sound goes out, that it still reads the chat.
+PARTICIPANT_AUDIO_PLATFORMS = ("google_meet",)
 
 # The words that keep a bot's meeting private to the caller, whatever workspace their chat works in.
 PRIVATE_WORKSPACE_WORDS = frozenset({"personal", "desk"})
@@ -130,6 +136,28 @@ def resolve_voice_agent_enabled(value: Optional[object]) -> bool:
     raise HTTPException(status_code=422, detail="voice_agent_enabled must be true or false")
 
 
+def resolve_participant_audio(value: Optional[object], platform: str, *, own_key: bool) -> Optional[bool]:
+    """``participant_audio``: true sends each participant's live sound to the address the account saved;
+    None, which leaves nothing on the row, when it was not asked for. Only a person's own API key may ask
+    (``own_key``): the sound leaves this service, so neither a worker acting for them nor a room decides it.
+    A platform that gives the bot one mixed sound is refused, never served a cut of the mix as one person."""
+    if value is None or value is False:
+        return None
+    if value is not True:
+        raise HTTPException(status_code=422, detail="participant_audio must be true or false")
+    if platform not in PARTICIPANT_AUDIO_PLATFORMS:
+        why = {"teams": "Microsoft Teams gives the bot one mixed sound of the whole meeting, so there is no separate "
+                        "sound of each participant to send",
+               "zoom": "switched off on Zoom, because the bot does not check there, while sound goes out, that a "
+                       "participant can still refuse in the chat",
+               }.get(platform, f"not available on {platform}")
+        raise HTTPException(status_code=422, detail=f"participant_audio: {why}; it works on "
+                                                    f"{', '.join(PARTICIPANT_AUDIO_PLATFORMS)}")
+    if not own_key:
+        raise HTTPException(status_code=403, detail="participant_audio is switched on with a person's own API key only")
+    return True
+
+
 def resolve_automatic_leave(value: Optional[object]) -> dict:
     """The leave timers in the names the bot reads. The lobby wait defaults to ``lobby_budget_ms()``; a
     timer the caller did not set is left out, so the bot's own default applies."""
@@ -167,47 +195,106 @@ def resolve_automatic_leave(value: Optional[object]) -> dict:
 
 
 def chat_consent_fields(
-    notice: Optional[object], stop_words: Optional[object], platform: str,
+    notice: Optional[object], stop_words: Optional[object], platform: str, *, source: Optional[str] = None,
 ) -> tuple[Optional[str], Optional[list[str]]]:
     """``chat_notice``: the line the bot posts into the meeting chat when it is let in. ``chat_stop_words``:
-    the whole chat lines from another participant that make it leave. Either on a platform whose bot cannot
-    use the chat is a 422 too, as a caller must not believe the room was told."""
+    the whole chat lines from another participant that make it leave. A notice where the bot cannot write, stop
+    words where it cannot read, or either with an official source, is a 422 too, as a caller must not believe the
+    room was told or is heard."""
     if notice is None and stop_words is None:
         return None, None
     from vexa_meeting_api.outputs.chat.send import CHAT_PLATFORMS  # chat imports this package
 
-    if platform not in CHAT_PLATFORMS:
+    if source is not None:
+        raise HTTPException(
+            status_code=422, detail="chat_notice and chat_stop_words are not available with an official source")
+    if stop_words is not None and platform not in CHAT_READ_PLATFORMS:
         raise HTTPException(
             status_code=422,
-            detail=f"chat_notice and chat_stop_words are not available on {platform}; "
-                   f"supported: {', '.join(sorted(CHAT_PLATFORMS))}")
+            detail=f"chat_stop_words is not available on {platform}, where the bot cannot read the chat; "
+                   f"supported: {', '.join(sorted(CHAT_READ_PLATFORMS))}")
     if notice is not None:
+        if platform not in CHAT_PLATFORMS:
+            raise HTTPException(status_code=422, detail=_cannot_write("chat_notice", platform, CHAT_PLATFORMS))
         if not isinstance(notice, str) or not notice.strip():
             raise HTTPException(status_code=422, detail="chat_notice must be a non-blank string")
         if len(notice) > CHAT_NOTICE_MAX_CHARS:
             raise HTTPException(status_code=422,
                                 detail=f"chat_notice is {len(notice)} characters; the maximum is {CHAT_NOTICE_MAX_CHARS}")
         notice = notice.strip()
-    words: Optional[list[str]] = None
-    if stop_words is not None:
-        if not isinstance(stop_words, list) or not stop_words:
-            raise HTTPException(status_code=422, detail="chat_stop_words must be a non-empty list of strings")
-        if len(stop_words) > CHAT_STOP_WORDS_MAX:
+    return notice, _chat_words("chat_stop_words", stop_words)
+
+
+def _chat_words(field: str, value: Optional[object]) -> Optional[list[str]]:
+    if value is None:
+        return None
+    if not isinstance(value, list) or not value:
+        raise HTTPException(status_code=422, detail=f"{field} must be a non-empty list of strings")
+    if len(value) > CHAT_STOP_WORDS_MAX:
+        raise HTTPException(status_code=422,
+                            detail=f"{field} has {len(value)} entries; the maximum is {CHAT_STOP_WORDS_MAX}")
+    words = []
+    for w in value:
+        if not isinstance(w, str) or not any(c.isalnum() for c in w) or len(w) > CHAT_STOP_WORD_MAX_CHARS:
             raise HTTPException(status_code=422,
-                                detail=f"chat_stop_words has {len(stop_words)} entries; the maximum is {CHAT_STOP_WORDS_MAX}")
-        words = []
-        for w in stop_words:
-            if not isinstance(w, str) or not any(c.isalnum() for c in w) or len(w) > CHAT_STOP_WORD_MAX_CHARS:
-                raise HTTPException(status_code=422,
-                                    detail="each chat_stop_words entry must be a string with a letter or a digit, of at most "
-                                           f"{CHAT_STOP_WORD_MAX_CHARS} characters")
-            words.append(w.strip())
-    return notice, words
+                                detail=f"each {field} entry must be a string with a letter or a digit, of at most "
+                                       f"{CHAT_STOP_WORD_MAX_CHARS} characters")
+        words.append(w.strip())
+    return words
+
+
+def chat_leave_out_field(value: Optional[object], *, platform: str, notice_first: Optional[bool],
+                         stop_words: Optional[list[str]], recording: Optional[object]) -> Optional[list[str]]:
+    """``chat_leave_out_words``: the whole chat lines that leave their writer out while the bot stays. Only
+    where the bot is shown who is speaking, and never beside a recording, which holds everybody. On Zoom it is not
+    measured yet, so there the deployment has to switch it on (``VEXA_ZOOM_LEAVE_OUT``). The switch is asked when the
+    bot is requested: one that waits in the queue keeps what it was accepted with."""
+    words = _chat_words("chat_leave_out_words", value)
+    if words is None:
+        return None
+    if platform not in ("google_meet", "zoom"):
+        raise HTTPException(status_code=422, detail=f"chat_leave_out_words is not available on {platform}; supported: "
+                                                    "google_meet, and zoom where the server has switched it on")
+    if platform == "zoom" and not env_switch("VEXA_ZOOM_LEAVE_OUT"):
+        raise HTTPException(status_code=422, detail="chat_leave_out_words on zoom is not switched on on this server "
+                                                    "(VEXA_ZOOM_LEAVE_OUT)")
+    if not notice_first:
+        raise HTTPException(status_code=422, detail="chat_leave_out_words needs chat_notice_first and a chat_notice that "
+                                                    "names the word: people have to know it before they are heard")
+    if recording is not None and resolve_recording_enabled(recording):
+        raise HTTPException(status_code=422, detail="chat_leave_out_words cannot be used with recording_enabled: "
+                                                    "a recording holds everybody's voice")
+    if {w.casefold() for w in words} & {w.casefold() for w in stop_words or []}:
+        raise HTTPException(status_code=422, detail="a word cannot be in both chat_stop_words and chat_leave_out_words")
+    return words
+
+
+def _cannot_write(field: str, platform: str, supported: frozenset[str]) -> str:
+    return (f"{field} is not available on {platform}, where the bot cannot write in the chat; "
+            f"supported: {', '.join(sorted(supported))}")
+
+
+def chat_notice_first_field(
+    value: Optional[object], notice: Optional[str], platform: Optional[str] = None,
+) -> Optional[bool]:
+    """``chat_notice_first``: keep nothing before ``chat_notice`` is in the chat, and leave if it cannot be posted.
+    ``None`` when not asked for, so that nothing is stored or sent for it."""
+    if value is None:
+        return None
+    if not isinstance(value, bool):
+        raise HTTPException(status_code=422, detail="chat_notice_first must be true or false")
+    if value and notice is None:
+        from vexa_meeting_api.outputs.chat.send import CHAT_PLATFORMS  # chat imports this package
+
+        if platform is not None and platform not in CHAT_PLATFORMS:
+            raise HTTPException(status_code=422, detail=_cannot_write("chat_notice_first", platform, CHAT_PLATFORMS))
+        raise HTTPException(status_code=422, detail="chat_notice_first needs a chat_notice to post")
+    return value or None
 
 
 def lobby_budget_ms() -> int:
     """The lobby budget in ms: ``VEXA_LOBBY_BUDGET_S``, default 900. Read at call time, so every window
-    derived from it sees the value the bot was given. An unreadable or non-positive value gives the
+    derived from it sees the value as it is set now, not a caller's ``max_wait_for_admission``. An unreadable or non-positive value gives the
     default: a bot handed zero gives up before it knocks."""
     raw = os.getenv(LOBBY_BUDGET_ENV)
     if raw is None or not raw.strip():

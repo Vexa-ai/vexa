@@ -23,6 +23,8 @@ import {
   User,
   Bug,
   CalendarDays,
+  Phone,
+  Mic,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -32,6 +34,8 @@ import { AdminAuthModal } from "@/components/admin/admin-auth-modal";
 import { useRuntimeConfig } from "@/hooks/use-runtime-config";
 import { VersionChip } from "@/components/version-chip";
 import { withBasePath } from "@/lib/base-path";
+import { callDoors } from "@/lib/call/doors";
+import { BetaMark } from "@/components/ui/beta-mark";
 
 interface SidebarProps {
   isOpen?: boolean;
@@ -40,6 +44,7 @@ interface SidebarProps {
 
 const navigation = [
   { name: "Meetings", href: "/meetings", icon: Video },
+  { name: "Record a room", href: "/room", icon: Mic, beta: true },
   ...(process.env.NEXT_PUBLIC_TRACKER_ENABLED === "true"
     ? [{ name: "Tracker", href: "/tracker", icon: Zap }]
     : []),
@@ -50,6 +55,32 @@ const adminNavigation = [
   { name: "Bots", href: "/admin/bots", icon: Bot },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
+
+/**
+ * A new GitHub issue for a bug, its environment filled in as hosted or self-hosted; left for the
+ * person to fill in while the runtime config has not said which (`undefined`).
+ */
+export function bugReportUrl(isHosted: boolean | undefined): string {
+  const params = new URLSearchParams({
+    labels: isHosted ? "bug,hosted" : "bug",
+    title: isHosted === undefined ? "" : isHosted ? "[Hosted] " : "[Self-hosted] ",
+    body: [
+      "## Environment",
+      isHosted === undefined ? "" : isHosted ? "Hosted service (dashboard.vexa.ai)" : "Self-hosted",
+      "",
+      "## Description",
+      "",
+      "## Steps to reproduce",
+      "1. ",
+      "",
+      "## Expected behavior",
+      "",
+      "## Actual behavior",
+      "",
+    ].join("\n"),
+  });
+  return `https://github.com/Vexa-ai/vexa/issues/new?${params}`;
+}
 
 // IS_HOSTED is determined at runtime via /api/config, not build time
 
@@ -125,6 +156,15 @@ function BillingStatus() {
   return null;
 }
 
+/** Whether this server has a call server, so that a call can be started. */
+function useCallsDeployed(): boolean {
+  const [deployed, setDeployed] = useState(false);
+  useEffect(() => {
+    callDoors.settings().then((settings) => setDeployed(settings.deployed)).catch(() => {});
+  }, []);
+  return deployed;
+}
+
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -133,6 +173,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const [showAdminAuthModal, setShowAdminAuthModal] = useState(false);
   const { config } = useRuntimeConfig();
   const isHosted = config?.hostedMode ?? false;
+  const calls = useCallsDeployed();
 
   const handleJoinClick = () => {
     openJoinModal();
@@ -183,7 +224,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           {/* Navigation - scrollable area */}
           <ScrollArea className="flex-1">
             <nav className="space-y-1 p-4">
-              {navigation.map((item) => {
+              {navigation.filter((item) => item.href !== "/room" || config?.roomRecording).map((item) => {
                 const isActive =
                   item.href === "/"
                     ? pathname === "/"
@@ -203,6 +244,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                   >
                     <item.icon className="h-5 w-5" />
                     {item.name}
+                    {"beta" in item && item.beta && <BetaMark className="ml-auto" />}
                   </Link>
                 );
               })}
@@ -214,6 +256,16 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                 <Plus className="h-5 w-5" />
                 Join Meeting
               </button>
+
+              {calls && (
+                <a
+                  href={withBasePath("/call/new")}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                >
+                  <Phone className="h-5 w-5" />
+                  Start a call
+                </a>
+              )}
 
               {/* Below the line: integrations & settings */}
               <div className="mt-4 pt-4 border-t space-y-1">
@@ -361,7 +413,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               API Docs
             </a>
             <a
-              href="https://github.com/Vexa-ai/vexa/issues/new?labels=bug,hosted&title=[Hosted]%20&body=%23%23%20Environment%0AHosted%20service%20(dashboard.vexa.ai)%0A%0A%23%23%20Description%0A%0A%23%23%20Steps%20to%20reproduce%0A1.%20%0A%0A%23%23%20Expected%20behavior%0A%0A%23%23%20Actual%20behavior%0A"
+              href={bugReportUrl(config ? isHosted : undefined)}
               target="_blank"
               rel="noopener noreferrer"
               onClick={onClose}

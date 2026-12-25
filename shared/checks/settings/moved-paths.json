@@ -69,6 +69,10 @@
       "left": "tests this release does not carry"
     },
     {
+      "from": "^meetings/bot/modules/teams-capture/src/chat\\.ts$",
+      "to": "meetings/bot/modules/teams-capture/src/chat/"
+    },
+    {
       "from": "^clients/terminal/no-image-backend/package\\.json$",
       "to": "meetings/clients/dashboard/no-image-backend/package.json"
     },
@@ -391,6 +395,10 @@
     {
       "from": "(docs|shared/docs)/(CONTROL-PLANE|WORKSPACES|test-scenarios/terminal|docs/(agent|api/agent|core/|deployment-helm-agent|how-to/|architecture/|roadmap/|governance/|model|meeting-canvas|sign-in-oidc|transcript-signals|workspace))",
       "left": "a page about the agent, the terminal or the signals, which left"
+    },
+    {
+      "from": "(docs|shared/docs)/test-scenarios/",
+      "left": "notes of a past test campaign; each check they listed is described beside its own test"
     },
     {
       "from": "README\\.md$",

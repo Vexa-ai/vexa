@@ -600,7 +600,7 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `brain/shared/deploy/connstandcheck.sh` | `brain/shared/deploy/proofs/connstandcheck.sh` |
 | `brain/shared/deploy/edge/` | `brain/edge/` |
 | `brain/shared/deploy/imagecheck.sh` | `brain/shared/deploy/proofs/imagecheck.sh` |
-| `brain/shared/deploy/migrations/.keep` | `brain/core/sql/steps/.keep` |
+| `brain/shared/deploy/migrations/.keep` | left: a leftover of the Brain's earlier layout |
 | `brain/shared/deploy/migrations/10.sql` | `brain/core/sql/steps/10.sql` |
 | `brain/shared/deploy/migrations/100.sql` | `brain/core/sql/steps/100.sql` |
 | `brain/shared/deploy/migrations/101.sql` | `brain/core/sql/steps/101.sql` |
@@ -717,13 +717,13 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `brain/shared/deploy/migrations/98.sql` | `brain/core/sql/steps/98.sql` |
 | `brain/shared/deploy/migrations/99.sql` | `brain/core/sql/steps/99.sql` |
 | `brain/shared/deploy/migrations/README.md` | left: a leftover of the Brain's earlier layout |
-| `brain/shared/deploy/migrations/parked/README.md` | `brain/core/sql/steps/parked/README.md` |
+| `brain/shared/deploy/migrations/parked/README.md` | left: a leftover of the Brain's earlier layout |
 | `brain/shared/deploy/migrations/parked/order-index-fill.sql` | left: a leftover of the Brain's earlier layout |
 | `brain/shared/deploy/nsucheck.sh` | `brain/shared/deploy/proofs/nsucheck.sh` |
 | `brain/shared/deploy/ops.sh` | `brain/shared/deploy/proofs/ops.sh` |
 | `brain/shared/deploy/pending-step.sql` | `brain/core/sql/steps/118.sql` |
 | `brain/shared/deploy/pitrproof.sh` | `brain/shared/deploy/proofs/recovery.sh` |
-| `brain/shared/deploy/plantproof.sh` | `brain/shared/deploy/proofs/plantproof.sh` |
+| `brain/shared/deploy/plantproof.sh` | left: a leftover of the Brain's earlier layout |
 | `brain/shared/deploy/postgres-local.yaml` | `brain/shared/deploy/proofs/postgres-local.yaml` |
 | `brain/shared/deploy/presscheck.sh` | `brain/shared/deploy/proofs/presscheck.sh` |
 | `brain/shared/deploy/prove.sh` | `brain/shared/deploy/proofs/chart.sh` |
@@ -746,7 +746,7 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `brain/shared/deploy/test/worker_identity_copy_test.py` | `brain/shared/deploy/proofs/test/worker_identity_copy_test.py` |
 | `brain/shared/deploy/test/worker_identity_stand_test.py` | `brain/shared/deploy/proofs/test/worker_identity_stand_test.py` |
 | `brain/shared/deploy/test/worker_test.py` | `brain/shared/deploy/proofs/test/worker_test.py` |
-| `brain/shared/deploy/upgradeproof.sh` | `brain/shared/deploy/proofs/upgrade.sh` |
+| `brain/shared/deploy/upgradeproof.sh` | left: a leftover of the Brain's earlier layout |
 | `brain/shared/deploy/workercheck.sh` | `brain/shared/deploy/proofs/workercheck.sh` |
 | `brain/shared/fixtures/` | `brain/shared/stand/fixtures/` |
 | `brain/shared/stand/lib/README.md` | left: a leftover of the Brain's earlier layout |
@@ -1172,7 +1172,7 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `meetings/bot/modules/teams-capture/src/roster-panel.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/roster-panel.test.ts` |
 | `meetings/bot/modules/teams-capture/src/teams-captions.test.ts` | `meetings/bot/modules/teams-capture/src/tests/` |
 | `meetings/bot/modules/teams-capture/src/teams-capture.test.ts` | `meetings/bot/modules/teams-capture/src/tests/` |
-| `meetings/bot/modules/teams-capture/src/teams-chat.ts` | `meetings/bot/modules/teams-capture/src/chat.ts` |
+| `meetings/bot/modules/teams-capture/src/teams-chat.ts` | `meetings/bot/modules/teams-capture/src/chat/` |
 | `meetings/bot/modules/teams-capture/src/teams-name-drift.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/name-drift.test.ts` |
 | `meetings/bot/modules/teams-capture/src/teams-name-hygiene.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/name-guard.test.ts` |
 | `meetings/bot/modules/teams-capture/src/teams-name-unresolved.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/name-unresolved.test.ts` |
@@ -2526,6 +2526,8 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `shared/docs/docs/workspace-identity.mdx` | left: a page about the agent, the terminal or the signals, which left |
 | `shared/docs/licenses/mediapipe-selfie-segmenter.LICENSE.txt` | left: the licence of a part of the terminal client |
 | `shared/docs/licenses/valkey-8.1.9.COPYING.txt` | `shared/docs/licenses/valkey-8.1.13.COPYING.txt` |
+| `shared/docs/test-scenarios/README.md` | left: notes of a past test campaign; each check they listed is described beside its own test |
+| `shared/docs/test-scenarios/meeting-seams.md` | left: notes of a past test campaign; each check they listed is described beside its own test |
 | `shared/docs/test-scenarios/terminal-seams.md` | left: a page about the agent, the terminal or the signals, which left |
 | `shared/docs/views/flow-dispatch-flow.mmd` | left: a drawing of the agent's dispatch |
 
@@ -3078,7 +3080,7 @@ The last release before 0.15. A file that is not here is where it was.
 | `core/meetings/modules/teams-capture/src/roster-panel.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/roster-panel.test.ts` |
 | `core/meetings/modules/teams-capture/src/teams-captions.test.ts` | `meetings/bot/modules/teams-capture/src/tests/` |
 | `core/meetings/modules/teams-capture/src/teams-capture.test.ts` | `meetings/bot/modules/teams-capture/src/tests/` |
-| `core/meetings/modules/teams-capture/src/teams-chat.ts` | `meetings/bot/modules/teams-capture/src/chat.ts` |
+| `core/meetings/modules/teams-capture/src/teams-chat.ts` | `meetings/bot/modules/teams-capture/src/chat/` |
 | `core/meetings/modules/teams-capture/src/teams-name-drift.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/name-drift.test.ts` |
 | `core/meetings/modules/teams-capture/src/teams-name-hygiene.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/name-guard.test.ts` |
 | `core/meetings/modules/teams-capture/src/teams-name-unresolved.test.ts` | `meetings/bot/modules/teams-capture/src/speakers/tests/name-unresolved.test.ts` |
@@ -3692,8 +3694,8 @@ The last release before 0.15. A file that is not here is where it was.
 | `docs/docs/troubleshooting/` | `shared/docs/docs/troubleshooting/` |
 | `docs/docs/vexa-mcp.mdx` | `shared/docs/docs/vexa-mcp.mdx` |
 | `docs/docs/webhooks.mdx` | `shared/docs/docs/webhooks.mdx` |
-| `docs/test-scenarios/README.md` | `shared/docs/test-scenarios/README.md` |
-| `docs/test-scenarios/meeting-seams.md` | `shared/docs/test-scenarios/meeting-seams.md` |
+| `docs/test-scenarios/README.md` | left: notes of a past test campaign; each check they listed is described beside its own test |
+| `docs/test-scenarios/meeting-seams.md` | left: notes of a past test campaign; each check they listed is described beside its own test |
 | `docs/test-scenarios/terminal-seams.md` | left: a page about the agent, the terminal or the signals, which left |
 | `docs/views/README.md` | `shared/docs/views/README.md` |
 | `docs/views/architecture.dsl` | `shared/docs/views/architecture.dsl` |

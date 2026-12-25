@@ -1,0 +1,190 @@
+---
+title: "Receive each participant's live audio"
+description: "Have a bot send every participant's sound to your server while a Google Meet runs, one stream per participant."
+---
+
+A bot can send you the live sound of each participant separately, over a WebSocket it opens to your server. It is
+off unless you ask for it, per meeting. There is no video.
+
+**Not available on Vexa's hosted service yet:** a request there is refused with `422`. On your own server it is switched off until
+[you switch it on](#on-your-own-server).
+
+| Platform | What you get |
+|---|---|
+| Google Meet | one stream per displayed name, and unattributed streams where the speaker is not known |
+| Microsoft Teams | not available: Teams gives the bot one mixed sound of the whole meeting, so the request is refused with `422` |
+| Zoom | switched off (`422`): the bot does not check there, while sound goes out, that a participant can still refuse in the chat |
+| Others | not available (`422`) |
+
+<Warning>
+**The name on a stream is Vexa's inference, never the platform's statement.** Google Meet moves its audio tracks
+between speakers and does not tell the bot whose sound a track carries. Names are least reliable while
+people talk over each other. In our two tests in Google Meet the name was wrong on 8 of 2,716 named pieces of sound (0.3%) while one person
+spoke, and on **45 of 129 (35%) while two spoke at once**. A piece is a quarter of a second. The tests had three synthetic voices in
+a quiet room; a real meeting can be worse. Do not use a stream as proof of who said something. Two people with the same displayed name in
+Google Meet share one stream.
+</Warning>
+
+<Note>
+**The sound pauses for everybody when somebody joins.** Google Meet does not show a chat line to people who join after it was written. So the bot
+stops sending as soon as it sees somebody join, posts your notice again and goes on when it stands in the chat. Somebody who left and came
+back counts as new. See [Pauses](#pauses).
+</Note>
+
+You decide where the sound goes, so telling the people in the meeting, and having the right to receive their sound,
+is yours to take care of.
+
+## Set it up
+
+1. **Save your address.** It must start with `wss://`, be reachable from the internet, and carry no key, query or
+   password:
+
+   ```bash
+   curl -X PUT "$API_BASE/user/participant-audio" \
+     -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+     -d '{"url":"wss://sound.example.com/vexa"}'
+   ```
+
+   ```json Response — 200
+   {"url": "wss://sound.example.com/vexa", "secret_set": true, "secret": "kP3v…"}
+   ```
+
+   **This answer is the only one that shows the secret.** Every save makes a new one. `GET` shows its last four
+   characters; `DELETE` forgets the address and the secret. A bot that is already in a meeting keeps sending until it
+   leaves, so stop that bot too when the sound must end at once.
+2. **Run a receiver** that proves it holds the secret ([example below](#a-receiver)).
+3. **Ask for the sound** when you send the bot, with your own API key. The request needs
+   [`chat_stop_words`](/how-to/send-a-bot), so that people in the meeting can refuse, and `chat_notice`, so that they know;
+   name a stop word in it. **No sound goes out before the notice stands in the meeting's chat**, and nothing in the request
+   changes that:
+
+   ```bash
+   curl -X POST "$API_BASE/bots" \
+     -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+     -d '{"platform":"google_meet","native_meeting_id":"abc-defg-hij","participant_audio":true,
+          "chat_stop_words":["stop recording"],
+          "chat_notice":"This call is transcribed and its sound is passed on. Write \"stop recording\" to end it."}'
+   ```
+
+Saving or deleting the address takes a key with the `bot` scope. A key with only `tx` can read it, with the secret masked. Keep
+your keys on your server.
+Bots that join from your calendar do not send sound. A bot that waited in the queue or was restarted checks all of this again:
+if something is missing by then, it joins without the sound, and your server gets no connection.
+
+## What the bot sends
+
+The bot connects, both sides prove they hold the secret, and only then does it send anything. Text messages describe the
+streams; binary messages carry the sound: 16-bit mono at 16 kHz with a 16-byte header. Each message and byte is in the
+`participant-audio.v1` contract, in the folder `meetings/shared/contracts/participant-audio.v1` of the Vexa repository.
+
+- A stream keeps its number and its `participant_id` for the whole meeting. The id means nothing in another meeting.
+- `attribution: "person"` is one participant. `attribution: "unattributed"` is a track whose speaker is not known at
+  that moment; it has no name and can carry different people over time. In the tests above that was 26% of the sound
+  (1,161 of 4,508 pieces).
+- `sound_state` says whether sound goes out at all, and if not, why. It comes right after the connection is made, and whenever it
+  changes.
+- `stream_closed` means no more sound comes on that stream, because a participant refused. The message does not say who.
+- Silence is not sent. Place sound by the time in its header.
+
+### Pauses
+
+`sound_state` with `"on": false` begins a pause, and the next one with `"on": true` ends it. `at_ms` says when. The time between them is
+**not silence**: people may have spoken, and it was not sent to you. It is not sent later either. The transcript goes on.
+
+- **Somebody joins** (`somebody_joined`): the sound of everybody pauses, and the bot posts your notice again 8 seconds later. The sound goes on
+  once the notice stands in the chat.
+- **Many people join**: they get one notice together. After such a notice the next one waits at least a minute, and until nobody has
+  joined for 10 seconds. While people keep coming faster than that, the pause lasts: expect no sound in the first minutes of a large meeting.
+- **The bot cannot see whether somebody joins** (`joinings_unseen`), for example because Google changed the page: no sound, until it can see
+  again and the notice was posted again. A call so large that Google Meet shows no exact number of people gets no sound either.
+- **The notice does not show in the chat** after three tries (`notice_not_posted`): no more sound in this meeting.
+
+The bot sees a joining when Google Meet shows it, so a second or two of sound can still go out after somebody came in.
+
+**When somebody refuses:**
+
+- A participant who writes one of your `chat_stop_words` in the chat ends every stream, not only their own, and the bot
+  leaves. A refusal said aloud is not noticed: stop the bot yourself.
+- With [`chat_leave_out_words`](/how-to/send-a-bot#leave-one-person-out-on-google-meet) one participant can end their own
+  sound (*experimental*). Their stream and every unattributed one get `stream_closed`; the others go on under their names.
+  From then on the sound comes more than a second later, and sound whose speaker is in doubt is dropped without a
+  `gap`: place it by the time in its header. That sound is chosen by who Google Meet shows as speaking, which can be wrong.
+- **No sound goes out while the bot cannot read the chat**, for example because the host switched it off. The bot looks about
+  every two seconds, so a few seconds of sound can still go out after the chat is gone. Your server gets `sound_state` with
+  `chat_unreadable`, and the sound goes on when the chat can be read again. The transcript does not stop.
+- If the notice could not be posted, no sound comes in this meeting (`notice_not_posted`). The bot stays for the transcript,
+  unless you set `chat_notice_first`: then it leaves.
+- The notice is posted when the bot is let in, and again when somebody joins. Vexa does not check that your notice speaks of the sound or names a stop word.
+- A line that was already in the chat when the bot first opened it does not count as a refusal.
+- If sound was still on its way at that moment, the bot cuts the connection instead of sending `stream_closed`. A new
+  connection, if there is one, lists only the streams that go on.
+- Sound you already received cannot be recalled: delete it yourself.
+
+**If your server is slow or away**, the bot keeps the last 5 seconds (at most 2 MiB), drops what is older and tells you
+how much in a `gap`. It reconnects until the meeting ends, also when your server has not answered a WebSocket ping for 30
+seconds; WebSocket libraries answer pings on their own. But if your receiver fails to prove the secret three times, the bot
+gives up for the rest of that meeting. The meeting and the transcript never wait for your server.
+
+## On your own server
+
+It is switched off. Set `VEXA_PARTICIPANT_AUDIO=true` on the meetings API (Helm: `meetingApi.participantAudio`) once every
+service and the bot image are of the same version. Versions 0.15.2 and 0.15.3 do not have
+the [pauses](#pauses), and people who join later are not told there: do not switch it on with them.
+
+Switch it off again before you go back to an earlier version. New requests are then refused with `422`, and a bot that was
+queued or is restarted joins without the sound. A bot already in a meeting goes on sending until it leaves; stop it to end
+the sound at once. Before you go back to 0.15.0 or older, delete the saved addresses too: those versions show the secret when
+an administrator reads an account.
+
+## A receiver
+
+Writes one WAV file per stream. Needs `pip install websockets`, and your TLS proxy in front of it.
+
+```python receiver.py
+import asyncio, hashlib, hmac, json, os, struct, time, wave
+from websockets.asyncio.server import serve
+
+SECRET = os.environ["VEXA_AUDIO_SECRET"].encode()
+
+def sign(text):
+    return "sha256=" + hmac.new(SECRET, text.encode(), hashlib.sha256).hexdigest()
+
+async def receive(ws):
+    h = ws.request.headers
+    stamp, challenge = h.get("X-Vexa-Timestamp", ""), h.get("X-Vexa-Challenge", "")
+    expected = sign(f"{stamp}.participant-audio.v1.{challenge}")
+    if not stamp.isdigit() or abs(time.time() - int(stamp)) > 300 \
+            or not hmac.compare_digest(expected, h.get("X-Vexa-Signature", "")):
+        return
+    await ws.send(json.dumps({"type": "accept", "proof": sign("accept." + challenge)}))
+    files = {}
+    try:
+        async for message in ws:
+            if isinstance(message, str):
+                print(json.loads(message))
+                continue
+            _version, _kind, stream, _sequence, _time_ms = struct.unpack(">BBHIQ", message[:16])
+            if stream not in files:
+                out = files[stream] = wave.open(f"{challenge[:8]}-stream-{stream}.wav", "wb")
+                out.setnchannels(1), out.setsampwidth(2), out.setframerate(16000)
+            files[stream].writeframes(message[16:])
+    finally:
+        for out in files.values():
+            out.close()
+
+async def main():
+    async with serve(receive, os.environ.get("HOST", "127.0.0.1"), 8765):
+        await asyncio.get_running_loop().create_future()
+
+asyncio.run(main())
+```
+
+## When it is refused
+
+| Answer | Why |
+|---|---|
+| `422` on `PUT /user/participant-audio` | the address is not `wss://`, carries a key, query or password, or points inside a private network |
+| `422` on `POST /bots` | the feature is switched off on this server; the platform is not Google Meet (Teams has no separate sound, and on Zoom the bot does not check that the chat can still be read); `chat_stop_words` or `chat_notice` is missing; no address is saved; or the bot would join signed in on a server that cannot send it |
+| `403` on `POST /bots` | the request came from an agent or a room, not from a person's own API key |
+| `403` on `PUT` or `DELETE /user/participant-audio` | the key does not carry the `bot` scope |
+| `503` on `POST /bots` | the saved address could not be read; try again |

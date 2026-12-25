@@ -1,20 +1,21 @@
 # Dashboard
 
-The web pages of meetings: send a bot, read a transcript live or later, play a recording, manage keys and the webhook.
+The web pages of meetings: send a bot, record a room with a phone, read a transcript live or later, play a recording, manage keys and the webhook.
 
 Compose, Helm and Lite all ship it.
 
 ## Why it exists
 
-The product answers calls and has no page. A person who writes no code needs one to send a bot and read what was said.
+The product answers calls and has no page. A person who writes no code needs one to send a bot and read what was said, and
+one to have a conversation in a room written down, where there is no call to send a bot to.
 
 ## How it works
 
 1. A page in `src/app/` draws itself from `src/components/`, and keeps what it knows in `src/stores/`.
 2. It calls the app's own `/api/*` routes. Each forwards to the Gateway with the person's token, which lies in a cookie.
-3. `/ws`, live updates, goes to the Gateway without a route. So does the live view of a bot account's sign-in browser,
-   `/bot-accounts/sessions/<id>/vnc`: `src/proxy.ts` adds the person's key to it, since the viewer cannot, and only for a
-   page of this dashboard. A proxy in front must set `X-Forwarded-Host` itself, never pass on a caller's.
+3. `/ws`, live updates, goes to the Gateway without a route. So do the live view of a bot account's sign-in browser,
+   `/bot-accounts/sessions/<id>/vnc`, and the sound of a room, `/voice-notes/<id>/stream`: `src/proxy.ts` adds the person's
+   key to them, since a page cannot, and only for a page of this dashboard. A proxy in front must set `X-Forwarded-Host` itself, never pass on a caller's.
 4. `src/proxy.ts` runs before every request, routes and the rewrite included, and lets none through without the session
    it needs.
 
@@ -26,7 +27,7 @@ The product answers calls and has no page. A person who writes no code needs one
 |---|---|
 | the sign-in routes, `/api/config`, `/api/health` | nothing; each is listed with its reason |
 | any other `/api/*`, `/ws` | a signed-in person |
-| the live view's socket | a signed-in person, and a page of this dashboard (its `Origin`) |
+| the live view's socket, the socket of a room's sound | a signed-in person, and a page of this dashboard (its `Origin`) |
 | `/api/admin/*` | an open admin session |
 | pages and static files | nothing: a page holds no data until a route gives it some |
 
@@ -40,6 +41,38 @@ The product answers calls and has no page. A person who writes no code needs one
 - An emailed link (`src/lib/sign-in-link`) works once, for 15 minutes, in the browser that asked for it. Identity keeps the record of
   used links and counts the requests, so several replicas act as one. A browser that signed in with one before keeps a cookie that
   gives it its own count (`rate-limit.ts`).
+
+### Recording a room
+
+`/room` records with the microphone of the phone or computer it is open on, as a [voice note](../../../shared/docs/docs/how-to/voice-notes.mdx),
+so the sound takes the way every meeting's sound takes. `src/lib/room/` does it:
+
+| File | Does |
+|---|---|
+| `microphone.ts` | the browser's microphone, as chunks with the time each was heard |
+| `framer.ts` | frames of 100 ms, and the times in which nothing was heard |
+| `sender.ts` | keeps each frame until Vexa has it, connects again, starts the next note before the limit of one |
+| `recorder.ts` | one recording per tab, and what the page shows of it |
+
+- A phone stops a page's microphone for a call, another app or a locked screen, often without a word. The page then says
+  that it hears nothing, asks for the microphone again when it is in front, and lists the times it missed.
+- Sound that is not sent yet is only in the page's memory, at most 30 minutes of it, and never on the device's disk. When the
+  browser closes the page it is gone; the page says so the next time.
+- A long recording is several meetings, one after the other. A new part never starts after someone stopped the running one.
+- Vexa may fail to write down sound that arrived. While recording, the page says when it hears sound and no text comes; for a
+  part that ended it lists the times that are missing (`include_gaps` of the transcript).
+- Vexa answers a ping after it took all that was sent before it: that answer confirms the sound, about once a second.
+- That Vexa took the sound does not mean that its bot read it. A part counts as written once its note ended by this page's
+  Stop. When it ended in another way that no person asked for, a restart of the bot's server too, the sound after its last text is sent again as a part of its own; for that the page
+  keeps the last ten minutes also after they were sent. A few seconds may then be written down twice.
+- When the last seconds of a part were not confirmed, or were loud and have no text, the page says how many.
+- After 5 minutes without the microphone or 15 without speech the recording pauses, and goes on only when someone presses
+  Resume: other people may be in the room by then.
+- **Someone said no** ends the recording for everybody, throws away what was not sent, and offers to delete the rest.
+  Sound that Vexa already had may still be written down until it is deleted.
+- On every other page, the sign-in pages too, a bar says that the device records. When a page breaks, the recording pauses.
+  Signing out closes the microphone and forgets what was not sent.
+- Browsers give the microphone only to a page served over HTTPS, or on `localhost`.
 
 ## The tree
 
@@ -116,7 +149,7 @@ All gateway requests from the browser go through Next.js server-side proxies —
 |---|---|---|
 | `/api/vexa/*` | `${VEXA_API_URL}/*` | `src/app/api/vexa/[...path]/route.ts` |
 | `/ws` | `${VEXA_API_URL}/ws` | `next.config.ts` rewrites |
-| `/bot-accounts/sessions/<id>/vnc` | the same path of `${VEXA_API_URL}`, with the session's key | `src/proxy.ts` |
+| `/bot-accounts/sessions/<id>/vnc`, `/voice-notes/<id>/stream` | the same path of `${VEXA_API_URL}`, with the session's key | `src/proxy.ts` |
 
 **Rule:** Components must use relative paths (`/api/vexa/meetings`) for fetch calls. The public gateway URL (`publicApiUrl` from `/api/config`) is only for display.
 

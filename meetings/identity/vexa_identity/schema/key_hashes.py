@@ -31,6 +31,12 @@ _ROWS_LEFT = text("SELECT count(*) FROM api_tokens WHERE token_hash IS NULL AND 
 _INDEX_STATE = text("SELECT indisvalid, indisunique FROM pg_index WHERE indexrelid = to_regclass(:name)")
 
 
+#: What the step reads of the index: done, and the one state no try here can repair, which only an operator can
+#: replace.
+UNIQUE = "valid and unique"
+NOT_UNIQUE = "valid but not unique"
+
+
 @dataclass(frozen=True)
 class KeyHashes:
     """How far the step is. ``rows_left`` is None when the database could not be read."""
@@ -39,7 +45,7 @@ class KeyHashes:
 
     @property
     def complete(self) -> bool:
-        return self.rows_left == 0 and self.index == "valid and unique"
+        return self.rows_left == 0 and self.index == UNIQUE
 
     def __str__(self) -> str:
         rows = "an unknown number of" if self.rows_left is None else self.rows_left
@@ -54,12 +60,12 @@ def _read(conn: Connection) -> KeyHashes:
     elif not row.indisvalid:
         index = "INVALID"
     else:
-        index = "valid and unique" if row.indisunique else "valid but not unique"
+        index = UNIQUE if row.indisunique else NOT_UNIQUE
     return KeyHashes(conn.execute(_ROWS_LEFT).scalar(), index)
 
 
 def _try_again(conn: Connection, left: KeyHashes) -> None:
-    sync.after_commit(conn, [] if left.index == "valid and unique" else [INDEX])
+    sync.after_commit(conn, [] if left.index == UNIQUE else [INDEX])
 
 
 async def _run(engine, step, *args):
@@ -73,12 +79,36 @@ async def _run(engine, step, *args):
         return None
 
 
+
+
+def _replace_by_hand() -> str:
+    """The statements that replace the index, each run on its own (CONCURRENTLY runs in no transaction).
+    The new index is built before the old one goes, so lookups never lose an index; a duplicate hash
+    would make the build fail, so it is counted first, without printing any hash."""
+    name, table = INDEX.name, INDEX.table.name
+    columns = ", ".join(c.name for c in INDEX.columns)
+    return (f"run each statement on its own, in this order: "
+            f"(1) SELECT count(*) FROM (SELECT {columns} FROM {table} WHERE {columns} IS NOT NULL "
+            f"GROUP BY {columns} HAVING count(*) > 1) d; -- go on only if it is 0 "
+            f"(2) CREATE UNIQUE INDEX CONCURRENTLY {name}_new ON {table} ({columns}); "
+            f"(3) DROP INDEX CONCURRENTLY {name}; "
+            f"(4) ALTER INDEX {name}_new RENAME TO {name};")
+
+
 async def finish_key_hashes(engine, *, sleep=asyncio.sleep, clock=time.monotonic) -> KeyHashes:
-    """Try again until every key has its hash and the index is usable, or the time is up. Never raises."""
+    """Try again until every key has its hash and the index is usable, or the time is up. Never raises.
+
+    An index that is valid but not unique stays so whatever is tried: it is reported once with the
+    statements that replace it, and the tries go on only while keys are left without a hash."""
     until = clock() + TRY_FOR_S
+    reported = False
     while True:
         left = await _run(engine, _read) or KeyHashes(None, "unknown")
-        if left.complete or clock() + PAUSE_S > until:
+        if left.index == NOT_UNIQUE and not reported:
+            logger.error("schema-sync: index %s exists but is not unique, and no convergence makes it so; "
+                         "by hand: %s", INDEX.name, _replace_by_hand())
+            reported = True
+        if left.complete or (left.index == NOT_UNIQUE and left.rows_left == 0) or clock() + PAUSE_S > until:
             return left
         logger.warning("schema-sync: %s; trying again in %d s", left, PAUSE_S)
         await sleep(PAUSE_S)

@@ -29,7 +29,9 @@ services:
     build:
       context: ../../..
       dockerfile: meetings/transcription/Dockerfile
-    image: vexaai/v012-transcription:${IMAGE_TAG:-dev}
+    # No release publishes this image: it is built here from this checkout, under a local name, and never pulled.
+    image: vexa/transcription:${IMAGE_TAG:-dev}
+    pull_policy: build
     environment:
       - WORKER_ID=1
       - MODEL_SIZE=${MODEL_SIZE:-large-v3-turbo}
@@ -55,7 +57,8 @@ services:
   #   build:
   #     context: ../../..
   #     dockerfile: meetings/transcription/Dockerfile
-  #   image: vexaai/v012-transcription:${IMAGE_TAG:-dev}
+  #   image: vexa/transcription:${IMAGE_TAG:-dev}
+  #   pull_policy: build
   #   environment:
   #     - WORKER_ID=2
   #     - MODEL_SIZE=${MODEL_SIZE:-large-v3-turbo}

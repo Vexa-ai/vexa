@@ -127,7 +127,7 @@ def test_apply_validates_every_key_before_writing_any():
 
 def test_the_person_facts_are_what_the_read_door_serves():
     facts = ps.read_person_facts({})
-    assert set(facts) == {"timezone", "mail_minutes", "mail_join", "mail_rsvp", "mail_prep", "presence"}
+    assert set(facts) == {"timezone", "mail_minutes", "mail_join", "mail_rsvp", "mail_prep", "presence", "in_person"}
     assert ps.BOT_NAME_KEY not in facts
 
 
@@ -153,6 +153,18 @@ def test_plan_import_carries_bot_name_into_the_bots_own_store_only_when_empty():
     assert new[ps.BOT_NAME_STORE] == "Notes"
     assert imported == {"bot_name": "Notes"}
 
+    assert ps.BOT_NAME_KEY not in new[ps.DATA_KEY], "the bot's name is kept in the bot's store only"
+
     new2, imported2, kept2, _ = ps.plan_import({ps.BOT_NAME_STORE: "Mine"}, {"bot_name": "Notes"})
     assert new2[ps.BOT_NAME_STORE] == "Mine"
     assert imported2 == {} and kept2 == ["bot_name"]
+
+
+def test_every_refusal_lists_the_settings_a_person_can_set_and_no_other():
+    """The unknown-key and empty refusals, like the bot_name refusals of both doors, list exactly
+    the settings the door accepts: bot_name, which it refuses, is not among them."""
+    for bad in ({"dark_mode": True}, {}):
+        with pytest.raises(ps.Refused) as exc:
+            ps.apply({}, bad)
+        listed = exc.value.detail["the_settings_that_exist"]
+        assert ps.BOT_NAME_KEY not in listed and "guest_prelobby_failure" in listed

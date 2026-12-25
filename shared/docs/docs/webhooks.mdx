@@ -18,7 +18,7 @@ curl -X PUT "$API_BASE/user/webhook" \
 
 <ParamField body="webhook_url" type="string" required>Destination URL. Pass `""` to clear it — `null` is rejected with `422`. A URL naming a loopback, private, link-local or metadata address, or a host name only this deployment resolves, is refused with `422`.</ParamField>
 <ParamField body="webhook_secret" type="string">Shared secret used to sign each payload. Omit to leave the stored secret unchanged.</ParamField>
-<ParamField body="webhook_events" type="object">A map of event name to boolean, e.g. `{"meeting.completed": true}`. An array is rejected with `422`. Omit to leave the stored selection unchanged; when no selection is stored, the default events fire.</ParamField>
+<ParamField body="webhook_events" type="object">A map of event name to boolean, e.g. `{"meeting.completed": true}`. An array is rejected with `422`. Omit to leave the stored selection unchanged; with no selection stored, only `meeting.completed` is sent, and an event the stored map does not name follows that default.</ParamField>
 
 Every delivery passes the same outbound URL guard as calendar feeds: the
 address is checked where a connection to it lands, and the connection goes to the checked address.
@@ -28,7 +28,7 @@ See [Security & compliance](/security-compliance).
 curl -H "X-API-Key: $API_KEY" "$API_BASE/user/webhook"
 ```
 
-`PUT` and `GET` answer with the same shape:
+`GET` answers with this shape; `PUT` answers with the account record and these same four fields beside it:
 
 ```json Response
 { "webhook_url": "https://example.com/hooks/vexa",
@@ -38,7 +38,7 @@ curl -H "X-API-Key: $API_KEY" "$API_BASE/user/webhook"
 ```
 
 The secret is masked to its last four characters on read-back — enough to recognize which secret is
-set, never enough to use it. The `PUT` response leaves the secret out entirely; `webhook_secret_set`
+set, never enough to use it. The `PUT` response masks the secret the same way; `webhook_secret_set`
 on the read-back is how you confirm it was stored.
 
 A bot takes the webhook configuration it starts with: a URL, secret or event change applies to bots
@@ -52,6 +52,8 @@ started after it, and a bot already in a meeting delivers with the configuration
 | `meeting.started` | the bot reaches `active` |
 | `meeting.completed` | the meeting completes — carries the post-meeting envelope, including [service provenance](/api/meetings#completion-service-provenance) |
 | `bot.failed` | the bot reaches terminal failure |
+| `bot.waiting_for_admission` | the bot waits in the meeting's waiting room for someone to let it in; `data.waiting` says since when, and until when it waits at most (`null` when the meeting sets no limit). Sent once per wait, only when you turn it on |
+| `transcript.speaker_erased` | the owner [erased what one person said](/how-to/retention#erase-what-one-person-said) in a finished meeting, or it was erased by itself because they [asked in the chat](/how-to/send-a-bot#leave-one-person-out-on-google-meet) to be left out. `data` has `meeting` (`id`, `platform`, `native_meeting_id`), `segment_ids`, the lines to delete in your copy, those of the kept earlier transcript included, and `segments_erased`, which is higher when a line had no id. It does not name the person |
 
 The typed events are additive: `meeting.status_change` still fires for the same transition.
 
@@ -114,7 +116,7 @@ list, next to the deliveries of its own **Test** button.
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
 
 ## How it works
 

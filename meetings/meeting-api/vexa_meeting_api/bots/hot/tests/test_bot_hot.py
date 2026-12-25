@@ -468,7 +468,7 @@ def test_every_number_has_both_bounds():
         for group, fields in table.items():
             for name, b in fields.items():
                 if b["type"] in ("int", "number"):
-                    assert b["min"] <= b["default"] <= b["max"], (group, name)
+                    assert b["min"] <= b["default"] <= b["max"] or b["default"] == b.get("off"), (group, name)
                     given = [inf, -inf, b["max"] + 1, b["min"] - 1, 10**400]
                 elif b["type"] == "int_list":
                     given = [[inf], [-1], [b["each_max"] + 1], [0] * 21]
@@ -1028,7 +1028,8 @@ def test_the_stop_s_look_has_a_time_limit(monkeypatch):
     {"note": "a\x00b"}, {"note": "\ud800"}, {"default": {"settings": {"transcription": {"droppedPhrases": ["a\x00"]}}}},
     {"default": {"settings": {"transcription": {"droppedPhrases": ["\ud800"]}}}}, {"variants": [variant("a\x00")]},
     {"variants": [variant("a b")]}, {"artifacts": {"j\x002": artifact("join", "a")}}, {"artifacts": {"j 2": artifact("join", "a")}},
-    {"default": {"settings": {"capture": {"aloneSilenceWindowMs": 600000}}}}])
+    {"default": {"settings": {"capture": {"aloneSilenceWindowMs": 600000}}}},
+    {"default": {"settings": {"capture": {"peopleStillHereWindowMs": 600000}}}}])
 def test_a_rollout_whose_record_could_fail_a_spawn_or_change_a_bill_is_refused(change):
     assert SETTING_BOUNDS["capture"]["aloneSilenceWindowMs"]["hot"] is False
     with pytest.raises(ValueError):
@@ -1285,7 +1286,7 @@ def test_a_value_the_table_keeps_for_the_deployment_refuses_the_rollout_by_name(
     assert not_hot(resolve(d, d["variants"][0])) == ["settings.capture.aloneSilenceWindowMs"]
     assert not_hot(resolve(doc(), None)) == []
     assert {(g, n) for g, fs in SETTING_BOUNDS.items() for n, b in fs.items() if b.get("hot") is False} == {
-        ("capture", "aloneSilenceWindowMs")}
+        ("capture", "aloneSilenceWindowMs"), ("capture", "peopleStillHereWindowMs")}
 
 
 def test_a_rollout_may_set_how_long_a_bot_waits_that_never_heard_anybody():
@@ -1304,6 +1305,15 @@ def test_a_rollout_may_set_how_long_a_bot_waits_that_never_heard_anybody():
     for value in (599_999, 14_400_001, 900_000.5, "900000", True):
         run = pick(doc(variants=[variant(settings={"capture": {"neverHeardWindowMs": value}})])).run
         assert not run.settings and len(run.problems) == 1, value
+
+
+def test_how_long_silence_lasts_while_people_are_shown_is_set_by_the_deployment():
+    """Billed time: whatever the value, off included, a rollout that names it is refused."""
+    for value in (0, 600_000, 3_600_000, 7_200_000):
+        with pytest.raises(ValueError, match="peopleStillHereWindowMs is set by the deployment"):
+            usable(doc(variants=[variant(settings={"capture": {"peopleStillHereWindowMs": value}})]))
+    d = doc(variants=[variant(settings={"capture": {"peopleStillHereWindowMs": 3_600_000}})])
+    assert not_hot(resolve(d, d["variants"][0])) == ["settings.capture.peopleStillHereWindowMs"]
 
 
 # ── audio after the join ─────────────────────────────────────────────────────────────────────────

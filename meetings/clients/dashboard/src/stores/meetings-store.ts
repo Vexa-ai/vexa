@@ -2,6 +2,7 @@
 import { create } from "zustand";
 import type { Meeting, TranscriptSegment, Platform, MeetingStatus, RecordingData, ChatMessage } from "@/types/vexa";
 import { VexaAPIError, vexaAPI } from "@/lib/api";
+import { isMeetingDeleted } from "@/lib/meeting-deleted";
 import {
   type TranscriptManager,
   createTranscriptManager,
@@ -84,6 +85,8 @@ interface MeetingsState {
 
   // Error states
   error: string | null;
+  // The open meeting was deleted by its owner: its page says so instead of showing an error.
+  meetingDeleted: boolean;
   subscriptionRequired: boolean;
 
   // Filters (server-side)
@@ -104,8 +107,8 @@ interface MeetingsState {
   fetchMeeting: (id: string, options?: { silent?: boolean }) => Promise<void>;
   refreshMeeting: (id: string) => Promise<void>;
   fetchTranscripts: (platform: Platform, nativeId: string, meetingId?: string, options?: { silent?: boolean }) => Promise<void>;
-  updateMeetingData: (platform: Platform, nativeId: string, data: MeetingDataUpdate) => Promise<void>;
-  deleteMeeting: (platform: Platform, nativeId: string, meetingId?: string) => Promise<void>;
+  updateMeetingData: (platform: Platform, nativeId: string, meetingId: string, data: MeetingDataUpdate) => Promise<void>;
+  deleteMeeting: (platform: Platform, nativeId: string, meetingId: string) => Promise<void>;
   setCurrentMeeting: (meeting: Meeting | null) => void;
   clearCurrentMeeting: () => void;
 
@@ -117,7 +120,7 @@ interface MeetingsState {
   updateMeetingStatus: (meetingId: string, status: MeetingStatus) => void;
 
   // Chat
-  fetchChatMessages: (platform: Platform, nativeId: string) => Promise<void>;
+  fetchChatMessages: (platform: Platform, nativeId: string, meetingId: string) => Promise<void>;
   addChatMessage: (message: ChatMessage) => void;
 
   // Utilities
@@ -125,6 +128,8 @@ interface MeetingsState {
 }
 
 let isChatRouteUnavailable = false;
+/** Counts first-page requests of the list: an answer to an older one is not shown. */
+let listRequest = 0;
 let hasLoggedChatRouteUnavailable = false;
 
 export const useMeetingsStore = create<MeetingsState>((set, get) => ({
@@ -144,9 +149,12 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
   isLoadingTranscripts: false,
   isUpdatingMeeting: false,
   error: null,
+  meetingDeleted: false,
   subscriptionRequired: false,
 
   hydrateMeetings: (initialPage) => {
+    // The page's own first page is the newest list: answers to requests made before it are stale.
+    listRequest++;
     set({
       meetings: initialPage.meetings,
       hasMore: initialPage.hasMore,
@@ -161,10 +169,12 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
   // Fetch first page of meetings (with optional server-side filters)
   fetchMeetings: async (filters?: MeetingListFilters) => {
     const activeFilters = filters ?? get()._filters;
+    const request = ++listRequest;
     set({ isLoadingMeetings: true, error: null, _filters: activeFilters, _offset: 0 });
     try {
       const PAGE = MEETINGS_PAGE_SIZE;
       const result = await vexaAPI.getMeetings({ limit: PAGE, offset: 0, ...activeFilters });
+      if (request !== listRequest) return;
       const meetings = result.meetings.filter((m) => !isHiddenDeletedMeeting(m));
       // #1222: match the server's list ordering (event time, non-terminal rows pinned).
       meetings.sort(compareMeetingsListOrder);
@@ -180,6 +190,7 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
         _offset: PAGE,
       });
     } catch (error) {
+      if (request !== listRequest) return;
       if (error instanceof VexaAPIError && error.status === 402) {
         set({
           subscriptionRequired: true,
@@ -197,13 +208,21 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
 
   // Fetch next page and append
   fetchMoreMeetings: async () => {
-    const { meetings, hasMore, isLoadingMore, _filters, _offset } = get();
+    const { hasMore, isLoadingMore, _filters, _offset } = get();
     if (!hasMore || isLoadingMore) return;
+    const request = listRequest;
     set({ isLoadingMore: true });
     try {
       const PAGE = MEETINGS_PAGE_SIZE;
       // #304: use the explicit _offset cursor, NOT meetings.length.
       const result = await vexaAPI.getMeetings({ limit: PAGE, offset: _offset, ..._filters });
+      // A newer search or filter replaced the list this page continues.
+      if (request !== listRequest) {
+        set({ isLoadingMore: false });
+        return;
+      }
+      // The list as it is now: rows deleted or changed while the page loaded stay so.
+      const { meetings } = get();
       const newMeetings = result.meetings.filter((m) => !isHiddenDeletedMeeting(m));
       // #304 belt-and-suspenders: dedupe by meeting.id. Defends against
       // any future filter / WebSocket-update race where the same meeting
@@ -232,7 +251,7 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
     const { silent = false } = options || {};
 
     if (!silent) {
-      set({ isLoadingMeeting: true, error: null });
+      set({ isLoadingMeeting: true, error: null, meetingDeleted: false });
     }
 
     try {
@@ -321,6 +340,10 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
         set({ subscriptionRequired: true, ...(silent ? {} : { isLoadingTranscripts: false, error: null }) });
         return;
       }
+      if (isMeetingDeleted(error)) {
+        set({ meetingDeleted: true, ...(silent ? {} : { isLoadingTranscripts: false, error: null }) });
+        return;
+      }
       if (!silent) {
         set({
           error: (error as Error).message,
@@ -333,14 +356,14 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
   },
 
   // Update meeting data (title, notes, etc.)
-  updateMeetingData: async (platform: Platform, nativeId: string, data: MeetingDataUpdate) => {
+  updateMeetingData: async (platform: Platform, nativeId: string, meetingId: string, data: MeetingDataUpdate) => {
     set({ isUpdatingMeeting: true });
     try {
-      const updatedMeeting = await vexaAPI.updateMeetingData(platform, nativeId, data);
+      const updatedMeeting = await vexaAPI.updateMeetingData(platform, nativeId, meetingId, data);
 
       // Update current meeting if it matches
       const { currentMeeting, meetings } = get();
-      if (currentMeeting?.platform_specific_id === nativeId) {
+      if (currentMeeting && String(currentMeeting.id) === String(meetingId)) {
         set({
           currentMeeting: updatedMeeting,
           recordings: recordingsFromMeeting(updatedMeeting),
@@ -349,7 +372,7 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
 
       // Update in meetings list
       const updatedMeetings = meetings.map((m) =>
-        m.platform_specific_id === nativeId ? updatedMeeting : m
+        String(m.id) === String(meetingId) ? updatedMeeting : m
       );
       set({ meetings: updatedMeetings, isUpdatingMeeting: false });
     } catch (error) {
@@ -358,8 +381,8 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
     }
   },
 
-  deleteMeeting: async (platform: Platform, nativeId: string, meetingId?: string) => {
-    await vexaAPI.deleteMeeting(platform, nativeId);
+  deleteMeeting: async (platform: Platform, nativeId: string, meetingId: string) => {
+    await vexaAPI.deleteMeeting(platform, nativeId, meetingId);
 
     const targetId = meetingId ? String(meetingId) : null;
     const { meetings, currentMeeting } = get();
@@ -387,7 +410,7 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
 
   clearCurrentMeeting: () => {
     set({
-      currentMeeting: null, transcripts: [], recordings: [], chatMessages: [],
+      currentMeeting: null, transcripts: [], recordings: [], chatMessages: [], meetingDeleted: false,
       _manager: createTranscriptManager(),
     });
   },
@@ -461,14 +484,16 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
   },
 
   // Fetch chat messages via REST API (bootstrap)
-  fetchChatMessages: async (platform: Platform, nativeId: string) => {
+  fetchChatMessages: async (platform: Platform, nativeId: string, meetingId: string) => {
     if (isChatRouteUnavailable) {
       return;
     }
 
+    // An answer that arrives after the page moved to another meeting is not this page's chat.
+    const stillOnPage = () => String(get().currentMeeting?.id) === String(meetingId);
     try {
-      const result = await vexaAPI.getChatMessages(platform, nativeId);
-      set({ chatMessages: result.messages });
+      const result = await vexaAPI.getChatMessages(platform, nativeId, meetingId);
+      if (stillOnPage()) set({ chatMessages: result.messages });
     } catch (error) {
       if (error instanceof VexaAPIError && error.status === 404) {
         // Backward compatibility: older backends do not expose this endpoint.
@@ -482,7 +507,7 @@ export const useMeetingsStore = create<MeetingsState>((set, get) => ({
         }
 
         // Non-fatal: chat may not exist for this meeting.
-        set({ chatMessages: [] });
+        if (stillOnPage()) set({ chatMessages: [] });
         return;
       }
 

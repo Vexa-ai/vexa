@@ -292,13 +292,13 @@ def test_lead_and_lobby_budget_together_cover_a_late_host():
 async def test_live_row_on_same_link_blocks_the_sweep():
     """Two rows, one native id, one of them LIVE → the sweep refuses, loudly.
 
-    The staging shape: user 23 sent a bot by hand (row 90001, admitted + transcribing) while the
-    connected calendar imported the same Meet as a second row (90002). At start time the sweep
+    The staging shape: a user sent a bot by hand (admitted + transcribing) while the
+    connected calendar imported the same Meet as a second row. At start time the sweep
     dispatched a SECOND bot. A duplicate dispatch is never correct however the rows arose.
     """
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
-    _seed(repo, mid=90001, status="active", at=None)          # the manual bot, in the room
-    due = _seed(repo, mid=90002, status="scheduled", at=NOW)  # the un-adopted calendar import
+    _seed(repo, mid=701, status="active", at=None)          # the manual bot, in the room
+    due = _seed(repo, mid=702, status="scheduled", at=NOW)  # the un-adopted calendar import
     counters = await _tick(repo, runtime)
     assert counters["due"] == 1
     assert counters["spawned"] == 0
@@ -306,7 +306,7 @@ async def test_live_row_on_same_link_blocks_the_sweep():
     assert runtime.specs == []                       # no second bot
     assert repo._meetings[due]["status"] == "scheduled"
     err = repo._meetings[due]["data"]["auto_join_error"]
-    assert "90001" in err and "already in this meeting" in err
+    assert "701" in err and "already in this meeting" in err
     assert repo._meetings[due]["data"]["auto_join_next_retry"]  # backoff stamped, not re-fired
 
 
@@ -371,7 +371,7 @@ def test_due_rows_hold_a_row_carrying_a_spent_attempt_until_the_backoff_expires(
     """The pure guard behind the storm fix: a row seeded with an attempt calendar sync carried
     over from the terminal row it replaced is NOT due until one backoff interval has passed."""
     def row(**extra):
-        return {"id": 90004, "user_id": USER, "platform": PLAT, "native_meeting_id": NID,
+        return {"id": 704, "user_id": USER, "platform": PLAT, "native_meeting_id": NID,
                 "data": {"scheduled_at": NOW.isoformat(), **extra}}
 
     spent = (NOW - timedelta(seconds=10)).isoformat()
@@ -479,3 +479,31 @@ async def test_an_unexpected_failure_on_one_meeting_does_not_stop_the_sweep(monk
     assert row["status"] == "scheduled"
     assert row["data"]["auto_join_error"] == auto_join.START_FAILED
     assert row["data"]["auto_join_next_retry"] == (NOW + timedelta(seconds=300)).isoformat()
+
+
+# ---- one row's fault stays with that row --------------------------------------------
+
+async def test_a_fault_of_one_row_still_lets_the_next_row_spawn_in_the_same_tick():
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    _seed(repo, mid=1, native="aaa-aaaa-aaa", user_id=7)
+    second = _seed(repo, mid=2, native="bbb-bbbb-bbb", user_id=8)
+
+    async def ctx(uid):
+        return ["not", "an", "object"] if uid == 7 else {"max_concurrent": 4}
+
+    counters = await _tick(repo, runtime, fetch_bot_context=ctx)
+    assert counters["spawned"] == 1 and counters["errors"] == 1
+    assert repo._meetings[second]["status"] == "requested"
+
+
+async def test_a_bot_context_answer_that_is_not_an_object_reads_as_no_answer(monkeypatch):
+    import httpx
+    from vexa_meeting_api.bots.spawn import bot_context
+
+    real = httpx.AsyncClient
+
+    def client(**kw):
+        return real(transport=httpx.MockTransport(lambda request: httpx.Response(200, json=[1, 2])), **kw)
+    monkeypatch.setattr(bot_context.httpx, "AsyncClient", client)
+    fetch = bot_context.bot_context_fetcher("http://identity.test", "s")
+    assert await fetch(7) is None

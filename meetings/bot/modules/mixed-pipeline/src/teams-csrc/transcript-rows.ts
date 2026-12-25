@@ -42,6 +42,9 @@ interface Turn {
   audioEndMs?: number;
   /** Rows the timeout made durable and no confirmation has replaced yet. */
   persisted: Set<string>;
+  /** Rows the timeout tried to make durable and ownership refused: not tried again until what the source owned
+   *  changes. */
+  refused: Set<string>;
 }
 
 interface Draft {
@@ -66,7 +69,7 @@ export class TranscriptRows {
   // ── a turn's life ─────────────────────────────────────────────────────────────────────────────
 
   /** A turn opened on a lane. */
-  openTurn(sourceKey: string, csrc: number): void { this.turns.set(sourceKey, { csrc, persisted: new Set() }); }
+  openTurn(sourceKey: string, csrc: number): void { this.turns.set(sourceKey, { csrc, persisted: new Set(), refused: new Set() }); }
 
   /** Audio reached this turn up to `endMs`. No row may claim time after it. */
   noteAudio(sourceKey: string, endMs: number): void { this.turns.get(sourceKey)!.audioEndMs = endMs; }
@@ -109,15 +112,26 @@ export class TranscriptRows {
     const segmentId = draft?.segmentId ?? windowSegmentId;
     this.drafts.delete(sourceKey);
     this.turns.get(sourceKey)?.persisted.delete(segmentId);
+    this.turns.get(sourceKey)?.refused.delete(segmentId);
     this.publish(sourceKey, { segmentId, text, startMs: draft?.startMs ?? startMs, language }, endMs, true);
   }
 
-  /** Persist drafts older than `persistTimeoutMs` as completed rows. */
+  /** What a source owned changed: its refused drafts may fit now, and are tried again. */
+  ownershipChanged(csrc: number): void {
+    for (const turn of this.turns.values()) if (turn.csrc === csrc) turn.refused.clear();
+  }
+
+  /** Persist drafts older than `persistTimeoutMs` as completed rows. A draft refused once is not tried again
+   *  until what its source owned changes, or its turn confirms it or ends. */
   promoteTimedOutDrafts(nowMs: number): void {
     for (const [sourceKey, draft] of this.drafts) {
       const turn = this.turns.get(sourceKey)!;
-      if (turn.persisted.has(draft.segmentId) || nowMs - draft.startMs < this.opts.persistTimeoutMs) continue;
-      if (!this.publish(sourceKey, draft, Math.max(draft.startMs, turn.audioEndMs ?? nowMs), true)) continue;
+      if (turn.persisted.has(draft.segmentId) || turn.refused.has(draft.segmentId)) continue;
+      if (nowMs - draft.startMs < this.opts.persistTimeoutMs) continue;
+      if (!this.publish(sourceKey, draft, Math.max(draft.startMs, turn.audioEndMs ?? nowMs), true)) {
+        turn.refused.add(draft.segmentId);
+        continue;
+      }
       turn.persisted.add(draft.segmentId);
       this.promoted++;
     }

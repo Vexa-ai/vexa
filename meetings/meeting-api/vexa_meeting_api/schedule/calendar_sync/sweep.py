@@ -42,8 +42,8 @@ async def sync_all_users(store: Any, redis_client: Any, *, identity_url: str, in
             try:
                 stamps = await sync_user_calendars(
                     store, redis_client, user_id, configs, publish=publish, client=client)
-            except Exception:
-                log.exception("calendar sync failed for user %s", user_id)
+            except Exception as e:
+                log.error("calendar sync failed for user %s: %s", user_id, type(e).__name__)
                 return
             if stamps:
                 await store_stamp(redis_client, user_id, aggregate_stamps(stamps))

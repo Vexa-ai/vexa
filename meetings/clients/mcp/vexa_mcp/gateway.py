@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from . import obs as obs_mod
 from . import reentry as reentry_mod
+from .register import TOOL_TIMEOUT_S
 from .tool_errors import unwrap_detail
 
 
@@ -33,9 +34,10 @@ class Gateway:
         api_key: str,
         payload: Optional[dict] = None,
         params: Optional[dict] = None,
+        timeout: float = TOOL_TIMEOUT_S,
     ):
         try:
-            async with httpx.AsyncClient(timeout=10, transport=self.transport) as client:
+            async with httpx.AsyncClient(timeout=timeout, transport=self.transport) as client:
                 response = await client.request(
                     method, url, headers=self._headers(api_key), params=params, json=payload,
                 )

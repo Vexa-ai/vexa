@@ -1,5 +1,5 @@
 /**
- * Hallucination HARVESTER (#617 follow-up) — one script, every language Whisper serves.
+ * Hallucination harvester: one script, every language Whisper serves.
  *
  * The hand-curated phrase lists (hallucinations/<lang>.txt) are whack-a-mole and go stale when the
  * STT model changes. This harvests them EMPIRICALLY instead: feed guaranteed-NON-SPEECH audio
@@ -15,8 +15,8 @@
  * The pure core (WHISPER_LANGUAGES, nonSpeechCorpus, harvest, renderHarvestFile) is exported and
  * unit-tested with a fake transcribe. The CLI (`main`) wires the real TranscriptionClient behind
  * VEXA_TX_KEY — it hits the paid hosted STT and is nondeterministic, so it is an OPERATOR-run
- * generation step (re-run when the STT model bumps), never a CI gate. Its output (the .txt files) is
- * committed and pinned by hallucination-filter.test.ts.
+ * generation step (re-run when the STT model bumps), never a CI gate. Its output is reviewed, then
+ * committed beside the hand lists; tests/filter.test.ts pins the filter.
  */
 import { writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

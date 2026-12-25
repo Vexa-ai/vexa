@@ -86,7 +86,7 @@ export function createTeamsSpeakers(opts: TeamsSpeakersOptions): TeamsSpeakers {
     observed(surface) {
       diagnostics.forget(surface);
       const { name, id } = participants.get(surface);
-      log(`👁️ [TeamsSpeakers] Observing: ${name} (${id})`);
+      log(`👁️ [TeamsSpeakers] Observing: ${id} (${name ? 'named' : 'no name yet'})`);
     },
     sample(surface) {
       const participant = participants.known(surface);
@@ -104,7 +104,7 @@ export function createTeamsSpeakers(opts: TeamsSpeakersOptions): TeamsSpeakers {
       participants.forget(surface);
       detector.forget(surface);
       diagnostics.forget(surface);
-      log(`🗑️ [TeamsSpeakers] Removed: ${participant.name} (${participant.id})`);
+      log(`🗑️ [TeamsSpeakers] Removed: ${participant.id}`);
     },
   });
   const scanner = createScanner({

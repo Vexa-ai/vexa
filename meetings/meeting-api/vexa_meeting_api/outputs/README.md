@@ -8,7 +8,8 @@ What a meeting leaves behind, and how it is read.
 | `chat/` | a line typed into the meeting, and the meeting's chat read back |
 | `link/` | a long read of what happens in a person's calls |
 | `recordings/` | sound and video: chunks stored, joined into one file, listed and deleted |
-| `transcribe/` | a transcript made from a recording, on request |
+| `silence/` | one person's voice taken out of a recording |
+| `transcribe/` | words made from a recording: on request, and the stretches the live transcript missed |
 | `upload/` | a recording no bot made, as a meeting |
 | `voice_notes/` | a note a person speaks, as a meeting without a platform |
 | `bundle/` | a meeting as one file, exported and imported |

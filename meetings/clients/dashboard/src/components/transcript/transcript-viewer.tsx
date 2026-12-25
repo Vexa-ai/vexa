@@ -2,7 +2,7 @@
 
 import { DEFAULT_ASSISTANT_PROMPT, assistantLink } from "@/lib/assistant-link";
 import { useMemo, useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
-import { Search, Download, FileText, FileJson, FileVideo, X, Users, MessageSquare, Wifi, WifiOff, Loader2, AlertCircle, Sparkles, Settings, ChevronDown, Mic } from "lucide-react";
+import { Search, Download, FileText, FileJson, FileVideo, X, Users, MessageSquare, Wifi, WifiOff, AlertCircle, Sparkles, Settings, ChevronDown, Mic } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -25,15 +25,10 @@ import { getSpeakerColor } from "@/types/vexa";
 import {
   exportToTxt,
   exportToJson,
-  exportToSrt,
-  exportToVtt,
   downloadFile,
   generateFilename,
 } from "@/lib/export";
 import { cn, parseUTCTimestamp } from "@/lib/utils";
-import { vexaAPI } from "@/lib/api";
-import { toast } from "sonner";
-import { LanguagePicker } from "@/components/language-picker";
 import { RetranscribeButton } from "./retranscribe-button";
 import { transcriptionRun } from "@/lib/transcription-run";
 import { type SegmentGroup, deduplicateByIdentity, sortByStartTime } from "@vexaai/transcript-rendering";
@@ -99,7 +94,9 @@ interface TranscriptViewerProps {
   isPlaybackActive?: boolean;
   onSegmentClick?: (startTimeSeconds: number, absoluteStartTime?: string) => void;
   onTranscribeComplete?: () => void;
-  /** Offer to transcribe the recording: again, or for the first time when no text came. */
+  /** Offer to transcribe the recording when no text came. */
+  canTranscribe?: boolean;
+  /** Offer to transcribe the recording again, replacing the text. */
   canRetranscribe?: boolean;
 }
 
@@ -120,12 +117,11 @@ export function TranscriptViewer({
   isPlaybackActive,
   onSegmentClick,
   onTranscribeComplete,
+  canTranscribe,
   canRetranscribe,
 }: TranscriptViewerProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSpeakers, setSelectedSpeakers] = useState<string[]>([]);
-  const [transcribeLanguage, setTranscribeLanguage] = useState("auto");
-  const [isTranscribing, setIsTranscribing] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -315,27 +311,6 @@ export function TranscriptViewer({
 
   const latestRun = transcriptionRun(meeting.data);
 
-  const handleTranscribe = useCallback(async () => {
-    if (!meeting?.id) return;
-    setIsTranscribing(true);
-    try {
-      const result = await vexaAPI.transcribeMeeting(
-        meeting.id,
-        transcribeLanguage === "auto" ? undefined : transcribeLanguage
-      );
-      toast.success(`Transcription complete`, {
-        description: `${result.segments_stored} segments transcribed`,
-      });
-      onTranscribeComplete?.();
-    } catch (error) {
-      toast.error("Transcription failed", {
-        description: (error as Error).message,
-      });
-    } finally {
-      setIsTranscribing(false);
-    }
-  }, [meeting?.id, transcribeLanguage, onTranscribeComplete]);
-
   const hasActiveFilters = searchQuery.trim() || selectedSpeakers.length > 0;
 
   // Handle scroll events to detect when user scrolls up
@@ -459,7 +434,7 @@ export function TranscriptViewer({
   }, [activePlaybackIndex, isPlaybackActive]);
 
   // Export handlers
-  const handleExport = (format: "txt" | "json" | "srt" | "vtt") => {
+  const handleExport = (format: "txt" | "json") => {
     let content: string;
     let mimeType: string;
 
@@ -471,14 +446,6 @@ export function TranscriptViewer({
       case "json":
         content = exportToJson(meeting, segments);
         mimeType = "application/json";
-        break;
-      case "srt":
-        content = exportToSrt(segments);
-        mimeType = "text/plain";
-        break;
-      case "vtt":
-        content = exportToVtt(segments);
-        mimeType = "text/vtt";
         break;
     }
 
@@ -686,7 +653,7 @@ export function TranscriptViewer({
             </Button>
           )}
 
-          {canRetranscribe && (
+          {(segments.length > 0 ? canRetranscribe : canTranscribe) && (
             <RetranscribeButton
               // A record that moved on starts the button from what it says now.
               key={`${meeting.id}:${latestRun?.id}:${latestRun?.state}`}
@@ -790,21 +757,6 @@ export function TranscriptViewer({
                   <p className="text-sm text-muted-foreground mb-6">
                     This meeting was recorded without real-time transcription.
                   </p>
-                  {isTranscribing ? (
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span className="text-sm">Transcribing recording...</span>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center gap-3">
-                      <div className="w-48">
-                        <LanguagePicker value={transcribeLanguage} onValueChange={setTranscribeLanguage} />
-                      </div>
-                      <Button onClick={handleTranscribe}>
-                        Transcribe Recording
-                      </Button>
-                    </div>
-                  )}
                 </>
               ) : hasActiveFilters ? (
                 <>

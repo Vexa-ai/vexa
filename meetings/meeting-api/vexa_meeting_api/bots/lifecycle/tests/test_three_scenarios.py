@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+from vexa_meeting_api.bots.commands.channel import bot_command_channel
 from vexa_meeting_api.bots.lifecycle import (
     BotStatus,
     CompletionReason,
@@ -25,7 +26,6 @@ from vexa_meeting_api.bots.lifecycle import (
     LifecycleSink,
     MeetingStore,
     TransitionSource,
-    leave_command_channel,
     request_stop,
     stop_event_for,
 )
@@ -96,7 +96,7 @@ async def test_fixture_user_stop_publishes_leave_and_terminates_with_reason(fake
 
     # Subscribe so we can capture the published leave command off fakeredis.
     pubsub = fake_redis.pubsub()
-    await pubsub.subscribe(leave_command_channel(meeting_id))
+    await pubsub.subscribe(bot_command_channel(meeting_id))
 
     # (a)+(b): request the stop — sets stop_requested, publishes the leave command.
     cmd = await request_stop(rec, fake_redis, meeting_id=meeting_id)

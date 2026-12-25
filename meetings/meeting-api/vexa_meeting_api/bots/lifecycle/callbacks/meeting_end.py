@@ -5,6 +5,7 @@ its clean-up worked.
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from vexa_meeting_api.bots.lifecycle.callbacks.meeting_row import write_record
@@ -12,18 +13,24 @@ from vexa_meeting_api.bots.lifecycle.callbacks.ports import CallbackParts
 from vexa_meeting_api.bots.lifecycle.provenance import build_service_provenance, partial_outcome_enabled
 from vexa_meeting_api.bots.lifecycle.sink import StatusChange
 from vexa_meeting_api.bots.spawn.ports import WORKLOAD_LEFT
-from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.machinery.infra.logs import fault_name, log_event
+
+#: How long the parts of a raw copy may take of a meeting's end.
+TAPE_END_S = 10.0
 
 
 async def close_meeting(parts: CallbackParts, change: StatusChange, row: dict) -> dict:
     """Run every step; returns the meeting row as they left it."""
+    # First, on the row as this end wrote it: from here the meeting can be continued, and the row is the new run's.
+    row = await _forget_source(parts, change, row)
     row = await _flush_transcript(parts, change, row)
     await _drop_voice_note_stream(parts, row)
     await _end_call_room(parts, row)
     await _revoke_bot_redis_user(parts, change, row)
     row = await _stamp_service_provenance(parts, change, row)
     row = await _settle_bot_account(parts, change, row)
-    # The last of the writes. Each one above merges the row it read, and would put back what a delete removed.
+    await _settle_tape(parts, change, row)
+    # The last of the writes: one that came after it could put back what a delete removed.
     await _delete_if_asked(parts, row)
     return row
 
@@ -38,20 +45,22 @@ async def _flush_transcript(parts: CallbackParts, change: StatusChange, row: dic
         segments = await parts.transcript_finalizer(row["id"])
         if not isinstance(segments, int) or segments < 0:
             return row
-        data["segments_captured"] = segments
+        # Only the new fields: the row may have changed since the end was stored, and the store merges.
+        found = {"segments_captured": segments}
         if _data_of(row).get("transcript_finalize_failed") and partial_outcome_enabled():
             # A continued meeting's earlier run failed here. The store merges, so the flag is written false.
-            data["transcript_finalize_failed"] = False
-        return _taken(await _write_ended(parts, change, data), row)
+            found["transcript_finalize_failed"] = False
+        data.update(found)
+        return _taken(await _write_ended(parts, change, found), row)
     except Exception as e:  # noqa: BLE001
         meeting_id = row["id"]
         data = change.record.data
         data["transcript_finalize_failed"] = True
         try:
-            row = _taken(await _write_ended(parts, change, data), row)
+            row = _taken(await _write_ended(parts, change, {"transcript_finalize_failed": True}), row)
         except Exception:  # noqa: BLE001  the failure logged below is the one that matters
             pass
-        _warn("transcript_finalize_failed", meeting_id=meeting_id, error=str(e))
+        _warn("transcript_finalize_failed", meeting_id=meeting_id, error=fault_name(e))
         return row
 
 
@@ -96,9 +105,10 @@ async def _stamp_service_provenance(parts: CallbackParts, change: StatusChange, 
     data["service_provenance"] = provenance
     stamped = {**row, "data": data}
     try:
-        return _taken(await _write_ended(parts, change, data), stamped)
+        # Only the new field: the row may have changed since it was read, and the store merges.
+        return _taken(await _write_ended(parts, change, {"service_provenance": provenance}), stamped)
     except Exception as e:  # noqa: BLE001
-        _warn("service_provenance_persist_failed", meeting_id=stamped.get("id"), error=str(e))
+        _warn("service_provenance_persist_failed", meeting_id=stamped.get("id"), error=fault_name(e))
         return stamped
 
 
@@ -113,10 +123,34 @@ async def _settle_bot_account(parts: CallbackParts, change: StatusChange, row: d
         if not patch:
             return row
         data = {**(row.get("data") or {}), **patch}
-        return _taken(await _write_ended(parts, change, data), {**row, "data": data})
+        return _taken(await _write_ended(parts, change, patch), {**row, "data": data})
     except Exception as e:  # noqa: BLE001
         _warn("bot_account_terminal_failed", meeting_id=row.get("id"), error=type(e).__name__)
         return row
+
+
+async def _forget_source(parts: CallbackParts, change: StatusChange, row: dict) -> dict:
+    """An official source hears that this run of its meeting is over. A row without one is left as it is."""
+    if parts.source_ended is None:
+        return row
+    try:
+        return await parts.source_ended(row, change.record.connection_id)
+    except Exception as e:  # noqa: BLE001
+        _warn("source_end_failed", meeting_id=row.get("id"), error=type(e).__name__)
+        return row
+
+
+async def _settle_tape(parts: CallbackParts, change: StatusChange, row: dict) -> None:
+    """The parts of its raw copy that a bot sent during the meeting go when the meeting said no, and are marked when
+    the run ended with a fault. After the transcript is written: whether there are words decides the mark."""
+    if parts.tape_ended is None:
+        return
+    try:
+        # A store that hangs must not hold the end of the meeting up; the janitor does what is left.
+        async with asyncio.timeout(TAPE_END_S):
+            await parts.tape_ended(row, change.record.connection_id, change.record.reason)
+    except Exception as e:  # noqa: BLE001
+        _warn("signal_tape_end_failed", meeting_id=row.get("id"), error=type(e).__name__)
 
 
 async def _delete_if_asked(parts: CallbackParts, row: dict) -> None:

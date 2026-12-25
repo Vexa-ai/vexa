@@ -31,6 +31,13 @@ export async function GET() {
       headers: { "X-API-Key": token },
     });
 
+    // Only a refusal of the key ends the sign-in. A busy or failing gateway has said nothing about it.
+    if (!response.ok && response.status !== 401 && response.status !== 403) {
+      return NextResponse.json(
+        { error: "Failed to verify authentication" },
+        { status: response.status === 429 ? 429 : 503 }
+      );
+    }
     if (!response.ok) {
       if (cookieToken) cookieStore.delete(authCookieName);
       return NextResponse.json(

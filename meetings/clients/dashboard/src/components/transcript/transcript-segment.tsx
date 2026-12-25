@@ -57,7 +57,7 @@ function getInitials(name: string | null | undefined): string {
 function highlightText(text: string, query: string): React.ReactNode {
   if (!query) return text;
 
-  const parts = text.split(new RegExp(`(${query})`, "gi"));
+  const parts = text.split(new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi"));
   return parts.map((part, i) =>
     part.toLowerCase() === query.toLowerCase() ? (
       <mark key={i} className="bg-yellow-200 dark:bg-yellow-800 rounded px-0.5">

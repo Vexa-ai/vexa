@@ -28,14 +28,34 @@ def open_log(workload_id: str) -> tuple[str, int]:
     """The workload's log file, opened for append. Under a root runtime the directory must be one
     only root controls (made 0700) and the file is opened without following a link, 0600, so no
     child can read another's output or point root's writes elsewhere."""
-    folder = log_dir()
     # One file name inside the log dir, whatever the id holds (a chat id carries the client's
     # session, which may contain `/` or `..`): name_component never yields `/` or a leading `.`.
-    name = f"{name_component(workload_id)}.log"
+    return open_in_log_dir(f"{name_component(workload_id)}.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND)
+
+
+def open_in_log_dir(name: str, flags: int) -> tuple[str, int]:
+    """A file of the log dir, opened with ``flags`` (made 0600 under a root runtime, 0644 otherwise).
+    Under a root runtime the directory is held to root alone and no link is followed."""
+    folder = log_dir()
     if os.geteuid() != 0:
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, name)
-        return path, os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_CLOEXEC, 0o644)
+        return path, os.open(path, flags | os.O_CLOEXEC, 0o644)
+    dir_fd = open_log_dir()
+    try:
+        fd = os.open(name, flags | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=dir_fd)
+    finally:
+        os.close(dir_fd)
+    return os.path.join(os.path.normpath(folder), name), fd
+
+
+def open_log_dir() -> int:
+    """The log dir, opened as a directory. Under a root runtime it must be one only root controls,
+    and is made 0700."""
+    folder = log_dir()
+    if os.geteuid() != 0:
+        os.makedirs(folder, exist_ok=True)
+        return os.open(folder, os.O_RDONLY | os.O_CLOEXEC)
     dir_fd = open_trusted_dir(folder, create_mode=0o700)
     try:
         st = os.fstat(dir_fd)
@@ -43,11 +63,10 @@ def open_log(workload_id: str) -> tuple[str, int]:
             raise OSError(f"{folder} is not root's")
         if st.st_mode & 0o077:
             os.fchmod(dir_fd, 0o700)
-        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600,
-                     dir_fd=dir_fd)
-    finally:
+    except BaseException:
         os.close(dir_fd)
-    return os.path.join(os.path.normpath(folder), name), fd
+        raise
+    return dir_fd
 
 
 def tail(path: str, limit: int = TAIL_BYTES) -> str:

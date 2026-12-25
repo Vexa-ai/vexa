@@ -9,8 +9,8 @@ disagree about which duplicate is the person put the desk on one account and the
 import time
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
-from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import func
+from pydantic import BaseModel, Field, field_validator, model_validator
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -21,10 +21,21 @@ from vexa_identity.schema.models import User
 from vexa_identity.signin import admin_account
 
 
+#: The longest name an account keeps: the length of ``users.name``.
+NAME_MAX = User.__table__.c.name.type.length
+
+
 class UserCreate(BaseModel):
     email: str
     name: Optional[str] = None
     max_concurrent_bots: int = 3
+
+    @field_validator("name")
+    @classmethod
+    def fit_name(cls, name: Optional[str]) -> Optional[str]:
+        """A longer name is cut to what the column holds: a sign-in must not fail on the name it was given. A cut
+        that ends between two words drops the space it leaves at the end."""
+        return name[:NAME_MAX].rstrip() if name and len(name) > NAME_MAX else name
 
 
 class PlatformBillingDataPatch(BaseModel):
@@ -79,16 +90,18 @@ class UserAdminPatch(BaseModel):
 
 
 async def find_by_email(db: AsyncSession, email: str) -> Optional[User]:
-    """The account an address names: case-folded, the oldest row when several match.
+    """The account an address names: case-folded, trimmed as `create` stores it or as typed (a row
+    stored before addresses were trimmed keeps its spaces), the oldest row when several match.
 
     Folded, because an exact match for `Anna.Smith@acme.com` misses the account `anna.smith@acme.com`, and
     a create would then make a second, empty account that receives the person's meeting report. Ordered,
     because without it a database that already holds case variants returns whichever row the plan reaches
     first, and the answer can change between two calls. The oldest row is the one that has the history."""
-    return (await db.execute(
-        select(User).where(func.lower(User.email) == email.lower())
-        .order_by(User.id)
-    )).scalars().first()
+    trimmed, typed = normalise_email(email), (email or "").lower()
+    match = func.lower(User.email) == trimmed
+    if typed != trimmed:
+        match = or_(match, func.lower(User.email) == typed)
+    return (await db.execute(select(User).where(match).order_by(User.id))).scalars().first()
 
 
 async def create(db: AsyncSession, user_in: UserCreate) -> Tuple[User, bool]:
@@ -96,7 +109,7 @@ async def create(db: AsyncSession, user_in: UserCreate) -> Tuple[User, bool]:
 
     The onboarding fact is told here and nowhere else, because every path that onboards somebody ends here.
     Its stamp is written in the same transaction as the account, so the record survives an announcement that
-    never lands and a sweep can replay from it."""
+    never lands. Nothing sends a lost one again; `events.publish` logs it as a warning."""
     existing = await find_by_email(db, user_in.email)
     if existing:
         return existing, False

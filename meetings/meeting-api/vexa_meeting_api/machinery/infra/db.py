@@ -45,18 +45,22 @@ def _force_custom_plans(dbapi_connection, _record) -> None:
     dbapi_connection.run_async(lambda conn: conn.execute("SET plan_cache_mode = force_custom_plan"))
 
 
-def build_engine(database_url: str):
-    """Construct the async engine with the env-steered pool (the single seam)."""
+def build_engine(database_url: str, **pool):
+    """Construct the async engine with the env-steered pool (the single seam). ``pool`` replaces pool settings
+    for a login that serves one small task."""
     from sqlalchemy import event
     from sqlalchemy.ext.asyncio import create_async_engine
 
-    engine = create_async_engine(database_url, **engine_pool_kwargs())
+    # hide_parameters: a failed statement's error, and so the log, never quotes what somebody said.
+    engine = create_async_engine(database_url, hide_parameters=True, **{**engine_pool_kwargs(), **pool})
     event.listen(engine.sync_engine, "connect", _force_custom_plans)
     return engine
 
 
-def database_probe(database_url: str):
-    """A question the database answers at once: ``await ask()`` raises when it does not.
+def database_probe(database_url: str, *, serves_when: str = "SELECT true"):
+    """A question the database answers at once: ``await ask()`` raises when it does not, or when its answer to
+    ``serves_when`` is not true, so a process whose schema is not made yet gets no traffic. A second column of
+    the answer, when there is one, is the plain reason it is not, and becomes the error's text.
 
     On a connection of its own, one for the process: a busy pool is not a database that is gone.
     """
@@ -67,6 +71,13 @@ def database_probe(database_url: str):
 
     async def ask() -> None:
         async with engine.connect() as connection:
-            await connection.execute(text("SELECT 1"))
+            row = (await connection.execute(text(serves_when))).first()
+            if row is None or row[0] is not True:
+                reason = row[1] if row is not None and len(row) > 1 and row[1] else None
+                raise NotReady(reason or "the database lacks what this process needs")
 
     return ask
+
+
+class NotReady(LookupError):
+    """The database answers, and says this process cannot serve yet; the text is safe to show and log."""

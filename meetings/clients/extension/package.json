@@ -8,7 +8,7 @@
     "build": "node build.mjs",
     "dev": "node build.mjs --watch",
     "typecheck": "tsc --noEmit",
-    "test": "tsx src/endpoints.test.ts && tsx src/capture-liveness.test.ts && tsx src/meeting.test.ts && tsx src/meeting.parity.test.ts && tsx src/ingest-socket.test.ts && node scripts/check-no-url-key.mjs && tsx src/local-mic.test.ts && tsx src/background-release.test.ts && tsx src/page-release.test.ts"
+    "test": "tsx src/endpoints.test.ts && node scripts/dev-version.test.mjs && tsx src/capture-liveness.test.ts && tsx src/meeting.test.ts && tsx src/meeting.parity.test.ts && tsx src/ingest-socket.test.ts && node scripts/check-no-url-key.mjs && node scripts/check-preset-labels.mjs && tsx src/local-mic.test.ts && tsx src/background-release.test.ts && tsx src/page-release.test.ts"
   },
   "devDependencies": {
     "@types/chrome": "^0.0.287",

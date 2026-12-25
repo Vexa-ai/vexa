@@ -61,9 +61,13 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
         # to the operator's sink — this service never interprets it, never dereferences anything in
         # it, and no agent of ours is ever steered by it. (Grow-Mouth § The ticket.)
         #
-        # Whole-body ceiling, before the field-level caps: refuse the megabyte payload rather than
-        # parse it. The authenticated door also sits behind the gateway's per-user rate limiter;
-        # the key-less door in the design note needs a per-IP limit and this cap AT THE GATEWAY.
+        # Whole-body ceiling. The body is already parsed into `data` when this runs, so this is not
+        # what keeps a megabyte payload from the parser: for a request that comes through the
+        # gateway, the gateway refuses a JSON body over 1 MiB before any route reads it
+        # (meetings/gateway/vexa_gateway/admission/body_limit.py); a request sent to this service
+        # directly meets no such cap. This refuses a declared body over 64 KiB that the field caps
+        # would otherwise clip and file. The authenticated door also sits behind the gateway's
+        # per-user rate limiter; the key-less door in the design note needs a per-IP limit AT THE GATEWAY.
         declared = request.headers.get("content-length")
         if declared and declared.isdigit() and int(declared) > _MAX_BODY_BYTES:
             raise HTTPException(

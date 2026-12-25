@@ -4,7 +4,7 @@ description: "Point Vexa at any OpenAI-compatible speech-to-text service, includ
 ---
 
 Vexa sends meeting audio to one OpenAI-compatible speech-to-text endpoint. The endpoint can be the
-bundled faster-whisper service, Vexa's hosted transcription service, or a self-hosted gateway that
+bundled faster-whisper service, Vexa's hosted speech service (it uses Cloudflare Workers AI), or a self-hosted gateway that
 implements the same request shape.
 
 Use this path when you want a different ASR model without changing the bot, meeting-api, or live
@@ -17,7 +17,7 @@ transcript pipeline. To transcribe after the meeting instead, see
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account).
-Self-hosted: `make all` prints a key when the stack comes up.
+Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
 
 ## Contract
 
@@ -33,7 +33,7 @@ transcribing the window twice. The least your backend must answer is:
 
 Segments, words, scores and the language are optional and make a better transcript. Every field a bot
 sends, every field it reads, what a missing one reads as, and what each error makes it do are in the
-[`transcription.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/meetings/shared/contracts/transcription.v1)
+[`transcription.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/contracts/transcription.v1)
 contract, with examples.
 
 ## Configure Vexa
@@ -137,7 +137,7 @@ This command expects a base URL without `/v1`. Accept the endpoint only if it re
 non-empty `text` field. A 404 means the path does not exist on that host, or the model is not served. A 401 or 403 means the token is missing
 or wrong. A `model_not_found` response means `TRANSCRIPTION_MODEL` does not match the served model id.
 
-meeting-api makes this same request itself: at boot and on `GET /health?force=1` it sends a ~1s clip
+meeting-api makes this same request itself: at boot, and from `GET /health` once its last answer is older than the check's time to live, it sends a ~1s clip
 with the `model` from `TRANSCRIPTION_MODEL` (or `whisper-1` when unset). A 404 there — a wrong path or
 an unserved model — marks the `stt` row misconfigured and bot requests are refused until the value is
 fixed.

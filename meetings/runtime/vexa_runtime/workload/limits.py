@@ -1,5 +1,5 @@
-"""Stops a workload that has been idle, or alive, longer than its spec or its profile allows, and removes
-finished ones after a while."""
+"""Stops a workload that has been idle, or alive, longer than its spec or its profile allows, removes
+finished ones after a while, and forgets destroyed ones after a day."""
 from __future__ import annotations
 
 import logging
@@ -13,8 +13,8 @@ logger = logging.getLogger("vexa_runtime.limits")
 
 
 class Enforcer:
-    """A workload's age is counted from the start its record holds. Without a limit in the spec or the
-    profile, or with 0, a workload is never stopped here."""
+    """A workload's age is counted from the start its record holds, its idle time from its last reported
+    activity. Without a limit in the spec or the profile, or with 0, a workload is never stopped here."""
 
     def __init__(self, runtime, clock: Optional[Clock] = None) -> None:
         self.runtime = runtime
@@ -22,17 +22,18 @@ class Enforcer:
         self._touched: dict[str, float] = {}
 
     def touch(self, workload_id: str) -> None:
-        """The workload was active now. No route calls this yet, so an idle limit counts from the start."""
+        """The workload was active now. An idle limit counts only from a reported activity, and no route
+        calls this yet, so no workload is stopped as idle."""
         self._touched[workload_id] = self.clock.now()
 
     def sweep(self) -> list[str]:
         """Stop every running workload past a limit, with `max_lifetime` or `idle_timeout`; return their
-        ids. One that cannot be stopped is logged and tried again at the next sweep."""
+        ids. One that cannot be stopped stays `stopping`, is logged and is tried again at the next sweep."""
         stopped: list[str] = []
         running: set[str] = set()
         for record in self.runtime.store.list():
             workload_id = record.spec.workloadId
-            if record.status.state is not RuntimeState.running:
+            if record.status.state not in (RuntimeState.running, RuntimeState.stopping):
                 continue
             running.add(workload_id)
             reason = self._passed(record.spec, record.status.startedAt)
@@ -40,7 +41,7 @@ class Enforcer:
                 continue
             try:
                 # One that ended by itself keeps its own exit code and reason.
-                if self.runtime.get(workload_id).state is not RuntimeState.running:
+                if self.runtime.get(workload_id).state not in (RuntimeState.running, RuntimeState.stopping):
                     continue
                 self.runtime.stop(workload_id, reason=reason)
             except Exception as e:  # noqa: BLE001 — one that cannot be stopped holds up no other
@@ -49,6 +50,10 @@ class Enforcer:
                 continue
             stopped.append(workload_id)
         self._touched = {k: v for k, v in list(self._touched.items()) if k in running}
+        try:
+            self.runtime.forget_destroyed()
+        except Exception as e:  # noqa: BLE001 — what is not removed now is removed at the next sweep
+            logger.warning("destroyed workloads could not be removed: %s", e)
         return stopped
 
     def sweep_stopped(self, retention_sec: float, profiles: Collection[str]) -> list[str]:
@@ -82,7 +87,8 @@ class Enforcer:
         started = datetime.fromisoformat(started_at).timestamp()
         if lifetime and now - started >= lifetime:
             return StopReason.max_lifetime
-        if idle and now - max(started, self._touched.get(spec.workloadId, started)) >= idle:
+        last_active = self._touched.get(spec.workloadId)
+        if idle and last_active is not None and now - last_active >= idle:
             return StopReason.idle_timeout
         return None
 

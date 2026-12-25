@@ -73,6 +73,17 @@ export async function launchPersistentBrowser(
       locale,
       ...(opts.ownSignals ? { handleSIGTERM: false, handleSIGINT: false, handleSIGHUP: false } : {}),
     }));
+  // A step that fails after Chromium started closes it: the caller never gets the context to close.
+  try {
+    return await preparePage(context as BrowserContext, hide, sandboxed);
+  } catch (e) {
+    await context.close().catch(() => { /* best-effort */ });
+    throw e;
+  }
+}
+
+/** Patch what the page reveals of automation (when `hide`) and leave one blank page. */
+async function preparePage(context: BrowserContext, hide: boolean, sandboxed: boolean): Promise<{ context: BrowserContext; page: Page; sandboxed: boolean }> {
   // Anti-detection the stealth plugin misses under playwright-extra. Measured live (with stealth
   // active) that the bot's browser still leaks the tells below; patch them on every frame/navigation.
   if (hide) await context.addInitScript(() => {
@@ -110,8 +121,8 @@ export async function launchPersistentBrowser(
     } catch { /* best-effort */ }
   });
 
-  const page = await keepOneBlankPage(context as BrowserContext);
-  return { context: context as BrowserContext, page, sandboxed };
+  const page = await keepOneBlankPage(context);
+  return { context, page, sandboxed };
 }
 
 /** A page's URL as a launch may log it: its host only. `about:blank` and an empty URL stay as they are. */

@@ -105,7 +105,7 @@ function walkDirs(dir = ROOT, acc = []) {
     if (gitIgnoredDirs().has(p)) continue;
     let s; try { s = statSync(p); } catch { continue; }
     if (s.isDirectory()) {
-      if (existsSync(join(p, ".gateignore"))) continue;   // vendored subtree — opted out of the per-dir gates (refactor pending)
+      if (existsSync(join(p, ".gateignore"))) continue;   // a folder whose .gateignore says why it is out of the per-folder gates
       acc.push(p); walkDirs(p, acc);
     }
   }
@@ -342,7 +342,7 @@ function gateCapabilities() {
   return true;
 }
 
-// gate:schema (P4/P8) — schemas/*.v1 goldens conform on both languages (real in Stage 1)
+// gate:schema (P4/P8) — schemas/*.v1 goldens conform on both languages
 function gateSchema() {
   const contracts = walkDirs().filter(
     (d) => /(^|\/)contracts\/[^/]+\.v\d+$/.test(rel(d).replace(/\\/g, "/")) && existsSync(join(d, "validate.mjs"))
@@ -434,7 +434,7 @@ function gatePython() {
   return true;
 }
 
-// gate:stack — the Group-1 backing-stack evals (postgres·redis·admin-api). A stack-eval package
+// gate:stack — the backing-stack evals (postgres·redis·admin-api). A stack-eval package
 // is a Python package (pyproject + tests/) whose tests/ carries a `test_stack_*.py`. Runs them via
 // `uv run pytest`. AUTONOMOUS: the evals use testcontainers (ephemeral docker PG+Redis), no live
 // stack. Green-on-empty. Where docker is absent the evals self-skip (pytest exit 0) → green-or-skip;
@@ -475,7 +475,7 @@ function gateCompose() {
   return true;
 }
 
-// gate:compose-stress (A:V2) — the control plane under CONCURRENT load (N mock bots at once): enforcement
+// gate:compose-stress — the control plane under CONCURRENT load (N mock bots at once): enforcement
 // holds (max-bots never overspills), every FSM reaches terminal under contention. OPT-IN + green-or-skip:
 // runs ONLY when COMPOSE_STRESS=1 (heavy → not in the routine `all`; `all` skips it green). Set
 // MOCK_BOT=1 + BROWSER_IMAGE=mock-bot:dev too; delegates to the same real-stack runner (stress_test.py
@@ -488,7 +488,7 @@ function gateComposeStress() {
   return gateCompose();   // COMPOSE_STRESS=1 makes meetings/shared/deploy/compose/tests/stress_test.py run on the live stack
 }
 
-// gate:compose-chaos (A:V3) — the control plane RECOVERS from injected dependency faults (a redis/meeting-api
+// gate:compose-chaos (P18) — the control plane RECOVERS from injected dependency faults (a redis/meeting-api
 // blip via docker pause/unpause): the FSM still reaches a clean terminal (retry/backoff), never a silent
 // stall (P18). OPT-IN + green-or-skip: runs ONLY when COMPOSE_CHAOS=1 (heavy; not in the routine `all`).
 // Set MOCK_BOT=1 + BROWSER_IMAGE=mock-bot:dev; delegates to the same real-stack runner (chaos_test.py).
@@ -513,7 +513,7 @@ function gateNode() {
   return true;
 }
 
-// gate:eval-baseline (P19, Lane B / B:V2) — the WORKER-L4 eval is a standing, REUSABLE instrument: the
+// gate:eval-baseline (P19) — the live-meeting eval is a standing, REUSABLE instrument: the
 // bot-eval verdict oracle self-test (meetings/bot/eval/verify.sh — clean→PASS, misattr→FAIL→brick)
 // passes OFFLINE, and the recorded ground truth (meetings/shared/checks/eval/BASELINE.md) exists. This gates that the
 // instrument is ready + calibrated; the live L4 SCORING (the bot on a real meeting ≥ BASELINE) is the
@@ -538,12 +538,13 @@ function gateEvalBaseline() {
 // FINOS licence classifier (ADR-0004), shared by gate:licenses (npm/py deps) and gate:image-licenses
 // (baked apt packages + pinned container images). The categories are FINOS's own list
 // (community.finos.org, "License Categories"): LGPL is Category X there, beside GPL and AGPL, and CDDL
-// and OFL are Category B. Cat X is also where Redis ≥7.4's RSALv2/SSPLv1 lands — the exact class #653
-// keeps out of our images. The allow-list of `.github/workflows/fast.yml`'s dependency review is held to this
+// and OFL are Category B. Creative Commons splits three ways: CC-BY is A, CC-BY-SA is B, and CC-BY-NC and
+// CC-BY-ND, which forbid commercial use or sharing adapted material, are X. Cat X is also where Redis
+// ≥7.4's RSALv2/SSPLv1 lands — the exact class #653 keeps out of our images. The allow-list of `.github/workflows/fast.yml`'s dependency review is held to this
 // classifier by shared/checks/tests/gates.test.mjs: every licence it allows must classify A or B here.
-const LICENSE_A = [/^MIT/, /^Apache-2\.0/i, /^BSD\b/, /^BSD-/, /^ISC/, /^0BSD/, /^Unlicense/, /^CC0-/, /^CC-BY-/, /^Python-2\.0/, /^PSF-2\.0$/, /^PostgreSQL$/i, /^BlueOak/, /^Zlib/i, /^MIT-0/, /^WTFPL/i];
-const LICENSE_B = [/^MPL/i, /^EPL/i, /^CDDL/i, /^OFL-/i, /^SIL OPEN FONT LICENSE/i];   // weak copyleft — needs a logged exception
-const LICENSE_X = [/GPL/i, /AGPL/i, /SSPL/i, /\bBSL\b/i, /Business Source/i, /Elastic-/i, /Commons.?Clause/i, /Proprietary/i, /UNLICENSED/, /\bRSALv?\d/i, /Redis Source Available/i];
+const LICENSE_A = [/^MIT/, /^Apache-2\.0/i, /^BSD\b/, /^BSD-/, /^ISC/, /^0BSD/, /^Unlicense/, /^CC0-/, /^CC-BY-\d/, /^Python-2\.0/, /^PSF-2\.0$/, /^PostgreSQL$/i, /^BlueOak/, /^Zlib/i, /^MIT-0/, /^WTFPL/i];
+const LICENSE_B = [/^MPL/i, /^EPL/i, /^CDDL/i, /^OFL-/i, /^SIL OPEN FONT LICENSE/i, /^CC-BY-SA-/i];   // weak copyleft — needs a logged exception
+const LICENSE_X = [/^CC-BY-(NC|ND)/i, /GPL/i, /AGPL/i, /SSPL/i, /\bBSL\b/i, /Business Source/i, /Elastic-/i, /Commons.?Clause/i, /Proprietary/i, /UNLICENSED/, /\bRSALv?\d/i, /Redis Source Available/i];
 // One licence NAME, matched whole. → "A" | "B" | "X" | "?"; see classifyLicense for expressions.
 function classifyTerm(lic) {
   if (LICENSE_A.some((re) => re.test(lic))) return "A";
@@ -919,7 +920,7 @@ function gateRuntimeParity() {
   return true;
 }
 
-// gate:health (P-ops) — every long-running HTTP service answers a conforming liveness /health.
+// gate:health (P18) — every long-running HTTP service answers a conforming liveness /health.
 // Discovers Python service packages that build a FastAPI app; each MUST ship tests/test_health.py
 // and it MUST pass (asserting GET /health → 200 {status:"ok", service}). A package with no
 // app is correctly out of scope. NOT green-on-empty for a service that has an app but
@@ -974,7 +975,6 @@ function gateAccess() {
 // The KNOWN_GAPS.json ledger is the audited exception path: adding a row is a deliberate, diff-visible
 // change in the sealed contracts dir (it is NOT a *.schema.json, so it does not move the api.v1 seal hash).
 // RED if the proof is absent — an ungated contract is the gap this closes.
-// L4 extension: live input-fuzzing (schemathesis vs the running OpenAPI) is the dynamic half.
 function gateContractConformance() {
   const pkgs = pyPackages().filter((d) => testsOf(d, /^test_contract_conformance\.py$/).length);
   if (!pkgs.length) return fail(["gate:contract-conformance — no test_contract_conformance.py (api.v1↔impl conformance is unproven)"]);
@@ -986,7 +986,7 @@ function gateContractConformance() {
   return true;
 }
 
-// gate:tracing (O-OBS-1) — a synthetic multi-service request threads ONE trace_id through every
+// gate:tracing (P18) — a synthetic multi-service request threads ONE trace_id through every
 // hop's STRUCTURED log; every line conforms to logevent.v1; a freeform/untraced line fails. The
 // logevent.v1 envelope must exist and the test_tracing.py eval must pass. RED if either is absent.
 function gateTracing() {
@@ -1002,7 +1002,7 @@ function gateTracing() {
   return true;
 }
 
-// gate:replay (O-TEL-2) — a stored captured-signal.v1/tape replays through the EXACT pipeline to
+// gate:replay (P8) — a stored captured-signal.v1/tape replays through the EXACT pipeline to
 // its expected transcript, deterministically (same in ⇒ same out). Discovers any package exposing a
 // `replay` script and runs it. RED if none — a replay loop with no proof is a gap. (Runs after
 // gate:node so the pipeline dist it imports is freshly built.)
@@ -1020,7 +1020,7 @@ function gateReplay() {
   return true;
 }
 
-// gate:telemetry (O-TEL-1/3) — captured-signal.v1 + flagged-issue.v1 exist (their goldens conform
+// gate:telemetry (P18) — captured-signal.v1 + flagged-issue.v1 exist (their goldens conform
 // via gate:schema), and the capture-bridge TelemetrySink tap is proven by src/telemetry/tests/telemetry.test.ts (a
 // fed frame reaches the sink, conforms, round-trips through @vexa/capture-codec). RED if a contract
 // or the tap test is absent. (Runs after gate:node for a fresh build.)
@@ -1038,7 +1038,7 @@ function gateTelemetry() {
   return true;
 }
 
-// gate:eval (P-completeness) — the umbrella enforcer: EVERY essential path (Groups 2–8) ships an
+// gate:eval (P19) — the umbrella enforcer: EVERY essential path ships an
 // offline eval harness. This is a PRESENCE/completeness check (a path with no harness is RED); the
 // harnesses' PASS/FAIL is enforced by the per-language + per-path runner gates above. Delete any
 // path's eval and this gate goes red — "the autonomous eval IS the bar" cannot silently regress.
@@ -1707,8 +1707,8 @@ function gateConfigContract() {
   return true;
 }
 
-// gate:db-schema (#db-seal) — the DB schema is FROZEN in meetings/shared/checks/seals/schema.json. Any table/column add,
-// drop, or change (in admin-api's models or meeting-api's mirror) trips this gate and requires a
+// gate:db-schema (#db-seal) — the DB schema is FROZEN in meetings/shared/checks/seals/schema.json. Any table, column,
+// index or constraint add, drop, or change (in identity's models, meeting-api's mirror or the broker's SQLite) trips this gate and requires a
 // deliberate `pnpm seal:schema` re-seal — a human review step. This is the structural enforcement of
 // "no unreviewed database changes": a stray migration or model edit can no longer land silently.
 function _schemaDigest() {
@@ -1741,7 +1741,8 @@ function gateDbSchema() {
     ...errs.map((e) => "   " + e),
   ]);
   const tables = new Set(Object.keys(cur).map((k) => k.split(".")[0]));
-  console.log(`  ✓ gate:db-schema — ${Object.keys(cur).length} columns across ${tables.size} sealed table(s) match meetings/shared/checks/seals/schema.json`);
+  const extra = Object.keys(cur).filter((k) => k.split(".").pop().startsWith("__")).length;
+  console.log(`  ✓ gate:db-schema — ${Object.keys(cur).length - extra} columns and ${extra} index and constraint entries across ${tables.size} sealed table(s) match meetings/shared/checks/seals/schema.json`);
   return true;
 }
 
@@ -1791,29 +1792,40 @@ function _dbHoldingServices() {
   return svcs;
 }
 
+// One pool setting: a literal (pool_size=1), or the default of the setting that carries it
+// (settings.integer("DB_POOL_SIZE", 5), either quote, the default by position or by name).
+const POOL_SET = /(pool_size|max_overflow) *= *(\d+)|\.integer\( *["']DB_(POOL_SIZE|MAX_OVERFLOW)["'] *, *(?:default *= *)?(\d+)/g;
+const POOL_GREP = `(pool_size|max_overflow) *= *[0-9]+|\\.integer\\( *["']DB_(POOL_SIZE|MAX_OVERFLOW)["'] *, *(default *= *)?[0-9]+`;
+
 function _explicitPool() {
-  // the largest explicit pool_size= / max_overflow= a service's production code sets and where, or {}
-  // when every service relies on the framework default (the "silent default" #529 names). Used to
-  // reject an under-stated budget. `-n -o`, never `-h`: the path has to survive the scan both to be
-  // filtered on and to name the file in the error — a bare number is a verdict nobody can trace back
-  // to a line. `-o` also splits two literals on one source line (pool_size=…, max_overflow=…) into
-  // two records, so neither hides behind the other.
+  // The largest pool_size / max_overflow each service's production code sets, and where, keyed by
+  // _serviceOf; a file that belongs to no one service (the shared library) is keyed "*" and counts for
+  // every service. A setting's default is what a pod without an override runs. Used to reject an
+  // under-stated budget. `-n`, never `-h`: the path has to survive the scan both to be filtered on and
+  // to name the file in the error — a bare number is a verdict nobody can trace back to a line. Every
+  // setting on a line is read, so neither of two hides behind the other; a line that is a comment is not.
   let out = "";
   try {
-    out = execSync(`git grep --untracked -noE '(pool_size|max_overflow) *= *[0-9]+' -- 'core/*.py' 'meetings/*.py' 'brain/*.py' 2>/dev/null || true`, { cwd: ROOT }).toString();
-  } catch { out = ""; }
+    out = execFileSync("git", ["grep", "--untracked", "-nE", POOL_GREP, "--", "core/*.py", "meetings/*.py", "brain/*.py"], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 16 << 20 });
+  } catch { out = ""; }   // exit 1: nothing matched
+  const SETTING = { POOL_SIZE: "pool_size", MAX_OVERFLOW: "max_overflow" };
   const found = {};
-  for (const line of out.split("\n")) {
-    // anchored to git grep's whole `path:lineno:match` record: -o makes the match the entire final
-    // field, so a path that happens to spell "pool_size=5" can never be parsed as the literal.
-    const m = line.match(/^(.+?):(\d+):(pool_size|max_overflow) *= *(\d+)$/);
-    if (!m) continue;
-    const [, path, lineno, key, val] = m;
-    if (_isTestPath(path)) continue;
-    const value = parseInt(val, 10);
-    if (!found[key] || value > found[key].value) found[key] = { value, where: `${path}:${lineno}` };
+  for (const record of out.split("\n")) {
+    // git grep's `path:lineno:line`: only the line is read for settings, so a path that happens to
+    // spell "pool_size=5" can never be parsed as one.
+    const r = record.match(/^(.+?):(\d+):(.*)$/);
+    if (!r) continue;
+    const [, path, lineno, text] = r;
+    if (_isTestPath(path) || text.trimStart().startsWith("#")) continue;
+    for (const m of text.matchAll(POOL_SET)) {
+      const key = m[1] || SETTING[m[3]];
+      const value = parseInt(m[2] ?? m[4], 10);
+      const svc = _serviceOf(path) || "*";
+      const own = (found[svc] ||= {});
+      if (!own[key] || value > own[key].value) own[key] = { value, where: `${path}:${lineno}` };
+    }
   }
-  return found;  // repo-wide (explicit overrides are rare); a match anywhere raises the floor
+  return found;
 }
 
 function _helmReplicas(key) {
@@ -1844,15 +1856,21 @@ function gateDbBudget() {
   for (const s of declared) if (!actual.has(s)) errs.push(`db-budget lists '${s}' but no non-test source constructs a DB engine there — remove it or fix the name`);
 
   const explicit = _explicitPool();
+  for (const [svc, keys] of Object.entries(explicit)) {
+    if (svc === "*" || declared.has(svc)) continue;
+    for (const { value, where } of Object.values(keys))
+      errs.push(`'${svc}' sets a pool of ${value} (${where}) but is absent from db-budget.json — account for it (replicas × pool)`);
+  }
   let total = Number(budget.reserved || 0);
   const rows = [];
   for (const [svc, cfg] of Object.entries(budget.services || {})) {
     const replicas = _helmReplicas(cfg.helm_key);
     if (replicas === null) { errs.push(`${svc}: could not read replicaCount for helm key '${cfg.helm_key}' in values.yaml`); continue; }
-    if (explicit.pool_size && explicit.pool_size.value > cfg.pool_size)
-      errs.push(`${svc}: code sets pool_size=${explicit.pool_size.value} (${explicit.pool_size.where}) but db-budget declares ${cfg.pool_size} (under-count)`);
-    if (explicit.max_overflow && explicit.max_overflow.value > cfg.max_overflow)
-      errs.push(`${svc}: code sets max_overflow=${explicit.max_overflow.value} (${explicit.max_overflow.where}) but db-budget declares ${cfg.max_overflow} (under-count)`);
+    for (const key of ["pool_size", "max_overflow"]) {
+      const set = [explicit[svc]?.[key], explicit["*"]?.[key]].filter(Boolean).sort((a, b) => b.value - a.value)[0];
+      if (set && set.value > cfg[key])
+        errs.push(`${svc}: code sets ${key}=${set.value} (${set.where}) but db-budget declares ${cfg[key]} (under-count)`);
+    }
     const ceiling = Number(cfg.pool_size || 0) + Number(cfg.max_overflow || 0);
     const conns = replicas * ceiling;
     total += conns;
@@ -1955,7 +1973,6 @@ function gateBankProfile() {
   console.log("  ✓ gate:bank-profile — bank profile green: install, posture and meeting");
   return true;
 }
-const GATES = { readme: gateReadme, "lite-makefile": gateLiteMakefile, "docs-version": gateDocsVersion, "product-version": gateProductVersion, "docs-links": gateDocsLinks, dataflow: gateDataflow, calm: gateCalm, isolation: gateIsolation, "isolation-py": gateIsolationPy, exports: gateExports, graph: gateGraph, "graph-py": gateGraphPy, schema: gateSchema, "contract-version": gateContractVersion, "config-contract": gateConfigContract, "db-schema": gateDbSchema, "db-budget": gateDbBudget, python: gatePython, stack: gateStack, node: gateNode, health: gateHealth, access: gateAccess, tracing: gateTracing, replay: gateReplay, telemetry: gateTelemetry, eval: gateEval, licenses: gateLicenses, "image-licenses": gateImageLicenses, "runtime-parity": gateRuntimeParity, compose: gateCompose, "execution-env": gateExecutionEnv, "test-isolation": gateTestIsolation, "arch-report": gateArchReport, capabilities: gateCapabilities, "compose-stress": gateComposeStress, "compose-chaos": gateComposeChaos, "bank-profile": gateBankProfile, "eval-baseline": gateEvalBaseline, "contract-conformance": gateContractConformance, "domain-doors": gateDomainDoors, "image-sources": gateImageSources, "fact-parity": gateFactParity, "vendor-payload": gateVendorPayload, "host-demands": gateHostDemands, "brain-meetings": gateBrainMeetings, "brain-packages": gateBrainPackages, "brain-install": gateBrainInstall, "brain-sealed": gateBrainSealed };
 // gate:image-sources — every path a Dockerfile copies from its context exists (release/image-sources.mjs).
 // Reads files, runs no docker: a COPY of a removed folder otherwise fails only when the image is made.
 function gateImageSources() {
@@ -1987,8 +2004,8 @@ function gateDocsLinks() {
 }
 
 // gate:fact-parity (P23 — one writer per fact) — the generalisation of the ONE control case in this
-// repository. `config_preflight.py` is vendored byte-identically into seven packages and has never
-// drifted, because check 2 of gate:config-contract fails the build on byte-inequality. Every other
+// repository. `config_preflight.py` is vendored byte-identically into the credential broker and has
+// never drifted, because check 2 of gate:config-contract fails the build on byte-inequality. Every other
 // multiply-written fact in the tree either has drifted or is one edit away — the 2026-09-03 SSOT
 // survey found an entity slug with three implementations that already resolve a non-ASCII name to
 // two different filenames, a "live meeting" status set with ten declarations and four memberships,
@@ -2106,10 +2123,61 @@ function gateBrainMeetings() {
   return true;
 }
 
+const GATES = {
+  readme: gateReadme,
+  "lite-makefile": gateLiteMakefile,
+  "docs-version": gateDocsVersion,
+  "product-version": gateProductVersion,
+  "docs-links": gateDocsLinks,
+  dataflow: gateDataflow,
+  calm: gateCalm,
+  isolation: gateIsolation,
+  "isolation-py": gateIsolationPy,
+  exports: gateExports,
+  graph: gateGraph,
+  "graph-py": gateGraphPy,
+  schema: gateSchema,
+  "contract-version": gateContractVersion,
+  "config-contract": gateConfigContract,
+  "db-schema": gateDbSchema,
+  "db-budget": gateDbBudget,
+  python: gatePython,
+  stack: gateStack,
+  node: gateNode,
+  health: gateHealth,
+  access: gateAccess,
+  tracing: gateTracing,
+  replay: gateReplay,
+  telemetry: gateTelemetry,
+  eval: gateEval,
+  licenses: gateLicenses,
+  "image-licenses": gateImageLicenses,
+  "runtime-parity": gateRuntimeParity,
+  compose: gateCompose,
+  "execution-env": gateExecutionEnv,
+  "test-isolation": gateTestIsolation,
+  "arch-report": gateArchReport,
+  capabilities: gateCapabilities,
+  "compose-stress": gateComposeStress,
+  "compose-chaos": gateComposeChaos,
+  "bank-profile": gateBankProfile,
+  "eval-baseline": gateEvalBaseline,
+  "contract-conformance": gateContractConformance,
+  "domain-doors": gateDomainDoors,
+  "image-sources": gateImageSources,
+  "fact-parity": gateFactParity,
+  "vendor-payload": gateVendorPayload,
+  "host-demands": gateHostDemands,
+  "brain-meetings": gateBrainMeetings,
+  "brain-packages": gateBrainPackages,
+  "brain-install": gateBrainInstall,
+  "brain-sealed": gateBrainSealed,
+};
+
 const which = process.argv[2] || "all";
 
 // `seal` (not a gate) — (re)freeze the current published contracts into meetings/shared/checks/seals/contracts.json.
-// Run when sealing Stage 1 or when re-sealing a back-compatible change (contract review).
+// Run when re-sealing a back-compatible change (contract review).
 if (which === "seal") {
   const seal = {};
   for (const d of contractVersionDirs().sort()) seal[rel(d).replace(/\\/g, "/")] = schemaHash(d);
@@ -2117,14 +2185,15 @@ if (which === "seal") {
   console.log(`sealed ${Object.keys(seal).length} contract(s) → ${rel(SEAL_FILE)}`);
   process.exit(0);
 }
-// `seal-schema` (not a gate) — freeze the current DB schema (tables+columns) into meetings/shared/checks/seals/schema.json.
+// `seal-schema` (not a gate) — freeze the current DB schema (tables, columns, indexes, constraints) into meetings/shared/checks/seals/schema.json.
 // Run ONLY after a deliberately-reviewed model change (the diff of meetings/shared/checks/seals/schema.json IS the review).
 if (which === "seal-schema") {
   const digest = execSync("python3 shared/checks/tree/schema_digest.py", { cwd: ROOT }).toString();
   writeFileSync(SCHEMA_SEAL, digest.endsWith("\n") ? digest : digest + "\n");
   const flat = _flattenSchema(JSON.parse(digest));
   const tables = new Set(Object.keys(flat).map((k) => k.split(".")[0]));
-  console.log(`sealed DB schema — ${Object.keys(flat).length} columns across ${tables.size} table(s) → ${rel(SCHEMA_SEAL)}`);
+  const extra = Object.keys(flat).filter((k) => k.split(".").pop().startsWith("__")).length;
+  console.log(`sealed DB schema — ${Object.keys(flat).length - extra} columns and ${extra} index and constraint entries across ${tables.size} table(s) → ${rel(SCHEMA_SEAL)}`);
   process.exit(0);
 }
 // `seal-arch` (not a gate) — stamp the chart's canonical hash as the new asserted-true baseline.
@@ -2169,6 +2238,10 @@ if (which === "fast") {
 }
 const run = which === "all" ? Object.keys(GATES) : which.split(",");
 if (run.some((g) => !GATES[g])) { console.error(`unknown gate: ${which}`); process.exit(2); }
+// Every gate reads the tree under the folder it is run from, and one that finds nothing there to read is
+// green, so a run from outside a checkout says so.
+if (!existsSync(join(ROOT, "shared", "checks", "gates.mjs")))
+  console.error(`⚠ gates: ${ROOT} holds no shared/checks/gates.mjs — it is not the root of a checkout, and a gate that finds nothing to read there is green. Run from the root of the checkout.`);
 console.log(`\n▶ gates: ${run.join(", ")}`);
 const ok = run.map((g) => { const green = GATES[g](); if (!green) console.error(`✗ gate:${g} FAILED`); return green; }).every(Boolean);
 console.log(ok ? "\n✅ gates green\n" : "\n❌ gates failed\n");

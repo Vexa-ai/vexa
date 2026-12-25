@@ -9,16 +9,16 @@ import asyncio
 import json
 from datetime import datetime, timezone
 from typing import Any, Optional
-from urllib.parse import urlsplit
 
 from vexa_meeting_api.bots.lifecycle.callbacks.ports import CallbackParts
 from vexa_meeting_api.bots.lifecycle.sink import StatusChange
 from vexa_meeting_api.bots.lifecycle.status_webhook import build_status_change_envelope, build_typed_envelope
 from vexa_meeting_api.events import bus
 from vexa_meeting_api.events.webhooks import (
-    build_delivery_record,
     clean_meeting_data,
     deliver_pre_active,
+    deliver_to_customer,
+    delivery_level,
     track_send,
 )
 from vexa_meeting_api.machinery.infra.logs import log_event
@@ -29,9 +29,12 @@ TERMINAL_EVENTS = ("meeting.completed", "bot.failed")
 
 
 async def announce(parts: CallbackParts, change: StatusChange, status_change: dict, row: Optional[dict]) -> None:
-    """Send one real move to every recipient. `row` is None when the move did not reach its meeting row: then
-    only the operator's targets hear of it."""
-    typed = build_typed_envelope(change, meeting=meeting_projection(row) if row is not None else None)
+    """Send one real move to every recipient. `row` is None when no row has the session or the store refused
+    the write: then only the operator's targets hear of it. A move whose store could not be reached is not sent
+    here: the sender sends it again, and it is sent once it is stored."""
+    row_data = row.get("data") if row is not None and isinstance(row.get("data"), dict) else None
+    typed = build_typed_envelope(change, meeting=meeting_projection(row) if row is not None else None,
+                                 row_data=row_data)
     if typed is not None:
         parts.recent.typed.append(typed)
     await _publish_to_events_api(typed, row)
@@ -39,7 +42,7 @@ async def announce(parts: CallbackParts, change: StatusChange, status_change: di
     # Beside the customer's webhook, not before it: a dead operator target must not delay the customer.
     operator_send = asyncio.ensure_future(_deliver_to_operator(parts, change, typed, row))
     _start_operator_status_send(parts, change, row)
-    await _deliver_to_customer(parts, (status_change, typed), row)
+    await deliver_to_customer(parts.webhooks, parts.delivery_ledger, row, (status_change, typed), span=SPAN)
     if typed is not None and typed.get("event_type") == "meeting.started":
         # Not the last word on the meeting: the bot's answer and the live status do not wait for it.
         _hold(parts, operator_send)
@@ -78,19 +81,26 @@ async def _publish_to_events_api(typed: Optional[dict], row: Optional[dict]) -> 
     """Hand the start and the completion to the events API for the meeting's owner.
 
     The event ids are the ones a calendar meeting's own flow uses, so whichever arrives second is dropped
-    there. A publish that fails is dropped here: no meeting depends on it.
+    there. A publish that fails is dropped here, with a warning where an events API is configured: no meeting
+    depends on it.
     """
     meeting = (typed.get("data") or {}).get("meeting") if typed is not None and row is not None else None
     if not isinstance(meeting, dict) or meeting.get("user_id") is None:
         return
     who = (meeting.get("id"), meeting.get("native_meeting_id"), meeting.get("platform"), meeting["user_id"])
+    event_type = typed.get("event_type")
     try:
-        if typed.get("event_type") == "meeting.started":
-            await bus.publish_meeting_started(*who)
-        elif typed.get("event_type") == "meeting.completed":
-            await bus.publish_meeting_completed(*who, meeting.get("completion_reason"))
+        if event_type == "meeting.started":
+            landed = await bus.publish_meeting_started(*who)
+        elif event_type == "meeting.completed":
+            landed = await bus.publish_meeting_completed(*who, meeting.get("completion_reason"))
+        else:
+            return
     except Exception:  # noqa: BLE001
-        pass
+        landed = False
+    if not landed and bus.events_api_configured():
+        log_event("events_api_publish_failed", audience="system", level="warning", span=SPAN,
+                  meeting_id=str(meeting.get("id")), fields={"event_type": event_type})
 
 
 async def _deliver_to_operator(parts: CallbackParts, change: StatusChange, typed: Optional[dict],
@@ -108,7 +118,7 @@ async def _deliver_to_operator(parts: CallbackParts, change: StatusChange, typed
         for target, result in named:
             if result is None or result.status == "suppressed":
                 continue    # this target does not take the event: nothing was sent
-            log_event("system_webhook_delivery", audience="system", level=_level(result), span=SPAN,
+            log_event("system_webhook_delivery", audience="system", level=delivery_level(result), span=SPAN,
                       meeting_id=meeting_id,
                       fields={"outcome": result.status, "event_type": typed.get("event_type"),
                               "status_code": result.status_code, "target": target})
@@ -143,52 +153,6 @@ def _hold(parts: CallbackParts, send: "asyncio.Future") -> None:
     parts.sends_in_flight.add(send)
     send.add_done_callback(parts.sends_in_flight.discard)
     track_send(send)
-
-
-async def _deliver_to_customer(parts: CallbackParts, envelopes: tuple, row: Optional[dict]) -> None:
-    """Send each envelope to the address the meeting carries, signed with its secret and filtered by the
-    events it asked for."""
-    if parts.webhooks is None or row is None:
-        return
-    data = row.get("data") if isinstance(row.get("data"), dict) else {}
-    url = data.get("webhook_url")
-    if not url:
-        return
-    for envelope in envelopes:
-        if envelope is None:
-            continue
-        try:
-            result = await parts.webhooks.deliver(
-                url, envelope, data.get("webhook_secret"),
-                events_config=data.get("webhook_events"), label=f"meeting:{row.get('id')}")
-            await _tell_outcome(parts, row, envelope, webhook_target_host(url), result)
-        except Exception as e:  # noqa: BLE001
-            _warn("webhook_deliver_failed", error=str(e))
-
-
-async def _tell_outcome(parts: CallbackParts, row: dict, envelope: dict, host: str, result: Any) -> None:
-    """Log each outcome, and write it to the ledger the customer reads: a webhook that was not sent must be
-    tellable from one that arrived."""
-    log_event("webhook_delivery", audience="system", level=_level(result), span=SPAN, meeting_id=row.get("id"),
-              fields={"outcome": result.status, "event_type": envelope.get("event_type"), "target_host": host,
-                      "status_code": result.status_code, "error": result.error})
-    if parts.delivery_ledger is None:
-        return
-    try:
-        await parts.delivery_ledger.record(row.get("user_id"), build_delivery_record(
-            event_type=envelope.get("event_type"), event_id=envelope.get("event_id"), target_host=host,
-            outcome=result.status, status_code=result.status_code, meeting_id=row.get("id")))
-    except Exception as e:  # noqa: BLE001
-        _warn("webhook_ledger_failed", error=str(e))
-
-
-def webhook_target_host(url: str) -> str:
-    """The host of a customer's webhook address, the only part that is logged: the path or query can carry a
-    token."""
-    try:
-        return urlsplit(url).hostname or "?"
-    except Exception:  # noqa: BLE001
-        return "?"
 
 
 async def _publish_live_status(live: Any, change: StatusChange, row: dict) -> None:
@@ -247,10 +211,6 @@ async def _mark_transcript_stream(live: Any, change: StatusChange, row: dict) ->
 
 def _iso(value: Any) -> Any:
     return value.isoformat() if hasattr(value, "isoformat") else value
-
-
-def _level(result: Any) -> str:
-    return "info" if result.status == "delivered" else "warning"
 
 
 def _warn(event: str, **fields: Any) -> None:

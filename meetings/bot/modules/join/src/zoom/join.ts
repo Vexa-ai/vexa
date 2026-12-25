@@ -25,6 +25,8 @@ import { buildZoomWebClientUrl } from "./url";
 export const ZOOM_PREJOIN_HELD = 'zoom_prejoin_held';
 export const ZOOM_NAME_INPUT_MISSING = 'name_input_missing';
 export const ZOOM_APP_ONLY = 'zoom_app_only';
+/** Zoom showed its error page until the wait ran out, and its text did not say why. */
+export const ZOOM_ERROR_PAGE = 'zoom_error_page';
 
 /** Drive the page from the invite link to the click on Join. Reports "joining" once the pre-join is up. */
 export async function joinZoomMeeting(
@@ -57,9 +59,9 @@ export async function joinZoomMeeting(
 }
 
 /**
- * Open the web client and read the page until it shows the name field. A host who has not started and
- * a hold page are waited out within join_policy zoom.hostNotStartedMaxWaitMs; a sign-in page ends a
- * guest's join at once. A signed-in bot does not need the name field.
+ * Open the web client and read the page until it shows the name field. Zoom's error page (a wrong link or a
+ * host who has not started) and a hold page are waited out within join_policy zoom.hostNotStartedMaxWaitMs; a sign-in page
+ * ends a guest's join at once. A signed-in bot does not need the name field.
  */
 async function openPreJoin(page: Page, meetingUrl: string, botConfig: BotConfig): Promise<void> {
   // Authenticated mode: the caller hands in a persistent context already signed in to
@@ -124,11 +126,13 @@ async function openPreJoin(page: Page, meetingUrl: string, botConfig: BotConfig)
       break;
     }
 
-    if (state.kind === 'host_not_started') {
+    // Waited out: the error page may be a meeting that has not started yet. When the wait runs out, only what
+    // the page said is reported.
+    if (state.kind === 'error_page') {
       if (Date.now() - startTime >= joinPolicy().zoom.hostNotStartedMaxWaitMs) {
-        throw new Error('[Zoom Web] Host did not start the meeting within the wait timeout');
+        throw new Error(`[Zoom Web] ${ZOOM_ERROR_PAGE}: Zoom showed its error page for the whole wait; it does not say whether the link is wrong or the meeting has not started; ${describeZoomPreJoin(snapshot)}`);
       }
-      log(`[Zoom Web] Host not started yet (title="${snapshot?.title}"). Retrying in ${joinPolicy().zoom.hostNotStartedRetryMs / 1000}s...`);
+      log(`[Zoom Web] Zoom shows its error page: a wrong link or a meeting not started yet (${describeZoomPreJoin(snapshot)}). Retrying in ${joinPolicy().zoom.hostNotStartedRetryMs / 1000}s...`);
       await page.waitForTimeout(joinPolicy().zoom.hostNotStartedRetryMs);
       await gotoMeetingPage(page, webClientUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
       navigatedAt = Date.now();
@@ -226,7 +230,10 @@ async function grantAudioPermission(page: Page): Promise<void> {
   }
 }
 
-/** Fill the passcode field when the page shows one. Throws passcode_required when none was given. */
+/**
+ * Fill the passcode field when the page shows one. Without a passcode the meeting can never be entered, so it ends
+ * the join for good: a denial whose message leads with passcode_required.
+ */
 async function fillPasscodeIfAsked(page: Page, botConfig: BotConfig): Promise<void> {
   // Some meetings show a passcode-entry pre-join page that includes a
   // passcode input ABOVE the name input. If a passcode field is visible
@@ -234,6 +241,8 @@ async function fillPasscodeIfAsked(page: Page, botConfig: BotConfig): Promise<vo
   // visible but we have NO passcode, fail fast with a structured reason —
   // the join button stays disabled forever and the bot would otherwise
   // sit on the pre-join page indefinitely.
+  // A saved account that Zoom sent to its sign-in page sees that page's password field, which asks for no passcode.
+  if (botConfig.authenticated && isZoomSignInPage(await readZoomPreJoinSnapshot(page))) return;
   const passcodeInputSelector = 'input[placeholder*="passcode" i], input[placeholder*="password" i], input[type="password"]';
   const hasPasscodeField = await page.locator(passcodeInputSelector).first().isVisible({ timeout: 1000 }).catch(() => false);
   if (hasPasscodeField) {
@@ -242,7 +251,7 @@ async function fillPasscodeIfAsked(page: Page, botConfig: BotConfig): Promise<vo
       await page.locator(passcodeInputSelector).first().fill(passcode);
       log(`[Zoom Web] Filled passcode field`);
     } else {
-      throw new Error('[Zoom Web] passcode_required: meeting requires a passcode but botConfig.passcode is empty; pass passcode to the embedder or include ?pwd=... in the meeting URL');
+      throw new AdmissionError('denial', '[Zoom Web] passcode_required: meeting requires a passcode but botConfig.passcode is empty; pass passcode to the embedder or include ?pwd=... in the meeting URL');
     }
   }
 }

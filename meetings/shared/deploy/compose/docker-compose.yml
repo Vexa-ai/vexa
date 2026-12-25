@@ -1,19 +1,17 @@
 name: vexa-v012
-# v0.12 control plane (P4). The carved analog of meetings/shared/deploy/compose/docker-compose.yml (0.11):
-# postgres:17 + valkey:8 + storage (versitygw) + storage-init infra, then the four long-running Python services —
-# admin-api · runtime · meeting-api · gateway — each building its own slim uv-based image.
-# Improvement over 0.11: EVERY service carries a healthcheck and depends_on waits on
+# The meeting services on one host: postgres:17 + valkey:8 + storage (versitygw) + storage-init infra, then
+# the services — admin-api · runtime · meeting-api · gateway · mcp · dashboard · credential-broker · livekit —
+# and the one-shot jobs that migrate the schema and make the keys.
+# EVERY service carries a healthcheck and depends_on waits on
 # `condition: service_healthy` so the bring-up is ordered + observable.
 #
-# Bot is NOT a compose service: runtime spawns vexaai/vexa-bot:v012 (BROWSER_IMAGE) on demand via the
-# mounted /var/run/docker.sock. That published ~3.6GB image is a REFERENCE here, never built.
+# The bot is not a compose service: the runtime starts one BROWSER_IMAGE container
+# (vexaai/vexa-bot:${IMAGE_TAG}) per meeting through the mounted /var/run/docker.sock.
 
 services:
   # ─── Infrastructure ───────────────────────────────────────────────────────────────────────────
   redis:
-    # Valkey (Linux Foundation BSD-3 fork of Redis 7.2.4): parity with the Lite witness surface
-    # and off source-available Redis ≥7.4 (RSALv2/SSPLv1). Wire-compatible (RESP) — the service
-    # name, REDIS_URL, and every consumer stay put; only the engine changes (#653).
+    # Valkey, BSD-3, speaks Redis's protocol: the service name and REDIS_URL stay "redis".
     image: valkey/valkey:8-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
     # A PASSWORD ON THE DEFAULT USER, and none is no start. The services connect with it; a spawned
     # bot never sees it — each connects as a Redis user of its own, limited to its own
@@ -46,11 +44,9 @@ services:
 
   postgres:
     image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
-    # NO DEFAULT PASSWORD, and a published one refuses the start. `postgres` shipped here as the
-    # fallback and in .env.example, so every stack nobody configured shared one database password
-    # anyone could read. mint-dev-env.sh (`make up` / `make all`) mints DB_PASSWORD into .env. An
-    # install initialised with the old value must rotate it first — see the refusal message and
-    # https://docs.vexa.ai/deployment#one-time-steps-after-upgrading.
+    # No default password, and a published one refuses the start. mint-dev-env.sh (`make up` /
+    # `make all`) mints DB_PASSWORD into .env. An older install rotates it first — see the refusal
+    # message and https://docs.vexa.ai/deployment#one-time-steps-after-upgrading.
     entrypoint:
       - /bin/sh
       - -c
@@ -225,6 +221,7 @@ services:
       # Whether a bot also keeps the raw sound, captions and speaker events of its meeting in the bucket,
       # recorded or not (see .env.example). Empty = it does.
       - VEXA_CAPTURE_SIGNAL_DEFAULT=${VEXA_CAPTURE_SIGNAL_DEFAULT:-}
+      - VEXA_CAPTURE_SIGNAL_TERMS=${VEXA_CAPTURE_SIGNAL_TERMS:-}
       # Unproven features (VEXA_FEATURES): identity answers `public_profiles` (by name only; `all` does not).
       - VEXA_FEATURES=${VEXA_FEATURES:-}
       # identity resolves a delegation token (vxd_, delegation.v1) in /internal/validate, so the gateway
@@ -319,6 +316,7 @@ services:
       # the bot defaults; runtime forwards configured values to spawned bot containers.
       - BOT_ALONE_SILENCE_WINDOW_MS=${BOT_ALONE_SILENCE_WINDOW_MS:-}
       - BOT_NEVER_HEARD_WINDOW_MS=${BOT_NEVER_HEARD_WINDOW_MS:-}
+      - BOT_PEOPLE_STILL_HERE_WINDOW_MS=${BOT_PEOPLE_STILL_HERE_WINDOW_MS:-}
       - BOT_MAX_ACTIVE_MS=${BOT_MAX_ACTIVE_MS:-}
       - RUNTIME_STOPPED_RETENTION_SEC=${RUNTIME_STOPPED_RETENTION_SEC:-0}
       - BOT_SPEAKER_MIN_AUDIO_SEC=${BOT_SPEAKER_MIN_AUDIO_SEC:-}
@@ -336,6 +334,7 @@ services:
       - BOT_LANGUAGE_RECHECK_SEC=${BOT_LANGUAGE_RECHECK_SEC:-}
       - VEXA_MISSED_OPEN_MS=${VEXA_MISSED_OPEN_MS:-}
       - VEXA_CAPTURE_SIGNAL_MAX_BYTES=${VEXA_CAPTURE_SIGNAL_MAX_BYTES:-}
+      - VEXA_CAPTURE_SIGNAL_PART_BYTES=${VEXA_CAPTURE_SIGNAL_PART_BYTES:-}
       - VEXA_SCREENSHOT_DIR=${VEXA_SCREENSHOT_DIR:-}
       - VEXA_GOOGLE_JOIN_MAX_KNOCKS=${VEXA_GOOGLE_JOIN_MAX_KNOCKS:-}
       - VEXA_GOOGLE_REKNOCK_BACKOFF_MS=${VEXA_GOOGLE_REKNOCK_BACKOFF_MS:-}
@@ -404,6 +403,7 @@ services:
       - RUNTIME_DISCORD_BOT_MEMORY_MB
       - SIGNED_IN_BROWSER_IMAGE
       - RUNTIME_BOT_SECRET_FILE
+      - RUNTIME_BROWSER_SESSION_SUBDOMAIN
       - VEXA_BOT_FAILURE_LOGS
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Spawned workloads never join the control-plane network. A meeting bot joins `bots`
@@ -428,9 +428,8 @@ services:
 
   meeting-api:
     build:
-      # Wider context (the v0.12 carve root) than the other services: meeting_api validates at the
-      # seam and loads the sealed invocation/lifecycle/webhook/runtime/schedule schemas BY PATH, so
-      # those frozen contract files are vendored into the image (see the Dockerfile).
+      # meeting_api loads the sealed invocation/lifecycle/webhook/runtime/schedule schemas by path;
+      # its Dockerfile copies them into the image.
       context: ../../../..
       dockerfile: meetings/meeting-api/Dockerfile
     image: vexaai/vexa-meeting-api:${IMAGE_TAG:-dev}
@@ -462,14 +461,24 @@ services:
       # As on admin-api: whether a bot also keeps the raw sound, captions and speaker events of its meeting in the bucket,
       # recorded or not (see .env.example). Empty = it does.
       - VEXA_CAPTURE_SIGNAL_DEFAULT=${VEXA_CAPTURE_SIGNAL_DEFAULT:-}
+      - VEXA_CAPTURE_SIGNAL_TERMS=${VEXA_CAPTURE_SIGNAL_TERMS:-}
       # The background sweeps' internal lookups: auto-join fetches per-user spawn context
       # (/internal/users/{id}/bot-context) and calendar sync discovers connected ICS feeds
-      # (/internal/calendar-configs). Unset -> calendar sync no-ops, auto-join spawns uncapped.
+      # (/internal/calendar-configs). Unset -> calendar sync no-ops, and auto-join starts no bot unless
+      # AUTO_JOIN_ALLOW_UNCAPPED=1.
       - ADMIN_API_URL=http://admin-api:8001
       # Internal calendar-feed hosts/networks, and the deployment's auto-join block list (see .env.example).
       - VEXA_CALENDAR_FEED_ALLOW=${VEXA_CALENDAR_FEED_ALLOW:-}
       - CALENDAR_MAX_ICS_BYTES=${CALENDAR_MAX_ICS_BYTES:-10485760}
       - VEXA_AUTO_JOIN_BLOCK=${VEXA_AUTO_JOIN_BLOCK:-}
+      # After how many days a finished meeting is erased (see .env.example). Empty: never.
+      - MEETING_RETENTION_DAYS=${MEETING_RETENTION_DAYS:-}
+      - MEETING_RETENTION_SWEEP_INTERVAL_S=${MEETING_RETENTION_SWEEP_INTERVAL_S:-3600}
+      - SIGNAL_TAPE_MAX_AGE_DAYS=${SIGNAL_TAPE_MAX_AGE_DAYS:-}
+      - SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS=${SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS:-}
+      - SIGNAL_TAPE_KEEP_DAYS=${SIGNAL_TAPE_KEEP_DAYS:-}
+      - SIGNAL_TAPE_FAULT_DAYS=${SIGNAL_TAPE_FAULT_DAYS:-}
+      - VEXA_CAPTURE_SIGNAL_NOTICE=${VEXA_CAPTURE_SIGNAL_NOTICE:-}
       # Internal meeting hosts/networks a bot may join (an on-prem Jitsi; see .env.example).
       - VEXA_MEETING_HOST_ALLOW=${VEXA_MEETING_HOST_ALLOW:-}
       # Who may send a bot to a Discord voice channel (see .env.example). Empty: Discord is off.
@@ -531,8 +540,11 @@ services:
       - CALL_EMPTY_GRACE_SEC=${CALL_EMPTY_GRACE_SEC:-30}
       - CALL_FIRST_JOIN_TIMEOUT_SEC=${CALL_FIRST_JOIN_TIMEOUT_SEC:-30}
       - CALL_MAX_PARTICIPANTS=${CALL_MAX_PARTICIPANTS:-50}
+      - VEXA_PARTICIPANT_AUDIO=${VEXA_PARTICIPANT_AUDIO:-false}
+      - VEXA_ZOOM_LEAVE_OUT=${VEXA_ZOOM_LEAVE_OUT:-false}
       - CALL_TRANSCRIPTION_SWITCHABLE=${CALL_TRANSCRIPTION_SWITCHABLE:-false}
       - CALL_TRANSCRIBE_SHARED_SCREEN=${CALL_TRANSCRIBE_SHARED_SCREEN:-true}
+      - CALL_OWN_SERVERS=${CALL_OWN_SERVERS:-false}
       - VEXA_SERVICE_AUTHORITY_SECRET=${VEXA_SERVICE_AUTHORITY_SECRET:-}
       - VEXA_SYSTEM_WEBHOOK_URL=${VEXA_SYSTEM_WEBHOOK_URL:-}
       - VEXA_SYSTEM_WEBHOOK_SECRET=${VEXA_SYSTEM_WEBHOOK_SECRET:-}
@@ -540,22 +552,26 @@ services:
       - VEXA_SYSTEM_WEBHOOK_TIMEOUT_S=${VEXA_SYSTEM_WEBHOOK_TIMEOUT_S:-10}
       - VEXA_SYSTEM_WEBHOOK_TARGETS=${VEXA_SYSTEM_WEBHOOK_TARGETS:-}
       - VEXA_SYSTEM_WEBHOOK_TARGET_SECRETS=${VEXA_SYSTEM_WEBHOOK_TARGET_SECRETS:-}
+      # Who read which meeting, transcript or recording (see .env.example). Off unless it is switched on.
+      - READ_LOG_ENABLED=${READ_LOG_ENABLED:-false}
+      - READ_LOG_STRICT=${READ_LOG_STRICT:-false}
+      - READ_LOG_KEEP_DAYS=${READ_LOG_KEEP_DAYS:-}
+      - READ_LOG_DATABASE_URL=${READ_LOG_DATABASE_URL:-}
       # The longest time a bot stays in a meeting: a longer time in a request's automatic_leave is shortened to it.
       - BOT_MAX_ACTIVE_MS=${BOT_MAX_ACTIVE_MS:-}
       # Voice notes (/minutes/voice-notes): the longest note in seconds of audio, and the idle wait.
       - VOICE_NOTE_MAX_DURATION_SEC=${VOICE_NOTE_MAX_DURATION_SEC:-1800}
       - VOICE_NOTE_IDLE_TIMEOUT_SEC=${VOICE_NOTE_IDLE_TIMEOUT_SEC:-120}
-      # The meetings→flows publish edge (config.v1 publish-edge, vexa_meeting_api/events/bus.py) —
-      # meeting-api telling flows a bot it dispatched went active / completed, best-effort and
-      # swallowed on failure, the same as admin-api's onboarding.completed edge just below it in
-      # spirit (this file has no admin-api block above to point at, so: meetings/shared/deploy/compose/
-      # docker-compose.yml's admin-api service, VEXA_FLOWS_API_URL line). Empty here is the no-flows
-      # profile — a deployment with no flows domain still runs meetings exactly as one with a
-      # flows domain does, and the fact stays out of `whats_waiting` rather than the boot refusing.
+      # Where meeting-api tells a flows engine that a bot it sent went active or completed
+      # (vexa_meeting_api/events/bus.py), best effort, like admin-api's VEXA_FLOWS_API_URL above.
+      # Empty: no flows engine, and meetings run exactly as with one.
       - VEXA_FLOWS_API_URL=${VEXA_FLOWS_API_URL:-}
       - VEXA_FLOWS_API_KEY=${VEXA_FLOWS_API_KEY:-}
       # Self-hosted Jitsi hostnames (comma-separated) recognized in pasted + calendar links.
       - VEXA_JITSI_HOSTS=${VEXA_JITSI_HOSTS:-}
+      # Jitsi servers whose videobridge may send a room's sound (see .env.example).
+      - VEXA_JITSI_SERVERS=${VEXA_JITSI_SERVERS:-}
+      - VEXA_JITSI_BRIDGE_MAX_MESSAGES_PER_SEC=${VEXA_JITSI_BRIDGE_MAX_MESSAGES_PER_SEC:-0}
       - VEXA_NEXTCLOUD_HOSTS=${VEXA_NEXTCLOUD_HOSTS:-}
       - S3_ENDPOINT=${S3_ENDPOINT:-}
       - S3_ACCESS_KEY=${S3_ACCESS_KEY:-}
@@ -587,6 +603,7 @@ services:
       - AUTO_JOIN_LEAD_S=${AUTO_JOIN_LEAD_S:-}
       - AUTO_JOIN_GRACE_S=${AUTO_JOIN_GRACE_S:-}
       - AUTO_JOIN_RETRY_BACKOFF_S=${AUTO_JOIN_RETRY_BACKOFF_S:-}
+      - AUTO_JOIN_ALLOW_UNCAPPED=${AUTO_JOIN_ALLOW_UNCAPPED:-}
       - VEXA_LOBBY_BUDGET_S=${VEXA_LOBBY_BUDGET_S:-}
       - REDIS_WORKLOAD_ACL=${REDIS_WORKLOAD_ACL:-per-workload}
       - CALENDAR_SYNC_INTERVAL_S=${CALENDAR_SYNC_INTERVAL_S:-}
@@ -935,8 +952,9 @@ services:
   # ─── Connections: the credential broker (credential-broker.v1, ADR-0040) ────────────────────────
   # One-shot: generates the bots role key and the store key, each into its own volume, the first
   # time the stack starts, and leaves them alone afterwards. meeting-api mounts the bots key only,
-  # the broker both. To rotate a key, remove its volume and restart the stack (rotating the store
-  # key also makes every saved sign-in unreadable: sign the bot accounts in again).
+  # the broker both. To rotate a key, remove its volume and restart the stack. To rotate the store
+  # key, remove connections-state with it: a store whose every row was written under another key
+  # keeps the broker not ready. Every stored credential is then gone: reconnect them.
   connections-keys:
     # Same image as credential-broker (its Python is all this needs); the build is repeated so a
     # fresh `up --build` resolves it locally whichever of the two compose creates first.
@@ -1052,6 +1070,8 @@ services:
           port_range_end: ${LIVEKIT_UDP_PORT_END:-50100}
           use_external_ip: ${LIVEKIT_USE_EXTERNAL_IP:-false}
           node_ip: "${LIVEKIT_NODE_IP:-}"
+          # Empty: LiveKit names public STUN servers (Google, Twilio) to every browser and may ask them itself.
+          stun_servers: [${LIVEKIT_STUN_SERVERS:-}]
         turn:
           enabled: ${LIVEKIT_TURN_ENABLED:-false}
           udp_port: 3478
@@ -1059,6 +1079,12 @@ services:
           cert_file: /etc/livekit/turn/tls.crt
           key_file: /etc/livekit/turn/tls.key
           domain: "${LIVEKIT_TURN_DOMAIN:-}"
+          # LiveKit relays to no private address. On a private network its own address is one, so that
+          # single address is allowed, and nothing else inside the network.
+          allow_restricted_peer_cidrs: [${LIVEKIT_NODE_IP:+"${LIVEKIT_NODE_IP}/32"}]
+        # Somebody put out of a call cannot come back with the token they hold.
+        token_revocation:
+          enabled: true
         room:
           auto_create: false
     healthcheck:

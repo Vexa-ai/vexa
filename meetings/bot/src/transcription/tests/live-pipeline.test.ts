@@ -135,6 +135,41 @@ async function main(): Promise<void> {
     check('stop: no further engine attempts after stop (timer cancelled)', attempts === afterStart, `after=${afterStart} now=${attempts}`);
   }
 
+  // 6b) stop() while capture still starts: what it attached is taken down, and neither recording nor engine starts.
+  {
+    const cap: Spy = { started: 0, stopped: 0 }, rec: Spy = { started: 0, stopped: 0 };
+    const engine = fakeEngine();
+    let attach = (): void => {};
+    const live = createLivePipeline({
+      startCapture: async () => { await new Promise<void>((r) => { attach = r; }); return okThunk(cap)(); },
+      startRecording: okThunk(rec), engine, onFault: () => {},
+    });
+    const starting = live.start();
+    await live.stop();
+    attach();
+    await starting;
+    check('stopped while starting: capture is taken down', cap.started === 1 && cap.stopped === 1);
+    check('stopped while starting: no recording, no engine', rec.started === 0 && engine.starts === 0);
+  }
+
+  // 6c) stop() while the recording still attaches: the recording is taken down too.
+  {
+    const cap: Spy = { started: 0, stopped: 0 }, rec: Spy = { started: 0, stopped: 0 };
+    const engine = fakeEngine();
+    let attach = (): void => {};
+    const live = createLivePipeline({
+      startCapture: okThunk(cap), engine, onFault: () => {},
+      startRecording: async () => { await new Promise<void>((r) => { attach = r; }); return okThunk(rec)(); },
+    });
+    const starting = live.start();
+    await tick(5);
+    await live.stop();
+    attach();
+    await starting;
+    check('stopped while the recording attaches: it is taken down, once each', rec.stopped === 1 && cap.stopped === 1);
+    check('stopped while the recording attaches: no engine', engine.starts === 0);
+  }
+
   // 7) serr: full-fidelity serialization — the A1 fix for the {isTrusted:true} fidelity loss.
   {
     const e = new Error('config.json not found');

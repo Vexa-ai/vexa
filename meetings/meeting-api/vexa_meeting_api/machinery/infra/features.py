@@ -2,7 +2,8 @@
 
 Identity and the MCP service answer by the same parse rules; a domain may not import another, so each
 keeps its own copy, and ``vexa_meeting_api/bots/bot_accounts/tests/test_feature_switch.py`` pins this one's cases. The names asked here: ``browser_bots`` (``bot_accounts/``),
-``meeting_upload`` (``upload/``), ``recording_transcribe`` and ``recording_retranscribe`` (``transcribe/``):
+``meeting_upload`` (``upload/``), ``recording_transcribe`` and ``recording_retranscribe`` (``transcribe/``);
+``room_voices`` (``transcribe/voices.py``, and a voice note's start) answers ``named``, which ``all`` does not reach:
 
     empty or unset    every feature off (the release default)
     ``all``           every feature on (a dev stack)
@@ -31,6 +32,16 @@ def switched_on(name: str, env: Optional[Mapping[str, str]] = None) -> bool:
         token = token.lstrip("-+").strip()
         if token in ("all", name):
             on = value
+    return on
+
+
+def named(name: str, env: Optional[Mapping[str, str]] = None) -> bool:
+    """Whether ``VEXA_FEATURES`` names ``name`` itself: ``all`` does not switch it on, and ``-name`` takes it back."""
+    raw = str((env if env is not None else os.environ).get(ENV) or "")
+    on = False
+    for token in (t.strip().lower() for t in raw.split(",")):
+        if token.lstrip("-+").strip() == name:
+            on = not token.startswith("-")
     return on
 
 

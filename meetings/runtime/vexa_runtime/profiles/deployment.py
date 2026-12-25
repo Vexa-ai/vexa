@@ -1,6 +1,6 @@
-"""Profile → Runnable registry. A `profile` is opaque in runtime.v1; the kernel resolves it to
+"""Profile → Runnable registry. A `profile` is opaque in runtime.v1; the Runtime resolves it to
 HOW to run it — an `image` (container backends) and/or a `command` (process backend / container
-override). The contract never sees this; it's kernel config (policy), per deployment.
+override). The contract never sees this; it's Runtime config (policy), per deployment.
 
 This is the REAL registry (it replaces the old `test-sleep` stub). It resolves the workload kinds
 the control plane spawns, derived from 0.11's `profiles.yaml`:
@@ -45,7 +45,7 @@ def _profile_scheduling(profile: str) -> PodScheduling:
     return pod_scheduling.from_env(_SCHEDULING_ENV_PREFIX[profile], os.environ)
 
 
-#: The profile a SIGNED-IN meeting bot and a browser session run as (prod rung MVP0): the meeting-bot
+#: The profile a SIGNED-IN meeting bot and a browser session run as: the meeting-bot
 #: profile with its own image, ``SIGNED_IN_BROWSER_IMAGE``. Registered only when that image is named, so
 #: a deployment that names none has exactly the profiles it had; every other bot keeps ``BROWSER_IMAGE``.
 SIGNED_IN_PROFILE = "meeting-bot-signed-in"
@@ -83,10 +83,10 @@ def _meeting_bot_profile(name: str, image: str, bot_tuning_env: dict,
             labels={CLASS_LABEL: "bot"},
             # The node an attempt ran on, for the join retry's placement (k8s only).
             node_name_env=NODE_NAME_ENV,
+            scheduling=_profile_scheduling("meeting-bot"),
             # As a process-backend child it joins no host group: it brings up its own
             # display and audio server (meetings/shared/deploy/lite/bin/vexa-bot-launch). It may create user
             # namespaces, which its browser's sandbox needs; no other child may.
-            scheduling=_profile_scheduling("meeting-bot"),
             user_namespaces=True,
             # The bot image runs as a non-root uid (Chromium will not sandbox a root browser).
             run_as_non_root=True,
@@ -110,6 +110,7 @@ def default_registry() -> ProfileRegistry:
         for key in (
             "BOT_ALONE_SILENCE_WINDOW_MS",
             "BOT_NEVER_HEARD_WINDOW_MS",
+            "BOT_PEOPLE_STILL_HERE_WINDOW_MS",
             "BOT_MAX_ACTIVE_MS",
             "BOT_SPEAKER_MIN_AUDIO_SEC",
             "BOT_SPEAKER_SUBMIT_INTERVAL_SEC",
@@ -124,6 +125,8 @@ def default_registry() -> ProfileRegistry:
             "BOT_STT_HOTWORDS",
             "BOT_STT_PROMPT",
             "BOT_LANGUAGE_RECHECK_SEC",
+            # The runtime's own stop grace: the bot's watchdog ends the process 2 s under it, before the kill.
+            "RUNTIME_STOP_GRACE_SEC",
             # Google Meet knock policy (2 Nov 2026): Meet refuses a share of anonymous knocks at random;
             # how many knocks, the extra wait between them and the guest-state wipe are deployment
             # settings, so they change without a new bot image (meetings/bot/modules/join refusal.ts).
@@ -132,14 +135,15 @@ def default_registry() -> ProfileRegistry:
             "VEXA_GOOGLE_REKNOCK_WIPE",
             # Whether bots accept, for the operator, that Google Meet records or transcribes the call.
             "VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE",
-            # The longest a mixed call waits for a turn's first words, the size one signal tape may reach,
-            # and the folder a bot writes its join pictures to.
+            # The longest a mixed call waits for a turn's first words, the size one signal tape may reach and
+            # the size of the parts its sound is sent in, and the folder a bot writes its join pictures to.
             "VEXA_MISSED_OPEN_MS",
             "VEXA_CAPTURE_SIGNAL_MAX_BYTES",
+            "VEXA_CAPTURE_SIGNAL_PART_BYTES",
             "VEXA_SCREENSHOT_DIR",
             # A failed bot's last console lines on its terminal callback (bot log-ring.ts).
             "VEXA_BOT_FAILURE_LOGS",
-                # How long the Teams speaker sensor holds a silent source active, in ms.
+            # How long the Teams speaker sensor holds a silent source active, in ms.
             "VEXA_CSRC_INACTIVE_MS",
             # off = a bot in a Teams call without a sound stream does not ask to enter a second time.
             "VEXA_TEAMS_SECOND_ENTRY",
@@ -148,18 +152,21 @@ def default_registry() -> ProfileRegistry:
             "RECORD_VIDEO", "RECORD_VIDEO_CODEC", "VIDEO_HWACCEL",
             # Keep the names and speaking times of the people in a finished meeting.
             "RETAIN_PARTICIPANTS",
-            # The bot's OpenAI-compatible TTS (#1866): a bot spawned with voice_agent_enabled speaks
+            # The bot's OpenAI-compatible TTS: a bot spawned with voice_agent_enabled speaks
             # through it. The token is a deployment credential, like the transcription token the
             # invocation carries; it is never logged and never put in the invocation.
             "TTS_SERVICE_URL",
             "TTS_API_TOKEN",
             "TTS_VOICE",
+            # The runtime's own wait between asking a bot to stop and killing it: the bot bounds its
+            # leaving 2 s under it (bot orchestrator/signals.ts).
+            "RUNTIME_STOP_GRACE_SEC",
         )
         if os.environ.get(key, "").strip()
     }
     # A Discord bot joins with the deployment's one bot token, so it is the deployment's setting and not a
     # field of the meeting's invocation. No other profile is given it.
-    discord_bot_env = {key: os.environ[key] for key in ("DISCORD_TOKEN", "BOT_MAX_ACTIVE_MS")
+    discord_bot_env = {key: os.environ[key] for key in ("DISCORD_TOKEN", "BOT_MAX_ACTIVE_MS", "BOT_STT_TIMEOUT_SEC")
                        if os.environ.get(key, "").strip()}
     nextcloud_env = {
         key: os.environ.get(key, "")

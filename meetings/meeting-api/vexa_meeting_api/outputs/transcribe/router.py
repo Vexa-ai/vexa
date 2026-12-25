@@ -1,4 +1,4 @@
-"""POST /meetings/{meeting_id}/transcribe, the sealed api.v1 route (#525).
+"""POST /meetings/{meeting_id}/transcribe, the sealed api.v1 route.
 
 The route either stores a transcript made from a completed meeting's recording or
 refuses with a typed reason. Fault→HTTP mapping lives
@@ -27,6 +27,8 @@ _FAULT_STATUS = {
     "no_recording": 404,          # prepared: a reasoned 404, never a 500
     "already_transcribed": 409,   # a meeting that has a transcript keeps it
     "already_running": 409,       # concurrent duplicate, the first run is still transcribing
+    "speaker_erased": 409,        # the recording has the voice of a person whose words were taken out
+    "speaker_refused": 409,       # somebody asked to be left out, and the erase of their words has not run yet
     "own_backend": 409,           # the caller's bots use their own endpoint, not this deployment's
     "changed": 409,               # the transcript was written to while the run worked
     "no_previous": 404,

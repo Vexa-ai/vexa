@@ -274,6 +274,173 @@ async def test_legacy_mixed_lane_confirmed_segment_keeps_the_hold(store, bus, re
     assert await redis_c.hlen(segments_hash_key(1)) == 1
 
 
+async def test_a_segment_rewritten_while_it_is_stored_is_stored_in_its_new_text(store, bus, redis_c):
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "draft")])["payload"]))
+    await consume_segments(store, bus)
+    key = segments_hash_key(1)
+
+    class RewrittenMeanwhile:
+        """The store, and a new text of the segment that reaches the hash while the old one is written."""
+
+        def __getattr__(self, name):
+            return getattr(store, name)
+
+        async def upsert_segments(self, meeting_id, segments):
+            await store.upsert_segments(meeting_id, segments)
+            seg = json.loads(await redis_c.hget(key, "s1"))
+            await redis_c.hset(key, "s1", json.dumps({**seg, "text": "final"}))
+
+    assert await flush_meeting_segments(redis_c, RewrittenMeanwhile(), 1, now=later()) == 1
+    assert _durable_texts(store) == ["draft"]
+    kept = await redis_c.hget(key, "s1")
+    assert kept is not None and json.loads(kept)["text"] == "final"
+
+    assert await flush_meeting_segments(redis_c, store, 1, now=later()) == 1
+    assert _durable_texts(store) == ["final"]
+    assert await redis_c.hlen(key) == 0
+
+
+async def test_a_transcript_deleted_between_the_check_and_the_write_is_not_written_back(store, bus, redis_c):
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "Hello")])["payload"]))
+    await consume_segments(store, bus)
+
+    class DeletedMeanwhile:
+        """The store, and the owner's delete, which lands after the flush asked whether it was deleted."""
+
+        def __getattr__(self, name):
+            return getattr(store, name)
+
+        async def upsert_segments(self, meeting_id, segments):
+            store._meetings[meeting_id]["data"]["artifact_deletion"] = {"state": "completed"}
+            return await store.upsert_segments(meeting_id, segments)
+
+    assert await flush_meeting_segments(redis_c, DeletedMeanwhile(), 1, now=later()) == 0
+    assert _durable_texts(store) == []
+    assert await redis_c.exists(segments_hash_key(1)) == 0
+    assert await redis_c.smembers(ACTIVE_MEETINGS_KEY) == set()
+
+
+async def test_a_segment_written_after_the_hash_read_empty_keeps_the_meeting_in_the_active_set(store, bus, redis_c):
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "Hello")])["payload"]))
+    await consume_segments(store, bus)
+
+    class WrittenAfterEmptyRead:
+        """The Redis client, and a new segment that reaches the hash just after the writer read it empty."""
+
+        def __init__(self):
+            self.pending = True
+
+        def __getattr__(self, name):
+            return getattr(redis_c, name)
+
+        async def _after(self, count):
+            if not count and self.pending:
+                self.pending = False
+                await store.append_segment(1, _seg("s2", 3.0, "world"))
+            return count
+
+        async def hlen(self, key):
+            return await self._after(await redis_c.hlen(key))
+
+        def pipeline(self, *args, **kwargs):
+            pipe = redis_c.pipeline(*args, **kwargs)
+            read = pipe.hlen
+
+            async def hlen(key):
+                return await self._after(await read(key))
+
+            pipe.hlen = hlen
+            return pipe
+
+    assert await flush_meeting_segments(WrittenAfterEmptyRead(), store, 1, now=later()) == 1
+    assert await redis_c.hlen(segments_hash_key(1)) == 1
+    assert await redis_c.smembers(ACTIVE_MEETINGS_KEY) == {b"1"}, "the new segment waits for the next tick"
+    assert await db_writer_tick(redis_c, store, now=later()) == 1
+    assert _durable_texts(store) == ["Hello", "world"]
+
+
+async def test_a_redis_error_in_the_empty_check_leaves_the_meeting_for_the_next_tick(store, redis_c):
+    from redis.exceptions import ConnectionError as RedisDown
+
+    await redis_c.sadd(ACTIVE_MEETINGS_KEY, "1")
+
+    class WatchFails:
+        def __getattr__(self, name):
+            return getattr(redis_c, name)
+
+        def pipeline(self, *args, **kwargs):
+            pipe = redis_c.pipeline(*args, **kwargs)
+
+            async def watch(*keys):
+                raise RedisDown("redis is away")
+
+            pipe.watch = watch
+            return pipe
+
+    assert await flush_meeting_segments(WatchFails(), store, 1, now=later()) == 0
+    assert await redis_c.smembers(ACTIVE_MEETINGS_KEY) == {b"1"}
+    assert await flush_meeting_segments(redis_c, store, 1, now=later()) == 0
+    assert await redis_c.smembers(ACTIVE_MEETINGS_KEY) == set()
+
+
+async def test_a_failed_flush_logs_the_error_class_and_none_of_the_words(store, bus, redis_c, caplog):
+    """A database error quotes the statement's parameters, the words among them; the log keeps only its class."""
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "private words")])["payload"]))
+    await consume_segments(store, bus)
+
+    class StoreDown:
+        def __getattr__(self, name):
+            return getattr(store, name)
+
+        async def upsert_segments(self, meeting_id, segments):
+            raise RuntimeError(f"insert failed, parameters: {segments!r}")
+
+    with caplog.at_level("DEBUG"):
+        assert await db_writer_tick(redis_c, StoreDown(), now=later()) == 0
+    assert "db-writer flush failed for meeting 1: RuntimeError" in caplog.text
+    assert "private words" not in caplog.text
+    assert all(r.exc_info is None for r in caplog.records)
+
+
+async def test_a_draft_withdrawn_while_it_is_stored_is_not_kept(store, bus, redis_c):
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "draft", completed=False)])["payload"]))
+    await consume_segments(store, bus)
+
+    class WithdrawnMeanwhile:
+        """The store, and the bot's withdrawal of the draft, which runs while the flush holds its copy."""
+
+        def __getattr__(self, name):
+            return getattr(store, name)
+
+        async def upsert_segments(self, meeting_id, segments):
+            await store.delete_segments(meeting_id, ["s1"])
+            await store.upsert_segments(meeting_id, segments)
+
+    await flush_meeting_segments(redis_c, WithdrawnMeanwhile(), 1, immutability_threshold=0)
+    assert _durable_texts(store) == []
+
+
+async def test_a_withdrawn_draft_whose_delete_failed_in_the_flush_is_deleted_by_the_next(store, bus, redis_c):
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 1.0, "draft", completed=False)])["payload"]))
+    await consume_segments(store, bus)
+    store._remember_withdrawn(1, ["s1"])  # withdrawn, but its removal from the hash did not happen
+
+    class DeleteFails:
+        def __getattr__(self, name):
+            return getattr(store, name)
+
+        async def delete_segments(self, meeting_id, segment_ids):
+            raise ConnectionError("the database is away")
+
+    with pytest.raises(ConnectionError):
+        await flush_meeting_segments(redis_c, DeleteFails(), 1, immutability_threshold=0)
+    assert await redis_c.hlen(segments_hash_key(1)) == 1
+
+    await flush_meeting_segments(redis_c, store, 1, immutability_threshold=0)
+    assert _durable_texts(store) == []
+    assert await redis_c.hlen(segments_hash_key(1)) == 0
+
+
 async def test_finalize_still_flushes_everything_including_other_lanes(store, bus, redis_c):
     """threshold_for never RAISES a caller's threshold — finalize (threshold 0) still takes the
     whole tail, mixed pendings and gmeet rows included."""
@@ -475,3 +642,65 @@ async def test_a_settle_that_raises_never_fails_the_flush(store, bus, redis_c):
     await consume_segments(store, bus)
     assert await db_writer_tick(redis_c, store, now=later()) == 1
     assert _durable_texts(store) == ["Hello"]
+
+
+def test_a_line_with_a_character_no_row_can_hold_is_stored_without_it():
+    """A cut emoji leaves half of a surrogate pair; one such line must not hold back a whole meeting."""
+    from vexa_meeting_api.outputs.transcripts.sql_segments import segment_upsert_rows
+
+    rows = segment_upsert_rows(1, [
+        {"segment_id": "a:1", "start": 0, "end": 1, "text": "good \ud83d", "speaker": "Pri\x00ya", "language": None},
+        {"segment_id": "a:2", "start": 1, "end": 2, "text": "до встречи 👋", "speaker": None},
+    ])
+    assert [(r["text"], r["speaker"], r["lang"]) for r in rows] == [
+        ("good ?", "Priya", None), ("до встречи 👋", None, None)]
+    for row in rows:
+        row["text"].encode("utf-8")
+
+
+def test_a_value_longer_than_its_column_is_cut():
+    from vexa_meeting_api.outputs.transcripts.sql_segments import segment_upsert_rows
+
+    row, = segment_upsert_rows(1, [{"segment_id": "a:1", "start": 0, "end": 1, "text": "x" * 9000, "speaker": "n" * 300,
+                                    "language": "l" * 40, "source": "s" * 40}])
+    assert (len(row["text"]), len(row["speaker"]), len(row["lang"]), len(row["source"])) == (9000, 255, 10, 32)
+
+
+async def test_a_failed_flush_logs_where_it_failed_and_not_what_was_said(store, bus, redis_c, monkeypatch, caplog):
+    words = "we ship on Friday"
+    await signed_xadd(bus, json.loads(_message(1, [_seg("s1", 0.0, words)])["payload"]))
+    await consume_segments(store, bus)
+
+    async def refuse(*a, **k):
+        raise RuntimeError(f"DETAIL: Failing row contains ({words})")
+
+    monkeypatch.setattr(store, "upsert_segments", refuse)
+    await db_writer_tick(redis_c, store, now=later())
+    line = "".join(r.getMessage() for r in caplog.records)
+    assert "db-writer flush failed for meeting 1: RuntimeError" in line and "db_writer.py" in line
+    assert words not in caplog.text
+
+
+async def test_a_batch_the_store_refuses_is_not_counted_as_stored(redis_c):
+    class Closed:
+        async def upsert_segments(self, meeting_id, segments):
+            return False
+
+    await redis_c.hset(segments_hash_key(1), "s1", json.dumps(_seg("s1", 1.0, "late words")))
+    assert await flush_meeting_segments(redis_c, Closed(), 1, now=later()) == 0
+    assert await redis_c.hlen(segments_hash_key(1)) == 0
+
+
+async def test_a_refused_last_batch_still_clears_a_failed_finalize(redis_c):
+    settled = []
+
+    class Closed:
+        async def upsert_segments(self, meeting_id, segments):
+            return False
+
+        async def settle_finalize_retry(self, meeting_id):
+            settled.append(meeting_id)
+
+    await redis_c.hset(segments_hash_key(1), "s1", json.dumps(_seg("s1", 1.0, "late words")))
+    await flush_meeting_segments(redis_c, Closed(), 1, now=later())
+    assert settled == [1]

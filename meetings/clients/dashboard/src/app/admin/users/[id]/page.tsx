@@ -51,7 +51,7 @@ import {
 import { ErrorState } from "@/components/ui/error-state";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { useAdminStore } from "@/stores/admin-store";
-import { cn } from "@/lib/utils";
+import { cn, parseUTCTimestamp } from "@/lib/utils";
 import { toast } from "sonner";
 
 export default function UserDetailPage() {
@@ -62,6 +62,8 @@ export default function UserDetailPage() {
 
   const {
     selectedUser,
+    tokens,
+    tokensError,
     isLoadingUser,
     isCreatingToken,
     error,
@@ -84,7 +86,6 @@ export default function UserDetailPage() {
   const [tempMaxBots, setTempMaxBots] = useState(3);
   const [isSavingMaxBots, setIsSavingMaxBots] = useState(false);
   const [showNewTokenDialog, setShowNewTokenDialog] = useState(false);
-  const [copiedTokenId, setCopiedTokenId] = useState<string | null>(null);
 
   useEffect(() => {
     if (userId) {
@@ -189,17 +190,16 @@ export default function UserDetailPage() {
     await createToken(userId);
   };
 
-  const handleRevokeToken = async (tokenId: string) => {
-    await revokeToken(tokenId);
-    toast.success("Token revoked successfully");
+  const handleRevokeToken = async (tokenId: number) => {
+    if (await revokeToken(userId, String(tokenId))) {
+      toast.success("Token revoked successfully");
+    } else {
+      toast.error("Could not revoke the token");
+    }
   };
 
-  const copyToClipboard = async (text: string, tokenId?: string) => {
+  const copyToClipboard = async (text: string) => {
     await navigator.clipboard.writeText(text);
-    if (tokenId) {
-      setCopiedTokenId(tokenId);
-      setTimeout(() => setCopiedTokenId(null), 2000);
-    }
     toast.success("Copied to clipboard");
   };
 
@@ -415,7 +415,7 @@ export default function UserDetailPage() {
                 <div>
                   <p className="text-sm font-medium">API Tokens</p>
                   <p className="text-sm text-muted-foreground">
-                    {selectedUser.api_tokens?.length || 0} active
+                    {tokens.length} active
                   </p>
                 </div>
               </div>
@@ -442,7 +442,11 @@ export default function UserDetailPage() {
               </Button>
             </CardHeader>
             <CardContent>
-              {selectedUser.api_tokens?.length === 0 ? (
+              {tokensError ? (
+                <p className="text-sm text-destructive py-8 text-center">
+                  Could not list this user&apos;s tokens: {tokensError}
+                </p>
+              ) : tokens.length === 0 ? (
                 <div className="text-center py-8">
                   <Key className="h-10 w-10 mx-auto text-muted-foreground/50 mb-3" />
                   <p className="text-muted-foreground mb-2">No API tokens yet</p>
@@ -452,7 +456,7 @@ export default function UserDetailPage() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {selectedUser.api_tokens?.map((token) => (
+                  {tokens.map((token) => (
                     <div
                       key={token.id}
                       className="flex items-center gap-3 p-3 rounded-lg border bg-muted/30"
@@ -461,26 +465,15 @@ export default function UserDetailPage() {
                         <Key className="h-5 w-5 text-primary" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium font-mono truncate">
-                          {token.token.slice(0, 8)}...{token.token.slice(-8)}
+                        <p className="text-sm font-medium truncate">
+                          {token.name || `Key ${token.id}`}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          Created {formatDistanceToNow(new Date(token.created_at), { addSuffix: true })}
+                          {token.scopes.join(", ")}
+                          {token.created_at && ` · Created ${formatDistanceToNow(parseUTCTimestamp(token.created_at), { addSuffix: true })}`}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          onClick={() => copyToClipboard(token.token, token.id)}
-                        >
-                          {copiedTokenId === token.id ? (
-                            <Check className="h-4 w-4 text-green-500" />
-                          ) : (
-                            <Copy className="h-4 w-4" />
-                          )}
-                        </Button>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
                             <Button

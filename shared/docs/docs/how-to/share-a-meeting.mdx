@@ -62,7 +62,7 @@ its bot, delete it or change who has access.
   sends nothing and answers `notified: false`; the token still works.
 - **One email per invite, 30 per hour.** Each invite email goes to exactly one address, and an owner
   can have at most 30 sent in an hour across all their meetings; past that the answer is `429` and nothing is minted. An invite address must be a single plain address.
-- A grant lasts as long as you ask, from 60 seconds to 30 days. Removing a person blocks every link minted before the
+- A grant lasts as long as you ask, from 60 seconds to 30 days; without `expires_in_sec` it lasts 24 hours. Removing a person blocks every link minted before the
   removal; inviting them again works.
 - **A reader can only view.** There is no edit role on a meeting.
 
@@ -96,7 +96,7 @@ its bot, delete it or change who has access.
    stay listed by id and are still removable.
 5. **The invite email.** With `notify: true` — only for a grant restricted to exactly one address, and
    at most 30 per owner per hour — meeting-api hands one `meeting.shared` fact to the engine
-   (`meeting_api/events.py`, the existing publish edge, bounded and best-effort). The fact carries **no
+   (`vexa_meeting_api/meeting/sharing/invite_mail.py`, the existing publish edge, bounded and best-effort). The fact carries **no
    token**: the meeting, the address, the owner and the grant's id. The engine mints that
    person's own restricted link when it sends, as the owner, through meeting-api's share mint. No
    working token is stored outside meeting-api's hashes. The mint
@@ -108,7 +108,7 @@ its bot, delete it or change who has access.
 
 | Data | Owner (sole writer) |
 |---|---|
-| `meeting.data.share_grants`, `transcript_viewers`, `share_viewers`, `share_removed`, `share_settings` | meeting-api (`collector/share_access.py`, under the row lock) |
+| `meeting.data.share_grants`, `transcript_viewers`, `share_viewers`, `share_removed`, `share_settings` | meeting-api (`vexa_meeting_api/meeting/sharing/access_list.py`, under the row lock) |
 | The `meeting.shared` fact and its mail | meeting-api publishes; the external engine mails |
 | The live transcript stream (`tc:meeting:{id}`) | meeting-api's collector. The gateway only reads it. |
 
@@ -116,8 +116,8 @@ its bot, delete it or change who has access.
 owner routes (scopes `bot` · `tx`; ownership decides). `ws.v1` carries the `subscription_revoked` error code and its golden. The API reference is in
 [Meetings API › Share a meeting](/api/meetings#share-a-meeting).
 
-**Configuration.** None. The `/ws` re-check interval (15 s), the hourly email cap (30) and the 30-day limit
-on a grant's lifetime are constants in the gateway and in meeting-api.
+**Configuration.** The `/ws` re-check interval is the gateway's `WS_REAUTH_INTERVAL_SEC` (default 15 s, at most 300).
+The hourly email cap (30) and the 30-day limit on a grant's lifetime are constants in meeting-api.
 
 ## Why it complies
 
@@ -128,7 +128,7 @@ on a grant's lifetime are constants in the gateway and in meeting-api.
 | **P20** Complete mediation, default-deny | Every path (REST list, detail and transcript, recording reads and the gateway `/ws`) uses meeting-api's one access union. The recording needs the owner's explicit permission, which defaults to off. Live paths re-check while open. | deny tests below, run by `gate:python`. `gate:access` covers identity's `test_access.py`; these tests are not in that file (reviewed) |
 | **P23** One writer per carrier | All new share state lives on `meeting.data`, written only by meeting-api. The gateway only asks. | `gate:dataflow`. No new carrier, so the chart is unchanged |
 | **P4 / P8** Contracts sealed, goldens are the spec | `ws.v1` carries `subscription_revoked` with a golden, and `flows.v1` the `meeting.shared` carrier with one. The routes are rows in the meetings route table, which meeting-api also reads to check scopes (`route_scopes.py`). | `gate:schema`, `gate:contract-version` |
-| **P2 / P6** Couple through contracts, one front door | Clients reach the backend only through the gateway. The rule is one module (`collector/share_access.py`) shared by the real store and the in-memory fake, so the two cannot diverge. Recordings read it through `recordings/shared_access.py`. | `gate:isolation`, `gate:exports` |
+| **P2 / P6** Couple through contracts, one front door | Clients reach the backend only through the gateway. The rule is one module (`vexa_meeting_api/meeting/sharing/access_list.py`) shared by the real store and the in-memory fake, so the two cannot diverge. Recordings read it through `recordings/shared_access.py`. | `gate:isolation`, `gate:exports` |
 | **P18** Fail loud | A refused link, a refused invite and a removal mid-meeting each have a typed answer. A failed re-authorization is retried once, then fails closed with `authorization_call_failed`. | gateway tests below |
 
 ### Security
@@ -172,7 +172,7 @@ person who was never invited.
   - `test_a_link_off_removes_its_readers_but_not_one_who_also_holds_a_live_invite`
   - `test_a_link_off_removes_a_reader_whose_redeem_left_no_attribution`
   - `test_a_reader_without_recording_permission_sees_no_recording_metadata`
-- Readers from before the roster (`test_meeting_share_access.py`):
+- Readers from before the roster (also `test_access_list.py`):
   - `test_the_owners_first_view_names_a_legacy_reader_and_settles_their_invite`
   - `test_removing_a_backfilled_reader_withdraws_their_invite_and_keeps_them_out`
   - `test_the_backfill_never_runs_for_a_non_owner`

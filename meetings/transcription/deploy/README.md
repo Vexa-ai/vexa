@@ -14,11 +14,14 @@ everywhere, and lets the GPU tier scale (add workers) and relocate independently
 
 ## Run
 
+No release publishes an image of this unit: compose builds it from this checkout under a local
+name (`vexa/transcription`, `vexa/transcription-cpu`) and never pulls it.
+
 ```bash
 cp .env.example .env          # set API_TOKEN (required), MODEL_SIZE, TRANSCRIPTION_LB_PORT
-docker compose up -d          # GPU (nvidia-container-toolkit required)
-# or, no GPU:
-docker compose -f docker-compose.cpu.yml up -d
+docker compose up -d --build  # GPU (nvidia-container-toolkit required)
+# or, no GPU (set MODEL_SIZE=small or smaller in .env first):
+docker compose -f docker-compose.cpu.yml up -d --build
 
 docker compose logs -f        # wait for "Model loaded successfully"
 curl http://localhost:8083/health

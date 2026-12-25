@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * The Python modular-monolith boundary checker — the Python twin of the TS bricks'
- * scripts/check-isolation.js + shared/checks/settings/.dependency-cruiser.cjs (ARCHITECTURE.md §3/§4, P2/P3).
+ * scripts/check-isolation.js + shared/checks/settings/.dependency-cruiser.cjs (P2, P3, shared/docs/docs/governance/architecture.mdx).
  *
  * One DRY scan over every Python package's src/**\/*.py drives BOTH Python gates:
  *   --mode=isolation : a sibling-package import is a RED unless the import is the package's

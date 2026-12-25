@@ -13,14 +13,9 @@ description: "Generated map: each modularity rule and the check script that read
 |---|---|---|---|---|
 | **P2** | Couple only through contracts — no import reaches around a contract into a sibling module's internals (prod AND tests). | `gate:isolation` · `gate:isolation-py` · `gate:test-isolation` | 20 brick(s) checked; every Python sibling import is own-module, declared, or an allowed edge; no Python test imports a sibling module's internals (test lane gated, P2) | ✅ |
 | **P3** | Dependencies point inward to the kernel; the graph is acyclic (runtime depends on nothing above). | `gate:graph` · `gate:graph-py` | acyclic + allowed-edges; Python cross-package edges acyclic + allow-listed | ✅ |
-| **P4** | Cross a process/network boundary → a sealed, versioned, golden-pinned schema. | `gate:schema` · `gate:contract-version` | 32 contract(s) conform (goldens ≡ schema); 49 sealed contract(s) frozen | ✅ |
+| **P4** | Cross a process/network boundary → a sealed, versioned, golden-pinned schema. | `gate:schema` · `gate:contract-version` | 33 contract(s) conform (goldens ≡ schema); 51 sealed contract(s) frozen | ✅ |
 | **P6** | One public front door per module; internals are private. | `gate:exports` | 16 library package(s) lock their front door | ✅ |
-| **P12** | Every module says why it exists and names its folders (README: concern · surface · deps). | `gate:readme` | 524 dirs: each has a README, or its module's README names it | ✅ |
-| **P23** | One writer per data carrier; a reader never re-derives a producer's data (data-flow ownership, shared/docs/calm/architecture.calm.json). | `gate:dataflow` | 121 nodes · 87 edges · 16 carriers · complete + sealed (P23) | ✅ |
+| **P12** | Every module says why it exists and names its folders (README: concern · surface · deps). | `gate:readme` | 587 dirs: each has a README, or its module's README names it | ✅ |
+| **P23** | One writer per data carrier; a reader never re-derives a producer's data (data-flow ownership, shared/docs/calm/architecture.calm.json). | `gate:dataflow` | 124 nodes · 89 edges · 16 carriers · complete + sealed (P23) | ✅ |
 
 **Modularity verdict: all of these checks are green.**
-
-Per-service module structure (each a front-doored brick, independently testable): `meeting-api` =
-`{boot · doors · bots · meeting · outputs · schedule · events · machinery · maintenance}`; `runtime` =
-the kernel (imports nothing above); `gateway`/`identity` per their domains. The test lane is
-gated too (`gate:test-isolation`) — a test cannot reach across a module boundary where prod imports can't.

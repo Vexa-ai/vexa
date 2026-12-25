@@ -2,7 +2,7 @@ import { Page } from "playwright";
 import { log, callLeaveCallback } from "../_host";
 import { logJSON } from "../_host";
 import { BotConfig } from "../_host";
-import { teamsLeaveButtonMatchers, teamsPrimaryHangupButtonSelector } from "./selectors";
+import { teamsFallbackLeaveMatchers, teamsLeaveButtonMatchers, teamsPrimaryHangupButtonSelector } from "./selectors";
 import { leaveBrowserClick } from "../shared/leave-click";
 import { stopTeamsRecording } from "../_host";
 
@@ -116,17 +116,9 @@ export async function leaveMicrosoftTeams(page: Page | null, botConfig?: BotConf
       log(`[leaveMicrosoftTeams] Could not click ${teamsPrimaryHangupButtonSelector} with Playwright: ${hangupError.message}`);
     }
 
-    // Fallback to browser-side click method for other selectors
+    // Fallback: the shared leave click, shipped into the page, over the controls that take the bot itself out.
     log("[leaveMicrosoftTeams] Falling back to browser-side click method...");
-    const result = await page.evaluate(async () => {
-      if (typeof (window as any).performLeaveAction === "function") {
-        return await (window as any).performLeaveAction();
-      } else {
-        (window as any).logBot?.("[Node Eval Error] performLeaveAction function not found on window.");
-        console.error("[Node Eval Error] performLeaveAction function not found on window.");
-        return false;
-      }
-    });
+    const result = await page.evaluate(leaveBrowserClick, teamsFallbackLeaveMatchers);
     log(`[leaveMicrosoftTeams] Browser leave action result: ${result}`);
 
     // Wait a bit after clicking leave to allow Teams to process the leave action
@@ -139,7 +131,7 @@ export async function leaveMicrosoftTeams(page: Page | null, botConfig?: BotConf
     // Ensure we return a boolean, not undefined
     return result === true;
   } catch (error: any) {
-    log(`[leaveMicrosoftTeams] Error calling performLeaveAction in browser: ${error.message}`);
+    log(`[leaveMicrosoftTeams] Error calling the browser leave click: ${error.message}`);
     return false;
   }
 }

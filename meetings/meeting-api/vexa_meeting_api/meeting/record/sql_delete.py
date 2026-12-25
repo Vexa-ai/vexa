@@ -3,9 +3,10 @@ from __future__ import annotations
 
 from typing import Optional
 
+from vexa_meeting_api.meeting.retention.hold import assert_not_held
 from vexa_meeting_api.meeting.sharing.sql import deletable, owned_by
 from vexa_meeting_api.outputs.transcripts.ports import (
-    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, ERASED_FIELDS, deletion_stamp,
+    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp, report_unlisted_fields, without_erased_fields,
 )
 
 
@@ -61,6 +62,7 @@ class SqlMeetingDeletion:
             )).scalars().first()
             if meeting is None:
                 return None
+            await assert_not_held(db, meeting)      # before the status: a held call's bot is not asked to leave
             if meeting.status not in ("idle", "scheduled"):
                 return False
             await db.delete(meeting)
@@ -86,6 +88,7 @@ class SqlMeetingDeletion:
                 return None
             if meeting.status not in ("completed", "failed"):
                 return {"error": "conflict"}
+            await assert_not_held(db, meeting)
             data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
             if check_recording is not None:
                 for recording in data.get("recordings") or []:
@@ -149,6 +152,32 @@ class SqlMeetingDeletion:
             )).scalars().first()
             return bool(isinstance(data, dict) and data.get(DELETE_WHEN_ENDED_FIELD))
 
+    async def deferred_deletes_left(self) -> "list[tuple[int, int]]":
+        from sqlalchemy import select
+
+        from vexa_meeting_api.outputs.transcripts.models import Meeting
+        from sqlalchemy import func, or_, text
+
+        from vexa_meeting_api.outputs.transcripts.ports import (
+            DEFERRED_DELETE_SETTLE_S, DEFERRED_DELETES_READ, DELETE_WHEN_ENDED_FIELD, WAITS_FOR_HOLD,
+        )
+
+        # Both key tests are served by the `data` GIN index. The clock is the database's, which writes
+        # updated_at.
+        settled = func.now() - text(f"interval '{int(DEFERRED_DELETE_SETTLE_S)} seconds'")
+        async with self._session_factory() as db:
+            rows = (await db.execute(
+                select(Meeting.user_id, Meeting.id)
+                .where(Meeting.data.has_key(DELETE_WHEN_ENDED_FIELD),
+                       ~Meeting.data.contains({ARTIFACT_DELETION_FIELD: {"state": "completed"}}),
+                       # A legal hold keeps it: the retention sweep finishes it once the hold is lifted.
+                       ~Meeting.data.contains({DELETE_WHEN_ENDED_FIELD: {WAITS_FOR_HOLD: True}}),
+                       Meeting.status.in_(("completed", "failed")),
+                       or_(Meeting.updated_at.is_(None), Meeting.updated_at < settled))
+                .order_by(Meeting.id).limit(DEFERRED_DELETES_READ)
+            )).all()
+        return [(r.user_id, r.id) for r in rows]
+
     async def finalize_completed_artifact_deletion(self, user_id, meeting_id, *, account=False) -> "Optional[bool]":
         from datetime import datetime, timezone
 
@@ -156,6 +185,7 @@ class SqlMeetingDeletion:
         from sqlalchemy.orm.attributes import flag_modified
 
         from vexa_meeting_api.outputs.transcripts.models import Meeting, Transcription
+        from vexa_meeting_api.outputs.transcripts.ports import without_erased_fields
 
         async with self._session_factory() as db:
             meeting = (await db.execute(
@@ -166,15 +196,16 @@ class SqlMeetingDeletion:
                 return None
             if meeting.status not in ("completed", "failed"):
                 return False
+            await assert_not_held(db, meeting)
             await db.execute(delete(Transcription).where(Transcription.meeting_id == meeting_id))
-            data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
-            for key in ERASED_FIELDS:
-                data.pop(key, None)
+            before = meeting.data if isinstance(meeting.data, dict) else {}
+            data = without_erased_fields(before)
             data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
                 "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
             meeting.data = data
             flag_modified(meeting, "data")
             await db.commit()
+        report_unlisted_fields(before)
 
         # The DB tombstone makes this retryable: if Redis cleanup fails, a repeat reaches this same
         # terminal row and tries the cache/stream cleanup again without resurrecting durable data.

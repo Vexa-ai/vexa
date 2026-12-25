@@ -12,18 +12,23 @@ from dataclasses import replace
 from typing import Any
 
 from vexa_meeting_api.bots import transcription_language as tlang
-from vexa_meeting_api.bots.authority import AllowAllServiceAuthority
+from vexa_meeting_api.bots.authority import AllowAllServiceAuthority, ServiceAuthorityUnreachable
 from vexa_meeting_api.bots.spawn import admission_queue, admission_recheck, bot_context as identity
 from vexa_meeting_api.bots.spawn.errors import AuthSessionBusy, MaxBotsExceeded, StartsBusy
 from vexa_meeting_api.bots.spawn.ports import MeetingRepo
 from vexa_meeting_api.bots.spawn.steps import (
     SpawnRequest, ask_authority, bot_invocation, bot_redis_url, bot_workload, chat_the_bot_can_use,
-    choose_hot_launch, hold_leave_times, launch_workload, meeting_link, meeting_to_continue, meeting_token_seconds,
+    choose_hot_launch, forget_source_of, grant_source, hold_leave_times,
+    launch_workload, meeting_link, meeting_to_continue, meeting_token_seconds, participant_audio,
     refuse_busy_session, refuse_if_stopped,
     resolve_bot_account, run_facts, seat_cap, sign_in, started_response, take_seat, tear_down_if_stopped,
     transcription_backend, transcription_language,
 )
 from vexa_meeting_api.bots.voice import bots_have_a_voice
+from vexa_meeting_api.machinery.infra import features
+
+#: The feature whose voice notes keep their owner's ``in_person`` setting from their start.
+ROOM_VOICES = "room_voices"
 from vexa_meeting_api.bots.workloads import QuotaExceeded, RuntimeClient
 
 
@@ -52,6 +57,7 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
     language = await transcription_language(repo, context, asked_language, user_id=ask.user_id)
     signed_in = sign_in(ask)
     ask, chat_unavailable = chat_the_bot_can_use(ask, signed_in)
+    sound = participant_audio(ask, context, signed_in)
     reused = await meeting_to_continue(repo, ask)
     await refuse_busy_session(repo, signed_in, reused, user_id=ask.user_id)
 
@@ -65,7 +71,9 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
     # their meeting by the session, whatever becomes of the call to the runtime.
     facts = run_facts(ask, language=language, provider=backend.provider, authority=admitted.record,
                       signed_in=signed_in, hot=hot, bot_context=context, chat_unavailable=chat_unavailable,
-                      leave_times_held=leave_times_held)
+                      leave_times_held=leave_times_held, participant_audio=sound)
+    if ask.is_voice_note and features.named(ROOM_VOICES):
+        facts = replace(facts, in_person=await identity.in_person_of(ask.user_id))
     seat = await take_seat(repo, runtime, ask, facts, session_uid=session_uid, stored_url=link.stored, cap=cap,
                            reused=reused, account_full=admitted.account_full, bot_context=context)
     if seat.queued:
@@ -73,19 +81,27 @@ async def request_bot(repo: MeetingRepo, runtime: RuntimeClient, *, authority: A
     hot.remembered()
     row, meeting_id = seat.row, seat.row["id"]
 
-    # Launch. From here a failure ends the row with its reason.
+    # Launch. From here a failure ends the row with its reason, and an official source hears of it.
     token_sec = meeting_token_seconds(ask, hot)
     redis_url = await bot_redis_url(repo, ask, session_uid=session_uid, meeting_id=meeting_id, token_sec=token_sec)
-    invocation = bot_invocation(ask, meeting_id=meeting_id, session_uid=session_uid, redis_url=redis_url,
-                                link=link, backend=backend, language=language, signed_in=signed_in,
-                                bot_context=context, token_sec=token_sec)
-    await refuse_if_stopped(repo, meeting_id, row.get("status"), user_id=ask.user_id)
-    if ask.respawn_of is not None:      # every other row got its session in its own transaction
-        await repo.create_session(meeting_id=meeting_id, session_uid=session_uid)
-    workload = bot_workload(ask, row, session_uid=session_uid, invocation=invocation, hot=hot)
-    row, workload_id = await launch_workload(repo, runtime, workload, meeting_id=meeting_id, user_id=ask.user_id)
-    await tear_down_if_stopped(repo, runtime, meeting_id, session_uid=session_uid, workload_id=workload_id,
-                               user_id=ask.user_id)
+    ask = await grant_source(repo, ask.source_grants, ask, meeting_id=meeting_id, session_uid=session_uid,
+                             meeting_url=link.join)
+    try:
+        invocation = bot_invocation(ask, meeting_id=meeting_id, session_uid=session_uid, redis_url=redis_url,
+                                    link=link, backend=backend, language=language, signed_in=signed_in,
+                                    bot_context=context, token_sec=token_sec, participant_audio=sound)
+        await refuse_if_stopped(repo, meeting_id, row.get("status"), user_id=ask.user_id)
+        if ask.respawn_of is not None:      # every other row got its session in its own transaction
+            await repo.create_session(meeting_id=meeting_id, session_uid=session_uid)
+        workload = bot_workload(ask, row, session_uid=session_uid, invocation=invocation, hot=hot)
+        row, workload_id = await launch_workload(repo, runtime, workload, meeting_id=meeting_id, user_id=ask.user_id,
+                                                 fail_row=ask.respawn_of is None)
+        await tear_down_if_stopped(repo, runtime, meeting_id, session_uid=session_uid, workload_id=workload_id,
+                                   user_id=ask.user_id)
+    except Exception:
+        if ask.source is not None:
+            await forget_source_of(repo, ask.source_grants, meeting_id, run=session_uid)
+        raise
     return await started_response(repo, ask, row, continued=reused is not None)
 
 
@@ -99,7 +115,9 @@ async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: d
     (``workspace_roles``), the bot account is resolved again from the caller's choice with every rule
     the route applies (``bot_accounts``), and the account's cap and ceiling are read from identity's
     bot-context (in ``request_bot``). A check that fails raises ``admission_queue.Refused``. Raises ``admission_queue.StillQueued`` while its
-    account has no free seat, the runtime has no room or identity cannot answer; any other refusal
+    account has no free seat, the runtime has no room, or identity or the deciding service cannot
+    answer, and ``admission_queue.LeftForAFailedStart`` when such a refusal came after the row left the
+    queue; any other refusal
     is final for that request. ``spawn`` carries the deployment wiring the sweep holds (authority,
     token secret, Redis URL and grant)."""
     from vexa_meeting_api.bots.bot_accounts import BotAccountRefused
@@ -142,7 +160,10 @@ async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: d
             automatic_leave=replay.get("automatic_leave"),
             voice_agent_enabled=replay.get("voice_agent_enabled") is True,
             chat_notice=replay.get("chat_notice"),
+            chat_notice_first=replay.get("chat_notice_first"),
             chat_stop_words=replay.get("chat_stop_words"),
+            chat_leave_out_words=replay.get("chat_leave_out_words"),
+            participant_audio=replay.get("participant_audio"),
             workspace_id=data.get("workspace_id"),
             room_principal=data.get("room_principal"),
             webhook_url=data.get("webhook_url"),
@@ -153,10 +174,12 @@ async def admit_queued_request(repo: MeetingRepo, runtime: RuntimeClient, row: d
             admit_queued=row,
             **spawn,
         )
-    except (MaxBotsExceeded, QuotaExceeded, StartsBusy, AuthSessionBusy) as e:
+    except (MaxBotsExceeded, QuotaExceeded, StartsBusy, AuthSessionBusy, ServiceAuthorityUnreachable) as e:
         # Still queued only while the row is: a refusal after the row moved to ``requested`` (the
-        # runtime's own quota) is that start's outcome, handled as for any start.
+        # runtime's own quota) is that start's outcome, handled as for any start. A deciding service
+        # that gives no answer at all decides nothing: the request waits for it, up to its deadline. One
+        # that answers with something not to be trusted refuses the request, as it refuses a new start.
         now_row = await repo.get_meeting(row["id"])
         if now_row is not None and now_row.get("status") == admission_queue.STATUS:
             raise admission_queue.StillQueued(str(e)) from e
-        raise
+        raise admission_queue.LeftForAFailedStart(type(e).__name__) from e

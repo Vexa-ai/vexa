@@ -1,11 +1,23 @@
 """SignedInProfile, the stand-in side."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Optional
 
 from vexa_meeting_api.bots.spawn.fakes.meeting_rows import MeetingTable
 from vexa_meeting_api.bots.spawn.ports.meeting_rows import WORKLOAD_LEFT
-from vexa_meeting_api.bots.spawn.ports.seats import SEAT_STATUSES
+from vexa_meeting_api.bots.spawn.stop_timing import quiet_since
+from vexa_meeting_api.meeting.tables.statuses import BOT_RUNNING_STATUSES, REQUESTED_STALE_S, WAITING_FOR_HELP
+
+
+def _holds_sign_in(m: dict) -> bool:
+    """``sql.signed_in_profile.holds_sign_in``."""
+    if WORKLOAD_LEFT in (m.get("data") or {}):
+        return True
+    if m["status"] in WAITING_FOR_HELP:
+        since = quiet_since(m["status"], m.get("updated_at"), None, 0)
+        return since is None or (datetime.now(timezone.utc) - since).total_seconds() <= REQUESTED_STALE_S
+    return m["status"] in BOT_RUNNING_STATUSES
 
 
 class InMemorySignedInProfile:
@@ -17,7 +29,7 @@ class InMemorySignedInProfile:
     async def find_active_by_userdata(self, userdata_s3_path: str) -> Optional[dict]:
         for m in self._table.meetings.values():
             if (
-                (m["status"] in SEAT_STATUSES or WORKLOAD_LEFT in (m.get("data") or {}))
+                _holds_sign_in(m)
                 and m.get("data", {}).get("auth_userdata_path") == userdata_s3_path
             ):
                 return dict(m)
@@ -29,7 +41,7 @@ class InMemorySignedInProfile:
         exclude_meeting_id: Optional[int] = None,
     ) -> int:
         return sum(1 for m in self._table.meetings.values()
-                   if (m["status"] in (*SEAT_STATUSES, "stopping") or WORKLOAD_LEFT in (m.get("data") or {}))
+                   if _holds_sign_in(m)
                    and m.get("data", {}).get("auth_userdata_path") == userdata_s3_path
                    and (exclude_meeting_id is None or m.get("id") != exclude_meeting_id))
 

@@ -1,18 +1,26 @@
 #!/usr/bin/env python3
-"""Canonical JSON digest of the SQLAlchemy DB schema (tables + columns), from the model SOURCE —
+"""Canonical JSON digest of the SQLAlchemy DB schema (tables, columns and indexes), from the model SOURCE —
 no SQLAlchemy import, no database. stdlib ``ast`` only, so it runs on the CI runner with nothing
 installed.
 
-The authoritative schema is admin-api's models (it owns the tables; its ``ensure_schema`` creates
+The authoritative schema is identity's models (it owns the tables; its ``ensure_schema`` creates
 them) plus meeting-api's byte-faithful mirror and each service-private SQLite whose DDL is a source constant (``SQLITE_DDL_FILES``:
 the credential broker's ``metadata.sqlite``). ``gate:db-schema`` diffs this digest against
-``meetings/shared/checks/seals/schema.json``; ANY table/column add, drop, or change trips the gate and requires a deliberate
+``meetings/shared/checks/seals/schema.json``; ANY table, column, index or constraint add, drop, or change trips the gate and requires a deliberate
 ``pnpm seal:schema`` re-seal — a human review step. So the DB schema cannot drift silently and a
 stray migration/model edit is caught in CI (the "no unreviewed database changes" rule, enforced).
 
 Emits ``{ "<model-file>": { "<table>": { "<column>": "<normalized Column(...) source>" } } }`` with
 tables and columns sorted, so only a real structural change moves the bytes (comments/formatting/
-column-reordering do not).
+column-reordering do not). A table's indexes and constraints sit beside its columns under keys
+no column can have: ``__table_args__`` (a model's ``__table_args__``, each entry's source, sorted),
+and for SQLite ``__create__`` (the table's ``CREATE TABLE`` text as SQLite keeps it, so its table
+constraints are sealed) and ``__indexes__`` (its ``CREATE INDEX`` statements, sorted).
+
+What is sealed of a model is its source text. An index or column whose SQL comes from a name
+(``text(not_terminal_sql())``, ``text(SOME_CONSTANT)``) is sealed by that name: a change to the
+function or constant it reads is not seen. An ``Index(...)`` declared outside a model class is not
+read either.
 """
 from __future__ import annotations
 
@@ -23,10 +31,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 
 # The schema-of-record + its mirror. Add a file here only when a NEW service owns real tables.
-# Each service's file is the first of its paths that the tree has.
 MODEL_FILES = [
-    ["meetings/identity/vexa_identity/schema/models.py"],
-    ["meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py"],
+    "meetings/identity/vexa_identity/schema/models.py",
+    "meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py",
 ]
 # The tables both services may take from the shared library instead of declaring them.
 SHARED_MODELS = "meetings/shared/library/vexa_shared/meeting_tables/models.py"
@@ -69,9 +76,20 @@ def _tablename(cls: ast.ClassDef):
     return None
 
 
+def _table_args(value: ast.AST) -> str:
+    """A model's ``__table_args__``: each entry's source, sorted, so reordering the entries moves nothing."""
+    entries = value.elts if isinstance(value, (ast.Tuple, ast.List)) else [value]
+    return "; ".join(sorted(_source(e) for e in entries))
+
+
 def _columns(cls: ast.ClassDef) -> dict:
     cols: dict = {}
     for stmt in cls.body:
+        named = (stmt.targets[0] if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+                 else stmt.target if isinstance(stmt, ast.AnnAssign) else None)
+        if isinstance(named, ast.Name) and named.id == "__table_args__" and stmt.value is not None:
+            cols["__table_args__"] = _table_args(stmt.value)
+            continue
         target = value = None
         if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
             target, value = stmt.targets[0].id, stmt.value
@@ -111,6 +129,12 @@ def sqlite_digest(spec: dict) -> dict:
             cols[col] = " ".join(x for x in (typ, "NOT NULL" if notnull else "",
                                              f"DEFAULT {default}" if default is not None else "",
                                              "PRIMARY KEY" if pk else "") if x)
+        indexes = sorted(" ".join(sql.split()) for (sql,) in c.execute(
+            "SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name=? AND sql IS NOT NULL", (t,)))
+        if indexes:
+            cols["__indexes__"] = "; ".join(indexes)
+        (create,) = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (t,)).fetchone()
+        cols["__create__"] = " ".join(create.split())
         tables[t] = dict(sorted(cols.items()))
     return tables
 
@@ -135,8 +159,7 @@ def digest() -> dict:
     out: dict = {}
     for spec in SQLITE_DDL_FILES:
         out[spec["path"]] = sqlite_digest(spec)
-    for paths in MODEL_FILES:
-        rel = next((p for p in paths if (ROOT / p).exists()), paths[0])
+    for rel in MODEL_FILES:
         tree = ast.parse((ROOT / rel).read_text(), filename=rel)
         tables = {**_shared_tables(tree), **_model_tables(tree)}
         out[rel] = dict(sorted(tables.items()))

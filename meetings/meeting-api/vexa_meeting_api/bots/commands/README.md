@@ -1,6 +1,8 @@
 # commands
 
-Commands to a running bot (acts.v1), and what became of them.
+Commands to a running bot (acts.v1), and what became of them. Three more are sent where their routes live:
+the leave in `lifecycle/stop/commands.py`, the language change in `lifecycle/reconfigure.py`, and chat_send in
+`outputs/chat/`.
 
 | File | Why it exists |
 |---|---|

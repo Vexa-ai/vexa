@@ -2,7 +2,7 @@
 
 The question is the one the deployment's own backend is asked (the declared
 ``stt`` probe — a ~1 s audio POST, 401/403 ``unauthorized``, 402 ``exhausted``, 404
-``invalid_endpoint``, a network failure ``unreachable``, anything else ok), sent through the outbound
+``invalid_endpoint``, a network failure or a 5xx ``unreachable``, anything else ok), sent through the outbound
 URL guard: every address the host resolves to is checked, the connection is pinned to a checked
 address, redirects are not followed. A host that does not resolve is ``unreachable``; any other guard
 refusal is ``internal_address``. Callers get ``{ok, kind, status}`` only — never the URL, the token
@@ -80,6 +80,8 @@ def probe_endpoint(url: str, token: str, model: str = DEFAULT_MODEL) -> dict:
                       ("invalid_endpoint", "invalid_statuses")):
         if status in http.get(key, ()):
             return {"ok": False, "kind": kind, "status": status}
+    if status >= 500:
+        return {"ok": False, "kind": "unreachable", "status": status}
     return {"ok": True, "kind": None, "status": status}
 
 

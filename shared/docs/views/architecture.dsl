@@ -30,6 +30,7 @@ system meetings  # capture → transcribe → record; owns the raw transcript
   contract transcription.v1
   contract transcription-language.v1
   contract transcript.v1
+  contract participant-audio.v1
   contract webhook.v1
   service transcription
   data-asset segments-stream [writers: bot]
@@ -137,7 +138,7 @@ edges:
   remote-browser -write-> userdata-blob  # provisioning login uploads the confirmed signed-in session
   gateway -read-> recording-blob
   bot -call-> transcription  # audio -> first-party STT via TRANSCRIPTION_SERVICE_URL (transcription.v1)
-  meeting-api -call-> transcription  # deferred transcription of a master recording (POST /meetings/{id}/transcribe, #525) via TRANSCRIPTION_SERVICE_URL
+  meeting-api -call-> transcription  # deferred transcription of a master recording (POST /meetings/{id}/transcribe, #525) via TRANSCRIPTION_SERVICE_URL, decoded and sent in 30 s windows at the deferred tier
   bot -read-> bot-commands  # SUBSCRIBE acts.v1 commands
   discord-bot -write-> segments-stream
   discord-bot -write-> tc-mutable
@@ -152,7 +153,9 @@ edges:
   meeting-api -write-> livekit  # creates a call's room with its transcription notice (Twirp room service)
   meeting-api -read-> transcription  # asks a deployment-owned STT backend which model it serves (GET /health -> model, cached 5 min) to answer GET /transcription/languages; a customer's own endpoint is never asked for its model, and is tested before a spawn only with VEXA_CHECK_SAVED_STT on
   meeting-api -call-> transcription  # an uploaded recording (POST /meetings/upload) -> this deployment's STT backend, in 30 s windows at the deferred tier; a customer's own endpoint is never called (the upload is refused)
-  bot -read-> livekit  # the call listener: joins hidden and subscribe-only, and transcribes every audio track each participant publishes, on that participant's channel
+  dashboard -call-> livekit  # the call page, in a participant's browser: joins one room with the token meeting-api signed for them, publishes and receives sound and video
+  bot -call-> customer-audio-receiver  # each participant's live sound (participant-audio.v1), Google Meet, only for a meeting whose request asked for it
+  bot -read-> livekit  # the call listener: joins hidden and subscribe-only, and transcribes every audio track each participant publishes, on that participant's channel. For a room on a person's own LiveKit server it connects to that server instead, and is seen there
   admin-api -write-> object-store
   meeting-api -req-> runtime  # meeting-api drives the kernel with Authorization: Bearer RUNTIME_API_TOKEN (runtime.v1 CallerCredential): POST /workloads to spawn a bot, GET /workloads/{id} to read it and DELETE /workloads/{id} to tear it down; its RuntimeEvents come back signed on rt-ma
   meeting-api -req-> admin-api  # GET /internal/calendar-configs discovers secret-gated calendar connections for sync and disconnect cleanup
@@ -176,7 +179,7 @@ edges:
   extension -req-> gateway  # browser extension client; live WS via gateway
   credentials-broker -req-> credentials-vault
   credentials-broker -write-> credentials-store
-  bot -req-> meeting-api  # the bot's calls back: every lifecycle.v1 event to POST /bots/internal/callback/lifecycle, the start-time bot-hot.v1 confirm of a launch that names a hot bundle to POST /bots/internal/hot/launch (which run to load now: the recorded one, the default's, or none), and every recording chunk to POST /internal/recordings/upload, each with Authorization: Bearer <MeetingToken> (invocation.v1 token), bound to the bot's own session; meeting-api refuses another session's token with 401. An authenticated bot's session write-back is the third call, on its own edge (bot-session-writeback)
+  bot -req-> meeting-api  # the bot's calls back: every lifecycle.v1 event to POST /bots/internal/callback/lifecycle, the start-time bot-hot.v1 confirm of a launch that names a hot bundle to POST /bots/internal/hot/launch (which run to load now: the recorded one, the default's, or none), every recording chunk and raw-copy part to POST /internal/recordings/upload, and POST /internal/recordings/signal/settle with what becomes of the raw copy, whole or in parts, each with Authorization: Bearer <MeetingToken> (invocation.v1 token), bound to the bot's own session; meeting-api refuses another session's token with 401. An authenticated bot's session write-back has its own edge (bot-session-writeback)
   runtime -req-> meeting-api  # every RuntimeEvent for a bot workload to its callbackUrl, POST /runtime/callback, signed X-Runtime-Signature (runtime.v1 CallbackSignature, keyed from RUNTIME_API_TOKEN); meeting-api refuses an unsigned or forged callback with 401
   admin-api -write-> signin-link-redeemed  # SET NX with the link's own expiry (at most an hour) when a client redeems an emailed sign-in link; a write that cannot be made refuses the sign-in
   claude-plugin -req-> gateway  # the plugin's HTTP MCP server entry: Claude Code calls the gateway's /mcp with the person's Vexa API key; the plugin itself runs no code
@@ -189,14 +192,14 @@ edges:
   meeting-api -read-> meeting-bundle-file  # POST /meetings/import — validate a meeting-bundle.v1 zip (manifest, every hash, paths, sizes) and land it as a new meeting the importer owns
   admin-api -req-> meeting-api  # account delete: POST /internal/users/{id}/erase (internal secret) erases the person's meetings, transcripts and recording files before identity removes the account (capability meeting_data_erase, MEETING_API_URL)
   gateway -req-> flows-api  # the service door's inbound leg (/to-flows): the internal-tier callers of flows-api (POST /events/signal, POST /mail/sign-in, POST /mail/send) present X-Internal-Secret to the door, which forwards the allow-listed calls (FLOWS_INBOUND) with X-Vexa-Service-Key, so flows never receives the internal secret
-  meeting-api -call-> customer-webhook  # signed webhook.v1 delivery of meeting lifecycle, recording and transcription-ready events to the customer's registered URL
+  meeting-api -call-> customer-webhook  # signed webhook.v1 delivery of meeting lifecycle, recording, transcription-ready and speaker-erased events to the customer's registered URL
   brain-api -req-> brain-broker  # brain-api asks the broker to use a held credential for a declared outside call, each call signed with a role assertion (broker.v1, credential-broker.v1)
   brain-pkg -req-> brain-api  # an install is one batch of writes through the API, as the installing identity
   dashboard -req-> admin-api  # the dashboard's server, with the admin key: finds or makes the account of a person signing in, mints their API key, and the admin pages
   flows-api -req-> gateway  # every call the external flows engine makes into another domain goes through the gateway's SERVICE DOOR (meetings/gateway/vexa_gateway/service_door/app.py, port 8002, never published) with the flows tier's one credential VEXA_FLOWS_SERVICE_KEY. The door forwards only its fixed allow-list (FLOWS_OUTBOUND): admin-api over the internal tier with the named subject, meeting-api with the subject's identity signed by the gateway (scopes bot+tx); anything else is a 403 at the door. A call made for a person (transcript.read, bot.dispatch, room.bills_to) also carries the subject tickets of the fact or routine that caused it (X-Vexa-Subject-Ticket, subject-ticket.v1), signed by that fact's producer; the door verifies them under the producers' public keys and refuses the call (403 subject_ticket_required / subject_ticket_refused) unless one names that subject, class and meeting. flows holds no INTERNAL_API_SECRET and no admin key, and a domain never knows flows exists
   own-caller -req-> credentials-broker  # the operator's own service to the credential broker, signed role assertions with the gateway's signature over the person (credential-broker.v1): it lists, makes and uses a person's connections, and is handed Git and outbound-mail credentials when their role keys are given. Only with VEXA_CONNECTIONS_ROUTES=own
   credentials-broker -call-> connected-service  # the broker uses a person's credential at Google's fixed hosts, or at a custom service's host the person confirmed, resolved to public addresses and pinned to the checked one; redirects are refused. Only with VEXA_CONNECTIONS_ROUTES=own
-  meeting-api -req-> credentials-broker  # meeting-api to the credential broker, signed role assertions (credential-broker.v1): it stores, lists and removes a person's bot accounts and leases one account to one bot session
+  meeting-api -req-> credentials-broker  # meeting-api to the credential broker, signed role assertions (credential-broker.v1): it stores, lists and removes a person's bot accounts and leases one account to one bot session; it keeps a person's own LiveKit server and signs the listener's token for one room of it, and never answers its secret
   bot, discord-bot deployed-in runtime
   gateway, meeting-api, admin-api, runtime, redis, postgres, object-store, transcription deployed-in deploy
 

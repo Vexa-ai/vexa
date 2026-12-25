@@ -7,7 +7,11 @@ waited for, and only the owner of a finished meeting may run it, once.
 """
 from __future__ import annotations
 
+import io
 import json
+import shutil
+import wave
+from pathlib import Path
 
 import httpx
 import pytest
@@ -60,6 +64,15 @@ WAV = b"RIFF\x24\x00\x00\x00WAVEfmt "  # raw master bytes; content is opaque to 
 
 # --- harness ----------------------------------------------------------------------------
 
+MASTERS_DECODED: list = []
+
+
+async def one_second(master, target):
+    """Stands in for ffmpeg: any master is one second of silence, one window."""
+    MASTERS_DECODED.append(master)
+    target.write_bytes(b"\0" * 32000)
+
+
 def make_stt(handler, model="whisper-large-v3-turbo"):
     """The prod STT adapter over httpx.MockTransport (the house pattern for HTTP seams)."""
     return HttpSttTranscriber(
@@ -67,6 +80,7 @@ def make_stt(handler, model="whisper-large-v3-turbo"):
         token="test-stt-token",
         model=model,
         transport=httpx.MockTransport(handler),
+        decode=one_second,
     )
 
 
@@ -245,6 +259,23 @@ async def test_busy_503_is_retried_per_retry_after():
     assert result["segments_stored"] == 2
 
 
+async def test_a_rate_limit_is_waited_out_not_fatal():
+    """A recording goes as many requests, so a backend's 429 is waited for as its 503 is."""
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"Retry-After": "0"}, json={"error": {"code": "rate_limit_exceeded"}})
+        return httpx.Response(200, json=VERBOSE_JSON_LANGUAGE_ENGLISH)
+
+    store, mid = seeded_store()
+    result = await run(store, mid, make_stt(handler))
+
+    assert len(calls) == 2
+    assert result["segments_stored"] == 2
+
+
 # --- prepared edges: absent master, ownership, and a second run ---------------
 
 async def test_absent_master_is_a_no_recording_fault_not_a_500():
@@ -331,6 +362,74 @@ async def test_concurrent_second_run_is_refused_while_first_transcribes():
     release.set()
     result = await first
     assert result["segments_stored"] == 2
+
+
+async def test_two_replicas_asked_at_once_transcribe_the_meeting_once(monkeypatch):
+    import asyncio
+
+    from vexa_meeting_api.outputs.transcribe import service
+
+    class OwnProcess(set):
+        """Each request on a replica of its own: no process sees the other's run."""
+
+        def add(self, meeting_id):
+            pass
+
+    monkeypatch.setattr(service, "_IN_FLIGHT", OwnProcess())
+    release, calls = asyncio.Event(), []
+
+    class SlowStt:
+        async def transcribe(self, audio, *, language=None):
+            calls.append(audio)
+            await release.wait()
+            return VERBOSE_JSON_LANGUAGE_ENGLISH
+
+    store, mid = seeded_store()
+    first = asyncio.create_task(run(store, mid, SlowStt()))
+    while not calls:
+        await asyncio.sleep(0)
+    second = asyncio.create_task(run(store, mid, SlowStt()))
+    for _ in range(20):
+        await asyncio.sleep(0)
+    release.set()
+    results = await asyncio.gather(first, second, return_exceptions=True)
+
+    assert len(calls) == 1
+    assert isinstance(results[1], TranscribeFault) and results[1].kind == "already_running"
+    assert len((await store.get_transcript_by_id(7, mid))["segments"]) == 2
+
+
+async def test_a_first_run_ends_within_its_hold(monkeypatch):
+    import asyncio
+
+    from vexa_meeting_api.outputs.transcribe import service
+    from vexa_meeting_api.outputs.transcripts import transcription_run
+
+    monkeypatch.setattr(service, "TOTAL_SEC", 0.05)
+
+    async def slow_master(meeting_id):
+        await asyncio.sleep(1)
+        return WAV
+
+    store, mid = seeded_store()
+    with pytest.raises(TranscribeFault) as ei:
+        await run(store, mid, make_stt(lambda r: httpx.Response(200, json=VERBOSE_JSON_LANGUAGE_ENGLISH)),
+                  resolver=slow_master)
+    assert ei.value.kind == "unavailable"
+    assert store._meetings[mid]["data"][transcription_run.FIELD]["state"] == "failed"
+    assert (await store.get_transcript_by_id(7, mid))["segments"] == []
+
+
+async def test_a_failed_first_run_leaves_the_missing_words_step_its_words():
+    from datetime import datetime, timezone
+
+    store, mid = seeded_store(data={"transcript_gaps": [{"start": 1.0, "end": 2.0}], "recordings": [{"id": 1}],
+                                    "transcription_provider": "vexa"})
+    step = await store.start_gap_fill(mid, datetime.now(timezone.utc), lease_sec=720)
+    with pytest.raises(TranscribeFault):
+        await run(store, mid, make_stt(lambda r: httpx.Response(500)))
+    row = {"segment_id": "gap:1", "start": 1.0, "end": 2.0, "text": "found", "source": "recording"}
+    assert await store.save_gap_fill(mid, step["run_id"], {"done": True}, rows=[row], gaps=[], heard_in=[1])
 
 
 async def test_second_transcription_is_refused_as_conflict():
@@ -438,19 +537,64 @@ async def test_a_backends_own_text_goes_to_the_log_masked_and_never_to_the_calle
     assert "0123456789" not in logged and "test-stt-token" not in logged
 
 
-async def test_a_webm_master_is_named_as_one():
+async def test_a_webm_master_is_decoded_and_sent_as_wav():
     seen = []
 
     def handler(request):
         seen.append(request.read())
         return httpx.Response(200, json=VERBOSE_JSON_LANGUAGE_ENGLISH)
 
+    master = b"\x1a\x45\xdf\xa3" + b"\0" * 32
+
     async def webm(meeting_id):
-        return b"\x1a\x45\xdf\xa3" + b"\0" * 32
+        return master
 
     store, mid = seeded_store()
     await run(store, mid, make_stt(handler), resolver=webm)
-    assert b'filename="master.webm"' in seen[0] and b"audio/webm" in seen[0]
+    assert MASTERS_DECODED[-1] == master
+    assert b'filename="window.wav"' in seen[0] and b"audio/wav" in seen[0] and b"RIFF" in seen[0]
+
+
+def _wav_of_seconds(seconds: int) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\0" * (seconds * 32000))
+    return buf.getvalue()
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+async def test_a_long_recording_reaches_the_backend_in_windows_and_comes_back_whole():
+    """The bundled service ends a request at 120 s, which a CPU passes on about two minutes of sound; so ten
+    minutes go as windows. Each window is answered with a segment every 10 s of it."""
+    seconds_asked = []
+
+    def handler(request):
+        body = request.read()
+        with wave.open(io.BytesIO(body[body.index(b"RIFF"):]), "rb") as w:
+            seconds = w.getnframes() / w.getframerate()
+        seconds_asked.append(seconds)
+        segments = [{"start": float(t), "end": float(t + 10), "text": f" at {t}"} for t in range(0, int(seconds), 10)]
+        return httpx.Response(200, json={"language": "en", "segments": segments})
+
+    stt = HttpSttTranscriber(base_url="http://stt.test", token="t", model="m", transport=httpx.MockTransport(handler))
+    result = await stt.transcribe(_wav_of_seconds(600))
+
+    assert len(seconds_asked) > 1 and max(seconds_asked) <= 30
+    starts = [s["start"] for s in result["segments"]]
+    assert starts == [float(t) for t in range(0, 600, 10)]
+    assert all(s["end"] == s["start"] + 10 for s in result["segments"])
+    assert result["language"] == "en"
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+async def test_a_recording_ffmpeg_cannot_read_is_no_recording():
+    stt = HttpSttTranscriber(base_url="http://stt.test", transport=httpx.MockTransport(lambda r: httpx.Response(500)))
+    with pytest.raises(TranscribeFault) as refused:
+        await stt.transcribe(b"RIFF" + b"\x01" * 64)
+    assert refused.value.kind == "no_recording"
 
 
 async def test_captured_chat_is_not_a_transcript():
@@ -484,3 +628,122 @@ async def test_a_process_takes_a_bounded_number_of_recordings(monkeypatch):
     with pytest.raises(TranscribeFault) as ei:
         await run(store, mid, make_stt(lambda r: httpx.Response(500)))
     assert ei.value.kind == "busy"
+
+
+async def test_a_recording_being_deleted_gives_no_audio():
+    from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
+    from vexa_meeting_api.outputs.transcribe import master_audio_resolver
+
+    repo, storage = InMemoryRecordingRepo(), InMemoryStorage()
+    repo.seed(meeting_id=1, user_id=7, session_uid="s")
+    key = "recordings/7/9/s/audio/master.wav"
+    await storage.upload(key, b"RIFF-audio", content_type="audio/wav")
+    recording = {"id": 9, "media_files": [{"type": "audio", "format": "wav", "storage_path": key}]}
+    repo._meetings[1]["recordings"] = [recording]
+    resolve = master_audio_resolver(repo, storage)
+    assert await resolve(1) is not None, "a kept recording is read"
+
+    repo._meetings[1]["recordings"] = [{**recording, "deletion_pending": True}]
+    assert await resolve(1) is None
+
+
+@pytest.mark.parametrize("resolver_of", ["master_audio_resolver", "every_master_resolver"])
+async def test_a_recording_that_cannot_be_assembled_is_no_recording_not_unavailable(resolver_of):
+    import vexa_meeting_api.outputs.transcribe as transcribe
+    from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
+
+    repo, storage = InMemoryRecordingRepo(), InMemoryStorage()
+    repo.seed(meeting_id=1, user_id=7, session_uid="s")
+    prefix = "recordings/7/9/s/audio/"
+    for seq, chunk in enumerate((b"RIFF" + b"\x00" * 40, b"not a wav chunk at all, the format changed")):
+        await storage.upload(f"{prefix}{seq:06d}.wav", chunk, content_type="audio/wav")
+    repo._meetings[1]["recordings"] = [{"id": 9, "media_files": [
+        {"type": "audio", "format": "wav", "storage_path": f"{prefix}000000.wav", "chunk_count": 2}]}]
+    resolve = getattr(transcribe, resolver_of)(repo, storage)
+    with pytest.raises(TranscribeFault) as ei:
+        if resolver_of == "master_audio_resolver":
+            await resolve(1)
+        else:
+            async for _ in resolve(1):
+                pass
+    assert ei.value.kind == "no_recording"
+
+
+async def test_a_broken_recording_is_passed_over_for_one_that_assembles():
+    """A meeting whose bot was sent again: its first recording cannot be put together, its second can."""
+    from vexa_meeting_api.outputs.recordings.fakes import InMemoryRecordingRepo, InMemoryStorage
+    from vexa_meeting_api.outputs.transcribe import master_audio_resolver
+
+    repo, storage = InMemoryRecordingRepo(), InMemoryStorage()
+    repo.seed(meeting_id=1, user_id=7, session_uid="s")
+    prefix = "recordings/7/9/s/audio/"
+    for seq, chunk in enumerate((b"RIFF" + b"\x00" * 40, b"not a wav chunk at all, the format changed")):
+        await storage.upload(f"{prefix}{seq:06d}.wav", chunk, content_type="audio/wav")
+    good = "recordings/7/10/s2/audio/master.wav"
+    await storage.upload(good, b"RIFF-audio", content_type="audio/wav")
+    repo._meetings[1]["recordings"] = [
+        {"id": 9, "media_files": [{"type": "audio", "format": "wav", "storage_path": f"{prefix}000000.wav",
+                                   "chunk_count": 2}]},
+        {"id": 10, "media_files": [{"type": "audio", "format": "wav", "storage_path": good}]},
+    ]
+    assert await master_audio_resolver(repo, storage)(1) == b"RIFF-audio"
+
+
+def _seconds_of_silence(seconds):
+    async def decode(master, target):
+        target.write_bytes(b"\0" * (seconds * 32000))
+    return decode
+
+
+def _language_sent(request):
+    body = request.read()
+    at = body.find(b'name="language"')
+    return None if at < 0 else body[at:].split(b"\r\n\r\n", 1)[1].split(b"\r\n", 1)[0].decode()
+
+
+async def test_later_windows_are_asked_in_the_language_the_first_was_heard_in():
+    sent = []
+
+    def handler(request):
+        sent.append(_language_sent(request))
+        return httpx.Response(200, json={"language": "Russian" if len(sent) == 1 else "English",
+                                         "segments": [{"start": 1.0, "end": 2.0, "text": " da"}]})
+
+    stt = HttpSttTranscriber(base_url="http://stt.test", transport=httpx.MockTransport(handler),
+                             decode=_seconds_of_silence(70))
+    result = await stt.transcribe(b"master")
+    assert sent == [None, "ru", "ru"]
+    assert result["language"] == "Russian"
+
+    sent.clear()
+    stt = HttpSttTranscriber(base_url="http://stt.test", transport=httpx.MockTransport(handler),
+                             decode=_seconds_of_silence(70))
+    await stt.transcribe(b"master", language="de")
+    assert sent == ["de", "de", "de"]
+
+
+async def test_a_window_without_a_segment_to_leave_out_is_followed_at_its_end():
+    """One segment that runs past the window's edge is kept, and the next window starts 30 s on."""
+    def handler(request):
+        return httpx.Response(200, json={"language": "en", "segments": [{"start": 5.0, "end": 30.0, "text": " on"}]})
+
+    stt = HttpSttTranscriber(base_url="http://stt.test", transport=httpx.MockTransport(handler),
+                             decode=_seconds_of_silence(70))
+    result = await stt.transcribe(b"master")
+    assert [(s["start"], s["end"]) for s in result["segments"]] == [(5.0, 30.0), (35.0, 60.0), (65.0, 90.0)]
+
+
+async def test_ffmpeg_is_stopped_when_the_runs_time_is_over(monkeypatch, tmp_path):
+    from vexa_meeting_api.outputs.transcribe import adapters
+    from vexa_meeting_api.outputs.transcribe.service import TOTAL_SEC
+
+    given = []
+
+    def run(tool, args, timeout):
+        given.append(timeout)
+        Path(args[-1]).write_bytes(b"\0" * 32000)
+        return b""
+
+    monkeypatch.setattr(adapters.upload_audio, "_run", run)
+    await adapters.decode_master(b"master", tmp_path / "master.pcm")
+    assert given == [TOTAL_SEC]

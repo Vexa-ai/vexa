@@ -25,6 +25,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { startCaptureBridge } from '../bridge.js';
+import { createRefusalGate } from '../../refusal/gate.js';
 import { makeTeamsCaptionSink, type TeamsCaptionRecord, type CaptionCapableSink } from '../teams-captions.js';
 import { runTeamsCaptionEnable } from '../teams-caption-enable.js';
 import type { Invocation } from '../../config/index.js';
@@ -40,9 +41,10 @@ const check = (name: string, cond: boolean, detail?: string) => {
 {
   const stored: TeamsCaptionRecord[] = [];
   const warnings: string[] = [];
+  const logged: string[] = [];
   const sink = makeTeamsCaptionSink(
     { captureFrame() { /* unused */ }, captureCaption: (c) => stored.push(c) } as CaptionCapableSink,
-    () => { /* quiet */ },
+    (m) => logged.push(m),
     (m) => warnings.push(m),
   );
   const t = Date.now();
@@ -51,6 +53,9 @@ const check = (name: string, cond: boolean, detail?: string) => {
     stored.length === 1 && stored[0].type === 'caption' && stored[0].platform === 'teams'
     && stored[0].lane === 'mixed' && stored[0].name === 'Priya Nair'
     && stored[0].text === 'we should ship the CC lane' && stored[0].stable === true, JSON.stringify(stored));
+  check('sink: the log says that the speaker is named and the length, never who or what was said',
+    logged.length === 1 && logged[0].includes('author=named') && logged[0].includes('chars=26')
+    && !logged[0].includes('Priya') && !logged[0].includes('ship'), JSON.stringify(logged));
   // A page emitting performance.now() instead of epoch ms would store captions against a clock
   // nothing else shares — re-stamped, and said out loud.
   sink.sink('Sven Olsen', 'relative clock', 42, true);
@@ -145,7 +150,7 @@ const telemetry: CaptionCapableSink = { captureFrame() { /* unused */ }, capture
 const inv = { platform: 'teams', botName: 'Vexa Bot', connectionId: 'test' } as unknown as Invocation;
 
 const t0 = Date.now();
-const stop = await startCaptureBridge(page, inv, pipeline, telemetry);
+const stop = await startCaptureBridge(page, inv, pipeline, createRefusalGate(), telemetry);
 const tick = (n: number) => { for (const cb of [...intervals]) for (let i = 0; i < n; i++) cb(); };
 
 tick(2);

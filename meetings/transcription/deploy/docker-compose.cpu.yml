@@ -20,7 +20,9 @@ services:
     build:
       context: ../../..
       dockerfile: meetings/transcription/Dockerfile.cpu
-    image: vexaai/v012-transcription-cpu:${IMAGE_TAG:-dev}
+    # No release publishes this image: it is built here from this checkout, under a local name, and never pulled.
+    image: vexa/transcription-cpu:${IMAGE_TAG:-dev}
+    pull_policy: build
     environment:
       - WORKER_ID=1
       # Default `small`, not `medium`: on a CPU worker `medium` cannot keep up with real-time meeting

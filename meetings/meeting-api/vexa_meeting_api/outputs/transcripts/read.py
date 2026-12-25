@@ -5,7 +5,7 @@ from typing import Callable, Optional
 
 from fastapi import HTTPException
 
-from vexa_meeting_api.doors.inbound.caller import instant_param
+from vexa_meeting_api.doors.inbound.caller import instant_param, member_workspaces_of
 from vexa_meeting_api.outputs.transcripts.cursor import Cursor
 from vexa_meeting_api.outputs.transcripts.ports import TranscriptStore
 
@@ -85,19 +85,19 @@ class TranscriptReads:
         owned = doc is not None
         if doc is None:
             # A MEETING SENT INTO A WORKSPACE IS ITS MEMBERS' TOO (#1783):
-            # a member asking by the meeting link got 404, because the link resolves to the caller's
-            # own rows only. The newest row on that link the caller reads as a workspace member (or a
-            # transcript viewer) is read through the exact-row door, which decides access again.
-            member_workspaces = {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
-            rows = [r for r in await self.visible_rows(user_id, member_workspaces, platform=platform)
-                    if str(r.get("native_meeting_id") or "") == native_meeting_id
-                    and r.get("id") is not None]
-            if rows:
-                newest = max(rows, key=lambda r: r["id"])
-                doc = await self.store.get_transcript_by_id(user_id, newest["id"], member_workspaces,
-                                                       **since_arg(cursor))
-                if doc is None:
-                    self.raise_if_erased(newest)
+            # the link resolves to the caller's own rows only. The newest row on that link the caller
+            # reads as a workspace member (or a transcript viewer) is read through the exact-row door,
+            # which decides access again.
+            member_workspaces = member_workspaces_of(x_user_workspaces)
+            mid = await self.store.authorize_subscribe(user_id, platform, native_meeting_id, member_workspaces)
+            if mid is not None:
+                doc = await self.store.get_transcript_by_id(user_id, mid, member_workspaces, **since_arg(cursor))
+            if doc is None:
+                # No readable meeting on the link: a deleted one the caller sees among their newest says so.
+                rows = [r for r in await self.visible_rows(user_id, member_workspaces, platform=platform)
+                        if str(r.get("native_meeting_id") or "") == native_meeting_id and r.get("id") is not None]
+                if rows:
+                    self.raise_if_erased(max(rows, key=lambda r: r["id"]))
         if doc is None:
             self.log_event(
                 "transcript_not_found",

@@ -255,13 +255,17 @@ class SettingsCheck:
 
         A pure cache READ — it never issues a request, so a REQUEST path may consult it (boot preflight
         seeds the cache, ``/health`` refreshes it; probe I/O stays on those two paths). ``max_age_s``
-        bounds staleness: an older entry reads as None. None means "no verdict" and must never be
-        treated as a failure — an unprobed capability is not a broken one."""
+        bounds staleness: an older entry reads as None, but for a configuration fault. That stands until a
+        newer check replaces it, which ``/health`` runs within ``FAULT_RECHECK_S`` while a fault stands, and at most
+        for the probe's declared life. None means "no verdict" and must never be treated as a failure — an
+        unprobed capability is not a broken one."""
         hit = self._probes.get(name)
         if hit is None:
             return None
-        if max_age_s is not None and (time.monotonic() - hit["at"]) > max_age_s:
-            return None
+        age = time.monotonic() - hit["at"]
+        if max_age_s is not None and age > max_age_s:
+            if not _a_fault(hit) or age >= hit.get("life", 0):
+                return None
         return hit["result"]
 
     def capability_health(self, env: Optional[Mapping[str, str]] = None, force_probe: bool = False) -> dict:
@@ -289,35 +293,66 @@ class SettingsCheck:
         self._probes.clear()
 
     def _probed(self, name: str, spec: dict, env: Mapping[str, str], force: bool = False) -> dict:
-        ttl = float(spec.get("ttl_s") or 60)
+        life = ttl = float(spec.get("ttl_s") or 60)
         http = spec.get("http") or {}
         refresh = http.get("model_refresh")
         hit = self._probes.get(name)
+        audio = spec
+        # A model list that refused the key was settled by audio; audio at the declared interval stands for the
+        # list after it, so a backend that keeps its list behind other rights is not asked for it again.
+        list_refused = bool((hit or {}).get("list_refused"))
         # A redirect that lost the audio or the key stands until audio has passed: a model list can be read where a
         # meeting's audio is lost, and an answer that never came says nothing of the redirect.
         redirect = (hit or {}).get("redirect")
         if redirect:
             ttl = min(ttl, 60)
-        # Boot and explicit checks (``force``) still send audio down the real transcription path.
-        elif refresh and not force and values.text(env, refresh["mode_key"]).lower() == "models":
+        # Boot and explicit checks (``force``) still send audio down the real transcription path. A configuration
+        # fault that audio found stands until audio is sent again: a model list can be read with a token that
+        # cannot pay for audio.
+        elif (refresh and not force and values.text(env, refresh["mode_key"]).lower() == "models"
+              and not _audio_found_a_fault(hit) and not list_refused):
             model = (env.get(refresh["model_key"]) or "").strip() or http.get("payload_model") or "whisper-1"
             ttl = min(ttl, 60)
             spec = {**spec, "timeout_s": min(float(spec.get("timeout_s") or 2), 3),
                     "http": {**http, "discover_model": model}}
+        # A configuration fault is checked again within three minutes, so one that is over stops refusing starts.
+        if _a_fault(hit):
+            ttl = min(ttl, FAULT_RECHECK_S)
         now = time.monotonic()
         if not force and hit is not None and (now - hit["at"]) < ttl:
             return hit["result"]
         result = run_probe(spec, env)
         if "discover_model" in (spec.get("http") or {}):
             result = {**result, "check": "models"}
+            if result.get("kind") in CONFIG_FAULT_KINDS and not result.get("ok"):
+                # The list says the key or the path is wrong. Audio decides: a key that transcribes refuses nothing,
+                # and one that is revoked or cannot pay refuses starts as the audio check at boot would.
+                list_refused = True
+                result = run_probe(audio, env)
         if result.get("kind") == "redirected":
             redirect = result
         elif result.get("ok"):
             redirect = None
         elif redirect and result.get("kind") not in CONFIG_FAULT_KINDS:
             result = redirect
-        self._probes[name] = {"at": now, "result": result, "redirect": redirect}
+        self._probes[name] = {"at": now, "result": result, "redirect": redirect, "life": life,
+                              "list_refused": list_refused}
         return result
+
+
+#: How soon a cached configuration fault is checked again: a fault that is over stops refusing starts this
+#: long after it ends, and a rejected key is sent to the provider at most this often.
+FAULT_RECHECK_S = 180.0
+
+
+def _a_fault(hit: Optional[dict]) -> bool:
+    result = (hit or {}).get("result") or {}
+    return result.get("kind") in CONFIG_FAULT_KINDS and not result.get("ok")
+
+
+def _audio_found_a_fault(hit: Optional[dict]) -> bool:
+    result = (hit or {}).get("result") or {}
+    return result.get("kind") in CONFIG_FAULT_KINDS and result.get("check") != "models"
 
 
 def _is_set(env: Mapping[str, str], key: str) -> bool:

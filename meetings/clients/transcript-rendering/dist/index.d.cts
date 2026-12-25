@@ -5,8 +5,10 @@
 interface TranscriptSegment {
     text: string;
     speaker?: string;
+    /** ISO 8601; a time with no zone is read as UTC (see `parseUTCTimestamp`). */
     absolute_start_time: string;
-    absolute_end_time: string;
+    /** May be missing or null on a segment that is still open; the start time then stands for it. */
+    absolute_end_time?: string | null;
     completed?: boolean;
     /** Stable segment identity (e.g., "speakerA:3" or "inject-0-10.5") */
     segment_id?: string;
@@ -40,11 +42,12 @@ interface SegmentGroup<T extends TranscriptSegment = TranscriptSegment> {
  * Mutable state container for the two-map transcript model.
  *
  * - `confirmed`: segments keyed by segment_id (or absolute_start_time fallback).
- *   Append-only — each confirmed segment upserts by key.
+ *   Each confirmed segment upserts by key; `retractSegments` removes one by id.
  * - `pendingBySpeaker`: per-speaker array of draft segments, fully replaced on
  *   each WebSocket tick for that speaker.
  *
- * Passed to `bootstrapConfirmed`, `applyTranscriptTick`, and `recomputeTranscripts`.
+ * Passed to `bootstrapConfirmed`, `applyTranscriptTick`, `retractSegments` and
+ * `recomputeTranscripts`.
  */
 interface TranscriptState<T extends TranscriptSegment = TranscriptSegment> {
     confirmed: Map<string, T>;
@@ -104,7 +107,7 @@ declare function deduplicateSegments<T extends TranscriptSegment>(segments: T[])
  */
 declare function upsertSegments<T extends TranscriptSegment>(existing: Map<string, T>, incoming: T[]): Map<string, T>;
 /**
- * Sort segments by absolute_start_time (string comparison, ISO format).
+ * Sort segments by absolute_start_time, as instants in time.
  */
 declare function sortSegments<T extends TranscriptSegment>(segments: T[]): T[];
 /**
@@ -114,8 +117,8 @@ declare function sortSegments<T extends TranscriptSegment>(segments: T[]): T[];
  * `absolute_start_time` reflects when the buffer was processed, which can be
  * out of order for different speakers with independent audio buffers.
  *
- * Falls back to `absolute_start_time` string comparison for segments with the
- * same `start_time`.
+ * Falls back to `absolute_start_time`, as instants in time, for segments with
+ * the same `start_time`.
  */
 declare function sortByStartTime<T extends TranscriptSegment>(segments: T[]): T[];
 /**
@@ -148,6 +151,7 @@ declare function groupSegments<T extends TranscriptSegment>(segments: T[], optio
  * Many transcription APIs return timestamps without timezone suffix
  * (e.g., "2025-12-11T14:20:25.222296") which JavaScript interprets as local time.
  * This function ensures UTC interpretation by appending 'Z' when no timezone is present.
+ * A zone is 'Z' or an offset written +HH:MM or +HHMM; the latter is read as +HH:MM.
  */
 declare function parseUTCTimestamp(timestamp: string): Date;
 
@@ -191,7 +195,9 @@ declare function retractSegments<T extends TranscriptSegment>(state: TranscriptS
  *
  * Confirmed segments are always included. Pending segments are included only
  * if they are **not stale** — a pending segment is stale when its text matches,
- * starts with, or is a prefix of any confirmed text for the same speaker.
+ * starts with, or is a prefix of the text of a confirmed segment of the same
+ * speaker that overlaps it in time, within a second (a missing end time counts
+ * as the start).
  *
  * Result is sorted by `absolute_start_time`.
  */

@@ -20,11 +20,7 @@ class C(handler.H):
     def do_OPTIONS(s): s.send(404, {"error": "no such path"}, headers=confirm.OWN)
 
     def route(s, m):
-        s._rid, s._status, t0 = counters.new_rid(), 0, time.monotonic(); s._agent = None; context.AGENT.v = None; context.AGENT.bound = None; context.AGENT.limited = None; context.AGENT.cred = None; context.AGENT.elevated = None; context.AGENT.klass = None   # never a task bound on the confirm origin
-        context.AGENT.tool = None   # a tools/call names its tool on the log line
-        context.AGENT.session = None; context.AGENT.roles = ()   # the tool session (its lease stamps the cause), the caller's roles (inbox)
-        context.AGENT.db = [0.0, 0]   # as handler.H.route
-        context.AGENT.signed = False; context.AGENT.timed = None         # statement timing: not on the confirm origin
+        t0 = s.begin(timing=False)   # as handler.H.route, never a task bound, and no statement timing on the confirm origin
         try:
             u = urlparse(s.path); p = u.path; q = parse_qs(u.query)
             if "\x00" in unquote(s.path): raise errors.Fail(400, "a NUL character is not allowed")

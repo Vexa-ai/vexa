@@ -15,7 +15,8 @@ async def meeting_to_continue(repo: MeetingRepo, ask: SpawnRequest) -> Optional[
     """The ended row this request continues, or None for a new meeting.
 
     The row keeps its id, so its transcripts and recordings stay with it. Not reused: a row of another
-    room's bot, and one whose artifacts are deleted or being deleted (the request gets a new row). A row
+    room's bot, and one whose artifacts are deleted or being deleted, or whose transcript lost one person's words
+    (the request gets a new row). A row
     the user stopped is never reopened: ``MeetingStopped``.
     """
     if not (ask.continue_meeting and ask.new_meeting):
@@ -44,7 +45,9 @@ def _of_same_room(row: dict, ask: SpawnRequest) -> bool:
 
 
 def _erased(row: dict) -> bool:
-    """The owner deleted its artifacts, or a recording's deletion is pending."""
+    """The transcript takes no more words (deleted, or one person's taken out), or a recording's deletion is pending."""
+    from vexa_meeting_api.outputs.transcripts.ports import takes_no_more_words   # transcripts imports this package
+
     data = _data(row)
-    return bool(data.get("artifact_deletion")) or any(
+    return takes_no_more_words(data) or any(
         r.get("deletion_pending") for r in (data.get("recordings") or []) if isinstance(r, dict))

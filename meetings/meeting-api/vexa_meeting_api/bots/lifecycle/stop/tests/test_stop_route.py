@@ -138,7 +138,7 @@ def test_second_delete_never_re_stops_a_pre_active_bot():
 # POST dedup, wrong for a stop: a SIBLING row on the same (user, platform, native) survived, and a
 # sibling still waiting in the lobby walked into the meeting after the user had said no. Siblings
 # are not hypothetical; they are the exact shape the auto-join sweep's duplicate guard exists for
-# (a manual "Send bot now" plus a calendar import that failed to adopt it — rows 90001 + 90002 on
+# (a manual "Send bot now" plus a calendar import that failed to adopt it — two rows on
 # one native id, live 2026-08-17).
 
 
@@ -370,3 +370,31 @@ def test_the_stored_stop_time_is_not_in_a_customers_webhook():
     from vexa_meeting_api.events.webhooks.envelope import clean_meeting_data
 
     assert clean_meeting_data({"stop_requested": True, "stop_requested_at": "x"}) == {"stop_requested": True}
+
+
+def test_the_answer_names_the_live_meeting_when_a_newer_plan_is_cancelled():
+    repo, pub = InMemoryMeetingRepo(), InMemoryCommandPublisher()
+    app = create_app(meeting_repo=repo, command_publisher=pub)
+    live = _seed(repo, user_id=7, platform="google_meet", native="mpl", status="active")
+    plan = asyncio.run(repo.create_meeting(user_id=7, platform="google_meet", native_meeting_id="mpl",
+                                           data={"scheduled_at": "2026-08-18T02:52:00+00:00"}))
+    repo.set_status(plan["id"], "scheduled")
+
+    r = TestClient(app).delete("/bots/google_meet/mpl", headers={"x-user-id": "7"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["cancelled"] == [plan["id"]]
+    assert body["meeting_id"] == live["id"] and body["also_stopped"] == []
+
+
+def test_a_stopping_announcement_that_fails_is_logged_and_does_not_raise(monkeypatch):
+    from vexa_meeting_api.bots.lifecycle.stop import intent
+
+    class _Refusing:
+        def takes(self, envelope):
+            raise ValueError("the envelope breaks its schema")
+
+    logged = []
+    monkeypatch.setattr(intent, "log_event", lambda event, **kw: logged.append((event, kw["fields"])), raising=False)
+    intent._announce_stopping(_Refusing(), {"id": 5, "user_id": 7, "data": {}}, "sess-5", "active")
+    assert logged == [("meeting_stopping_announce_failed", {"status": "stopping", "error_type": "ValueError"})]

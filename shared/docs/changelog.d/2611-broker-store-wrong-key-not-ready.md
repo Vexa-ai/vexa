@@ -10,3 +10,9 @@
   key is lost, the stored connections cannot be read by any key: move `secrets.sqlite` out of the
   broker's state directory so it starts with an empty store, and each person connects their accounts
   again.
+  **Before you upgrade:** a deployment rendered with `helm template` or a GitOps tool makes a new
+  `store.key` on every render, so after the upgrade its broker stays unready and every Connections
+  call fails until the key that wrote the store is mounted again. Put that key in a Secret and set
+  `credentialBroker.existingSecret`. If that key is lost, the stored connections cannot be read by
+  any key: move `secrets.sqlite` out of the broker's state directory so it starts with an empty
+  store, and each person connects their accounts again.

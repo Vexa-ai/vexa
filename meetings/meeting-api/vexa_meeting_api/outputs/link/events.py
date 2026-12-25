@@ -16,6 +16,7 @@ from typing import Any, Callable, Optional
 from fastapi import HTTPException, Request
 
 from vexa_meeting_api.doors.inbound.regime import shared_meeting_readable
+from vexa_meeting_api.machinery import read_log
 from vexa_meeting_api.meeting.sharing.access_list import OWNER
 from vexa_meeting_api.meeting.tables.statuses import BOT_RUNNING_STATUSES
 from vexa_meeting_api.outputs.link.cursor import (
@@ -78,6 +79,7 @@ class _LinkRead:
         self.log_event = log_event
         self.events: "list[dict]" = []
         self.live: "list[tuple[dict, str]]" = []
+        self.read_noted: "set[str]" = set()
 
     async def look(self) -> None:
         """One look at the person's calls: access lost first, then each call, newest first, its
@@ -149,6 +151,7 @@ class _LinkRead:
         mark = read_to.get(mid) if isinstance(read_to.get(mid), dict) else None
         if (not self.following.first and mark is not None and row.get("mark") is not None
                 and mark.get("c") == row["mark"]):
+            await self._note_read(mid)
             self.live.append((row, access))
             return
         async with _db_gate():
@@ -156,6 +159,7 @@ class _LinkRead:
         if doc is None:
             self._end(mid, row.get("user_id"))
             return
+        await self._note_read(mid)
         self.live.append((row, access))
         finals = _finals(doc.get("segments") or [])
         if mark is None:
@@ -165,6 +169,13 @@ class _LinkRead:
         read_to[mid] = _mark_after(finals, upto, known, access)
         if upto == len(finals) and row.get("mark") is not None:
             read_to[mid]["c"] = row["mark"]       # everything up to this mark is sent
+
+    async def _note_read(self, mid: str) -> None:
+        """Write the followed call to the read log, once in this answer."""
+        if mid not in self.read_noted:
+            async with _db_gate():
+                await read_log.note_read(self.request, read_log.LIVE, read_log.What(int(mid)))
+            self.read_noted.add(mid)
 
     def _start_following(self, row: dict, access: str, finals: list) -> dict:
         """The mark a call is followed from: its end on a link's first read (and for a cursor with

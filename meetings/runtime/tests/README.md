@@ -1,4 +1,4 @@
-# tests — runtime kernel
+# tests — the Runtime
 
 | Files | What they cover |
 |---|---|
@@ -12,6 +12,9 @@
 | `test_api.py`, `test_health.py`, `test_metrics.py`, `test_config_contract.py`, `test_browser_session_address.py`, `test_redis_client_hardening.py`, `test_pg_password_rotate.py` | the HTTP surface, configuration and operations |
 
 `_caller.py` and `_profiles.py` are shared helpers.
+
+`remove-stack-bots.test.sh` runs `remove-stack-bots.sh` against a real Docker host, with two stacks made of plain
+containers and networks: only the named stack's bots go. `bash meetings/runtime/tests/remove-stack-bots.test.sh`
 
 ```bash
 cd meetings/runtime && uv run pytest -q

@@ -15,9 +15,13 @@
  *   • a report from inside the meeting waits in a queue and is tried, in order and beside the bot's work,
  *     until meeting-api takes it or refuses it, or the end is reported. `emit` does not wait for it: a
  *     meeting whose row says `joining` while its bot is inside loses the bot at the user's stop;
- *   • the end is tried `retries` times, and `emit` waits: the process exits after it. Each try sends what
- *     still waits first, because meeting-api takes `completed` only from a bot it knows to be in the meeting.
- *     Nothing is sent after the end.
+ *   • the end is tried again, with a growing pause, until meeting-api takes it or refuses it (409, 422) or the
+ *     runtime's stop grace (`endBudgetMs`) is spent, and `emit` waits: the process exits after it. Each try is
+ *     cut at what is left of the budget, but given at least `END_MIN_TRY_MS`, so the last one can end up to that
+ *     much past the budget, and later by the pause and the waiting reports sent before it. An end that never
+ *     arrives is recorded by meeting-api's own reconcile (`left_alone`, or `stopped` when a stop was asked). A
+ *     termination signal's own deadline ends the process sooner. Each try sends what still waits first, because
+ *     meeting-api takes `completed` only from a bot it knows to be in the meeting. Nothing is sent after the end.
  */
 import { isTerminal, type LifecycleEvent } from '../config/index.js';
 import type { LifecycleSink, PrimaryReachability } from '../orchestrator/ports.js';
@@ -36,9 +40,13 @@ export interface HttpLifecycleSinkOptions {
   token?: string;
   /** Injected for the L3 test; defaults to Node 22's native global `fetch`. */
   fetchImpl?: FetchLike;
-  /** Max tries of the end. Default 5: with the backoff, about 7.5 s of waiting. */
+  /** How long (ms) the end is tried: no try starts once the time spent, with the next pause, would pass it, and
+   *  each try is cut at what is left of it (at least `END_MIN_TRY_MS`). Default 30 s, the runtime's default stop
+   *  grace. */
+  endBudgetMs?: number;
+  /** At most this many tries of the end, besides `endBudgetMs`. Default: no count, the budget alone. */
   retries?: number;
-  /** The first pause (ms) between tries; doubles after each. Default 500ms. */
+  /** The first pause (ms) between tries; doubles after each, up to `maxPauseMs`. Default 500ms. */
   backoffMs?: number;
   /** The longest pause between tries of a waiting report. Default 10s. */
   maxPauseMs?: number;
@@ -49,6 +57,10 @@ export interface HttpLifecycleSinkOptions {
   endTimeoutMs?: number;
   /** Sleep impl (injected so the test runs instantly). Default real setTimeout. */
   sleep?: (ms: number) => Promise<void>;
+  /** The least time one try of the end is given. Default `END_MIN_TRY_MS`. */
+  endMinTryMs?: number;
+  /** Clock (epoch ms) the end's budget is counted on. Injected for the test; default `Date.now`. */
+  now?: () => number;
   /** Max attempts for the REACHABILITY probe (`emitReachable`, #530) — a longer bounded budget
    *  than a normal emit so it rides out transient CNI-programming lag, but capped WELL under the
    *  meeting-api `requested` grace. Default 6 (with `reachBackoffMs` 300 ⇒ ≤ ~9.3s total). */
@@ -58,6 +70,12 @@ export interface HttpLifecycleSinkOptions {
 }
 
 const realSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** How long the end is tried by default: the runtime's default stop grace. */
+export const END_BUDGET_MS = 30_000;
+
+/** The least time one try of the end is given, also when the budget is spent. */
+export const END_MIN_TRY_MS = 5_000;
 
 /** What one POST came to. `taken`: delivered, or refused for good. `failed`: worth another try, with whether
  *  meeting-api answered at all. */
@@ -73,12 +91,15 @@ export function createHttpLifecycleSink(opts: HttpLifecycleSinkOptions): Lifecyc
     callbackUrl,
     token,
     fetchImpl = globalThis.fetch as unknown as FetchLike,
-    retries = 5,
+    endBudgetMs = END_BUDGET_MS,
+    endMinTryMs = END_MIN_TRY_MS,
+    retries,
     backoffMs = 500,
     maxPauseMs = 10_000,
     timeoutMs = 10_000,
     endTimeoutMs = 30_000,
     sleep = realSleep,
+    now = Date.now,
     reachRetries = 6,
     reachBackoffMs = 300,
   } = opts;
@@ -86,7 +107,7 @@ export function createHttpLifecycleSink(opts: HttpLifecycleSinkOptions): Lifecyc
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (token) headers.authorization = `Bearer ${token}`;
 
-  const attempts = Math.max(1, retries);
+  const attempts = retries === undefined ? Infinity : Math.max(1, retries);
   const reachAttempts = Math.max(1, reachRetries);
 
   /** The reports meeting-api has not taken yet, oldest first. */
@@ -136,7 +157,11 @@ export function createHttpLifecycleSink(opts: HttpLifecycleSinkOptions): Lifecyc
     cutPause();
     await delivery;     // a POST on its way is waited for, so that it cannot arrive after the end
     let lastErr = 'unknown';
-    for (let attempt = 1; attempt <= attempts; attempt++) {
+    const startedAt = now();
+    let paused = 0;
+    let pause = backoffMs;
+    let attempt = 1;
+    for (;; attempt++) {
       let answered = true;
       while (waiting.length > 0) {
         const tried = await tryWaiting(waiting[0]);
@@ -146,18 +171,29 @@ export function createHttpLifecycleSink(opts: HttpLifecycleSinkOptions): Lifecyc
         }
         waiting.shift();
       }
-      if (answered || attempt === attempts) {
+      // Time spent: the clock, or the pauses alone where the clock does not move with them.
+      const spent = Math.max(now() - startedAt, paused);
+      const last = attempt >= attempts || spent + pause > endBudgetMs;
+      if (answered || last) {
         try {
-          const res = await post(event, endTimeoutMs);
+          const res = await post(event, Math.min(endTimeoutMs, Math.max(endBudgetMs - spent, endMinTryMs)));
           if (res.ok) return;
+          // The same end gets the same answer again: the meeting is past it, or the body breaks the contract.
+          if (REFUSED.includes(res.status)) {
+            console.error(`[bot] lifecycle.v1 ${event.status} refused: HTTP ${res.status}`);
+            return;
+          }
           lastErr = `HTTP ${res.status}`;
         } catch (e) {
           lastErr = errorText(e);
         }
       }
-      if (attempt < attempts) await sleep(backoffMs * 2 ** (attempt - 1));
+      if (last) break;
+      await sleep(pause);
+      paused += pause;
+      pause = Math.min(pause * 2, maxPauseMs);
     }
-    console.error(`[bot] lifecycle.v1 ${event.status} POST failed after ${attempts} attempt(s): ${lastErr} (giving up)`);
+    console.error(`[bot] lifecycle.v1 ${event.status} POST failed after ${attempt} attempt(s) in ${Math.round(Math.max(now() - startedAt, paused) / 1000)} s: ${lastErr} (giving up)`);
   }
 
   async function emit(event: LifecycleEvent): Promise<void> {

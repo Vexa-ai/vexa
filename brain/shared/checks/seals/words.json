@@ -3872,7 +3872,7 @@
   },
   "core/api/server/confirm_site.py": {
    "connect": 1,
-   "context": 15,
+   "context": 3,
    "map": 1,
    "mcp": 1,
    "never": 2,

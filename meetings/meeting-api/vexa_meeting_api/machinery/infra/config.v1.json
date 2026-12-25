@@ -260,7 +260,7 @@
    "key": "DEFAULT_BOT_NAME",
    "class": "defaulted",
    "default": "(unset — request_bot falls back to VexaBot-{random})",
-   "description": "server-side bot participant name used by POST /bots when bot_name is omitted"
+   "description": "bot participant name POST /bots uses when neither the request nor identity's bot context names one; identity names the person's saved bot name, else Vexa, so while identity answers this name is not used"
   },
   {
    "key": "DEFAULT_TRANSCRIPTION_LANGUAGE",
@@ -326,6 +326,26 @@
    "class": "defaulted",
    "default": "",
    "description": "Comma-separated additional Jitsi deployment hostnames (a self-hosted instance whose name carries neither 'jitsi' nor a 'meet' label, e.g. calls.example.org) recognized when parsing pasted meeting links AND calendar (ICS) links; meet.jit.si, *jitsi* hosts, and (for pasted links) meet-labelled hosts are always recognized — unset ⇒ no extra hosts",
+   "targets": [
+    "compose"
+   ]
+  },
+  {
+   "key": "VEXA_JITSI_SERVERS",
+   "class": "defaulted",
+   "default": "",
+   "description": "self-hosted Jitsi servers whose videobridge may send a room's sound (source jitsi_bridge): a JSON list of {\"id\", \"owner_id\", \"host\", \"secret_sha256\", \"starts_by_itself\"}. owner_id is the user whose meetings they feed, secret_sha256 the hex SHA-256 of the secret the server presents, never the secret. An entry that cannot be read refuses the boot. Unset: every such call is refused",
+   "targets": [
+    "compose"
+   ]
+  },
+  {
+   "key": "VEXA_JITSI_BRIDGE_MAX_MESSAGES_PER_SEC",
+   "class": "defaulted",
+   "type": "integer",
+   "minimum": 0,
+   "default": "0",
+   "description": "most messages a second one Jitsi socket may send (close 4429 past it); one speaking participant sends about 50. 0: no limit",
    "targets": [
     "compose"
    ]
@@ -705,6 +725,38 @@
    "description": "the most people one call room admits"
   },
   {
+   "key": "VEXA_PARTICIPANT_AUDIO",
+   "class": "defaulted",
+   "type": "boolean",
+   "former_values": [
+    "y",
+    "n"
+   ],
+   "default": "false",
+   "targets": [
+    "compose",
+    "helm",
+    "lite"
+   ],
+   "description": "whether POST /bots may ask for `participant_audio`, each participant's live sound sent to the address their account saved. Off: such a request is refused with 422, and a queued or restarted bot that asked for it joins without the sound. A bot already in a meeting keeps what it started with"
+  },
+  {
+   "key": "VEXA_ZOOM_LEAVE_OUT",
+   "class": "defaulted",
+   "type": "boolean",
+   "former_values": [
+    "y",
+    "n"
+   ],
+   "default": "false",
+   "targets": [
+    "compose",
+    "helm",
+    "lite"
+   ],
+   "description": "whether POST /bots takes `chat_leave_out_words` on Zoom, where how well one person is left out has not been measured in live meetings. Off: such a request is refused with 422. A bot already accepted keeps what it was accepted with, also while it waits in the queue. Google Meet does not depend on it"
+  },
+  {
    "key": "CALL_TRANSCRIPTION_SWITCHABLE",
    "class": "defaulted",
    "type": "boolean",
@@ -717,6 +769,17 @@
     "helm"
    ],
    "description": "whether the person starting a call may turn its transcription off (POST /bots `transcribe: false`); off ⇒ every call is transcribed and says so"
+  },
+  {
+   "key": "CALL_OWN_SERVERS",
+   "class": "defaulted",
+   "type": "boolean",
+   "default": "false",
+   "targets": [
+    "compose",
+    "helm"
+   ],
+   "description": "whether a person may save a LiveKit server of their own (PUT /calls/server) and have a room of it transcribed (POST /bots `livekit_room`); off ⇒ both answer 503 own_server_unavailable, and a server saved before can still be read and deleted. Needs the credential broker"
   },
   {
    "key": "CALL_TRANSCRIBE_SHARED_SCREEN",
@@ -778,6 +841,15 @@
    },
    "default": "300",
    "description": "how often (seconds) the db-writer runs its self-healing O(keyspace) meeting:*:segments SCAN — startup + every this-many seconds, off the DB_WRITER_INTERVAL_S hot path. The active_meetings set is authoritative in steady state; the per-tick scan saturated redis and starved /health, restarting healthy pods (#893)",
+   "targets": []
+  },
+  {
+   "key": "TRANSCRIPT_GAP_WORDS_INTERVAL_S",
+   "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "default": "0",
+   "description": "how often (seconds) meetings of the last day are looked through for sound that was captured and never transcribed because the speech backend refused it or did not answer. Where the meeting has a recording, that sound is transcribed from it by this deployment's own backend and the words are added. 0, the default, leaves the gaps as they are",
    "targets": []
   },
   {
@@ -1442,7 +1514,7 @@
    "class": "defaulted",
    "type": "integer",
    "default": "500",
-   "description": "#527: collector-group lag (unread transcription_segments) over this flips /health to degraded+503",
+   "description": "#527: collector-group lag (unread transcription_segments) over this is named in /health pipeline.over_alarm; it never fails /health or /ready, since every replica shares the group",
    "targets": []
   },
   {
@@ -1492,7 +1564,28 @@
    "class": "defaulted",
    "type": "integer",
    "default": "100",
-   "description": "#636: /health degrades to 503 when the segment group's pending-entry (PEL) depth exceeds this — a stuck/orphaned batch is a reportable state (P18)",
+   "description": "#636: the segment group's pending-entry (PEL) depth over this is named in /health pipeline.over_alarm — a stuck/orphaned batch is a reportable state (P18); it never fails /health or /ready, since every replica shares the group",
+   "targets": []
+  },
+  {
+   "key": "MEETING_RETENTION_DAYS",
+   "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 36500,
+   "default": "(empty — nothing is erased by age)",
+   "description": "after how many days, counted from a meeting's end, its transcript, recordings and raw capture are erased. Applies to every account and workspace that has no age of its own (PUT /retention-policies). A meeting under a legal hold stays"
+  },
+  {
+   "key": "MEETING_RETENTION_SWEEP_INTERVAL_S",
+   "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "former_values": {
+    "inf": "inf"
+   },
+   "default": "3600",
+   "description": "cadence (s) of the sweep that erases meetings past their age, and finishes deletions that waited for a legal hold to be lifted; one replica runs it at a time",
    "targets": []
   },
   {
@@ -1526,6 +1619,54 @@
    "default": "600",
    "description": "O-TEL-1: minimum tape age (s) before the budget janitor may evict it — the in-flight-upload guard, so a sweep firing mid-teardown can never half-delete a tape whose parts are still arriving",
    "targets": []
+  },
+  {
+   "key": "SIGNAL_TAPE_MAX_AGE_DAYS",
+   "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 36500,
+   "default": "(empty — no age)",
+   "description": "after how many days, counted from when it was stored, a captured-signal tape is deleted, whether or not the budget is reached. A promoted tape has its own age (SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS). A tape of a meeting under a legal hold stays"
+  },
+  {
+   "key": "SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS",
+   "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 36500,
+   "default": "(empty — no age)",
+   "description": "after how many days, counted from when it was stored and not from when it was promoted, a promoted captured-signal tape is deleted. A tape of a meeting under a legal hold stays"
+  },
+  {
+   "key": "SIGNAL_TAPE_KEEP_DAYS",
+   "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 36500,
+   "default": "(empty — the size budget may take a tape of any age)",
+   "description": "for how many days, counted from when it was stored, the size budget (SIGNAL_TAPE_BUDGET_BYTES) deletes no captured-signal tape. The store may then grow past the budget, which is logged as signal_tape_budget_unreclaimable. SIGNAL_TAPE_MAX_AGE_DAYS and a deletion somebody asked for still delete it"
+  },
+  {
+   "key": "SIGNAL_TAPE_FAULT_DAYS",
+   "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 366,
+   "default": "(empty — none is marked)",
+   "description": "for how many days the captured-signal tape of a call that ended with a fault is marked to be kept (promoted): no words, words missing, not let in, cut off at the time limit, or a failed end nobody asked for. After it the tape is an ordinary one again. SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS still deletes it"
+  },
+  {
+   "key": "VEXA_CAPTURE_SIGNAL_NOTICE",
+   "class": "defaulted",
+   "default": "(empty — a tape does not depend on a notice)",
+   "description": "the sentence that tells a meeting that its raw captured signal is kept. While it is set, a bot tapes only a meeting that is recorded and whose chat_notice is posted before anything is heard (chat_notice_first), and the sentence is added to that notice; every other meeting is not taped, nor is one where the notice and the sentence together are longer than 500 characters"
+  },
+  {
+   "key": "VEXA_CAPTURE_SIGNAL_TERMS",
+   "class": "defaulted",
+   "default": "(empty — a tape does not depend on the terms)",
+   "description": "the version of the operator's terms an account must have accepted before its bots may tape their raw captured signal. Identity decides; here it only means that a bot tapes nothing when identity gives no answer"
   },
   {
    "key": "VEXA_CAPTURE_SIGNAL_DEFAULT",
@@ -1721,6 +1862,56 @@
    "default": "true",
    "description": "whether meeting-api builds the transcript FTS index (ix_transcription_text_fts, CREATE INDEX CONCURRENTLY) once at boot; false: the task is not started and one line is logged. Set false where the serving role does not own transcriptions or serving processes run no DDL (prod); search works without the index, only slower",
    "targets": []
+  },
+  {
+   "key": "READ_LOG_ENABLED",
+   "class": "defaulted",
+   "type": "boolean",
+   "default": "false",
+   "description": "whether opening a meeting, transcript or recording is written to the table read_log: who, how, what and when. Lists and answers to a change are not. Off, nothing is written; rows already there stay and can be searched",
+   "targets": [
+    "compose",
+    "helm",
+    "lite"
+   ]
+  },
+  {
+   "key": "READ_LOG_STRICT",
+   "class": "defaulted",
+   "type": "boolean",
+   "default": "false",
+   "description": "whether a read whose row cannot be written is refused with 503 read_log_unavailable. Off, it is served, and the failure is logged (read_log_write_failed) and counted (vexa_read_log_failures_total). On without READ_LOG_ENABLED, the service refuses to start",
+   "targets": [
+    "compose",
+    "helm",
+    "lite"
+   ]
+  },
+  {
+   "key": "READ_LOG_KEEP_DAYS",
+   "class": "defaulted",
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 36500,
+   "default": "(unset: no row is ever removed)",
+   "description": "after how many days a row of the read log is removed. It is written on each row as it is added, so a change is for later rows only",
+   "targets": [
+    "compose",
+    "helm",
+    "lite"
+   ]
+  },
+  {
+   "key": "READ_LOG_DATABASE_URL",
+   "class": "defaulted",
+   "secret": true,
+   "default": "(unset: the service's own database login)",
+   "description": "postgresql:// address of a login that may only add rows to read_log. Rows are then added with it, through at most three more connections in each replica",
+   "targets": [
+    "compose",
+    "helm",
+    "lite"
+   ]
   },
   {
    "key": "VEXA_BOT_ACCOUNT_MAX_MEETINGS",

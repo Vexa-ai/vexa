@@ -9,6 +9,7 @@
  * Names arrive a few seconds after the speech does. The host repaints what the track already
  * published when `onNamed` fires.
  */
+import { speakerInLog } from '@vexa/transcribe-buffer';
 import { HINT_LAG_MS } from './thresholds.js';
 import { selfIdentity, unnameable, type SelfIdentity } from './human-names.js';
 import { Roster } from './roster.js';
@@ -162,7 +163,7 @@ export class TrackNamer {
       if (display === naming.name) continue;
       naming.name = display;
       if (!this.owner.has(display)) this.owner.set(display, trackId);
-      this.log(`track ${trackId} rendered as "${display}" (roster casing)`);
+      this.log(`track ${trackId} rendered as ${speakerInLog(display)} (roster casing)`);
       this.onNamed?.(trackId, display);
     }
     this.eliminate(tMs ?? this.ledger.integratedUpToMs());
@@ -266,7 +267,7 @@ export class TrackNamer {
     if (!earned) return;
     if (!existing) { this.bindEarned(trackId, earned, atMs); return; }
     if (!this.isSameName(existing, earned)) {
-      this.log(`track ${trackId} evidence names "${earned.lead.name}" but it was already eliminated to "${existing.name}" — keeping the published name`);
+      this.log(`track ${trackId} evidence names ${speakerInLog(earned.lead.name)} but it was already eliminated to ${speakerInLog(existing.name)} — keeping the published name`);
       return;
     }
     existing.source = 'evidence';
@@ -284,12 +285,12 @@ export class TrackNamer {
       existing.evidence = earned.ranked;
       if (this.rosterSettled(atMs)) {
         this.provisional.delete(trackId);
-        this.log(`track ${trackId} → "${existing.name}" settled (roster stable, ${Math.round(earned.lead.supportMs)}ms)`);
+        this.log(`track ${trackId} → ${speakerInLog(existing.name)} settled (roster stable, ${Math.round(earned.lead.supportMs)}ms)`);
       }
       return;
     }
     this.withdraw(trackId, earned
-      ? `evidence now names "${earned.lead.name}"`
+      ? `evidence now names ${speakerInLog(earned.lead.name)}`
       : `evidence no longer supports it (roster was still filling when it was accepted)`);
     if (earned) this.bindEarned(trackId, earned, atMs);
     else this.evaluateOthers(trackId, atMs);         // the freed name may be what another track was refused
@@ -302,7 +303,7 @@ export class TrackNamer {
     this.named.delete(trackId);
     this.provisional.delete(trackId);
     for (const [owned, holder] of this.owner) if (holder === trackId) this.owner.delete(owned);
-    this.log(`track ${trackId} released "${name}" — ${why}`);
+    this.log(`track ${trackId} released ${speakerInLog(name)} — ${why}`);
     this.repaintLetters(trackId);
   }
 
@@ -348,7 +349,7 @@ export class TrackNamer {
       this.owner.set(display, trackId);
     }
     this.noteHeard(trackId);
-    this.log(`track ${trackId} → "${display}" [${source}] (${why})`);
+    this.log(`track ${trackId} → ${speakerInLog(display)} [${source}] (${why})`);
     this.onNamed?.(trackId, display);
     this.repaintLetters(trackId);
     this.evaluateOthers(trackId, atMs);
@@ -394,7 +395,7 @@ export class TrackNamer {
     }
     const { name } = sighting;
     const { stem } = this.self;
-    this.log(`roster carries "${name}" from our own bot family (stem "${stem}") — elimination is off for this meeting`);
+    this.log(`roster carries ${speakerInLog(name)} from our own bot family — elimination is off for this meeting`);
     this.onObservation?.({ type: 'bot-family-in-roster', name, stem, tMs });
   }
 }

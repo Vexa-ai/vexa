@@ -108,6 +108,17 @@ still listed, without a link, and `data.auto_join_waiting` says it is waiting
 first poll after that event is over. An event with auto-join off does not hold the link against one
 with auto-join on.
 
+**A meeting you moved in Vexa.** A `scheduled_at` you set on an imported meeting
+([edit a plan](/api/meetings#edit-a-plan-or-delete-meeting-artifacts)) stays: the bot comes at your time, and
+`data.calendar_scheduled_at` keeps the event's own. When the event itself moves in your calendar, the meeting
+follows the calendar again. Your calendar is never changed.
+
+**A meeting you planned yourself on the same link.** When it is for the same time as the event (within
+five minutes), or has no time, the event joins your plan and there is one meeting. When it is for another
+time, both are listed and the link goes to whichever starts first. If that is an event with auto-join on, your
+plan keeps its time and waits, as above, with its own link in `data.auto_join_waiting.link`, and gets the link
+back on the first poll after the event is over. A link you set or take off meanwhile stays as you left it.
+
 The calendar provider controls when an edit appears in its published ICS feed, so the practical
 delay is provider publication time plus up to one Vexa polling interval. Sync now cannot make an
 edit visible before Google or Outlook has published it to the feed.
@@ -373,7 +384,7 @@ is Microsoft's or Google's, so block an organisation by its email domain, not by
 person's list cannot be read when the meeting is due, that meeting is not joined either.
 
 Both settings are listed with their defaults in [Configuration → Auto-join & calendar sync](/configuration#auto-join-&-calendar-sync)
-and in the Helm values table ([`meetings/shared/deploy/helm/README.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.1/meetings/shared/deploy/helm/README.md#configuration-that-matters)).
+and in the Helm values table ([`meetings/shared/deploy/helm/README.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/shared/deploy/helm/README.md#configuration-that-matters)).
 
 ### How it works
 
@@ -425,13 +436,13 @@ Deny tests: `test_everything_else_stays_refused_with_an_allowance`,
 `test_the_allowance_never_reaches_customer_webhooks`,
 `test_an_unsafe_or_malformed_entry_refuses_the_boot` and
 `test_without_an_allowance_an_internal_feed_is_refused_and_never_dialled` (meeting-api,
-`tests/test_calendar_feed_allow.py`); `test_with_an_allowance_everything_else_internal_is_still_refused`
-and `test_an_unsafe_allowance_entry_is_refused` (admin-api, `tests/test_calendar_enterprise.py`);
+`vexa_meeting_api/schedule/calendar_sync/tests/test_internal_feed_allow.py`); `test_with_an_allowance_everything_else_internal_is_still_refused`
+and `test_an_unsafe_allowance_entry_is_refused` (admin-api, `meetings/identity/vexa_identity/person/tests/test_calendar_enterprise.py`);
 `test_a_deployment_blocked_organiser_domain_is_never_auto_joined`,
 `test_an_owner_blocked_invitee_subdomain_is_never_auto_joined`,
 `test_a_blocked_meeting_link_host_is_never_auto_joined`,
 `test_an_unreadable_owner_list_refuses_instead_of_being_ignored` and
-`test_a_bad_deployment_list_refuses_the_boot` (meeting-api, `tests/test_auto_join_block.py`);
+`test_a_bad_deployment_list_refuses_the_boot` (meeting-api, `vexa_meeting_api/bots/spawn/auto_join/tests/test_block_list.py`);
 `test_one_owner_cannot_see_or_change_another_owners_block_list` (admin-api, against Postgres).
 
 ## Disconnect

@@ -35,5 +35,7 @@ flowchart LR
   meeting_api ==>|"audio -> tenant-hosted"| transcription
   discord_bot ==>|"audio -> tenant-hosted"| transcription
   meeting_api ==>|"audio -> tenant-hosted"| transcription
+  customer_audio_receiver["customer audio receiver"]
+  bot ==>|"audio -> external-saas"| customer_audio_receiver
   customer_webhook["customer webhook"]
   meeting_api ==>|"metadata -> external-saas"| customer_webhook

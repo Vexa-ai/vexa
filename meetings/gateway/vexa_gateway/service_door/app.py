@@ -127,6 +127,10 @@ async def _refusal(_request: Request, refused: Refused) -> Response:
     return _json(refused.status, {"detail": f"service door: {refused.body['reason']}", **refused.body})
 
 
+class IdentityUnavailable(Exception):
+    """Identity was not reached, or answered 5xx: the call may be tried again."""
+
+
 class _Door:
     """The two directions, over one deployment's keys and addresses."""
 
@@ -210,6 +214,8 @@ class _Door:
             proof = await proven(request.headers.get(subject_ticket.HEADER), row, subject,
                                  meeting_of(row, segments, body), checks=self._checks, seen=self._seen,
                                  now=self._clock(), address_of=self._address_of)
+        except IdentityUnavailable:
+            raise Refused(503, "identity_unavailable", request, path, domain=domain) from None
         except NotProven as error:
             why = {} if error.why is None else {"why": error.why}
             raise Refused(403, error.reason, request, path, **refusal, **why) from None
@@ -224,7 +230,10 @@ class _Door:
         user_id = user_id.strip()
         if not user_id.isdigit():
             raise Refused(400, "subject_required", request, path, domain="meetings")
-        user = await self._ask_identity(f"/internal/users/{user_id}/identity")
+        try:
+            user = await self._ask_identity(f"/internal/users/{user_id}/identity")
+        except IdentityUnavailable:
+            raise Refused(503, "identity_unavailable", request, path, domain="meetings") from None
         if user.get("user_id") is None:
             raise Refused(403, "subject_unknown", request, path, domain="meetings")
         user = {name: value for name, value in user.items() if name not in ("credential_class", "key_id")}
@@ -238,14 +247,17 @@ class _Door:
         return str(answer.get("email") or "").strip().lower()
 
     async def _ask_identity(self, path: str) -> dict:
-        """Identity's answer, or nothing where it is not deployed, not reached or does not know the person."""
+        """Identity's answer, or nothing where it is not deployed or does not know the person. Raises
+        IdentityUnavailable when it is not reached or answers 5xx, which says nothing of the person."""
         base = self._upstreams.get("identity", "")
         if not base:
             return {}
         try:
             answer = await self._client.get(base + path, headers=self._internal)
-        except httpx.RequestError:
-            return {}
+        except httpx.RequestError as error:
+            raise IdentityUnavailable(type(error).__name__) from None
+        if answer.status_code >= 500:
+            raise IdentityUnavailable(str(answer.status_code))
         body = _parsed(answer.content) if answer.status_code == 200 else None
         return body if isinstance(body, dict) else {}
 

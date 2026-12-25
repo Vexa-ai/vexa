@@ -69,6 +69,19 @@ export async function waitForTeamsMeetingAdmission(
   }
 }
 
+/** Throws what the page shows: the host's refusal as a denial, Teams' own failed join as a join failure. */
+async function throwIfRefused(page: Page): Promise<void> {
+  const refused = await checkForTeamsRejection(page);
+  if (refused === "denial") {
+    log("🚨 Bot was rejected from the Teams meeting by admin");
+    throw new AdmissionError("denial", "Bot admission was rejected by meeting admin");
+  }
+  if (refused === "join_failure") {
+    log("Teams says the join failed");
+    throw new AdmissionError("join_failure", "teams_join_failed: Teams showed that the join failed");
+  }
+}
+
 /** In the meeting: a usable Leave button, and neither the lobby text nor "Join now" on screen. */
 async function isInMeeting(page: Page): Promise<boolean> {
   const leaveButton = await checkForAdmissionIndicators(page);
@@ -128,11 +141,7 @@ async function waitInLobby(page: Page, timeout: number, botConfig: BotConfig): P
       unknownStateDuration += admissionPollMs();
 
       // CRITICAL: Check for rejection first since that's a definitive outcome
-      const isRejected = await checkForTeamsRejection(page);
-      if (isRejected) {
-        log("🚨 Bot was rejected from the Teams meeting by admin");
-        throw new AdmissionError("denial", "Bot admission was rejected by meeting admin");
-      }
+      await throwIfRefused(page);
 
       // Check for admission indicators since waiting room disappeared and no rejection found
       const leaveButtonNowFound = await checkForAdmissionIndicators(page);
@@ -183,11 +192,7 @@ async function pollForTransition(page: Page, timeout: number, botConfig: BotConf
     throwIfTeamsAnonymousRefused(page);
 
     // Check for rejection first
-    const isRejected = await checkForTeamsRejection(page);
-    if (isRejected) {
-      log("🚨 Bot was rejected from the Teams meeting by admin");
-      throw new AdmissionError("denial", "Bot admission was rejected by meeting admin");
-    }
+    await throwIfRefused(page);
 
     // Check for admission
     const leaveButtonFound = await checkForAdmissionIndicators(page);
@@ -235,10 +240,7 @@ async function waitInLateLobby(page: Page, timeout: number): Promise<boolean> {
         log("✅ Bot was admitted from the lobby!");
         return true;
       }
-      const rejectedNow = await checkForTeamsRejection(page);
-      if (rejectedNow) {
-        throw new AdmissionError("denial", "Bot admission was rejected by meeting admin");
-      }
+      await throwIfRefused(page);
     }
     await page.waitForTimeout(admissionPollMs());
     log(`Still in Teams waiting room... ${Math.round((Date.now() - lobbyStart) / 1000)}s elapsed`);

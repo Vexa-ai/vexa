@@ -81,8 +81,6 @@ async def _default_account(ports: Ports, user_id: int, platform: Optional[str], 
     or every company account is full (`bot_account_pool_full`)."""
     if ports.broker is None or platform is None or not ports.feature_on():
         return None
-    if not await _could_hold_any_account(ports, user_id):
-        return None
     mine = owner_of(user_id)
     chosen_task = asyncio.ensure_future(chosen_defaults(ports, mine))   # alongside the list: one wait, not two
     try:
@@ -117,7 +115,7 @@ async def _default_account(ports: Ports, user_id: int, platform: Optional[str], 
     if room is not None and room != ROOM_NEEDS_SIGN_IN:
         return None                                   # anonymous admits here, or nobody knows yet
     company = [a for a in ok if a.get("owner") == "company"]
-    if not company:
+    if not company or not await _could_use_company_accounts(ports, user_id):
         return None
     roles = await ports.admin.roles(user_id)
     policy = ports.policy()
@@ -132,9 +130,9 @@ async def _default_account(ports: Ports, user_id: int, platform: Optional[str], 
     return random.choice(free)
 
 
-async def _could_hold_any_account(ports: Ports, user_id: int) -> bool:
-    """With sessions narrowed, a person who may open none and use no company account has no account
-    to join as: the store is not asked at all."""
+async def _could_use_company_accounts(ports: Ports, user_id: int) -> bool:
+    """With sessions narrowed, a person who may open none and use no company account takes none from
+    the pool; their own accounts stay theirs."""
     if ports.settings.sessions_who == "all":
         return True
     roles = await ports.admin.roles(user_id)

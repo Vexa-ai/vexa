@@ -2,7 +2,7 @@
 
 The request is the one the check of the settings makes (a real ~1s audio round-trip) and the
 classification is the same oracle: 401/403 ``unauthorized``, 402 ``exhausted``, 404
-``invalid_endpoint``, a network failure ``unreachable``, anything else ok. It is sent through the
+``invalid_endpoint``, a 5xx or a network failure ``unreachable``, anything else ok. It is sent through the
 outbound URL guard (``vexa_shared.outbound_url``): every address the host resolves to is checked, the connection is
 pinned to a checked address at connect time, and redirects are not followed — so nothing internal is
 ever dialled on a person's say-so. Callers get only the kind, the status and a fixed sentence —
@@ -79,6 +79,8 @@ def probe_endpoint(url: str, token: str, resolver=None, model: str = "") -> dict
         kind = "exhausted"
     elif status in STT_PROBE_SPEC["invalid_statuses"]:
         kind = "invalid_endpoint"
+    elif status >= 500:
+        kind = "unreachable"
     if kind is None:
         return {"ok": True}
     return {"ok": False, "kind": kind, "status": status, "reason": REASONS[kind]}

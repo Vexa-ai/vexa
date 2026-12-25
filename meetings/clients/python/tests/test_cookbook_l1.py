@@ -23,6 +23,7 @@ class Wire:
     def __init__(self) -> None:
         self.seen: list[httpx.Request] = []
         self.transcripts = [{"segments": [SEG]}]
+        self.status: dict = {}   # (METHOD, PATH) → a status other than 200
         self._routes = {
             ("GET", "/auth/me"): {"user_id": 1, "email": "ann@acme.test"},
             ("POST", "/bots"): {"ok": True},
@@ -37,7 +38,7 @@ class Wire:
         body = self._routes.get((request.method, request.url.path))
         if body is None:
             return httpx.Response(404, json={"detail": "no route"})
-        return httpx.Response(200, json=body)
+        return httpx.Response(self.status.get((request.method, request.url.path), 200), json=body)
 
     def lines(self) -> list:
         return [f"{r.method} {r.url.path}" for r in self.seen]
@@ -67,13 +68,25 @@ async def test_bot_on_meeting_wire(wire, slim):
     await cb.bot_on_meeting(slim, "abc", meet_url="https://meet/x")
     assert wire.lines() == ["POST /bots"]
     body = json.loads(wire.seen[0].content)
-    assert (body["native_meeting_id"], body["url"]) == ("abc", "https://meet/x")
+    assert (body["native_meeting_id"], body["meeting_url"]) == ("abc", "https://meet/x")
     assert wire.seen[0].headers["X-API-Key"] == "test-key"
 
 
 async def test_stop_bot_wire(wire, slim):
     assert await slim.meetings.stop_bot("abc") == 200
     assert wire.lines() == ["DELETE /bots/google_meet/abc"]
+
+
+async def test_a_refused_stop_exits_non_zero(wire, slim, capsys):
+    wire.status[("DELETE", "/bots/google_meet/abc")] = 500
+    assert await cli._dispatch(cli.parse_args(["stop-bot", "abc"]), slim) == 1
+    assert "HTTP 500" in capsys.readouterr().err
+
+
+async def test_a_stop_of_a_meeting_the_key_does_not_have_says_so(wire, slim, capsys):
+    assert await cli._dispatch(cli.parse_args(["stop-bot", "other"]), slim) == 1
+    err = capsys.readouterr().err
+    assert "no meeting google_meet/other" in err and "may still be in the meeting" not in err
 
 
 async def test_a_meeting_the_account_does_not_have_reads_as_none(wire, slim):

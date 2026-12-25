@@ -54,8 +54,12 @@ export function buildJitsiMeetingUrl(
   if (!has("config.startWithAudioMuted")) parts.push("config.startWithAudioMuted=true");
   if (!has("config.startWithVideoMuted")) parts.push("config.startWithVideoMuted=true");
   if (opts.botName && !has("userInfo.displayName")) {
-    // JSON string value: double-quoted, then URI-encoded (jitsi decodes + JSON.parses).
-    parts.push(`userInfo.displayName=${encodeURIComponent(`"${opts.botName}"`)}`);
+    // JSON string value, then URI-encoded. Jitsi decodes it, turns the first "\&" into "&" and curly quotes
+    // into straight ones, then JSON.parses it: "&" and the curly quotes go in as \u escapes, which pass
+    // those steps unchanged and parse back to the same characters.
+    const json = JSON.stringify(opts.botName).replace(/[&\u2018\u2019\u201C\u201D]/g,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    parts.push(`userInfo.displayName=${encodeURIComponent(json)}`);
   }
 
   url.hash = parts.join("&");

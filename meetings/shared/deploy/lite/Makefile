@@ -255,7 +255,7 @@ up: preflight retired-settings old-install storage-up
 			echo "  Minted a database password into $(ENV_FILE) (DB_PASSWORD)";; \
 	esac; \
 	echo "Starting PostgreSQL ($(PG_CONTAINER))..."; \
-	if ! docker ps -q -f name=$(PG_CONTAINER) | grep -q .; then \
+	if ! docker ps -q -f name=^$(PG_CONTAINER)$$ | grep -q .; then \
 		docker rm -f $(PG_CONTAINER) 2>/dev/null || true; \
 		docker run -d --name $(PG_CONTAINER) --network $(NETWORK) --restart unless-stopped \
 			-e POSTGRES_DB=vexa -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD="$$DB_PW" \
@@ -273,7 +273,7 @@ up: preflight retired-settings old-install storage-up
 	echo "  ✓ PostgreSQL ready"; \
 	if [ -n "$(LOCAL_STT)" ]; then \
 		echo "Starting local CPU STT ($(WHISPER_CONTAINER), $(WHISPER_MODEL))..."; \
-		if ! docker ps -q -f name=$(WHISPER_CONTAINER) | grep -q .; then \
+		if ! docker ps -q -f name=^$(WHISPER_CONTAINER)$$ | grep -q .; then \
 			docker rm -f $(WHISPER_CONTAINER) 2>/dev/null || true; \
 			STT_IMAGE="$(WHISPER_IMAGE)"; \
 			if [ -z "$$STT_IMAGE" ]; then \

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Callable, Optional
 from fastapi import HTTPException
 
 from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_status
+from vexa_meeting_api.meeting.retention.hold import HoldRefusal
 
 if TYPE_CHECKING:
     from vexa_meeting_api.outputs.transcripts.ports import RedisBus, TranscriptStore
@@ -22,10 +23,20 @@ def delete_live_mode() -> str:
     return "stop" if (os.environ.get(DELETE_LIVE_ENV) or "").strip().lower() == "stop" else "refuse"
 
 
-def scheduled_body(meeting_id: int) -> dict:
-    """The answer to a delete while the bot is still running: accepted, finished when it ends."""
-    return {"status": "deletion_scheduled", "id": meeting_id,
-            "detail": "The bot is leaving this meeting; its transcript and recordings are deleted when it ends."}
+_LEAVE_DETAIL = {
+    "asked": "The bot is leaving this meeting; its transcript and recordings are deleted when it ends.",
+    "shutting_down": "The leave command could not be sent; the bot is being shut down. This meeting's "
+                     "transcript and recordings are deleted when it ends.",
+    "not_asked": "The bot could not be asked to leave now; this meeting's transcript and recordings are "
+                 "deleted when it ends.",
+}
+
+
+def scheduled_body(meeting_id: int, *, bot: str = "asked") -> dict:
+    """The answer to a delete while the bot is still running: accepted, finished when it ends.
+    ``bot`` says what became of the bot: ``asked`` to leave, ``shutting_down`` (the leave command
+    could not be sent, so its container is being stopped) or ``not_asked``."""
+    return {"status": "deletion_scheduled", "id": meeting_id, "detail": _LEAVE_DETAIL[bot]}
 
 
 class MeetingDeletion:
@@ -43,6 +54,7 @@ class MeetingDeletion:
         self.fixture_object_deleter = fixture_object_deleter
         self.meeting_stopper = meeting_stopper
         self.meeting_deleted = meeting_deleted
+        self._failed_before: set = set()      # deletions the last pass of the retry could not finish
 
     async def _delete_when_ended(self, user_id: int, meeting_id: int) -> Optional[dict]:
         """The bot is still running or finishing: ask it to leave and record the deletion, which
@@ -54,17 +66,21 @@ class MeetingDeletion:
             raise HTTPException(status_code=404, detail="Meeting not found")
         if marked.get("terminal"):
             return None
+        bot = "asked"
         try:
             await self.meeting_stopper(user_id, marked["platform"], marked["native_meeting_id"])
         except HTTPException as e:
-            # 404 = no bot left to ask, or it is already leaving: the end it reaches does the delete.
-            if e.status_code != 404:
+            # The deletion is recorded above and completes at the end whatever the stop answers.
+            # 404 = no bot left to ask, or it is already leaving. 503 = the command bus is down and
+            # the stop has begun shutting the bot down. 422 = no stop for the platform: not asked.
+            if e.status_code not in (404, 422, 503):
                 raise
+            bot = {404: "asked", 503: "shutting_down"}.get(e.status_code, "not_asked")
         self.log_event(
             "meeting_delete_scheduled", audience="user", span="meetings.artifacts.delete",
-            user_id=user_id, meeting_id=str(meeting_id), fields={},
+            user_id=user_id, meeting_id=str(meeting_id), fields={"bot": bot},
         )
-        return {"kind": "deferred"}
+        return {"kind": "deferred", "bot": bot}
 
     async def _owned_row(self, user_id: int, meeting_id: int) -> Optional[dict]:
         """The caller's OWN row by id, read before a delete so its announcement can name the meeting (a
@@ -93,9 +109,10 @@ class MeetingDeletion:
                       fields={"error_type": type(e).__name__})
 
     async def delete(self, user_id: int, meeting_id: int, *, may_defer: bool = True,
-                                    account: bool = False) -> dict:
+                                    account: bool = False, plans: bool = True) -> dict:
+        """``plans=False``: a meeting that is a plan by now stays, and is refused as one that has not ended."""
         before = await self._owned_row(user_id, meeting_id)
-        result = await self.store.delete_planned_meeting(user_id, meeting_id, account=account)
+        result = await self.store.delete_planned_meeting(user_id, meeting_id, account=account) if plans else False
         if result is None:
             raise HTTPException(status_code=404, detail="Meeting not found")
         if result is False:
@@ -127,7 +144,7 @@ class MeetingDeletion:
             for recording in recordings:
                 # Storage FIRST. Any exception deliberately aborts before DB paths/transcripts are
                 # scrubbed, so the same owner-scoped request can retry with the original keys.
-                deleted_objects += len(await self.artifact_object_deleter(recording))
+                deleted_objects += len(await self.artifact_object_deleter({**recording, "meeting_id": meeting_id}))
 
             if self.fixture_object_deleter is None:
                 raise HTTPException(status_code=503, detail="Fixture storage deletion unavailable")
@@ -165,7 +182,37 @@ class MeetingDeletion:
 
     async def complete_deferred(self, user_id: int, meeting_id: int) -> Optional[dict]:
         """Called when a meeting's lifecycle ends: finish a deletion the person asked for while its
-        bot was still running. Nothing happens for a meeting nobody asked to delete."""
+        bot was still running. Nothing happens for a meeting nobody asked to delete. Under a legal hold the
+        deletion is marked as waiting, and the retention sweep finishes it once the hold is lifted."""
         if not await self.store.delete_when_ended_requested(user_id, meeting_id):
             return None
-        return await self.delete(user_id, meeting_id, may_defer=False)
+        try:
+            return await self.delete(user_id, meeting_id, may_defer=False)
+        except HoldRefusal:
+            await self.store.wait_for_hold(user_id, meeting_id)
+            self.log_event("meeting_delete_waits_for_hold", audience="user", span="meetings.artifacts.delete",
+                           user_id=user_id, meeting_id=str(meeting_id), fields={})
+            return None
+
+    async def complete_left_deferred(self) -> int:
+        """Retry every deletion asked for while a bot ran whose meeting has ended and is not deleted yet:
+        the try at the end failed, or the meeting ended with no bot to report it (a stop ended the row).
+        At most ``DEFERRED_DELETES_PER_PASS`` are tried; those that failed in the pass before go after the
+        rest, so deletions that keep failing never hold up the others. Returns how many finished."""
+        from vexa_meeting_api.outputs.transcripts.ports import DEFERRED_DELETES_PER_PASS
+
+        left = await self.store.deferred_deletes_left()
+        line = [m for m in left if m not in self._failed_before] + [m for m in left if m in self._failed_before]
+        done, failed = 0, set()
+        for user_id, meeting_id in line[:DEFERRED_DELETES_PER_PASS]:
+            try:
+                await self.complete_deferred(user_id, meeting_id)
+                done += 1
+            except Exception as e:  # noqa: BLE001 — a later pass tries it again
+                failed.add((user_id, meeting_id))
+                self.log_event("meeting_delete_on_end_retry_failed", audience="system", level="warning",
+                               span="meetings.artifacts.delete", user_id=user_id, meeting_id=str(meeting_id),
+                               fields={"error_type": type(e).__name__})
+        untried = set(line[DEFERRED_DELETES_PER_PASS:])
+        self._failed_before = failed | (self._failed_before & untried)
+        return done

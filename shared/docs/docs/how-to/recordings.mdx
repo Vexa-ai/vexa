@@ -19,7 +19,7 @@ per-speaker audio). To record a meeting **without** transcribing it, see
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
 
 <Warning>
 A meeting without a recording can still have its sound stored. With Docker Compose and Lite, bots also keep a raw
@@ -115,6 +115,12 @@ transcript rows is refused with a `409`, unless the deployment also switches on 
 you send `{"replace": true}` to [transcribe it again](/api/meetings#transcribe-again); full request/response detail in
 [Meetings API: Transcribe a recording](/api/meetings#transcribe-a-recording).
 
+Speech-to-text was down or refused some sound for only a part of the meeting? Set `TRANSCRIPT_GAP_WORDS_INTERVAL_S` on
+the meeting API to a number of seconds, such as `300`. It then looks that often at the meetings of the last day, has only
+the missed stretches transcribed from the recording, and adds their words. It leaves out a meeting that was
+transcribed by a user's own speech service, and gives up on a meeting after four failed tries in a row. Off by default; experimental. Compose and Helm do not pass it
+from `.env` or the chart's values: set it in meeting-api's own environment.
+
 ## Where it's stored
 
 meeting-api writes recordings over S3 to the bucket configured by `MINIO_*`
@@ -161,6 +167,13 @@ A copy that drops the attributes (plain `cp -r`) still plays back through Vexa, 
 content type from the recording's format, but an S3 client reading the store directly then gets a
 generic content type instead of `audio/wav`, and no ETag, for those objects.
 
+## Silence one person
+
+When somebody's words are erased from the transcript, they can be silenced in the audio recording too:
+[Silence the person in the recording](/how-to/retention#silence-the-person-in-the-recording). A meeting with a screen
+recording is refused, because the picture would still show them. The new file takes the place of the old one, whose chunks
+are deleted, and the recording then has `silenced_at`.
+
 ## Delete a recording
 
 ```bash
@@ -174,7 +187,7 @@ completed meeting's transcript and every recording together, use
 `DELETE /meetings/{meeting_id}`.
 
 Deletion does not promise immediate removal from database snapshots, object-store version history,
-or backups. Those copies expire according to the retention policy of the deployment operator.
+or backups. Those copies stay until the operator of the deployment, or a rule set on the bucket, removes them.
 
 <Note>
 A recording is the raw meeting audio. For the **text** of who-said-what with timestamps, use the

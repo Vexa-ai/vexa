@@ -173,9 +173,18 @@ test("only the declared subprocess loads a native addon", () => withFixture({
   [`${dirname(NATIVE_DIR)}/worker.cjs`]: "const {ZoomSDK}=require(process.env.ZOOM_SDK_ADDON);\n",
   "meetings/bot/src/sneaky.ts": "const m = require('./build/Release/zoom_sdk_wrapper.node');\n",
   "tools/also.mjs": "process.dlopen(module, '/opt/x.node');\n",
+  "meetings/bot/modules/join/src/made.ts": "const sdk = createRequire(import.meta.url)(process.env.ZOOM_SDK_ADDON);\n",
+  "meetings/bot/modules/join/src/spaced.ts": "const w = module.require ('./zoom_sdk_wrapper');\n",
+  "meetings/bot/modules/join/src/nested.ts": "const z = createRequire(join(dir, 'package.json'))(process.env.ZOOM_SDK_ADDON);\n",
+  "meetings/bot/modules/join/src/kept.ts": "const req = createRequire(import.meta.url);\nconst path = process.env.ZOOM_SDK_ADDON;\nconst sdk = req(path);\n",
+  "meetings/bot/modules/join/src/unrelated.ts": "const req = createRequire(import.meta.url);\nconst x = req('jsdom');\n",
 }, (root) => {
   const e = errsOf(root).filter((x) => x.startsWith("reached:"));
-  assert.equal(e.length, 2, e.join("\n"));
+  assert.equal(e.length, 6, e.join("\n"));
+  assert.ok(e.some((x) => x.includes("meetings/bot/modules/join/src/nested.ts:1")));
+  assert.ok(e.some((x) => x.includes("meetings/bot/modules/join/src/kept.ts:2")));
+  assert.ok(e.some((x) => x.includes("meetings/bot/modules/join/src/made.ts:1")));
+  assert.ok(e.some((x) => x.includes("meetings/bot/modules/join/src/spaced.ts:1")));
   assert.ok(e.some((x) => x.includes("meetings/bot/src/sneaky.ts:1")));
   assert.ok(e.some((x) => x.includes("tools/also.mjs:1")));
   assert.equal(checkVendorPayload(root).loaders, 1, "the subprocess's own load is counted, not refused");

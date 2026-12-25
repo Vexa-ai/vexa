@@ -68,7 +68,7 @@ and rebuilds those headers from the signed claims. The one other way to name a p
 user it acts for. Anything else that names a person is
 refused with `401` before a route reads it — a process that reaches a service past the gateway cannot
 become a user. The contract is
-[`meetings/shared/contracts/gateway-identity.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.1/meetings/shared/contracts/gateway-identity.v1).
+[`meetings/shared/contracts/gateway-identity.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/contracts/gateway-identity.v1).
 
 The full public surface, grouped by **what it protects** — this is the real attack surface, and what the
 security model has to cover (nothing more):
@@ -147,8 +147,8 @@ These are tracked in the [roadmap status](/roadmap/status).
 1. **Resolve.** The gateway sends the API key to
    admin-api's `POST /internal/validate`, behind `INTERNAL_API_SECRET`. No secret configured means
    nothing validates.
-2. **Strip.** Any `x-user-*`, `x-internal-*`, `x-admin-api-key` or `X-Vexa-Identity` header a client
-   sent is removed (`AUTHORITY_HEADER_PREFIXES` in `meetings/gateway/vexa_gateway/admission/admission.py`).
+2. **Strip.** Any `x-user-*`, `x-internal-*`, `x-vexa-internal-*`, `x-admin-api-key` or `X-Vexa-Identity` header a client
+   sent is removed (`AUTHORITY_HEADER_PREFIXES` and `AUTHORITY_HEADER_EXACT` in `meetings/gateway/vexa_gateway/admission/admission.py`).
 3. **Scope.** The route's declared scopes come from the owning domain's `routes.v1.json`. A route with
    no declaration is refused (`403`), not forwarded.
 4. **Sign.** The gateway signs the resolved identity with its Ed25519 private key: 60 s by default,

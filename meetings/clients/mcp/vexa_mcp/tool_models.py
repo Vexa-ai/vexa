@@ -10,6 +10,40 @@ from pydantic import BaseModel, Field, PrivateAttr, model_validator
 from .tickets import _MAX_LOGS_CHARS, _MAX_TEXT_CHARS, _clip
 
 
+#: The platforms the link parser can actually produce. A value outside this set is a caller
+#: mistake, and answering it with an empty result set is the worst possible reply: a cold-start
+#: agent reported that `platform="webex"` returned a confident `count: 0`, indistinguishable from
+#: "nobody said that". Silence that looks like an answer is worse than an error.
+#: `voice_note` is a note a person recorded in Minutes (no meeting was joined): readable and searchable
+#: like a meeting, never started from here — its audio comes from the person's browser. `vexa_call` is
+#: a call held in Minutes on the deployment's own LiveKit server: likewise readable, never started here.
+#: `upload` is a recording someone uploaded (POST /meetings/upload): readable, never started here.
+VALID_PLATFORMS = ("google_meet", "teams", "zoom", "jitsi", "voice_note", "vexa_call", "upload",
+                   "discord", "nextcloud_talk")
+# A bot is started on every platform but these three, which are read here and never started.
+NEVER_STARTED = ("voice_note", "vexa_call", "upload")
+# These two take a bot only where the deployment enables them (a shared login, a declared host).
+DEPLOYMENT_ENABLED = ("discord", "nextcloud_talk")
+_PLATFORM_NOTES = {
+    "voice_note": "a note recorded in Minutes",
+    "vexa_call": "a call held in Minutes",
+    "upload": "a recording uploaded as a meeting",
+}
+
+
+def _named(platforms: tuple, *, notes: bool = True) -> str:
+    """`a, b, or c`, each value with its note when it has one."""
+    words = [f"{p} ({_PLATFORM_NOTES[p]})" if notes and p in _PLATFORM_NOTES else p for p in platforms]
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])}, or {words[-1]}"
+
+
+_BOT_PLATFORM_DESC = (
+    f"The meeting platform: {_named(tuple(p for p in VALID_PLATFORMS if p not in NEVER_STARTED))}; "
+    f"{' and '.join(DEPLOYMENT_ENABLED)} only where this deployment enables them. "
+    f"{_named(NEVER_STARTED, notes=False)} are read, never started by a bot. Default is 'google_meet'."
+)
+
+
 class RequestMeetingBot(BaseModel):
     meeting_url: Optional[str] = Field(
         None,
@@ -58,7 +92,7 @@ class RequestMeetingBot(BaseModel):
             "to the shared workspace that chat is working in; 'personal' keeps the meeting yours alone."
         ),
     )
-    platform: str = Field("google_meet", description="The meeting platform (e.g., 'google_meet', 'teams', 'zoom', 'jitsi', 'nextcloud_talk'). Default is 'google_meet'.")
+    platform: str = Field("google_meet", description=_BOT_PLATFORM_DESC)
     passcode: Optional[str] = Field(
         None,
         description=(
@@ -248,7 +282,7 @@ class ReportIssue(BaseModel):
     )
     platform: Optional[str] = Field(
         None,
-        description="Platform of that meeting: 'google_meet', 'teams', 'zoom', 'jitsi', 'nextcloud_talk', 'voice_note', 'vexa_call' or 'upload'.",
+        description=f"Platform of that meeting: {_named(VALID_PLATFORMS)}.",
     )
     severity: Optional[int] = Field(
         None,
@@ -308,9 +342,10 @@ class ReportIssue(BaseModel):
 # failed. The canonical names below are the ones every tool returns; the old spellings stay as
 # deprecated aliases so no existing client breaks.
 _PLATFORM_DESC = (
-    "Meeting platform: google_meet, teams, zoom, jitsi, nextcloud_talk, voice_note (a note recorded in Minutes), vexa_call (a call held in Minutes), or upload (a recording uploaded as a meeting). Same value that request_meeting_bot, "
+    f"Meeting platform: {_named(VALID_PLATFORMS)}. Same value that request_meeting_bot, "
     "list_meetings and parse_meeting_link return as `platform`. Defaults to google_meet."
 )
+_PLATFORM_FILTER_DESC = f"Filter by platform: {_named(VALID_PLATFORMS, notes=False)}. Omit it to list every platform."
 _ID_DESC = (
     "The meeting's native id — exactly the `native_meeting_id` returned by request_meeting_bot, "
     "list_meetings or parse_meeting_link (e.g. 'abc-defg-hij' for Google Meet)."
@@ -329,15 +364,3 @@ _DB_ID_DESC = (
     "`platform` + `native_meeting_id`, which name the ROOM and therefore resolve to the NEWEST "
     "meeting held on that link. Use it whenever you mean one specific past meeting."
 )
-
-
-#: The platforms the link parser can actually produce. A value outside this set is a caller
-#: mistake, and answering it with an empty result set is the worst possible reply: a cold-start
-#: agent reported that `platform="webex"` returned a confident `count: 0`, indistinguishable from
-#: "nobody said that". Silence that looks like an answer is worse than an error.
-#: `voice_note` is a note a person recorded in Minutes (no meeting was joined): readable and searchable
-#: like a meeting, never started from here — its audio comes from the person's browser. `vexa_call` is
-#: a call held in Minutes on the deployment's own LiveKit server: likewise readable, never started here.
-#: `upload` is a recording someone uploaded (POST /meetings/upload): readable, never started here.
-VALID_PLATFORMS = ("google_meet", "teams", "zoom", "jitsi", "voice_note", "vexa_call", "upload",
-                   "discord", "nextcloud_talk")

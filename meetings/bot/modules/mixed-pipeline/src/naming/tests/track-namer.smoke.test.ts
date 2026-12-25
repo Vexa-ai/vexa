@@ -14,8 +14,17 @@ const check = (name: string, cond: boolean, detail?: string): void => {
 };
 
 /** A namer with the lag switched OFF, so a test can state times in audio terms. */
+/** Every line the namers of this file log, and every name they were given. */
+const logged: string[] = [];
+const given = new Set<string>();
+class Listened extends TrackNamer {
+  override recordHint(...args: Parameters<TrackNamer['recordHint']>): ReturnType<TrackNamer['recordHint']> {
+    given.add(args[0]);
+    return super.recordHint(...args);
+  }
+}
 const namer = (over: Partial<NonNullable<ConstructorParameters<typeof TrackNamer>[0]>> = {}) =>
-  new TrackNamer({ settleMs: 0, minEpisodeMs: 600, corroborations: 2, rosterSettleMs: 5000, ...over });
+  new Listened({ settleMs: 0, minEpisodeMs: 600, corroborations: 2, rosterSettleMs: 5000, log: (line) => logged.push(line), ...over });
 
 check('identity suffix normalization keeps its existing semantics without a backtracking regex',
   normalizeNameForIdentity('Omar (Unverified)') === 'omar'
@@ -656,6 +665,10 @@ check('identity suffix normalization keeps its existing semantics without a back
   check('m26132: a bare lowercase media label stays an honest generic speaker',
     n.nameFor('414') === null && n.labelFor('414') === 'Speaker A', JSON.stringify(n.stats()));
 }
+
+check('the log names tracks as they are bound and released, and never says a person\'s name',
+  logged.some((l) => l.includes('-character name)')) && !logged.some((l) => [...given].some((name) => name.length > 1 && new RegExp(`\\b${name.replace(/[^\w ]/g, '\\$&')}\\b`).test(l))),
+  logged.find((l) => l.includes('"')) ?? `${logged.length} lines`);
 
 if (failed) { console.error(`\n❌ track-namer: ${failed} check(s) FAILED.`); process.exit(1); }
 console.log('\n✅ track-namer: a track is named only from unambiguous, corroborated, exclusively-held evidence — and otherwise keeps a stable letter.');

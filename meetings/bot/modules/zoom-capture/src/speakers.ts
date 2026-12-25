@@ -24,6 +24,10 @@ export interface ZoomSpeakersOptions {
   /** Per-track naming (multi-channel mode): fired when a track index is mapped/
    *  locked to a participant name via active-speaker voting. */
   onName?: (index: number, name: string) => void;
+  /** What the page shows at every poll, before a change is confirmed: who the active-speaker tile names, how many such
+   *  tiles have no readable name, and the names of all other tiles, one entry for each. The bot's own tile is in none of
+   *  them. Not called for a poll that could not read the page. */
+  onScan?: (lit: string[], unnamed: number, tiles: string[]) => void;
   log?: (msg: string) => void;
   /** Poll interval (ms). Default 250 — matches the bot. */
   pollMs?: number;
@@ -108,6 +112,13 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
   const nameToTrack = new Map<string, number>();             // name → index (1:1)
   const AUDIO_RECENT_MS = 400;
 
+  // The log says "person 2", never a name: each name gets a number when it is first seen.
+  const people = new Map<string, number>();
+  function person(name: string): string {
+    if (!people.has(name)) people.set(name, people.size + 1);
+    return `person ${people.get(name)}`;
+  }
+
   function now(): number { return (globalThis.performance?.now?.() ?? 0) || +new Date(); }
 
   function voteOnce(): void {
@@ -127,7 +138,7 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
     if (c >= lockVotes) {
       lockedTrack.set(index, active);
       nameToTrack.set(active, index);
-      log(`LOCK track ${index} → "${active}"`);
+      log(`LOCK track ${index} → ${person(active)}`);
       try { opts.onName?.(index, active); } catch { /* consumer error */ }
     }
   }
@@ -162,6 +173,34 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
     return null;
   }
 
+  /** The page as it is now, for `onScan`. The large active-speaker tile is a second picture of somebody, so it is no
+   *  entry in `tiles`. Containers that name different people are all reported. */
+  function readScan(): { lit: string[]; unnamed: number; tiles: string[] } {
+    const anyActive = ACTIVE_CONTAINER_SELECTORS.join(',');
+    const lit: string[] = [], tiles: string[] = [];
+    let unnamed = 0;
+    document.querySelectorAll(anyActive).forEach((container) => {
+      if (container.parentElement?.closest(anyActive)) return;   // a part of one already read
+      const names = Array.from(container.querySelectorAll(NAME_FOOTER_SELECTOR)).map(nameFromFooter);
+      if (!names.length) unnamed++;
+      for (const name of names) {
+        if (!name) unnamed++;
+        else if (!isSelf(name)) lit.push(name);
+      }
+    });
+    document.querySelectorAll(NAME_FOOTER_SELECTOR).forEach((footer) => {
+      const name = footer.closest(anyActive) ? null : nameFromFooter(footer);
+      if (name && !isSelf(name)) tiles.push(name);
+    });
+    return { lit, unnamed, tiles };
+  }
+
+  function reportScan(): void {
+    let scan: ReturnType<typeof readScan>;
+    try { scan = readScan(); } catch { return; /* DOM in flux: a poll without a scan */ }
+    try { opts.onScan?.(scan.lit, scan.unnamed, scan.tiles); } catch { /* consumer error */ }
+  }
+
   // Re-assert the current speaker every ~2s even without a change, so a consumer
   // that started mid-turn (a reconnected WS, a restarted pipeline with an empty
   // name-binder) learns who's talking WITHOUT waiting for the next speaker change.
@@ -179,11 +218,12 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
   let _diagNullPolls = 0;
   const _DIAG_EVERY = Math.max(1, Math.round(6000 / pollMs));
   function _diagDump(): void {
-    try { log('[DIAG] no active speaker — ' + JSON.stringify(getState())); } catch { /* never throw */ }
+    try { log('[DIAG] no active speaker — ' + JSON.stringify(loggableState())); } catch { /* never throw */ }
   }
 
   // One poll cycle: read the lit speaker; emit on change, or periodically re-assert.
   function tick(): void {
+    if (opts.onScan) reportScan();
     let name: string | null = null;
     try { name = readActiveSpeaker(); } catch { /* DOM in flux */ return; }
     if (!name && !active) { if (++_diagNullPolls % _DIAG_EVERY === 0) _diagDump(); } else { _diagNullPolls = 0; }
@@ -192,9 +232,9 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
       // so a single flicker poll can't emit a hint (and can't hijack attribution).
       if (name === candidate) candidateCount++; else { candidate = name; candidateCount = 1; }
       if (candidateCount >= CONFIRM_POLLS) {
-        if (active) log(`SPEAKER_END: ${active}`);
+        if (active) log(`SPEAKER_END: ${person(active)}`);
         active = candidate;
-        if (active) log(`SPEAKER_START: ${active}`);
+        if (active) log(`SPEAKER_START: ${person(active)}`);
         candidateCount = 0; sinceEmit = 0;
         try { opts.onSpeakerChange?.(active); } catch { /* consumer error */ }
       }
@@ -265,6 +305,18 @@ export function createZoomSpeakers(opts: ZoomSpeakersOptions = {}): ZoomSpeakers
       }
     }
     return { active, matchedSelector: matched, probe, tiles, nameFooterSelector: NAME_FOOTER_SELECTOR, survey };
+  }
+
+  /** getState() without anything the page shows about people: names by number, survey texts by length. */
+  function loggableState() {
+    const s = getState();
+    return {
+      ...s,
+      active: s.active && person(s.active),
+      probe: s.probe.map((p) => ({ ...p, name: p.name && person(p.name) })),
+      tiles: s.tiles.map((tile) => ({ ...tile, name: person(tile.name) })),
+      survey: s.survey?.map((n) => ({ cls: n.cls, aria: n.aria.length, text: n.text.length })),
+    };
   }
 
   return {

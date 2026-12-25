@@ -23,6 +23,11 @@ class ObjectsLeft(Exception):
         self.count = count
 
 
+class StorageUnavailable(Exception):
+    """The object store did not answer whether an object is there (a refusal, throttling or a fault of its
+    own): nothing is known of the object, and asking again later may answer."""
+
+
 class MediaMetadataFault(RuntimeError):
     """A WebM master could not be made seekable.
 
@@ -41,11 +46,16 @@ class SessionNotFound(Exception):
 
 
 class RecordingDeleted(Exception):
-    """The chunk's recording is being deleted, or was deleted after the chunk looked it up."""
+    """The chunk's recording is being deleted, or was deleted after the chunk looked it up, or somebody was
+    silenced in it."""
 
 
 class InvalidSignalTape(Exception):
     """A tape upload named a part or format we do not accept → 422 (never a silent store)."""
+
+
+class SignalTapeWithdrawn(Exception):
+    """The meeting said no and its tape was withdrawn: no part of it is stored any more → 410."""
 
 
 class RecordingNotStarted(Exception):

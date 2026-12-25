@@ -12,14 +12,15 @@
  * the cut comes from a turn source, the name from what the platform shows.
  */
 
+import { LevelCount, VOICE_UNDER_SEND_LEVEL, type HeardLevels } from '@vexa/transcribe-whisper';
 import type { HintKind } from '../naming/index.js';
 import type { TransportEvent, TurnOpenedEvent } from '../turns/index.js';
 import { AudioRing } from './audio-ring.js';
 import type { ChunkedTranscriberCallbacks, LaneStats, MissingRange } from './callbacks.js';
 import { ConfirmLoop } from './confirm-loop.js';
 import { HEARTBEAT_MS, nextAction } from './heartbeat.js';
-import { MissedEdge } from './missed-edge.js';
-import { readLaneSettings, type LaneSettings } from './settings.js';
+import { MissedEdge, SILENCE_RMS } from './missed-edge.js';
+import { SAMPLE_RATE, readLaneSettings, type LaneSettings } from './settings.js';
 import { SpineSwitch } from './spine-switch.js';
 import { SttRetry } from './stt-retry.js';
 import { TurnNaming } from './turn-naming.js';
@@ -43,6 +44,8 @@ export class ChunkedTranscriber {
   private stopHeartbeat: () => void = () => {};
 
   private readonly ring = new AudioRing();
+  /** How loud the frames of the mix were: numbers only. */
+  private readonly levels = new LevelCount(SAMPLE_RATE, SILENCE_RMS);
   private readonly spine: SpineSwitch;
   private readonly naming: TurnNaming;
   private readonly retry: SttRetry;
@@ -80,7 +83,8 @@ export class ChunkedTranscriber {
     this.owner = new WordOwner(this.naming.tracks, settings, cb.hintIsVerdict
       ? (from, ms) => this.naming.shownAt(this.ring.timeInCut(from, ms)) : null);
     this.confirm = new ConfirmLoop(cb, settings, this.ring, this.naming, this.retry,
-      (segment, windowStart, turnName) => this.owner.split(segment, windowStart, turnName, this.spine.transport), now, log);
+      (segment, windowStart, turnName) => this.owner.split(segment, windowStart, turnName, this.spine.transport), now, log,
+      this.levels);
   }
 
   /** Start a lane: load the cut source and start the heartbeat. */
@@ -98,7 +102,9 @@ export class ChunkedTranscriber {
   feedAudio(pcm: Float32Array, tsMs: number): void {
     if (this.disposed) return;
     this.ring.push(pcm, tsMs);
+    this.levels.addFrame(pcm);
     if (!this.turn) this.missed.hear(pcm, tsMs);
+    this.recordQuietVoices(tsMs);
     this.spine.onAudio(pcm, tsMs);
     this.naming.tracks.tick(this.ring.latestAudioMs);
     this.spine.checkGrace();
@@ -113,6 +119,7 @@ export class ChunkedTranscriber {
 
   /** The platform lit or unlit a participant's tile. It may name the open turn or a recent one. */
   recordHint(name: string, kind: HintKind, tMs: number, isEnd = false): void {
+    if (this.disposed) return;
     this.naming.recordHint(name, kind, tMs, isEnd, this.verdictMoved(name, tMs, isEnd));
   }
 
@@ -159,6 +166,17 @@ export class ChunkedTranscriber {
   /** Every stretch of captured audio this lane will never transcribe. */
   missingRanges(): MissingRange[] { return this.retry.missingRanges(); }
 
+  /** How loud the mix was, and how much of it was cut as over silence. */
+  audioLevels(): HeardLevels { return this.levels.levels(); }
+
+  /** Quiet stretches with a voice that were never sent and no turn can take in any more; all of them once
+   *  `atMs` is undefined. */
+  private recordQuietVoices(atMs?: number): void {
+    for (const q of this.missed.takeQuietVoices(atMs, this.settings.gapReclaimMaxMs)) {
+      this.retry.recordHeard(q.fromMs, q.toMs, VOICE_UNDER_SEND_LEVEL);
+    }
+  }
+
   /** Resolves once no turn source has work in flight. For a replay; production never waits on the model. */
   async settled(): Promise<void> { await this.spine.settled(); }
 
@@ -179,6 +197,7 @@ export class ChunkedTranscriber {
     for (let turn = this.retry.takeNext(); turn; turn = this.retry.takeNext()) {
       await this.confirm.pass(turn, true).catch((e: any) => this.log(`retry at stop failed: ${e?.message}`));
     }
+    this.recordQuietVoices();
     this.spine.reset();
   }
 
@@ -291,7 +310,8 @@ export class ChunkedTranscriber {
     this.commits++;
     if (this.turn) await this.closeOpenTurn();   // else the turn is open before the next frame or hint
     this.turn = this.confirm.begin(item, this.turns++);
-    this.missed.turnOpened();
+    this.missed.turnOpened(this.turn.coverFromMs);
+    this.retry.takeBackUnsent(this.turn.coverFromMs, VOICE_UNDER_SEND_LEVEL);
     this.naming.turnOpened(this.turn);
   }
 

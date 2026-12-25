@@ -53,19 +53,26 @@ type SpeakerTranscriptMessage = WebSocketIncomingMessage & {
 };
 
 const PING_INTERVAL = 25000; // 25 seconds
-const RECONNECT_DELAY = 3000; // 3 seconds
+const RECONNECT_BASE_MS = 3000;
+const RECONNECT_MAX_MS = 60000;
 
-// Cache the config to avoid repeated API calls
-let cachedConfig: { wsUrl: string; authToken: string | null } | null = null;
+/** How long to wait before connecting again after the socket closed, or null not to: a normal close, and the
+ *  gateway's refusal of the key (4401) or of a key whose scopes read no meeting status (4403), which a retry
+ *  cannot change. The wait doubles
+ *  with each attempt, up to a minute, and is spread at random so many pages do not return at once. */
+export function reconnectDelay(code: number, attempt: number, random: () => number = Math.random): number | null {
+  if (code === 1000 || code === 4401 || code === 4403) return null;
+  const ceiling = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** attempt);
+  return Math.round(ceiling / 2 + random() * (ceiling / 2));
+}
 
-async function fetchConfig(): Promise<{ wsUrl: string; authToken: string | null }> {
-  if (cachedConfig) return cachedConfig;
-
+/** Where the socket connects and with whose key, read at each connect from the runtime config, which takes
+ *  the key from the sign-in cookie: the person signed in now, never an earlier one. */
+export async function socketAddress(): Promise<{ wsUrl: string; authToken: string | null }> {
   try {
     const response = await fetch(withBasePath("/api/config"));
     const config = await response.json();
-    cachedConfig = { wsUrl: config.wsUrl, authToken: config.authToken };
-    return cachedConfig;
+    return { wsUrl: config.wsUrl, authToken: config.authToken || null };
   } catch {
     console.error("[WS] Failed to fetch config for WebSocket URL");
     if (typeof window === "undefined") {
@@ -89,6 +96,7 @@ export function useVexaWebSocket(
   const pingIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const shouldReconnectRef = useRef(true);
+  const reconnectAttemptRef = useRef(0);
 
   const {
     isConnecting,
@@ -247,7 +255,7 @@ export function useVexaWebSocket(
     // Bootstrap transcripts from REST API before connecting
     await bootstrapFromRest();
 
-    const { wsUrl, authToken } = await fetchConfig();
+    const { wsUrl, authToken } = await socketAddress();
     console.log("WebSocket: Connecting to", wsUrl);
 
     try {
@@ -256,6 +264,7 @@ export function useVexaWebSocket(
 
       ws.onopen = () => {
         console.log("WebSocket: Connected");
+        reconnectAttemptRef.current = 0;
         setConnectionState(false, true);
 
         // Subscribe to meeting
@@ -292,12 +301,15 @@ export function useVexaWebSocket(
           pingIntervalRef.current = null;
         }
 
-        // Auto-reconnect if not intentionally closed
-        if (shouldReconnectRef.current && event.code !== 1000) {
+        const delay = shouldReconnectRef.current ? reconnectDelay(event.code, reconnectAttemptRef.current) : null;
+        if (delay !== null) {
+          reconnectAttemptRef.current += 1;
           reconnectTimeoutRef.current = setTimeout(() => {
             console.log("WebSocket: Attempting reconnection...");
             connect();
-          }, RECONNECT_DELAY);
+          }, delay);
+        } else if (event.code === 4401 || event.code === 4403) {
+          setConnectionState(false, false, event.reason || "The live view was refused");
         }
       };
     } catch (error) {

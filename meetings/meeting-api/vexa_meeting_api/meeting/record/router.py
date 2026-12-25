@@ -8,8 +8,10 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, HTTPException, Header, Query, Request
 from fastapi.responses import JSONResponse
 
-from vexa_meeting_api.doors.inbound.caller import instant_param, resolve_user_id
-from vexa_meeting_api.meeting.record.projection import own_row
+from vexa_meeting_api.doors.inbound.caller import instant_param, json_body, member_workspaces_of, resolve_user_id
+from vexa_meeting_api.machinery import read_log
+from vexa_meeting_api.meeting.record.projection import own_row, project_response_data
+from vexa_meeting_api.meeting.record.retained_context import detail_fields
 from vexa_meeting_api.meeting.record.row_selection import resolve_owned_native, selected_row
 from vexa_meeting_api.machinery.infra.instants import iso
 from vexa_meeting_api.meeting.tables.statuses import BOT_RUNNING_STATUSES
@@ -18,12 +20,10 @@ if TYPE_CHECKING:
     from vexa_meeting_api.outputs.transcripts.ports import TranscriptStore
 
 # A planned meeting belongs to schedule/preparation surfaces until a bot run claims it.
-# Keep the set explicit so list pagination can exclude plans in SQL rather than making
-# clients discard rows after a page has already been cut.
-NOT_PLANNED_STATUSES = (
-    "requested", "joining", "awaiting_admission", "active", "needs_human_help",
-    "stopping", "completed", "failed",
-)
+# Every status a bot run can be in, so list pagination can exclude plans in SQL rather than
+# making clients discard rows after a page has already been cut. A `queued` meeting is a bot the
+# person asked for that waits for a free place, not a plan: it stays in the list.
+NOT_PLANNED_STATUSES = tuple(sorted(BOT_RUNNING_STATUSES | {"queued", "completed", "failed"}))
 
 
 def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> APIRouter:
@@ -55,7 +55,6 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
     # --- GET /meetings → api.v1 MeetingListResponse ---
     @router.get("/meetings")
     async def get_meetings(
-        request: Request,
         x_user_id: Optional[str] = Header(default=None),
         x_user_workspaces: Optional[str] = Header(default=None),
         limit: Optional[int] = Query(default=None, ge=1, le=100),
@@ -78,7 +77,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
     ):
         user_id = resolve_user_id(x_user_id)
         changed_after = instant_param(updated_after, "updated_after")
-        member_workspaces = {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
+        member_workspaces = member_workspaces_of(x_user_workspaces)
         status_filter = status if status is not None else (NOT_PLANNED_STATUSES if exclude_planned else None)
         metadata_filter = None
         if metadata:
@@ -102,11 +101,10 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         )
         return JSONResponse(content={"meetings": meetings})
 
-    # --- GET /bots → the dashboard's primary meetings-list source (api.v1). Same DB query + shape as
-    # GET /meetings, plus `has_more` for the proxy's pagination. ---
+    # --- GET /bots → the dashboard's meetings list (api.v1): GET /meetings without the caller's workspaces
+    # and without the metadata / updated_after filters, plus `has_more` for the proxy's pagination. ---
     @router.get("/bots")
     async def list_bots(
-        request: Request,
         x_user_id: Optional[str] = Header(default=None),
         limit: Optional[int] = Query(default=None, ge=1, le=100),
         offset: Optional[int] = Query(default=None, ge=0),
@@ -131,7 +129,6 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
     # for a person's help included; terminal rows are excluded. Owner-scoped via X-User-Id. ---
     @router.get("/bots/status")
     async def bots_status(
-        request: Request,
         x_user_id: Optional[str] = Header(default=None),
         platform: Optional[str] = Query(default=None),
     ):
@@ -172,16 +169,14 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         x_user_id: Optional[str] = Header(default=None),
         x_user_workspaces: Optional[str] = Header(default=None),
     ):
-        from vexa_meeting_api.meeting.record.projection import project_response_data
-        from vexa_meeting_api.meeting.record.retained_context import detail_fields
-
         user_id = resolve_user_id(x_user_id)
-        member_workspaces = {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
+        member_workspaces = member_workspaces_of(x_user_workspaces)
         meetings = await store.list_meetings(
             user_id, meeting_id=meeting_id, member_workspaces=member_workspaces)
         meeting = next((m for m in meetings if m.get("id") == meeting_id), None)
         if meeting is None:
             return JSONResponse(status_code=404, content={"detail": "Meeting not found"})
+        await read_log.note_read(request, read_log.MEETING, read_log.What(meeting_id))
         # Full `data` minus the raw ICS event snapshot: the projection happens HERE, at the
         # response edge, because the same store call feeds calendar sync — which reads the
         # snapshot and writes it back, so a strip inside the store would erase it.
@@ -231,10 +226,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         x_user_id: Optional[str] = Header(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         title, metadata = _annotation_from(payload)
         row = await store.annotate_meeting(user_id, meeting_id, title=title, metadata=metadata)
         return _annotate_result(row, user_id, meeting_id, title, metadata)
@@ -283,10 +275,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         title, metadata = _annotation_from(payload)
 
         meeting_id = await selected_row(store, user_id, platform, native_meeting_id, meeting_id)
@@ -300,8 +289,8 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         row = await store.annotate_meeting(user_id, meeting_id, title=title, metadata=metadata)
         return _annotate_result(row, user_id, meeting_id, title, metadata)
 
-    # --- GET /meetings/{platform}/{native_meeting_id}/participants → who was in this meeting, as far as
-    # the 0.12 core actually KNOWS. Owner-scoped (404 on someone else's meeting — never an empty roster,
+    # --- GET /meetings/{platform}/{native_meeting_id}/participants → who was in this meeting, as recorded.
+    # Owner-scoped (404 on someone else's meeting — never an empty roster,
     # which would confirm the row exists across a tenant boundary).
     #
     # The honest shape matters more than the convenient one. Four sources are persisted and they
@@ -323,9 +312,10 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
     # NO identity resolution is done. A person who was both invited and heard appears once per
     # source, because matching a voice label to an invitee is a guess and the wrong guess silently
     # merges two humans. Transcript speakers are never promoted into the
-    # observed roster (#861); the sources stay side by side. ---
+    # observed roster; the sources stay side by side. ---
     @router.get("/meetings/{platform}/{native_meeting_id}/participants")
     async def get_meeting_participants(
+        request: Request,
         platform: str,
         native_meeting_id: str,
         x_user_id: Optional[str] = Header(default=None),
@@ -343,8 +333,12 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
                 detail=f"Meeting not found for platform {platform} and ID {native_meeting_id}",
             )
 
+        await read_log.note_read(request, read_log.PARTICIPANTS, read_log.What(found["meeting_id"]))
         participants: list[dict] = []
         for entry in found.get("invited") or []:
+            # An invitee given through the API is stored as its address alone.
+            if isinstance(entry, str):
+                entry = {"email": entry}
             if not isinstance(entry, dict):
                 continue
             email = entry.get("email")
@@ -394,10 +388,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            raise HTTPException(status_code=422, detail="invalid JSON body")
+        payload = await json_body(request)
         if not isinstance(payload, dict):
             raise HTTPException(status_code=422, detail="body must be an object")
         path = str(payload.get("path", "")).strip()

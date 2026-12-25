@@ -1,11 +1,11 @@
-# Bot-local L4 eval harness — validate the standalone carved bot vs a live Google Meet.
+# Runs the bot image on its own against a live Google Meet and gives a verdict.
 # The bot is treated as a MODULE whose only difference is it's a runnable service: one command in,
 # one PASS/FAIL verdict out, with a live eyeball viewer for the human.
 .PHONY: run viewer verify help
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 
 help:
-	@echo "make run MEETING=<id>   validate the carved bot on https://meet.google.com/<id> (full loop → VERDICT)"
+	@echo "make run MEETING=<id>   run the bot image on https://meet.google.com/<id> (full loop → VERDICT)"
 	@echo "make viewer             start ONLY the local viewer (offline; POST /lifecycle /transcript /verdict)"
 	@echo "make verify             offline self-test of the scorer (verdict PASS + FAIL fixtures)"
 

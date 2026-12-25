@@ -52,14 +52,15 @@ async def judge(token: str, db: AsyncSession) -> Dict[str, Any]:
     if is_connect_key(api_token) and (is_admin or admin_account.is_stamped(user.data)):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=INVALID_TOKEN)
 
-    await stamp_last_used(db, api_token)
-
+    # The answer is read before the stamp: a stamp that fails rolls back, which expires every loaded row.
     resp = identity_of(user, scopes=list(api_token.scopes) if api_token.scopes else list(UNSCOPED), is_admin=is_admin)
     resp["credential_class"] = credential_class_of(api_token)
     # Its row id, never the key: a service that acts later on this request asks
     # /internal/users/{id}/api-keys/{key_id} whether the key is still live.
     if api_token.id is not None:
         resp["key_id"] = api_token.id
+
+    await stamp_last_used(db, api_token)
     return resp
 
 

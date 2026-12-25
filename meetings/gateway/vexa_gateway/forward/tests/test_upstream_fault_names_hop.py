@@ -59,5 +59,13 @@ def test_an_unreachable_service_is_named_too():
 
 
 def test_the_gateway_forward_gives_up_before_the_mcp_tool_call():
-    from vexa_gateway.adapters import FORWARD_TIMEOUT_S
-    assert FORWARD_TIMEOUT_S == 30.0
+    from vexa_gateway.forward.http import FORWARD_BUDGET_S
+    assert FORWARD_BUDGET_S == 30.0
+
+
+def test_the_forward_client_waits_the_one_forward_budget(monkeypatch):
+    from vexa_gateway import adapters
+    from vexa_gateway.forward import http as forward_http
+    monkeypatch.setattr(forward_http, "FORWARD_BUDGET_S", 12.0)
+    _, downstream = adapters.build_auth_and_downstream("http://admin.test", "http://meeting.test")
+    assert downstream._client.timeout.read == 12.0

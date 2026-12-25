@@ -113,6 +113,26 @@ describe('deduplicateSegments', () => {
     expect(result[0].completed).toBe(true);
   });
 
+  it('adjacent duplicate: an earlier segment with no end time counts as ending at its start', () => {
+    const input = sortSegments([
+      seg('Alice', 0, 0, 'hello', { absolute_end_time: null }),
+      seg('Alice', 0.5, 2, 'hello', { completed: false }),
+    ]);
+    const result = deduplicateSegments(input);
+    expect(result).toHaveLength(1);
+    expect(result[0].completed).toBe(true);
+  });
+
+  it('same text: a segment with no end time inside an earlier one is a duplicate', () => {
+    const input = sortSegments([
+      seg('Alice', 0, 2, 'hello'),
+      seg('Alice', 0.5, 0.5, 'hello', { absolute_end_time: null }),
+    ]);
+    const result = deduplicateSegments(input);
+    expect(result).toHaveLength(1);
+    expect(result[0].absolute_end_time).toBeTruthy();
+  });
+
   it('preserves all 7 speakers from panel-20 dataset', () => {
     // Simulates the 43-segment panel-20 core output with 7 speakers
     const speakers = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
@@ -180,6 +200,14 @@ describe('upsertSegments', () => {
       { text: 'no timestamp', speaker: 'Alice', absolute_start_time: '', absolute_end_time: '' },
     ]);
     expect(map.size).toBe(0);
+  });
+});
+
+describe('sortSegments', () => {
+  it('orders by time when whole and fractional seconds are mixed', () => {
+    const later = { ...seg('Bob', 0, 1, 'later'), absolute_start_time: '2026-03-21T12:00:25.5Z' };
+    const earlier = { ...seg('Alice', 0, 1, 'earlier'), absolute_start_time: '2026-03-21T12:00:25Z' };
+    expect(sortSegments([later, earlier]).map(s => s.text)).toEqual(['earlier', 'later']);
   });
 });
 

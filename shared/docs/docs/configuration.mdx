@@ -17,7 +17,7 @@ are public.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `TRANSCRIPTION_SERVICE_URL` | — | STT service URL, e.g. `http://<gpu-host>:8083`. Give it the **base URL** (canonical), a base that already ends in `/v1`, or the full `…/v1/audio/transcriptions` endpoint — every consumer appends only the part that is missing, so all three behave identically. Point it at the bundled service you deploy separately (`meetings/transcription/deploy`) or any OpenAI-compatible endpoint. Unset + default `transcribe_enabled=true` → `POST /bots` answers **503** naming the missing keys (not a silent empty transcript). |
+| `TRANSCRIPTION_SERVICE_URL` | — | STT service URL, e.g. `http://<gpu-host>:8083`. Give it the **base URL** (canonical), a base that already ends in `/v1`, or the full `…/v1/audio/transcriptions` endpoint — every consumer appends only the part that is missing, so all three behave identically. Point it at the bundled service you deploy separately (`meetings/transcription/deploy`) or any OpenAI-compatible endpoint. Unset + default `transcribe_enabled=true` → `POST /bots` answers **503**, "transcription is not set up on this server", and starts no bot (not a silent empty transcript). The answer names no setting. |
 | `TRANSCRIPTION_SERVICE_TOKEN` | — | STT auth token — must match the `API_TOKEN` of your `meetings/transcription/deploy` unit, or a token from `vexa.ai/account`. |
 | `TRANSCRIPTION_MODEL` | `whisper-1` | STT model id sent on every transcription request (the OpenAI-compatible `model` field). **Set it when the backend validates model ids** — Groq (`whisper-large-v3-turbo`), OpenAI (`whisper-1` / `gpt-4o-transcribe`), vLLM/LiteLLM (the served name) — or every request fails `model_not_found`. Ignored by the bundled `meetings/transcription/deploy` unit, whose model is its own `MODEL_SIZE`. |
 | `DEFAULT_TRANSCRIPTION_LANGUAGE` | — | The language bots transcribe in when neither the request nor the person's Settings say: one code, e.g. `de`. With the list below it must be one of them and is the fallback. Helm: `meetingApi.transcriptionLanguage`. A value meeting-api cannot use stops its boot. See [Transcription language](/how-to/transcription-language). |
@@ -26,6 +26,7 @@ are public.
 | `RECORDING_ENABLED` | `true` | Deployment-level default for a spawn's recording when `POST /bots` does not say. Same empty-means-default rule as above. `false` does not stop the [raw copy of the sound](/security-compliance#what-is-stored-and-by-what-default), which has its own setting. |
 | `BOT_ALONE_SILENCE_WINDOW_MS` | `600000` | Active-phase remote-audio silence window before the bot leaves with `completed(left_alone)`. Forwarded to spawned bots. A request's `automatic_leave.max_time_left_alone` overrides it. |
 | `BOT_NEVER_HEARD_WINDOW_MS` | `900000` | On Zoom, Microsoft Teams and Jitsi: how long a bot that has heard nobody since it began to listen waits before it leaves with `completed(left_alone)`, in milliseconds (15 minutes). From `600000` to `14400000`; any other value gives the default. Never shorter than `BOT_ALONE_SILENCE_WINDOW_MS`. A request's `automatic_leave.max_time_left_alone` overrides it. Forwarded to spawned bots. Helm: `runtime.neverHeardWindowMs`. |
+| `BOT_PEOPLE_STILL_HERE_WINDOW_MS` | `0` | On Microsoft Teams and Google Meet: how long silence may last, in milliseconds, before the bot leaves with `completed(left_alone)` while the meeting page names somebody besides the bot, another named note-taker included. `0` is off; when on, from `600000` to `7200000`, and any other value keeps it off. People the page cannot name do not count. A count the page has not renewed for 30 seconds does not count. It does not hold a bot whose capture delivers nothing. A request's `automatic_leave.max_time_left_alone` overrides it, and `BOT_MAX_ACTIVE_MS` still ends the meeting. Forwarded to spawned bots. Helm: `runtime.peopleStillHereWindowMs`. |
 | `BOT_MAX_ACTIVE_MS` | `14400000` | Longest time a bot stays active in one meeting, in milliseconds (4 hours). Past it the meeting ends as `completed(max_bot_time_exceeded)`. Never shorter than the silence, lobby and nobody-joined timeouts plus a minute. A number of milliseconds from `1` to `2145683647`; anything else stops the start of meeting-api and the runtime. A bot's access token and Redis user last as long as the bot can run, and at least `MEETING_TOKEN_TTL_SECONDS` (meeting-api, default `18000`, 5 hours). A request's `automatic_leave` can only shorten the time: one of its times above this is held to it. Forwarded to spawned bots. Helm: `runtime.maxActiveMs`. A deployment that runs hot bots can give launches another value, from 1 to 8 hours, without a new image (`capture.maxActiveMs` of the rollout): it replaces this one for those launches, for a request's times and the token too. It changes how long a bot is billed at most. |
 | `RUNTIME_STOPPED_RETENTION_SEC` | `0` | How long, in seconds, a finished meeting bot keeps its exited container before the runtime removes it together with its logs. `0` leaves exited containers in place. |
 | `BOT_SPEAKER_MIN_AUDIO_SEC` | `2` | Google Meet minimum audio window before submitting to STT. Lower values reduce first-transcript latency but increase request frequency. |
@@ -45,7 +46,7 @@ are public.
 | `VEXA_MISSED_OPEN_MS` | `12000` | Teams and Zoom, where a meeting is one mixed audio stream: how many milliseconds of speech may pass without a detected start of a turn before the bot opens the turn itself. Forwarded to spawned bots. Helm: `runtime.speakerStream.missedOpenMs`. |
 | `VEXA_SCREENSHOT_DIR` | `/app/storage/screenshots` | The folder in the bot container for the pictures a join takes, where the bot also looks for the picture of a failed join. It must be writable for the bot. Forwarded to spawned bots. Helm: `runtime.screenshotDir`. |
 | `BOT_HIDE_AUTOMATION` | on | Whether a meeting bot's browser hides from the page that it is automated: it masks `navigator.webdriver` and other automation signs, and reports an Intel graphics card instead of the software renderer. `false` launches a plain browser; Google Meet may then refuse more guest bots. The bot always shows its own name in the meeting. Forwarded to spawned bots. |
-| `VEXA_TEAMS_SECOND_ENTRY` | on | Microsoft Teams, bots that join as a guest: when the page shows others speaking for 45 seconds but gives no sound stream, the bot asks once more to enter, on a second page, and keeps its first seat until it is let in. `off` or `false`: it does not. It needs 900 MiB of free memory in the bot's container. Forwarded to spawned bots. Helm: `runtime.teamsSecondEntry`. |
+| `VEXA_TEAMS_SECOND_ENTRY` | on | Microsoft Teams, bots that join as a guest: when the page shows others speaking for 45 seconds but gives no sound stream, the bot asks once more to enter, on a second page, and keeps its first seat until it is let in. `off` or `false`: it does not. A bot with stop words has to read the chat on the second page too, or it leaves with `chat_not_readable`. It needs 900 MiB of free memory in the bot's container. Forwarded to spawned bots. Helm: `runtime.teamsSecondEntry`. |
 | `VEXA_CSRC_INACTIVE_MS` | `800` | Microsoft Teams: how long the transport sensor holds a contributing source active after its last observed contribution before it synthesizes a deactivation. Forwarded to spawned bots. Range `100`–`10000`; another value stops the start of the runtime. |
 | `RECORD_VIDEO` | (unset) | `true` = every meeting that is recorded also gets a **screen recording**: the bot's display and the meeting's sound, as HLS, beside the audio recording, which is unchanged. Its address is `playback_url.hls` on the recording. It costs CPU and storage per bot; tell the people in the meeting. |
 | `RECORD_VIDEO_CODEC` | `h264` | `h264` plays in every browser. `hevc`, `vp9` and `av1` are smaller and play in fewer. |
@@ -54,7 +55,7 @@ are public.
 | `DISCORD_BOT_IMAGE`, `DISCORD_TOKEN`, `DISCORD_USERS` | (unset) | The [Discord bot](/how-to/discord): its image, the bot token of your Discord application, and who may send it (user ids, comma-separated, or `*`). With `DISCORD_USERS` unset Discord is off. |
 | `VEXA_NEXTCLOUD_HOSTS`, `NEXTCLOUD_BOT_USER`, `NEXTCLOUD_BOT_PASSWORD`, `NEXTCLOUD_TALK_USERS` | (unset) | [Nextcloud Talk](/how-to/send-a-bot): the hosts, the Nextcloud user every Talk bot signs in as (an app password), and who may send it (user ids, comma-separated, or `*`). With `NEXTCLOUD_TALK_USERS` unset Nextcloud Talk is off. |
 
-Some settings that are off by default are described where they are used: `TRANSCRIPTION_HEALTH_PROBE` and
+Some settings are described where they are used: `TRANSCRIPTION_HEALTH_PROBE` (default `audio`) and
 `VEXA_CHECK_SAVED_STT` in [Use a custom STT endpoint](/how-to/custom-stt), `VEXA_LIVE_FULL_DRAFTS` in
 [Stream a transcript](/how-to/stream-transcript), `VEXA_BOT_FAILURE_LOGS` and `VEXA_RETRY_UNASKED_STOP` in
 [Completion reasons](/troubleshooting/completion-reasons#see-more-of-a-failed-run). The transcription service itself
@@ -72,10 +73,10 @@ later. The same live check runs at two surfaces, and both name the same cause:
 | Surface | What you see |
 |---|---|
 | Boot log + `GET /health` | The `stt` capability row reads `misconfigured` with a `probe.reason`, instead of `configured`. A failing probe warns loudly but never blocks boot. |
-| `POST /bots` | `503` that says what is wrong (access refused, no credit, wrong address), **before** any meeting row is written — never a bot that joins and silently transcribes nothing. |
+| `POST /bots` | `503`, "transcription is not working on this server", **before** any meeting row is written — never a bot that joins and silently transcribes nothing. What is wrong (access refused, no credit, wrong address) is in meeting-api's log, not in the answer. Only for an endpoint a person saved in Settings does the answer say what is wrong. |
 
-The verdict is cached for 60s and counts for no longer, so after fixing the value wait a minute, or restart
-meeting-api.
+A verdict that refuses starts holds until a newer check replaces it, within about three minutes, so after
+fixing the value wait up to three minutes, or restart meeting-api.
 
 <Note>
 A `404` from the transcriptions path is treated as a **wrong URL**, not as proof of life: a real
@@ -117,7 +118,7 @@ sealed `service-authority.v1` boundary:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `VEXA_SERVICE_AUTHORITY_CONFIG` | — | Compact JSON containing a credential-free `url`, `contract_version: "service-authority.v1"`, `timeout_ms`, `response_max_age_seconds`, `failure_policy: "closed"`, `mode: "enforce"` or `"observe"`, and `continuation_on_unavailable`. That last one says what happens to a bot already in its meeting when the authority cannot be reached (no connection, a timeout or a 5xx): `"continue"` (default) keeps it and asks about those minutes once the authority answers, so they may be charged afterwards, `"stop"` ends it. New bots are refused in both cases. An answer that cannot be trusted, or a 4xx, ends it in both cases. A decision on a minute that comes late counts, as long as it was made after that minute began, so an authority that is only slow stops no bot it allows. HTTPS is required except for loopback/in-cluster HTTP. |
+| `VEXA_SERVICE_AUTHORITY_CONFIG` | — | Compact JSON containing a credential-free `url`, `contract_version: "service-authority.v1"`, `timeout_ms`, `response_max_age_seconds`, `failure_policy: "closed"`, `mode: "enforce"` or `"observe"`, and `continuation_on_unavailable`. That last one says what happens to a bot already in its meeting when the authority cannot be reached (no connection, a timeout or a 5xx): `"continue"` (default) keeps it and asks about those minutes once the authority answers, so they may be charged afterwards, `"stop"` ends it. A 401, 403, 404 or 429 from the authority is not a decision on the customer: a bot already in its meeting is treated as when the authority cannot be reached, and the error log names the status. New bots are refused in all these cases. An answer that cannot be trusted, or another 4xx, ends it in both cases. A decision on a minute that comes late counts, as long as it was made after that minute began, so an authority that is only slow stops no bot it allows. HTTPS is required except for loopback/in-cluster HTTP. |
 | `VEXA_SERVICE_AUTHORITY_SECRET` | — | HMAC-SHA256 secret for the exact timestamped request bytes. Required only when the config is set; keep it in the deployment secret store. |
 | `SERVICE_AUTHORITY_SWEEP_INTERVAL_S` | `15` | Poll cadence for discovering due active-service boundaries. Decisions remain anchored to admitted time plus whole minutes, so changing the poll cadence does not change the billable boundary. |
 
@@ -231,9 +232,11 @@ one on every boot and needs nothing set.
 
 ## Bot participant name
 
-`DEFAULT_BOT_NAME` on meeting-api names the bot, and compose, Lite and helm ship it as `Vexa`. To
-rename the bot, set it in `.env` (compose/Lite) or `meetingApi.defaultBotName` (helm) and restart
-meeting-api and the dashboard, which fills it into its join form. Blank the variable and meeting-api falls back to `VexaBot-{random}`.
+A bot takes the `bot_name` of its request. Without one, it takes the name the account saved with
+[`PUT /user/calendar`](/api/calendar) (`bot_name`), else `Vexa`. `DEFAULT_BOT_NAME` on meeting-api
+(`.env` on compose/Lite, `meetingApi.defaultBotName` on helm) is the name the dashboard's join form
+starts from: on Compose only when `.env` sets it. meeting-api itself uses it, then `VexaBot-{random}`,
+only when the identity service cannot be reached. Restart meeting-api and the dashboard after a change.
 
 An explicit `bot_name` in a `POST /bots` request takes precedence, which is also how a calendar
 connection applies its own per-calendar bot name. Direct `joinMeeting` callers read
@@ -277,7 +280,7 @@ Compose.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `MINIO_ENDPOINT` | `storage:9000` | Where meeting-api stores recordings: `host:port`, or a full `http(s)://` URL. The default is the Compose `storage` service; Lite sets `vexa-lite-storage:9000` itself. Point it at your own S3-compatible store to use that instead. |
+| `MINIO_ENDPOINT` | `storage:9000` in Compose | Where meeting-api stores recordings: `host:port`, or a full `http(s)://` URL. Compose passes its `storage` service when the value is unset; Lite sets `vexa-lite-storage:9000` itself; meeting-api run on its own falls back to `minio:9000`. Point it at your own S3-compatible store to use that instead. |
 | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | none (minted) | The S3 key pair meeting-api uses. In Lite and Compose it is also the bundled storage server's root key pair, so it has no default: the storage refuses to start on an unset pair or on the old published `vexa-access-key` / `vexa-secret-key`, and `make up` / `make lite` mint one into `.env` (replacing a published one). No bot or worker is given this pair. |
 | `MINIO_BUCKET` | `vexa` | Bucket holding recordings; created on bring-up if missing (Compose `storage-init`, Lite `make up`). |
 | `MINIO_SECURE` | `false` | Use `https://` when `MINIO_ENDPOINT` is a bare `host:port`. |
@@ -371,27 +374,86 @@ when `meetingApi.extraEnv` also sets one of them.
 A bot also keeps a raw copy of its meeting, the sound, captions and speaker events as it captured them, so that a
 transcription fault can be replayed. **It writes the sound even when recording is off** (`recording_enabled: false`). The
 copy lies in the storage bucket under `signal/`, and is deleted with the meeting, or earlier when all copies together
-pass 50 GiB: the oldest go first.
+pass 50 GiB: the oldest go first. With `SIGNAL_TAPE_KEEP_DAYS` they may pass it. You can also set an age, after which a copy is deleted even when there is room.
+No copy is kept of a meeting that the bot left because somebody wrote a stop word, or because it could not post its
+notice or read the chat it had to read. Nor is one kept when it was not let in before it could do that. A copy that an earlier
+bot of the same meeting has already stored stays.
 
 It is on by default in Compose and Lite, and off in the Helm chart. To switch it off, set `VEXA_CAPTURE_SIGNAL_DEFAULT=false`:
 in `.env` for Compose, with `-e` for Lite. An administrator's setting and an account's own setting come before it. Bots
 already in a meeting go on as they started, and copies already in the bucket stay until you delete them or their meeting.
 
+To keep copies only of meetings that were told so, set `VEXA_CAPTURE_SIGNAL_NOTICE` to the sentence that says it. A bot then
+keeps a copy only when the meeting is recorded and was asked for with `chat_notice` and `chat_notice_first`, and it adds your
+sentence to that notice. Everyone else's meetings go on without a copy. People who join later, or by phone, may not see the chat.
+
+To keep copies only for accounts that accepted your terms, set `VEXA_CAPTURE_SIGNAL_TERMS` to their version, and
+[record each acceptance](/api/settings#accepted-terms-admin-tier). An account without it gets no copy, whatever its own setting or the
+platform's says. This is about the account whose bot it is; the other people in the meeting are told by the notice above.
+
+An instance admin fetches a copy through the API, and [each fetch is written down](/how-to/read-log#raw-copies). With the read log off
+the API hands out none.
+
+**Before you go back to an older version, switch the copies off** (`VEXA_CAPTURE_SIGNAL_DEFAULT=false`, and the settings of the
+platform and of accounts). The older version does not know the sentence, the terms or the ages: it copies every meeting, told or not, and
+deletes none by age. It keeps a marked copy with no end, too. Keep the bot image and meeting-api on one version for the same reason.
+
+#### A long meeting in parts
+
+A bot sends its copy when the meeting is over, and stops copying at `VEXA_CAPTURE_SIGNAL_MAX_BYTES`. So a long meeting is copied
+only in part, and a bot that dies leaves nothing. With `VEXA_CAPTURE_SIGNAL_PART_BYTES` the bot sends the sound in numbered parts
+while the meeting goes on (`captured-signal.0001`, `captured-signal.0002`, …) and deletes each from its own disk once it is stored.
+The size limit then holds only for what is not sent yet. Each part can be read by itself. The first is of a random smaller size, so that bots started
+together do not all send at the same moment. A meeting shorter than its first part
+is still sent whole, at the end.
+
+- **The copy says whether it is whole.** Its `observations` part ends with `tape-parts`: how many parts there are, and the names of
+  those that could not be sent. Numbered parts without that line are from a bot that died, or that was stopped before it could finish.
+- **When somebody writes a stop word, the parts already sent are deleted too**, at once and not at the end of the meeting. A part
+  that arrives late is refused. Under a [legal hold](/how-to/retention) the parts stay until the hold is lifted, and the next sweep
+  then deletes them; meanwhile the API shows none of them.
+- **Parts are kept only once the bot has said that the meeting ended and nobody said no.** If that word does not come, because the
+  bot died, because it was stopped before it had sent everything, or because nothing could be reached when it left, meeting-api cannot know whether somebody had said no. It then deletes the parts
+  a day after the last one came, and the API shows none of them until then. So in a meeting with stop words a bot that dies
+  leaves no copy, or one for a day.
+- **A copy sent whole has no such wait.** Somebody may write a stop word in the moments while the bot is sending it, after the
+  meeting. The bot then asks meeting-api to delete what has arrived. If meeting-api cannot be reached at that moment, the bot ends
+  and what had arrived stays: delete the meeting to remove it.
+- **Where the bot was given no stop words, a bot that dies leaves the parts it had sent**, and what the captions, the speech service
+  and its log had said up to the last of them. What it heard since is lost, up to one part and whatever had not been sent.
+  Meetings joined through a source other than the browser count as meetings with stop words, because there the permission can be
+  taken back.
+
+meeting-api has to be on this version before you set it: an older one refuses the parts, and the sound of a long meeting is lost.
+Before you go back to an older meeting-api, take the setting out and wait a day, and where a legal hold keeps
+such parts, until the hold is lifted and the next sweep has deleted them: the older one knows neither that a copy
+is not to be kept nor that its deletion waits for a legal hold, and shows such parts to an instance admin.
+
+#### Settings
+
 | Variable | Default | Purpose |
 |---|---|---|
 | `VEXA_CAPTURE_SIGNAL_DEFAULT` | `true` (unset); the Helm chart sets `false` | Whether a bot tapes its raw captured signal (audio, captions, speaker events) to the bucket under `signal/`, when neither the account nor the platform setting `diagnostics.capture_signal` says otherwise. Read by admin-api (the last tier of its answer) and by meeting-api (its fallback when identity gives no answer). Accepts `true`/`1`/`yes`/`on` and `false`/`0`/`no`/`off`; anything else stops both services at boot. Empty or unset, as in Compose and Lite, means `true`. Helm: `diagnostics.captureSignal` (default `"false"`). See [Captured-signal tapes](/deployment-kubernetes#captured-signal-tapes-off-by-default). |
-| `VEXA_CAPTURE_SIGNAL_MAX_BYTES` | `262144000` (250 MiB) | The size at which a bot stops writing its tape. Forwarded to spawned bots. Helm: `runtime.captureSignalMaxBytes`. |
+| `VEXA_CAPTURE_SIGNAL_NOTICE` | empty (a copy does not depend on a notice) | meeting-api: the sentence that tells a meeting about its copy. While it is set, only a recorded meeting whose notice is posted before anything is heard is taped. No copy is kept where the notice and the sentence together pass 500 characters. In Lite the sentence must not hold a double quote. Helm: `diagnostics.captureSignalNotice`. |
+| `VEXA_CAPTURE_SIGNAL_TERMS` | empty (a copy does not depend on it) | The version of your terms an account must have accepted before a copy of its meetings is kept. Set it on admin-api and meeting-api alike. Letters, digits, `.`, `_` and `-`, at most 40; anything else stops admin-api at boot. Helm: `diagnostics.captureSignalTerms`. |
+| `SIGNAL_TAPE_MAX_AGE_DAYS` | empty (no age) | meeting-api: a copy is deleted this many days after it was stored. Copies that are already older go at the first sweep, within 15 minutes. One under a legal hold stays, and so does one [marked to be kept](/how-to/read-log#keep-one-longer), which has the age of the next row. Helm: `diagnostics.captureSignalMaxAgeDays`. |
+| `SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS` | empty (no age) | meeting-api: the same for a copy marked to be kept, by an object named `PROMOTED` beside it. Its age also counts from when it was stored. Helm: `diagnostics.captureSignalPromotedMaxAgeDays`. |
+| `SIGNAL_TAPE_KEEP_DAYS` | empty (the budget may take any copy) | meeting-api: for this many days after a copy was stored, the size budget (`SIGNAL_TAPE_BUDGET_BYTES`, 50 GiB) does not delete it. The bucket may then grow past the budget; the log says so (`signal_tape_budget_unreclaimable`). The two ages above and a deletion somebody asks for still delete it. Helm: `diagnostics.captureSignalKeepDays`. |
+| `SIGNAL_TAPE_FAULT_DAYS` | empty (none is marked) | meeting-api: the copy of a call that ended with a fault is [marked to be kept](/how-to/read-log#keep-one-longer) for this many days, at most 366, **also when that is longer than `SIGNAL_TAPE_MAX_AGE_DAYS`**. If you told people how long a copy is kept, tell them this number too, or set `SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS`. Helm: `diagnostics.captureSignalFaultDays`. |
+| `VEXA_CAPTURE_SIGNAL_MAX_BYTES` | `262144000` (250 MiB) | The size at which a bot stops writing its tape: about 50 minutes of one sound stream, less where each participant has a stream of their own. In the copy of a longer meeting the sound, the captions and the speaker events stop there, and its `observations` part says so (`tape-capped`) with the time. **The answers of the speech service, the transcript and the bot's log in the same copy go on to the end of the meeting.** With parts (below) it is what may lie in the bot unsent, not the length of the meeting. Forwarded to spawned bots. Helm: `runtime.captureSignalMaxBytes`. |
+| `VEXA_CAPTURE_SIGNAL_PART_BYTES` | empty (the copy is sent whole, at the end) | The size of the [parts](#a-long-meeting-in-parts) in which a bot sends the sound of its copy while the meeting goes on: a number of bytes, at least `1048576` (1 MiB) and less than `VEXA_CAPTURE_SIGNAL_MAX_BYTES`. Anything else means empty, and the bot's log says so (`capture_signal.part_size_invalid`). Forwarded to spawned bots. Helm: `runtime.captureSignalPartBytes`. |
 
 ## Auto-join & calendar sync
 
 Timing knobs for the two meeting-api background sweeps ([auto-join](/core/meetings#auto-join-—-“scheduled”-means-the-bot-comes)
 and [calendar sync](/how-to/calendar-sync)). Both degrade gracefully: without `ADMIN_API_URL` +
-`INTERNAL_API_SECRET`, calendar sync no-ops and auto-join spawns without per-user context — the
-stack still boots.
+`INTERNAL_API_SECRET`, calendar sync no-ops and auto-join sends no bot, since it cannot read the person's bot limit (it logs
+`auto_join_skipped_uncapped` once on each pass of the sweep), unless `AUTO_JOIN_ALLOW_UNCAPPED=1`: then it sends bots with no limit. The stack
+still boots.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DEFAULT_BOT_NAME` | `Vexa` | The bot's display name in the meeting. The dashboard's join form starts from it; an explicit `bot_name` still wins. Blank it and meeting-api falls back to `VexaBot-{random}`. |
+| `DEFAULT_BOT_NAME` | `Vexa` | The name the dashboard's join form starts from, when `.env` sets it; an explicit `bot_name` still wins. A request without `bot_name` takes the account's saved name, else `Vexa`; this value, then `VexaBot-{random}`, only when the identity service cannot be reached. |
 | `AUTO_JOIN_SWEEP_INTERVAL_S` | `30` | How often scheduled meetings are checked for a due start. |
 | `AUTO_JOIN_LEAD_S` | `120` | The bot is sent this many seconds *before* the scheduled time, so it is already standing in the lobby when the meeting starts. |
 | `VEXA_LOBBY_BUDGET_S` | `900` | How long a spawned bot waits for admission before giving up (`automatic_leave.waitingRoomTimeout`). The reconciler's pre-active grace derives from this, so raising it never leaves a waiting bot reaped early. |
@@ -403,7 +465,13 @@ stack still boots.
 | `VEXA_CALENDAR_LOCAL_TIME_FROM` | empty (always the event's own time zone) | meeting-api: only for an install that planned repeating calendar events by stepping them in UTC. An ISO-8601 time with an offset (`2027-01-01T04:00:00Z`): calls before it keep the time that gave them, calls from it on have the event's own. Every replica needs it ten minutes before that time. Do not change it once it has passed. Anything else refuses the boot. |
 | `VEXA_CALENDAR_LOCAL_TIME_UNTIL` | empty (for good) | meeting-api: the way back from `VEXA_CALENDAR_LOCAL_TIME_FROM`. Calls from this time on are stepped in UTC again. Set without the other, it refuses the boot. |
 | `VEXA_MEETING_HOST_ALLOW` | empty (every meeting host must resolve publicly) | meeting-api: meeting servers inside your network a bot may join, as exact host names and CIDRs (`jitsi.corp.example,10.20.0.0/16`) — an on-prem Jitsi, or a Zoom front door on the corporate network. A bot's `meeting_url` must be on its platform's hosts (Meet `meet.google.com`; Teams `teams.microsoft.com`, `teams.live.com`, the government clouds; Zoom `zoom.us` and its subdomains), or, for Jitsi and Zoom front doors, on a host of the organisation's choosing; every address the host resolves to must be public unless it is listed here. A listed name is also accepted as a Jitsi or Zoom host, and a bot types a room's password into a Jitsi room embedded from it over https: list only hosts you trust with both. The bot's browser holds every navigation and redirect to the same rule. Loopback, link-local/cloud metadata and reserved ranges are never admitted; an entry covering them, a wildcard, a URL or a malformed name refuses the boot. Helm: `meetingApi.meetingHostAllow`. |
+| `READ_LOG_ENABLED` | `false` | meeting-api: write a row when somebody opens a meeting, transcript or recording. Lists are [not in it](/how-to/read-log#not-in-the-log). See [Read log](/how-to/read-log). |
+| `READ_LOG_STRICT` | `false` | meeting-api: refuse a read whose row cannot be written, with `503`. Off, the read is served and the failure is logged and counted. On without `READ_LOG_ENABLED`, meeting-api refuses to start. |
+| `READ_LOG_KEEP_DAYS` | empty (no row is ever removed) | meeting-api: after how many days a row is removed. It is written on each row as it is added, so a change is for later rows only. |
+| `READ_LOG_DATABASE_URL` | empty (the service's own login) | meeting-api: `postgresql://` address of a database login that may only add rows to `read_log`. A secret. |
 | `VEXA_AUTO_JOIN_BLOCK` | empty (no deployment-wide block) | meeting-api: domains (with subdomains) and exact addresses the auto-join sweep never joins, for every account, matched on organiser, invitees and the meeting link's host. Each person's own `auto_join_block` applies on top. A malformed entry refuses the boot. Manual `POST /bots` is not affected. Helm: `calendar.autoJoinBlock`. |
+| `MEETING_RETENTION_DAYS` | empty (nothing is erased by age) | meeting-api: a meeting's transcript, recordings and raw capture are erased this many days after it ended. Meetings that are already older go first, from the first sweep on. An account's or a workspace's own age comes first, and a meeting under a legal hold stays: see [Retention and legal hold](/how-to/retention). Helm: `meetingApi.retentionDays`. |
+| `MEETING_RETENTION_SWEEP_INTERVAL_S` | `3600` | How often meetings past their age are looked for. |
 | `ADMIN_API_URL` | — | admin-api base URL for the sweeps' internal lookups (spawn context, calendar configs). |
 
 ## Hot bots
@@ -433,7 +501,7 @@ link is off until its address is set.
 | Variable | Read by | Purpose |
 |---|---|---|
 | `VEXA_FLOWS_API_URL` | admin-api, meeting-api | Where they publish events (`meeting.started`, `meeting.completed`, `meeting.shared`, `onboarding.completed`). Empty: they publish nothing. Best-effort: an engine that is down never stops a meeting. |
-| `FLOWS_API_URL` | MCP, gateway | The engine's address. The MCP adds the tools its manifest names; the gateway's service door forwards `/to-flows/*` to it. |
+| `FLOWS_API_URL` | MCP, gateway | The engine's address. The MCP adds the tools its manifest names; the gateway's service door forwards `/to-flows/*` to it. On Compose set `VEXA_FLOWS_API_URL`: both services' `FLOWS_API_URL` is filled from it. |
 | `VEXA_FLOWS_API_KEY` | admin-api, meeting-api, MCP | The engine's operator key, sent as `X-Flows-Operator-Key`. |
 | `VEXA_FLOWS_SERVICE_KEY` | gateway | The engine's one credential into Vexa. Set, the gateway opens its **service door** on port 8002, which is never published and forwards a fixed list of calls ([Security](/security-compliance#the-flows-engine’s-credential)). |
 | `VEXA_SUBJECT_TICKET_KEY_FILE` | meeting-api | Signs who a meeting event is about. |
@@ -445,7 +513,7 @@ On Helm set `flows.apiUrl` and the key ([External flows engine](/deployment-kube
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `IMAGE_TAG` | the release, e.g. `v1.0.0` | Tag of the service images (`vexaai/vexa-<service>`). `make dev` builds `dev`. See [Image names](/upgrade-image-names). |
+| `IMAGE_TAG` | the release, e.g. `v1.0.0`, which `make all` seeds into `.env` from `.env.example`; `dev` when `.env` has none | Tag of the service images (`vexaai/vexa-<service>`). `make dev` builds `dev`. See [Image names](/upgrade-image-names). |
 | `BROWSER_IMAGE` | `vexaai/vexa-bot:${IMAGE_TAG}` | Browser/bot container the runtime spawns per meeting. `make up` / `make all` pull it at `IMAGE_TAG` (release-validated); `make bot` builds it from source as `vexa/vexa-bot:dev` for development. The published `vexaai/vexa-bot:dev` is the old 0.10 line and is incompatible. |
 | `DOCKER_GID` | `0` | The Docker socket's group: the runtime runs as uid 10001 and reaches the socket through it. `mint-dev-env.sh` sets it on Linux; `0` is the socket's group on Docker Desktop. |
 | `LOG_LEVEL` | `info` | Log verbosity. |
@@ -460,14 +528,15 @@ On Helm set `flows.apiUrl` and the key ([External flows engine](/deployment-kube
 | `VEXA_TICKET_SINK_LABELS` | — | Labels applied to filed tickets. |
 | `VEXA_MCP_MANIFEST_DIR` | — | A directory a deployment mounts its own tool manifests into; they are assembled like the built-in ones and may not take a built-in tool's name. |
 
-All five are read by the MCP service and set from `.env` on Compose.
+All five are read by the MCP service and set from `.env` on Compose. `VEXA_MCP_MANIFEST_DIR` is a folder inside the
+`mcp` container: Compose mounts none there, so the folder must be mounted too.
 
 ## Tool providers that are late
 
 Identity must answer when the MCP service starts, or it refuses to start. Every tool provider —
 meetings and an external flows engine — that does not answer at start (or, for meetings, answers without its
 tool list because an older pod is still rolling) is logged, and the service starts with the tools that
-did answer. It asks each missing provider again every `VEXA_MCP_REFRESH_SECONDS` (default 30) until it
+did answer. It asks each missing provider again every `VEXA_MCP_REFRESH_SECONDS` (default 30; Compose does not pass it from `.env`) until it
 answers; its tools then join `tools/list`, under the same visibility settings as every other tool.
 Readiness does not wait for a late provider: the tool list heals within one refresh interval.
 
@@ -512,7 +581,7 @@ Behind the `public_profiles` switch, which is switched on only by name (`all,pub
   - It answers a query of at least 3 letters with at most 10 published profiles, matched on public name, role and company.
   - It never reports how many matched.
   - It reaches a profile only by an opaque handle, and an unpublished handle answers as if it never existed.
-  - Each person gets `VEXA_DIRECTORY_READS_PER_MINUTE` reads a minute (30 by default).
+  - Each person gets `VEXA_DIRECTORY_READS_PER_MINUTE` reads a minute (30 by default; Compose does not pass it from `.env`).
 - **Company verification.** A company domain is verified by a DNS TXT record identity gives, or by the person's own verified email on that domain. It is recorded on the profile, with no payment involved.
 
 **Why it complies.**
@@ -531,13 +600,14 @@ switch. Nothing it stored is deleted while it is off.
 | `recording_retranscribe` | transcribing a recording again and replacing the transcript the meeting has ([`"replace": true`](/api/meetings#transcribe-again)); needs `recording_transcribe` |
 | `meeting_upload` | uploading a recording as a meeting ([`POST /meetings/upload`](/api/meetings#upload-a-recording)) |
 | `public_profiles` | public profiles: a person publishes their own profile field by field (name, photo, role, company, links, bio) and can withdraw it; the directory finds published profiles; company domain verification. Not included in `all`: switched on only by name |
+| `rooms` | planned meetings tied to a room: the fields `room`, `agenda`, `calendar_event_ref`, `end_at` and `cancelled_at` on `POST`/`PATCH /meetings`, and the calendar file of a planned meeting ([`GET /meetings/{meeting_id}/ics`](/api/meetings)). Not included in `all`: switched on only by name |
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `VEXA_FEATURES` | (empty: all of the above off) | The install's answer: `all`, a comma list (`calls,notifications`), or `all,-calls`. Read by identity, the MCP service and meeting-api. |
+| `VEXA_FEATURES` | (empty: all of the above off) | The install's answer: `all`, a comma list (`browser_bots,meeting_upload`), or `all,-browser_bots`. Read by identity, the MCP service, meeting-api and the dashboard. |
 
 **How it works.** Each service reads `VEXA_FEATURES` with the same rules. When a feature is off:
-- its routes answer `403` with `{"status": "refused", "reason": "feature_disabled", "feature": "<name>"}`;
+- its routes answer `403` with `{"detail": {"status": "refused", "reason": "feature_disabled", "feature": "<name>", "instruction": …, "tell_your_person": …}}`;
 - its tools are not in the tool list the MCP service builds when it starts.
 
 A name nobody registered is off.
@@ -558,6 +628,8 @@ Host ports the compose stack publishes on `127.0.0.1` (override any of them in `
 | `RUNTIME_API_PORT` | `18090` | runtime |
 | `DASHBOARD_PORT` | `13000` | dashboard |
 | `STORAGE_HOST_PORT` | `18900` | storage (versitygw) S3 API; no web console |
+| `MCP_HOST_PORT` | `18010` | mcp |
+| `POSTGRES_HOST_PORT` | `5458` | postgres |
 
 `RUNTIME_BOT_CPU`, `RUNTIME_BOT_MEMORY_MB` and their per-platform forms limit bots on Kubernetes only: under Docker (Compose) and in Lite no CPU or memory limit is enforced, and the runtime names the ones you set in its log at start.
 

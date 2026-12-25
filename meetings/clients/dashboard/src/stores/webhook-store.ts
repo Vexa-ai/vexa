@@ -34,6 +34,11 @@ export interface WebhookDeliveryAttempt {
   response_status: number | null;
   response_time_ms: number | null;
   success: boolean;
+  /** The ledger's named outcome, such as delivered, blocked or queued. */
+  outcome?: string;
+  /** The event sent, such as meeting.completed, and the ledger's id of it. */
+  event?: string;
+  event_id?: string | null;
 }
 
 export interface WebhookStats {
@@ -49,6 +54,18 @@ export interface WebhookConfig {
   events: Record<string, boolean>;
 }
 
+/** What the page saves. A secret goes only when the person typed one; otherwise the stored one stays. */
+export interface WebhookSettings {
+  endpoint_url: string;
+  events: Record<string, boolean>;
+  signing_secret?: string;
+}
+
+export function webhookSettings(endpointUrl: string, events: Record<string, boolean>, typedSecret: string): WebhookSettings {
+  const secret = typedSecret.trim();
+  return { endpoint_url: endpointUrl, events, ...(secret ? { signing_secret: secret } : {}) };
+}
+
 interface WebhookState {
   // Deliveries list
   deliveries: WebhookDelivery[];
@@ -61,9 +78,13 @@ interface WebhookState {
   // Meeting-specific deliveries
   meetingDeliveries: WebhookDeliveryAttempt[];
   isLoadingMeetingDeliveries: boolean;
+  /** True when the core ledger could not be read, so the meeting's deliveries are not known. */
+  meetingDeliveriesUnavailable: boolean;
 
   // Webhook config
   config: WebhookConfig | null;
+  /** The secret a rotation just made, in the clear: the one time it can be read. */
+  revealedSecret: string | null;
   isLoadingConfig: boolean;
   isSavingConfig: boolean;
 
@@ -79,17 +100,12 @@ interface WebhookState {
   fetchDeliveries: () => Promise<void>;
   fetchMeetingDeliveries: (meetingId: string) => Promise<void>;
   fetchConfig: () => Promise<void>;
-  saveConfig: (config: Partial<WebhookConfig>) => Promise<void>;
+  saveConfig: (config: WebhookSettings) => Promise<void>;
   testWebhook: (url: string) => Promise<{ success: boolean; status?: number; time_ms?: number; error?: string }>;
   rotateSecret: () => Promise<string>;
+  clearRevealedSecret: () => void;
   setStatusFilter: (filter: WebhookDeliveryStatus | "all") => void;
   setTimeRange: (range: "24h" | "7d" | "30d") => void;
-}
-
-function maskSecret(secret: string): string {
-  if (!secret) return "";
-  if (secret.length <= 8) return "••••••••";
-  return secret.slice(0, 6) + "••••" + secret.slice(-4);
 }
 
 export const useWebhookStore = create<WebhookState>((set, get) => ({
@@ -100,7 +116,9 @@ export const useWebhookStore = create<WebhookState>((set, get) => ({
   ledgerUnavailable: false,
   meetingDeliveries: [],
   isLoadingMeetingDeliveries: false,
+  meetingDeliveriesUnavailable: false,
   config: null,
+  revealedSecret: null,
   isLoadingConfig: false,
   isSavingConfig: false,
   userId: null,
@@ -140,7 +158,7 @@ export const useWebhookStore = create<WebhookState>((set, get) => ({
   },
 
   fetchMeetingDeliveries: async (meetingId: string) => {
-    set({ isLoadingMeetingDeliveries: true });
+    set({ isLoadingMeetingDeliveries: true, meetingDeliveriesUnavailable: false });
     try {
       const response = await fetch(withBasePath(`/api/webhooks/deliveries/${meetingId}`));
       if (!response.ok) {
@@ -151,9 +169,14 @@ export const useWebhookStore = create<WebhookState>((set, get) => ({
         throw new Error("Failed to fetch meeting webhook deliveries");
       }
       const data = await response.json();
-      set({ meetingDeliveries: data.attempts || [], isLoadingMeetingDeliveries: false });
+      set({
+        meetingDeliveries: data.attempts || [],
+        meetingDeliveriesUnavailable: data.ledger_unavailable === true,
+        isLoadingMeetingDeliveries: false,
+      });
     } catch {
-      set({ meetingDeliveries: [], isLoadingMeetingDeliveries: false });
+      // The dashboard's own route failed: the deliveries are not known, which is not the same as none.
+      set({ meetingDeliveries: [], meetingDeliveriesUnavailable: true, isLoadingMeetingDeliveries: false });
     }
   },
 
@@ -188,7 +211,8 @@ export const useWebhookStore = create<WebhookState>((set, get) => ({
       });
       if (!response.ok) throw new Error("Failed to save webhook config");
       const data = await response.json();
-      set({ config: data, isSavingConfig: false });
+      // A typed secret replaces a rotated one, which then may no longer be shown.
+      set({ config: data, isSavingConfig: false, ...(configUpdate.signing_secret ? { revealedSecret: null } : {}) });
     } catch (error) {
       set({ isSavingConfig: false });
       throw error;
@@ -214,13 +238,15 @@ export const useWebhookStore = create<WebhookState>((set, get) => ({
     });
     if (!response.ok) throw new Error("Failed to rotate secret");
     const data = await response.json();
-    // Update config with new secret
     const { config } = get();
-    if (config) {
-      set({ config: { ...config, signing_secret_masked: maskSecret(data.signing_secret) } });
-    }
+    set({
+      revealedSecret: data.signing_secret,
+      ...(config ? { config: { ...config, signing_secret_masked: data.signing_secret_masked } } : {}),
+    });
     return data.signing_secret;
   },
+
+  clearRevealedSecret: () => set({ revealedSecret: null }),
 
   setStatusFilter: (filter) => {
     set({ statusFilter: filter });

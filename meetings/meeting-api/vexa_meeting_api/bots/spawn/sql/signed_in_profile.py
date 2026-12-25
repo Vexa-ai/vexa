@@ -1,18 +1,24 @@
 """SignedInProfile, the Postgres side."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 
 from vexa_meeting_api.bots.spawn.ports.meeting_rows import WORKLOAD_LEFT
 from vexa_meeting_api.bots.spawn.sql.meeting_rows import _iso_utc, _row_to_dict
 from vexa_meeting_api.meeting.tables.models import Meeting, MeetingSession
+from vexa_meeting_api.meeting.tables.statuses import BOT_RUNNING_STATUSES, REQUESTED_STALE_S, WAITING_FOR_HELP
 
 
-def _holds_sign_in():
-    """The SQL condition on ``Meeting`` for a row whose bot may still use the stored sign-in it names."""
-    return or_(Meeting.status.in_(("requested", "joining", "awaiting_admission", "active", "stopping")),
+def holds_sign_in():
+    """The SQL condition on ``Meeting`` for a row whose bot may still use the stored sign-in it names. A row
+    waiting for help holds it only while it has changed within ``REQUESTED_STALE_S``: one left there with no
+    bot to end it does not hold the sign-in for good."""
+    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=REQUESTED_STALE_S)
+    return or_(Meeting.status.in_(tuple(sorted(BOT_RUNNING_STATUSES - set(WAITING_FOR_HELP)))),
+               and_(Meeting.status.in_(WAITING_FOR_HELP), Meeting.updated_at > cutoff),
                Meeting.data.has_key(WORKLOAD_LEFT))
 
 
@@ -27,7 +33,7 @@ class SqlSignedInProfile:
             stmt = (
                 select(Meeting)
                 .where(
-                    _holds_sign_in(),
+                    holds_sign_in(),
                     Meeting.data["auth_userdata_path"].astext == userdata_s3_path,
                 )
                 .order_by(Meeting.created_at.desc())
@@ -45,7 +51,7 @@ class SqlSignedInProfile:
                 select(func.count())
                 .select_from(Meeting)
                 .where(
-                    _holds_sign_in(),
+                    holds_sign_in(),
                     Meeting.data["auth_userdata_path"].astext == userdata_s3_path,
                 )
             )

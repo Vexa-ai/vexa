@@ -36,6 +36,7 @@ export async function GET(
       response_time_ms: null,
       success: row.outcome === "delivered",
       event: row.event_type || "unknown",
+      event_id: row.event_id || null,
       outcome: row.outcome || "failed",
     }));
 

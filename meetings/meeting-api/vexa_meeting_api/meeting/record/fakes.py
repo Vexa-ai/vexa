@@ -6,11 +6,14 @@ import zlib
 from typing import Optional
 
 from vexa_meeting_api.meeting.record.retained_context import list_fields, observed_names, stated_names
+from vexa_meeting_api.meeting.record.planned_time import set_time
 from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
+from vexa_meeting_api.meeting.retention.hold import loses, plan_loses
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.machinery.infra.instants import parse_instant
 from vexa_meeting_api.outputs.transcripts.ports import (
-    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, ERASED_FIELDS, deletion_stamp,
+    ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp, meeting_is_erased, report_unlisted_fields,
+    without_erased_fields,
 )
 
 
@@ -72,7 +75,9 @@ class InMemoryMeetings:
         if meeting_id is None:
             return self._find(user_id, platform, native_meeting_id)
         row = self._meetings.get(meeting_id)
-        return meeting_id if row and row["user_id"] == user_id and row["platform"] == platform and row["native_meeting_id"] == native_meeting_id else None
+        return meeting_id if (row and share_access.owns(row["user_id"], row.get("data"), user_id)
+                              and row["platform"] == platform
+                              and row["native_meeting_id"] == native_meeting_id) else None
 
     async def listen_calls(self, user_id, *, member_workspaces=None, held_ids=(),
                            statuses=()) -> "list[dict]":
@@ -277,10 +282,7 @@ class InMemoryMeetings:
         prev_at = data.get("scheduled_at")
         new_at = scheduled_at if status == "scheduled" else None
         m["status"] = status
-        if status == "scheduled":
-            data["scheduled_at"] = new_at
-        else:
-            data.pop("scheduled_at", None)
+        set_time(data, new_at, by_user=True)
         changed = (prev_status != status) or (prev_at != new_at)
         return {
             "id": mid,
@@ -334,6 +336,13 @@ class InMemoryMeetings:
                                      room_plan=None, upload=None, participants=None):
         if self._dup_non_terminal(user_id, platform, native_meeting_id):
             return {"error": "duplicate"}
+        if calendar_uid and calendar_source and any(
+            m["user_id"] == user_id and m["status"] not in ("completed", "failed")
+            and str((m.get("data") or {}).get("calendar_uid")) == str(calendar_uid)
+            and str((m.get("data") or {}).get("calendar_connection_id")) == str(calendar_source["id"])
+            for m in self._meetings.values()
+        ):
+            return {"error": "duplicate"}
         data: dict = {"auto_join": bool(auto_join)}
         if title:
             data["title"] = title
@@ -383,6 +392,8 @@ class InMemoryMeetings:
         if m is None or not share_access.owns(m["user_id"], m.get("data"), user_id):
             return None
         data = m["data"]
+        if meeting_is_erased(data):
+            return self._planned_row(meeting_id)
         if calendar_uid:
             data["calendar_uid"] = calendar_uid
         if calendar_sources:
@@ -398,7 +409,7 @@ class InMemoryMeetings:
         m = self._meetings.get(meeting_id)
         if m is None or not share_access.owns(m["user_id"], m.get("data"), user_id):
             return None
-        data = m["data"]
+        data = dict(m["data"])
         # `title` lives in the data blob, NOT as a top-level field — mirrors the adapter and
         # update_planned_meeting. Writing it anywhere else persists nothing.
         if title is not None:
@@ -429,6 +440,9 @@ class InMemoryMeetings:
                 data["notes"] = str(notes)[:200000]
             else:
                 data.pop("notes", None)
+        if loses(m["data"], data):
+            self._assert_not_held(user_id, meeting_id)
+        m["data"] = data
         return self._planned_row(meeting_id)
 
     async def update_planned_meeting(self, user_id, meeting_id, updates):
@@ -438,6 +452,8 @@ class InMemoryMeetings:
         if m["status"] not in ("idle", "scheduled"):
             return {"error": "conflict"}
         data = m["data"]
+        if plan_loses(data, updates):
+            self._assert_not_held(user_id, meeting_id)
         if "native_meeting_id" in updates:
             new_platform = updates.get("platform") or m["platform"]
             new_native = updates["native_meeting_id"]
@@ -460,12 +476,8 @@ class InMemoryMeetings:
             else:
                 data.pop("title", None)
         if "scheduled_at" in updates:
-            if updates["scheduled_at"]:
-                data["scheduled_at"] = updates["scheduled_at"]
-                m["status"] = "scheduled"
-            else:
-                data.pop("scheduled_at", None)
-                m["status"] = "idle"
+            set_time(data, updates["scheduled_at"], by_user=bool(updates.get("scheduled_at_user_set")))
+            m["status"] = "scheduled" if updates["scheduled_at"] else "idle"
         if "workspace_id" in updates:
             if updates["workspace_id"]:
                 data["workspace_id"] = updates["workspace_id"]
@@ -487,8 +499,8 @@ class InMemoryMeetings:
                     data[key] = updates[key]
                 else:
                     data.pop(key, None)
-        # A row that is given a link no longer waits for one.
-        if "auto_join_waiting" in updates or updates.get("native_meeting_id"):
+        # A row whose link is set or taken off no longer waits for one, unless the same patch says so.
+        if "auto_join_waiting" in updates or "native_meeting_id" in updates:
             if updates.get("auto_join_waiting"):
                 data["auto_join_waiting"] = updates["auto_join_waiting"]
             else:
@@ -548,6 +560,7 @@ class InMemoryMeetings:
         m = self._meetings.get(meeting_id)
         if m is None or not share_access.deletable(m["user_id"], m.get("data"), user_id, account):
             return None
+        self._assert_not_held(user_id, meeting_id)
         if m["status"] not in ("idle", "scheduled"):
             return False
         del self._meetings[meeting_id]
@@ -563,6 +576,7 @@ class InMemoryMeetings:
             return None
         if m["status"] not in ("completed", "failed"):
             return {"error": "conflict"}
+        self._assert_not_held(user_id, meeting_id)
         data = dict(m.get("data") or {})
         if check_recording is not None:
             for recording in data.get("recordings") or []:
@@ -604,6 +618,21 @@ class InMemoryMeetings:
         return bool(m is not None and share_access.owns(m["user_id"], m.get("data"), user_id)
                     and (m.get("data") or {}).get(DELETE_WHEN_ENDED_FIELD))
 
+    async def deferred_deletes_left(self):
+        from datetime import datetime, timedelta, timezone
+
+        from vexa_meeting_api.outputs.transcripts.ports import (
+            DEFERRED_DELETE_SETTLE_S, DEFERRED_DELETES_READ, deferred_delete_left,
+        )
+        settled = datetime.now(timezone.utc) - timedelta(seconds=DEFERRED_DELETE_SETTLE_S)
+
+        def quiet(m):
+            at = parse_instant(m.get("updated_at")) if m.get("updated_at") else None
+            return at is None or at < settled
+
+        return [(m["user_id"], mid) for mid, m in sorted(self._meetings.items())
+                if deferred_delete_left(m.get("status"), m.get("data")) and quiet(m)][:DEFERRED_DELETES_READ]
+
     async def finalize_completed_artifact_deletion(self, user_id, meeting_id, *, account=False):
         from datetime import datetime, timezone
 
@@ -612,10 +641,10 @@ class InMemoryMeetings:
             return None
         if m["status"] not in ("completed", "failed"):
             return False
+        self._assert_not_held(user_id, meeting_id)
         m["segments"] = {}
-        data = dict(m.get("data") or {})
-        for key in ERASED_FIELDS:
-            data.pop(key, None)
+        report_unlisted_fields(m.get("data") or {})
+        data = without_erased_fields(m.get("data") or {})
         data[ARTIFACT_DELETION_FIELD] = deletion_stamp(
             "completed", at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
         m["data"] = data

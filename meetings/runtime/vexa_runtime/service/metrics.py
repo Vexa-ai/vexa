@@ -23,7 +23,7 @@ from typing import Iterable, Optional
 from fastapi.responses import PlainTextResponse
 
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
-OUTCOMES = frozenset({"started", "start_failed", "quota_refused", "invalid"})
+OUTCOMES = frozenset({"started", "touched", "start_failed", "quota_refused", "invalid"})
 START_BUCKETS = (0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0)
 
 _lock = threading.Lock()

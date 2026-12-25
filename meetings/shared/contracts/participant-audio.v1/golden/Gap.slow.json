@@ -1,0 +1,7 @@
+{
+  "type": "gap",
+  "from_ms": 1766570000000,
+  "to_ms": 1766570002560,
+  "frames": 10,
+  "reason": "slow_receiver"
+}

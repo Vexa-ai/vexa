@@ -1,3 +1,5 @@
-# Private bot runtimes
+# side_processes
 
-Process resources owned by the bot's composition root. Capability modules receive ports into these resources; they never import service internals. Native processes communicate through versioned contracts.
+Processes the bot starts beside itself. `native-meeting/` is the only one: a meeting joined through a
+platform's own SDK, for an operator's private image. Capability modules receive ports into these processes;
+they never import service internals. Native processes communicate through versioned contracts.

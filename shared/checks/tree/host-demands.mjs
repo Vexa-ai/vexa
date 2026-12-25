@@ -39,7 +39,7 @@
  * saying so; shared/checks/release/tests/image-user.test.mjs holds that half (ROOT_BY_DESIGN, each with a reason).
  * Egress is declared in the table and the no-egress sections, not scanned.
  */
-import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, existsSync, realpathSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -148,6 +148,10 @@ export function checkHostDemands(root = DEFAULT_ROOT) {
   return { errs, sites: sites.size, files: scanFiles(root).length, rows: rows.size };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// Compared by real path, so a run under a symlinked directory (macOS's /var) is still a run.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   for (const s of demandSites().values()) console.log(`${s.file} :: ${s.demand}  (lines ${s.lines.join(",")})`);
+  const { errs } = checkHostDemands();
+  for (const e of errs) console.log("✗ " + e);
+  process.exit(errs.length ? 1 : 0);
 }

@@ -110,13 +110,14 @@ export async function GET() {
   if (adminApiKey && adminApiKey !== "your_admin_api_key_here") {
     status.checks.adminApi.configured = true;
 
-    // Test Admin API reachability - check if the /admin/users endpoint exists
+    // Identity is reachable when it answers GET /admin/instance, a read behind the admin key that
+    // reads no account. Only the status is used; the body is not read.
     if (adminApiUrl) {
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-        const response = await fetch(`${adminApiUrl}/admin/users?limit=1`, {
+        const response = await fetch(`${adminApiUrl}/admin/instance`, {
           method: "GET",
           headers: { "X-Admin-API-Key": adminApiKey },
           signal: controller.signal,
@@ -140,7 +141,8 @@ export async function GET() {
           status.checks.adminApi.reachable = false;
           status.checks.adminApi.error = `Server error: ${response.status}`;
         } else {
-          status.checks.adminApi.reachable = true;
+          status.checks.adminApi.reachable = false;
+          status.checks.adminApi.error = `Unexpected answer from the admin API: ${response.status}`;
         }
       } catch (error) {
         const err = error as Error;

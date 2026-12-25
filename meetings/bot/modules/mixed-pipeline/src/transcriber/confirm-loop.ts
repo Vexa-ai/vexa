@@ -7,11 +7,17 @@
  */
 
 import { localAgreement } from '@vexa/transcribe-buffer';
-import type { TranscriptionResult } from '@vexa/transcribe-whisper';
+import {
+  VOICE_TEXT_OVER_SILENCE, VOICE_UNDER_SEND_LEVEL, VOICE_WITHOUT_TEXT, VOICE_WITHOUT_TEXT_SEC, isMusicMarker, voicedSeconds,
+  type LevelCount, type TranscriptionResult,
+} from '@vexa/transcribe-whisper';
 import { rms, type AudioRing } from './audio-ring.js';
 import type { ChunkedTranscriberCallbacks, ChunkSegment } from './callbacks.js';
 import { hallucinationRule } from './hallucination-gate.js';
-import { acceptedSegments, inAudioTime, repeatedTokens, type TimedText } from './output-gates.js';
+import {
+  acceptedSegments, inAudioTime, leadingTokenChars, repeatedTokens, withoutLeadingTokens, wordsWithinChars, type TimedText,
+} from './output-gates.js';
+import { SILENCE_RMS } from './missed-edge.js';
 import { RING_MS, SAMPLE_RATE, type LaneSettings } from './settings.js';
 import type { SttRetry } from './stt-retry.js';
 import type { TurnNaming } from './turn-naming.js';
@@ -48,6 +54,8 @@ export class ConfirmLoop {
     private readonly splitByOwner: (segment: TimedText, windowStart: number, turnName: string) => OwnedText[],
     private readonly now: () => number,
     private readonly log: (msg: string) => void,
+    /** Where seconds cut as over silence are counted. */
+    private readonly levels?: LevelCount,
   ) {}
 
   // ── a turn begins and ends ──────────────────────────────────────────────────
@@ -117,8 +125,27 @@ export class ConfirmLoop {
       turn.lastVoicedWallMs = this.now();
       this.dropRepeat(heard, window.startMs);
     }
+    if (closing && answer && pcm) this.noteVoiceWithoutText(turn, pcm, answer.result, window, heard.length > 0);
     if (heard.length > 0) this.confirm(turn, heard, window, closing);
     if (closing) this.closeOut(turn);
+  }
+
+  /** A closing window was answered. A stretch of it that holds a voice of a second or more and got no text is
+   *  recorded as missing: the whole window when nothing of it is published and no draft stands for it, else each
+   *  part the speech client cut as over silence. It asks for nothing again and changes no text. */
+  private noteVoiceWithoutText(turn: Turn, pcm: Float32Array, result: TranscriptionResult, window: Window, published: boolean): void {
+    const spans = (result?.overSilence ?? [])
+      .map(({ start, end }) => [Math.max(0, Math.floor(start * SAMPLE_RATE)), Math.min(pcm.length, Math.ceil(end * SAMPLE_RATE))])
+      .filter(([a, b]) => b > a);
+    if (this.levels) this.levels.overSilence += spans.reduce((n, [a, b]) => n + b - a, 0);
+    const voiced = (a: number, b: number) => voicedSeconds(pcm.subarray(a, b), SAMPLE_RATE, SILENCE_RMS) >= VOICE_WITHOUT_TEXT_SEC;
+    const at = (sample: number) => Math.min(window.endMs, window.startMs + (sample / SAMPLE_RATE) * 1000);
+    if (!published && turn.pendingTail.length === 0) {
+      if (isMusicMarker(result?.text ?? '') || !voiced(0, pcm.length)) return;
+      this.retry.recordHeard(window.startMs, at(pcm.length), spans.length ? VOICE_TEXT_OVER_SILENCE : VOICE_WITHOUT_TEXT);
+      return;
+    }
+    for (const [a, b] of spans) if (voiced(a, b)) this.retry.recordHeard(at(a), at(b), VOICE_TEXT_OVER_SILENCE);
   }
 
   /** While speech-to-text is behind, the start of the window can leave the ring. That audio is lost: record it
@@ -154,6 +181,10 @@ export class ConfirmLoop {
     const level = rms(pcm);
     if (pcm.length < SAMPLE_RATE * MIN_AUDIO_SEC || level < this.settings.dropRms) {
       this.trace(`skip-quiet ${what} rms=${level.toFixed(4)} closing=${closing}`);
+      // The turn's last window is not sent: a voice in it is recorded, unless a draft already stands for it.
+      if (closing && turn.pendingTail.length === 0 && voicedSeconds(pcm, SAMPLE_RATE, SILENCE_RMS) >= VOICE_WITHOUT_TEXT_SEC) {
+        this.retry.recordHeard(startMs, endMs, VOICE_UNDER_SEND_LEVEL);
+      }
       return null;
     }
     this.trace(`submit ${what} (${endMs - startMs}ms) closing=${closing}`);
@@ -192,7 +223,7 @@ export class ConfirmLoop {
         const rule = hallucinationRule(s.text);
         if (!rule) return true;
         this.cb.onSuppressed?.({ text: s.text, startMs: s.startMs, endMs: s.endMs, rule });
-        this.log(`suppressed (${rule}) ${Math.round(s.startMs)}..${Math.round(s.endMs)}: ${JSON.stringify(s.text)}`);
+        this.log(`suppressed (${rule}) ${Math.round(s.startMs)}..${Math.round(s.endMs)}: ${s.text.length} characters`);
         this.suppressed++;
         return false;
       });
@@ -206,9 +237,10 @@ export class ConfirmLoop {
     const repeated = repeatedTokens(first.text, this.confirmedTail);
     if (repeated === 0) return;
     this.log(`dropped ${repeated} leading token(s) duplicating the confirmed tail`);
-    first.text = first.text.split(/\s+/).slice(repeated).join(' ').trim();
+    const chars = leadingTokenChars(first.text, repeated);
+    first.text = withoutLeadingTokens(first.text, repeated);
     if (!first.text) heard.shift();
-    else if (first.words && first.words.length > repeated) first.words = first.words.slice(repeated);
+    else if (first.words) first.words = first.words.slice(wordsWithinChars(first.words, chars));
   }
 
   /** Publish what is stable as confirmed and the rest as the draft. */

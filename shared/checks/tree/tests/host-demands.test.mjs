@@ -6,7 +6,8 @@
 // comment naming a demand is not one. The last case runs against THIS repository: the tip is green.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -69,6 +70,23 @@ test("a stale entry is red: the ledger only shrinks", () => {
   });
   try { assert.match(checkHostDemands(root).errs.join("\n"), /no longer matches anything/); }
   finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("the command line runs the check: a stale entry exits 1 and is named, also run through a symlinked path", () => {
+  const root = fixture({
+    "shared/docs/docs/deployment-kubernetes.mdx": TABLE,
+    "shared/checks/settings/host-demands.json": ledger([{ file: "meetings/shared/deploy/compose/docker-compose.yml", demand: "docker-socket", row: "F2", reason: "the runtime spawns through the socket" }]),
+  });
+  try {
+    mkdirSync(join(root, "shared/checks/tree"), { recursive: true });
+    copyFileSync(join(REPO, "shared/checks/tree/host-demands.mjs"), join(root, "shared/checks/tree/host-demands.mjs"));
+    symlinkSync(root, `${root}-link`);
+    for (const at of [root, `${root}-link`]) {
+      const r = spawnSync(process.execPath, [join(at, "shared/checks/tree/host-demands.mjs")], { cwd: at, encoding: "utf8" });
+      assert.equal(r.status, 1, at);
+      assert.match(r.stdout, /no longer matches anything/);
+    }
+  } finally { rmSync(`${root}-link`, { force: true }); rmSync(root, { recursive: true, force: true }); }
 });
 
 test("SQL in a service: a role statement granting SUPERUSER or CREATEDB is a demand; NOSUPERUSER, a keyword table, prose and comments are not", () => {

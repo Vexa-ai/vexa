@@ -22,7 +22,7 @@ export interface ObservationRecord {
   type: 'observation';
   /** Epoch ms — the same clock the frames, hints, captions and transitions carry. */
   t: number;
-  /** Which producer emitted it: 'teams-speakers' · 'teams-captions' · 'teams-codec' · 'mixed' · 'csrc' · 'bot'. */
+  /** Which producer emitted it: 'teams-speakers' · 'teams-captions' · 'teams-codec' · 'mixed' · 'csrc' · 'bot' · 'tape'. */
   source: string;
   lane: 'gmeet' | 'mixed';
   observation: Record<string, unknown>;

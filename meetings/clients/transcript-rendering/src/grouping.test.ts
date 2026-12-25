@@ -12,6 +12,14 @@ function seg(speaker: string | undefined, text: string, startTime: string, endTi
 }
 
 describe('groupSegments', () => {
+  it('orders segments by time when whole and fractional seconds are mixed', () => {
+    const groups = groupSegments([
+      seg('Bob', 'Later', '2024-01-01T10:00:25.5Z'),
+      seg('Alice', 'Earlier', '2024-01-01T10:00:25Z'),
+    ]);
+    expect(groups.map(g => g.key)).toEqual(['Alice', 'Bob']);
+  });
+
   it('returns empty array for empty input', () => {
     expect(groupSegments([])).toEqual([]);
   });

@@ -4,7 +4,7 @@
  */
 
 export interface CallRoom {
-  /** Join hidden. Participants already in the room are reported as joins. */
+  /** Join the room. Participants already in the room are reported as joins. */
   connect(handlers: CallRoomHandlers): Promise<void>;
   disconnect(): Promise<void>;
 }
@@ -12,6 +12,9 @@ export interface CallRoom {
 export interface CallRoomHandlers {
   participantJoined(p: CallParticipant): void;
   participantLeft(p: CallParticipant): void;
+  /** A participant asked for their words not to be transcribed (`out`), or to be again. Told before their first
+   *  frame when they joined so. */
+  participantChose(p: CallParticipant, out: boolean): void;
   /** One frame of a participant's microphone, or of the sound of a screen they share. */
   audio(p: CallParticipant, frame: CallAudioFrame): void;
   /** The room is gone: deleted, or the connection is lost for good. */

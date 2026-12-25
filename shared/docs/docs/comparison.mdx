@@ -56,7 +56,7 @@ Meet, Teams and Zoom are production. See [Status](/roadmap/status#capability-tru
 *Operability* is the row most often argued with a number and no source, so here are ours. The
 control plane is GPU-free and ships in three sizes: **Lite** (one app container, 7 supervised
 programs inside it, plus two sidecars), **compose** (with Postgres, Valkey and versitygw storage), and
-**Helm** (two replicas of each edge service by default; recordings always go to your own S3 bucket).
+**Helm** (two replicas of each edge service by default; recordings always go to your own bucket: S3, Azure Blob Storage or Google Cloud Storage).
 What each one runs is a command, not a claim: `docker compose config --services` and `helm template`
 (with the placeholder values on the [evaluation page](/architecture/evaluation)) list it on a clean clone.
 `make probe` then runs the whole journey — ready → spawn → schedule → boot → join →
@@ -101,7 +101,7 @@ ignore it. See [Configuration](/configuration#transcription-stt).
 
 **Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
 account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
-required. Self-hosted: `make all` prints a key when the stack comes up.
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
 
 For the regulated-enterprise posture (air-gap, procurement artifacts,
 OSPS Baseline), see [Security & compliance](/security-compliance). If you are the one who has to

@@ -42,6 +42,7 @@ async function post(p) {
     body: JSON.stringify({ audio_base64: p.b64, format: 'wav', sample_rate: RATE }),
   });
   if (!r.ok) console.log(`   ⚠ /speak ${p.s.en} ${r.status}: ${(await r.text()).slice(0, 80)}`);
+  return r.ok;
 }
 
 // Next speaker — never the same as the last, so every overlap is two DIFFERENT people.
@@ -71,9 +72,13 @@ async function main() {
     // FIRE-AND-FORGET: /speak has its own upload+playback latency; awaiting it would
     // land that latency between turns and eat the overlap. The master clock drives the
     // timeline; both turns carry the same latency, so scheduled overlap is preserved.
-    post(next).catch((e) => console.log(`   ⚠ /speak ${next.s.en}: ${e.message}`));
+    // A turn /speak refused was never said: it goes into the truth only once /speak took it.
+    const turn = JSON.stringify({ startMs, endMs: startMs + next.durSec * 1000, ru: next.s.label, en: next.s.en }) + '\n';
+    const said = next.s.en;
+    post(next).then(
+      (ok) => { if (ok) try { fs.appendFileSync(TRUTH, turn); } catch { /* */ } },
+      (e) => console.log(`   ⚠ /speak ${said}: ${e.message}`));
     lastKey = next.s.key;
-    try { fs.appendFileSync(TRUTH, JSON.stringify({ startMs, endMs: startMs + next.durSec * 1000, ru: next.s.label, en: next.s.en }) + '\n'); } catch { /* */ }
     const gap = Math.max(GAP_MIN, Math.min(GAP_MAX, GAP_MEAN + gauss() * GAP_SD));
     scheduledMs = startMs + next.durSec * 1000 + gap * 1000;   // absolute start of the NEXT turn
     console.log(`  t=${((Date.now() - t0) / 1000).toFixed(1)}s  ${next.s.en} (${next.s.label})  ${next.durSec.toFixed(1)}s  gap=${gap >= 0 ? '+' : ''}${gap.toFixed(1)}s${gap < 0 ? ' ⟂overlap' : ' ·pause'}`);

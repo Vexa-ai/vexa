@@ -31,6 +31,7 @@ its hash or the index is missing or INVALID, it tries that part again every 10 s
 |---|---|---|
 | an older transaction, such as a dump | the index is made | the index stays missing or INVALID |
 | a row in use | the row gets its hash | the row is counted |
+| an index of that name made by hand without UNIQUE (`valid but not unique`) | never: no try changes it | the step logs once the statements that replace it, to be run one at a time, and ends as soon as no row is left without a hash |
 
 Its last line is one of these, and it exits 0 with either:
 
@@ -71,7 +72,12 @@ the next upgrade fills what it wrote meanwhile.
 
 ## Part 2: erase the values
 
-Before: every replica runs this release, and nobody intends to return to the previous one.
+Before:
+
+- every replica runs this release, and nobody intends to return to the previous one;
+- every other service of yours that reads `api_tokens` directly finds a key by its hash, on every replica. One that
+  finds it by `token` refuses every key after the erase, and so does its previous version if you put it back;
+- nothing reads a key's value back from the table: after the erase there is none to read.
 
 ```bash
 python -m admin_api.erase_key_values           # counts only, writes nothing
@@ -80,7 +86,7 @@ python -m admin_api.erase_key_values --apply   # erases, no way back
 
 Run it inside an admin-api container; it reads the service's own database settings. `--apply`:
 
-1. refuses unless `ux_api_tokens_token_hash` exists and is valid;
+1. refuses unless `ux_api_tokens_token_hash` exists, is valid and is unique;
 2. in one short transaction makes `token` nullable and adds the trigger `api_tokens_keep_hash_only`,
    which stores the hash and drops the value of every row inserted from then on, by any release;
 3. sets `token` to NULL in batches, writing the hash in the same statement;

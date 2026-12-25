@@ -1,5 +1,5 @@
 /**
- * STT confidence-filter harness (#1783). Sends lane-sized windows to a REAL STT (verbose_json) and
+ * STT confidence-filter harness. Sends lane-sized windows to a REAL STT (verbose_json) and
  * records, per returned segment, the confidence fields Whisper reports (avg_logprob, no_speech_prob,
  * compression_ratio), the segment's audio level, and whether the filters that already run would keep
  * it (the client's low-confidence rule, its silent-segment rule, the lane's phrase filter). A

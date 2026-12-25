@@ -1,4 +1,4 @@
-"""#508 · C2 — the tx-scope gate (FM03: a DB transaction held open across an awaited non-DB call).
+"""The transaction-scope check: no DB transaction held open across an awaited non-DB call.
 
 A stdlib-``ast`` gate over ``vexa_meeting_api/**/*.py``. It fails on either shape of the defect:
 

@@ -10,7 +10,8 @@
 //                    (written by the desktop when VEXA_RECORD_TAPE=<dir> is set; sent verbatim).
 //   • captured-signal.v1 — `{type:"captured_signal_header", platform, native_meeting_id, …}`
 //                    header, then CapturedFrame lines `{ts, speakerIndex, speakerName?, hint?,
-//                    pcm:base64, lane}` (the O-TEL-1 telemetry tap's output). Each frame is
+//                    pcm:base64, lane}` and speaker-hint lines `{type:"hint", t, name, isEnd?}`
+//                    (the O-TEL-1 telemetry tap's output). Each frame is
 //                    RE-ENCODED here into the @vexa/capture-codec wire shape and sent, so it
 //                    drives the EXACT same pipeline (O-TEL-2 — deterministic offline repro).
 //                    The OFFLINE, server-free twin of this is meetings/bot/src/transcription/tests/replay.test.ts.
@@ -61,7 +62,8 @@ function encodeAudioFrame(speakerIndex, ts, pcm, speakerName) {
 // A captured-signal.v1 frame's base64 PCM → Float32Array.
 function framePcm(f) { const b = Buffer.from(f.pcm, 'base64'); return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4); }
 // An active-speaker hint frame the mixed lane consumes (the desktop's event-frame shape).
-const hintEvent = (f) => JSON.stringify({ kind: 'active-speaker', speaker: f.hint, ts: f.ts, detail: { hint: 'dom-active' } });
+const hintEvent = (speaker, ts, isEnd = false) =>
+  JSON.stringify({ kind: 'active-speaker', speaker, ts, detail: { hint: 'dom-active', isEnd } });
 
 function connectAndReady(header) {
   // captured-signal.v1 uses native_meeting_id; the legacy tape uses native.
@@ -70,7 +72,7 @@ function connectAndReady(header) {
   const q = `platform=${encodeURIComponent(platform)}&native_meeting_id=${encodeURIComponent(native)}`
           + (header.language ? `&language=${encodeURIComponent(header.language)}` : '');
   const url = `${INGEST}/?${q}`;
-  console.log(`[replay] ${TAPE}\n[replay] → ${url} · ${SPEED}× · recorded ${header.startedAt || '?'}`);
+  console.log(`[replay] ${TAPE}\n[replay] → ${url} · ${SPEED}× · recorded ${header.startedAt || header.started_at || '?'}`);
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(url);
     ws.binaryType = 'arraybuffer';
@@ -85,7 +87,7 @@ function connectAndReady(header) {
 
 async function main() {
   const rl = readline.createInterface({ input: fs.createReadStream(TAPE), crlfDelay: Infinity });
-  let header = null, kind = null, ws = null, t0 = 0, base = 0, sent = 0, audio = 0, hints = 0;
+  let header = null, kind = null, ws = null, t0 = 0, base = null, sent = 0, audio = 0, hints = 0;
   for await (const line of rl) {
     if (!line) continue;
     const m = JSON.parse(line);
@@ -99,12 +101,14 @@ async function main() {
       continue;
     }
     if (kind === 'captured-signal') {
-      // Re-pace to the captured epoch ts (the first frame anchors t=0). speakerName → named gmeet
-      // frame; hint → a mixed-lane active-speaker event; else an unnamed audio frame.
-      if (!base) base = m.ts;
-      const wait = (m.ts - base) / SPEED - (Date.now() - t0);
+      // Re-pace to the captured epoch ms (the first line anchors t=0). A hint line or a frame's hint →
+      // a mixed-lane active-speaker event; speakerName → named gmeet frame; else an unnamed audio frame.
+      const at = m.type === 'hint' ? m.t : m.ts;
+      if (base === null) base = at;
+      const wait = (at - base) / SPEED - (Date.now() - t0);
       if (wait > 0) await sleep(wait);
-      if (m.hint) { ws.send(hintEvent(m)); hints++; }
+      if (m.type === 'hint') { ws.send(hintEvent(m.name, m.t, !!m.isEnd)); hints++; }
+      else if (m.hint) { ws.send(hintEvent(m.hint, m.ts)); hints++; }
       else { ws.send(encodeAudioFrame(m.speakerIndex, m.ts, framePcm(m), m.speakerName)); audio++; }
     } else {
       const wait = m.t / SPEED - (Date.now() - t0);   // re-pace to the captured arrival times

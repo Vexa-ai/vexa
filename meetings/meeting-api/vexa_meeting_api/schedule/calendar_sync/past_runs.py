@@ -5,7 +5,7 @@ from typing import Any, Iterable, Optional
 
 from vexa_meeting_api.bots.lifecycle import may_dispatch_again
 from vexa_meeting_api.doors.outbound.stored_text import safe_text
-from vexa_meeting_api.schedule.calendar_sync.occurrences import as_utc, parse_iso, same_occurrence
+from vexa_meeting_api.schedule.calendar_sync.occurrences import as_utc, is_of, parse_iso, same_occurrence
 from vexa_meeting_api.schedule.calendar_sync.sources import auto_join_user_set, switched_off
 
 TERMINAL = ("completed", "failed")
@@ -33,13 +33,6 @@ def attempt_reset(data: dict, scheduled_at: Any) -> dict:
     return dict.fromkeys(_ATTEMPT_KEYS)
 
 
-def _is_of(row: dict, ev: dict) -> bool:
-    """Is the row's date the event's occurrence? While a deployment changes over, at either of the
-    occurrence's times (``also_at``)."""
-    data = row.get("data") if isinstance(row.get("data"), dict) else {}
-    return any(same_occurrence(data.get("scheduled_at"), ev.get(key)) for key in ("scheduled_at", "also_at"))
-
-
 def finished_row(rows: Iterable[dict], ev: dict) -> Optional[dict]:
     """The one of a UID's finished rows that FINISHED this event's occurrence, or ``None``.
 
@@ -59,7 +52,7 @@ def finished_row(rows: Iterable[dict], ev: dict) -> Optional[dict]:
     finished says nothing about next week's, which imports armed. A plan can end ahead of its time (the
     user cancels it), also while an earlier one is still to come, so every finished row counts.
     """
-    return next((row for row in rows if _is_of(row, ev)), None)
+    return next((row for row in rows if is_of(row, ev)), None)
 
 
 def follows_a_finished(row: dict, ev: dict) -> bool:
@@ -68,7 +61,7 @@ def follows_a_finished(row: dict, ev: dict) -> bool:
     planned it again, or set the bot to join on this row)."""
     data = row.get("data") if isinstance(row.get("data"), dict) else {}
     theirs = auto_join_user_set(data) or not data.get("calendar_managed")
-    return switched_off(data) or (theirs and _is_of(row, ev))
+    return switched_off(data) or (theirs and is_of(row, ev))
 
 
 def is_later(row: dict, ev: dict) -> bool:
@@ -76,7 +69,7 @@ def is_later(row: dict, ev: dict) -> bool:
     next one, the row is a second plan for it or of a date the series does not have."""
     data = row.get("data") if isinstance(row.get("data"), dict) else {}
     at = as_utc(parse_iso(data.get("scheduled_at")))
-    return not _is_of(row, ev) and (at is None or at > as_utc(parse_iso(ev["scheduled_at"])))
+    return not is_of(row, ev) and (at is None or at > as_utc(parse_iso(ev["scheduled_at"])))
 
 
 def spent_attempt(row: dict, ev: dict) -> Optional[dict]:
@@ -89,7 +82,7 @@ def spent_attempt(row: dict, ev: dict) -> Optional[dict]:
     fresh bot every sync interval until the grace window expired.
 
     The fix is to carry the attempt forward, not to suppress the import: the row still appears, the
-    terminal still renders it, and it re-arms once the backoff the sweep owns has elapsed.
+    dashboard still renders it, and it re-arms once the backoff the sweep owns has elapsed.
 
     Scoped to the OCCURRENCE, never to the UID: a weekly meeting whose bot failed today must still
     send one tomorrow. Same UID + a ``scheduled_at`` outside ``OCCURRENCE_MATCH_S`` is a different
@@ -107,7 +100,7 @@ def spent_attempt(row: dict, ev: dict) -> Optional[dict]:
     if not isinstance(error, str) or not error:
         # The sweep's spawn SUCCEEDED and the bot failed later, so no spawn-side error was ever
         # stamped. Say the true thing rather than nothing (P18) — this row is not firing yet, and
-        # the terminal has to be able to tell the user why.
+        # the dashboard has to be able to tell the user why.
         error = (f"the previous auto-join for this occurrence ended '{row.get('status')}' "
                  f"(meeting {row.get('id')}) — waiting out the auto-join backoff before retrying")
     return {"auto_join_last_attempt": attempted_at, "auto_join_error": error}

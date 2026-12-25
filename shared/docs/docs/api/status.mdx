@@ -9,8 +9,9 @@ set and cleared by the operator.
 
 ## `GET /status`
 
-Public: no `X-API-Key`. Makes no downstream call. Where the
-per-IP edge guard is on, it counts toward that limit, as `/health` does. Replies with `Cache-Control: max-age=15`.
+Public: no `X-API-Key`. Calls no other service; it reads the record from the deployment's Redis at most
+once every 5 s per gateway process, waiting at most 0.25 s. Like `/health`,
+it is outside the per-IP edge guard. Replies with `Cache-Control: max-age=15`.
 
 ```bash
 curl -s "$API/status"
@@ -41,7 +42,7 @@ The body exposes no versions, hosts, counts or internal names.
 
 ## `GET /version`
 
-Public: no `X-API-Key`, no downstream call. It names the release this deployment runs:
+Public: no `X-API-Key`, no downstream call, `Cache-Control: no-store`. It names the release this deployment runs:
 
 ```json
 { "service": "gateway", "version": "0.15.0", "revision": "unknown" }
@@ -54,7 +55,7 @@ neither answers `unknown`.
 ## The `X-Vexa-Maintenance` header
 
 While a record is active, **every** HTTP reply from the gateway carries
-`X-Vexa-Maintenance: <id>` — every route and every status code, including `401`, `404` and `429`.
+`X-Vexa-Maintenance: <id>` — every route and every status code, including `401`, `404` and `429`, but for a bare `500` from the server's own error handler.
 With no record there is no header. The header is output only; it takes no input and protects
 nothing. The `/ws` handshake is not decorated: WebSocket clients should poll `/status`.
 

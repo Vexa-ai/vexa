@@ -106,6 +106,7 @@ Each folder's tests are in its own `tests/`. All are offline: an injected cut so
 | `confirm-loop.golden.test.ts`, `pending-stability.test.ts`, `never-lose-tail.test.ts`, `ending-context.smoke.test.ts`, `gap-reclaim.test.ts`, `priority.smoke.test.ts`, `concurrency.smoke.test.ts` | `transcriber/tests/` | the confirm loop and the queue |
 | `missing-window.test.ts`, `deaf-lane.test.ts`, `text-only-stt.smoke.test.ts` | `transcriber/tests/` | refused windows and missing ranges |
 | `hallucination-gate.test.ts`, `hallucinations-are-subset.test.ts` | `transcriber/tests/` | the gate and its phrase list |
+| `lane-settings.test.ts` | `transcriber/tests/` | a setting is read when the lane starts, not when the module loads |
 | `naming.smoke.test.ts`, `claim.smoke.test.ts`, `claim-contested.smoke.test.ts`, `flicker.smoke.test.ts`, `takeover.test.ts`, `handover-name.smoke.test.ts`, `recency-tie.smoke.test.ts`, `hint-outcome.smoke.test.ts`, `short-ui-switch.smoke.test.ts`, `reattribute.smoke.test.ts` | `transcriber/tests/` | `turn-naming.ts` through the whole lane |
 | `turn-source.smoke.test.ts`, `csrc-spine.smoke.test.ts` | `turns/tests/` | the two turn sources and the switch between them |
 | `onnx-threads.test.ts` | `turns/tests/` | the thread cap |

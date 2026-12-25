@@ -38,7 +38,7 @@ full. See [Calendar sync](/how-to/calendar-sync) for Google Calendar and Outlook
 | `ics_url_masked` | string or null | Host plus a short suffix for recognition; never the credential. |
 | `auto_join` | boolean | Whether meetings imported from this source arm unattended join. |
 | `bot_name` | string | Bot display name for this calendar, 1–100 characters. |
-| `enabled` | boolean | Whether background discovery includes this connection. |
+| `enabled` | boolean | Whether the feed is read. A paused connection (`false`) is synced as an empty feed. |
 
 ## List calendars
 
@@ -115,7 +115,7 @@ Supply any subset of:
 | `ics_url` | Replace its secret feed address. |
 | `auto_join` | Change this source's policy. The next sync recomputes planned-meeting auto-join. |
 | `bot_name` | Change this source's bot display name. The next sync copies it into planned-meeting provenance. |
-| `enabled` | Include/exclude the feed from background discovery without deleting its stored configuration. |
+| `enabled` | `false` pauses the feed and keeps its stored configuration; the next sync treats the feed as empty, so the planned meetings only it supplied are removed. `true` brings them back on the next sync. |
 
 Returns the updated masked connection with **200 OK**. An unknown or deleted ID returns
 **404 Not Found**. A PATCH does not run synchronization automatically; call Sync now after changing
@@ -157,19 +157,19 @@ curl -X POST "$API_BASE/user/calendars/$CALENDAR_ID/sync" \
 ```
 
 A feed fetch or parse problem is a successful HTTP response with a non-null `last_error`; the
-connection exists and the sync attempt was recorded. An unknown, disabled, or deleted connection
-returns **404 Not Found** because it is not available to the sync discovery edge. A deployment with
-calendar sync unwired returns **503 Service Unavailable**.
+connection exists and the sync attempt was recorded. An unknown or deleted connection
+returns **404 Not Found**. A deployment with
+calendar sync unwired returns **503 Service Unavailable**; so does a sync, with `Retry-After`, when the
+calendar configuration cannot be read right now.
+
+A **paused** connection (`enabled: false`) answers `200` and advances `last_sync`, but its feed is not
+fetched: the planned meetings only it supplied are removed (counted in `counts.cancelled`), so none
+stays armed for auto-join. Do not read a `200` here as proof the feed was fetched; check `enabled`.
 
 <Warning>
-**Two divergences from this contract are open on the service today**
-([#1240](https://github.com/Vexa-ai/vexa/issues/1240)):
-
-- A **disabled** connection answers `200` with `last_error: null` and zero counts — and advances
-  `last_sync` — instead of the `404` above. A client that pauses a feed and keeps polling is told
-  the feed is current. Until that is fixed, do not read a `200` here as proof the feed was fetched;
-  check `enabled` on the connection.
-- On the error path the response omits `counts` rather than returning zeros.
+**One divergence from this contract is open on the service today**
+([#1240](https://github.com/Vexa-ai/vexa/issues/1240)): on the error path the response omits `counts`
+rather than returning zeros.
 </Warning>
 
 ### Read the last sync result
@@ -194,8 +194,8 @@ plural API above.
 
 | Endpoint | Behavior |
 |---|---|
-| `GET /user/calendar` | Returns the first active connection's masked URL and auto-join state; `bot_name` is the legacy user-wide fallback. |
-| `PUT /user/calendar` | Creates or updates the first active connection. `ics_url: null` disconnects it. `bot_name` also updates the legacy user-wide fallback. `auto_join_block` sets your [auto-join block list](#auto-join-block-list). |
+| `GET /user/calendar` | Returns the first connection that is not deleted (it may be paused), with its masked URL, auto-join state and `paused`; `bot_name` is the legacy user-wide fallback. |
+| `PUT /user/calendar` | Creates or updates the first connection that is not deleted (it may be paused). A new address keeps a pause; only `PATCH /user/calendars/{id}` with `enabled: true` lifts it. `ics_url: null` disconnects it. `bot_name` also updates the legacy user-wide fallback. `auto_join_block` sets your [auto-join block list](#auto-join-block-list). |
 | `GET /user/calendar/sync` | Returns the aggregate last-sync stamp across active connections, or `{}` before a sync. |
 | `POST /user/calendar/sync` | Synchronizes all active connections and returns aggregate counts plus a `calendars` array of per-connection stamps. |
 
@@ -262,7 +262,7 @@ See [What Vexa stores](/how-to/calendar-sync#what-vexa-stores) for the complete 
 | `201` | create | Calendar connection created. |
 | `204` | delete | Calendar disconnected; response has no body. |
 | `401` / `403` | all | API key missing, invalid, or not authorized for the route. |
-| `404` | update, delete, or POST sync | Calendar unavailable, deleted, disabled for sync, or no singular feed connected. |
+| `404` | update, delete, or POST sync | Calendar unknown or deleted, or no singular feed connected. |
 | `409` | create | Ten active connections already exist. |
 | `422` | create/update/singular put | Invalid name, bot name, ICS URL (including an internal address the operator has not allowed), or `auto_join_block` entry. |
-| `503` | sync endpoints | Calendar sync is not wired in this deployment. |
+| `503` | sync endpoints | Calendar sync is not wired in this deployment, or (with `Retry-After`) the calendar configuration cannot be read right now. |

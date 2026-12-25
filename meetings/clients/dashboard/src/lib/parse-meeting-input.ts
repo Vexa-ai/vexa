@@ -136,3 +136,34 @@ export function parseMeetingInput(input: string): ParsedMeetingInput | null {
 
   return null;
 }
+
+/** The platform a bot is sent to and the passcode it carries. A link the parser did not recognise goes to
+ *  the platform the person picked; the parser's guess only seeds the picker. A passcode goes to Teams and
+ *  Zoom, which take one. */
+export function meetingTarget(
+  parsed: ParsedMeetingInput,
+  picked: Platform,
+  typedPasscode: string,
+): { platform: Platform; passcode?: string } {
+  const platform = parsed.platformNeeded ? picked : parsed.platform;
+  const passcode = parsed.passcode || typedPasscode.trim() || undefined;
+  return { platform, passcode: platform === "teams" || platform === "zoom" ? passcode : undefined };
+}
+
+function hostOf(url: string | undefined): string | null {
+  try {
+    return url ? new URL(url).host.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What the platform picker shows after the link changed. A link the parser recognises sets it. For a link it
+ *  does not recognise, the parser's guess seeds the picker only when the link is new or its host changed, so
+ *  editing the rest of the link keeps what the person picked. */
+export function pickerPlatform(previous: ParsedMeetingInput | null, next: ParsedMeetingInput, picked: Platform): Platform {
+  if (!next.platformNeeded) return next.platform;
+  const sameLink = previous?.platformNeeded && hostOf(previous.originalUrl) !== null
+    && hostOf(previous.originalUrl) === hostOf(next.originalUrl);
+  return sameLink ? picked : next.platform;
+}

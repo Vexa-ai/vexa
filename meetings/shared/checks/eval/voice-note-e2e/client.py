@@ -1,7 +1,8 @@
 """The headless voice-note client (#1783): what Minutes does, from a WAV file. Starts a voice note
 through the gateway (`POST /bots {"platform":"voice_note"}`), streams the file's audio over
 `WS /voice-notes/{id}/stream` as capture.v1 frames at real-time pace, says Stop, then waits for the
-bot to end the note and reads its transcript. Prints one JSON report.
+bot to end the note and reads its transcript. Prints one JSON report, and exits 1 unless audio was
+acknowledged, the note completed and it has a transcript; `stream_error` holds the server's refusal word.
 
 Against any running Vexa, with the API alone (the key in E2E_API_KEY):
 
@@ -81,6 +82,7 @@ async def from_the_bot(a, mid: int) -> tuple[str | None, list[dict]]:
 async def run(a) -> dict:
     import httpx
     from websockets.asyncio.client import connect
+    from websockets.exceptions import ConnectionClosed
 
     key = os.environ["E2E_API_KEY"]
     async with httpx.AsyncClient(base_url=a.gateway, headers={"x-api-key": key}, timeout=30) as http:
@@ -92,29 +94,53 @@ async def run(a) -> dict:
     sent_sec = len(pcm) / 16000
     ws_url = a.gateway.replace("http", "ws", 1) + f"/voice-notes/{native}/stream"
     t0 = time.time() * 1000
-    frames = 0
+    frames, acked, refused = 0, None, None
+
+    def heard(msg: dict) -> bool:
+        """Keeps what the server said; True once it has ended the stream (stopped, or a refusal)."""
+        nonlocal acked, refused
+        if "received_sec" in msg:
+            acked = msg["received_sec"]
+        if msg.get("type") == "error":
+            refused = msg.get("error") or "error"
+        return msg.get("type") in ("stopped", "error")
+
+    async def answer(ws) -> dict:
+        return json.loads(await asyncio.wait_for(ws.recv(), a.wait))
+
+    ended = False
     async with connect(ws_url, additional_headers={"x-api-key": key}) as ws:
-        ready = json.loads(await ws.recv())
-        assert ready["type"] == "ready", ready
-        step = 1600
-        for off in range(0, len(pcm), step):
-            await ws.send(frame(t0 + off / 16.0, pcm[off:off + step]))
-            frames += 1
-            await asyncio.sleep(0.1 / a.speed)
-        await ws.send(json.dumps({"type": "stop"}))
-        while True:
-            msg = json.loads(await ws.recv())
-            if msg["type"] == "stopped":
-                acked = msg["received_sec"]
-                break
+        try:
+            ended = heard(await answer(ws))
+            if not ended:
+                try:
+                    step = 1600
+                    for off in range(0, len(pcm), step):
+                        await ws.send(frame(t0 + off / 16.0, pcm[off:off + step]))
+                        frames += 1
+                        await asyncio.sleep(0.1 / a.speed)
+                    await ws.send(json.dumps({"type": "stop"}))
+                except ConnectionClosed:
+                    pass   # a refusal closes the socket; its word is still read below
+            while not ended:
+                ended = heard(await answer(ws))
+        except ConnectionClosed:
+            pass
+        except asyncio.TimeoutError:
+            refused = refused or f"no stopped or close within {a.wait:g}s"
     stopped_at = time.time()
-    status, segs = await from_the_bot(a, mid) if a.bot_log_dir else await from_the_api(a, key, native)
+    # A note ends with a transcript only when audio got through and the stream was not refused, but for
+    # max_duration, which saves the note and ends it.
+    read_it = bool(acked) and refused in (None, "max_duration")
+    status, segs = (None, []) if not read_it else (
+        await from_the_bot(a, mid) if a.bot_log_dir else await from_the_api(a, key, native))
     ended_after = time.time() - stopped_at
     finals = sorted((s for s in segs if s.get("completed", True)), key=lambda s: s.get("start", 0))
     text = " ".join(s["text"].strip() for s in finals)
     covered = sum(max(0.0, float(s.get("end", 0)) - float(s.get("start", 0))) for s in finals)
     return {
-        "meeting_id": mid, "native_meeting_id": native, "frames": frames,
+        "ok": bool(finals) and (acked or 0) > 0 and str(status or "").startswith("completed"),
+        "stream_error": refused, "meeting_id": mid, "native_meeting_id": native, "frames": frames,
         "seconds_sent": round(sent_sec, 2), "seconds_acknowledged": acked,
         "bot_terminal": status, "seconds_to_completed": round(ended_after, 1),
         "segments": len(finals), "seconds_transcribed": round(covered, 2),
@@ -130,8 +156,9 @@ def main() -> int:
     ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--wait", type=float, default=180)
     ap.add_argument("--bot-log-dir")
-    print(json.dumps(asyncio.run(run(ap.parse_args())), indent=2))
-    return 0
+    report = asyncio.run(run(ap.parse_args()))
+    print(json.dumps(report, indent=2))
+    return 0 if report["ok"] else 1
 
 
 if __name__ == "__main__":

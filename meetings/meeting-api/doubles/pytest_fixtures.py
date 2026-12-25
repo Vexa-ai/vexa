@@ -1,7 +1,7 @@
-"""Shared eval fixtures: the lifecycle.v1 goldens + a fake webhook receiver + fakeredis.
+"""Fixtures every test of the service gets: the lifecycle.v1 goldens + a fake webhook receiver + fakeredis.
 
 All autonomous — no docker, no meeting, no network. The lifecycle goldens are loaded BY
-PATH from the sealed contract (the seam, P8); the webhook receiver is an in-memory async
+PATH from the sealed contract; the webhook receiver is an in-memory async
 callable that records every delivery; the redis is `fakeredis.aioredis` (no server).
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ os.environ.setdefault("VEXA_FEATURES", "all")
 
 @pytest.fixture(autouse=True)
 def _stt_configured(monkeypatch):
-    """CC4 baseline: the product transcribes by default, so the suite runs as a TRANSCRIPTION-configured
+    """The product transcribes by default, so the suite runs as a TRANSCRIPTION-configured
     deployment — STT creds present → a default `transcribe_enabled=true` spawn is served (not 503). A test
     for the UNCONFIGURED case clears these explicitly (`monkeypatch.delenv`)."""
     monkeypatch.setenv("TRANSCRIPTION_SERVICE_URL", "http://stt.test/transcribe")
@@ -64,15 +64,10 @@ def _golden_dir() -> Path:
     return _repo_root() / "meetings" / "shared" / "contracts" / "lifecycle.v1" / "golden"
 
 
-def load_golden(name: str) -> Dict[str, Any]:
-    """Load a lifecycle.v1 golden by `LifecycleEvent.<case>` stem."""
-    return json.loads((_golden_dir() / f"{name}.json").read_text())
-
-
 # --- ws.v1 golden (the SHARED user-channel meeting.status contract) ---------------------
-# Producer (meeting-api) and both consumers (gateway, terminal) pin to this ONE sealed frame:
+# Producer (meeting-api) and both consumers (gateway, dashboard) pin to this ONE sealed frame:
 #   meetings/shared/contracts/ws.v1/golden/MeetingStatus.scheduled.json
-# _repo_root() resolves to .../vexa-ei/core (it locates `meetings/shared/contracts/lifecycle.v1`),
+# _repo_root() resolves to the repository root (it locates `meetings/shared/contracts/lifecycle.v1`),
 # so the gateway lane is `meetings/shared/contracts/ws.v1` from there.
 
 def _ws_golden_path(name: str) -> Path:

@@ -1,5 +1,5 @@
 /**
- * The speak queue — turns acts.v1 `speak` / `speak_stop` into audible speech in the call (#1866 C3).
+ * The speak queue — turns acts.v1 `speak` / `speak_stop` into audible speech in the call.
  *
  * Pure: the meeting-UI mic and the TTS player are injected ports, so every rule here is provable
  * without a browser or PulseAudio (speak-controller.test.ts). capture/speak.ts supplies the real
@@ -199,8 +199,9 @@ export function createSpeakQueue(o: SpeakQueueOptions): SpeakController {
       log(`[bot] speak_stop cleared=${cleared.length}`);
       o.tts.stop();
       // Nothing playing: still leave the mic off. Something playing: its own run does that.
+      // Zoom's mic control stays on between lines, so there the source stays shut.
       if (current === null) {
-        await openSource();
+        if (!leaveUiMic) await openSource();
         if (current === null) await micOff('none');
         if (current === null) o.muteSource(true);       // a line that started meanwhile closes it itself
       }

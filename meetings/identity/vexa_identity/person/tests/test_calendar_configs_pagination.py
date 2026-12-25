@@ -5,6 +5,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from vexa_identity.people import pending_deletion
 from vexa_identity.person.calendars import decode_configs_cursor, encode_configs_cursor
 from vexa_identity.db import get_db
 from vexa_identity.app import create_app
@@ -66,3 +67,28 @@ def test_parameter_validation(client, params):
     response = c.get("/internal/calendar-configs", params=params, headers={"X-Internal-Secret": "test-secret"})
     assert response.status_code == 422
     assert queries == []
+
+
+def test_one_person_is_asked_for_by_id(monkeypatch):
+    monkeypatch.setenv("INTERNAL_API_SECRET", "test-secret")
+    app, queries = create_app(), []
+
+    class DB:
+        async def execute(self, query):
+            queries.append(query)
+            rows = [SimpleNamespace(id=7, data={"calendar_ics_url": "https://calendar.test/7"})]
+            return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: rows))
+
+    async def db():
+        yield DB()
+
+    app.dependency_overrides[get_db] = db
+    with TestClient(app) as c:
+        headers = {"X-Internal-Secret": "test-secret"}
+        answer = c.get("/internal/calendar-configs", params={"user_id": 7}, headers=headers).json()
+        assert c.get("/internal/calendar-configs", params={"user_id": 0}, headers=headers).status_code == 422
+    assert [v["user_id"] for v in answer["configs"]] == [7] and answer["next_cursor"] is None
+    (query,) = queries
+    sql = str(query)
+    assert "users.id = :id_1" in sql and query.compile().params["id_1"] == 7
+    assert pending_deletion.KEY in query.compile().params.values()   # a person being deleted is still left out

@@ -1,6 +1,6 @@
-# meeting_api/upload — a recording becomes a meeting
+# upload — a recording becomes a meeting
 
-_meeting-api · module · `POST /meetings/upload` (#1694, ADR-0051)._
+_meeting-api · module · `POST /meetings/upload` (ADR-0051)._
 
 User and operator page, with every refusal and limit: `shared/docs/docs/api/meetings.mdx#upload-a-recording`.
 
@@ -24,5 +24,5 @@ process is failed by the `upload-deadline` loop (`boot/loops_transcript.py`) onc
 
 ## Verify
 
-`uv run pytest tests/test_upload.py` (the ffmpeg test needs ffmpeg; the SQL test needs
+`uv run pytest vexa_meeting_api/outputs/upload/tests/test_upload.py`, from the service root (the ffmpeg test needs ffmpeg; the SQL test needs
 `MEETING_API_TEST_DATABASE_URL`).

@@ -11,15 +11,6 @@ import { BROWSER_DATA_DIR } from './profile-dir';
 import { collectSessionProfile } from './profile-files';
 import { SESSION_PROFILE, isCarriedProfilePath } from './profile';
 
-/** Cache and lock paths of a full Chromium profile, for callers that sync a whole profile. Not used by the session store. */
-export const BROWSER_CACHE_EXCLUDES = [
-  "*/Cache/*", "*/Code Cache/*", "*/GrShaderCache/*", "*/ShaderCache/*", "*/GraphiteDawnCache/*",
-  "*/Service Worker/*", "*BrowserMetrics*",
-  "SingletonLock", "SingletonCookie", "SingletonSocket",
-  "*/GPUCache/*", "*/DawnGraphiteCache/*", "*/DawnWebGPUCache/*",
-  "*/blob_storage/*", "*/File System/*", "*/IndexedDB/*",
-];
-
 /** Where the store is and how to reach it. With path, endpoint or bucket missing, every function here does nothing. */
 export interface S3Config {
   userdataS3Path?: string;
@@ -72,9 +63,7 @@ export function s3Sync(
       { env: getS3Env(config), stdio: 'inherit', timeout: 300000 }
     );
   } catch (err: any) {
-    // Attributed, typed failure naming the sync step + target (#724 C3). The pre-guard shape —
-    // an unguarded exec — killed the process before Chromium launched with nothing on the
-    // log naming the step (the #461 signature).
+    // A failed aws call names its step and target, so the bot says why it has no session instead of dying unexplained.
     throw new SessionSyncError(
       direction === 'down' ? 'session-restore' : 'session-save',
       `${describeAwsFailure(err)} (endpoint ${config.s3Endpoint}, path ${s3Path})`,

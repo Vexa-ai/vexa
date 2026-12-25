@@ -42,6 +42,8 @@ keys on every render. Create the Secret yourself instead:
 ```bash
 kubectl create secret generic vexa-connections-keys \
   --from-literal=bots.key="$(openssl rand -hex 32)" \
+  --from-literal=sensors.key="$(openssl rand -hex 32)" \
+  --from-literal=signals.key="$(openssl rand -hex 32)" \
   --from-literal=store.key="$(openssl rand -hex 32)"
 ```
 
@@ -117,7 +119,7 @@ Either way a write keeps the new version and the one before it; delete destroys 
 
 | Rule | How the broker meets it | Enforced by |
 |---|---|---|
-| P10 (a service only when a force requires it) | It is a separate service because the key that authorizes and stores must live in no process an automated caller can reach. See [ADR-0040](https://github.com/Vexa-ai/vexa/blob/v0.15.1/shared/docs/adr/0040-connections-credential-broker-is-a-product-service.md). | ungated: reviewed |
+| P10 (a service only when a force requires it) | It is a separate service because the key that authorizes and stores must live in no process an automated caller can reach. See [ADR-0040](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/adr/0040-connections-credential-broker-is-a-product-service.md). | ungated: reviewed |
 | P2, P4 (couple through sealed contracts) | Every caller reaches it only through `credential-broker.v1`, which is sealed and golden-pinned. | `gate:schema`, `gate:contract-version` |
 | P23 (one writer per carrier) | The broker alone writes its metadata, audit and credential store. | `gate:dataflow` |
 | P14 (config is a validated contract) | Its environment is declared in `config.v1.json` and checked against compose and Helm in both directions; a bad configuration stops the boot. | `gate:config-contract` |

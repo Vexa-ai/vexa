@@ -5,7 +5,8 @@
  * client-side with `…/join?wpk=…`. What lives at the `?wpk=` URL is one of:
  *
  *   - the pre-join form (React `#input-for-name`, classic `#inputname`) — the bot types its name;
- *   - the "Error - Zoom" page — the host has not started a meeting that needs the host;
+ *   - the "Error - Zoom" page ("This meeting link is invalid (3,001)") — served for a link that leads to no
+ *     meeting and for a meeting whose host has not started it, so it does not say which;
  *   - a self-refreshing HOLD page on Zoom's marketing chrome (OneTrust banner, title "<topic> - Zoom"):
  *     `<div id="prompt"><h4>The host has another meeting in progress</h4> … <p class="msg-reload">The
  *     page will refresh in 5 seconds, or <a id="refresh">reload the page</a> now.</p></div>`. Zoom
@@ -46,7 +47,8 @@ export interface ZoomPreJoinSnapshot {
 
 export type ZoomPreJoinState =
   | { kind: "name_field" }
-  | { kind: "host_not_started" }
+  /** Zoom's error page: a wrong link, or a meeting not started yet. */
+  | { kind: "error_page" }
   | { kind: "hold"; headline: string }
   | { kind: "auth_required" }
   | { kind: "app_only" }
@@ -104,7 +106,7 @@ export async function readZoomPreJoinSnapshot(page: Page): Promise<ZoomPreJoinSn
 export function classifyZoomPreJoin(s: ZoomPreJoinSnapshot | null): ZoomPreJoinState {
   if (!s) return { kind: "pending" };
   if (s.nameField) return { kind: "name_field" };
-  if (s.title.toLowerCase() === zoomInvalidMeetingTitle.toLowerCase()) return { kind: "host_not_started" };
+  if (s.title.toLowerCase() === zoomInvalidMeetingTitle.toLowerCase()) return { kind: "error_page" };
   if (s.hold) return { kind: "hold", headline: s.hold.headline };
   const text = s.text.toLowerCase();
   if (zoomAuthRequiredTexts.some((t) => text.includes(t))) return { kind: "auth_required" };

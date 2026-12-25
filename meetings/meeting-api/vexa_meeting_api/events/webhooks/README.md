@@ -12,6 +12,8 @@ fails for a reason a retry can cure waits in Redis and is sent again on a schedu
 | `signing.py` | the HMAC signature and its verifier |
 | `attempt.py` | one signed POST and what its answer means; the first send and every retry share it |
 | `sink.py` | `WebhookSink`: delivery to a customer's endpoint |
+| `customer.py` | an event to the endpoint a meeting carries: sent, logged, written to its owner's history |
+| `speaker_erased.py` | the event `transcript.speaker_erased` |
 | `retry_queue.py` | the Redis lists, the entry shape, the backoff schedule |
 | `retry_worker.py` | `drain_retry_queue`: one crash-safe sweep, as its steps |
 | `ledger.py` | a person's delivery history, on Redis |

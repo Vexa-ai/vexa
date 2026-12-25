@@ -38,7 +38,12 @@ export interface CoincidenceLedgerOptions {
   onEvidence: (trackId: string, atMs: number) => void;
 }
 
-interface Span { start: number; end: number; kind?: NameEvidenceKind }
+/** `open` while the transport has not said the track went quiet; its `end` is then the most an open span counts. */
+interface Span { start: number; end: number; kind?: NameEvidenceKind; open?: boolean }
+
+/** The longest an audible track counts without the transport saying it went quiet: an off event that never comes
+ *  (the page's sensor gone with its page) must not hold the track audible for the rest of the meeting. */
+const OPEN_SPAN_MAX_MS = 60_000;
 interface Episode { trackId: string; name: string; start: number }
 
 const listOf = (spans: Map<string, Span[]>, key: string): Span[] => {
@@ -91,12 +96,15 @@ export class CoincidenceLedger {
     const last = spans[spans.length - 1];
     if (active) {
       if (last && last.end >= tMs) return;                 // still inside the last span
-      spans.push({ start: tMs, end: tMs });
+      spans.push({ start: tMs, end: tMs + OPEN_SPAN_MAX_MS, open: true });   // audible until the transport says it went quiet
       return;
     }
     const seen = this.epochs.get(trackId)!;
     seen.lastEndedMs = Math.max(seen.lastEndedMs ?? -Infinity, tMs);
-    if (last && last.end <= tMs) last.end = tMs;
+    if (last?.open) {
+      last.open = false;
+      last.end = Math.max(last.start, Math.min(last.end, tMs));
+    } else if (last && last.end <= tMs) last.end = tMs;
   }
 
   /** A tile lit (or explicitly went dark). Painted `HINT_LAG_MS` earlier; a tile with no end

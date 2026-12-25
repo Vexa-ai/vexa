@@ -9,7 +9,7 @@ import httpx
 import os
 from typing import Awaitable, Callable, Optional
 
-from vexa_meeting_api.bots.spawn.env_flags import capture_signal_default
+from vexa_meeting_api.bots.spawn.env_flags import capture_signal_unanswered
 from vexa_meeting_api.machinery.infra.logs import log_event
 
 #: How often one start asks identity before it goes on without an answer.
@@ -52,6 +52,25 @@ async def fetch_bot_context(user_id: int) -> dict:
     return {}
 
 
+async def in_person_of(user_id: int) -> Optional[str]:
+    """The person's ``in_person`` setting as identity answers it now (``/internal/users/{id}/settings``), kept on a
+    voice note when it starts: its voices are told apart only when it was on while the note was recorded. None when
+    identity does not answer; a failed lookup never stops a start."""
+    admin_api_url = (os.getenv("ADMIN_API_URL") or "").rstrip("/")
+    internal_secret = os.getenv("INTERNAL_API_SECRET") or ""
+    if not (admin_api_url and internal_secret):
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            r = await client.get(f"{admin_api_url}/internal/users/{int(user_id)}/settings",
+                                 headers={"X-Internal-Secret": internal_secret})
+        body = r.json() if r.status_code == 200 else None
+        value = body.get("in_person") if isinstance(body, dict) else None
+        return value if isinstance(value, str) and value else None
+    except Exception:  # noqa: BLE001 — unknown is off
+        return None
+
+
 def bot_context_fetcher(identity_url: str, internal_secret: str
                         ) -> Optional[Callable[[int], Awaitable[Optional[dict]]]]:
     """The same lookup for a sweep, which spawns outside a request and must know a failed lookup from
@@ -67,9 +86,10 @@ def bot_context_fetcher(identity_url: str, internal_secret: str
                     f"{identity_url}/internal/users/{user_id}/bot-context",
                     headers={"X-Internal-Secret": internal_secret},
                 )
-            return r.json() if r.status_code == 200 else None
+            body = r.json() if r.status_code == 200 else None
         except Exception:  # noqa: BLE001 — a preference read never stops a bot joining
             return None
+        return body if isinstance(body, dict) else None
 
     return fetch
 
@@ -93,11 +113,12 @@ def capture_signal_from_context(ctx: dict) -> bool:
     as on compose and Lite, because there prod meetings are the fixture source and an identity blip
     must not silently turn collection off; OFF where the operator set it so, as the Helm chart does,
     because there a blip must not silently turn it ON. A string is not an answer (contract drift).
+    While a tape needs accepted terms (``VEXA_CAPTURE_SIGNAL_TERMS``) no answer means no tape.
     """
     answer = ctx.get("capture_signal")
     if isinstance(answer, bool):
         return answer
-    return capture_signal_default()
+    return capture_signal_unanswered()
 
 
 def bot_name_from_context(ctx: dict) -> Optional[str]:

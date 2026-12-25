@@ -20,6 +20,12 @@ What a person does:
 | `default_account.py` | choose the account bots join as by default |
 | `delete_account.py` | delete an account |
 
+What the deletion of a person's account does:
+
+| File | Why it exists |
+|---|---|
+| `forget_person.py` | the person's saved sign-ins and defaults go from the store |
+
 What a meeting bot does:
 
 | File | Why it exists |

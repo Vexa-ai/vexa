@@ -28,7 +28,8 @@ class LifecycleMeetings(Protocol):
                                     only_from: Optional[str] = None,
                                     only_over: Optional[Callable[[Optional[str]], bool]] = None) -> Optional[dict]:
         """Write the status and merge `data`; the row, or None when no row has this session or the row's status
-        is not `only_from`, or not one `only_over` takes."""
+        is not `only_from`, or not one `only_over` takes. Raises `ConnectionError` when the store could not be
+        reached, and what the store raises when it refused the write."""
         ...
 
     async def get_meeting_by_session(self, *, session_uid: str) -> Optional[dict]: ...
@@ -86,6 +87,10 @@ VoiceNoteDrop = Callable[[int], Awaitable[Any]]
 CallEnded = Callable[[dict], Awaitable[Any]]
 #: What to merge into a meeting whose bot found its saved account signed out, or None.
 BotAccountTerminal = Callable[[dict, Optional[str]], Awaitable[Optional[dict]]]
+#: Tells an official source that a run (its session id) of its meeting is over; answers the row without the mark.
+SourceEnded = Callable[[dict, str], Awaitable[dict]]
+#: Settles the raw copy a run had sent parts of: (the row, its session id, why it ended in the bot's words).
+TapeEnded = Callable[[dict, str, Optional[str]], Awaitable[Any]]
 #: Finishes a delete that waited for the meeting's end: (user id, meeting id).
 MeetingEnded = Callable[[Any, int], Awaitable[Any]]
 
@@ -114,6 +119,8 @@ class CallbackParts:
     bot_account_terminal: Optional[BotAccountTerminal] = None
     meeting_ended: Optional[MeetingEnded] = None
     call_ended: Optional[CallEnded] = None
+    source_ended: Optional[SourceEnded] = None
+    tape_ended: Optional[TapeEnded] = None
     runtime: Optional[Workloads] = None
     recent: RecentEnvelopes = field(default_factory=RecentEnvelopes)
     #: Sends nothing waits on, held so that they are not collected before they finish.

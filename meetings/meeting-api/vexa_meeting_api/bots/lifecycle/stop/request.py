@@ -11,9 +11,11 @@ from typing import Any, Optional
 
 from fastapi import BackgroundTasks
 
-from vexa_meeting_api.bots.commands import CommandPublisher, NoActiveMeeting, active_rows, require_platform
+from vexa_meeting_api.bots.commands import (
+    CommandPublisher, NoActiveMeeting, active_rows, bot_command_channel, require_platform,
+)
 from vexa_meeting_api.bots.lifecycle.occurrence import TERMINAL_STATUSES
-from vexa_meeting_api.bots.lifecycle.stop.commands import leave_command_channel, leave_command_payload
+from vexa_meeting_api.bots.lifecycle.stop.commands import leave_command_payload
 from vexa_meeting_api.bots.lifecycle.stop.endings import PLANNED_STATUSES, cancel_planned, end_unstarted
 from vexa_meeting_api.bots.lifecycle.stop.errors import CommandBusUnavailable
 from vexa_meeting_api.bots.lifecycle.stop.intent import mark_stop_requested
@@ -47,7 +49,8 @@ class MeetingStop:
             raise NoActiveMeeting()
 
         cancelled, live = await self._cancel_plans(pending)
-        siblings = _siblings(pending, live)
+        named = (live or pending)[0]["id"]
+        siblings = [row["id"] for row in live if row["id"] != named]
         live = await self._record_intent(live)
         stale = named_by_stale(row for row in rows if row["id"] in {r["id"] for r in live})
         await self._tell_bots_to_leave(live, stale)
@@ -56,13 +59,13 @@ class MeetingStop:
         if siblings:
             log_event(
                 "stop_evicted_siblings", audience="operator", level="warning", span="bots.stop",
-                fields={"meeting_id": pending[0]["id"], "evicted": siblings,
+                fields={"meeting_id": named, "evicted": siblings,
                         "native_meeting_id": native_meeting_id},
             )
         # `also_stopped` and `cancelled` are always present: "none" is never confused with a missing key.
         return {
             "status": "stopping",
-            "meeting_id": pending[0]["id"],
+            "meeting_id": named,
             "native_meeting_id": native_meeting_id,
             "also_stopped": siblings,
             "cancelled": [row["id"] for row in cancelled],
@@ -113,7 +116,7 @@ class MeetingStop:
         """
         try:
             for row in live:
-                await self.publisher.publish(leave_command_channel(row["id"]),
+                await self.publisher.publish(bot_command_channel(row["id"]),
                                              json.dumps(leave_command_payload(row["id"])))
         except Exception as e:  # noqa: BLE001
             spawn_teardown(self.rows, self.workloads, live, stale)
@@ -133,8 +136,3 @@ def _not_yet_stopped(rows: list[dict]) -> list[dict]:
     taken down by the second."""
     return [row for row in rows if not (row.get("data") or {}).get("stop_requested")]
 
-
-def _siblings(pending: list[dict], live: list[dict]) -> list:
-    """The other running bots this stop takes down, by meeting id."""
-    live_ids = {row["id"] for row in live}
-    return [row["id"] for row in pending[1:] if row["id"] in live_ids]

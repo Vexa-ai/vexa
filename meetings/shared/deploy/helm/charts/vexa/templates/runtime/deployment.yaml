@@ -77,6 +77,8 @@ spec:
               value: {{ .Values.runtime.aloneSilenceWindowMs | default "" | quote }}
             - name: BOT_NEVER_HEARD_WINDOW_MS
               value: {{ .Values.runtime.neverHeardWindowMs | default "" | quote }}
+            - name: BOT_PEOPLE_STILL_HERE_WINDOW_MS
+              value: {{ .Values.runtime.peopleStillHereWindowMs | default "" | quote }}
             - name: BOT_MAX_ACTIVE_MS
               value: {{ .Values.runtime.maxActiveMs | default "" | quote }}
             - name: BOT_SPEAKER_MIN_AUDIO_SEC
@@ -109,6 +111,8 @@ spec:
               value: {{ .Values.runtime.speakerStream.missedOpenMs | default "" | toString | quote }}
             - name: VEXA_CAPTURE_SIGNAL_MAX_BYTES
               value: {{ .Values.runtime.captureSignalMaxBytes | default "" | toString | quote }}
+            - name: VEXA_CAPTURE_SIGNAL_PART_BYTES
+              value: {{ .Values.runtime.captureSignalPartBytes | default "" | toString | quote }}
             - name: VEXA_SCREENSHOT_DIR
               value: {{ .Values.runtime.screenshotDir | default "" | quote }}
             # Bot speech, forwarded into each new meeting-bot Pod (values: runtime.tts).
@@ -147,7 +151,12 @@ spec:
               value: {{ .Values.runtime.videoHwaccel | default "" | quote }}
             - name: RETAIN_PARTICIPANTS
               value: {{ .Values.runtime.retainParticipants | default "" | quote }}
-            # The runtime caller credential: every route but /health requires it as a bearer. The
+            {{- if include "vexa.browserSessionsOn" . }}
+            # The headless Service a sign-in browser Pod is published under (runtime/service-browser-sessions.yaml).
+            - name: RUNTIME_BROWSER_SESSION_SUBDOMAIN
+              value: {{ include "vexa.browserSessionsService" . | quote }}
+            {{- end }}
+            # The runtime caller credential: every route but /health and /live requires it as a bearer. The
             # runtime refuses to boot without it.
             - name: RUNTIME_API_TOKEN
               valueFrom:
@@ -245,7 +254,7 @@ spec:
             {{- with include "vexa.extraCA.mounts" . }}{{ . | trim | nindent 12 }}{{ end }}
           startupProbe:
             httpGet:
-              path: /health
+              path: /live
               port: http
             periodSeconds: 5
             failureThreshold: 40
@@ -259,7 +268,7 @@ spec:
             timeoutSeconds: 5
           livenessProbe:
             httpGet:
-              path: /health
+              path: /live
               port: http
             initialDelaySeconds: 30
             periodSeconds: 20

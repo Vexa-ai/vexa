@@ -53,7 +53,7 @@ if [ ! -f "$WAV" ]; then
   espeak-ng -s 150 -w "$WORK/speech-raw.wav" -f "$HERE/speech.txt"
   ffmpeg -loglevel error -y -i "$WORK/speech-raw.wav" -ar 16000 -ac 1 -sample_fmt s16 "$WAV"
 fi
+echo "logs: $WORK" >&2
 (cd "$ROOT/meetings/gateway" && "$UV" run --group production python "$HERE/client.py" \
   --gateway "http://127.0.0.1:$GW_PORT" --wav "$WAV" --bot-log-dir "$WORK/bot-logs") \
   | tee "$WORK/report.json"
-echo "logs: $WORK" >&2

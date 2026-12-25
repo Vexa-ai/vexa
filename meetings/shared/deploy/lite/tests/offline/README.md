@@ -20,9 +20,16 @@ What the image's files say, read as text or run piece by piece. No container. Fr
   unset or published `ADMIN_TOKEN` in `.env` with a minted key, the entrypoint refuses a published
   one, and the refused list is the one admin-api and meeting-api use.
 
+- `test_probe_admin_key.py` — `make probe SURFACE=lite` mints its key with the container's own admin key when
+  the shell gives none, and no admin key is on a command line.
+
 - `test_meeting_keys.py` — the keys that sign bots' tokens, derive their Redis passwords and sign
   the runtime's events take the admin and runtime keys of an install that has them, a value of their own
   on a new one, and may be equal.
+
+- `test_container_names.py` — `make up` looks each sidecar up by its whole name.
+
+- `test_database_host.py` — Lite has no database inside it: an unset `DB_HOST` stops the start, and the image bakes none.
 
 - `test_database_password.py`, `test_dashboard_secret.py` — no published database password or
   dashboard secret; each is minted (and the last kept across restarts) or refused.

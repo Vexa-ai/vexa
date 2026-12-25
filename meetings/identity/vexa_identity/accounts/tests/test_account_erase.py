@@ -64,7 +64,7 @@ class _Session:
     """One account with one meeting; records what the route does."""
 
     def __init__(self, log, meetings=(41,)):
-        self.log, self.meetings = log, meetings
+        self.log, self.meetings, self.held = log, meetings, False
         self.user = SimpleNamespace(id=7, data={}, org_id=None, email="p@example.com")
 
     async def execute(self, statement):
@@ -72,6 +72,8 @@ class _Session:
         self.log.append(sql[0] + (" " + sql[2] if sql[0] == "DELETE" else ""))
         return SimpleNamespace(
             scalar_one_or_none=lambda: self.user if "FROM users" in str(statement) else None,
+            scalar_one=lambda: self.held,
+            scalars=lambda: SimpleNamespace(all=list),
             all=lambda: [(m,) for m in self.meetings])
 
     async def delete(self, _row):
@@ -196,3 +198,24 @@ def test_reaching_meeting_api_is_logged_at_the_start_and_at_a_change(monkeypatch
 def test_without_an_address_nothing_is_watched(monkeypatch):
     monkeypatch.delenv("MEETING_API_URL")
     asyncio.run(account_erase.watch_meeting_api(transport=httpx.MockTransport(lambda r: pytest.fail("asked"))))
+
+
+def test_under_a_legal_hold_nothing_is_recorded_asked_or_deleted(route):
+    route.db.held = True
+    r = route()
+    assert r.status_code == 409 and "legal hold" in r.json()["detail"]
+    assert "erase 7" not in route.log and "commit" not in route.log and route.db.user.data == {}
+
+
+def test_a_hold_placed_while_the_meetings_are_erased_keeps_every_row(route, monkeypatch):
+    answers = iter([False, False, True])   # the request, before the Meeting API is asked, beside the deletion
+
+    async def refuse_if_held(db, user_id, _read=account_erase.refuse_if_held):
+        db.held = next(answers)
+        await _read(db, user_id)
+
+    monkeypatch.setattr(account_erase, "refuse_if_held", refuse_if_held)
+    r = route()
+    assert r.status_code == 409 and "legal hold" in r.json()["detail"]
+    assert "erase 7" in route.log and not [step for step in route.log if step.startswith("DELETE")]
+    assert route.db.user.data["deletion"]["attempts"] == 1

@@ -2,8 +2,8 @@
 server itself, over HTTPS with the runtime Pod's ServiceAccount (token, CA, namespace), through
 ``requests`` — no client library and no kubectl binary in the image, as the DockerBackend speaks the
 engine's socket API. Four calls, all core v1: create (a Pod, a Secret), get (a Pod), list (Pods by
-label), delete (a Pod). Implements the same Backend port, so the kernel's runtime.v1 lifecycle is
-identical to process/docker. A workload is a bare Pod with restart=Never; the kernel owns restart
+label), delete (a Pod). Implements the same Backend port, so the Runtime's runtime.v1 lifecycle is
+identical to process/docker. A workload is a bare Pod with restart=Never; the Runtime owns restart
 policy, so the Pod must not resurrect itself.
 
 The spawn submits a COMPLETE Pod manifest (``build_pod`` → ``POST …/pods``). Owning the whole
@@ -16,6 +16,7 @@ import logging
 import os
 import secrets
 import time
+from datetime import datetime
 from typing import Optional
 from urllib.parse import quote
 
@@ -52,6 +53,15 @@ INSTANCE_ENV = "RUNTIME_K8S_INSTANCE"
 
 #: Pod phases after which the workload will not run again.
 TERMINAL_PHASES = ("Succeeded", "Failed")
+
+#: How many observed exits are kept for later polls; the oldest go first.
+EXITS_KEPT = 10_000
+
+#: Seconds past its deletion deadline after which a Pod that is still there is taken as ended. Only the
+#: kubelet of the Pod's node confirms an end, so a Pod on a node that stopped answering keeps its last
+#: phase for ever; ``deletionTimestamp`` already holds the Pod's grace period. Whether the container still
+#: runs on that node cannot be known from here.
+OVERDUE_DELETION_S = 60.0
 log = logging.getLogger("vexa_runtime.k8s")
 
 
@@ -59,6 +69,20 @@ def _is_oom(terminated: dict) -> bool:
     """Kubernetes says the memory limit ended this container. The kill may have hit a child process
     while the container itself finished, so a zero exit is not one."""
     return terminated.get("reason") == "OOMKilled" and int(terminated.get("exitCode") or 0) != 0
+
+
+def _deletion_overdue(pod: dict) -> bool:
+    """The Pod was deleted and is still there ``OVERDUE_DELETION_S`` after its deadline: its node has not
+    confirmed the end, and the Runtime stops waiting for it. No exit was seen, and the container may still
+    run on a node cut off from the cluster."""
+    stamp = (pod.get("metadata") or {}).get("deletionTimestamp")
+    if not isinstance(stamp, str):
+        return False
+    try:
+        deadline = datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return False
+    return time.time() > deadline + OVERDUE_DELETION_S
 
 
 class K8sBackend:
@@ -72,6 +96,8 @@ class K8sBackend:
         self._exited: dict[str, int] = {}
         # Those of them the kernel killed over their memory limit.
         self._oom: set[str] = set()
+        # Pods this backend deleted to stop them, whose exit is not observed yet: their going is the stop.
+        self._stopping: set[str] = set()
         # Which runtime this is (the Helm release). Every Pod it spawns carries it, and adoption
         # selects on it.
         self._instance = (instance if instance is not None else os.environ.get(INSTANCE_ENV, "")).strip() or "default"
@@ -104,19 +130,24 @@ class K8sBackend:
             raise ApiError("POST", path, status, out)
         return out
 
-    def _delete_pod(self, name: str, grace_sec: Optional[int] = None) -> None:
+    def _delete_pod(self, name: str, grace_sec: Optional[int] = None, *, refused_raises: bool = False) -> None:
         """Delete a Pod (verb delete) without waiting for it to go; gone already is fine. ``grace_sec``
-        0 is the forced delete; None is the Pod's own grace period. Never raises: every caller treats
-        a delete as best effort and reads the Pod back when it needs to know."""
+        0 is the forced delete; None is the Pod's own grace period. A delete the API server refuses or
+        does not answer is logged, and raised when ``refused_raises``: a stop or a removal must not be
+        reported done over a Pod that is still there."""
         path = self._path("pods", name)
         try:
             status, out = api_server.call("DELETE", path, body=None if grace_sec is None else
                                {"apiVersion": "v1", "kind": "DeleteOptions", "gracePeriodSeconds": int(grace_sec)})
         except Exception as exc:  # noqa: BLE001
             log.warning("delete pod %s: %s", name, exc)
+            if refused_raises:
+                raise
             return
         if status not in (200, 202, 404):
             log.warning("%s", ApiError("DELETE", path, status, out))
+            if refused_raises:
+                raise ApiError("DELETE", path, status, out)
 
     def start(
         self,
@@ -129,7 +160,7 @@ class K8sBackend:
     ) -> WorkloadHandle:
         """Submit the workload's complete Pod manifest. ``avoid_nodes`` becomes a preferred
         anti-affinity to those nodes (a join retry placed away from the earlier attempts).
-        ``test_room`` (a test-room bot's spawn) lays on the test-room placement. ``resources`` (the kernel's effective sizing:
+        ``test_room`` (a test-room bot's spawn) lays on the test-room placement. ``resources`` (the Runtime's effective sizing:
         the spec's own, else the profile's chart-configured default) becomes the container's
         requests+limits, which is what a namespace ResourceQuota admits on."""
         if not runnable.image:
@@ -171,6 +202,7 @@ class K8sBackend:
             self._mount_bot_keys(pod)
         self._exited.pop(name, None)
         self._oom.discard(name)
+        self._stopping.discard(name)
         try:
             self._create(name, workload_id, pod, secret_name, hidden)
             return WorkloadHandle(id=workload_id, impl=name)
@@ -265,13 +297,16 @@ class K8sBackend:
 
     def find(self, workload_id: str) -> Optional[WorkloadHandle]:
         """Re-derive a handle for a workload whose in-process handle was lost (restart): the Pod
-        name is deterministic (``prefix + workload_id``); an existing Pod (any phase) is found."""
+        name is deterministic (``prefix + workload_id``); an existing Pod of this runtime's for this
+        workload (any phase) is found. A Pod of that name that is not ours is never reached."""
         name = self._pname(workload_id)
-        if self._pod(name) is None:
+        pod = self._pod(name)
+        if pod is None or not self._ours(pod, workload_id):
             return None
         return WorkloadHandle(id=workload_id, impl=name)
 
-    def list_workload_containers(self, workload_id: Optional[str] = None) -> list[dict]:
+    def list_workload_containers(self, workload_id: Optional[str] = None, running_only: bool = False,
+                                 timeout_s: Optional[float] = None) -> Optional[list[dict]]:
         """Discover the workload Pods THIS backend spawned — for boot re-adoption. Label-selected
         only (``runtime.managed=true`` and this runtime's ``runtime.instance``): a name-prefix
         fallback is unsafe in a shared namespace (the chart's own service Pods can share the prefix),
@@ -282,7 +317,9 @@ class K8sBackend:
         as this runtime's (find/stop reach it), so adoption takes it too — otherwise meeting-api
         sees the live bot as untracked and, after its escalation window, fails the meeting under it.
         ``RUNTIME_K8S_ADOPT_UNLABELLED=false`` leaves them out (two releases sharing a namespace
-        across an upgrade). ``workload_id`` narrows both selectors to that workload's label."""
+        across an upgrade). ``workload_id`` narrows both selectors to that workload's label.
+        ``running_only`` keeps the Pods that may still run, and returns None when the API server did
+        not answer, so an empty list means that none runs."""
         selectors = [f"{MANAGED_LABEL}=true,{INSTANCE_LABEL}={k8s_label_value(self._instance)}"]
         if adopt_unlabelled():
             selectors.append(f"{MANAGED_LABEL}=true,!{INSTANCE_LABEL}")
@@ -290,18 +327,27 @@ class K8sBackend:
             selectors = [f"{s},{WORKLOAD_ID_LABEL}={k8s_label_value(workload_id)}" for s in selectors]
         out: list[dict] = []
         seen: set[str] = set()
+        deadline = time.monotonic() + timeout_s if timeout_s else None
         for selector in selectors:
-            for item in self._list_by_selector(selector):
-                if item["name"] not in seen:
+            left = None if deadline is None else deadline - time.monotonic()
+            listed = None if left is not None and left <= 0 else self._list_by_selector(selector, left)
+            if listed is None:
+                if running_only:
+                    return None
+                continue
+            for item in listed:
+                if item["name"] not in seen and (item["running"] or not running_only):
                     seen.add(item["name"])
                     out.append(item)
         return out
 
-    def _list_by_selector(self, selector: str) -> list[dict]:
+    def _list_by_selector(self, selector: str, timeout_s: Optional[float] = None) -> Optional[list[dict]]:
+        """The Pods the selector names; None when the API server did not answer."""
+        wait = {"timeout": timeout_s} if timeout_s else {}
         try:
-            status, listed = api_server.call("GET", self._path("pods"), params={"labelSelector": selector})
+            status, listed = api_server.call("GET", self._path("pods"), params={"labelSelector": selector}, **wait)
             if status != 200:
-                return []
+                return None
             out = []
             for pod in listed.get("items") or []:
                 meta = pod.get("metadata", {})
@@ -312,7 +358,7 @@ class K8sBackend:
                 if not wid:
                     continue
                 phase = pod.get("status", {}).get("phase")
-                running = phase in ("Pending", "Running")
+                running = phase in ("Pending", "Running") and not _deletion_overdue(pod)
                 exit_code: Optional[int] = None
                 oom = False
                 if not running:
@@ -332,7 +378,7 @@ class K8sBackend:
                 })
             return out
         except Exception:  # noqa: BLE001 — discovery is a boot aid; it must never crash the boot
-            return []
+            return None
 
     def exit_code(self, h: WorkloadHandle) -> Optional[int]:
         name = h._impl  # type: ignore[attr-defined]
@@ -345,7 +391,17 @@ class K8sBackend:
             log.warning("get pod %s: %s; its state is unknown, asked again on the next poll", name, exc)
             return None
         if code_http == 404:
-            return 0                                     # gone (deleted/never-found) → no longer running
+            if name in self._stopping:
+                # This backend deleted it to stop it: its going is the stop it was asked for.
+                self._stopping.discard(name)
+                self._keep_exit(name, 0)
+                return 0
+            # Gone with no exit seen: a lost node, or a delete by someone else (another runtime instance
+            # during a rollout too). Whether it finished its work cannot be known, so it does not read as
+            # a clean exit.
+            log.info("pod %s is gone and its exit was never observed; it is taken as failed", name)
+            self._keep_exit(name, 1)
+            return 1
         if code_http != 200:
             # A 5xx or a refusal says nothing about the Pod: reporting it gone (exit 0) would end a
             # live workload's record during a short API outage. Unknown is "still running".
@@ -354,7 +410,13 @@ class K8sBackend:
         status = pod.get("status", {})
         phase = status.get("phase")
         if phase not in TERMINAL_PHASES:
-            return None                                  # still scheduling / running
+            if not _deletion_overdue(pod):
+                return None                              # still scheduling / running
+            log.warning("pod %s, deletion deadline %s, is still there at %s; its node has not confirmed "
+                        "the end, and it is taken as ended", name, pod["metadata"]["deletionTimestamp"],
+                        time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+            self._keep_exit(name, 1)
+            return 1
         code = 0
         if phase == "Failed":
             code = 1
@@ -365,21 +427,36 @@ class K8sBackend:
                     if _is_oom(term):
                         self._oom.add(name)
                     break
-        # The exit is now observed (the kernel records it from this answer): the finished Pod is
+        # The exit is now observed (the Runtime records it from this answer): the finished Pod is
         # removed so finished workloads do not pile up, and its code is kept for later polls.
-        self._exited[name] = code
+        self._keep_exit(name, code)
+        self._stopping.discard(name)
         self._delete_pod(name)
         return code
+
+    def _keep_exit(self, name: str, code: int) -> None:
+        """Keep an observed exit for later polls, at most ``EXITS_KEPT`` of them."""
+        self._exited.pop(name, None)
+        self._exited[name] = code
+        while len(self._exited) > EXITS_KEPT:
+            oldest = next(iter(self._exited))
+            del self._exited[oldest]
+            self._oom.discard(oldest)
 
     def oom_killed(self, h: WorkloadHandle) -> bool:
         """The exit that ``exit_code`` observed was the kernel killing the container over its memory limit."""
         return h._impl in self._oom  # type: ignore[attr-defined]
 
     def terminate(self, h: WorkloadHandle) -> None:      # graceful: SIGTERM + grace, then SIGKILL
-        self._delete_pod(h._impl, grace_sec=stop_grace_sec())  # type: ignore[attr-defined]
+        self._delete_pod(h._impl, grace_sec=stop_grace_sec(), refused_raises=True)  # type: ignore[attr-defined]
+        self._stopping.add(h._impl)  # type: ignore[attr-defined]
 
     def kill(self, h: WorkloadHandle) -> None:           # force: immediate SIGKILL + drop the object
-        self._delete_pod(h._impl, grace_sec=0)  # type: ignore[attr-defined]
+        self._delete_pod(h._impl, grace_sec=0, refused_raises=True)  # type: ignore[attr-defined]
+        self._stopping.add(h._impl)  # type: ignore[attr-defined]
 
     def cleanup(self, h: WorkloadHandle) -> None:
-        self._delete_pod(h._impl, grace_sec=0)  # type: ignore[attr-defined]
+        self._stopping.discard(h._impl)  # type: ignore[attr-defined]
+        self._delete_pod(h._impl, grace_sec=0, refused_raises=True)  # type: ignore[attr-defined]
+        self._exited.pop(h._impl, None)  # type: ignore[attr-defined]
+        self._oom.discard(h._impl)  # type: ignore[attr-defined]

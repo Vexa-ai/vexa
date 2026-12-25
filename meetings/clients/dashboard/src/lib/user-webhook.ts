@@ -26,7 +26,9 @@ export const DEFAULT_WEBHOOK_EVENTS: Record<string, boolean> = {
   "meeting.completed": true,
   "meeting.started": false,
   "bot.failed": false,
+  "bot.waiting_for_admission": false,
   "meeting.status_change": false,
+  "transcript.speaker_erased": false,
 };
 
 export class UserWebhookError extends Error {
@@ -39,9 +41,6 @@ export function generateWebhookSecret(): string {
   return `whsec_${crypto.randomBytes(24).toString("base64url")}`;
 }
 
-export function maskWebhookSecret(secret: string): string {
-  return "****" + secret.slice(-4);
-}
 
 async function gatewayRequest(method: "GET" | "PUT", body?: UserWebhookUpdate): Promise<Response> {
   const VEXA_API_URL = process.env.VEXA_API_URL;
@@ -73,9 +72,7 @@ async function gatewayRequest(method: "GET" | "PUT", body?: UserWebhookUpdate): 
   return res;
 }
 
-export async function getUserWebhook(): Promise<UserWebhook> {
-  const res = await gatewayRequest("GET");
-  const data = (await res.json()) as Partial<UserWebhook>;
+function webhookOf(data: Partial<UserWebhook>): UserWebhook {
   return {
     webhook_url: data.webhook_url ?? null,
     webhook_secret_set: data.webhook_secret_set === true,
@@ -84,6 +81,11 @@ export async function getUserWebhook(): Promise<UserWebhook> {
   };
 }
 
-export async function putUserWebhook(update: UserWebhookUpdate): Promise<void> {
-  await gatewayRequest("PUT", update);
+export async function getUserWebhook(): Promise<UserWebhook> {
+  return webhookOf(await (await gatewayRequest("GET")).json());
+}
+
+/** Saves the webhook; the answer is the gateway's view of it, the secret masked as on a read. */
+export async function putUserWebhook(update: UserWebhookUpdate): Promise<UserWebhook> {
+  return webhookOf(await (await gatewayRequest("PUT", update)).json());
 }

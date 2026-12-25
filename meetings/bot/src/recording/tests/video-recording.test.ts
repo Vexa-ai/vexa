@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { captureArgs, videoEncoderArgs } from '@vexa/recording';
 import type { Invocation } from '../../config/index.js';
-import { startVideoRecording, stopBoth, wantsVideoCapture, type Capture } from '../video-recording.js';
+import { playlistOf, startVideoRecording, stopBoth, wantsVideoCapture, type Capture } from '../video-recording.js';
 
 let failed = 0;
 const check = (name: string, ok: boolean): void => { console.log(`  ${ok ? '✅' : '❌'} ${name}`); if (!ok) failed++; };
@@ -29,11 +29,11 @@ async function main(): Promise<void> {
   let cleaned = 0;
   const capture: Capture = {
     start: () => {}, stop: async () => { emit('chunk-00001.m4s', file('chunk-00001.m4s')); },
-    cleanup: async () => { cleaned++; }, getStartTime: () => 42, getPlaylistPath: () => playlist,
+    discard: async () => {}, cleanup: async () => { cleaned++; }, getStartTime: () => 42, getPlaylistPath: () => playlist,
   };
   const sent: string[] = [];
   let refusals = 2;
-  const stop = startVideoRecording(inv, {
+  const { stop } = startVideoRecording(inv, {
     log: () => {}, retryDelayMs: 1,
     capture: (onFile) => { emit = onFile; return capture; },
     upload: async (_d, name, isFinal, at) => {
@@ -52,12 +52,64 @@ async function main(): Promise<void> {
   check('stopping twice stops once', cleaned === 1);
 
   let gaveUp = false;
-  const stopBroken = startVideoRecording(inv, {
+  const { stop: stopBroken } = startVideoRecording(inv, {
     log: (m) => { gaveUp ||= m.includes('not uploaded'); }, retryDelayMs: 1,
     capture: (onFile) => { emit = onFile; return capture; }, upload: async () => { throw new Error('down'); },
   });
   await stopBroken();
   check('a server that never answers does not hold the bot', gaveUp);
+
+  // Somebody refuses while one segment waits to be sent and another is being written.
+  const text = ['#EXTM3U', '#EXT-X-VERSION:7', '#EXT-X-MAP:URI="init.mp4"', '#EXTINF:15.0,', 'chunk-00000.m4s', '#EXTINF:15.0,', 'chunk-00001.m4s', ''].join('\n');
+  fs.writeFileSync(playlist, text);
+  const kept: string[] = [], bodies: string[] = [];
+  let answer: (() => void) | undefined;
+  let ended = 0;
+  const refused = startVideoRecording(inv, {
+    log: () => {}, retryDelayMs: 1,
+    capture: (onFile) => { emit = onFile; return { ...capture, discard: async () => { ended++; } }; },
+    upload: async (d, name, isFinal) => {
+      if (name === 'chunk-00000.m4s') await new Promise<void>((r) => { answer = r; });
+      kept.push(`${name}${isFinal ? '!' : ''}`); bodies.push(d.toString());
+    },
+  });
+  emit('init.mp4', file('init.mp4'));
+  emit('chunk-00000.m4s', file('chunk-00000.m4s'));
+  emit('chunk-00001.m4s', file('chunk-00001.m4s'));
+  while (!answer) await new Promise((r) => setTimeout(r, 2));     // the first segment is on its way
+  const gone = refused.discard();
+  (answer as () => void)();
+  await gone;
+  await refused.stop();
+  check('after a refusal nothing that was not sent goes out', kept.join(' ') === 'init.mp4 chunk-00000.m4s playlist.m3u8!' && ended === 1);
+  const closed = bodies[bodies.length - 1];
+  check('the closed playlist names only what the server has', closed.includes('chunk-00000.m4s') && !closed.includes('chunk-00001') && closed.trimEnd().endsWith('#EXT-X-ENDLIST'));
+  check('a playlist keeps its head and each segment\'s own tags', playlistOf(text, new Set(['chunk-00001.m4s'])).split('\n').join('|')
+    === '#EXTM3U|#EXT-X-VERSION:7|#EXT-X-MAP:URI="init.mp4"|#EXTINF:15.0,|chunk-00001.m4s|#EXT-X-ENDLIST|');
+
+  // Storage gives up one segment at the end: no playlist names it.
+  fs.writeFileSync(playlist, text);
+  const lists: string[] = [];
+  const lost = startVideoRecording(inv, {
+    log: () => {}, retryDelayMs: 1,
+    capture: (onFile) => {
+      emit = onFile;
+      return { ...capture, stop: async () => { fs.writeFileSync(playlist, `${text}#EXT-X-ENDLIST\n`); } };
+    },
+    upload: async (d, name) => {
+      if (name === 'chunk-00001.m4s') throw new Error('503');
+      if (name === 'playlist.m3u8') lists.push(d.toString());
+    },
+  });
+  emit('init.mp4', file('init.mp4'));
+  emit('chunk-00000.m4s', file('chunk-00000.m4s'));
+  emit('chunk-00001.m4s', file('chunk-00001.m4s'));
+  emit('playlist.m3u8', playlist);
+  while (lists.length < 1) await new Promise((r) => setTimeout(r, 2));   // the live playlist is out
+  await lost.stop();
+  check('no playlist names a segment that was not uploaded', lists.length === 2
+    && lists.every((l) => l.includes('chunk-00000.m4s') && !l.includes('chunk-00001')));
+  check('only the last playlist is closed', !lists[0]?.includes('#EXT-X-ENDLIST') && !!lists[1]?.trimEnd().endsWith('#EXT-X-ENDLIST'));
   fs.rmSync(dir, { recursive: true, force: true });
 
   let videoStopped = false;

@@ -23,7 +23,7 @@ const SEGMENT_SECONDS = '15';
 const FRAMES_PER_SECOND = '10';
 /** The size both bot images start their X display with. */
 const DISPLAY_SIZE = '1920x1080';
-export const RECORD_AUDIO_SOURCE = 'record_sink.monitor';
+const RECORD_AUDIO_SOURCE = 'record_sink.monitor';
 
 /** The whole ffmpeg command line for one recording into `dir`. */
 export function captureArgs(dir: string, env: NodeJS.ProcessEnv): string[] {
@@ -51,6 +51,7 @@ export function captureArgs(dir: string, env: NodeJS.ProcessEnv): string[] {
 export class RecordingCaptureService {
   private proc: ChildProcess | null = null;
   private running = false;
+  private discarded = false;
   private startTime = 0;
   private readonly dir: string;
   private watcher: fs.FSWatcher | null = null;
@@ -82,6 +83,19 @@ export class RecordingCaptureService {
     });
   }
 
+  /** Kill ffmpeg at once: the segment it is writing is never finished, and no file is handed over any more. */
+  discard(): Promise<void> {
+    this.discarded = true;
+    this.watcher?.close();
+    this.watcher = null;
+    const proc = this.proc;
+    if (!proc || !this.running) return Promise.resolve();
+    return new Promise((resolve) => {
+      proc.once('exit', () => resolve());
+      proc.kill('SIGKILL');
+    });
+  }
+
   async cleanup(): Promise<void> {
     await fs.promises.rm(this.dir, { recursive: true, force: true }).catch(() => { /* best-effort */ });
   }
@@ -107,7 +121,7 @@ export class RecordingCaptureService {
   }
 
   private emit(name: string, always: boolean): void {
-    if (!always && this.emitted.has(name)) return;
+    if (this.discarded || (!always && this.emitted.has(name))) return;
     const abs = path.join(this.dir, name);
     try { if (fs.statSync(abs).size === 0) return; } catch { return; }   // not written yet; a later event sends it
     if (!always) this.emitted.add(name);

@@ -21,9 +21,10 @@ export interface OrchestratorDeps {
   /** The second control-plane channel (redis), asked only when the first report cannot be delivered.
    *  Absent means reachable: a channel that cannot be probed never refuses a join. */
   reachability?: ControlPlaneProbe;
-  /** What degraded the meeting without ending it (speech-to-text faults, audio never transcribed).
-   *  Asked once, when a terminal event is built, and merged onto it, so that an empty transcript does
-   *  not read like a silent room. Returns undefined when nothing degraded. A fault in it is ignored. */
+  /** What degraded the meeting without ending it (speech-to-text faults, audio never transcribed), and how
+   *  loud the call was. Asked once, when a terminal event is built, and merged onto it, so that an empty
+   *  transcript does not read like a silent room. Returns undefined when there is nothing of either. A fault in
+   *  it is ignored. */
   degraded?: () => Record<string, unknown> | undefined;
   /** Who was in the meeting and when they were shown speaking (retained-context.ts). Asked once, when a
    *  terminal event is built. A fault in it is ignored. */

@@ -19,7 +19,8 @@ of their own, so each line carries the name of the person who said it.
    docker build -f meetings/discord-bot/Dockerfile -t vexa/discord-bot:dev .
    ```
 
-4. Set in `.env` and restart:
+4. Set in `meetings/shared/deploy/compose/.env`, then apply it with `make up` (or
+   `docker compose up -d runtime meeting-api`); a `restart` does not re-read `.env`:
 
    ```bash
    DISCORD_BOT_IMAGE=vexa/discord-bot:dev

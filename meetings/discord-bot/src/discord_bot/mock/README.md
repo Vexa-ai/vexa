@@ -1,4 +1,4 @@
-# mock — the offline instrument variant (Lane A)
+# mock — the offline instrument variant
 
 Mirrors `meetings/bot/mock/`'s pattern: swaps ONLY the two platform-heavy ports for canned fakes — the Discord voice join + PCM receive (`dave_voice`/py-cord), and the transcription result (no live Whisper worker) — and reuses every REAL adapter (`discord_bot.adapters.*`) unchanged. So this proves the control plane (lifecycle.v1 → meeting-api, transcript.v1 → redis → collector, acts.v1 ← redis) with no live Discord gateway, no DAVE handshake, no GPU/STT worker.
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import Any, Optional
 
 from fastapi import HTTPException
@@ -17,26 +18,26 @@ TEMPERATURES = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
 
 
 async def best_attempt(transcriber: Transcriber, audio: Any, decoding: DecodingSettings, *,
-                       time_limit_s: float, temperature: str, language: Optional[str], prompt: Optional[str],
-                       hotwords: Optional[str], task: str, words: bool, max_speech_s: Optional[str],
-                       min_silence_ms: Optional[str]) -> dict:
+                       time_limit_s: float, temperature: float, language: Optional[str], prompt: Optional[str],
+                       hotwords: Optional[str], task: str, words: bool, max_speech_s: Optional[float],
+                       min_silence_ms: Optional[int]) -> dict:
     """The answer's body, from the first attempt that is silence or is believed. When none is, the last one
     is returned as it is, so the caller still has text to judge. `time_limit_s` covers all attempts
-    together; past it the answer is 504 and the slot is free."""
-    asked = float(temperature) if temperature else 0.0
+    together; past it the answer is 504, the slot is free, and the model stops once the piece it is decoding is done."""
+    deadline = time.monotonic() + time_limit_s
     options = {
         "language": language,
         "prompt": prompt,
         "hotwords": (hotwords or "").strip() or None,
         "task": task,
         "words": words,
-        "max_speech_s": float(max_speech_s) if max_speech_s else decoding.vad_max_speech_s,
-        "min_silence_ms": int(min_silence_ms) if min_silence_ms else decoding.vad_min_silence_ms,
+        "max_speech_s": decoding.vad_max_speech_s if max_speech_s is None else max_speech_s,
+        "min_silence_ms": decoding.vad_min_silence_ms if min_silence_ms is None else min_silence_ms,
     }
 
     async def first_believed() -> dict:
-        for t in TEMPERATURES if decoding.temperature_fallback else (asked,):
-            attempt = await transcriber.attempt(audio, decoding, temperature=t, **options)
+        for t in TEMPERATURES if decoding.temperature_fallback else (temperature,):
+            attempt = await transcriber.attempt(audio, decoding, temperature=t, deadline=deadline, **options)
             if is_silence(attempt, decoding):
                 logger.info(f"Detected silence (temp={t})")
                 return _answer(attempt, [])

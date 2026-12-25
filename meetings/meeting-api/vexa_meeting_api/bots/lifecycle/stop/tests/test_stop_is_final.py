@@ -4,12 +4,12 @@ Each test below reproduces ONE witnessed failure from one deployment
 (evidence 02:5x-03:0x, 2026-08-18) against the SAME shipped code paths production runs, with the
 in-memory fakes standing in for Postgres and the runtime kernel:
 
-  **F1** row 90006 — DELETE on a still-``scheduled`` calendar occurrence answered 200 and set
+  **F1** — DELETE on a still-``scheduled`` calendar occurrence answered 200 and set
   ``data.stop_requested``; the auto-join sweep dispatched it anyway (pod 02:52:16, bot joined). The
   stop landed between two rules that could not see it: the sweep's due-filter is a RATE rule, and
   ``lifecycle.occurrence``'s eligibility rule only classifies TERMINAL rows.
 
-  **F2** row 90008 — DELETE 0.4s after POST answered 200 and flagged the row; the pod was created
+  **F2** — DELETE 0.4s after POST answered 200 and flagged the row; the pod was created
   AFTERWARDS and ran. The stop's direct teardown targeted a workload that did not exist yet, and the
   leave command was published before any bot could subscribe.
 
@@ -17,7 +17,7 @@ in-memory fakes standing in for Postgres and the runtime kernel:
   while ``stop_requested`` was true on the row, leaving the occurrence eligible for re-dispatch.
 
   **F4** — ``POST /bots {"continue_meeting": true}`` reopened ANY terminal row in place, erasing its
-  completion reason — including a USER-STOPPED one (90008 resurrected to ``requested`` with
+  completion reason — including a USER-STOPPED one (F2's row resurrected to ``requested`` with
   ``stop_requested`` still true).
 
 The race tests drive the REAL interleaving rather than asserting on a flag: the DELETE is fired from
@@ -95,7 +95,7 @@ async def _sweep(repo, runtime, at):
 # ═══════════════════════════════════════════════════════════════════════════════════════════════
 
 async def test_f1_stopping_a_scheduled_occurrence_terminalizes_it_and_no_bot_is_dispatched():
-    """Row 90006, exactly: stop a scheduled occurrence, then run the sweep in its own due window.
+    """F1, exactly: stop a scheduled occurrence, then run the sweep in its own due window.
 
     Two assertions, and the second is the one the staging deployment failed: the row must be TERMINAL (a flagged
     ``scheduled`` row is a zombie no rule owns), and the sweep must send nothing."""
@@ -114,7 +114,7 @@ async def test_f1_stopping_a_scheduled_occurrence_terminalizes_it_and_no_bot_is_
     row = await repo.get_meeting(planned["id"])
     assert row["status"] == "failed", (
         "a stopped plan must be TERMINAL. Left `scheduled`, it falls between the sweep's rate rule "
-        "and occurrence.py's eligibility rule — which is how 90006 was dispatched at 02:52:16"
+        "and occurrence.py's eligibility rule — which is how F1's row was dispatched at 02:52:16"
     )
     assert row["data"]["completion_reason"] == "stopped"
     assert row["data"]["stop_requested"] is True
@@ -138,7 +138,7 @@ async def test_f1_a_flagged_scheduled_row_is_never_due():
     exist, and a row carrying the user's stop must never be due whatever left it that way. Asserted
     on the PURE filter so it holds for every caller of ``due_rows``."""
     zombie = {
-        "id": 90006, "user_id": USER, "platform": PLATFORM, "native_meeting_id": NATIVE,
+        "id": 706, "user_id": USER, "platform": PLATFORM, "native_meeting_id": NATIVE,
         "status": "scheduled",
         "data": {"scheduled_at": WHEN, "auto_join": True, "stop_requested": True},
     }
@@ -258,10 +258,10 @@ async def test_f2_a_stop_racing_the_spawn_never_leaves_a_bot_running(race_point,
         # AT LEAST one side tore it down. At the last race point BOTH do — the stop's fresh re-read
         # sees the committed container id and the spawn's read sees the committed flag — and that
         # is the interlock working, not a defect: a redundant teardown is idempotent, whereas a
-        # schedule in which NEITHER side sees the other is the bug (row 90008).
+        # schedule in which NEITHER side sees the other is the bug (F2).
         assert set(runtime.deleted) == {runtime.specs[0]["workloadId"]}, (
-            f"race at {race_point}: a pod was created and NOT torn down — this is the staging row "
-            f"90008, where the bot joined a meeting the user had already stopped"
+            f"race at {race_point}: a pod was created and NOT torn down — this is F2 "
+            f"on staging, where the bot joined a meeting the user had already stopped"
         )
 
     # And the row tells the truth about why it ended, so nothing re-dispatches the occurrence.
@@ -379,7 +379,7 @@ async def _seed_terminal(repo, *, data) -> dict:
 
 
 async def test_f4_continue_meeting_refuses_a_user_stopped_row():
-    """Row 90008's resurrection. ``continue_meeting`` reopens a terminal row IN PLACE — no advisory
+    """F4, the resurrection. ``continue_meeting`` reopens a terminal row IN PLACE — no advisory
     lock, no dedup, and it cleared the terminal attribution on the way — so it was the one path back
     into a run the user had ended."""
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()

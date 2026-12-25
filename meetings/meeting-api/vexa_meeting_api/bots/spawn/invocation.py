@@ -29,6 +29,11 @@ from referencing import Registry, Resource
 from vexa_meeting_api.doors.inbound.meeting_token import mint_meeting_token  # noqa: F401 — re-exported for the spawn flow
 from vexa_meeting_api.machinery.infra.declared_settings import settings
 
+# The platforms whose chat the bot reads in a panel it has to open, so whether it can read is known only in the
+# meeting. Stop words and leave-out words there go out with `chatReadFirst`: a bot that cannot read the chat leaves, and
+# one from before the field refuses the invocation instead of joining deaf to them.
+CHAT_READ_FIRST_PLATFORMS = frozenset({"teams", "zoom"})
+
 # ── sealed-schema loaders (the seam, P8 — by path, not import) ──────────────────────────────────
 
 
@@ -134,8 +139,12 @@ def build_invocation(
     session_restore_url: Optional[str] = None,
     meeting_host_allow: Optional[list[str]] = None,
     chat_notice: Optional[str] = None,
+    chat_notice_first: Optional[bool] = None,
+    chat_leave_out_words: Optional[list] = None,
     chat_stop_words: Optional[list[str]] = None,
+    participant_audio: Optional[dict] = None,
     voice_agent_enabled: Optional[bool] = None,
+    source: Optional[dict] = None,
 ) -> dict:
     """Assemble the bot's ``invocation.v1`` Invocation (the parent's ``BOT_CONFIG``).
 
@@ -215,11 +224,21 @@ def build_invocation(
         # lines that make the bot leave. Sent only when the caller set them (an older bot refuses the
         # fields).
         "chatNotice": chat_notice or None,
+        "chatNoticeFirst": chat_notice_first or None,
+        "chatReadFirst": (
+            True if (chat_stop_words or chat_leave_out_words) and platform in CHAT_READ_FIRST_PLATFORMS else None),
         "chatStopWords": list(chat_stop_words) if chat_stop_words else None,
+        "chatLeaveOutWords": list(chat_leave_out_words) if chat_leave_out_words else None,
+        # Where each participant's live sound goes: {url, secret} (participant-audio.v1). Sent only when the
+        # caller asked for it (an older bot refuses the field).
+        "participantAudio": participant_audio,
         # Arms the bot's SpeakController (#1866): it acts on `speak` only when spawned with
         # `voice_agent_enabled: true`. None (absent) is stripped, so an unarmed bot's invocation is
         # byte-identical to one from before the flag was wired.
         "voiceAgentEnabled": voice_agent_enabled,
+        # An official source and what this one meeting needs to reach it (source.py). None is stripped, so a
+        # browser bot's invocation is as before.
+        "source": source,
     }
     # `meetingUrl` is required and nullable: a voice note has nothing to join and says so with null,
     # and neither has a discord voice channel (NO_MEETING_URL_PLATFORMS).

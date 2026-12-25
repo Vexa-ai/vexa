@@ -99,13 +99,22 @@ SENSITIVE_OMIT_KEYS = frozenset({
     # The booking stamp the auto-join sweep writes for the capacity reserve (bots.spawn.booking): the
     # operator's capacity bookkeeping, not the meeting's content.
     "booking",
+    # Which line a voice labelled and the speaker it had before (outputs/transcripts/voices_record.py), kept to put
+    # them back on a «no». Readers see `voices` (state and names) and the labels on the lines.
+    "voices_lines",
     # A queued request's replay (bots.spawn.admission_queue): it carries the meeting passcode.
     "queued_request",
     # The Google Meet restarts of a bot (bots/lifecycle/meet_respawn): the start's settings, the nodes and
     # workloads tried, and what comes next. Read by the restarts and the room's memory only.
     "meet_respawn",
+    # What an official source asked to have back at the meeting's end (bots.spawn.steps.source_grant).
+    "source_keep",
     # When a failed finalize was made good, and when the owner's account was erased: the sweeps' own marks.
     "transcript_finalize_retried_at", "account_erased_at",
+    # When a person whose words were erased had spoken: kept only until their voice is out of the recording.
+    "recording_silencing_times",
+    # Who asked to be left out, until what they said before is erased.
+    "refused_speakers",
 })
 
 # ── Response-edge omissions · TIER 2: the OWNER's, and only the owner's ──────────────────────────
@@ -124,6 +133,7 @@ OWNER_ONLY_KEYS = frozenset({
     # The owner's operational state; meaningless and none of their business to anyone else.
     "webhook_delivery",
     "webhook_deliveries",
+    # What went out from the meeting: the hosts each participant's live sound was sent to (``bots.spawn``).
     "outbound_events",
     # The reader roster — every user id that can read this meeting. A share recipient enumerating it
     # learns who ELSE the owner shared with, which is other people's material, not theirs.
@@ -137,6 +147,10 @@ OWNER_ONLY_KEYS = frozenset({
     "bot_logs_truncated",
     # The latest transcription of the recording: only the owner may start one (``transcription_run``).
     "transcription_run",
+    # That somebody's words were taken out, and when: a request the person made to the owner.
+    "speakers_erased",
+    # How far the silencing of that person in the recording is.
+    "recording_silencing",
 })
 
 # ── Response-edge omissions · OPT-IN: stored, shipped only to a reader that asks ─────────────────
@@ -148,10 +162,18 @@ OPT_IN_KEYS = frozenset({
     # Captured audio the bot never transcribed: the lifecycle receiver persists the
     # bot's report here; the transcript routes render it on request (``outputs.transcripts.gaps``).
     "transcript_gaps",
+    # How far the words of such audio were taken from the recording (``outputs.transcripts.gap_fill``).
+    "gap_fill",
+    # How loud the call was, numbers only (``bots.lifecycle.audio_levels``). No route serves it: it is read from
+    # the row.
+    "audio_levels",
     # When a stop was asked for and when the stopping bot last wrote: read by the sweeps (``bots.spawn.ports``).
     "stop_requested_at", "bot_wrote_at",
     # A runtime workload still to be deleted (``bots.spawn.ports``).
     "workload_left",
+    # The bot sessions whose recording its owner deleted, so a late chunk does not bring it back
+    # (``outputs.recordings.record``).
+    "recording_deleted_sessions",
     # What a start heard of its workload (``bots.spawn.ports``).
     "start_heard",
     # The roster and speaker timeline (#861): a typed top-level field of the single-meeting response,

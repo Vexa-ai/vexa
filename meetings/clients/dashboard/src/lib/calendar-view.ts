@@ -74,3 +74,14 @@ export function meetingParticipantCount(meeting: Meeting): number {
   if (Array.isArray(meeting.data.participants)) return meeting.data.participants.length;
   return 0;
 }
+
+/** The planned meetings, or none when they cannot be read: the calendars are shown either way. */
+export function plannedMeetingsOrNone(
+  load: Promise<{ meetings: Meeting[] }>,
+  onFail: (error: Error) => void,
+): Promise<{ meetings: Meeting[] }> {
+  return load.catch((error: Error) => {
+    onFail(error);
+    return { meetings: [] };
+  });
+}

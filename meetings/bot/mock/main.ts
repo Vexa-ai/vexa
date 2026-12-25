@@ -1,5 +1,5 @@
 /**
- * The MOCK BOT composition root (Lane A) — the worker entrypoint baked into `mock-bot:dev`.
+ * The mock bot's composition root — the worker entrypoint baked into `mock-bot:dev`.
  *
  * Mirrors the real bot's `src/index.ts` wiring, but swaps ONLY the two heavy ports for the scenario
  * fakes (`fakeJoinDriver` / `fakePipeline`). Everything the BACKEND observes is the REAL thing:
@@ -7,13 +7,13 @@
  *   • transcript.v1 → the REAL redis stream → the collector → postgres → /ws
  *   • acts.v1 → the REAL redis subscription (a `leave` ends the run; a `speak` is acked)
  *   • recording → a real multipart chunk POSTed to the backend's /internal/recordings/upload
- * So this proves the control plane at L3 with no browser/STT/GPU. Scenario via env `MOCK_SCENARIO`.
+ * So this tests the control plane with no browser, STT or GPU. Scenario via env `MOCK_SCENARIO`.
  */
-import { loadInvocation, InvocationError, type Invocation, type Act, type LifecycleEvent } from '../src/config/index.js';
+import { loadInvocation, InvocationError, meetingChannelId, type Invocation, type Act, type LifecycleEvent } from '../src/config/index.js';
 import { createOrchestrator } from '../src/orchestrator/index.js';
 import { buildJoinEvidence } from '../src/join/evidence.js';
 import { createHttpLifecycleSink } from '../src/adapters/lifecycle-http.js';
-import { createRedisTranscriptSink, redisClientFrom } from '../src/adapters/transcript-redis.js';
+import { createRedisTranscriptSink, redisTranscriptClientFrom } from '../src/adapters/transcript-redis.js';
 import { createRedisActsSource, redisActsClientFrom } from '../src/adapters/acts-redis.js';
 import type { ActsSource, LifecycleSink, TranscriptSink } from '../src/orchestrator/ports.js';
 import { getScenario, fakeJoinDriver, fakePipeline, mockSegment } from './scenarios.js';
@@ -21,10 +21,6 @@ import { createRemoteAudioActivityTap, createSilenceAlonenessSource, resolveAlon
 
 function consoleLifecycleSink(): LifecycleSink {
   return { async emit(e: LifecycleEvent) { console.log(`[mock] lifecycle.v1 ${e.status}${e.completion_reason ? ` (${e.completion_reason})` : ''}${e.failure_stage ? ` @${e.failure_stage}` : ''}`); } };
-}
-
-function meetingChannelId(inv: Invocation): string | number {
-  return inv.meeting_id ?? inv.nativeMeetingId ?? inv.connectionId ?? 'session';
 }
 
 /** A canonical 16-bit PCM mono WAV (RIFF) chunk — the same shape the backend's recording receiver
@@ -94,13 +90,13 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   const lifecycle: LifecycleSink = inv.meetingApiCallbackUrl
     ? createHttpLifecycleSink({ callbackUrl: inv.meetingApiCallbackUrl, token: inv.token })
     : consoleLifecycleSink();
-  const transcriptClient = redisClientFrom(inv.redisUrl);
+  const transcriptClient = redisTranscriptClientFrom(inv.redisUrl);
   const actsClient = redisActsClientFrom(inv.redisUrl);
   const transcript: TranscriptSink = createRedisTranscriptSink({ client: transcriptClient, meetingId, token: inv.token });
   const liveActs = createRedisActsSource({ client: actsClient, meetingId });
 
   let stopRef: (r: 'stopped') => void = () => {};
-  const wantRecording = scenario.recording || inv.recordingEnabled;
+  const wantRecording = scenario.recording;
   const join = fakeJoinDriver(scenario);
   const pipeline = fakePipeline(scenario, inv, transcript, {
     endRun: (r) => stopRef(r as 'stopped'),

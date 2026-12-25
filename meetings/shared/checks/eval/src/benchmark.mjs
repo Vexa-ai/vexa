@@ -9,8 +9,8 @@
 //
 //   node benchmark.mjs <tape.jsonl> [platform] [native]
 //   needs STT: TRANSCRIPTION_SERVICE_URL + TRANSCRIPTION_SERVICE_TOKEN (same as the desktop)
-//   GATEWAY=http://localhost:8056   where the live transcript is read
-//   LANG=                           force a language (default: let whisper detect)
+//   GATEWAY=http://localhost:8056   where the live transcript is read (VEXA_API_KEY when it asks for a key)
+//   STT_LANGUAGE=                   force a language (default: let whisper detect)
 //   CHUNK_S=24                       offline window length sent to STT per call
 //   MATCH_WINDOW_S=12                a ref word counts as "kept" if it appears in live ±this
 //   LOST_RECALL=0.4  MIN_LOST_WORDS=5   a ref span is LOST if <RECALL of its (content) words
@@ -25,7 +25,10 @@ let TX = (process.env.TRANSCRIPTION_SERVICE_URL || '').replace(/\/+$/, '');
 const TX_TOKEN = process.env.TRANSCRIPTION_SERVICE_TOKEN || '';
 if (!TX) { console.error('[benchmark] set TRANSCRIPTION_SERVICE_URL (+_TOKEN) — the same STT the desktop uses'); process.exit(1); }
 if (!TX.endsWith('/v1/audio/transcriptions')) TX += '/v1/audio/transcriptions';
-const LANG = process.env.LANG || undefined;
+const LANG = process.env.STT_LANGUAGE || undefined;
+if (!LANG && /^[a-z]{2}$/.test(process.env.LANG || '')) {
+  console.error(`[benchmark] LANG=${process.env.LANG} is the shell's locale here, not the speech language: set STT_LANGUAGE=${process.env.LANG}`);
+}
 const RATE = 16000;
 const CHUNK_S = Number(process.env.CHUNK_S || 24);
 const MATCH_W = Number(process.env.MATCH_WINDOW_S || 12);
@@ -131,19 +134,23 @@ async function main() {
 
   // 2) full-audio reference (offline, one pass per chunk — natural whisper segmentation)
   const ref = [];
+  let failed = 0;
   for (let i = 0; i < chunks.length; i++) {
     try {
       const segs = await sttChunk(chunks[i].samples, LANG);
       for (const s of segs) { const txt = (s.text || '').trim(); if (txt) ref.push({ start: mapOff(chunks[i].marks, s.start || 0), text: txt }); }
       process.stdout.write(`\r[benchmark] reference ${i + 1}/${chunks.length} chunks…   `);
-    } catch (e) { console.log(`\n[benchmark] ⚠ chunk ${i + 1} STT failed: ${e.message}`); }
+    } catch (e) { failed++; console.log(`\n[benchmark] ⚠ chunk ${i + 1} STT failed: ${e.message}`); }
   }
   process.stdout.write('\n');
 
   // 3) the live transcript the pipeline confirmed
   let live = [];
   try {
-    const d = await (await fetch(`${GATEWAY}/transcripts/${platform}/${encodeURIComponent(native)}`)).json();
+    const headers = process.env.VEXA_API_KEY ? { 'X-API-Key': process.env.VEXA_API_KEY } : {};
+    const res = await fetch(`${GATEWAY}/transcripts/${platform}/${encodeURIComponent(native)}`, { headers });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const d = await res.json();
     live = (d.segments || []).map((s) => ({ start: s.start || 0, text: s.text || '' }));
   } catch (e) { console.error(`[benchmark] live transcript unreachable on ${GATEWAY} (${e.message})`); process.exit(1); }
 
@@ -167,16 +174,23 @@ async function main() {
     if (g / cw.length < LOST_RECALL) lost.push({ ...r, recall: g / cw.length, cw: cw.length });          // absent everywhere = truly lost
     else if (p / cw.length < LOST_RECALL) misplaced.push({ ...r, recall: p / cw.length, cw: cw.length }); // present, but not when said
   }
-  const gPct = refW ? Math.round((100 * gW) / refW) : 100;
-  const pPct = refW ? Math.round((100 * pW) / refW) : 100;
+  // A reference with holes, or none, measures nothing: no recall is given for it.
+  const valid = !failed && refW > 0;
+  const g = Math.round((100 * gW) / refW), p = Math.round((100 * pW) / refW);
+  const gPct = valid ? `${g}%` : 'n/a';
+  const pPct = valid ? `${p}%` : 'n/a';
 
   console.log(`\nreference: ${ref.length} segments · ${refW} content words   |   live: ${live.length} segments`);
-  console.log(`CONTENT RECALL (full-audio words present ANYWHERE in live): ${gPct}%   (${refW - gW} words absent everywhere)`);
-  console.log(`IN-PLACE RECALL (also within ±${MATCH_W}s of when said):     ${pPct}%   (${gPct - pPct}pt gap = present but displaced)`);
+  console.log(`CONTENT RECALL (full-audio words present ANYWHERE in live): ${gPct}   (${refW - gW} words absent everywhere)`);
+  console.log(`IN-PLACE RECALL (also within ±${MATCH_W}s of when said):     ${pPct}   (${valid ? g - p : 'n/a'}pt gap = present but displaced)`);
   console.log(`✗ TRULY-LOST spans (content absent everywhere, ≥${MIN_LOST_WORDS} words): ${lost.length}`);
   for (const l of lost.slice(0, 10)) console.log(`    @${(l.start - t0sec).toFixed(0)}s (kept ${Math.round(l.recall * 100)}%): "${l.text.slice(0, 88)}"`);
   console.log(`~ MISPLACED spans (heard, but mistimed/mis-attributed — not where said): ${misplaced.length}`);
   for (const l of misplaced.slice(0, 8)) console.log(`    @${(l.start - t0sec).toFixed(0)}s (in-place ${Math.round(l.recall * 100)}%): "${l.text.slice(0, 88)}"`);
-  console.log(`\nBENCH ${platform}/${native} ref_segs=${ref.length} ref_words=${refW} recall=${gPct}% inplace=${pPct}% lost_spans=${lost.length} misplaced=${misplaced.length} missing_words=${refW - gW}`);
+  console.log(`\nBENCH ${platform}/${native} ref_segs=${ref.length} ref_words=${refW} recall=${gPct} inplace=${pPct} lost_spans=${lost.length} misplaced=${misplaced.length} missing_words=${refW - gW} failed_chunks=${failed}`);
+  if (!valid) {
+    console.error(`[benchmark] ✗ no valid reference: ${failed} of ${chunks.length} chunk(s) failed at the STT, ${refW} reference words`);
+    process.exit(1);
+  }
 }
 main().catch((e) => { console.error('[benchmark]', e.message); process.exit(1); });

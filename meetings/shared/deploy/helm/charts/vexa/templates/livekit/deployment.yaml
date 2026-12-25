@@ -86,15 +86,26 @@ spec:
                   {{- with .Values.livekit.nodeIp }}
                   node_ip: {{ . | quote }}
                   {{- end }}
+                  {{- if .Values.livekit.stunServers }}
+                  stun_servers: {{ toJson .Values.livekit.stunServers }}
+                  {{- else if not .Values.livekit.useExternalIp }}
+                  # Its own address, so that neither the server nor a browser asks a public STUN server.
+                  stun_servers: [{{ printf "%s:%v" (.Values.livekit.nodeIp | default "$(POD_IP)") .Values.livekit.turn.udpPort | quote }}]
+                  {{- end }}
                 turn:
                   enabled: {{ .Values.livekit.turn.enabled }}
                   udp_port: {{ .Values.livekit.turn.udpPort }}
                   domain: {{ .Values.livekit.turn.domain | quote }}
+                  {{- with .Values.livekit.nodeIp }}
+                  allow_restricted_peer_cidrs: [{{ printf "%s/%s" . (contains ":" . | ternary "128" "32") | quote }}]
+                  {{- end }}
                   {{- if gt $turnTls 0 }}
                   tls_port: {{ $turnTls }}
                   cert_file: /etc/livekit/turn/tls.crt
                   key_file: /etc/livekit/turn/tls.key
                   {{- end }}
+                token_revocation:
+                  enabled: true
                 room:
                   auto_create: false
           ports:

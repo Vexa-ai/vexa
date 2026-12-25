@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Any, Awaitable, Callable, Optional
+from typing import Any, Awaitable, Callable, Mapping, Optional
 
 from vexa_meeting_api.bots.spawn import admission_queue
 from vexa_meeting_api.bots.spawn.invocation import NO_BROWSER_PLATFORMS, PLATFORM_PROFILES
 from vexa_meeting_api.bots.spawn.shared_login import SharedLoginRefused, may_use
+from vexa_meeting_api.bots.spawn.source import SourceGrants
 
 VOICE_NOTE_PLATFORM = "voice_note"
 CALL_PLATFORM = "vexa_call"
@@ -37,10 +38,14 @@ class SpawnRequest:
     voice_agent_enabled: bool = False       # the bot may speak in the call
     automatic_leave: Optional[dict] = None
     chat_notice: Optional[str] = None       # posted in the chat when the bot is let in
+    chat_notice_first: Optional[bool] = None  # True: keep nothing before the notice is posted
     chat_stop_words: Optional[list] = None  # chat lines that make it leave
+    chat_leave_out_words: Optional[list] = None  # chat lines that leave their writer out; no recording, no raw copy
+    participant_audio: Optional[bool] = None    # send each participant's live sound to the account's saved address
     speaker_name: Optional[str] = None      # who a voice note's words are attributed to
     call_invocation: Optional[dict] = None  # a call's invocation block and its row data; its room exists already
     call_data: Optional[dict] = None
+    source: Optional[dict] = None           # an official source: {"kind", "grant"}; None joins with a browser
 
     # who it joins as: the account the route resolved, and what the caller chose ("none" asks for a guest)
     bot_account: Optional[dict] = None
@@ -67,8 +72,8 @@ class SpawnRequest:
     redis_url: Optional[str] = None
     meeting_api_url: Optional[str] = None
     token_secret: Optional[str] = None
+    source_grants: Optional[Mapping[str, SourceGrants]] = None      # how each official source is prepared
     redis_grant: Optional[Callable[[str, int, int], Awaitable[str]]] = None    # defines the bot's own Redis user
-    transcript_stream_purge: Optional[Callable[[int], Awaitable[None]]] = None
 
     voice_note_max_sec: Optional[int] = None     # set by ``checked``
     voice_note_idle_sec: Optional[int] = None
@@ -88,13 +93,15 @@ class SpawnRequest:
 
     @property
     def no_browser(self) -> bool:
-        """Nor does a platform whose bot is a service of its own: it joins a room, but opens no page."""
-        return self.no_page or self.platform in NO_BROWSER_PLATFORMS
+        """Nor does an official source, or a platform whose bot is a service of its own: it joins a room, but
+        opens no page."""
+        return self.no_page or self.source is not None or self.platform in NO_BROWSER_PLATFORMS
 
     @property
     def own_login(self) -> bool:
-        """A platform joined with a login of the deployment gets no signed-in browser profile."""
-        return self.no_page or self.platform in PLATFORM_PROFILES
+        """A platform joined with a login of the deployment, or an official source, gets no signed-in browser
+        profile."""
+        return self.no_page or self.source is not None or self.platform in PLATFORM_PROFILES
 
     @property
     def new_meeting(self) -> bool:
@@ -118,6 +125,7 @@ class SpawnRequest:
 
 def may_queue(ask: SpawnRequest, bot_context: Any) -> bool:
     """Whether a start that finds no free seat waits in the admission queue instead of being refused:
-    a new meeting with a page, from a person's own API key, with the queue on for the account."""
-    return (ask.queue_when_full and ask.admit_queued is None and not ask.no_page
+    a new meeting with a page, from a person's own API key, with the queue on for the account. A queued row
+    does not keep an official source, so such a start is refused rather than queued."""
+    return (ask.queue_when_full and ask.admit_queued is None and not ask.no_page and ask.source is None
             and ask.key_id is not None and admission_queue.enabled(bot_context))

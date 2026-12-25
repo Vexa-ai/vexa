@@ -59,7 +59,7 @@
  * violation is itself a failure, so the list cannot rot into a permanent exemption. Its length is the migration
  * backlog, and the only correct direction for it is shorter.
  */
-import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync, existsSync, realpathSync, statSync } from "node:fs";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { whereIs } from "./service-layouts.mjs";
@@ -493,8 +493,9 @@ export function refreshAllowlist(root = DEFAULT_ROOT) {
   return changed;
 }
 
-// CLI: `node shared/checks/tree/domain-doors.mjs [--json|--sites|--refresh]`
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// CLI: `node shared/checks/tree/domain-doors.mjs [--json|--sites|--refresh]`, compared by real path so a
+// run under a symlinked directory (macOS's /var) is still a run.
+if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) {
   if (process.argv.includes("--refresh")) {
     const n = refreshAllowlist();
     console.log(`refreshed ${n} informational line number(s) in ${ALLOW_PATH}`);
@@ -507,7 +508,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log(JSON.stringify(res, null, 2));
   } else {
     for (const v of res.violations) console.log(`✗ ${v.site} — ${v.from} → ${v.to} (${v.door}): ${v.why}`);
-    for (const e of res.stale) console.log(`✗ STALE allowlist entry ${e.site} (${e.door})`);
+    for (const e of res.stale) console.log(`✗ STALE allowlist entry ${e.path} (${e.door})`);
     console.log(`${res.sites.length} door sites · ${res.violations.length} violations · ${res.allowlisted} allowlisted · ${res.stale.length} stale`);
   }
   process.exit(res.violations.length || res.stale.length ? 1 : 0);

@@ -18,7 +18,7 @@ def test_bot_profile(env, signed_in, expected):
 
 def test_the_spec_names_the_signed_in_profile_only_for_an_authenticated_invocation(monkeypatch):
     monkeypatch.setenv("VEXA_SIGNED_IN_BOT_PROFILE", "meeting-bot-signed-in")
-    build = getattr(inv, "build_workload_spec", None) or getattr(inv, "workload_spec")
+    build = inv.build_workload_spec
     guest = build(workload_id="w1", invocation={"platform": "google_meet"})
     assert guest["profile"] == "meeting-bot"
     signed = build(workload_id="w2", invocation={"platform": "google_meet", "authenticated": True})

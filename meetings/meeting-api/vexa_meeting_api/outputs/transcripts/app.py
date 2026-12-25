@@ -8,6 +8,8 @@ from fastapi import APIRouter, FastAPI
 from vexa_meeting_api.doors.inbound.caller import resolve_user_id
 from vexa_meeting_api.meeting.record import router as record, router_planned as planned
 from vexa_meeting_api.meeting.record.delete import MeetingDeletion
+from vexa_meeting_api.meeting.record.erase_speaker import SpeakerErase, build_router as build_speaker_erase_router
+from vexa_meeting_api.meeting.retention.router import answer_held
 from vexa_meeting_api.meeting.sharing import router as sharing
 from vexa_meeting_api.outputs.chat import read as chat
 from vexa_meeting_api.outputs.link import build_router as build_link_router, wait_for_signal
@@ -33,6 +35,11 @@ def build_router(
     reader_email: Optional[Callable] = None,
     meeting_stopper: Optional[Callable] = None,
     meeting_deleted: Optional[Callable] = None,
+    earlier_transcripts: Optional[object] = None,
+    raw_capture: Optional[Callable] = None,
+    speaker_erased: Optional[Callable] = None,
+    recordings_store: Optional[str] = None,
+    raw_capture_deleter: Optional[Callable] = None,
 ) -> APIRouter:
     """Every route over the transcript store, as one router.
 
@@ -43,6 +50,9 @@ def build_router(
         store, redis, log_event, artifact_object_deleter=artifact_object_deleter,
         artifact_store_check=artifact_store_check, fixture_object_deleter=fixture_object_deleter,
         meeting_stopper=meeting_stopper, meeting_deleted=meeting_deleted)
+    speaker_erase = SpeakerErase(store, redis, log_event, versions=earlier_transcripts, raw_capture=raw_capture,
+                                 announce=speaker_erased, recordings_store=recordings_store,
+                                 delete_raw_capture=raw_capture_deleter)
     router = APIRouter()
     for part in (
         transcripts.build_router(store, redis, reads, log_event=log_event),
@@ -53,11 +63,14 @@ def build_router(
         record.build_router(store, log_event=log_event),
         calendar.build_router(calendar_sync_now, calendar_sync_status, log_event=log_event),
         planned.build_router(store, redis, deletion, log_event=log_event),
+        build_speaker_erase_router(speaker_erase),
         chat.build_router(store, log_event=log_event),
     ):
         router.include_router(part)
     router.erase_meeting = deletion.delete                              # type: ignore[attr-defined]
     router.complete_deferred_delete = deletion.complete_deferred        # type: ignore[attr-defined]
+    router.complete_left_deferred = deletion.complete_left_deferred      # type: ignore[attr-defined]
+    router.speaker_erase = speaker_erase                                # type: ignore[attr-defined]
     return router
 
 
@@ -92,6 +105,7 @@ def create_app(
     async def health():
         return {"status": "ok", "service": "transcription-collector"}
 
+    answer_held(app)
     app.include_router(build_router(store, redis, log_event=log_event,
                                     calendar_sync_now=calendar_sync_now,
                                     calendar_sync_status=calendar_sync_status, reader_email=reader_email))

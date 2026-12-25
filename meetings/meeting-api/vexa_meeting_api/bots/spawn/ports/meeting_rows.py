@@ -75,9 +75,11 @@ class MeetingRows(Protocol):
         a row that fails them is left alone and the answer is None. `failure_stage=None` writes no stage."""
         ...
 
-    async def merge_meeting_data(self, meeting_id: int, patch: dict, *, quiet: bool = False) -> None:
+    async def merge_meeting_data(self, meeting_id: int, patch: dict, *, quiet: bool = False,
+                                 only_if: Optional[dict] = None) -> None:
         """Merge `patch` into the row's `data` under its lock; a None value removes the key.
-        `quiet` leaves `updated_at` alone, so a sweep's own note does not make the row look alive."""
+        `quiet` leaves `updated_at` alone, so a sweep's own note does not make the row look alive.
+        With `only_if`, nothing is written unless `data` still holds each of its values."""
         ...
 
 

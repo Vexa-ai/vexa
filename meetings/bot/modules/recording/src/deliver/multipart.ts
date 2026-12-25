@@ -17,7 +17,7 @@ export interface Part {
 
 export interface MultipartBody { boundary: string; body: Buffer }
 
-/** The receiver answered outside 2xx. A 4xx is the caller's mistake, a 5xx may pass on a retry. */
+/** The receiver answered outside 2xx. Whether another try can pass is decided by isTransientUploadError (retry.ts). */
 export class UploadRejected extends Error {
   constructor(public readonly httpStatus: number | undefined, responseBody: string) {
     super(`Upload failed with status ${httpStatus}: ${responseBody}`);

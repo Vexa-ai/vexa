@@ -10,16 +10,17 @@ import {
   type TurnSourceObservation,
 } from '@vexa/mixed-pipeline';
 import type { TranscriptSink } from '../../orchestrator/ports.js';
+import { mixedLevels } from '../audio-levels.js';
 import type { BotPipeline, HintCounters, Transcribe } from '../lane.js';
 import { chunkToBotSegment } from '../segments.js';
-import { boundedDispose, STOP_TRANSCRIBE_BUDGET_MS } from '../stop-budget.js';
+import { createLaneStop, STOP_TRANSCRIBE_BUDGET_MS, type SttActivity } from '../stop-budget.js';
 
 /** The mixed-lane transcriber seam — the REAL ChunkedTranscriber in production,
  *  injectable so an offline test observes exactly what reaches the transcriber
  *  (name, KIND, tMs) without the pyannote model load. */
 export type MixedTranscriber =
   Pick<ChunkedTranscriber, 'feedAudio' | 'recordHint' | 'dispose'>
-  & Partial<Pick<ChunkedTranscriber, 'recordTransportEvent' | 'recordCaption' | 'recordRosterName' | 'recordRosterCoverage' | 'missingRanges' | 'abandon'>>;
+  & Partial<Pick<ChunkedTranscriber, 'recordTransportEvent' | 'recordCaption' | 'recordRosterName' | 'recordRosterCoverage' | 'missingRanges' | 'abandon' | 'audioLevels'>>;
 
 export type MixedTranscriberFactory = (cb: ChunkedTranscriberCallbacks) => Promise<MixedTranscriber>;
 
@@ -45,8 +46,10 @@ export function createMixedBotPipeline(
   selfName?: string,
   stopBudgetMs: number = STOP_TRANSCRIBE_BUDGET_MS,
   hintIsVerdict = false,
+  stt?: SttActivity,
 ): BotPipeline {
   let transcriber: MixedTranscriber | null = null;
+  let stopLane: ((budgetMs?: number) => Promise<void>) | undefined;
   let creating: Promise<MixedTranscriber> | null = null;
   const hintCounters: HintCounters = { received: 0, matched: 0, missed: 0 };
 
@@ -124,9 +127,11 @@ export function createMixedBotPipeline(
 
   return {
     async start() { await ensure(); },
-    async stop() {
+    async stop(budgetMs?: number) {
       const t = transcriber;
-      if (t) await boundedDispose(() => t.dispose(), stopBudgetMs, (reason) => t.abandon?.(reason));
+      if (!t) return;
+      stopLane ??= createLaneStop(() => t.dispose(), stopBudgetMs, (reason) => t.abandon?.(reason), stt);
+      await stopLane(budgetMs);
     },
     feedAudio() { /* not the mixed lane (mixed has no per-channel glow) */ },
     feedMixedAudio: (pcm, tsMs) => { transcriber?.feedAudio(pcm, tsMs); },
@@ -138,5 +143,6 @@ export function createMixedBotPipeline(
     recordRosterCoverage: (named, participants, tMs) => { transcriber?.recordRosterCoverage?.(named, participants, tMs); },
     hintCounters,
     missingRanges: () => transcriber?.missingRanges?.() ?? [],
+    audioLevels: () => mixedLevels(transcriber?.audioLevels?.()),
   };
 }

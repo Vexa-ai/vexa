@@ -92,7 +92,13 @@ async def create_token_for_user(
     token_expires_in = body.expires_in if body.expires_in is not None else expires_in
     expires_at = None
     if token_expires_in is not None and token_expires_in > 0:
-        expires_at = datetime.utcnow() + timedelta(seconds=token_expires_in)
+        try:
+            expires_at = datetime.utcnow() + timedelta(seconds=token_expires_in)
+        except OverflowError:
+            # Past the last date a timestamp can hold; nothing is minted.
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail="expires_in is past the last date an expiry can hold; "
+                                       "leave it out for a key with no end") from None
     tok = mint_key(db, user_id=user_id, scopes=scope_list, name=token_name, expires_at=expires_at)
     await db.commit()
     return TokenResponse.model_validate(tok)

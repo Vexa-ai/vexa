@@ -13,7 +13,7 @@ import { useVexaWebSocket } from "@/hooks/use-vexa-websocket";
 import { useLiveStore } from "@/stores/live-store";
 import { vexaAPI } from "@/lib/api";
 import type { Platform } from "@/types/vexa";
-import { PLATFORM_CONFIG, MEETING_STATUS_CONFIG, getSpeakerColor } from "@/types/vexa";
+import { PLATFORM_CONFIG, MEETING_STATUS_CONFIG, getSpeakerColor, needsHelp } from "@/types/vexa";
 import { cn } from "@/lib/utils";
 import { DocsLink } from "@/components/docs/docs-link";
 
@@ -71,7 +71,7 @@ export function LiveSession({ platform, nativeId, onEnd }: LiveSessionProps) {
   const statusConfig = botStatus ? MEETING_STATUS_CONFIG[botStatus] : null;
 
   // Check if meeting is still active
-  const isActive = botStatus === "active" || botStatus === "joining" || botStatus === "awaiting_admission";
+  const isActive = botStatus === "active" || needsHelp(botStatus) || botStatus === "joining" || botStatus === "awaiting_admission";
 
   return (
     <div className="space-y-4">

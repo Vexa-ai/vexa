@@ -29,7 +29,7 @@ async def set_user_webhook(webhook_update: WebhookUpdate,
         except SSRFError as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
     data = dict(user.data or {})
-    data["webhook_url"] = webhook_update.webhook_url
+    data["webhook_url"] = url
     if webhook_update.webhook_secret:
         data["webhook_secret"] = webhook_update.webhook_secret
     if webhook_update.webhook_events is not None:
