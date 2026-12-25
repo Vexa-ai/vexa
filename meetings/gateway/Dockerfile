@@ -1,16 +1,12 @@
 # syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 # Gateway — the production edge: auth · routing · /ws fan-out.
 #
-# BUILD CONTEXT: THE REPOSITORY ROOT (root .dockerignore keeps it light), like
-# meeting-api. It was this service's own directory until the edge stopped owning its route table:
-# `route_table/manifest.py` assembles the table from each domain's `routes.v1.json`, read BY PATH at
-# import, so the image must carry the manifests of the domains it fronts — and a narrow context
-# cannot reach them. Same reason meeting-api builds from the root and COPYs the five sealed
-# contract files it loads. A missing manifest is not a degraded gateway: the process refuses to
-# start, which is correct and is exactly how this was found (compose stack, gateway unhealthy).
+# Context: the repository root (the root .dockerignore keeps it light), like meeting-api. The image
+# carries the routes.v1.json of each service the Gateway fronts, at its repository path:
+# `route_table/manifest.py` reads them at start, and a missing one stops the start.
 FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 
-# uv via PyPI (ghcr.io is unreachable in this build env) — pinned for deterministic resolves.
+# uv from PyPI, pinned so that every resolve is the same.
 RUN pip install --no-cache-dir uv==0.13.4
 
 ENV UV_LINK_MODE=copy \
