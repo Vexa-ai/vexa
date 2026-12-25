@@ -50,3 +50,48 @@ def test_a_hung_loop_is_not_ready_either():
 async def test_the_question_fails_when_nothing_listens():
     with pytest.raises(Exception):
         await database_probe("postgresql+asyncpg://nobody@127.0.0.1:1/none")()
+
+
+class _Connection:
+    def __init__(self, answer):
+        self.answer, self.asked = answer, []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def execute(self, statement):
+        self.asked.append(str(statement))
+        answer = self.answer
+
+        class _Result:
+            def scalar(self):
+                return answer
+        return _Result()
+
+
+@pytest.mark.parametrize("answer", [False, None])
+async def test_it_is_not_ready_before_the_schema_step_made_the_hold_functions(monkeypatch, answer):
+    import sqlalchemy.ext.asyncio as engines
+
+    from vexa_shared.meeting_tables.legal_hold import HOLD_FUNCTIONS_MADE
+
+    connection = _Connection(answer)
+    monkeypatch.setattr(engines, "create_async_engine",
+                        lambda *a, **k: type("E", (), {"connect": lambda self: connection})())
+    ask = database_probe("postgresql+asyncpg://db/vexa", serves_when=HOLD_FUNCTIONS_MADE)
+    with pytest.raises(LookupError):
+        await ask()
+    assert connection.asked == [HOLD_FUNCTIONS_MADE]
+    connection.answer = True
+    await ask()
+
+
+def test_the_service_asks_for_the_hold_functions_before_it_serves():
+    import inspect
+
+    from vexa_meeting_api.boot import wiring
+
+    assert "serves_when=HOLD_FUNCTIONS_MADE" in inspect.getsource(wiring)

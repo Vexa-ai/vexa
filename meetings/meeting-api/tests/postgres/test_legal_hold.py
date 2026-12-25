@@ -281,3 +281,11 @@ async def test_a_deletion_that_waits_is_listed_once_the_hold_is_lifted(db):
     assert await db.waiting_for_hold() == []
     await db.lift_hold(hold["id"], lifted_by=1)
     assert await db.waiting_for_hold() == [{"id": mid, "user_id": USER}]
+
+
+async def test_the_readiness_question_sees_the_hold_functions(db):
+    from vexa_shared.meeting_tables.legal_hold import HOLD_FUNCTIONS_MADE
+
+    assert (await db.sql(HOLD_FUNCTIONS_MADE))[0][0] is True
+    await db.sql("DROP FUNCTION account_held(integer)")
+    assert (await db.sql(HOLD_FUNCTIONS_MADE))[0][0] is False
