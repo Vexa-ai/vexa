@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.attributes import flag_modified
 
 from vexa_meeting_api.bots.spawn.errors import (
-    DuplicateMeeting, MaxBotsExceeded, MeetingStopped, stopped_reopen_detail,
+    DuplicateMeeting, MaxBotsExceeded, MeetingStopped, RoomStillLeaving, stopped_reopen_detail,
 )
 from vexa_meeting_api.bots.spawn.hot_launches import claim_earlier_run, mark_trail, merge_data
 from vexa_meeting_api.bots.spawn.planned_claim import claimed_plan_data
@@ -20,6 +20,7 @@ from vexa_meeting_api.bots.spawn.sql.seats import (
 )
 from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT
 from vexa_meeting_api.meeting.tables.models import Meeting, new_session
+from vexa_meeting_api.bots.spawn.sql.seats import account_turn
 
 
 class SqlAdmissionQueue:
@@ -43,19 +44,21 @@ class SqlAdmissionQueue:
         (``admission_queue.py``), under the per-account lock and with the same dedup as a start: an open bot
         or a queued request for the room is a ``DuplicateMeeting``; a planned row for the room is
         moved to ``queued`` instead of writing a second row. No session, no seat."""
-        async with self._session_factory() as db, account_lock(db, user_id):
+        async with account_turn(user_id) as wait_s, self._session_factory() as db, account_lock(db, user_id, wait_s):
             ended = await end_stale_in_room(db, user_id, platform, native_meeting_id)
             dup = (await db.execute(
-                select(Meeting.id).where(
+                select(Meeting.status).where(
                     Meeting.user_id == user_id,
                     Meeting.platform == platform,
                     Meeting.platform_specific_id == native_meeting_id,
-                    Meeting.status.in_((*SEAT_STATUSES, "queued")),
+                    Meeting.status.in_((*SEAT_STATUSES, "queued", "stopping")),
                 )
-            )).scalars().first()
-            if dup is not None:
+            )).scalars().all()
+            if any(status != "stopping" for status in dup):
                 raise DuplicateMeeting(
                     f"An active meeting already exists for {platform}/{native_meeting_id}")
+            if dup:
+                raise RoomStillLeaving(platform, native_meeting_id)
             if max_queued is not None:
                 waiting = int((await db.execute(
                     select(func.count()).select_from(Meeting).where(
@@ -111,7 +114,7 @@ class SqlAdmissionQueue:
         queued (stopped, expired) is a ``DuplicateMeeting``, a stopped one ``MeetingStopped``."""
         if max_concurrent is not None and max_concurrent <= 0:
             raise MaxBotsExceeded(user_id, max_concurrent)
-        async with self._session_factory() as db, account_lock(db, user_id):
+        async with account_turn(user_id) as wait_s, self._session_factory() as db, account_lock(db, user_id, wait_s):
             m = (await db.execute(
                 select(Meeting).where(Meeting.id == meeting_id, Meeting.user_id == user_id).with_for_update()
             )).scalars().first()

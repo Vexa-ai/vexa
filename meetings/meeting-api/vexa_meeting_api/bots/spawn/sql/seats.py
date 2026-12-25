@@ -1,6 +1,7 @@
 """Seats, the Postgres side. The account lock is a Postgres advisory lock; a unique partial index backs the dedup."""
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Optional
@@ -10,7 +11,8 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm.attributes import flag_modified
 
 from vexa_meeting_api.bots.spawn.errors import (
-    AuthSessionBusy, DuplicateMeeting, MaxBotsExceeded, MeetingStopped, StartsBusy, stopped_reopen_detail,
+    AuthSessionBusy, DuplicateMeeting, MaxBotsExceeded, MeetingStopped, RoomStillLeaving, StartsBusy,
+    stopped_reopen_detail,
 )
 from vexa_meeting_api.bots.spawn.hot_launches import (
     archive_completion, archive_hot_launch, claim_earlier_run, mark_trail, merge_data, newest_used,
@@ -24,8 +26,38 @@ from vexa_meeting_api.bots.spawn.stop_timing import STOP_REQUESTED_AT
 from vexa_meeting_api.meeting.tables.stale_requested import stale_requested
 from vexa_meeting_api.meeting.tables.models import Meeting, new_session
 
-#: How long a start waits for another start of its account before it answers 503.
-ACCOUNT_LOCK_WAIT = "10s"
+#: How long a start waits for other starts of its account, in this process and in the database together,
+#: before it answers 503.
+ACCOUNT_WAIT_S = 10.0
+
+#: This process's starts of each account, one at a time: the lock, and how many hold it or wait for it.
+_turns: dict[int, tuple[asyncio.Lock, int]] = {}
+
+
+@asynccontextmanager
+async def account_turn(user_id):
+    """This process's starts of one account, one at a time, before any of them takes a database connection.
+    Only the one whose turn it is waits on ``account_lock`` holding a connection, so a burst of one account's
+    starts holds one connection of this process's pool, not one each. Yields the seconds left of
+    ``ACCOUNT_WAIT_S``, which ``account_lock`` waits at most; raises ``StartsBusy`` when none are left."""
+    deadline = asyncio.get_running_loop().time() + ACCOUNT_WAIT_S
+    lock, users = _turns.get(user_id) or (asyncio.Lock(), 0)
+    _turns[user_id] = (lock, users + 1)
+    try:
+        try:
+            await asyncio.wait_for(lock.acquire(), ACCOUNT_WAIT_S)
+        except asyncio.TimeoutError as e:
+            raise StartsBusy("Another start of this account is still being counted; retry shortly") from e
+        try:
+            yield deadline - asyncio.get_running_loop().time()
+        finally:
+            lock.release()
+    finally:
+        lock, users = _turns[user_id]
+        if users > 1:
+            _turns[user_id] = (lock, users - 1)
+        else:
+            del _turns[user_id]
 
 
 async def count_seats(db, user_id, exclude_meeting_id=None) -> int:
@@ -41,11 +73,11 @@ async def count_seats(db, user_id, exclude_meeting_id=None) -> int:
 
 
 @asynccontextmanager
-async def account_lock(db, user_id):
+async def account_lock(db, user_id, wait_s):
     """The caller's transaction under the per-user advisory lock (freed at its end). It waits at most
-    ``ACCOUNT_LOCK_WAIT`` for this or any later lock, then raises ``StartsBusy``."""
+    ``wait_s`` (at least a millisecond) for this or any later lock, then raises ``StartsBusy``."""
     try:
-        await db.execute(text(f"SET LOCAL lock_timeout = '{ACCOUNT_LOCK_WAIT}'"))
+        await db.execute(text(f"SET LOCAL lock_timeout = '{max(1, int(wait_s * 1000))}ms'"))
         # asyncpg needs a bound int param (not a literal-format string), so bind it explicitly.
         await db.execute(
             text("SELECT pg_advisory_xact_lock(:uid)").bindparams(bindparam("uid", user_id)))
@@ -123,19 +155,22 @@ def _taken(platform, native_meeting_id) -> str:
 
 
 async def _refuse_taken_room(db, user_id, platform, native_meeting_id) -> None:
-    """``DuplicateMeeting`` when the account has an open row for the room, read under its lock."""
+    """``DuplicateMeeting`` when the account has an open row for the room, read under its lock;
+    ``RoomStillLeaving`` when that row's bot is leaving, which the unique index counts as open too."""
     dup = (
         await db.execute(
-            select(Meeting.id).where(
+            select(Meeting.status).where(
                 Meeting.user_id == user_id,
                 Meeting.platform == platform,
                 Meeting.platform_specific_id == native_meeting_id,
-                Meeting.status.in_(SEAT_STATUSES),
+                Meeting.status.in_((*SEAT_STATUSES, "stopping")),
             )
         )
-    ).scalars().first()
-    if dup is not None:
+    ).scalars().all()
+    if any(status in SEAT_STATUSES for status in dup):
         raise DuplicateMeeting(_taken(platform, native_meeting_id))
+    if dup:
+        raise RoomStillLeaving(platform, native_meeting_id)
 
 
 async def _claim_planned_row(db, user_id, platform, native_meeting_id, data, *, claimed_at,
@@ -238,7 +273,7 @@ class SqlSeats:
             raise MaxBotsExceeded(user_id, max_concurrent)
 
         # Per-user serialization: hold the advisory lock for the whole transaction.
-        async with self._session_factory() as db, account_lock(db, user_id):
+        async with account_turn(user_id) as wait_s, self._session_factory() as db, account_lock(db, user_id, wait_s):
             # A stale `requested` row has no bot, and this start ends it; any other open row takes the room.
             ended = await end_stale_in_room(db, user_id, platform, native_meeting_id)
             await _refuse_taken_room(db, user_id, platform, native_meeting_id)
@@ -267,7 +302,7 @@ class SqlSeats:
     ) -> dict:
         # The per-user lock create_meeting_guarded takes, before the row lock: a continued run is a
         # start, and starts of one account are counted one at a time.
-        async with self._session_factory() as db, account_lock(db, user_id):
+        async with account_turn(user_id) as wait_s, self._session_factory() as db, account_lock(db, user_id, wait_s):
             await require_free_seat(db, user_id, max_concurrent, exclude_meeting_id=meeting_id)
             m = (
                 await db.execute(

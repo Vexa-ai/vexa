@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Optional
 
 from vexa_meeting_api.bots.spawn.errors import (
-    DuplicateMeeting, MaxBotsExceeded, MeetingStopped, stopped_reopen_detail,
+    DuplicateMeeting, MaxBotsExceeded, MeetingStopped, RoomStillLeaving, stopped_reopen_detail,
 )
 from vexa_meeting_api.bots.spawn.fakes.meeting_rows import MeetingTable
 from vexa_meeting_api.bots.spawn.fakes.seats import end_stale_in_room, require_free_seat
@@ -41,6 +41,9 @@ class InMemoryAdmissionQueue:
                          or (m["status"] in SEAT_STATUSES and not self._table.is_stale_requested(m)))):
                 raise DuplicateMeeting(
                     f"An active meeting already exists for {platform}/{native_meeting_id}")
+        if any((m["user_id"], m["platform"], m["native_meeting_id"]) == room and m["status"] == "stopping"
+               for m in self._table.meetings.values()):
+            raise RoomStillLeaving(platform, native_meeting_id)
         if max_queued is not None and sum(
                 1 for m in self._table.meetings.values()
                 if m["user_id"] == user_id and m["status"] == "queued") >= max_queued:

@@ -269,7 +269,7 @@ def test_a_start_that_waits_too_long_for_the_account_answers_503(monkeypatch, co
 
     from vexa_meeting_api.bots.spawn.sql import seats
 
-    monkeypatch.setattr(seats, "ACCOUNT_LOCK_WAIT", "200ms")
+    monkeypatch.setattr(seats, "ACCOUNT_WAIT_S", 0.2)
 
     async def body(c):
         await c.row("aaa-aaaa-aaa", status="completed")

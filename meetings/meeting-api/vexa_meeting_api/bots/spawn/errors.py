@@ -137,3 +137,15 @@ class DuplicateMeeting(Exception):
     Raised by ``MeetingRepo.create_meeting_guarded`` (the atomic dedup) — either because the in-txn
     dedup query found an active row, or because the unique partial index on active rows rejected the
     concurrent insert (the DB-level backstop). Re-exported from ``service`` for the router's mapping."""
+
+
+class RoomStillLeaving(DuplicateMeeting):
+    """The account's bot for this room is still leaving it (``stopping``) → HTTP 409 with ``Retry-After``.
+    The room is free for a new start once that bot has left, so the caller asks again after the wait."""
+
+    #: The seconds a caller is told to wait. A bot usually leaves within it; one that does not is answered again.
+    RETRY_AFTER_S = 10
+
+    def __init__(self, platform: str, native_meeting_id: str):
+        super().__init__(f"The bot of your earlier meeting for {platform}/{native_meeting_id} is still leaving; "
+                         f"retry in {self.RETRY_AFTER_S} seconds")
