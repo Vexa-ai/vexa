@@ -519,12 +519,12 @@ function applyOrder(entries, order) {
 function orderOf(model) { return (model && model.entries || []).filter(movable).map(orderKey) }
 
 // ── one Pins over a person's sign-ins ──────────────────────────────────────────────────────────────────
-// The group the viewer marked as all their sign-ins (its body says sign_ins: true): their Pins live in its key space, so each
-// sign-in reads and writes the same pins, order, theme. A sign-in's own Pins from before is read beside it, and what only it
-// holds is carried over once (carry: the writes, which the frame sends); until then nothing it pinned goes missing
-function signInsGroup(who) {
-  const g = (who && who.groups || []).filter(function (x) { const b = bodyOf(x.body); return b && b.sign_ins === true })[0];
-  return g ? String(g.id) : null;
+// The group the viewer marked as all their sign-ins, as pages.js finds it: their Pins live in its key
+// space, so each sign-in reads and writes the same pins, order, theme. A sign-in's own Pins from before is read beside it, and what
+// only it holds is carried over once (carry: the writes, which the frame sends); until then nothing it pinned goes missing
+function signInsGroup(brain, who) {
+  const pages = typeof module !== "undefined" ? require("./pages.js") : typeof shellPages === "object" ? shellPages : null;
+  return pages && typeof pages.signIns === "function" ? pages.signIns(brain, who) : Promise.resolve(null);
 }
 const CARRIED = ["pin_order", "unpinned", "theme", "use", "workspace", "placed"];
 function joinPins(mine, shared, caller) {
@@ -592,8 +592,7 @@ async function sidebar(brain, early) {
   // the viewer, their pins and the Installed records are read at once; nothing waits on another read it does not need
   const whoP = brain.whoami(), mineP = brain.own(PINS_KEY, { fact_kinds: PIN_FACTS });
   // with a sign-ins group: its Pins, in its key space, are every sign-in's own
-  const sharedP = whoP.then(function (who) {
-    const g = signInsGroup(who);
+  const sharedP = whoP.then(function (who) { return signInsGroup(brain, who) }).then(function (g) {
     if (!g || typeof brain.inSpace !== "function") return { group: null, pins: null };
     return brain.inSpace(PINS_KEY, g, { fact_kinds: PIN_FACTS }).then(function (r) { return { group: g, pins: r || null } });
   });

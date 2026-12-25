@@ -29,33 +29,35 @@
 
   // a record from one stage to another, as the viewer: its Flow's move between them when it has one, with a moved fact; and, in the
   // same batch, the job an agent takes to do what was pressed
-  // the viewer's sign-ins group (its body says sign_ins: true): a job pressed from any of their sign-ins is filed in its key space,
-  // so the group can change it and each sign-in's agent sees and claims it. None, or no whoami: the job is filed with no group.
-  // Whoever writes a group's body can set the flag, so a flagged group counts only when it is the caller's own: the
-  // caller made it, or every member is the caller or a Person with the caller's email. A team group with anyone else in it never
-  // does, so no team-mate sees a job pressed here. Anything that can't be read counts as not own.
+  // the viewer's sign-ins group (its body says sign_ins: true), the one place the Shell finds it: a job pressed from any of their
+  // sign-ins is filed in its key space, the sidebar keeps their Pins there and the panel its presence (sidebar.js, presence.js).
+  // None, or no whoami: no group. Whoever writes a group's body can set the flag, so a flagged group counts only when it is the
+  // caller's own: the caller made it, or every member is the caller or a Person with the caller's email. A team group with anyone
+  // else in it never does. Anything that can't be read counts as not own.
   function parsed(b) { if (typeof b === "string") { try { return JSON.parse(b) } catch (e) { return null } } return b && typeof b === "object" ? b : null }
   function emailOf(b) { var e = (parsed(b) || {}).email; return typeof e === "string" && e.trim() ? e.trim().toLowerCase() : null }
-  function ownGroup(x, id, caller, mail) {
-    if (!x.brain.byId) return Promise.resolve(false);
-    return x.brain.byId(id).then(function (g) {
+  function ownGroup(brain, id, caller, mail) {
+    if (!brain.byId) return Promise.resolve(false);
+    return Promise.resolve(brain.byId(id)).then(function (g) {
       if (!g) return false;
       if (caller && String(g.by) === caller) return true;
-      if (!mail || !x.brain.members) return false;
-      return x.brain.members(id).then(function (ids) {
+      if (!mail || !brain.members) return false;
+      return Promise.resolve(brain.members(id)).then(function (ids) {
         var others = (ids || []).map(String).filter(function (m) { return m !== caller });
         if (!others.length) return false;
-        return Promise.all(others.map(function (m) { return x.brain.byId(m).then(function (r) { return !!r && emailOf(r.body) === mail }) }))
+        return Promise.all(others.map(function (m) { return Promise.resolve(brain.byId(m)).then(function (r) { return !!r && emailOf(r.body) === mail }) }))
           .then(function (ok) { return ok.every(Boolean) });
       });
     }).catch(function () { return false });
   }
-  function signIns(x) {
-    if (!x.brain.whoami) return Promise.resolve(null);
-    return x.brain.whoami().then(function (w) {
-      var caller = w && w.caller ? String(w.caller) : null, mail = emailOf(w && w.node && w.node.body);
-      var flagged = ((w && w.groups) || []).filter(function (y) { var b = parsed(y.body); return b && b.sign_ins === true }).map(function (y) { return String(y.id) });
-      return flagged.reduce(function (p, id) { return p.then(function (got) { return got || ownGroup(x, id, caller, mail).then(function (ok) { return ok ? id : null }) }) }, Promise.resolve(null));
+  // who: whoami's answer when the caller has it already, else it is asked here; over MCP the caller is person
+  function signIns(brain, who) {
+    if (!brain) return Promise.resolve(null);
+    var whoP = who !== undefined ? Promise.resolve(who) : brain.whoami ? Promise.resolve(brain.whoami()) : Promise.resolve(null);
+    return whoP.then(function (w) {
+      var c = w && (w.caller || w.person), caller = c ? String(c) : null, mail = emailOf(w && w.node && w.node.body);
+      var flagged = ((w && w.groups) || []).filter(function (y) { var b = y && parsed(y.body); return b && b.sign_ins === true }).map(function (y) { return String(y.id) });
+      return flagged.reduce(function (p, id) { return p.then(function (got) { return got || ownGroup(brain, id, caller, mail).then(function (ok) { return ok ? id : null }) }) }, Promise.resolve(null));
     }).catch(function () { return null });
   }
   function jobNode(x, rec, job, group) {
@@ -64,7 +66,7 @@
     return n;
   }
   function move(x, rec, to, more, job) {
-    return Promise.all([x.brain.flow(rec.body.kind), job ? signIns(x) : null]).then(function (both) {
+    return Promise.all([x.brain.flow(rec.body.kind), job ? signIns(x.brain) : null]).then(function (both) {
       var f = both[0], group = both[1];
       var field = (f && f.field) || "stage", from = rec.body[field], name = null;
       if (f) {
@@ -290,5 +292,5 @@
     return d;
   }
 
-  return { concerns: concerns, nextsteps: nextsteps, move: move, forget: function () { OPEN = {}; LAST = {}; TRUST = {} } };
+  return { concerns: concerns, nextsteps: nextsteps, move: move, signIns: signIns, forget: function () { OPEN = {}; LAST = {}; TRUST = {} } };
 });
