@@ -13,22 +13,25 @@ export function createCallJoinDriver(): JoinDriver {
   return {
     async join() { return 'admitted'; },
     onRemoval() { return () => { /* the room's end arrives through the source */ }; },
-    async leave() { /* the pipeline's stop leaves the room */ },
+    async leave() { /* the pipeline's capture stop leaves the room */ },
     async withdraw() { /* nothing to withdraw */ },
   };
 }
 
 /** The orchestrator's Pipeline over a call: the lane first, then the room; on stop the room is left
- *  before the lane flushes its last turn. */
+ *  before the lane flushes its last turn. Leaving the room is the capture's stop, and it happens once. */
 export function createCallPipeline(deps: { source: Pick<CallSource, 'start' | 'stop'>; engine: Pipeline }): Pipeline {
+  let left: Promise<void> | undefined;
+  const leaveRoom = (): Promise<void> => (left ??= deps.source.stop());
   return {
     async start() {
       await deps.engine.start();
       await deps.source.start();
     },
     async stop(budgetMs?: number) {
-      await stopSourceThenEngine(() => deps.source.stop(), deps.engine, budgetMs);
+      await stopSourceThenEngine(leaveRoom, deps.engine, budgetMs);
     },
+    async stopCapture() { await leaveRoom(); },
   };
 }
 

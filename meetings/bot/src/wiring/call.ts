@@ -10,24 +10,26 @@ import { createActDispatch } from '../orchestrator/act-dispatch.js';
 import { callMaxActiveMs, createCallJoinDriver, createCallPipeline, createCallSource } from '../orchestrator/call/index.js';
 import { guardLiveKitServer } from '../adapters/livekit-guarded.js';
 import { createLiveKitRoom, type LiveKitSdk } from '../adapters/livekit-room.js';
+import type { CallRoom } from '../orchestrator/call/room.js';
 import { feedUntilRefused } from '../refusal/after-refusal.js';
 import { createRefusalGate } from '../refusal/gate.js';
 import { pagelessControllers } from './meeting-backend.js';
 import { engineFor, sourceDrivenAloneness, type SessionParts, type WiredSession } from './session.js';
 
-export async function wireCall(inv: Invocation, call: NonNullable<Invocation['call']>, parts: SessionParts): Promise<WiredSession> {
+export async function wireCall(
+  inv: Invocation, call: NonNullable<Invocation['call']>, parts: SessionParts, room?: CallRoom,
+): Promise<WiredSession> {
   const { plane } = parts;
   const gate = createRefusalGate();
   const engine = engineFor(inv, parts, { gate });
-  // Imported on demand: only a call needs it.
-  const sdk = (await import('@livekit/rtc-node')) as unknown as LiveKitSdk;
   const aloneness = sourceDrivenAloneness();
   feedUntilRefused(gate, engine);
   const log = (m: string) => console.log(m);
   const guarded = call.ownServer ? await guardLiveKitServer({ url: call.url, allow: inv.meetingHostAllow, log }) : undefined;
   const source = createCallSource({
-    room: createLiveKitRoom({
-      sdk, url: guarded?.url ?? call.url, token: call.token, log,
+    room: room ?? createLiveKitRoom({
+      // Imported on demand: only a call needs it.
+      sdk: (await import('@livekit/rtc-node')) as unknown as LiveKitSdk, url: guarded?.url ?? call.url, token: call.token, log,
       screenShareAudio: call.screenShareAudio !== false,
     }),
     feed: (channel, name, pcm, tsMs, key) => gate.offer({ channel, name, nameSource: 'platform', key, pcm, tsMs }),

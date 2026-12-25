@@ -12,13 +12,10 @@ export const PIPELINE_STOP_BOUND_MS = 60_000;
 
 /** The longest the teardown waits for an engine stopped with no termination signal: the engine waits as long as the
  *  speech service answers the words it is owed, and ends by itself once nothing is on its way; past this bound the
- *  running stop is given UNSIGNALLED_STOP_CUT_MS, in which it records what is still owed as missing. A bot that still
- *  is in the call while it waits (no capture of its own to stop first) waits only for an end nobody asked for. */
+ *  running stop is given UNSIGNALLED_STOP_CUT_MS, in which it records what is still owed as missing. Every wiring
+ *  stops its capture and leaves first, so this wait is never spent inside a meeting. */
 export const UNSIGNALLED_STOP_BOUND_MS = 120_000;
 
-/** Ends a person asked for: a stop through the API or its signal, the stop word or a participant's no in the chat,
- *  and the host's removal. A bot that would wait inside the call leaves at once instead. */
-const ASKED_ENDS: ReadonlySet<CompletionReason> = new Set<CompletionReason>(['stopped', 'evicted']);
 export const UNSIGNALLED_STOP_CUT_MS = 2_000;
 
 /** The longest the teardown waits for the platform leave, so a slow one cannot push the recording flush and
@@ -83,7 +80,7 @@ export async function tearDown(
   const handOff = endBy === undefined
     ? signalToStop(deps.pipeline, deadline, () => LEAVE_BOUND_MS + REPORT_RESERVE_MS) : { done() { /* */ } };
   if (endBy === undefined) {
-    await waitOrCut(deps.pipeline, stop, ASKED_ENDS.has(active.reason) ? 0 : UNSIGNALLED_STOP_BOUND_MS, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
+    await waitOrCut(deps.pipeline, stop, UNSIGNALLED_STOP_BOUND_MS, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
   }
   else await within(stop, PIPELINE_STOP_BOUND_MS, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
   handOff.done();

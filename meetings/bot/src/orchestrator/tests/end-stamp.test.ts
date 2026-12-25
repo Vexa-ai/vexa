@@ -16,8 +16,7 @@ let failed = 0;
 const check = (name: string, cond: boolean, detail = '') => { console.log(`  ${cond ? '✅' : '❌'} ${name}${cond ? '' : '  — ' + detail}`); if (!cond) failed++; };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type How = 'asked to stop' | 'leave never settles' | 'page crashed' | 'engine first' | 'engine first, slow speech'
-  | 'in call: stopped through the API' | 'in call: stop word' | 'in call: removed by the host';
+type How = 'asked to stop' | 'leave never settles' | 'page crashed' | 'engine first' | 'engine first, slow speech';
 
 async function meeting(how: How) {
   const inv = { platform: 'google_meet', meetingUrl: 'https://meet.example.test/a', botName: 'B', connectionId: 'conn-stamp',
@@ -25,11 +24,10 @@ async function meeting(how: How) {
   const events: Array<LifecycleEvent & { at: number }> = [];
   const lifecycle: LifecycleSink = { async emit(e) { events.push({ ...e, at: Date.now() }); } };
   let leftAt = -1;
-  let removed: () => void = () => { /* */ };
   let endBegan = -1;
   const join: JoinDriver = {
     async join(report) { await report('active'); return 'admitted'; },
-    onRemoval(cb) { removed = cb; return () => {}; },
+    onRemoval() { return () => {}; },
     async leave() {
       if (how === 'leave never settles') await new Promise(() => { /* never */ });
       await sleep(3_000); leftAt = Date.now();
@@ -39,9 +37,9 @@ async function meeting(how: How) {
   // The speech service answers what is owed 60 s after the stop; the store takes 80 s for the last chunks.
   const pipeline = {
     async start() { /* */ },
-    ...(how.startsWith('engine first') || how.startsWith('in call') ? {} : { async stopCapture() { endBegan = endBegan < 0 ? Date.now() : endBegan; } }),
+    ...(how.startsWith('engine first') ? {} : { async stopCapture() { endBegan = endBegan < 0 ? Date.now() : endBegan; } }),
     // With a slow speech service the engine's words come 5 min after the stop.
-    async stop(budgetMs?: number) { await sleep((how === 'engine first, slow speech' || how.startsWith('in call')) && budgetMs === undefined ? 300_000 : 60_000); },
+    async stop(budgetMs?: number) { await sleep(how === 'engine first, slow speech' && budgetMs === undefined ? 300_000 : 60_000); },
   };
   const recording = { close: () => sleep(80_000) };
   let crash: ((text: string) => void) | undefined;
@@ -57,8 +55,6 @@ async function meeting(how: How) {
   const stopAt = Date.now();
   if (how === 'page crashed' && crash) crash('page crashed');
   else if (how === 'engine first, slow speech') alone();
-  else if (how === 'in call: removed by the host') removed();
-  else if (how === 'in call: stop word') o.stop('stopped', 'stop word');
   else o.stop('stopped');
   await runP;
   const done = events.find((e) => e.status === 'completed');
@@ -80,13 +76,8 @@ async function main(): Promise<void> {
     && never.reported - never.stamp >= 60_000, JSON.stringify(never));
 
   const slowInCall = await meeting('engine first, slow speech');
-  check('a bot that waits in the call, left alone: with a slow speech service it leaves within 2 min', slowInCall.leftAt - slowInCall.stopAt <= 130_000,
+  check('a pipeline with no capture of its own to stop: with a slow speech service it leaves within 2 min', slowInCall.leftAt - slowInCall.stopAt <= 130_000,
     JSON.stringify(slowInCall));
-
-  for (const how of ['in call: stopped through the API', 'in call: stop word', 'in call: removed by the host'] as const) {
-    const m = await meeting(how);
-    check(`${how}: with a slow speech service the bot leaves at once`, m.leftAt > 0 && m.leftAt - m.stopAt <= 10_000, JSON.stringify(m));
-  }
 
   const crashed = await meeting('page crashed');
   check('a crashed page: the end is stamped when the end began', Math.abs(crashed.stamp - crashed.stopAt) <= 1_000
