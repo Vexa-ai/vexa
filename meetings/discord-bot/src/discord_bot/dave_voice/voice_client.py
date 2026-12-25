@@ -70,14 +70,12 @@ class DAVEVoiceClient:
     def _on_speaking(self, user_id, ssrc):
         self.mls.recognized_user_ids.add(str(user_id))
         self.ssrc_to_user[ssrc] = user_id
-        if self.dave_version >= 1:
-            self.mls.refresh_ratchets(self.ssrc_to_user)
+        self.mls.refresh_ratchets(self.ssrc_to_user)
 
     def _on_clients_connect(self, user_ids: list[int]) -> None:
         for u in user_ids:
             self.mls.recognized_user_ids.add(str(u))
-        if self.dave_version >= 1:
-            self.mls.refresh_ratchets(self.ssrc_to_user)
+        self.mls.refresh_ratchets(self.ssrc_to_user)
 
     def _on_client_disconnect(self, user_id: int) -> None:
         self.mls.recognized_user_ids.discard(str(user_id))
@@ -88,15 +86,13 @@ class DAVEVoiceClient:
             self.opus.reset(ssrc)
 
     def _on_execute(self, transition_id):
-        if self.dave_version >= 1:
-            self.mls.refresh_ratchets(self.ssrc_to_user)
+        self.mls.refresh_ratchets(self.ssrc_to_user)
 
     def _on_mls_change(self):
         # Fired after a commit/welcome advances the MLS epoch (incl. tid=0 immediate
         # transitions that send no op22). Wire each established sender's key ratchet
         # into its Decryptor now that the group has exported keys.
-        if self.dave_version >= 1:
-            self.mls.refresh_ratchets(self.ssrc_to_user)
+        self.mls.refresh_ratchets(self.ssrc_to_user)
 
     def _on_prepare_passthrough(self):
         for ssrc in list(self.mls.decryptors):

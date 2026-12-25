@@ -20,6 +20,7 @@ import asyncio
 import logging
 import os
 import signal
+import socket
 from typing import Any, Callable, Optional
 
 import discord
@@ -43,11 +44,22 @@ logging.getLogger("dave").setLevel(logging.CRITICAL)
 FLUSH_POLL_S = 0.2  # matches the bridge's flusher tick
 ALONE_POLL_S = 5.0  # channel-roster poll for leave-on-empty-channel
 VOICE_START_S = 30.0  # the voice handshake, end to end
+#: How long one request to the speech service may wait, unless BOT_STT_TIMEOUT_SEC says otherwise (at least 20 s),
+#: as for the browser bot.
+STT_TIMEOUT_S = 90.0
+MIN_STT_TIMEOUT_S = 20.0
+#: How long a stopping bot waits for its last utterances to be transcribed, as the browser bot's. meeting-api
+#: deletes a stopping bot after its stop grace (45 s by default); the rest is left for the end to be reported.
+STOP_TRANSCRIBE_BUDGET_S = 25.0
 #: The hard end of a session, as the browser bot's (BOT_MAX_ACTIVE_MS, default 4 h).
 DEFAULT_MAX_ACTIVE_MS = 4 * 60 * 60 * 1000
 #: Discord closes the voice socket with it when the bot is disconnected from the channel by a person,
 #: moved, or the channel is deleted.
 DISCONNECTED_FROM_CHANNEL = 4014
+#: TCP keepalive on the Redis connection (idle, interval, count): a link that dies without a word, as when Redis's
+#: node is lost, ends in an error after about 25 s, and the command listener then listens again.
+REDIS_KEEPALIVE = {opt: value for name, value in (("TCP_KEEPIDLE", 10), ("TCP_KEEPINTVL", 5), ("TCP_KEEPCNT", 3))
+                   if (opt := getattr(socket, name, None)) is not None}
 
 
 def _log(message: str) -> None:
@@ -72,6 +84,10 @@ async def _name_for(guild: discord.Guild, cache: dict[int, str], user_id: int) -
     name = member.display_name if member else str(user_id)
     cache[user_id] = name
     return name
+
+
+def _redis_client(url: str) -> redis_asyncio.Redis:
+    return redis_asyncio.from_url(url, socket_keepalive=True, socket_keepalive_options=REDIS_KEEPALIVE)
 
 
 def _non_bot_member_count(channel: discord.VoiceChannel, own_id: int) -> int:
@@ -115,25 +131,33 @@ async def run(env: Optional[dict[str, str]] = None) -> int:
         _log(f"FATAL {e}")
         return 1
 
-    discord_token = env.get("DISCORD_TOKEN")
-    if not discord_token:
-        _log("FATAL DISCORD_TOKEN is not set (forwarded by the discord-bot runtime profile)")
-        return 1
-    native_meeting_id = inv.get("nativeMeetingId")
-    if not native_meeting_id:
-        _log("FATAL invocation.v1: nativeMeetingId is required (the Discord voice channel id)")
+    lifecycle = LifecycleSink(inv.get("meetingApiCallbackUrl") or "", token=inv.get("token"), post=_http_post, log=_log)
+
+    async def refuse(fault: str, *, reason: str, completion_reason: str) -> int:
+        """Log the fault for the operator; report a reason the meeting's owner can read."""
+        _log(f"FATAL {fault}")
+        await lifecycle.emit(failed_event(inv.get("connectionId") or "", failure_stage="requested",
+                                          completion_reason=completion_reason, reason=reason))
         return 1
 
-    redis_client = redis_asyncio.from_url(inv["redisUrl"])
+    discord_token = env.get("DISCORD_TOKEN")
+    if not discord_token:
+        return await refuse("DISCORD_TOKEN is not set (forwarded by the discord-bot runtime profile)",
+                            reason="this deployment has no Discord bot token", completion_reason="join_failure")
+    native_meeting_id = inv.get("nativeMeetingId")
+    if not native_meeting_id:
+        return await refuse("invocation.v1: nativeMeetingId is required (the Discord voice channel id)",
+                            reason="the meeting names no Discord voice channel", completion_reason="validation_error")
+
+    redis_client = _redis_client(inv["redisUrl"])
     meeting_id = inv.get("meeting_id") or native_meeting_id or inv.get("connectionId") or "session"
     transcript = TranscriptSink(redis_client, meeting_id, native_meeting_id=native_meeting_id,
                                 token=inv.get("token"))
 
-    lifecycle = LifecycleSink(inv.get("meetingApiCallbackUrl") or "", token=inv.get("token"), post=_http_post, log=_log)
-
     transcription_url = inv.get("transcriptionServiceUrl") if inv.get("transcribeEnabled", True) else None
     stt_client = httpx.AsyncClient()
     transcription_token = inv.get("transcriptionServiceToken")
+    stt_timeout_s = _stt_timeout_s(env)
 
     async def transcribe_fn(wav: bytes, language: Optional[str]) -> Optional[str]:
         if not transcription_url:
@@ -141,7 +165,7 @@ async def run(env: Optional[dict[str, str]] = None) -> int:
         return await transcribe_http(
             wav, url=transcription_url, token=transcription_token, language=language,
             model=inv.get("transcriptionModel"), public_only=inv.get("transcriptionServiceOwner") == "customer",
-            client=stt_client, log=_log,
+            client=stt_client, timeout=stt_timeout_s, log=_log,
         )
 
     name_cache: dict[int, str] = {}
@@ -273,6 +297,20 @@ async def run(env: Optional[dict[str, str]] = None) -> int:
     return 0 if joined.is_set() and session.failure is None else 1
 
 
+def _stt_timeout_s(env: Any) -> float:
+    raw = (env.get("BOT_STT_TIMEOUT_SEC") or "").strip()
+    if not raw:
+        return STT_TIMEOUT_S
+    try:
+        seconds = float(raw)
+    except ValueError:
+        seconds = 0.0
+    if not seconds >= MIN_STT_TIMEOUT_S:
+        _log(f"BOT_STT_TIMEOUT_SEC={raw!r} is invalid (must be a number of seconds >= 20); using {STT_TIMEOUT_S:g} s")
+        return STT_TIMEOUT_S
+    return seconds
+
+
 def _max_active_s(env: Any) -> float:
     try:
         ms = float(env.get("BOT_MAX_ACTIVE_MS") or 0)
@@ -321,7 +359,9 @@ async def _teardown(
 
     1. Stop the DAVE receive pipeline BEFORE the final drain: PCM keeps arriving via on_pcm until
        dave_client.stop() returns, so draining first leaves a window whose audio is never flushed.
-    2. flush_all() then emit_completed(): the final lifecycle event must postdate the last segment.
+    2. flush_all() then emit_completed(): the final lifecycle event must postdate the last segment. The
+       flush gets STOP_TRANSCRIBE_BUDGET_S at most, so a stalled speech service cannot hold back the end, and the
+       poll loops end before the end is reported, so a tick the budget cut short publishes nothing after it.
     3. Every redis USER dies before redis closes: the flush/alone poll loops AND the acts.v1
        pubsub listener (RedisPubSubClient's _listen task; missing it left the identical
        ConnectionError in the post-fix live-witness log). Each step is best-effort so a raising
@@ -330,7 +370,12 @@ async def _teardown(
     if dave_client is not None:
         await _best_effort("dave_client.stop", dave_client.stop())
     if session is not None:
-        await _best_effort("flush_all", session.flush_all())
+        await _best_effort("flush_all", asyncio.wait_for(session.flush_all(), STOP_TRANSCRIBE_BUDGET_S))
+    for task in background_tasks:
+        task.cancel()
+    if background_tasks:
+        await asyncio.gather(*background_tasks, return_exceptions=True)
+    if session is not None:
         if session.failure is not None:
             await _best_effort("emit_failed", session.emit_failed(failure_stage="active", reason=session.failure))
         else:
@@ -340,10 +385,6 @@ async def _teardown(
     await _best_effort("client.close", client.close())
     if connect_task is not None:
         connect_task.cancel()
-    for task in background_tasks:
-        task.cancel()
-    if background_tasks:
-        await asyncio.gather(*background_tasks, return_exceptions=True)
     if acts_client is not None:
         await _best_effort("acts listener close", acts_client.close())
     await _best_effort("redis close", redis_client.aclose())
@@ -355,6 +396,8 @@ async def _flush_loop(session: MeetingSession, stop_event: asyncio.Event) -> Non
             await asyncio.wait_for(stop_event.wait(), timeout=FLUSH_POLL_S)
         except asyncio.TimeoutError:
             pass
+        if stop_event.is_set():
+            return  # the final flush in _teardown takes what is left
         await session.flush_ready()
 
 

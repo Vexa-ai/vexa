@@ -9,6 +9,7 @@ join (``DAVEVoiceProtocol`` + ``DAVEVoiceClient``) and the py-cord ``Bot`` wirin
 
 from __future__ import annotations
 
+import asyncio
 import time
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
@@ -89,6 +90,8 @@ class MeetingSession:
 
         self.connection_id: str = invocation.get("connectionId") or ""
         self.sink = PcmBuffer()
+        # One flush at a time: the final flush waits for a tick whose utterance is still being transcribed.
+        self._flushing = asyncio.Lock()
         self._t0 = now()
         # Wall-clock anchor for self._t0, captured with the real clock (not the injectable `now`,
         # which is monotonic and carries no absolute meaning) so segment offsets can be converted
@@ -163,17 +166,22 @@ class MeetingSession:
         }
         if self._language:
             segment["language"] = self._language
-        await self._transcript.publish(segment)
+        try:
+            await self._transcript.publish(segment)
+        except Exception as e:  # noqa: BLE001 — one segment lost, not the segments after it
+            print(f"[discord-bot] transcript segment not published: {type(e).__name__}", flush=True)
 
     async def flush_ready(self) -> None:
         """Poll tick: flush + transcribe + emit every user who has gone silent long enough."""
-        for seg in self.sink.drain_ready(self._silence_s, max_bytes=self._max_bytes, now=self._now()):
-            await self._emit_segment(seg)
+        async with self._flushing:
+            for seg in self.sink.drain_ready(self._silence_s, max_bytes=self._max_bytes, now=self._now()):
+                await self._emit_segment(seg)
 
     async def flush_all(self) -> None:
-        """Flush everything regardless of silence — used on leave/shutdown."""
-        for seg in self.sink.drain_all():
-            await self._emit_segment(seg)
+        """Flush everything regardless of silence — used on leave/shutdown. A tick in progress publishes first."""
+        async with self._flushing:
+            for seg in self.sink.drain_all():
+                await self._emit_segment(seg)
 
     # ---- left_alone (leave-on-empty-channel) ------------------------------------------------------
 

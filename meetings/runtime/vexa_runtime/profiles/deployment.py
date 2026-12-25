@@ -160,7 +160,7 @@ def default_registry() -> ProfileRegistry:
     }
     # A Discord bot joins with the deployment's one bot token, so it is the deployment's setting and not a
     # field of the meeting's invocation. No other profile is given it.
-    discord_bot_env = {key: os.environ[key] for key in ("DISCORD_TOKEN", "BOT_MAX_ACTIVE_MS")
+    discord_bot_env = {key: os.environ[key] for key in ("DISCORD_TOKEN", "BOT_MAX_ACTIVE_MS", "BOT_STT_TIMEOUT_SEC")
                        if os.environ.get(key, "").strip()}
     nextcloud_env = {
         key: os.environ.get(key, "")

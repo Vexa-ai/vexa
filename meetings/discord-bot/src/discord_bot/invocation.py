@@ -2,8 +2,8 @@
 
 Mirrors ``meetings/bot/src/config/config.ts``'s ``loadInvocation``/``InvocationError`` for this platform
 lane's own env-var contract: one JSON env var, validated against the PUBLISHED schema before
-anything else runs. A parse/validation failure is fatal — the caller maps it to a lifecycle.v1
-``failed``/``validation_error`` (see ``bot.py``'s ``run``).
+anything else runs. A parse/validation failure is fatal: ``bot.py``'s ``run`` logs it and exits 1, and reports
+nothing: a configuration that was not accepted is not trusted for its callback address.
 """
 
 from __future__ import annotations
@@ -19,8 +19,7 @@ from discord_bot.contracts import conforms_invocation
 
 class InvocationError(Exception):
     """Raised when ``VEXA_BOT_CONFIG`` is missing / not JSON / off-contract, or names a platform
-    other than ``discord``. The composition root maps this to a lifecycle.v1
-    ``failed(validation_error, failure_stage=requested)``."""
+    other than ``discord``. The composition root logs it and exits 1, with no lifecycle.v1 report."""
 
 
 def parse_invocation(raw: Optional[str]) -> dict[str, Any]:

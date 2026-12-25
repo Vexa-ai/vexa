@@ -154,3 +154,24 @@ def test_welcome_none_returns_invalid():
     op, payload = m.on_welcome(transition_id=8, welcome=b"W")
     assert op == VoiceOp.DAVE_MLS_INVALID_COMMIT_WELCOME
     assert json.loads(payload) == {"transition_id": 8}
+
+
+def test_a_call_that_turns_encrypted_after_it_started_refreshes_ratchets():
+    from discord_bot.dave_voice.voice_client import DAVEVoiceClient
+
+    c = DAVEVoiceClient(server_id=1, channel_id=999, user_id=42, session_id="s", token="t", endpoint="e",
+                        on_pcm=lambda uid, pcm: None)
+    # The session description said protocol version 0; the voice gateway then prepares epoch 1 of version 1.
+    c.mls.set_version(1)
+    c.mls.on_prepare_epoch(version=1, epoch=1)
+    r = FakeRatchet()
+    c.mls.session._ratchets["77"] = r
+    c._on_speaking(77, 1234)
+    assert c.mls.decryptor_for(1234).ratchet is r
+
+
+def test_no_ratchet_is_asked_for_before_a_group_exists():
+    m = MLSManager(self_user_id=42)
+    m.session.get_key_ratchet = lambda user_id: pytest.fail("asked for a ratchet with no group")
+    m.refresh_ratchets({1234: 7})
+    assert m.decryptors == {}
