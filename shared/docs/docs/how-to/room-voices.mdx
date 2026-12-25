@@ -14,51 +14,56 @@ name for that meeting.
 
 ## What it does and does not do
 
+- It is for a voice note: one phone or laptop on the table. Calls on Meet, Zoom or Teams keep their own names.
 - It changes only who a line is shown under. The words and their times stay as they were.
 - A line in which two voices talk about as much is shown under both, such as `Voice 1 and Voice 2`: one line
   cannot say which of them said which word.
 - A voice number means "the same voice in this recording" and nothing more. Vexa keeps no voice print, does not
   recognise anyone in another meeting, and looks at no face. What the model computes about a voice stays in the
   memory of one request and is gone when it ends; only times and numbers leave it.
-- It needs the recording's sound. A recording that was deleted, or was never kept under the account's setting,
-  gets no labels.
+- It needs the recording's sound, on the day it was recorded (UTC). A recording that was deleted, or was never
+  kept under the account's setting, gets no labels.
 - If the separation fails, the lines stay as they are and the answer says so (`voices_failed`).
 
-## Before you switch it on
+## Before it is used
 
 It is off. A deployment switches it on by naming `room_voices` in `VEXA_FEATURES` (`all` alone does not), and
-then each recording is labelled only when its owner asks and confirms:
+then a person switches it on for themselves in their own settings (`in_person`: `in-person.v1`), confirming:
 
-> Everyone in the room was told before the recording that Vexa software tells their voices apart, and agreed.
-> Nobody in the room was in Illinois, Texas or Colorado: Vexa does not offer this for rooms there.
+> I will tell everyone in the room, before I start, that Vexa writes down what is said and tells the voices
+> apart for this recording only, and I will record only when they have agreed. I will not use it for people in
+> Illinois, Texas or Colorado.
 
-## Label a recording
+Only the person switches it on; a service may only switch it off. While it is on, each of their voice notes is
+told apart by itself after it ends.
+
+## Tell a note's voices apart now
 
 ```bash
-curl -X POST "$API_BASE/meetings/$MEETING_ID/voices" \
-  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
-  -d '{"confirm":"room-voices-consent-1"}'
+curl -X POST "$API_BASE/meetings/voice_note/$NATIVE_ID/voices?meeting_id=$MEETING_ID" -H "X-API-Key: $API_KEY"
 ```
 
-Without `confirm` the answer is `428` with the text above (`detail.consent`). With it:
-`{"meeting_id", "voices", "lines_labelled", "two_at_once", "beta"}`. Only the meeting's owner may ask, once it
-has ended.
+`{"meeting_id", "voices", "lines_labelled", "two_at_once", "beta": true}`, or a refusal with `detail.reason`:
+`switch_off`, `withdrawn`, `not_kept`, `voices_failed` (the lines are unchanged), `not_completed`. Only the
+note's owner may ask, once it has ended. The meeting's `data.voices` says `{"state", "names"}`, and each
+labelled line carries `speaker_key` (`voice:1`, `voice:both`) and `speaker_from` (`voice` or `person`).
 
 ## Name a voice
 
 ```bash
-curl -X PUT "$API_BASE/meetings/$MEETING_ID/voices/1" \
+curl -X PUT "$API_BASE/meetings/voice_note/$NATIVE_ID/voices/1?meeting_id=$MEETING_ID" \
   -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" -d '{"name":"Anna"}'
 ```
 
-The name is for this meeting only. `{"name": null}` puts `Voice 1` back.
+The name, up to 64 characters, is for this meeting only. `{"name": null}` puts `Voice 1` back.
 
 ## Someone said no
 
 ```bash
-curl -X DELETE "$API_BASE/meetings/$MEETING_ID/voices" -H "X-API-Key: $API_KEY"
+curl -X DELETE "$API_BASE/meetings/voice_note/$NATIVE_ID/voices?meeting_id=$MEETING_ID" -H "X-API-Key: $API_KEY"
 ```
 
 One «no» covers the whole room, since one microphone cannot leave one person out: every label and name goes at
 once, the lines get back the speaker they had, and the meeting is never labelled again. A labelling still
-running at that moment writes nothing. This is answered even where the feature is switched off.
+running at that moment writes nothing. This is taken at any time, also while the note is live and where the
+feature is switched off.

@@ -99,9 +99,9 @@ SENSITIVE_OMIT_KEYS = frozenset({
     # The booking stamp the auto-join sweep writes for the capacity reserve (bots.spawn.booking): the
     # operator's capacity bookkeeping, not the meeting's content.
     "booking",
-    # The voices of a recording (outputs/transcribe/voices.py): which line a voice labelled and the speaker it had
-    # before, kept to put them back on a «no». The lines themselves carry the labels a reader sees.
-    "voices",
+    # Which line a voice labelled and the speaker it had before (outputs/transcripts/voices_record.py), kept to put
+    # them back on a «no». Readers see `voices` (state and names) and the labels on the lines.
+    "voices_lines",
     # A queued request's replay (bots.spawn.admission_queue): it carries the meeting passcode.
     "queued_request",
     # The Google Meet restarts of a bot (bots/lifecycle/meet_respawn): the start's settings, the nodes and

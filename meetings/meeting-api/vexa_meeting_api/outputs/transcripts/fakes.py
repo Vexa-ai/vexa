@@ -34,7 +34,8 @@ def _segment_to_api(seg: dict) -> dict:
         "text": seg.get("text", ""),
         "language": seg.get("language"),
     }
-    for k in ("speaker", "speaker_key", "completed", "segment_id", "source", "absolute_start_time", "absolute_end_time"):
+    for k in ("speaker", "speaker_key", "speaker_from", "completed", "segment_id", "source", "absolute_start_time",
+              "absolute_end_time"):
         if seg.get(k) is not None:
             out[k] = seg[k]
     return out
@@ -116,6 +117,10 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
                 sid = seg.get("segment_id")
                 if sid:
                     by_id[sid] = seg
+        from vexa_meeting_api.outputs.transcripts.voices_record import mark_lines
+
+        by_id = {sid: dict(s) for sid, s in by_id.items()}
+        mark_lines(by_id, m.get("data") or {})
         segments = in_time_order((s for s in by_id.values() if changed_since(s.get("updated_at"), since)),
                                  m["start_time"] or m.get("created_at"))
         return {
@@ -379,8 +384,9 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
         m = self._meetings.get(int(meeting_id))
         if m is None or not transcription_run.holds(m["status"], m["data"], run_id):
             return False
-        if "voices" in outcome:
-            m["data"]["voices"] = outcome.pop("voices")
+        for key in ("voices", "voices_lines"):
+            if key in outcome:
+                m["data"][key] = outcome.pop(key)
         m["data"][transcription_run.FIELD] = transcription_run.finished(
             m["data"][transcription_run.FIELD], datetime.now(timezone.utc), **outcome)
         return True
@@ -398,6 +404,7 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
             "started_at": datetime.fromisoformat(start.replace("Z", "+00:00")).timestamp() if start else None,
             "run": m["data"].get(transcription_run.FIELD) or {},
             "voices": m["data"].get("voices") or {},
+            "voices_lines": m["data"].get("voices_lines") or {},
         }
 
     async def replace_transcript(self, meeting_id, run_id, segments, *, replaced, outcome) -> Optional[str]:
@@ -422,12 +429,20 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
         m = self._meetings.get(int(meeting_id))
         if m is None or not share_access.owns(m.get("user_id"), m.get("data"), user_id):
             return None
-        rows = (await self.speech_rows(meeting_id))["rows"]
-        back = voices_record.restored(rows, m["data"].get("voices"))
+        back = voices_record.restored((await self.speech_rows(meeting_id))["rows"], m["data"])
         for row in back:
             m["segments"][row["segment_id"]]["speaker"] = row["speaker"]
-        m["data"]["voices"] = voices_record.refused(datetime.now(timezone.utc))
-        return {"lines_restored": len(back)}
+        m["data"]["voices"] = voices_record.withdrawn(datetime.now(timezone.utc))
+        m["data"].pop("voices_lines", None)
+        return {"lines_restored": len(back), "voices": m["data"]["voices"]}
+
+    async def note_voices(self, meeting_id, state) -> bool:
+        m = self._meetings.get(int(meeting_id))
+        if m is None or (m["data"].get("voices") or {}).get("state") == "withdrawn":
+            return False
+        shown = m["data"].get("voices") or {}
+        m["data"]["voices"] = {**shown, "names": shown.get("names") or {}, "state": state}
+        return True
 
     async def meetings_with_gaps(self, ended_after, now, *, most=20) -> list:
         from vexa_meeting_api.outputs.transcripts import gap_fill

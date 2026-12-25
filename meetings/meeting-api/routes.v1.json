@@ -373,7 +373,7 @@
     },
     {
       "method": "POST",
-      "path": "/meetings/{meeting_id}/voices",
+      "path": "/meetings/voice_note/{native_id}/voices",
       "scopes": [
         "bot",
         "tx"
@@ -382,7 +382,7 @@
     },
     {
       "method": "DELETE",
-      "path": "/meetings/{meeting_id}/voices",
+      "path": "/meetings/voice_note/{native_id}/voices",
       "scopes": [
         "bot",
         "tx"
@@ -391,7 +391,7 @@
     },
     {
       "method": "PUT",
-      "path": "/meetings/{meeting_id}/voices/{voice}",
+      "path": "/meetings/voice_note/{native_id}/voices/{voice}",
       "scopes": [
         "bot",
         "tx"

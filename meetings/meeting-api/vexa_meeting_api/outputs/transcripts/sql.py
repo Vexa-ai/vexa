@@ -23,6 +23,7 @@ from vexa_meeting_api.outputs.transcripts.cursor import (
 from vexa_meeting_api.outputs.transcripts.segment_time import in_time_order, iso_utc, utc_now
 from vexa_meeting_api.outputs.transcripts.sql_import import SqlTranscriptImport
 from vexa_meeting_api.outputs.transcripts.sql_search import SqlTranscriptSearch
+from vexa_meeting_api.outputs.transcripts import voices_record
 from vexa_meeting_api.outputs.transcripts.sql_segments import (
     fill_absolute_times, persisted_segment, segment_to_api, segment_upsert_rows, write_segment_rows,
 )
@@ -163,6 +164,7 @@ class SqlAlchemyTranscriptStore(
             if sid not in seg_by_id:
                 order.append(sid)
             seg_by_id[sid] = s
+        voices_record.mark_lines(seg_by_id, data)
         # Snapshot every field the response body reads, INSIDE the live session (see docstring).
         snap = {
             "id": meeting.id,

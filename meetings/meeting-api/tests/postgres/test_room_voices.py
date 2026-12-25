@@ -5,7 +5,7 @@ Opt-in: set MEETING_API_TEST_DATABASE_URL to an EMPTY database (postgresql+async
 from __future__ import annotations
 
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 
 import pytest
 
@@ -49,7 +49,8 @@ async def db():
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     async with sessions() as s:
         meeting = Meeting(user_id=7, platform="voice_note", platform_specific_id="n1", status="completed",
-                          data={"kept": 1}, start_time=datetime(2026, 6, 20, 9))
+                          data={"kept": 1}, start_time=datetime.now(timezone.utc).replace(tzinfo=None),
+                          end_time=datetime.now(timezone.utc).replace(tzinfo=None))
         s.add(meeting)
         await s.flush()
         s.add_all([
@@ -90,10 +91,13 @@ async def every_table_as_text(engine) -> str:
 
 
 async def label(store, mid, gate=None):
-    from vexa_meeting_api.outputs.transcribe.voices import CONSENT, make_labels
+    from vexa_meeting_api.outputs.transcribe.voices import make_labels
 
-    return await make_labels(store=store, separator=Separator(gate), every_master=one_master, user_id=7,
-                             meeting_id=mid, confirm=CONSENT["id"])
+    async def on(user_id):
+        return True
+
+    return await make_labels(store=store, separator=Separator(gate), every_master=one_master, switch=on,
+                             user_id=7, meeting_id=mid)
 
 
 async def test_labels_change_speakers_only_and_no_voice_data_reaches_a_table(db):
@@ -102,8 +106,9 @@ async def test_labels_change_speakers_only_and_no_voice_data_reaches_a_table(db)
     result = await label(store, mid)
     assert (result["voices"], result["lines_labelled"], result["two_at_once"]) == (2, 3, 1)
     after = await rows(engine, mid)
-    assert {k: v[3] for k, v in after.items()} == {"a": "Voice 1", "b": "Voice 2", "c": "Voice 1 and Voice 2",
-                                                   "k": None}
+    assert {k: v[3] for k, v in after.items()} == {"a": "Voice 1", "b": "Voice 2", "c": "Voice 1 and Voice 2", "k": None}
+    segs = {s["segment_id"]: s for s in (await store.get_transcript_by_id(7, mid))["segments"]}
+    assert (segs["a"]["speaker_key"], segs["c"]["speaker_key"]) == ("voice:1", "voice:both")
     assert {k: v[:3] for k, v in after.items()} == {k: v[:3] for k, v in before.items()}
     dump = await every_table_as_text(engine)
     for p in PIECES:
@@ -115,14 +120,18 @@ async def test_one_no_removes_the_labels_at_once(db):
 
     store, mid, engine = db
     await label(store, mid)
-    await rename_voice(store=store, user_id=7, meeting_id=mid, voice=1, name="Anna")
+    await rename_voice(store=store, user_id=7, meeting_id=mid, voice="1", name="Anna")
+    assert {k: v[3] for k, v in (await rows(engine, mid)).items()}["a"] == "Anna"
     assert await store.refuse_voices(8, mid) is None
     done = await refuse_voices(store=store, user_id=7, meeting_id=mid)
     assert done["lines_restored"] == 3
     assert {k: v[3] for k, v in (await rows(engine, mid)).items()} == {"a": "Phone", "b": "Phone", "c": "Phone",
                                                                        "k": None}
     row = (await store.list_meetings(7, meeting_id=mid))[0]
-    assert row["data"]["voices"]["state"] == "refused" and row["data"]["kept"] == 1
+    assert row["data"]["voices"]["state"] == "withdrawn" and row["data"]["kept"] == 1
+    assert "voices_lines" not in row["data"]
+    segs = (await store.get_transcript_by_id(7, mid))["segments"]
+    assert not any("speaker_key" in s for s in segs)
 
 
 async def test_a_run_that_started_before_the_no_writes_nothing(db):
@@ -132,6 +141,7 @@ async def test_a_run_that_started_before_the_no_writes_nothing(db):
 
     async def meanwhile():
         assert (await store.refuse_voices(7, mid))["lines_restored"] == 0
+        assert (await store.note_voices(mid, "working")) is False
 
     with pytest.raises(TranscribeFault) as e:
         await label(store, mid, gate=meanwhile)
