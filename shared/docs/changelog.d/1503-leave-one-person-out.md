@@ -5,5 +5,7 @@
   Before you go back to the older meeting API and bot together, let queued starts with these words run out or stop them:
   the older pair still posts the notice and does not know the words. Going forward, update every Meeting API replica
   before the runtime that starts the bots: an older Meeting API does not hear a newer bot say that a person asked to be
-  left out, and what that person said before is then not erased.
+  left out, and what that person said before is then not erased. While the update runs, an older replica may also start a
+  queued or restarted bot with the notice and without the words, so send no bot with `chat_leave_out_words` until every
+  replica runs this version.
   See [Send a bot](/how-to/send-a-bot#leave-one-person-out-on-google-meet).
