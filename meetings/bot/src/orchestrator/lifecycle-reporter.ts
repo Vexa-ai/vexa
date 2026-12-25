@@ -56,12 +56,14 @@ export function createLifecycleReporter(
     current = status;
     if (status === 'awaiting_admission') lobbyReported = true;
     const terminal = isTerminal(status);
+    // What degraded the meeting comes before the event's own fields: its summary `reason` stands only when the
+    // event gives none, so a failure or a stop keeps its own reason.
     await deps.lifecycle.emit(redactEvent({
       ...base,
       status,
       timestamp: extra.timestamp ?? eventTime(),
-      ...extra,
       ...(terminal ? attempt(deps.degraded) ?? {} : {}),
+      ...extra,
       ...(status === 'failed' ? failureLogs() : {}),
       ...(terminal ? attempt(deps.retainedContext) ?? {} : {}),
     }));

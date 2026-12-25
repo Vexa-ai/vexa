@@ -18,7 +18,7 @@
 import { JSDOM } from 'jsdom';
 import * as fs from 'fs';
 import * as path from 'path';
-import { joinZoomMeeting, ZOOM_PREJOIN_HELD, ZOOM_NAME_INPUT_MISSING, ZOOM_APP_ONLY } from '../join';
+import { joinZoomMeeting, ZOOM_PREJOIN_HELD, ZOOM_NAME_INPUT_MISSING, ZOOM_APP_ONLY, ZOOM_ERROR_PAGE } from '../join';
 import { AdmissionError } from '../../shared/admission';
 import {
   classifyZoomPreJoin,
@@ -159,10 +159,24 @@ async function run(opts: PageOpts, meetingUrl = FIRST_URL, config: object = {}) 
     const hidden = classifyZoomPreJoin(snap(PREJOIN.replace('id="input-for-name"', 'id="input-for-name" style="display:none"')));
     check('a hidden name input is not a name field', hidden.kind !== 'name_field', JSON.stringify(hidden));
     const err = classifyZoomPreJoin({ url: FIRST_URL, title: 'Error - Zoom', nameField: false, hold: null, text: 'This meeting link is invalid (3,001)' });
-    check('"Error - Zoom" is host-not-started', err.kind === 'host_not_started');
+    check('"Error - Zoom" that says the link is invalid is an error page, not the host', err.kind === 'error_page', JSON.stringify(err));
     const auth = classifyZoomPreJoin({ url: FIRST_URL, title: 'Zoom', nameField: false, hold: null, text: 'Sign in to join this meeting' });
     check('a sign-in page is auth_required', auth.kind === 'auth_required');
     check('an unreadable page (navigation in flight) is pending', classifyZoomPreJoin(null).kind === 'pending');
+  }
+
+  realConsoleLog('\n=== Zoom\'s error page for the whole wait: what the page said, never the host ===');
+  {
+    const ERROR_PAGE = '<title>Error - Zoom</title><body><div>This meeting link is invalid (3,001)</div></body>';
+    const r = await run({ redirectMs: 1500, holdMs: 24 * 3600_000, held: ERROR_PAGE });
+    const msg = String(r.error?.message ?? r.error);
+    check('the join fails when the wait runs out', r.error !== null, msg);
+    check('the failure names the error page', msg.includes(ZOOM_ERROR_PAGE), msg);
+    check('the failure does not say the host did not start', !/host did not start/i.test(msg), msg);
+    check('the failure says the cause is not known',
+      msg.includes('does not say whether the link is wrong or the meeting has not started'), msg);
+    check('the failure carries what the page said', msg.includes('This meeting link is invalid (3,001)'), msg);
+    check('the error page is not reported as a denial (the next bot may try)', !(r.error instanceof AdmissionError), msg);
   }
 
   realConsoleLog('\n=== the witness case: held 3 min on "another meeting in progress", then the pre-join ===');

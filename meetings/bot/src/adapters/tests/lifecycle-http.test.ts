@@ -116,18 +116,75 @@ async function main(): Promise<void> {
     check('permanent-5xx: bounded to `retries` attempts', calls.length === 2, String(calls.length));
   }
 
-  // ── default horizon: 5 attempts × 500ms exponential base (≈7.5s) — a >1s meeting-api blip
-  //    must not lose the event (hosted 07-14→07-17: the old ~0.6s horizon dropped callbacks and
-  //    the reaper failed seated bots) ──
+  // ── default horizon: the end is tried for the runtime's stop grace (30 s), with a pause that grows to
+  //    10 s — a meeting-api blip of several seconds must not lose the event (hosted 07-14→07-17: the old
+  //    ~0.6s horizon dropped callbacks and the reaper failed seated bots) ──
   {
     const calls: Recorded[] = [];
     const sleeps: number[] = [];
     const fetchImpl: FetchLike = async (url, init) => { calls.push({ url, ...init }); return { ok: false, status: 503 }; };
     const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl, sleep: async (ms) => { sleeps.push(ms); } });
     await sink.emit(EVENT);
-    check('default horizon: 5 attempts', calls.length === 5, String(calls.length));
-    check('default horizon: exponential from 500ms (500,1000,2000,4000)',
-      JSON.stringify(sleeps) === JSON.stringify([500, 1000, 2000, 4000]), JSON.stringify(sleeps));
+    check('default horizon: tried until the 30 s budget, then given up', calls.length === 7, String(calls.length));
+    check('default horizon: pauses from 500ms up to 10 s, 25.5 s in all (500,1000,2000,4000,8000,10000)',
+      JSON.stringify(sleeps) === JSON.stringify([500, 1000, 2000, 4000, 8000, 10000]), JSON.stringify(sleeps));
+  }
+
+  // ── an outage of 20 s at the end: the end still arrives once meeting-api is back ──
+  {
+    let waited = 0;
+    const calls: Recorded[] = [];
+    const fetchImpl: FetchLike = async (url, init) => {
+      calls.push({ url, ...init });
+      if (waited < 20_000) throw new Error('fetch failed: connect ECONNREFUSED');
+      return { ok: true, status: 200 };
+    };
+    const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl, sleep: async (ms) => { waited += ms; } });
+    await sink.emit(EVENT);
+    check('outage: the end was delivered after the outage', calls.length > 0 && waited >= 20_000, `${calls.length} calls, ${waited} ms`);
+    check('outage: the last try was the one that landed', calls.length === 7, String(calls.length));
+  }
+
+  // ── an end that meeting-api refuses is not sent again: the same report gets the same answer ──
+  for (const code of [409, 422]) {
+    const calls: Recorded[] = [];
+    const sleeps: number[] = [];
+    const fetchImpl: FetchLike = async (url, init) => { calls.push({ url, ...init }); return { ok: false, status: code }; };
+    const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl, sleep: async (ms) => { sleeps.push(ms); } });
+    await sink.emit(EVENT);
+    check(`refused end ${code}: sent once, no pause`, calls.length === 1 && sleeps.length === 0, `${calls.length} calls, ${sleeps.join()}`);
+  }
+
+  // ── a meeting-api that never answers: each try is cut at what is left of the budget ──
+  {
+    const calls: Recorded[] = [];
+    const fetchImpl: FetchLike = (url, init) => new Promise((_resolve, reject) => {
+      calls.push({ url, ...init });
+      init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+    });
+    const sink = createHttpLifecycleSink({
+      callbackUrl: 'http://cb', fetchImpl, sleep: noSleep, endBudgetMs: 300, endMinTryMs: 50,
+    });
+    const t0 = Date.now();
+    // The guard keeps the process up: a try that hangs holds nothing that would.
+    let guard: ReturnType<typeof setTimeout> | undefined;
+    const done = await Promise.race([
+      sink.emit(EVENT).then(() => 'done' as const),
+      new Promise<'stuck'>((r) => { guard = setTimeout(() => r('stuck'), 3_000); }),
+    ]);
+    clearTimeout(guard);
+    const took = Date.now() - t0;
+    check('hung end: given up near the budget, not after the 30 s POST timeout', done === 'done' && took < 2_000, `${done} after ${took} ms`);
+    check('hung end: one try, cut at the budget', calls.length === 1, String(calls.length));
+  }
+
+  // ── a budget given smaller is kept ──
+  {
+    const sleeps: number[] = [];
+    const fetchImpl: FetchLike = async () => ({ ok: false, status: 503 });
+    const sink = createHttpLifecycleSink({ callbackUrl: 'http://cb', fetchImpl, endBudgetMs: 4_000, sleep: async (ms) => { sleeps.push(ms); } });
+    await sink.emit(EVENT);
+    check('budget: no pause passes a 4 s budget', JSON.stringify(sleeps) === JSON.stringify([500, 1000, 2000]), JSON.stringify(sleeps));
   }
 
   // ── #530 reachability gate: emitReachable reports channel reachability of the first emit ──
