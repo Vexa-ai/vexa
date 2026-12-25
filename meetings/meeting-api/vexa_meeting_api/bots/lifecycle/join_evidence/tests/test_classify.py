@@ -268,6 +268,11 @@ def test_platform_policy_refusal_is_exogenous_not_the_hosts_doing():
     assert attribute_join_failure(
         JoinFailureReason.AWAITING_ADMISSION_REJECTED, detail="reCAPTCHA challenge presented",
     ) is JoinFailureAttribution.EXOGENOUS_PLATFORM
+    assert attribute_join_failure(
+        JoinFailureReason.AWAITING_ADMISSION_REJECTED,
+        detail="google_meet_error_page: Google Meet showed an error page instead of the meeting; "
+               "no refusal by the host was seen",
+    ) is JoinFailureAttribution.EXOGENOUS_PLATFORM
 
 
 def test_a_broken_admission_flow_is_ours_not_the_hosts():

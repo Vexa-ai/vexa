@@ -269,6 +269,12 @@ check(
   classifyJoinFailure('rejected', { detail: 'google_meet_join_refused: Google Meet refused the join on 3 of 3 knocks', reachedLobby: false }) === 'awaiting_admission_rejected',
 );
 check(
+  'a Meet error page is the platform\'s, not the host declining',
+  attributeJoinFailure('awaiting_admission_rejected',
+    'google_meet_error_page: Google Meet showed an error page instead of the meeting; no refusal by the host was seen')
+    === 'exogenous_platform',
+);
+check(
   'a captcha wall is exogenous, not the host declining',
   attributeJoinFailure('awaiting_admission_rejected', 'reCAPTCHA challenge presented') === 'exogenous_platform',
 );

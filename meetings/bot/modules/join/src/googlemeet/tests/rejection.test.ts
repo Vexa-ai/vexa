@@ -43,6 +43,20 @@ const GRACE_MS: number = DEFAULT_JOIN_POLICY.google_meet.captchaSolveMs;
     true, // current buggy behavior — a non-host-rejection is thrown as "denial" → awaiting_admission_rejected
   );
 
+  // 2b. The error page's reason says what the page showed, and does not name the host.
+  {
+    resetEscalation();
+    let message = '';
+    try { await waitForGoogleMeetingAdmission(mockPage(['button:has-text("Try again")']), 20_000, {} as any); }
+    catch (e: any) { message = String(e?.message); }
+    await check(
+      'error page ("Try again") → its reason names a Meet error page, not the meeting admin',
+      message.startsWith('google_meet_error_page:') && !/admin/i.test(message),
+      true,
+      message,
+    );
+  }
+
   // 3. CONTRAST — a genuine host denial. SHOULD be a rejection (correct).
   await check(
     'genuine host denial ("denied your request") → rejection (correct)',
