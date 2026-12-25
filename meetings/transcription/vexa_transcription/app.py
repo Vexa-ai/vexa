@@ -7,7 +7,7 @@ import math
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
@@ -19,14 +19,17 @@ from vexa_transcription.model import Transcriber
 from vexa_transcription.settings import Settings
 from vexa_transcription.slots import Slots, read_tier
 from vexa_transcription.version import VERSION
+from vexa_transcription.voices import Separator, pieces
 
 logger = logging.getLogger(__name__)
 
 TASKS = ("transcribe", "translate")
 
 
-def create_app(settings: Settings, transcriber: Transcriber, *, slots: Optional[Slots] = None) -> FastAPI:
+def create_app(settings: Settings, transcriber: Transcriber, *, slots: Optional[Slots] = None,
+               separator: Optional[Callable[[], Separator]] = None) -> FastAPI:
     """The service on the transcriber given. `lifespan` loads the model; until then `/health` is 503.
+    `separator` loads the voice separator on first use; without it `/v1/audio/voices` answers 404.
     The API pages (`/docs`, `/redoc`, `/openapi.json`) are off when `VEXA_ENV` is `production`."""
     slots = slots or Slots(settings.load)
     model = settings.model
@@ -123,6 +126,34 @@ def create_app(settings: Settings, transcriber: Transcriber, *, slots: Optional[
             logger.info(f"Completed in {time.time() - started:.2f}s - Duration: {answer['duration']:.2f}s, "
                         f"Segments: {len(answer['segments'])}, Language: {answer['language']}")
             return answer
+
+    voices_loaded: list = []
+    voices_turn = asyncio.Lock()
+
+    @app.post("/v1/audio/voices", dependencies=[Depends(token_check(settings.api_token))])
+    async def tell_voices_apart(file: UploadFile = File(...)) -> dict:
+        """`{duration, voices, pieces: [{start, end, voice}]}` for one microphone's sound: when each voice
+        speaks, numbered within this sound only. 404 where this service does not tell voices apart, 400 for
+        audio it cannot read. One sound at a time; the log gets its length and counts, nothing else."""
+        if separator is None:
+            raise HTTPException(status_code=404, detail="voices_off")
+        audio = await asyncio.to_thread(decode, await file.read())
+        async with voices_turn:
+            started = time.time()
+            try:
+                if not voices_loaded:
+                    voices_loaded.append(await asyncio.to_thread(separator))
+                found = await asyncio.to_thread(pieces, voices_loaded[0], audio)
+            except Exception as e:
+                logger.error(f"Voices failed: {type(e).__name__}")
+                raise HTTPException(status_code=500, detail="voices_failed")
+            finally:
+                duration = len(audio) / 16000
+                del audio
+        voices = len({p.voice for p in found})
+        logger.info(f"Voices in {time.time() - started:.2f}s - Duration: {duration:.2f}s, "
+                    f"Voices: {voices}, Pieces: {len(found)}")
+        return {"duration": round(duration, 2), "voices": voices, "pieces": [p.as_answer() for p in found]}
 
     return app
 
