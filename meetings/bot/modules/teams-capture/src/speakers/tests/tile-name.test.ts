@@ -4,7 +4,6 @@ import {
   teamsMeetingContainerSelectors,
   teamsNameFromStream,
   teamsNameSelectors,
-  teamsParticipantIdSelectors,
   teamsParticipantSelectors,
 } from '../../index.js';
 import { check, e, finish, t } from '../../tests/fake-dom.js';
@@ -15,7 +14,6 @@ check('participant discovery starts from the exact voice outline and stable stre
   teamsParticipantSelectors[0] === '[data-tid="voice-level-stream-outline"]'
     && teamsParticipantSelectors[1] === '[data-stream-type][data-tid]');
 check('name selectors non-empty', teamsNameSelectors.length > 0);
-check('participant-id selectors include [data-tid]', teamsParticipantIdSelectors.includes('[data-tid]'));
 check('container selectors fall back to body', teamsMeetingContainerSelectors.includes('body'));
 
 // ── plausibleNameFromLeaves: the rot-proof name path ──────────────────────────

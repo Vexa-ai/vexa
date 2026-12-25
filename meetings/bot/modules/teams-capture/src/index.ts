@@ -12,17 +12,10 @@
  *     it feeds neither the transcript nor the mixed-pipeline name binder.
  */
 export { createTeamsSpeakers } from './speakers/watcher.js';
-export {
-  extractTeamsSpeakerName,
-  isSelfParticipantSurface,
-  teamsNameFromStream,
-  plausibleNameFromLeaves,
-} from './speakers/tile-name.js';
-export { isTeamsDisplayNameCandidate } from './speakers/name-guard.js';
+export { teamsNameFromStream, plausibleNameFromLeaves } from './speakers/tile-name.js';
 export {
   teamsParticipantSelectors,
   teamsNameSelectors,
-  teamsParticipantIdSelectors,
   teamsMeetingContainerSelectors,
 } from './speakers/selectors.js';
 export type { TeamsSpeakers, TeamsSpeakersOptions } from './speakers/watcher.js';
@@ -38,21 +31,6 @@ export type {
   TeamsRosterScan,
 } from './speakers/observations.js';
 export type { TeamsSpeakingIndicator } from './speakers/indicators.js';
-export {
-  TEAMS_PRODUCER_DOM_TRACE_SCHEMA,
-  TEAMS_PRODUCER_DOM_TRACE_MAX_RECORDS,
-  TEAMS_PRODUCER_DOM_TRACE_MAX_TILES,
-  teamsProducerDomTraceNameTokens,
-  TeamsProducerDomTraceAdmissionError,
-} from './producer-dom-trace/schema.js';
-export { parseTeamsProducerDomTrace, serializeTeamsProducerDomTrace } from './producer-dom-trace/codec.js';
-export type {
-  TeamsProducerDomTrace,
-  TeamsProducerDomTraceAdmissionCode,
-  TeamsProducerDomTraceHeader,
-  TeamsProducerDomTraceTileState,
-  TeamsProducerDomTraceNameToken,
-} from './producer-dom-trace/schema.js';
 export { createTeamsChat } from './chat.js';
 export type { TeamsChat, TeamsChatMessage } from './chat.js';
 export { createTeamsCaptions } from './captions/reader.js';

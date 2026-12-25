@@ -64,13 +64,6 @@ export const teamsNameSelectors: string[] = [
   'span[title]',
 ];
 
-/** Attributes that may identify a participant across re-renders. */
-export const teamsParticipantIdSelectors: string[] = [
-  '[data-tid]',
-  '[data-participant-id]',
-  '[data-user-id]',
-];
-
 /** What to watch for tiles appearing and leaving. */
 export const teamsMeetingContainerSelectors: string[] = [
   '[role="main"]',
