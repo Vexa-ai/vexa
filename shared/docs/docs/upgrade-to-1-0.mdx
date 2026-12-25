@@ -25,8 +25,10 @@ the same either way.
 
 | What | What to do |
 |---|---|
-| The schema | Take a backup, then let the chart run `migrate`: it moves the database from step 118 to 120. Neither step changes a record. While step 119 runs, reads and writes wait. |
-| The code | The API of 1.0 is ready only on a database at step 120. |
+| The schema | Take a backup, then let the chart run `migrate`: it moves the database from step 118 to 123. No step changes a record. While they run, reads and writes wait. |
+| Rights with an end date | From step 122 a right that somebody gave under a right with an end date ends together with it. After the upgrade, people whose right has run out lose it, and so do those they let in under it. |
+| A database moved with an early copy of branch `1.0` | A database that took step 122 or 123 from a commit of that branch before `cff40f4f6b` (25 December 2026) is refused by 1.0: `migrate` stops and changes nothing. Restore the backup you made before that move and upgrade from there, or install anew. |
+| The code | The API of 1.0 is ready only on a database at step 123. |
 | Your own packages | Two steps of an automation are gone: `check_states` and `project`. Look for them before you upgrade: a package that names one is refused when you install it. |
 | Scripts that install packages | `python3 -m pkg` has the commands `build`, `try`, `install`, `back`, `end` and `signin`. A call with an older option, such as `--hot`, is refused. |
 
