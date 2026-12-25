@@ -68,28 +68,6 @@ check('every refusal is reported, once each', reported.length === 3, String(repo
     JSON.stringify(kept.map((s) => [s.text, s.completed])));
 }
 
-// A row the timeout persisted, refused once its turn's audio runs past what the source owned, is counted once, however
-// many answers repeat its words.
-{
-  const ownership = new OwnershipLog();
-  const said: string[] = [];
-  const grown = new TranscriptRows({
-    labelFor: () => 'Speaker A', ownership, contests: new ContestLedger(), ...quiet, onSegment: () => { /* */ },
-    onRejectedOwnership: (s) => said.push(s.segmentId),
-    ownershipLookbackMs: 1200, ownershipSlackMs: 600, persistTimeoutMs: 4000,
-  });
-  ownership.record({ csrc: 7, active: true, tMs: 0 });
-  ownership.record({ csrc: 7, active: false, tMs: 3000 });
-  grown.openTurn('csrc-7:1', 7, 0);
-  grown.noteAudio('csrc-7:1', 3000);
-  grown.draft('csrc-7:1', 'kept words', 0);
-  grown.promoteTimedOutDrafts(4000);
-  grown.noteAudio('csrc-7:1', 9000);
-  for (let n = 0; n < 5; n++) grown.draft('csrc-7:1', 'kept words', 0);
-  check('a persisted row refused as its turn grows is counted and reported once', grown.rejectedOwnership() === 1 && said.length === 1,
-    `${grown.rejectedOwnership()} ${said.length}`);
-}
-
 if (failed) { console.error(`\n❌ refused-draft: ${failed} check(s) failed`); process.exit(1); }
 console.log('\n✅ refused-draft: a refused draft is tried once per turn');
 process.exit(0);

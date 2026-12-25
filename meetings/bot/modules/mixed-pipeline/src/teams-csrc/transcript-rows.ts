@@ -112,9 +112,8 @@ export class TranscriptRows {
     else this.drafts.delete(sourceKey);
     if (!turn.persisted.has(draft.segmentId)) {
       this.publish(sourceKey, draft, draft.startMs, false);
-    } else if (!turn.refused.has(draft.segmentId) && text.trim() && isWordPrefix(this.rows.get(draft.segmentId)?.text ?? '', text)) {
-      // A persisted row refused as it grows is not judged again on each answer, only once what its source owned changes.
-      if (!this.publish(sourceKey, draft, Math.max(draft.startMs, turn.audioEndMs), true)) turn.refused.add(draft.segmentId);
+    } else if (text.trim() && isWordPrefix(this.rows.get(draft.segmentId)?.text ?? '', text)) {
+      this.publish(sourceKey, draft, Math.max(draft.startMs, turn.audioEndMs), true);
     }
   }
 
