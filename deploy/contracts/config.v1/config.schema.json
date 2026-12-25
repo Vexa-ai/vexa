@@ -143,7 +143,7 @@
           "type": "object",
           "required": ["url_key"],
           "additionalProperties": false,
-          "description": "One authenticated request to the capability's endpoint. Verdict, in order: a network failure/timeout ⇒ probe FAILS (unreachable); an `unauthorized_statuses` answer ⇒ FAILS (the credential was REJECTED); an `exhausted_statuses` answer ⇒ FAILS (the credential is authentic but cannot buy the work); an `invalid_statuses` answer ⇒ FAILS (we are not talking to the declared endpoint at all — the URL shape is wrong); ANY other status (400/405/…) proves the endpoint is reachable and the credential accepted ⇒ probe passes.",
+          "description": "One authenticated request to the capability's endpoint. Verdict, in order: a network failure/timeout ⇒ probe FAILS (unreachable); an `unauthorized_statuses` answer ⇒ FAILS (the credential was REJECTED); an `exhausted_statuses` answer ⇒ FAILS (the credential is authentic but cannot buy the work); an `invalid_statuses` answer ⇒ FAILS (we are not talking to the declared endpoint at all — the URL shape is wrong); 5xx is a transient failure. For discovery require HTTP 200 and the selected model. For other probes any remaining status (400/405/…) proves the endpoint is reachable and the credential accepted ⇒ probe passes.",
           "properties": {
             "method": { "type": "string", "default": "POST" },
             "url_key": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "the declared key holding the endpoint URL — accepted as a bare base (https://host) OR as the full endpoint already carrying `path`; the probe appends `path` only when absent, the same rule the bot's client and the terminal dictation route apply" },
@@ -167,6 +167,16 @@
             "payload": {
               "enum": ["audio"],
               "description": "send a REAL request body instead of an empty POST. `audio` posts a ~1s WAV as multipart/form-data — the same shape a bot's first chunk makes — because an empty body cannot distinguish a funded credential from a worthless one: a metered backend answers both alike. It also makes the verdict independent of WHOSE token it is (a billing-exempt account and a funded one both answer 200), so no account identity is encoded anywhere. The request is METERED — declare a long `ttl_s`."
+            },
+            "model_refresh": {
+              "type": "object",
+              "description": "Opt into model discovery on cached HTTP refreshes when mode_key is models. Forced checks still use audio.",
+              "additionalProperties": false,
+              "required": ["mode_key", "model_key"],
+              "properties": {
+                "mode_key": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+                "model_key": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" }
+              }
             },
             "payload_model": {
               "type": "string",

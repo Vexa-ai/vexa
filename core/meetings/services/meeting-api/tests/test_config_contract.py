@@ -286,6 +286,8 @@ class _ProbeServer:
         self.routes = routes
         self.default_status = default_status
         self.paths: list = []
+        self.model_body = b'{"data":[{"id":"local-model"}]}'
+        self.requests = []
         self._server = None
         self._thread = None
 
@@ -296,7 +298,15 @@ class _ProbeServer:
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                outer.requests.append((self.command, self.headers.get("Authorization"), self.path))
+                self.send_response(outer.routes.get(self.path, outer.default_status))
+                self.end_headers()
+                self.wfile.write(outer.model_body)
+
             def do_POST(self):  # noqa: N802 — BaseHTTPRequestHandler's interface
+                outer.requests.append((self.command, self.headers.get("Authorization"), self.path))
+                outer.audio = self.rfile.read(int(self.headers.get("Content-Length", 0)))
                 outer.paths.append(self.path)
                 self.send_response(outer.routes.get(self.path, outer.default_status))
                 self.end_headers()
@@ -552,3 +562,46 @@ def test_probe_declares_a_long_ttl_because_the_round_trip_is_metered():
     assert float(probe.get("ttl_s") or 0) >= 600, (
         "the audio probe COSTS a fraction of a minute per run — /health must not re-bill it "
         "every 60s")
+
+
+def _discovery_env(url):
+    return {"TRANSCRIPTION_SERVICE_URL": url, "TRANSCRIPTION_SERVICE_TOKEN": "test",
+            "TRANSCRIPTION_HEALTH_PROBE": "models", "TRANSCRIPTION_MODEL": "local-model"}
+
+
+@pytest.mark.parametrize("suffix", ["", "/", _STT_PATH, _STT_PATH + "/"])
+def test_model_refresh_preserves_auth_cache_and_forced_audio(suffix):
+    with _ProbeServer({_STT_PATH: 200, "/v1/models": 200}) as srv:
+        env = _discovery_env(srv.base + suffix)
+        assert cp.capability_health(env, force_probe=True)["stt"]["probe"]["ok"]
+        assert b"local-model" in srv.audio and b"RIFF" in srv.audio
+        cp._probe_cache["stt"]["at"] -= 61
+        for _ in range(2):
+            row = cp.capability_health(env)["stt"]
+            assert row["state"] == cp.CONFIGURED and row["probe"]["check"] == "models"
+        assert srv.requests == [("POST", "Bearer test", _STT_PATH), ("GET", "Bearer test", "/v1/models")]
+        cp.capability_health(env, force_probe=True)
+        assert srv.requests[-1][0] == "POST"
+
+
+@pytest.mark.parametrize("status,body", [
+    (200, b"{}"), (200, b"not JSON"), (200, b'{"data":[{"id":"wrong"}]}'),
+    (200, b"x" * 1048577), (403, b""), (404, b""), (429, b""), (503, b""),
+])
+def test_failed_discovery_never_submits_audio(status, body):
+    with _ProbeServer({"/v1/models": status}) as srv:
+        srv.model_body = body
+        row = cp.capability_health(_discovery_env(srv.base))["stt"]
+        assert row["state"] == cp.MISCONFIGURED and not row["probe"]["ok"]
+        assert [method for method, _, _ in srv.requests] == ["GET"]
+
+
+@pytest.mark.parametrize("status", [500, 502, 503])
+def test_audio_server_errors_are_transient(status):
+    with _ProbeServer({_STT_PATH: status}) as srv:
+        env = _discovery_env(srv.base)
+        del env["TRANSCRIPTION_HEALTH_PROBE"]
+        row = cp.capability_health(env)["stt"]
+        assert row["state"] == cp.MISCONFIGURED
+        assert row["probe"]["kind"] == "unreachable"
+        assert b"RIFF" in srv.audio

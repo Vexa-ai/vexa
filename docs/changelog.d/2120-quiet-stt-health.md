@@ -1,0 +1,1 @@
+- **Keep idle speech GPUs asleep between meetings (#2120).** Set `TRANSCRIPTION_HEALTH_PROBE=models` on meeting-api to check for the configured model during regular health refreshes. Startup still sends a test recording. Audio remains the default.

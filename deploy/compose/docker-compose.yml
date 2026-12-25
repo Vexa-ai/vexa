@@ -931,6 +931,7 @@ services:
       - TRANSCRIPTION_SERVICE_URL=${TRANSCRIPTION_SERVICE_URL:-}
       - TRANSCRIPTION_SERVICE_TOKEN=${TRANSCRIPTION_SERVICE_TOKEN:-}
       - TRANSCRIPTION_MODEL=${TRANSCRIPTION_MODEL:-}
+      - TRANSCRIPTION_HEALTH_PROBE=${TRANSCRIPTION_HEALTH_PROBE:-audio}
       # The deployment's default transcription language, for bots whose request and person set
       # none: one code (de) and/or the codes detection is restricted to (de,en). A refused value
       # stops meeting-api's boot naming the fix.

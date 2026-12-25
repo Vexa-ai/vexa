@@ -54,7 +54,8 @@ for (const f of files) {
   for (const [c, n] of Object.entries(members)) if (!n) errs.push(`capability "${c}" has no member keys`);
   for (const [c, cap] of Object.entries(caps)) {
     const probe = cap.probe || {};
-    for (const ref of [probe.http?.url_key, probe.http?.auth_key, probe.file?.path_key]) {
+    for (const ref of [probe.http?.url_key, probe.http?.auth_key, probe.file?.path_key,
+                       probe.http?.model_refresh?.mode_key, probe.http?.model_refresh?.model_key]) {
       if (ref && !seen.has(ref)) errs.push(`capability "${c}" probe references undeclared key ${ref}`);
     }
   }
