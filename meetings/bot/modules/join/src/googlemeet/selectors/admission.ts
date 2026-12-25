@@ -33,12 +33,10 @@ export const googleWaitingRoomIndicators: string[] = [
   '[aria-label*="Asking to be let in"]',
   '[aria-label*="waiting for admission"]',
 
-  // FIX (Vexa-ai/vexa#471, @priitvimberg): the "Asking to be let in" waiting
-  // screen shows a "Return to home screen" button. It was listed in
-  // googleRejectionIndicators, so the bot false-rejected in ~4s
-  // (awaiting_admission_rejected) instead of waiting for the host to admit it.
-  // Reclassified as a WAITING indicator; genuine denials are still caught by
-  // the "denied your request" text patterns in googleRejectionIndicators.
+  // The "Asking to be let in" waiting screen (Vexa-ai/vexa#471, @priitvimberg)
+  // shows a "Return to home screen" button, so it is a WAITING indicator, not a
+  // rejection; genuine denials are caught by the "denied your request" text
+  // patterns in googleRejectionIndicators.
   'button:has-text("Return to home screen")',
 ];
 
