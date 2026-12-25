@@ -45,7 +45,7 @@ def _profile_scheduling(profile: str) -> PodScheduling:
     return pod_scheduling.from_env(_SCHEDULING_ENV_PREFIX[profile], os.environ)
 
 
-#: The profile a SIGNED-IN meeting bot and a browser session run as (prod rung MVP0): the meeting-bot
+#: The profile a SIGNED-IN meeting bot and a browser session run as: the meeting-bot
 #: profile with its own image, ``SIGNED_IN_BROWSER_IMAGE``. Registered only when that image is named, so
 #: a deployment that names none has exactly the profiles it had; every other bot keeps ``BROWSER_IMAGE``.
 SIGNED_IN_PROFILE = "meeting-bot-signed-in"
@@ -83,10 +83,10 @@ def _meeting_bot_profile(name: str, image: str, bot_tuning_env: dict,
             labels={CLASS_LABEL: "bot"},
             # The node an attempt ran on, for the join retry's placement (k8s only).
             node_name_env=NODE_NAME_ENV,
+            scheduling=_profile_scheduling("meeting-bot"),
             # As a process-backend child it joins no host group: it brings up its own
             # display and audio server (meetings/shared/deploy/lite/bin/vexa-bot-launch). It may create user
             # namespaces, which its browser's sandbox needs; no other child may.
-            scheduling=_profile_scheduling("meeting-bot"),
             user_namespaces=True,
             # The bot image runs as a non-root uid (Chromium will not sandbox a root browser).
             run_as_non_root=True,
@@ -140,7 +140,7 @@ def default_registry() -> ProfileRegistry:
             "VEXA_SCREENSHOT_DIR",
             # A failed bot's last console lines on its terminal callback (bot log-ring.ts).
             "VEXA_BOT_FAILURE_LOGS",
-                # How long the Teams speaker sensor holds a silent source active, in ms.
+            # How long the Teams speaker sensor holds a silent source active, in ms.
             "VEXA_CSRC_INACTIVE_MS",
             # off = a bot in a Teams call without a sound stream does not ask to enter a second time.
             "VEXA_TEAMS_SECOND_ENTRY",
@@ -149,7 +149,7 @@ def default_registry() -> ProfileRegistry:
             "RECORD_VIDEO", "RECORD_VIDEO_CODEC", "VIDEO_HWACCEL",
             # Keep the names and speaking times of the people in a finished meeting.
             "RETAIN_PARTICIPANTS",
-            # The bot's OpenAI-compatible TTS (#1866): a bot spawned with voice_agent_enabled speaks
+            # The bot's OpenAI-compatible TTS: a bot spawned with voice_agent_enabled speaks
             # through it. The token is a deployment credential, like the transcription token the
             # invocation carries; it is never logged and never put in the invocation.
             "TTS_SERVICE_URL",
