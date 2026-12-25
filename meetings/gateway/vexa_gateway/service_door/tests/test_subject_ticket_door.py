@@ -260,6 +260,30 @@ def test_a_mail_ticket_opens_for_its_address_and_never_for_an_attendee_it_names(
                      headers=hdr(uid, tok)).status_code == read
 
 
+class IdentityDown(Upstream):
+    """Identity answers 5xx to the address lookup; every other call as before."""
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/email"):
+            self.seen.append(request)
+            return httpx.Response(503, json={"detail": "starting"})
+        return super().__call__(request)
+
+
+def test_an_address_ticket_while_identity_is_down_is_503_and_sends_nothing(tmp_path):
+    for issuer, key in KEYS.items():
+        (tmp_path / f"{issuer}.pem").write_bytes(identity_token.public_key_pem(key))
+    up = IdentityDown()
+    app = create_door_app(flows_key=FLOWS_KEY, internal_secret=INTERNAL, upstreams=UPSTREAMS,
+                          client=httpx.AsyncClient(transport=httpx.MockTransport(up)),
+                          identity_key=GATEWAY_KEY, checks=ticket_checks(str(tmp_path), GATEWAY_KEY))
+    tok = ticket(T.MAIL, sub="", addr="ann@acme.test", cls=[T.BOT_DISPATCH], native=NATIVE)
+    with TestClient(app) as c:
+        r = c.post("/meetings/bots", json={"meeting_url": MEET}, headers=hdr("7", tok))
+    assert r.status_code == 503 and r.json()["reason"] == "identity_unavailable", r.text
+    assert up.forwarded() == []
+
+
 def test_without_producer_keys_every_bound_call_is_refused(tmp_path):
     up = Upstream()
     app = create_door_app(flows_key=FLOWS_KEY, internal_secret=INTERNAL, upstreams=UPSTREAMS,

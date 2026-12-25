@@ -11,7 +11,7 @@ from vexa_meeting_api.bots.bot_accounts import session_records as records
 from vexa_meeting_api.bots.bot_accounts.browser_workload import VNC_PORT
 from vexa_meeting_api.bots.bot_accounts.errors import BotAccountRefused
 from vexa_meeting_api.bots.bot_accounts.ports import Ports, UpstreamSocket
-from vexa_meeting_api.bots.bot_accounts.session_watch import NO_SUCH_SESSION, owned_session
+from vexa_meeting_api.bots.bot_accounts.session_watch import NO_SUCH_SESSION, owned_session, refresh_session
 from vexa_meeting_api.bots.bot_accounts.view_ticket import take_ticket
 from vexa_meeting_api.machinery.infra.logs import log_event
 
@@ -49,17 +49,20 @@ def view_path_refusal(path: str) -> Optional[str]:
 
 
 async def view_file(ports: Ports, rec: dict, path: str) -> tuple[str, bytes]:
-    """One file of the session's screen client as `(content_type, body)`. 404 for a session that is
-    not open, a refused path or a missing file; 503 while the workload is not answering; 502 for any
-    other answer."""
-    if rec.get("status") not in records.OPEN_STATUSES:
+    """One file of the session's screen client as `(content_type, body)`, from the record as it is
+    stored: a page load asks the runtime nothing while the workload answers. 404 for a session that is not
+    open or past its expiry, a refused path or a missing file; when the workload does not answer, the session
+    is refreshed once: 404 when that ends it, else 503. 502 for any other answer."""
+    if rec.get("status") not in records.OPEN_STATUSES or rec.get("expires_ts", 0) <= ports.clock():
         raise BotAccountRefused(404, NO_SUCH_SESSION)
     why = view_path_refusal(path)
     if why is not None:
         raise BotAccountRefused(404, f"the path {why}")
     try:
         status, ctype, body = await ports.upstream.fetch(f"http://{rec['host']}:{VNC_PORT}/{path}")
-    except Exception:  # noqa: BLE001 — the workload not answering yet
+    except Exception:  # noqa: BLE001 — the workload not answering yet, or gone
+        if (await refresh_session(ports, rec)).get("status") not in records.OPEN_STATUSES:
+            raise BotAccountRefused(404, NO_SUCH_SESSION) from None
         raise BotAccountRefused(503, "the browser session is not answering yet") from None
     if status == 404:
         raise BotAccountRefused(404, "no such file")

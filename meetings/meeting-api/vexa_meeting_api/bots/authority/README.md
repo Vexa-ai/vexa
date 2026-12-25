@@ -30,6 +30,8 @@ or customers; with no authority configured every session is allowed.
 `failure_policy=closed` governs admission: `POST /bots` answers 503
 `service_authority_unavailable`. For a bot already in its meeting,
 `continuation_on_unavailable` decides. `"stop"` stops it at the first minute that cannot be decided.
+In `observe` mode no deny is written: the minute is booked as debt, as for an unreachable authority, and asked
+about again.
 
 `"continue"` (the default) keeps the bot only while the authority is unreachable: no connection, a timeout or a
 5xx (`ServiceAuthorityUnreachable`). An answer that cannot be trusted (malformed, stale, bound to
