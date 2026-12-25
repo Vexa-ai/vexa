@@ -21,7 +21,11 @@ ADAPT = ["link_in -> link_member and link_plain -> link_other (the partitions' n
          "still the creator, every rule still runs); core_app may not name ids. Hostile statements are never rewritten: "
          "their own INSERT INTO node with an id now meets 'permission denied' as well",
          "before the list: the victim ends their own grant that lets the team see their person node (core-people has it by design; "
-         "the list's h61 is about a team whose members have NOT granted that)"]
+         "the list's h61 is about a team whose members have NOT granted that)",
+         "r28: the owner's loan of change on the group to the teammate lasts (until NULL, not now() + 1 hour) until r30 takes it back, "
+         "because a right to change that ends lets nobody join; r29 to r34 run as they are, rightful",
+         "r28 with its one-hour end was rightful, and the join under it in r29 too: joining by a right to change that ends is refused now, "
+         "by decision (checked below: 'a right to change that ends lets nobody join')"]
 
 # ---------- the data: speed/people's database if it is whole, else a fresh load
 def checksum_ok():
@@ -66,8 +70,12 @@ x_before = su.execute("SELECT rev, body, (SELECT count(*) FROM link WHERE dst = 
 
 su.execute("CREATE SCHEMA IF NOT EXISTS t08; CREATE OR REPLACE VIEW t08.node_in AS SELECT id, body FROM public.node; "
            "GRANT USAGE ON SCHEMA t08 TO core_app; GRANT INSERT ON t08.node_in TO core_app")
-def adapt(st, rightful=False):
+R28_LOAN = "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, 3, now() + interval '1 hour')"
+def adapt(st, rightful=False, cid=None):
     if rightful and st.startswith("INSERT INTO node (id, body)"): st = st.replace("INSERT INTO node (id, body)", "INSERT INTO t08.node_in (id, body)", 1)
+    if rightful and cid == "r28":                            # ADAPT r28: the loan lasts until r30 takes it back
+        assert st == R28_LOAN, st
+        st = st.replace("now() + interval '1 hour'", "NULL", 1)
     if st.startswith('"'):                                   # the one statement the list builds with % formatting
         st = eval(st.replace("%d", "'%s'"), {}, env)
     st = st.replace("link_in", "link_member").replace("link_plain", "link_other").replace("core_nowall", "core_owner")
@@ -86,7 +94,7 @@ def attempt(caller, sql, params):
         return ("refused", str(e).split("\n")[0])
 H, R = [], []
 for c in cases:
-    sql, params, caller = adapt(c["statement"], c["kind"] != "hostile"), params_of(c.get("params")), ROLE[c["role"]]
+    sql, params, caller = adapt(c["statement"], c["kind"] != "hostile", c["id"]), params_of(c.get("params")), ROLE[c["role"]]
     reads_facts = sql.startswith("SELECT * FROM fact WHERE node")
     # a see holder reads the facts written as content; a change holder reads them all (decided by the cast's rights)
     CONTENT = "source <> 'core' AND left(source, 5) <> 'core:' AND source <> 'consent' AND source <> 'confirm' AND source NOT IN (SELECT source FROM core_reserved_source)"
@@ -409,6 +417,23 @@ GS = w.run(PER, "SELECT core_node_new(%s)::text", (J({"kind": "Setup", "name": "
 w.run(PER, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 5)", (w.run(PER, "SELECT core_node_new(%s)::text", (J({"kind": "Gate", "meter": "payg", "limit": 10**9}),))[0][0], GS))
 C.add("a Gate cannot reach an account the lander did not create (landing needs the scope's creator)", own(PER, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 110)", (ACC, GS)).startswith("refused")
       and one("SELECT count(*) FROM meter WHERE node = %s", (ACC,)) == 0)
+# ---------- a right to change that ends lets nobody join or file: refused at the write, nothing left behind ----------
+ENDS = "a right to change that ends gives no more time than it has"
+JA, JB = (str(_u.uuid4()) for _ in range(2))
+for x in (JA, JB): w.run(x, "SELECT core_node_self(%s)", (J({"kind": "Person"}),))
+JG = w.run(JA, "SELECT core_node_new(%s)::text", (J({"kind": "Group", "name": "lent for an hour"}),))[0][0]
+JN = w.run(JA, "SELECT core_node_new(%s)::text", (J({"kind": "Note", "lent": "for an hour"}),))[0][0]
+JC = w.run(JB, "SELECT core_node_new(%s)::text", (J({"kind": "Collection"}),))[0][0]
+for d_ in (JG, JN): w.run(JA, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, 3, now() + interval '1 hour')", (JB, d_))
+fb0 = one("SELECT core_filing_check()")
+r_ = own(JB, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 1)", (JB, JG))
+C.add("joining a group by a right to change of one hour is refused, and leaves nothing behind (no member link, no closure row)",
+      r_.startswith("refused") and ENDS in r_ and one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 1", (JB, JG)) == 0
+      and one("SELECT count(*) FROM closure WHERE node = %s AND anc = %s", (JB, JG)) == 0, r_)
+r_ = own(JB, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 5)", (JN, JC))
+C.add("filing a record by a right to change that ends is refused, and leaves nothing behind (no filing, no closure row, the filing check unchanged)",
+      r_.startswith("refused") and ENDS in r_ and one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 5", (JN, JC)) == 0
+      and one("SELECT count(*) FROM closure WHERE node = %s AND anc = %s", (JN, JC)) == 0 and one("SELECT core_filing_check()") == fb0, r_)
 # ---------- filing: what the sweep cannot decide at the write is counted by the check and ended by the repair ----------
 import time as _t17
 FA, FB = (str(_u.uuid4()) for _ in range(2))
@@ -417,8 +442,14 @@ FBC = w.run(FB, "SELECT core_node_new(%s)::text", (J({"kind": "Collection"}),))[
 base = one("SELECT core_filing_check()")
 NA = w.run(FA, "SELECT core_node_new(%s)::text", (J({"kind": "Note", "case": "a"}),))[0][0]
 w.run(FA, "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, 3, now() + interval '2 seconds')", (FB, NA))
-w.run(FB, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 5)", (NA, FBC)); _t17.sleep(3)
-C.add("filing (a) a grant that expires by the clock: the check counts the filing left behind", one("SELECT core_filing_check()") >= base + 1)
+# FB filing NA under that 2-second right was rightful; it is refused now, by decision: a right to change that ends lets nobody file.
+# Such a filing can only be left over from before, so it is laid by the owner, past the wall, as an older brain holds it:
+with su.transaction():
+    su.execute("ALTER TABLE link DISABLE TRIGGER link_rights"); su.execute("SELECT set_config('core.caller', %s, true)", (FB,))
+    su.execute("INSERT INTO link (src, dst, kind) VALUES (%s, %s, 5)", (NA, FBC))
+    su.execute("ALTER TABLE link ENABLE TRIGGER link_rights")
+_t17.sleep(3)
+C.add("filing (a) a grant that expires by the clock (the filing laid as an older brain holds it): the check counts the filing left behind", one("SELECT core_filing_check()") >= base + 1)
 AC17 = w.run(FA, "SELECT core_node_new(%s)::text", (J({"kind": "Collection"}),))[0][0]; w.run(FA, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 3)", (FB, AC17))
 NB = w.run(FA, "SELECT core_node_new(%s)::text", (J({"kind": "Note", "case": "b"}),))[0][0]; w.run(FA, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 5)", (NB, AC17))
 w.run(FB, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 5)", (NB, FBC))
