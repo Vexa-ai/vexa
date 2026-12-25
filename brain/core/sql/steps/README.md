@@ -42,7 +42,6 @@ steps/
   new-step      writes the next <n>.sql with its header, copies the functions you name into it, adds the ledger line
   71.undo.sql   the way back of step 71, written out
   <n>.sql       one step. Kept while a brain that needs it still runs, then dropped; its ledger line stays
-  parked/       a step taken out of the row before any brain ran it, and why
   leftovers     the tables, triggers, functions and settings a step no longer uses and leaves for the way back, until a later step drops them
 ```
 
