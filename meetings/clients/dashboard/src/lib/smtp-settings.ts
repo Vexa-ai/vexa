@@ -2,7 +2,7 @@
  * The mail relay of the emailed sign-in link, read from the SMTP_* settings.
  * The one place that decides whether mail is set up, and how it is sent.
  */
-import { publicAddress } from "@/lib/site-address";
+import { configuredAddress, publicAddress } from "@/lib/site-address";
 
 /** What each deployment calls the settings that can be missing. */
 const NAMES = {
@@ -49,10 +49,7 @@ export function smtpSettings(): SmtpSettings {
   const from = process.env.SMTP_FROM || user;
   if (!from) return faulty("SMTP_FROM", "and without SMTP_USER there is no other sender address");
 
-  // Read through a variable: a build puts the value it has into every process.env.NEXT_PUBLIC_*
-  // that is written out, and the address belongs to the deployment, not to the image.
-  const env = process.env;
-  const configured = (env.NEXT_PUBLIC_APP_URL || env.NEXTAUTH_URL || "").trim();
+  const configured = configuredAddress();
   if (!configured) return faulty("NEXTAUTH_URL", "and sign-in mail needs the dashboard's public address");
   const address = publicAddress(configured);
   if (!address) return faulty("NEXTAUTH_URL", "but sign-in mail needs an address like https://vexa.example.com", "is not a web address");

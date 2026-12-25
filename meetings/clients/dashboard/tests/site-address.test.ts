@@ -28,4 +28,14 @@ describe("the sitemap and robots", () => {
     expect(robots().sitemap).toBeUndefined();
     expect(JSON.stringify([sitemap(), robots()])).not.toContain("vexa.ai");
   });
+
+  it("name the address sign-in mail uses, whatever else is set", () => {
+    clear();
+    vi.stubEnv("NEXT_PUBLIC_BASE_URL", "dashboard.example.test");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.test");
+    vi.stubEnv("NEXTAUTH_URL", "https://auth.example.test");
+    expect(sitemap().map((page) => page.url)).toEqual(["https://app.example.test/login"]);
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    expect(robots().sitemap).toBe("https://auth.example.test/sitemap.xml");
+  });
 });
