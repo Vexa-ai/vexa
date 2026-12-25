@@ -27,7 +27,9 @@ from vexa_meeting_api.bots.authority import (
     ServiceAuthorityDenied,
     ServiceAuthorityUnavailable,
 )
-from vexa_meeting_api.bots.spawn.errors import ChatConsentRefused, ParticipantAudioRefused, ParticipantAudioUnknown
+from vexa_meeting_api.bots.spawn.errors import (
+    ChatConsentRefused, ParticipantAudioRefused, ParticipantAudioUnknown, RoomStillLeaving,
+)
 from vexa_meeting_api.bots.spawn.meeting_host import MeetingHostRefused
 from vexa_meeting_api.bots.spawn.ports import (
     DuplicateMeeting,
@@ -126,94 +128,101 @@ def build_router(
                     "native_meeting_id": target.native_meeting_id,
                     "status": "active", "transcribed": False, "data": {"call": prepared_call.data},
                 })
-        target = resolve_target(target)
-        check_address(target)
-        platform, native_meeting_id, meeting_url = target.platform, target.native_meeting_id, target.meeting_url
-        # Reject a platform the meeting-bot flow cannot invoke, up front (→ 422) and BEFORE any DB
-        # write. Without this, a platform outside the sealed invocation.v1 enum but WITH a
-        # meeting_url (api.v1 seals more platforms than invocation.v1 — `browser_session`, #816)
-        # sailed past the constructibility guard below, wrote its `requested` meeting row, and then
-        # died inside build_invocation's schema validation: a 500, plus an ORPHANED active row that
-        # 409s the user's retry on the dedup guard. The refusal names the real state of the world.
-        request.state.bot_platform = platform    # the launch metric's label (metrics.py bounds it)
-        if platform not in SPAWNABLE_PLATFORMS or platform_is_off(platform):
-            supported = ", ".join(sorted(p for p in SPAWNABLE_PLATFORMS if not platform_is_off(p)))
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    f"platform '{platform}' cannot be spawned as a meeting bot — supported: "
-                    f"{supported}"
-                    + (
-                        ". browser_session is a provisioning workload, not a meeting bot; its "
-                        "0.12 runtime path is not yet restored (tracked in "
-                        "https://github.com/Vexa-ai/vexa/issues/816)"
-                        if platform == "browser_session" else ""
-                    )
-                ),
-            )
-        # Reject an unsupported platform up front (→ 422), instead of letting the spawn flow fail deep in
-        # the invocation builder with an uncaught jsonschema error (→ 500): a meeting URL must be
-        # CONSTRUCTIBLE — the platform has a URL template (google_meet/teams), or the caller supplied an
-        # explicit meeting_url (required for zoom AND jitsi — a jitsi room name is deployment-scoped, so
-        # only the full URL says WHICH deployment to join).
-        if (platform not in (VOICE_NOTE_PLATFORM, CALL_PLATFORM) and platform not in NO_MEETING_URL_PLATFORMS
-                and not meeting_url
-                and construct_meeting_url(platform, native_meeting_id) is None):
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    f"unsupported platform '{platform}' without a meeting_url — "
-                    "use google_meet/teams, or provide meeting_url "
-                    "(required for zoom/jitsi/nextcloud_talk)"
-                ),
-            )
-        # The Talk bot signs in with a deployment account: only a declared host may receive it.
-        if platform == "nextcloud_talk" and nextcloud_talk_token(meeting_url or "") != native_meeting_id:
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "nextcloud_talk needs meeting_url https://<host>/call/<native_meeting_id> on a host "
-                    "declared in VEXA_NEXTCLOUD_HOSTS"
-                ),
-            )
-
-        # An official source is used or refused, never replaced by a browser bot.
+        # Everything from here to the spawn may still refuse the request; the call's room, made above, goes with it.
         try:
-            source = read_source(body.get("source"), platform, offered(source_grants))
-        except SourceRefused as e:
-            raise HTTPException(status_code=422, detail=str(e))
-        transcribe_enabled = resolve_transcribe_enabled(body.get("transcribe_enabled"))
-        chat_notice, chat_stop_words = chat_consent_fields(
-            body.get("chat_notice"), body.get("chat_stop_words"), platform, source=source)
-        chat_notice_first = chat_notice_first_field(body.get("chat_notice_first"), chat_notice)
-        voice_agent_enabled = resolve_voice_agent_enabled(body.get("voice_agent_enabled"))
-        participant_audio = resolve_participant_audio(
-            body.get("participant_audio"), platform,
-            own_key=room_principal is None and not identity_token.is_delegated(request.headers))
-        if prepared_call is not None:
-            # A call's transcription is the room's notice: one source, set when the room was made.
-            transcribe_enabled = prepared_call.transcribed
+            target = resolve_target(target)
+            check_address(target)
+            platform, native_meeting_id, meeting_url = target.platform, target.native_meeting_id, target.meeting_url
+            # Reject a platform the meeting-bot flow cannot invoke, up front (→ 422) and BEFORE any DB
+            # write. Without this, a platform outside the sealed invocation.v1 enum but WITH a
+            # meeting_url (api.v1 seals more platforms than invocation.v1 — `browser_session`, #816)
+            # sailed past the constructibility guard below, wrote its `requested` meeting row, and then
+            # died inside build_invocation's schema validation: a 500, plus an ORPHANED active row that
+            # 409s the user's retry on the dedup guard. The refusal names the real state of the world.
+            request.state.bot_platform = platform    # the launch metric's label (metrics.py bounds it)
+            if platform not in SPAWNABLE_PLATFORMS or platform_is_off(platform):
+                supported = ", ".join(sorted(p for p in SPAWNABLE_PLATFORMS if not platform_is_off(p)))
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"platform '{platform}' cannot be spawned as a meeting bot — supported: "
+                        f"{supported}"
+                        + (
+                            ". browser_session is a provisioning workload, not a meeting bot; its "
+                            "0.12 runtime path is not yet restored (tracked in "
+                            "https://github.com/Vexa-ai/vexa/issues/816)"
+                            if platform == "browser_session" else ""
+                        )
+                    ),
+                )
+            # Reject an unsupported platform up front (→ 422), instead of letting the spawn flow fail deep in
+            # the invocation builder with an uncaught jsonschema error (→ 500): a meeting URL must be
+            # CONSTRUCTIBLE — the platform has a URL template (google_meet/teams), or the caller supplied an
+            # explicit meeting_url (required for zoom AND jitsi — a jitsi room name is deployment-scoped, so
+            # only the full URL says WHICH deployment to join).
+            if (platform not in (VOICE_NOTE_PLATFORM, CALL_PLATFORM) and platform not in NO_MEETING_URL_PLATFORMS
+                    and not meeting_url
+                    and construct_meeting_url(platform, native_meeting_id) is None):
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"unsupported platform '{platform}' without a meeting_url — "
+                        "use google_meet/teams, or provide meeting_url "
+                        "(required for zoom/jitsi/nextcloud_talk)"
+                    ),
+                )
+            # The Talk bot signs in with a deployment account: only a declared host may receive it.
+            if platform == "nextcloud_talk" and nextcloud_talk_token(meeting_url or "") != native_meeting_id:
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        "nextcloud_talk needs meeting_url https://<host>/call/<native_meeting_id> on a host "
+                        "declared in VEXA_NEXTCLOUD_HOSTS"
+                    ),
+                )
 
-        # Before any row: an account that cannot be used is a refusal, never a row that then fails.
-        bot_account_choice = read_bot_account_choice(body)
-        from vexa_meeting_api.bots.bot_accounts import BotAccountRefused
+            # An official source is used or refused, never replaced by a browser bot.
+            try:
+                source = read_source(body.get("source"), platform, offered(source_grants))
+            except SourceRefused as e:
+                raise HTTPException(status_code=422, detail=str(e))
+            transcribe_enabled = resolve_transcribe_enabled(body.get("transcribe_enabled"))
+            chat_notice, chat_stop_words = chat_consent_fields(
+                body.get("chat_notice"), body.get("chat_stop_words"), platform, source=source)
+            chat_notice_first = chat_notice_first_field(body.get("chat_notice_first"), chat_notice)
+            voice_agent_enabled = resolve_voice_agent_enabled(body.get("voice_agent_enabled"))
+            participant_audio = resolve_participant_audio(
+                body.get("participant_audio"), platform,
+                own_key=room_principal is None and not identity_token.is_delegated(request.headers))
+            if prepared_call is not None:
+                # A call's transcription is the room's notice: one source, set when the room was made.
+                transcribe_enabled = prepared_call.transcribed
 
-        try:
-            bot_account = await resolve_bot_account(
-                repo, bot_accounts, user_id, platform, native_meeting_id, bot_account_choice)
-        except BotAccountRefused as e:
-            raise HTTPException(status_code=e.status, detail=e.detail)
+            # Before any row: an account that cannot be used is a refusal, never a row that then fails.
+            bot_account_choice = read_bot_account_choice(body)
+            from vexa_meeting_api.bots.bot_accounts import BotAccountRefused
 
-        bot_name = read_bot_name(body)
-        workspace_id = read_workspace(request, body, x_user_workspaces, x_user_delegation_target)
-        shared_bot_workspace(request, workspace_id)
+            try:
+                bot_account = await resolve_bot_account(
+                    repo, bot_accounts, user_id, platform, native_meeting_id, bot_account_choice)
+            except BotAccountRefused as e:
+                raise HTTPException(status_code=e.status, detail=e.detail)
 
-        # 0.12 request shapes (`en-US`, `EN`, `English`) are read as the code they name — 0.12
-        # forwarded `language` untouched, so its callers never saw a 422 for them.
-        spawn_language, language_note = legacy_spawn_language(
-            body.get("language"), body.get("allowed_languages"))
-        if language_note:
-            logging.getLogger(__name__).info("legacy_spawn_language: %s", language_note)
+            bot_name = read_bot_name(body)
+            workspace_id = read_workspace(request, body, x_user_workspaces, x_user_delegation_target)
+            shared_bot_workspace(request, workspace_id)
+
+            # 0.12 request shapes (`en-US`, `EN`, `English`) are read as the code they name — 0.12
+            # forwarded `language` untouched, so its callers never saw a 422 for them.
+            spawn_language, language_note = legacy_spawn_language(
+                body.get("language"), body.get("allowed_languages"))
+            if language_note:
+                logging.getLogger(__name__).info("legacy_spawn_language: %s", language_note)
+        except Exception:
+            if prepared_call is not None:
+                from vexa_meeting_api.meeting.calls import discard_call
+                await discard_call(calls, prepared_call)
+            raise
         try:
             try:
                 meeting = await request_bot(
@@ -332,6 +341,9 @@ def build_router(
             # request asked to CONTINUE a stopped meeting. 409 (conflicting state), not 5xx: nothing
             # is broken, and the detail names the request that works.
             raise HTTPException(status_code=409, detail=str(e))
+        except RoomStillLeaving as e:
+            raise HTTPException(status_code=409, detail=str(e),
+                                headers={"Retry-After": str(RoomStillLeaving.RETRY_AFTER_S)})
         except DuplicateMeeting as e:
             raise HTTPException(status_code=409, detail=str(e))
         except StartsBusy as e:

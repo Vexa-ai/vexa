@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from vexa_meeting_api.bots.spawn.errors import (
-    DuplicateMeeting, MaxBotsExceeded, MeetingStopped, stopped_reopen_detail,
+    DuplicateMeeting, MaxBotsExceeded, MeetingStopped, RoomStillLeaving, stopped_reopen_detail,
 )
 from vexa_meeting_api.bots.spawn.fakes.meeting_rows import MeetingTable
 from vexa_meeting_api.bots.spawn.hot_launches import (
@@ -89,6 +89,10 @@ class InMemorySeats:
                 raise DuplicateMeeting(
                     f"An active meeting already exists for {platform}/{native_meeting_id}"
                 )
+        if any(m["user_id"] == user_id and m["platform"] == platform
+               and m["native_meeting_id"] == native_meeting_id and m["status"] == "stopping"
+               for m in self._table.meetings.values()):
+            raise RoomStillLeaving(platform, native_meeting_id)
         # 2. cap — count the user's ACTIVE bots (browser_session excluded); reject the N+1th (429).
         require_free_seat(self._table, user_id, max_concurrent, exclude_meeting_id)
         ended = end_stale_in_room(self._table, user_id, platform, native_meeting_id)
