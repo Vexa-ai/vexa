@@ -1,7 +1,7 @@
 """A Connection: an outside service a package declares, reached only through the broker.
 
 A Connection class holds literal lines. Its body is broker.v1's `connection` (shared/contracts/broker.v1): name, host, auth,
-key_header, headers, grant_days, sign_in, hook and calls, and it is checked against that sealed schema at build, so a package cannot ship
+key_header, headers, grant_days, credential, sign_in, hook and calls, and it is checked against that sealed schema at build, so a package cannot ship
 a Connection the broker refuses. Two lines are Base's and never go into that body, whose every object is closed:
 
     interval   seconds: how often it is expected to answer (health); kept on the package's Installed record
@@ -35,7 +35,7 @@ def read_connection_class(classdef, word, package, where):
 
 BROKER_READS = "@seed:operator:connections"        # the running brain's collection, made by hand: the broker runs a Connection only from it
 BROKER_RUNS = ("service", "none")                  # the auth kinds the broker runs from BROKER_READS: its own key, and no key (a public pin)
-BODY = ("name", "host", "auth", "key_header", "headers", "grant_days", "sign_in", "hook", "calls")
+BODY = ("name", "host", "auth", "key_header", "headers", "grant_days", "credential", "sign_in", "hook", "calls")
 BASE_LINES = ("interval", "events", "tier")
 TIERS = ("public", "private")
 DEFAULT_TIER = "private"           # a source with no declared tier is private
