@@ -14,7 +14,8 @@ this shape.
   retry-queue drain, a restart replay, or a cross-replica race can all re-emit it.
 - **`event_id` is the receiver's idempotency key.** The SAME logical event carries the SAME
   `event_id` across every (re)delivery — it is derived from what makes the event unique
-  (`connection_id · event_type · new_status`), not minted fresh per send. **Receivers MUST dedupe
+  (`connection_id · event_type · new_status`, and, when one bot run enters a status again, which
+  time it is), not minted fresh per send. **Receivers MUST dedupe
   on `event_id`** and process each logical event once. (This closes the #330 4×-billing class,
   where a per-emission `uuid4` made redeliveries look like distinct events.)
 - **Do NOT key on the body or the signature.** `created_at` and the `X-Webhook-Timestamp` (hence the
