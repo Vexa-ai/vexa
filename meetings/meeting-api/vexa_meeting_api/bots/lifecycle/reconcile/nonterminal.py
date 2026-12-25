@@ -9,6 +9,7 @@ import time
 from typing import Any, Awaitable, Callable, Optional
 
 from vexa_meeting_api.bots.lifecycle.reconcile.stage import LIVENESS_GATED, failed_event
+from vexa_meeting_api.bots.lifecycle.runtime_time import RUNTIME_TIMESTAMP, runtime_stopped_at
 from vexa_meeting_api.bots.lifecycle.reconcile.untracked import (
     UNTRACKED_SINCE,
     escalate_untracked_zombie,
@@ -130,7 +131,8 @@ def _terminal_event(
     stop_requested: bool,
 ) -> dict[str, Any]:
     """``completed`` for a bot that was in the meeting; ``failed`` with the runtime's answer and the join
-    evidence for one that was not. A user's stop is carried through either way."""
+    evidence for one that was not. A user's stop is carried through either way, and so is the time the runtime
+    saw the workload stop, when it gave one."""
     if status in PRE_ACTIVE_STATUSES:
         event = failed_event(
             session_uid=session_uid, status=status, stop_requested=stop_requested,
@@ -145,4 +147,7 @@ def _terminal_event(
         }
     if stop_requested:
         event["data"] = {"stop_requested": True}
+    stopped_at = runtime_stopped_at(probe_info)
+    if stopped_at is not None:
+        event[RUNTIME_TIMESTAMP] = stopped_at
     return event

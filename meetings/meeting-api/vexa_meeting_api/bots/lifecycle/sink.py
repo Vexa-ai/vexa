@@ -31,6 +31,7 @@ from vexa_meeting_api.bots.lifecycle.status import (
     unasked_stop,
 )
 from vexa_meeting_api.bots.lifecycle.recording_fault import sanitize_recording_fault
+from vexa_meeting_api.bots.lifecycle.runtime_time import RUNTIME_TIMESTAMP, zoned_time
 from vexa_meeting_api.bots.lifecycle.transcript_gaps import count_transcript_gaps, sanitize_transcript_gaps
 from vexa_meeting_api.doors.outbound.stored_text import safe_text
 from vexa_meeting_api.meeting.record.retained_context import sanitize_retained_context
@@ -198,16 +199,27 @@ class LifecycleSink:
         source: TransitionSource,
     ) -> Dict[str, Any]:
         """One `status_transition` entry. The bot's own timestamp is kept when it sent one
-        (`timestamp_source: producer`), else the time of receipt (`receiver`)."""
+        (`timestamp_source: producer`); for an end the runtime confirmed, the time the runtime saw the workload
+        stop (`runtime`); else the time of receipt (`receiver`)."""
         producer_timestamp = event.get("timestamp")
+        runtime_timestamp = (
+            zoned_time(event.get(RUNTIME_TIMESTAMP))
+            if source is TransitionSource.RUNTIME_DESTROY and to in TERMINAL else None
+        )
+        if producer_timestamp:
+            timestamp, timestamp_source = producer_timestamp, "producer"
+        elif runtime_timestamp:
+            timestamp, timestamp_source = runtime_timestamp, "runtime"
+        else:
+            timestamp = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            timestamp_source = "receiver"
         entry: Dict[str, Any] = {
             "from": frm.value if frm is not None else None,
             "to": to.value,
             # The bot saw the admission or the leaving. The callback may come late, so its time of
             # receipt cannot be a billing clock.
-            "timestamp": producer_timestamp
-            or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            "timestamp_source": "producer" if producer_timestamp else "receiver",
+            "timestamp": timestamp,
+            "timestamp_source": timestamp_source,
             "source": source.value,
         }
         if rec.reason is not None and to in TERMINAL:
