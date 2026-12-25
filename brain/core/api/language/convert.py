@@ -30,7 +30,6 @@ def at_host(x):
     return host if before and not any(c.isspace() for c in before) and AT_HOST.match(host) else None
 
 
-# ---- mapping: an answer becomes facts ------------------------------------------------------------------------------------
 def texts(x, out=None, depth=0):
     """the strings under a value, in order (a string itself; a list's or an object's values, depth first), at most LINK_SCAN[0]"""
     out = [] if out is None else out

@@ -2517,9 +2517,6 @@
    "seen": 1,
    "takes": 1
   },
-  "core/api/language/paths.py": {
-   "never": 1
-  },
   "core/api/language/repeats.py": {
    "account": 1,
    "join": 2,
@@ -3177,8 +3174,7 @@
    "ask": 1,
    "asked": 1,
    "job": 1,
-   "mcp": 1,
-   "module": 1
+   "mcp": 1
   },
   "core/api/runs/agent/live_notes.py": {
    "connect": 1,

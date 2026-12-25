@@ -1,8 +1,5 @@
 """A value read from a record's body by its dotted path; MISSING when it is not there."""
 
-
-
-# ---- reading values: copies, never computed ------------------------------------------------------------------------------
 MISSING = object()
 
 

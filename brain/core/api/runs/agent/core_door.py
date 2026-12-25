@@ -1,6 +1,6 @@
 """The agent's way into the core: one person's tool calls, each in a session of that person.
 
-`core` is the running API module (core/api/server/app.py), handed in at start. Nothing here imports it, so the agent
+`core` is what `server/app.py` `agent_core()` hands in at start: the API's functions this agent calls, by name. Nothing here imports it, so the agent
 runs against a stand-in with the same names.
 """
 from core.api.runs.agent_answers import body as body   # asked of this file by the others

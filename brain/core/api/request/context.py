@@ -11,7 +11,7 @@ SESSION_WORKERS: dict = {}
 
 
 def thread_state():
-    """what a thread that works for the current request carries (toolsession.run_reads): the caller's claims and credential, a
+    """what a thread that works for the current request carries (tools/reads.py run_reads): the caller's claims and credential, a
     task's bound, the request's arrival, its tool session and roles, its request id and dry run, the worker's cause and run_as"""
     return (getattr(AGENT, "v", None), getattr(AGENT, "bound", None), getattr(AGENT, "limited", None), getattr(AGENT, "cred", None),
             getattr(AGENT, "t0", None), getattr(AGENT, "session", None), getattr(AGENT, "roles", ()), getattr(AGENT, "rid", None),
@@ -124,6 +124,6 @@ def task_bound(token):
 
 
 BROKER_IDENTITY_ENV = os.environ.get("BRAIN_BROKER_IDENTITY") or None   # the deploy's own broker, for when no setting names one
-BROWSER_CLAIM = "browser"   # the `agent` claim a session's calls carry (server.AGENT): its refusals are the agent refusals
+BROWSER_CLAIM = "browser"   # the `agent` claim a session's calls carry (AGENT.v): its refusals are the agent refusals
 LOCAL = threading.local()
 CONNECTOR_CLAIM = "connector"
