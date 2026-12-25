@@ -128,10 +128,15 @@ class GapWords:
             if not (size := await self.storage.size(key)):
                 continue
             # Piece by piece: a recording can be larger than the memory this service has left.
+            written = 0
             async with contextlib.aclosing(await self.storage.open_range(key, 0, size - 1)) as pieces:
                 with path.open("wb") as file:
                     async for piece in pieces:
+                        written += len(piece)
                         file.write(piece)
+            if written != size:
+                # The size and the bytes are two reads: the file was made again between them.
+                raise RuntimeError(f"recording changed while it was copied: {written} of {size} bytes")
             yield rec.get("id"), sound["capture_started_at_ms"] / 1000, path
 
 

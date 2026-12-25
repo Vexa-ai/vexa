@@ -160,6 +160,11 @@ class InMemoryRecordingRepo:
     async def owner_of(self, meeting_id: int) -> Optional[int]:
         return self._meetings.get(meeting_id, {}).get("user_id")
 
+    async def meeting_ended(self, meeting_id: int) -> bool:
+        from vexa_meeting_api.outputs.recordings.record import ENDED_STATUSES
+
+        return self._meetings.get(meeting_id, {}).get("status") in ENDED_STATUSES
+
     async def prepare_recording_deletion(self, user_id: int, recording_id: int) -> Optional[dict]:
         for meeting_id, meeting in self._meetings.items():
             if meeting.get("user_id") != user_id:
