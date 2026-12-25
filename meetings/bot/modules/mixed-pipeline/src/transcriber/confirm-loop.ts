@@ -14,7 +14,9 @@ import {
 import { rms, type AudioRing } from './audio-ring.js';
 import type { ChunkedTranscriberCallbacks, ChunkSegment } from './callbacks.js';
 import { hallucinationRule } from './hallucination-gate.js';
-import { acceptedSegments, inAudioTime, repeatedTokens, type TimedText } from './output-gates.js';
+import {
+  acceptedSegments, inAudioTime, leadingTokenChars, repeatedTokens, withoutLeadingTokens, wordsWithinChars, type TimedText,
+} from './output-gates.js';
 import { SILENCE_RMS } from './missed-edge.js';
 import { RING_MS, SAMPLE_RATE, type LaneSettings } from './settings.js';
 import type { SttRetry } from './stt-retry.js';
@@ -235,9 +237,10 @@ export class ConfirmLoop {
     const repeated = repeatedTokens(first.text, this.confirmedTail);
     if (repeated === 0) return;
     this.log(`dropped ${repeated} leading token(s) duplicating the confirmed tail`);
-    first.text = first.text.split(/\s+/).slice(repeated).join(' ').trim();
+    const chars = leadingTokenChars(first.text, repeated);
+    first.text = withoutLeadingTokens(first.text, repeated);
     if (!first.text) heard.shift();
-    else if (first.words && first.words.length > repeated) first.words = first.words.slice(repeated);
+    else if (first.words) first.words = first.words.slice(wordsWithinChars(first.words, chars));
   }
 
   /** Publish what is stable as confirmed and the rest as the draft. */
