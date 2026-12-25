@@ -378,7 +378,7 @@ export async function startDesktop(opts: DesktopOptions = {}): Promise<Desktop> 
       // deny must shrink, never widen, what the client receives.
       const requested: string[] = (m.meetings || []).map((x: any) => `${x.platform}/${x.native_id ?? x.native_meeting_id}`);
       const allowed = requested.filter((k) => canAccess(subject, k, 'read'));
-      const set = requested.length && allowed.length === 0 ? new Set([' deny-all']) : new Set(allowed);
+      const set = requested.length && allowed.length === 0 ? new Set(['\u0000deny-all']) : new Set(allowed);
       liveClients.set(ws, set);
       ws.send(JSON.stringify({ type: 'subscribed' }));
     } } catch { /* */ } });

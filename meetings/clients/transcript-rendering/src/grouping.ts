@@ -1,4 +1,5 @@
 import type { TranscriptSegment, SegmentGroup, GroupingOptions } from './types';
+import { compareTimestamps } from './timestamps';
 
 const DEFAULT_MAX_CHARS = 512;
 
@@ -27,7 +28,7 @@ export function groupSegments<T extends TranscriptSegment>(
   const maxChars = options.maxCharsPerGroup ?? DEFAULT_MAX_CHARS;
 
   const sorted = [...segments].sort((a, b) =>
-    a.absolute_start_time.localeCompare(b.absolute_start_time),
+    compareTimestamps(a.absolute_start_time, b.absolute_start_time),
   );
 
   // Collect raw groups of consecutive same-key segments

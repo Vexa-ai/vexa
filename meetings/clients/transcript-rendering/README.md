@@ -49,7 +49,7 @@ WebSocket / REST segments
 | `text` | `string` | Segment text content |
 | `speaker` | `string?` | Speaker name or identifier |
 | `absolute_start_time` | `string` | ISO timestamp of segment start |
-| `absolute_end_time` | `string` | ISO timestamp of segment end |
+| `absolute_end_time` | `string \| null`? | ISO timestamp of segment end; when missing, the start time stands for it |
 | `completed` | `boolean?` | Whether the segment is finalized (vs. draft) |
 | `segment_id` | `string?` | Stable identity (e.g., `speakerA:3`) |
 | `start_time` | `number?` | Relative start time in seconds |
