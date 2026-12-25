@@ -18,7 +18,8 @@
  *   - desktop : ws://localhost:9099/ingest  +  http://localhost:8056
  *               (the all-Node desktop pipeline — the default).
  *   - cloud   : ws://localhost:8092/ingest  +  http://localhost:8056
- *               (compose/helm/lite reached through a local port-forward/tunnel).
+ *               (a second fixed local port, for a capture server or tunnel the user runs there;
+ *               no deployment serves port 8092 itself).
  */
 
 export type Deployment = 'desktop' | 'cloud';
