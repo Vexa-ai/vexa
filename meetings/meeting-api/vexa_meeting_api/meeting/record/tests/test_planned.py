@@ -279,15 +279,15 @@ def test_invitees_sent_through_the_api_are_listed_once_as_invited(monkeypatch):
     monkeypatch.setenv("VEXA_FEATURES", "all,rooms")
     client, _store, _redis = _client()
     r = client.post("/meetings", json={"title": "x", "scheduled_at": AT, "meeting_url": URL, "room": "s-room1",
-                                       "attendees": ["A@x.com", "a@x.com"]}, headers=H)
+                                       "attendees": ["A@x.test", "a@x.test"]}, headers=H)
     assert r.status_code == 201, r.text
     people = client.get("/meetings/google_meet/abc-defg-hij/participants", headers=H).json()["participants"]
     assert [p for p in people if p["source"] == "invite"] == [
-        {"name": None, "email": "a@x.com", "source": "invite"}]
+        {"name": None, "email": "a@x.test", "source": "invite"}]
     ics = client.get(f"/meetings/{r.json()['id']}/ics", headers=H).text
     assert ics.count("ATTENDEE;") == 1
     # What the meeting's data carries out (to webhooks among others) keeps its shape: addresses.
-    assert r.json()["data"]["attendees"] == ["a@x.com"]
+    assert r.json()["data"]["attendees"] == ["a@x.test"]
 
 
 def test_room_fields_are_refused_while_rooms_is_off_even_under_all(monkeypatch):
