@@ -3,7 +3,9 @@
 --   core_apply(releases, looked_at, only_try, only_these)
 --
 -- It looks (only_try), or writes what was looked at (looked_at: the digest of that answer), or writes if nothing but the kinds of change
--- named would happen (only_these: new, changed, gone, gains, loses, misfits). A look writes everything and takes it back, so what the write would
+-- named would happen (only_these: new, changed, gone, gains, loses, misfits). Misfits are those that would be marked, and, when anything would
+-- change, those of a kind that more than a tenth of its records do not fit, the ones an erase left that nobody may mark too: `fit` counts them, so
+-- a write in one call stops where a person who had read `fit` would be asked. A look writes everything and takes it back, so what the write would
 -- meet, the look meets too. The answer:
 --   changes      [{package, key, change}]        new, changed or gone
 --   access       [{who, may, record, moves}]     who gains or loses see, change or member
@@ -484,7 +486,8 @@ BEGIN
       USING ERRCODE = '23514', CONSTRAINT = 'apply_in_the_way', DETAIL = answer::text;
   ELSIF only_these IS NOT NULL THEN
     kinds := ARRAY(SELECT DISTINCT k FROM (SELECT x->>'change' FROM jsonb_array_elements(changes) x UNION SELECT x->>'moves' FROM jsonb_array_elements(access) x
-                                           UNION SELECT 'misfits' WHERE marked @? '$[*] ? (@.stage != "passed by")') z(k) WHERE k <> ALL (only_these) ORDER BY 1);
+                                           UNION SELECT 'misfits' WHERE marked @? '$[*] ? (@.stage != "passed by")'
+                                              OR ((changes <> '[]' OR access <> '[]') AND EXISTS (SELECT 1 FROM jsonb_array_elements(fit) f WHERE (f->>'misfits')::bigint * 10 > (f->>'records')::bigint))) z(k) WHERE k <> ALL (only_these) ORDER BY 1);
     IF cardinality(kinds) > 0 THEN
       RAISE EXCEPTION 'more would happen than was named: %', array_to_string(kinds, ', ') USING ERRCODE = '23514', CONSTRAINT = 'apply_not_only_these', DETAIL = answer::text;
     END IF;

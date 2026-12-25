@@ -11,6 +11,7 @@ What a release brings, and when it is in force. The rules are in [`core/sql/pack
 - `operator_tools.py`: a tool counts as the operators' when one of them wrote its present version
 - `release_asks_once.py`: an install asks each record once whether it fits a new kind, and answers what it did when it asked twice (`fit_asked_twice.sql`)
 - `release_checks.py`: a release goes in when nothing stands in its way, and says everything that does
+- `release_misfit_share.py`: a write in one call stops when more than a tenth of a kind's records do not fit, those nobody may mark too
 - `release_whole.py`: a release compared as a whole gets the answer it got record by record (`release_one_by_one.sql`)
 - `release_written.py`: a release written in one call leaves what the API's record by record write leaves
 - `setup_conformance.py`: only what a live setup holds runs; a refused install writes nothing
