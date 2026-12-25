@@ -43,7 +43,10 @@ It says so only where the packages folder keeps ceilings, and logs nothing of it
 A release that renames a field keeps the old name in `retired_fields`; the records still hold their values under it.
 `python3 -m pkg.schema to-field <Type>.<old> --to <new>` moves them, the same way as `to-link`: a dry run into a file, then `--write` of
 that file. Each record is one edit at the revision the dry run saw, setting the new name and taking the old one out; a record whose new
-field already holds another value is left and listed. `to_field.py` says the rest.
+field already holds another value is left and listed. Only the records the person who runs it may see and change are moved; the
+rest are neither moved nor counted. Each move is an edit, so the dry run lists the Automations it sees that name the Type and goes on
+only when `--automations` names each. A plan holds the records' values and is never written inside a git work tree. `to_field.py`
+says the rest.
 
 ## The tree
 

@@ -1,12 +1,14 @@
 """The mover for a renamed field: the values of one field move to its new name, for the records of one Type, the way to_link.py turns
 a field into a link.
 
-    python3 -m pkg.schema to-field <Type>.<old> --to <new> --plan <file>
+    python3 -m pkg.schema to-field <Type>.<old> --to <new> --plan <file> [--automations <name>,...]
     python3 -m pkg.schema to-field --write <file>
 
     --to        the field's new name, as the package's new release declares it
-    --plan      where the dry run is kept, a file that is not there yet: each record that would move and every record that is left,
-                with why. It holds the values, so only its owner may read it; the screen shows counts and record ids. Delete it when done
+    --plan      where the dry run is kept, a file that is not there yet and not inside a git work tree: each record that would move and
+                every record that is left, with why. It holds the values, so only its owner may read it; the screen shows counts and
+                record ids. Delete it when done
+    --automations  the Automations that name the Type, each named to say it is known what the move does to them (below)
     --write     do what this file lists, and nothing else
     --brain     which brain
 
@@ -18,14 +20,16 @@ listed and holds up no other. An answer that is no refusal (the brain is down, o
 written, what was not, and what is unknown. No record is ended or deleted, no link is made and no grant is touched.
 
 A record is left, and listed, when its new field already holds another value. Only the records that the person who runs this may see
-and change are moved: run it as somebody who may change them all.
+and change are moved: one they cannot see is neither moved nor counted, and keeps its value under the old name. Run it as somebody
+who may see and change them all.
 
 What is kept, and who can put it back: the core's own history holds each record's body before the edit, read by a person who may
 change the record. Moving the value back is the same move the other way.
 
-Run it once the release that names the new field is in force, and before an automation or a filing reads the new name. Never on a
-Type whose records an automation writes: the record was then last written by the person who ran this, and an automation that trusts
-only its own writes no longer follows it. The brain does not stop that.
+Run it once the release that names the new field is in force, and before an automation or a filing reads the new name. Each record
+moved is an edit: an Automation that a change of the Type sets off runs once for each, and one that writes the Type's records and
+trusts only its own writes no longer follows a record the person who ran this wrote last. So the dry run lists every Automation the
+runner sees that names the Type, and goes on only when --automations names each of them; one the runner cannot see is not listed.
 """
 import argparse
 import json
@@ -35,7 +39,7 @@ import re
 from pkg import send
 from pkg.send import HttpBrain, Refused
 from .records import Records
-from .to_link import BATCH, Unfit, body_of, read_again, report
+from .to_link import BATCH, Unfit, body_of, read_again, refuse_plan_in_work_tree, report
 
 MOVE = {"type", "field", "to"}              # what a move says
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
@@ -63,10 +67,28 @@ def look(record, move):
     return {"value": value}
 
 
-def dry_run(brain, move):
-    """the plan: {"move", "write": [{id, rev, value}], "left": [{id, why, value}], "nothing": n}. Reads only"""
+def names_kind(value, kind):
+    """whether a body names the kind anywhere below its top: a trigger, a step or a condition on that kind"""
+    inner = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    return any((isinstance(one, dict) and one.get("kind") == kind) or names_kind(one, kind) for one in inner)
+
+
+def automations_on(brain, kind):
+    """the names of the Automations the runner sees that name this Type"""
+    return sorted({str(body_of(a).get("name") or a["id"]) for a in brain.of_kind("Automation") if names_kind(body_of(a), kind)})
+
+
+def dry_run(brain, move, named=()):
+    """the plan: {"move", "write": [{id, rev, value}], "left": [{id, why, value}], "nothing": n, "automations": [name]}. Reads only.
+    Refused while an Automation that names the Type is not among `named`"""
     check(move)
-    plan = {"move": move, "write": [], "left": [], "nothing": 0}
+    automations = automations_on(brain, move["type"])
+    unnamed = [name for name in automations if name not in named]
+    if unnamed:
+        raise Unfit("these Automations name %s: %s. Each record moved is an edit: one a change sets off runs once a record, and one that "
+                    "writes the records no longer follows those the runner wrote last. Name each in --automations to go on"
+                    % (move["type"], ", ".join(unnamed)))
+    plan = {"move": move, "write": [], "left": [], "nothing": 0, "automations": automations}
     for record in brain.of_kind(move["type"]):
         needs = look(record, move)
         if needs is None:
@@ -170,11 +192,11 @@ def write(brain, plan, batch=BATCH):
 def parse(args):
     reader = argparse.ArgumentParser(prog="python3 -m pkg.schema to-field", usage=__doc__, add_help=False)
     reader.add_argument("what", nargs="?")
-    for flag in ("--to", "--plan", "--write", "--brain"):
+    for flag in ("--to", "--plan", "--write", "--brain", "--automations"):
         reader.add_argument(flag)
     given = reader.parse_args(args)
     if given.write:
-        if given.what or given.plan or given.to:
+        if given.what or given.plan or given.to or given.automations:
             reader.error("--write takes the file of a dry run and nothing else: the file says what to do")
         return given, None
     kind, _, field = (given.what or "").partition(".")
@@ -191,7 +213,8 @@ def run(args):
             check(move)                                 # before any brain is reached
             if os.path.lexists(given.plan):
                 raise Unfit("%s is there already: name a new file for the plan" % given.plan)
-            return look_first(at, move, given.plan)
+            refuse_plan_in_work_tree(given.plan)
+            return look_first(at, move, given.plan, [n for n in (given.automations or "").split(",") if n])
         with open(given.write, encoding="utf-8") as f:
             plan = json.load(f)
         if not isinstance(plan, dict) or plan.get("brain") != at.address:
@@ -201,12 +224,14 @@ def run(args):
         raise SystemExit(str(unfit))
 
 
-def look_first(at, move, path):
-    plan = dict(dry_run(Records(at), move), brain=at.address)
+def look_first(at, move, path, named=()):
+    plan = dict(dry_run(Records(at), move, named), brain=at.address)
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
         json.dump(plan, f, ensure_ascii=False, indent=1)
     for left in plan["left"]:
         send.tell("%s  left: %s" % (left["id"], left["why"]))
+    if plan["automations"]:
+        send.tell("named, and set off or bypassed by the move: %s" % ", ".join(plan["automations"]))
     send.tell("dry run, nothing written: %d to move, %d left, %d need nothing. The values are in %s" % (
         len(plan["write"]), len(plan["left"]), plan["nothing"], path))
     return 0

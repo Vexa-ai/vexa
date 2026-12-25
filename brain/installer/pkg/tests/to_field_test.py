@@ -166,6 +166,31 @@ class Write(unittest.TestCase):
                 self.assertEqual((done["written"], b.sent, len(done["left"])), ([], [], 1))
                 self.assertIn(why, done["left"][0]["why"])
 
+    def test_an_automation_on_the_type_must_be_named(self):
+        b = brain()
+        b.add("a1", {"kind": "Automation", "name": "late-loans", "trigger": {"on": "change", "kind": "Loan", "field": "note"}})
+        b.add("a2", {"kind": "Automation", "name": "book-count", "trigger": {"on": "create", "kind": "Book"}})
+        b.add("a3", {"kind": "Automation", "name": "loan-writer", "trigger": {"on": "create", "kind": "Book"},
+                     "steps": [{"do": "create", "kind": "Loan"}]})
+        with self.assertRaises(to_link.Unfit) as refused:
+            to_field.dry_run(b, MOVE)
+        self.assertIn("late-loans, loan-writer", str(refused.exception))
+        self.assertNotIn("book-count", str(refused.exception))
+        with self.assertRaises(to_link.Unfit):
+            to_field.dry_run(b, MOVE, ["late-loans"])
+        plan = to_field.dry_run(b, MOVE, ["late-loans", "loan-writer"])
+        self.assertEqual(plan["automations"], ["late-loans", "loan-writer"])
+        self.assertEqual(len(plan["write"]), 3)
+
+    def test_no_plan_inside_a_git_work_tree(self):
+        inside = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plan-never-made.json")
+        with mock.patch.object(to_field, "HttpBrain"), mock.patch.object(to_field, "look_first") as looked:
+            with self.assertRaises(SystemExit) as refused:
+                to_field.run(["Loan.note", "--to", "remark", "--plan", inside])
+        self.assertIn("git work tree", str(refused.exception))
+        looked.assert_not_called()
+        self.assertFalse(os.path.lexists(inside))
+
     def test_the_verb_is_offered(self):
         with mock.patch.object(to_field, "run", return_value=0) as run:
             self.assertEqual(main(["to-field", "Loan.note", "--to", "remark", "--plan", "p.json"]), 0)
