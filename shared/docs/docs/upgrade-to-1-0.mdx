@@ -3,6 +3,21 @@ title: "Upgrading to Vexa 1.0"
 description: "What a person who runs Vexa 0.15 must do to move to 1.0."
 ---
 
+<Warning>
+**Did you already run the Brain from branch `1.0`, before 1.0 was released?** If its database took step 122 or 123 from a commit
+before `cff40f4f6b` (25 December 2026), 1.0 refuses it: `migrate` stops and changes nothing. Look before you upgrade, in the
+Brain's database:
+
+`SELECT seq, sql_sha FROM brain_deploy.schema_version ORDER BY seq DESC LIMIT 1;`
+
+- `seq` is 121 or lower, or 122 with `5f5624ce7b51fc49`, or 123 with `a26ab90ecd9980e8`: go on with this page.
+- `seq` is 122 or 123 with another value: restore the backup you made before that move, then upgrade from there. What was written
+  after the backup is not in it. With no backup, keep the version you run and
+  [open an issue](https://github.com/Vexa-ai/vexa/issues/new/choose) before you do anything else.
+
+A Brain that never ran from that branch is not concerned.
+</Warning>
+
 ## One credential broker
 
 The meetings and the brain run the same broker now, from `broker/`. Each side can still run its own, with its own store and keys,
@@ -27,7 +42,6 @@ the same either way.
 |---|---|
 | The schema | Take a backup, then let the chart run `migrate`: it moves the database from step 118 to 123. No step changes a record. While they run, reads and writes wait. |
 | Rights with an end date | From step 122 a right that somebody gave under a right with an end date ends together with it. After the upgrade, people whose right has run out lose it, and so do those they let in under it. |
-| A database moved with an early copy of branch `1.0` | A database that took step 122 or 123 from a commit of that branch before `cff40f4f6b` (25 December 2026) is refused by 1.0: `migrate` stops and changes nothing. Restore the backup you made before that move and upgrade from there, or install anew. |
 | The code | The API of 1.0 is ready only on a database at step 123. |
 | Your own packages | Two steps of an automation are gone: `check_states` and `project`. Look for them before you upgrade: a package that names one is refused when you install it. |
 | Scripts that install packages | `python3 -m pkg` has the commands `build`, `try`, `install`, `back`, `end` and `signin`. A call with an older option, such as `--hot`, is refused. |
