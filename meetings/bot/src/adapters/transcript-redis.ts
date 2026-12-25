@@ -58,10 +58,9 @@ export interface RedisTranscriptSinkOptions {
   /** The session's MeetingToken — signs every stream entry (`entryAuth`). Without it the collector
    *  admits nothing this sink writes. */
   token?: string;
-  /** Live WebSocket envelope. `speaker-snapshot` is the Dashboard's GMeet-compatible contract:
-   * each message replaces the complete pending set for one stable speaker key while confirmed
-   * rows remain additive. Keep the legacy one-segment envelope as the default for every platform
-   * until its migration is proved independently. */
+  /** Live WebSocket envelope. `segment` (the default) sends each segment; `speaker-snapshot` sends a
+   *  speaker's whole pending set, replacing the last, while confirmed rows still add up. Only Teams
+   *  sends `speaker-snapshot` (wiring/control-plane.ts); every other platform stays on `segment`. */
   liveEnvelope?: 'segment' | 'speaker-snapshot';
   /** How finished segments that Redis did not take are tried again. */
   outbox?: OutboxOptions;
