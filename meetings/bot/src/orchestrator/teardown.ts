@@ -1,6 +1,7 @@
 /**
  * Leaving a meeting in order, with every step bounded: stop watching, stop the engine, close the recording,
- * leave. A step that fails or hangs never changes why the meeting ended.
+ * leave. With no termination signal the bot stops listening and leaves first, and only then waits for the words the
+ * speech service still owes. A step that fails or hangs never changes why the meeting ended.
  */
 import type { CompletionReason } from '../config/index.js';
 import type { OrchestratorDeps } from './run.js';
@@ -50,24 +51,42 @@ export async function tearDown(
 ): Promise<void> {
   active.release();
   const endBy = deadline?.at();
+  if (endBy === undefined && deps.pipeline.stopCapture) {
+    // Nothing more is heard once capture stops, so the bot leaves at once; the words owed are waited for after.
+    await within(deps.pipeline.stopCapture(), LEAVE_BOUND_MS, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
+    const stop = deps.pipeline.stop(deadline?.at() === undefined ? undefined : pipelineStopMs(deadline.at()));
+    const handOff = signalToStop(deps.pipeline, deadline);
+    const delivered = deps.recording?.close(recordingKey);
+    if (!active.pageDied) await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline);
+    await within(stop, deadline?.at() === undefined ? UNSIGNALLED_STOP_BOUND_MS : PIPELINE_STOP_BOUND_MS, REPORT_RESERVE_MS, deadline);
+    handOff.done();
+    if (delivered) await within(delivered, RECORDING_DRAIN_BOUND_MS, REPORT_RESERVE_MS, deadline);
+    return;
+  }
   // Given the budget, the engine records what it could not transcribe in time as missing before it is cut. With no
   // termination signal it waits for the words it is owed; a signal that comes meanwhile gives it its budget then.
   const stop = deps.pipeline.stop(endBy === undefined ? undefined : pipelineStopMs(endBy));
-  let stopping = true;
-  if (endBy === undefined && deadline) {
-    void deadline.moved().then(() => {
-      const at = deadline.at();
-      if (stopping && at !== undefined) void deps.pipeline.stop(pipelineStopMs(at)).catch(() => { /* best-effort */ });
-    });
-  }
+  const handOff = endBy === undefined ? signalToStop(deps.pipeline, deadline) : { done() { /* */ } };
   await within(stop, endBy === undefined ? UNSIGNALLED_STOP_BOUND_MS : PIPELINE_STOP_BOUND_MS,
     LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
-  stopping = false;
+  handOff.done();
   const delivered = deps.recording?.close(recordingKey);
   // A dead meeting page leaves nothing to press Leave on.
   if (!active.pageDied) await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline);
   // The process ends after the report: chunks still waiting on storage go before it.
   if (delivered) await within(delivered, RECORDING_DRAIN_BOUND_MS, REPORT_RESERVE_MS, deadline);
+}
+
+/** A termination signal that comes while an engine stopped without one waits gives that stop its budget. */
+function signalToStop(pipeline: OrchestratorDeps['pipeline'], deadline?: Deadline): { done(): void } {
+  let stopping = true;
+  if (deadline && deadline.at() === undefined) {
+    void deadline.moved().then(() => {
+      const at = deadline.at();
+      if (stopping && at !== undefined) void pipeline.stop(pipelineStopMs(at)).catch(() => { /* best-effort */ });
+    });
+  }
+  return { done() { stopping = false; } };
 }
 
 /** Wait for `work` at most `boundMs`, and with a deadline, also one set while waiting, only until `reserveMs` before

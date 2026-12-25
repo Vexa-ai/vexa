@@ -111,6 +111,9 @@ export interface Pipeline {
   /** With `budgetMs`, the stop takes at most that long: audio the engine has not transcribed by then is recorded
    *  as missing. Without it, the engine's own budget holds. */
   stop(budgetMs?: number): Promise<void>;
+  /** Stop what feeds the engine and nothing more: after it nothing of the meeting is heard or recorded, and the engine
+   *  may still be finishing the words it is owed. */
+  stopCapture?(): Promise<void>;
 }
 
 /** transcript.v1 egress — the engine pushes speaker-attributed segments here; the real
