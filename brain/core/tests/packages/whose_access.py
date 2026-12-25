@@ -78,7 +78,7 @@ for v in range(14):
         for h in rnd.sample(holders, rnd.randrange(3)): d["grants"].append({"kind": rnd.choice((SEE, CHANGE)), "holder": h})
         recs.append(d)
     items = [setup] + recs
-    rows = w.run(OP, "SELECT core_apply_access(%s, %s)", (mgr, J(items)))[0][0]
+    rows = w.run_owner(OP, "SELECT core_apply_access(%s, %s)", (mgr, J(items)))[0][0]
     diff = w.run(OP, "SELECT core_apply_diff(%s, %s)", (mgr, J(items)))[0][0]
     ids = [x["id"] for x in diff["items"]]; there = [x for x in ids if w.rows("SELECT 1 FROM node WHERE id = %s", (x,))]
     before = sight(there + rooms + notes)
@@ -111,7 +111,7 @@ if G is None:
     G = w.run(OP, "SELECT id::text FROM core_node_key('operator:group', %s)", (J({"kind": "Group", "name": "operators"}),))[0][0]; w.link(OP, OP, G, MEMBER); G = w.one("SELECT core_operator_group()::text") or G
 def rows_for(mgr, *recs):
     s = {"key": "setup:%s/1" % mgr, "body": {"kind": "Setup", "name": mgr, "version": 1, "shape": "Setup/1"}, "links": [], "grants": usual}
-    return w.run(OP, "SELECT core_apply_access(%s, %s)", (mgr, J([s] + list(recs))))[0][0]
+    return w.run_owner(OP, "SELECT core_apply_access(%s, %s)", (mgr, J([s] + list(recs))))[0][0]
 usual = [{"kind": SEE, "holder": ALL}] + ([{"kind": CHANGE, "holder": G}] if G else [])
 tool = lambda **k: dict({"key": "tool:Q/t", "body": {"kind": "Tool", "name": "t"}, "links": [{"kind": 5, "dst_key": "setup:Q/1"}], "grants": usual}, **k)
 others = lambda rows: [r for r in rows if r["who"] != OP]
@@ -120,5 +120,6 @@ C.add("3 a tool one more person changes is said", [(r["who"], r["now"]) for r in
 C.add("3 a tool filed elsewhere is said", len(others(rows_for("Q", tool(links=[{"kind": 5, "dst": rooms[0]}])))) > 0, "")
 C.add("3 a record of another sort that all see is said", [(r["who"], r["now"]) for r in others(rows_for("Q", tool(body={"kind": "Page", "name": "t"}))) if r["who"] == ALL] == [(ALL, "see")], "")
 # 4
-C.add("4 only an operator asks", w.act(people[0], "SELECT core_apply_access('Q', '[]')").startswith("refused"), "")
+C.add("4 only an operator asks", w.act(people[0], "SELECT core_apply_access('Q', '[]')", c=w.su).startswith("refused"), "")
+C.add("4 and the API's login may not call it", w.one("SELECT has_function_privilege('core_app', 'core_apply_access(text,jsonb)', 'EXECUTE')") is False, "")
 finish("whose_access", C, "whose access an install moves is said, and nothing else")

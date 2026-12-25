@@ -6,7 +6,8 @@ manager: its body names the manager as its package, or, with no package field, t
 of the manager's name, or it is an automation's own Identity, known by its key and its Automation. The normal diff applies over
 it and facts.adopted lists it, with what others linked, wrote and filed under it, and its grants. A record filed in a Setup
 landed on any scope, or in a landable Collection of another name, or itself landed, is not taken. A record in the names of a group that
-the manager alone lists goes with the group, filed or not. Each case is one apply of one
+the manager alone lists goes with the group, filed or not, when it sits at the group's own key and not where an alias leads, and
+facts.adopted lists it by the group. Each case is one apply of one
 desired record, through brain-api's own apply (core/api/records/apply.py, run), as the operator: a taken one as a dry run, some then
 written with its hash; a refused one as a dry run that answers the 409. Acts go through batch.write and apply.run, as
 core_app with core.caller set."""
@@ -340,7 +341,14 @@ e = lists_group("Books", "setup:Books")
 held = lambda: w.su.execute("SELECT src, dst, kind, by, until FROM link WHERE src = %s OR dst = %s ORDER BY 1, 2, 3", (ACC, ACC)).fetchall()
 had = held(); r = books("books:accounts")
 C.add("group: listed by Books alone: taken, the same body is no op, and no right on it moves", not isinstance(e, str) and isinstance(r, dict)
-      and not any(o.get("id") == ACC for o in r["ops"]) and r["facts"]["adopted"] == [] and held() == had != [], (e, r))
+      and not any(o.get("id") == ACC for o in r["ops"]) and held() == had != [], (e, r))
+C.add("group: facts.adopted lists it, by the group", isinstance(r, dict)
+      and [(a["id"], a["by"], a.get("group")) for a in r["facts"]["adopted"]] == [(ACC, "group", GB)], r)
+# a key of the group's names that an alias turns to a record outside them: the alias does not make it the group's
+OUT = old("books:outside", J({"kind": "Collection", "name": "outside", "shape": "Collection/1"}))
+al = write(OP, [{"op": "alias", "key": "books:aliased", "space": GB, "node": OUT}])
+r = books("books:aliased", {"kind": "Collection", "name": "outside", "shape": "Collection/1"})
+C.add("group: a key of its names that an alias turns to a record outside them: 409, in no setup", not isinstance(al, str) and said_no(r, OUT), (al, r))
 r = books("books:accounts", {"kind": "Collection", "name": "accounts of 2027", "shape": "Collection/1"})
 C.add("group: another body is one edit at the revision read", isinstance(r, dict) and [(o["op"], o["rev"]) for o in r["ops"] if o.get("id") == ACC] == [("edit", 1)], r)
 r = books("books:accounts", {"kind": "Page", "text": "accounts"}); C.add("group: a desired kind other than the stored one: 409", said_no(r, ACC), r)

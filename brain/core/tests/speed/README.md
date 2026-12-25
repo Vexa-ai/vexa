@@ -7,6 +7,7 @@ It stays fast when it is large. These pass or fail:
 - `one_large_box.py`: one collection that holds nearly everything does not slow a new right
 - `people.py`: the reads of the start page at 10,000 people
 - `plan_budget.py`: no read goes through all records to find the few a caller sees
+- `tool_lookup_no_heads.py`: the tools a caller is offered cost about the same before the fill of the heads as after it
 
 These measure, on a made-up brain that is the same on every version of the core. Run one on two versions and compare:
 

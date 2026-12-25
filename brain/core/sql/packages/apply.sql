@@ -218,10 +218,11 @@ BEGIN
   ow AS MATERIALIZED (SELECT rd.*, ARRAY(SELECT DISTINCT u FROM unnest(rd.fm || rd.lm) u ORDER BY 1) AS mgrs FROM rd),
   ad AS MATERIALIZED (SELECT ow.*, CASE WHEN here AND i > 0 AND cardinality(mgrs) = 0
                                           THEN public.core_apply_adoptable(id, mgr, e->'body'->>'kind') END AS adopt,
-       -- filed in nothing landed, and in the names of a group that this manager alone lists: it goes with the group. The operator wrote every
-       -- revision, the caller sees it, its kind is the desired one and none of access, and its body names no other package
+       -- filed in nothing landed, and in the names of a group that this manager alone lists: it goes with the group. It is the group's own
+       -- record at that key, not one an alias leads to, the operator wrote every revision, the caller sees it, its kind is the desired one
+       -- and none of access, and its body names no other package
        CASE WHEN here AND i > 0 AND cardinality(mgrs) = 0 AND lists->(e->>'space') = jsonb_build_array(mgr) THEN
-              b->>'kind' = e->'body'->>'kind' AND b->>'kind' <> ALL ('{Setup,Person,PersonIdentity,Credential,Invites,SigninPairs,Group,Grant,Connection,Identity}'::text[])
+              id = public.core_space_key_id((e->>'space')::uuid, e->>'key') AND b->>'kind' = e->'body'->>'kind' AND b->>'kind' <> ALL ('{Setup,Person,PersonIdentity,Credential,Invites,SigninPairs,Group,Grant,Connection,Identity}'::text[])
               AND (NOT b ? 'package' OR b->>'package' = mgr) AND public.core_may_see(id) AND public.core_apply_op_written(id)
               AND NOT EXISTS (SELECT 1 FROM public.landed ld WHERE ld.setup = id OR ld.setup IN (SELECT l.dst FROM public.link l WHERE l.src = id AND l.kind = 5
                                                                                       UNION SELECT c.anc FROM public.closure c WHERE c.node = id AND c.kind = 5))
@@ -260,7 +261,7 @@ BEGIN
                                           AND (l.until IS NULL OR l.until > now()) ORDER BY l.kind, l.src LIMIT 1000) g),
                      'grants_capped', CASE WHEN (SELECT count(*) FROM (SELECT 1 FROM public.link l WHERE l.dst = ju.id AND l.kind BETWEEN 2 AND 3
                                                    AND (l.until IS NULL OR l.until > now()) LIMIT 1000) z) >= 1000 THEN true END))
-                     || adopt ORDER BY i) FILTER (WHERE adopt IS NOT NULL), '[]')
+                     || coalesce(adopt, jsonb_build_object('by', 'group', 'group', e->>'space')) ORDER BY i) FILTER (WHERE adopt IS NOT NULL OR in_group), '[]')
     INTO states, back, revs, conflicts, adopted FROM ju;
 
   -- 2. retire: what M owns (filed in its landed setup, or on its list) and the set no longer names; one another manager owns too is

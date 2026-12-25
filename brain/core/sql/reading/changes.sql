@@ -5,11 +5,6 @@
 -- complete. The next window starts where this one ends: nothing lost, nothing twice. Inside a window facts come in id order.
 SET ROLE core_owner;
 
--- A row's 32-bit xid widened to 64 bits; exact for rows younger than 2^31 transactions.
-CREATE FUNCTION core_xid_full(x xid, cur xid8) RETURNS numeric LANGUAGE sql IMMUTABLE AS $$
-  SELECT cur::text::numeric - ((((cur::text::numeric % 4294967296) - x::text::numeric) + 4294967296) % 4294967296)
-$$;
-
 -- The top of a new window.
 CREATE FUNCTION core_stream_mark() RETURNS TABLE (h numeric, t timestamptz) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT pg_snapshot_xmin(pg_current_snapshot())::text::numeric, now()     -- t is kept in the answer for the callers; unused
