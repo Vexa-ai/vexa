@@ -27,7 +27,10 @@ def claim(caller, a, rid=None, dry=False):
         r = c.execute(take, (qn, a.get("seconds"))).fetchone()
         return {"item": str(r[0]), "lease": str(r[1]), "until": r[2].isoformat()} if r else None
     try: r = requests.once(caller, took, rid, dry, a)
-    except psycopg.Error as e: raise errors.db_fail(e, caller, [qn]) from e
+    except psycopg.Error as e:
+        f = errors.db_fail(e, caller, [qn])
+        f.no_queue = f.status == 404   # the caller sees no such queue: none was made on this brain, or it is not the caller's to see
+        raise f from e
     if not r: return None
     try: item = records_nodes.get_node(caller, r["item"])
     except errors.Fail as f:

@@ -108,6 +108,14 @@ class Queue:
             finally:
                 with runs_state.CL: runs_state.RUN["busy"] -= 1
 
+    def say_queue(s, there):
+        """Says once when the worker finds no work queue (worker:queue, which a package makes) and once when it is there again: a brain
+        without that package runs no queued work, and that is no fault to print at every claim"""
+        if getattr(s, "queue_there", True) == there: return
+        s.queue_there = there
+        print("worker: %s" % ("the work queue is there: queued runs are claimed" if there else
+                               "this brain has no work queue (worker:queue, made by a package); nothing is claimed until it is made"), flush=True)
+
     def may_claim(s):
         """This process may claim now: the last look found it so (s.active) and, while the listener is up, it still holds the lock that
         makes it lead. That is read from memory, so a lock lost between two turns stops the runners at once. With EVERYWHERE the lock is not
@@ -126,7 +134,9 @@ class Queue:
             try: c = claim.claim(s.wid, lease(s.queue))
             except errors.Fail as f:
                 if getattr(f, "claimed", None): s.give_back([f.claimed])   # claimed, and its item not read now
+                if getattr(f, "no_queue", False): s.say_queue(False); return None   # nothing to claim from: said once, not a fault
                 raise RuntimeError("claim: %s %s" % (f.status, f)) from f
+            s.say_queue(True)
             if not c: return None
             with runs_state.CL: runs_state.C["claims"] += 1; runs_state.SEEN["claim_at"] = clock.now_text()
             b = records_nodes.body_of(c); inp = b.get("input") if isinstance(b.get("input"), dict) else {}
