@@ -177,7 +177,7 @@ curl -X PUT "$API_BASE/user/webhook" \
 
 <ParamField body="webhook_url" type="string" required>
   Where Vexa POSTs events. Required on every write — this endpoint replaces the URL, it does not
-  patch it.
+  patch it. Sending `""` removes the URL; nothing is then delivered.
 </ParamField>
 <ParamField body="webhook_secret" type="string">
   HMAC signing secret. Written only when non-empty: sending `""` leaves the stored secret in place
@@ -316,7 +316,7 @@ These have no settings endpoint today. They are listed so you can stop looking f
 |---|---|
 | Organization or team settings | Settings are per API-key owner only. |
 | Self-serve key management with your `X-API-Key` | Minting and revoking keys requires the admin key ([Authentication](/authentication)). |
-| A default task or bot name for all bots (a default language is `language` on [`PUT /user/transcription`](#transcription-backend)) | Set per request on `POST /bots`; calendar connections carry their own `bot_name` ([Calendar API](/api/calendar)). |
+| A default task for all bots (a default language is `language` on [`PUT /user/transcription`](#transcription-backend); a default bot name is `bot_name` on [`PUT /user/calendar`](/api/calendar), used by every bot sent without one) | Set per request on `POST /bots`. |
 | Reading your own plan, quota usage, or billing state | `GET /auth/me` returns `max_concurrent` only. |
 | Your own account's retention age | An instance admin sets it, and the owner of a workspace sets the workspace's: [Retention and legal hold](/how-to/retention). You can delete single meetings via the [Meetings API](/api/meetings). |
 
@@ -328,7 +328,7 @@ These have no settings endpoint today. They are listed so you can stop looking f
 | `401` | all | API key missing, unknown, or revoked. |
 | `403` | all | The key does not carry a scope this route accepts. |
 | `404` | admin patch | No account with that id. |
-| `422` | model, transcription, webhook writes, admin patch | Invalid `mode`, a non-`http(s)` URL, a string over 2,048 characters, an out-of-range `limit`, a field the admin patch does not recognize, or a transcription endpoint that failed its test before saving (`transcription_endpoint_rejected`). |
+| `422` | model, transcription, webhook writes, admin patch | Invalid `mode`, a non-`http(s)` URL, a string over 2,048 characters (model and transcription fields), an out-of-range `limit`, a field the admin patch does not recognize, or a transcription endpoint that failed its test before saving (`transcription_endpoint_rejected`). |
 | `503` | all | Identity resolution is unavailable — the key was not rejected, it could not be checked. |
 
 See the full [error reference](/api/errors).
