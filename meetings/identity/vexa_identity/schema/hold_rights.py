@@ -5,11 +5,14 @@ may use the tables once they are made.
 login lacks a right it needs, it raises ``SchemaRightMissing`` naming the right, the object and the statement
 whoever holds it gives; the transaction is rolled back and nothing is changed.
 
-``grant_hold_tables`` runs in the transaction that makes the tables, and only then. It gives each login the
-rights it already holds on ``meetings``, read from that table's own ACL with its owner, limited to the logins
-that may change or delete meetings: only they place holds, set ages or remove read-log rows. A login that may
-only read meetings gets nothing, since these tables show who read what and what is held. PUBLIC never gets a
-right. A start that finds the tables made grants nothing, so a right an operator took away stays taken away.
+``grant_hold_tables`` runs in the transaction that makes the tables, and gives rights only on the tables that
+transaction made. It gives each login the rights it already holds on ``meetings``, read from that table's own
+ACL with its owner, limited to the logins that can delete a meeting: deleting one UPDATEs a finished meeting's
+row into a tombstone and DELETEs a plan's row (meeting-api ``meeting/record/sql_delete.py``), so such a login
+holds both UPDATE and DELETE on ``meetings``. A login that only reads meetings, or only updates them for another
+purpose, gets nothing, since these tables show who read what and decide what is held. PUBLIC never gets a
+right. A start that finds the tables made grants nothing, so a right an operator took away stays taken away;
+of two starts at once, only the one whose transaction made a table grants on it.
 """
 from __future__ import annotations
 
@@ -37,8 +40,8 @@ TABLE_RIGHTS = {
     "read_log": ("SELECT", "INSERT", "DELETE"),
 }
 
-#: Logins on ``meetings`` that may change or delete its rows, each with the rights it holds there, its
-#: owner included. Grantee 0 is PUBLIC and is left out.
+#: Logins on ``meetings`` that can delete a meeting (UPDATE and DELETE), each with the rights it holds there,
+#: its owner included. Grantee 0 is PUBLIC and is left out.
 _MEETINGS_GRANTEES = """
 WITH m AS (SELECT relowner, relacl FROM pg_class WHERE oid = to_regclass('meetings')),
 acl AS (SELECT a.grantee, a.privilege_type FROM m, aclexplode(COALESCE(m.relacl, acldefault('r', m.relowner))) a
@@ -47,7 +50,7 @@ SELECT r.rolname, array_agg(DISTINCT acl.privilege_type)
 FROM acl JOIN pg_roles r ON r.oid = acl.grantee
 WHERE acl.grantee <> 0
 GROUP BY r.rolname
-HAVING bool_or(acl.privilege_type IN ('UPDATE', 'DELETE'))
+HAVING bool_or(acl.privilege_type = 'UPDATE') AND bool_or(acl.privilege_type = 'DELETE')
 ORDER BY r.rolname
 """
 
@@ -92,11 +95,21 @@ def check_rights(conn: Connection) -> None:
             + "\n  - ".join(missing))
 
 
-def tables_missing(conn: Connection) -> set[str]:
-    """Which of the hold and read-log tables this start is about to make."""
+#: The tables this transaction made: the row type made with a table is written once, by the transaction that
+#: makes it (a later ALTER rewrites the table's pg_class row, not its type's).
+_MADE_HERE = """
+SELECT c.relname FROM pg_class c JOIN pg_type ty ON ty.oid = c.reltype
+WHERE c.oid IN (SELECT to_regclass(t) FROM unnest(CAST(:tables AS text[])) t)
+  AND ty.xmin::text = (pg_current_xact_id()::text::bigint % 4294967296)::text
+"""
+
+
+def made_here(conn: Connection) -> set[str]:
+    """Which of the hold and read-log tables this transaction made. A table another start made and committed
+    meanwhile is not among them."""
     if conn.dialect.name != "postgresql":
         return set()
-    return {t for t in TABLE_RIGHTS if conn.execute(text("SELECT to_regclass(:t)"), {"t": t}).scalar() is None}
+    return set(conn.execute(text(_MADE_HERE), {"tables": list(TABLE_RIGHTS)}).scalars())
 
 
 def grant_hold_tables(conn: Connection, made: set[str]) -> list[str]:

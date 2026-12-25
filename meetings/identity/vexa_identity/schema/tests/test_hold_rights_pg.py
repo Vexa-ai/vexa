@@ -5,6 +5,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
 from vexa_identity.schema.errors import SchemaRightMissing
+from vexa_identity.schema.hold_rights import made_here
 from vexa_identity.schema.models import Base
 from vexa_identity.schema.sync import ensure_schema_sync
 
@@ -12,7 +13,7 @@ from conftest import requires_docker
 
 pytestmark = requires_docker
 
-LOGINS = ("hr_idn", "hr_mapi", "hr_ro")
+LOGINS = ("hr_idn", "hr_mapi", "hr_ro", "hr_upd")
 NEW = ("legal_holds", "retention_policies", "read_log")
 
 
@@ -37,7 +38,7 @@ def logins(pg_url):
         _run(root, f"DROP ROLE IF EXISTS {name}")
         _run(root, f"CREATE ROLE {name} LOGIN PASSWORD 'pw' NOSUPERUSER")
     _run(root, "GRANT CREATE, USAGE ON SCHEMA public TO hr_idn")
-    _run(root, "GRANT USAGE ON SCHEMA public TO hr_mapi, hr_ro")
+    _run(root, "GRANT USAGE ON SCHEMA public TO hr_mapi, hr_ro, hr_upd")
     url = make_url(pg_url)
     engines = {name: create_engine(url.set(username=name, password="pw")) for name in LOGINS}
     engines["root"] = root
@@ -58,6 +59,7 @@ def _older_database(engines):
         _run(engines["hr_idn"], f"DROP TABLE {t}")
     _run(engines["hr_idn"], "GRANT SELECT, INSERT, UPDATE, DELETE ON meetings TO hr_mapi")
     _run(engines["hr_idn"], "GRANT SELECT ON meetings TO hr_ro")
+    _run(engines["hr_idn"], "GRANT SELECT, INSERT, UPDATE ON meetings TO hr_upd")   # writes meetings, deletes none
 
 
 def test_rights_follow_meetings_and_a_reader_gains_nothing(logins):
@@ -69,7 +71,7 @@ def test_rights_follow_meetings_and_a_reader_gains_nothing(logins):
                     "retention_policies": ["DELETE", "INSERT", "SELECT", "UPDATE"],
                     "read_log": ["DELETE", "INSERT", "SELECT"]}
     for t in NEW:
-        assert not [g for g, _ in acl[t] if g in ("hr_ro", "-", "PUBLIC")]
+        assert not [g for g, _ in acl[t] if g in ("hr_ro", "hr_upd", "-", "PUBLIC")]
     sequence = _run(logins["root"], "SELECT pg_get_serial_sequence('legal_holds', 'id')")[0][0]
     assert _run(logins["root"], "SELECT has_sequence_privilege('hr_mapi', :s, 'USAGE'), "
                                 "has_sequence_privilege('hr_ro', :s, 'USAGE')", s=sequence)[0] == (True, False)
@@ -125,3 +127,20 @@ def test_tables_made_without_rights_stay_so_and_readiness_names_the_statement(lo
         _run(logins["hr_idn"], statement)
     assert tuple(_run(logins["hr_mapi"], HOLD_TABLES_READABLE)[0]) == (True, None)
     assert tuple(_run(logins["hr_ro"], HOLD_TABLES_READABLE)[0])[0] is False
+
+
+def test_only_the_transaction_that_made_a_table_grants_on_it(logins):
+    """Of two starts at once, the one that finds a table another start made and committed grants nothing."""
+    _older_database(logins)
+    with logins["hr_idn"].begin() as conn:
+        assert made_here(conn) == set()
+        Base.metadata.tables["legal_holds"].create(conn)
+        conn.execute(text("ALTER TABLE legal_holds ADD COLUMN probe integer"))
+        assert made_here(conn) == {"legal_holds"}
+    with logins["hr_idn"].begin() as conn:
+        conn.execute(text("ALTER TABLE legal_holds DROP COLUMN probe"))
+        assert made_here(conn) == set()
+    ensure_schema_sync(logins["hr_idn"], Base)
+    acl = _acl(logins["root"])
+    assert not [g for g, _ in acl["legal_holds"] if g == "hr_mapi"]
+    assert sorted(p for g, p in acl["retention_policies"] if g == "hr_mapi") == ["DELETE", "INSERT", "SELECT", "UPDATE"]

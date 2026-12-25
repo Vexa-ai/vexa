@@ -338,11 +338,11 @@ def _guard_read_log(conn: Connection):
 def _ensure_schema_sync(conn: Connection, base, deferred: list | None = None):
     bound_locks(conn)
     hold_rights.check_rights(conn)                     # MIGRATION-0014/0015 rights; raises before any change
-    made = hold_rights.tables_missing(conn)
     _sync_functions(conn)                              # MIGRATION-0005 fn (indexes reference it), 0014, 0015
     predate_scopes = data_steps.tokens_predate_scopes(conn)
     base.metadata.create_all(conn, checkfirst=True)   # missing tables, FK order
     _sync_columns(conn, base)                          # additive columns
+    made = hold_rights.made_here(conn)                 # MIGRATION-0014/0015 the tables this transaction made
     _guard_held_meetings(conn)                         # MIGRATION-0014 the legal hold's trigger
     _guard_read_log(conn)                              # MIGRATION-0015 the read log's triggers
     for statement in hold_rights.grant_hold_tables(conn, made):   # MIGRATION-0014/0015 who may use them
