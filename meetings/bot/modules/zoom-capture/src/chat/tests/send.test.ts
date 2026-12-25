@@ -45,9 +45,9 @@ function chatPage({ panel = 'open', field = 'rich', to = 'Everyone', isPrivate =
 
   const went: string[] = [];
   const draft = (): string => (field === 'textarea' ? (editor as any).value ?? '' : editor?.textContent ?? '');
-  const showLine = (text: string, id?: string): void => {
+  const showLine = (text: string, id?: string, own = false): void => {
     list.append(e('div', { class: 'chat-item-container', ...(id ? { 'data-id': id } : {}) }, [
-      e('div', { class: 'new-chat-message__container' }, [t('div', text, { class: 'chat-rtf-box__display' })]),
+      e('div', { class: 'new-chat-message__container' }, [e('div', { class: `new-chat-message__text-box${own ? ' new-chat-message__text-box--self' : ''}` }, [t('div', text, { class: 'chat-rtf-box__display' })])]),
     ]));
   };
   const put = (text: string): void => {
@@ -170,6 +170,16 @@ for (const [what, page] of [
   check('confirmed: not when the recipient changed meanwhile', await confirmZoomChatSend('hi') === 'chat_restricted');
   p.put('something else');
   check('confirmed: not when the field holds something else', await confirmZoomChatSend('hi') === 'not_typed');
+}
+// ── somebody else writes the same words while the bot's line has not shown ──
+{
+  const p = chatPage();
+  p.showLine('earlier line of ours', 'o1', true);
+  const ready = await prepareZoomChatSend('hi', quick);
+  p.showLine('hi', 'x1');
+  check('landed: not by another person\'s line with the same words', !await awaitZoomChatLanded('hi', ready.before, 50));
+  p.showLine('hi', 'o2', true);
+  check('landed: by the line the page marks as ours', await awaitZoomChatLanded('hi', ready.before, 50));
 }
 check('log: no name and no text', !/Taking notes|Ada|Bo\b|\bhi\b|longer than/.test(logged.join('\n')), logged);
 
