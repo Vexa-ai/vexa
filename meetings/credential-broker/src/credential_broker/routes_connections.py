@@ -552,10 +552,11 @@ def build(b: Broker) -> APIRouter:
                 return answer
             claim(who, cid, body.request_id, fingerprint)
             fields = body.model_dump(include={"title", "start", "end", "description", "location", "attendees"})
+            notified: set = set()
             try:
                 result = providers.write_calendar_event(
                     value, body.action, body.calendar_id, event_id=body.event_id, fields=fields, notify=body.notify,
-                    conference=body.conference, request_key=who["actor"] + ":" + body.request_id)
+                    conference=body.conference, request_key=who["actor"] + ":" + body.request_id, recipients=notified)
             except providers.ProviderError:
                 b.sql("DELETE FROM draft_requests WHERE id=? AND result=''", (body.request_id,))
                 b.audit(who, cid, body.action, "refused", operation=body.request_id)
@@ -567,7 +568,7 @@ def build(b: Broker) -> APIRouter:
             b.audit(who, cid, body.action, "success", operation=body.request_id, version=row["version"])
             if body.notify:
                 # Mail sent in the person's name: its own row, with how many it went to.
-                b.audit(who, cid, "calendar.attendees_notified", f"sent:{len(body.attendees or [])}",
+                b.audit(who, cid, "calendar.attendees_notified", f"sent:{len(notified)}",
                         operation=body.request_id, version=row["version"])
             return result
 
