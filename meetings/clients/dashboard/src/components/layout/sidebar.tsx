@@ -51,6 +51,32 @@ const adminNavigation = [
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
+/**
+ * A new GitHub issue for a bug, its environment filled in as hosted or self-hosted; left for the
+ * person to fill in while the runtime config has not said which (`undefined`).
+ */
+export function bugReportUrl(isHosted: boolean | undefined): string {
+  const params = new URLSearchParams({
+    labels: isHosted ? "bug,hosted" : "bug",
+    title: isHosted === undefined ? "" : isHosted ? "[Hosted] " : "[Self-hosted] ",
+    body: [
+      "## Environment",
+      isHosted === undefined ? "" : isHosted ? "Hosted service (dashboard.vexa.ai)" : "Self-hosted",
+      "",
+      "## Description",
+      "",
+      "## Steps to reproduce",
+      "1. ",
+      "",
+      "## Expected behavior",
+      "",
+      "## Actual behavior",
+      "",
+    ].join("\n"),
+  });
+  return `https://github.com/Vexa-ai/vexa/issues/new?${params}`;
+}
+
 // IS_HOSTED is determined at runtime via /api/config, not build time
 
 function BillingStatus() {
@@ -361,7 +387,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               API Docs
             </a>
             <a
-              href="https://github.com/Vexa-ai/vexa/issues/new?labels=bug,hosted&title=[Hosted]%20&body=%23%23%20Environment%0AHosted%20service%20(dashboard.vexa.ai)%0A%0A%23%23%20Description%0A%0A%23%23%20Steps%20to%20reproduce%0A1.%20%0A%0A%23%23%20Expected%20behavior%0A%0A%23%23%20Actual%20behavior%0A"
+              href={bugReportUrl(config ? isHosted : undefined)}
               target="_blank"
               rel="noopener noreferrer"
               onClick={onClose}
