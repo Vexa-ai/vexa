@@ -103,6 +103,8 @@ check("3 a stage name inside another is refused", edit({}, st) == 409 and json.l
 
 
 # ---- 4. on the core's own guard: a move is refused on a record of another kind in the same stage ----------------------------------
+from where import OPEN                                        # noqa: E402
+sys.path.append(OPEN)
 from core.api.language import computed_fields                # noqa: E402
 
 
