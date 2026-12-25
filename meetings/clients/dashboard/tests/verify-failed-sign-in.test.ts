@@ -67,3 +67,14 @@ describe("a used-up link whose sign-in fails", () => {
     expect(jar.delete).not.toHaveBeenCalledWith("vexa-token");
   });
 });
+
+describe("the answer to a used-up link whose sign-in fails", () => {
+  it("offers no retry and asks for a new link, even for a passing fault", async () => {
+    const answer = await open();
+    expect(answer.status).toBe(503);
+    const body = await answer.json();
+    expect(body.canRetry).toBe(false);
+    expect(body.error).toContain("request a new one");
+    expect(body.error).not.toMatch(/try again later/i);
+  });
+});

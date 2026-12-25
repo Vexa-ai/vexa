@@ -67,15 +67,24 @@ function linkRefused(reason: LinkRefusal): NextResponse {
   }
 }
 
+/** What a person is told once the link is used up: it works once, so trying it again cannot help. */
+const LINK_SPENT = "This link has been used and cannot be tried again. Please request a new one.";
+
 /**
  * A sign-in that failed after its link was used up. The browser asked to be this link's person, so
  * a session it still holds from an earlier sign-in is ended: it must not go on as someone else.
+ * The answer offers no retry and asks for a new link, since the same link is refused from now on.
  */
-async function failedAfterSpend(answer: NextResponse): Promise<NextResponse> {
+async function failedAfterSpend(answer: NextResponse<VerifyErrorResponse>): Promise<NextResponse> {
   const cookieStore = await cookies();
   cookieStore.delete(getAuthCookieName());
   cookieStore.delete(getUserInfoCookieName());
-  return answer;
+  const said = await answer.json();
+  const reason = said.error.replace(/\s*(Please )?try again[^.]*\.$/i, "");
+  return NextResponse.json(
+    { ...said, error: `${reason} ${LINK_SPENT}`, canRetry: false },
+    { status: answer.status }
+  );
 }
 
 /**
