@@ -438,6 +438,24 @@ async def test_stop_reconcile_no_container_id_does_not_crash():
     assert runtime.deleted == [], "no container id → no kill, no crash"
 
 
+async def test_stop_reconcile_does_not_count_an_end_that_was_not_stored():
+    """The lifecycle entry answers 503 when it could not store the end: the row stays ``stopping``,
+    the sweep does not count it as completed, and the next sweep ends it."""
+    import logging
+
+    from vexa_meeting_api.bots.lifecycle.reconcile import reconcile_stale_stopping_sweep
+
+    repo = _StaleStoppingRepo([(8, "sess-8", "mtg-8-x")])
+
+    async def post_lifecycle(body):
+        return 503
+
+    n = await reconcile_stale_stopping_sweep(
+        repo, FakeRuntimeClient(), post_lifecycle, stop_grace=45, log=logging.getLogger("t"),
+    )
+    assert n == 0
+
+
 async def test_stop_reconcile_kill_failure_never_completes_the_row():
     """A runtime.delete_workload that RAISES is caught (logged) and never crashes the sweep — but
     the row is NOT completed: an UNCONFIRMED teardown must never produce a terminal meeting over a

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Awaitable, Callable, Optional
 
+from vexa_meeting_api.bots.lifecycle.reconcile.stage import not_stored
 from vexa_meeting_api.bots.lifecycle.reconcile.workload_probe import teardown_verdict
 from vexa_meeting_api.machinery.infra.logs import fault_trace
 
@@ -37,6 +38,10 @@ async def reconcile_stale_stopping_sweep(
             status = await post_lifecycle(
                 {"connection_id": session_uid, "status": "completed", "completion_reason": "stopped"}
             )
+            if not_stored(status):
+                log.warning("stop-reconcile could not store the end of meeting %s (session %s) → %s; "
+                            "the next sweep tries again", meeting_id, session_uid, status)
+                continue
             reconciled += 1
             log.info("stop-reconcile completed stuck meeting %s (session %s) → %s",
                      meeting_id, session_uid, status)

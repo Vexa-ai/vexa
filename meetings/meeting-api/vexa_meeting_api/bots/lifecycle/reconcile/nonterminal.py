@@ -8,7 +8,7 @@ from __future__ import annotations
 import time
 from typing import Any, Awaitable, Callable, Optional
 
-from vexa_meeting_api.bots.lifecycle.reconcile.stage import LIVENESS_GATED, failed_event
+from vexa_meeting_api.bots.lifecycle.reconcile.stage import LIVENESS_GATED, failed_event, not_stored
 from vexa_meeting_api.bots.lifecycle.runtime_time import RUNTIME_TIMESTAMP, runtime_stopped_at
 from vexa_meeting_api.bots.lifecycle.reconcile.untracked import (
     UNTRACKED_SINCE,
@@ -105,6 +105,10 @@ async def reconcile_stale_nonterminal_sweep(
         event = _terminal_event(status, session_uid, bot_container_id, probe_info, stop_requested)
         try:
             result = await post_lifecycle(event)
+            if not_stored(result):
+                log.warning("nonterminal-reconcile could not store %s for meeting %s (status %s) → %s; "
+                            "the next sweep tries again", event["status"], meeting_id, status, result)
+                continue
             reconciled += 1
             log.info("nonterminal-reconcile %s meeting %s (status %s, session %s) → %s",
                      event["status"], meeting_id, status, session_uid, result)

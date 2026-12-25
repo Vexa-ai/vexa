@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from vexa_meeting_api.bots.commands.channel import CommandPublisher
+from vexa_meeting_api.bots.commands.channel import CommandPublisher, bot_command_channel
 from vexa_meeting_api.bots.lifecycle.record import MeetingRecord
 from vexa_meeting_api.bots.lifecycle.status import (
     USER_STOP_REASON,
@@ -17,11 +17,11 @@ from vexa_meeting_api.bots.lifecycle.status import (
     TransitionSource,
     dominant_completion_reason,
 )
-from vexa_meeting_api.bots.lifecycle.stop.commands import leave_command_channel, leave_command_payload
+from vexa_meeting_api.bots.lifecycle.stop.commands import leave_command_payload
 
 __all__ = [
     "USER_STOP", "USER_STOP_REASON", "classify_user_stop", "dominant_completion_reason",
-    "leave_command_channel", "leave_command_payload", "request_stop", "stop_event_for",
+    "leave_command_payload", "request_stop", "stop_event_for",
 ]
 
 USER_STOP = TransitionSource.USER_STOP
@@ -33,7 +33,7 @@ async def request_stop(record: MeetingRecord, publisher: CommandPublisher, *, me
     The status does not move here: the bot's own ending event moves it. A second stop publishes again.
     """
     record.stop_requested = True
-    channel, payload = leave_command_channel(meeting_id), leave_command_payload(meeting_id)
+    channel, payload = bot_command_channel(meeting_id), leave_command_payload(meeting_id)
     await publisher.publish(channel, json.dumps(payload))
     return {"channel": channel, "payload": payload}
 

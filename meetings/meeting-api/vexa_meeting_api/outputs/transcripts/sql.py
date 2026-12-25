@@ -252,21 +252,21 @@ class SqlAlchemyTranscriptStore(
         from vexa_meeting_api.outputs.transcripts.models import Meeting  # local re-export of the admin-api models
 
         async with self._session_factory() as db:
-            stmt = (
-                select(Meeting)
-                .where(
+            # The newest of the caller's meetings on the link whose transcript is not deleted: the
+            # rule authorize_subscribe applies to every reader of a link.
+            owned = (await db.execute(
+                select(Meeting.id, Meeting.data["artifact_deletion"]).where(
                     owned_by(Meeting, user_id),
                     Meeting.platform == platform,
                     Meeting.platform_specific_id == native_meeting_id,
-                )
-                .order_by(Meeting.created_at.desc())
-            )
-            meeting = (await db.execute(stmt)).scalars().first()
-            if not meeting:
+                ).order_by(Meeting.created_at.desc(), Meeting.id.desc())
+            )).all()
+            mid = next((m for m, deletion in owned
+                        if not share_access.deleted({"artifact_deletion": deletion})), None)
+            if mid is None:
                 return None
-            data = meeting.data if isinstance(meeting.data, dict) else {}
-            deletion_state = data.get("artifact_deletion") or {}
-            if deletion_state and deletion_state.get("state", "completed") == "completed":
+            meeting = (await db.execute(select(Meeting).where(Meeting.id == mid))).scalars().first()
+            if not meeting or share_access.deleted(meeting.data if isinstance(meeting.data, dict) else {}):
                 return None
             pg = await self._transcript_pg_part(db, meeting, since)
         # Session closed (transaction ended, connection returned to pool) BEFORE the Redis merge (#508).

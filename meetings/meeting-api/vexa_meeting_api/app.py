@@ -291,8 +291,6 @@ def create_app(
     )
 
     # --- bots.spawn: POST /bots (invocation.v1 + runtime.v1) ---
-    # No transcript stream purge is wired: a new meeting's stream is not cleared at spawn.
-    #
     # No `fetch_bot_context` here: `request_bot` resolves this person's default bot name out of the
     # spawn context it already fetches for the transcription backend and the capture-signal
     # decision. Injecting a second fetcher made POST /bots ask identity for the same body twice.

@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 
 from vexa_meeting_api.events.webhooks.ledger import build_delivery_record
 from vexa_meeting_api.machinery.infra.logs import log_event
+from vexa_meeting_api.meeting.sharing import access_list as share_access
 
 
 async def deliver_to_customer(sink: Any, ledger: Any, row: Optional[dict], envelopes: Iterable[Optional[dict]], *,
@@ -16,7 +17,8 @@ async def deliver_to_customer(sink: Any, ledger: Any, row: Optional[dict], envel
         return
     data = row.get("data") if isinstance(row.get("data"), dict) else {}
     url = data.get("webhook_url")
-    if not url:
+    if not url or share_access.deleted(data):
+        # A deleted meeting's row keeps its address but not the key its webhooks are signed with.
         return
     for envelope in envelopes:
         if envelope is None:

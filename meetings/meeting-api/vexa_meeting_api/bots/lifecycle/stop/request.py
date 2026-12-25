@@ -11,9 +11,11 @@ from typing import Any, Optional
 
 from fastapi import BackgroundTasks
 
-from vexa_meeting_api.bots.commands import CommandPublisher, NoActiveMeeting, active_rows, require_platform
+from vexa_meeting_api.bots.commands import (
+    CommandPublisher, NoActiveMeeting, active_rows, bot_command_channel, require_platform,
+)
 from vexa_meeting_api.bots.lifecycle.occurrence import TERMINAL_STATUSES
-from vexa_meeting_api.bots.lifecycle.stop.commands import leave_command_channel, leave_command_payload
+from vexa_meeting_api.bots.lifecycle.stop.commands import leave_command_payload
 from vexa_meeting_api.bots.lifecycle.stop.endings import PLANNED_STATUSES, cancel_planned, end_unstarted
 from vexa_meeting_api.bots.lifecycle.stop.errors import CommandBusUnavailable
 from vexa_meeting_api.bots.lifecycle.stop.intent import mark_stop_requested
@@ -114,7 +116,7 @@ class MeetingStop:
         """
         try:
             for row in live:
-                await self.publisher.publish(leave_command_channel(row["id"]),
+                await self.publisher.publish(bot_command_channel(row["id"]),
                                              json.dumps(leave_command_payload(row["id"])))
         except Exception as e:  # noqa: BLE001
             spawn_teardown(self.rows, self.workloads, live, stale)

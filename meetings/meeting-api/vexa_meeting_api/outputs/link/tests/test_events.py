@@ -595,7 +595,6 @@ def test_more_running_calls_than_the_cursor_holds_answer_without_error():
         assert len(cursor) <= link_cursor.CURSOR_BUDGET
 
 
-
 @pytest.mark.parametrize("mark", [{"n": "x", "h": {}, "a": "o"}, {"n": 0, "h": [], "a": "o"},
                                   {"n": 0, "h": [[1, 2]], "a": "o"}, {"n": 0, "w": "wide", "a": "o"}, "not a mark"])
 def test_a_cursor_with_a_broken_mark_follows_the_call_from_its_end(mark):

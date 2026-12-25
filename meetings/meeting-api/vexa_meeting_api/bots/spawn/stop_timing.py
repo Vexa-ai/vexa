@@ -74,7 +74,7 @@ def _admitted_at(data: dict) -> Optional[datetime]:
 
 
 def _longest_wait_for_admission() -> timedelta:
-    """The latest an admission can follow a stop: the waiting-room budget the bot was started with. A time
+    """The latest an admission can follow a stop: the waiting-room budget as it is set now. A time
     from the bot's own clock past it does not put the stop window off."""
     from vexa_meeting_api.bots.spawn.request_options import lobby_budget_ms
 

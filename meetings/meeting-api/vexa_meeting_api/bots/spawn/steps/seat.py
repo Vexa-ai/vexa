@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, Optional
+from typing import Any, Optional
 
 from vexa_meeting_api.bots.spawn import admission, admission_queue
 from vexa_meeting_api.bots.spawn.errors import MaxBotsExceeded
@@ -75,8 +75,6 @@ async def take_seat(repo: MeetingRepo, runtime: RuntimeClient, ask: SpawnRequest
                   user_id=ask.user_id, fields={"cap": cap})
         raise
     _delete_stale_workloads(repo, runtime, row, user_id=ask.user_id)
-    if reused is None and ask.respawn_of is None and ask.transcript_stream_purge is not None:
-        await _start_on_empty_stream(ask.transcript_stream_purge, row["id"], user_id=ask.user_id)
     return Seat(row)
 
 
@@ -132,17 +130,3 @@ def _delete_stale_workloads(repo: MeetingRepo, runtime: RuntimeClient, row: dict
         )
         spawn_delete_left(repo, runtime, {
             r["id"]: r["data"][WORKLOAD_LEFT] for r in ended if WORKLOAD_LEFT in r["data"]})
-
-
-async def _start_on_empty_stream(purge: Callable[[int], Awaitable[None]], meeting_id: int, *,
-                                user_id: int) -> None:
-    """Purge the transcript stream of a new row: when the database was restored without Redis, a row id
-    can come again, and the meeting would show an earlier one's end before its first word."""
-    try:
-        await purge(meeting_id)
-    except Exception as e:  # noqa: BLE001 — best-effort; never fail the start on a purge error
-        log_event(
-            "bot_spawn_stream_purge_failed", audience="system", level="warning",
-            span="bots.create", user_id=user_id,
-            fields={"meeting_id": meeting_id, "error": str(e)},
-        )
