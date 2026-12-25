@@ -48,6 +48,19 @@ Sign-in is off by default. To turn it on (`googleSignin.enabled`), the chart nee
 OAuth client with the redirect address `<api.panelOrigin>/api/auth/callback/google`, also when you add other
 [providers](shared/deploy/signin/README.md). The broker needs sign-in on.
 
+Who may then sign in with Google is set by `googleSignin.open`:
+
+- unset or `0`: only the exact addresses of `googleSignin.allow`, each in a Google Workspace domain of `googleSignin.hd`. Google must
+  name that domain for the account, so a personal Gmail address is never admitted this way.
+- `invited`: also the people on the operator's invite list whose address Google has verified, outside the domains of
+  `googleSignin.hd` and their subdomains (a personal Gmail address included). The list is one record that only the operator can write and read: with
+  the operator's token (made as in [`packages/README.md`](packages/README.md)), `POST /v1/node` with
+  `{"key": "signin:invited", "body": {"kind": "Invites", "addresses": ["ann@example.com"], "subjects": []}}`; its answer gives the
+  record's `id` and `rev`. To change the list, `GET /v1/node/<id>` for its current `rev`, then `PUT /v1/node/<id>` with
+  `{"rev": <rev>, "body": {...}}`. Without the record, nobody is invited.
+- `1`: every address Google has verified, but those in the domains of `googleSignin.hd` or a subdomain of one, which sign in only
+  through the allow-list.
+
 ## Check a change
 
     shared/checks/check            the seals, the contracts, the code and the unit tests; needs no Docker
