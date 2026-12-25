@@ -66,6 +66,8 @@ def seeded(platform="voice_note", **kw):
     store = InMemoryTranscriptStore()
     kw.setdefault("status", "completed")
     kw.setdefault("start_time", datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
+    if platform == "voice_note":
+        kw.setdefault("data", {"voice_note": {"max_duration_sec": 1800, "in_person": IN_PERSON}})
     mid = store.seed_meeting(user_id=7, platform=platform, native_meeting_id="vn-1",
                              segments=[dict(l) for l in LINES], **kw)
     return store, mid
@@ -181,9 +183,81 @@ async def test_a_no_during_a_run_wins_and_the_run_writes_nothing():
     async def meanwhile():
         await refuse_voices(store=store, user_id=7, meeting_id=mid)
 
-    assert await kind_of(label(store, mid, Separator(gate=meanwhile))) == "not_found"
+    assert await kind_of(label(store, mid, Separator(gate=meanwhile))) == "withdrawn"
     assert set(speakers(store, mid).values()) == {"Phone", None}
     assert shown(store, mid)["state"] == "withdrawn"
+
+
+async def test_a_no_wins_whatever_the_clocks_of_the_two_processes_say():
+    store, mid = seeded()
+
+    async def meanwhile():
+        await refuse_voices(store=store, user_id=7, meeting_id=mid)
+        # the process that took the «no» runs behind the one that started the run
+        store._meetings[mid]["data"]["voices"]["at"] = "2000-01-01T00:00:00Z"
+
+    assert await kind_of(label(store, mid, Separator(gate=meanwhile))) == "withdrawn"
+    assert set(speakers(store, mid).values()) == {"Phone", None}
+    assert shown(store, mid)["state"] == "withdrawn" and "voices_lines" not in store._meetings[mid]["data"]
+
+
+async def test_a_no_does_not_stop_a_transcription_of_the_meeting():
+    store, mid = seeded()
+    run = await store.start_transcription_run(7, mid, lease_sec=60)
+    await refuse_voices(store=store, user_id=7, meeting_id=mid)
+    rows = (await store.speech_rows(mid))["rows"]
+    assert await store.replace_transcript(mid, run["run_id"], rows, replaced=rows, outcome={}) is None
+
+
+def test_a_no_is_taken_only_on_a_voice_note(monkeypatch):
+    store, mid = seeded(platform="google_meet")
+    store._meetings[mid]["native_meeting_id"] = "vn-1"
+    r = client(store, monkeypatch).delete(f"/meetings/voice_note/vn-1/voices?meeting_id={mid}")
+    assert r.status_code == 404 and shown(store, mid) is None
+
+
+async def test_a_run_that_could_not_write_does_not_stay_working():
+    store, mid = seeded()
+
+    async def meanwhile():
+        store._meetings[mid]["segments"]["a"]["text"] = "changed meanwhile"
+
+    assert await kind_of(label(store, mid, Separator(gate=meanwhile))) == "changed"
+    assert shown(store, mid)["state"] == "failed"
+
+
+async def test_a_later_failure_keeps_the_labels_already_made():
+    store, mid = seeded()
+    await label(store, mid)
+    assert await kind_of(label(store, mid, Separator(RuntimeError("crash")))) == "voices_failed"
+    assert shown(store, mid)["state"] == "done" and speakers(store, mid)["a"] == "Voice 1"
+    segs = (await store.get_transcript_by_id(7, mid))["segments"]
+    assert any(s.get("speaker_key") == "voice:1" for s in segs)
+
+
+async def test_a_note_that_ends_just_before_midnight_is_still_labelled_after_it():
+    ended = datetime(2026, 12, 24, 23, 59, 50, tzinfo=timezone.utc)
+    store, mid = seeded(end_time=ended.isoformat().replace("+00:00", "Z"))
+    got = await label(store, mid, now=ended + timedelta(seconds=40))
+    assert got["lines_labelled"] == 3
+
+
+async def test_a_note_recorded_while_the_setting_was_off_gets_no_labels_later():
+    store, mid = seeded(data={"voice_note": {"max_duration_sec": 1800}})
+    sep = Separator()
+    assert await kind_of(label(store, mid, sep)) == "off_when_recorded"
+    assert sep.calls == 0 and shown(store, mid) is None
+
+
+def test_the_separator_is_only_the_one_the_operator_names(monkeypatch):
+    monkeypatch.delenv("VOICES_SERVICE_URL", raising=False)
+    with pytest.raises(TranscribeFault) as e:
+        voices_mod.separator_from_env()
+    assert e.value.kind == "voices_off"
+    monkeypatch.setenv("VOICES_SERVICE_URL", "http://voices:8000")
+    monkeypatch.setenv("VOICES_SERVICE_TOKEN", "t")
+    sep = voices_mod.separator_from_env()
+    assert sep._endpoint() == "http://voices:8000/v1/audio/voices" and sep.token == "t"
 
 
 async def test_a_no_comes_only_from_the_owner():

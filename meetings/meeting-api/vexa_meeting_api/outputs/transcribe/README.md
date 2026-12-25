@@ -28,11 +28,13 @@ reported as missing, adds rows with the source `recording`, changes no other row
 ## Voices of a voice note (beta)
 
 `voices.py` and `voices_router.py`: after a voice note ends, its lines are labelled «Voice 1», «Voice 2» from the
-transcription service's separator (`/v1/audio/voices`, times and voice numbers only), where the deployment names
-`room_voices` in `VEXA_FEATURES` and the owner's identity setting `in_person` is `in-person.v1`. Only the speaker of
+separator the deployment names in `VOICES_SERVICE_URL` (`/v1/audio/voices`, times and voice numbers only), where it
+names `room_voices` in `VEXA_FEATURES`, the owner's identity setting `in_person` is `in-person.v1`, and was so when the
+note started (the start keeps it on the note, `data.voice_note.in_person`). Only the speaker of
 a line changes, through `replace_transcript`; the record is `outputs/transcripts/voices_record.py` (`data.voices`
-for readers, `data.voices_lines` kept inside). `DELETE .../voices` puts the speakers back at once and no run that
-started before it may write. Routes: `/meetings/voice_note/{native_meeting_id}/voices[/{n}]?meeting_id=`. Tests:
+for readers, `data.voices_lines` kept inside). `DELETE .../voices` puts the speakers back at once, and a labelling
+run that finishes after it writes nothing: the writer refuses voices onto a row where someone said no. Any failure of a
+run leaves `failed`, or `done` where an earlier run's labels stand. Routes: `/meetings/voice_note/{native_meeting_id}/voices[/{n}]?meeting_id=`. Tests:
 `tests/test_voices.py`, and `tests/postgres/test_room_voices.py` over Postgres.
 
 ## Front door

@@ -52,6 +52,25 @@ async def fetch_bot_context(user_id: int) -> dict:
     return {}
 
 
+async def in_person_of(user_id: int) -> Optional[str]:
+    """The person's ``in_person`` setting as identity answers it now (``/internal/users/{id}/settings``), kept on a
+    voice note when it starts: its voices are told apart only when it was on while the note was recorded. None when
+    identity does not answer; a failed lookup never stops a start."""
+    admin_api_url = (os.getenv("ADMIN_API_URL") or "").rstrip("/")
+    internal_secret = os.getenv("INTERNAL_API_SECRET") or ""
+    if not (admin_api_url and internal_secret):
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            r = await client.get(f"{admin_api_url}/internal/users/{int(user_id)}/settings",
+                                 headers={"X-Internal-Secret": internal_secret})
+        body = r.json() if r.status_code == 200 else None
+        value = body.get("in_person") if isinstance(body, dict) else None
+        return value if isinstance(value, str) and value else None
+    except Exception:  # noqa: BLE001 — unknown is off
+        return None
+
+
 def bot_context_fetcher(identity_url: str, internal_secret: str
                         ) -> Optional[Callable[[int], Awaitable[Optional[dict]]]]:
     """The same lookup for a sweep, which spawns outside a request and must know a failed lookup from

@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime
-from typing import Optional
 
 SHOWN = "voices"
 LINES = "voices_lines"
@@ -29,9 +28,11 @@ def withdrawn(now: datetime) -> dict:
     return {"state": "withdrawn", "at": _iso(now)}
 
 
-def withdrawn_at(data: dict) -> Optional[str]:
-    shown = data.get(SHOWN) or {}
-    return shown.get("at") if shown.get("state") == "withdrawn" else None
+def refused_by_no(data: dict, outcome: dict) -> bool:
+    """Whether a run's ``outcome`` would write voices onto a meeting where someone said no: decided by the row as it
+    is under the writer's lock, whatever the clocks of the processes say."""
+    return ((data.get(SHOWN) or {}).get("state") == "withdrawn"
+            and any(key in outcome for key in (SHOWN, LINES)))
 
 
 def speaker_for(voice: str, names: dict) -> str:

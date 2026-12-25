@@ -182,6 +182,8 @@ class SqlTranscriptImport:
             data = dict(meeting.data or {}) if meeting else {}
             if meeting is None or not transcription_run.holds(meeting.status, data, run_id):
                 return "not_found"
+            if voices_record.refused_by_no(data, outcome):
+                return "withdrawn"
             if segments is not None:
                 if await speech_rows_of(db, meeting.id) != replaced:
                     return "changed"

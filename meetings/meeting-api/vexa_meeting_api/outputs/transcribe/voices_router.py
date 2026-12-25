@@ -29,6 +29,8 @@ SUMMARY = "telling voices apart in a recording from one microphone"
 
 _STATUS = {
     "switch_off": 409,
+    "off_when_recorded": 409,
+    "voices_off": 409,
     "withdrawn": 409,
     "not_kept": 409,
     "not_done": 409,
@@ -40,19 +42,13 @@ _STATUS = {
     "not_completed": 409,
     "already_running": 409,
     "changed": 409,
-    "own_backend": 409,
     "busy": 429,
 }
 
 
 def switched_on(env: Optional[Mapping[str, str]] = None) -> bool:
     """``room_voices`` named in ``VEXA_FEATURES``; ``all`` does not include it."""
-    raw = str((env if env is not None else os.environ).get(features.ENV) or "")
-    on = False
-    for token in (t.strip().lower() for t in raw.split(",")):
-        if token.lstrip("-+") == FEATURE:
-            on = not token.startswith("-")
-    return on
+    return features.named(FEATURE, env)
 
 
 def build_voices_router(store, separator_for, every_master, switch) -> APIRouter:
@@ -63,7 +59,8 @@ def build_voices_router(store, separator_for, every_master, switch) -> APIRouter
     async def _meeting(user_id: int, native_meeting_id: str, meeting_id: int) -> None:
         rows = await store.list_meetings(user_id, meeting_id=meeting_id, slim=True)
         row = rows[0] if rows else None
-        if row is None or row.get("shared") or row.get("native_meeting_id") != native_meeting_id:
+        if (row is None or row.get("shared") or row.get("platform") != PLATFORM
+                or row.get("native_meeting_id") != native_meeting_id):
             raise HTTPException(status_code=404, detail={"reason": "not_found", "message": "no such voice note"})
 
     def _refuse(fault: TranscribeFault, user_id: int, meeting_id: int):

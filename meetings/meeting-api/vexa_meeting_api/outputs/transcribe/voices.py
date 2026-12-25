@@ -19,11 +19,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import tempfile
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Optional, Protocol
+from typing import Any, Awaitable, Callable, Mapping, Optional, Protocol
 
 import httpx
 
@@ -44,6 +45,8 @@ BOTH_SHARE = 0.3
 LEAST_SHARE = 0.2
 #: A name a person gives, after trimming.
 LONGEST_NAME = 64
+#: How long after a note ends its voices may still be told apart.
+KEPT_FOR = timedelta(hours=24)
 
 
 class Separator(Protocol):
@@ -124,70 +127,88 @@ async def _one_microphone(store: Any, user_id: int, meeting_id: int) -> dict:
     return row
 
 
-def _today(row: dict, now: datetime) -> bool:
+def _still_kept(row: dict, now: datetime) -> bool:
+    """Whether the note ended within ``KEPT_FOR`` of ``now``: labels are made only while its sound is fresh, the same
+    span wherever in the day the note ended."""
     ended = row.get("end_time") or row.get("start_time")
     if not ended:
         return True
     at = ended if isinstance(ended, datetime) else datetime.fromisoformat(str(ended).replace("Z", "+00:00"))
     at = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
-    return at.astimezone(timezone.utc).date() == now.date()
+    return now - at <= KEPT_FOR
+
+
+def _on_when_recorded(row: dict) -> bool:
+    """Whether the owner's setting named ``IN_PERSON`` when the note started (kept on the note by its start)."""
+    return ((row.get("data") or {}).get(PLATFORM) or {}).get(SETTING) == IN_PERSON
 
 
 async def make_labels(*, store: Any, separator: Separator, every_master: Callable, switch: Switch, user_id: int,
                       meeting_id: int, now: Optional[datetime] = None) -> dict:
     """Label the lines of a finished voice note by voice. ``{"meeting_id", "voices", "lines_labelled",
     "two_at_once", "beta": true}``, or a ``TranscribeFault``: ``switch_off`` (the owner's setting does not name
-    ``IN_PERSON``), ``withdrawn`` (someone said no), ``not_kept`` (no recording to read, or not from today),
+    ``IN_PERSON``), ``off_when_recorded`` (it did not when the note started), ``withdrawn`` (someone said no),
+    ``not_kept`` (no recording to read, or the note ended more than ``KEPT_FOR`` ago),
     ``voices_failed`` (the separator failed; the lines are unchanged), ``not_one_microphone``, and the refusals of
     a run of the meeting."""
     now = now or datetime.now(timezone.utc)
     row = await _one_microphone(store, user_id, meeting_id)
     if not await switch(user_id):
         raise TranscribeFault("switch_off", "the owner has not switched recording in a room on")
-    if not _today(row, now):
-        raise TranscribeFault("not_kept", "voices are told apart only on the day of the recording")
+    if not _on_when_recorded(row):
+        raise TranscribeFault("off_when_recorded", "recording in a room was not switched on when this note started")
+    if not _still_kept(row, now):
+        raise TranscribeFault("not_kept", "voices are told apart only within a day of the recording")
     async with _held(store, user_id, meeting_id, counted=False) as run_id:
         kept = await store.speech_rows(meeting_id)
         if kept["voices"].get("state") == "withdrawn":
             raise TranscribeFault("withdrawn", "someone in the room said no; this meeting gets no voices")
         if not kept["rows"]:
             raise TranscribeFault("no_segments", f"meeting {meeting_id} has no lines to label")
+        earlier = kept["voices"].get("state")
         if not await store.note_voices(meeting_id, "working"):
             raise TranscribeFault("withdrawn", "someone in the room said no; this meeting gets no voices")
         try:
-            recordings = await _pieces(separator, every_master, meeting_id)
-        except TranscribeFault as fault:
-            await store.note_voices(meeting_id, "failed")
-            raise fault from None
+            counted, labels = await _label(store, separator, every_master, meeting_id, run_id, kept)
         except BaseException:
-            await store.note_voices(meeting_id, "failed")
+            # Whatever stopped this run, the labels an earlier one made still stand; a «no» is never overwritten.
+            await store.note_voices(meeting_id, "done" if earlier == "done" else "failed")
             raise
-        lines, spans = on_one_clock(kept["rows"], kept["started_at"], recordings)
-        old = kept["voices_lines"]
-        before = dict(old.get("before") or {})
-        names = dict(kept["voices"].get("names") or {})
-        labels: "dict[str, str]" = {}
-        by_id = {r["segment_id"]: dict(r) for r in kept["rows"]}
-        for line, start, end in lines:
-            voice = voice_of(start, end, spans)
-            if voice is None:
-                continue
-            sid = line["segment_id"]
-            before.setdefault(sid, line.get("speaker"))
-            by_id[sid]["speaker"] = voices_record.speaker_for(voice, names)
-            labels[sid] = voice
-        for sid, speaker in before.items():
-            if sid not in labels and sid in by_id:
-                by_id[sid]["speaker"] = speaker
-        counted = len({v for *_, v in spans})
-        refused = await store.replace_transcript(
-            meeting_id, run_id, list(by_id.values()), replaced=kept["rows"],
-            outcome={voices_record.SHOWN: {"state": "done", "names": names, "voices": counted},
-                     voices_record.LINES: {"labels": labels, "before": before}})
-        if refused:
-            raise TranscribeFault(refused, f"meeting {meeting_id} was deleted, changed, or someone said no meanwhile")
     return {"meeting_id": meeting_id, "voices": counted, "lines_labelled": len(labels),
             "two_at_once": sum(1 for v in labels.values() if voices_record.BOTH in v), "beta": True}
+
+
+async def _label(store: Any, separator: Separator, every_master: Callable, meeting_id: int, run_id: str,
+                 kept: dict) -> tuple:
+    """Tell the voices apart and write the labels; ``(voices, labels)``."""
+    recordings = await _pieces(separator, every_master, meeting_id)
+    lines, spans = on_one_clock(kept["rows"], kept["started_at"], recordings)
+    old = kept["voices_lines"]
+    before = dict(old.get("before") or {})
+    names = dict(kept["voices"].get("names") or {})
+    labels: "dict[str, str]" = {}
+    by_id = {r["segment_id"]: dict(r) for r in kept["rows"]}
+    for line, start, end in lines:
+        voice = voice_of(start, end, spans)
+        if voice is None:
+            continue
+        sid = line["segment_id"]
+        before.setdefault(sid, line.get("speaker"))
+        by_id[sid]["speaker"] = voices_record.speaker_for(voice, names)
+        labels[sid] = voice
+    for sid, speaker in before.items():
+        if sid not in labels and sid in by_id:
+            by_id[sid]["speaker"] = speaker
+    counted = len({v for *_, v in spans})
+    refused = await store.replace_transcript(
+        meeting_id, run_id, list(by_id.values()), replaced=kept["rows"],
+        outcome={voices_record.SHOWN: {"state": "done", "names": names, "voices": counted},
+                 voices_record.LINES: {"labels": labels, "before": before}})
+    if refused == "withdrawn":
+        raise TranscribeFault("withdrawn", "someone in the room said no meanwhile; nothing was written")
+    if refused:
+        raise TranscribeFault(refused, f"meeting {meeting_id} was deleted or changed meanwhile")
+    return counted, labels
 
 
 async def _pieces(separator: Separator, every_master: Callable, meeting_id: int) -> list:
@@ -325,12 +346,14 @@ class HttpSeparator:
                                                    "unchanged") from None
 
 
-def separator_for(url: Optional[str], token: Optional[str], model: Optional[str], owned: bool) -> HttpSeparator:
-    """The separator beside the speech backend this deployment operates; a person's own backend is not used."""
-    if url and not owned:
-        raise TranscribeFault("own_backend", "voices are told apart only by this deployment's service, and your "
-                                             "bots use your own")
-    return HttpSeparator(url, token=token)
+def separator_from_env(env: Optional[Mapping[str, str]] = None) -> HttpSeparator:
+    """The separator the operator names in ``VOICES_SERVICE_URL`` (with ``VOICES_SERVICE_TOKEN``), and no other: a
+    recording is sent only to the service named for telling voices apart, never to wherever speech goes."""
+    env = os.environ if env is None else env
+    url = (env.get("VOICES_SERVICE_URL") or "").strip()
+    if not url:
+        raise TranscribeFault("voices_off", "this deployment names no service that tells voices apart")
+    return HttpSeparator(url, token=(env.get("VOICES_SERVICE_TOKEN") or "").strip() or None)
 
 
 class IdentitySwitch:

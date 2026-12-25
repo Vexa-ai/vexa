@@ -409,6 +409,11 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings):
 
     async def replace_transcript(self, meeting_id, run_id, segments, *, replaced, outcome) -> Optional[str]:
         m = self._meetings.get(int(meeting_id))
+        from vexa_meeting_api.outputs.transcripts import transcription_run, voices_record
+
+        if m is not None and transcription_run.holds(m["status"], m["data"], run_id) \
+                and voices_record.refused_by_no(m["data"], outcome):
+            return "withdrawn"
         if m is not None and (await self.speech_rows(meeting_id))["rows"] != replaced:
             return "changed"
         if not self._finish_transcription_run(meeting_id, run_id, state="done", segments=len(segments), **outcome):
