@@ -129,7 +129,7 @@ export function createTurns(opts: TurnsOptions): Turns {
         const participant = opts.participants.byId(id);
         if (!participant) continue;
         readMissingName(participant);
-        if (participant.name) emitStart(participant);
+        if (participant.name && !isSelfDisplayName(participant.name, opts.selfName)) emitStart(participant);
       }
     },
     speakingIds: () => [...states].filter(([, held]) => held.speaking).map(([id]) => id),

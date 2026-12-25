@@ -4,7 +4,7 @@
  * logical request — one audio window — so:
  *   - two windows never share a key (the backend must not dedupe distinct audio);
  *   - a transient-failure retry of the SAME window re-sends the SAME key and the SAME bytes
- *     (the backend can recognise the retry instead of transcribing — and billing — it twice);
+ *     (a backend that reads the key could recognise the retry; the service in meetings/transcription does not);
  *   - the verbose_json → json renegotiation is a DIFFERENT request body, so it takes a new key.
  * Stubs global fetch and inspects the headers + body the wire sees.
  * Run: npm test (chained)  or  npx tsx src/idempotency.test.ts

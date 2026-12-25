@@ -21,8 +21,10 @@ export interface FormShape {
 /** One request, exactly as every attempt puts it on the wire. */
 export interface SttRequest { headers: Record<string, string>; body: Buffer }
 
-/** Write the request for `audio`, already encoded as `shape.audioFormat`. Its `Idempotency-Key` lets the service
- *  recognise a repeated attempt instead of transcribing, and billing, the window twice. */
+/** Write the request for `audio`, already encoded as `shape.audioFormat`. Its `Idempotency-Key` names one request:
+ *  every retry within one transcribe call sends the same key, and a window its caller sends again gets a new one. A
+ *  hosted API may require the header; the transcription service in meetings/transcription does not read it, so a
+ *  retry after a timeout is transcribed again there. */
 export function writeRequest(
   config: ResolvedConfig, shape: FormShape, audio: Buffer,
   { language, prompt, task }: { language?: string; prompt?: string; task?: TranscribeOptions['task'] },

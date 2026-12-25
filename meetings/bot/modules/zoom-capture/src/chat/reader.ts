@@ -96,12 +96,17 @@ export function createZoomChat(opts: ZoomChatOptions): ZoomChat {
       return `${e.tagName.toLowerCase()}${cls ? '.' + cls : ''}${aria ? '[al=' + aria.slice(0, 40) + ']' : ''}${t ? ' »' + t : ''}`;
     });
 
+  // Zoom's own message id. With sender and text it keys a message, so the same words sent twice are
+  // two messages. A row's list index is no id: it moves when earlier history loads above it.
+  const messageId = (node: Element): string =>
+    node.closest('[id^="chat-message-"]')?.getAttribute('id') || '';
+
   const emit = (node: Element) => {
     if (seenNodes.has(node)) return;
     seenNodes.add(node);
     const msg = extract(node);
     if (!msg) return;
-    const hash = `${msg.sender}\0${msg.text}`;
+    const hash = `${messageId(node)}\0${msg.sender}\0${msg.text}`;
     if (seenHashes.has(hash)) return; // virtuoso re-renders the same item on scroll
     seenHashes.add(hash);
     recent.push(msg);
