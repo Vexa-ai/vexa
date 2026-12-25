@@ -2,8 +2,9 @@
 
 ## Purpose
 
-The disposable meeting-joining browser bot (P7 worker). It boots from a single `invocation.v1`
-config in `VEXA_BOT_CONFIG`, joins a Google Meet / Zoom / Teams call over a humanized browser,
+The disposable meeting-joining bot. It boots from a single `invocation.v1` config in
+`VEXA_BOT_CONFIG`, joins a Google Meet, Zoom, Teams, Jitsi or Nextcloud Talk call over a humanized
+browser (or reads a platform's official source, a Vexa call or a voice note instead),
 captures audio, transcribes it (`@vexa/transcribe-whisper`), and publishes confirmed
 `transcript.v1` segments + `lifecycle.v1` status — then dies. Node/TS because the join+capture
 domain lives in the browser/Playwright ecosystem; it's a modular monolith behind ports — the
@@ -19,7 +20,7 @@ composition root (`src/index.ts`).
 | publishes | collector [Py] | redis stream `transcription_segments` (XADD) | `transcript.v1` durable segment feed |
 | publishes | gateway → dashboard | redis pub/sub `tc:meeting:{id}:mutable` | live mutable `transcript.v1` segment |
 | produces | meeting-api | HTTP POST → `inv.meetingApiCallbackUrl` | `lifecycle.v1` status events (retry/backoff) |
-| produces | meeting-api | HTTP POST → `inv.recordingUploadUrl` | assembled recording master (multipart) |
+| produces | meeting-api | HTTP POST → `inv.recordingUploadUrl` | each recording chunk as it is made (multipart); meeting-api assembles the recording |
 | consumes | userdata store (S3) | `aws` CLI with the invocation's read-only `s3*` pair (`@vexa/remote-browser`), authenticated mode only | before launch, the stored session's [`session-profile.v1`](../shared/contracts/session-profile.v1) paths, read-only |
 | consumes | meeting-api | HTTP GET → `inv.sessionRestoreUrl` (`Authorization: Bearer <token>`), authenticated mode with a saved bot account, before launch | the bot account's profile, a `session-profile.v1` `WritebackBody`; only profile paths are written, one bad entry refuses all of it |
 | produces | meeting-api | HTTP PUT → `inv.sessionWritebackUrl` (`Authorization: Bearer <token>`), authenticated mode with a store or a bot account, on clean teardown | the rotated session, a `session-profile.v1` `WritebackBody`; no field ⇒ no write-back |
@@ -33,7 +34,7 @@ composition root (`src/index.ts`).
 and everything after that stays the bot's own. The stock entry passes none. The one that does is an
 operator's own image ([native meeting process](side_processes/native-meeting/README.md)).
 
-### Pre-join reachability gate (#530)
+### Before the join: can the bot report?
 
 Before any meeting navigation, the orchestrator makes the FIRST `joining` emit **load-bearing**
 (`orchestrator.ts` → `emitJoining`): the HTTP sink's `emitReachable` reports whether the meeting-api
@@ -130,21 +131,11 @@ so removing it early would refuse every viewer.
 
 Unit/integration: `pnpm test` (chained `tsx` runs — no build step). Browser-session mode and the HTTP
 restore are offline-tested with fakes and a loopback meeting-api (`src/session/tests/browser-session.test.ts`,
-`src/session/tests/restore.test.ts`). Levels:
-**L1** config ajv goldens · **L2** orchestrator `lifecycle.v1` state machine (fake ports) — incl. the
-#530 reachability gate (both-channels-down ⇒ no join, exit 3, `control_plane_unreachable`; either-channel
-up ⇒ proceed) · **L3** transport adapters (lifecycle-http `emitReachable` reachability verdict ·
-transcript-redis · acts-redis), pipeline lane, recording
-assembler, replay tape. **L4** (browser/capture/speak/upload legs) runs via the standalone harness in
+`src/session/tests/restore.test.ts`). The tests cover the config
+ajv goldens; the orchestrator's `lifecycle.v1` state machine with stand-in ports, including the
+reachability gate (both channels down ⇒ no join, exit 3, `control_plane_unreachable`; either channel
+up ⇒ proceed); the transport adapters (lifecycle-http's `emitReachable` verdict, transcript-redis,
+acts-redis), the pipeline lane, the recording upload and the replay tape. The browser, capture, speak
+and upload legs run against a live meeting through the harness in
 [`eval/`](./eval): `make -C eval run MEETING=<id>` drives a live Meet with synthetic speakers and an
 autonomous PASS/FAIL verdict (`make -C eval verify` for the offline oracle self-test).
-
-## Status
-
-- ✅ delivered — `invocation.v1` boot config (parse + ajv-validate, fail-fast)
-- ✅ delivered — orchestrator `lifecycle.v1` state machine (joining → admission → active → completed/failed)
-- ✅ delivered — `transcript.v1` egress (redis stream + mutable pub/sub)
-- ✅ delivered — `lifecycle.v1` HTTP callback (retry/backoff, never crashes the bot)
-- ✅ delivered — `acts.v1` ingress (redis subscriber; unknown acts dropped, never thrown)
-- ✅ delivered — recording assembler core (webm/wav/seq, L2/L3)
-- 🟡 partial — browser join + capture + recording-upload + speak (wired; L4-gated, proven on VM via `eval/`, not unit tests)

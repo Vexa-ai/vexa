@@ -2,7 +2,7 @@
 
 The bot owns one native meeting session and injects its join port into `@vexa/join/node`. The join module owns admission, waiting, timeout and cancellation. The runtime owns process start, IPC validation and destruction. IPC validation is the sealed `sdk-join.v1` and `sdk-capture.v1` schemas, compiled at load by `protocol.cjs`; the runtime keeps no hand copy of either wire, and `test/protocol.test.mjs` holds it to their goldens. `leave()` waits for the native ended callback; `dispose()` destroys the process with a bounded forced-exit fallback. Leaving does not dispose the runtime. The composition root stops capture before leaving, then disposes the runtime.
 
-`join-probe.mjs` is a joining-only composition root. It reads JoinConfig JSON from stdin, uses `ZOOM_SDK_DIR` and `ZOOM_SDK_ADDON`, reports observed admission and departure, and always disposes the runtime. It does not join audio or request recording. Stock bot routing is unchanged. The separate @vexa/zoom-sdk-capture adapter owns conversion to the shared media contract; this joining-only probe does not start it.
+`join-probe.mjs` is a joining-only composition root. It reads JoinConfig JSON from stdin, uses `ZOOM_SDK_DIR` and `ZOOM_SDK_ADDON`, reports observed admission and departure, and always disposes the runtime. It does not join audio or request recording. The separate @vexa/zoom-sdk-capture adapter owns conversion to the shared media contract; this joining-only probe does not start it.
 
 Build `@vexa/join`, then run `node meetings/bot/side_processes/native-meeting/probes/join-probe.mjs` with private JSON stdin. Credentials never belong in arguments or logs. Missing external runtime fails with `runtime_missing`; install the SDK separately and build the Vexa-owned wrapper in `native/` using node-gyp and an external `zoom_sdk_dir`. Vendor files and built addons stay outside the repository and published images. The wrapper is not a separate service or an SDK module.
 
@@ -28,7 +28,7 @@ Only one capture session/topology should be active per runtime. IPC bounds in-fl
 
 ## Audio pipeline
 
-`audio-pipeline.mjs` composes per-participant SDK capture with the existing
+`audio-pipeline.mjs` composes per-participant SDK capture with the
 `@vexa/gmeet-pipeline` channel engine and injected STT/transcript sink. Native signed
 16-bit mono PCM is resampled to 16 kHz Float32; each SDK participant has an independent
 buffer and LocalAgreement confirmation stream. Names come from native participant
@@ -36,7 +36,6 @@ metadata. Equal display names do not merge channels. `speaker_key` contains the 
 meeting-scoped identity (`sdk-<userId>:<turn>`). Named SDK segments omit optional
 `source`: the sealed transcript.v1 vocabulary has no SDK value, and `glow-bound`
 would falsely claim browser attribution. Unknown names retain provisional attribution.
-Browser defaults and the transcript schema are unchanged.
 
 `transcription-probe.mjs` exercises join → capture → real Whisper → transcript counters
 for 30 seconds, then flushes/stops capture, leaves, and disposes. It requires
