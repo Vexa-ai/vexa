@@ -600,7 +600,7 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `brain/shared/deploy/connstandcheck.sh` | `brain/shared/deploy/proofs/connstandcheck.sh` |
 | `brain/shared/deploy/edge/` | `brain/edge/` |
 | `brain/shared/deploy/imagecheck.sh` | `brain/shared/deploy/proofs/imagecheck.sh` |
-| `brain/shared/deploy/migrations/.keep` | `brain/core/sql/steps/.keep` |
+| `brain/shared/deploy/migrations/.keep` | left: a leftover of the Brain's earlier layout |
 | `brain/shared/deploy/migrations/10.sql` | `brain/core/sql/steps/10.sql` |
 | `brain/shared/deploy/migrations/100.sql` | `brain/core/sql/steps/100.sql` |
 | `brain/shared/deploy/migrations/101.sql` | `brain/core/sql/steps/101.sql` |
@@ -717,13 +717,13 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `brain/shared/deploy/migrations/98.sql` | `brain/core/sql/steps/98.sql` |
 | `brain/shared/deploy/migrations/99.sql` | `brain/core/sql/steps/99.sql` |
 | `brain/shared/deploy/migrations/README.md` | left: a leftover of the Brain's earlier layout |
-| `brain/shared/deploy/migrations/parked/README.md` | `brain/core/sql/steps/parked/README.md` |
+| `brain/shared/deploy/migrations/parked/README.md` | left: a leftover of the Brain's earlier layout |
 | `brain/shared/deploy/migrations/parked/order-index-fill.sql` | left: a leftover of the Brain's earlier layout |
 | `brain/shared/deploy/nsucheck.sh` | `brain/shared/deploy/proofs/nsucheck.sh` |
 | `brain/shared/deploy/ops.sh` | `brain/shared/deploy/proofs/ops.sh` |
 | `brain/shared/deploy/pending-step.sql` | `brain/core/sql/steps/118.sql` |
 | `brain/shared/deploy/pitrproof.sh` | `brain/shared/deploy/proofs/recovery.sh` |
-| `brain/shared/deploy/plantproof.sh` | `brain/shared/deploy/proofs/plantproof.sh` |
+| `brain/shared/deploy/plantproof.sh` | left: a leftover of the Brain's earlier layout |
 | `brain/shared/deploy/postgres-local.yaml` | `brain/shared/deploy/proofs/postgres-local.yaml` |
 | `brain/shared/deploy/presscheck.sh` | `brain/shared/deploy/proofs/presscheck.sh` |
 | `brain/shared/deploy/prove.sh` | `brain/shared/deploy/proofs/chart.sh` |
@@ -746,7 +746,7 @@ The 0.14 line on its way to 0.15, at commit `c277d139f`: its files had their fir
 | `brain/shared/deploy/test/worker_identity_copy_test.py` | `brain/shared/deploy/proofs/test/worker_identity_copy_test.py` |
 | `brain/shared/deploy/test/worker_identity_stand_test.py` | `brain/shared/deploy/proofs/test/worker_identity_stand_test.py` |
 | `brain/shared/deploy/test/worker_test.py` | `brain/shared/deploy/proofs/test/worker_test.py` |
-| `brain/shared/deploy/upgradeproof.sh` | `brain/shared/deploy/proofs/upgrade.sh` |
+| `brain/shared/deploy/upgradeproof.sh` | left: a leftover of the Brain's earlier layout |
 | `brain/shared/deploy/workercheck.sh` | `brain/shared/deploy/proofs/workercheck.sh` |
 | `brain/shared/fixtures/` | `brain/shared/stand/fixtures/` |
 | `brain/shared/stand/lib/README.md` | left: a leftover of the Brain's earlier layout |
