@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
-# Runtime kernel (v0.12 P5.1) — realizes runtime.v1; spawns bot/agent workloads. The DockerBackend
+# The Runtime — realizes runtime.v1; spawns bot/agent workloads. The DockerBackend
 # (default) talks to /var/run/docker.sock over the SOCKET API (requests_unixsocket), exactly like
 # main's runtime-api — so it needs NO docker CLI and NO daemon; the compose mounts the socket + sets
 # DOCKER_NETWORK. The K8sBackend (RUNTIME_BACKEND=k8s, used by meetings/shared/deploy/helm) calls the API server itself

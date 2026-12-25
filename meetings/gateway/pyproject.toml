@@ -1,7 +1,7 @@
 [project]
 name = "vexa-gateway"
 version = "0.15.3"
-description = "Gateway PRODUCTION edge: the v0.12 carve of services/api-gateway/main.py — create_app(authorizer, downstream, redis) builds the REST proxy (fail-closed auth, scope 403, verbatim body passthrough), the /ws multiplex (subscribe/unsubscribe/ping + redis fan-in), and /health. Collaborators are injected as ports so the same app runs with real adapters in prod and injected fakes in tests; the O-API-1 conformance suite drives THIS shipped app."
+description = "Gateway: the one door of the meeting services. It checks each call's key with Identity, signs the caller's identity onto it and forwards it to the service that answers; and the /ws socket."
 requires-python = ">=3.11"
 dependencies = [
     # FastAPI + Starlette — the gateway app + TraceMiddleware (no network at import time).

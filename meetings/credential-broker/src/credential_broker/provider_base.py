@@ -21,19 +21,19 @@ class ProviderError(Exception):
 
 
 #: httpx failures where no answer arrived at all: the provider is unreachable, not refusing.
-_NO_ANSWER = (httpx.TimeoutException, httpx.NetworkError, httpx.ProxyError)
+NO_ANSWER = (httpx.TimeoutException, httpx.NetworkError, httpx.ProxyError)
 
 
-def _fault_for_status(status: int, message: str) -> UpstreamFault:
+def fault_for_status(status: int, message: str) -> UpstreamFault:
     """A non-refusal HTTP answer: 429 is a rate limit, anything else (5xx, unexpected) a bad answer."""
     return UpstreamFault("provider", "rate_limited" if status == 429 else "bad_answer", message)
 
 
-def _bearer(value) -> dict:
+def bearer(value) -> dict:
     return {"Authorization": "Bearer " + value["access_token"]}
 
 
-def _address(addr: str) -> str:
+def address(addr: str) -> str:
     """One bare address, or ProviderError. No display names, no lists, no header breaks."""
     from email.utils import parseaddr
 

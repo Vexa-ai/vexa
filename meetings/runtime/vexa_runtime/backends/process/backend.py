@@ -9,7 +9,7 @@ diagnosable from the runtime service logs instead of vanishing into /dev/null.
 
 Group-scoped teardown: each workload is spawned as its own process-group leader
 (``start_new_session=True`` → leader pid == pgid). Every path that ends a workload — an observed
-self-exit, ``kill``/``cleanup``, and the kernel's stop sequence — signals the whole *group*
+self-exit, ``kill``/``cleanup``, and the Runtime's stop sequence — signals the whole *group*
 (``os.killpg``), so a workload's children (e.g. the bot's Chromium tree) are reaped with it instead
 of being reparented to PID 1 and stranded on the shared host. Declared limitation: descendants that
 detach into their OWN process group (the join module's debug-view x11vnc/websockify, spawned
@@ -70,7 +70,7 @@ class ProcessBackend:
 
     def __init__(self, *, homes_root: str = HOMES_ROOT, uids: Optional[WorkloadUids] = None) -> None:
         # Per-workload capture state: workloadId → (log path | None, failure already reported?).
-        # Process-local, like the kernel's handle map — absent after a restart, which is fine:
+        # Process-local, like the Runtime's handle map — absent after a restart, which is fine:
         # exit codes are unobservable without a live handle anyway.
         self._capture: dict[str, dict] = {}
         # The children this process started, until they are cleaned up (workloadId → process).
@@ -280,7 +280,7 @@ class ProcessBackend:
 
     def kill(self, h: WorkloadHandle) -> None:
         # Force path: SIGKILL the whole group, not just the leader — this is what reaps a child tree
-        # the leader would otherwise strand (the grace-expiry escalation of kernel.stop, and
+        # the leader would otherwise strand (the grace-expiry escalation of Runtime.stop, and
         # cleanup). The leader is a member of its own group, so this covers it too.
         self._suppress_report(h.id)
         proc = self._proc(h)

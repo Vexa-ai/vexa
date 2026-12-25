@@ -1,5 +1,5 @@
-"""The runtime kernel — orchestrates a workload through the runtime.v1 lifecycle over a Backend,
-emitting RuntimeEvents on every transition. `profile` is opaque: the kernel maps it to a
+"""The Runtime — orchestrates a workload through the runtime.v1 lifecycle over a Backend,
+emitting RuntimeEvents on every transition. `profile` is opaque: the Runtime maps it to a
 runnable via a registry (policy/config), but the contract never sees the command.
 
 Records are kept through the WorkloadStore port: the (spec, status) pair lives in the store. The
@@ -23,7 +23,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
-from vexa_runtime.backends.port import Backend, ListsWorkloads, TellsOomKill, WorkloadHandle
+from vexa_runtime.backends.port import Backend, FindsWorkloads, ListsWorkloads, TellsOomKill, WorkloadHandle
 from vexa_runtime.backends.process.backend import ProcessBackend
 from vexa_runtime.profiles.deployment import default_registry
 from vexa_runtime.profiles.registry import ProfileRegistry
@@ -34,7 +34,7 @@ from vexa_runtime.spec.shapes import RuntimeEvent, RuntimeState, StopReason, Wor
 from vexa_runtime.workload.clock import Clock, SystemClock
 from vexa_runtime.workload.errors import QuotaExceeded, StartFailed
 from vexa_runtime.workload.launch_record import launch_annotation, read_launch
-from vexa_runtime.workload.states import exit_reason
+from vexa_runtime.workload.exit_reason import exit_reason
 from vexa_runtime.workload.store import InMemoryStore, OwnerResolver, WorkloadRecord, WorkloadStore, default_owner
 
 logger = logging.getLogger("vexa_runtime.workload")
@@ -114,10 +114,9 @@ class Runtime:
         running (the orphaned-live-bot defect)."""
         h = self._handles.get(workload_id)
         if h is None:
-            finder = getattr(self.backend, "find", None)
-            if finder is not None:
+            if isinstance(self.backend, FindsWorkloads):
                 try:
-                    h = finder(workload_id)
+                    h = self.backend.find(workload_id)
                 except Exception:  # noqa: BLE001 — a failed lookup means "no handle", never a crash
                     h = None
                 if h is not None:
@@ -140,9 +139,9 @@ class Runtime:
 
         ``workload_id`` narrows it to that one workload (the lookup of an id this process holds no
         record of, see ``_record``). A record the store already holds is never replaced."""
-        lister = getattr(self.backend, "list_workload_containers", None)
-        if lister is None:
+        if not isinstance(self.backend, ListsWorkloads):
             return 0
+        lister = self.backend.list_workload_containers
         try:
             discovered = lister() if workload_id is None else lister(workload_id=workload_id)
         except Exception:  # noqa: BLE001 — discovery failure must not block the boot

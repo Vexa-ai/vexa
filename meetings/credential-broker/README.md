@@ -88,7 +88,7 @@ uv run pytest -q
 forwarded identity on the agent and git roles (missing, forged, expired, another person's, a
 shared-workspace key outside the signed memberships), every
 route against the contract in both directions (`test_contract_conformance.py`), the two store
-adapters, the Google and custom-service adapters offline, M3's host confirmation, and a boot from a
+adapters, the Google and custom-service adapters offline, the custom-service host confirmation, and a boot from a
 real environment with the encrypted store, asserting a canary secret appears in no file and no log
 line. `test_bot_accounts.py` covers the bots role: each action, owner-filtered listing, the
 owner/platform pin on put (409), delete destroying every version, the other roles and an unconfigured
@@ -100,8 +100,8 @@ key refused, and store faults as 503.
   Deployment + Service + PVC + Secret + NetworkPolicy (0.13.2)
 - ✅ delivered — local AES-256-GCM store (default) and OpenBao KV v2 store (optional)
 - ✅ delivered — Gmail, Google Calendar and custom-secret connections; Git credential store
-- 🔨 in progress — bot accounts (role `bots`, ADR-0049): the broker route; meeting-api's caller lands
-  separately
+- ✅ delivered — bot accounts (role `bots`, ADR-0049): the broker route and meeting-api's caller
+  (`vexa_meeting_api/bots/bot_accounts/`)
 - ✅ delivered — retention: a write keeps the current version and the one before it; delete destroys
   every stored version of a connection's credential and OAuth application, disconnect destroys the
   credential (the application stays, for reconnecting). Backups the deployment took keep what they hold.

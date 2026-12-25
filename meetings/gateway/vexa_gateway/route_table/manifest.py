@@ -352,13 +352,10 @@ def load_carried(candidates: Iterable[str], *, repo_root: Optional[pathlib.Path]
     asserted a door it cannot describe, would register the routes, and would serve rows no
     manifest scopes — the deny-by-default hole this module exists to close. It still refuses.
 
-    This function is called once at import, to publish CANDIDATES: "what would a complete
-    deployment of THIS cut serve". There, a domain the cut does not ship is not a fault, it is
+    This function is called once at import, to build the route table a complete deployment of
+    this cut would serve (`ROUTE_SCOPES`, `UNSCOPED_ROUTES`). There, a domain the cut does not ship is not a fault, it is
     the cut — and importing a package must not hard-require a file from a domain the product
-    does not include. Module scope asserting all five were on disk is what made `import vexa_gateway`
-    raise in the open-core cut and take every test module in the gateway conformance package
-    down at COLLECTION: an import-time hard requirement on optional substrate, the same class as
-    the import-time prompts read that was removed.
+    does not include: a cut without one domain would otherwise fail on `import vexa_gateway`.
 
     A quietly absent manifest cannot widen anything. It can only make the published table
     describe a smaller product — which is what a smaller product should publish.

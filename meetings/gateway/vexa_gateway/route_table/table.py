@@ -24,9 +24,6 @@ from vexa_gateway.route_table.manifest import RouteKey
 SERVICES: FrozenSet[str] = frozenset({"gateway", "meetings", "identity", "mcp"})
 _ASSEMBLED = manifest.load_carried(SERVICES)
 
-#: The services this build carries a manifest for.
-CARRIED_DOMAINS: FrozenSet[str] = frozenset(_ASSEMBLED.domains)
-
 #: The scopes each row requires; holding any one of them admits the key.
 ROUTE_SCOPES: Dict[RouteKey, FrozenSet[str]] = dict(_ASSEMBLED.scopes)
 

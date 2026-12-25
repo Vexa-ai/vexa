@@ -1,4 +1,4 @@
-# tests — runtime kernel
+# tests — the Runtime
 
 | Files | What they cover |
 |---|---|

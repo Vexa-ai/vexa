@@ -131,7 +131,7 @@ class User(Base):
 
 
 class Principal(Base):
-    """WHO A TOKEN ACTS AS when it is not a person (MIGRATION-0009).
+    """WHO A TOKEN ACTS AS when it is not a person (MIGRATION-0009-principals).
 
     A room's turn runs as its WORKSPACE, not as any member: a numeric principal of kind
     ``workspace``, so every consumer that coerces a subject to ``int`` keeps working while nothing
@@ -162,7 +162,7 @@ class Principal(Base):
 
 
 # --------------------------------------------------------------------------- #
-# the workspace registry (MIGRATION-0009): membership leaves git
+# the workspace registry (MIGRATION-0009-workspace-registry): membership leaves git
 # --------------------------------------------------------------------------- #
 class Workspace(Base):
     """A workspace as a governed object: who owns it, whether it is open, what it is connected to.

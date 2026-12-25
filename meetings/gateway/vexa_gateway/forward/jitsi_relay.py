@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 from fastapi import WebSocket
 from starlette.exceptions import WebSocketException
 
-from vexa_gateway.admission.ratelimit import env_truthy
+from vexa_gateway.declared_settings import env_truthy
 from vexa_gateway.forward.voice_relay import SocketDialer, _pump
 from vexa_gateway.logs import TRACE_HEADER, get_trace_id, log_event
 
@@ -26,6 +26,7 @@ MAX_QUERY_CHARS = 2048
 
 async def run_jitsi_relay(ws: WebSocket, server_id: str, door: str, *, dialer: SocketDialer,
                           upstream_base: str) -> None:
+    """Relay one socket a declared Jitsi server opens to the Meeting API, which checks the server's secret."""
     if env_truthy(os.getenv("GUARD_WS_ENABLED")):
         from vexa_gateway.admission.address_guard import guard_ws  # noqa: PLC0415 - only the service has its library
         try:

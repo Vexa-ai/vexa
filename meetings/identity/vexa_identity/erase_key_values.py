@@ -137,10 +137,10 @@ def main(argv: "list[str] | None" = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="[erase-key-values] %(message)s")
     log.warning(NO_WAY_BACK)
-    from vexa_identity.__main__ import _database_url  # noqa: PLC0415
+    from vexa_identity.__main__ import database_url  # noqa: PLC0415
 
     try:
-        report = asyncio.run(run(_database_url(), do_apply=args.apply, batch=args.batch))
+        report = asyncio.run(run(database_url(), do_apply=args.apply, batch=args.batch))
     except Refused as e:
         log.error("STOP: %s", e)
         return 1

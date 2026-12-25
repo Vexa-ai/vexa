@@ -1,4 +1,4 @@
-"""The workspace registry (MIGRATION-0009) on a real Postgres (docker).
+"""The workspace registry (MIGRATION-0009-workspace-registry) on a real Postgres (docker).
 
 Membership, visibility, connections and invites are rows in identity's database; admin-api is their
 one writer and agent-api reaches them through `/internal/registry/*` with the internal secret."""

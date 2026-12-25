@@ -51,7 +51,7 @@ def _is_transient_connect_error(exc: BaseException) -> bool:
     return False
 
 
-async def _connect_with_retry(
+async def connect_with_retry(
     connect,
     *,
     max_attempts: int | None = None,
@@ -85,7 +85,7 @@ async def _connect_with_retry(
             await sleep(delay)
 
 
-def _database_url() -> str:
+def database_url() -> str:
     """Async Postgres URL from the 0.11 DB_* env names (asyncpg driver for the async engine)."""
     explicit = os.getenv("DATABASE_URL")
     if explicit:
@@ -120,7 +120,7 @@ def build_production_app():
     # #635: per-pod pool ceiling from env so an operator can fit managed Postgres' max_connections
     # (the mitigation the 2026-04-21 outage required). Defaults 5/10 match meetings/shared/deploy/db-budget.json:7.
     app_db.configure(
-        _database_url(),
+        database_url(),
         pool_size=settings.integer("DB_POOL_SIZE", 5),
         max_overflow=settings.integer("DB_MAX_OVERFLOW", 10),
     )
@@ -142,7 +142,7 @@ def build_production_app():
         # on uq_meeting_active_user_platform_native as its DB backstop, so a DB where that index is
         # absent must not be served by a process that assumes it. Not retried (see
         # _is_transient_connect_error) — it needs an operator, not a backoff.
-        await _connect_with_retry(lambda: ensure_schema(app_db.get_engine(), Base))
+        await connect_with_retry(lambda: ensure_schema(app_db.get_engine(), Base))
         await _announce_admin_claim()
         await boot_checks.warn_of_stored_open_signin()
         await boot_checks.report_admin_account()

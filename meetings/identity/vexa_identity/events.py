@@ -38,11 +38,11 @@ EVENT_ONBOARDING_COMPLETED = "onboarding.completed"
 
 log = logging.getLogger("admin_api.events")
 
-#: The org this deployment's identity knows for a person: none. Identity has no organisation
-#: concept — no column, no create field, nothing — so the ref is emitted EMPTY rather than omitted.
+#: The org this event states for a person: none. The event does not carry the person's org
+#: (users.org_id), so the ref is emitted EMPTY rather than omitted.
 #: A missing key cannot be told apart from a key nobody looked up, and the consumer that cannot
 #: tell will infer one from the email domain, which is a second place the answer lives. Named, so
-#: that the day identity does hold an org there is one place to change and a test that fails.
+#: that the day the event does carry the org there is one place to change and a test that fails.
 NO_ORG = ""
 
 #: Every person onboarded through this door gets the same seat. There is no seat model in identity
@@ -175,4 +175,4 @@ def onboarding_refs(subject, org, seat) -> dict:
     `seat` is what a billing domain charges for and `org` is what it charges; both are STATED here
     rather than left for a consumer to infer, because a consumer that infers them is a second place
     the answer lives."""
-    return {"subject": str(subject), "org": str(org or ""), "seat": str(seat or "member")}
+    return {"subject": str(subject), "org": str(org or ""), "seat": str(seat or DEFAULT_SEAT)}

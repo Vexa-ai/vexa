@@ -48,7 +48,8 @@ meetings/identity/
 ```
 
 Inside the service, a file named for a noun holds the rules and a file ending in `doors.py` holds the
-routes that serve them. The tests of a folder's files lie in its own `tests/` subfolder.
+routes that serve them. Five files hold both: `accounts/sessions.py`, `membership/principals.py`,
+`membership/workspace_registry.py`, `signin/links.py` and `signin/connect.py`. The tests of a folder's files lie in its own `tests/` subfolder.
 
 ## Doors and seams
 

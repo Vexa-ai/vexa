@@ -1,4 +1,4 @@
-"""The org of one an individual account may have (MIGRATION-0008).
+"""An individual account's own org, with that account as its one member (MIGRATION-0008).
 
 Every account's home org is ``users.org_id``, the install's default org unless the account was made an
 individual one: then it is that account's own org (``p-<id>``), with one ``org_members`` row. Deleting

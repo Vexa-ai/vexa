@@ -204,7 +204,7 @@ class DockerBackend:
         return [info for wid, info in found.items() if workload_id is None or wid == workload_id]
 
     def _adoptable(self, workload_id: str, c: dict) -> dict:
-        """Shape one /containers/json entry as an adoption record for the kernel."""
+        """Shape one /containers/json entry as an adoption record for the Runtime."""
         name = self._cname(workload_id)
         running = c.get("State") == "running"
         return {

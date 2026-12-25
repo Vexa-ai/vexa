@@ -11,6 +11,8 @@ from uuid import uuid4
 
 from croniter import croniter
 
+from vexa_runtime.workload.store import as_text
+
 logger = logging.getLogger("vexa_runtime.scheduler")
 
 JOBS_KEY = "scheduler:jobs"            # sorted set: score = due time, member = the job's JSON
@@ -34,14 +36,14 @@ class JobStore:
             existing = self._r.get(redis_key)
             if existing:
                 logger.info("duplicate idempotency_key=%s, returning existing job", idem_key)
-                return json.loads(_text(existing))
+                return json.loads(as_text(existing))
             self._r.set(redis_key, json.dumps(job), ex=HISTORY_TTL)
         self._put(job, job["execute_at"])
         return job
 
     def due(self, now: float) -> list[str]:
         """The jobs due by `now`, still in the queue, each as the text `take` claims it by."""
-        return [_text(raw) for raw in self._r.zrangebyscore(JOBS_KEY, "-inf", now)]
+        return [as_text(raw) for raw in self._r.zrangebyscore(JOBS_KEY, "-inf", now)]
 
     def take(self, raw: str) -> Optional[dict[str, Any]]:
         """Claim one due job and mark it executing. None when another process has claimed it."""
@@ -67,7 +69,7 @@ class JobStore:
     def remove(self, job_id: str) -> Optional[dict[str, Any]]:
         """Take a waiting job out of the queue and into the history as cancelled."""
         for raw in self._r.zrange(JOBS_KEY, 0, -1):
-            job = json.loads(_text(raw))
+            job = json.loads(as_text(raw))
             if job.get("job_id") == job_id and self._r.zrem(JOBS_KEY, raw):
                 job["status"] = "cancelled"
                 self._r.hset(HISTORY_KEY, job_id, json.dumps(job))
@@ -78,7 +80,7 @@ class JobStore:
         for key in (EXECUTING_KEY, HISTORY_KEY):
             raw = self._r.hget(key, job_id)
             if raw:
-                return json.loads(_text(raw))
+                return json.loads(as_text(raw))
         for job in self._waiting():
             if job.get("job_id") == job_id:
                 return job
@@ -90,7 +92,7 @@ class JobStore:
         if status in (None, "pending"):
             jobs += self._waiting()
         if status in (None, "executing"):
-            jobs += [json.loads(_text(raw)) for raw in self._r.hgetall(EXECUTING_KEY).values()]
+            jobs += [json.loads(as_text(raw)) for raw in self._r.hgetall(EXECUTING_KEY).values()]
         jobs.sort(key=lambda job: job.get("execute_at", 0))
         return jobs[:limit]
 
@@ -98,18 +100,18 @@ class JobStore:
         """Put back, due now, the jobs that were executing when the process died. Returns how many."""
         executing = self._r.hgetall(EXECUTING_KEY)
         for job_id, raw in executing.items():
-            job = json.loads(_text(raw))
+            job = json.loads(as_text(raw))
             job["status"] = "pending"
             self._put(job, now)
-            self._r.hdel(EXECUTING_KEY, _text(job_id))
-            logger.warning("recovered orphaned job %s", _text(job_id))
+            self._r.hdel(EXECUTING_KEY, as_text(job_id))
+            logger.warning("recovered orphaned job %s", as_text(job_id))
         return len(executing)
 
     def _put(self, job: dict[str, Any], due: float) -> None:
         self._r.zadd(JOBS_KEY, {json.dumps(job): due})
 
     def _waiting(self) -> list[dict[str, Any]]:
-        return [json.loads(_text(raw)) for raw in self._r.zrange(JOBS_KEY, 0, -1)]
+        return [json.loads(as_text(raw)) for raw in self._r.zrange(JOBS_KEY, 0, -1)]
 
 
 def new_job(spec: dict[str, Any], now: float) -> dict[str, Any]:
@@ -150,7 +152,3 @@ def new_job(spec: dict[str, Any], now: float) -> dict[str, Any]:
 def next_time(cron: str, now: float) -> float:
     """The first time after `now` that a cron expression names, in UTC."""
     return croniter(cron, datetime.fromtimestamp(now, tz=timezone.utc)).get_next(float)
-
-
-def _text(value) -> str:
-    return value.decode() if isinstance(value, (bytes, bytearray)) else value

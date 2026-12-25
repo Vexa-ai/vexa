@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from .faults import UpstreamFault
-from .provider_base import ProviderError, _NO_ANSWER, _bearer, _fault_for_status
+from .provider_base import ProviderError, NO_ANSWER, bearer, fault_for_status
 
 EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 #: Pages one read follows, and events it returns at most.
@@ -135,8 +135,8 @@ def calendar_changes(value: dict, cursor: Optional[str], *, http=None, now: Opti
     for _ in range(PAGES_MAX):
         params = dict(base, **({"pageToken": page} if page else {}))
         try:
-            response = http.get(EVENTS, params=params, headers=_bearer(value))
-        except _NO_ANSWER:
+            response = http.get(EVENTS, params=params, headers=bearer(value))
+        except NO_ANSWER:
             raise UpstreamFault("provider", "unreachable", "Calendar is unavailable; the provider could not be reached") from None
         except httpx.HTTPError:
             raise UpstreamFault("provider", "bad_answer", "Calendar is unavailable; the provider answered unreadably") from None
@@ -147,7 +147,7 @@ def calendar_changes(value: dict, cursor: Optional[str], *, http=None, now: Opti
         if response.status_code in (401, 403):
             raise ProviderError("Authorization rejected; reconnect this account")
         if response.status_code != 200:
-            raise _fault_for_status(response.status_code, "Calendar temporarily unavailable; retry later")
+            raise fault_for_status(response.status_code, "Calendar temporarily unavailable; retry later")
         try:
             data = json.loads(response.content)
         except ValueError:

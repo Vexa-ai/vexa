@@ -2,8 +2,8 @@
 server itself, over HTTPS with the runtime Pod's ServiceAccount (token, CA, namespace), through
 ``requests`` — no client library and no kubectl binary in the image, as the DockerBackend speaks the
 engine's socket API. Four calls, all core v1: create (a Pod, a Secret), get (a Pod), list (Pods by
-label), delete (a Pod). Implements the same Backend port, so the kernel's runtime.v1 lifecycle is
-identical to process/docker. A workload is a bare Pod with restart=Never; the kernel owns restart
+label), delete (a Pod). Implements the same Backend port, so the Runtime's runtime.v1 lifecycle is
+identical to process/docker. A workload is a bare Pod with restart=Never; the Runtime owns restart
 policy, so the Pod must not resurrect itself.
 
 The spawn submits a COMPLETE Pod manifest (``build_pod`` → ``POST …/pods``). Owning the whole
@@ -73,7 +73,7 @@ def _is_oom(terminated: dict) -> bool:
 
 def _deletion_overdue(pod: dict) -> bool:
     """The Pod was deleted and is still there ``OVERDUE_DELETION_S`` after its deadline: its node has not
-    confirmed the end, and the kernel stops waiting for it. No exit was seen, and the container may still
+    confirmed the end, and the Runtime stops waiting for it. No exit was seen, and the container may still
     run on a node cut off from the cluster."""
     stamp = (pod.get("metadata") or {}).get("deletionTimestamp")
     if not isinstance(stamp, str):
@@ -160,7 +160,7 @@ class K8sBackend:
     ) -> WorkloadHandle:
         """Submit the workload's complete Pod manifest. ``avoid_nodes`` becomes a preferred
         anti-affinity to those nodes (a join retry placed away from the earlier attempts).
-        ``test_room`` (a test-room bot's spawn) lays on the test-room placement. ``resources`` (the kernel's effective sizing:
+        ``test_room`` (a test-room bot's spawn) lays on the test-room placement. ``resources`` (the Runtime's effective sizing:
         the spec's own, else the profile's chart-configured default) becomes the container's
         requests+limits, which is what a namespace ResourceQuota admits on."""
         if not runnable.image:
@@ -425,7 +425,7 @@ class K8sBackend:
                     if _is_oom(term):
                         self._oom.add(name)
                     break
-        # The exit is now observed (the kernel records it from this answer): the finished Pod is
+        # The exit is now observed (the Runtime records it from this answer): the finished Pod is
         # removed so finished workloads do not pile up, and its code is kept for later polls.
         self._keep_exit(name, code)
         self._stopping.discard(name)

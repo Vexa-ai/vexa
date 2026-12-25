@@ -1,13 +1,10 @@
-"""``python -m vexa_runtime`` — the production runtime API (P4 compose CMD).
+"""``python -m vexa_runtime`` — the production runtime API.
 
 Serves ``vexa_runtime.app.create_app(Runtime(backend=<env-selected>, profiles=default_registry()))``
 — the runtime.v1 operation surface that spawns the workloads. The backend is chosen by
 ``RUNTIME_BACKEND`` (default ``docker``): ``docker`` talks to the host socket API (compose mounts
 ``/var/run/docker.sock``), ``k8s`` spawns Pods through the API server under the runtime's ServiceAccount/RBAC
 (meetings/shared/deploy/helm), ``process`` runs child processes. Images come from env (BROWSER_IMAGE / SIGNED_IN_BROWSER_IMAGE).
-
-Exposed via ``app`` (PEP 562, built on first access) so ``uvicorn vexa_runtime.app:app`` /
-``python -m vexa_runtime`` both resolve it without constructing the app at mere import time.
 """
 from __future__ import annotations
 
@@ -136,13 +133,13 @@ def _build_backend(network_envs: tuple[str, ...] = ()):
     return DockerBackend(network_envs=network_envs)
 
 
-def _kernel_grace_sec() -> float:
-    """The kernel's stop-poll window, derived from the SAME env the backends' SIGTERM grace reads
-    (RUNTIME_STOP_GRACE_SEC, default 30) plus a small margin. Without this wiring the kernel kept
+def _stop_wait_sec() -> float:
+    """The Runtime's stop-poll window, derived from the SAME env the backends' SIGTERM grace reads
+    (RUNTIME_STOP_GRACE_SEC, default 30) plus a small margin. Without this wiring the Runtime kept
     its 5.0 constructor default: on k8s, ``terminate`` returns immediately (``--wait=false``), the
     pod phase stays Running through the graceful deletion, so ``Runtime.stop()`` force-killed at
     t≈5 — the 30s grace and the bot's leave watchdog were dead letters. The margin keeps the
-    kernel's force-kill strictly AFTER the substrate's own grace elapses."""
+    Runtime's force-kill strictly AFTER the substrate's own grace elapses."""
     return max(1.0, settings.number("RUNTIME_STOP_GRACE_SEC", 30.0)) + 5.0
 
 
@@ -181,7 +178,7 @@ def build_production_app(clock: Optional[Clock] = None):
     # apply_command_overrides is a no-op unless BOT_COMMAND is set (the
     # process-backend / `lite` case) — docker/k8s keep the image entrypoints unchanged.
     profiles = apply_command_overrides(default_registry())
-    runtime = Runtime(backend=backend, profiles=profiles, grace_sec=_kernel_grace_sec(),
+    runtime = Runtime(backend=backend, profiles=profiles, grace_sec=_stop_wait_sec(),
                       workspace_store=workspace_store, clock=clock)
     # Re-adopt the workloads this runtime spawned that are STILL on the substrate (containers/pods
     # survive a runtime recreate untouched): without this, the fresh in-memory registry 404s over a
