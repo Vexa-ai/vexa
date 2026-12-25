@@ -46,6 +46,8 @@ export class PyannoteSegmenter {
   private samplesFed = 0;
   private samplesSinceRun = 0;
   private last: Edge | undefined;
+  /** A model run is in flight: frames are still kept, but no second run starts beside it. */
+  private running = false;
 
   private constructor(private readonly cfg: PyannoteSegmenterConfig) {
     this.inferIntervalSamples = samplesOf(cfg.inferIntervalMs ?? DEFAULT_INFER_INTERVAL_MS);
@@ -68,14 +70,21 @@ export class PyannoteSegmenter {
     return segmenter;
   }
 
-  /** Add one frame. Runs the model when the interval has passed and returns the boundaries found. */
+  /** Add one frame. Runs the model when the interval has passed and no run is in flight, and returns the
+   *  boundaries found. */
   async appendFrame(frame: Float32Array, tsMs: number): Promise<BoundaryEvent[]> {
     for (let i = 0; i < frame.length; i++) this.ring[(this.samplesFed + i) % WINDOW_SAMPLES] = frame[i];
     this.samplesFed += frame.length;
     this.samplesSinceRun += frame.length;
-    if (this.samplesSinceRun < this.inferIntervalSamples) return [];
+    if (this.samplesSinceRun < this.inferIntervalSamples || this.running) return [];
     this.samplesSinceRun = 0;
-    return this.samplesFed < this.freshWindowSamples ? [] : this.runInference(tsMs);
+    if (this.samplesFed < this.freshWindowSamples) return [];
+    this.running = true;
+    try {
+      return await this.runInference(tsMs);
+    } finally {
+      this.running = false;
+    }
   }
 
   /** Forget all audio and all boundaries. */
@@ -88,7 +97,8 @@ export class PyannoteSegmenter {
 
   /** One model run over the last ten seconds. */
   private async runInference(latestTsMs: number): Promise<BoundaryEvent[]> {
-    const startMs = latestTsMs - this.heardMs();
+    const heardMs = this.heardMs();
+    const startMs = latestTsMs - heardMs;
     let logits: Tensor | undefined;
     try {
       const inputs = await this.processor(this.window(), { sampling_rate: SAMPLE_RATE });
@@ -101,8 +111,8 @@ export class PyannoteSegmenter {
 
     const [, frames, width] = logits.dims as number[];
     const frameMs = (WINDOW_SAMPLES / SAMPLE_RATE) * 1000 / frames;
-    // Counted now, not before the run: frames keep coming while the model works.
-    const heardFrames = Math.min(frames, Math.ceil(this.heardMs() / frameMs));
+    // Counted from the window the model was given: what came in while it worked is not in it.
+    const heardFrames = Math.min(frames, Math.ceil(heardMs / frameMs));
     const labels = classifyFrames(logits.data as Float32Array, frames, width);
     return boundariesIn(labels, startMs, frameMs, heardFrames, this.last).map((edge) => {
       this.last = edge;
