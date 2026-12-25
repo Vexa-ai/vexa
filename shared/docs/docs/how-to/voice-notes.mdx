@@ -7,6 +7,33 @@ A voice note is a recording with no meeting platform involved: your application 
 transcribes it as it arrives, by the same pipeline a meeting's bot uses. It is kept as a meeting, so its
 status, transcript, sharing, export and deletion all work like any other.
 
+## Record a room with a phone
+
+This is a **beta**. Words may be missing, most of all when two people talk at once or speak far from the phone.
+
+It is off until you switch it on: the page asks you to confirm that you will tell everyone in the room and record only when
+they agree, and that you will not use it for people in Illinois, Texas or Colorado. The switch is your own setting
+`in_person`: only you change it, with your own sign-in. The page reads it again before each part it records, so switching
+it off in another tab ends a recording that runs. It is a switch of the room page: a voice note started through the API
+does not read it.
+
+Open the dashboard on the phone, choose **Record a room**, tell everyone in the room, and press **Start recording**. The text
+appears on the page as people speak, and stays in your meetings. Nothing is installed.
+
+- Keep the page open and in front. A call, another app or a locked screen can stop the microphone; the page then says that it
+  hears nothing, and lists the times it missed.
+- When the network goes, the phone keeps up to 30 minutes of sound and sends it later. Do not close the page before that.
+- A recording longer than the limit below continues as the next part, a meeting of its own.
+- After 5 minutes without the microphone, or 15 without speech, the recording pauses until someone presses **Resume**.
+- **Someone said no** ends the recording at once, throws away the sound that was not sent, and offers to delete the text.
+  Words that had already reached Vexa may be written down until you delete it.
+- After the recording ends, where the deployment has telling voices apart switched on, Vexa may tell the voices apart as
+  **Voice 1**, **Voice 2**, for that recording only, and you can rename them. Where it is off, the page shows no voices. Voices can be mixed up. No voice print is kept, and no voice is compared with another meeting. **Someone does
+  not want voices told apart** removes the labels.
+- The dashboard must be served over HTTPS: browsers give no microphone to a page without it.
+
+In many places you may not record people without telling them, or without everyone's consent. Check what applies to you.
+
 ## Record one
 
 1. **Start the note.** This makes the meeting and its bot:

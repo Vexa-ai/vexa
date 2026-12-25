@@ -11,7 +11,7 @@ outside caller does; the Dashboard has one exception, named below.
 
 ## How it works
 
-1. A person in a browser opens the **Dashboard**. Its pages call the dashboard's own `/api/*` routes; those keep the
+1. A person in a browser opens the **Dashboard**. One page records a room with the device's microphone. Its pages call the dashboard's own `/api/*` routes; those keep the
    person's token in a cookie and forward each call to the Gateway. Live updates come over the Gateway's `/ws` socket.
 2. A person in a meeting tab opens the **Extension**. It captures the audio of that tab and shows the live transcript
    in its side panel. It asks the Gateway for the list of bots with the person's API key and listens on `/ws`.
@@ -28,7 +28,7 @@ outside caller does; the Dashboard has one exception, named below.
 ```
 meetings/clients/
 ├── README.md                 this page
-├── dashboard/                the web pages: send a bot, read live and past transcripts and recordings, manage keys and the webhook
+├── dashboard/                the web pages: send a bot, record a room with a microphone, read live and past transcripts and recordings, manage keys and the webhook
 │   ├── README.md             the dashboard's own page: its sessions, its tree
 │   ├── .env.example          every setting the server side reads
 │   ├── next.config.ts        base path and the rewrite of /ws to the Gateway
@@ -64,6 +64,7 @@ Only the dashboard and the MCP server are drawn in detail.
 | in | an AI agent's MCP client → Gateway `/mcp` → MCP | MCP over streamable HTTP; the tools each domain declares in its `mcp.tools.v1` manifest |
 | out | Dashboard, Extension, Python, MCP → Gateway | `api.v1`, the public API |
 | out | Dashboard, Extension → Gateway `/ws` | `ws.v1`, the socket frames |
+| out | Dashboard → Gateway `/voice-notes/<id>/stream` | `capture.v1`, the sound of a room from the microphone |
 | out | Extension → [Desktop](../desktop/README.md), on the same machine | `capture.v1`, the captured audio and events; `recording.v1` |
 | inside | Dashboard, Extension → Transcript-rendering | the library's exports |
 

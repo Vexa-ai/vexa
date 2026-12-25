@@ -83,3 +83,18 @@ text: [`shared/docs/licenses/onnx-community-pyannote-segmentation-3.0.LICENSE.tx
 > Apache-2.0 is a Category-A (permissive) license under ADR-0004; shipping the unmodified model
 > requires no exception, only the licence text and attribution — which this file and the
 > licence copy served beside the model satisfy.
+
+## Models the operator supplies
+
+| Artifact | Version (revision) | License | Source | Used by | Where |
+| --- | --- | --- | --- | --- | --- |
+| `nvidia/Nemotron-3-Diarization` | not pinned yet | OpenMDW-1.1 | [huggingface.co](https://huggingface.co/nvidia/Nemotron-3-Diarization), [licence](https://openmdw.ai/license/1-1/) | `vexaai/vexa-transcription` (`/v1/audio/voices`, beta, off) | the folder `VOICES_MODEL_DIR` names |
+
+**`nvidia/Nemotron-3-Diarization`**: tells voices apart in one microphone's sound, after a recording
+(`meetings/transcription/vexa_transcription/voices.py`). No image bakes it: the operator downloads the
+model folder and names it in `VOICES_MODEL_DIR`; without it the route answers 404 and nothing loads. It also
+needs PyTorch and Transformers, which the standard transcription image does not carry: there the route answers
+`voices_failed`, and an image that runs it adds both.
+OpenMDW-1.1 allows commercial use, asks that the licence and notices travel with the model, and ends
+the rights of anyone who sues over the model. The verbatim licence text is not in this directory yet:
+it goes here as `nvidia-nemotron-3-diarization.OpenMDW-1.1.txt` before any image bakes the model.

@@ -24,6 +24,7 @@ import {
   Bug,
   CalendarDays,
   Phone,
+  Mic,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -34,6 +35,7 @@ import { useRuntimeConfig } from "@/hooks/use-runtime-config";
 import { VersionChip } from "@/components/version-chip";
 import { withBasePath } from "@/lib/base-path";
 import { callDoors } from "@/lib/call/doors";
+import { BetaMark } from "@/components/ui/beta-mark";
 
 interface SidebarProps {
   isOpen?: boolean;
@@ -42,6 +44,7 @@ interface SidebarProps {
 
 const navigation = [
   { name: "Meetings", href: "/meetings", icon: Video },
+  { name: "Record a room", href: "/room", icon: Mic, beta: true },
   ...(process.env.NEXT_PUBLIC_TRACKER_ENABLED === "true"
     ? [{ name: "Tracker", href: "/tracker", icon: Zap }]
     : []),
@@ -241,6 +244,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                   >
                     <item.icon className="h-5 w-5" />
                     {item.name}
+                    {"beta" in item && item.beta && <BetaMark className="ml-auto" />}
                   </Link>
                 );
               })}

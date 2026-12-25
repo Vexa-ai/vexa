@@ -41,6 +41,8 @@ SHOWN = frozenset({
     # what it left
     "recordings", "segments_captured", "service_provenance", "transcript_finalize_failed", "transcript_import",
     "artifact_deletion", "delete_when_ended",
+    # the voices of a voice note: their state and the names a person gave
+    "voices",
 })
 
 #: Found by the reading below, but written on something else than a meeting's ``data``.
