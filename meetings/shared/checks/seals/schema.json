@@ -114,6 +114,7 @@
       "uses": "Column(Integer, nullable=False, server_default='0', default=0)"
     },
     "legal_holds": {
+      "__table_args__": "Index('ix_legal_holds_in_force', 'scope', 'target', postgresql_where=text('lifted_at IS NULL'))",
       "id": "Column(Integer, primary_key=True)",
       "lifted_at": "Column(DateTime(timezone=True), nullable=True)",
       "lifted_by": "Column(Integer, nullable=True)",
@@ -196,6 +197,7 @@
       "workspace_id": "Column(String(255), nullable=True)"
     },
     "read_log": {
+      "__table_args__": "Index('ix_read_log_keep_until', 'keep_until', postgresql_where=text('keep_until IS NOT NULL')); Index('ix_read_log_meeting', 'meeting_id', 'read_at'); Index('ix_read_log_on_behalf_of', 'on_behalf_of', 'read_at', postgresql_where=text('on_behalf_of IS NOT NULL')); Index('ix_read_log_read_at', 'read_at', 'id'); Index('ix_read_log_reader', 'reader_id', 'read_at'); Index('ix_read_log_workspace', 'workspace_id', 'read_at')",
       "action": "Column(String(32), nullable=False)",
       "credential": "Column(String(16), nullable=True)",
       "id": "Column(String(32), primary_key=True)",
@@ -255,6 +257,7 @@
   },
   "meetings/meeting-api/vexa_meeting_api/meeting/tables/models.py": {
     "legal_holds": {
+      "__table_args__": "Index('ix_legal_holds_in_force', 'scope', 'target', postgresql_where=text('lifted_at IS NULL'))",
       "id": "Column(Integer, primary_key=True)",
       "lifted_at": "Column(DateTime(timezone=True), nullable=True)",
       "lifted_by": "Column(Integer, nullable=True)",
