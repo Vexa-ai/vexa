@@ -1,4 +1,4 @@
-"""STRESS / SHAKE — the control plane under HEAVY concurrency + load.
+"""The control plane under HEAVY concurrency + load.
 
 Distinct from the targeted race tests in test_robustness_seam: these crank the SCALE (N≫cap, chunk
 floods, hundreds of stale meetings) and assert the INVARIANTS hold under the yield-modelling fakes that

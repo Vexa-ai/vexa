@@ -351,7 +351,7 @@ def create_app(
 
     # --- chat-send: POST /bots/{platform}/{native_meeting_id}/chat → acts.v1 `chat_send` on the same
     #     command bus (outputs/chat) ---
-    from vexa_meeting_api.outputs.chat.router import build_chat_router
+    from vexa_meeting_api.outputs.chat.router import build_router as build_chat_router
 
     app.include_router(build_chat_router(meeting_repo, command_publisher))
 
@@ -517,7 +517,7 @@ def create_app(
 
     # --- upload: POST /meetings/upload — a recording becomes a meeting (#1694) ---
     from vexa_meeting_api.bots.spawn.language_catalog import transcription_backend
-    from vexa_meeting_api.outputs.transcripts import publish_user_meeting_status
+    from vexa_meeting_api.meeting.record.status_publish import publish_user_meeting_status
     from vexa_meeting_api.outputs.upload import build_router as _build_upload_router
 
     async def _stt_backend(user_id: int) -> tuple:

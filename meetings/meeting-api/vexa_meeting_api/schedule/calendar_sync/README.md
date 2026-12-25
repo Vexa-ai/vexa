@@ -80,7 +80,7 @@ The `calendar-sync` loop (`boot/loops_outbound.py`) runs one sweep per `CALENDAR
 (default 300 s): configs → grouped by user → up to `CALENDAR_SYNC_CONCURRENCY` (`sweep.py`) users at a time,
 each reading its meeting rows ONCE and threading them through that user's calendars over one shared
 pinned client (per-user try/except — one bad feed never stalls the sweep) → WS frames per changed
-row → `cal:sync:{user_id}` redis stamp (`last_sync`/`last_error`/counts, read back by the terminal's
+row → `cal:sync:{user_id}` redis stamp (`last_sync`/`last_error`/counts, read back by the dashboard's
 calendar popover). A config arrives in one of three shapes: live (feed URL), `deleted` (tombstone),
 or `paused` (`enabled: false`) — the latter two parse as an empty feed, so a disconnected or paused
 calendar leaves no meeting armed. Unset `ADMIN_API_URL`/`INTERNAL_API_SECRET` → the loop no-ops

@@ -1,20 +1,20 @@
-"""Deferred transcription from the recording (#525), the pure flow over ports.
+"""Deferred transcription from the recording, the pure flow over ports.
 
 A completed meeting with a master recording gains transcript rows on demand:
 resolve the master via the recordings seam, POST it to the STT service, normalize
-the detected language to its ISO-639-1 code (#355), store rows through the
-collector's durable-write seam. Every failure is a typed ``TranscribeFault``,
-never a silent ``[]`` (#355).
+the detected language to its ISO-639-1 code, store rows through the
+transcript store's ``upsert_segments``. Every failure is a typed ``TranscribeFault``,
+never a silent ``[]``.
 """
 from __future__ import annotations
 
 import asyncio
 import math
 from contextlib import asynccontextmanager
-from typing import Any, Awaitable, Callable, Optional
+from typing import Any, Optional
 
 from vexa_meeting_api.bots.spawn.language_catalog import CATALOG
-from vexa_meeting_api.outputs.transcribe.ports import EveryMaster, SttTranscriber, Versions
+from vexa_meeting_api.outputs.transcribe.ports import EveryMaster, MasterResolver, SttTranscriber, Versions
 from vexa_meeting_api.outputs.transcribe.speakers import with_names
 
 
@@ -98,7 +98,7 @@ TOTAL_SEC = 630
 RUN_LEASE_SEC = 720
 
 # Statuses whose recording is final. Anything earlier (active/awaiting/...) would transcribe
-# a PARTIAL master (finalize-on-read is deliberately re-assemblable mid-recording, #768) and
+# a PARTIAL master (finalize-on-read is deliberately re-assemblable mid-recording) and
 # then block the full run for good: a meeting that has a transcript is refused.
 _TERMINAL_STATUSES = frozenset({"completed", "failed"})
 
@@ -107,7 +107,7 @@ async def transcribe_meeting(
     *,
     store: Any,
     stt: SttTranscriber,
-    resolve_master: Callable[[int], Awaitable[Optional[bytes]]],
+    resolve_master: MasterResolver,
     user_id: int,
     meeting_id: int,
     language: Optional[str] = None,
@@ -147,7 +147,6 @@ async def transcribe_meeting(
         raise TranscribeFault("not_found", f"meeting {meeting_id} not found for this user")
     spoken = _speech(doc)
     if spoken and not (replace and every_master):
-        # A meeting with transcript rows is refused, typed.
         raise TranscribeFault(
             "already_transcribed",
             f"meeting {meeting_id} already has {len(spoken)} transcript segments",
@@ -297,7 +296,7 @@ async def _transcribe_first(
     *,
     store: Any,
     stt: SttTranscriber,
-    resolve_master: Callable[[int], Awaitable[Optional[bytes]]],
+    resolve_master: MasterResolver,
     user_id: int,
     meeting_id: int,
     language: Optional[str],
@@ -346,8 +345,8 @@ def _segments_of(result: dict, language: Optional[str], *, offset: float = 0.0,
     """One backend answer → its transcript segments, ``offset`` seconds later and numbered from
     ``first``, and their language."""
     if not isinstance(result.get("segments"), list):
-        # The ABSENT key means response_format=verbose_json was not honored
-        # (#355). A present-but-empty list is legitimate silence, not this fault.
+        # The ABSENT key means the backend ignored response_format=verbose_json.
+        # A present-but-empty list is legitimate silence, not this fault.
         raise TranscribeFault(
             "no_segments",
             "provider returned no segments[], response_format=verbose_json not honored "

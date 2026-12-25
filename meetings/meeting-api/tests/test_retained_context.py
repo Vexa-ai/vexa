@@ -1,4 +1,4 @@
-"""#861 — the roster and speaker timeline, from the bot's terminal event to the API.
+"""The roster and speaker timeline, from the bot's terminal event to the API.
 
 Pins: persisted once, on a terminal only; contract-shaped and bounded whatever the producer sends; a
 defect in it never costs the terminal; typed on the single meeting, counts on a list, nothing on a

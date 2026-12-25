@@ -1,8 +1,8 @@
-# transcribe: deferred transcription from the recording (#525)
+# transcribe: deferred transcription from the recording
 
 Serves the sealed `POST /meetings/{meeting_id}/transcribe`: a completed meeting with a master
 recording gains transcript rows on demand. Composes the recordings seam (finalize-on-read →
-master bytes) and the collector's durable-write seam (`upsert_segments`); the STT hop is the
+master bytes) and the transcript store's `upsert_segments`; the STT hop is the
 service's one speech client, `stt_client`, on the deferred tier; a busy backend (503) is waited for within
 the caller's own request. The language is stored as a code of the sealed transcription-language catalog, and
 a segment that cannot be placed in time is left out; every refusal is a typed `TranscribeFault` the
@@ -44,7 +44,7 @@ writes (`speaker_refused`). Neither meeting gets missing sound filled in: those 
 - `fakes.FakeSttTranscriber`: offline driver for tests.
 
 ## Tests
-`tests/test_transcribe_deferred.py`: real backends' answers and what must come of each.
-`tests/test_retranscribe.py`: runs that replace a transcript, `tests/test_retranscribe_speakers.py`: who a
-new row is named after, and `tests/test_retranscribe_postgres.py` the same store methods over Postgres
-(opt-in).
+`tests/test_deferred.py`: real backends' answers and what must come of each.
+`tests/test_retranscribe.py`: runs that replace a transcript, `tests/test_speakers.py`: who a
+new row is named after, and the service's `tests/postgres/test_retranscribe.py` the same store methods over
+Postgres (opt-in).

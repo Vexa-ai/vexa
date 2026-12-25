@@ -1,4 +1,4 @@
-"""The tenancy boundary, asserted against REAL Postgres instead of the in-memory fake (#1068).
+"""The tenancy boundary, asserted against REAL Postgres instead of the in-memory fake.
 
 ``test_xtenant_isolation.py`` proves the cross-tenant contract at the ROUTE seam over
 ``InMemoryTranscriptStore``: correct, fast, offline — and blind to the SQL that actually enforces

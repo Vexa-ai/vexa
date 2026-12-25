@@ -1,4 +1,5 @@
-"""Meeting facts handed to an outside events API: a meeting started, completed, or was shared.
+"""Meeting facts handed to an outside events API (flows, at ``VEXA_FLOWS_API_URL``): a meeting started,
+completed, or was shared.
 
 A publish is a fact handed over, never a question: nothing a meeting does depends on whether it was
 heard, and a deployment with no events API configured runs meetings the same way. This serves an installation that runs an events engine
@@ -15,7 +16,7 @@ from vexa_meeting_api.events.ticket import with_ticket
 
 EVENT_MEETING_STARTED = "meeting.started"
 EVENT_MEETING_COMPLETED = "meeting.completed"
-#: The owner invited somebody, by address, to read this meeting (the terminal's Share dialog).
+#: The owner invited somebody, by address, to read this meeting (the dashboard's Share dialog).
 #: flows' `meeting_share` mails them the link. Published by the by-id share mint (`meeting/sharing/invite_mail.py`),
 #: and only when the owner asked for the mail (`notify`), so the attendee fan-out — which mints its
 #: own restricted grants and mails them itself — never sends a second mail.

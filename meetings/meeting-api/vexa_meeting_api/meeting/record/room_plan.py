@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Mapping, Optional
 
 FEATURE = "rooms"
+FEATURES_HEADER = "x-user-features"
 KEYS = ("room", "agenda", "calendar_event_ref", "end_at", "cancelled_at")
 _ROOM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
 _EMAIL = re.compile(r"^[^@\s,;:<>]{1,64}@[^@\s,;:<>]{1,253}$")
@@ -27,9 +28,6 @@ _EMAIL = re.compile(r"^[^@\s,;:<>]{1,64}@[^@\s,;:<>]{1,253}$")
 #: (a value with a line break would otherwise become a property line of its own).
 _URL = re.compile(r"^https?://[^\s\x00-\x1f\x7f]{1,2000}$")
 DEFAULT_MINUTES = 30
-
-
-FEATURES_HEADER = "x-user-features"
 
 
 def switched_on(env: Optional[Mapping[str, str]] = None, headers: Optional[Mapping[str, str]] = None) -> bool:

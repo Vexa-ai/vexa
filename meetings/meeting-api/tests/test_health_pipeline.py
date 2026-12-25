@@ -1,8 +1,7 @@
-"""#527 · C1/A1 — /health exposes pipeline liveness so a dead consumer no longer looks alive.
+"""/health exposes pipeline liveness so a dead consumer no longer looks alive.
 
-On 2026-04-26 the persistence consumer froze inside one await for 10h38m: /health kept returning
-200, the k8s probe kept passing, and live WS kept flowing (a separate path) — while zero rows
-reached the DB and 20 meetings' transcripts were lost. These drive the UNIFIED app (meeting_api.
+A consumer stuck inside one await must not leave /health at 200 while no rows reach the database,
+even when the probe passes and live WS keeps flowing (a separate path). These drive the UNIFIED app (meeting_api.
 create_app) and hand it the watch the background loops stamp, so the /health decision is
 proven offline without redis. (tests/test_health.py covers lifecycle.receiver.create_app — a
 DIFFERENT app — so this is the only lane over the unified /health pipeline section.)

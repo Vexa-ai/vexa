@@ -1,4 +1,4 @@
-"""Who was in the meeting, and when the platform showed them speaking (Vexa-ai/vexa#861).
+"""Who was in the meeting, and when the platform showed them speaking.
 
 Each run's bot reports this once, on its terminal ``lifecycle.v1`` event, as ``retained_context``. The
 receiver persists it at ``meeting.data.retained_context`` — the only copy — and it leaves with the

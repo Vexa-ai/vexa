@@ -1,9 +1,6 @@
 """recordings — chunk upload + finalize → master in ``meeting.data`` JSONB (recording.v1).
 
-Front door (P6): import from here, never a deep module path.
-
-Port of the parent ``recordings.internal_upload_recording`` + ``recording_finalizer`` + the
-``recording_jsonb`` writer. The bot streams recording chunks (authenticated by the MeetingToken it
+The bot streams recording chunks (authenticated by the MeetingToken it
 carries); each chunk lands in object storage and is folded into the recording's JSONB payload under
 ``meeting.data['recordings']`` (there is NO separate recordings table). Finalize concatenates a
 recording's chunks into a master via the golden-locked ``build_recording_master`` codec and stamps
@@ -13,7 +10,7 @@ Collaborators (object storage, the meeting store) are injected as PORTS so the s
 real adapters (MinIO + SQLAlchemy) in prod and in-process fakes in tests.
 
 Public surface:
-  * ``build_router(repo, storage)`` — the mountable routes (the unified app mounts them):
+  * ``build_router(repo, storage, *, token_secret=None)`` — the mountable routes (the unified app mounts them):
     POST ``/internal/recordings/upload``, GET ``/recordings``, GET ``/recordings/{id}/master``.
   * ``upload_chunk(...)`` / ``finalize_master(...)`` — the flow core (callable directly in tests).
   * ``apply_chunk_to_recording`` / ``chunk_storage_key`` / ``master_storage_key`` /
@@ -56,7 +53,7 @@ __all__ = [
     "SessionNotFound",
     "MeetingErased",
     "MeetingNotTerminal",
-    # captured-signal tapes (O-TEL-1): the upload path + the keep-side budget janitor.
+    # signal tapes: their upload, and the sweep that keeps them within budget.
     "upload_signal_tape",
     "build_signal_tape_router",
     "settle_signal_tape_at_end",

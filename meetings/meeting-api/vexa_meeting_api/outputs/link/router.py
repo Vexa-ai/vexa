@@ -6,6 +6,7 @@ from typing import Any, Callable, Optional
 from fastapi import APIRouter, Header, Query, Request
 from fastapi.responses import PlainTextResponse
 
+from vexa_meeting_api.doors.inbound.caller import member_workspaces_of
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.outputs.link import events
 from vexa_meeting_api.outputs.link.events import LINK_WAIT_MAX_S
@@ -45,9 +46,11 @@ def build_router(store: TranscriptStore, redis: Any = None, *,
         user_id = resolve_user(x_user_id)
         try:
             async with open_reads.slot(user_id):
+                # The workspaces are read once, when the read opens: a member removed meanwhile
+                # still reads until this read ends.
                 body = await events.read_events(
                     request, store, cursor=cursor, timeout_sec=timeout_sec, user_id=user_id,
-                    member_workspaces=_workspaces(x_user_workspaces), log_event=log_event,
+                    member_workspaces=member_workspaces_of(x_user_workspaces), log_event=log_event,
                 )
         except TooManyOpenReads:
             log_event("link_events_busy", audience="system", level="warning", span="link.events",
@@ -57,9 +60,3 @@ def build_router(store: TranscriptStore, redis: Any = None, *,
         return PlainTextResponse(body)
 
     return router
-
-
-def _workspaces(header: Optional[str]) -> "set[str]":
-    """The workspaces in the gateway's `x-user-workspaces` header. Read once when the read
-    opens: a member removed meanwhile still reads until this read ends."""
-    return {w.strip() for w in (header or "").split(",") if w.strip()}

@@ -1,8 +1,8 @@
-"""Production adapters for the transcribe module (#525).
+"""Production adapters for the transcribe module.
 
 ``HttpSttTranscriber`` sends a recording to the deployment's configured backend (the bundled service or a
 remote provider like Groq) with the service's one speech client, ``stt_client``, one window at a time.
-``master_audio_resolver`` composes the recordings seam (finalize-on-read, #768) into the byte-resolver port
+``master_audio_resolver`` composes the recordings seam (finalize-on-read) into the byte-resolver port
 the service flow consumes.
 """
 from __future__ import annotations

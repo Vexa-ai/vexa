@@ -46,3 +46,9 @@ def master_storage_key(chunk_key: str, media_format: str) -> str:
     finalizer's ``_chunk_prefix(storage_path) + '/master.<fmt>'``)."""
     prefix = chunk_key.rsplit("/", 1)[0]
     return f"{prefix}/master.{media_format}"
+
+
+def master_key(*, user_id: int, recording_id: int, session_uid: str, media_type: str, media_format: str) -> str:
+    """The master object key of a recording that arrives whole, with no chunks (an imported one): the
+    same place ``master_storage_key`` gives a recording joined from its chunks."""
+    return f"recordings/{user_id}/{recording_id}/{session_uid}/{media_type}/master.{media_format}"

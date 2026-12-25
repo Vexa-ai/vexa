@@ -25,8 +25,7 @@ class SqlShareStore:
 
     async def bind_workspace(self, user_id, platform, native_meeting_id, workspace_id, *, meeting_id=None) -> "Optional[str]":
         """OWNER-scoped: bind the meeting to a shared workspace (``data.workspace_id``) so its members can
-        subscribe to the live transcript feed (authorize_subscribe branch b). Many meetings → one workspace
-        (Amendment 6). Returns the bound workspace_id, or None if the caller owns no such meeting."""
+        follow its live transcript. Many meetings → one workspace. Returns the bound workspace_id, or None if the caller owns no such meeting."""
         from sqlalchemy import select
         from sqlalchemy.orm.attributes import flag_modified
 

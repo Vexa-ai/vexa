@@ -1,4 +1,5 @@
-"""An uploaded recording, decoded by ffmpeg and transcribed one window at a time.
+"""Audio through ffmpeg into 16 kHz PCM, and that PCM transcribed one window at a time: an uploaded
+recording, and a bot's recording that transcribe/ works on.
 
 ffprobe and ffmpeg read only the containers in ``FORMATS`` over the ``file`` protocol: a manifest or
 playlist format would let an upload open other files on this host.

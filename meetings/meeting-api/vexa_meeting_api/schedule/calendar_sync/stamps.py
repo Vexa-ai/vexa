@@ -25,8 +25,7 @@ async def store_stamp(redis_client: Any, user_id: int, stamp: dict,
                       calendar_id: Optional[str] = None) -> None:
     """Best-effort persist of the stamp to ``cal:sync:{user_id}`` (the panel's status read)."""
     try:
-        key = f"cal:sync:{user_id}:{calendar_id}" if calendar_id else f"cal:sync:{user_id}"
-        await redis_client.set(key, json.dumps(stamp))
+        await redis_client.set(_key(user_id, calendar_id), json.dumps(stamp))
     except Exception:
         pass
 
@@ -35,8 +34,7 @@ async def read_stamp(redis_client: Any, user_id: int,
                      calendar_id: Optional[str] = None) -> Optional[dict]:
     """The last stamp for a user, or ``None`` when no sync has run yet."""
     try:
-        key = f"cal:sync:{user_id}:{calendar_id}" if calendar_id else f"cal:sync:{user_id}"
-        raw = await redis_client.get(key)
+        raw = await redis_client.get(_key(user_id, calendar_id))
     except Exception:
         return None
     if not raw:
@@ -46,3 +44,8 @@ async def read_stamp(redis_client: Any, user_id: int,
         return parsed if isinstance(parsed, dict) else None
     except Exception:
         return None
+
+
+def _key(user_id: int, calendar_id: Optional[str]) -> str:
+    """The Redis key of a stamp: one per connection, or the person's aggregate when no calendar is named."""
+    return f"cal:sync:{user_id}:{calendar_id}" if calendar_id else f"cal:sync:{user_id}"

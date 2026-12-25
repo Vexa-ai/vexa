@@ -2,7 +2,7 @@
 
 `meetings/shared/contracts/meeting-bundle.v1/golden/bundles/*.zip` are written by the SHIPPED exporter from the
 fixed inputs below, and `golden/refused/*.zip` are hand-made archives each breaking one rule. The
-conformance test (`test_meeting_bundle_contract.py`) rebuilds every one and requires the committed
+conformance test (`test_bundle_contract.py`) rebuilds every one and requires the committed
 bytes to be identical, so a golden can only change with the code that writes it; the Node validator
 (`validate.mjs`) re-derives the verdicts in a second language from the same files.
 

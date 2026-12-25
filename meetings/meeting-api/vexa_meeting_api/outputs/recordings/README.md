@@ -1,7 +1,6 @@
 # recordings — chunk upload + finalize → `meeting.data` JSONB
 
-Ported from the parent `recordings.internal_upload_recording` + `recording_finalizer` +
-`recording_jsonb`. The bot streams recording chunks (authenticated by the MeetingToken it carries);
+The bot streams recording chunks (authenticated by the MeetingToken it carries);
 each chunk lands in object storage and is folded into the recording's JSONB payload under
 `meeting.data['recordings']` — there is **NO separate recordings table**. Finalize concatenates a
 recording's chunks into a master via the golden-locked `build_recording_master` codec (recording.v1)
@@ -42,8 +41,8 @@ and stamps the JSONB media-file.
 ## The JSONB shape
 `meeting.data['recordings']` is a list of recording dicts (`id`, `session_uid`, `source="bot"`,
 `status`, `media_files[]`). Each `media_files[]` entry tracks per-type cumulative
-`file_size_bytes` / `chunk_count`, the chunk/master `storage_path`, and `is_final` / `finalized_by`
-(Pack U.7 master-preserve + sticky-COMPLETED status are ported verbatim).
+`file_size_bytes` / `chunk_count`, the chunk/master `storage_path`, and `is_final` / `finalized_by`. A late chunk
+never overwrites a finished master's path, and never takes a `completed` recording back to `in_progress`.
 
 ## Reads
 Finalize runs lazily on read (`GET /recordings/{id}/master`, and `.../media/{mf}/raw` when the media

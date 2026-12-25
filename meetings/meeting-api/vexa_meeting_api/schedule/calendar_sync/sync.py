@@ -8,7 +8,7 @@ violate the active-row unique index. Importing only the next occurrence sidestep
 EVERY upcoming event
 imports. Events with a RECOGNIZABLE meeting link (Meet/Zoom/Teams via ``meeting.record.meeting_link``)
 import armed; events WITHOUT one import as LINK-LESS planned rows (``platform='unknown'``,
-no native id) so the terminal can render the honest "bot not armed — no link" state instead of
+no native id) so the dashboard can render the honest "bot not armed — no link" state instead of
 the event silently vanishing. A link appearing in a later feed sweep arms the existing row.
 ``STATUS:CANCELLED`` events and UIDs that vanish from the feed cancel their still-planned row;
 a row the bot FSM owns (live/completed) is NEVER touched by sync.
@@ -410,7 +410,7 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
                                            "when": (adopted.get("data") or {}).get("scheduled_at")})
             else:
                 # an FSM row on that link (live/joining/stopping) — it IS this event's meeting.
-                # Stamp the calendar identity onto it so the terminal shows the link and the next
+                # Stamp the calendar identity onto it so the dashboard shows the link and the next
                 # sweep matches it by UID; never create a sibling the auto-join sweep would send a
                 # SECOND bot for, and never touch status / auto_join / scheduled_at.
                 attached = await attach_live_source(

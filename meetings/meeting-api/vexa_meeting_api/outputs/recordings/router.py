@@ -27,7 +27,7 @@ from fastapi import APIRouter, Body, Depends, File, Form, Header, HTTPException,
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import StrictBool
 
-from vexa_meeting_api.doors.inbound.caller import resolve_user_id
+from vexa_meeting_api.doors.inbound.caller import member_workspaces_of, resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import require_person
 from vexa_meeting_api.machinery import read_log
 from vexa_meeting_api.outputs.recordings.codec import InvalidRecordingChunk
@@ -74,8 +74,7 @@ def build_router(
         recs = await repo.list_meeting_recordings(user_id)
         if not shared:
             return recs
-        workspaces = {w.strip() for w in (request.headers.get("x-user-workspaces") or "").split(",")
-                      if w.strip()}
+        workspaces = member_workspaces_of(request.headers.get("x-user-workspaces"))
         raw_mid = request.query_params.get("meeting_id")
         meeting_id = int(raw_mid) if raw_mid and raw_mid.isdigit() else None
         own = {r.get("meeting_id") for r in recs}
@@ -85,8 +84,7 @@ def build_router(
     async def _readable_one(user_id: int, request: Request, recording_id: int) -> Optional[dict]:
         """The recording ``_readable`` answers for this id, or None. Only the meetings that hold the id are
         read; whether the caller may read it is decided as ``_readable`` decides it."""
-        workspaces = {w.strip() for w in (request.headers.get("x-user-workspaces") or "").split(",")
-                      if w.strip()}
+        workspaces = member_workspaces_of(request.headers.get("x-user-workspaces"))
         raw_mid = request.query_params.get("meeting_id")
         asked = int(raw_mid) if raw_mid and raw_mid.isdigit() else None
         holders = await repo.recording_holders(recording_id)

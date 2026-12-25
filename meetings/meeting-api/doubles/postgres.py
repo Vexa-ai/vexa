@@ -1,22 +1,17 @@
-"""Env-gated REAL-Postgres fixtures for the meeting-api suite (#1068).
+"""A real Postgres for tests of the SQL itself: the store that ships, over the real schema.
 
 Why this file exists
 --------------------
-The tenancy boundary the product actually ships is **SQL**: ``list_meetings`` builds an access
-UNION (owner / transcript-share viewer / bound-workspace member) and ANDs any JSONB ``@>``
-containment filter onto the outer query; every owner-scoped mutation re-selects
-``WHERE user_id AND platform AND platform_specific_id … FOR UPDATE`` before it writes. CI, however,
-only ever asserted that boundary against ``InMemoryTranscriptStore`` — hand-written Python
-predicates (``m["user_id"] == user_id``). A regression in the real SQL (an accidental ``OR``, a
-dropped ``user_id`` predicate, a filter applied outside the union) keeps every fake-based test green
-while leaking across tenants in production. #1068.
+The tenancy boundary the product ships is **SQL**: ``list_meetings`` builds an access UNION
+(owner / transcript-share viewer / bound-workspace member) and ANDs any JSONB ``@>`` containment
+filter onto the outer query; every owner-scoped mutation re-selects
+``WHERE user_id AND platform AND platform_specific_id … FOR UPDATE`` before it writes. The in-memory
+store's checks are hand-written Python (``m["user_id"] == user_id``), so a fault in the SQL (an
+accidental ``OR``, a dropped ``user_id`` predicate, a filter applied outside the union) keeps every
+test over it green. These fixtures hand back ``SqlAlchemyTranscriptStore`` over a real Postgres.
 
-So: a fixture that stands the REAL schema up in a REAL Postgres and hands back the PRODUCTION
-adapter (``SqlAlchemyTranscriptStore``), so the thing CI guards is the thing that ships.
-
-The gate convention (mirrored from ``test_single_flight.py``)
-------------------------------------------------------------
-Exactly the shape ``test_pg_advisory_lock_runs_on_real_postgres`` already established:
+Switching it on
+---------------
 
     @requires_pg            # == @pytest.mark.skipif(not os.getenv("MEETING_API_TEST_DATABASE_URL"))
 

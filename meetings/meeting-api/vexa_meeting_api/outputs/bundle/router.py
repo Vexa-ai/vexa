@@ -13,7 +13,7 @@ from typing import Callable, Optional
 from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 
-from vexa_meeting_api.doors.inbound.caller import resolve_user_id
+from vexa_meeting_api.doors.inbound.caller import member_workspaces_of, resolve_user_id
 from vexa_meeting_api.machinery import read_log
 from vexa_meeting_api.outputs.bundle.archive import (
     MAX_BUNDLE_BYTES, MAX_PARTS_BYTES, BundleRefused, IntakeSlots, read_parts, spool,
@@ -115,7 +115,7 @@ def build_router(
         are read so a member who can see the meeting is told it is not theirs to export, not
         that it is missing."""
         user_id = resolve_user_id(x_user_id)
-        member_workspaces = {w.strip() for w in (x_user_workspaces or "").split(",") if w.strip()}
+        member_workspaces = member_workspaces_of(x_user_workspaces)
         try:
             archive, filename = await export_meeting(
                 store, recording_repo, storage, user_id=user_id, meeting_id=meeting_id,

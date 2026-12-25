@@ -1,4 +1,4 @@
-"""#809 — a Redis outage must not become a full core-API outage.
+"""A Redis outage must not become a full core-API outage.
 
 The case: a Redis outage of 40 minutes. meeting-api starts WITHOUT Redis, the shared /health
 probe stays 200 (readiness true) so the DB-backed reads keep serving, /health reports Redis
