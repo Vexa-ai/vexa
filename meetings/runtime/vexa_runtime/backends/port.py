@@ -76,5 +76,6 @@ class ListsWorkloads(Protocol):
         """``[{workload_id, name, running, exit_code, annotations}, …]`` of this backend's workloads.
         ``running_only`` lists only those that may still run, asks nothing of each, and answers None
         when the substrate did not answer, so that an empty list means that none runs. ``timeout_s``
-        bounds each call to the substrate (its own default when None)."""
+        bounds the whole listing, every call to the substrate within it (each call's own default when
+        None); a listing that runs out of it did not answer."""
         ...

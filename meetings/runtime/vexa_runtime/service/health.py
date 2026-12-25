@@ -16,7 +16,7 @@ from vexa_runtime.workload.runtime import Runtime
 
 HealthCheck = Callable[[], bool]
 
-#: How long the backend's check waits for its listing: under the probes' own 5 s.
+#: How long the backend's check waits for its whole listing, every call in it: under the probes' own 5 s.
 BACKEND_TIMEOUT_S = 3.0
 
 

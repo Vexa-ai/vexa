@@ -15,6 +15,8 @@ These tests prove, against a FAKE docker socket / fake kubectl:
 from __future__ import annotations
 
 import json
+import time
+from types import SimpleNamespace
 from typing import Optional
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -25,6 +27,7 @@ from vexa_runtime.app import create_app
 
 from _caller import KEYS, caller_client
 from vexa_runtime.backends.port import WorkloadHandle
+from vexa_runtime.backends.docker import backend as docker_backend
 from vexa_runtime.backends.docker.backend import DockerBackend
 from vexa_runtime.spec.shapes import RuntimeState, WorkloadSpec, WorkloadStatus
 from vexa_runtime.profiles.deployment import default_registry
@@ -152,17 +155,32 @@ def test_docker_running_listing_tells_no_answer_from_none_running():
     assert be.list_workload_containers() == []                    # the boot's listing stays as it was
 
 
-def test_docker_running_listing_with_a_timeout_bounds_each_call():
-    be, fake = _backend({})
-    waits, ask = [], fake.request
+def _timed(monkeypatch, fake, spent: float) -> list:
+    """Each call to the daemon takes ``spent`` seconds of a clock the listing reads; the waits it was given."""
+    waits, ask, clock = [], fake.request, {"now": 100.0}
 
     def request(method, url, **kw):
         waits.append(kw.get("timeout"))
+        clock["now"] += spent
         return ask(method, url, **kw)
 
     fake.request = request
-    be.list_workload_containers(running_only=True, timeout_s=3.0)
-    assert waits == [3.0, 3.0]
+    monkeypatch.setattr(docker_backend, "time", SimpleNamespace(monotonic=lambda: clock["now"], sleep=time.sleep))
+    return waits
+
+
+def test_docker_running_listing_with_a_timeout_bounds_the_whole_listing(monkeypatch):
+    be, fake = _backend({})
+    waits = _timed(monkeypatch, fake, 2.0)
+    assert be.list_workload_containers(running_only=True, timeout_s=3.0) == []
+    assert waits == [3.0, 1.0]
+
+
+def test_docker_running_listing_that_runs_out_of_its_time_did_not_answer(monkeypatch):
+    be, fake = _backend({})
+    waits = _timed(monkeypatch, fake, 3.0)
+    assert be.list_workload_containers(running_only=True, timeout_s=3.0) is None
+    assert waits == [3.0]
 
 
 # ── DockerBackend discovery ──────────────────────────────────────────────────────────────────────

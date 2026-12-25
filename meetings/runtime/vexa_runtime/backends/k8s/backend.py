@@ -314,8 +314,10 @@ class K8sBackend:
             selectors = [f"{s},{WORKLOAD_ID_LABEL}={k8s_label_value(workload_id)}" for s in selectors]
         out: list[dict] = []
         seen: set[str] = set()
+        deadline = time.monotonic() + timeout_s if timeout_s else None
         for selector in selectors:
-            listed = self._list_by_selector(selector, timeout_s)
+            left = None if deadline is None else deadline - time.monotonic()
+            listed = None if left is not None and left <= 0 else self._list_by_selector(selector, left)
             if listed is None:
                 if running_only:
                     return None
