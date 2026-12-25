@@ -52,7 +52,7 @@ access/
   guard.sql         stops every write of a link and asks the decision
   walls.sql         the second check, under every query
   joining.sql       how a person joins a group, and what a new account starts with
-  lost-rights.sql   what ends when a person loses a right
+  lost-rights.sql   what ends when a person loses a right, by a hand or by the clock, and the sight that ends with the permission it was given through
   saved.sql         an answered write is on the disk: no login can switch that off
 ```
 

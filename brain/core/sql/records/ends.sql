@@ -95,7 +95,8 @@ CREATE TRIGGER fact_end_kept BEFORE INSERT ON fact FOR EACH ROW
   WHEN (NEW.source = 'core' AND NEW.body->>'op' = 'node.end') EXECUTE FUNCTION fact_end_kept();
 
 -- ---- Grants past their end time
--- The worker writes a lapse record for each grant whose end time has passed.
+-- The worker writes a lapse record for each grant whose end time has passed. When it was a right to change, what its holder filed or gave under it
+-- ends next, a little with each call, as when the right is ended by hand (access/lost-rights.sql).
 CREATE FUNCTION core_lapse_rec(s uuid, d uuid, k smallint, u timestamptz) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE b jsonb := jsonb_build_object('op', 'link.until', 'lid', nextval('public.link_rec_seq'), 'kind', k, 'until', u, 'lapsed', true);
 BEGIN   -- the same two half-facts link_rec writes (records/history.sql), same end time: replay is unchanged
@@ -105,9 +106,11 @@ BEGIN   -- the same two half-facts link_rec writes (records/history.sql), same e
   INSERT INTO public.fact (node, body, source) VALUES (d, b || '{"side": "dst"}', 'core');
 END$$;
 
--- At most lim lapses written, oldest end first; next_due is the soonest end still ahead. The worker only.
+-- At most lim lapses written, oldest end first; next_due is the soonest end still ahead, or now while what lapsed rights left is still
+-- being ended: then the worker calls again at its next tick. The worker only.
 CREATE FUNCTION core_lapse_due(lim int) RETURNS TABLE (lapsed int, next_due timestamptz) LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE r record; n int := 0; k uuid; w_until timestamptz; w_tx xid8 := pg_snapshot_xmin(pg_current_snapshot());   -- w_tx: the stream position this call reads up to
+        more boolean;
         m_until timestamptz; m_tx xid8;                  -- the last mark on k; none yet: every past end is read
 BEGIN
   IF public.core_worker() IS NULL OR public.core_caller() IS DISTINCT FROM public.core_worker() THEN
@@ -137,13 +140,15 @@ BEGIN
                                        WHERE y.node = l.src AND y.source = 'core' AND y.body->>'side' = 'src' AND y.body->'lid' = x.body->'lid')))
             ORDER BY l.until LIMIT least(greatest(coalesce(lim, 500), 1), 5000) LOOP
     PERFORM public.core_lapse_rec(r.src, r.dst, r.kind, r.until); n := n + 1;
+    IF r.kind = 3 THEN INSERT INTO public.lapse_sweep (src, dst) VALUES (r.src, r.dst) ON CONFLICT (src, dst) DO UPDATE SET at = now(), node = NULL, writer = NULL; END IF;
     w_until := greatest(w_until, r.until);                -- the latest end time covered so far
   END LOOP;
   IF n > 0 THEN                                          -- the watermark goes with the lapse halves, in this one transaction
     INSERT INTO public.fact (node, body, source)         -- on core:lapse (k); source clock, not core: fact_source_guard keeps core for core_rec
       VALUES (k, jsonb_build_object('op', 'lapse.mark', 'until', w_until, 'tx', w_tx::text), 'clock');
   END IF;
-  lapsed := n; next_due := (SELECT min(l.until) FROM public.link_grant l WHERE l.until > now()); RETURN NEXT;
+  more := public.core_lapse_sweep(200, n = 0);
+  lapsed := n; next_due := CASE WHEN more THEN now() ELSE (SELECT min(l.until) FROM public.link_grant l WHERE l.until > now()) END; RETURN NEXT;
 END$$;
 
 -- Whether the caller may read this record of a grant that ran out. Records of the core need change on their node; these do not, so that

@@ -26,6 +26,8 @@ BEGIN
   -- a number, not a fault: how many people signed in by the open sign-up, by their budget records; no id
   name := 'core_open_people_count'; faults := (SELECT count(*) FROM public.record_head h JOIN public.node n ON n.id = h.node
      WHERE h.kind = 'Budget' AND n.id = public.core_key_id_of(public.core_operator(), 'node-budget:' || (public.b2_json(n.body)->>'of'))); RETURN NEXT;
+  -- and what was given under rights that have run out since, and still stands
+  name := 'core_lapse_count'; faults := public.core_lapse_count(); RETURN NEXT;
 END$$;
 
 GRANT USAGE ON SCHEMA core_report TO core_verify;

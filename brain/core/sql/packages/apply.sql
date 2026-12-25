@@ -117,6 +117,7 @@ BEGIN
       JOIN public.node a ON a.id = l.src
      WHERE ld.scope = '00000000-0000-0000-0000-000000000001' AND ld.name = mgr
        AND public.b2_json(a.body)->>'kind' = 'Automation' AND public.b2_json(a.body)->>'run_as' = x::text
+       AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node IN (a.id, ld.setup))      -- one that runs: an ended automation vouches for nothing
        AND public.core_apply_op_written(a.id) AND public.core_apply_op_written(ld.setup)
        AND NOT EXISTS (SELECT 1 FROM public.core_apply_in_events(a.id) e WHERE e.dst = ld.setup
                         AND (e.op = 'link.remove' OR e.writer IS DISTINCT FROM public.core_operator() OR e.caused))

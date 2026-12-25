@@ -1,5 +1,5 @@
 -- Limits: usage counted against a declared limit on a node, exactly, under any number of callers.
---   a limit    a fact {"meter": k, "limit": L}, written by an operator, or by a setup in force (packages/kinds.sql)
+--   a limit    a fact {"meter": k, "limit": L}, written by an operator, or by a setup in force (packages/kinds.sql); L null takes it away
 --   a use      a fact {"meter": k, "use": n}; a negative n is a release
 -- Over the limit the fact is refused (VX001); with no limit declared it is refused too (VX002). So "may this start" is the same call as
 -- "add the fact": there is no second call to forget. All callers on one node go one at a time.
@@ -10,7 +10,7 @@ CREATE TABLE meter (
   node uuid   NOT NULL,
   key  text   NOT NULL,
   used bigint NOT NULL DEFAULT 0 CHECK (used >= 0),
-  lim  bigint NOT NULL,
+  lim  bigint,                       -- NULL: no limit is declared any more
   PRIMARY KEY (node, key)
 ) WITH (fillfactor = 50);
 CREATE FUNCTION fact_meter() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -27,7 +27,7 @@ BEGIN
   UPDATE public.meter SET used = used + a WHERE node = NEW.node AND key = k AND used + a <= lim;   -- waits for the row lock, then re-checks
   IF NOT FOUND THEN
     SELECT used, lim INTO u, l FROM public.meter WHERE node = NEW.node AND key = k;
-    IF NOT FOUND THEN RAISE EXCEPTION 'no limit declared for meter %', k USING ERRCODE = 'VX002'; END IF;
+    IF l IS NULL THEN RAISE EXCEPTION 'no limit declared for meter %', k USING ERRCODE = 'VX002'; END IF;
     RAISE EXCEPTION 'over limit: used % + % > limit %', u, a, l USING ERRCODE = 'VX001';
   END IF;
   RETURN NEW;

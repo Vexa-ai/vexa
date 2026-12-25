@@ -318,6 +318,11 @@ a, i, item = pair(11); write(OP, [{"op": "link", "src": PX, "dst": a, "kind": "c
 e = write(PX, [{"op": "edit", "id": a, "rev": 2, "body": J({"kind": "Automation", "name": "I11", "run_as": i, "more": 1})}]); assert not isinstance(e, str), e
 refused("someone else wrote a revision of the Automation", i, item)
 
+a, i, item = pair(12)
+C.add("identity: before: while its Automation runs, the identity is taken", isinstance(apply("Delivery", item), dict), "")
+e = write(OP, [{"op": "end", "id": a}]); assert not isinstance(e, str), e
+refused("its Automation has ended", i, item)
+
 # a record in the names of a group: it goes with the group when this manager alone lists it, though it is filed nowhere
 GB = write(OP, [{"op": "node", "key": "books:group", "body": {"kind": "Group", "name": "Books"}}])[0]["id"]
 write(OP, [{"op": "link", "src": OP, "dst": GB, "kind": "member"}])
