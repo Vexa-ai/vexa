@@ -34,7 +34,9 @@ async def run_user_sync(
     client: Any = None,
     writable_of: Optional[Callable[[int], Awaitable[Optional[set]]]] = None,
 ) -> dict:
-    """Run one full sync for ``cfg = {user_id, ics_url, auto_join}`` → the status stamp.
+    """Run one full sync of one connection → the status stamp. ``cfg`` is the connection as identity
+    lists it: ``user_id``, ``ics_url``, ``auto_join``, ``calendar_id``, ``calendar_name``, ``bot_name``,
+    ``legacy``, ``deleted``, ``paused``.
 
     Never raises: every failure mode becomes the stamp's ``last_error`` (fail loud to the USER,
     not to the sweep). ``publish`` (optional) is called per created/updated/cancelled row so live
