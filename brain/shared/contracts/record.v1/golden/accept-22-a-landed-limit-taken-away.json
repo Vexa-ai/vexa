@@ -1,0 +1,12 @@
+{
+ "title": "a landed limit taken away",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "landed:11111111-2222-4333-8444-555555555555 v3",
+  "body": {
+   "meter": "writes",
+   "limit": null
+  }
+ }
+}

@@ -377,6 +377,113 @@
    "x-sql": "records/erase.sql",
    "x-writer": "core_erase_self"
   },
+  "erase_tombstone": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "hash": {
+       "type": "string"
+      },
+      "op": {
+       "const": "erase"
+      }
+     },
+     "required": [
+      "op",
+      "hash"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "erase"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": "records/erase.sql",
+   "x-writer": "core_erase_self"
+  },
+  "erase_use": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "meter": {
+       "type": "string"
+      },
+      "use": {
+       "not": {
+        "const": 0
+       },
+       "type": "integer"
+      }
+     },
+     "required": [
+      "meter",
+      "use"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "meter"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-sql": "records/erase.sql",
+   "x-writer": "core_erase_self"
+  },
+  "erased": {
+   "additionalProperties": false,
+   "properties": {
+    "body": {
+     "additionalProperties": false,
+     "properties": {
+      "cause": {
+       "$ref": "#/$defs/cause"
+      },
+      "facts": {
+       "minimum": 1,
+       "type": "integer"
+      },
+      "op": {
+       "const": "removed"
+      }
+     },
+     "required": [
+      "op",
+      "facts"
+     ],
+     "type": "object"
+    },
+    "source": {
+     "const": "core:erase"
+    }
+   },
+   "required": [
+    "source",
+    "body"
+   ],
+   "type": "object",
+   "x-called-by": "core_erase_self",
+   "x-sql": "records/erase.sql",
+   "x-writer": "core_erased_rec"
+  },
   "key_alias": {
    "additionalProperties": false,
    "properties": {
@@ -426,7 +533,10 @@
        "$ref": "#/$defs/cause"
       },
       "limit": {
-       "type": "integer"
+       "type": [
+        "integer",
+        "null"
+       ]
       },
       "meter": {
        "type": "string"
@@ -1378,6 +1488,15 @@
   },
   {
    "$ref": "#/$defs/erase"
+  },
+  {
+   "$ref": "#/$defs/erase_tombstone"
+  },
+  {
+   "$ref": "#/$defs/erased"
+  },
+  {
+   "$ref": "#/$defs/erase_use"
   },
   {
    "$ref": "#/$defs/lease"

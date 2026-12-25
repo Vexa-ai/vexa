@@ -160,10 +160,14 @@ $$;
 
 -- (writer, node): the writer wrote a filing or a grant on a node it did not create and, those links set aside, cannot change: no live change
 -- grant there written by someone else, and no filing by someone else into a container it may change. The sweep's own answer, without writing.
+-- What an erased maker wrote on the node it made is left out: whoever has the maker's place now stands behind it (records/erase.sql).
 CREATE FUNCTION core_filing_stale() RETURNS TABLE (writer uuid, node uuid) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT q.w, q.n FROM (SELECT DISTINCT l.by AS w, CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END AS n FROM public.link l
             WHERE l.kind IN (2, 3, 5) AND NOT (l.kind IN (2, 3) AND l.src = l.dst)
-              AND NOT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END AND c.holder = l.by)) q
+              AND NOT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END AND c.holder = l.by)
+              AND NOT (EXISTS (SELECT 1 FROM public.fact e WHERE e.node = l.by AND e.source = 'erase' AND e.body->>'op' = 'erase')
+                       AND EXISTS (SELECT 1 FROM public.fact m WHERE m.node = CASE WHEN l.kind = 5 THEN l.src ELSE l.dst END AND m.by = l.by
+                                      AND m.source = 'core' AND m.body->>'op' = 'node.create'))) q
    WHERE NOT EXISTS (SELECT 1 FROM public.link a WHERE a.dst = q.n AND a.kind = 3 AND a.by <> q.w AND (a.until IS NULL OR a.until > now())
                         AND COALESCE(a.src, a.src) = ANY (ARRAY(SELECT q.w UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = q.w AND c.kind = 1
                                                                 UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid)))
