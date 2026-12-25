@@ -10,7 +10,7 @@ from core.api.request import errors
 from core.api.request import time_bound
 
 FEED_RECHECK_S, FEED_KEEP = 15.0, 500
-FEED_LAG_S = 60.0   # how long the feed holds its lines for a reader that has fallen behind; then that reader is cut off
+FEED_LAG_S = 60.0   # how long the feed holds its lines for readers that have all fallen behind; then those behind are cut off
 
 
 FEEDS, FEEDS_LK = {}, threading.Lock()  # type: ignore[var-annotated]
@@ -48,9 +48,11 @@ class Feed:
                 with s.cv:
                     s.lines.append((x["mark"], x["line"])); s.cv.notify_all()
                     until = time.monotonic() + FEED_LAG_S
+                    # A reader behind holds the lines it still needs while every reader is behind (catching up from a mark), at most
+                    # FEED_LAG_S; once one reader has every line but the newest, it waits for no one, and those behind are cut off at once.
                     while len(s.lines) > FEED_KEEP and any(m < s.lines[0][0] for m in s.need.values()):
                         left = until - time.monotonic()
-                        if left <= 0:
+                        if left <= 0 or any(m >= s.lines[-2][0] for m in s.need.values()):
                             for k in [k for k, m in s.need.items() if m < s.lines[0][0]]: del s.need[k]; s.cut.add(k)
                             break
                         s.cv.wait(min(left, FEED_RECHECK_S))
