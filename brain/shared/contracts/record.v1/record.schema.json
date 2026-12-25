@@ -563,10 +563,7 @@
        "$ref": "#/$defs/cause"
       },
       "limit": {
-       "type": [
-        "integer",
-        "null"
-       ]
+       "type": "integer"
       },
       "meter": {
        "type": "string"
