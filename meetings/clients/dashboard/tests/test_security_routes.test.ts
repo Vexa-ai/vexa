@@ -18,6 +18,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) =>
       cookieValues.has(name) ? { name, value: cookieValues.get(name)! } : undefined,
+    delete: (name: string) => void cookieValues.delete(name),
   }),
 }));
 
