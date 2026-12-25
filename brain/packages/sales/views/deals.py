@@ -9,7 +9,7 @@ class DealsEntry(Entry):
     """The sidebar lists deals as Deals, the largest first, with a bar of how many are in each stage."""
     under = "crm"
     label = "Deals"
-    rank = 30
+    rank = 35       # after People (30)
     kind = Deal
     icon = "deal"
     order = "-monthly_value"

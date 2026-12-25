@@ -10,7 +10,7 @@ class TicketsEntry(Entry):
     """The sidebar lists tickets as Tickets, the oldest first, with a bar of how many are in each stage."""
     under = "crm"
     label = "Tickets"
-    rank = 40
+    rank = 45       # after Companies (40)
     kind = Ticket
     icon = "task"
     order = "received_at"
