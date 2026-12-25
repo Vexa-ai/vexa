@@ -49,11 +49,7 @@
       "reason": "a proof script's own throwaway Postgres container; no install runs it" },
     { "file": "brain/shared/deploy/proofs/recovery.sh", "demand": "db-createrole", "row": "D7",
       "reason": "a proof script's own throwaway Postgres container; no install runs it" },
-    { "file": "brain/shared/deploy/proofs/plantproof.sh", "demand": "db-createdb", "row": "D7",
-      "reason": "a proof script's own throwaway Postgres container; no install runs it" },
     { "file": "brain/shared/deploy/proofs/presscheck.sh", "demand": "db-createrole", "row": "D7",
-      "reason": "a proof script's own throwaway Postgres container; no install runs it" },
-    { "file": "brain/shared/deploy/proofs/upgrade.sh", "demand": "db-createrole", "row": "D7",
       "reason": "a proof script's own throwaway Postgres container; no install runs it" },
     { "file": "brain/shared/deploy/proofs/workercheck.sh", "demand": "db-createrole", "row": "D7",
       "reason": "a proof script's own throwaway Postgres container; no install runs it" }
