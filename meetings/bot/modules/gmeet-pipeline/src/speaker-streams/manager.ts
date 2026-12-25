@@ -191,13 +191,13 @@ export interface SpeakerStreamManagerConfig {
   idleTimeoutSec?: number;
   /** Sample rate. Default: 16000 */
   sampleRate?: number;
-  /** #617: don't submit a window whose RMS energy is below this to Whisper — near-silent audio
+  /** Don't submit a window whose RMS energy is below this to Whisper — near-silent audio
    *  yields "YouTube-outro" hallucinations. Conservative default (well under speech) so it only
    *  drops true silence; the phrase-list filter is the language-agnostic backstop. Default: 0.0025 */
   silenceRmsThreshold?: number;
   /** The feeder stamps every frame at capture-callback time, so consecutive frames can be spaced
    *  wider than the audio they carry when callbacks arrive late or are lost (Zoom per-track capture
-   *  on a starved page, #1774). The input-gap guard then measures from the end of the PREVIOUS
+   *  on a starved page). The input-gap guard then measures from the end of the PREVIOUS
    *  frame, on that one clock, instead of from `windowStartMs + buffered samples`, which such a
    *  feeder outruns by construction. A turn close also emits the last transcript only when that
    *  transcript covers every buffered sample, and otherwise submits the whole window as the final
@@ -298,7 +298,7 @@ type Outcome = 'transcribed' | 'no-speech' | 'short' | 'dropped' | 'moved';
 /** The least voice a quiet window or a short stretch must hold to be sent (see `quietVoice`, `minFinalAudioSec`). */
 const QUIET_VOICE_SEC = Number((typeof process !== 'undefined' && process.env?.VEXA_QUIET_VOICE_SEC) || 0.25);
 
-/** Root-mean-square energy of a PCM window in [-1,1]; the near-silent oracle (#617). */
+/** Root-mean-square energy of a PCM window in [-1,1]; below the threshold a window is silence. */
 export function rms(samples: Float32Array): number {
   if (samples.length === 0) return 0;
   let sum = 0;
@@ -970,11 +970,8 @@ export class SpeakerStreamManager {
   }
 
   /**
-   * Force-flush on speaker change. If enough audio, emit and full reset.
-   * If too short, keep chunks for the speaker's next turn.
-   */
-  /**
-   * @param force - if true, flush regardless of minAudioDuration (end-of-stream)
+   * Flush on speaker change: emit what the window holds and reset it.
+   * @param force - the turn is closing: later turns of its group wait behind it at most orderHoldMs from now
    * @param trimAtMs - segmentation boundary (audio-time ms): audio after this
    *                   belongs to the NEXT segment buffer (the pipeline re-feeds
    *                   it there) — drop it here so the same frames are never
@@ -1538,7 +1535,7 @@ export class SpeakerStreamManager {
   /**
    * Submit only the UNCONFIRMED portion of the buffer to Whisper.
    * Audio before confirmedSamples has already been transcribed and emitted.
-   * Near-silent windows (RMS < silenceRmsThreshold) are NOT submitted (#617) — silence yields
+   * Near-silent windows (RMS < silenceRmsThreshold) are NOT submitted — silence yields
    * hallucinated boilerplate, so it never reaches Whisper.
    */
   private async submitBuffer(buffer: SpeakerBuffer, endSample?: number): Promise<boolean> {
@@ -1549,10 +1546,9 @@ export class SpeakerStreamManager {
     // Build audio from confirmedSamples up to `end` (the whole buffer unless a cut is given)
     const combined = this.windowAudio(buffer, end);
 
-    // #617: near-silent guard. faster-whisper emits "YouTube-outro" boilerplate on silence
+    // Near-silent guard. faster-whisper emits "YouTube-outro" boilerplate on silence
     // (ご視聴… / Abone… / "thanks for watching"), which then rides a phantom speaker with
-    // out-of-order timestamps. This method's docstring long PROMISED "skips Whisper if silence" —
-    // it was never implemented. Skip the submission (never set inFlight): the buffer stays, so a
+    // out-of-order timestamps. Skip the submission (never set inFlight): the buffer stays, so a
     // later louder window submits normally, and the idle path (trySubmit) still emits any earlier
     // lastTranscript and resets. The phrase-list filter remains the language-agnostic backstop.
     // A short stretch goes out on the same terms, however loud it is (see `minFinalAudioSec`).

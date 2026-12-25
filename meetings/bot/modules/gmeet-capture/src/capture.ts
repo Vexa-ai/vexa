@@ -6,8 +6,7 @@
  *   - speakers.ts     → the live glow (litNames(): who is lit RIGHT NOW)
  *
  * and STAMPS each audio chunk with the glow name lit at that chunk's capture time.
- * This binds identity to AUDIO at the source — the inversion the gmeet rethink
- * needs: Meet's remote channels are an anonymous rotating pool (channel ≠ speaker),
+ * This binds identity to audio at the source: Meet's remote channels are an anonymous rotating pool (channel ≠ speaker),
  * but the glow names the live speaker, so the only reliable key is the lit name,
  * not the channel index. Binding here (audio, not a transcript segment) keeps SoC
  * clean and means the downstream gmeet pipeline transcribes PER-NAME with no
