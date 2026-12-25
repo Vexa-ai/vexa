@@ -159,6 +159,7 @@ def test_request_meeting_bot_409_without_a_bot_in_the_meeting_keeps_the_reason(c
         json={"native_meeting_id": "abc-defg-hij", "platform": "google_meet"},
     )
     body = r.json()
+    assert body["status"] == "refused"
     assert "meeting" not in body
     assert body["detail"] == "the meeting was stopped"
 

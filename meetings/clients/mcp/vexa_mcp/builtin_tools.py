@@ -152,18 +152,19 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
             return await make_request("POST", url, api_key, payload)
         except HTTPException as e:
             # A 409 is a bot already in this meeting, or another refusal (a stop that wins, a stored
-            # sign-in busy elsewhere). Its detail always goes back; a meeting only when a bot runs in it.
+            # sign-in busy elsewhere). Its detail always goes back; `already_exists` and the meeting
+            # only when a bot runs in it, `refused` otherwise.
             if e.status_code == 409:
                 platform = payload.get("platform")
                 native = payload.get("native_meeting_id")
-                answer: Dict[str, Any] = {"status": "already_exists", "detail": getattr(e, "detail", None)}
+                detail = getattr(e, "detail", None)
                 meetings = await make_request("GET", f"{base_url}/meetings", api_key, params={"platform": platform})
                 rows = meetings.get("meetings") if isinstance(meetings, dict) else None
                 for m in rows if isinstance(rows, list) else []:
                     if (isinstance(m, dict) and m.get("platform") == platform and m.get("native_meeting_id") == native
                             and m.get("status") in BOT_IN_MEETING_STATUSES):
-                        return {**answer, "meeting": m}
-                return answer
+                        return {"status": "already_exists", "detail": detail, "meeting": m}
+                return {"status": "refused", "detail": detail}
             raise
 
     # `get_bot_status` and `get_recording` are meetings' own tools now (meetings/meeting-api/mcp.tools.v1.json,
