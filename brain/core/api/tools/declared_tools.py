@@ -66,7 +66,7 @@ def declared(me, coll=None):
     global DECLARED_FN
     out = {}
     with transaction.tx(me) as c:
-        if DECLARED_FN is None:
+        if not DECLARED_FN:   # kept once found; asked again while missing, so a migration that adds it takes effect without a restart
             DECLARED_FN = c.execute("SELECT to_regprocedure('core_declared(uuid)') IS NOT NULL").fetchone()[0]
         rows = c.execute(DECLARED_CALL if DECLARED_FN else DECLARED, {"sh": NO_SHARED}).fetchall()
     rows = [r for r in rows if r[6] is not None]   # landed on the caller's side only

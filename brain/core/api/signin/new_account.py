@@ -253,19 +253,21 @@ def landing_kept(person, name, door=False):
 def verified_email(person, c):
     """the address the provider verified at this sign-in, kept as a fact {kind: verified_email, email, iss, k, at} (source signin) on the
     operator's node identity:<person> (kind PersonIdentity, `see` for the person). The system acts on that node, so it is the system's and
-    the person only sees it: the mail broker trusts this alone, never the Person's own editable `email`. Written when this sign-in's
-    newest such fact names another address (or there is none); never refuses a sign-in. -> the address written, or None."""
+    the person only sees it: the mail broker trusts this alone, never the Person's own editable `email`. Written when the newest such
+    fact, of any sign-in of the person, names another address (or there is none), so the newest fact is always the address of the
+    latest sign-in that verified one; never refuses a sign-in. The read and the write are two transactions: two sign-ins of one person
+    with different addresses in the same instant may leave the earlier one newest, until the next sign-in. -> the address written, or None."""
     addr = claims_profile(c).get("email")
     if not addr or not isinstance(c.get("iss"), str) or not isinstance(c.get("sub"), str): return None
-    op, k = keys.OPERATOR, credentials.credential_key(c["iss"], c["sub"])       # one fact per sign-in, so two that alternate write nothing
+    op, k = keys.OPERATOR, credentials.credential_key(c["iss"], c["sub"])       # k: which sign-in verified it
     try:
         try: batch.write(op, [{"op": "node", "key": "identity:" + person, "body": {"kind": "PersonIdentity", "of": person}, "as": "i"},
                           {"op": "link", "src": person, "dst": "i", "kind": "see"}])
         except (errors.Fail, operations.Existing): pass                                 # made before: a repeat writes nothing
         nid = keys.key_id(op, "identity:" + person)
         with transaction.tx(op) as x:
-            r = x.execute("SELECT body FROM fact WHERE node = %s AND source = 'signin' AND by = %s AND body->>'kind' = 'verified_email' AND body->>'k' = %s ORDER BY id DESC LIMIT 1",
-                          (nid, op, k)).fetchone()
+            r = x.execute("SELECT body FROM fact WHERE node = %s AND source = 'signin' AND by = %s AND body->>'kind' = 'verified_email' ORDER BY id DESC LIMIT 1",
+                          (nid, op)).fetchone()
         last = (json.loads(r[0]) if isinstance(r[0], str) else r[0]) if r else None
         if isinstance(last, dict) and last.get("email") == addr: return None
         at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())

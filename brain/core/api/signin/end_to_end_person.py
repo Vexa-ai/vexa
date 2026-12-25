@@ -40,7 +40,10 @@ MARK = "test-account-e2e"
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
 DUE = """SELECT f.node::text FROM fact f WHERE f.source = %(src)s AND f.by = %(me)s::uuid AND f.body->>'kind' = %(mark)s
            AND f.at <= now() - make_interval(secs => %(ttl)s)
-           AND NOT EXISTS (SELECT 1 FROM fact e WHERE e.node = f.node AND e.source = 'erase' AND e.body->>'op' = 'erase') ORDER BY f.id LIMIT 20"""
+           AND NOT EXISTS (SELECT 1 FROM fact e WHERE e.node = f.node AND e.source = 'erase' AND e.body->>'op' = 'erase')
+           AND NOT f.node = ANY (%(skip)s::uuid[]) ORDER BY f.id LIMIT 20"""
+RETRY_S = 600
+FAILED: dict = {}   # test person -> when this process may try its erase again (time.monotonic), after an erase that failed
 MARKED = "SELECT 1 FROM fact WHERE node = %s::uuid AND source = %s AND by = %s::uuid AND body->>'kind' = %s LIMIT 1"
 
 
@@ -118,17 +121,23 @@ def end(me, tp):
         print("test-e2e: the end was not asked (%s)" % type(e).__name__, flush=True)
 
 
-def due(me):
-    """the owner's e2e test people whose marker is TTL old, not erased (read as the owner, who sees what it wrote on them)"""
+def due(me, skip=()):
+    """the owner's e2e test people whose marker is TTL old, not erased and not in skip (read as the owner, who sees what it wrote on them)"""
     with transaction.tx(me) as c:
-        return [r[0] for r in c.execute(DUE, {"src": accounts_for_tests.TEST_SOURCE, "me": me, "mark": MARK, "ttl": TTL}).fetchall()]
+        return [r[0] for r in c.execute(DUE, {"src": accounts_for_tests.TEST_SOURCE, "me": me, "mark": MARK, "ttl": TTL,
+                                              "skip": list(skip)}).fetchall()]
 
 
 def sweep_once(me):
+    """one pass: each due test person erased; one whose erase fails is left out of the passes of the next RETRY_S, so people whose
+    erase keeps failing never hold back the rest"""
+    now = time.monotonic()
+    for k in [k for k, u in FAILED.items() if u <= now]: del FAILED[k]
     n = 0
-    for tp in due(me):
+    for tp in due(me, FAILED):
         st, _ = accounts_for_tests.erase_test(me, tp, "test-e2e-hour")
-        n += st == 200
+        if st == 200: n += 1
+        else: FAILED[tp] = now + RETRY_S
     return n
 
 
