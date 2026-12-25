@@ -75,7 +75,7 @@ export function mockSegment(inv: Invocation, i: number, text?: string): Transcri
   };
 }
 
-export interface JoinOpts { onRemovalRef?: (fire: () => void) => void; joinDelayMs?: number; }
+export interface JoinOpts { joinDelayMs?: number; }
 
 /** FakeJoinDriver — reports awaiting_admission, optionally stalls, then returns the scenario verdict
  *  (admitted → also reports active). The real orchestrator turns this into the lifecycle.v1 sequence. */
@@ -88,7 +88,7 @@ export function fakeJoinDriver(sc: Scenario, opts: JoinOpts = {}): JoinDriver {
       if (sc.join === 'admitted') { await report('active'); return 'admitted'; }
       return sc.join;
     },
-    onRemoval(cb) { opts.onRemovalRef?.(cb); return () => { /* */ }; },
+    onRemoval() { return () => { /* the stand-in is never removed */ }; },
     async leave() { /* best-effort no-op */ },
   };
 }

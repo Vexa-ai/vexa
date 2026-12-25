@@ -96,7 +96,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<number
   const liveActs = createRedisActsSource({ client: actsClient, meetingId });
 
   let stopRef: (r: 'stopped') => void = () => {};
-  const wantRecording = scenario.recording || inv.recordingEnabled;
+  const wantRecording = scenario.recording;
   const join = fakeJoinDriver(scenario);
   const pipeline = fakePipeline(scenario, inv, transcript, {
     endRun: (r) => stopRef(r as 'stopped'),
