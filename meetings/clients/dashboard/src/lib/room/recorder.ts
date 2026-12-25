@@ -125,6 +125,9 @@ async function createNote(owner: string, wanted: () => boolean): Promise<Note> {
   if (!(await sameOwner(owner))) throw new VexaAPIError("You are not signed in as the person who started this recording.", 401);
   const meeting = await vexaAPI.createVoiceNote("Room");
   const note = { id: meeting.id, nativeId: meeting.platform_specific_id };
+  // Seen in the list of meetings too: a room recording is a beta.
+  const at = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  void vexaAPI.updateMeetingData("voice_note", note.nativeId, note.id, { name: `Room recording (beta), ${at}` }).catch(() => {});
   if (wanted()) set({ parts: [...get().parts, note] });
   return note;
 }

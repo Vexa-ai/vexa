@@ -265,6 +265,13 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { voices: m.voices });
     }
   }
+  if ((match = path.match(/^\/meetings\/voice_note\/([^/]+)$/)) && method === "PATCH") {
+    const m = meetings.get(Number(url.searchParams.get("meeting_id")));
+    if (!m || m.deleted) return json(res, 404, { detail: "Meeting not found" });
+    const { data } = await body(req);
+    if (typeof data?.name === "string") m.data.name = data.name.slice(0, 200);
+    return json(res, 200, raw(m));
+  }
   if ((match = path.match(/^\/meetings\/voice_note\/([^/]+)$/)) && method === "DELETE") {
     const m = meetings.get(Number(url.searchParams.get("meeting_id")));
     if (!m || m.deleted) return json(res, 404, { detail: "Meeting not found" });
