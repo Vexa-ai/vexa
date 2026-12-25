@@ -158,16 +158,21 @@ def test_make(cfg, me, made, rid=None, sent=None):
     if not cnt:
         try: most = limits.get("made_people")                        # the operator's Limits record; missing or invalid: refused
         except (limits.Missing, errors.Fail) as e: return 503, "refused while the operator's limits are unreadable (%s)" % e, None
+    rate, taken = True, False
     try:      # count and claim in one transaction, under a per-owner lock
         with transaction.tx(me) as c:                                             # the owner sees every test person it made (it holds change)
             c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("test-new:" + me,))
             live = live_of(c, me)
-            if most is None or live < most:   # the claim: a fact on the owner's own node, counted until its test person is made (or 2 minutes)
+            # under the cap, the write rate next, so a make refused for it holds no claim
+            if most is None or live < most: rate = taken = admit.writes_ok(cfg, me, TEST_MAKE_WRITES, count=cnt)
+            if (most is None or live < most) and rate:   # the claim: a fact on the owner's own node, counted until its test person is made (or 2 minutes)
                 c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, %s)",
                           (me, json.dumps({"kind": "test-account-claim", "n": n}), TEST_SOURCE))
-    except Exception: return 503, "busy, retry", None
+    except Exception:
+        if taken: admit.writes_back(me, TEST_MAKE_WRITES)   # nothing was claimed: the writes counted for it are given back
+        return 503, "busy, retry", None
     if most is not None and live >= most: return 429, "at most %d test accounts at once: delete one first" % most, None
-    if not admit.writes_ok(cfg, me, TEST_MAKE_WRITES, count=cnt): return 429, "too many test accounts made this minute", None
+    if not rate: return 429, "too many test accounts made this minute", None
     tp = test_id(op, me, n)
     if not new_account.own_nodes(tp) or not new_account.budget_nodes(cfg, tp): return 503, "the test account could not be made", None
     new_account.account_nodes(tp, grant=False)   # what a new account gets, as at a sign-up; no Grant

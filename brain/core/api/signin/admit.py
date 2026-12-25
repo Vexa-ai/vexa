@@ -87,6 +87,13 @@ def writes_ok(cfg, person, n, count=False):
         return True
 
 
+def writes_back(person, n):
+    """gives back the last n writes writes_ok counted for person, when what they were counted for was not done"""
+    with session.LOCK:
+        k = ("w", person); v = RATE.get(k, [])
+        RATE[k] = v[:max(0, len(v) - n)]
+
+
 def rate_ok(cfg, addr, new):
     """open person sign-ins: at most rate_address a minute per address; new persons at most rate_minute a minute in all (this process)"""
     with session.LOCK:
