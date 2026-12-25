@@ -26,4 +26,4 @@
 A folder imports only from those above it in this table; `google/` stands apart and is reached from the files `tests/test_boundaries.py` lists.
 [`tests/test_boundaries.py`](../tests/test_boundaries.py) holds that.
 
-May depend on the standard library, fastapi, httpx, pydantic and cryptography. Nothing else in the repository is imported.
+May depend on the standard library, fastapi (and its starlette), httpx, pydantic, cryptography and, in `hooks/screen.py` alone, fastapi-guard. Nothing else in the repository is imported.
