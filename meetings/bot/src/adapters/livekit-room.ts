@@ -131,6 +131,8 @@ export function createLiveKitRoom(opts: {
       });
       r.on(ev.Disconnected, (reason: unknown) => h.disconnected(String(reason)));
       await r.connect(opts.url, opts.token, { autoSubscribe: false, dynacast: false });
+      // Told to disconnect while connecting: that disconnect came before there was a room to leave.
+      if (room !== r) { await r.disconnect().catch(() => { /* best-effort */ }); return; }
       for (const p of r.remoteParticipants.values()) {
         if (heed(p)) h.participantChose(who(p), leftOut.has(p.identity));
         h.participantJoined(who(p));

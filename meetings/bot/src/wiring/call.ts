@@ -10,24 +10,29 @@ import { createActDispatch } from '../orchestrator/act-dispatch.js';
 import { callMaxActiveMs, createCallJoinDriver, createCallPipeline, createCallSource } from '../orchestrator/call/index.js';
 import { guardLiveKitServer } from '../adapters/livekit-guarded.js';
 import { createLiveKitRoom, type LiveKitSdk } from '../adapters/livekit-room.js';
+import type { CallRoom } from '../orchestrator/call/room.js';
+import { bounded } from '../orchestrator/bounded.js';
+import { LEAVE_BOUND_MS } from '../orchestrator/teardown.js';
 import { feedUntilRefused } from '../refusal/after-refusal.js';
 import { createRefusalGate } from '../refusal/gate.js';
 import { pagelessControllers } from './meeting-backend.js';
 import { engineFor, sourceDrivenAloneness, type SessionParts, type WiredSession } from './session.js';
 
-export async function wireCall(inv: Invocation, call: NonNullable<Invocation['call']>, parts: SessionParts): Promise<WiredSession> {
+export async function wireCall(
+  inv: Invocation, call: NonNullable<Invocation['call']>, parts: SessionParts, room?: CallRoom,
+): Promise<WiredSession> {
   const { plane } = parts;
   const gate = createRefusalGate();
   const engine = engineFor(inv, parts, { gate });
-  // Imported on demand: only a call needs it.
-  const sdk = (await import('@livekit/rtc-node')) as unknown as LiveKitSdk;
   const aloneness = sourceDrivenAloneness();
   feedUntilRefused(gate, engine);
   const log = (m: string) => console.log(m);
+  // Imported on demand, before the guard opens: only a call needs it.
+  const sdk = room ? undefined : (await import('@livekit/rtc-node')) as unknown as LiveKitSdk;
   const guarded = call.ownServer ? await guardLiveKitServer({ url: call.url, allow: inv.meetingHostAllow, log }) : undefined;
   const source = createCallSource({
-    room: createLiveKitRoom({
-      sdk, url: guarded?.url ?? call.url, token: call.token, log,
+    room: room ?? createLiveKitRoom({
+      sdk: sdk!, url: guarded?.url ?? call.url, token: call.token, log,
       screenShareAudio: call.screenShareAudio !== false,
     }),
     feed: (channel, name, pcm, tsMs, key) => gate.offer({ channel, name, nameSource: 'platform', key, pcm, tsMs }),
@@ -40,7 +45,7 @@ export async function wireCall(inv: Invocation, call: NonNullable<Invocation['ca
   console.log(`[bot] call: listening in room ${call.room} (cap ${call.maxDurationSec}s)`);
   return {
     join: createCallJoinDriver(),
-    pipeline: createCallPipeline({ source: guarded ? { start: () => source.start(), stop: () => source.stop().finally(() => guarded.close()) } : source, engine }),
+    pipeline: createCallPipeline({ source: guarded ? { start: () => source.start(), stop: () => bounded(source.stop(), LEAVE_BOUND_MS).finally(() => guarded.close()) } : source, engine }),
     // Its language is set once, at the start.
     acts: teeActs(plane.acts, {
       'in-meeting': createActDispatch(pagelessControllers(inv.platform, plane.actAnswers, ['reconfigure'])),

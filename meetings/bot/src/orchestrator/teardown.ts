@@ -12,13 +12,11 @@ export const PIPELINE_STOP_BOUND_MS = 60_000;
 
 /** The longest the teardown waits for an engine stopped with no termination signal: the engine waits as long as the
  *  speech service answers the words it is owed, and ends by itself once nothing is on its way; past this bound the
- *  running stop is given UNSIGNALLED_STOP_CUT_MS, in which it records what is still owed as missing. A bot that still
- *  is in the call while it waits (no capture of its own to stop first) waits only for an end nobody asked for. */
+ *  running stop is given UNSIGNALLED_STOP_CUT_MS, in which it records what is still owed as missing. Every wiring
+ *  that captures (browser meetings, meeting backends, calls, voice notes) stops its capture and leaves first, so this
+ *  wait is never spent inside a meeting; the stand-in with no browser (wiring/no-browser.ts) captures nothing. */
 export const UNSIGNALLED_STOP_BOUND_MS = 120_000;
 
-/** Ends a person asked for: a stop through the API or its signal, the stop word or a participant's no in the chat,
- *  and the host's removal. A bot that would wait inside the call leaves at once instead. */
-const ASKED_ENDS: ReadonlySet<CompletionReason> = new Set<CompletionReason>(['stopped', 'evicted']);
 export const UNSIGNALLED_STOP_CUT_MS = 2_000;
 
 /** The longest the teardown waits for the platform leave, so a slow one cannot push the recording flush and
@@ -64,35 +62,56 @@ export async function tearDown(
   const endBy = deadline?.at();
   if (endBy === undefined && deps.pipeline.stopCapture) {
     // Nothing more is heard once capture stops, so the bot leaves at once; the words owed are waited for after.
-    await within(deps.pipeline.stopCapture(), LEAVE_BOUND_MS, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
-    const stop = deps.pipeline.stop(deadline?.at() === undefined ? undefined : pipelineStopMs(deadline.at()));
+    await within(attempt('capture stop', () => deps.pipeline.stopCapture!()), LEAVE_BOUND_MS, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
+    if (deps.join.leftWithCapture) leftAt = performance.now();
+    const stop = attempt('engine stop', () => deps.pipeline.stop(deadline?.at() === undefined ? undefined : pipelineStopMs(deadline.at())));
     // Once the bot has left, a signal's budget keeps back only the report.
     let left = false;
     const handOff = signalToStop(deps.pipeline, deadline, () => (left ? REPORT_RESERVE_MS : LEAVE_BOUND_MS + REPORT_RESERVE_MS));
-    const delivered = deps.recording?.close(recordingKey);
-    if (!active.pageDied) { await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline); leftAt = performance.now(); }
+    const delivered = deps.recording ? attempt('recording close', () => deps.recording!.close(recordingKey)) : undefined;
+    if (!active.pageDied) {
+      await within(attempt('leave', () => deps.join.leave(active.reason)), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline);
+      if (!deps.join.leftWithCapture) leftAt = performance.now();
+    }
     left = true;
     await waitOrCut(deps.pipeline, stop, UNSIGNALLED_STOP_BOUND_MS, REPORT_RESERVE_MS, deadline);
     handOff.done();
     if (delivered) await within(delivered, RECORDING_DRAIN_BOUND_MS, REPORT_RESERVE_MS, deadline);
     return leftAt;
   }
+  // Under a signal a pipeline whose capture stop is the leave stops it first, in at most half the engine's budget, as
+  // the engine's own stop would: the bot is out then.
+  if (endBy !== undefined && deps.join.leftWithCapture && deps.pipeline.stopCapture) {
+    await within(attempt('capture stop', () => deps.pipeline.stopCapture!()), pipelineStopMs(endBy) / 2, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
+    leftAt = performance.now();
+  }
   // Given the budget, the engine records what it could not transcribe in time as missing before it is cut. With no
   // termination signal it waits for the words it is owed; a signal that comes meanwhile gives it its budget then.
-  const stop = deps.pipeline.stop(endBy === undefined ? undefined : pipelineStopMs(endBy));
+  const stop = attempt('engine stop', () => deps.pipeline.stop(endBy === undefined ? undefined : pipelineStopMs(endBy, Date.now())));
   const handOff = endBy === undefined
     ? signalToStop(deps.pipeline, deadline, () => LEAVE_BOUND_MS + REPORT_RESERVE_MS) : { done() { /* */ } };
   if (endBy === undefined) {
-    await waitOrCut(deps.pipeline, stop, ASKED_ENDS.has(active.reason) ? 0 : UNSIGNALLED_STOP_BOUND_MS, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
+    await waitOrCut(deps.pipeline, stop, UNSIGNALLED_STOP_BOUND_MS, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
   }
   else await within(stop, PIPELINE_STOP_BOUND_MS, LEAVE_BOUND_MS + REPORT_RESERVE_MS, deadline);
   handOff.done();
-  const delivered = deps.recording?.close(recordingKey);
+  const delivered = deps.recording ? attempt('recording close', () => deps.recording!.close(recordingKey)) : undefined;
   // A dead meeting page leaves nothing to press Leave on.
-  if (!active.pageDied) { await within(deps.join.leave(active.reason), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline); leftAt = performance.now(); }
+  if (!active.pageDied) {
+    await within(attempt('leave', () => deps.join.leave(active.reason)), LEAVE_BOUND_MS, REPORT_RESERVE_MS, deadline);
+    if (!deps.join.leftWithCapture) leftAt = performance.now();
+  }
   // The process ends after the report: chunks still waiting on storage go before it.
   if (delivered) await within(delivered, RECORDING_DRAIN_BOUND_MS, REPORT_RESERVE_MS, deadline);
   return leftAt;
+}
+
+/** A step on the way out as a promise that never rejects: one that throws at once or rejects before anything waits
+ *  for it cannot end the teardown before the report. A failure is logged once, by the step's name only. */
+function attempt(name: string, step: () => Promise<void> | void): Promise<void> {
+  let work: Promise<void>;
+  try { work = Promise.resolve(step()); } catch (e) { work = Promise.reject(e); }
+  return work.catch(() => { console.error(`[bot] teardown: the ${name} failed`); });
 }
 
 /** A termination signal that comes while an engine stopped without one waits gives that stop its budget: what is
@@ -104,7 +123,7 @@ function signalToStop(pipeline: OrchestratorDeps['pipeline'], deadline: Deadline
       const at = deadline.at();
       if (!stopping || at === undefined) return;
       const budget = Math.max(0, Math.min(PIPELINE_STOP_BOUND_MS, at - Date.now() - reserveMs()));
-      void pipeline.stop(budget).catch(() => { /* best-effort */ });
+      void attempt('engine stop', () => pipeline.stop(budget));
     });
   }
   return { done() { stopping = false; } };
@@ -118,7 +137,7 @@ async function waitOrCut(pipeline: OrchestratorDeps['pipeline'], stop: Promise<v
   await within(stop, boundMs, reserveMs, deadline);
   if (settled || deadline?.at() !== undefined) return;
   console.error('[bot] the stop outlived its bound with words still owed — giving it its last budget');
-  await within(pipeline.stop(UNSIGNALLED_STOP_CUT_MS).catch(() => { /* best-effort */ }), UNSIGNALLED_STOP_CUT_MS + 1_000, reserveMs, deadline);
+  await within(attempt('engine stop', () => pipeline.stop(UNSIGNALLED_STOP_CUT_MS)), UNSIGNALLED_STOP_CUT_MS + 1_000, reserveMs, deadline);
 }
 
 /** Wait for `work` at most `boundMs`, and with a deadline, also one set while waiting, only until `reserveMs` before

@@ -147,24 +147,29 @@ export function createVoiceNoteJoinDriver(): JoinDriver {
     async join() { return 'admitted'; },
     onRemoval() { return () => { /* nothing removes a voice note */ }; },
     async leave() { /* nothing to leave */ },
+    leftWithCapture: true,
     async withdraw() { /* nothing to withdraw */ },
   };
 }
 
 /** The orchestrator's Pipeline over a voice note: the lane first, then the audio; on stop the audio
- *  drains before the lane flushes its last turn. */
+ *  drains before the lane flushes its last turn. Draining the stream is the capture's stop, and it happens once: a
+ *  stop that comes while it drains waits for the same drain. */
 export function createVoiceNotePipeline(deps: {
   source: Pick<VoiceNoteSource, 'start' | 'stop'>;
   engine: Pipeline;
 }): Pipeline {
+  let drained: Promise<void> | undefined;
+  const drain = (): Promise<void> => (drained ??= deps.source.stop());
   return {
     async start() {
       await deps.engine.start();
       deps.source.start();
     },
     async stop(budgetMs?: number) {
-      await stopSourceThenEngine(() => deps.source.stop(), deps.engine, budgetMs);
+      await stopSourceThenEngine(drain, deps.engine, budgetMs);
     },
+    async stopCapture() { await drain(); },
   };
 }
 

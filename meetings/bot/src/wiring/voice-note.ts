@@ -17,10 +17,12 @@ import { createRedisAudioStreamReader, redisStreamClientFrom } from '../adapters
 import { pagelessControllers } from './meeting-backend.js';
 import { engineFor, sourceDrivenAloneness, type SessionParts, type WiredSession } from './session.js';
 
-export function wireVoiceNote(inv: Invocation, note: NonNullable<Invocation['voiceNote']>, parts: SessionParts): WiredSession {
+export function wireVoiceNote(
+  inv: Invocation, note: NonNullable<Invocation['voiceNote']>, parts: SessionParts,
+  client = redisStreamClientFrom(inv.redisUrl, { session: parts.plane.redisSession }),
+): WiredSession {
   const { plane } = parts;
   const engine = engineFor(inv, parts);
-  const client = redisStreamClientFrom(inv.redisUrl, { session: plane.redisSession });
   plane.alsoQuit(client);
   const aloneness = sourceDrivenAloneness();
   let stopNote: (() => void) | undefined;
@@ -41,6 +43,7 @@ export function wireVoiceNote(inv: Invocation, note: NonNullable<Invocation['voi
       // The stream is read to its end before the lane flushes, and its connection is closed right then, before the
       // terminal report removes this bot's redis user: left open, it would reconnect with a refused login.
       async stop(budgetMs) { await pipeline.stop(budgetMs); await client.quit().catch(() => { /* best-effort */ }); },
+      stopCapture: () => pipeline.stopCapture!(),
     },
     // Its language is set once, at the start.
     acts: teeActs(plane.acts, {
