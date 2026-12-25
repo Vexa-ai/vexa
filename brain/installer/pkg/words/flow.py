@@ -6,7 +6,8 @@ is compiled onto the Type's kind.v1 Kind/2 declaration: `moves {field, start, to
 move, the act it needs, in which stages a field may be edited, stall hours) rides on that declaration as data, under `base`.
 
 Each move that needs no act becomes a tool, offered only on a record of the Type in one of the move's starting stages, and only
-to its actor: whoever may change the record (`record.can_change`, as get_node answers it). A move that needs an act gets no
+to its actor: whoever may change the record (`record.can_change`, as get_node answers it). The core refuses its edit on a record
+of another kind. A move that needs an act gets no
 tool: an act is approved by a person's press (the core's confirm record), never made by an agent.
 
     read_flow(classdef, where) -> FlowSpec          from package.py's syntax tree
@@ -19,7 +20,7 @@ from dataclasses import dataclass, field
 
 from pkg.read import Refused, call_parts, is_docstring, literal
 from .names import snake
-from .tool import checked_set
+from .tool import FIELD, checked_set
 
 
 def read_flow_class(classdef, word, package, where):
@@ -230,6 +231,10 @@ def move_tools(flow, type_name, flow_data_, says_next=False):
         elif checkable:
             props["from"] = {"type": "string", "enum": list(move["from"]), "description": "the stage it is in now, as you read it"}
             expect = {STAGE_FIELD: {"$in": "from"}}
+        edit = dict({"op": "edit", "id": {"$in": "record"}, "rev": {"$in": "rev"}}, **checked_set(sets, expect))
+        # its kind, checked by the core as it writes, whatever the Kind's mode: a record of another kind in a stage of the same name stays
+        edit["patch"] = [{"check": {"op": "eq", "args": [{FIELD: "kind"}, type_name]},
+                          "say": "only a record of kind %s moves through %s" % (type_name, flow.name)}] + edit.get("patch", [])
         moved = {"kind": "moved", "move": name, "to": move["to"]}
         if says_next:
             moved["why"] = {"$in": "next"}
@@ -239,12 +244,12 @@ def move_tools(flow, type_name, flow_data_, says_next=False):
                 type_name, stages, move["to"], ", and say what comes next" if says_next else ""),
             "input_schema": {"type": "object", "properties": props, "required": sorted(props),
                              "additionalProperties": False},
-            "calls": [dict({"op": "edit", "id": {"$in": "record"}, "rev": {"$in": "rev"}}, **checked_set(sets, expect)),
+            "calls": [edit,
                       {"op": "fact", "node": {"$in": "record"}, "body": moved, "source": "tool:%s_%s" % (snake(name), snake(flow.name))}],
             # the move's own fact: the record's history of moves, read by a View as facts(it, "moved"), time from the fact
             # no "on": the core ties a tool with "on" to the open record, and such a tool is held (G20). The record is named by
-            # id; the core checks the caller may change it, the patch checks its stage (so a record of another kind, or in
-            # another stage, is refused in any Kind mode), and a Kind/2 in refuse mode checks the move too
+            # id; the core checks the caller may change it, the patch checks its kind and its stage (so a record of another kind,
+            # or in another stage, is refused in any Kind mode), and a Kind/2 in refuse mode checks the move too
         })
         if flow.moves[name].get("lease"):    # its first call is the edit of the record moved: on take, that record at the rev it leaves is the lease
             tools[-1]["lease"] = flow.moves[name]["lease"]

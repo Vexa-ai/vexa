@@ -454,7 +454,7 @@ def checked_set(sets, expect=None, where="a tool"):
     the field now equals the expected value exactly (core/api/records/operations.py apply_entry), then a set entry writes the value. Never
     {path, old, new}: that only finds old once somewhere in the text, so a part of a section, "v1" in "v12" or a stage name inside
     another passed and the set then wrote over the whole field. So a move from a stage is refused on a record in another stage,
-    or of another kind, whatever its Kind's mode.
+    whatever its Kind's mode.
     expect {field: value or {"$in": input}} -> {"set": ..., "patch": [...]} for the edit call"""
     if not expect:
         return {"set": sets}
