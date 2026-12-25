@@ -1,7 +1,7 @@
 """predicate.v1's cases (shared/contracts/predicate.v1/golden/cases.json) through both evaluators: core_when (core/sql/reading/conditions.sql) and
-automations.holds() (core/api/automations.py). An evaluator case is {ctx, when, clock, expect}; both answer expect on every one. core_when
+when.holds() (core/api/language/when.py). An evaluator case is {ctx, when, clock, expect}; both answer expect on every one. core_when
 gets each case's ctx as written in the file (a number keeps its exponent or fraction, as a stored body does); holds() gets json.loads, as
-the worker reads a body. Every evaluator case's when also passes automations.check_where, find's own check. A check case is {text, expect}:
+the worker reads a body. Every evaluator case's when also passes when.check_where, find's own check. A check case is {text, expect}:
 a where as the find door gets it (JSON text, so NaN and Infinity can be written), read as the door reads it (json.loads refusing NaN,
 Infinity and -Infinity, then check_where); expect false: refused (400, reason invalid); true: accepted, and its JSON casts to jsonb."""
 
@@ -14,7 +14,7 @@ sys.path.insert(0, BRAIN)
 from core.api.language import compare
 from core.api.language import when
 from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
-import importlib.util, json, os, sys
+import importlib.util, json
 from lib import *
 
 TEXT = open(os.path.join(REPO, "shared", "contracts", "predicate.v1", "golden", "cases.json"), encoding="utf-8").read()
@@ -73,4 +73,4 @@ su.close(); app.close()
 finish("conditions", C, "predicate.v1: %d evaluator cases, holds() and core_when each answer every expect; %d check cases as the door reads them" % (len(cases), len(checks)),
        {"cases": len(cases), "check_cases": len(checks), "holds_wrong": len(py_bad), "core_when_wrong": len(sql_bad), "check_where_refused": len(chk_bad),
         "door_wrong": len(door_bad)},
-       "core/sql with reading/conditions.sql; core_when called as the stand's superuser (no role is granted it); holds() from core/api/automations.py")
+       "core/sql with reading/conditions.sql; core_when called as the stand's superuser (no role is granted it); holds() from core/api/language/when.py")
