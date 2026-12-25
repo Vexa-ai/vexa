@@ -50,7 +50,7 @@ def install_packages():
         changes = install.changes_for("install", [*INSTALL, "stand"], brain, [packages_root(), STAND])
         looked = send.look(brain, changes)
         if looked.in_the_way: raise SystemExit("seed: package install failed: %s" % json.dumps(looked.in_the_way))
-        if looked.changes or looked.access: send.write(brain, changes, looked.digest)
+        if looked.changes or looked.access or looked.marked: send.write(brain, changes, looked.digest)
     except (read.Refused, send.Refused, send.NoAnswer) as e: raise SystemExit("seed: package install failed: %s" % e)
     print("packages installed as production installs them:", ", ".join("%s %s" % (one.package, one.version) for one in changes))
 

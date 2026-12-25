@@ -143,6 +143,15 @@ class SignIn:
             raise Refused("grant_already_active")       # a new connect is a new Grant
         return body, conn
 
+    def _connected(self, gid: str, actor: str) -> bool:
+        """the Grant is the person's own, this broker made it active, nothing ended it, and its key is kept"""
+        grant, states = self.grants.fetch(gid)
+        try:
+            gr.grant_body(grant, gid=gid, person=actor)
+        except Refused:
+            return False
+        return gr.active_by(states, self.broker_id) and self.keys.has(gid)
+
     def needs(self, body: dict, conn: dict) -> list:
         listed = conn.get("calls") or {}
         names: Any = body.get("calls") if body.get("calls") is not None else list(listed)
@@ -223,7 +232,12 @@ class SignIn:
         _check_state(data, who, error, code)
         gid = data["gid"]
         with self._grant_lock(gid):                 # one sign-in for each Grant at a time (two tabs)
-            body, conn = self._checked(gid, who["actor"])
+            try:
+                body, conn = self._checked(gid, who["actor"])
+            except Refused as e:                    # finished in another tab: its code is not traded, nothing more is kept
+                if e.reason == "grant_already_active" and self._connected(gid, who["actor"]):
+                    return {"status": "connected", "connection_id": gid}
+                raise
             if self.keys.has(gid):
                 raise Refused("grant_already_active")
             id_token = self._trade(code, data["verifier"])

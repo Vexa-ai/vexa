@@ -1,6 +1,6 @@
 {{- if .Values.migrate.enabled }}
 # migrate.enabled=false (production first install): no Job, no hook, no reference to the admin DSN. Migrate then runs once
-# outside the chart (docs/rollout.md § First install without the migrate Job).
+# outside the chart (shared/deploy/run/migrate with MIGRATE_DSN).
 {{- /* migrate.hook=false: the first install is a Job of the release itself, so it can wait for a database the same release makes, and is
        tried again until that answers; every upgrade is a pre-upgrade hook under its own name, as with hook=true */}}
 {{- $plain := and (not .Values.migrate.hook) .Release.IsInstall }}
@@ -38,6 +38,13 @@ spec:
         - {name: APP_ROLE, value: {{ .Values.migrate.appRole | quote }}}
         - {name: FIRST_OPERATOR_EMAIL, value: {{ .Values.migrate.firstOperatorEmail | quote }}}
         - {name: BOOTSTRAP_FIXTURE, value: "{{ if .Values.migrate.bootstrapFixture }}1{{ end }}"}
+        {{- range $name, $v := dict "APP_CONN_LIMIT" .Values.migrate.appConnLimit "DB_CONN_LIMIT" .Values.migrate.dbConnLimit }}
+        {{- $n := ternary "" (toString $v) (kindIs "invalid" $v) }}
+        {{- if ne $n "" }}
+        {{- if not (regexMatch "^[1-9][0-9]{0,3}$" $n) }}{{ fail "migrate.appConnLimit / migrate.dbConnLimit: a whole number, 1-9999" }}{{ end }}
+        - {name: {{ $name }}, value: {{ $n | quote }}}
+        {{- end }}
+        {{- end }}
         - name: MIGRATE_DSN
           valueFrom: {secretKeyRef: {name: {{ required "secrets.migrateDsn.name" .Values.secrets.migrateDsn.name }}, key: {{ .Values.secrets.migrateDsn.key }}}}
         {{- include "brain.dbcaEnv" . | nindent 8 }}

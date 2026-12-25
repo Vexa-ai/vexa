@@ -18,7 +18,7 @@ rec() { echo "{\"at\":\"$(date -u +%FT%TZ)\",\"step\":\"$1\",\"ok\":$2,\"note\":
         echo "   -> $1: $([ $2 = true ] && echo OK || echo FAIL) $3"; }
 PGP() { $K get pod -l app=${1:-brain-pg} -o name | head -1; }
 PSQL() { local pod=$(PGP $1); shift; $K exec -i $pod -- psql -U postgres -X -q -At -v ON_ERROR_STOP=1 "$@"; }
-VALS="--set image.repository=$IMG --set secrets.appDsn.name=brain-app --set secrets.migrateDsn.name=brain-migrate --set secrets.signerPub.name=brain-signer \
+VALS="--set image.repository=$IMG --set secrets.appDsn.name=brain-app --set secrets.migrateDsn.name=brain-migrate --set secrets.signerPub.name=brain-signer --set secrets.cursorKey.name=brain-cursor \
  --set devMockSignin.enabled=true --set devMockSignin.signerKey.name=brain-dev --set migrate.bootstrapFixture=true \
  --set api.panelOrigin=http://localhost:18740 --set devMockSignin.webappOrigin=http://localhost:18741"
 counts() { PSQL "$1" -d state -c "SELECT string_agg(t||'='||n, ' ' ORDER BY t) FROM (SELECT relname t, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) c FROM %I.%I', schemaname, relname), false, true, '')))[1]::text n FROM pg_stat_user_tables WHERE schemaname IN ('public','brain_deploy') AND relname NOT LIKE 'link\_%') x"; }
@@ -71,9 +71,9 @@ do_backup() {
   pwp=$($K get secret brain-pg -o jsonpath='{.data.postgres}' | base64 -d)
   $K create secret generic brain-migrate-r --from-literal=dsn="host=brain-pgr dbname=state user=postgres password=$pwp" --dry-run=client -o yaml | $K apply -f - >/dev/null
   $H upgrade --install brain-r shared/deploy/helm/charts/brain $VALS --set image.tag=ops-a --set secrets.appDsn.name=brain-app-r --set secrets.migrateDsn.name=brain-migrate-r \
-     --set api.replicas=1 --set worker.enabled=false --wait --timeout 5m >$OUT/ops-restore-api.log 2>&1
+     --set api.replicas=1 --wait --timeout 5m >$OUT/ops-restore-api.log 2>&1
   # the seed loader in report-only mode (--check, writes nothing) against the source and the copy: the copy must report exactly
-  # what the source reports. A drift already on the source (a test edited a seed node) is not the restore's doing; see docs/core-gaps.md.
+  # what the source reports. A drift already on the source (a test edited a seed node) is not the restore's doing.
   $K port-forward svc/brain-r-api 18750:8080 >$OUT/pfr.log 2>&1 & echo $! >$OUT/pfr.pid
   $K port-forward svc/brain-api 18760:8080 >$OUT/pfs.log 2>&1 & echo $! >$OUT/pfs.pid
   for i in $(seq 30); do curl -sf http://127.0.0.1:18750/healthz >/dev/null && curl -sf http://127.0.0.1:18760/healthz >/dev/null && break; sleep 1; done

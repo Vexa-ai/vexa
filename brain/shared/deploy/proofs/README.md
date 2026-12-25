@@ -8,15 +8,16 @@ its top how to run it. Run them from `brain/`.
 | [`rendered_chart.py`](rendered_chart.py) | what the chart renders, and which values it refuses | helm |
 | [`capacity.py`](capacity.py) `<values.yaml>...` | the connections those values allow fit the database's limits, with the pooler and without | nothing |
 | [`imagecheck.sh`](imagecheck.sh) | the image installs an empty database whose schema equals the seal, a second install changes nothing, and the API is ready | Docker |
-| [`upgrade.sh`](upgrade.sh) | a brain under load goes through its schema steps and back by one, and loses no confirmed write | Docker, git |
 | [`nsucheck.sh`](nsucheck.sh) | an administrator without superuser rights can install and upgrade | Docker, git |
-| [`plantproof.sh`](plantproof.sh) | an upgrade repairs old wrong rows | Docker, git |
 | [`recovery.sh`](recovery.sh) | a database comes back to a moment between two backups: what was before is there, what was after is not | Docker |
 | [`chart.sh`](chart.sh) | the chart on a cluster: install, upgrade under load, a refused downgrade, rollback | Docker, kind, helm |
 | [`ops.sh`](ops.sh) | on the cluster of `chart.sh`: backup and restore, restart, a planted fault found | the same |
 | [`workercheck.sh`](workercheck.sh) | two processes of the API run each automation once | Docker, `PKG_SEED` |
 | [`presscheck.sh`](presscheck.sh) | a press makes one record in either process and takes its target from the database | Docker, `PKG_SEED` |
 | [`connstandcheck.sh`](connstandcheck.sh) | the broker reads the connections only with its one link | Docker, `PKG_SEED` |
+
+Not proven by any script here: a brain under load going through many schema steps and back by one, and an upgrade repairing old
+wrong rows (`core/tests/api/records/test_old_data.py` writes and checks them, but nothing runs it across a step).
 
 `PKG_SEED` is a folder of seed records with a `load.py`; it is not in this repository, so the last three do not run from a clone alone.
 

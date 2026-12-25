@@ -77,6 +77,7 @@ spec:
         - {name: BRAIN_LISTEN_SSLROOTCERT, value: /keys/dbca/{{ .Values.secrets.dbCa.key }}}
         {{- end }}
         {{- include "brain.apiDbTlsEnv" . | nindent 8 }}
+        {{- if and (gt (int .Values.api.replicas) 1) (not .Values.secrets.cursorKey.name) }}{{ fail "secrets.cursorKey: more than one API pod needs one cursor key for all of them" }}{{ end }}
         {{- if .Values.secrets.cursorKey.name }}
         - name: BRAIN_CURSOR_KEY
           valueFrom: {secretKeyRef: {name: {{ .Values.secrets.cursorKey.name }}, key: {{ .Values.secrets.cursorKey.key }}}}
@@ -148,7 +149,8 @@ spec:
         {{- end }}
         {{- end }}
         {{- if .Values.broker.enabled }}
-        # the core stands in for the signed-in person at the broker (core/api/connections/calls.py): its human and sensors keys only
+        # the core stands in for the signed-in person at the broker (core/api/connections/calls.py): its human and sensors keys only.
+        # No BRAIN_BROKER_PRESS_KEY_FILE: the server presses (/press/, core/api/connections/server_press.py) are off in this chart
         - {name: BRAIN_BROKER, value: "http://{{ include "brain.fullname" . }}-broker:8100"}
         - {name: BRAIN_BROKER_HUMAN_KEY_FILE, value: /keys/broker/human.key}
         - {name: BRAIN_BROKER_SENSORS_KEY_FILE, value: /keys/broker/sensors.key}

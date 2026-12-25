@@ -12,6 +12,9 @@ pooler.listenDirect (pool-leader B): each API process's listener connects direct
 one connection per pod in every stage where pods go through the pooler: the switch + surge (the new pods' listeners), the pooler's
 roll + replicas, and a fourth stage, the API's own rolling update through the pooler (pooler.replicas x poolSize + replicas + surge);
 the pooler's clients are then (replicas + surge) x apiPool.max.
+The limits are a cap: block of the values (database, core_app, surge, jobs, spare), which only this script reads; the chart's own
+values.yaml holds none, so it is given in a file of the install's. Without it, or without api.replicas and api.pool, the check
+refuses and names what is missing. migrate.appConnLimit / dbConnLimit, when set, must equal cap.core_app / cap.database.
 No YAML library needed: the files' few keys are read by pattern (the values files are ours and kept flat)."""
 import re, sys
 
@@ -40,6 +43,10 @@ rep = get("api", r"\breplicas:\s*(\d+)")
 pmax = get("api", r"pool:\s*\{\s*min:\s*\d+,\s*max:\s*(\d+)")
 dbl, appl = get("cap", r"\bdatabase:\s*(\d+)"), get("cap", r"\bcore_app:\s*(\d+)")
 surge, jobs, spare = get("cap", r"\bsurge:\s*(\d+)"), get("cap", r"\bjobs:\s*(\d+)"), get("cap", r"\bspare:\s*(\d+)")
+missing = [name for name, v in (("api.replicas", rep), ("api.pool.max", pmax), ("cap.database", dbl), ("cap.core_app", appl),
+                                ("cap.surge", surge), ("cap.jobs", jobs), ("cap.spare", spare)) if v is None]
+if missing:
+    print("capacity: REFUSED: the values do not name %s" % ", ".join(missing)); sys.exit(2)
 pooled = get("pooler", r"\benabled:\s*(true|false)", conv=lambda s: s == "true", default=False)
 clients = (rep + surge) * (pmax + 1)   # + 1: the change listener's own connection per process
 if pooled:
@@ -47,7 +54,7 @@ if pooled:
     amax = get("pooler", r"apiPool:\s*\{\s*min:\s*\d+,\s*max:\s*(\d+)")
     if None in (prep, psize, pmaxc, amax):
         print("capacity: FAIL pooler on: pooler.replicas, poolSize, maxClientConn and apiPool are all required"); sys.exit(1)
-    # the three steps of pooler.apiVia (docs/rollout.md): direct (the pooler has no clients: min_pool_size 0), the switch (the old
+    # the three steps of pooler.apiVia (the chart's values.yaml § pooler): direct (the pooler has no clients: min_pool_size 0), the switch (the old
     # pods still direct while the pooler holds its pool), then the pooler's own rolling update
     ld = get("pooler", r"\blistenDirect:\s*(true|false)", conv=lambda s: s == "true", default=False)
     stages = {"direct": clients, "switch": rep * (pmax + 1) + prep * psize, "pooler roll": (prep + 1) * psize}

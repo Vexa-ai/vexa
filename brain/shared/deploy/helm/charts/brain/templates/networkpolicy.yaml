@@ -1,5 +1,5 @@
 {{- if .Values.networkPolicy.enabled }}
-# brain-api: ingress only from the peers the install names (none by default) and from this release's worker; egress only to the
+# brain-api: ingress only from the peers the install names (none by default); egress only to the
 # database and DNS. migrate and verify: egress to the database and DNS only. The database rule is the address /32, or, with
 # networkPolicy.dbEgressPortOnly and no dbCidr, the port to any address (the platform's own egress-external-db posture).
 apiVersion: networking.k8s.io/v1
@@ -13,6 +13,7 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
   - from:
+    # matches no pod of this chart (the worker runs inside brain-api); it keeps this list from being empty, which would admit everyone
     - podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}worker}}
     {{- if .Values.edge.enabled }}
     - podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}edge}}

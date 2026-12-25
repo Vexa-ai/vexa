@@ -39,7 +39,7 @@ priority:
   value: -10              # -2 .. -10 (below -10 the autoscaler treats a pending pod as expendable). A class's value is immutable:
                            # changing it later means deleting the class first
 # Google sign-in inside brain-api (core/api/signin/round_trip.py). Off by default. On: api.panelOrigin (https) is required, brain-api gains ONE
-# egress rule (TCP 443 to public addresses only:, SEAL-CHANGE-GOOGLE-SIGNIN.md), the two Secrets are mounted
+# egress rule (TCP 443 to public addresses only), the two Secrets are mounted
 # as files, and every release revision ends every session (BRAIN_SESSION_EPOCH).
 googleSignin:
   enabled: false
@@ -117,7 +117,7 @@ broker:
   # holds one. Whoever may change this ConfigMap, or holds the private key, decides where keys may be sent.
   outsideListKeyConfigMap: ""
   # chart 0.2.23 · the OAuth engine (OAuth as data): a person's grant is made only from a Connection's credential.oauth2, held to
-  # its client's allow-list. oauthClientsJson: the oauth_clients.v1 document (deploy/oauth-clients.v1.json) as ONE JSON
+  # its client's allow-list. oauthClientsJson: the deployment's oauth_clients.v1 document as ONE JSON
   # string (a values layer carries it this way: the document holds URLs a secret scan would read as key material), rendered
   # into a ConfigMap of this release and mounted at /oauth-allow (VEXA_OAUTH_CLIENTS_FILE). "" (default) = no env line, no mount; with
   # an oauthClients pair set, an empty document stops the render (the broker would refuse to boot).
@@ -137,15 +137,6 @@ broker:
   # each a /32) on 443 and 6443. owner (a lower-case uuid) and connection (a Connection's name) go together and need namespace and
   # connectionsCollection: VEXA_BROKER_E2E_OWNER and VEXA_BROKER_E2E_CONNECTION on the broker, BRAIN_TEST_E2E_PERSON on brain-api.
   e2e: {namespace: "", apiServer: [], expirySeconds: 3600, owner: "", connection: ""}
-worker:                     # a separate worker Deployment, which the image does not run: its entry has no worker role
-  enabled: false            # keep false: the worker is a thread inside brain-api, started by api.operator
-  replicas: 1
-  operator: ""              # the operator's identity id; empty = api.operator; the worker refuses to start as anyone else
-  tick: 2                   # seconds between reads of the scripts, the stream and the queue
-  scripts: ""               # the scripts collection node; empty = the seed key worker:scripts
-  queue: ""                 # the work queue node; empty = the seed key worker:queue
-  # requests/limits cover the worker plus one script at a time (scripthost caps a script at 256 MB / 5 CPU s by default)
-  resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 512Mi}}
 migrate:
   enabled: true             # false: no migrate Job (no hook, no admin DSN in the namespace); migrate runs once outside the chart
   appRole: core_app
@@ -155,10 +146,12 @@ migrate:
   firstOperatorEmail: ""    # REQUIRED on a fresh install: the first operator's address. Migrate refuses a fresh install without it and prints the
                             # new operator's id, which api.operator then names; ignored on an upgrade
   firstAdmin: ""            # the operator's id where api.operator is not set
+  appConnLimit: ""          # APP_CONN_LIMIT: the CONNECTION LIMIT migrate sets on appRole, 1-9999; "" = migrate leaves it as it is
+  dbConnLimit: ""           # DB_CONN_LIMIT: the CONNECTION LIMIT migrate sets on the database, 1-9999; "" = migrate leaves it as it is
   bootstrapFixture: false   # STAND ONLY, instead of firstOperatorEmail: load shared/stand/fixtures/core-company on a fresh install (its root is the admin)
   resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 500m, memory: 256Mi}}
 verify:
-  enabled: true             # false: no verify CronJob (it needs the admin DSN until the verify login exists, docs/rollout.md)
+  enabled: true             # false: no verify CronJob (it runs on secrets.verifyDsn, else on the migrate DSN)
   schedule: "*/30 * * * *"
   resources: {requests: {cpu: 20m, memory: 32Mi}, limits: {cpu: 200m, memory: 128Mi}}
 # brain-pooler (templates/pooler.yaml): PgBouncer in transaction mode between brain-api and the database. Off by default.
@@ -191,12 +184,11 @@ secrets:
   migrateDsn: {name: "", key: dsn}         # MIGRATE_DSN / VERIFY_DSN: a role that may install the core (no superuser needed: shared/deploy/README.md)
   signerPub:  {name: "", key: signer.pub}  # identity's Ed25519 public key (BRAIN_PUBKEY)
   cursorKey:  {name: "", key: cursor.key}  # BRAIN_CURSOR_KEY (Fernet): one key for every API pod, so a stream/walk cursor from one
-                                           # pod is good at another and across restarts. Empty = per pod: cursors die on the next pod
-  workerToken: {name: "", key: ""}       # key empty = the file name the worker template uses by default (no key name in values)
+                                           # pod is good at another and across restarts. Required when api.replicas > 1; empty = per pod: cursors die on a restart
   brokerToken: {name: "", key: ""}       # the broker's own core token (Secret brain-broker-token, written by the root tool brain-broker-token,
                                          # same shape as brain-worker-token); needed with broker.hookFacts or broker.identity; key empty = the default file name
-  verifyDsn:  {name: "", key: dsn}         # VERIFY_DSN for the verify CronJob; empty = migrateDsn (see docs/rollout.md § verify login)
-  dbCa:       {name: "", key: ca.crt}      # the database server's CA: mounted at /keys/dbca; every connection uses sslmode=verify-full      # the operator's token the worker runs as (until the run pass: identity's seam)
+  verifyDsn:  {name: "", key: dsn}         # VERIFY_DSN for the verify CronJob; empty = migrateDsn; the core_verify login is made by core/sql/logins.sql
+  dbCa:       {name: "", key: ca.crt}      # the database server's CA: mounted at /keys/dbca; every connection uses sslmode=verify-full
 devMockSignin:            # STAND ONLY. Never in production: lets the API mint tokens with a stand-in key
   enabled: false
   signerKey: {name: "", key: ""}   # key empty = the template's default file name (no key name in values)
