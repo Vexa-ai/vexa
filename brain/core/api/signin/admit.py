@@ -72,6 +72,8 @@ def mode_of(cfg, addr, hd, open_signin):
 
 
 RATE: dict = {}   # open person sign-ins in this process: ("a", address) and ("n",) -> [times in the last minute]
+REFUSED: dict = {"address": 0, "new": 0}   # open sign-ins refused for their rate in this process, by the rate reached
+SAID: dict = {}   # the rate reached -> when its refusals were last logged
 
 
 def writes_ok(cfg, person, n, count=False):
@@ -95,17 +97,28 @@ def writes_back(person, n):
 
 
 def rate_ok(cfg, addr, new):
-    """open person sign-ins: at most rate_address a minute per address; new persons at most rate_minute a minute in all (this process)"""
+    """open person sign-ins: at most rate_address a minute per address; new persons at most rate_minute a minute in all (this process).
+    A refusal is counted in REFUSED by the rate it reached, and the count is logged at most once a minute for each rate, outside the
+    lock, never with the address"""
+    said = None
     with session.LOCK:
         now = time.time()
         for k in [k for k, v in RATE.items() if not v or now - v[-1] > 60]: del RATE[k]
         if len(RATE) > 100000: RATE.clear()
         keys = [(("a", addr), cfg["rate_address"])] + ([(("n",), cfg["rate_minute"])] if new else [])
+        ok = True
         for k, lim in keys:
             RATE[k] = [t for t in RATE.get(k, []) if now - t < 60]
-            if len(RATE[k]) >= lim: return False
-        for k, _ in keys: RATE[k].append(now)
-        return True
+            if len(RATE[k]) >= lim:
+                why = "address" if k[0] == "a" else "new"; REFUSED[why] += 1; ok = False
+                if now - SAID.get(why, 0.0) >= 60: SAID[why] = now; said = (why, REFUSED[why])
+                break
+        if ok:
+            for k, _ in keys: RATE[k].append(now)
+    if said:
+        print("signin: open sign-ins are refused, %s reached; %d refused since this process started"
+              % ("rate_address" if said[0] == "address" else "rate_minute", said[1]), flush=True)
+    return ok
 
 
 def open_id(operator, sub, iss=None):
