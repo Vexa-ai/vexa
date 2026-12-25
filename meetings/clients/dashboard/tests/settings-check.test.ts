@@ -69,6 +69,20 @@ describe("the settings at the start", () => {
     expect(settingProblems()).toEqual([expect.stringMatching(/^SMTP_PASS is not set/)]);
   });
 
+  it("name the public address that was read for sign-in mail", () => {
+    const relay = { SMTP_HOST: "relay.example.com", SMTP_FROM: "vexa@example.com" };
+    set({ ...relay, NEXT_PUBLIC_APP_URL: "dashboard.example.com" });
+    const [problem, ...more] = settingProblems();
+    expect(more).toEqual([]);
+    expect(problem).toMatch(/^NEXT_PUBLIC_APP_URL is not a web address/);
+    // Compose fills it from NEXTAUTH_URL, the one its operator writes.
+    expect(problem).toContain("(Compose: NEXTAUTH_URL, Lite: DASHBOARD_PUBLIC_URL, Helm: dashboard.publicUrl)");
+    expect(problem).not.toContain("dashboard.example.com");
+
+    set({ ...relay, NEXT_PUBLIC_APP_URL: "   " }); // written blank: NEXTAUTH_URL is the address
+    expect(settingProblems()).toEqual([]);
+  });
+
   it("stop the process when wrong, with all of them at once", async () => {
     vi.stubEnv("NEXT_RUNTIME", "nodejs");
     set({ NEXTAUTH_SECRET: "vexa-dev-secret", SMTP_PORT: "smtp" });

@@ -9,6 +9,7 @@ const NAMES = {
   SMTP_PASS: "Compose and Lite: VEXA_MAIL_SMTP_PASSWORD, Helm: secrets.mailSmtpPassword",
   SMTP_FROM: "Compose and Lite: VEXA_MAIL_SMTP_FROM, Helm: dashboard.mail.from",
   NEXTAUTH_URL: "Lite: DASHBOARD_PUBLIC_URL, Helm: dashboard.publicUrl",
+  NEXT_PUBLIC_APP_URL: "Compose: NEXTAUTH_URL, Lite: DASHBOARD_PUBLIC_URL, Helm: dashboard.publicUrl",
 };
 export type SmtpSetting = keyof typeof NAMES;
 
@@ -62,10 +63,12 @@ export function smtpSettings(): SmtpSettings {
   // Read through a variable: a build puts the value it has into every process.env.NEXT_PUBLIC_*
   // that is written out, and the address belongs to the deployment, not to the image.
   const env = process.env;
-  const configured = (env.NEXT_PUBLIC_APP_URL || env.NEXTAUTH_URL || "").trim();
+  const appUrl = (env.NEXT_PUBLIC_APP_URL ?? "").trim();
+  const read: SmtpSetting = appUrl ? "NEXT_PUBLIC_APP_URL" : "NEXTAUTH_URL";
+  const configured = appUrl || (env.NEXTAUTH_URL ?? "").trim();
   if (!configured) return faulty("NEXTAUTH_URL", "and sign-in mail needs the dashboard's public address");
   const address = publicAddress(configured);
-  if (!address) return faulty("NEXTAUTH_URL", "but sign-in mail needs an address like https://vexa.example.com", "is not a web address");
+  if (!address) return faulty(read, "but sign-in mail needs an address like https://vexa.example.com", "is not a web address");
 
   const login = user && pass ? { user, pass } : undefined;
   return {
