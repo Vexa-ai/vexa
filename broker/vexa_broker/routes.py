@@ -101,8 +101,8 @@ def table(app) -> set:
 def check_app(app, spec: dict) -> None:
     """Refuse an app whose routes are not exactly the owned list."""
     bad = problems(spec)
-    served, listed = table(app), pairs(spec)
-    bad += [f"{m} {p}: served but not in broker-routes.v1.json" for m, p, *_ in sorted(served - listed, key=str)]
-    bad += [f"{m} {p}: listed but not served" for m, p in sorted(listed - served)]
+    answered, listed = table(app), pairs(spec)
+    bad += [f"{m} {p}: served but not in broker-routes.v1.json" for m, p, *_ in sorted(answered - listed, key=str)]
+    bad += [f"{m} {p}: listed but not served" for m, p in sorted(listed - answered)]
     if bad:
         raise ValueError("route table refused: " + "; ".join(bad))
