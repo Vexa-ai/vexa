@@ -1,10 +1,10 @@
-"""Deferred transcription from the recording (#525), the pure flow over ports.
+"""Deferred transcription from the recording, the pure flow over ports.
 
 A completed meeting with a master recording gains transcript rows on demand:
 resolve the master via the recordings seam, POST it to the STT service, normalize
-the detected language to its ISO-639-1 code (#355), store rows through the
-collector's durable-write seam. Every failure is a typed ``TranscribeFault``,
-never a silent ``[]`` (#355).
+the detected language to its ISO-639-1 code, store rows through the
+transcript store's ``upsert_segments``. Every failure is a typed ``TranscribeFault``,
+never a silent ``[]``.
 """
 from __future__ import annotations
 
@@ -97,7 +97,7 @@ TOTAL_SEC = 630
 RUN_LEASE_SEC = 720
 
 # Statuses whose recording is final. Anything earlier (active/awaiting/...) would transcribe
-# a PARTIAL master (finalize-on-read is deliberately re-assemblable mid-recording, #768) and
+# a PARTIAL master (finalize-on-read is deliberately re-assemblable mid-recording) and
 # then block the full run for good: a meeting that has a transcript is refused.
 _TERMINAL_STATUSES = frozenset({"completed", "failed"})
 
@@ -323,8 +323,8 @@ def _segments_of(result: dict, language: Optional[str], *, offset: float = 0.0,
     """One backend answer → its transcript segments, ``offset`` seconds later and numbered from
     ``first``, and their language."""
     if not isinstance(result.get("segments"), list):
-        # The ABSENT key means response_format=verbose_json was not honored
-        # (#355). A present-but-empty list is legitimate silence, not this fault.
+        # The ABSENT key means the backend ignored response_format=verbose_json.
+        # A present-but-empty list is legitimate silence, not this fault.
         raise TranscribeFault(
             "no_segments",
             "provider returned no segments[], response_format=verbose_json not honored "

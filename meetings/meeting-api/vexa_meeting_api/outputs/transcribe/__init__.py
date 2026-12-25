@@ -1,5 +1,5 @@
-"""transcribe, deferred transcription from the recording (#525): the sealed
-``POST /meetings/{meeting_id}/transcribe`` served from the recordings + collector seams."""
+"""transcribe, deferred transcription from the recording: the sealed
+``POST /meetings/{meeting_id}/transcribe`` served from the recordings and the transcript store."""
 from vexa_meeting_api.outputs.transcribe.adapters import HttpSttTranscriber, every_master_resolver, master_audio_resolver, transcriber_for
 from vexa_meeting_api.outputs.transcribe.previous import PreviousTranscripts, delete_previous_transcripts
 from vexa_meeting_api.outputs.transcribe.router import build_router

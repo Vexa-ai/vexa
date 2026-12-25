@@ -1,4 +1,4 @@
-"""POST /meetings/{meeting_id}/transcribe, the sealed api.v1 route (#525).
+"""POST /meetings/{meeting_id}/transcribe, the sealed api.v1 route.
 
 The route either stores a transcript made from a completed meeting's recording or
 refuses with a typed reason. Fault→HTTP mapping lives

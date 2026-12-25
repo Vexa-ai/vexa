@@ -1,8 +1,8 @@
-# transcribe: deferred transcription from the recording (#525)
+# transcribe: deferred transcription from the recording
 
 Serves the sealed `POST /meetings/{meeting_id}/transcribe`: a completed meeting with a master
 recording gains transcript rows on demand. Composes the recordings seam (finalize-on-read →
-master bytes) and the collector's durable-write seam (`upsert_segments`); the STT hop is the
+master bytes) and the transcript store's `upsert_segments`; the STT hop is the
 service's one speech client, `stt_client`, on the deferred tier; a busy backend (503) is waited for within
 the caller's own request. The language is stored as a code of the sealed transcription-language catalog, and
 a segment that cannot be placed in time is left out; every refusal is a typed `TranscribeFault` the
