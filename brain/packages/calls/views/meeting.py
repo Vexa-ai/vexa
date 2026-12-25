@@ -309,7 +309,7 @@ class MeetingView(View):
                 ui.list(items=view.brief["/0/questions"], look="bullets", tags="room|after", only="after", split=" — ")])])]),
            ui.section(title="", look="bare", when=it.status, among="scheduled", kids=[
               ui.section(title="No transcript", look="plain", behind=it.started_at, kids=[
-                   ui.text(value="{brand}'s notes are not on this page. If {brand} was in the call, the bar above opens them.")]),
+                   ui.text(value="No transcript is linked to this planned call.")]),
               ui.section(title="Recap", quiet="on", look="plain", kids=[ui.thread(items=view.summary, empty="", look="prose")]),
               ui.section(title="Action points", quiet="on", look="plain", once=view.actions, kids=[
                    ui.refs(items=view.actions, look="checks", moves="on", reasons="dismiss=Not an action|Too vague|Wrong owner|Already done")]),
