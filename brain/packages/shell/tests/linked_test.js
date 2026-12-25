@@ -68,20 +68,20 @@ const cspec = host.linkedSpec({ linked: { company: { link: 103, dir: "out", kind
 const co = (id, b) => ({ id, body: JSON.stringify(Object.assign({ kind: "Company" }, b)) });
 ok("fields: a spec, its columns company_<field>, all four drawn", !!cspec && JSON.stringify(host.linkedCols(cspec)) === JSON.stringify({ all: ["company_domain", "company_team_size", "company_open_count", "company_used_at"], drawn: ["company_domain", "company_team_size", "company_open_count", "company_used_at"] }), host.linkedCols(cspec));
 const cv = host.linkedValues(cspec, { nodes: [
-  P("g1", [link(co("c1", { domain: "larkfield.io", team_size: "51-200", open_count: 12, used_at: ["Zoom", "Meet"], secret: "x" }), 103), link(rec("p1", "Person", "Ruth"), 103)]),
+  P("g1", [link(co("c1", { domain: "larkfield.test", team_size: "51-200", open_count: 12, used_at: ["Zoom", "Meet"], secret: "x" }), 103), link(rec("p1", "Person", "Ruth"), 103)]),
   P("g2", []),
-  P("g3", [link(co("c2", { domain: "a.io" }), 103), link(co("c3", { domain: "b.io" }), 103)]),
-  P("g4", [link(co("c4", { domain: "cut.io" }), 103)], { links_next: "x" }),
-  P("g5", [link(co("c5", { domain: "x.io" }), 103), Object.assign(link(null, 103), { node_too_large: true })]),
-  P("g6", [link(co("c6", { domain: "in.io" }), 103, "in")]),
-  P("g7", [link(co("c7", { domain: "same.io" }), 103), link(co("c7", { domain: "same.io" }), 103)]),
+  P("g3", [link(co("c2", { domain: "a.test" }), 103), link(co("c3", { domain: "b.test" }), 103)]),
+  P("g4", [link(co("c4", { domain: "cut.test" }), 103)], { links_next: "x" }),
+  P("g5", [link(co("c5", { domain: "x.test" }), 103), Object.assign(link(null, 103), { node_too_large: true })]),
+  P("g6", [link(co("c6", { domain: "in.test" }), 103, "in")]),
+  P("g7", [link(co("c7", { domain: "same.test" }), 103), link(co("c7", { domain: "same.test" }), 103)]),
 ] }, ["g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8"], CANT);
-ok("fields: the linked Company's words, number and list; another kind and a field not named not drawn", cv.g1.company_domain === "larkfield.io" && cv.g1.company_team_size === "51-200" && cv.g1.company_open_count === 12 && cv.g1.company_used_at === "Zoom, Meet" && cv.g1.secret === undefined && cv.g1.company === undefined, cv.g1);
+ok("fields: the linked Company's words, number and list; another kind and a field not named not drawn", cv.g1.company_domain === "larkfield.test" && cv.g1.company_team_size === "51-200" && cv.g1.company_open_count === 12 && cv.g1.company_used_at === "Zoom, Meet" && cv.g1.secret === undefined && cv.g1.company === undefined, cv.g1);
 ok("fields: none linked: blank, never the stored field", cv.g2.company_domain === "" && cv.g2.company_team_size === "", cv.g2);
 ok("fields: two Companies linked: which one is not known, Can't check", cv.g3.company_domain === CANT, cv.g3);
 ok("fields: a read cut short, a record not given, the row unread: Can't check", cv.g4.company_domain === CANT && cv.g5.company_domain === CANT && cv.g8.company_domain === CANT, [cv.g4, cv.g5, cv.g8]);
 ok("fields: a link the other way does not count", cv.g6.company_domain === "", cv.g6);
-ok("fields: one Company linked twice is one", cv.g7.company_domain === "same.io", cv.g7);
+ok("fields: one Company linked twice is one", cv.g7.company_domain === "same.test", cv.g7);
 const no = (d) => host.linkedSpec({ linked: { company: Object.assign({ link: 103, dir: "out", kind: "Company", fields: ["domain"] }, d) } }) === null;
 ok("fields: not with names, newest, count, opens, shows, says or where; a list of kinds; no field; nine; a repeat; a column past 40", no({ names: "name" }) && no({ newest: "at" }) && no({ count: "n" }) && no({ opens: "o" }) && no({ shows: "s" }) && no({ says: { never: "x" } }) && no({ where: { a: ["b"] } }) && no({ kind: ["Company"] }) && no({ fields: [] }) && no({ fields: ["a", "b", "c", "d", "e", "f", "g", "h", "i"] }) && no({ fields: ["domain", "domain"] }) && no({ fields: ["x".repeat(40)] }) && no({ fields: ["Domain"] }));
 ok("fields: beside a newest column, each keeps its own", JSON.stringify(host.linkedCols(host.linkedSpec({ linked: { last_met: { link: 105, dir: "out", kind: "Meeting", newest: "started_at", count: "meetings" }, company: { link: 103, dir: "out", kind: "Company", fields: ["domain"] } } }))) === JSON.stringify({ all: ["last_met", "meetings", "company_domain"], drawn: ["company_domain"] }));

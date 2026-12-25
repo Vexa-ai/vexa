@@ -24,7 +24,7 @@ class WriteBrief(Tool):
     meeting = Ref(Meeting, required=True)
     goal = Field(max=400, required=True, note="what the person wants from the call: the prep job's wanted, in their words; one you worked out ends \"(guessed)\"")
     company = Field(max=120, required=True, note="the company the call is with, by name; a call with no outside company: your own")
-    job = Field(max=60, required=True, note="the job they would hire us for, in a few words: Plan next week's bread orders. Never a category (AI agent) and never a sentence. Inferred: end it \"(inferred)\", within the 60 and say what from in a \"know:\" watch-out; the company's own home for it is its linked UserJob (set_user_job)")
+    job = Field(max=60, required=True, note="the job they would hire you for, in a few words: Plan next week's bread orders. Never a category (Software) and never a sentence. Inferred: end it \"(inferred)\", within the 60 and say what from in a \"know:\" watch-out; the company's own home for it is its linked UserJob (set_user_job)")
     industry = Field(max=40, required=True, note="one to three words: Bakery chains. Not found when you looked and found nothing (so for each value of the company)")
     headcount = Field(integer=True, min=0, max=10000000, required=True, note="how many people, one exact number, the low end of a range; 0 when you looked and found nothing")
     headcount_note = Field(max=200, required=True, note="where it is from, and the range when it is one: More than 100, press, May 2030")

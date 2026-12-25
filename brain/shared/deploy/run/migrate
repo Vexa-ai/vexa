@@ -1,7 +1,7 @@
 #!/bin/bash
 # brain-migrate · install core/sql on an empty database, or move it forward to this image's schema step. Forward only.
 #   MIGRATE_DSN   libpq conninfo of a role that may install the core, state database: a superuser, or a role that is not one, holds CREATEROLE,
-#                 CREATEDB and BYPASSRLS, owns the empty database and created core_app (spikes/o3-managed-pg; PostgreSQL 16+)
+#                 CREATEDB and BYPASSRLS, owns the empty database and created core_app (PostgreSQL 16+)
 #   APP_ROLE      the application login (default core_app); gets read on brain_deploy for /readyz
 #   FIRST_OPERATOR_EMAIL   required on a fresh install: the first operator's address (chart value migrate.firstOperatorEmail).
 #                 The install makes the operator (a new person id, printed), "all" and the operator's group with the operator its

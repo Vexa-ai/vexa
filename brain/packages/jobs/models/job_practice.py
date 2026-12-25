@@ -9,7 +9,7 @@ class JobPractice(Node):
     practice, empty for the group's. Everyone reads it as its package ships it; a rule is the record of the person who made it."""
     job = Field(max=200, required=True, note="the job's title, exactly as its AgentJobs carry it: Recap this call")
     role = Field(max=40, note="the role that takes it: meetings")
-    base = Field(max=20000, required=True, note="Vexa's default: the package's own instructions")
+    base = Field(max=20000, required=True, note="the default: the package's own instructions")
     version = Field(max=20, required=True, note="the version of base: v1, then one more with every new default; a person's rules do not count")
     last_change = Field(max=400, note="the last change, in a line")
     space = Field(max=40, note="empty: the group's practice; a Space's id: that space's own (later)")

@@ -32,7 +32,7 @@ class AgentJob(Node):
     said = Field(max=200, note="what the agent working it is doing now, in one short line, from its last job_beat")
     summary = Field(max=400, note="what the run changed, in one line: 2 statements changed, 1 still stale (followed, at the end)")
     cursor = Field(max=80, note="a watch job's place in what it watches: the time of the last item handled (RFC 3339) and its id, \"<time> <id>\"; a new claimer reads on from it (job_cursor)")
-    consumer_kind = Field(values=["session", "runner", "claude-runner"], note="what took the job: a person's open agent session, Jobs' runner, or Vexa's Claude Runner, as it said itself (took_job); for display, never for access. Who claimed it is the claim's own moved fact")
+    consumer_kind = Field(values=["session", "runner", "claude-runner"], note="what took the job: a person's open agent session, Jobs' runner, or a hosted runner, as it said itself (took_job); for display, never for access. Who claimed it is the claim's own moved fact")
     consumer_ref = Field(max=120, note="the id of that session or run, as it said itself (took_job)")
 
     access = Access(see=TheGroup, change=TheGroup)

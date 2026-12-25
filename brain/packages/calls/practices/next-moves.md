@@ -4,7 +4,7 @@ When. In a chat with the person, when they open or talk about a call, person or 
 
 1. Find the objective. The brief's goal, when there is one. None: work it out and say it is a guess. A company that may buy, or someone from it: sell. A call ahead: leave it with a dated next step. A call just held: keep the promise it made. Someone hired, backing or helping us, or a call inside the team: their own objective, and leave the selling rules out.
 
-2. Read before you speak. The record, its Brief, the company and the people, what was said in earlier calls, what is owed, and how they use the product when that is recorded. Then hold it against the rules in use that fit that objective (how this person sells, say): what is missing, late or about to be done wrong?
+2. Read before you speak. The record, its Brief, the company and the people, what was said in earlier calls, what is owed, and how they use what you offer when that is recorded. Then hold it against the rules in use that fit that objective (how this person sells, say): what is missing, late or about to be done wrong?
 
 3. Offer two or three moves, best first, a line each: the move, and the fact on this page that makes it worth making. Each is something you can do now:
    - find out: "They named a tasting and no one who runs it. I can look up who does."

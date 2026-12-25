@@ -178,7 +178,7 @@ check("Base: its tools are Tool nodes carried in the release, in no Setup while 
       and "tools/merge.json.seed.json" not in base_parts and "tools/rebuild.json.seed.json" in base_parts and json.loads(base_parts["setup.json"])["tools"] == BASE_WRITTEN
       and {h["name"]: h["why"] for h in json.loads(base_parts["release.json"])["held"]} == {
           "find": ["the core offers its own find in its place"],
-          "merge": ["the installer writes no like_open tool yet; the core takes one only once every replica runs step-51 code"],
+          "merge": ["the installer writes no like_open tool yet; the core takes one only once every replica runs schema step 51 or later"],
           "walk": ["the core offers its own walk in its place"],
           "whoami": ["the core offers its own whoami in its place"]})
 find_tool, watch_tool, many_tool, key_tool = (tool(base_parts, n) for n in ("find", "watch", "read_many", "open_by_key"))

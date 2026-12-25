@@ -104,7 +104,7 @@ class OnTheOpenOnes(Starter, unittest.TestCase):
     # what the open Base and Shell say at every install on a brain that has nothing beside them
     notes = ["Base: the tool %s is not offered: the core offers its own %s in its place" % (one, one) for one in ("find", "walk", "whoami")]
     notes.insert(1, "Base: the tool merge is not offered: the installer writes no like_open tool yet; the core takes one only once every "
-                    "replica runs step-51 code")
+                    "replica runs schema step 51 or later")
     notes.append("shell names the connection vexa-meetings of meetings, which this brain does not have: it finds nothing until then")
 
 

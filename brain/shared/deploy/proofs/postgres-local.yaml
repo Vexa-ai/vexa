@@ -1,5 +1,5 @@
 # shared/deploy/proofs/postgres-local.yaml · THROWAWAY Postgres for the local proof only (production brings its own server).
-# I4 install rules (spikes/i4-module-wall/RESULT.md): three databases identity, meetings, state; each module its own login
+# Install rules: three databases identity, meetings, state; each module its own login
 # with a CONNECTION LIMIT; REVOKE CONNECT FROM PUBLIC on every database; its own pg_hba (each login reaches only its database).
 # Passwords come from Secret brain-pg (made by chart.sh, random per run). No volume: data dies with the pod.
 apiVersion: v1

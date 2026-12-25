@@ -164,8 +164,8 @@ def held(body, others=()):
     other = sorted({c["op"] for c in body["calls"]} - WRITE_OPS - set(READ_STEPS))
     if other:
         why.append("%s is no op of the core's write" % ", ".join(other))
-    if body.get("like_open"):                         # the core refuses such a Tool until every replica runs step-51 code (LIKE_OPEN_STEP)
-        why.append("the installer writes no like_open tool yet; the core takes one only once every replica runs step-51 code")
+    if body.get("like_open"):                         # the core refuses such a Tool until every replica runs schema step 51 or later (LIKE_OPEN_STEP)
+        why.append("the installer writes no like_open tool yet; the core takes one only once every replica runs schema step 51 or later")
     why += stranded(body, others)
     return why
 
