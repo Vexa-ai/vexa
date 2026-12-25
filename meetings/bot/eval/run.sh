@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run.sh — one command: validate the STANDALONE carved bot on a live Google Meet, end to end.
+# run.sh — one command: check the bot image on its own on a live Google Meet, end to end.
 #
 #   bash run.sh <meeting_id>          # e.g. bash run.sh abc-defg-hij
 #   MEETING=<id> bash run.sh
@@ -52,7 +52,7 @@ PORT="$VIEWER_PORT" node "$HERE/viewer/server.mjs" & VIEWER_PID=$!
 sleep 0.6
 echo "EYEBALL: $VIEWER   ← open to watch the bot live (transcript · lifecycle · verdict)"
 
-# ── 2. spawn the carved bot on the bot host (NO callback → console-sink lifecycle for feed.mjs) ──
+# ── 2. start the bot on the bot host (NO callback → console-sink lifecycle for feed.mjs) ──
 SINCE=$(( $(date +%s) * 1000 ))
 echo "[run] spawning $BOT_IMAGE into $GMEET_URL on $BOT_HOST (since=$SINCE) …"
 ssh "$BOT_HOST" '

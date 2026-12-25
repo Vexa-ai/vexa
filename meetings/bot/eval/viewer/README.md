@@ -9,9 +9,9 @@ straight at `/lifecycle`). That separation keeps it offline-testable (curl in, w
 
 - **`server.mjs`** — the SSE server + ingress endpoints: `POST /lifecycle` (one lifecycle.v1 event),
   `POST /transcript` (one transcript.v1 segment), plus the verdict; `GET /` serves the page and
-  `GET /events` is the SSE stream.
-- **`index.html`** — the single-page UI that subscribes to `/events` and renders the timeline,
+  `GET /feed` is the SSE stream.
+- **`index.html`** — the single-page UI that subscribes to `/feed` and renders the timeline,
   transcript, and verdict live.
 
-Run: see [../README.md](../README.md) / [../run.sh](../run.sh) — the harness starts the viewer and points
-the bot's callbacks at it.
+Run: see [../README.md](../README.md) / [../run.sh](../run.sh) — the harness starts the viewer and feeds it through
+[../feed.mjs](../feed.mjs); the bot gets no callback URL.
