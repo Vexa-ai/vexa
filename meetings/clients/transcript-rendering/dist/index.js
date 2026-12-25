@@ -285,22 +285,33 @@ function retractSegments(state, segmentIds) {
   if (!changed) return null;
   return recomputeTranscripts(state);
 }
+function timeSpan(seg) {
+  const start = parseUTCTimestamp(seg.absolute_start_time).getTime();
+  const end = seg.absolute_end_time ? parseUTCTimestamp(seg.absolute_end_time).getTime() : NaN;
+  return { start, end: Number.isNaN(end) ? start : end };
+}
+var OVERLAP_SLACK_MS = 1e3;
+function spansOverlap(a, b) {
+  if (Number.isNaN(a.start) || Number.isNaN(b.start)) return true;
+  return a.start <= b.end + OVERLAP_SLACK_MS && b.start <= a.end + OVERLAP_SLACK_MS;
+}
 function recomputeTranscripts(state) {
   const confirmedBySpeaker = /* @__PURE__ */ new Map();
   for (const seg of state.confirmed.values()) {
     const speaker = seg.speaker || "";
-    if (!confirmedBySpeaker.has(speaker)) confirmedBySpeaker.set(speaker, /* @__PURE__ */ new Set());
-    confirmedBySpeaker.get(speaker).add((seg.text || "").trim());
+    if (!confirmedBySpeaker.has(speaker)) confirmedBySpeaker.set(speaker, []);
+    confirmedBySpeaker.get(speaker).push({ text: (seg.text || "").trim(), span: timeSpan(seg) });
   }
   const all = [...state.confirmed.values()];
   for (const [speaker, segs] of state.pendingBySpeaker) {
-    const confirmedTexts = confirmedBySpeaker.get(speaker);
+    const confirmed = confirmedBySpeaker.get(speaker);
     for (const seg of segs) {
       const pt = (seg.text || "").trim();
+      const span = timeSpan(seg);
       let isStale = false;
-      if (confirmedTexts) {
-        for (const ct of confirmedTexts) {
-          if (pt === ct || pt.startsWith(ct) || ct.startsWith(pt)) {
+      if (confirmed) {
+        for (const { text: ct, span: cspan } of confirmed) {
+          if ((pt === ct || pt.startsWith(ct) || ct.startsWith(pt)) && spansOverlap(span, cspan)) {
             isStale = true;
             break;
           }

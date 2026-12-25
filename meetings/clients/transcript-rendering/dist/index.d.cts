@@ -191,7 +191,9 @@ declare function retractSegments<T extends TranscriptSegment>(state: TranscriptS
  *
  * Confirmed segments are always included. Pending segments are included only
  * if they are **not stale** — a pending segment is stale when its text matches,
- * starts with, or is a prefix of any confirmed text for the same speaker.
+ * starts with, or is a prefix of the text of a confirmed segment of the same
+ * speaker that overlaps it in time, within a second (a missing end time counts
+ * as the start).
  *
  * Result is sorted by `absolute_start_time`.
  */

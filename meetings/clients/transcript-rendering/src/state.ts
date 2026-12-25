@@ -1,4 +1,5 @@
 import type { TranscriptSegment, TranscriptState } from './types';
+import { parseUTCTimestamp } from './timestamps';
 
 /**
  * Create an empty transcript state container.
@@ -119,36 +120,63 @@ export function retractSegments<T extends TranscriptSegment>(
   return recomputeTranscripts(state);
 }
 
+interface TimeSpan {
+  start: number;
+  end: number;
+}
+
+/** A segment's absolute time span in ms; a missing or unreadable end time counts as the start. */
+function timeSpan<T extends TranscriptSegment>(seg: T): TimeSpan {
+  const start = parseUTCTimestamp(seg.absolute_start_time).getTime();
+  const end = seg.absolute_end_time ? parseUTCTimestamp(seg.absolute_end_time).getTime() : NaN;
+  return { start, end: Number.isNaN(end) ? start : end };
+}
+
+/**
+ * How far apart two spans may be and still count as overlapping: confirming a
+ * draft can move its boundaries, and a span with no end time is a single instant.
+ */
+const OVERLAP_SLACK_MS = 1000;
+
+/** True when two spans come within OVERLAP_SLACK_MS of each other. A span with no readable time overlaps everything. */
+function spansOverlap(a: TimeSpan, b: TimeSpan): boolean {
+  if (Number.isNaN(a.start) || Number.isNaN(b.start)) return true;
+  return a.start <= b.end + OVERLAP_SLACK_MS && b.start <= a.end + OVERLAP_SLACK_MS;
+}
+
 /**
  * Recompute the merged transcript array from confirmed + pending maps.
  *
  * Confirmed segments are always included. Pending segments are included only
  * if they are **not stale** — a pending segment is stale when its text matches,
- * starts with, or is a prefix of any confirmed text for the same speaker.
+ * starts with, or is a prefix of the text of a confirmed segment of the same
+ * speaker that overlaps it in time, within a second (a missing end time counts
+ * as the start).
  *
  * Result is sorted by `absolute_start_time`.
  */
 export function recomputeTranscripts<T extends TranscriptSegment>(
   state: TranscriptState<T>,
 ): T[] {
-  // Build confirmed-text index per speaker
-  const confirmedBySpeaker = new Map<string, Set<string>>();
+  // Build the confirmed text and time span index per speaker
+  const confirmedBySpeaker = new Map<string, { text: string; span: TimeSpan }[]>();
   for (const seg of state.confirmed.values()) {
     const speaker = seg.speaker || '';
-    if (!confirmedBySpeaker.has(speaker)) confirmedBySpeaker.set(speaker, new Set());
-    confirmedBySpeaker.get(speaker)!.add((seg.text || '').trim());
+    if (!confirmedBySpeaker.has(speaker)) confirmedBySpeaker.set(speaker, []);
+    confirmedBySpeaker.get(speaker)!.push({ text: (seg.text || '').trim(), span: timeSpan(seg) });
   }
 
   const all: T[] = [...state.confirmed.values()];
 
   for (const [speaker, segs] of state.pendingBySpeaker) {
-    const confirmedTexts = confirmedBySpeaker.get(speaker);
+    const confirmed = confirmedBySpeaker.get(speaker);
     for (const seg of segs) {
       const pt = (seg.text || '').trim();
+      const span = timeSpan(seg);
       let isStale = false;
-      if (confirmedTexts) {
-        for (const ct of confirmedTexts) {
-          if (pt === ct || pt.startsWith(ct) || ct.startsWith(pt)) {
+      if (confirmed) {
+        for (const { text: ct, span: cspan } of confirmed) {
+          if ((pt === ct || pt.startsWith(ct) || ct.startsWith(pt)) && spansOverlap(span, cspan)) {
             isStale = true;
             break;
           }

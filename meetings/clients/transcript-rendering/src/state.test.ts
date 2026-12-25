@@ -204,6 +204,41 @@ describe('recomputeTranscripts', () => {
     expect(result).toHaveLength(1); // pending is expansion of confirmed — still stale
   });
 
+  it('keeps a draft that starts like an earlier confirmed line of another time', () => {
+    const state = createTranscriptState();
+    state.confirmed.set('seg-1', seg('Alice', 0, 1, 'Yes.', { segment_id: 'seg-1' }));
+    state.pendingBySpeaker.set('Alice', [
+      seg('Alice', 300, 302, 'Yes. We ship on Monday', { completed: false }),
+    ]);
+
+    const result = recomputeTranscripts(state);
+    expect(result).toHaveLength(2);
+    expect(result[1].text).toBe('Yes. We ship on Monday');
+  });
+
+  it('filters a stale draft whose single-instant span starts just before its confirmed line', () => {
+    const state = createTranscriptState();
+    state.confirmed.set('seg-1', seg('Alice', 10.5, 10.5, 'hello world', { segment_id: 'seg-1' }));
+    state.pendingBySpeaker.set('Alice', [
+      seg('Alice', 10, 10, 'hello wor', { completed: false }),
+    ]);
+
+    const result = recomputeTranscripts(state);
+    expect(result).toHaveLength(1);
+    expect(result[0].segment_id).toBe('seg-1');
+  });
+
+  it('filters stale pending with no end time that starts inside the confirmed line', () => {
+    const state = createTranscriptState();
+    state.confirmed.set('seg-1', seg('Alice', 0, 5, 'hello', { segment_id: 'seg-1' }));
+    state.pendingBySpeaker.set('Alice', [
+      seg('Alice', 2, 2, 'hello world', { completed: false, absolute_end_time: '' }),
+    ]);
+
+    const result = recomputeTranscripts(state);
+    expect(result).toHaveLength(1);
+  });
+
   it('does not filter pending from different speaker', () => {
     const state = createTranscriptState();
     state.confirmed.set('seg-1', seg('Alice', 0, 5, 'hello world', { segment_id: 'seg-1' }));

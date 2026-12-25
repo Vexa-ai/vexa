@@ -1,0 +1,1 @@
+- **Live words show while they are spoken, even when the same speaker earlier said a line that starts the same way.** In the dashboard and the extension a draft was hidden whenever an earlier confirmed line of that speaker began with the same words (such as "Yes." or "Okay."); a draft is now hidden only by a confirmed line that overlaps it in time.
