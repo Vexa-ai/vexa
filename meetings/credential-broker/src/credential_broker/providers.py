@@ -25,7 +25,7 @@ from .faults import UpstreamFault
 # The pieces every adapter shares (`provider_base`), and the calendar-change adapter
 # (`calendar_changes`), re-exported: callers and tests address them as `providers.<name>`.
 from .provider_base import (CALENDAR_WRITE_SCOPE, DRAFT_SCOPE, READ_SCOPE, ProviderError,  # noqa: F401
-                            _NO_ANSWER, _address, _bearer, _fault_for_status)
+                            NO_ANSWER, address, bearer, fault_for_status)
 from .calendar_changes import calendar_event, event_id_for, write_calendar_event  # noqa: F401
 from .calendar_sync import EVENTS as CALENDAR_EVENTS, calendar_changes, video_link  # noqa: F401
 
@@ -92,7 +92,7 @@ def tokens(provider: str, client: dict, *, code=None, verifier=None, redirect=No
                               refresh=refresh, http=session, grant=grant)
         response = http.post(TOKEN[item["family"]], data=form)
         if response.status_code == 429 or response.status_code >= 500:
-            raise _fault_for_status(response.status_code, "Provider authorization is unavailable; try again later")
+            raise fault_for_status(response.status_code, "Provider authorization is unavailable; try again later")
         if response.status_code != 200:
             raise ProviderError("Authorization failed; reconnect this account")
         result = response.json()
@@ -107,7 +107,7 @@ def tokens(provider: str, client: dict, *, code=None, verifier=None, redirect=No
         return {"access_token": access, "refresh_token": result.get("refresh_token") or refresh,
                 "expires_at": time.time() + max(0, int(result.get("expires_in", 0))),
                 "scope": result.get("scope", "")}
-    except _NO_ANSWER:
+    except NO_ANSWER:
         raise UpstreamFault("provider", "unreachable", "Provider authorization is unavailable; try again later") from None
     except (httpx.HTTPError, ValueError, TypeError, AttributeError):
         raise UpstreamFault("provider", "bad_answer", "Provider authorization is unavailable; try again later") from None
@@ -209,20 +209,20 @@ def read_account(provider, value, action, *, query="", message_id="", time_min="
     def get(url, params):
         try:
             with http.stream("GET", url, params=params,
-                             headers=_bearer(value)) as response:
+                             headers=bearer(value)) as response:
                 if response.status_code in _PROVIDER_STATUS:
                     raise ProviderError(_PROVIDER_STATUS[response.status_code])
                 if response.status_code == 429:
-                    raise _fault_for_status(429, "Provider rate limit reached; retry later")
+                    raise fault_for_status(429, "Provider rate limit reached; retry later")
                 if response.status_code != 200:
-                    raise _fault_for_status(response.status_code, "Provider temporarily unavailable; retry later")
+                    raise fault_for_status(response.status_code, "Provider temporarily unavailable; retry later")
                 raw = b""
                 for chunk in response.iter_bytes():
                     raw += chunk
                     if len(raw) > 2_000_000:
                         raise ProviderError("Provider response too large; narrow the request")
                 return json.loads(raw)
-        except _NO_ANSWER:
+        except NO_ANSWER:
             raise UpstreamFault("provider", "unreachable", "Account read is unavailable; the provider could not be reached") from None
         except (httpx.HTTPError, ValueError, KeyError, TypeError):
             raise UpstreamFault("provider", "bad_answer", "Account read is unavailable; the provider answered with an unreadable response") from None
@@ -359,21 +359,21 @@ def reply_context(value, thread_id: str, in_reply_to: str = "", *, http) -> dict
     base = "https://gmail.googleapis.com/gmail/v1/users/me/"
     try:
         if in_reply_to:
-            response = http.get(base + "messages/" + in_reply_to, params=params, headers=_bearer(value))
+            response = http.get(base + "messages/" + in_reply_to, params=params, headers=bearer(value))
         else:
-            response = http.get(base + "threads/" + thread_id, params=params, headers=_bearer(value))
+            response = http.get(base + "threads/" + thread_id, params=params, headers=bearer(value))
         if response.status_code == 404:
             raise ProviderError("Thread or message not found; use ids from a Gmail read")
         if response.status_code in (400, 401, 403):
             raise ProviderError("Thread could not be read; check account permissions")
         if response.status_code != 200:
-            raise _fault_for_status(response.status_code, "Thread could not be read; retry later")
+            raise fault_for_status(response.status_code, "Thread could not be read; retry later")
         data = response.json()
         message = data if in_reply_to else (data.get("messages") or [None])[-1]
         if not message or message.get("threadId", thread_id if not in_reply_to else None) != thread_id:
             raise ProviderError("That message is not in this thread")
         headers = {h["name"].lower(): h.get("value", "") for h in message.get("payload", {}).get("headers", [])}
-    except _NO_ANSWER:
+    except NO_ANSWER:
         raise UpstreamFault("provider", "unreachable", "Thread could not be read; retry later") from None
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
         raise UpstreamFault("provider", "bad_answer", "Thread could not be read; retry later") from None
@@ -395,11 +395,11 @@ def draft_message(recipient, subject, body, *, cc=(), bcc=(), reply=None, attach
     if any(c in subject for c in "\r\n"):
         raise ProviderError("Use one valid recipient and a single-line subject")
     message = EmailMessage(policy=SMTP)
-    message["To"] = _address(recipient)
+    message["To"] = address(recipient)
     if cc:
-        message["Cc"] = ", ".join(_address(a) for a in cc)
+        message["Cc"] = ", ".join(address(a) for a in cc)
     if bcc:
-        message["Bcc"] = ", ".join(_address(a) for a in bcc)
+        message["Bcc"] = ", ".join(address(a) for a in bcc)
     if reply:
         if not subject.strip():
             subject = reply["subject"]
@@ -419,13 +419,13 @@ def _draft_call(http, method, url, value, payload, *, created: bool) -> dict:
     """POST (create) or PUT (update) a draft; never the send endpoint."""
     unknown = "Draft outcome unknown; check Gmail Drafts before retrying"
     try:
-        response = http.request(method, url, headers=_bearer(value), json=payload)
+        response = http.request(method, url, headers=bearer(value), json=payload)
         if response.status_code == 404 and not created:
             raise ProviderError("Draft not found in Gmail; it may have been sent or deleted")
         if response.status_code in (400, 401, 403):
             raise ProviderError("Draft creation failed; check account permissions")
         if response.status_code not in (200, 201):
-            raise _fault_for_status(response.status_code, unknown)
+            raise fault_for_status(response.status_code, unknown)
         data = response.json()
         if not data.get("id"):
             raise UpstreamFault("provider", "bad_answer", "Draft outcome unknown; do not retry automatically")
@@ -435,7 +435,7 @@ def _draft_call(http, method, url, value, payload, *, created: bool) -> dict:
         if message.get("threadId"):
             out["thread_id"] = message["threadId"]
         return out
-    except _NO_ANSWER:
+    except NO_ANSWER:
         raise UpstreamFault("provider", "unreachable", unknown) from None
     except (httpx.HTTPError, ValueError, AttributeError):
         raise UpstreamFault("provider", "bad_answer", unknown) from None
@@ -473,7 +473,7 @@ def account_email(provider, value, *, http=None):
             with httpx.Client(timeout=10, follow_redirects=False) as session:
                 return account_email(provider, value, http=session)
         response = http.get("https://gmail.googleapis.com/gmail/v1/users/me/profile",
-                            headers=_bearer(value))
+                            headers=bearer(value))
         if response.status_code != 200:
             return ""
         email = response.json().get("emailAddress", "")
