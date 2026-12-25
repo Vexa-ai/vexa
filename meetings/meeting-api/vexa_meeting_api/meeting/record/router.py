@@ -99,8 +99,8 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         )
         return JSONResponse(content={"meetings": meetings})
 
-    # --- GET /bots → the dashboard's primary meetings-list source (api.v1). Same DB query + shape as
-    # GET /meetings, plus `has_more` for the proxy's pagination. ---
+    # --- GET /bots → the dashboard's meetings list (api.v1): GET /meetings without the caller's workspaces
+    # and without the metadata / updated_after filters, plus `has_more` for the proxy's pagination. ---
     @router.get("/bots")
     async def list_bots(
         request: Request,
@@ -297,8 +297,8 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
         row = await store.annotate_meeting(user_id, meeting_id, title=title, metadata=metadata)
         return _annotate_result(row, user_id, meeting_id, title, metadata)
 
-    # --- GET /meetings/{platform}/{native_meeting_id}/participants → who was in this meeting, as far as
-    # the 0.12 core actually KNOWS. Owner-scoped (404 on someone else's meeting — never an empty roster,
+    # --- GET /meetings/{platform}/{native_meeting_id}/participants → who was in this meeting, as recorded.
+    # Owner-scoped (404 on someone else's meeting — never an empty roster,
     # which would confirm the row exists across a tenant boundary).
     #
     # The honest shape matters more than the convenient one. Four sources are persisted and they
@@ -320,7 +320,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict]) -> A
     # NO identity resolution is done. A person who was both invited and heard appears once per
     # source, because matching a voice label to an invitee is a guess and the wrong guess silently
     # merges two humans. Transcript speakers are never promoted into the
-    # observed roster (#861); the sources stay side by side. ---
+    # observed roster; the sources stay side by side. ---
     @router.get("/meetings/{platform}/{native_meeting_id}/participants")
     async def get_meeting_participants(
         platform: str,
