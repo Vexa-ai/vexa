@@ -75,8 +75,16 @@ CREATE FUNCTION core_apply_capped(c bigint) RETURNS jsonb LANGUAGE sql IMMUTABLE
   SELECT CASE WHEN c >= 1000 THEN to_jsonb('>=1000'::text) ELSE to_jsonb(c) END
 $$;
 
+-- The folder a package's record is under, by its own key <word>:<folder>/<name> at the operator, as its record of being made tells it; NULL
+-- when the key has another shape, or x is not at the id that key gives (it was made in another's names, or an alias leads to it).
+CREATE FUNCTION core_apply_folder(x uuid, word text) RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT CASE WHEN length(m.key) <= 200 AND m.key ~ '^[a-z]+:[^/:]+/[^/]+$' AND split_part(m.key, ':', 1) = word
+              THEN CASE WHEN public.core_key_id_of(public.core_operator(), m.key) = x THEN split_part(split_part(m.key, ':', 2), '/', 1) END END
+    FROM (SELECT f.body->>'key' AS key FROM public.fact f WHERE f.node = x AND f.source = 'core' AND f.body->>'op' = 'node.create' LIMIT 1) m
+$$;
+
 -- Whether apply may take x, a record written before apply existed, into manager mgr as kind k, and why: {by: package}, or
--- {by: setup, setup: <id>}, or {by: automation, automation: <id>}, or NULL for no. Every one of these must hold:
+-- {by: setup, setup: <id>}, or {by: automation, automation: <id>}, or {by: key, setup: <id>}, or NULL for no. Every one of these must hold:
 --   · its body's kind is k
 --   · the caller may see it
 --   · the operator wrote it and every one of its revisions (core_apply_op_written)
@@ -90,7 +98,11 @@ $$;
 --     automation-identity:<its automation field>, its package field (if any) names mgr, and an Automation that the operator filed in
 --     mgr's landed Setup on "all" runs as it ({by: automation}). One written before apply was never filed in its Setup, so the filing
 --     rule above cannot find it
--- The key counts for nothing. core_apply_diff has already checked that x is in no landed Setup and at one of the manager's desired keys.
+--   · a Collection filed in no Setup, by its own key ({by: key}): it sits at the operator's key collection:<folder>/<name>, and mgr's landed
+--     Setup on "all", live and the operator's alone, sits at the operator's key setup:<folder>/<version> and has no `owns`: one that lists its
+--     records says itself what is its own. Never a Group: who is in one gets what it is given, and its records go with it
+-- Otherwise the key counts for nothing. Taking a record in gives nobody a right to it. core_apply_diff has already checked that x is in no
+-- landed Setup and at one of the manager's desired keys.
 CREATE FUNCTION core_apply_adoptable(x uuid, mgr text, k text) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE b jsonb; s uuid;
@@ -141,7 +153,14 @@ BEGIN
      AND NOT EXISTS (SELECT 1 FROM public.core_apply_in_events(x) e WHERE e.dst = d.id
                       AND (e.op = 'link.remove' OR e.writer IS DISTINCT FROM public.core_operator() OR e.caused))
    ORDER BY l.dst LIMIT 1;
-  RETURN CASE WHEN s IS NOT NULL THEN jsonb_build_object('by', 'setup', 'setup', s) END;
+  IF s IS NOT NULL THEN RETURN jsonb_build_object('by', 'setup', 'setup', s); END IF;
+  IF k = 'Collection' THEN
+    SELECT ld.setup INTO s FROM public.landed ld JOIN public.node m ON m.id = ld.setup
+     WHERE ld.scope = '00000000-0000-0000-0000-000000000001' AND ld.name = mgr AND NOT public.b2_json(m.body) ? 'owns'
+       AND public.core_apply_op_written(ld.setup) AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = ld.setup)
+       AND public.core_apply_folder(ld.setup, 'setup') = public.core_apply_folder(x, 'collection');
+  END IF;
+  RETURN CASE WHEN s IS NOT NULL THEN jsonb_build_object('by', 'key', 'setup', s) END;
 END$$;
 
 -- the diff: items is [setup, desired...], each {key, space, body (a JSON object), links: [{kind, dst | dst_key, dst_space}],

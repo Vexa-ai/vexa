@@ -243,8 +243,8 @@ BEGIN
       -- the caller's candidates, as the sort has them: with an entry of the kind's term under one of their keys, or queued under one
       ord := ARRAY(SELECT c.i FROM unnest(sx) WITH ORDINALITY c(x, i)
                     WHERE EXISTS (SELECT 1 FROM unnest(ks) kq(id) JOIN public.search_idx s ON s.key = kq.id AND s.term = t1 AND s.node = c.x WHERE s.seq IS NOT NULL)
-                       OR EXISTS (SELECT 1 FROM public.search_pending sp JOIN public.node qn ON qn.id = sp.node
-                                   WHERE sp.node = c.x AND sp.key = ANY (ks) AND t1 = ANY (public.core_index_terms(qn.body))) ORDER BY c.i);
+                       OR EXISTS (SELECT 1 FROM public.search_pending sp
+                                   WHERE sp.node = c.x AND sp.key = ANY (ks) AND public.core_kind_is(sp.node, core_find_sorted.kind)) ORDER BY c.i);
       IF cardinality(ord) > 0 THEN
         judged := judged + cardinality(ord);
         hit := public.core_find_judge(ARRAY(SELECT c.x FROM unnest(sx) WITH ORDINALITY c(x, i) WHERE c.i = ANY (ord) ORDER BY c.i),

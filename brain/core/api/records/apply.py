@@ -16,7 +16,8 @@ the same apply, only when core_apply_adoptable says so. Its kind is the desired 
 one of these ties it to the manager:
   by package     its body names the manager as its package;
   by setup       it has no package field, and the operator filed it only in an older Setup named the manager;
-  by automation  it is an automation's own Identity at that automation's key, which the manager's Automation runs as.
+  by automation  it is an automation's own Identity at that automation's key, which the manager's Automation runs as;
+  by key         it is a Collection whose key names the folder of the manager's Setup in force, and that Setup has no list of its records.
 facts.adopted lists each one with that evidence (by, and the Setup's or the Automation's id) and with what others linked, wrote and
 filed under it, hashed with the rest, so a dry run shows it. An adopted record is always an edit at the rev the diff read, even of the
 same body, so a change to it after that read is refused as it is written.

@@ -4793,11 +4793,11 @@
    "ask": 4,
    "asked": 4,
    "hold": 9,
-   "never": 2,
-   "package": 14,
+   "never": 3,
+   "package": 15,
    "release": 2,
    "rule": 3,
-   "who": 1
+   "who": 2
   },
   "core/sql/packages/declarations.sql": {
    "account": 19,
@@ -4987,7 +4987,8 @@
    "ends": 1,
    "hold": 3,
    "makes": 1,
-   "never": 7,
+   "never": 8,
+   "opened": 1,
    "takes": 3,
    "who": 2
   },
@@ -5376,6 +5377,16 @@
    "takes": 4,
    "waiting": 1,
    "who": 8
+  },
+  "core/sql/steps/124.sql": {
+   "never": 1,
+   "package": 11,
+   "release": 2,
+   "row": 1,
+   "short": 2,
+   "takes": 1,
+   "waiting": 2,
+   "who": 1
   },
   "core/sql/steps/13.sql": {
    "hold": 1,
