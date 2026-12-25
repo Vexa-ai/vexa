@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from conftest import TOKEN
 from vexa_transcription.app import create_app
 from vexa_transcription.model import WhisperTranscriber
-from vexa_transcription.settings import LoadSettings, ModelSettings, Settings
+from vexa_transcription.settings import DecodingSettings, LoadSettings, ModelSettings, Settings
 from vexa_transcription.voices import Piece, pieces, read_voices_settings, separator_from
 
 #: A value the stand-in model computes; it must never be seen outside the call.
@@ -45,7 +45,8 @@ def wav(seconds: float = 3.0) -> bytes:
 
 
 def service(separator=None) -> TestClient:
-    settings = Settings(api_token=TOKEN, model=ModelSettings(device="cpu"), load=LoadSettings(max_active=2))
+    settings = Settings(api_token=TOKEN, model=ModelSettings(device="cpu"), decoding=DecodingSettings(),
+                        load=LoadSettings(max_active=2))
     app = create_app(settings, WhisperTranscriber(settings.model, slots=2), separator=separator)
     return TestClient(app, headers={"X-API-Key": TOKEN})
 

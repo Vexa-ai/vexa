@@ -26,8 +26,8 @@ LINES = [
     {"segment_id": "chat:1", "start": 1.0, "end": 1.0, "text": "a link", "source": "chat"},
 ]
 #: Times that only the separator's answer holds; they must not be stored or logged.
-PIECES = [{"start": 0.11, "end": 4.13, "voice": 1}, {"start": 4.17, "end": 9.97, "voice": 2},
-          {"start": 8.03, "end": 9.91, "voice": 1}]
+PIECES = [{"start": 0.1173, "end": 4.1337, "voice": 1}, {"start": 4.1771, "end": 9.9713, "voice": 2},
+          {"start": 8.0317, "end": 9.9131, "voice": 1}]
 
 
 class Separator:
