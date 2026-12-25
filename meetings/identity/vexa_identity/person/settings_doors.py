@@ -44,8 +44,8 @@ class WorkspaceRegimeChange(BaseModel):
 
 
 #: What a worker is told when it tries to change a setting only the person changes themselves.
-PERSON_ONLY_REFUSAL = ("whether colleagues see you is the person's own choice — they switch it in "
-                       "their own settings; a worker acting for them does not change it")
+PERSON_ONLY_REFUSAL = ("this is the person's own choice — they switch it in their own settings; "
+                       "a worker acting for them does not change it")
 
 
 def _delegated(request: Request) -> bool:
@@ -267,6 +267,10 @@ async def put_user_settings_internal(user_id: str, payload: dict, request: Reque
                     "on every spawn path through /internal/users/{id}/bot-context"),
             "the_settings_that_exist": person_settings_mod.PERSON_MEANINGS,
         })
+    if payload.get("in_person"):
+        # Switched on only by the person, who confirms the text themselves; a service may switch it off.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail={
+            "refused": "in_person is switched on by the person only", "why": PERSON_ONLY_REFUSAL})
     from sqlalchemy.orm import attributes
 
     user = await load_user(user_id, db, for_update=True)
@@ -307,6 +311,10 @@ async def import_user_settings(user_id: str, payload: dict,
     if not isinstance(payload, dict):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
                             detail="body must be the old .settings.json object")
+    if payload.get("in_person"):
+        # Switched on only by the person, who confirms the text themselves; a service may switch it off.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail={
+            "refused": "in_person is switched on by the person only", "why": PERSON_ONLY_REFUSAL})
     from sqlalchemy.orm import attributes
 
     user = await load_user(user_id, db, for_update=True)
