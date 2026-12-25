@@ -11,6 +11,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { useLiveStore } from "@/stores/live-store";
 import { useMeetingsStore } from "@/stores/meetings-store";
 import { getUserFriendlyError } from "@/lib/error-messages";
+import { prefetchConfig } from "@/hooks/use-runtime-config";
 import type { CreateBotRequest } from "@/types/vexa";
 
 export function usePendingMeeting() {
@@ -44,10 +45,13 @@ export function usePendingMeeting() {
     if (parsed.originalUrl) {
       request.meeting_url = parsed.originalUrl;
     }
-    request.bot_name = "Vexa - Open Source Bot";
+    // The bot's name is the deployment's, as when the person sends a bot from the join form.
+    const sent = prefetchConfig()
+      .catch(() => null)
+      .then((config) => vexaAPI.createBot({ ...request, bot_name: config?.defaultBotName || "Vexa" }));
 
     toast.promise(
-      vexaAPI.createBot(request).then((meeting) => {
+      sent.then((meeting) => {
         setActiveMeeting(meeting);
         setCurrentMeeting(meeting);
         router.push(`/meetings/${meeting.id}?apiView=1`);
