@@ -28,14 +28,15 @@ class CoreDoor:
         result = self.call("get_node", id=node, include="body")
         return result.get("node", result)
 
-    def find(self, kind, **filters):
+    def find(self, kind, skip=frozenset(), **filters):
         args = dict(kind=kind, lim=100)
         if filters:
             args["where"] = {"all": [{"path":"record."+k, "op":"eq", "value":v} for k,v in filters.items()]}
         while True:
             result = self.call("find", **args)
             for hit in result["results"]:
-                yield self.get(hit["id"])
+                if hit["id"] not in skip:
+                    yield self.get(hit["id"])
             cursor = result.get("next_cursor") or result.get("cursor")
             if not cursor or cursor == args.get("cursor"):
                 return

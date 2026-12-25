@@ -12,6 +12,16 @@ from core.api.runs.agent_answers import selection
 
 class Dialogue(CoreDoor):
     """Reply only to a signed, explicit request for this person's own thread."""
+    def __init__(self, core, person):
+        super().__init__(core, person)
+        # requests valid() refused while the request tools stay as they are: a request's revision only grows, and its
+        # proof is checked against those tools, so a refused one becomes valid only when they change
+        self.refused, self.refused_under = set(), None
+
+    def request_tools(self):
+        declared = self.core.mcp.declared(self.person)
+        return tuple(declared[mode][0]["id"] if mode in declared else None for mode in ("request_chat", "request_brain_chat"))
+
     def valid(self, job):
         b = body(job)
         if (job["by"] != self.person or job["rev"] != 1 or job.get("ended") or
@@ -133,6 +143,7 @@ class Dialogue(CoreDoor):
 
     def answer(self, job):
         if not self.valid(job):
+            self.refused.add(job["id"])
             return
         b, jid = body(job), job["id"]
         self.bind(self.core.toolsession.new_session(self.person))
@@ -184,7 +195,10 @@ class Dialogue(CoreDoor):
         while True:
             try:
                 if self.core.core_setting("worker_on") is True:
-                    for job in self.find("ChatRequest", stage="waiting"):
+                    tools = self.request_tools()
+                    if tools != self.refused_under:
+                        self.refused, self.refused_under = set(), tools
+                    for job in self.find("ChatRequest", skip=self.refused, stage="waiting"):
                         try:
                             self.answer(job)
                         except Exception:

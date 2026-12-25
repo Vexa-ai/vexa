@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from core.api.runs.agent.chat import Dialogue
 from core.api.runs.agent.model_door import ListenerRefused
 from core.api.runs.agent.model_loop import Proposal, model_loop, public_result
 
@@ -54,6 +55,39 @@ class ChatTest(unittest.TestCase):
                                lambda name=None, args=None: [{"name": "read"}] if name is None else {"text": "x" * 20000})
         content = sent[-1][-1]["content"][0]["content"]
         self.assertTrue(content.endswith("[truncated, request fewer fields]") and len(content) < 16100)
+
+    def test_a_refused_request_is_read_once(self):
+        calls, tool = [], ["tool"]
+        job = dict(id="request", by="me", rev=1, body=dict(kind="ChatRequest", stage="waiting", thread="t", prompt="p",
+                                                           request="r", submission="100.forged"))
+        def call_tool(person, tool, args, session):
+            calls.append(tool)
+            if tool == "find":
+                return {"results": [{"id": "request"}]}
+            if tool == "get_node":
+                return job
+            self.fail("a refused request was claimed")
+        core = SimpleNamespace(
+            AGENT=SimpleNamespace(), mcpauth=SimpleNamespace(AGENT="agent"), take_thread_state=lambda state: None,
+            not_ended=lambda person: None, core_setting=lambda key: True,
+            mcp=SimpleNamespace(call_tool=call_tool, declared=lambda person: calls.append("declared") or {"request_chat": ({"id": tool[0]},)}),
+            session_submission=lambda person, tool, args, at: "expected",
+            toolsession=SimpleNamespace(input_key_text=lambda tool, values: "key"),
+            seedkeys=SimpleNamespace(key_id=lambda person, key: "request"))
+        class Stop(Exception):
+            pass
+        looks = iter((None, "tool-2", Stop()))
+        def sleep(seconds):
+            look = next(looks)
+            if isinstance(look, Exception):
+                raise look
+            if look:
+                tool[0] = look
+        with patch("core.api.runs.agent.chat.time.sleep", sleep), self.assertRaises(Stop):
+            Dialogue(core, "me").poll()
+        self.assertEqual(calls, ["declared", "find", "get_node", "declared",   # refused
+                                 "declared", "find",                          # not read again
+                                 "declared", "find", "get_node", "declared"]) # read again once the request tool changed
 
     def test_consent_is_read_before_each_tool(self):
         def consent():
