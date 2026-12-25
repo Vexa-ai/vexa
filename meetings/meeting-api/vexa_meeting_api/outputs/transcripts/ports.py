@@ -253,7 +253,7 @@ class TranscriptStore(Protocol):
         ``TranscriptionResponse`` shape ``get_transcript`` returns, or ``None`` when unauthorized.
 
         P0 (wrong-row hydration fix): ``get_transcript`` resolves ``(user, platform, native_id)`` to
-        the NEWEST matching row, so a user with several rows on the same native link always reads the
+        the NEWEST matching row whose transcript is not deleted, so a user with several rows on the same native link always reads the
         latest — the terminal can't address an OLDER row's notes. This by-ROW-id path lets the
         terminal fetch EXACTLY the row it is displaying (each row is a distinct meeting run). Still
         owner-scoped: a row owned by another user returns ``None`` (404), never another tenant's data."""
