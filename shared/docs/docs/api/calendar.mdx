@@ -195,7 +195,7 @@ plural API above.
 | Endpoint | Behavior |
 |---|---|
 | `GET /user/calendar` | Returns the first connection that is not deleted (it may be paused), with its masked URL, auto-join state and `paused`; `bot_name` is the legacy user-wide fallback. |
-| `PUT /user/calendar` | Creates or updates the first active connection. A new address keeps a pause; only `PATCH /user/calendars/{id}` with `enabled: true` lifts it. `ics_url: null` disconnects it. `bot_name` also updates the legacy user-wide fallback. `auto_join_block` sets your [auto-join block list](#auto-join-block-list). |
+| `PUT /user/calendar` | Creates or updates the first connection that is not deleted (it may be paused). A new address keeps a pause; only `PATCH /user/calendars/{id}` with `enabled: true` lifts it. `ics_url: null` disconnects it. `bot_name` also updates the legacy user-wide fallback. `auto_join_block` sets your [auto-join block list](#auto-join-block-list). |
 | `GET /user/calendar/sync` | Returns the aggregate last-sync stamp across active connections, or `{}` before a sync. |
 | `POST /user/calendar/sync` | Synchronizes all active connections and returns aggregate counts plus a `calendars` array of per-connection stamps. |
 

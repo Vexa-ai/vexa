@@ -71,6 +71,12 @@ describe("the keys of one user, on the operator's page", () => {
     expect(ids.length).toBeGreaterThan(0);
   });
 
+  it("are not listed when identity does not say which belong to signed-in browsers", async () => {
+    keys = KEYS.map(({ sign_in: _, ...k }) => k) as typeof KEYS;
+    await useAdminStore.getState().fetchUser(ID);
+    expect(useAdminStore.getState().tokens).toEqual([]);
+  });
+
   it("can be revoked through the dashboard, and are asked again after, so the list is what admin-api holds", async () => {
     await useAdminStore.getState().fetchUser(ID);
     const [first] = useAdminStore.getState().tokens;
