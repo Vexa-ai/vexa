@@ -1370,7 +1370,7 @@
   "shared/deploy/pyproject.toml": "72be8e4fcea7316f06e8c653b1393c130ce705f1800e066db075a3fde2494468",
   "shared/deploy/run/README.md": "f43031eaa913c1d095bfa20c9aa6ef632ecdce0c305395d41a523bbdb7722e6e",
   "shared/deploy/run/entry": "7a808be61f1b653abb6beea2304f61276d467b19d625dd7bcf1b86ad5605f1ae",
-  "shared/deploy/run/migrate": "9b66bd8a847c903114a86eb348f38dc8220c57379fda74f122e89be8d1c3b8c2",
+  "shared/deploy/run/migrate": "6046c276e44b6fcc2f7c983a7db8a332490e1c82a474dc4b6b9bc1589a60b9d1",
   "shared/deploy/run/verify": "817e6727fd8743123190684b4d7e8ff17aaa317b72b424742f6142a5e1f5f5ee",
   "shared/deploy/signin/README.md": "d49e203045adc05c9eb09a2de8d1f3cf4366325e1ada5946e21eb8728342b52a",
   "shared/deploy/signin/google.json": "806819ce0c2cb9a2db9a101a9fc6722b3da89c6c5211c38911e74d76001cde9a",

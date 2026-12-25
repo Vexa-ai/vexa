@@ -127,4 +127,15 @@ ours = Held([other], {"installed:feed": {"release": "Feed@1.0.0"}, "release:Feed
 check("unless that Connection is the package's own, in the release this one replaces", checks.refuse_shared_provider(ours, made) is None)
 check("the same Connection in force again is no clash", checks.refuse_shared_provider(Held([dict(other, name="example-diary")]), made) is None)
 
+second = {"release.json": json.dumps({"package": "Planner"}),
+          "connections/planner-diary.json": json.dumps({"kind": "Connection", "name": "planner-diary", "credential": CREDENTIAL})}
+why = ""
+try:
+    checks.refuse_shared_provider(Held([]), made + [("planner", second)])
+except Refused as e:
+    why = str(e)
+check("two packages of one request naming one provider under two Connection names are refused at install",
+      why == "Feed's Connection example-diary and Planner's Connection planner-diary name the same credential provider example_calendar: "
+             "the broker runs one Connection a provider", why)
+
 sys.exit(1 if failures else 0)

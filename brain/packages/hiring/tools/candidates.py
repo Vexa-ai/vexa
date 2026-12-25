@@ -3,6 +3,8 @@ decline_hiring) come with them.
 
 Every input is required: send empty text for what is not known.
 """
+from base import About
+from people import Person
 from pkg import Field, Ref, Tool, arg, do, it
 
 from ..models.candidate import Candidate
@@ -26,7 +28,14 @@ class PlanInterview(Tool):
 
 
 class OpenCandidate(Tool):
-    """Open a candidate. The tools for the open one are offered next: plan_interview and the stages' moves."""
+    """Open a candidate. The tools for the open one are offered next: plan_interview, candidate_person and the stages' moves."""
     opens = True
     candidate = Ref(Candidate, required=True)
     steps = [do.get(id=arg.candidate)]
+
+
+class CandidatePerson(Tool):
+    """Say which person in People the open candidate is."""
+    on = Candidate
+    person = Ref(Person, required=True)
+    steps = [do.link(About, frm=it, to=arg.person)]

@@ -7,6 +7,8 @@ What the scripts one folder up run, inside the image or beside it.
 - `press_stand_test.py` and `pressbroker.py`, the broker's side of a press: for `../presscheck.sh`.
 - `brokerconn_stand_test.py`: for `../connstandcheck.sh`.
 - `worker_identity_stand_test.py`, `worker_identity_copy_test.py`: the worker's own identity, on a stand of yours or a restored copy.
+- `migrate_worker_collections_test.sh`: `../../run/migrate` on a throwaway server, inside the image or a postgres image with the tree at
+  `/app`: the worker's collections are made once, and a role that may not act as the application leaves them and the roll goes on.
 - `step.sql`: a step used only by `../ops.sh`, never applied to a deployment.
 
 The image is made with this folder in it, so it keeps its place.

@@ -64,6 +64,15 @@ def base_ref(top=None):
     return "origin/main"
 
 
+def base_not_taken(top):
+    """the words a refusal adds when VEXA_PKG_BASE names a base that base_ref did not take, so the caller learns its base was ignored"""
+    named = os.environ.get("VEXA_PKG_BASE", "")
+    if not named or base_ref(top) == named:
+        return ""
+    return ("; VEXA_PKG_BASE %s was not taken: it counts only as a full 40-hex commit id that HEAD holds and that %s already holds, as "
+            "this clone has them" % (named[:64], " or ".join(BASE_BRANCHES)))
+
+
 def packages_prefix(top):
     """the packages folder as a path in the work tree top, with its trailing slash; None when it lies outside top (then
     nothing in top may differ). Refused (NotMain) when pkg's own tree (brain/) or the work tree top lies inside it: a packages
@@ -126,8 +135,8 @@ def packages_only(roots):
         # Anything else (the core, the installer itself, schema, deploy, CI) goes through review and a release, never through an install.
         other = [x for x in changed if not is_package_file(x, mine, plain)]
         if other:
-            raise NotMain("%s: an install takes package files only; %d other paths differ from its base %s (first: %s)"
-                          % (top, len(other), base[:12], other[0]))
+            raise NotMain("%s: an install takes package files only; %d other paths differ from its base %s (first: %s)%s"
+                          % (top, len(other), base[:12], other[0], base_not_taken(top)))
 
 
 def released(roots):

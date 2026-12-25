@@ -93,7 +93,9 @@ with tempfile.TemporaryDirectory() as d:
     open(os.path.join(work, "open", "pkg", "read.py"), "w").write("x = 5\n"); g("commit", "-qam", "pkg moves here only")
     here = subprocess.run(["git", "-C", work, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     os.environ["VEXA_PKG_BASE"] = here
-    check("VEXA_PKG_BASE naming a commit made only here: not taken, pkg/ refused", "open/pkg/read.py" in (refused([pk]) or ""))
+    m = refused([pk]) or ""
+    check("VEXA_PKG_BASE naming a commit made only here: not taken, pkg/ refused", "open/pkg/read.py" in m)
+    check("and the refusal says the named base was not taken, and why", "VEXA_PKG_BASE %s was not taken" % here in m and "origin/live" in m)
     g("push", "-q", "origin", "HEAD:live"); g("fetch", "-q", "origin")
     check("VEXA_PKG_BASE naming a commit already on origin/live: taken, installs", refused([pk]) is None)
     del os.environ["VEXA_PKG_BASE"]

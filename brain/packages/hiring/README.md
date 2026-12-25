@@ -6,7 +6,7 @@ A hiring desk, as a package alone: candidates for open roles, from the first con
 | --- | --- |
 | [`models/`](models/README.md) | `Candidate` and the stages: applied, screen, interview, offer, hired, declined |
 | [`views/`](views/README.md) | the Candidates list with its bar of stages, a candidate's page, the Next interviews box on the home page |
-| [`tools/`](tools/README.md) | add a candidate, open one; the moves come with it |
+| [`tools/`](tools/README.md) | add a candidate, open one, plan their next interview (`plan_interview`), say which person they are; the moves come with it |
 | [`tests/`](tests/README.md) | made-up candidates, and what each page and tool must give |
 
 It uses Base, the Shell and People, and adds to the home only at its extension point.

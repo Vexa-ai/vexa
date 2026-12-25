@@ -1,8 +1,8 @@
 // read.js: what a View's read answers for one record.
 //
 // A Type's projection holds a `shape`: an expression per field. read(shape, node, now) evaluates it over the record as the brain
-// answered it and returns {field: value}; a field with no value is left out. The meaning is fixed by brain/installer/pkg/viewread.py,
-// and packages/tests/read_cases.json holds both to the same answers. Nothing here runs text: an expression is data, and
+// answered it and returns {field: value}; a field with no value is left out. The meaning is fixed by brain/installer/doubles/page_reader.py,
+// and ../tests/read_cases.json holds both to the same answers. Nothing here runs text: an expression is data, and
 // one this file does not know has no value.
 
 const TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;

@@ -47,8 +47,11 @@ grant() { limits; P -c "GRANT USAGE ON SCHEMA brain_deploy TO $APP; GRANT SELECT
   # durable commits for every login of this database, whatever the server's default (a managed server may run synchronous_commit
   # off; production does): the database's owner sets it (step 13); verify fails without it
   local db; db=$(P -At -c "SELECT current_database()"); P -c "SET ROLE core_owner" -c "ALTER DATABASE \"$db\" SET synchronous_commit = on"
-  # the worker's collections, where missing (a fixture brings its own)
-  [ "${BOOTSTRAP_FIXTURE:-}" = 1 ] || P -f shared/deploy/sql/worker-collections.sql >/dev/null; }
+  # the worker's collections, where missing (a fixture brings its own). They are made as the application, so a role that may not
+  # SET ROLE to it leaves them as they are and says which grant it lacks, and the roll goes on
+  [ "${BOOTSTRAP_FIXTURE:-}" = 1 ] && return 0
+  if [ "$(P -Atc "SELECT pg_has_role(current_user, 'core_app', 'SET')")" = t ]; then P -f shared/deploy/sql/worker-collections.sql >/dev/null
+  else echo "migrate: worker collections not checked: $(P -Atc 'SELECT current_user') may not SET ROLE core_app (GRANT core_app TO it WITH SET TRUE)"; fi; }
 if [ -z "$have" ]; then
   [ "$core" != 0 ] && { echo "migrate: REFUSED: the core is installed but no step is recorded; adopt it by hand (INSERT the step it is at)"; exit 1; }
   if [ "${BOOTSTRAP_FIXTURE:-}" != 1 ]; then
