@@ -68,6 +68,8 @@ const query = ({ id }: Part) => `?meeting_id=${encodeURIComponent(id)}`;
 
 /** Answers that mean «not yet»: the part is still being finished, or Vexa is already telling it apart. */
 const NOT_YET = new Set(["not_completed", "already_running", "busy", "changed"]);
+/** Answers that mean voices are not on here: the page says nothing about voices. */
+const QUIET = new Set(["switch_off", "voices_off", "no_segments", "not_one_microphone"]);
 const TRIES = 10;
 const AGAIN_MS = 3_000;
 
@@ -84,8 +86,8 @@ export async function tellVoicesApart(part: Part, wait = (ms: number) => new Pro
         return { state: "none", why: "Vexa is still telling the voices apart: open this recording again in a minute." };
       }
       if (status === 403 || status === 404) return { state: "none", why: "" };
-      if (reason === "switch_off" || reason === "no_segments" || reason === "not_one_microphone") return { state: "none", why: "" };
-      if (reason === "own_backend") return { state: "none", why: "Voices are told apart only by Vexa's own speech service, and this account uses its own." };
+      if (reason && QUIET.has(reason)) return { state: "none", why: "" };
+      if (reason === "off_when_recorded") return { state: "none", why: "Voices are not told apart: this part was recorded while recording a room was off." };
       if (reason === "withdrawn") return { state: "none", why: "Someone said no: voices are not told apart in this recording." };
       if (reason === "not_kept") return { state: "none", why: "Voices could not be told apart: the sound of this part is not kept." };
       return { state: "none", why: "The voices could not be told apart this time." };

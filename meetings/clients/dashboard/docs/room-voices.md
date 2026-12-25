@@ -38,8 +38,8 @@ Refusals carry `detail: {"reason", "message"}`:
 |---|---|---|
 | `403` | (feature off) | shows nothing about voices |
 | `404` | `not_found` | shows nothing about voices |
-| `409` | `switch_off`, `no_segments`, `not_one_microphone` | shows nothing about voices |
-| `409` | `own_backend` | says voices are told apart only by Vexa's own speech service |
+| `409` | `switch_off`, `voices_off`, `no_segments`, `not_one_microphone` | shows nothing about voices |
+| `409` | `off_when_recorded` | says the part was recorded while recording a room was off |
 | `409` | `withdrawn` | says someone said no |
 | `409` | `not_kept` | says the sound of this part is not kept |
 | `409`/`429` | `not_completed`, `already_running`, `changed`, `busy` | asks again a few seconds later, ten times; then says Vexa is still at it |
@@ -69,7 +69,8 @@ before voices were asked for. The page sends it for every part of a recording wh
 room says no, during the recording or after.
 
 Switched on in two places: the operator names `room_voices` in meeting-api's `VEXA_FEATURES` (`all` does not
-include it) and sets `VOICES_MODEL_DIR` on the transcription service; the person sets `in_person`.
+include it) and names the voices service in `VOICES_SERVICE_URL`, a transcription service started with
+`VOICES_MODEL_DIR`; the person sets `in_person`. Only notes started while `in_person` was on are told apart.
 
 ## 5. What is never kept
 
