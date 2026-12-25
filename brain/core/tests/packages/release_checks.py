@@ -4,13 +4,15 @@ one, on two small packages.
   2 each reason a release does not go in: older, needs, taken, declared, adopts, never_runs, closed; all of them at once, and nothing written
   3 a brain that changed since the look, and a kind of change that was not named, are refused
   4 what people edit is kept, and the fields a package owns still move
-  5 records of others that do not fit any more are marked and nobody but the caller may change them; they move on one stage at a time
+  5 records of others that do not fit any more are marked and nobody but the caller may change them; they move on one stage at a time;
+    one an erase left that nobody may change is said and passed by
   6 what the last release had and this one has not: rights, sight, automations, contributions; and a package that ends
   7 what the answer says of access is what the links did"""
 import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from release_written import *
+from lc import erase as erase_self
 
 SEE_ALL, OPERATORS = {"kind": "see", "holder": ALL}, {"kind": "change", "holder_key": "operator:group"}
 IDENTITY = "@identity:automations:notes"
@@ -132,6 +134,11 @@ def main():
     look = B.apply([v("1.3.3")]); was = B.last(); got = B.apply([v("1.3.3")], looked_at=look["digest"]) if isinstance(look, dict) else look
     C.add("5 the right of who made a record is theirs to end: the release says so and writes nothing", ways(look) == ["misfits"] and got[:2] == ("23514", "apply_in_the_way") and link(p0, theirs, 3) and B.last() == was, (look, got[:3] if isinstance(got, tuple) else got))
     B.write(p0, [{"op": "edit", "id": theirs, "rev": 1, "body": {"kind": "Note", "title": "5"}}])
+    gone = w.person(9970, J({"kind": "Person", "name": "p9"})); left = B.node(gone, "x9", {"kind": "Note", "title": "nine"})
+    B.write(gone, [{"op": "link", "src": op, "dst": left, "kind": "see"}]); st, _ = erase_self(w, gone)
+    done = put("5 a record an erase left that nobody may change does not fit", v("1.3.3"))
+    C.add("5 it is said, passed by and not marked", st == "done" and {"record": left, "stage": "passed by"}.items() <= next((m for m in done.get("marked", []) if m["record"] == left), {}).items()
+          and not says(left, "substrate") and link(gone, left, 3) and not link(op, left, 3) and link(op, left, 2), (st, done.get("marked")))
     refusing = lambda ver: v(ver, setup={"kinds": ["Slip"]}); slip = {"kind": "Kind", "name": "Slip", "shape": "Kind/2", "mode": "refuse", "fields": {"n": {"type": "number", "required": True}}}
     def with_slip(ver):
         r = refusing(ver); r["records"].append({"key": "kind:Slip", "body": slip, "links": [{"kind": "in", "dst_key": "setup:notes/" + ver}], "grants": [SEE_ALL]}); return r

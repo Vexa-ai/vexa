@@ -177,6 +177,12 @@ CREATE FUNCTION core_changed_by_someone(n uuid) RETURNS boolean LANGUAGE sql STA
                              AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = c.src)
                              AND NOT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = c.src AND f.source = 'erase' AND f.body->>'op' = 'erase')))) $$;
 
+-- Whether record n is one an erase left that nobody may change for good: a tombstone's right to change it, and nobody else's.
+CREATE FUNCTION core_erase_locked(n uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.link l WHERE l.dst = n AND l.kind = 3 AND l.src <> n
+                    AND EXISTS (SELECT 1 FROM public.fact e WHERE e.node = l.src AND e.source = 'erase' AND e.body->>'op' = 'erase'))
+     AND NOT public.core_changed_by_someone(n) $$;
+
 -- Records an erase left that nobody may change for good: still read by whom they were, changed by nobody, the tombstone's right on them.
 -- locked counts them; timed, those of them nobody reads but by rights that end, so that no one reads them once the last runs out.
 CREATE FUNCTION core_stranded() RETURNS TABLE (locked bigint, timed bigint) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
