@@ -27,7 +27,7 @@ from .faults import UpstreamFault
 from .provider_base import (CALENDAR_WRITE_SCOPE, DRAFT_SCOPE, READ_SCOPE, ProviderError,  # noqa: F401
                             _NO_ANSWER, _address, _bearer, _fault_for_status)
 from .calendar_changes import calendar_event, event_id_for, write_calendar_event  # noqa: F401
-from .calendar_sync import calendar_changes  # noqa: F401
+from .calendar_sync import EVENTS as CALENDAR_EVENTS, calendar_changes, video_link  # noqa: F401
 
 CATALOG = {
     "custom_secret": {"label": "Custom secret", "method": "secret"},
@@ -35,10 +35,9 @@ CATALOG = {
     # ("Enable calendar changes"), asked for incrementally on top of the read grant.
     "google_calendar": {"label": "Google Calendar", "method": "oauth", "family": "google",
                         "scopes": ["https://www.googleapis.com/auth/calendar.events.readonly"],
-                        "grants": {"calendar_write": ["https://www.googleapis.com/auth/calendar.events"]}},
+                        "grants": {"calendar_write": [CALENDAR_WRITE_SCOPE]}},
     "google_email": {"label": "Gmail", "method": "oauth", "family": "google",
-                     "scopes": ["https://www.googleapis.com/auth/gmail.readonly",
-                                "https://www.googleapis.com/auth/gmail.compose"]},
+                     "scopes": [READ_SCOPE, DRAFT_SCOPE]},
 }
 AUTHORIZE = {"google": "https://accounts.google.com/o/oauth2/v2/auth"}
 TOKEN = {"google": "https://oauth2.googleapis.com/token"}
@@ -210,7 +209,7 @@ def read_account(provider, value, action, *, query="", message_id="", time_min="
     def get(url, params):
         try:
             with http.stream("GET", url, params=params,
-                             headers={"Authorization": "Bearer " + value["access_token"]}) as response:
+                             headers=_bearer(value)) as response:
                 if response.status_code in _PROVIDER_STATUS:
                     raise ProviderError(_PROVIDER_STATUS[response.status_code])
                 if response.status_code == 429:
@@ -307,7 +306,7 @@ def read_account(provider, value, action, *, query="", message_id="", time_min="
             raise ValueError()
     except ValueError:
         raise ProviderError("Use a timezone-qualified time range of at most one year") from None
-    data = get("https://www.googleapis.com/calendar/v3/calendars/primary/events",
+    data = get(CALENDAR_EVENTS,
                {"timeMin": time_min, "timeMax": time_max, "maxResults": limit, "singleEvents": "true",
                 "orderBy": "startTime", **({"pageToken": page_token} if page_token else {})})
     keep = ("id", "summary", "description", "start", "end", "location", "htmlLink", "status", "attendees",
@@ -320,7 +319,6 @@ def read_account(provider, value, action, *, query="", message_id="", time_min="
             row["web_url"] = link
         # THE CALL'S LINK: a Zoom added through Calendar's add-on lives only in
         # conferenceData — derived once here so "join this call" needs no pasted link
-        from credential_broker.calendar_sync import video_link  # noqa: PLC0415
         url = video_link(e)
         if url:
             row["meeting_url"] = url
@@ -475,7 +473,7 @@ def account_email(provider, value, *, http=None):
             with httpx.Client(timeout=10, follow_redirects=False) as session:
                 return account_email(provider, value, http=session)
         response = http.get("https://gmail.googleapis.com/gmail/v1/users/me/profile",
-                            headers={"Authorization": "Bearer " + value["access_token"]})
+                            headers=_bearer(value))
         if response.status_code != 200:
             return ""
         email = response.json().get("emailAddress", "")
