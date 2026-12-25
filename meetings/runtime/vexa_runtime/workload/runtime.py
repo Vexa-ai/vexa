@@ -297,7 +297,12 @@ class Runtime:
             self._emit(workload_id, RuntimeState.stopping)
         self._stop_reasons[workload_id] = reason
         h = self._handle_for(workload_id)                           # re-derives post-restart handles
-        if h is not None:
+        ended = self.backend.exit_code(h) if h is not None else None
+        if ended is not None:
+            # It had ended by itself before this stop: why it ended stands.
+            code = ended
+            reason = exit_reason(code, isinstance(self.backend, TellsOomKill) and self.backend.oom_killed(h))
+        elif h is not None:
             self.backend.terminate(h)                               # graceful SIGTERM + grace window
             deadline = time.time() + self.grace_sec
             while self.backend.exit_code(h) is None and time.time() < deadline:

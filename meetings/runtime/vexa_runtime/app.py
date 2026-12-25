@@ -66,15 +66,15 @@ def create_app(
 
 def delivery(runtime: Runtime, queue: CallbackQueue, callback_secret: str) -> Callable[[RuntimeEvent], None]:
     """The event handler: look up the workload's `callbackUrl` and hand the event to the queue, which
-    signs it at each attempt and retries until it is accepted. A workload with no `callbackUrl` has nobody
-    to tell."""
+    sends it from its own thread, signs it at each attempt and retries until it is accepted. A workload
+    with no `callbackUrl` has nobody to tell."""
     queue.sign = lambda url, event: {SIGNATURE_HEADER: sign_callback(callback_secret, event, url, int(time.time()))}
 
     def deliver(event: RuntimeEvent) -> None:
         record = runtime.store.get(event.workloadId)
         url = record.spec.callbackUrl if record else None
         if url:
-            queue.enqueue(url, event.model_dump(exclude_none=True))
+            queue.post(url, event.model_dump(exclude_none=True))
 
     return deliver
 
