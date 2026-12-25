@@ -259,6 +259,16 @@ async def test_sink_blocked_url_never_touches_transport():
     assert t.calls == 0
 
 
+async def test_sink_dials_the_address_it_checked():
+    t = ScriptedTransport()
+    sink = WebhookSink(transport=t, resolver=_PUBLIC)
+    env = build_envelope("meeting.completed", {"meeting": {"id": 1}})
+    res = await sink.deliver("  https://hooks.example.com/vexa\n", env, SECRET,
+                             events_config={"meeting.completed": True})
+    assert res.status != "blocked", res
+    assert [r["url"] for r in t.received] == ["https://hooks.example.com/vexa"]
+
+
 def test_ssrf_toctou_connect_time_pinning_present():
     # WH2 FIXED: the guard no longer returns a bare re-resolvable hostname URL string. It
     # returns a PinnedURL (a connection-safe handle) carrying the resolved-and-validated IP(s),
