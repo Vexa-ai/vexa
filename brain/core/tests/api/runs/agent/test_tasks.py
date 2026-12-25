@@ -190,6 +190,23 @@ class TaskTest(unittest.TestCase):
                     with self.assertRaises(ListenerRefused):
                         assignment.verify()
 
+    def test_a_lost_race_is_named(self):
+        assignment = Assignment(self.agent, "task", "target", self.policy, lambda *a: None)
+        assignment.read.add("task")
+        for refusal in (dict(status=409, error="stale edit", reason="stale_revision", current_rev=9),
+                        dict(status=409, error="stale edit", reason="stale_revision"),
+                        dict(status=403, error="not allowed", reason="not_allowed")):
+            self.core.mcp.handle = lambda *a, refusal=refusal, **kw: {"result": {"isError": True, "structuredContent": refusal}}
+            with self.subTest(refusal=refusal):
+                said = assignment.rpc("update_item", dict(id="a", rev=8))
+                self.assertTrue(assignment.failed)
+                if refusal["reason"] == "stale_revision":
+                    self.assertEqual(set(said), {"error", "reason"})
+                    self.assertEqual(said["reason"], "stale_revision")
+                    self.assertIn("Read it again", said["error"])
+                else:
+                    self.assertEqual(said, {"error": "No committed result. Check the arguments and try again."})
+
     def test_wrong_lease(self):
         self.core.toolsession.lease_of = lambda *a: {"job":"another"}
         with self.assertRaises(ListenerRefused):

@@ -132,6 +132,10 @@ class Assignment:
         if reply["isError"] or args.get("dry_run"):
             self.failed = True
             self.received = False
+            refusal = reply.get("structuredContent") or {}
+            if refusal.get("reason") == "stale_revision":
+                return {"error":"No committed result: the record changed after it was read. Read it again with get_node "
+                                "and change only what the task needs.", "reason":"stale_revision"}
             return {"error":"No committed result. Check the arguments and try again."}
         value = reply["structuredContent"]
         if self.effects:
