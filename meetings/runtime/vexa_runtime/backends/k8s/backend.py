@@ -93,6 +93,8 @@ class K8sBackend:
         self._exited: dict[str, int] = {}
         # Those of them the kernel killed over their memory limit.
         self._oom: set[str] = set()
+        # Pods this backend deleted to stop them, whose exit is not observed yet: their going is the stop.
+        self._stopping: set[str] = set()
         # Which runtime this is (the Helm release). Every Pod it spawns carries it, and adoption
         # selects on it.
         self._instance = (instance if instance is not None else os.environ.get(INSTANCE_ENV, "")).strip() or "default"
@@ -192,6 +194,7 @@ class K8sBackend:
             self._mount_bot_keys(pod)
         self._exited.pop(name, None)
         self._oom.discard(name)
+        self._stopping.discard(name)
         try:
             self._create(name, workload_id, pod, secret_name, hidden)
             return WorkloadHandle(id=workload_id, impl=name)
@@ -366,7 +369,17 @@ class K8sBackend:
             log.warning("get pod %s: %s; its state is unknown, asked again on the next poll", name, exc)
             return None
         if code_http == 404:
-            return 0                                     # gone (deleted/never-found) → no longer running
+            if name in self._stopping:
+                # This backend deleted it to stop it: its going is the stop it was asked for.
+                self._stopping.discard(name)
+                self._exited[name] = 0
+                return 0
+            # Gone with no exit seen: a lost node, or a delete by someone else (another runtime instance
+            # during a rollout too). Whether it finished its work cannot be known, so it does not read as
+            # a clean exit.
+            log.info("pod %s is gone and its exit was never observed; it is taken as failed", name)
+            self._exited[name] = 1
+            return 1
         if code_http != 200:
             # A 5xx or a refusal says nothing about the Pod: reporting it gone (exit 0) would end a
             # live workload's record during a short API outage. Unknown is "still running".
@@ -395,6 +408,7 @@ class K8sBackend:
         # The exit is now observed (the kernel records it from this answer): the finished Pod is
         # removed so finished workloads do not pile up, and its code is kept for later polls.
         self._exited[name] = code
+        self._stopping.discard(name)
         self._delete_pod(name)
         return code
 
@@ -403,10 +417,13 @@ class K8sBackend:
         return h._impl in self._oom  # type: ignore[attr-defined]
 
     def terminate(self, h: WorkloadHandle) -> None:      # graceful: SIGTERM + grace, then SIGKILL
+        self._stopping.add(h._impl)  # type: ignore[attr-defined]
         self._delete_pod(h._impl, grace_sec=stop_grace_sec())  # type: ignore[attr-defined]
 
     def kill(self, h: WorkloadHandle) -> None:           # force: immediate SIGKILL + drop the object
+        self._stopping.add(h._impl)  # type: ignore[attr-defined]
         self._delete_pod(h._impl, grace_sec=0)  # type: ignore[attr-defined]
 
     def cleanup(self, h: WorkloadHandle) -> None:
+        self._stopping.discard(h._impl)  # type: ignore[attr-defined]
         self._delete_pod(h._impl, grace_sec=0)  # type: ignore[attr-defined]
