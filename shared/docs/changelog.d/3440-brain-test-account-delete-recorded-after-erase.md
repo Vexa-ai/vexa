@@ -1,0 +1,1 @@
+- **A test account's delete is recorded on its owner only once the account is really erased.** A delete that fails no longer leaves a record on the owner saying it was deleted.
