@@ -1,4 +1,4 @@
-# What ./check and its stand need (./check refuses with FAIL deps while one is missing); the pins of shared/deploy/pyproject.toml,
+# What shared/checks/check and its stand need (while one is missing, its checks are not run and it names this file); the pins of shared/deploy/pyproject.toml,
 # and jsonschema (shared/checks/gates/contractgoldens) at the version ../broker/uv.lock resolves.
 psycopg==3.3.9
 psycopg-binary==3.3.9

@@ -722,7 +722,6 @@
    "broker": 5,
    "changes": 1,
    "connect": 3,
-   "design": 1,
    "draft": 10,
    "ends": 2,
    "hold": 5,
@@ -1112,7 +1111,6 @@
    "calendar": 6,
    "changes": 1,
    "channel": 2,
-   "design": 1,
    "draft": 2,
    "email": 2,
    "gmail": 6,
@@ -1372,7 +1370,6 @@
    "hold": 1,
    "human": 3,
    "mail": 5,
-   "moved": 1,
    "never": 2,
    "our": 1,
    "prompt": 1,
@@ -1423,7 +1420,6 @@
    "package": 1,
    "page": 1,
    "rate": 1,
-   "retires": 1,
    "sync": 1,
    "test": 1,
    "token": 15,
@@ -2520,9 +2516,6 @@
    "seen": 1,
    "takes": 1
   },
-  "core/api/language/paths.py": {
-   "never": 1
-  },
   "core/api/language/repeats.py": {
    "account": 1,
    "join": 2,
@@ -3181,8 +3174,7 @@
    "ask": 1,
    "asked": 1,
    "job": 1,
-   "mcp": 1,
-   "module": 1
+   "mcp": 1
   },
   "core/api/runs/agent/live_notes.py": {
    "connect": 1,
@@ -5660,7 +5652,6 @@
    "moved": 1,
    "never": 2,
    "page": 1,
-   "row": 1,
    "rule": 1,
    "takes": 1,
    "triggers": 1
@@ -5725,7 +5716,7 @@
    "hold": 4,
    "job": 28,
    "makes": 2,
-   "mcp": 3,
+   "mcp": 2,
    "meet": 1,
    "meeting": 3,
    "model": 1,

@@ -23,7 +23,6 @@ NOTHING = ": nothing done"   # the last words of a NothingDone's text; its run's
 NOTHING_WORD = "nothing to do"
 def resume_kind(node, mid):   # the kind of the cursor fact kept per for_each node and mapping (a mapping's next.resume)
     return "cursor:%s:%s" % (node, mid)
-REDUCE_BATCH = 50   # ids in one read of linked nodes: records/nodes.py NODES_MAX
 ONE_CALL = {"request": "request", "map": "map_hook", "reduce": "reduce_step", "agent": "agent"}   # actions run by one method of the Worker
 OUTSIDE = ("request", "fetch_url", "keep_file_from", "agent")   # steps that reach outside the brain: never run again after a 409
 STALE = "conflict: the target's revision changed between the step's read and its write, twice"   # reason word "conflict"

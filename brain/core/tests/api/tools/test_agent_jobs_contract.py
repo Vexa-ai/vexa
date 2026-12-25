@@ -32,7 +32,6 @@ import time
 from core.tests import client
 from core.tests.api.stand_in import library
 import glob, http.client, importlib.abc, importlib.machinery, io, json, os, sys, types
-HERE = os.path.join(BRAIN, "core", "tests", "mcp")
 
 
 class _Stub(importlib.abc.MetaPathFinder, importlib.abc.Loader):   # as test_tool_door.py: server.py loads with no database driver
@@ -51,7 +50,7 @@ os.environ.setdefault("BRAIN_OPERATOR", "00000000-0000-0000-0000-000000000000")
 from jsonschema import Draft202012Validator
 
 C = client.Checks()
-V1 = os.path.join(HERE, "..", "..", "..", "shared", "contracts", "agent-jobs.v1")
+V1 = os.path.join(BRAIN, "shared", "contracts", "agent-jobs.v1")
 SCHEMA = json.load(open(os.path.join(V1, "agent-jobs.schema.json")))
 GOLDEN = [json.load(open(g)) for g in sorted(glob.glob(os.path.join(V1, "golden", "*.json")))]
 def named(part, verdict="accept"): return [g for g in GOLDEN if g["verdict"] == verdict and g["schema"].endswith("/" + part)]

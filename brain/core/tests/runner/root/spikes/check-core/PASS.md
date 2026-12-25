@@ -1,6 +1,6 @@
-# check · the promoted core
+# check-core · every core test on a fresh stand
 
-**Question.** Does everything promoted into `core/` hold, from fixtures, on a fresh stand?
+**Question.** Does everything in `core/` hold, from fixtures, on a fresh stand?
 
 **Pass line.** Every test in `core/tests/` passes: every check in every file holds. One failing check fails the whole run.
 

@@ -65,5 +65,5 @@ role `research`, and only when the person has neither that nor a `default` for t
 
 ## Its tests
 
-Each side is held to the examples without the other: `core/api/agent/tests/agent_jobs_contract_test.py` for the agent and
-`core/tests/mcp/agent_jobs_contract_test.py` for the core. The tools themselves are declared by packages, which are not here.
+Each side is held to the examples without the other: `core/tests/api/runs/agent/test_agent_jobs_contract.py` for the agent and
+`core/tests/api/tools/test_agent_jobs_contract.py` for the core. The tools themselves are declared by packages, which are not here.

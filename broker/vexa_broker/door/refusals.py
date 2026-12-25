@@ -2,7 +2,7 @@
 ``Error.reason``).
 
 The sentence in ``detail`` is for a person; ``reason`` is for the program in between (agent-api, and
-through it the agent and the Connections panel), which must tell three cases apart:
+through it the agent and the Connections panel), which must tell these cases apart:
 
 * ``store_unavailable`` — the credential store does not answer, or refuses this broker (an expired
   or revoked store token, a wrong key). An outage of this deployment: reconnecting cannot help,
@@ -13,8 +13,7 @@ through it the agent and the Connections panel), which must tell three cases apa
   (an ``UpstreamFault``). Reconnecting does not help.
 * ``sensor_grant_required`` — a sensor read for a person who has given flows' sensors no live grant
   on that calendar (none, revoked or expired). The person grants it in chat; reconnecting does not help.
-
-* ``route_not_served``: this deployment does not have the route (404); the operator sets
+* ``route_not_served`` — this deployment does not have the route (404); the operator sets
   ``VEXA_CONNECTIONS_ROUTES=own`` when a service of their own calls it. It says nothing about what is kept.
 
 A refusal's reason is decided from its sentence, and only the sentences listed in ``RECONNECT``

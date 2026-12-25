@@ -53,18 +53,18 @@ def signal(files_of, name, bodies, ceilings=None):
     return out
 
 
-def said(name, field):
+def said(name, answer):
     """what signal() answered, as one line for a person"""
-    if "error" in field:
-        return "schema %s: not checked (%s)" % (name, field["error"])
-    line = "schema %s: " % name + " · ".join("%s %d" % (check, field["found"][check]) for check in CHECKS)
-    if "ceilings" in field:
-        return line + " · " + field["ceilings"]
-    if "above" not in field:
+    if "error" in answer:
+        return "schema %s: not checked (%s)" % (name, answer["error"])
+    line = "schema %s: " % name + " · ".join("%s %d" % (check, answer["found"][check]) for check in CHECKS)
+    if "ceilings" in answer:
+        return line + " · " + answer["ceilings"]
+    if "above" not in answer:
         return line + " · no ceilings beside the packages"
-    if not field["above"]:
+    if not answer["above"]:
         return line + " · within the ceilings"
-    places = ["%s %s" % (check, place) for check, found in field["above"].items() for place in found]
+    places = ["%s %s" % (check, place) for check, found in answer["above"].items() for place in found]
     more = " and %d more" % (len(places) - SHOWN) if len(places) > SHOWN else ""
     return line + " · above the ceiling: " + ", ".join(places[:SHOWN]) + more
 

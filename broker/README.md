@@ -18,7 +18,7 @@ to read what is kept here.
 
 | Direction | Neighbour | Via | What crosses |
 |---|---|---|---|
-| consumes | brain-api (`brain/core/api/connections.py`) | `credential-broker.v1`, role `human` | connections started, listed, disconnected, deleted; a person's leave for a sensor |
+| consumes | brain-api (`brain/core/api/connections/`) | `credential-broker.v1`, role `human` | connections started, listed, disconnected, deleted; a person's leave for a sensor |
 | consumes | brain-api and the worker | `broker.v1`, signed with the core's key | a call of a Connection under a person's Grant: the answer only |
 | consumes | brain-api, for an automation | `credential-broker.v1`, role `sensors` | the changes of a calendar a person gave leave for |
 | consumes | a service that keeps keys here | `held-connections.v1`, signed; a launched program's ticket | the kept key, to the service or program it belongs to |

@@ -1,5 +1,5 @@
 #!/bin/bash
-# core/api/stand-up.sh  — the working version's dev stand on the build host (T0, throwaway).
+# core/api/stand-up.sh — a stand on one machine: a database and this API, for the checks that need them.
 #   core/api/stand-up.sh db      a long-lived limited Postgres (container core-state-1120-api, self-destructs after MAXLIFE),
 #                                database `brain`: core/sql installed, fixture core-company loaded (its `root` made "all":
 #                                the stand-only bootstrap stand-in; a real install names FIRST_OPERATOR_EMAIL instead)
@@ -56,5 +56,5 @@ case "${1:-}" in
   down)
     [ -f "$RUN/api.pid" ] && kill "$(cat "$RUN/api.pid")" 2>/dev/null || true
     docker rm -fv $C >/dev/null 2>&1 || true;;
-  *) sed -n 2,12p "$0";;
+  *) sed -n 2,9p "$0";;
 esac

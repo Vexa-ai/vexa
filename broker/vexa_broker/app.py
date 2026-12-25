@@ -33,13 +33,13 @@ from fastapi.responses import JSONResponse
 from .door import assertion, identity_token
 from . import assemble, bots, routes as route_table
 from .connect import accounts as routes_connections, grant, own_key as own_keys
-from .google import providers, routes_sensors
+from .google import routes_sensors
 from .held import door as routes_held
 from .hooks import receive as routes_hooks
 from . import own_caller
 from .calls import request as routes_request
 from .broker import Broker, route_of, shared, signed_session, unwatched
-from .outside.faults import UpstreamFault
+from .outside.faults import ProviderError, UpstreamFault
 from .obs import TraceMiddleware, log_event, set_session
 from .door.refusals import OWN_ROUTE, ReasonedError, refusal_reason
 from .store import StoreUnavailable
@@ -82,7 +82,7 @@ def create_app(broker: Broker, routes: str, door=None) -> FastAPI:
         # `reason` is the caller's to act on (`door/refusals.py`); `detail` stays the person's sentence.
         return JSONResponse({"detail": exc.detail, "reason": exc.reason}, exc.status_code)
 
-    @app.exception_handler(providers.ProviderError)
+    @app.exception_handler(ProviderError)
     async def provider_refusal(request, exc):
         # The person can act on it (reconnect, grant a permission, fix an argument).
         b.refused("provider", "refused", route_of(request.url.path))
@@ -120,7 +120,7 @@ def create_app(broker: Broker, routes: str, door=None) -> FastAPI:
             person = {}
             if claims["role"] in ("agent", "git"):
                 person = b.person_signed(request.headers.get(identity_token.HEADER, "").strip(), claims["actor"])
-            # THE SESSION IS THE GATEWAY'S WORD (Vexa-ai/vexa#1783). A worker's signed identity names
+            # The session is the gateway's word. A worker's signed identity names
             # the unit its delegation was minted for; the assertion must audit under that unit and no
             # other, so `audit.session` joins to the logs of the chat or job that used the credential.
             unit = signed_session(person)

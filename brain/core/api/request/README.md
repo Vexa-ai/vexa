@@ -29,7 +29,7 @@ request/
   caller_tokens.py     The signed token that names a caller: made, and checked
   context.py           What is known of the caller for this request's thread: the session's class, its agent and its bounds
   errors.py            A refusal with its status and reason, and the database's own errors said as refusals
-  held.py              Requests that go on after their thread has returned: a socket kept for a stream, and an answer that another thread gives later
+  held.py              Sockets the server leaves open after their request's thread returns, for a stream
   postgres.py          The pool of connections, and what a statement waited for
   public_address.py    Whether an address is on the open internet: the one test for every outbound call to a host a caller named
   query.py             The parameters of a request's address: a yes or no, a list of names, a whole number

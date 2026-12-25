@@ -85,7 +85,7 @@ VEXA_CONNECTIONS_AGENT_KEY_FILE=/run/vexa-connections/agent/key
 VEXA_CONNECTIONS_HUMAN_KEY_FILE=/run/vexa-connections/human/key
 VEXA_CONNECTIONS_GIT_KEY_FILE=/run/vexa-connections/git/key
 VEXA_CONNECTIONS_SENSORS_KEY_FILE=/run/vexa-connections/sensors/key
-VEXA_CONNECTIONS_IDENTITY_PUBLIC_KEY_FILE=/run/vexa-identity/public/key.pem
+VEXA_GATEWAY_IDENTITY_PUBLIC_KEY_FILE=/run/vexa-identity/public/key.pem
 ```
 
 The state directory and the store key of release 0.15 are read as they are, and that release reads what is written here.

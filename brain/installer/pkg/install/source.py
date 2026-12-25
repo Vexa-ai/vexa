@@ -7,11 +7,11 @@ import os
 import subprocess
 
 from pkg import released_copy
+from pkg.corepath import INSTALLER
 from pkg.read import Refused, files as read_files
 
 from . import boundary
 
-INSTALLER = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))      # brain/installer
 
 
 def source_of(folder) -> dict:

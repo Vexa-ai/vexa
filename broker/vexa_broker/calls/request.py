@@ -2,7 +2,7 @@
 
 Mounted only in the brain route profile. No X-Vexa-Assertion: the request's own Ed25519 signature
 (`Brain-Signature: ed25519=<base64url>` over the exact body bytes, the core's key) is its only
-credential, checked here like a hook's (`app.REQUEST_PATH`). Then, in order:
+credential, checked here like a hook's (`app._signed_in_the_call`). Then, in order:
 
 1. the body is a broker.v1 `request` (closed object, uuids, v=1) and `sent_at` is within 60 s;
 2. a kept answer for this request_id (ok or refused, 24 h) is answered again and nothing is called;
@@ -278,12 +278,12 @@ class Door:
         self._seen_sigs: dict[str, float] = {}
         self._swept = 0.0
         self.connect: Any = None          # gmail_connect.GrantConnect, when connect is configured
-        self.connections: Any = None      # connections.Connections: the vouched Connections read from the core
+        self.connections: Any = None      # connections/catalog.Connections: the vouched Connections read from the core
         self.keys: Any = None             # grants.KeptKeys: persons' keys kept under their Grants' ids
         self.service_keys = ""       # the directory holding service Connections' own keys (calls/service.py); "": none, so each is refused
         self.sign_in: Any = None          # sign_in.SignIn: a Grant's sign-in for a Connection with a sign-in block
         self.hooks: Any = None            # connection_hooks.ConnectionHooks: the person's hook of a Connection, for a call's {hook.*} places
-        self.e2e: Any = None              # e2e_account.E2EAccounts: the operator's end-to-end test accounts; None: off
+        self.e2e: Any = None              # e2e/account.E2EAccounts: the operator's end-to-end test accounts; None: off
 
     def verify(self, raw: bytes, header: str, pq: str = "") -> dict:
         from cryptography.exceptions import InvalidSignature

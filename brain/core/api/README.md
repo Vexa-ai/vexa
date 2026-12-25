@@ -29,8 +29,8 @@ does not exist.
 
 ## The tree
 
-Each folder stands only on those above it in this list. When a lower folder needs something of a higher one, it names it in its
-`above.py`, and `server/wiring.py` hands it in at the start. The code check (`shared/checks/gates/codegate`) holds this.
+The list goes from the ground up: each folder stands only on those before it. When a folder needs something of one after it, it
+names it in its `above.py`, and `server/wiring.py` hands it in at the start. The code check (`shared/checks/gates/codegate`) holds this.
 
 ```
 api/

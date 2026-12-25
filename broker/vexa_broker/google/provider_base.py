@@ -1,8 +1,8 @@
 """What every provider adapter shares: the refusal a person can act on, the upstream-fault mapping,
 the bearer header, the single-address check, and the Gmail scopes the brain's Grants are held to.
 
-Split out of `providers.py` so the calendar sensor (`calendar_sync.py`) and the brain's Gmail calls
-(`brain_gmail.py`) import one definition; `providers` re-exports the names its callers use.
+The calendar sensor (`calendar_sync.py`) and the brain's Gmail calls
+(`brain_gmail.py`) import it from here; `providers` re-exports the names its callers use.
 """
 from __future__ import annotations
 

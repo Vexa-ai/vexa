@@ -22,6 +22,3 @@ Who sees and changes what, and who may change that. The rules are in [`core/sql/
 - `rules_shadow.py`: rules that are not switched on change nothing and are only counted
 - `saved.py`: an answered write is on the disk; switching that off is refused, but for one route the test records
 - `who_sees.py`: what each person sees is what a plain walk over the links says
-
-What is known to be wrong today. Each of these fails until the defect is put right:
-

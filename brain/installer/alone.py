@@ -122,10 +122,10 @@ def try_package(name, root):
     brain, wrong = installed(list(parts), root)
     if wrong:
         return wrong
-    for person in sorted({tool["as"] for tool in case["tools"]} or {"ann"})[:1]:
-        brain.put(case["records"], case["links"], person)
+    person = min({tool["as"] for tool in case["tools"]} or {"ann"})
+    brain.put(case["records"], case["links"], person)
     tools = {body["name"]: body for held in parts.values() for body in held.values() if body.get("kind") == "Tool"}
-    return wrong + differs_in_pages(parts, case) + differs_in_tools(brain, tools, Outside(case["outside"]), case["tools"])
+    return differs_in_pages(parts, case) + differs_in_tools(brain, tools, Outside(case["outside"]), case["tools"])
 
 
 def main(args):

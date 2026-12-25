@@ -9,6 +9,9 @@ from core.api.request import postgres
 from core.api.request import time_bound
 from core.api.runs import figures
 
+READY_STALE_S = 3.0   # the listener ticks 4 times a second; no answer for this long and the pod is not ready
+
+
 def readyz():
     """(status, body): the change listener is connected and its last tick answered within READY_STALE_S (records/listener.py), and,
     when BRAIN_SCHEMA_SEQ is set (deploy/), the recorded schema step runs this code. Nothing here waits on the request pool: the
@@ -36,6 +39,3 @@ def readyz():
     ok = bool(r) and r[0] >= int(want) and (r[1] if r[1] is not None else r[0]) <= int(want)
     body = dict({"ok": ok, "schema": r[0] if r else None, "compat_min": r[1] if r else None, "code_step": int(want)}, **seen)
     return (200 if ok else 503), body
-
-
-READY_STALE_S = 3.0   # the listener ticks 4 times a second; no answer for this long and the pod is not ready

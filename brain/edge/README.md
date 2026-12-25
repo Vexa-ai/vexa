@@ -22,7 +22,7 @@ https://brain.example.test
 For example: a mail service posts an event to `https://brain.example.test/hooks/hk_1`.
 
 1. TLS ends here. The Host must be the name the handshake asked for, else 421. Plain http is sent to https with 308.
-2. The body may hold 256 KB. An agent's call (`POST /mcp`) and an install of packages (`POST /v1/apply`) may hold 8 MiB each, any other request 4 MB; over that, 413.
+2. A body sent to the Broker may hold 256 KB. An agent's call (`POST /mcp`) and an install of packages (`POST /v1/apply`) may hold 8 MiB each, any other request 4 MB; over that, 413.
 3. What the client says of its own address is dropped. Edge writes `X-Forwarded-For` itself, from the connection. `CF-Connecting-IP`
    goes on, since the Core counts sign-in attempts by it: behind no such proxy, a client can choose what it is counted by.
 4. The path is decoded, cleaned and compared without case. The first rule that matches answers: here, the Broker.

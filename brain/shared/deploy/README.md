@@ -7,17 +7,17 @@ which proves install, seed, tests, upgrade, rollback in a local, resource-limite
 
 | Piece | What it is |
 |---|---|
-| `../../core/Dockerfile` | Python 3.12 slim + postgresql-client; psycopg 3.3.9, psycopg-pool 3.3.3, cryptography 51.0.1 pinned. Non-root (uid 10001). No secret inside. One entry (`run/entry`) with roles `api` (default; the worker is a thread inside it, core/api/runs/worker.py), `migrate`, `verify`. Nothing in the image runs code from the brain. |
+| `../../core/Dockerfile` | Python 3.12 slim + postgresql-client, and the packages of `pyproject.toml`, locked in `uv.lock`. Non-root (uid 10001). No secret inside. One entry (`run/entry`) with roles `api` (default; the worker is a thread inside it, core/api/runs/worker.py), `migrate`, `verify`. Nothing in the image runs code from the brain. |
 | `run/migrate` + `sql/bookkeeping.sql` + `core/sql/steps/` | Installs `core/sql` on an empty database, or moves it forward. Bookkeeping is a table `brain_deploy.schema_version(seq, sql_sha, build, applied_at)` in its own schema, not in core/sql; the app role may only read it. The image's step is the last line of `core/sql/steps/ledger`, and `core/sql/create-database.sh --hash` gives the hash of its files. Refuses: a database ahead of the image (no downgrade), the same step with another core/sql hash (core/sql changed without a new step), a core installed without a record, a missing `core/sql/steps/<n>.sql`. |
 | `run/verify` | Runs every `public.core_*_check()` present in the database at run time (the prepared tables and their checks are listed in `core/sql/reading/prepared.sql`; each returns the count of rows that differ from a rebuild). Non-zero exit and a named FAULT on any non-zero count or error. |
 | `helm/charts/brain/` | Generic. `brain-api` Deployment (2 replicas, rolling update maxUnavailable 0, preStop drain, `/healthz` liveness, `/readyz` readiness), Service, `brain-migrate` Job as pre-install/pre-upgrade hook, `brain-verify` CronJob. No worker Deployment: the worker is a thread inside brain-api: it starts only when `api.operator` (`BRAIN_OPERATOR`, the operator id migrate prints) is set, and runs while the core setting `worker_on` is true, its default (`POST /v1/setting`, schema step 54). Only references to Secrets; requests and limits on everything; read-only root filesystem, no privileges. |
-| `proofs/postgres-local.yaml` | THROWAWAY Postgres for the proof only, with the I4 rules: databases identity, meetings, state; logins identity_app, meetings_app, core_app, each CONNECTION LIMIT 40; CONNECT revoked from PUBLIC on all three plus postgres and template1; its own pg_hba (each login reaches only its database). No volume. |
+| `proofs/postgres-local.yaml` | THROWAWAY Postgres for the proof only, with the isolation rules: databases identity, meetings, state; logins identity_app, meetings_app, core_app, each CONNECTION LIMIT 40; CONNECT revoked from PUBLIC on all three plus postgres and template1; its own pg_hba (each login reaches only its database). No volume. |
 | `proofs/chart.sh` | The proof, one command (below). |
 | `proofs/ops.sh` | Operations on the deployed core, one subcommand each: backup/restore, live upgrade with a schema step, rollback, restart under load, planted fault. |
 | `proofs/loadloop.py` | PROOF ONLY in-cluster load: reads, and writes as one batch {node with a client-chosen id, one fact}; a failed write is retried with the same id (409 then GET = confirmed, never written twice). |
 | `proofs/test/step.sql` | PROOF ONLY step (an additive column on `fact`), added after the last one only with `--build-arg TEST_STEP=1` (`ops.sh images`). |
 | `../checks/gates/schema_steps.sh` | Fails when core/sql changed without a step (§ Schema steps). |
-| `core/api/server/app.py` (outside deploy/) | `/healthz` (process up, API version, image build label), `/readyz` (database answers and `brain_deploy.schema_version` holds `BRAIN_SCHEMA_SEQ`; without that env only the database), `BIND_HOST` (default 127.0.0.1 as before; the image sets 0.0.0.0). Nothing else changed. |
+| `core/api/server/app.py` (outside deploy/) | `/healthz` (process up, API version, image build label), `/readyz` (database answers and `brain_deploy.schema_version` holds `BRAIN_SCHEMA_SEQ`; without that env only the database), `BIND_HOST` (default 127.0.0.1; the image sets 0.0.0.0). |
 
 ## What a real install provides
 
@@ -30,7 +30,7 @@ which proves install, seed, tests, upgrade, rollback in a local, resource-limite
 - Secret `secrets.migrateDsn` (key `dsn`): a role that may install the core: a superuser, or a role that holds CREATEROLE, CREATEDB and BYPASSRLS and owns the database (`core/sql/logins.sql` creates roles and changes the database owner). Also used by verify (the check functions are not granted to core_app).
 - Secret `secrets.signerPub` (key `signer.pub`): identity's Ed25519 public key.
 - `api.panelOrigin`: the panel's public origin.
-- The Postgres server itself, with the I4 rules applied by whoever runs it (`postgres-local.yaml` shows them).
+- The Postgres server itself, with the isolation rules applied by whoever runs it (`postgres-local.yaml` shows them).
 - **Durable commits (install requirement).** The server runs `synchronous_commit = on` in its own configuration. `core/sql/access/saved.sql` refuses at COMMIT (VX003) any write whose transaction turned it weaker by SET, SET LOCAL, set_config, the connection's options or a role/database default (`core/tests/12_durable.py`). One route stays open and Postgres has no way to close it: `SET CONSTRAINTS ALL IMMEDIATE`, write, then `SET LOCAL synchronous_commit = off`. So: only brain-api holds the `core_app` login (its Secret is read by nothing else), and brain-api never issues `SET synchronous_commit`, `set_config('synchronous_commit', …)` or `SET CONSTRAINTS`.
 
 Stand-only, never in production: `devMockSignin.*` (the API mints tokens with a stand-in key and serves the webapp origin) and `migrate.bootstrapFixture` (loads `shared/stand/fixtures/core-company` on a fresh install; its `root` becomes "all"). A real install sets **`migrate.firstOperatorEmail`** (required on a fresh install: the first operator's address): migrate runs `core/sql/create-database.sh`, whose `first-operator.sql` makes a new operator id (printed), its node, "all" and the operator's group with the operator its creator and first member, records the address as the core setting `operator_email`, and writes the default Limits record at `operator:limits` (shared/contracts/limits.v1), nothing else. Migrate prints the id in its log, on the line `migrate: first operator <id> named by <address>` (the log of the migrate Job, or of the release's Job with `migrate.hook: false`). That id is brain-api's `api.operator` (its worker), set in the release after the first; until then brain-api runs without its worker. When the same release makes the database, `migrate.hook: false` runs the first migrate as a Job of the release instead of before it; packages then land as the operator.
@@ -39,7 +39,7 @@ Stand-only, never in production: `devMockSignin.*` (the API mints tokens with a 
 
 Only brain-api connects to the `state` database as `core_app`; no person, tool or other service gets a direct database connection. Reason: the stream delay limit. A long transaction holds stream events back. Step 7 bounds this at about 30 s for `core_app` (statement_timeout 30 s, idle-in-transaction 5 s); for any other direct client it is unbounded.
 
-What enforces it today: CONNECT revoked from PUBLIC on every database, its own login per module with CONNECTION LIMIT 40, and pg_hba letting each login reach only its own database (I4; `shared/deploy/proofs/postgres-local.yaml` shows the rules); the `core_app` Secret is referenced only by brain-api's Deployment.
+What enforces it today: CONNECT revoked from PUBLIC on every database, its own login per module with CONNECTION LIMIT 40, and pg_hba letting each login reach only its own database (`shared/deploy/proofs/postgres-local.yaml` shows the rules); the `core_app` Secret is referenced only by brain-api's Deployment.
 What does not: anyone who holds the `core_app` password or the migrate role can still connect directly, and nothing caps the migrate role's transaction. That rests on who can read those Secrets (Kubernetes RBAC in the namespace) and on the database's network reach (only the cluster). Neither is checked by our deploy/.
 
 ## Schema steps
@@ -152,10 +152,10 @@ The Postgres server that holds `state` runs with `wal_level=replica`, `archive_m
 
 ## Operating rule: database memory stays above the hot data
 
-A4 is an accepted cost for rollout: on the real disk, a cold page read is 51.8 ms p95 with 1 caller but 249 ms with 32, because the volume queues (`spikes/a4-larger-than-memory/RESULT.md` § Real cluster). Rule: size Postgres memory (shared_buffers plus the OS page cache) above the data that is read hot, so pages are served from memory and cold reads stay rare.
+On a real disk, a cold page read is 51.8 ms p95 with 1 caller but 249 ms with 32, because the volume queues (`spikes/a4-larger-than-memory/RESULT.md` § Real cluster). Rule: size Postgres memory (shared_buffers plus the OS page cache) above the data that is read hot, so pages are served from memory and cold reads stay rare.
 
 The numbers to watch:
-- **Cache hit ratio** for the `state` database: `blks_hit / (blks_hit + blks_read)` from `pg_stat_database`, as a rate over a window. Act when it falls below about 99 % (LEAN: not measured as a line).
+- **Cache hit ratio** for the `state` database: `blks_hit / (blks_hit + blks_read)` from `pg_stat_database`, as a rate over a window. Act when it falls below about 99 %.
 - **Data size against memory:** `pg_database_size('state')` against the Postgres pod's memory.
 
 brain-api shows both at `GET /ops/counters` (operator only; `core/api/server/counters.py`). Set `BRAIN_PG_MEMORY` on the API to the Postgres pod's memory, or the size ratio shows as missing.
@@ -174,7 +174,7 @@ servers and Postgres minor versions, and can be restored into a fresh server and
 
 Build alone: `docker build -f core/Dockerfile --build-arg BRAIN_BUILD=<label> -t brain:<label> .` from `brain/`.
 
-## Broker R2 · OAuth from the Connection (calendar as data)
+## Broker · OAuth clients
 
 The broker no longer carries a provider catalog: a person's grant is made, refreshed and named only from the running Connection
 whose `credential.provider` is the row's store name, by its `credential.oauth2` block, held to its client's allow-list in
@@ -196,10 +196,10 @@ Another client (`microsoft`, Microsoft Graph for Outlook mail and calendar) need
 the image for each Connection name on graph.microsoft.com.
 
 No longer read, remove: `VEXA_CONNECTIONS_GOOGLE_CALENDAR_CLIENT_ID`, `VEXA_CONNECTIONS_GOOGLE_CALENDAR_CLIENT_SECRET`.
-Still read (mail Grants and sign-in, until 3c): `VEXA_CONNECTIONS_GOOGLE_CLIENT_ID`, `VEXA_CONNECTIONS_GOOGLE_CLIENT_SECRET`.
+Still read (mail Grants and sign-in): `VEXA_CONNECTIONS_GOOGLE_CLIENT_ID`, `VEXA_CONNECTIONS_GOOGLE_CLIENT_SECRET`.
 
 Order: the seed lands first (the `google-calendar` Connection gains `credential.oauth2`, equal to its pin: client `google`, the two
-endpoints, scopes within the pinned two, and an `account` call with no path places). A broker on R2 without it refuses every consent
+endpoints, scopes within the pinned two, and an `account` call with no path places). A broker without it refuses every consent
 and every refresh of a stored row: there is no fallback to a catalog. Egress is unchanged (the exchange endpoint and the Connection's
 own host).
 

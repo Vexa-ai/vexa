@@ -255,10 +255,10 @@ class View:
 
 
 def each(items, **pick): pass
-def connection(name, call, **how): pass
+def connection(name, call, **how): pass   # a View read through a Connection call, bound to one record (pkg/words/view.py)
 def total(record, link_kind, dir="in", field=None, of=None): pass   # a View read of the core's sum: field summed over the records linked to this one (pkg/words/view.py)
 def own(**fields): pass   # a View read of the signed-in viewer's own record, one row (pkg/words/view.py)
-def mine(account, kind, **fields): pass   # a View read of the viewer's own account collection, one row per record (pkg/words/view.py)   # a View read through a Connection call, bound to one record (pkg/words/view.py)
+def mine(account, kind, **fields): pass   # a View read of the viewer's own account collection, one row per record (pkg/words/view.py)
 def links(record, link_kind, dir=None, kind=None): pass
 def older(time, span, default=False): pass   # a View read: true when the time is more than span seconds before now (pkg/words/view.py)
 def facts(record, *kinds): pass
@@ -280,8 +280,8 @@ class Entry:
 
 
 class Columns:
-    """An extension point: joined columns a package adds to another package's list (Custom extends App; App never names Custom,
-    S3; each layer names only layers below it): entry = <an Entry of a package this one uses, imported>; joined = {kind, by, match, columns}, written as an
+    """An extension point: joined columns a package adds to another package's list (Custom extends App; App never names Custom;
+    each layer names only layers below it): entry = <an Entry of a package this one uses, imported>; joined = {kind, by, match, columns}, written as an
     Entry's view.joined (kind: a Type of this package or one it uses). Compiled to one Contribution record (the Shell's Type,
     slot "columns", on the Entry's type:<kind>), filed in this package's Setup: ending the package ends the record. The merged
     list, the target's own joined columns and every contribution, holds at most 6, each key once. Read and compiled by
@@ -290,7 +290,7 @@ class Columns:
 
 class PagePart:
     """An extension point: sections a package adds to another package's record page (Custom extends App; App never names
-    Custom, S3): on = <a Type of a package this one uses, imported,
+    Custom): on = <a Type of a package this one uses, imported,
     that has a View>; its read fields as a View's (each(...), links(...), facts(...), it.<field>, ...); kids = [ui.section(
     title="...", ...), ...]: titled sections only, view.<field> naming this part's own read. Compiled to one Contribution
     record (slot "section", on type:<Type>), filed in this package's Setup: ending the package ends the record. A section's title

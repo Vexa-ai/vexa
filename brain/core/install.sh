@@ -1,5 +1,5 @@
 #!/bin/bash
-# core/install.sh <db>    kept for the callers that still name it: sql/create-database.sh makes the brain.
+# core/install.sh <db>    sql/create-database.sh as the stand, the proofs and the load runs call it:
 #   CORE_APP_PASSWORD       also sets core_app's password
 #   BOOTSTRAP_FIXTURE=1     for tests: the tables and functions alone; the caller loads a fixture that brings the first records
 set -euo pipefail

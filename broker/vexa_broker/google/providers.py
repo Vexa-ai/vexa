@@ -20,7 +20,7 @@ import httpx
 
 from ..calls import declared_call
 from ..outside.faults import UpstreamFault
-# The pieces every adapter shares (`provider_base`), and the change-feed adapter of the sensor route (until it retires),
+# The pieces every adapter shares (`provider_base`), and the change-feed adapter of the sensor route,
 # re-exported: callers and tests address them as `providers.<name>`.
 from .provider_base import ProviderError, _NO_ANSWER, _address, _fault_for_status  # noqa: F401
 from ..calls.mail_form import decode_message as decode_message, draft_message as draft_message, gmail_web_url as gmail_web_url

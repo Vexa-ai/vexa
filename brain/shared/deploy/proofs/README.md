@@ -24,8 +24,8 @@ wrong rows (`core/tests/api/records/test_old_data.py` writes and checks them, bu
 [`loadloop.py`](loadloop.py) is the load the others run against the API, [`postgres-local.yaml`](postgres-local.yaml) the throwaway
 database of `chart.sh`, and [`test/`](test/README.md) what the scripts run.
 
-[`../../checks/check`](../../checks/README.md) runs `rendered_chart.py` every time and `imagecheck.sh` with `check release`. The other
-scripts are run by hand.
+[`../../checks/check`](../../checks/README.md) runs `rendered_chart.py` every time and `imagecheck.sh` with `check release`;
+[`../../checks/nightly`](../../checks/nightly) runs `workercheck.sh`. The other scripts are run by hand.
 
 `imagecheck.sh`, `loadloop.py` and `test/` are copied by path into the image, so they keep their places.
 
