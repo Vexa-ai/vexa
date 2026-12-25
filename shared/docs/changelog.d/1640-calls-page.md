@@ -6,5 +6,3 @@
   If you update services one by one, update the credential broker before the Meeting API: with an older one an account
   cannot be erased. Update the bot image before you turn calls on: an older bot does not know that a person can refuse,
   and writes down what they say.
-- **A self-hosted dashboard no longer asks a Vexa address for notices.** Only the hosted dashboard shows notices about the
-  hosted service.
