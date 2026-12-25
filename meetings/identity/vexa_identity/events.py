@@ -166,4 +166,4 @@ def onboarding_refs(subject, org, seat) -> dict:
     `seat` is what a billing domain charges for and `org` is what it charges; both are STATED here
     rather than left for a consumer to infer, because a consumer that infers them is a second place
     the answer lives."""
-    return {"subject": str(subject), "org": str(org or ""), "seat": str(seat or "member")}
+    return {"subject": str(subject), "org": str(org or ""), "seat": str(seat or DEFAULT_SEAT)}
