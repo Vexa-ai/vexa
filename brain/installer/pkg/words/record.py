@@ -42,7 +42,7 @@ def read_seeded_class(classdef, word, package, where):
                 raise Refused("%s: Seeded %s: public = True or absent" % (where, classdef.name))
             set_once(spec, name, True, where)
         elif name == "grants":
-            older, value = read_grants(line.value, "Seeded", where)
+            (older, value), = read_grants(line.value, "Seeded", where)
             set_once(spec, older, value, where)
         else:
             raise Refused("%s: a Seeded holds kind, inside, body, once, owns, public and grants" % where)
