@@ -233,8 +233,23 @@ mutate(); tick();
   check('two lines at once: the second waits for the first', a.sent && b.sent && typed.join() === 'first,sent,second,sent', typed.join());
   typed.length = 0;
   const [c, d] = await Promise.all([two.send('hangs'), two.send('after it')]);
-  hang = false;
   check('a line that hangs is a failure, and the next still goes', !c.sent && d.sent && typed.join() === 'hangs,after it,sent', typed.join());
+  hang = false;
+}
+// ── A line that runs past its limit and then goes on is not typed over: the next one waits for it to end. ──
+{
+  const typed: string[] = [];
+  const field = {
+    first: () => field, isEnabled: async () => true, press: async () => { /* not used */ }, click: async () => { typed.push('sent'); },
+    fill: async (text: string) => { typed.push(text); await new Promise((r) => setTimeout(r, text === 'slow' ? 150 : 10)); },
+  };
+  let looks = 0;
+  const slowPage = { ...page, locator: () => field, evaluate: async (_fn: unknown, arg: unknown) =>
+    (typeof arg === 'string' ? { composer: 'c', send: 's', before: looks++ } : true) } as never;
+  const sender = createChatSender(slowPage, inv('google_meet'), { lineLimitMs: 100 });
+  const [late, next] = await Promise.all([sender.send('slow'), sender.send('next')]);
+  check('a line past its limit is a failure, and the next is typed only once it has ended',
+    !late.sent && next.sent && typed.join() === 'slow,sent,next,sent', typed.join());
 }
 
 

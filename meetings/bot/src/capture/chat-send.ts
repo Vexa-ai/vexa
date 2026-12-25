@@ -14,8 +14,10 @@ export interface ChatSender {
 /** How long a sent line may take to show in the message list before the send is a failure. */
 const GMEET_CHAT_LAND_WAIT_MS = Number(process.env.VEXA_GMEET_CHAT_LAND_WAIT_MS || 8000);
 
-/** The longest one line may take. The next one waits for it, since all of them go through the page's one text field. */
+/** The longest one line may take, at least: a send may wait for its line to land twice, once per path, so the limit
+ *  grows with the land wait. The next line waits for it, since all of them go through the page's one text field. */
 const LINE_LIMIT_MS = 45_000;
+const lineLimitFor = (landWaitMs: number): number => Math.max(LINE_LIMIT_MS, 2 * landWaitMs + 20_000);
 
 /** What went wrong, without the call log below it: Playwright writes the text it was typing there. */
 const firstLine = (e: unknown): string => String(e).split('\n', 1)[0];
@@ -109,17 +111,27 @@ export function createChatSender(page: Page, inv: Invocation, opts: { landWaitMs
     });
     return report(text, r);
   };
+  const lineLimitMs = opts.lineLimitMs ?? lineLimitFor(landWaitMs);
+  /** Resolves when `work` settles, or after `ms`, whichever comes first. */
+  const settledOrAfter = (work: Promise<unknown>, ms: number): Promise<void> => new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    work.then(() => { clearTimeout(timer); resolve(); }, () => { clearTimeout(timer); resolve(); });
+  });
   let last: Promise<unknown> = Promise.resolve();
   return {
     send(text) {
+      let attempt: Promise<ChatSendResult> | undefined;
       const sent = last.then(async () => {
+        attempt = sendNow(text);
         let timer: NodeJS.Timeout | undefined;
         const late = new Promise<ChatSendResult>((resolve) => {
-          timer = setTimeout(() => resolve(report(text, { sent: false, reason: 'page_error' })), opts.lineLimitMs ?? LINE_LIMIT_MS);
+          timer = setTimeout(() => resolve(report(text, { sent: false, reason: 'page_error' })), lineLimitMs);
         });
-        try { return await Promise.race([sendNow(text), late]); } finally { clearTimeout(timer); }
+        try { return await Promise.race([attempt, late]); } finally { clearTimeout(timer); }
       });
-      last = sent.catch(() => { /* its caller hears of it */ });
+      // A send past its limit may still be typing into the field: the next line waits for it to end, for one more limit
+      // at most, so two lines are never typed at once while the page still answers.
+      last = sent.then(() => undefined, () => undefined).then(() => attempt && settledOrAfter(attempt, lineLimitMs));
       return sent;
     },
   };
