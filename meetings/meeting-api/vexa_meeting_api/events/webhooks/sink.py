@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Optional
+from typing import AbstractSet, Any, Callable, Dict, Optional
 
 from vexa_meeting_api.events.webhooks.attempt import Attempt, Outcome, post_signed
 from vexa_meeting_api.events.webhooks.ports import Transport
@@ -71,13 +71,15 @@ async def send_or_queue(
     webhook_secret: Optional[str],
     label: str,
     metadata: Optional[Dict[str, Any]],
+    passing: AbstractSet[int] = frozenset(),
 ) -> DeliveryResult:
-    """Send to a destination the caller has already allowed; a retryable failure goes to `queue`.
+    """Send to a destination the caller has already allowed; a retryable failure goes to `queue`, and so does a
+    refusal whose status is in `passing`.
 
     Shared by the customer sink and the operator's system sink: which destinations are allowed
     differs, the wire and the retry payload do not.
     """
-    attempt = await post_signed(transport, url, envelope, webhook_secret)
+    attempt = await post_signed(transport, url, envelope, webhook_secret, passing=passing)
     if attempt.outcome is Outcome.DELIVERED:
         return DeliveryResult(status="delivered", status_code=attempt.status_code)
     if attempt.outcome is Outcome.REFUSED:
