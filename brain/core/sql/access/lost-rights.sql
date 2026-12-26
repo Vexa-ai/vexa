@@ -169,7 +169,8 @@ CREATE FUNCTION core_sight_left() RETURNS TABLE (permission uuid) LANGUAGE sql S
    CROSS JOIN LATERAL (SELECT CASE WHEN pg_input_is_valid(t.body->>'grant', 'uuid') THEN (t.body->>'grant')::uuid END AS id,
                               CASE WHEN pg_input_is_valid(m.grp, 'uuid') THEN m.grp::uuid END AS grp) p
    WHERE NOT t.body ? 'dropped'
-     AND EXISTS (SELECT 1 FROM public.link l WHERE l.src = p.grp AND l.dst = m.node AND l.kind = 2 AND l.by = m.writer)
+     AND EXISTS (SELECT 1 FROM public.link l WHERE l.src = p.grp AND l.dst = m.node AND l.kind = 2 AND l.by = m.writer
+                    AND (l.until IS NULL OR l.until > now()))                                                  -- one whose time is up gives no sight
      AND (EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = p.id)
           OR EXISTS (SELECT 1 FROM public.fact r WHERE r.node = p.id AND r.body->>'kind' = 'grant' AND r.body->>'state' IN ('revoked', 'expired')))
      AND public.core_is_permission(p.id) $$;

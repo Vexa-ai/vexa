@@ -44,10 +44,11 @@ left = lambda: sorted(r[0] for r in w.rows("SELECT permission::text FROM core_si
 C.add("nothing is left to count, and the health report says 0", left() == [] and counted() == 0, (left(), counted()))
 old1, old2 = permission("old, ended"), permission("old, revoked"); t1, t2 = sight("h", old1), sight("i", old2)
 over, now_ = permission("old, replaced"), permission("in its place"); t3 = sight("j", over); mark(t3, now_)
+lapsed = permission("old, its sight past its time"); t4 = target("k"); w.link(op, G, t4, SEE, "2001-01-01"); mark(t4, lapsed)
 for tab, trg in (("node_end", "permission_ended"), ("fact", "permission_revoked")): w.su.execute("ALTER TABLE %s DISABLE TRIGGER %s" % (tab, trg))
-end(old1); state(old2, "revoked"); end(over)                                  # as a brain that did not look for the sight then
+end(old1); state(old2, "revoked"); end(over); end(lapsed)                     # as a brain that did not look for the sight then
 for tab, trg in (("node_end", "permission_ended"), ("fact", "permission_revoked")): w.su.execute("ALTER TABLE %s ENABLE TRIGGER %s" % (tab, trg))
-C.add("two permissions that were over before are found, and not one whose place another took", sees(t1) and sees(t2) and left() == sorted([old1, old2]), left())
+C.add("two permissions that were over before are found, not one whose place another took, nor one whose sight ran out by itself", sees(t1) and sees(t2) and not sees(t4) and left() == sorted([old1, old2]), left())
 C.add("the health report says two", counted() == 2, counted())
 r = w.run_owner(op, "SELECT core_sight_left_repair()")[0][0]
 C.add("the repair ends the two links and no other", r == 2 and not sees(t1) and not sees(t2) and sees(t3) and sees(hand) and sees(other), r)

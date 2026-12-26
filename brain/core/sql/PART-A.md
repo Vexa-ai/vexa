@@ -10,6 +10,8 @@ access/joining.sql, in this order:
 
 records/erase.sql: core_erase_self(text) as it stands now (one DELETE more).
 
+access/lost-rights.sql: core_sight_left() as it stands now.
+
 No row is written, changed or deleted by the step. The table is empty after it: records made before it are told by core_account_made's older
 test, and only those that sign-in or the pass makes from then on have a mark.
 
@@ -17,6 +19,6 @@ An older API beside this database: it calls nothing new. Its sign-in makes the r
 before the step. This API on an older database: core_account_mark is not there, the record is made without it. compat_min stays 56.
 A brain made new has the table and the functions from sql/, and every declared record in it is marked.
 
-Way back: core_account_made and core_erase_self as they stood before, then DROP FUNCTION core_account_mark(text), core_operator_was(uuid), DROP TABLE
+Way back: every replaced function as it stood before, then DROP FUNCTION core_account_mark(text), core_operator_was(uuid), DROP TABLE
 core_declared_node. The marks are lost with the table: a marked record that got neither a right nor a filing in the write that made it is then
 left alone by later passes. This API goes on without the function.
