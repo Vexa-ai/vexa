@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -349,6 +350,31 @@ async def test_transport_error_enqueues(exc, fake_redis):
     res = await sink.deliver(URL, env, SECRET, events_config=SUBSCRIBED)
     assert res.status == "queued" and res.queued is True
     assert await queue.depth() == 1, "a timeout / connection error must enqueue for retry"
+
+
+async def test_a_host_that_does_not_resolve_now_is_tried_again(fake_redis):
+    """A failed lookup is a fault of the moment: the event waits like any other transport failure."""
+    queue = RetryQueue(fake_redis)
+    t = ScriptedTransport()
+    sink = WebhookSink(transport=t, queue=queue, resolver=lambda host: [])
+    env = build_envelope("meeting.completed", {"meeting": {"id": 1}})
+    res = await sink.deliver(f" {URL} ", env, SECRET, events_config=SUBSCRIBED)
+    assert res.status == "queued" and res.queued is True
+    assert t.calls == 0, "a host with no address is not dialled"
+
+    await drain_retry_queue(fake_redis, t, now=time.time() + BACKOFF_SCHEDULE[0] + 1)
+    assert [r["url"] for r in t.received] == [URL]
+    assert json.loads(t.received[0]["body"]) == env
+    assert await queue.depth() == 0
+
+
+async def test_an_internal_address_is_refused_and_never_queued(fake_redis):
+    queue = RetryQueue(fake_redis)
+    sink = WebhookSink(transport=ScriptedTransport(), queue=queue, resolver=lambda host: ["10.0.0.5"])
+    env = build_envelope("meeting.completed", {"meeting": {"id": 1}})
+    res = await sink.deliver(URL, env, SECRET, events_config=SUBSCRIBED)
+    assert res.status == "blocked"
+    assert await queue.depth() == 0
 
 
 @pytest.mark.parametrize("code", [400, 401, 403, 404, 410, 422])

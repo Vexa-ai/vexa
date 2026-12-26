@@ -14,6 +14,10 @@ class SSRFError(ValueError):
     """A URL this module refuses. The message is safe to show the person who supplied it."""
 
 
+class HostUnresolvedError(SSRFError):
+    """The host has no address right now. Nothing is known against the URL, so a later try may pass."""
+
+
 class PinnedURL:
     """A checked URL and the address(es) it was checked at.
 
@@ -110,7 +114,7 @@ def checked(host: str, resolver: Optional[Resolver], what: str,
         raise SSRFError(refused)
     ips = (resolver or resolve_host)(host)
     if not ips:
-        raise SSRFError(f"{what} hostname could not be resolved")
+        raise HostUnresolvedError(f"{what} hostname could not be resolved")
     if any(is_blocked_ip(ip) and not (allow and allow.admits_ip(ip, host=host)) for ip in ips):
         raise SSRFError(refused)
     return [str(literal_address(ip)) for ip in ips]

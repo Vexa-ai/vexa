@@ -41,6 +41,14 @@ def test_the_answer_is_the_address_that_was_checked(resolve):
     assert pinned.url == str(pinned) == "https://hooks.example.com/x"
 
 
+@pytest.mark.parametrize("addresses,error", [([], outbound_url.HostUnresolvedError),
+                                             (["10.0.0.5"], outbound_url.SSRFError)])
+def test_a_host_with_no_address_is_told_from_an_address_that_is_refused(addresses, error):
+    with pytest.raises(outbound_url.SSRFError) as refused:
+        outbound_url.validate_url("https://hooks.example.com/x", lambda host: addresses)
+    assert refused.type is error
+
+
 def test_every_request_is_dialled_at_the_checked_address():
     dialled = []
 
