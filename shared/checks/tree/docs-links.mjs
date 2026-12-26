@@ -10,7 +10,8 @@ export function judgeMintOutput(status, out) {
 }
 
 const REPO_LINK = /github\.com\/Vexa-ai\/vexa\/(?:blob|tree)\/([^/\s]+)\/([^\s\][)<>"'`#?]+)/g;
-const RELEASE = /^v(\d+)\.(\d+)\.(\d+)$/;
+// A candidate of a release, vX.Y.Z-rc.N, is a published tag too.
+const RELEASE = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.\d+)?$/;
 
 // True for a release tag older than VERSION: its tree is history, which this one cannot answer for.
 function olderRelease(ref, version) {
