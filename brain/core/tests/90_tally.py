@@ -17,7 +17,9 @@
 8. group_by: 1 or 2 fields a landed Kind declares, groups {values, n, hits?} by n; count_where hits per group in where's
    grammar; where filters first; a hidden node is not counted; past TALLY_GROUP_BY groups 400 group_ceiling; an undeclared field,
    a hidden declaration, three fields, a path, or group_by beside time, by, split or of refused; the SQL calls with fewer arguments
-   answer the same."""
+   answer the same.
+9. One pass: the rights of the records core_find answered are judged once; a whole count reads no record a second time. Only a split over
+   facts asks again who may change a record, and a fact kept for those counts for them alone."""
 
 import os
 import sys
@@ -357,6 +359,33 @@ o16 = w.run(P, "SELECT core_tally('Item', NULL, NULL, NULL, NULL, NULL, NULL, 50
 C.add("...the fifteen-argument call answers the same text as the sixteen-argument call with no byp2, value only", o15 == o16 and "value2" not in o15, o15[:160])
 r = w.run(P, "SELECT core_tally('Item', NULL, NULL, NULL, NULL, NULL, NULL, 50, 5000, 400, NULL, NULL, NULL, 50, 2000, ARRAY['owner']) IS NULL")[0][0]
 C.add("...and in SQL: byp2 without byp answers NULL (refused)", r is True)
+
+# ---- 9. one pass ---------------------------------------------------------------------------------------------------------------
+su.execute("SET track_functions = 'pl'")
+def cost(who, sql):
+    """(the answer, the calls of core_access, the rows read from node) of one statement asked as who"""
+    with As(su, who) as c:
+        calls = lambda: c.execute("SELECT coalesce(sum(calls), 0)::int FROM pg_stat_xact_user_functions WHERE funcname = 'core_access'").fetchone()[0]
+        read = lambda: int(c.execute("SELECT coalesce(sum(coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0)), 0) FROM pg_stat_xact_user_tables WHERE relname = 'node'").fetchone()[0])
+        c0, r0 = calls(), read(); a = c.execute(sql).fetchall(); return a, calls() - c0, read() - r0
+_, fc, fr = cost(P, "SELECT id FROM core_find('Many', NULL, NULL, NULL, NULL, NULL, false, NULL, false, 5000, 5000)")
+a, tc, tr = cost(P, "SELECT core_tally('Many', NULL, NULL, NULL, NULL, NULL, NULL, 5000, 5000, 400)")
+C.add("9. a whole count of 260 asks the rights and reads the records once, as the find in it does", a[0][0]["buckets"][0]["n"] == 260 and fc > 0 and tc == fc and tr < fr + 130, ((fc, fr), (tc, tr)))
+a, tc, tr = cost(P, "SELECT core_tally('Many', NULL, NULL, NULL, NULL, NULL, NULL, 5000, 5000, 400, NULL, NULL, ARRAY['i'], 50, 2000)")
+C.add("...a grouped one asks the rights once too", a[0][0]["buckets"][0]["n"] == 260 and tc == fc, (fc, tc))
+o, n = (w.run(P, "SELECT %s('Many', NULL, NULL, NULL, NULL, NULL, NULL, 50, 120, 400)::text" % f)[0][0] for f in ("core_tally_s68", "core_tally"))
+C.add("...and a whole count that stops early says so in the same text", o == n and '"partial": true' in n, (o, n))
+kept = [mk(P, {"kind": "Kept", "i": i}) for i in range(3)]
+for n in kept: w.link(P, B, n, SEE)
+only_change = w.one("SELECT r.source FROM core_reserved_source r WHERE core_fact_change_only(r.source, '{\"kind\": \"mark\"}'::jsonb, ARRAY(SELECT x.source FROM core_reserved_source x)) ORDER BY 1 LIMIT 1")
+for n, source in ((kept[0], "plain"), (kept[1], only_change)):
+    with su.transaction():
+        su.execute("SET LOCAL session_replication_role = replica")
+        su.execute("INSERT INTO fact (node, body, source, by) VALUES (%s, '{\"kind\": \"mark\", \"x\": 1}', %s, %s)", (n, source, P))
+marked = [{"all": [{"path": "record.facts.mark.x", "op": "eq", "value": 1}]}]
+a, b = tally(P, kind="Kept", split=marked)["buckets"][0], tally(B, kind="Kept", split=marked)["buckets"][0]
+C.add("...a split over facts: the owner counts both marks, the reader, who may change none of the three, only the one it may read",
+      (a["n"], a["split"], b["n"], b["split"]) == (3, [2], 3, [1]), (a, b))
 
 # ---- 6. no app words ---------------------------------------------------------------------------------------------------------
 cm = subprocess.run([os.path.join(REPO, "shared", "checks", "gates", "coremin")], cwd=REPO, capture_output=True, text=True)
