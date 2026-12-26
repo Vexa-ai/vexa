@@ -25,6 +25,10 @@
       "required": ["action", "meetings"],
       "properties": {
         "action": { "const": "subscribe" },
+        "account_status": {
+          "const": false,
+          "description": "optional: false leaves out the meeting.status frames of the account's and its workspaces' other meetings, which every socket gets without a subscribe. From the ack on, and for the life of the socket, only frames of subscribed meetings come. Absent = they come. Any other value is answered with invalid_subscribe_payload."
+        },
         "meetings": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/MeetingRef" } },
         "streams": {
           "type": "array", "minItems": 1, "items": { "enum": ["transcript"] },

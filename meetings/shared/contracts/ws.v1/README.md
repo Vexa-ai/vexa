@@ -29,6 +29,9 @@ SDKs, and any client build against.
   With `meeting_id` beside the link, the stream is of that meeting and never of another on the same link: it is
   opened or refused, the re-check asks for the same meeting, and the ack repeats `meeting_id`. A gateway before
   1.0.1 ignores the field, and its ack carries no `meeting_id`: a client that must have that one meeting checks the ack.
+- **Account status:** a socket gets the `meeting.status` frames of every meeting of the key's account and of its
+  workspaces without a subscribe. `account_status: false` on a `SubscribeRequest` ends that for the life of the socket:
+  from its ack on, only frames of subscribed meetings come. No other value is taken.
 - **Streams:** `streams` on a `SubscribeRequest` is optional. Absent means `["transcript"]`, the one there
   is: the transcript, the bot's status and chat. Any other name, or an empty list, is answered with
   `invalid_subscribe_payload` and subscribes nothing; the socket stays open. `signals`, a stream 0.14 had, was
@@ -89,5 +92,5 @@ See [What changed in 0.13.4: auth](https://docs.vexa.ai/changes-0-13-4-auth).
 **Re-sealed in place in 0.15.** The transcript signals went with the service that wrote them: `MeetingSignals` and the
 `signals` stream name. A client that never named `signals` sees no change.
 
-**Re-sealed in place in 1.0.1.** `meeting_id` on a meeting of a subscribe, and on its ack. A client that never sends it
-sees no change.
+**Re-sealed in place in 1.0.1.** `meeting_id` on a meeting of a subscribe, and on its ack; `account_status` on a
+subscribe. A client that sends neither sees no change.

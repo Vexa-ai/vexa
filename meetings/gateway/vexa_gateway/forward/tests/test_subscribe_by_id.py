@@ -127,6 +127,52 @@ async def test_the_recheck_asks_for_the_named_meeting_and_ends_with_it(monkeypat
     await task
 
 
+async def account_frames(ws, redis):
+    """How many status frames of the account's other meetings the socket gets now."""
+    before = len(ws.sent)
+    for channel in ("u:7:meetings", "w:ws-team:meetings", "w:ws-new:meetings"):
+        await redis.publish(channel, json.dumps({"type": "meeting.status", "meeting": {"id": 99}}))
+        await settle()
+    return len(ws.sent) - before
+
+
+async def test_account_status_false_leaves_only_the_subscribed_meetings_frames(monkeypatch):
+    monkeypatch.setattr(mux, "WS_REAUTH_INTERVAL_SEC", 0.01)
+    auth = LinkAuthorizer()
+    auth._user["workspaces"] = ["ws-team"]
+    ws, redis, task = await opened(auth)
+    assert await account_frames(ws, redis) == 2          # as every socket
+    ws.feed({**subscribe(OLD), "account_status": False})
+    await settle()
+    assert await account_frames(ws, redis) == 0
+    auth._user["workspaces"] = ["ws-team", "ws-new"]     # a new membership does not bring them back
+    await asyncio.sleep(0.05)
+    ws.feed(subscribe(OLD))
+    await settle()
+    assert await account_frames(ws, redis) == 0
+    await redis.publish(f"bm:meeting:{OLD}:status", json.dumps({"type": "meeting.status", "meeting": {"id": OLD}}))
+    await settle()
+    assert ws.sent[-1]["meeting"] == {"id": OLD} and await heard(ws, redis) == [OLD]
+    ws.disconnect()
+    await task
+
+
+async def test_account_status_false_holds_also_when_the_meeting_is_refused():
+    ws, redis, task = await opened(LinkAuthorizer(readable=[NEW]), {**subscribe(OLD), "account_status": False})
+    assert errors_of(ws) == ["authorization_service_error"] and await account_frames(ws, redis) == 0
+    ws.disconnect()
+    await task
+
+
+@pytest.mark.parametrize("bad", [True, None, 0, "false"])
+async def test_any_other_account_status_is_refused(bad):
+    auth = LinkAuthorizer()
+    ws, redis, task = await opened(auth, {**subscribe(OLD), "account_status": bad})
+    assert errors_of(ws) == ["invalid_subscribe_payload"] and auth.asked == []
+    ws.disconnect()
+    await task
+
+
 async def test_a_later_subscribe_by_the_link_alone_lets_the_name_go(monkeypatch):
     monkeypatch.setattr(mux, "WS_REAUTH_INTERVAL_SEC", 0.01)
     auth = LinkAuthorizer()

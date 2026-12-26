@@ -281,7 +281,15 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
     # one access union) for everything this socket streams, and stops whatever no longer passes —
     # with a `subscription_revoked` frame, never silently. The identity is re-resolved on the same
     # tick so a workspace membership that ended stops that workspace's status channel too.
-    state = {"member_channels": member_channels, "user_sub_task": user_sub_task, "failures": 0}
+    state = {"member_channels": member_channels, "user_sub_task": user_sub_task, "failures": 0,
+             "account_status": True}
+
+    async def leave_out_account_status() -> None:
+        """Stop the status frames of the account's and its workspaces' meetings, for the life of this socket."""
+        state["account_status"] = False
+        task = state["user_sub_task"]
+        task.cancel()
+        await asyncio.wait({task}, timeout=5)   # none of its frames comes after the ack
 
     async def _reauthorize_once() -> bool:
         """One re-authorization pass. False when the socket was closed (the key is gone)."""
@@ -296,7 +304,7 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
                 await ws.close(code=4401)
             return False
         channels = member_channels_of(fresh)
-        if channels != state["member_channels"]:
+        if state["account_status"] and channels != state["member_channels"]:
             state["user_sub_task"].cancel()
             state["member_channels"] = channels
             state["user_sub_task"] = asyncio.create_task(fan_in([user_channel, *channels]))
@@ -393,7 +401,7 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
                     continue
                 payload_meetings = []
                 named: Dict[Tuple[str, str], Optional[int]] = {}
-                id_fault = None
+                fault = None
                 for m in meetings:
                     if isinstance(m, dict):
                         plat = str(m.get("platform", "")).strip()
@@ -403,13 +411,15 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
                             # whichever meeting is newest.
                             row = named_id(m["meeting_id"]) if "meeting_id" in m else None
                             if "meeting_id" in m and row is None:
-                                id_fault = "'meeting_id' must be a meeting's numeric id"
+                                fault = "'meeting_id' must be a meeting's numeric id"
                             elif named.setdefault((plat, nid), row) != row:
-                                id_fault = "one link may name one meeting in a subscribe"
+                                fault = "one link may name one meeting in a subscribe"
                             payload_meetings.append(meeting_ref(plat, nid, row))
-                if id_fault:
+                if "account_status" in msg and msg["account_status"] is not False:
+                    fault = "'account_status' may only be false"
+                if fault:
                     await ws.send_text(json.dumps({
-                        "type": "error", "error": "invalid_subscribe_payload", "details": id_fault}))
+                        "type": "error", "error": "invalid_subscribe_payload", "details": fault}))
                     continue
                 if not payload_meetings:
                     await ws.send_text(json.dumps({
@@ -429,6 +439,9 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
                         "details": "subscribing streams a meeting's transcript; this key may not "
                                    "read transcripts"}))
                     continue
+
+                if msg.get("account_status") is False and state["account_status"]:
+                    await leave_out_account_status()
 
                 # The downstream authorize hop must never crash the socket: a RAISE → authorization_call_failed
                 # frame + continue; a non-200 (errors carried, nothing authorized) → authorization_service_error
