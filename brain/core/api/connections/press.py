@@ -133,6 +133,7 @@ def _session_press(h, m, path, body):
     if not ss: h.send(401, {"error": "sign in first"}); return None
     if m != "GET" and not signin_session.same_site_write(config.CFG, h): h.send(403, {"error": "a write needs this site's own Origin"}); return None
     actor, session = ss[0], ss[1]
+    calls.expected(body, actor)
     if path == "/api/setup" and body.get("provider") not in providers():
         h.send(400, {"error": "a setup here is for: " + (", ".join(providers()) or "nothing declared")}); return None
     body.pop("owner", None)                  # a person's own doors: the actor is the session's, never a body's

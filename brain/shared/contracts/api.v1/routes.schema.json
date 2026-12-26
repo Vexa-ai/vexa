@@ -1275,6 +1275,7 @@
         "properties": {
          "digest": {},
          "dry_run": {},
+         "expect": {},
          "only": {},
          "releases": {},
          "request_id": {}
@@ -1331,6 +1332,7 @@
        "schema": {
         "properties": {
          "dry_run": {},
+         "expect": {},
          "ops": {},
          "request_id": {}
         },
@@ -1376,6 +1378,7 @@
          "content": {},
          "content_type": {},
          "dry_run": {},
+         "expect": {},
          "request_id": {}
         },
         "required": [
@@ -1450,6 +1453,7 @@
          "content": {},
          "content_type": {},
          "dry_run": {},
+         "expect": {},
          "request_id": {}
         },
         "required": [
@@ -1567,6 +1571,7 @@
          "content": {},
          "content_type": {},
          "dry_run": {},
+         "expect": {},
          "request_id": {},
          "rev": {}
         },
@@ -1628,6 +1633,7 @@
          "content": {},
          "content_type": {},
          "dry_run": {},
+         "expect": {},
          "request_id": {},
          "rev": {}
         },
@@ -1680,6 +1686,7 @@
        "schema": {
         "properties": {
          "dry_run": {},
+         "expect": {},
          "queue": {},
          "request_id": {},
          "seconds": {}
@@ -1827,6 +1834,7 @@
        "schema": {
         "properties": {
          "dry_run": {},
+         "expect": {},
          "item": {},
          "lease": {},
          "request_id": {},
@@ -1878,6 +1886,7 @@
         "properties": {
          "content": {},
          "dry_run": {},
+         "expect": {},
          "request_id": {},
          "sig": {},
          "sig_pq": {},
@@ -1932,6 +1941,7 @@
         "properties": {
          "body": {},
          "dry_run": {},
+         "expect": {},
          "node": {},
          "request_id": {},
          "source": {}
@@ -2144,6 +2154,7 @@
         "properties": {
          "dry_run": {},
          "dst": {},
+         "expect": {},
          "kind": {},
          "request_id": {},
          "src": {}
@@ -2191,6 +2202,7 @@
         "properties": {
          "dry_run": {},
          "dst": {},
+         "expect": {},
          "kind": {},
          "request_id": {},
          "src": {},
@@ -2268,6 +2280,7 @@
          "as": {},
          "body": {},
          "dry_run": {},
+         "expect": {},
          "id": {},
          "key": {},
          "request_id": {}
@@ -2518,6 +2531,7 @@
         "properties": {
          "body": {},
          "dry_run": {},
+         "expect": {},
          "patch": {},
          "request_id": {},
          "rev": {},
@@ -2873,6 +2887,7 @@
        "schema": {
         "properties": {
          "dry_run": {},
+         "expect": {},
          "key": {},
          "reason": {},
          "request_id": {},
@@ -2926,6 +2941,7 @@
         "properties": {
          "content": {},
          "dry_run": {},
+         "expect": {},
          "presses": {},
          "request_id": {},
          "sig": {},
@@ -3215,6 +3231,7 @@
       "application/json": {
        "schema": {
         "properties": {
+         "expect": {},
          "person": {},
          "request_id": {}
         },
@@ -3269,6 +3286,7 @@
       "application/json": {
        "schema": {
         "properties": {
+         "expect": {},
          "request_id": {}
         },
         "required": [],
@@ -3339,6 +3357,7 @@
         "properties": {
          "args": {},
          "attest": {},
+         "expect": {},
          "name": {}
         },
         "required": [
@@ -3385,6 +3404,7 @@
        "schema": {
         "properties": {
          "dry_run": {},
+         "expect": {},
          "node": {},
          "request_id": {},
          "rev": {}
@@ -4252,7 +4272,8 @@
     "dst",
     "kind",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "link",
    "doors": [
@@ -4890,7 +4911,8 @@
     "dry_run?",
     "digest?",
     "only?",
-    "request_id?"
+    "request_id?",
+    "expect?"
    ],
    "call": "apply",
    "doors": [
@@ -4925,7 +4947,8 @@
    "body": [
     "ops",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "batch",
    "doors": [
@@ -4954,7 +4977,8 @@
     "content",
     "content_type?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "bytes",
    "doors": [
@@ -4991,7 +5015,8 @@
     "queue",
     "seconds?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "claim",
    "doors": [
@@ -5028,7 +5053,8 @@
     "lease",
     "result?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "done",
    "doors": [
@@ -5062,7 +5088,8 @@
     "sig",
     "sig_pq?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "erase",
    "doors": [
@@ -5096,7 +5123,8 @@
     "body",
     "source",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "fact",
    "doors": [
@@ -5131,7 +5159,8 @@
     "kind",
     "until?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "link",
    "doors": [
@@ -5169,7 +5198,8 @@
     "id?",
     "as?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "node",
    "doors": [
@@ -5204,7 +5234,8 @@
     "value",
     "reason?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "setting",
    "doors": [
@@ -5242,7 +5273,8 @@
     "sig_pq?",
     "presses?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "sign",
    "doors": [
@@ -5283,7 +5315,8 @@
    "auth": "connector",
    "body": [
     "person?",
-    "request_id?"
+    "request_id?",
+    "expect?"
    ],
    "call": "test-account",
    "doors": [
@@ -5314,7 +5347,8 @@
    ],
    "auth": "connector",
    "body": [
-    "request_id?"
+    "request_id?",
+    "expect?"
    ],
    "call": "test-account",
    "doors": [
@@ -5346,7 +5380,8 @@
    "body": [
     "name",
     "args?",
-    "attest?"
+    "attest?",
+    "expect?"
    ],
    "call": "tool",
    "doors": [
@@ -5377,7 +5412,8 @@
     "node",
     "rev",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "vouch",
    "doors": [
@@ -5443,7 +5479,8 @@
     "content_type?",
     "rev",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "bytes",
    "doors": [
@@ -5484,7 +5521,8 @@
     "unset?",
     "patch?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "node",
    "doors": [

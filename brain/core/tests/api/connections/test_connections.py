@@ -279,6 +279,17 @@ for door_path, want in (("/api/connections/setup", "/api/setup"), ("/api/connect
     C.add("answer(): an anonymous POST %s -> 401, nothing called" % door_path, h.status == 401 and len(SEEN2) == n, (h.status, h.obj))
     h = _P(door_path, {"Cookie": OC, "Authorization": "Bearer x.y"}, body); connections_press.answer(h, "POST", door_path, {})
     C.add("answer(): a token on POST %s -> 403, nothing called" % door_path, h.status == 403 and len(SEEN2) == n, (h.status, h.obj))
+# a write may name the person its page was loaded for: held against the session's person, and never sent on
+for door_path, body in (("/api/connections/setup", {"provider": "google", "label": "x"}), ("/api/connections/%s/authorize" % c32, {})):
+    n = len(SEEN2)
+    h = _P(door_path, {"Cookie": OC}, json.dumps(dict(body, expect=OPEN_P)).encode()); connections_press.answer(h, "POST", door_path, {})
+    C.add("answer(): POST %s from a page loaded for this person -> 200, and the far side is not sent the field" % door_path,
+          h.status == 200 and len(SEEN2) == n + 1 and "expect" not in SEEN2[-1][3], (h.status, h.obj, SEEN2[n:]))
+    n = len(SEEN2)
+    try: connections_press.answer(_P(door_path, {"Cookie": OC}, json.dumps(dict(body, expect=OTHER_P)).encode()), "POST", door_path, {}); why = None
+    except FakeServer.Fail as f: why = (f.status, f.extra.get("reason"))
+    C.add("answer(): POST %s from a page loaded for somebody else -> 409 session_changed, nothing called" % door_path,
+          why == (409, "session_changed") and len(SEEN2) == n, (why, SEEN2[n:]))
 # one person cannot touch another's connection: the actor is the session's person, whoever's connection id is named; the far side
 # (which keeps the owner) refuses the rest, and nothing is bound for the refused
 _c_o, connections_calls.call = connections_calls.call, lambda cfg_, role, actor, session, m, path, data=b"", key=None, timeout=20: (SEEN2.append((role, actor, path, {})), (404, {"detail": "no such connection"}))[1]

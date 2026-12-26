@@ -59,6 +59,7 @@ def group_hook(h, cfg, path, body):
     token = (h.headers.get("Authorization") or "").startswith("Bearer ")   # else the session authenticates (server/caller.py)
     me = str(h.caller(session=True))     # a bearer token or the sign-in session; neither (or a forged token): 401
     if getattr(context.AGENT, "limited", None): return h.send(403, {"error": "connections are for the allow-list only"})
+    calls.expected(body, me)
     got = hook_read(h, me, gid, body) if path == HOOK_READ else hook_write(h, path, me, gid, token, body)
     if got is None: return
     role, session, actor, body = got
@@ -148,6 +149,7 @@ def sensor_actor(h, body):
     """a bearer token or the session: the caller reads only its own data -> (actor, session, ss, once, body); None when it answered"""
     actor = h.caller(session=True)
     if getattr(context.AGENT, "limited", None): h.send(403, {"error": "connections are for the allow-list only"}); return None
+    calls.expected(body, actor)
     return actor, "core", None, None, dict(body, owner=actor)    # a sensor read names its owner, the caller: never anyone else's data
 
 
