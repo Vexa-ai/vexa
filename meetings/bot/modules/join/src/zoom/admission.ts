@@ -43,7 +43,7 @@ export const ZOOM_BOT_WALL_MESSAGE =
 async function detectZoomBotBlock(page: Page): Promise<string | null> {
   try {
     return await page.evaluate((phrases: string[]) => {
-      const body = (document.body?.innerText || '').toLowerCase();
+      const body = (document.body?.innerText || '').replace(/\s+/g, ' ').toLowerCase();
       for (const p of phrases) {
         if (body.includes(p.toLowerCase())) return p;
       }
@@ -182,9 +182,8 @@ export async function waitForZoomMeetingAdmission(
     return true;
   }
 
-  // Terminal anti-bot wall: Zoom serves the "must use Zoom RTMS" / "automated
-  // bots aren't allowed" wall in the admission phase for RTMS-required
-  // meetings/accounts. It renders immediately after Join, so check before the
+  // Terminal anti-bot wall ("automated bots aren't allowed"), served in the
+  // admission phase. It renders immediately after Join, so check before the
   // poll loop and fail fast — otherwise the bot loops "waiting for admission"
   // forever (the wall never becomes the waiting room or the meeting).
   {
@@ -246,8 +245,9 @@ export async function waitForZoomMeetingAdmission(
     }
 
     // "Sign in to join" without the wall's own words: the meeting admits only signed-in users. Two reads in a row,
-    // since the wall's text may still be coming in around it.
-    signInOnlyReads = !inWaitingNow && (await showsSignInOnly(page)) ? signInOnlyReads + 1 : 0;
+    // since the wall's text may still be coming in around it. Only for a guest: a signed-in bot that ended so would have
+    // its saved account marked as signed out, which this page does not prove.
+    signInOnlyReads = !botConfig.authenticated && !inWaitingNow && (await showsSignInOnly(page)) ? signInOnlyReads + 1 : 0;
     if (signInOnlyReads >= 2) {
       throw new AdmissionError('auth_session_missing', '[Zoom Web] auth_required: Zoom asks the bot to sign in; this meeting lets in only signed-in Zoom users');
     }

@@ -102,9 +102,9 @@ async function main() {
     const states: string[] = [];
     setHooks({ onState: (state) => { states.push(state); } });
     const WALL = "We detected you may be a bot. Automated bots aren\u2019t allowed to join this meeting. Sign in to join";
-    const run = async (text: () => string) => {
+    const run = async (text: () => string, bot: any = cfg) => {
       resetEscalation(); states.length = 0;
-      try { await waitForZoomMeetingAdmission(makePage(text), 8_000, cfg); return null; } catch (e: any) { return e; }
+      try { await waitForZoomMeetingAdmission(makePage(text), 8_000, bot); return null; } catch (e: any) { return e; }
     };
     const wall = await run(() => WALL);
     check("the wall is Zoom's refusal, though it offers to sign in", wall?.outcome === "denial" && wall?.message === ZOOM_BOT_WALL_MESSAGE, String(wall));
@@ -112,9 +112,14 @@ async function main() {
     check("a run that ends at once is not reported as needing help", !states.includes("blocked"), states.join());
     const signIn = await run(() => "Sign in to join this meeting");
     check("only \"sign in to join\" → the meeting admits signed-in users", signIn?.outcome === "auth_session_missing" && /auth_required/.test(signIn?.message), String(signIn));
+    const broken = await run(() => "Automated bots\naren't allowed to join this meeting");
+    check("the wall is read across a line break", broken?.outcome === "denial", String(broken));
     let reads = 0;
     const late = await run(() => (reads++ < 9 ? "Sign in to join" : WALL));
     check("the wall's text coming in after its sign-in button is still the wall", late?.outcome === "denial", String(late));
+    reads = 0;
+    const signedIn = await run(() => (reads++ < 60 ? "Sign in to join" : WALL), { authenticated: true });
+    check("a signed-in bot is not ended by a sign-in page alone, only by the wall after it", signedIn?.outcome === "denial", String(signedIn));
     setHooks({});
   }
 

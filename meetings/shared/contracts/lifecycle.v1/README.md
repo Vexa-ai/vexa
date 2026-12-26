@@ -75,7 +75,7 @@ expiry — two different owners, two different fixes, one number.
                                         //   auth_session_missing · meeting_not_found · never_reached_lobby ·
                                         //   navigation_failure · ui_locale_mismatch ·
                                         //   stopped_while_joining · unknown
-                                        //   (the first three are the SEALED enum's own words: one
+                                        //   (the first five are the SEALED enum's own words: one
                                         //    word per fact, so the axes layer instead of competing)
   "attribution": "host_action",         // WHO:  system_fault · user_action · host_action ·
                                         //   exogenous_platform · unknown
