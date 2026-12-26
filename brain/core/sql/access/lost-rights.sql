@@ -142,12 +142,13 @@ BEGIN
   RETURN n;
 END$$;
 -- Whether n is a permission: its kind says so, now or in an earlier revision, or a permission's own fact stands on it. A record that is none
--- is ended without a read of the marks. An earlier body is parsed only when its text has the word, or a character written as its code.
+-- is ended without a read of the marks. An earlier body is parsed only when its text has the word, or a character written as its code. The record of an edit
+-- names no kind, and an index has the kind: without that every fact of an ended record is read, each run of an automation too.
 CREATE FUNCTION core_is_permission(n uuid) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   RETURN coalesce(public.core_kind_of(n) = 'Grant', false)
       OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n AND f.body->>'kind' = 'grant')
-      OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'op' = 'node.edit'
+      OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.edit'
                     AND CASE WHEN f.body->>'prev' LIKE '%Grant%' OR strpos(f.body->>'prev', chr(92) || 'u') > 0
                              THEN public.b2_json(f.body->>'prev')->>'kind' = 'Grant' ELSE false END);
 END$$;

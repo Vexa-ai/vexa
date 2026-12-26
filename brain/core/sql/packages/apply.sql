@@ -57,7 +57,7 @@ SET search_path = pg_catalog, pg_temp AS $$
            CROSS JOIN LATERAL (SELECT count(*) FILTER (WHERE f.body->>'op' = 'node.create') AS made,
                                       count(*) FILTER (WHERE f.body->>'op' = 'node.edit') AS edits,
                                       coalesce(bool_and(f.by = public.core_operator() AND NOT (f.body ? 'cause')), false) AS byop
-                                 FROM public.fact f WHERE f.node = m.id AND f.source = 'core' AND f.body->>'op' IN ('node.create', 'node.edit')) h
+                                 FROM public.fact f WHERE f.node = m.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' IN ('node.create', 'node.edit')) h
      WHERE m.id = n AND m.by = public.core_operator() AND h.made = 1 AND h.edits = m.rev - 1 AND h.byop)
 $$;
 
@@ -70,6 +70,9 @@ SET search_path = pg_catalog, pg_temp AS $$
     FROM public.fact h WHERE h.node = x AND h.source = 'core' AND h.body ? 'lid' AND h.body->>'side' = 'src' AND h.body->>'kind' = '5'
 $$;
 
+-- What is said below of who made and edited a record is asked with `body->>'kind' IS NULL`: the record of a create, an edit and a key names no kind, and an
+-- index has the kind (fact_kind_newest). Without it every fact of the record is read, and an automation has one for each of its runs.
+
 -- A count read with LIMIT 1000, as a fact says it: the number, or ">=1000" when the limit cut it.
 CREATE FUNCTION core_apply_capped(c bigint) RETURNS jsonb LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT CASE WHEN c >= 1000 THEN to_jsonb('>=1000'::text) ELSE to_jsonb(c) END
@@ -80,7 +83,7 @@ $$;
 CREATE FUNCTION core_apply_folder(x uuid, word text) RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT CASE WHEN length(m.key) <= 200 AND m.key ~ '^[a-z]+:[^/:]+/[^/]+$' AND split_part(m.key, ':', 1) = word
               THEN CASE WHEN public.core_key_id_of(public.core_operator(), m.key) = x THEN split_part(split_part(m.key, ':', 2), '/', 1) END END
-    FROM (SELECT f.body->>'key' AS key FROM public.fact f WHERE f.node = x AND f.source = 'core' AND f.body->>'op' = 'node.create' LIMIT 1) m
+    FROM (SELECT f.body->>'key' AS key FROM public.fact f WHERE f.node = x AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1) m
 $$;
 
 -- Whether apply may take x, a record written before apply existed, into manager mgr as kind k, and why: {by: package}, or
@@ -306,7 +309,7 @@ BEGIN
   SELECT coalesce(array_agg(m.id ORDER BY m.id) FILTER (WHERE m.mgrs = ARRAY[mgr]), '{}'),
          conflicts || coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', m.id, 'holder', to_jsonb(m.mgrs), 'filed_in', to_jsonb(m.fm),
                      'listed_by', to_jsonb(m.lm), 'why', 'more than one manager',
-                     'key', (SELECT f.body->>'key' FROM public.fact f WHERE f.node = m.id AND f.source = 'core' AND f.body->>'op' = 'node.create' LIMIT 1)))
+                     'key', (SELECT f.body->>'key' FROM public.fact f WHERE f.node = m.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1)))
                      ORDER BY m.id) FILTER (WHERE m.mgrs IS DISTINCT FROM ARRAY[mgr]), '[]')
     INTO gone_ids, conflicts FROM m;
   -- the target setup's own list, once landed: a key another manager holds is a conflict now, not a second holder later
@@ -358,14 +361,14 @@ BEGIN
   -- retire facts, for what this manager alone owns
   SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
            'id', x.id, 'key', x.ck->>'key', 'space', x.ck->>'space', 'kind', x.kind,
-           'edited_by_others', EXISTS (SELECT 1 FROM public.fact f WHERE f.node = x.id AND f.source = 'core' AND f.body->>'op' = 'node.edit'
+           'edited_by_others', EXISTS (SELECT 1 FROM public.fact f WHERE f.node = x.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.edit'
                                          AND NOT public.core_apply_operator(f.by)),
            'linked_by_others', (SELECT count(*) FROM (SELECT 1 FROM public.link l WHERE (l.dst = x.id OR l.src = x.id)
                                   AND (l.until IS NULL OR l.until > now()) AND NOT public.core_apply_operator(l.by) LIMIT 1000) z),
            'facts_by_others', (SELECT count(*) FROM (SELECT 1 FROM public.fact f WHERE f.node = x.id AND f.source <> 'core'
                                   AND NOT public.core_apply_operator(f.by) LIMIT 1000) z))) ORDER BY x.id), '[]') INTO retire
     FROM (SELECT n.id, public.b2_json(n.body)->>'kind' AS kind,
-                 (SELECT f.body FROM public.fact f WHERE f.node = n.id AND f.source = 'core' AND f.body->>'op' = 'node.create' LIMIT 1) AS ck
+                 (SELECT f.body FROM public.fact f WHERE f.node = n.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1) AS ck
             FROM public.node n WHERE n.id = ANY (gone_ids)) x;
 
   -- 3. what the landing alters (only when a setup other than M's landed one is landed): kinds, declarations, held ids
