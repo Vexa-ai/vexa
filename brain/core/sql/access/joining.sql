@@ -62,7 +62,7 @@ ALTER TABLE core_declared_right ENABLE ROW LEVEL SECURITY;
 -- The nodes a declaration made for a person at their sign-in or a later pass: one row each, written by the write that makes the node, whatever
 -- becomes of its filing and rights. No login reads or writes it; core_account_mark adds a row, and nothing changes one.
 CREATE TABLE core_declared_node (
-  node uuid PRIMARY KEY);                 -- no key to node, as above: the erase takes the row out
+  node uuid PRIMARY KEY);                 -- no key to node: the erase takes the row out
 ALTER TABLE core_declared_node ENABLE ROW LEVEL SECURITY;
 
 -- Marks the caller's own node at key k as made by the declaration account.new:<k>. Sign-in calls it in the write that makes the node, right

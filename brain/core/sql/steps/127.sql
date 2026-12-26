@@ -18,7 +18,7 @@ SET ROLE core_owner;
 -- The nodes a declaration made for a person at their sign-in or a later pass: one row each, written by the write that makes the node, whatever
 -- becomes of its filing and rights. No login reads or writes it; core_account_mark adds a row, and nothing changes one.
 CREATE TABLE core_declared_node (
-  node uuid PRIMARY KEY);                 -- no key to node, as above: the erase takes the row out
+  node uuid PRIMARY KEY);                 -- no key to node: the erase takes the row out
 ALTER TABLE core_declared_node ENABLE ROW LEVEL SECURITY;
 
 -- Marks the caller's own node at key k as made by the declaration account.new:<k>. Sign-in calls it in the write that makes the node, right
@@ -180,13 +180,14 @@ BEGIN
 END$$;
 
 -- Whether n is a permission: its kind says so, now or in an earlier revision, or a permission's own fact stands on it. A record that is none
--- is ended without a read of the marks.
+-- is ended without a read of the marks. An earlier body is parsed only when its text has the word, or a character written as its code.
 CREATE FUNCTION core_is_permission(n uuid) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   RETURN coalesce(public.core_kind_of(n) = 'Grant', false)
       OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n AND f.body->>'kind' = 'grant')
       OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'op' = 'node.edit'
-                    AND public.b2_json(f.body->>'prev')->>'kind' = 'Grant');
+                    AND CASE WHEN f.body->>'prev' LIKE '%Grant%' OR strpos(f.body->>'prev', '\u') > 0
+                             THEN public.b2_json(f.body->>'prev')->>'kind' = 'Grant' ELSE false END);
 END$$;
 
 CREATE OR REPLACE FUNCTION permission_over() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
