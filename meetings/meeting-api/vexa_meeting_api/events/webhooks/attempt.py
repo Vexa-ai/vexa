@@ -9,6 +9,7 @@ from typing import AbstractSet, Any, Dict, Optional
 
 from vexa_meeting_api.events.webhooks.ports import Transport
 from vexa_meeting_api.events.webhooks.signing import build_headers
+from vexa_shared.outbound_url import HostUnresolvedError
 
 
 class Outcome(str, Enum):
@@ -51,6 +52,8 @@ async def post_signed(
 
 def transport_error_category(error: Exception) -> str:
     """`transport_timeout`, `transport_connection_error` or `transport_exception`: the text is attacker-controlled."""
+    if isinstance(error, HostUnresolvedError):
+        return "transport_connection_error"
     name = type(error).__name__.lower()
     if "timeout" in name:
         return "transport_timeout"

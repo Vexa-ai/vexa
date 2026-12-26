@@ -33,7 +33,7 @@ import pytest
 from vexa_meeting_api.events.webhooks.retry_queue import BACKOFF_SCHEDULE, MAX_AGE_SECONDS, RETRY_QUEUE_KEY
 from vexa_meeting_api.events.webhooks.sink import DeliveryResult, is_event_enabled
 from vexa_meeting_api.events.webhooks import RetryQueue, WebhookSink, drain_retry_queue
-from vexa_shared.outbound_url import SSRFError, validate_webhook_url
+from vexa_shared.outbound_url import HostUnresolvedError, SSRFError, validate_webhook_url
 from vexa_meeting_api.events.webhooks.envelope import build_envelope
 from vexa_meeting_api.events.webhooks.signing import build_headers, sign_payload
 from vexa_meeting_api.events.webhooks.retry_queue import DEAD_LETTER_KEY, PROCESSING_KEY
@@ -941,6 +941,22 @@ async def test_a_silent_host_does_not_hold_up_another_hosts_retries(fake_redis):
     assert await queue.depth() == 200 and await fake_redis.llen(PROCESSING_KEY) == 0
     attempts = sorted(json.loads(raw).get("attempt", 0) for raw in await fake_redis.lrange(RETRY_QUEUE_KEY, 0, -1))
     assert attempts == [0] * 199 + [1], "only the one tried counts an attempt"
+
+
+async def test_a_receiver_whose_host_does_not_resolve_is_tried_once_in_a_pass(fake_redis):
+    calls = []
+
+    async def transport(url, body, headers):
+        calls.append(url)
+        raise HostUnresolvedError("URL hostname could not be resolved")
+
+    queue = RetryQueue(fake_redis)
+    for n in range(3):
+        await queue.enqueue(url=URL, webhook_secret=SECRET, now=1000.0,
+                            envelope=build_envelope("meeting.completed", {"n": n}))
+    await drain_retry_queue(fake_redis, transport, now=1000.0 + BACKOFF_SCHEDULE[0] + 1)
+    assert calls == [URL]
+    assert await queue.depth() == 3, "the others wait for the next pass"
 
 
 async def test_a_silent_receiver_does_not_hold_up_another_on_the_same_host(fake_redis):
