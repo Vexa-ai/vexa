@@ -5543,6 +5543,14 @@
    "plan": 3,
    "test": 1
   },
+  "core/sql/steps/130.sql": {
+   "changes": 1,
+   "ends": 1,
+   "never": 2,
+   "row": 1,
+   "short": 1,
+   "who": 1
+  },
   "core/sql/steps/14.sql": {
    "changes": 1,
    "ends": 2,
