@@ -6,11 +6,15 @@ C = Checks(); numbers = {}
 w, op = world("core_erase_declared")
 P = person(w, 2, "P"); Q = person(w, 3, "Q")
 seed = lambda key: w.run(op, "SELECT id::text FROM core_node_key(%s, %s)", ("group:" + key, J({"kind": "Group", "name": key})))[0][0]
-TEAM = seed("team")
+TEAM, BASE = seed("team"), seed("base")
+w.mk(op, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 1)", (new(w, op, {"kind": "Identity", "name": "keeps the calendars"}), BASE))   # only an automation is in it
 def calendar(who):
     g = w.run(who, "SELECT id::text FROM core_node_key(%s, %s)", ("account-group:" + who, J({"kind": "Group", "name": "Account"})))[0][0]
     w.link(who, who, g, MEMBER)
-    return w.run(who, "SELECT id::text FROM core_node_space_key(%s, 'calendar', %s)", (g, J({"kind": "Calendar"})))[0][0]
+    with As(w.app, who) as x:                                                    # as sign-in: the node and its rights in one transaction
+        n = x.execute("SELECT id::text FROM core_node_space_key(%s, 'calendar', %s)", (g, J({"kind": "Calendar"}))).fetchone()[0]
+        x.execute("INSERT INTO link (src, dst, kind) VALUES (%s, %s, %s)", (BASE, n, SEE))
+    return n
 E, EQ = calendar(P), calendar(Q)
 H = group(w, P, "P's own")                                                  # a group only P is in: it goes with P
 apply_ = lambda who, *rights: w.run(op, "SELECT core_account_rights(%s, %s::jsonb)", (who, J([{"key": "calendar", "rights": rights}])))[0][0]

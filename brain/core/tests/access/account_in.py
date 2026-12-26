@@ -54,9 +54,14 @@ def account(p, keys, g=None):
         w.link(p, p, ag, MEMBER)
     out = {}
     for k in keys:
-        out[k] = in_space(p, ag, k, {"kind": "Collection", "name": k})
-        w.link(p, g or GP, out[k], CHANGE)
+        out[k] = declared_node(p, ag, k, {"kind": "Collection", "name": k}, g or GP)
     return out
+def declared_node(p, ag, k, body, grp):
+    """a node and its declared right in one transaction, as sign-in writes them"""
+    with As(app, p) as x:
+        n = x.execute("SELECT id::text FROM core_node_space_key(%s, %s, %s)", (ag, k, J(body))).fetchone()[0]
+        x.execute("INSERT INTO link (src, dst, kind) VALUES (%s, %s, %s)", (grp, n, CHANGE))
+    return n
 def file_(who, p, k, t):
     try: return w.run(who, "SELECT core_account_in(%s, %s, %s)", (p, k, t))[0][0]
     except psycopg.Error as e: return "refused: %s %s" % (e.sqlstate or "", e.diag.message_primary)
@@ -187,7 +192,7 @@ C.add("7 a second sign-in of the same Person writes nothing new", cnt(U) == c0, 
 V = w.person(9906, J({"kind": "Person", "name": "vic"}))
 agv = w.run(V, "SELECT core_key_id('account-group:' || %s)::text", (V,))[0][0]
 w.run(V, "SELECT core_node_key('account-group:' || %s, %s)", (V, J({"kind": "Group", "name": "Account"}))); w.link(V, V, agv, MEMBER)
-NV = in_space(V, agv, "things", {"kind": "Collection"}); w.link(V, GP, NV, CHANGE)
+NV = declared_node(V, agv, "things", {"kind": "Collection"}, GP)
 TOUCH = """SELECT count(*) FROM core_identity i
   WHERE EXISTS (SELECT 1 FROM node n WHERE n.id = core_space_key_id(core_key_id_of(i.id, 'account-group:' || i.id), %s))
     AND NOT EXISTS (SELECT 1 FROM link l WHERE l.src = core_space_key_id(core_key_id_of(i.id, 'account-group:' || i.id), %s)
@@ -284,7 +289,13 @@ C.add("9 the pass runs over twenty keys with no refusal", r6 and not r6["failed"
 gone = [NM[0], NM[8], NM[19]]                                          # one in each batch of eight
 for n in gone: w.run(Mp, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = 3 RETURNING 1", (HOLD[n], n))
 grants.DECLARED[0] = None; r7 = grants.declared_pass()
-C.add("9 a right missing in any batch is added again: the first, the ninth and the twentieth key", r7 and r7["added"] == 3 and not r7["failed"] and all(right(n) == 1 for n in gone), r7)
+C.add("9 a right that was ended is not given again, in any batch", r7 and r7["added"] == 0 and not r7["failed"] and not any(right(n) for n in gone), r7)
+GN = group(OP, "many:second")
+setup(OP, "More", 1, [decl("account.right:m%02d:%s" % (i, GN), {"kind": "see"}) for i in (0, 9, 17)], [GN])
+grants.DECLARED[0] = None; r7 = grants.declared_pass()
+NX = [w.run(Mp, "SELECT core_space_key_id(%s, %s)::text", (agm, "m%02d" % i))[0][0] for i in (0, 9, 17)]
+sees = lambda n: w.one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 2", (GN, n))
+C.add("9 a right declared later is added in every batch", r7 and r7["added"] >= 3 and not r7["failed"] and all(sees(n) == 1 for n in NX), r7)
 
 # ---- 10: a declaration that gives everyone sight opens nothing: that stays an operator's to do, and a group is never filed ------------
 GO = group(OP, "open-group"); RO = [{"group": GO, "kind": "change"}]

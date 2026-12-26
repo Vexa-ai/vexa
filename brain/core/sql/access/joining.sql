@@ -59,9 +59,27 @@ CREATE TABLE core_declared_right (
   PRIMARY KEY (node, holder, kind));
 ALTER TABLE core_declared_right ENABLE ROW LEVEL SECURITY;
 
--- For one person, as that person: each declared right that is missing on a node of theirs is added. One this function gave that the entry
--- no longer declares stays, and is counted in a notice. A right somebody gave by hand stays, declared or not. A right names its group by the
--- operator's key or by id. -> how many rights were added
+-- Whether a declaration made the person's node n. Sign-in writes such a node and what its entry names in one transaction, as the person: so
+-- the change record of the transaction that made n holds a right on it for a group that an operator made, or its filing in a collection that
+-- an operator made. A node the person made at the same key has neither.
+CREATE FUNCTION core_account_made(person uuid, n uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM (SELECT f.tx, f.by FROM public.fact f WHERE f.node = n ORDER BY f.id LIMIT 1) m      -- n's first fact is of its making
+     JOIN public.fact h ON h.tx = m.tx AND h.node = n AND h.by = person AND h.source = 'core' AND h.body->>'op' = 'link.add'
+          AND ((h.body->>'side' = 'dst' AND h.body->>'kind' IN ('2', '3')) OR (h.body->>'side' = 'src' AND h.body->>'kind' = '5'))
+     JOIN public.fact o ON o.tx = m.tx AND o.node <> n AND o.source = 'core' AND o.body->>'op' = 'link.add' AND o.body->>'lid' = h.body->>'lid'
+     JOIN public.core_creator c ON c.node = o.node
+    WHERE m.by = person AND c.holder <> person AND public.core_operator_member(c.holder)) $$;
+
+-- Whether holder once had a right of kind k on n that was taken away, as the change record tells it: the two halves of an end carry one number.
+CREATE FUNCTION core_right_ended(p_holder uuid, n uuid, k smallint) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.fact d JOIN public.fact u ON u.tx = d.tx AND u.node = p_holder AND u.source = 'core'
+                         AND u.body->>'lid' = d.body->>'lid' AND u.body->>'side' = 'src'
+                  WHERE d.node = n AND d.body->>'kind' = k::text AND d.source = 'core' AND d.body->>'op' = 'link.remove' AND d.body->>'side' = 'dst') $$;
+
+-- For one person, as that person: each declared right that is missing on a node a declaration made for them is added. A right that was there and
+-- was ended is not given again, whoever gave it and whoever ended it, and a node the person made at a declared key is left as it is. One this
+-- function gave that the entry no longer declares stays, and is counted in a notice. A right somebody gave by hand stays, declared or not. A
+-- right names its group by the operator's key or by id. -> how many rights were added
 CREATE FUNCTION core_account_rights(person uuid, entries jsonb) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE op uuid := public.core_operator(); was text := current_setting('core.caller', true); g uuid; n uuid; e jsonb; r jsonb;
@@ -79,7 +97,7 @@ BEGIN
     PERFORM set_config('core.caller', person::text, true);
     g := public.core_key_id('account-group:' || person::text);
     n := public.core_space_key_id(g, e->>'key');
-    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM public.node WHERE id = n);
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM public.node WHERE id = n) OR NOT public.core_account_made(person, n);
     declared := '{}'; whole := true;
     FOR r IN SELECT x FROM jsonb_array_elements(e->'rights') x LOOP
       k := CASE r->>'kind' WHEN 'see' THEN 2 WHEN 'change' THEN 3 END;
@@ -93,6 +111,7 @@ BEGIN
       END IF;
       declared := declared || (holder || ' ' || k);
       CONTINUE WHEN EXISTS (SELECT 1 FROM public.link l WHERE l.src = holder AND l.dst = n AND l.kind = k AND (l.until IS NULL OR l.until > now()));
+      CONTINUE WHEN public.core_right_ended(holder, n, k);
       BEGIN
         INSERT INTO public.link (src, dst, kind) VALUES (holder, n, k) RETURNING seq INTO s;   -- as the Person: the rules judge it as at sign-in
         INSERT INTO public.core_declared_right VALUES (n, holder, k, s)
@@ -109,8 +128,8 @@ BEGIN
   RETURN changed;
 END$$;
 
--- A new account's node is filed in a collection its declaration names, which the person may not change. It is allowed only when the
--- filing gives nobody a right they did not already get from the same declaration.
+-- A new account's node is filed in a collection its declaration names, which the person may not change. It is allowed only for a node a
+-- declaration made, and when the filing gives nobody a right they did not already get from the same declaration.
 CREATE FUNCTION core_account_in_why(person uuid, k text, target uuid) RETURNS text LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE d jsonb; tb jsonb; see uuid[]; chg uuid[]; ts uuid[]; was text := current_setting('core.caller', true); g uuid; n uuid; me uuid := public.core_caller();
@@ -151,7 +170,8 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.node x WHERE x.id = n) THEN RETURN 'no node'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder = person)
      OR EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = n)
-     OR EXISTS (SELECT 1 FROM public.link l WHERE l.dst = n AND l.kind = 1) THEN RETURN 'not the account''s node'; END IF;
+     OR EXISTS (SELECT 1 FROM public.link l WHERE l.dst = n AND l.kind = 1)
+     OR NOT public.core_account_made(person, n) THEN RETURN 'not the account''s node'; END IF;
   PERFORM set_config('core.caller', person::text, true);
   IF NOT public.core_may_change(n) THEN PERFORM set_config('core.caller', coalesce(was, ''), true); RETURN 'not the account''s node'; END IF;
   PERFORM set_config('core.caller', coalesce(was, ''), true);
