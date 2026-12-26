@@ -966,7 +966,7 @@ BEGIN
            CASE WHEN left(ltrim(v.body), 1) = '{' AND pg_input_is_valid(v.body, 'jsonb') THEN v.body::jsonb ELSE public.b2_json(v.body) END AS j,
            CASE WHEN tp IS NOT NULL AND pg_input_is_valid(v.body, 'json') THEN public.core_epoch(v.body::json #> tp) END AS e
       FROM q JOIN public.node v ON v.id = q.zi
-           LEFT JOIN public.core_access(CASE WHEN cardinality(fk) > 0 THEN ARRAY(SELECT q.zi FROM q) END) a ON a.id = q.zi),
+           LEFT JOIN (SELECT c.id, c.chg FROM public.core_access(ARRAY(SELECT q.zi FROM q)) c WHERE cardinality(fk) > 0) a ON a.id = q.zi),
   b AS (
     SELECT r.id, r.sq, r.e,
            CASE WHEN u IS NOT NULL THEN date_trunc(u, to_timestamp(r.e) AT TIME ZONE 'UTC') ELSE 'infinity'::timestamp END AS at,

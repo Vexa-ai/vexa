@@ -97,7 +97,7 @@ def stop(person):
         return last_stop(c, person)[0]
 
 
-def holds(person, mark):
+def mark_holds(person, mark):
     """whether this erase's stop still stands, and for as long as the erase itself may take (ERASE_MOST_S)"""
     with transaction.tx(person) as c: last = last_stop(c, person)
     return bool(last) and last[0] == mark and last[1] and last[2] < STOP_MINUTES * 60 - ERASE_MOST_S
@@ -126,7 +126,7 @@ def stopped_first(person, run):
     print("erase: stop %s began" % mark, flush=True)
     try:
         above.hooks.erase_hooks(person); above.hooks.erase_connections(person)
-        if not holds(person, mark): raise UnderWay()
+        if not mark_holds(person, mark): raise UnderWay()
         out = run()
     except BaseException as e:
         print("erase: stop %s failed (%s); connections of its person may have ended" % (mark, type(e).__name__), flush=True)
