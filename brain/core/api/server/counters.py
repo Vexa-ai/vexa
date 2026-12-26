@@ -37,7 +37,7 @@ _prev_blks = None           # (blks_hit, blks_read) at the previous page read, f
 
 def call_name(m, p):
     """method + path -> a fixed call name (never an id or a query)"""
-    if p == "/mcp": return "mcp"
+    if p in ("/mcp", "/mcp/"): return "mcp"
     if p == "/ops/counters": return "ops counters"
     if p in ("/healthz", "/readyz"): return "health"
     v = re.match(r"^/v\d+(/.*)?$", p)

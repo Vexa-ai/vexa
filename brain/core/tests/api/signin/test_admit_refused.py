@@ -1,6 +1,6 @@
 """An open sign-in refused for its rate is counted and logged: past rate_minute new people a minute in this process the next one is
 refused, admit.REFUSED counts it under its kind, and one log line a minute for each rate gives the count, written outside the rate lock
-(never the address). No database.
+(never the address). An invite list that cannot be read admits nobody, and the sign-in says so by a word of its own. No database.
   python3 core/tests/api/signin/test_admit_refused.py"""
 
 import os
@@ -11,6 +11,7 @@ sys.path.insert(0, BRAIN)
 
 from core.tests import client
 from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
+from core.api.request import transaction
 from core.api.signin import admit
 from core.api.signin import session
 import contextlib, io, threading
@@ -49,4 +50,14 @@ lines = [x for x in out.getvalue().splitlines() if "refused" in x]
 C.add("a flood of 50 refusals within the minute: each counted, one log line, with the count at its first", not any(flood)
       and admit.REFUSED["new"] == 51 and len(lines) == 1 and "; 2 refused since" in lines[0], (admit.REFUSED, lines))
 C.add("...written while the rate lock is free", Free.free == [True], Free.free)
+
+LIST = {"open": True, "invited_only": True, "allow": [], "hd": ["example.com"]}
+def down(*a, **kw): raise RuntimeError("no answer from the database")
+real_tx, transaction.tx = transaction.tx, down
+try:
+    C.add("a list that cannot be read: nobody is admitted, and the word is not «not listed»", admit.admission(LIST, "ann@gmail.com", "", "s", True) == (None, "list_not_read"))
+    C.add("...and a session's or a token's own check stays a plain no", admit.invited(LIST, "ann@gmail.com", "s") is False and admit.listed("ann@gmail.com", "s") is False)
+    C.add("an address of ours is refused with no read of the list", admit.admission(LIST, "ann@mail.example.com", "", "s", True) == (None, "own_domain"))
+    C.add("open sign-in off: not listed, with no read", admit.admission(dict(LIST, open=False), "ann@gmail.com", "", "s", True) == (None, "not_listed"))
+finally: transaction.tx = real_tx
 C.done("admit_refused")

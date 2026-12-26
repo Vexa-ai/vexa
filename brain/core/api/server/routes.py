@@ -25,6 +25,7 @@ ROUTES = (                                     # the main origin (H), before /v1
     Route(ALLM, "prefix", ("/panel/",), "shell", ("records.settings.declared",)),
     Route(ALLM, "prefix", ("/dev/",), "dev", ("server.dev_signin.DEV_SIGNIN",)),
     Route(ALLM, "exact", ("/mcp",), "mcp", ()),
+    Route(ALLM, "exact", ("/mcp/",), "mcp", ()),   # a row of its own, so the guard's id of the door stays h:mcp
     Route(("GET",), "exact", ("/ops/counters",), "at_ops", ("server.counters.serve",)),
     Route(ALLM, "exact", ("/api/auth/providers", "/api/auth/signin/google", "/api/auth/callback/google", "/api/auth/callback/own", "/api/auth/signout",
                               "/api/auth/test/new", "/api/auth/test/switch", "/api/auth/test/back", "/api/auth/test/enter", "/api/auth/test/delete",

@@ -1101,6 +1101,44 @@
     "x-match": "exact"
    }
   },
+  "/mcp/": {
+   "delete": {
+    "operationId": "DELETE /mcp/",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /mcp/",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /mcp/",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /mcp/",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
   "/panel/approve": {
    "delete": {
     "operationId": "DELETE /panel/approve",
@@ -3800,7 +3838,7 @@
     "C.c_auth": "4b72cb0c31105d9d",
     "signin.confirm.at_auth": "a4677b9b360835c5",
     "signin.confirm.same_origin_post": "88431dae6a9410df",
-    "signin.new_account.provider_person": "c0a8d284fc7175df",
+    "signin.new_account.provider_person": "e0055f357b9d9457",
     "signin.round_trip.callback": "2fc7fb316808f581",
     "signin.round_trip.exchange": "e9e830557a842907",
     "signin.round_trip.start": "41f0809a4dd48947"
@@ -3903,7 +3941,7 @@
     "connections.calls.is_connect": "7e3179589cd7d841",
     "connections.own_apps.callback": "a7c7b89ceb1447e0",
     "connections.press.callback": "edf2b0fe7b00448a",
-    "mcp.auth.callback": "f285f7d4d6a05b90",
+    "mcp.auth.callback": "214399061ea8486f",
     "mcp.auth.is_mine": "df3ed36fe1f83dd3",
     "signin.accounts_for_tests.test_delete": "2c1a6a5b42e83a54",
     "signin.accounts_for_tests.test_door": "dcbd40015da9912d",
@@ -3914,7 +3952,7 @@
     "signin.credentials.credential_of": "90df35af5c085e52",
     "signin.credentials.unused": "b0a83c8733a746f8",
     "signin.link.redeem": "3b65110246caf05b",
-    "signin.new_account.provider_person": "c0a8d284fc7175df",
+    "signin.new_account.provider_person": "e0055f357b9d9457",
     "signin.round_trip.callback": "2fc7fb316808f581",
     "signin.round_trip.cookie": "dc874338eeecc853",
     "signin.round_trip.exchange": "e9e830557a842907",
@@ -3975,6 +4013,23 @@
    "origin": "main",
    "paths": [
     "/mcp"
+   ],
+   "pins": {
+    "H.mcp": "c07ab78d20ea715a"
+   }
+  },
+  "http main exact /mcp/": {
+   "face": "http",
+   "match": "exact",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/mcp/"
    ],
    "pins": {
     "H.mcp": "c07ab78d20ea715a"
@@ -4166,7 +4221,7 @@
     "H.at_api": "5a0283820388c558",
     "H.oauth": "49eecbb682366f35",
     "mcp.auth.answer": "b9d2a35383b1a09c",
-    "mcp.auth.authorize": "31eaab0f966ca687",
+    "mcp.auth.authorize": "7263249c274d8103",
     "mcp.auth.register": "87b65acf23d01d26",
     "mcp.auth.revoke": "1d52f8ff04865c2d",
     "mcp.auth.token": "3bde43bf02f12309",
