@@ -613,7 +613,7 @@ async def _admit_with(repo, runtime, authority):
     return admit
 
 
-async def test_a_concurrency_refusal_by_the_deciding_service_queues_a_new_meeting(monkeypatch):
+async def test_a_concurrency_refusal_by_the_deciding_service_queues_a_new_meeting(monkeypatch, capsys):
     _context(monkeypatch, _ctx(cap=5, **ON))                    # this service's own ceiling is not reached
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     auth = _Authority(limit=1)
@@ -624,6 +624,7 @@ async def test_a_concurrency_refusal_by_the_deciding_service_queues_a_new_meetin
     row = repo._meetings[answer["id"]]
     assert "service_authority" not in row["data"]               # the refusal is not a launch record
     assert len(runtime.specs) == 1
+    assert "bot_start_refused_by_authority" not in capsys.readouterr().out      # it waits, it was not refused
 
 
 @pytest.mark.parametrize("ctx,queue,key_id", [(_ctx(cap=5, **ON), False, KEY), (_ctx(cap=5, **ON), True, None),

@@ -47,11 +47,11 @@ async def ask_authority(repo: MeetingRepo, authority: Any, ask: SpawnRequest, *,
     )
     decision = await authority.decide(request)
     refused = decision.enforced and not decision.allow
-    if refused and ask.admit_queued is None:    # its ceiling is its own: `bot_admission_decision` does not name it
+    if refused and not _waits_for_a_seat(decision, ask, reused, bot_context, cap):
+        # Its ceiling is its own: `bot_admission_decision` does not name it.
         log_event("bot_start_refused_by_authority", audience="system", level="warning", span="bots.create",
                   user_id=ask.user_id, fields={"reason": decision.reason, "decision_id": decision.decision_id,
                                                "running": active, "cap": cap})
-    if refused and not _waits_for_a_seat(decision, ask, reused, bot_context, cap):
         raise ServiceAuthorityDenied(
             decision.reason, decision.decision_id,
             message=decision.message, action_url=decision.action_url)
