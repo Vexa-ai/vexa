@@ -1,9 +1,11 @@
-"""Erased people: their records answer as gone, and an ended record takes no write."""
+"""Erased people: their records answer as gone, and an ended record takes no write. An erase runs in one order: stopped_first."""
 
 import psycopg
 
+from core.api.records import above
 from core.api.request import context
 from core.api.request import errors
+from core.api.request import time_bound
 from core.api.request import transaction
 
 # the erase receipt: a reserved source, the test core_erase_self itself uses
@@ -21,9 +23,19 @@ def erased(person):
 # request ask for them (sign-in, a bearer credential and the owner it acts for, not_erased, not_ended). Kept only while
 # server/caller.py decides who calls (AGENT.seen is a dict there and None everywhere else): what a door does after it (an erase, an end) is
 # read fresh, and an erase or an end stops the very next request, on every replica.
-# a person whose erase has begun (core_erase_stop) is refused as ended until the erase runs or the stop is taken back
-STOPPED = ("(SELECT body->>'op' FROM fact WHERE node = %s::uuid AND source = 'erase' AND body->>'op' IN ('begin', 'resume')"
-           " ORDER BY id DESC LIMIT 1) IS NOT DISTINCT FROM 'begin'")
+# a person whose erase has begun (core_erase_stop) is refused as ended until the erase runs, the stop is taken back, or STOP_MINUTES pass:
+# an erase whose process died shuts nobody out for good. An erase that lasts so long erases nothing (stopped_first)
+STOP_MINUTES = 15
+STOPPED = ("coalesce((SELECT body->>'op' = 'begin' AND at > now() - interval '15 minutes' FROM fact WHERE node = %s::uuid AND source = 'erase'"
+           " AND body->>'op' IN ('begin', 'resume') ORDER BY id DESC LIMIT 1), false)")   # its 15 is STOP_MINUTES
+# An erase begins only while its stop has this long to stand: its transaction gets a connection within TX_MAX_S or fails, and is cancelled
+# TX_MAX_S after it asked for one, in the sweep of the deletes as in a request (request/time_bound.py). Should a cancel not get through, the
+# database itself ends the one long statement after core_app's statement_timeout, 30 s; the rest is spare
+ERASE_MOST_S = time_bound.TX_MAX_S + 60
+# the person's latest stop: its id, whether it stands, and how old it is in seconds, by the clock: now() is when the transaction began, and it
+# may have waited for the person's lock since
+LAST_STOP = ("SELECT id, body->>'op' = 'begin', extract(epoch FROM clock_timestamp() - at)::float8 FROM fact WHERE node = %s::uuid AND source = 'erase'"
+             " AND body->>'op' IN ('begin', 'resume') ORDER BY id DESC LIMIT 1")
 PERSON_STATE = "SELECT EXISTS (" + ERASED + "), core_caller_ended() OR " + STOPPED
 
 
@@ -59,3 +71,66 @@ def not_ended(me):
     except psycopg.Error as exc: raise errors.Fail(503, "busy, retry") from exc
     if gone: raise errors.Fail(403, "this identity has ended: it has no rights until its end is undone", reason="caller_ended")
     return me
+
+
+class UnderWay(errors.Fail):
+    """another erase of this person is under way: this one does nothing"""
+    def __init__(s): super().__init__(409, "an erase of this person is under way", reason="refused")
+
+
+def last_stop(c, person):
+    """(id, stands, seconds old) of the person's latest stop, or None; under the person's lock, so two erases do not both make one"""
+    c.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", ("erase:" + person,))
+    return c.execute(LAST_STOP, (person,)).fetchone()
+
+
+def stop(person):
+    """stops the person for one erase -> the stop's id, by which that erase alone takes it back; None: erased already. UnderWay while
+    another erase's stop stands; one older than STOP_MINUTES was left by an erase that died, and is made anew"""
+    with transaction.tx(person) as c:
+        last = last_stop(c, person)
+        if last and last[1]:
+            if last[2] < STOP_MINUTES * 60: raise UnderWay()
+            print("erase: stop %s began and its erase did not end" % last[0], flush=True)
+            c.execute("SELECT core_erase_stop(false)").fetchone()
+        if not c.execute("SELECT core_erase_stop(true)").fetchone()[0]: return None
+        return last_stop(c, person)[0]
+
+
+def mark_holds(person, mark):
+    """whether this erase's stop still stands, and for as long as the erase itself may take (ERASE_MOST_S)"""
+    with transaction.tx(person) as c: last = last_stop(c, person)
+    return bool(last) and last[0] == mark and last[1] and last[2] < STOP_MINUTES * 60 - ERASE_MOST_S
+
+
+def take_back(person, mark):
+    """lets the person in again after an erase that failed, when the stop is still that erase's. Its transaction has a bound of its own: the
+    request's may be what ended the erase"""
+    time_bound.long_lived()
+    try:
+        with transaction.tx(person) as c:
+            last = last_stop(c, person)
+            if last and last[0] == mark and last[1]: c.execute("SELECT core_erase_stop(false)").fetchone()
+    except Exception as e:
+        print("erase: stop %s was not taken back (%s): its person is refused until it is %d minutes old" % (mark, type(e).__name__, STOP_MINUTES), flush=True)
+
+
+def stopped_first(person, run):
+    """an erase of the person in its order, one at a time: the person is stopped in a transaction of its own, so every door refuses them from
+    then on; their group hooks and their connections are ended at the broker; then `run` erases. When any of it fails nothing is erased, the
+    stop is taken back by the erase that made it, and the error goes on. The log says that it began and how it ended: a begin with no end
+    is an erase that died, whose person may have lost connections and is not erased. It names the erase by its stop, the number of a fact on
+    the person's own record, and never the person: the log outlives them"""
+    mark = stop(person)
+    if mark is None: return run()          # erased already: run refuses, or answers a repeat as it answered before
+    print("erase: stop %s began" % mark, flush=True)
+    try:
+        above.hooks.erase_hooks(person); above.hooks.erase_connections(person)
+        if not mark_holds(person, mark): raise UnderWay()
+        out = run()
+    except BaseException as e:
+        print("erase: stop %s failed (%s); connections of its person may have ended" % (mark, type(e).__name__), flush=True)
+        take_back(person, mark)
+        raise
+    print("erase: stop %s done" % mark, flush=True)
+    return out

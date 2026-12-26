@@ -28,6 +28,7 @@ CHAT_FAILURES = {
     "bad_model_response": "The reply was interrupted or invalid. No final answer was saved.",
     "changed": "The saved connection changed. Review it before sending again.",
     "not_found": "Your personal connection is unavailable.",
+    "core_unavailable": "No answer for now. Send this again in a few minutes.",
 }
 
 

@@ -252,6 +252,15 @@ def door_session(h):
     return str(me), s["s"], s.get("e"), s.get("hd"), ((s.get("u"),) + ((s["i"],) if s.get("i") else ()) if s.get("m") == "c" else None)
 
 
+def expected(body, me):
+    """a write may carry `expect`, the person its page was loaded for: taken out of the body, so it is never sent on, and refused when
+    somebody else is signed in now (another tab's sign-in replaces the browser's one session). A body without it is as before"""
+    if "expect" not in body: return
+    who = body.pop("expect")
+    if not (isinstance(who, str) and re.fullmatch(names.UUID, who)): raise errors.Fail(400, "expect: the id of the person this page was loaded for")
+    if who != str(me): raise errors.Fail(409, "somebody else is signed in now: load the page again", reason="session_changed")
+
+
 def opened_ok(sc, c):
     """an open person's return that this core started (press.bind's opened): admitted while open sign-in admits that address and subject,
     exactly as session.session checks an open session"""

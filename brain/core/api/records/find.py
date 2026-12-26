@@ -3,7 +3,8 @@
 No access rule lives here: find and search read core_find, and each step of walk is core_walk_step; both answer only nodes that
 core_may_see lets the caller see.
 
-search  GET /v1/search?q=&lim=&cursor=  -> find with q only: the newest nodes (by seq) the caller may see whose body holds every term of q.
+search  GET /v1/search?q=&lim=&cursor=  -> find with q only: the newest nodes (by seq) the caller may see whose body holds every term of q,
+        the releases of packages and the records of what is installed left out (find with their kind reads those).
         A result of find or search with a kind carries owned_by: the id of the Type that owns the kind, "core", or null (no owner).
 find    GET /v1/find?kind=&q=&where=&in=|held_by=&held=&order=&desc=&lim=&cursor=&max_bytes=&body_bytes=&fields=   (see find)
 walk    GET /v1/walk?node=&kind=&dir=out|in&depth=1..5&lim=50&cap=2000&cursor=

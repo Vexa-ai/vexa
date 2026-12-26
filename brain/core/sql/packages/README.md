@@ -11,8 +11,9 @@ A setup that lands on a group is in force for the group's members; one that land
 a release ──> what would change ──> what stands in the way ──> the changes are written ──> the setup lands ──> kinds and declarations are in force
 ```
 
-`core_apply` does all of it in one call and one transaction. It is asked twice: a look writes everything, takes it back and answers what it did, with a
-digest; the second call names that digest and goes in only if the same would still happen. A release with anything in its way writes nothing, and the
+`core_apply` does all of it in one call and one transaction. One call is enough to install: it names the kinds of change that may happen, and goes in
+only if no other would. Whoever wants to see first asks for a look, which writes everything, takes it back and answers what it did, with a digest; a
+later call that names that digest goes in only if the same would still happen. A release with anything in its way writes nothing, and the
 answer says everything that is in the way. The API can also write what `core_apply_diff` works out itself, record by record.
 
 A record belongs to the package whose setup it is filed in or whose setup lists its key. A record in the names of a group that one package alone lists goes

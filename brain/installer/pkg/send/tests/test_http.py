@@ -99,6 +99,20 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(caught.exception.reason, "bound")
         self.assertEqual(len(self.server.asked), 2)
 
+    def test_a_brain_that_takes_another_release_is_asked_until_it_is_done(self):
+        for name, value in (("FREE", 0), ("FREE_FOR", over_http.FREE_FOR)):
+            self.addCleanup(setattr, over_http, name, getattr(over_http, name))
+            setattr(over_http, name, value)
+        beside = 503, {"reason": "another_runs", "error": "another release is being put in force"}
+        self.answers(*[beside] * 9, (503, {"error": "busy"}), beside, (200, WHOLE))
+        self.assertEqual(self.brain.apply({}).digest, "0")
+        self.assertEqual(len(self.server.asked), 12)
+        over_http.FREE_FOR = 0
+        self.answers(beside, (200, WHOLE))
+        with self.assertRaises(send.Refused) as caught:
+            self.brain.apply({})
+        self.assertEqual(caught.exception.reason, "another_runs")
+
     def test_part_of_an_answer_is_no_answer(self):
         for says in ((200, b'{"changes": ['), (200, {"digest": "0", "changes": []}), (502, b"away"), (500, {"error": "lost"})):
             self.answers(says)

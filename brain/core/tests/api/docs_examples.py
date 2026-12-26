@@ -100,6 +100,8 @@ ex("erase: Ben erases himself, signed with his person key", "POST", "/v1/erase",
 ex("put link of kind owned_by", "POST", "/v1/link", {"src": qid, "dst": coll, "kind": "owned_by"}, ta, 201)
 ex("get node with link_kind=owned_by lists it", "GET", "/v1/node/%s?link_kind=owned_by&facts_limit=1" % qid, None, ta, 200)
 ex("put link of kind keeps", "POST", "/v1/link", {"src": qid, "dst": coll, "kind": "keeps"}, ta, 201)
+ex("put node from a page loaded for the person signed in now", "POST", "/v1/node", {"body": {"kind": "Item", "title": "from a page"}, "expect": ana}, ta, 201)
+ex("the page was loaded for somebody else: refused, session_changed", "POST", "/v1/node", {"body": {"kind": "Item", "title": "from a page"}, "expect": ben}, ta, 409)
 for _n in range(6):                       # more Items than find_sort_nodes (5,000), so the sort refuses; last, so no other golden moves
     call("POST", "/v1/batch", {"ops": [{"op": "node", "body": {"kind": "Item"}} for _ in range(834)]}, tok=ta)
 ex("find: more candidates than find_sort_nodes (sort_ceiling)", "GET", "/v1/find?kind=Item&order=at", None, ta, 400)

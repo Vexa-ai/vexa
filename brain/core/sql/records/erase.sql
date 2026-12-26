@@ -44,7 +44,8 @@ END$$;
 --   D  what the core keeps about the caller: their sign-in's record and their budget; and each record of a kind declared erase.person:<Kind>
 --      whose named field holds the caller's id, when no other person sees or changes it. The setup that declares it declares the kind too
 -- Any other node somebody else may change, see or is a member of stays, and so does what is filed in a shared collection. So does a node of a
--- kind declared erase.keep:<Kind>, with no link to the caller. A right that ran out counts for nobody. A group only the caller is in and may change
+-- kind declared erase.keep:<Kind>, with no link to the caller, but for kinds the core itself writes: a permission, a connection and a credential
+-- of theirs are never kept. A right that ran out counts for nobody. A group only the caller is in and may change
 -- stands for the caller here.
 CREATE FUNCTION core_erase_set(me uuid) RETURNS uuid[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t uuid[]; self uuid[]; op uuid := public.core_operator(); near uuid[]; mach uuid[]; more uuid[]; rounds int := 0;
@@ -109,11 +110,12 @@ BEGIN
                                    AND s.src <> ALL (public.core_erase_machines(ARRAY[s.src]))));
   -- kept: a node whose kind is declared erase.keep:<Kind> by a setup on "all" that is not ended and that declares the kind itself
   -- (landed_kind, read as a landing reads its own declarations) stays; the delete below still removes every link to
-  -- or from the caller, so no link of the caller's is left on it. A declaration on another setup's kind keeps nothing.
+  -- or from the caller, so no link of the caller's is left on it. A declaration on another setup's kind keeps nothing,
+  -- nor does one on a permission, a connection or a credential: those are the core's kinds, and a person's end with them.
   RETURN ARRAY(SELECT n FROM unnest(t) n
                LEFT JOIN LATERAL (SELECT CASE WHEN pg_input_is_valid(x.body, 'jsonb') THEN x.body::jsonb ->> 'kind' END AS kind
                                     FROM public.node x WHERE x.id = n) k ON true
-              WHERE k.kind IS NULL OR NOT EXISTS (
+              WHERE k.kind IS NULL OR k.kind IN ('Grant', 'Connection', 'Credential') OR NOT EXISTS (
                       SELECT 1 FROM public.landed_decl dc JOIN public.landed_kind lk ON lk.setup = dc.setup
                        WHERE dc.key = 'erase.keep:' || k.kind AND dc.value = 'true'::jsonb
                          AND lk.scope = '00000000-0000-0000-0000-000000000001' AND lk.kname = k.kind
@@ -300,6 +302,7 @@ BEGIN
   DELETE FROM public.landed WHERE scope = ANY (t) OR scope = me;            -- what was in force on what goes
   DELETE FROM public.landed_kind WHERE scope = ANY (t) OR scope = me;
   DELETE FROM public.core_declared_right WHERE (node = ANY (t) AND node <> ALL (named)) OR (holder = ANY (t) AND holder <> ALL (named));
+  DELETE FROM public.core_declared_node WHERE node = ANY (t) AND node <> ALL (named);
   DELETE FROM public.node WHERE id = ANY (t) AND id <> ALL (named);
 
   PERFORM public.core_creator_pass(t || me);

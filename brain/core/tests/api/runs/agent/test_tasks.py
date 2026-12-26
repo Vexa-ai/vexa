@@ -49,6 +49,7 @@ class TaskTest(unittest.TestCase):
         self.agent.get = lambda jid: self.read("get_node", id=jid)
         self.bad_link = False
         self.wide = None
+        self.long_write = False
 
     def permissions(self, key):
         grants = [{"holder":"group","until":None,"holder_ended":False}]
@@ -66,11 +67,15 @@ class TaskTest(unittest.TestCase):
     def handle(self, owner, msg, session):
         self.assertEqual((owner, session), ("me","session"))
         if msg["method"] == "tools/list":
-            return {"result":{"tools":[{"name":n} for n in ["rules","receipt","link_items","get_node"]]}}
+            return {"result":{"tools":[{"name":n} for n in ["rules","receipt","link_items","get_node","fails","long"]]}}
         self.assertEqual(msg["method"], "tools/call")
         self.seen.append(msg["params"])
         name,args = msg["params"]["name"],msg["params"]["arguments"]
-        if name == "get_node":
+        if name == "fails":
+            raise self.core.Fail("text of a private record")
+        if name == "long":
+            value = dict(text="private" * 3000)
+        elif name == "get_node":
             value = self.read(name, **args)
         elif name == "rules":
             value = dict(tool=name,results=[dict(id="practice",vouched=True,body=dict(version="1",base=self.base)),
@@ -86,6 +91,8 @@ class TaskTest(unittest.TestCase):
             if name=="receipt":
                 self.rev=2
             value = dict(tool=name,results=results,submission="private proof",dispatch="private envelope")
+            if self.long_write and name != "receipt":
+                value["text"] = "x" * 20000
         return {"result":{"structuredContent":value,"isError":False}}
 
     def test_assignment(self):
@@ -217,6 +224,117 @@ class TaskTest(unittest.TestCase):
                     self.assertIn("not allowed", said["error"])
                     self.assertNotIn("will not change", said["error"])
 
+    READS = [("get_node",dict(id="task")), ("get_node",dict(id="target")), ("get_node",dict(id="instruction")),
+             ("rules",dict(practice="practice")), ("get_node",dict(id="a")), ("get_node",dict(id="b"))]
+    LINK = ("link_items",{"from":"a","to":"b"})
+
+    def replay(self, turns, usage=None):
+        """a model that gives these turns in order: a call, or the reason it ended its turn; after the last it ends every turn"""
+        turns, self.told = list(turns), []
+        def respond(*identity, **kw):
+            if "messages" not in kw:
+                return {"ready":True}
+            messages = kw["messages"]
+            self.assertEqual(len(messages), 1 + 2 * kw["round"])
+            for call, result in zip(messages[1::2], messages[2::2], strict=True):   # all the broker takes: a call and its result
+                self.assertEqual((call["content"][0]["type"], result["content"][0]["type"]), ("tool_use","tool_result"))
+                self.assertEqual(call["content"][0]["id"], result["content"][0]["tool_use_id"])
+            self.assertNotIn(kw["round"], self.rounds)      # the broker takes a round once
+            self.rounds.append(kw["round"])
+            self.told = [m["content"][0]["content"] for m in messages[2::2]]
+            turn = turns.pop(0) if turns else "end_turn"
+            if isinstance(turn, str):
+                return {"stop_reason":turn, "content":[{"type":"text","text":"I am done."}], "usage":usage}
+            return {"stop_reason":"tool_use", "usage":usage, "content":[dict(type="tool_use",id="x",name="brain_mcp",
+                    input=dict(method="tools/call",name=turn[0],arguments=turn[1]))]}
+        self.rounds = []
+        with patch("core.api.runs.agent.tasks.signed",respond), patch("core.api.runs.agent.model_loop.signed",respond):
+            return self.agent.execute(self.b,"task","run",100,self.action,lambda *args:None,lambda:self.rev)
+
+    def receipt(self, **changed):
+        return ("receipt",dict(dict(job="task",practice="practice",version="1",summary=self.summary,receipt="v1"),**changed))
+
+    def test_a_turn_that_ends_early_goes_on(self):
+        """three reads, then a closing text and no receipt: the task went on record as incomplete"""
+        self.assertEqual(self.replay(self.READS[:3] + ["end_turn"] + self.READS[3:] + [self.LINK, self.receipt()]), self.summary)
+        self.assertIn("Read the assigned job", self.told[3])
+        self.assertEqual(self.replay_again(self.READS + [self.LINK, "end_turn", self.receipt()]), self.summary)
+        self.assertIn("then call receipt", self.told[7])
+        self.assertIn('"name": "receipt"', self.told[7])
+        self.assertEqual(self.replay_again(["max_tokens"] + self.READS + [self.LINK, self.receipt()]), self.summary)
+        self.assertIn("cut off", self.told[0])
+
+    def replay_again(self, turns):
+        self.rev = 1
+        return self.replay(turns)
+
+    def test_a_model_that_never_ends_the_task_is_stopped(self):
+        for turns, code in ((self.READS, "no_receipt"), (self.READS[:2], "context_unread"),
+                            (self.READS + ["max_tokens"] * 3, "answer_cut")):
+            with self.subTest(code=code), self.assertRaisesRegex(ListenerRefused, "^" + code + "$"):
+                self.replay_again(turns)
+            self.assertLessEqual(len(self.rounds), len(turns) + 3)
+
+    def test_a_call_that_came_to_nothing_goes_back(self):
+        for wrong, code, words in (
+                (("no_tool",{}), "no_such_tool", "no_tool is not a tool"),
+                (("fails",{}), "tool_failed", "fails did not answer"),
+                (("long",{}), "answer_long", "long answered with 2"),
+                (self.receipt(version="2"), "receipt_wrong", "The receipt was not saved")):
+            with self.subTest(code=code):
+                self.assertEqual(self.replay_again(self.READS + [wrong, self.LINK, self.receipt()]), self.summary)
+                told = json.loads(self.told[6])
+                self.assertEqual(told["reason"], code)
+                self.assertIn(words, told["error"])
+                self.assertNotIn("private", self.told[6])
+
+    def test_a_write_too_early_saves_nothing_and_goes_back(self):
+        """the core drops the write; the model reads what it left out and may write then"""
+        turns = self.READS[:3] + [self.LINK] + self.READS[3:4] + [self.LINK] + self.READS[4:] + [self.LINK, self.receipt()]
+        self.assertEqual(self.replay(turns), self.summary)
+        self.assertEqual([json.loads(self.told[i])["reason"] for i in (3, 5)], ["too_early", "not_read"])
+        self.assertFalse(hasattr(self.core.AGENT,"validate_effects"))
+
+    def test_mistakes_are_counted(self):
+        with self.assertRaisesRegex(ListenerRefused, "^too_many_mistakes$"):
+            self.replay(self.READS + [("no_tool",{})] * 100)
+        self.assertEqual(len(self.rounds), len(self.READS) + 13)
+
+    def test_a_refusal_for_rights_stays_one(self):
+        self.wide = "b"
+        with self.assertRaisesRegex(ListenerRefused,"^visibility$"):
+            self.replay(self.READS + [self.LINK, self.LINK])
+        self.assertEqual(len(self.rounds), len(self.READS) + 1)
+
+    def test_a_long_answer_to_a_write_is_told_as_saved(self):
+        self.long_write = True
+        self.assertEqual(self.replay(self.READS + [self.LINK, self.receipt()]), self.summary)
+        self.assertIn("saved its change", self.told[6])
+
+    def test_a_long_context_stops_with_its_own_code(self):
+        self.base = "x" * 16001
+        with self.assertRaisesRegex(ListenerRefused,"^context_long$"):
+            self.replay(self.READS)
+
+    def test_what_the_model_cost_is_on_the_task(self):
+        self.core.toolsession.new_session = lambda person: "session"
+        self.policy.update({name: name for name in ("claim", "report", "finish", "fail")})
+        self.tools.update({name: (dict(id=name, vouched=True),) for name in ("claim", "finish", "fail")})
+        self.agent.dispatch, self.agent.bind = lambda *a: (self.b, 100), lambda *a: None
+        self.core.toolsession.lease_of = lambda *a: {"job":job["id"]}
+        job = dict(id="4b1f2a52-6f0c-4a57-9d6c-0d1a7b1f0c11", rev=1, body=dict(submission="100.x"))
+        for error, said in ((None, "verified link ($0.0130)"), (ListenerRefused("no_receipt"), "(no_receipt, $0.0130)")):
+            sent = []
+            def execute(*a, error=error):
+                self.agent.spent({"micro_usd":12000}); self.agent.spent({"micro_usd":1000}); self.agent.spent(None)
+                if error:
+                    raise error
+                return self.summary
+            self.agent.call = lambda name, **args: sent.append((name, args)) or {"rev": 2}
+            with self.subTest(error=error), patch.object(self.agent, "execute", execute):
+                self.agent.update(job, self.action)
+                self.assertTrue(sent[1][1]["next"].endswith(said), sent[1])
+
     def test_wrong_lease(self):
         self.core.toolsession.lease_of = lambda *a: {"job":"another"}
         with self.assertRaises(ListenerRefused):
@@ -246,9 +364,10 @@ class TaskTest(unittest.TestCase):
                 self.assertEqual(stop_code(error), code)
                 self.agent.update(job, self.action)
                 self.assertEqual([name for name, _ in sent], ["claim", "fail"])
-                self.assertEqual(sent[1][1]["next"], STOPPED[code])
+                self.assertEqual(sent[1][1]["next"], f"{STOPPED[code]} ({code})")
                 self.assertIn(" " + code, log.output[0])
                 self.assertNotIn(private, log.output[0] + str(sent))
+        self.assertEqual(STOPPED["core_unavailable"], STOPPED["unavailable"])
         self.assertTrue(all(len(words) <= 200 for words in STOPPED.values()))
 
 

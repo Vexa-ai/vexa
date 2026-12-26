@@ -16,9 +16,10 @@ A_WORD = re.compile(r"[A-Za-z][A-Za-z0-9_.-]*")
 
 
 def names_in(brain, answer, changes) -> dict[str, str]:
-    """{id: words} for everyone and everything in the answer's `access`, and for a record that goes and that the brain names by its id"""
+    """{id: words} for everyone and everything in the answer's `access`, and for each record in its `changes` that the brain names by its id: one
+    that goes, or one that others filed and that comes into force"""
     spoken = {one[end] for one in answer.access for end in ("who", "record")}
-    spoken |= {one["key"] for one in answer.changes if one["change"] == "gone" and AN_ID.fullmatch(one["key"])}
+    spoken |= {one["key"] for one in answer.changes if AN_ID.fullmatch(one["key"])}
     if not spoken:
         return {}
     words = {EVERYONE: "everyone", brain.own(OPERATORS): "the operators' group"}

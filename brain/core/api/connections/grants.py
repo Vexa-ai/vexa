@@ -73,8 +73,20 @@ def in_judged(entries):
 
 
 def filer(person, e):
-    """sign-in's post for the entry's write (new_account.new_entries): its `in` links, same transaction, as the Person; None without"""
-    return (lambda c, out: file_in(c, person, e) and None) if e.get("in") else None
+    """sign-in's post for the entry's write (new_account.new_entries), same transaction, as the Person, run only when the write made the node:
+    the node is marked as made by its declaration, then its `in` links"""
+    def post(c, out):
+        marked(c, e)
+        file_in(c, person, e)
+    return post
+
+
+def marked(c, e):
+    """core_account_mark: the Person's node at the entry's key was made by the declaration, so the pass later gives it what sign-in could not
+    and what is declared after (rights_all). A refusal or a fault refuses the whole write: no node without its mark, and the next sign-in or
+    pass makes both. A database without the function: the node is made without the mark"""
+    if c.execute("SELECT to_regprocedure('core_account_mark(text)') IS NOT NULL").fetchone()[0]:
+        c.execute("SELECT core_account_mark(%s)", (e["key"],))
 
 
 def file_in(c, person, e):
@@ -260,8 +272,9 @@ RETRY_S, RETRY_MAX_S = 60, 3600      # the wait before a refused Person is tried
 
 
 def rights_all(entries, only=None):
-    """the rights the account.new and account.right declarations name, added where missing on every Person's own nodes, each Person in its
-    own transaction, as the operator calling core_account_rights (which writes as that Person). Only added. A declared node missing for a
+    """the rights the account.new and account.right declarations name, added on every Person's own nodes, each Person in its own
+    transaction, as the operator calling core_account_rights (which writes as that Person). Only added, and each right once: one that was
+    ended stays ended, and a node the Person made at a declared key gets none and is filed nowhere. A declared node missing for a
     Person (a Person node with its own group; new_account.missing_entries, one read) is written first, as at sign-in
     (new_account.new_entries: same body, rights and `in`, keyed, create-only), so an existing node is untouched and a rerun writes
     nothing; an identity that is not a Person, or has no own group, gets no node. In the same transaction, each entry's `in` links missing

@@ -148,6 +148,14 @@ class OneRequest(unittest.TestCase):
             with self.subTest(str(second)), self.assertRaisesRegex(send.NoAnswer, "not known"):
                 send.write(brain, [notes()], "0")
 
+    def test_a_record_that_is_passed_by_does_not_hide_that_it_was_written(self):
+        class Lost(StandInBrain):
+            def apply(self, request):
+                if "dry_run" in request:
+                    return Answer("0", (), (), (), (), marked=({"package": "Notes", "record": "r", "stage": "passed by", "why": []},))
+                raise send.NoAnswer("nobody there")
+        self.assertTrue(send.write(Lost(), [notes()], "0").late)
+
     def test_whatever_stops_the_look_after_a_lost_write_it_is_not_known(self):
         class Lost(StandInBrain):
             stop = None
@@ -190,9 +198,13 @@ class OneRequest(unittest.TestCase):
 
     def test_a_kind_with_many_misfits_waits_to_be_named(self):
         fit = ({"kind": "Task", "records": 20, "misfits": 3, "why": "no due"}, {"kind": "Note", "records": 20, "misfits": 2, "why": ""})
-        answer = Answer("0", (), (), fit, ())
-        self.assertEqual(send.too_many_misfits(answer), ["Task"])
-        self.assertEqual(send.too_many_misfits(answer, ["Task"]), [])
+        new, stays, moves = ({"package": "Notes", "key": "kind:Task", "change": "new"},), {"record": "r", "stage": "passed by"}, {"record": "s", "stage": "substrate"}
+        for would in (dict(changes=new), dict(changes=new, marked=(stays,)), dict(changes=(), marked=(stays, moves))):
+            with self.subTest(would):
+                answer = Answer("0", access=(), fit=fit, in_the_way=(), **would)
+                self.assertEqual(send.too_many_misfits(answer), ["Task"])
+                self.assertEqual(send.too_many_misfits(answer, ["Task"]), [])
+        self.assertEqual(send.too_many_misfits(Answer("0", (), (), fit, (), marked=(stays,))), [])      # nothing would change
 
 
 if __name__ == "__main__":

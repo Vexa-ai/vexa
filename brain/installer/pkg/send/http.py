@@ -13,6 +13,8 @@ from .sign_in import SignedIn
 WAIT = 60                  # seconds for the one answer: the brain ends every transaction at 30
 AGAIN = (2, 5, 10)         # seconds before a request the brain had no room for, or a read it did not answer, is sent again
 TOO_LONG = "bound"         # the brain's reason for a transaction that ran past its time bound
+BESIDE = "another_runs"    # the brain's reason while it takes another release: it takes one at a time
+FREE, FREE_FOR = 2, 180    # seconds between two asks whether that one is done, and for how long it is asked
 AT_ONCE = 50               # records in one answer
 TOGETHER, SIDE_BY_SIDE = 8, 6      # keys of one read ahead, and how many such reads run at a time: a release may be megabytes
 BODY_BYTES = 1 << 20
@@ -35,12 +37,18 @@ class HttpBrain:
         """One POST to /v1/apply. A refusal is Refused, with the answer's `reason` and `error`; 503 is sent again, since nothing was
         written. One that ran past the brain's time bound is sent once more only: the bound counts the wait for a connection too, so
         a busy brain may answer so to a small request, but a request that is itself too long would run as long again and hold the
-        same locks; an answer that never came whole is NoAnswer, and request.py settles it."""
-        too_long = 0
+        same locks; an answer that never came whole is NoAnswer, and request.py settles it. While the brain takes another release it is
+        asked again until that one is done, for FREE_FOR seconds, and none of these asks counts among the others."""
+        too_long, until = 0, time.monotonic() + FREE_FOR
         if not request.get("dry_run"):
             self.held, self.brought = {}, None
         for wait in (*AGAIN, None):
             status, body = self.ask("POST", "/v1/apply", request)
+            while status == 503 and refused(status, body).reason == BESIDE and time.monotonic() < until:
+                time.sleep(FREE)
+                status, body = self.ask("POST", "/v1/apply", request)
+            if status == 503 and refused(status, body).reason == BESIDE:
+                break
             too_long += status == 503 and refused(status, body).reason == TOO_LONG
             if status != 503 or wait is None or too_long == 2:
                 break

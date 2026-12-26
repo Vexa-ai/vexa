@@ -58,22 +58,29 @@ BEGIN
     IF judged >= most_read THEN cut := true; EXIT; END IF;
     below := nxt;
   END LOOP;
+  -- the whole count: core_find judged each of them, its rights too, in this same statement, so nothing is read a second time
+  IF u IS NULL AND np = 0 AND ofp IS NULL AND byp IS NULL THEN
+    RETURN (SELECT jsonb_build_object('buckets', jsonb_build_array(jsonb_build_object('at', NULL, 'n', q.n, 'split', '[]'::jsonb)), 'scanned', q.n, 'partial', cut)
+              FROM (SELECT count(DISTINCT z.zi) AS n FROM unnest(ids) z(zi)) q);
+  END IF;
   SELECT array_agg(DISTINCT k) INTO fk FROM jsonb_array_elements(coalesce(sp, '[]'::jsonb)) p(c), unnest(public.core_where_fact_kinds(p.c)) k;
   IF cardinality(fk) > 0 THEN res := ARRAY(SELECT r.source FROM public.core_reserved_source r); END IF;
   z0 := (SELECT coalesce(jsonb_agg(0), '[]'::jsonb) FROM generate_series(1, np));
   zv := (SELECT coalesce(jsonb_agg(vz), '[]'::jsonb) FROM generate_series(1, np));
-  -- the count, grouped here: each node once (core_access again, the right find judged it with), its time, each of sp, its group and value.
+  -- the count, grouped here: each node once, its time, each of sp, its group and value. core_find answers only what the caller may see, in
+  -- this same statement; core_access is asked again only when sp reads facts, for those that only who may change the record reads (chg).
   -- A bucket's key is its time, or 'infinity' for the one bucket with no tp (answered at null), so every match below is an equality
   WITH q AS (SELECT z.zi, max(z.zs) AS sq FROM unnest(ids, sqs) z(zi, zs) GROUP BY z.zi),
   r AS (
     SELECT v.id, v.body, a.chg, q.sq,
            CASE WHEN left(ltrim(v.body), 1) = '{' AND pg_input_is_valid(v.body, 'jsonb') THEN v.body::jsonb ELSE public.b2_json(v.body) END AS j,
            CASE WHEN tp IS NOT NULL AND pg_input_is_valid(v.body, 'json') THEN public.core_epoch(v.body::json #> tp) END AS e
-      FROM public.core_access(ARRAY(SELECT q.zi FROM q)) a JOIN public.node v ON v.id = a.id JOIN q ON q.zi = v.id),
+      FROM q JOIN public.node v ON v.id = q.zi
+           LEFT JOIN (SELECT c.id, c.chg FROM public.core_access(ARRAY(SELECT q.zi FROM q)) c WHERE cardinality(fk) > 0) a ON a.id = q.zi),
   b AS (
     SELECT r.id, r.sq, r.e,
            CASE WHEN u IS NOT NULL THEN date_trunc(u, to_timestamp(r.e) AT TIME ZONE 'UTC') ELSE 'infinity'::timestamp END AS at,
-           ARRAY(SELECT public.core_when_rec(public.core_rec_facts(r.j, r.id, fk, r.chg, res), r.body, sp -> g.i, t0)::int
+           ARRAY(SELECT public.core_when_rec(CASE WHEN cardinality(fk) > 0 THEN public.core_rec_facts(r.j, r.id, fk, r.chg, res) ELSE r.j END, r.body, sp -> g.i, t0)::int
                    FROM generate_series(0, np - 1) g(i) ORDER BY g.i) AS h,
            CASE WHEN byp IS NOT NULL THEN r.j #>> byp END AS gv, CASE WHEN byp2 IS NOT NULL THEN r.j #>> byp2 END AS gv2,
            CASE WHEN ofp IS NOT NULL THEN r.j #> ofp END AS x

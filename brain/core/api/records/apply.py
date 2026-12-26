@@ -11,7 +11,8 @@ edit, bring back or retire, which links and grants are missing, and facts about 
 caller judges them.
 
 A record another manager owns, one in no manager's Setup (a person's own, or hidden from the caller) and one two managers own are
-conflicts: the whole apply is refused, listed by key and holder. A record in no manager's Setup is taken into the manager instead, in
+conflicts: the whole apply is refused, listed by key and holder. A Collection in no manager's Setup whose key is in the folder of another
+manager's Setup in force names that Setup (folder_held_by). A record in no manager's Setup is taken into the manager instead, in
 the same apply, only when core_apply_adoptable says so. Its kind is the desired kind, the operator wrote it and every revision of it, and
 one of these ties it to the manager:
   by package     its body names the manager as its package;

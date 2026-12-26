@@ -16,6 +16,7 @@ from core.api.connections import broker
 from core.api.connections import feed
 from core.api.connections import reader
 from core.api.records import batch as records_batch
+from core.api.records import listener
 from core.api.records import nodes
 from core.api.request import caller_tokens
 from core.api.request import context
@@ -265,4 +266,12 @@ C.add("14 · and with that session gone the same write answers 200 (the request'
 # 15 · pool-leader E: /readyz names whether this process leads (has the worker lock)
 with urllib.request.urlopen(client.API + "/readyz", timeout=10) as r: rz = json.loads(r.read())
 C.add("15 · pool-leader E: /readyz carries leader true|false", isinstance(rz.get("leader"), bool), rz)
+# 16 · the last look may have run beside the checks above, which load the process: wait for one after check 15's answer (one every LOOK_S)
+seen = rz.get("tool_lookup"); end = time.monotonic() + listener.LOOK_S + 15
+while rz.get("tool_lookup") == seen and time.monotonic() < end:
+    time.sleep(1)
+    with urllib.request.urlopen(client.API + "/readyz", timeout=10) as r: rz = json.loads(r.read())
+look = rz.get("tool_lookup")
+C.add("16 · /readyz shows how the next look-up of the tools packages declare went", isinstance(look, dict) and look != seen
+      and look["failed"] is None and look["ms"] < 1000, (seen, look))
 C.done("locks")

@@ -14,10 +14,11 @@ without a contributor; written_by = "install" stays Base's and the Shell's.
 """
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from where import FULL as PACKAGES, SAMPLES, TESTS
+from where import FULL as PACKAGES, OPEN, SAMPLES, TESTS
 
 from pkg import install, send
 from pkg.compiler import compile_package
@@ -109,6 +110,10 @@ def body(parts, path):
 parts = compile_package(SOURCES, "extra")
 cols, sec = body(parts, "contributions/book-reviews.json"), body(parts, "contributions/book-review-section.json")
 manifest = body(parts, "release.json")
+with open(os.path.join(OPEN, "shared", "contracts", "api.v1", "release.keys.json")) as f:
+    FORM = json.load(f)["keys"]["contribution"]["form"]
+check("their keys have the form in which the core looks for them",
+      len(manifest["contributions"]) == 2 and all(re.search(FORM, key) for key in manifest["contributions"]), manifest["contributions"])
 check("a Columns compiles to one Contribution, slot columns, on the Entry's Type",
       cols["kind"] == "Contribution" and cols["slot"] == "columns" and cols["on"] == "type:Book", cols)
 check("its part is the joined dict as written", cols["part"] == {"joined": {"kind": "Review", "by": "isbn", "match": "isbn", "columns": [

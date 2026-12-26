@@ -21,8 +21,9 @@ def account(person, keys, rights):
     w.link(person, person, g, MEMBER)
     out = {}
     for k in keys:
-        n = str(one(person, "SELECT id FROM core_node_space_key(%s, %s, '{\"kind\":\"Collection\"}')", (g, k)))
-        for grp, kind in rights: w.link(person, grp, n, kind)
+        with As(w.app, person) as x:                                    # the node and its rights in one transaction
+            n = str(x.execute("SELECT id FROM core_node_space_key(%s, %s, '{\"kind\":\"Collection\"}')", (g, k)).fetchone()[0])
+            for grp, kind in rights: x.execute("INSERT INTO link (src, dst, kind) VALUES (%s, %s, %s)", (grp, n, kind))
         out[k] = n
     return g, out
 gP, nP = account(P, ["items", "notes"], [(GA, CHANGE)])                 # made under the old declaration: a:group change only

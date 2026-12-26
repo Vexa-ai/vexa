@@ -10,7 +10,8 @@
 
     --digest <digest>                 write only what `try` answered; refused if the brain has changed since
     --only <kind of change>,...       write at once if nothing else would happen: new, changed, gone, gains, loses; not with --digest
-    --accept-misfits <kind>,...       go on though more than a tenth of this kind's records would not fit
+    --accept-misfits <kind>,...       go on though more than a tenth of this kind's records would not fit,
+                                      those that an erase left and nobody may change counted too
     --outside-range <package>,...     go on though these packages in force use a coming one by a range that leaves it out; it is said
     --brain <address>                 which brain
     --token-file <file>               a signed token instead of the stored sign-in
@@ -96,7 +97,7 @@ def main(args, brain=None):
                 written = "nothing was written"
             else:
                 written = "it was written"
-                ended(answer, "written" if answer.late or answer.changes or answer.access or answer.marked else "looked", 0)
+                ended(answer, "written" if answer.late or send.does_something(answer) else "looked", 0)
                 send.say(answer, changes, names_after(brain, answer, changes))
                 return 0
         answer = timed("look", send.look)
@@ -108,7 +109,7 @@ def main(args, brain=None):
             return ended(answer, "in the way", 1)
         if looking:
             send.tell("digest " + answer.digest)
-        if looking or not (answer.changes or answer.access or answer.marked):
+        if looking or not send.does_something(answer):
             return ended(answer, "looked", 0)
         written = send.UNKNOWN
         timed("write", send.write, options.digest or answer.digest)

@@ -22,37 +22,46 @@ from core.api.signin import step_up
 def provider_person(cfg, code, verifier, nonce):
     """the provider's code -> (person, address, hd, k, mode, subject) for an admitted account, as round_trip.callback admits: the
     allow-list ("a"), or an open person ("c") while open sign-in is on (and, "invited", on the invite list); its own nodes made once; else
-    (None, why or None, None, None, None, None). The MCP connector's sign-in (mcp/auth.py, callback) seals mode and subject, so
+    (None, why or None, the address or None, None, None, None), as provider_admit. The MCP connector's sign-in (mcp/auth.py, callback) seals mode and subject, so
     auth_tokens.person_ok re-checks the person the way session_caller re-checks a cookie."""
     r = provider_admit(cfg, code, verifier, nonce, open_signin=True)
     return r[:3] + r[5:] + r[3:5]
 
 
+def refused(word, why=None, addr=None):
+    """provider_admit's answer for a sign-in it refuses, logged by its word (admit.say_refused)"""
+    admit.say_refused(word)
+    return None, why, addr, None, None, None
+
+
 def provider_admit(cfg, code, verifier, nonce, open_signin, attach=False, fresh=None, landing=None):
     """the provider's code -> (person, address, hd, mode, subject, the added sign-in's key) for an admitted account, its own nodes made
-    once; else (None, why or None, None, None, None, None). Shared by the panel's sign-in (round_trip.callback) and the MCP connector's
+    once; else (None, why or None, None, None, None, None), with the address in third place when the provider has just proved it and it is
+    not admitted (the connector's page shows it to its person). Shared by the panel's sign-in (round_trip.callback) and the MCP connector's
     (provider_person): one set of checks, nothing written before the account is admitted. attach: a sign-in to add, checked and never
     written. fresh: a list, given by the panel's callback only; step_proof's verdict on the claims is appended."""
     c = round_trip.id_claims(cfg, code, verifier, nonce)
-    if c is None: return None, None, None, None, None, None
+    if c is None: return refused("no_answer")
     if fresh is not None:
         ok, why, facts = step_up.step_proof(c, getattr(fresh, "el", False), getattr(fresh, "since", None))
         fresh.append(ok)
         if isinstance(fresh, step_up.StepState): fresh.why, fresh.facts = why, facts
     dc = config.doors(cfg).domain_claim                                          # the claim that proves the Workspace domain
     addr, hd = c.get("email"), c.get(dc) if isinstance(c.get(dc), str) else ""
-    if c.get("email_verified") is not True or not isinstance(addr, str): return None, "%s did not confirm this address." % config.doors(cfg).name, None, None, None, None
-    mode = admit.mode_of(cfg, addr, hd, open_signin)
-    if mode == "c" and not admit.invited(cfg, addr, c["sub"]): mode = None     # "invited" and not on the list: the same refusal as mode off
-    if not mode: return None, "This account is not admitted.", None, None, None, None   # before anything is written
+    if c.get("email_verified") is not True or not isinstance(addr, str): return refused("address_not_confirmed", "%s did not confirm this address." % config.doors(cfg).name)
+    mode, word = admit.admission(cfg, addr, hd, c["sub"], open_signin)         # "invited" and not on the list: the same refusal as mode off
     addr = addr.lower()
+    if word == "list_not_read": return refused(word, admit.BUSY)
+    if not mode: return refused(word, admit.NOT_ADMITTED, addr)                 # before anything is written
     got = round_trip.admit_person(cfg, c, addr, mode, attach)
-    if got is None: return None, None, None, None, None, None
+    if got is None: return refused("no_person")
     person, k, bound = got
     if attach:                                                            # a sign-in to add: checked as any, nothing written
         if not credentials.unused(cfg, mode, addr, c["sub"], k): return None, "This sign-in already has a person here.", None, None, None, None
         return None, addr, hd, mode, c["sub"], k
-    return round_trip.admit_written(cfg, c, person, addr, hd, mode, k, bound, landing=landing)
+    r = round_trip.admit_written(cfg, c, person, addr, hd, mode, k, bound, landing=landing)
+    if not r[0]: admit.say_refused("too_many" if r[1] else "not_written")          # open_nodes gives a reason only for the rate
+    return r
 
 
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
@@ -172,7 +181,7 @@ def missing_entries(person, entries):
 
 def new_entries(person, entries):
     """the account.new entries for one Person, as that Person: each entry's node at its key in the Person's own group's key space, the
-    rights it names and its `in` links (grants.filer), one write each, create-only (a key that is there applies nothing:
+    rights it names, its mark as the declaration's and its `in` links (grants.filer), one write each, create-only (a key that is there applies nothing:
     operations.Existing). Sign-in and the worker's pass (grants.rights_all) both go through this. A refused write is skipped; the next
     entry is still written. -> (made, failed): how many nodes were made, how many writes were refused"""
     group, made, failed = group_id(person), 0, 0
