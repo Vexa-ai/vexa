@@ -1,8 +1,9 @@
--- What         the clock reads less at rest, a condition costs what it asks, and who may see a record is read from one index
--- Rows         none is written, changed or deleted by the step; five functions are replaced and one index is made on the see and change links
+-- What         the clock reads less at rest, a condition costs what it asks, and who may see a record is read from one index,
+--              and a look at a release reads who may see a record only for the few that an earlier release marked
+-- Rows         none is written, changed or deleted by the step; six functions are replaced and one index is made on the see and change links
 -- Access       nobody gains or loses a right, and nobody sees more or less: a right ends at its own time as before, and the clock writes
 --              the same records of it. The index holds what the table says, the end time too
--- Way back     a new step with the five functions of step 127, and the index dropped; nothing written meanwhile depends on them
+-- Way back     a new step with the six functions of step 127, and the index dropped; nothing written meanwhile depends on them
 -- from_sql: 4dfb4ba6dc977014
 -- compat_min: 56
 -- locks_shared: link_grant
@@ -373,5 +374,22 @@ BEGIN
   END IF;
   RETURN out;
 END$$;
+
+CREATE OR REPLACE FUNCTION core_release_marks(recs public.core_release_record[], fit jsonb, rname text) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+  WITH s AS (SELECT l.code FROM public.core_link_names() l WHERE l.name = 'Supersedes'),
+  -- the stage first: nearly every record has none, and then nothing else of it is read
+  q AS MATERIALIZED (SELECT h.node AS id, public.core_release_stage(h.node) AS stage FROM (SELECT DISTINCT r.body->>'name' AS kind FROM unnest(recs) r WHERE r.body->>'kind' = 'Type') t
+                      CROSS JOIN LATERAL (SELECT r.node FROM public.record_head r WHERE r.kind = t.kind OFFSET 0) h),
+  x AS MATERIALIZED (SELECT q.id, q.stage FROM q WHERE q.stage IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = q.id) AND public.core_may_see(q.id)),
+  m AS (
+    SELECT (w->>'id')::uuid AS id, 'substrate' AS stage, (SELECT jsonb_agg(left(y, 300)) FROM jsonb_array_elements_text(w->'why') y) AS why,
+           format('install: %s does not fit %s', f->>'kind', rname) AS source FROM jsonb_array_elements(fit) f, jsonb_array_elements(f->'misfits') w
+    UNION ALL SELECT x.id, 'elaborated', (SELECT jsonb_agg('superseded by ' || y.src) FROM (SELECT l.src FROM public.link l, s WHERE l.dst = x.id AND l.kind = s.code
+                      AND public.core_may_see(l.src) AND public.core_release_stage(l.src) IS NULL ORDER BY l.src LIMIT 5) y), 'install: rebuilt, ' || rname FROM x WHERE x.stage = 'substrate'
+    UNION ALL SELECT x.id, 'marked for deletion', '["nothing links to it but what superseded it"]', 'install: unread, ' || rname FROM x
+     WHERE x.stage = 'elaborated' AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.dst = x.id AND l.kind >= 100
+                                                     AND NOT EXISTS (SELECT 1 FROM public.link y, s WHERE y.dst = x.id AND y.src = l.src AND y.kind = s.code)))
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'stage', m.stage, 'why', m.why, 'source', m.source) ORDER BY m.id), '[]') FROM m WHERE m.why IS NOT NULL $$;
 
 CREATE INDEX link_grant_sees ON link_grant (dst, kind, src) INCLUDE (until);   -- who may see a record, its end time with it: the table itself is not read

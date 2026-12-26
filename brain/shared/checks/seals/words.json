@@ -4930,7 +4930,7 @@
    "release": 185,
    "row": 1,
    "seen": 3,
-   "stage": 20,
+   "stage": 23,
    "takes": 3,
    "triggers": 1,
    "waiting": 2,
@@ -5500,10 +5500,13 @@
    "asked": 2,
    "ends": 1,
    "hold": 1,
+   "install": 3,
    "min": 1,
    "never": 1,
+   "release": 6,
    "row": 6,
-   "who": 3
+   "stage": 11,
+   "who": 4
   },
   "core/sql/steps/13.sql": {
    "hold": 1,
