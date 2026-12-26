@@ -1,0 +1,8 @@
+# Keep the build context to pyproject.toml + uv.lock + the package (what the Dockerfile COPYs).
+.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/tests/
+doubles/
+*.md
+.gateignore

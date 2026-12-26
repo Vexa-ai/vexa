@@ -1,0 +1,34 @@
+{
+ "title": "a hook fact written as fields with literal values: a string, a number, a bool and null (null writes nothing)",
+ "schema": "mapping.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "kind": "Mapping",
+  "key": "data.item.id",
+  "node": {
+   "in": "@seed:items:list",
+   "kind": "Item",
+   "match": "outside_id",
+   "key": {
+    "space": "@seed:items:group",
+    "prefix": "item"
+   }
+  },
+  "write": "fields",
+  "fields": {
+   "status": "data.item.status",
+   "origin": {
+    "value": "pushed"
+   },
+   "rank": {
+    "value": 1
+   },
+   "open": {
+    "value": true
+   },
+   "memo": {
+    "value": null
+   }
+  }
+ }
+}

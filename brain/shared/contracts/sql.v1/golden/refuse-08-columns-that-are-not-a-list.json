@@ -1,0 +1,24 @@
+{
+ "title": "columns that are not a list",
+ "schema": "sql.schema.json#/$defs/table",
+ "verdict": "refuse",
+ "value": {
+  "read": true,
+  "insert": "body",
+  "update": [
+   "body",
+   "rev"
+  ],
+  "delete": false,
+  "rls": "on forced",
+  "refuses": {
+   "insert": [
+    "42501"
+   ],
+   "update": [
+    "22023",
+    "42501"
+   ]
+  }
+ }
+}

@@ -1,0 +1,9 @@
+{
+ "title": "mark answers a position and a time",
+ "schema": "worker.schema.json#/$defs/mark_answer",
+ "verdict": "accept",
+ "value": [
+  "4180",
+  "2026-12-01T10:00:00.123456+00:00"
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "face": "http",
+ "title": "put link of kind owned_by",
+ "door": "POST /v1/link",
+ "request": {
+  "method": "POST",
+  "path": "/v1/link",
+  "body": {
+   "src": "01a204df-f37a-7cdc-a905-c68f5b68fe99",
+   "dst": "01a204df-f2eb-705f-8ff5-e8eea08caa5b",
+   "kind": "owned_by"
+  }
+ },
+ "status": 201,
+ "response": {
+  "src": "01a204df-f37a-7cdc-a905-c68f5b68fe99",
+  "dst": "01a204df-f2eb-705f-8ff5-e8eea08caa5b",
+  "kind": "owned_by"
+ }
+}

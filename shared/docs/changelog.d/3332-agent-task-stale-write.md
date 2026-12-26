@@ -1,0 +1,1 @@
+- **When a record changes while the cloud agent works on it, the agent is told so.** A write that lost to a newer save now tells the model that the record changed and asks it to read the record again before it writes; before, it was only told to check its arguments.

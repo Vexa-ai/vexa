@@ -1,0 +1,20 @@
+{
+ "title": "a cause deep in a chain (2 Dec 2026: depth has no top; the chain names its start, its starter and the writes made in it)",
+ "schema": "automation.schema.json#/$defs/cause",
+ "verdict": "accept",
+ "value": {
+  "automation": "77777777-7777-4777-8777-777777777777",
+  "rev": 3,
+  "item": "55555555-5555-4555-8555-555555555555",
+  "event": 104532,
+  "depth": 12,
+  "chain": {
+   "id": "event:104400",
+   "by": "22222222-2222-4222-8222-222222222222",
+   "seen": [
+    "0f1e2d3c4b5a6978",
+    "8899aabbccddeeff"
+   ]
+  }
+ }
+}

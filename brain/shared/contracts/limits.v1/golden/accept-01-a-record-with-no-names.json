@@ -1,0 +1,9 @@
+{
+ "title": "a record with no names",
+ "schema": "limits.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "kind": "Limits",
+  "values": {}
+ }
+}

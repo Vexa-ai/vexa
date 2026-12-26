@@ -1,0 +1,95 @@
+{
+  "contract": "routes.v1",
+  "domain": "account",
+  "owner": "meetings/gateway/account",
+  "edge": "gateway",
+  "note": "The optional hosted ACCOUNT door (the account page of a hosted deployment). ABSENT unless the deployment names ACCOUNT_API_URL (the hosted webapp; a self-hosted deployment has no billing and never sets it): then the edge fronts, for the caller's OWN account only, reads of its balance, billing state, history (and one period as CSV), usage, spend cap, plan and auto top-up (bot-balance) and API key list, and one Stripe address: a Checkout session to add funds (the billing portal is not on this door: a portal link needs no login, so a leaked key would reach the card and the subscription; plan, card and invoices stay on vexa.ai/account behind the person's sign-in) (money moves only on Stripe's own pages; nothing on this door charges, changes a cap or auto top-up, or makes or revokes a key). The webapp door requires the token to name it (aud=account); the raw key and cookie are not forwarded. Forwarded onto the webapp's /api/internal/gateway/account/*, which verifies the edge's signed identity and keys the account on its subject. Literal rows only, no catch-all. No row admits a worker's delegation token or a shared caller: an account is a person's own.",
+  "presence_env": "ACCOUNT_API_URL",
+  "forward": {
+    "edge_prefix": "/account/",
+    "upstream_prefix": "/api/internal/gateway/account/"
+  },
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/account/balance",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "GET",
+      "path": "/account/billing-state",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "GET",
+      "path": "/account/history",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "GET",
+      "path": "/account/usage",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "GET",
+      "path": "/account/spend-cap",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "POST",
+      "path": "/account/checkout-url",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "GET",
+      "path": "/account/api-keys",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "GET",
+      "path": "/account/bot-balance",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    },
+    {
+      "method": "GET",
+      "path": "/account/history-csv",
+      "scopes": [
+        "bot",
+        "tx"
+      ],
+      "shared": "refuse"
+    }
+  ]
+}

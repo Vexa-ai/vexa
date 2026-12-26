@@ -1,0 +1,157 @@
+---
+title: "Quickstart"
+description: "From zero to your first transcript — hosted in one API call, or self-hosted in about five minutes."
+---
+
+## Just want a bot in a meeting?
+
+Use the hosted service — no install. Sign in at [vexa.ai/signin](https://vexa.ai/signin) with a
+Google account, copy your API key from [your account page](https://vexa.ai/account), and send a bot:
+
+```bash
+curl -X POST "https://api.cloud.vexa.ai/bots" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"platform":"google_meet","native_meeting_id":"abc-defg-hij","bot_name":"Vexa"}'
+```
+
+`native_meeting_id` is the id inside the join URL — `abc-defg-hij` in
+`https://meet.google.com/abc-defg-hij`. New accounts get **$2 of free bot credit and no credit card
+is required** — about 6 hours of bot time at $0.30/hr ([pricing](https://vexa.ai/pricing)). More
+calls: [Send a bot](/how-to/send-a-bot).
+
+<Tip>
+**Hosted, no install:** [connect your agent](https://vexa.ai/connect?utm_source=docs&utm_medium=tip&utm_campaign=quickstart) (Claude Code, Codex, Cursor) or [get an API key](https://vexa.ai/start?utm_source=docs&utm_medium=tip&utm_campaign=quickstart) (free credit, no card required). Self-hosting: [Deployment](/deployment).
+</Tip>
+
+The rest of this page self-hosts the whole stack.
+
+---
+
+This walkthrough takes you from a clean machine to a bot capturing a live meeting transcript. You'll
+self-host the whole stack with one command.
+
+## Prerequisites
+
+- A Linux host (Ubuntu 24.04 recommended for production), `git`, **`make`**, and **Docker engine ≥ v26**
+  (`make all` checks and refuses older engines). A Mac with Docker Desktop works for a local
+  evaluation — everything runs in containers either way.
+- `make all` **pulls the published, release-validated images** — no build, any modest machine works;
+  `make lite` pulls the single-container all-in-one image and is lighter still. Building from
+  source (`make dev`) is for contributors and wants **8 vCPUs / 16 GB RAM**.
+- On Apple Silicon: arm64 images are published best-effort (not yet CI-validated) — see
+  [Deployment](/deployment#quick-start-docker-compose) for details.
+- A **transcription (STT) token** — get one free at [`vexa.ai/account`](https://vexa.ai/account), or
+  [self-host transcription](/deployment#no-egress) on a GPU. Default spawns **require** STT and
+  answer `503` when it is unset; capture-only is `{"transcribe_enabled": false}` on `POST /bots`
+  (or `TRANSCRIBE_ENABLED=false` for the whole deployment). See
+  [Configuration](/configuration#transcription-stt).
+
+## 1. Install and start
+
+```bash
+curl -fsSL https://get.docker.com | sh
+git clone https://github.com/Vexa-ai/vexa.git && cd vexa
+make all          # full Docker Compose stack — pulls the published images (bot included), prints your API key
+                  # contributors: `make dev` builds everything from this checkout instead (:dev tags)
+```
+
+`make all` brings up the whole stack and **prints an API key + your URLs** when it finishes:
+
+```text
+  Vexa is up.
+    Dashboard   : http://localhost:13000
+    API gateway : http://localhost:18056
+    API key     : vxa_…
+```
+
+| Surface | URL |
+|---|---|
+| **Dashboard** | `http://localhost:13000` |
+| **API gateway** | `http://localhost:18056` |
+
+<Note>
+`make all` seeds `.env` from `.env.example` on first run and mints a self-host API key for you
+(via `meetings/shared/deploy/compose/bin/provision-token`). It also fills in every
+secret the stack needs (the admin key, the database, Redis and storage passwords, the internal keys and
+`NEXTAUTH_SECRET`), and keeps a value of your own. Only the transcription pair stays empty:
+`make all` prints a warning box (and ⚠ lines in the banner) until you fill in the STT pair, which
+transcripts need, in `.env`. To mint additional scoped keys yourself, see
+[Authentication](/authentication).
+</Note>
+
+## 2. Capture a meeting (UI)
+
+<Steps>
+  <Step title="Open the dashboard">
+    Go to `http://localhost:13000`. Sign in with a link from
+    `make -C meetings/shared/deploy/compose signin-link EMAIL=you@example.com`.
+  </Step>
+  <Step title="Send a bot to a meeting">
+    Start a Google Meet, Zoom, or Teams call, copy the join URL, and add it from the UI. A bot joins
+    the call as a participant — no plugin, no host setup.
+  </Step>
+  <Step title="Watch the transcript stream">
+    Speak. Speaker-attributed segments appear live, draft-then-confirmed, as the meeting runs.
+  </Step>
+</Steps>
+
+## 2′. Same thing over the API
+
+Use the key `make all` printed, then send a bot and read the transcript:
+
+```bash
+# the key make all printed (or: make -s -C meetings/shared/deploy/compose provision-token ADMIN_TOKEN=<your ADMIN_TOKEN>)
+export API_KEY=vxa_...
+export API_BASE=http://localhost:18056
+
+# send a bot — native_meeting_id is the id from the join URL (e.g. abc-defg-hij)
+curl -X POST "$API_BASE/bots" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"platform":"google_meet","native_meeting_id":"abc-defg-hij","bot_name":"Vexa"}'
+
+# read the transcript (poll while the meeting runs)
+curl -H "X-API-Key: $API_KEY" \
+  "$API_BASE/transcripts/google_meet/abc-defg-hij"
+```
+
+Full surface — translation, WebSocket streaming, recordings, stopping the bot — in the
+[Meetings API](/api/meetings).
+
+## 3. Connect your calendar
+
+Stop pasting links: give Vexa your calendar's **secret ICS address** (Google Calendar → Settings →
+your calendar → *Integrate calendar* → **Secret address in iCal format**, the `…/private-…/basic.ics`
+one — *not* the public address above it). Every upcoming event imports; Meet/Zoom/Teams events are
+armed for auto-join and link-less events remain visible until you add a link. On a Google
+**Workspace** domain the secret-address field may need a one-time admin unlock
+([how](/how-to/calendar-sync#1-find-your-secret-ics-address)).
+
+```bash
+curl -X POST "$API_BASE/user/calendars" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"name":"Work","ics_url":"https://calendar.google.com/calendar/ical/…/basic.ics","auto_join":true,"bot_name":"Work Notes"}'
+```
+
+Run `POST /user/calendars/{calendar_id}/sync` for an immediate result, or wait for the background
+cycle. Full walkthrough: [Calendar sync](/how-to/calendar-sync). Complete endpoint reference:
+[Calendar API](/api/calendar).
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Plan and share a meeting" icon="calendar-check" href="/how-to/plan-a-meeting">
+    Plan it ahead, invite the people you're meeting, and the bot joins at start.
+  </Card>
+  <Card title="React when a meeting ends" icon="bolt" href="/webhooks">
+    Signed webhooks for every status change, sent to your URL.
+  </Card>
+  <Card title="Connect your agent" icon="plug" href="/vexa-mcp">
+    The meeting tools over MCP, with the key you already have.
+  </Card>
+  <Card title="Authentication" icon="key" href="/authentication">
+    Mint, scope, and rotate API keys for the full stack.
+  </Card>
+  <Card title="Deploy to production" icon="server" href="/deployment">
+    Docker Compose self-host, configuration, and no-egress transcription.
+  </Card>
+</CardGroup>

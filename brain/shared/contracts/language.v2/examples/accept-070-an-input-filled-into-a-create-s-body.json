@@ -1,0 +1,6 @@
+{
+  "title": "an input filled into a create's body",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "accept",
+  "value": {"op": "node", "as": "n", "body": {"kind": "Thing", "title": {"$in": "title"}}}
+}

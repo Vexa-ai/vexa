@@ -1,0 +1,22 @@
+{
+ "face": "http",
+ "title": "a stale edit is refused",
+ "door": "PUT /v1/node/{id}",
+ "request": {
+  "method": "PUT",
+  "path": "/v1/node/01a204df-f225-79de-bcb5-f4b1aff4344b",
+  "body": {
+   "rev": 1,
+   "body": {
+    "kind": "Note",
+    "title": "stale"
+   }
+  }
+ },
+ "status": 409,
+ "response": {
+  "error": "stale edit: it expects revision 1, the current one is 2: read it again and pass rev=2",
+  "reason": "stale_revision",
+  "current_rev": 2
+ }
+}

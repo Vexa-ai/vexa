@@ -1,0 +1,12 @@
+{
+ "title": "an erase mark from another source",
+ "schema": "record.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "source": "core",
+  "body": {
+   "op": "removed",
+   "facts": 3
+  }
+ }
+}

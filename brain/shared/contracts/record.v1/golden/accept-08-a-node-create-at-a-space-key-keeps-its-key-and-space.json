@@ -1,0 +1,14 @@
+{
+ "title": "a node create at a space key keeps its key and space",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "core",
+  "body": {
+   "op": "node.create",
+   "rev": 1,
+   "key": "k:1",
+   "space": "66666666-7777-4888-9999-aaaaaaaaaaaa"
+  }
+ }
+}

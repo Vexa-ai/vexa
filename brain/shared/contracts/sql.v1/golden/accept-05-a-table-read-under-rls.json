@@ -1,0 +1,12 @@
+{
+ "title": "a table read under rls",
+ "schema": "sql.schema.json#/$defs/table",
+ "verdict": "accept",
+ "value": {
+  "read": true,
+  "insert": [],
+  "update": [],
+  "delete": false,
+  "rls": "on forced"
+ }
+}

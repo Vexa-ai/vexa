@@ -1,0 +1,32 @@
+{
+ "title": "a session auth kind (P107)",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "refuse",
+ "value": {
+  "name": "gmail",
+  "host": "gmail.googleapis.com",
+  "auth": "session",
+  "calls": {
+   "history.list": {
+    "method": "GET",
+    "path": "/gmail/v1/users/me/history",
+    "args": [
+     "startHistoryId"
+    ],
+    "money": false
+   },
+   "drafts.create": {
+    "method": "POST",
+    "path": "/gmail/v1/users/me/drafts",
+    "args": [
+     "to",
+     "subject",
+     "body",
+     "thread"
+    ],
+    "money": false
+   }
+  }
+ },
+ "why": "auth enum"
+}

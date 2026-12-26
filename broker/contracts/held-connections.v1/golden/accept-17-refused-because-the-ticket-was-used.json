@@ -1,0 +1,9 @@
+{
+ "title": "refused because the ticket was used",
+ "schema": "held-connections.schema.json#/$defs/refused",
+ "verdict": "accept",
+ "value": {
+  "status": "refused",
+  "reason": "ticket_used"
+ }
+}

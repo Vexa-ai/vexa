@@ -1,0 +1,293 @@
+---
+title: "MCP server"
+description: "Vexa's meeting capabilities as MCP tools — live on the hosted service, on Kubernetes, and on self-hosted compose."
+---
+
+The MCP server runs as its own service and is fronted by the gateway at `/mcp` on **self-hosted
+Docker Compose from 0.12.18 onward**, on **Kubernetes**, and on the **hosted service** at
+`https://api.cloud.vexa.ai/mcp`.
+
+Every deployment serves the meeting tools below. Your client's `tools/list` is always the exact list for your key.
+
+## Fastest path on the hosted service
+
+Open [vexa.ai/connect](https://vexa.ai/connect), sign in, and copy the prompt for your agent (Claude Code or Codex). It
+carries the command that adds the Vexa MCP server with your API key already in it; paste it into your agent.
+
+## What it is
+
+An MCP client — Claude Desktop, an IDE, any MCP-compatible agent — gets Vexa's meeting capabilities
+as standard **MCP tools and prompts**, with no bespoke API integration.
+
+The service is a stateless FastAPI app whose routes *are* the tools. It wraps the **public API
+only**: every tool call forwards the caller's credential to the gateway as `X-API-Key`, and the
+gateway resolves the key and enforces scopes. It holds no credentials, touches no database, and
+never reaches into other services directly.
+
+## Tools
+
+An agent starts a session with `list_meetings`: a meeting that is `requested` or `active` has a bot in it now.
+
+The server has 18 tools of its own; the three bot-account tools at the end of the table are listed only
+when `VEXA_FEATURES` turns on `browser_bots`. `get_bot_status`, `get_recording`, `wait_for_signal`
+and `record_voice_note` come from the meeting service. There are also four prompts (`vexa.meeting_prep` · `vexa.during_meeting` ·
+`vexa.post_meeting` · `vexa.teams_link_help`).
+
+| Tool | Wraps |
+|---|---|
+| `parse_meeting_link` | pure — URL to platform / `native_meeting_id` / passcode, no gateway hop |
+| `request_meeting_bot` | `POST /bots` (accepts `meeting_url` **or** `native_meeting_id`; optional `bot_account` joins as a signed-in bot account) |
+| `get_bot_status` | `GET /bots/status` |
+| `update_bot_config` | `PUT /bots/{platform}/{native}/config` |
+| `stop_bot` | `DELETE /bots/{platform}/{native}` |
+| `list_meetings` | `GET /meetings` |
+| `get_meeting` | `GET /meetings/{meeting_db_id}` — one meeting's status, times and how it ended |
+| `get_meeting_participants` | `GET /meetings/{platform}/{native}/participants` |
+| `delete_meeting` | `DELETE /meetings/{meeting_db_id}` — irreversible; needs `asked_by_a_human=true` |
+| `get_meeting_transcript` | `GET /transcripts/{platform}/{native}` — one page of at most 200 segments, with `next_index` and `complete`; a partial page carries a `note`. Call again with `since_index` set to `next_index` until `complete` is true |
+| `list_recordings` | `GET /recordings` |
+| `get_recording` | `GET /recordings/{recording_id}` |
+| `record_voice_note` | `POST /voice-notes/recorder` — answers `ui_action: open_voice_note`, for a client that can record; records nothing itself |
+| `wait_for_signal` | `GET /transcripts/{platform}/{native}/signal` — waits, in a call you may read, until somebody says "Claude", or with `notes` until something worth noting is said, instead of polling |
+| `search_transcripts` | `GET /transcripts/search` |
+| `annotate_meeting` | `POST /meetings/{platform}/{native}/annotate` (or `/meetings/{meeting_db_id}/annotate`) — sets the title and merges metadata keys |
+| `get_meeting_chat` | `GET /bots/{platform}/{native}/chat` |
+| `speak_in_meeting` | `POST /bots/{platform}/{native}/speak` — said out loud to everyone present; refused without the explicit acknowledgement. The bot must have been sent with `voice_agent_enabled: true` (a `request_meeting_bot` field), on a deployment whose bots have a voice (`VEXA_BOT_VOICE`, on when `TTS_SERVICE_URL` is set), else `409` |
+| `report_issue` | files a ticket to the deployment's ticket sink (`VEXA_TICKET_SINK_URL`); `503` when none is configured |
+| `browser_session_open` | `POST /bot-accounts/sessions` — opens a live browser in which the person signs a bot account in |
+| `bot_accounts_list` | `GET /bot-accounts` |
+| `bot_account_verify` | `POST /bot-accounts/{account_id}/verify` |
+
+A [voice note](/how-to/voice-notes) is a meeting with `platform: "voice_note"`: `list_meetings`,
+`get_meeting_transcript` and `stop_bot` take it like any meeting. MCP carries no audio, so it cannot record
+one: `record_voice_note` asks the client to open its own recorder.
+
+`update_bot_config` changes a running bot's transcription language (`language`, `allowed_languages`);
+`request_meeting_bot` takes the same two fields for one meeting. See
+[Transcription language](/how-to/transcription-language).
+
+A meeting that admits only signed-in users needs a **bot account**: a saved, signed-in browser
+profile for Google, Microsoft or Zoom. `browser_session_open` answers with
+`ui_action: "open_browser_session"` and the session's fields; your client opens the live view from
+them, or the person uses the dashboard's page ([Bot accounts](/how-to/bot-accounts)), and the person signs in there themselves — no tool takes or types a password. Once saved, the
+account appears in `bot_accounts_list`, and its `id` goes to `request_meeting_bot` as `bot_account`.
+
+### Tools the deployed domains add
+
+At start-up the server asks each deployed domain for its tool manifest (`mcp.tools.v1`) and serves
+the union beside the tools above — one server, one tool list. Identity adds the person's own settings
+(`settings`, `settings_set`, `workspace_regime`, `workspace_regime_set`); with an external flows engine, its
+tools join (`whats_waiting`, `report_friction` and the rest). Each is a route its domain serves, and the
+tool's arguments and description are that route's own. A flows tool works for the deployment's admin account
+(`VEXA_ADMIN_ACCOUNT`) only when its manifest declares `auth: admin`.
+
+## Connect a client
+
+Point the client at the **gateway**, not at the MCP service's own port — the gateway is the
+authenticated front door.
+
+**Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
+account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
+
+The clients in the first group take the address and the key directly. The examples use the hosted address;
+self-hosted, put your gateway's `/mcp` in its place, such as `http://localhost:18056/mcp` on Docker Compose.
+A client's configuration file then holds your key, so do not commit it. If the file already lists other
+servers, add `vexa` beside them.
+
+### Claude Code
+
+```bash
+claude mcp add --scope user --transport http vexa https://api.cloud.vexa.ai/mcp \
+  --header "Authorization: Bearer $VEXA_API_KEY"
+```
+
+Start a new session, then `/mcp` shows whether it connected. The command stores the key itself in its
+configuration file, so keep `--scope user`: `--scope project` writes it to `.mcp.json`, a file you may
+commit.
+
+Or install the plugin instead. It adds the server and two skills, one for working with meetings and one for
+setup. It asks for your key and, for a self-hosted Vexa, the address:
+
+```text
+/plugin marketplace add Vexa-ai/vexa
+/plugin install vexa@vexa
+```
+
+### Codex
+
+```bash
+export VEXA_API_KEY=<your key>
+codex mcp add vexa --url https://api.cloud.vexa.ai/mcp --bearer-token-env-var VEXA_API_KEY
+```
+
+Codex reads the key from `VEXA_API_KEY` each time it starts, so set the variable in your shell profile. Or
+write the key into `~/.codex/config.toml`:
+
+```toml ~/.codex/config.toml
+[mcp_servers.vexa]
+url = "https://api.cloud.vexa.ai/mcp"
+http_headers = { Authorization = "Bearer <your key>" }
+```
+
+### Cursor
+
+```json .cursor/mcp.json
+{
+  "mcpServers": {
+    "vexa": {
+      "url": "https://api.cloud.vexa.ai/mcp",
+      "headers": { "Authorization": "Bearer <your key>" }
+    }
+  }
+}
+```
+
+### Gemini CLI
+
+```bash
+gemini mcp add -s user -t http -H "Authorization: Bearer $VEXA_API_KEY" vexa https://api.cloud.vexa.ai/mcp
+```
+
+### Windsurf
+
+Windsurf names the address `serverUrl`:
+
+```json mcp_config.json
+{
+  "mcpServers": {
+    "vexa": {
+      "serverUrl": "https://api.cloud.vexa.ai/mcp",
+      "headers": { "Authorization": "Bearer <your key>" }
+    }
+  }
+}
+```
+
+### Claude Desktop, and clients that cannot send a header
+
+These connect through the `mcp-remote` bridge, which needs Node.js:
+
+```json Hosted
+{
+  "mcpServers": {
+    "vexa": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://api.cloud.vexa.ai/mcp",
+               "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer <your key>" }
+    }
+  }
+}
+```
+
+```json Self-hosted compose
+{
+  "mcpServers": {
+    "vexa": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://localhost:18056/mcp",
+               "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer <your key>" }
+    }
+  }
+}
+```
+
+Keep the header in this form, with no space after `Authorization:` and the value in `env`. Some clients break
+an argument that contains a space, and the key then never arrives.
+
+### What every client needs
+
+Self-hosted compose requires **0.12.18 or later** — that is the release in which the gateway began
+fronting `/mcp`. `18056` is the compose `API_GATEWAY_HOST_PORT`.
+
+The key may arrive as `X-API-Key` or as the MCP transport's `Authorization: Bearer <key>`; both are
+forwarded on. Auth at the edge is fail-closed and identical to every other route
+([Authentication](/authentication)).
+
+<Note>
+The MCP service also publishes a direct host port (`127.0.0.1:18010` by default) for local
+debugging. **It bypasses the gateway, and therefore bypasses authentication.** Do not expose it.
+</Note>
+
+### How the transport is forwarded
+
+The two legs of streamable HTTP are forwarded differently, and the difference is the point
+([#795](https://github.com/Vexa-ai/vexa/issues/795)):
+
+| Leg | What it is | How the gateway forwards it |
+|---|---|---|
+| `POST /mcp` (and `PUT`/`PATCH`/`DELETE`/`OPTIONS`) | a message — short request/response JSON | buffered forward, status and body verbatim |
+| `GET /mcp` | the server-to-client SSE stream: headers, then silence until the server pushes | **relayed unbuffered**, on a dedicated streaming client |
+
+Buffering the `GET` leg is what produced the original failure: the proxy waits on the next body read
+of a healthy-but-silent stream, hits its read timeout, and manufactures a `503` the MCP service
+never sees.
+
+## How it works
+
+1. **The client calls the gateway's `/mcp`** with your API key.
+2. **The gateway resolves the key** through identity's `POST /internal/validate` and checks its scopes, as on
+   every route.
+3. **The gateway forwards to the MCP service** with a signed identity, `X-Vexa-Identity`
+   (`gateway-identity.v1`).
+4. **The tool calls back into the gateway.** The MCP's tools act through the gateway's REST routes with the same
+   key, so every tool call is checked as yours. The MCP holds no key of its own for your data.
+
+**Who owns what.**
+
+| Data | Writer | Readers |
+|---|---|---|
+| `X-Vexa-Identity` | the gateway, the only holder of the signing key | services verify it |
+| Which tools exist | each domain's `mcp.tools.v1.json` | the MCP assembles the tool list at start-up |
+
+**Contracts.** `gateway-identity.v1`, `routes.v1` and `mcp.tools.v1`, all under `meetings/shared/contracts/`.
+
+**Delegation tokens.** The door also accepts a `vxd_…` bearer, a short-lived token that lets a worker act for one
+person (`delegation.v1`). No service in this repository mints one, and identity refuses every such token while
+`VEXA_MCP_DELEGATION_SECRET` is unset. Such a token opens only the routes the MCP tools call, and only through
+`/mcp`; called directly, every other route answers `403`. See
+[Identity & trust](/architecture/identity-and-trust#delegation-tokens).
+
+## Why it complies
+
+**Architecture** (rules from [Architecture](/governance/architecture)).
+
+| Rule | How this design meets it | Enforced by |
+|---|---|---|
+| P2 couple only through contracts | the gateway, meeting-api and the broker share `identity_token.py` as one file vendored byte for byte, not by import | `gate:fact-parity` |
+| P4 sealed schemas at boundaries | `gateway-identity.v1`, `routes.v1`, `mcp.tools.v1` and `delegation.v1` are sealed and golden-pinned, re-verified in Node and Python | `gate:schema`, `gate:contract-version`, `gate:python` |
+| P6 one front door | one MCP server for every bearer, behind the gateway's `/mcp`; each domain declares its own routes and tools, and the gateway and MCP assemble them | `gate:python` (`test_create_app_has_no_second_mcp_upstream`, `test_the_mcp_door_is_the_mcp_manifest_s_declaration`) |
+| P18 fail loud | identity being unreachable answers `503`, never an admission | `gate:python` |
+| P20 complete mediation | the gateway resolves every bearer on every request and admits it per route | `gate:python` (deny tests below) |
+
+**Security.** The MCP service authenticates nobody itself: the gateway does, on the way in and again on every
+call a tool makes. A tool can never do more than the key it was called with.
+
+Deny tests:
+
+| Test file | Tests |
+|---|---|
+| `meetings/gateway/vexa_gateway/routing/tests/test_delegated_mcp.py` | `test_a_delegation_bearer_is_refused_on_rest_routes_called_directly` · `test_a_valid_re_entry_is_refused_on_a_route_the_mcp_does_not_call_back` · `test_a_re_entry_marker_must_be_the_edges_own_signature_for_the_same_delegation` · `test_without_a_signing_key_there_is_no_re_entry` · `test_a_vxd_bearer_is_held_to_the_mcp_door_even_if_identity_answers_without_a_delegation` · `test_a_delegation_bearer_opens_no_identity_read_and_no_socket` · `test_a_worker_is_the_admin_only_for_an_admin_person_in_the_loop_and_only_on_re_entry` |
+| `meetings/gateway/vexa_gateway/route_table/tests/test_route_policy.py` | `test_an_unscoped_row_cannot_admit_a_delegation` · `test_mcp_reentry_beside_delegation_refuses_to_boot` · `test_mcp_reentry_on_a_catch_all_refuses_to_boot` · `test_the_shipped_manifests_admit_a_worker_on_the_mcp_door_only` · `test_without_the_flag_the_mcp_s_callback_refuses_its_re_entry` |
+| `meetings/gateway/vexa_gateway/routing/tests/test_catch_all_paths.py` | `test_the_mcp_tail_is_held_to_the_same_rule` |
+| `meetings/clients/mcp/tests/test_callback_routes.py` | `test_every_flagged_meetings_and_gateway_row_is_one_a_tool_calls` |
+| `meetings/clients/mcp/tests/test_reentry.py` | `test_a_request_with_no_signed_identity_carries_none` · `test_the_marker_is_held_per_request_and_never_leaks_into_the_next_one` |
+| `meetings/clients/mcp/tests/test_tool_auth.py` | `test_an_admin_tool_spends_the_deployments_key_for_the_admin_account_only` · `test_the_admin_check_never_reads_what_the_caller_says_about_itself` |
+| `meetings/identity/vexa_identity/validation/tests/test_internal_validate_delegation.py` | `test_a_forged_expired_or_malformed_token_is_401` · `test_a_token_for_an_account_that_no_longer_exists_is_401` · `test_a_deployment_without_the_delegation_key_refuses_every_delegation` · `test_a_caller_that_did_not_declare_it_reads_a_delegation_is_refused_like_an_unknown_token` |
+| `meetings/identity/vexa_identity/validation/tests/test_internal_validate_revocation.py` | `test_a_token_whose_unit_ended_is_refused` · `test_a_token_whose_live_record_is_gone_is_refused` · `test_an_unreachable_store_refuses_the_delegation_token` · `test_an_unreachable_store_does_not_touch_an_api_key` |
+| `meetings/clients/mcp/tests/test_rig_parity_ports.py` | `test_delete_meeting_is_refused_unless_a_human_asked` |
+| `meetings/meeting-api/vexa_meeting_api/doors/inbound/tests/test_regime.py` | `test_an_unwatched_worker_is_refused` (`DELETE /meetings/{id}` among the person verbs) |
+
+## What is not available
+
+- **Tools not ported yet** — `delete_recording` · `get_recording_media_download` ·
+  `create_transcript_share_link` · `get_meeting_bundle`: their routes are served
+  (`DELETE /recordings/{recording_id}`, `GET /recordings/{recording_id}/media/{media_file_id}/download`,
+  `POST /meetings/{meeting_id}/share`, `GET /meetings/{meeting_id}/export`), but they are not tools yet.
+  `get_recording_config` / `update_recording_config` have no route: `/recording-config` answers `404`.
+- **`update_meeting_data` is not a tool.** Its route is public (`PATCH /meetings/{platform}/{native_meeting_id}`,
+  see [Meetings API](/api/meetings)), but the tool is not ported; `annotate_meeting` sets the title and metadata.
+
+The live status row for this feature is maintained on [Roadmap → Status](/roadmap/status).

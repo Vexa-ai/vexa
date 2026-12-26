@@ -1,0 +1,32 @@
+{
+ "title": "a require naming both a fact and a field",
+ "schema": "automation.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Automation",
+  "name": "once per record",
+  "run_as": "11111111-1111-4111-8111-111111111111",
+  "scope": "33333333-3333-4333-8333-333333333333",
+  "trigger": {
+   "on": "change",
+   "kind": "Record",
+   "field": "state"
+  },
+  "steps": [
+   {
+    "action": "require",
+    "on": "record",
+    "fact": "result",
+    "value": null,
+    "field": "state"
+   },
+   {
+    "action": "write_fact",
+    "on": "record",
+    "body": {
+     "kind": "marked"
+    }
+   }
+  ]
+ }
+}

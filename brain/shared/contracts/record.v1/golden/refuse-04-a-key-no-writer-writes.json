@@ -1,0 +1,13 @@
+{
+ "title": "a key no writer writes",
+ "schema": "record.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "source": "brain-api:loop-cap",
+  "body": {
+   "meter": "m",
+   "use": 1,
+   "limit": 5
+  }
+ }
+}

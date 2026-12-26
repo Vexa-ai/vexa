@@ -1,0 +1,11 @@
+{
+ "title": "values not an object",
+ "schema": "limits.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Limits",
+  "values": [
+   5
+  ]
+ }
+}

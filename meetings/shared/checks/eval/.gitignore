@@ -1,0 +1,10 @@
+# Secrets + ground truth + fixtures NEVER live in the repo (real transcripts are sensitive).
+# Copy secrets.env.example to secrets.env. Clip pools live in cache/, generated fixtures in fixtures/.
+secrets.env
+cache/
+fixtures/
+truth*.jsonl
+noise*.jsonl
+*.log
+# O-TEL-3 flag.test.mjs writes a transient flag-out here; the committed fixtures stay.
+replay-fixture/.flag-out.tmp.json

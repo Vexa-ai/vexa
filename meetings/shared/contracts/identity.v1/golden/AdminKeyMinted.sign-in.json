@@ -1,0 +1,10 @@
+{
+  "id": 8,
+  "token": "vxa_bot_PLACEHOLDER",
+  "user_id": 41,
+  "scopes": [
+    "bot",
+    "tx",
+    "browser"
+  ]
+}

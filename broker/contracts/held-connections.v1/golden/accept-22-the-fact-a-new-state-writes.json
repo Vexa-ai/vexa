@@ -1,0 +1,10 @@
+{
+ "title": "the fact a new state writes",
+ "schema": "held-connections.schema.json#/$defs/held_state",
+ "verdict": "accept",
+ "value": {
+  "kind": "held_state",
+  "connection": "44444444-4444-4444-8444-444444444444",
+  "state": "expired"
+ }
+}

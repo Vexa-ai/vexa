@@ -1,0 +1,42 @@
+{
+  "name": "@vexa/bot",
+  "version": "0.1.0",
+  "description": "The meetings ephemeral container WORKER (P7): boots from VEXA_BOT_CONFIG (invocation.v1), joins a meeting, captures \u2192 transcribes \u2192 emits transcript.v1 + lifecycle.v1, then dies. A modular monolith behind ports \u2014 the orchestrator core is offline-provable; browser/redis/http are adapters at the composition root.",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc && node build-browser-utils.mjs",
+    "build:browser-utils": "node build-browser-utils.mjs",
+    "start": "tsx src/index.ts",
+    "test": "node scripts/run-tests.mjs src mock side_processes scripts",
+    "replay": "tsx src/transcription/tests/replay.test.ts",
+    "bot-hot": "tsx scripts/bot-hot.ts",
+    "check:isolation": "node scripts/check-isolation.js",
+    "test:native-join": "node --test side_processes/native-meeting/test/*.test.mjs"
+  },
+  "dependencies": {
+    "@vexa/join": "workspace:*",
+    "@vexa/remote-browser": "workspace:*",
+    "@vexa/recording": "workspace:*",
+    "@vexa/record-chunker": "workspace:*",
+    "@vexa/gmeet-pipeline": "workspace:*",
+    "@vexa/mixed-pipeline": "workspace:*",
+    "@vexa/transcribe-whisper": "workspace:*",
+    "ajv": "^8.17.0",
+    "ajv-formats": "^3.0.1",
+    "redis": "^4.7.0",
+    "@vexa/capture-codec": "workspace:*",
+    "@vexa/zoom-sdk-capture": "workspace:*",
+    "@livekit/rtc-node": "1.1.0",
+    "opus-decoder": "0.7.12",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/ws": "^8.5.0",
+    "esbuild": "^0.28.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

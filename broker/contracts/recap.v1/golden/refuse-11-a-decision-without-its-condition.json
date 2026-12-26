@@ -1,0 +1,38 @@
+{
+ "title": "a decision that does not say whether it has a condition",
+ "schema": "recap.schema.json#/$defs/response",
+ "verdict": "refuse",
+ "value": {
+  "http": 200,
+  "body": {
+   "status": "ok",
+   "answer": {
+    "title": "Shipping on Friday",
+    "summary": "Ana asked whether to ship on Friday and Ben agreed.",
+    "decisions": [
+     "Ship on Friday."
+    ],
+    "actions": [
+     {
+      "what": "Write the notes",
+      "who": "Ben",
+      "due": "by Thursday"
+     },
+     {
+      "what": "Tell the customer",
+      "who": null,
+      "due": null
+     }
+    ],
+    "questions": []
+   },
+   "usage": {
+    "model": "example-model",
+    "input_tokens": 900,
+    "output_tokens": 120,
+    "seconds": 4.2,
+    "micro_usd": 6000
+   }
+  }
+ }
+}

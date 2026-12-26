@@ -1,0 +1,16 @@
+{
+  "authorization": "Bearer example-token",
+  "file": {
+    "filename": "audio.flac",
+    "content_type": "audio/flac"
+  },
+  "fields": {
+    "model": "large-v3-turbo",
+    "response_format": "verbose_json",
+    "language": "en",
+    "timestamp_granularities": "word",
+    "max_speech_duration_s": "15",
+    "min_silence_duration_ms": "100",
+    "prompt": "We agreed on the budget."
+  }
+}

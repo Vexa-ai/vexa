@@ -50,7 +50,7 @@ for C in "${COMMITS[@]}"; do
   "$HERE/_apply_layer.sh" "$WORK"
 
   # -A honours .gitignore, and the mono force-tracks files its own ignore rules hide
-  # (packages/transcript-rendering/dist — dropped silently on the v0.12.26 train, run
+  # (meetings/clients/transcript-rendering/dist — dropped silently on the v0.12.26 train, run
   # 33668211838). Everything under an INCLUDE path came out of `git archive`, so it is
   # tracked upstream by construction: force-add those paths after the ordinary add.
   git add -A

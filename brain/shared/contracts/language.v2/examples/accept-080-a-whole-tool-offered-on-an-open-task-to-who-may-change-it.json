@@ -1,0 +1,22 @@
+{
+  "title": "a whole tool: offered on an open task to who may change it, one edit",
+  "schema": "tool.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Tool",
+    "name": "close_task",
+    "description": "Close a task and say why.",
+    "on": "Task",
+    "needs_change": true,
+    "when": {"all": [{"path": "record.state", "op": "eq", "value": "open"}]},
+    "input_schema": {"type": "object", "properties": {"why": {"type": "string"}}, "required": ["why"]},
+    "calls": [
+      {
+        "op": "edit",
+        "id": {"$open": "id"},
+        "rev": {"$open": "rev"},
+        "set": {"state": "closed", "why": {"$in": "why"}}
+      }
+    ]
+  }
+}

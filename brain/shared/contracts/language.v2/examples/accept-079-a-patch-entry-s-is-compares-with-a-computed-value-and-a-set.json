@@ -1,0 +1,12 @@
+{
+  "title": "a patch entry's is compares with a computed value, and a set value is a bare $field leaf",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "accept",
+  "value": {
+    "op": "edit",
+    "id": {"$in": "section"},
+    "rev": {"$in": "rev"},
+    "patch": [{"path": ["state"], "is": {"op": "lower", "args": [{"$field": "state"}]}}],
+    "set": {"before": {"$field": "text"}}
+  }
+}

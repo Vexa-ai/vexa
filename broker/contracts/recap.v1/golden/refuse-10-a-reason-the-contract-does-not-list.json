@@ -1,0 +1,12 @@
+{
+ "title": "a reason the contract does not list",
+ "schema": "recap.schema.json#/$defs/response",
+ "verdict": "refuse",
+ "value": {
+  "http": 409,
+  "body": {
+   "status": "refused",
+   "reason": "no"
+  }
+ }
+}

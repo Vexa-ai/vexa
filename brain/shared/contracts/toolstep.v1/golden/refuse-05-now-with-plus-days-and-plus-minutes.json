@@ -1,0 +1,16 @@
+{
+ "title": "a now value with both plus_days and plus_minutes",
+ "schema": "toolstep.schema.json#/$defs/step",
+ "verdict": "refuse",
+ "value": {
+  "op": "node",
+  "body": {
+   "kind": "Item",
+   "until": {
+    "now": "time",
+    "plus_days": 1,
+    "plus_minutes": 5
+   }
+  }
+ }
+}

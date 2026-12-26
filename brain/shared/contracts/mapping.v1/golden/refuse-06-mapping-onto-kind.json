@@ -1,0 +1,27 @@
+{
+ "title": "mapping onto kind",
+ "schema": "mapping.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Mapping",
+  "name": "Google calendar events to items",
+  "each": "items[*]",
+  "key": "id",
+  "cursor": "nextSyncToken",
+  "node": {
+   "in": "@seed:people:meetings",
+   "kind": "Item",
+   "match": "external_id"
+  },
+  "fields": {
+   "kind": "summary"
+  },
+  "as": {
+   "start": "time",
+   "title": "string",
+   "status": "string",
+   "link": "string"
+  }
+ },
+ "why": "reserved field"
+}

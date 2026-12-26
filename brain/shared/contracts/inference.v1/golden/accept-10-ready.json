@@ -1,0 +1,15 @@
+{
+ "title": "ready",
+ "schema": "inference.schema.json#/$defs/response",
+ "verdict": "accept",
+ "value": {
+  "http": 200,
+  "body": {
+   "status": "ok",
+   "answer": {
+    "ready": true,
+    "model": "example-model"
+   }
+  }
+ }
+}

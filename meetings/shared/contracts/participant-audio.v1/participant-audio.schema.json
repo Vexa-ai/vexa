@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vexa.ai/contracts/participant-audio.v1/participant-audio.schema.json",
+  "title": "participant-audio.v1",
+  "description": "The live sound of each participant, sent by the bot to the customer's WebSocket.",
+  "$defs": {
+    "Stream": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "Name": { "type": ["string", "null"] },
+    "Hello": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "version", "meeting_id", "platform", "native_meeting_id", "connection_id", "format"],
+      "properties": {
+        "type": { "const": "hello" },
+        "version": { "const": "participant-audio.v1" },
+        "meeting_id": { "type": ["integer", "null"] },
+        "platform": { "enum": ["google_meet"] },
+        "native_meeting_id": { "type": ["string", "null"] },
+        "connection_id": { "type": ["string", "null"], "description": "the bot's session; a second bot in the same meeting has another" },
+        "format": {
+          "type": "object", "additionalProperties": false,
+          "required": ["encoding", "sample_rate", "channels"],
+          "properties": { "encoding": { "const": "pcm_s16le" }, "sample_rate": { "const": 16000 }, "channels": { "const": 1 } }
+        }
+      }
+    },
+    "SoundState": {
+      "description": "whether sound goes out at all: after each hello, and whenever it changes",
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "on", "reason", "at_ms"],
+      "properties": {
+        "type": { "const": "sound_state" },
+        "on": { "type": "boolean" },
+        "reason": { "enum": ["notice_pending", "notice_not_posted", "chat_unreadable", "somebody_joined", "joinings_unseen", "participant_refused", "permission_withdrawn", null] },
+        "at_ms": { "type": "integer", "minimum": 0 }
+      },
+      "if": { "properties": { "on": { "const": true } } },
+      "then": { "properties": { "reason": { "type": "null" } } },
+      "else": { "properties": { "reason": { "type": "string" } } }
+    },
+    "StreamOpened": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "stream", "attribution", "participant_id", "name", "name_source"],
+      "properties": {
+        "type": { "const": "stream_opened" },
+        "stream": { "$ref": "#/$defs/Stream" },
+        "attribution": { "enum": ["person", "unattributed"] },
+        "participant_id": { "type": ["string", "null"] },
+        "name": { "$ref": "#/$defs/Name" },
+        "name_source": { "enum": ["inferred", "platform", null] }
+      },
+      "if": { "properties": { "attribution": { "const": "unattributed" } } },
+      "then": { "properties": { "participant_id": { "type": "null" }, "name": { "type": "null" }, "name_source": { "type": "null" } } },
+      "else": { "properties": { "participant_id": { "type": "string" } } }
+    },
+    "StreamNamed": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "stream", "name", "name_source", "previous"],
+      "properties": {
+        "type": { "const": "stream_named" },
+        "stream": { "$ref": "#/$defs/Stream" },
+        "name": { "type": "string" },
+        "name_source": { "enum": ["inferred", "platform"] },
+        "previous": { "$ref": "#/$defs/Name" }
+      }
+    },
+    "StreamClosed": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "stream", "reason", "at_ms"],
+      "properties": {
+        "type": { "const": "stream_closed" },
+        "stream": { "$ref": "#/$defs/Stream" },
+        "reason": { "enum": ["participant_refused", "permission_withdrawn"] },
+        "at_ms": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "Gap": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "from_ms", "to_ms", "frames", "reason"],
+      "properties": {
+        "type": { "const": "gap" },
+        "from_ms": { "type": "integer" }, "to_ms": { "type": "integer" },
+        "frames": { "type": "integer", "minimum": 1 },
+        "reason": { "enum": ["slow_receiver", "disconnected"] }
+      }
+    },
+    "Bye": {
+      "type": "object", "additionalProperties": false, "required": ["type"],
+      "properties": { "type": { "const": "bye" } }
+    },
+    "Accept": {
+      "type": "object", "required": ["type", "proof"],
+      "properties": { "type": { "const": "accept" }, "proof": { "type": "string", "pattern": "^sha256=[0-9a-f]{64}$" } }
+    },
+    "Vector": {
+      "type": "object", "additionalProperties": false,
+      "required": ["secret", "timestamp", "challenge", "signature", "proof", "frame"],
+      "properties": {
+        "secret": { "type": "string" }, "timestamp": { "type": "string" }, "challenge": { "type": "string" },
+        "signature": { "type": "string" }, "proof": { "type": "string" },
+        "frame": {
+          "type": "object", "additionalProperties": false,
+          "required": ["stream", "sequence", "time_ms", "samples", "hex"],
+          "properties": {
+            "stream": { "type": "integer" }, "sequence": { "type": "integer" }, "time_ms": { "type": "integer" },
+            "samples": { "type": "array", "items": { "type": "number" } }, "hex": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

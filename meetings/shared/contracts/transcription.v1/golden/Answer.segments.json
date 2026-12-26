@@ -1,0 +1,73 @@
+{
+  "text": "Let's start with the budget. Then the hiring plan.",
+  "language": "en",
+  "language_probability": 0.98,
+  "duration": 4.5,
+  "segments": [
+    {
+      "start": 0.25,
+      "end": 2.0,
+      "text": " Let's start with the budget.",
+      "avg_logprob": -0.21,
+      "no_speech_prob": 0.01,
+      "compression_ratio": 1.05,
+      "words": [
+        {
+          "word": " Let's",
+          "start": 0.25,
+          "end": 0.5
+        },
+        {
+          "word": " start",
+          "start": 0.5,
+          "end": 0.9
+        },
+        {
+          "word": " with",
+          "start": 0.9,
+          "end": 1.1
+        },
+        {
+          "word": " the",
+          "start": 1.1,
+          "end": 1.25
+        },
+        {
+          "word": " budget.",
+          "start": 1.25,
+          "end": 2.0
+        }
+      ]
+    },
+    {
+      "start": 2.75,
+      "end": 4.5,
+      "text": " Then the hiring plan.",
+      "avg_logprob": -0.34,
+      "no_speech_prob": 0.02,
+      "compression_ratio": 0.95,
+      "words": [
+        {
+          "word": " Then",
+          "start": 2.75,
+          "end": 3.1
+        },
+        {
+          "word": " the",
+          "start": 3.1,
+          "end": 3.25
+        },
+        {
+          "word": " hiring",
+          "start": 3.25,
+          "end": 3.8
+        },
+        {
+          "word": " plan.",
+          "start": 3.8,
+          "end": 4.5
+        }
+      ]
+    }
+  ]
+}

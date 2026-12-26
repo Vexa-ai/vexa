@@ -1,0 +1,262 @@
+import { AdmissionError } from '../shared/admission';
+import { Page } from "playwright";
+import { log, callAwaitingAdmissionCallback, callBlockedCallback, joinPolicy } from "../_host";
+import { BotConfig } from "../_host";
+import { checkEscalation, triggerEscalation, getEscalationExtensionMs } from "../shared/escalation";
+import {
+  zoomLeaveButtonSelector,
+  zoomInMeetingMarkers,
+  zoomLobbySentences,
+  zoomMeetingAppSelector,
+  zoomPreJoinMarkers,
+  zoomPreJoinTexts,
+  zoomWaitingRoomTexts,
+  zoomRemovalTexts,
+  zoomBotBlockTexts,
+} from "./selectors";
+
+/**
+ * Detect Zoom's post-Join anti-bot wall.
+ *
+ * After the bot clicks Join, meetings/accounts with the RTMS-required anti-bot
+ * setting serve an admission-phase wall instead of the waiting room or the
+ * meeting:
+ *   "We detected you may be a bot. Automated bots aren't allowed to join this
+ *    meeting or webinar and must use Zoom RTMS. … Sign in to join" + reCAPTCHA.
+ *
+ * This is NOT IP reputation — verified identical from a datacenter IP and a
+ * residential IP on the same meeting, so it is keyed to the meeting/account.
+ * The sanctioned path the wall itself points to is Zoom RTMS (Realtime Media
+ * Streams), which is a server-side API, not a browser join — so there is no
+ * honest in-browser way past it. We detect it and FAIL FAST with a structured
+ * reason (`zoom_requires_rtms`) so the host stops polling "waiting for
+ * admission" forever and can route to RTMS.
+ *
+ * Case-insensitive substring scan of the live page text against the known wall
+ * phrases (selectors.ts: zoomBotBlockTexts). Returns the matched phrase, or null.
+ */
+async function detectZoomBotBlock(page: Page): Promise<string | null> {
+  try {
+    return await page.evaluate((phrases: string[]) => {
+      const body = (document.body?.innerText || '').toLowerCase();
+      for (const p of phrases) {
+        if (body.includes(p.toLowerCase())) return p;
+      }
+      return null;
+    }, zoomBotBlockTexts);
+  } catch {
+    return null;
+  }
+}
+
+/** Text compared as Zoom may render it: apostrophes straightened, whitespace collapsed, case ignored. */
+const plainText = (s: string): string =>
+  s.replace(/[\u2018\u2019\u201B\u02BC]/g, "'").replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Does the page show one of the waiting-room sentences? Zoom renders "We've let them know you're
+ * here" with a curly apostrophe and in separate elements, which an exact substring match misses,
+ * and a missed waiting room reads as "admitted" through isAdmitted's fallbacks.
+ *
+ * The page function repeats plainText's steps instead of naming a helper: a loader that keeps
+ * function names wraps a named inner function in `__name`, which does not exist in the page.
+ */
+async function bodyHasWaitingRoomText(page: Page): Promise<boolean> {
+  return page.evaluate((texts: string[]) => {
+    const body = (document.body?.innerText || '')
+      .replace(/[\u2018\u2019\u201B\u02BC]/g, "'").replace(/\s+/g, ' ').toLowerCase();
+    return texts.some((t) => body.includes(t));
+  }, zoomWaitingRoomTexts.map(plainText));
+}
+
+/**
+ * Check if the bot is confirmed inside the meeting. Signals, strongest first:
+ *
+ *   1. The Leave button is VISIBLE: the footer is showing, and it never renders in the lobby.
+ *   2. An in-meeting footer control is PRESENT (zoomInMeetingMarkers). Presence, not visibility:
+ *      Zoom hides its toolbar a few seconds after admission.
+ *   3. The meeting shell (.meeting-app) is visible. Weak: Zoom draws the waiting room inside it.
+ *
+ * What overrules them:
+ *   - The pre-join page overrules 2 and 3: any shared pre-join control (both web clients), a
+ *     passcode field, or the pre-join copy. A bot on the passcode screen is not in the meeting.
+ *   - A full waiting-room sentence (zoomLobbySentences) overrules 2 and 3.
+ *   - A generic waiting phrase ("Please wait", "waiting room") overrules 3 only. Zoom shows the same
+ *     words inside the meeting, in audio-connecting toasts and host notices.
+ */
+async function isAdmitted(page: Page): Promise<boolean> {
+  try {
+    const leaveBtn = page.locator(zoomLeaveButtonSelector).first();
+    if (await leaveBtn.isVisible({ timeout: 500 })) return true;
+
+    // One evaluate, so every signal reads the same DOM snapshot.
+    const state = await page.evaluate((cfg) => {
+      // plainText's steps, spelled out: a named helper does not exist in the page.
+      const text = (document.body?.innerText || '')
+        .replace(/[\u2018\u2019\u201B\u02BC]/g, "'").replace(/\s+/g, ' ').toLowerCase();
+      return {
+        inMeeting: cfg.inMeeting.some((s) => !!document.querySelector(s)),
+        preJoin: cfg.preJoin.some((s) => !!document.querySelector(s))
+          || cfg.preJoinTexts.some((t) => text.includes(t)),
+        lobbySentence: cfg.lobbySentences.some((t) => text.includes(t)),
+        waitingPhrase: cfg.waitingTexts.some((t) => text.includes(t)),
+      };
+    }, {
+      inMeeting: zoomInMeetingMarkers,
+      preJoin: zoomPreJoinMarkers,
+      preJoinTexts: zoomPreJoinTexts,
+      lobbySentences: zoomLobbySentences.map(plainText),
+      waitingTexts: zoomWaitingRoomTexts.map(plainText),
+    });
+
+    if (state.preJoin || state.lobbySentence) return false;
+    if (state.inMeeting) return true;
+    if (state.waitingPhrase) return false;
+    return await page.locator(zoomMeetingAppSelector).first().isVisible({ timeout: 500 });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Check if the bot is currently in the waiting room.
+ * Zoom waiting room shows specific text strings — no unique CSS class.
+ */
+async function isInWaitingRoom(page: Page): Promise<boolean> {
+  try {
+    for (const text of zoomWaitingRoomTexts) {
+      const el = page.locator(`text=${text}`).first();
+      const visible = await el.isVisible({ timeout: 300 }).catch(() => false);
+      if (visible) return true;
+    }
+    // Also check via JS text scan (more reliable for partial matches)
+    return await bodyHasWaitingRoomText(page);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Check if the bot was rejected / meeting ended.
+ */
+async function isRejectedOrEnded(page: Page): Promise<boolean> {
+  try {
+    return await page.evaluate((texts: string[]) => {
+      const bodyText = document.body.innerText || '';
+      return texts.some(t => bodyText.includes(t));
+    }, zoomRemovalTexts);
+  } catch {
+    return false;
+  }
+}
+
+export async function waitForZoomMeetingAdmission(
+  page: Page,
+  timeoutMs: number,
+  botConfig: BotConfig
+): Promise<boolean> {
+  if (!page) throw new Error('[Zoom Web] Page required for admission check');
+
+  log('[Zoom Web] Checking admission state...');
+
+  // Fast path: already admitted (host was present and let us in immediately).
+  // isAdmitted() rules out the waiting room before its weaker fallbacks fire,
+  // so a true here means the bot is genuinely in the meeting.
+  if (await isAdmitted(page)) {
+    log('[Zoom Web] Bot immediately admitted (no waiting room detected)');
+    return true;
+  }
+
+  // Terminal anti-bot wall: Zoom serves the "must use Zoom RTMS" / "automated
+  // bots aren't allowed" wall in the admission phase for RTMS-required
+  // meetings/accounts. It renders immediately after Join, so check before the
+  // poll loop and fail fast — otherwise the bot loops "waiting for admission"
+  // forever (the wall never becomes the waiting room or the meeting).
+  {
+    const wall = await detectZoomBotBlock(page);
+    if (wall) {
+      log(`[Zoom Web] 🚫 Anti-bot wall detected (matched: "${wall}") — this meeting requires Zoom RTMS; bots cannot join via the web client. Failing fast.`);
+      await callBlockedCallback(botConfig, 'zoom_requires_rtms', { matched: wall, phase: 'pre_admission_poll' });
+      // PERMANENT platform verdict: Zoom itself refuses browser bots here — a re-spawn hits the
+      // same wall. `denial` is the closest sealed outcome (a distinct `blocked` CompletionReason
+      // needs a contract change).
+      throw new AdmissionError('denial', '[Zoom Web] zoom_requires_rtms: meeting/account blocks automated browser joins and requires Zoom RTMS (Realtime Media Streams); route to the RTMS path');
+    }
+  }
+
+  // Check if in waiting room
+  const inWaiting = await isInWaitingRoom(page);
+  if (inWaiting) {
+    log('[Zoom Web] Bot is in waiting room — waiting for host admission');
+    try {
+      await callAwaitingAdmissionCallback(botConfig);
+    } catch (e: any) {
+      log(`[Zoom Web] Warning: awaiting_admission callback failed: ${e.message}`);
+    }
+  }
+
+  // Poll loop
+  const startTime = Date.now();
+  const pollInterval = joinPolicy().zoom.admissionPollMs;
+  let unknownStateDuration = 0;
+  const effectiveTimeout = () => timeoutMs + getEscalationExtensionMs();
+
+  while (Date.now() - startTime < effectiveTimeout()) {
+    await page.waitForTimeout(pollInterval);
+
+    if (await isRejectedOrEnded(page)) {
+      log('[Zoom Web] Bot was rejected or meeting ended during admission wait');
+      throw new AdmissionError('denial', 'Bot was rejected from the Zoom meeting or meeting ended');
+    }
+
+    // Anti-bot wall can also appear a beat after Join (the reCAPTCHA frame and
+    // wall text stream in just after the page transition). Re-scan each poll so
+    // we transition to terminal `blocked` instead of accruing unknown-state time.
+    const wall = await detectZoomBotBlock(page);
+    if (wall) {
+      log(`[Zoom Web] 🚫 Anti-bot wall detected during poll (matched: "${wall}") — requires Zoom RTMS. Failing fast.`);
+      await callBlockedCallback(botConfig, 'zoom_requires_rtms', { matched: wall, phase: 'admission_poll' });
+      throw new AdmissionError('denial', '[Zoom Web] zoom_requires_rtms: meeting/account blocks automated browser joins and requires Zoom RTMS (Realtime Media Streams); route to the RTMS path');
+    }
+
+    if (await isAdmitted(page)) {
+      log('[Zoom Web] Bot admitted — Leave button now visible');
+      return true;
+    }
+
+    // Track unknown state (neither admitted, nor waiting room, nor rejected)
+    const inWaitingNow = await isInWaitingRoom(page);
+    if (!inWaitingNow) {
+      unknownStateDuration += pollInterval;
+    } else {
+      unknownStateDuration = 0;
+    }
+
+    // Escalation check
+    const elapsedMs = Date.now() - startTime;
+    const escalation = checkEscalation(elapsedMs, timeoutMs, unknownStateDuration);
+    if (escalation) {
+      await triggerEscalation(botConfig, escalation.reason);
+    }
+
+    const elapsed = Math.round(elapsedMs / 1000);
+    log(`[Zoom Web] Still waiting for admission... ${elapsed}s elapsed`);
+  }
+
+  throw new AdmissionError('lobby_timeout', `[Zoom Web] Bot not admitted within ${effectiveTimeout()}ms timeout`);
+}
+
+export async function checkForZoomAdmissionSilent(page: Page): Promise<boolean> {
+  if (!page) return false;
+  // Retry (join_policy zoom.admissionCheckTries): the DOM is briefly in neither state while Zoom
+  // swaps the lobby for the call. The caller leaves the meeting on `false`, so a slow answer is
+  // cheaper than a wrong one.
+  const tries = joinPolicy().zoom.admissionCheckTries;
+  for (let attempt = 0; attempt < tries; attempt++) {
+    if (await isAdmitted(page)) return true;
+    if (attempt < tries - 1) {
+      await page.waitForTimeout(1500);
+    }
+  }
+  return false;
+}

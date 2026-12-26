@@ -1,0 +1,22 @@
+{
+  "title": "set field on each card waiting on the trigger node",
+  "schema": "automation.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Automation",
+    "run_as": "11111111-1111-4111-8111-111111111111",
+    "scope": "33333333-3333-4333-8333-333333333333",
+    "name": "waiting returns when its last card is done",
+    "trigger": {"on": "change", "kind": "Thing", "field": "stage"},
+    "when": {"all": [{"path": "record.stage", "op": "eq", "value": "Done"}]},
+    "steps": [
+      {
+        "action": "set_field",
+        "on": {"each_linked": {"to": "record", "link": 106, "direction": "in", "kind": "Thing"}},
+        "field": "stage",
+        "from": "Waiting",
+        "value": "Queued"
+      }
+    ]
+  }
+}

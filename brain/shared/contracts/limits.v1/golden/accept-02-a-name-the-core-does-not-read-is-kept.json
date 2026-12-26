@@ -1,0 +1,14 @@
+{
+ "title": "a name the core does not read is kept",
+ "schema": "limits.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "kind": "Limits",
+  "values": {
+   "later_name": 5
+  },
+  "ceilings": {
+   "later_name": 9
+  }
+ }
+}

@@ -1,0 +1,6 @@
+{
+  "title": "the open node's id and rev on an edit",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "accept",
+  "value": {"op": "edit", "id": {"$open": "id"}, "rev": {"$open": "rev"}, "set": {"state": "closed"}}
+}

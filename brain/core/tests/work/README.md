@@ -1,0 +1,14 @@
+# work
+
+Work is done once, within its bounds, and says who did it. The rules are in [`core/sql/work`](../../sql/work/README.md).
+
+- `agent_session.py`: an agent's session is its own, and names only a record it sees
+- `claim_order.py`: what is urgent is claimed first, the rest in order
+- `in_order.py`: work with the same order is done one after the other, and a claimer renews its lease
+- `job_lease.py`: what a session writes while it works on a job says so
+- `lease_guard.py`: a session that worked on a job does not change what a setup guards
+- `meters.py`: usage counts exactly to the limit with 64 callers at once
+- `claims.py`: work is claimed once, and a long history does not slow a claim
+- `release.py`: whoever claimed an item can give it back
+- `setup_runs.py`: the worker writes down a run on an automation that only its setup holds
+- `worker.py`: the worker has an identity of its own, made at its first start

@@ -1,0 +1,1 @@
+- **The dashboard reads a time whose offset is written without a colon, such as +0530.** It turned such a time into an invalid date, which also left that transcript line out of the merging of repeats; it now reads it as +05:30, and the dashboard uses the transcript library's time parser instead of a copy of it.

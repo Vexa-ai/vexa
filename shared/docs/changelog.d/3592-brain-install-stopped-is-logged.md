@@ -1,0 +1,1 @@
+- **`python3 -m pkg` says so when it is stopped during a write.** An install stopped by Ctrl-C or SIGTERM while it writes now leaves a line ending `interrupted` in `installs.jsonl` and says that it is not known whether the write was done, with the next step: `try` before the same command.

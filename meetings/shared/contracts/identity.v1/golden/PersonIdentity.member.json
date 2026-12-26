@@ -1,0 +1,14 @@
+{
+  "user_id": 41,
+  "scopes": [],
+  "max_concurrent": 3,
+  "email": "ada@example.com",
+  "is_admin": false,
+  "admin_account": false,
+  "email_verified": false,
+  "webhook_url": "https://hooks.example.com/vexa",
+  "webhook_secret": "example-webhook-secret",
+  "webhook_events": {"meeting.completed": true},
+  "workspaces": ["ws_alpha", "ws_beta", "ws_gamma"],
+  "writable_workspaces": ["ws_alpha", "ws_beta"]
+}

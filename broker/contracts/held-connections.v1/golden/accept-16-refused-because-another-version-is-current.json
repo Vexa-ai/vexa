@@ -1,0 +1,9 @@
+{
+ "title": "refused because another version is current",
+ "schema": "held-connections.schema.json#/$defs/refused",
+ "verdict": "accept",
+ "value": {
+  "status": "refused",
+  "reason": "version_conflict"
+ }
+}

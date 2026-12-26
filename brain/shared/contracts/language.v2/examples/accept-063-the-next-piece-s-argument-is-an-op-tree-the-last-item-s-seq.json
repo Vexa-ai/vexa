@@ -1,0 +1,55 @@
+{
+  "title": "the next piece's argument is an op tree: the last item's seq while the answer names a next",
+  "schema": "mapping.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Mapping",
+    "each": "rows[*]",
+    "key": "id",
+    "node": {"in": "@seed:x", "kind": "E", "match": "eid"},
+    "fields": {"eid": "id"},
+    "next": {
+      "cursor": {
+        "op": "if",
+        "args": [
+          {
+            "op": "eq",
+            "args": [
+              {
+                "op": "coalesce",
+                "args": [{"op": "get", "args": ["answer.next"]}, ""]
+              },
+              ""
+            ]
+          },
+          "",
+          {
+            "op": "field",
+            "args": [
+              {"op": "last", "args": [{"op": "get", "args": ["items"]}]},
+              "seq"
+            ]
+          }
+        ]
+      },
+      "arg": "after",
+      "as": "int",
+      "keep": {
+        "op": "coalesce",
+        "args": [
+          {
+            "op": "field",
+            "args": [
+              {"op": "last", "args": [{"op": "get", "args": ["items"]}]},
+              "seq"
+            ]
+          },
+          {"op": "get", "args": ["cursor"]},
+          ""
+        ]
+      },
+      "limit": 20,
+      "resume": true
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+ "title": "list what a requester may use",
+ "schema": "held-connections.schema.json#/$defs/list",
+ "verdict": "accept",
+ "value": {
+  "v": 1,
+  "call_id": "66666666-6666-4666-8666-666666666666",
+  "caller": "host-a",
+  "requester": "user:7",
+  "sent_at": "2026-12-01T10:00:00Z"
+ }
+}

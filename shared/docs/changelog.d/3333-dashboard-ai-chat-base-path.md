@@ -1,0 +1,1 @@
+- **The AI chat on the meeting page works on a dashboard served under a sub-path.** Its questions were posted to the site's root, outside `NEXT_PUBLIC_BASE_PATH`, and failed there.

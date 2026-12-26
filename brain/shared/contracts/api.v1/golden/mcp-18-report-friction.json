@@ -1,0 +1,36 @@
+{
+ "face": "mcp",
+ "title": "report_friction",
+ "method": "tools/call",
+ "tool": "report_friction",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "report_friction",
+   "arguments": {
+    "what": "docs example",
+    "tried": [
+     "get_node"
+    ]
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 19,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"friction\": \"01a204df-f665-7e7e-bbde-c3a0799cd6e5\", \"shared_with_keepers\": true}"
+    }
+   ],
+   "structuredContent": {
+    "friction": "01a204df-f665-7e7e-bbde-c3a0799cd6e5",
+    "shared_with_keepers": true
+   },
+   "isError": false
+  }
+ }
+}

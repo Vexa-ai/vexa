@@ -1,0 +1,12 @@
+{
+ "title": "a summed use of nothing",
+ "schema": "record.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "source": "meter",
+  "body": {
+   "meter": "writes",
+   "use": 0
+  }
+ }
+}

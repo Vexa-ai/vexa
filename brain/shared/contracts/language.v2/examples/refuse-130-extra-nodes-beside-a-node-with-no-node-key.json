@@ -1,0 +1,32 @@
+{
+  "title": "extra nodes beside a node with no node.key",
+  "schema": "mapping.schema.json",
+  "verdict": "refuse",
+  "why": "nodes needs node.key",
+  "value": {
+    "kind": "Mapping",
+    "each": "items[*]",
+    "key": "id",
+    "node": {"in": "@seed:items:list", "kind": "Item", "match": "outside_id"},
+    "write": "fields",
+    "fields": {"title": "title"},
+    "nodes": [
+      {
+        "key": {"prefix": "item_extra"},
+        "target": "@seed:items:extra",
+        "kind": "ItemExtra",
+        "fields": {
+          "names": "names",
+          "size": {"op": "len", "args": [{"op": "get", "args": ["names"]}]}
+        },
+        "about": {"key": {"copy": "answer.id"}, "space": "@seed:items:group", "prefix": "item"}
+      },
+      {
+        "key": {"prefix": "item_more"},
+        "target": "@seed:items:more",
+        "kind": "ItemMore",
+        "fields": {"origin": {"value": "listed"}}
+      }
+    ]
+  }
+}

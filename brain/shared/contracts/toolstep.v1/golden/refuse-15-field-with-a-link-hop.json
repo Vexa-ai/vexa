@@ -1,0 +1,25 @@
+{
+ "title": "$field naming a field through a link: no hop to another record",
+ "schema": "toolstep.schema.json#/$defs/step",
+ "verdict": "refuse",
+ "value": {
+  "op": "edit",
+  "id": {
+   "$in": "section"
+  },
+  "rev": {
+   "$in": "rev"
+  },
+  "set": {
+   "text": {
+    "op": "concat",
+    "args": [
+     {
+      "$field": "links.about.text"
+     },
+     "!"
+    ]
+   }
+  }
+ }
+}

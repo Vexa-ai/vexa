@@ -1,0 +1,48 @@
+{
+ "face": "http",
+ "title": "edit node with a patch: set, unset, old and new, lines",
+ "door": "PUT /v1/node/{id}",
+ "request": {
+  "method": "PUT",
+  "path": "/v1/node/01a204df-f3a1-7c11-9a2e-5b0c7d4e8f10",
+  "body": {
+   "rev": 1,
+   "patch": [
+    {
+     "path": [
+      "a"
+     ],
+     "set": 2
+    },
+    {
+     "path": [
+      "b"
+     ],
+     "unset": true
+    },
+    {
+     "path": [
+      "t"
+     ],
+     "old": "two",
+     "new": "2"
+    },
+    {
+     "path": [
+      "d"
+     ],
+     "lines": [
+      2,
+      2
+     ],
+     "text": "L2"
+    }
+   ]
+  }
+ },
+ "status": 200,
+ "response": {
+  "id": "01a204df-f3a1-7c11-9a2e-5b0c7d4e8f10",
+  "rev": 2
+ }
+}

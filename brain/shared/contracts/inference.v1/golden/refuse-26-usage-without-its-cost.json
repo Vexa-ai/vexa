@@ -1,0 +1,25 @@
+{
+ "title": "usage without its cost",
+ "schema": "inference.schema.json#/$defs/response",
+ "verdict": "refuse",
+ "value": {
+  "http": 200,
+  "body": {
+   "status": "ok",
+   "answer": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Hello there"
+     }
+    ],
+    "usage": {
+     "model": "example-model",
+     "input_tokens": 100,
+     "output_tokens": 20
+    },
+    "stop_reason": "end_turn"
+   }
+  }
+ }
+}

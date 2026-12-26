@@ -1,0 +1,33 @@
+{
+  "name": "@vexa/mixed-pipeline",
+  "version": "0.1.0",
+  "description": "Transcription over one mixed audio stream, in two lanes. Teams: CSRC activity edges \u2192 per-source virtual channels \u2192 shared buffer/whisper, named by the track namer. Zoom/Jitsi: pyannote segmenter (cut-only, the only ONNX) + shared buffer/whisper, named from time-windowed hints. No diarization or clustering.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc && rm -rf dist/transcriber/hallucinations && cp -R src/transcriber/hallucinations dist/transcriber/hallucinations",
+    "test": "node ../../scripts/run-tests.mjs src ../../../shared/checks/eval/mixed-ui",
+    "check:isolation": "node scripts/check-isolation.js"
+  },
+  "dependencies": {
+    "@vexa/transcribe-buffer": "workspace:*",
+    "@vexa/transcribe-whisper": "workspace:*",
+    "@huggingface/transformers": "^4.2.0",
+    "onnxruntime-node": "^1.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

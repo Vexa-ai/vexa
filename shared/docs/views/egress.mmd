@@ -1,0 +1,41 @@
+%% GENERATED — pnpm arch:dsl --write
+flowchart LR
+  subgraph tenant["tenant boundary"]
+    conformance["conformance"]
+    gateway["gateway"]
+    admin_api["admin-api"]
+    bot["bot"]
+    discord_bot["discord-bot"]
+    desktop["desktop"]
+    meeting_api["meeting-api"]
+    service_authority["external service authority"]
+    system_webhook["operator terminal callback"]
+    mcp["mcp"]
+    slim["slim"]
+    extension["extension"]
+    claude_plugin["claude-plugin"]
+    segments_table["transcription_segments (table)"]
+    runtime["runtime"]
+    redis["redis"]
+    postgres["postgres"]
+    object_store["object-store"]
+    livekit["livekit"]
+    dashboard["dashboard"]
+    flows_api["flows engine (external)"]
+    credentials_broker["credential-broker"]
+    credentials_vault["OpenBao (optional)"]
+    own_caller["a service of the operator's own"]
+    connected_service["connected service"]
+    brain_api["brain-api"]
+    brain_broker["brain-broker"]
+    brain_pkg["brain-pkg"]
+  end
+  transcription["transcription"]
+  bot ==>|"audio -> tenant-hosted"| transcription
+  meeting_api ==>|"audio -> tenant-hosted"| transcription
+  discord_bot ==>|"audio -> tenant-hosted"| transcription
+  meeting_api ==>|"audio -> tenant-hosted"| transcription
+  customer_audio_receiver["customer audio receiver"]
+  bot ==>|"audio -> external-saas"| customer_audio_receiver
+  customer_webhook["customer webhook"]
+  meeting_api ==>|"metadata -> external-saas"| customer_webhook

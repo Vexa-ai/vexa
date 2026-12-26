@@ -1,0 +1,10 @@
+{
+ "title": "a state leaves the version",
+ "schema": "held-connections.schema.json#/$defs/state_answer",
+ "verdict": "accept",
+ "value": {
+  "connection": "44444444-4444-4444-8444-444444444444",
+  "state": "expired",
+  "version": 3
+ }
+}

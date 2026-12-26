@@ -1,0 +1,60 @@
+---
+title: "Concepts"
+description: "The primitives Vexa is built from — meeting, container, identity — and the two beneath them: module and contract."
+---
+
+Everything in Vexa composes from a handful of primitives: a [meeting](#meeting) is one record, a bot
+captures it in its own [container](#container), and every request is authorized by an
+[identity](#identity).
+
+**Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
+account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
+
+## Meeting
+
+**One record from plan to transcript.** A meeting is born in a user-owned *intent* status —
+planned ahead by hand or imported from a calendar (`idle`/`scheduled`) — is **claimed in place**
+by the bot lifecycle when the bot joins (`requested → … → completed`), and ends with its
+speaker-attributed transcript on the same record. Because it is one record, everything attached to
+the plan survives the meeting: the title, the invitees and the calendar event. `scheduled`
+means the bot **joins on its own** at start time (the auto-join sweep; per-meeting opt-out). See
+[Meetings](/core/meetings).
+
+## Container
+
+The isolated, ephemeral unit a bot runs in, spawned by the [runtime](/core/runtime) as a process, a
+Docker container or a Kubernetes Pod. It starts for one meeting and is reaped when the meeting ends;
+many run in parallel.
+
+## Identity
+
+Who is asking, decided once at the edge. The gateway resolves an API key to a user, strips any
+identity a client sent, and signs the one it resolved; the service behind it checks the signature and
+decides whether that user owns the record. A bot holds a token for its own meeting only. See
+[Identity](/core/identity) and [Identity & trust](/architecture/identity-and-trust).
+
+---
+
+Two more primitives live one level down, in the **code itself** — they are how everything above
+is built:
+
+## Module
+
+The unit of construction. **A module owns exactly one concern and is the single source of truth
+for that concern** — that's the rule, everywhere. Capture bricks compose into the meeting bot,
+modules compose into services (each service a **modular monolith**), services compose into
+deployments. Because its concern is exact and singular, a module is tested — and debugged —
+**fully in isolation** against fixtures. Every module ships three things: the running code, the
+adversarial code (tests that harness it), and the data (goldens that validate it). Fixtures are
+collected from real meetings — real audio, speaker activations, environment metadata — so the
+harness replays reality. The full tree: [Modules & Seams](/architecture/modules).
+
+## Contract
+
+The only way modules join. A contract is **defined once, rarely changed, and sealed** — a sha256
+per contract in `meetings/shared/checks/seals/contracts.json`, enforced in CI, so a seal can break loudly but a contract
+can never drift silently. Chains of modules joined by contracts test in integration with the same
+fixtures — a bug is reproduced at exactly the scale it lives at. All ports are deterministic for
+deterministic input, which keeps the verify loop simple enough for an AI agent to own. The
+registry (owner → consumers): [Modules & Seams](/architecture/modules#contract-registry).

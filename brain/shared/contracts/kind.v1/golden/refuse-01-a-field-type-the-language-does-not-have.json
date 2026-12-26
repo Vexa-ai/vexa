@@ -1,0 +1,39 @@
+{
+ "title": "a field type the language does not have",
+ "schema": "kind.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Kind",
+  "name": "Thing",
+  "shape": "Kind/2",
+  "mode": "refuse",
+  "fields": {
+   "title": {
+    "type": "date"
+   }
+  },
+  "moves": {
+   "field": "stage",
+   "start": [
+    "open"
+   ],
+   "to": {
+    "open": [
+     "done"
+    ]
+   }
+  },
+  "links": {
+   "150": {
+    "name": "points_at",
+    "to": [
+     "Thing"
+    ]
+   }
+  },
+  "key": {
+   "field": "title",
+   "prefix": "thing:"
+  }
+ }
+}

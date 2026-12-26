@@ -1,0 +1,1 @@
+- **The dashboard compares transcript times by the moment they name, not as text.** When some times carried fractions of a second and others did not, 10:00:25.5 sorted before 10:00:25, which gave the merging of repeated lines the wrong neighbours and misordered lines that share a start time.

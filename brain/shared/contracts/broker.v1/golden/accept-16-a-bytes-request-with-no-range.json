@@ -1,0 +1,18 @@
+{
+ "title": "a bytes request with no range",
+ "schema": "broker.schema.json#/$defs/bytes",
+ "verdict": "accept",
+ "value": {
+  "v": 1,
+  "bytes_id": "11111111-2222-4333-8444-555555555555",
+  "connection": "example-files",
+  "call": "file.raw",
+  "args": {
+   "id": "r1",
+   "file_id": 7
+  },
+  "as": "11111111-2222-4333-8444-555555555555",
+  "grant": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+  "sent_at": "2026-11-29T15:00:00Z"
+ }
+}

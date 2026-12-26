@@ -1,0 +1,57 @@
+---
+title: "Image names"
+description: "The service images are now vexaai/vexa-SERVICE. What to change on upgrade, and how to mirror them."
+---
+
+0.15 publishes its service images as `vexaai/vexa-<service>:<version>`. In 0.12, 0.13.0 and 0.13.1 they are
+`vexaai/v012-<service>`. The bot (`vexaai/vexa-bot`) and Lite (`vexaai/vexa-lite`) keep their names.
+
+| Before | New name |
+|---|---|
+| `vexaai/v012-admin-api` | `vexaai/vexa-admin-api` |
+| `vexaai/v012-runtime` | `vexaai/vexa-runtime` |
+| `vexaai/v012-agent-api` | `vexaai/vexa-agent-api` |
+| `vexaai/v012-agent-worker` | `vexaai/vexa-agent-worker` |
+| `vexaai/v012-meeting-api` | `vexaai/vexa-meeting-api` |
+| `vexaai/v012-gateway` | `vexaai/vexa-gateway` |
+| `vexaai/v012-mcp` | `vexaai/vexa-mcp` |
+| `vexaai/v012-terminal` | `vexaai/vexa-terminal` |
+| `vexaai/v012-flows` | `vexaai/vexa-flows` |
+| `vexaai/v012-credential-broker` | `vexaai/vexa-credential-broker` |
+| none | `vexaai/vexa-dashboard` |
+
+0.15 publishes no `vexa-agent-api`, `vexa-agent-worker`, `vexa-terminal` or `vexa-flows`
+([Upgrading to 0.15](/upgrade-to-0-15)).
+
+0.15 is published under the new names only.
+
+## Upgrade
+
+This is one part of [Upgrading to Vexa 0.15](/upgrade-to-0-15): follow that page, and do this in it.
+
+- **Compose.** Set `IMAGE_TAG` in `.env` to the release, such as `v0.15.3` (the old default, `v012`, does not exist under the
+  new names). Remove `AGENT_IMAGE` and `AGENT_WORKER_IMAGE`.
+- **Helm.** Leave `global.imageTag` empty: the chart then installs its own release, `v<appVersion>`. If you had pinned it, remove it or set it to
+  the new release, or the new chart starts old images. If your values override a component's `image.repository`, change it to the new name.
+- **Lite.** The name does not change. Set `IMAGE_TAG` in `.env` to the release.
+- **A registry mirror or pull-through cache.** Add the `vexaai/vexa-*` repositories of the images 0.15 has to its
+  allow-list before upgrading. A mirror that copies by repository needs the new names.
+- **Policy that pins images by name** (admission control, scanning, signature policy): add the new
+  names.
+
+Always pin a release tag. Do not use `latest` on the new repositories: on `vexaai/vexa-admin-api`
+and `vexaai/vexa-mcp` it is an unrelated image from an older line.
+
+## How it works
+
+The names are defined once, in `shared/checks/release/image-names.mjs`. The release workflow builds each service
+image once and pushes it under the new name. The candidate image map (schema 4) records the new names; maps
+frozen for earlier releases keep the names they were frozen with.
+
+## Why it complies
+
+| Rule | How this design meets it | Enforced by |
+|---|---|---|
+| One source of truth | Every workflow, the candidate map and the tag audit derive the names from one module; compose, the chart and docs are checked against it. | `shared/checks/release/tests/image-names.test.mjs` |
+| Immutable install paths | The chart defaults to `v<appVersion>`, and compose's `.env.example` pins the release tag; compose itself falls back to `${IMAGE_TAG:-dev}` when `IMAGE_TAG` is unset. Lite's Makefile falls back to the same release tag, which it reads from compose's template, when `.env` sets none. | `shared/checks/release/tests/image-names.test.mjs`, `meetings/shared/deploy/helm/tests/test_template.sh`; no check reads Lite's fallback |
+| The same bytes from candidate to release | A re-published candidate copies the pinned digest and reads it back under its name. | `release-images.yml` readback |

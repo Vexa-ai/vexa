@@ -1,0 +1,12 @@
+{
+ "title": "the cause on a record fact",
+ "schema": "automation.schema.json#/$defs/cause",
+ "verdict": "accept",
+ "value": {
+  "automation": "77777777-7777-4777-8777-777777777777",
+  "rev": 3,
+  "item": "55555555-5555-4555-8555-555555555555",
+  "event": 104436,
+  "depth": 2
+ }
+}

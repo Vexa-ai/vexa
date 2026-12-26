@@ -1,0 +1,39 @@
+{
+ "title": "a when condition that is an op tree whose op is not one of the fixed set",
+ "schema": "automation.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Automation",
+  "name": "op condition",
+  "run_as": "11111111-1111-4111-8111-111111111111",
+  "scope": "33333333-3333-4333-8333-333333333333",
+  "trigger": {
+   "on": "change",
+   "kind": "Item"
+  },
+  "when": {
+   "all": [
+    {
+     "op": "regex_match",
+     "args": [
+      {
+       "op": "get",
+       "args": [
+        "record.name"
+       ]
+      },
+      "^a"
+     ]
+    }
+   ]
+  },
+  "steps": [
+   {
+    "action": "set_field",
+    "on": "record",
+    "field": "flag",
+    "value": true
+   }
+  ]
+ }
+}

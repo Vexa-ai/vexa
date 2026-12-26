@@ -1,0 +1,14 @@
+{
+ "face": "mcp-protocol",
+ "title": "open 5: the session's GET /mcp stream hears notifications/tools/list_changed when another record is open",
+ "method": "GET /mcp (text/event-stream)",
+ "tool": null,
+ "request": {
+  "method": "GET /mcp (text/event-stream)",
+  "params": {}
+ },
+ "status": 200,
+ "response": {
+  "list_changed": true
+ }
+}

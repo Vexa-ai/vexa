@@ -1,0 +1,36 @@
+{
+ "face": "mcp",
+ "title": "open 13: an Item tool called with an entry open: refused 409, failed on",
+ "method": "tools/call",
+ "tool": "item_mark",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "item_mark",
+   "arguments": {
+    "text": "x"
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 38,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"status\": 409, \"error\": \"not offered now\", \"tool\": \"item_mark\", \"failed\": \"on\", \"reason\": \"not_offered\"}"
+    }
+   ],
+   "structuredContent": {
+    "status": 409,
+    "error": "not offered now",
+    "tool": "item_mark",
+    "failed": "on",
+    "reason": "not_offered"
+   },
+   "isError": true
+  }
+ }
+}

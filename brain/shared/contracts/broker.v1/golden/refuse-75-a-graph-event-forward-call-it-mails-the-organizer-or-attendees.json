@@ -1,0 +1,68 @@
+{
+ "title": "a Graph event forward call (it mails the organizer or attendees)",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Connection",
+  "name": "outlook-calendar",
+  "host": "graph.microsoft.com",
+  "auth": "person",
+  "credential": {
+   "provider": "outlook_calendar",
+   "oauth2": {
+    "client": "microsoft",
+    "authorize": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+    "token": "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+    "scopes": [
+     "https://graph.microsoft.com/Calendars.Read",
+     "https://graph.microsoft.com/User.Read",
+     "offline_access"
+    ],
+    "params": {
+     "prompt": "select_account"
+    },
+    "account": {
+     "call": "me",
+     "at": "id"
+    }
+   }
+  },
+  "grant_days": 365,
+  "calls": {
+   "me": {
+    "method": "GET",
+    "path": "/v1.0/me",
+    "args": [],
+    "money": false,
+    "keep": [
+     "id",
+     "mail"
+    ]
+   },
+   "calendar.view": {
+    "method": "GET",
+    "path": "/v1.0/me/calendarView",
+    "args": [
+     "startDateTime",
+     "endDateTime"
+    ],
+    "money": false,
+    "keep": [
+     "value.id",
+     "value.subject",
+     "value.start.dateTime",
+     "value.onlineMeeting.joinUrl"
+    ]
+   },
+   "event.forward": {
+    "method": "POST",
+    "path": "/v1.0/me/events/{id}/forward",
+    "args": [
+     "id"
+    ],
+    "money": false
+   }
+  }
+ },
+ "why": "call path never sends"
+}

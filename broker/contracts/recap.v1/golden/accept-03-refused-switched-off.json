@@ -1,0 +1,12 @@
+{
+ "title": "refused, switched off",
+ "schema": "recap.schema.json#/$defs/response",
+ "verdict": "accept",
+ "value": {
+  "http": 409,
+  "body": {
+   "status": "refused",
+   "reason": "switched_off"
+  }
+ }
+}

@@ -1,0 +1,32 @@
+{
+ "title": "an IP literal host",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "refuse",
+ "value": {
+  "name": "gmail",
+  "host": "127.0.0.1",
+  "auth": "person",
+  "calls": {
+   "history.list": {
+    "method": "GET",
+    "path": "/gmail/v1/users/me/history",
+    "args": [
+     "startHistoryId"
+    ],
+    "money": false
+   },
+   "drafts.create": {
+    "method": "POST",
+    "path": "/gmail/v1/users/me/drafts",
+    "args": [
+     "to",
+     "subject",
+     "body",
+     "thread"
+    ],
+    "money": false
+   }
+  }
+ },
+ "why": "host pattern"
+}

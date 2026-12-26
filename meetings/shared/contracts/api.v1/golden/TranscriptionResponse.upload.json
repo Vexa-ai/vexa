@@ -1,0 +1,18 @@
+{
+  "id": 44,
+  "platform": "upload",
+  "native_meeting_id": "up-8c1f3e5a2b90",
+  "constructed_meeting_url": null,
+  "status": "completed",
+  "start_time": "2026-12-01T10:00:00Z",
+  "end_time": "2026-12-01T10:42:13Z",
+  "segments": [
+    {
+      "start": 0.5,
+      "end": 4.0,
+      "text": "Thanks for calling back.",
+      "language": "en",
+      "completed": true
+    }
+  ]
+}

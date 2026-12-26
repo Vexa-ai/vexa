@@ -1,0 +1,28 @@
+{
+ "title": "a create keyed by the slot's start on a weekly schedule, one record per week",
+ "schema": "automation.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "kind": "Automation",
+  "name": "weekly merge of duplicate people",
+  "run_as": "11111111-1111-4111-8111-111111111111",
+  "scope": "@seed:calls",
+  "trigger": {
+   "every": 604800
+  },
+  "steps": [
+   {
+    "action": "create",
+    "in": "@seed:calls",
+    "key": {
+     "period": true,
+     "prefix": "merge-duplicates"
+    },
+    "body": {
+     "kind": "MergeRun",
+     "week": "open"
+    }
+   }
+  ]
+ }
+}

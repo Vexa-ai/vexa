@@ -1,0 +1,6 @@
+{
+  "title": "existing with a value other than unend",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "refuse",
+  "value": {"op": "node", "as": "c", "key": "tool:@tool:k", "body": {"kind": "Thing"}, "existing": "keep"}
+}

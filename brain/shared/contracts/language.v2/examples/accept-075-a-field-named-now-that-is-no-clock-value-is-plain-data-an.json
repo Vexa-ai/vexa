@@ -1,0 +1,17 @@
+{
+  "title": "a field named now that is no clock value is plain data (an edit's set that names a field now from an input)",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "accept",
+  "value": {
+    "op": "edit",
+    "id": {"$in": "id"},
+    "rev": {"$in": "rev"},
+    "set": {
+      "target": {"$in": "target"},
+      "now": {"$in": "now"},
+      "start": {"$in": "start"},
+      "other": {"now": "time", "extra": 1},
+      "said": {"now": "2026-12-13T00:00:00Z"}
+    }
+  }
+}

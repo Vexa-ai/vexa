@@ -1,0 +1,7 @@
+{
+  "type": "stream_named",
+  "stream": 2,
+  "name": "Bo Example",
+  "name_source": "inferred",
+  "previous": "Anna Example"
+}

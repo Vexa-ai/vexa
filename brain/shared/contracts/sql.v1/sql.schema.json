@@ -1,0 +1,1198 @@
+{
+ "$comment": "The functions, tables and sequences of schema public on which the login core_app has a privilege in schema.seal.json, as core/sql writes them. Its one grant outside schema public, on the migration tool's own table in schema brain_deploy, is left out. shared/checks/gates/contractcode checks this list against schema.seal.json and core/sql, both ways.",
+ "$defs": {
+  "function": {
+   "additionalProperties": false,
+   "properties": {
+    "caller": {
+     "enum": [
+      "any",
+      "operator",
+      "worker"
+     ]
+    },
+    "refuses": {
+     "items": {
+      "$ref": "#/$defs/sqlstate"
+     },
+     "type": "array"
+    },
+    "returns": {
+     "type": "string"
+    },
+    "sql": {
+     "pattern": "^([a-z][a-z-]*/)?[a-z][a-z-]*[.]sql$",
+     "type": "string"
+    },
+    "writes": {
+     "items": {
+      "pattern": "^(node|link|fact) (insert|update|delete)$"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "returns",
+    "caller",
+    "refuses",
+    "writes",
+    "sql"
+   ],
+   "type": "object"
+  },
+  "sqlstate": {
+   "pattern": "^[0-9A-Z]{5}$",
+   "type": "string"
+  },
+  "surface": {
+   "properties": {
+    "x-functions": {
+     "additionalProperties": {
+      "$ref": "#/$defs/function"
+     },
+     "type": "object"
+    },
+    "x-sequences": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "x-tables": {
+     "additionalProperties": {
+      "$ref": "#/$defs/table"
+     },
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
+  "table": {
+   "additionalProperties": false,
+   "properties": {
+    "delete": {
+     "type": "boolean"
+    },
+    "insert": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "read": {
+     "type": "boolean"
+    },
+    "refuses": {
+     "additionalProperties": {
+      "items": {
+       "$ref": "#/$defs/sqlstate"
+      },
+      "type": "array"
+     },
+     "type": "object"
+    },
+    "rls": {
+     "type": "string"
+    },
+    "update": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "read",
+    "insert",
+    "update",
+    "delete",
+    "rls"
+   ],
+   "type": "object"
+  }
+ },
+ "$id": "urn:brain:contract:sql.v1",
+ "$ref": "#/$defs/surface",
+ "title": "sql.v1 · what core_app may call and read",
+ "type": "object",
+ "x-functions": {
+  "core_account_in(uuid, text, uuid)": {
+   "caller": "any",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "text",
+   "sql": "access/joining.sql",
+   "writes": [
+    "link insert"
+   ]
+  },
+  "core_account_in_why(uuid, text, uuid)": {
+   "caller": "any",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "text",
+   "sql": "access/joining.sql",
+   "writes": []
+  },
+  "core_account_rights(uuid, jsonb)": {
+   "caller": "operator",
+   "refuses": [
+    "22023",
+    "42501"
+   ],
+   "returns": "integer",
+   "sql": "access/joining.sql",
+   "writes": [
+    "link insert"
+   ]
+  },
+  "core_act(jsonb)": {
+   "caller": "any",
+   "refuses": [
+    "22023",
+    "42501"
+   ],
+   "returns": "void",
+   "sql": "access/caller.sql",
+   "writes": []
+  },
+  "core_apply(json, text, boolean, text[])": {
+   "caller": "any",
+   "refuses": [
+    "22023",
+    "23514",
+    "42501"
+   ],
+   "returns": "jsonb",
+   "sql": "packages/release.sql",
+   "writes": []
+  },
+  "core_apply_diff(text, jsonb)": {
+   "caller": "operator",
+   "refuses": [
+    "22023",
+    "42501"
+   ],
+   "returns": "jsonb",
+   "sql": "packages/apply.sql",
+   "writes": []
+  },
+  "core_audience_allows(uuid[], uuid[], boolean)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/who-sees.sql",
+   "writes": []
+  },
+  "core_body_at(uuid, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(b text, h text)",
+   "sql": "records/history.sql",
+   "writes": []
+  },
+  "core_broker_ok(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "operating/settings.sql",
+   "writes": []
+  },
+  "core_caller()": {
+   "caller": "any",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "uuid",
+   "sql": "access/caller.sql",
+   "writes": []
+  },
+  "core_caller_ended()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/who-sees.sql",
+   "writes": []
+  },
+  "core_cap_charge(uuid, text)": {
+   "caller": "any",
+   "refuses": [
+    "42501",
+    "VX002"
+   ],
+   "returns": "void",
+   "sql": "work/limits.sql",
+   "writes": [
+    "fact insert"
+   ]
+  },
+  "core_claim(uuid, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(item uuid, lease uuid, until timestamp with time zone)",
+   "sql": "work/queue.sql",
+   "writes": []
+  },
+  "core_claim_in_order(uuid, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(item uuid, lease uuid, until timestamp with time zone)",
+   "sql": "work/queue.sql",
+   "writes": []
+  },
+  "core_confirm_record(uuid, text, integer, uuid, integer, text, uuid, integer)": {
+   "caller": "any",
+   "refuses": [
+    "22023",
+    "42501"
+   ],
+   "returns": "bigint",
+   "sql": "records/history.sql",
+   "writes": [
+    "fact insert"
+   ]
+  },
+  "core_context()": {
+   "caller": "any",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "core_acting",
+   "sql": "access/caller.sql",
+   "writes": []
+  },
+  "core_declarations()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(key text, setup uuid, name text, value jsonb)",
+   "sql": "packages/declarations.sql",
+   "writes": []
+  },
+  "core_declared(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(tid uuid, body text, rev integer, sid uuid, shared boolean, tv boolean, landed_seq bigint, sv boolean)",
+   "sql": "packages/tools.sql",
+   "writes": []
+  },
+  "core_done(uuid, uuid, jsonb)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "void",
+   "sql": "work/queue.sql",
+   "writes": [
+    "fact insert"
+   ]
+  },
+  "core_end(uuid, text)": {
+   "caller": "any",
+   "refuses": [
+    "22023",
+    "42501"
+   ],
+   "returns": "bigint",
+   "sql": "records/ends.sql",
+   "writes": []
+  },
+  "core_end_cascade(integer)": {
+   "caller": "worker",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "integer",
+   "sql": "records/owners.sql",
+   "writes": []
+  },
+  "core_ended_at(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "timestamp with time zone",
+   "sql": "records/ends.sql",
+   "writes": []
+  },
+  "core_erase_hooks()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(node uuid, hook text)",
+   "sql": "records/erase.sql",
+   "writes": []
+  },
+  "core_erase_stop(boolean)": {
+   "caller": "any",
+   "refuses": [
+    "23514",
+    "42501"
+   ],
+   "returns": "boolean",
+   "sql": "records/erase.sql",
+   "writes": [
+    "fact insert"
+   ]
+  },
+  "core_erase_self(text)": {
+   "caller": "any",
+   "refuses": [
+    "23514",
+    "42501"
+   ],
+   "returns": "jsonb",
+   "sql": "records/erase.sql",
+   "writes": [
+    "node update",
+    "node delete",
+    "link insert",
+    "link delete",
+    "fact insert",
+    "fact update",
+    "fact delete"
+   ]
+  },
+  "core_find(text, text, jsonb, uuid, uuid, smallint, boolean, bigint, boolean, integer, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(id uuid, seq bigint)",
+   "sql": "reading/find.sql",
+   "writes": []
+  },
+  "core_find_sorted(text, text, jsonb, uuid, uuid, smallint, boolean, text, boolean, numeric, text, bigint, boolean, integer, integer)": {
+   "caller": "any",
+   "refuses": [
+    "54000"
+   ],
+   "returns": "TABLE(id uuid, seq bigint, h boolean, e numeric, v text)",
+   "sql": "reading/find.sql",
+   "writes": []
+  },
+  "core_fold(text)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "text",
+   "sql": "records/ids.sql",
+   "writes": []
+  },
+  "core_grant_ended(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "timestamp with time zone",
+   "sql": "access/who-sees.sql",
+   "writes": []
+  },
+  "core_grant_hidden(uuid, boolean, boolean)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(kind smallint, holder_kind text, n bigint)",
+   "sql": "reading/rights-on.sql",
+   "writes": []
+  },
+  "core_grant_list(uuid, boolean, boolean, uuid, uuid, smallint, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(dst uuid, holder uuid, kind smallint, until timestamp with time zone, by uuid, at timestamp with time zone, readable boolean, holder_ended boolean)",
+   "sql": "reading/rights-on.sql",
+   "writes": []
+  },
+  "core_groups()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "uuid[]",
+   "sql": "access/who-sees.sql",
+   "writes": []
+  },
+  "core_identities()": {
+   "caller": "operator",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "SETOF uuid",
+   "sql": "access/operator.sql",
+   "writes": []
+  },
+  "core_is_operator(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/operator.sql",
+   "writes": []
+  },
+  "core_join(uuid, uuid, uuid, uuid)": {
+   "caller": "any",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "void",
+   "sql": "access/joining.sql",
+   "writes": [
+    "link insert",
+    "link delete"
+   ]
+  },
+  "core_key_alias(uuid, text, uuid)": {
+   "caller": "any",
+   "refuses": [
+    "23505",
+    "42501"
+   ],
+   "returns": "void",
+   "sql": "records/keys.sql",
+   "writes": []
+  },
+  "core_key_find(text, uuid)": {
+   "caller": "any",
+   "refuses": [
+    "42501",
+    "VX005"
+   ],
+   "returns": "uuid",
+   "sql": "records/keys.sql",
+   "writes": []
+  },
+  "core_key_find(text, uuid, boolean)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "uuid",
+   "sql": "records/keys.sql",
+   "writes": []
+  },
+  "core_key_id(text)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "uuid",
+   "sql": "records/ids.sql",
+   "writes": []
+  },
+  "core_key_learn(text, uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "records/keys.sql",
+   "writes": []
+  },
+  "core_kind_locks(smallint[], uuid[])": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "void",
+   "sql": "access/guard.sql",
+   "writes": []
+  },
+  "core_landed_tools()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(tid uuid, body text, rev integer, sid uuid, landed_seq bigint, tv boolean)",
+   "sql": "packages/tools.sql",
+   "writes": []
+  },
+  "core_lapse_due(integer)": {
+   "caller": "worker",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "TABLE(lapsed integer, next_due timestamp with time zone)",
+   "sql": "records/ends.sql",
+   "writes": [
+    "fact insert"
+   ]
+  },
+  "core_last_facts(uuid[], text[], integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(node uuid, id bigint, body jsonb, source text, by uuid, at timestamp with time zone)",
+   "sql": "reading/one-record.sql",
+   "writes": []
+  },
+  "core_lease_guarded(text)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "text",
+   "sql": "work/agent-sessions.sql",
+   "writes": []
+  },
+  "core_lease_guarded_id(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "text",
+   "sql": "work/agent-sessions.sql",
+   "writes": []
+  },
+  "core_link_list(uuid, integer, text[], text, smallint, uuid, integer, boolean)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(id uuid, kind smallint, dir text, until timestamp with time zone, by uuid, at timestamp with time zone, readable boolean)",
+   "sql": "reading/links.sql",
+   "writes": []
+  },
+  "core_link_names()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(code integer, name text)",
+   "sql": "packages/declarations.sql",
+   "writes": []
+  },
+  "core_list(uuid, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "SETOF uuid",
+   "sql": "access/who-sees.sql",
+   "writes": []
+  },
+  "core_may(text, uuid, uuid, integer, timestamp with time zone)": {
+   "caller": "any",
+   "refuses": [
+    "22023"
+   ],
+   "returns": "core_answer",
+   "sql": "access/decision.sql",
+   "writes": []
+  },
+  "core_may_change(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/who-sees.sql",
+   "writes": []
+  },
+  "core_may_see(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/who-sees.sql",
+   "writes": []
+  },
+  "core_may_see_any(uuid[])": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "uuid[]",
+   "sql": "access/who-sees.sql",
+   "writes": []
+  },
+  "core_member_add(uuid, uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "void",
+   "sql": "access/joining.sql",
+   "writes": [
+    "link insert"
+   ]
+  },
+  "core_new_id()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "uuid",
+   "sql": "records/ids.sql",
+   "writes": []
+  },
+  "core_node_ends(uuid[], bigint, text[], integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(id uuid, body text, rev integer, by uuid, at timestamp with time zone, last_fact json, last_size integer)",
+   "sql": "reading/one-record.sql",
+   "writes": []
+  },
+  "core_node_heads(uuid[])": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(node uuid, kind text, bytes integer)",
+   "sql": "reading/heads.sql",
+   "writes": []
+  },
+  "core_node_key(text, text)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(id uuid, created boolean)",
+   "sql": "records/keys.sql",
+   "writes": [
+    "node insert"
+   ]
+  },
+  "core_node_new(text)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "uuid",
+   "sql": "records/keys.sql",
+   "writes": [
+    "node insert"
+   ]
+  },
+  "core_node_page(uuid, bigint, text[], integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(id uuid, body text, rev integer, by uuid, at timestamp with time zone, can_change boolean, facts json)",
+   "sql": "reading/one-record.sql",
+   "writes": []
+  },
+  "core_node_self(text)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "uuid",
+   "sql": "records/keys.sql",
+   "writes": [
+    "node insert"
+   ]
+  },
+  "core_node_space_key(uuid, text, text)": {
+   "caller": "any",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "TABLE(id uuid, created boolean)",
+   "sql": "records/keys.sql",
+   "writes": [
+    "node insert",
+    "link insert",
+    "link delete"
+   ]
+  },
+  "core_nodes_far(uuid[], uuid[], bigint, text[], integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(node uuid, id uuid, body text, rev integer, by uuid, at timestamp with time zone, last_fact json, last_size integer)",
+   "sql": "reading/one-record.sql",
+   "writes": []
+  },
+  "core_nodes_read(uuid[], bigint, text[], integer, integer, text[], text, smallint, uuid, integer, boolean, boolean, boolean, uuid, uuid, smallint, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(id uuid, body text, rev integer, by uuid, at timestamp with time zone, can_change boolean, facts json, links json, grants json, grants_hidden json, ended timestamp with time zone)",
+   "sql": "reading/one-record.sql",
+   "writes": []
+  },
+  "core_operator()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "uuid",
+   "sql": "access/operator.sql",
+   "writes": []
+  },
+  "core_operator_lands(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/operator.sql",
+   "writes": []
+  },
+  "core_operator_manages(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/operator.sql",
+   "writes": []
+  },
+  "core_operator_member(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/operator.sql",
+   "writes": []
+  },
+  "core_receipt(text, text, jsonb)": {
+   "caller": "any",
+   "refuses": [
+    "22023"
+   ],
+   "returns": "void",
+   "sql": "records/history.sql",
+   "writes": [
+    "fact insert"
+   ]
+  },
+  "core_receipt_of(text)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "jsonb",
+   "sql": "records/history.sql",
+   "writes": []
+  },
+  "core_release(uuid, uuid)": {
+   "caller": "any",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "boolean",
+   "sql": "work/queue.sql",
+   "writes": [
+    "fact insert"
+   ]
+  },
+  "core_renew(uuid, uuid, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "timestamp with time zone",
+   "sql": "work/queue.sql",
+   "writes": []
+  },
+  "core_search(text, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "SETOF uuid",
+   "sql": "reading/find.sql",
+   "writes": []
+  },
+  "core_search_drain(integer, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(nodes uuid[], queued bigint, oldest_s numeric)",
+   "sql": "reading/index-words.sql",
+   "writes": []
+  },
+  "core_search_fill(integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "bigint",
+   "sql": "reading/index-words.sql",
+   "writes": []
+  },
+  "core_session_leased()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "work/agent-sessions.sql",
+   "writes": []
+  },
+  "core_setting_defaults()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(key text, fallback jsonb)",
+   "sql": "operating/settings.sql",
+   "writes": []
+  },
+  "core_setting_get(text)": {
+   "caller": "operator",
+   "refuses": [
+    "22023",
+    "42501"
+   ],
+   "returns": "jsonb",
+   "sql": "operating/settings.sql",
+   "writes": []
+  },
+  "core_setting_set(text, jsonb)": {
+   "caller": "operator",
+   "refuses": [
+    "22023",
+    "42501"
+   ],
+   "returns": "void",
+   "sql": "operating/settings.sql",
+   "writes": []
+  },
+  "core_settings()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(key text, value jsonb, fallback jsonb)",
+   "sql": "operating/settings.sql",
+   "writes": []
+  },
+  "core_sight_gone(uuid, uuid, text)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "uuid",
+   "sql": "reading/rights-on.sql",
+   "writes": []
+  },
+  "core_sign_record(text, text, integer, uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "bigint",
+   "sql": "records/history.sql",
+   "writes": [
+    "fact insert"
+   ]
+  },
+  "core_space_key_id(uuid, text)": {
+   "caller": "any",
+   "refuses": [
+    "22023"
+   ],
+   "returns": "uuid",
+   "sql": "records/ids.sql",
+   "writes": []
+  },
+  "core_stream(numeric, numeric, timestamp with time zone, bigint, uuid[], integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(id bigint, node uuid, body jsonb, source text, by uuid, at timestamp with time zone)",
+   "sql": "reading/changes.sql",
+   "writes": []
+  },
+  "core_stream_changes(numeric, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(hi numeric, nodes uuid[], whole boolean)",
+   "sql": "reading/changes.sql",
+   "writes": []
+  },
+  "core_stream_cut(numeric, bigint, integer)": {
+   "caller": "any",
+   "refuses": [
+    "22023"
+   ],
+   "returns": "bigint",
+   "sql": "reading/changes.sql",
+   "writes": []
+  },
+  "core_stream_mark()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(h numeric, t timestamp with time zone)",
+   "sql": "reading/changes.sql",
+   "writes": []
+  },
+  "core_stream_part(numeric, bigint, bigint, uuid[], integer)": {
+   "caller": "any",
+   "refuses": [
+    "22023"
+   ],
+   "returns": "TABLE(id bigint, node uuid, body jsonb, source text, by uuid, at timestamp with time zone)",
+   "sql": "reading/changes.sql",
+   "writes": []
+  },
+  "core_stream_top(numeric, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(h numeric, t timestamp with time zone, more boolean)",
+   "sql": "reading/changes.sql",
+   "writes": []
+  },
+  "core_sum(uuid, smallint, boolean, text, uuid, text)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(total numeric, counted bigint, skipped bigint)",
+   "sql": "reading/count.sql",
+   "writes": []
+  },
+  "core_tally(text, jsonb, text[], text, integer, integer, jsonb, integer, integer, integer, text[], text, text[], integer, integer, text[])": {
+   "caller": "any",
+   "refuses": [
+    "54000"
+   ],
+   "returns": "jsonb",
+   "sql": "reading/count.sql",
+   "writes": []
+  },
+  "core_timing_add(text, numeric)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "void",
+   "sql": "operating/timing.sql",
+   "writes": []
+  },
+  "core_tool_session_lease(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "jsonb",
+   "sql": "work/agent-sessions.sql",
+   "writes": []
+  },
+  "core_tool_session_lease_set(uuid, uuid, integer)": {
+   "caller": "any",
+   "refuses": [
+    "22023",
+    "42501"
+   ],
+   "returns": "boolean",
+   "sql": "work/agent-sessions.sql",
+   "writes": []
+  },
+  "core_tool_session_new()": {
+   "caller": "any",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "uuid",
+   "sql": "work/agent-sessions.sql",
+   "writes": []
+  },
+  "core_tool_session_of(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(open_node uuid)",
+   "sql": "work/agent-sessions.sql",
+   "writes": []
+  },
+  "core_tool_session_open(uuid, uuid)": {
+   "caller": "any",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "boolean",
+   "sql": "work/agent-sessions.sql",
+   "writes": []
+  },
+  "core_tools_moved(numeric, numeric)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "packages/tools.sql",
+   "writes": []
+  },
+  "core_unend(uuid, text)": {
+   "caller": "any",
+   "refuses": [
+    "22023",
+    "42501"
+   ],
+   "returns": "bigint",
+   "sql": "records/ends.sql",
+   "writes": []
+  },
+  "core_vouch(uuid, integer)": {
+   "caller": "operator",
+   "refuses": [
+    "23514",
+    "42501"
+   ],
+   "returns": "integer",
+   "sql": "packages/tools.sql",
+   "writes": []
+  },
+  "core_walk_step(uuid, smallint, boolean, uuid, integer, integer)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "TABLE(node uuid, seen boolean, more boolean)",
+   "sql": "reading/neighbours.sql",
+   "writes": []
+  },
+  "core_worker()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "uuid",
+   "sql": "work/worker.sql",
+   "writes": []
+  },
+  "core_worker_ensure()": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "work/worker.sql",
+   "writes": [
+    "link insert"
+   ]
+  },
+  "core_worker_record(uuid, jsonb)": {
+   "caller": "worker",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "bigint",
+   "sql": "work/worker.sql",
+   "writes": [
+    "fact insert"
+   ]
+  },
+  "core_write_enforce_off(text[], text)": {
+   "caller": "operator",
+   "refuses": [
+    "22023",
+    "42501"
+   ],
+   "returns": "jsonb",
+   "sql": "access/rules.sql",
+   "writes": []
+  },
+  "core_write_enforced(text)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/rules.sql",
+   "writes": []
+  },
+  "core_write_locks(jsonb, boolean)": {
+   "caller": "any",
+   "refuses": [
+    "40001"
+   ],
+   "returns": "void",
+   "sql": "access/guard.sql",
+   "writes": []
+  },
+  "core_write_missing_lifts(jsonb, text[])": {
+   "caller": "operator",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "text[]",
+   "sql": "access/rules.sql",
+   "writes": []
+  },
+  "core_write_rule_lift(integer, uuid, uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/rules.sql",
+   "writes": []
+  },
+  "core_write_rule_says(integer, uuid, boolean)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/rules.sql",
+   "writes": []
+  },
+  "core_write_rule_says(integer, uuid, uuid, boolean)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/rules.sql",
+   "writes": []
+  },
+  "core_writer_kept(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "access/who-sees.sql",
+   "writes": []
+  }
+ },
+ "x-sequences": [
+  "core_seq",
+  "fact_id_seq"
+ ],
+ "x-tables": {
+  "closure": {
+   "delete": false,
+   "insert": [],
+   "read": true,
+   "rls": "on forced",
+   "update": []
+  },
+  "core_creator": {
+   "delete": false,
+   "insert": [],
+   "read": true,
+   "rls": "on",
+   "update": []
+  },
+  "core_reserved_source": {
+   "delete": false,
+   "insert": [],
+   "read": true,
+   "rls": "off",
+   "update": []
+  },
+  "core_setting": {
+   "delete": false,
+   "insert": [],
+   "read": true,
+   "rls": "off",
+   "update": []
+  },
+  "fact": {
+   "delete": false,
+   "insert": [
+    "body",
+    "node",
+    "source"
+   ],
+   "read": true,
+   "refuses": {
+    "insert": [
+     "22023",
+     "42501",
+     "VX001",
+     "VX002"
+    ]
+   },
+   "rls": "on forced",
+   "update": []
+  },
+  "landed": {
+   "delete": false,
+   "insert": [],
+   "read": true,
+   "rls": "on forced",
+   "update": []
+  },
+  "landed_kind": {
+   "delete": false,
+   "insert": [],
+   "read": true,
+   "rls": "on forced",
+   "update": []
+  },
+  "link": {
+   "delete": true,
+   "insert": [
+    "dst",
+    "kind",
+    "src",
+    "until"
+   ],
+   "read": true,
+   "refuses": {
+    "delete": [
+     "22023",
+     "23514",
+     "25001",
+     "40001",
+     "42501",
+     "VX099"
+    ],
+    "insert": [
+     "22023",
+     "23514",
+     "25001",
+     "40001",
+     "42501"
+    ],
+    "update": [
+     "22023",
+     "23514",
+     "25001",
+     "40001",
+     "42501",
+     "VX099"
+    ]
+   },
+   "rls": "on forced",
+   "update": [
+    "until"
+   ]
+  },
+  "link_grant": {
+   "delete": false,
+   "insert": [],
+   "read": true,
+   "rls": "on forced",
+   "update": []
+  },
+  "meter": {
+   "delete": false,
+   "insert": [],
+   "read": true,
+   "rls": "on forced",
+   "update": []
+  },
+  "node": {
+   "delete": false,
+   "insert": [
+    "body"
+   ],
+   "read": true,
+   "refuses": {
+    "insert": [
+     "22023",
+     "23514",
+     "42501"
+    ],
+    "update": [
+     "22023",
+     "23514",
+     "42501"
+    ]
+   },
+   "rls": "on forced",
+   "update": [
+    "body",
+    "rev"
+   ]
+  },
+  "node_end": {
+   "delete": false,
+   "insert": [],
+   "read": true,
+   "rls": "on forced",
+   "update": []
+  }
+ }
+}

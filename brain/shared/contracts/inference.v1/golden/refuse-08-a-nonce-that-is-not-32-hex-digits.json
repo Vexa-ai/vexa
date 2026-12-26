@@ -1,0 +1,30 @@
+{
+ "title": "a nonce that is not 32 hex digits",
+ "schema": "inference.schema.json#/$defs/request",
+ "verdict": "refuse",
+ "answered": {
+  "reason": "bad_job"
+ },
+ "value": {
+  "v": 1,
+  "own": "inference",
+  "as": "11111111-1111-4111-8111-111111111111",
+  "groups": [],
+  "sent_at": "2026-12-23T04:26:40.000001+00:00",
+  "nonce": "again",
+  "record": "44444444-4444-4444-8444-444444444444",
+  "call": "messages",
+  "args": {
+   "job": "55555555-5555-4555-8555-555555555555",
+   "created": 1798000000,
+   "model": "example-model",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Recap the call"
+    }
+   ],
+   "max_tokens": 256
+  }
+ }
+}

@@ -1,0 +1,80 @@
+---
+title: "SDKs & clients"
+description: "The canonical interface is the REST API; published libraries wrap it."
+---
+
+Vexa's contract is its **HTTP API** — the [Meetings API](/api/meetings) is
+the same surface whether you self-host or use the hosted service. Any HTTP client works.
+
+## What ships today
+
+The open-core ships these ways to drive Vexa:
+
+- **The HTTP API** — the canonical interface. Every capability is reachable over plain REST + WebSocket;
+  see the [API reference](/api/meetings).
+- **`vexa-slim`** — a minimal **Python** client ([`meetings/clients/python`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/clients/python)).
+  It speaks the same public API and nothing else: `slim.meetings.*` for the calls, and ready-made
+  functions such as `listen_to_meeting` and `read_transcript`. It is not a published package: run it from a
+  clone of the repository.
+
+  ```bash
+  cd vexa/meetings/clients/python
+  pip install httpx
+  export VEXA_API_KEY="your-api-key"
+  export GATEWAY_URL="https://api.cloud.vexa.ai"
+  ```
+
+  For a stack on this machine leave `GATEWAY_URL` out: the client then uses `http://127.0.0.1:18056`.
+
+  With a bot already in the meeting ([send one](/how-to/send-a-bot)), this follows the transcript for
+  20 seconds and prints it:
+
+  ```python
+  import asyncio
+  from vexa_slim import Slim, listen_to_meeting
+  from vexa_slim.config import api_key, gateway_url, load_env
+
+  async def main():
+      load_env()
+      slim = Slim(gateway_url(), api_key())
+      segments = await listen_to_meeting(slim, "abc-defg-hij", seconds=20)
+      for segment in segments:
+          print(segment["speaker"], segment["text"])
+
+  asyncio.run(main())
+  ```
+
+  For Zoom or Teams add `platform="zoom"` or `platform="teams"`.
+- **The [MCP server](/vexa-mcp)** — the meeting tools and prompts for a coding agent, with no integration code.
+- **The dashboard** — the bundled web client ([`meetings/clients/dashboard`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/clients/dashboard)), a thin
+  client over the same API. It comes up with `make all` at `http://localhost:13000`.
+
+Other typed clients / CLI wrappers are **on the roadmap** — until then, use `vexa-slim`, call the API
+directly, or generate a client from the OpenAPI surface.
+
+## Prefer raw HTTP?
+
+Every guide in these docs uses plain `curl`, so you can port any example to your language directly. The
+only invariant is the auth header:
+
+```bash
+-H "X-API-Key: $API_KEY"
+```
+
+**Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
+account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
+
+Identity is **server-derived** from the key — you never send a user id or subject. See
+[Authentication](/authentication).
+
+## Building your own client
+
+The API is stable and self-describing:
+
+- **Meetings** — `POST /bots`, `GET /transcripts/{platform}/{id}` (poll or WebSocket), `GET /recordings`.
+- **Settings** — `GET /auth/me` and `/user/*`; see the [Settings API](/api/settings).
+- **Errors** — conventional status codes with a JSON `detail`; see the [error reference](/api/errors).
+
+The live transcript arrives as typed WebSocket frames; see
+[Stream a transcript](/how-to/stream-transcript).

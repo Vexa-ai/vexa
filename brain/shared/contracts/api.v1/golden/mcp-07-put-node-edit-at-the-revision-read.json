@@ -1,0 +1,38 @@
+{
+ "face": "mcp",
+ "title": "put_node: edit at the revision read",
+ "method": "tools/call",
+ "tool": "put_node",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "put_node",
+   "arguments": {
+    "id": "01a204df-f4eb-7540-84f2-7bac1922bbb4",
+    "rev": 1,
+    "body": {
+     "kind": "Note",
+     "title": "edited"
+    }
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 7,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"id\": \"01a204df-f4eb-7540-84f2-7bac1922bbb4\", \"rev\": 2}"
+    }
+   ],
+   "structuredContent": {
+    "id": "01a204df-f4eb-7540-84f2-7bac1922bbb4",
+    "rev": 2
+   },
+   "isError": false
+  }
+ }
+}

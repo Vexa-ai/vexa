@@ -1,0 +1,51 @@
+{
+ "title": "an allow list in force until a time",
+ "schema": "guard.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "kind": "Guard",
+  "mode": "shadow",
+  "ip": "hint",
+  "enforce": [],
+  "global": {
+   "hits": 1200,
+   "per_s": 60,
+   "ban_hits": 100,
+   "ban_s": 900,
+   "deny": []
+  },
+  "exempt": [
+   "127.0.0.0/8",
+   "::1/128"
+  ],
+  "doors": {
+   "root": {
+    "scan": "path"
+   }
+  },
+  "bans": {
+   "probe": [
+    3,
+    86400
+   ],
+   "severe": [
+    2,
+    7200
+   ],
+   "attack": [
+    5,
+    3600
+   ],
+   "flood": [
+    10,
+    900
+   ]
+  },
+  "emergency": {
+   "until": "2026-12-01T12:00:00Z",
+   "allow": [
+    "192.0.2.0/24"
+   ]
+  }
+ }
+}

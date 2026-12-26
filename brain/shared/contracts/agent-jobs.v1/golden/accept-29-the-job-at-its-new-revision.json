@@ -1,0 +1,14 @@
+{
+ "title": "the job at its new revision",
+ "schema": "agent-jobs.schema.json#/$defs/answer",
+ "verdict": "accept",
+ "value": {
+  "tool": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "results": [
+   {
+    "id": "4590b77d-1848-8cf7-9b99-645c392e44d2",
+    "rev": 2
+   }
+  ]
+ }
+}

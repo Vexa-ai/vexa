@@ -1,0 +1,3591 @@
+{
+ "$schema": "https://calm.finos.org/release/1.2/meta/calm.json",
+ "metadata": [
+  {
+   "vexa": {
+    "purpose": "SSOT architecture model: module/service/contract inventory AND the runtime data plane (carriers, ownership, flows, egress boundary). gate:dataflow enforces model<->disk completeness, single-writer + render-only ownership, and a reality diff against code; gate:calm validates it against the FINOS meeting-intelligence pattern.",
+    "principle": "P23 \u2014 one writer per data carrier; readers never re-derive a producer's data; the model covers every module/service/contract (no drift)."
+   }
+  }
+ ],
+ "nodes": [
+  {
+   "unique-id": "meetings",
+   "node-type": "system",
+   "name": "meetings",
+   "description": "capture \u2192 transcribe \u2192 record; owns the raw transcript",
+   "metadata": [
+    {
+     "path": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "gateway-system",
+   "node-type": "system",
+   "name": "gateway",
+   "description": "the one public edge (api.v1, ws.v1)",
+   "metadata": [
+    {
+     "path": "meetings/gateway"
+    }
+   ]
+  },
+  {
+   "unique-id": "identity",
+   "node-type": "system",
+   "name": "identity",
+   "description": "access + audit; owns the durable DB",
+   "metadata": [
+    {
+     "path": "meetings/identity"
+    }
+   ]
+  },
+  {
+   "unique-id": "runtime-system",
+   "node-type": "system",
+   "name": "runtime",
+   "description": "workload spawn (bot containers)",
+   "metadata": [
+    {
+     "path": "meetings/runtime"
+    }
+   ]
+  },
+  {
+   "unique-id": "deploy",
+   "node-type": "system",
+   "name": "deploy",
+   "description": "deployment + execution-target registry",
+   "metadata": [
+    {
+     "path": "meetings/shared/deploy"
+    }
+   ]
+  },
+  {
+   "unique-id": "service-authority-system",
+   "node-type": "system",
+   "name": "service authority",
+   "description": "optional operator-owned admission and active-service authority; absent in stock OSS and never owns billing policy inside core"
+  },
+  {
+   "unique-id": "system-webhook-system",
+   "node-type": "system",
+   "name": "system webhook",
+   "description": "optional operator-owned terminal-event consumer; absent in stock OSS and never selected from customer or meeting data"
+  },
+  {
+   "unique-id": "conformance",
+   "node-type": "service",
+   "name": "conformance",
+   "description": "conformance \u2014 service in gateway",
+   "metadata": [
+    {
+     "path": "meetings/gateway/tests/conformance"
+    }
+   ]
+  },
+  {
+   "unique-id": "gateway",
+   "node-type": "service",
+   "name": "gateway",
+   "description": "edge: auth (scopes) + REST routing + WS fan-out",
+   "metadata": [
+    {
+     "path": "meetings/gateway"
+    }
+   ],
+   "interfaces": [
+    {
+     "unique-id": "gateway-rest",
+     "type": "api"
+    },
+    {
+     "unique-id": "gateway-ws",
+     "type": "websocket"
+    }
+   ]
+  },
+  {
+   "unique-id": "admin-api",
+   "node-type": "service",
+   "name": "admin-api",
+   "description": "identity: token mint/validate, users, webhooks, and per-user calendar connections",
+   "metadata": [
+    {
+     "path": "meetings/identity"
+    }
+   ],
+   "interfaces": [
+    {
+     "unique-id": "admin-api-rest",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "bot",
+   "node-type": "service",
+   "name": "bot",
+   "description": "spawned-per-meeting worker: join -> capture -> STT -> transcript.v1",
+   "metadata": [
+    {
+     "path": "meetings/bot"
+    }
+   ],
+   "interfaces": [
+    {
+     "unique-id": "bot-commands-sub",
+     "type": "consumer"
+    }
+   ]
+  },
+  {
+   "unique-id": "discord-bot",
+   "node-type": "service",
+   "name": "discord-bot",
+   "description": "spawned-per-meeting worker (#875): join a Discord voice channel over the DAVE/E2EE voice-gateway receive path -> per-speaker PCM -> STT -> transcript.v1",
+   "metadata": [
+    {
+     "path": "meetings/discord-bot"
+    }
+   ],
+   "interfaces": [
+    {
+     "unique-id": "discord-bot-commands-sub",
+     "type": "consumer"
+    }
+   ]
+  },
+  {
+   "unique-id": "transcription",
+   "node-type": "service",
+   "name": "transcription",
+   "description": "transcription \u2014 STT service (faster-whisper / CTranslate2, OpenAI-compatible /v1/audio/transcriptions). The GPU workload, deployed separately from the main stack; the bot streams audio windows to it and receives segments. Does not write any redis carrier (the bot XADDs segments).",
+   "metadata": [
+    {
+     "path": "meetings/transcription"
+    }
+   ],
+   "interfaces": [
+    {
+     "unique-id": "stt-endpoint",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "desktop",
+   "node-type": "service",
+   "name": "desktop",
+   "description": "all-in-one dev host: bot+collector+gateway in one process",
+   "metadata": [
+    {
+     "path": "meetings/desktop"
+    }
+   ],
+   "interfaces": [
+    {
+     "unique-id": "desktop-rest",
+     "type": "api"
+    },
+    {
+     "unique-id": "desktop-ingest-ws",
+     "type": "websocket"
+    }
+   ]
+  },
+  {
+   "unique-id": "meeting-api",
+   "node-type": "service",
+   "name": "meeting-api",
+   "description": "collector + bot-spawn + recordings + sessions + calendar import/autojoin (the hub); optionally asks an external service authority before spawn and at one-minute active boundaries",
+   "metadata": [
+    {
+     "path": "meetings/meeting-api"
+    }
+   ],
+   "interfaces": [
+    {
+     "unique-id": "meeting-api-rest",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "service-authority",
+   "node-type": "service",
+   "name": "external service authority",
+   "description": "optional operator-provided service-authority.v1 endpoint; decides only allow/deny and remains outside the self-hosted core",
+   "interfaces": [
+    {
+     "unique-id": "service-authority-rest",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "system-webhook",
+   "node-type": "service",
+   "name": "operator terminal callback",
+   "description": "optional operator-provided webhook.v1 endpoint for signed meeting.completed and bot.failed service facts",
+   "interfaces": [
+    {
+     "unique-id": "system-webhook-rest",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "mcp",
+   "node-type": "service",
+   "name": "mcp",
+   "description": "MCP tools + prompts over the public API (stateless FastAPI, /mcp mount)",
+   "metadata": [
+    {
+     "path": "meetings/clients/mcp"
+    }
+   ],
+   "interfaces": [
+    {
+     "unique-id": "mcp-http",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "buffer",
+   "node-type": "module",
+   "name": "buffer",
+   "description": "buffer \u2014 atomic module in meetings",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/buffer"
+    }
+   ]
+  },
+  {
+   "unique-id": "capture-codec",
+   "node-type": "module",
+   "name": "capture-codec",
+   "description": "capture-codec \u2014 atomic module in meetings",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/capture-codec"
+    }
+   ]
+  },
+  {
+   "unique-id": "gmeet-capture",
+   "node-type": "module",
+   "name": "gmeet-capture",
+   "description": "gmeet-capture \u2014 atomic module in meetings",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/gmeet-capture"
+    }
+   ]
+  },
+  {
+   "unique-id": "gmeet-pipeline",
+   "node-type": "module",
+   "name": "gmeet-pipeline",
+   "description": "Shared channel-routed transcription for browser and native per-participant capture",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/gmeet-pipeline"
+    }
+   ]
+  },
+  {
+   "unique-id": "jitsi-capture",
+   "node-type": "module",
+   "name": "jitsi-capture",
+   "description": "jitsi-capture \u2014 atomic module in meetings",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/jitsi-capture"
+    }
+   ]
+  },
+  {
+   "unique-id": "join",
+   "node-type": "module",
+   "name": "join",
+   "description": "join \u2014 atomic module in meetings",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/join"
+    }
+   ]
+  },
+  {
+   "unique-id": "mixed-capture-core",
+   "node-type": "module",
+   "name": "mixed-capture-core",
+   "description": "mixed-capture-core \u2014 atomic module in meetings",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/mixed-capture-core"
+    }
+   ]
+  },
+  {
+   "unique-id": "mixed-pipeline",
+   "node-type": "module",
+   "name": "mixed-pipeline",
+   "description": "mixed-pipeline \u2014 atomic module in meetings",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/mixed-pipeline"
+    }
+   ]
+  },
+  {
+   "unique-id": "no-image-backend",
+   "node-type": "module",
+   "name": "no-image-backend",
+   "description": "no-image-backend \u2014 atomic module in meetings",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/no-image-backend"
+    }
+   ]
+  },
+  {
+   "unique-id": "record-chunker",
+   "node-type": "module",
+   "name": "record-chunker",
+   "description": "record-chunker \u2014 atomic module in meetings",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/record-chunker"
+    }
+   ]
+  },
+  {
+   "unique-id": "recording",
+   "node-type": "module",
+   "name": "recording",
+   "description": "recording \u2014 atomic module in meetings",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/recording"
+    }
+   ]
+  },
+  {
+   "unique-id": "remote-browser",
+   "node-type": "module",
+   "name": "remote-browser",
+   "description": "remote-browser \u2014 atomic module in meetings",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/remote-browser"
+    }
+   ]
+  },
+  {
+   "unique-id": "teams-capture",
+   "node-type": "module",
+   "name": "teams-capture",
+   "description": "teams-capture \u2014 atomic module in meetings",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/teams-capture"
+    }
+   ]
+  },
+  {
+   "unique-id": "whisper",
+   "node-type": "module",
+   "name": "whisper",
+   "description": "whisper \u2014 atomic module in meetings",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/whisper"
+    }
+   ]
+  },
+  {
+   "unique-id": "zoom-capture",
+   "node-type": "module",
+   "name": "zoom-capture",
+   "description": "zoom-capture \u2014 atomic module in meetings",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/zoom-capture"
+    }
+   ]
+  },
+  {
+   "unique-id": "api.v1",
+   "node-type": "contract",
+   "name": "api.v1",
+   "description": "api.v1 \u2014 sealed/published contract (gateway)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/api.v1",
+     "domain": "gateway"
+    }
+   ]
+  },
+  {
+   "unique-id": "logevent.v1",
+   "node-type": "contract",
+   "name": "logevent.v1",
+   "description": "logevent.v1 \u2014 sealed/published contract (gateway)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/logevent.v1",
+     "domain": "gateway"
+    }
+   ]
+  },
+  {
+   "unique-id": "gateway-identity.v1",
+   "node-type": "contract",
+   "name": "gateway-identity.v1",
+   "description": "gateway-identity.v1 \u2014 sealed/published contract (gateway): the identity the edge resolved, signed onto every forward with the gateway's Ed25519 private key and verified with its public key by meeting-api and the credential broker, none of which can sign",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/gateway-identity.v1",
+     "domain": "gateway"
+    }
+   ]
+  },
+  {
+   "unique-id": "subject-ticket.v1",
+   "node-type": "contract",
+   "name": "subject-ticket.v1",
+   "description": "subject-ticket.v1 \u2014 sealed contract (gateway): the producer-signed ticket that binds a flows call made for a person to that person's own event or grant. meeting-api (meetings), the flows mail intake (mail) and the gateway (its identity key) each sign with their own Ed25519 key; tickets ride a fact's refs (_tickets) through flows and reach the service door in X-Vexa-Subject-Ticket; the door holds only the public halves (VEXA_SUBJECT_TICKET_KEYS_DIR) and refuses a person-bound call without a ticket for that subject, class and meeting",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/subject-ticket.v1",
+     "domain": "gateway"
+    }
+   ]
+  },
+  {
+   "unique-id": "ws.v1",
+   "node-type": "contract",
+   "name": "ws.v1",
+   "description": "ws.v1 \u2014 sealed/published contract (gateway)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/ws.v1",
+     "domain": "gateway"
+    }
+   ]
+  },
+  {
+   "unique-id": "identity.v1",
+   "node-type": "contract",
+   "name": "identity.v1",
+   "description": "identity.v1 \u2014 sealed/published contract (identity)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/identity.v1",
+     "domain": "identity"
+    }
+   ]
+  },
+  {
+   "unique-id": "signin.v1",
+   "node-type": "contract",
+   "name": "signin.v1",
+   "description": "signin.v1 \u2014 sealed contract (identity): sign-in admission, the admin claim and the claim-code check between a web client's server and admin-api; its reason vocabularies are generated into both sides",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/signin.v1",
+     "domain": "identity"
+    }
+   ]
+  },
+  {
+   "unique-id": "acts.v1",
+   "node-type": "contract",
+   "name": "acts.v1",
+   "description": "acts.v1 \u2014 sealed/published contract (meetings)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/acts.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "captured-signal.v1",
+   "node-type": "contract",
+   "name": "captured-signal.v1",
+   "description": "captured-signal.v1 \u2014 sealed/published contract (meetings)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/captured-signal.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "bot-hot.v1",
+   "node-type": "contract",
+   "name": "bot-hot.v1",
+   "description": "bot-hot.v1 \u2014 sealed: what a deployment changes about its meeting bots without a new image. The signed rollout meeting-api reads, the launch document one bot receives in VEXA_BOT_HOT_CONFIG (signed join and page capture bundles, bounded joining, transcription and naming values), and the bot's report of what it ran, `bot_hot` on lifecycle.v1 events (meetings)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/bot-hot.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "flagged-issue.v1",
+   "node-type": "contract",
+   "name": "flagged-issue.v1",
+   "description": "flagged-issue.v1 \u2014 sealed/published contract (meetings)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/flagged-issue.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "invocation.v1",
+   "node-type": "contract",
+   "name": "invocation.v1",
+   "description": "invocation.v1 \u2014 sealed/published contract (meetings)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/invocation.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "lifecycle.v1",
+   "node-type": "contract",
+   "name": "lifecycle.v1",
+   "description": "lifecycle.v1 \u2014 sealed/published bot status with producer-observed transition time (meetings)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/lifecycle.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "service-authority.v1",
+   "node-type": "contract",
+   "name": "service-authority.v1",
+   "description": "service-authority.v1 \u2014 sealed opt-in admission and active-service decision contract without hosted billing data",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/service-authority.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "session-profile.v1",
+   "node-type": "contract",
+   "name": "session-profile.v1",
+   "description": "session-profile.v1 \u2014 sealed: what an authenticated bot's stored browser session may hold (the profile, with its size and count limits) and the write-back route and body; remote-browser and meeting-api each read a verbatim copy (gate:fact-parity session-profile-contract) (meetings)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/session-profile.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "transcription.v1",
+   "node-type": "contract",
+   "name": "transcription.v1",
+   "description": "transcription.v1 \u2014 sealed: the part of the OpenAI audio API (POST /v1/audio/transcriptions) a meeting bot uses, the request parts it sends and the answer and error fields it reads; the whisper module and the transcription service are both tested against its goldens (meetings)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/transcription.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "transcription-language.v1",
+   "node-type": "contract",
+   "name": "transcription-language.v1",
+   "description": "transcription-language.v1 \u2014 sealed: the language a meeting bot transcribes in (auto, forced, restricted to a list), its tiers (meeting, person, deployment) and their precedence, the setting a meeting runs with, and the live change PUT /bots/{platform}/{native_meeting_id}/config; meeting-api and identity read its goldens (meetings)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/transcription-language.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "transcript.v1",
+   "node-type": "contract",
+   "name": "transcript.v1",
+   "description": "transcript.v1 \u2014 sealed/published contract (meetings)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/transcript.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "participant-audio.v1",
+   "node-type": "contract",
+   "name": "participant-audio.v1",
+   "description": "participant-audio.v1 — each participant's live sound, bot to the address a customer saved (meetings)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/participant-audio.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "webhook.v1",
+   "node-type": "contract",
+   "name": "webhook.v1",
+   "description": "webhook.v1 \u2014 sealed/published delivery including privacy-safe terminal service provenance (meetings)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/webhook.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "runtime.v1",
+   "node-type": "contract",
+   "name": "runtime.v1",
+   "description": "runtime.v1 \u2014 sealed/published contract (runtime)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/runtime.v1",
+     "domain": "runtime"
+    }
+   ]
+  },
+  {
+   "unique-id": "schedule.v1",
+   "node-type": "contract",
+   "name": "schedule.v1",
+   "description": "schedule.v1 \u2014 sealed/published contract (runtime)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/schedule.v1",
+     "domain": "runtime"
+    }
+   ]
+  },
+  {
+   "unique-id": "execution-targets.v1",
+   "node-type": "contract",
+   "name": "execution-targets.v1",
+   "description": "execution-targets.v1 \u2014 sealed/published contract (deploy)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/execution-targets.v1",
+     "domain": "deploy"
+    }
+   ]
+  },
+  {
+   "unique-id": "config.v1",
+   "node-type": "contract",
+   "name": "config.v1",
+   "description": "config.v1 \u2014 sealed/published contract (deploy): per-service deployment-config declaration (required-explicit / defaulted / capability tri-state + live probes), preflight + gate:config-contract (ADR-0026)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/config.v1",
+     "domain": "deploy"
+    }
+   ]
+  },
+  {
+   "unique-id": "outbound-url.v1",
+   "node-type": "contract",
+   "name": "outbound-url.v1",
+   "description": "outbound-url.v1 \u2014 sealed/published contract (deploy): may a server fetch a URL somebody else supplied; the canonical ssrf.py vendored into every Python image that does, and the case table the Python and TypeScript guards are held to (ADR-0044)",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/outbound-url.v1",
+     "domain": "deploy"
+    }
+   ]
+  },
+  {
+   "unique-id": "slim",
+   "node-type": "webclient",
+   "name": "slim",
+   "description": "slim \u2014 client",
+   "metadata": [
+    {
+     "path": "meetings/clients/python"
+    }
+   ]
+  },
+  {
+   "unique-id": "extension",
+   "node-type": "webclient",
+   "name": "extension",
+   "description": "extension \u2014 client",
+   "metadata": [
+    {
+     "path": "meetings/clients/extension"
+    }
+   ]
+  },
+  {
+   "unique-id": "claude-plugin",
+   "node-type": "webclient",
+   "name": "claude-plugin",
+   "description": "claude-plugin \u2014 client (Claude Code plugin: manifest, skills, hosted MCP config; no code)",
+   "metadata": [
+    {
+     "path": "meetings/clients/claude-plugin"
+    }
+   ]
+  },
+  {
+   "unique-id": "segments-stream",
+   "node-type": "data-asset",
+   "name": "transcription_segments (stream)",
+   "description": "durable raw segment feed (transcript.v1); bot XADDs, collector XREADGROUPs Also written, never in a deployment, by the offline eval tools (meetings/shared/checks/eval/src/segment_bus.py signs its entries like a bot), which gate:dataflow does not scan.",
+   "controls": {
+    "ownership": {
+     "description": "single writer",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "bot"
+        ],
+        "match": "transcription_segments",
+        "op": "xadd"
+       }
+      }
+     ]
+    }
+   },
+   "metadata": [
+    {
+     "contract": "transcript.v1"
+    },
+    {
+     "stage": "raw"
+    }
+   ]
+  },
+  {
+   "unique-id": "tc-mutable",
+   "node-type": "data-asset",
+   "name": "tc:meeting:{id}:mutable (pubsub)",
+   "description": "change-only transcript deltas the gateway subscribes to",
+   "controls": {
+    "ownership": {
+     "description": "shared \u2014 review (P23 prefers one writer)",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "bot",
+         "meeting-api"
+        ],
+        "match": "tc:meeting:.*:mutable",
+        "op": "publish"
+       }
+      }
+     ]
+    }
+   },
+   "metadata": [
+    {
+     "contract": "transcript.v1"
+    },
+    {
+     "stage": "raw"
+    }
+   ]
+  },
+  {
+   "unique-id": "tc-stream",
+   "node-type": "data-asset",
+   "name": "tc:meeting:{id} (stream)",
+   "description": "native per-meeting transcript stream of confirmed lines; the collector (meetings) is the single writer (P23)",
+   "controls": {
+    "ownership": {
+     "description": "single writer",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "meeting-api"
+        ],
+        "match": "tc:meeting:[^:]*$",
+        "op": "xadd"
+       }
+      }
+     ]
+    }
+   },
+   "metadata": [
+    {
+     "contract": "transcript.v1"
+    },
+    {
+     "stage": "raw"
+    }
+   ]
+  },
+  {
+   "unique-id": "segments-table",
+   "node-type": "database",
+   "name": "transcription_segments (table)",
+   "description": "persisted raw transcript rows",
+   "controls": {
+    "ownership": {
+     "description": "single writer",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "meeting-api"
+        ],
+        "match": "transcription_segments",
+        "op": "db-write"
+       }
+      }
+     ]
+    }
+   },
+   "metadata": [
+    {
+     "contract": "transcript.v1"
+    },
+    {
+     "stage": "raw"
+    }
+   ]
+  },
+  {
+   "unique-id": "recording-blob",
+   "node-type": "data-asset",
+   "name": "recordings bucket (blob)",
+   "description": "chunked meeting recordings: bot uploads chunks (record-chunker), meeting-api PUTs the stitched master",
+   "controls": {
+    "ownership": {
+     "description": "two writers by design: bot=chunks, meeting-api=master",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "bot",
+         "meeting-api"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "metadata": [
+    {
+     "stage": "audio"
+    }
+   ]
+  },
+  {
+   "unique-id": "bot-hot-blob",
+   "node-type": "data-asset",
+   "name": "hot bots bucket (blob)",
+   "description": "rollout.json (bot-hot.v1 SignedRollout), its history and the signed bundles; a bucket of its own, written only by the operator who holds the signing key, outside every running service (the bot package's scripts/bot-hot.ts)",
+   "metadata": [
+    {
+     "stage": "session"
+    }
+   ]
+  },
+  {
+   "unique-id": "userdata-blob",
+   "node-type": "data-asset",
+   "name": "userdata bucket (blob)",
+   "description": "authenticated-bot browser sessions (the session-profile.v1 subset): remote-browser's provisioning login uploads the signed-in session; the bot restores it before launch with a read-only key pair, and its rotated session comes back on clean teardown through meeting-api, which writes it",
+   "controls": {
+    "ownership": {
+     "description": "two writers by design: remote-browser=provisioning upload, meeting-api=the authenticated bot's session write-back (session_profile); no bot holds a credential that writes it",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "remote-browser",
+         "meeting-api"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "metadata": [
+    {
+     "stage": "session"
+    }
+   ]
+  },
+  {
+   "unique-id": "runtime",
+   "node-type": "service",
+   "name": "runtime",
+   "description": "runtime.v1 kernel: POST /workloads spawns containers (docker/k8s/process)",
+   "interfaces": [
+    {
+     "unique-id": "runtime-rest",
+     "type": "api"
+    }
+   ],
+   "metadata": [
+    {
+     "path": "meetings/runtime/vexa_runtime"
+    }
+   ]
+  },
+  {
+   "unique-id": "platform",
+   "node-type": "system",
+   "name": "platform",
+   "description": "shared infra backing the services"
+  },
+  {
+   "unique-id": "redis",
+   "node-type": "service",
+   "name": "redis",
+   "description": "stream + pub/sub broker for the live + durable transcript planes"
+  },
+  {
+   "unique-id": "postgres",
+   "node-type": "database",
+   "name": "postgres",
+   "description": "durable relational store"
+  },
+  {
+   "unique-id": "object-store",
+   "node-type": "service",
+   "name": "object-store",
+   "description": "S3-compatible object store for recordings and people's photos (person-photos/): the versitygw storage sidecar in Lite and Compose (plain files in a local volume); the chart's MinIO or the operator's S3 under Helm"
+  },
+  {
+   "unique-id": "livekit",
+   "node-type": "service",
+   "name": "livekit",
+   "description": "Calls (#1783, ADR-0048 decision 6): the self-hosted LiveKit media server (Apache-2.0, unmodified upstream image pinned by digest), optional: compose profile `calls`, Helm `livekit.enabled`, not in Lite. meeting-api creates every room and its listener; a participant joins with a room token signed by the same API key; browsers publish and subscribe media; the bot joins hidden and subscribe-only"
+  },
+  {
+   "unique-id": "bm-status",
+   "node-type": "data-asset",
+   "name": "bm:meeting:{id}:status (pubsub)",
+   "description": "bot/meeting status pub/sub; gateway fans out",
+   "controls": {
+    "ownership": {
+     "description": "single writer (P23)",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "meeting-api"
+        ],
+        "match": "bm:meeting:.*:status",
+        "op": "publish"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "u-meetings",
+   "node-type": "data-asset",
+   "name": "u:{user}:meetings (pubsub)",
+   "description": "per-user meeting-status pub/sub; gateway auto-subscribes",
+   "controls": {
+    "ownership": {
+     "description": "single writer (P23)",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "meeting-api"
+        ],
+        "match": "u:.*:meetings",
+        "op": "publish"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "bot-commands",
+   "node-type": "data-asset",
+   "name": "bot_commands:meeting:{id} (pubsub)",
+   "description": "acts.v1 commands (leave/reconfigure/chat_send) to the bot",
+   "controls": {
+    "ownership": {
+     "description": "single writer (P23)",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "meeting-api"
+        ],
+        "match": "bot_commands:",
+        "op": "publish"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "va-chat",
+   "node-type": "data-asset",
+   "name": "va:meeting:{id}:chat (pubsub)",
+   "description": "in-meeting chat as ws.v1 chat_message frames: the collector publishes each captured source:'chat' segment once it is stored; the gateway fans out",
+   "controls": {
+    "ownership": {
+     "description": "single writer (P23)",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "meeting-api"
+        ],
+        "match": "va:meeting:.*:chat|publish\\(chat_channel\\(",
+        "op": "publish"
+       }
+      }
+     ]
+    }
+   },
+   "metadata": [
+    {
+     "contract": "ws.v1"
+    }
+   ]
+  },
+  {
+   "unique-id": "identity-db",
+   "node-type": "data-asset",
+   "name": "identity (users/api_tokens/orgs)",
+   "description": "users + scoped API tokens + orgs and explicit org memberships (MIGRATION-0008: one org per install; users.org_id is the account's home org)",
+   "controls": {
+    "ownership": {
+     "description": "single writer (P23)",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "admin-api"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "dashboard",
+   "node-type": "webclient",
+   "name": "dashboard",
+   "description": "dashboard \u2014 the web client: sign-in, sending bots, live and past transcripts, recordings, API keys, webhooks, the calendar",
+   "metadata": [
+    {
+     "path": "meetings/clients/dashboard"
+    }
+   ],
+   "controls": {
+    "render-only": {
+     "description": "A reader must not re-derive a producer's data. The dashboard renders raw|processed; it must NOT contain a transcript-shaping transform (e.g. clustering).",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/render-only.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-render-only",
+        "name": "Render-only consumer",
+        "description": "This consumer renders a producer's data and never re-derives it; gate:dataflow fails on a forbidden transform in its source.",
+        "forbidden-symbols": [
+         "buildMeetingNotes"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "flows-api",
+   "node-type": "service",
+   "name": "flows engine (external)",
+   "description": "an event engine that runs outside this repository, from its own release: it takes published events, serves its own tools to the MCP and calls back through the gateway's service door. Every link to it is off while no address is set (FLOWS_API_URL, VEXA_FLOWS_API_URL; chart flows.apiUrl)",
+   "interfaces": [
+    {
+     "unique-id": "flows-http",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "flows.v1",
+   "node-type": "contract",
+   "name": "flows.v1",
+   "description": "flows.v1 \u2014 the carrier census (flows): one producing domain per event type, with the refs a consumer may rely on and the cardinality it may assume. Read by gate:config-contract (a publish-edge key's carriers must be registered here, owned by that service's domain) and by gate:schema. Unsealed by intent \u2014 see the contract's README",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/flows.v1",
+     "domain": "flows"
+    }
+   ]
+  },
+  {
+   "unique-id": "credentials-broker",
+   "node-type": "service",
+   "name": "credential-broker",
+   "description": "The credential broker as meetings runs it (credential-broker.v1, ADR-0040): the same code as brain-broker, with a state and keys of its own. It serves the bot-account routes to meeting-api; with VEXA_CONNECTIONS_ROUTES=own it also serves a service of the operator's own, which reads and uses a person's connections and is handed Git and outbound-mail credentials (broker/vexa_broker/own_caller). It verifies the signed role of each caller. Deployed by compose and helm; not in Lite",
+   "metadata": [
+    {
+     "path": "broker"
+    }
+   ],
+   "interfaces": [
+    {
+     "unique-id": "credential-broker-rest",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "credentials-vault",
+   "node-type": "service",
+   "name": "OpenBao (optional)",
+   "description": "An OpenBao or Vault KV v2 mount the operator runs, selected with VEXA_CONNECTIONS_STORE=openbao; broker-only access. Not shipped by the chart or compose: without it the broker keeps credentials in credentials-store"
+  },
+  {
+   "unique-id": "credential-broker.v1",
+   "node-type": "contract",
+   "name": "credential-broker.v1",
+   "description": "credential-broker.v1 \u2014 sealed contract of the one broker: the signed role assertion and every route body, pinned by brain/shared/checks/seals/broker.seal.json",
+   "metadata": [
+    {
+     "path": "broker/contracts/credential-broker.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "credentials-store",
+   "node-type": "data-asset",
+   "name": "broker state (metadata.sqlite, secrets.sqlite)",
+   "description": "connection metadata, audit, OAuth state and (default backend) AES-256-GCM credential versions on the broker's own volume; ciphertext only, the key is a secret mounted beside it",
+   "controls": {
+    "ownership": {
+     "description": "single writer (P23)",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "credentials-broker"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "sdk-join.v1",
+   "node-type": "contract",
+   "name": "sdk-join.v1",
+   "description": "Versioned joining worker IPC",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/sdk-join.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "zoom-sdk-capture",
+   "node-type": "module",
+   "name": "zoom-sdk-capture",
+   "description": "Native audio to shared capture contract; no meeting lifecycle",
+   "metadata": [
+    {
+     "path": "meetings/bot/modules/zoom-sdk-capture"
+    }
+   ]
+  },
+  {
+   "unique-id": "sdk-capture.v1",
+   "node-type": "contract",
+   "name": "sdk-capture.v1",
+   "description": "Native capture IPC",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/sdk-capture.v1",
+     "domain": "meetings"
+    }
+   ]
+  },
+  {
+   "unique-id": "delegation.v1",
+   "node-type": "contract",
+   "name": "delegation.v1",
+   "description": "delegation.v1 \u2014 sealed contract (identity): the short-lived vxd_ token a minter issues for one run and identity verifies at /internal/validate; one Python file, vendored byte for byte",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/delegation.v1",
+     "domain": "identity"
+    }
+   ]
+  },
+  {
+   "unique-id": "signin-link-redeemed",
+   "node-type": "data-asset",
+   "name": "vexa:signin-link:redeemed:{jti} (redis key)",
+   "description": "the one-use record of an emailed sign-in link (app/signin_links.py): admin-api sets it with NX when a client redeems the link and keeps it until the link would have expired, so a link signs in once across every replica and restart",
+   "controls": {
+    "ownership": {
+     "description": "single writer (P23)",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "admin-api"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "redis-acl-users",
+   "node-type": "data-asset",
+   "name": "Redis ACL users (vexa-unit-*, vexa-bot-*)",
+   "description": "the Redis server's ACL table: meeting-api defines one user per bot session (vexa-bot-*, the segment stream and its meeting's two channels), removed at the end and swept by age; a restart of Redis is answered by defining them again. With REDIS_WORKLOAD_ACL=shared it writes none",
+   "controls": {
+    "ownership": {
+     "description": "shared writer (P23: one per user, see description)",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "meeting-api"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "acl-bots-index",
+   "node-type": "data-asset",
+   "name": "vexa:acl:bots (redis hash)",
+   "description": "meeting-api's index of the bot users it defined: user name -> session, meeting and grant time; drives the sweep and the restore",
+   "controls": {
+    "ownership": {
+     "description": "single writer (P23)",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "meeting-api"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "routes.v1",
+   "node-type": "contract",
+   "name": "routes.v1",
+   "description": "routes.v1 \u2014 sealed contract (gateway): each domain's routes.v1.json, the routes it asks the edge to serve and each row's scopes and policy (delegation, mcp_reentry, stream, forward), and the verbs rows behind a forward that the domain's own service reads; the gateway assembles its table from them, and validate.mjs holds every manifest in the repo",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/routes.v1",
+     "domain": "gateway"
+    }
+   ]
+  },
+  {
+   "unique-id": "mcp.tools.v1",
+   "node-type": "contract",
+   "name": "mcp.tools.v1",
+   "description": "mcp.tools.v1 \u2014 sealed contract (gateway): each domain's MCP tool manifest, served at /.well-known/mcp-tools.json or mounted by a private deployment; who may call each tool, which credential the edge presents to its door, and its route",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/mcp.tools.v1",
+     "domain": "gateway"
+    }
+   ]
+  },
+  {
+   "unique-id": "meeting-bundle.v1",
+   "node-type": "contract",
+   "name": "meeting-bundle.v1",
+   "description": "meeting-bundle.v1 \u2014 sealed/published contract (deploy): one meeting as a portable zip that any separate Vexa deployment can import (manifest with a SHA-256 per file; meeting, transcript and annotations parts; optional media and workspace parts); nothing deployment-bound is carried; its goldens include malicious bundles the Python importer and the Node re-derivation must both refuse with the same code",
+   "metadata": [
+    {
+     "path": "meetings/shared/contracts/meeting-bundle.v1",
+     "domain": "deploy"
+    }
+   ]
+  },
+  {
+   "unique-id": "meeting-bundle-file",
+   "node-type": "data-asset",
+   "name": "meeting bundle (portable file)",
+   "description": "a meeting exported as one meeting-bundle.v1 zip: written by meeting-api's export for the meeting's owner, read by meeting-api's import on this or another deployment as a new meeting the importer owns; the person carries the file between them",
+   "controls": {
+    "ownership": {
+     "description": "single writer: meeting-api's exporter",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/single-writer.requirement.json",
+       "config": {
+        "control-id": "vexa-p23-single-writer",
+        "name": "Single-writer ownership",
+        "description": "The producers allowed to write this carrier; gate:dataflow holds the code to this set.",
+        "writers": [
+         "meeting-api"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "metadata": [
+    {
+     "contract": "meeting-bundle.v1"
+    }
+   ]
+  },
+  {
+   "unique-id": "customer-audio-receiver",
+   "node-type": "service",
+   "name": "customer audio receiver",
+   "description": "the wss address a customer saved for participant-audio.v1. The bot resolves and checks the host at each connection, pins the connection to the checked address, and sends nothing until the receiver proves it holds the account's secret",
+   "interfaces": [
+    {
+     "unique-id": "customer-audio-receiver-ws",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "customer-webhook",
+   "node-type": "service",
+   "name": "customer webhook",
+   "description": "a subscriber URL a customer registers for webhook.v1 deliveries (meeting.*, bot.failed, recording.ready, transcription.ready, transcript.speaker_erased). Every delivery passes the outbound URL guard (vexa_shared.outbound_url): the host is resolved, every address is checked against the refused ranges, and the connection is pinned to the checked address",
+   "interfaces": [
+    {
+     "unique-id": "customer-webhook-endpoint",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "own-caller",
+   "node-type": "service",
+   "name": "a service of the operator's own",
+   "description": "outside Vexa: a self-hoster's service that signs credential-broker.v1 calls with the role keys of its deployment (agent, human, git, sensors). There only when the broker runs with VEXA_CONNECTIONS_ROUTES=own"
+  },
+  {
+   "unique-id": "connected-service",
+   "node-type": "service",
+   "name": "connected service",
+   "description": "outside Vexa: Google (Gmail, Calendar and their consent) and the custom services a person connected at the hosts they confirmed. Called only by a broker with VEXA_CONNECTIONS_ROUTES=own",
+   "interfaces": [
+    {
+     "unique-id": "connected-service-endpoint",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain",
+   "node-type": "system",
+   "name": "brain",
+   "description": "the state core: every record is a node with links and facts in PostgreSQL, under one access model; owns its own schema (brain/core/sql) and schema steps (brain/shared/deploy)",
+   "metadata": [
+    {
+     "path": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-api",
+   "node-type": "service",
+   "name": "brain-api",
+   "description": "the state core's one door: the HTTP API and its MCP face over the schema, sign-in, the worker that runs declared automations, and the panel frame",
+   "metadata": [
+    {
+     "path": "brain/core/api"
+    }
+   ],
+   "interfaces": [
+    {
+     "unique-id": "brain-api-http",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-broker",
+   "node-type": "service",
+   "name": "brain-broker",
+   "description": "the brain's credential broker (credential-broker.v1): holds Connections' credentials and uses them for the caller without returning them; calls only pinned outside hosts",
+   "metadata": [
+    {
+     "path": "broker"
+    }
+   ],
+   "interfaces": [
+    {
+     "unique-id": "brain-broker-rest",
+     "type": "api"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-pkg",
+   "node-type": "service",
+   "name": "brain-pkg",
+   "description": "the package installer: compiles a package's declarations into records and writes them through brain-api as one batch",
+   "metadata": [
+    {
+     "path": "brain/installer/pkg"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-records",
+   "node-type": "data-asset",
+   "name": "brain records",
+   "description": "the state core's tables (node, link, fact and what derives from them), in its own PostgreSQL database; written only through the functions of brain/core/sql, called by brain-api's database role"
+  },
+  {
+   "unique-id": "guard.v1",
+   "node-type": "contract",
+   "name": "guard.v1",
+   "description": "guard.v1 \u2014 request screening policy as data. Unsealed",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/guard.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-api.v1",
+   "node-type": "contract",
+   "name": "api.v1",
+   "description": "api.v1 \u2014 the state core's HTTP API: routes, bodies and refusals, pinned by brain/shared/checks/seals/core.seal.json",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/api.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-automation.v1",
+   "node-type": "contract",
+   "name": "automation.v1",
+   "description": "automation.v1 \u2014 what an automation is: data only",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/automation.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-broker.v1",
+   "node-type": "contract",
+   "name": "broker.v1",
+   "description": "broker.v1 \u2014 the wire between the state core and its credential broker",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/broker.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-kind.v1",
+   "node-type": "contract",
+   "name": "kind.v1",
+   "description": "kind.v1 \u2014 what a landed Kind declaration does to every write",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/kind.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-language.v2",
+   "node-type": "contract",
+   "name": "language.v2",
+   "description": "language.v2 \u2014 what a package may say to be run: conditions, automations, mappings and tools",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/language.v2",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-limits.v1",
+   "node-type": "contract",
+   "name": "limits.v1",
+   "description": "limits.v1 \u2014 the operator's Limits record",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/limits.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-mapping.v1",
+   "node-type": "contract",
+   "name": "mapping.v1",
+   "description": "mapping.v1 \u2014 how an outside answer becomes facts",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/mapping.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-predicate.v1",
+   "node-type": "contract",
+   "name": "predicate.v1",
+   "description": "predicate.v1 \u2014 find's condition on node fields",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/predicate.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-record.v1",
+   "node-type": "contract",
+   "name": "record.v1",
+   "description": "record.v1 \u2014 the facts the core writes itself",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/record.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-sql.v1",
+   "node-type": "contract",
+   "name": "sql.v1",
+   "description": "sql.v1 \u2014 what the API's database role may call and read",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/sql.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-toolstep.v1",
+   "node-type": "contract",
+   "name": "toolstep.v1",
+   "description": "toolstep.v1 \u2014 a declared tool's step: its placeholders",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/toolstep.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-worker.v1",
+   "node-type": "contract",
+   "name": "worker.v1",
+   "description": "worker.v1 \u2014 the fact stream as the worker reads it in process",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/worker.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-e2e-runner.v1",
+   "node-type": "contract",
+   "name": "e2e-runner.v1",
+   "description": "e2e-runner.v1 \u2014 the ask for an end-to-end test account and its answer, between the broker and a runner in its cluster",
+   "metadata": [
+    {
+     "path": "broker/contracts/e2e-runner.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-held-connections.v1",
+   "node-type": "contract",
+   "name": "held-connections.v1",
+   "description": "held-connections.v1 \u2014 list, secret and state over a Connection the broker holds for an owner",
+   "metadata": [
+    {
+     "path": "broker/contracts/held-connections.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-recap.v1",
+   "node-type": "contract",
+   "name": "recap.v1",
+   "description": "recap.v1 \u2014 the recap of one call the core has the broker make with the operator's own model key",
+   "metadata": [
+    {
+     "path": "broker/contracts/recap.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-agent-jobs.v1",
+   "node-type": "contract",
+   "name": "agent-jobs.v1",
+   "description": "agent-jobs.v1 \u2014 the jobs the cloud agent claims from the core, and what it reports back",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/agent-jobs.v1",
+     "domain": "brain"
+    }
+   ]
+  },
+  {
+   "unique-id": "brain-inference.v1",
+   "node-type": "contract",
+   "name": "inference.v1",
+   "description": "inference.v1 \u2014 the model calls the cloud agent makes through the broker",
+   "metadata": [
+    {
+     "path": "brain/shared/contracts/inference.v1",
+     "domain": "brain"
+    }
+   ]
+  }
+ ],
+ "relationships": [
+  {
+   "unique-id": "gateway-composed",
+   "relationship-type": {
+    "composed-of": {
+     "container": "gateway-system",
+     "nodes": [
+      "conformance",
+      "gateway",
+      "api.v1",
+      "logevent.v1",
+      "gateway-identity.v1",
+      "subject-ticket.v1",
+      "ws.v1",
+      "routes.v1",
+      "mcp",
+      "mcp.tools.v1"
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "identity-composed",
+   "relationship-type": {
+    "composed-of": {
+     "container": "identity",
+     "nodes": [
+      "admin-api",
+      "identity.v1",
+      "signin.v1",
+      "identity-db",
+      "delegation.v1",
+      "signin-link-redeemed"
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "meetings-composed",
+   "relationship-type": {
+    "composed-of": {
+     "container": "meetings",
+     "nodes": [
+      "bot",
+      "desktop",
+      "meeting-api",
+      "buffer",
+      "capture-codec",
+      "gmeet-capture",
+      "gmeet-pipeline",
+      "jitsi-capture",
+      "join",
+      "mixed-capture-core",
+      "mixed-pipeline",
+      "no-image-backend",
+      "record-chunker",
+      "recording",
+      "remote-browser",
+      "teams-capture",
+      "whisper",
+      "zoom-capture",
+      "acts.v1",
+      "bot-hot.v1",
+      "captured-signal.v1",
+      "flagged-issue.v1",
+      "invocation.v1",
+      "lifecycle.v1",
+      "service-authority.v1",
+      "session-profile.v1",
+      "transcription.v1",
+      "transcription-language.v1",
+      "transcript.v1",
+      "participant-audio.v1",
+      "webhook.v1",
+      "transcription",
+      "segments-stream",
+      "tc-stream",
+      "tc-mutable",
+      "bm-status",
+      "u-meetings",
+      "bot-commands",
+      "segments-table",
+      "recording-blob",
+      "bot-hot-blob",
+      "userdata-blob",
+      "sdk-join.v1",
+      "zoom-sdk-capture",
+      "sdk-capture.v1",
+      "acl-bots-index",
+      "meeting-bundle-file",
+      "credentials-broker",
+      "credentials-store",
+      "va-chat",
+      "redis-acl-users"
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "service-authority-composed",
+   "relationship-type": {
+    "composed-of": {
+     "container": "service-authority-system",
+     "nodes": [
+      "service-authority"
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "system-webhook-composed",
+   "relationship-type": {
+    "composed-of": {
+     "container": "system-webhook-system",
+     "nodes": [
+      "system-webhook"
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "runtime-composed",
+   "relationship-type": {
+    "composed-of": {
+     "container": "runtime-system",
+     "nodes": [
+      "runtime.v1",
+      "schedule.v1",
+      "runtime"
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "bot-writes-segments-stream",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "segments-stream"
+     }
+    }
+   },
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "bot-publishes-mutable",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "tc-mutable"
+     }
+    }
+   },
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "collector-reads-segments",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "segments-stream"
+     }
+    }
+   },
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ]
+  },
+  {
+   "unique-id": "collector-publishes-mutable",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "tc-mutable"
+     }
+    }
+   },
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "collector-writes-table",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "segments-table"
+     }
+    }
+   },
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "collector-writes-tc",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "tc-stream"
+     }
+    }
+   },
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "gateway-reads-mutable",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "gateway"
+     },
+     "destination": {
+      "node": "tc-mutable"
+     }
+    }
+   },
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ]
+  },
+  {
+   "unique-id": "bot-writes-recording",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "recording-blob"
+     }
+    }
+   },
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "bot-hot-bundles",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "bot-hot-blob"
+     }
+    }
+   },
+   "description": "downloads the bundles its launch names, at the URLs meeting-api gives it, made by the deployment's source and only under the prefixes in its image; runs one only when its sha256 and signature check out, else the image's own code",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-hot-rollout",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "bot-hot-blob"
+     }
+    }
+   },
+   "description": "reads rollout.json through the source the deployment provides (VEXA_BOT_HOT_SOURCE, bots/hot/ports.py), and nothing in it unless its signature is by a key in VEXA_BOT_HOT_KEYS",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ]
+  },
+  {
+   "unique-id": "bot-userdata",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "userdata-blob"
+     }
+    }
+   },
+   "description": "restore the stored session before launch, with the bots' read-only key pair (BOT_S3_*: Get + List on the userdata prefix and nothing else); the bot never writes the store \u2014 its rotated session goes back through meeting-api (bot-session-writeback)",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ]
+  },
+  {
+   "unique-id": "bot-session-writeback",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "meeting-api",
+      "interface": "meeting-api-rest"
+     }
+    }
+   },
+   "description": "an authenticated bot's rotated browser session, on clean teardown: session-profile.v1's route, PUT /internal/browser-session/{session_uid}, at the URL meeting-api names in the bot's invocation (invocation.v1 sessionWritebackUrl, sent only in authenticated mode; the bot derives none), with Authorization: Bearer <MeetingToken> (the invocation.v1 session token) admitted for exactly that session_uid, and only from the live authenticated bot \u2014 the newest session spawned on the deployment's identity, of the token's meeting, live or ended under 600 s; anything else is refused (401/403). Carrier: a session-profile.v1 WritebackBody {files: [{path, data (base64)}]} whose every path is one the contract's SessionProfile names, size-bounded per file and in total; remote-browser and meeting-api each read a verbatim copy of the contract",
+   "protocol": "HTTP",
+   "metadata": [
+    {
+     "access": "req"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-session-writeback-userdata",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "userdata-blob"
+     }
+    }
+   },
+   "description": "stores an admitted session write-back with meeting-api's own storage credentials (S3_*, else MINIO_*) at BOT_S3_ENDPOINT / BOT_S3_BUCKET under BOT_USERDATA_S3_PATH; the bots' key pair stays read-only",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "remote-browser-userdata",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "remote-browser"
+     },
+     "destination": {
+      "node": "userdata-blob"
+     }
+    }
+   },
+   "description": "provisioning login uploads the confirmed signed-in session",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "gateway-reads-recording",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "gateway"
+     },
+     "destination": {
+      "node": "recording-blob"
+     }
+    }
+   },
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ]
+  },
+  {
+   "unique-id": "platform-composed",
+   "relationship-type": {
+    "composed-of": {
+     "container": "platform",
+     "nodes": [
+      "redis",
+      "postgres",
+      "object-store",
+      "livekit"
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "workers-deployed",
+   "description": "bot + discord-bot are runtime.v1 workloads",
+   "relationship-type": {
+    "deployed-in": {
+     "container": "runtime",
+     "nodes": [
+      "bot",
+      "discord-bot"
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "bot-stt",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "transcription",
+      "interface": "stt-endpoint"
+     }
+    }
+   },
+   "description": "audio -> first-party STT via TRANSCRIPTION_SERVICE_URL (transcription.v1)",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "call"
+    }
+   ],
+   "controls": {
+    "data-egress": {
+     "description": "STT is first-party and self-hostable; default destination is tenant-hosted, so audio need not leave the tenant",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/no-egress.requirement.json",
+       "config": {
+        "control-id": "vexa-no-egress",
+        "name": "Tenant data egress",
+        "description": "The posture of tenant data on this edge: where it goes and whether leaving the tenant is approved.",
+        "dataClass": "audio",
+        "destination": "tenant-hosted",
+        "egressApproved": true
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "meeting-api-stt",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "transcription",
+      "interface": "stt-endpoint"
+     }
+    }
+   },
+   "description": "deferred transcription of a master recording (POST /meetings/{id}/transcribe, #525) via TRANSCRIPTION_SERVICE_URL, decoded and sent in 30 s windows at the deferred tier",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "call"
+    }
+   ],
+   "controls": {
+    "data-egress": {
+     "description": "STT is first-party and self-hostable; default destination is tenant-hosted, so audio need not leave the tenant",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/no-egress.requirement.json",
+       "config": {
+        "control-id": "vexa-no-egress",
+        "name": "Tenant data egress",
+        "description": "The posture of tenant data on this edge: where it goes and whether leaving the tenant is approved.",
+        "dataClass": "audio",
+        "destination": "tenant-hosted",
+        "egressApproved": true
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "bot-commands-read",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "bot-commands"
+     }
+    }
+   },
+   "description": "SUBSCRIBE acts.v1 commands",
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ]
+  },
+  {
+   "unique-id": "discord-bot-writes-segments-stream",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "discord-bot"
+     },
+     "destination": {
+      "node": "segments-stream"
+     }
+    }
+   },
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "discord-bot-publishes-mutable",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "discord-bot"
+     },
+     "destination": {
+      "node": "tc-mutable"
+     }
+    }
+   },
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "discord-bot-stt",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "discord-bot"
+     },
+     "destination": {
+      "node": "transcription",
+      "interface": "stt-endpoint"
+     }
+    }
+   },
+   "description": "audio -> first-party STT via transcriptionServiceUrl (invocation.v1)",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "call"
+    }
+   ],
+   "controls": {
+    "data-egress": {
+     "description": "STT is first-party and self-hostable; default destination is tenant-hosted, so audio need not leave the tenant",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/no-egress.requirement.json",
+       "config": {
+        "control-id": "vexa-no-egress",
+        "name": "Tenant data egress",
+        "description": "The posture of tenant data on this edge: where it goes and whether leaving the tenant is approved.",
+        "dataClass": "audio",
+        "destination": "tenant-hosted",
+        "egressApproved": true
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "discord-bot-commands-read",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "discord-bot"
+     },
+     "destination": {
+      "node": "bot-commands"
+     }
+    }
+   },
+   "description": "SUBSCRIBE acts.v1 commands",
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-status",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "bm-status"
+     }
+    }
+   },
+   "description": "PUBLISH status",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-umeetings",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "u-meetings"
+     }
+    }
+   },
+   "description": "PUBLISH per-user status",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-commands",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "bot-commands"
+     }
+    }
+   },
+   "description": "PUBLISH leave/reconfigure/chat_send",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-recording",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "recording-blob"
+     }
+    }
+   },
+   "description": "S3 PUT stitched master",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-pg",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "postgres"
+     }
+    }
+   },
+   "protocol": "JDBC",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-object-store",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "object-store"
+     }
+    }
+   },
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-livekit",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "livekit"
+     }
+    }
+   },
+   "protocol": "HTTP",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ],
+   "description": "creates a call's room with its transcription notice (Twirp room service)"
+  },
+  {
+   "unique-id": "ma-stt-model",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "transcription",
+      "interface": "stt-endpoint"
+     }
+    }
+   },
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ],
+   "description": "asks a deployment-owned STT backend which model it serves (GET /health -> model, cached 5 min) to answer GET /transcription/languages; a customer's own endpoint is never asked for its model, and is tested before a spawn only with VEXA_CHECK_SAVED_STT on"
+  },
+  {
+   "unique-id": "ma-stt-upload",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "transcription",
+      "interface": "stt-endpoint"
+     }
+    }
+   },
+   "description": "an uploaded recording (POST /meetings/upload) -> this deployment's STT backend, in 30 s windows at the deferred tier; a customer's own endpoint is never called (the upload is refused)",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "call"
+    }
+   ],
+   "controls": {
+    "data-egress": {
+     "description": "STT is first-party and self-hostable; only a deployment-owned backend is called, so audio need not leave the tenant",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/no-egress.requirement.json",
+       "config": {
+        "control-id": "vexa-no-egress",
+        "name": "Tenant data egress",
+        "description": "The posture of tenant data on this edge: where it goes and whether leaving the tenant is approved.",
+        "dataClass": "audio",
+        "destination": "tenant-hosted",
+        "egressApproved": true
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "dash-livekit",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "dashboard"
+     },
+     "destination": {
+      "node": "livekit"
+     }
+    }
+   },
+   "protocol": "WebSocket",
+   "metadata": [
+    {
+     "access": "call"
+    }
+   ],
+   "description": "the call page, in a participant's browser: joins one room with the token meeting-api signed for them, publishes and receives sound and video"
+  },
+  {
+   "unique-id": "bot-participant-audio",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "customer-audio-receiver",
+      "interface": "customer-audio-receiver-ws"
+     }
+    }
+   },
+   "description": "each participant's live sound (participant-audio.v1), Google Meet, only for a meeting whose request asked for it",
+   "protocol": "WebSocket",
+   "metadata": [
+    {
+     "access": "call"
+    }
+   ],
+   "controls": {
+    "data-egress": {
+     "description": "meeting sound leaves for an address the customer saved, only when a request asks for it; the outbound URL guard refuses private, loopback, link-local and metadata addresses, and both ends prove the account's secret first",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/no-egress.requirement.json",
+       "config": {
+        "control-id": "vexa-no-egress",
+        "name": "Tenant data egress",
+        "description": "The posture of tenant data on this edge: where it goes and whether leaving the tenant is approved.",
+        "dataClass": "audio",
+        "destination": "external-saas",
+        "egressApproved": true
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "bot-livekit",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "livekit"
+     }
+    }
+   },
+   "protocol": "WebSocket",
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ],
+   "description": "the call listener: joins hidden and subscribe-only, and transcribes every audio track each participant publishes, on that participant's channel. For a room on a person's own LiveKit server it connects to that server instead, and is seen there"
+  },
+  {
+   "unique-id": "admin-object-store",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "admin-api"
+     },
+     "destination": {
+      "node": "object-store"
+     }
+    }
+   },
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "write",
+     "description": "people's photos (UI 15g): re-encoded image bytes under person-photos/<user id>/ in the recordings bucket; the person_photos row in identity-db keeps the key; admin-api is the prefix's one writer and deletes it with the person"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-runtime",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "runtime",
+      "interface": "runtime-rest"
+     }
+    }
+   },
+   "description": "meeting-api drives the kernel with Authorization: Bearer RUNTIME_API_TOKEN (runtime.v1 CallerCredential): POST /workloads to spawn a bot, GET /workloads/{id} to read it and DELETE /workloads/{id} to tear it down; its RuntimeEvents come back signed on rt-ma",
+   "protocol": "HTTPS"
+  },
+  {
+   "unique-id": "ma-admin-calendar",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "admin-api",
+      "interface": "admin-api-rest"
+     }
+    }
+   },
+   "description": "GET /internal/calendar-configs discovers secret-gated calendar connections for sync and disconnect cleanup",
+   "protocol": "HTTPS"
+  },
+  {
+   "unique-id": "ma-admin-reader-email",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "admin-api",
+      "interface": "admin-api-rest"
+     }
+    }
+   },
+   "description": "GET /internal/users/{id}/email (X-Internal-Secret) answers {id, email} for a reader of a shared meeting, asked only on the OWNER's access view (GET /meetings/{id}/access) for readers who redeemed before meeting-api kept a roster; meeting-api writes the address into that meeting's own data.share_viewers (one writer) and a failed lookup leaves the reader listed by id (collector/reader_directory.py)",
+   "protocol": "HTTPS"
+  },
+  {
+   "unique-id": "ma-admin-writable",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "admin-api",
+      "interface": "admin-api-rest"
+     }
+    }
+   },
+   "description": "GET /internal/users/{id}/memberships (X-Internal-Secret), read once per calendar sync run: a new occurrence of a calendar series inherits the series' workspace only while its owner still holds contributor or owner there (R1801-3); an unanswered lookup is 'may write nowhere' and the occurrence is created private (calendar_sync/runner.py, collector/reader_directory.py)",
+   "protocol": "HTTPS"
+  },
+  {
+   "unique-id": "ma-service-authority",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "service-authority",
+      "interface": "service-authority-rest"
+     }
+    }
+   },
+   "description": "optional signed service-authority.v1 admit/continue decision; unset is explicit OSS allow-all, configured failure is closed",
+   "protocol": "HTTPS"
+  },
+  {
+   "unique-id": "ma-system-webhook",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "system-webhook",
+      "interface": "system-webhook-rest"
+     }
+    }
+   },
+   "description": "optional signed terminal webhook.v1 delivery to a boot-frozen operator destination over HTTPS (plain HTTP only to a private target the operator opts into); customer webhook SSRF policy remains separate",
+   "protocol": "HTTPS"
+  },
+  {
+   "unique-id": "mcp-gw",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "mcp"
+     },
+     "destination": {
+      "node": "gateway",
+      "interface": "gateway-rest"
+     }
+    }
+   },
+   "description": "every MCP tool forwards the caller's own bearer (an API key or a delegation token) to the public REST surface; for a delegation token it also sends back the identity the gateway signed onto the /mcp request (X-Vexa-Internal-Mcp-Identity, gateway-identity.v1 re-entry), the only way a delegation token reaches a REST route",
+   "protocol": "HTTPS"
+  },
+  {
+   "unique-id": "gw-ma",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "gateway"
+     },
+     "destination": {
+      "node": "meeting-api",
+      "interface": "meeting-api-rest"
+     }
+    }
+   },
+   "description": "proxy /bots /transcripts /meetings /recordings and per-calendar sync \u2014 and, on the service door, the flows tier's allow-listed meetings calls with the subject's identity signed here (scopes bot+tx)",
+   "protocol": "HTTPS"
+  },
+  {
+   "unique-id": "gw-mcp",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "gateway"
+     },
+     "destination": {
+      "node": "mcp",
+      "interface": "mcp-http"
+     }
+    }
+   },
+   "description": "proxy /mcp \u2014 the ONE assembled MCP server for every bearer, a person's key or a delegation token; POST buffered, GET relayed unbuffered (SSE stream)",
+   "protocol": "HTTPS"
+  },
+  {
+   "unique-id": "gw-admin",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "gateway"
+     },
+     "destination": {
+      "node": "admin-api",
+      "interface": "admin-api-rest"
+     }
+    }
+   },
+   "description": "POST /internal/validate (authz oracle) plus user calendar connection CRUD \u2014 and, on the service door, the flows tier's allow-listed identity calls (address and id, ensure a person, settings, is-admin, a room's principal, a bearer's validation, the subject's identity the door signs for meetings calls)",
+   "protocol": "HTTPS"
+  },
+  {
+   "unique-id": "gw-status",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "gateway"
+     },
+     "destination": {
+      "node": "bm-status"
+     }
+    }
+   },
+   "description": "WS fan-out",
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ]
+  },
+  {
+   "unique-id": "gw-umeetings",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "gateway"
+     },
+     "destination": {
+      "node": "u-meetings"
+     }
+    }
+   },
+   "description": "WS auto-subscribe",
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ]
+  },
+  {
+   "unique-id": "gw-chat",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "gateway"
+     },
+     "destination": {
+      "node": "va-chat"
+     }
+    }
+   },
+   "description": "WS fan-out",
+   "metadata": [
+    {
+     "access": "read"
+    }
+   ]
+  },
+  {
+   "unique-id": "collector-publishes-chat",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "va-chat"
+     }
+    }
+   },
+   "description": "PUBLISH a ws.v1 chat_message per stored chat segment (collector/ingest.py)",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "admin-db",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "admin-api"
+     },
+     "destination": {
+      "node": "identity-db"
+     }
+    }
+   },
+   "protocol": "JDBC",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "admin-pg",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "admin-api"
+     },
+     "destination": {
+      "node": "postgres"
+     }
+    }
+   },
+   "protocol": "JDBC",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "dash-gw-rest",
+   "description": "every REST call of the dashboard's server and pages, via gateway",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "dashboard"
+     },
+     "destination": {
+      "node": "gateway",
+      "interface": "gateway-rest"
+     }
+    }
+   },
+   "protocol": "HTTPS"
+  },
+  {
+   "unique-id": "dash-gw-ws",
+   "description": "dashboard \u2192 gateway /ws (live transcript view)",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "dashboard"
+     },
+     "destination": {
+      "node": "gateway",
+      "interface": "gateway-ws"
+     }
+    }
+   },
+   "protocol": "WebSocket"
+  },
+  {
+   "unique-id": "slim-gw",
+   "description": "Python client; REST via gateway",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "slim"
+     },
+     "destination": {
+      "node": "gateway",
+      "interface": "gateway-rest"
+     }
+    }
+   },
+   "protocol": "HTTPS"
+  },
+  {
+   "unique-id": "deploy-composed",
+   "relationship-type": {
+    "composed-of": {
+     "container": "deploy",
+     "nodes": [
+      "execution-targets.v1",
+      "config.v1",
+      "outbound-url.v1",
+      "meeting-bundle.v1"
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "extension-gw",
+   "description": "browser extension client; live WS via gateway",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "extension"
+     },
+     "destination": {
+      "node": "gateway",
+      "interface": "gateway-ws"
+     }
+    }
+   },
+   "protocol": "WebSocket"
+  },
+  {
+   "unique-id": "stack-deployed",
+   "description": "the long-running services ship as the meetings/shared/deploy/compose stack (transcription has its own deploy unit)",
+   "relationship-type": {
+    "deployed-in": {
+     "container": "deploy",
+     "nodes": [
+      "gateway",
+      "meeting-api",
+      "admin-api",
+      "runtime",
+      "redis",
+      "postgres",
+      "object-store",
+      "transcription"
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "broker-vault",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "credentials-broker"
+     },
+     "destination": {
+      "node": "credentials-vault"
+     }
+    }
+   },
+   "metadata": [
+    {
+     "access": "req",
+     "description": "optional backend: versioned credential write/read and audit correlation over KV v2"
+    }
+   ]
+  },
+  {
+   "unique-id": "broker-store",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "credentials-broker"
+     },
+     "destination": {
+      "node": "credentials-store"
+     }
+    }
+   },
+   "metadata": [
+    {
+     "access": "write",
+     "description": "connection metadata, audit and (default backend) encrypted credential versions"
+    }
+   ]
+  },
+  {
+   "unique-id": "bot-ma",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "bot"
+     },
+     "destination": {
+      "node": "meeting-api",
+      "interface": "meeting-api-rest"
+     }
+    }
+   },
+   "description": "the bot's calls back: every lifecycle.v1 event to POST /bots/internal/callback/lifecycle, the start-time bot-hot.v1 confirm of a launch that names a hot bundle to POST /bots/internal/hot/launch (which run to load now: the recorded one, the default's, or none), every recording chunk and raw-copy part to POST /internal/recordings/upload, and POST /internal/recordings/signal/settle with what becomes of the raw copy, whole or in parts, each with Authorization: Bearer <MeetingToken> (invocation.v1 token), bound to the bot's own session; meeting-api refuses another session's token with 401. An authenticated bot's session write-back has its own edge (bot-session-writeback)",
+   "protocol": "HTTP",
+   "metadata": [
+    {
+     "access": "req",
+     "contract": "lifecycle.v1"
+    }
+   ]
+  },
+  {
+   "unique-id": "rt-ma",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "runtime"
+     },
+     "destination": {
+      "node": "meeting-api",
+      "interface": "meeting-api-rest"
+     }
+    }
+   },
+   "description": "every RuntimeEvent for a bot workload to its callbackUrl, POST /runtime/callback, signed X-Runtime-Signature (runtime.v1 CallbackSignature, keyed from RUNTIME_API_TOKEN); meeting-api refuses an unsigned or forged callback with 401",
+   "protocol": "HTTP",
+   "metadata": [
+    {
+     "access": "req",
+     "contract": "runtime.v1"
+    }
+   ]
+  },
+  {
+   "unique-id": "admin-signin-link-record",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "admin-api"
+     },
+     "destination": {
+      "node": "signin-link-redeemed"
+     }
+    }
+   },
+   "description": "SET NX with the link's own expiry (at most an hour) when a client redeems an emailed sign-in link; a write that cannot be made refuses the sign-in",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "plugin-gw",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "claude-plugin"
+     },
+     "destination": {
+      "node": "gateway",
+      "interface": "gateway-rest"
+     }
+    }
+   },
+   "description": "the plugin's HTTP MCP server entry: Claude Code calls the gateway's /mcp with the person's Vexa API key; the plugin itself runs no code",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "req"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-redis-acl",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "redis-acl-users"
+     }
+    }
+   },
+   "description": "ACL SETUSER/DELUSER a bot's own user per session; restore after a Redis restart",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-acl-index",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "acl-bots-index"
+     }
+    }
+   },
+   "description": "HSET/HDEL the bot users it defined",
+   "metadata": [
+    {
+     "access": "write"
+    }
+   ]
+  },
+  {
+   "unique-id": "mcp-flows-discover",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "mcp"
+     },
+     "destination": {
+      "node": "flows-api",
+      "interface": "flows-http"
+     }
+    }
+   },
+   "description": "boot assembly: GET /.well-known/mcp-tools.json + /openapi.json \u2014 the flows domain's tools join the one MCP surface; its operator-keyed tools need the MCP to hold the key its admin_auth names",
+   "protocol": "HTTP",
+   "metadata": [
+    {
+     "access": "req",
+     "contract": "mcp.tools.v1"
+    }
+   ]
+  },
+  {
+   "unique-id": "mcp-ma-discover",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "mcp"
+     },
+     "destination": {
+      "node": "meeting-api",
+      "interface": "meeting-api-rest"
+     }
+    }
+   },
+   "description": "boot assembly: GET /.well-known/mcp-tools.json + /openapi.json on the meetings domain's door; a 404 is a deployed domain that publishes no manifest, and contributes no tools",
+   "protocol": "HTTP",
+   "metadata": [
+    {
+     "access": "req",
+     "contract": "mcp.tools.v1"
+    }
+   ]
+  },
+  {
+   "unique-id": "mcp-admin-discover",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "mcp"
+     },
+     "destination": {
+      "node": "admin-api",
+      "interface": "admin-api-rest"
+     }
+    }
+   },
+   "description": "boot assembly: GET /.well-known/mcp-tools.json + /openapi.json on identity's door, always configured; a 404 is a domain that publishes no manifest, and contributes no tools",
+   "protocol": "HTTP",
+   "metadata": [
+    {
+     "access": "req",
+     "contract": "mcp.tools.v1"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-writes-bundle",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "meeting-bundle-file"
+     }
+    }
+   },
+   "description": "GET /meetings/{meeting_id}/export \u2014 the owner's whole meeting as a meeting-bundle.v1 zip",
+   "metadata": [
+    {
+     "access": "write",
+     "contract": "meeting-bundle.v1"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-reads-bundle",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "meeting-bundle-file"
+     }
+    }
+   },
+   "description": "POST /meetings/import \u2014 validate a meeting-bundle.v1 zip (manifest, every hash, paths, sizes) and land it as a new meeting the importer owns",
+   "metadata": [
+    {
+     "access": "read",
+     "contract": "meeting-bundle.v1"
+    }
+   ]
+  },
+  {
+   "unique-id": "admin-api-meeting-api-account-erase",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "admin-api"
+     },
+     "destination": {
+      "node": "meeting-api"
+     }
+    }
+   },
+   "description": "account delete: POST /internal/users/{id}/erase (internal secret) erases the person's meetings, transcripts and recording files before identity removes the account (capability meeting_data_erase, MEETING_API_URL)",
+   "protocol": "HTTP"
+  },
+  {
+   "unique-id": "gw-flows-door",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "gateway"
+     },
+     "destination": {
+      "node": "flows-api",
+      "interface": "flows-http"
+     }
+    }
+   },
+   "description": "the service door's inbound leg (/to-flows): the internal-tier callers of flows-api (POST /events/signal, POST /mail/sign-in, POST /mail/send) present X-Internal-Secret to the door, which forwards the allow-listed calls (FLOWS_INBOUND) with X-Vexa-Service-Key, so flows never receives the internal secret",
+   "protocol": "HTTP",
+   "metadata": [
+    {
+     "access": "req"
+    }
+   ]
+  },
+  {
+   "unique-id": "ma-customer-webhook",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "customer-webhook",
+      "interface": "customer-webhook-endpoint"
+     }
+    }
+   },
+   "description": "signed webhook.v1 delivery of meeting lifecycle, recording, transcription-ready and speaker-erased events to the customer's registered URL",
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "call"
+    }
+   ],
+   "controls": {
+    "data-egress": {
+     "description": "meeting metadata (ids, status, timestamps) leaves for a URL the customer chose; the outbound URL guard refuses private, loopback, link-local and metadata addresses and pins the connection to the checked address",
+     "requirements": [
+      {
+       "requirement-url": "shared/docs/calm/controls/no-egress.requirement.json",
+       "config": {
+        "control-id": "vexa-no-egress",
+        "name": "Tenant data egress",
+        "description": "The posture of tenant data on this edge: where it goes and whether leaving the tenant is approved.",
+        "dataClass": "metadata",
+        "destination": "external-saas",
+        "egressApproved": true
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "brain-composed",
+   "relationship-type": {
+    "composed-of": {
+     "container": "brain",
+     "nodes": [
+      "brain-api",
+      "brain-broker",
+      "brain-pkg",
+      "brain-records",
+      "guard.v1",
+      "brain-api.v1",
+      "brain-automation.v1",
+      "brain-broker.v1",
+      "brain-kind.v1",
+      "brain-language.v2",
+      "brain-limits.v1",
+      "brain-mapping.v1",
+      "brain-predicate.v1",
+      "brain-record.v1",
+      "brain-sql.v1",
+      "brain-toolstep.v1",
+      "brain-worker.v1",
+      "credential-broker.v1",
+      "brain-e2e-runner.v1",
+      "brain-held-connections.v1",
+      "brain-recap.v1",
+      "brain-agent-jobs.v1",
+      "brain-inference.v1"
+     ]
+    }
+   }
+  },
+  {
+   "unique-id": "brain-api-broker",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "brain-api"
+     },
+     "destination": {
+      "node": "brain-broker",
+      "interface": "brain-broker-rest"
+     }
+    }
+   },
+   "description": "brain-api asks the broker to use a held credential for a declared outside call, each call signed with a role assertion (broker.v1, credential-broker.v1)",
+   "protocol": "HTTP"
+  },
+  {
+   "unique-id": "brain-pkg-api",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "brain-pkg"
+     },
+     "destination": {
+      "node": "brain-api",
+      "interface": "brain-api-http"
+     }
+    }
+   },
+   "description": "an install is one batch of writes through the API, as the installing identity",
+   "protocol": "HTTP"
+  },
+  {
+   "unique-id": "dash-admin",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "dashboard"
+     },
+     "destination": {
+      "node": "admin-api",
+      "interface": "admin-api-rest"
+     }
+    }
+   },
+   "description": "the dashboard's server, with the admin key: finds or makes the account of a person signing in, mints their API key, and the admin pages",
+   "protocol": "HTTP",
+   "metadata": [
+    {
+     "access": "req"
+    }
+   ]
+  },
+  {
+   "unique-id": "flows-calls-gateway",
+   "description": "every call the external flows engine makes into another domain goes through the gateway's SERVICE DOOR (meetings/gateway/vexa_gateway/service_door/app.py, port 8002, never published) with the flows tier's one credential VEXA_FLOWS_SERVICE_KEY. The door forwards only its fixed allow-list (FLOWS_OUTBOUND): admin-api over the internal tier with the named subject, meeting-api with the subject's identity signed by the gateway (scopes bot+tx); anything else is a 403 at the door. A call made for a person (transcript.read, bot.dispatch, room.bills_to) also carries the subject tickets of the fact or routine that caused it (X-Vexa-Subject-Ticket, subject-ticket.v1), signed by that fact's producer; the door verifies them under the producers' public keys and refuses the call (403 subject_ticket_required / subject_ticket_refused) unless one names that subject, class and meeting. flows holds no INTERNAL_API_SECRET and no admin key, and a domain never knows flows exists",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "flows-api"
+     },
+     "destination": {
+      "node": "gateway"
+     }
+    }
+   }
+  },
+  {
+   "unique-id": "own-caller-broker",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "own-caller"
+     },
+     "destination": {
+      "node": "credentials-broker",
+      "interface": "credential-broker-rest"
+     }
+    }
+   },
+   "protocol": "HTTP",
+   "metadata": [
+    {
+     "access": "req",
+     "contract": "credential-broker.v1"
+    }
+   ],
+   "description": "the operator's own service to the credential broker, signed role assertions with the gateway's signature over the person (credential-broker.v1): it lists, makes and uses a person's connections, and is handed Git and outbound-mail credentials when their role keys are given. Only with VEXA_CONNECTIONS_ROUTES=own"
+  },
+  {
+   "unique-id": "broker-connected-service",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "credentials-broker"
+     },
+     "destination": {
+      "node": "connected-service",
+      "interface": "connected-service-endpoint"
+     }
+    }
+   },
+   "protocol": "HTTPS",
+   "metadata": [
+    {
+     "access": "call"
+    }
+   ],
+   "description": "the broker uses a person's credential at Google's fixed hosts, or at a custom service's host the person confirmed, resolved to public addresses and pinned to the checked one; redirects are refused. Only with VEXA_CONNECTIONS_ROUTES=own"
+  },
+  {
+   "unique-id": "ma-broker",
+   "relationship-type": {
+    "connects": {
+     "source": {
+      "node": "meeting-api"
+     },
+     "destination": {
+      "node": "credentials-broker",
+      "interface": "credential-broker-rest"
+     }
+    }
+   },
+   "protocol": "HTTP",
+   "metadata": [
+    {
+     "access": "req",
+     "contract": "credential-broker.v1"
+    }
+   ],
+   "description": "meeting-api to the credential broker, signed role assertions (credential-broker.v1): it stores, lists and removes a person's bot accounts and leases one account to one bot session; it keeps a person's own LiveKit server and signs the listener's token for one room of it, and never answers its secret"
+  }
+ ],
+ "flows": [
+  {
+   "unique-id": "live-transcript-flow",
+   "name": "live transcript",
+   "description": "raw -> durable collector -> native stream -> render. A client renders and never re-derives.",
+   "transitions": [
+    {
+     "relationship-unique-id": "bot-writes-segments-stream",
+     "sequence-number": 1,
+     "description": "bot XADDs raw ASR segments"
+    },
+    {
+     "relationship-unique-id": "collector-reads-segments",
+     "sequence-number": 2,
+     "description": "collector consumes (XREADGROUP collector_group)"
+    },
+    {
+     "relationship-unique-id": "collector-writes-tc",
+     "sequence-number": 3,
+     "description": "collector writes the native stream (single writer, P23)"
+    }
+   ]
+  }
+ ]
+}

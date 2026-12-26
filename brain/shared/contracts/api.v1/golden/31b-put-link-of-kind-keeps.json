@@ -1,0 +1,20 @@
+{
+ "face": "http",
+ "title": "put link of kind keeps",
+ "door": "POST /v1/link",
+ "request": {
+  "method": "POST",
+  "path": "/v1/link",
+  "body": {
+   "src": "01a24a70-61d2-7cc4-9788-de2f7cd032e9",
+   "dst": "01a24a70-605a-7be7-bac1-05779ab043c9",
+   "kind": "keeps"
+  }
+ },
+ "status": 201,
+ "response": {
+  "src": "01a24a70-61d2-7cc4-9788-de2f7cd032e9",
+  "dst": "01a24a70-605a-7be7-bac1-05779ab043c9",
+  "kind": "keeps"
+ }
+}

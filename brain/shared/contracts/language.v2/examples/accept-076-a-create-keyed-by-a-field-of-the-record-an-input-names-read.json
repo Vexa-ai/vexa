@@ -1,0 +1,11 @@
+{
+  "title": "a create keyed by a field of the record an input names, read as the caller",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "accept",
+  "value": {
+    "op": "node",
+    "as": "c",
+    "key": {"field": {"arg": "of", "path": "name"}},
+    "body": {"kind": "Thing", "says": {"$in": "says"}}
+  }
+}

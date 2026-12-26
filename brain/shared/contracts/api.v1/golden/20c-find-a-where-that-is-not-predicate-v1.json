@@ -1,0 +1,15 @@
+{
+ "face": "http",
+ "title": "find: a where that is not predicate.v1",
+ "door": "GET /v1/find",
+ "request": {
+  "method": "GET",
+  "path": "/v1/find?kind=Item&where=%7B%22all%22%3A%20%5B%7B%22path%22%3A%20%22title%22%2C%20%22op%22%3A%20%22eq%22%2C%20%22value%22%3A%20%22x%22%7D%5D%7D",
+  "body": null
+ },
+ "status": 400,
+ "response": {
+  "error": "where: where path is not valid: 'title'",
+  "reason": "invalid"
+ }
+}

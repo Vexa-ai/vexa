@@ -1,0 +1,10 @@
+{
+ "title": "failed because the core did not answer",
+ "schema": "held-connections.schema.json#/$defs/failed",
+ "verdict": "accept",
+ "value": {
+  "status": "failed",
+  "reason": "core_unavailable",
+  "retry_after": 30
+ }
+}

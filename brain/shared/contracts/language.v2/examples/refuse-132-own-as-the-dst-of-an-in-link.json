@@ -1,0 +1,6 @@
+{
+  "title": "$own as the dst of an in link",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "refuse",
+  "value": {"op": "link", "src": "c", "dst": {"$own": "k"}, "kind": "in"}
+}

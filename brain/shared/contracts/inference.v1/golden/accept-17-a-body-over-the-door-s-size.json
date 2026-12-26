@@ -1,0 +1,11 @@
+{
+ "title": "a body over the door's size",
+ "schema": "inference.schema.json#/$defs/response",
+ "verdict": "accept",
+ "value": {
+  "http": 413,
+  "body": {
+   "detail": "Body too large"
+  }
+ }
+}

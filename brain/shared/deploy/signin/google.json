@@ -1,0 +1,14 @@
+{
+ "id": "google",
+ "name": "Google",
+ "type": "oauth",
+ "auth_url": "https://accounts.google.com/o/oauth2/v2/auth",
+ "token_url": "https://oauth2.googleapis.com/token",
+ "jwks_uri": "https://www.googleapis.com/oauth2/v3/certs",
+ "issuers": ["https://accounts.google.com", "accounts.google.com"],
+ "scope": "openid email profile",
+ "env": "BRAIN_GOOGLE_",
+ "domain_claim": "hd",
+ "domain_hint": "hd",
+ "picture_host": "googleusercontent.com"
+}

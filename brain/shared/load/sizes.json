@@ -1,0 +1,5 @@
+{
+  "small": {"people": 100, "records": 40, "team_records": 100},
+  "full": {"people": 1000, "records": 60, "team_records": 400},
+  "large": {"people": 10000, "records": 30, "team_records": 600}
+}

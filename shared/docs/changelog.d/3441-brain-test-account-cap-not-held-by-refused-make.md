@@ -1,0 +1,1 @@
+- **A test account refused for making too many this minute no longer counts against the cap.** With limits on, such a refusal held a place for two minutes, so the owner could be told the cap was reached with fewer test accounts than the cap.

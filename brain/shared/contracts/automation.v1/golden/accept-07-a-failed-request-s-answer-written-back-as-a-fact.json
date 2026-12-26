@@ -1,0 +1,13 @@
+{
+ "title": "a failed request's answer written back as a fact",
+ "schema": "automation.schema.json#/$defs/answer",
+ "verdict": "accept",
+ "value": {
+  "kind": "answer",
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "connection": "google-calendar",
+  "call": "events.list",
+  "status": "failed",
+  "reason": "timeout after 20 s"
+ }
+}

@@ -1,0 +1,335 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "brain core MCP tools",
+ "tools": {
+  "apply": {
+   "inputSchema": {
+    "properties": {
+     "commit_if_only": {
+      "type": "array"
+     },
+     "desired": {
+      "type": "array"
+     },
+     "dry_run": {
+      "type": "boolean"
+     },
+     "expect": {
+      "type": "string"
+     },
+     "manager": {
+      "type": "string"
+     },
+     "request_id": {
+      "pattern": "^[A-Za-z0-9._:-]{8,120}$",
+      "type": "string"
+     },
+     "revs": {
+      "type": "object"
+     },
+     "setup": {
+      "type": "object"
+     }
+    },
+    "required": [
+     "desired",
+     "manager",
+     "setup"
+    ],
+    "type": "object"
+   }
+  },
+  "batch": {
+   "inputSchema": {
+    "properties": {
+     "dry_run": {
+      "type": "boolean"
+     },
+     "ops": {
+      "items": {
+       "properties": {
+        "op": {
+         "enum": [
+          "install",
+          "node",
+          "edit",
+          "link",
+          "unlink",
+          "fact",
+          "alias",
+          "end",
+          "unend"
+         ]
+        }
+       },
+       "required": [
+        "op"
+       ],
+       "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "request_id": {
+      "pattern": "^[A-Za-z0-9._:-]{8,120}$",
+      "type": "string"
+     }
+    },
+    "required": [
+     "ops"
+    ],
+    "type": "object"
+   }
+  },
+  "call_tool": {
+   "inputSchema": {
+    "properties": {
+     "args": {
+      "type": "object"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   }
+  },
+  "find": {
+   "inputSchema": {
+    "properties": {
+     "body_bytes": {
+      "type": "integer"
+     },
+     "cursor": {
+      "type": "string"
+     },
+     "desc": {
+      "type": "boolean"
+     },
+     "ended": {
+      "type": "boolean"
+     },
+     "fields": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "held": {
+      "enum": [
+       "see",
+       "change"
+      ]
+     },
+     "held_by": {
+      "type": "string"
+     },
+     "in": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "lim": {
+      "type": "integer"
+     },
+     "max_bytes": {
+      "type": "integer"
+     },
+     "order": {
+      "type": "string"
+     },
+     "q": {
+      "type": "string"
+     },
+     "where": {
+      "type": "object"
+     }
+    },
+    "required": [],
+    "type": "object"
+   }
+  },
+  "get_node": {
+   "inputSchema": {
+    "properties": {
+     "body_from": {
+      "type": "integer"
+     },
+     "ended": {
+      "type": "integer"
+     },
+     "fact_kinds": {
+      "type": "string"
+     },
+     "facts_before": {
+      "type": "integer"
+     },
+     "facts_limit": {
+      "type": "integer"
+     },
+     "fields": {
+      "type": "string"
+     },
+     "grants_after": {
+      "type": "string"
+     },
+     "grants_ended": {
+      "type": "integer"
+     },
+     "grants_limit": {
+      "type": "integer"
+     },
+     "grants_via": {
+      "type": "integer"
+     },
+     "id": {
+      "description": "a node id (uuid)",
+      "type": "string"
+     },
+     "include": {
+      "type": "string"
+     },
+     "key": {
+      "type": "string"
+     },
+     "link_kind": {
+      "type": [
+       "string",
+       "integer"
+      ]
+     },
+     "links_after": {
+      "type": "string"
+     },
+     "links_ended": {
+      "type": "integer"
+     },
+     "links_limit": {
+      "type": "integer"
+     },
+     "max_bytes": {
+      "type": "integer"
+     },
+     "of": {
+      "type": "string"
+     },
+     "rev": {
+      "type": "integer"
+     },
+     "space": {
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   }
+  },
+  "get_nodes": {
+   "inputSchema": {
+    "properties": {
+     "fact_kinds": {
+      "type": "string"
+     },
+     "facts_limit": {
+      "type": "integer"
+     },
+     "fields": {
+      "type": "string"
+     },
+     "ids": {
+      "type": [
+       "string",
+       "array"
+      ]
+     },
+     "include": {
+      "type": "string"
+     },
+     "keys": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "link_kind": {
+      "type": [
+       "string",
+       "integer"
+      ]
+     },
+     "links_limit": {
+      "type": "integer"
+     },
+     "max_bytes": {
+      "type": "integer"
+     },
+     "of": {
+      "type": "string"
+     },
+     "space": {
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   }
+  },
+  "walk": {
+   "inputSchema": {
+    "properties": {
+     "cap": {
+      "type": "integer"
+     },
+     "cursor": {
+      "type": "string"
+     },
+     "depth": {
+      "type": "integer"
+     },
+     "dir": {
+      "enum": [
+       "out",
+       "in"
+      ]
+     },
+     "ended": {
+      "type": "integer"
+     },
+     "kind": {
+      "type": [
+       "string",
+       "integer"
+      ]
+     },
+     "lim": {
+      "type": "integer"
+     },
+     "node": {
+      "description": "a node id (uuid)",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "node"
+    ],
+    "type": "object"
+   }
+  },
+  "whoami": {
+   "inputSchema": {
+    "properties": {
+     "ended": {
+      "type": "integer"
+     }
+    },
+    "required": [],
+    "type": "object"
+   }
+  }
+ }
+}

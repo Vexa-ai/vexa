@@ -1,0 +1,18 @@
+{
+ "title": "a stream call for an owner, under their grant",
+ "schema": "broker.schema.json#/$defs/stream",
+ "verdict": "accept",
+ "value": {
+  "v": 1,
+  "stream_id": "66666666-6666-4666-8666-666666666666",
+  "connection": "example-feed",
+  "call": "items.live",
+  "args": {
+   "room": "abc-defg-hij"
+  },
+  "as": "22222222-2222-4222-8222-222222222222",
+  "grant": "88888888-8888-4888-8888-888888888888",
+  "after": 0,
+  "sent_at": "2026-11-27T16:00:00Z"
+ }
+}

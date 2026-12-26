@@ -1,0 +1,1183 @@
+# Default values for the Vexa Helm chart.
+#
+# The meeting services (gateway, admin-api, meeting-api, runtime, mcp, dashboard and more) and,
+# unless managed ones are set, postgres and redis. Recordings go to YOUR S3-compatible bucket
+# (`storage.s3`, required) — the chart runs no object store. The runtime
+# spawns the bot ON DEMAND (it is NOT a service here): with
+# runtime.backend=k8s it launches it as a Pod under its ServiceAccount/RBAC; with backend=docker
+# (compose/desktop) via the host docker socket. Images are the compose `vexaai/vexa-*` repos.
+#
+# Production overrides: set `global.imageTag` to a pinned YYMMDD-HHMM tag, fill `secrets`, set
+# `storage.s3`, and point `database`/`redisConfig` at managed infra (postgres.enabled=false /
+# redis.enabled=false).
+
+global:
+  imageTag: ""              # When set, overrides every service image tag (build-once promotion).
+  # What the gateway answers at GET /version. Empty = the chart's appVersion; name the release here
+  # when imageTag deploys another one. releaseRevision is an optional git revision shown beside it.
+  releaseVersion: ""
+  releaseRevision: ""
+  imagePullPolicy: Always
+  imagePullSecrets: []
+  clusterDomain: cluster.local
+
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  # Pod topology spread — applied to EVERY component Deployment (gateway, admin-api, meeting-api,
+  # runtime, dashboard). Empty by default → nothing rendered (single-node / k3s installs
+  # keep working unchanged). Each constraint you add here is stamped onto every component; when a
+  # constraint omits `labelSelector`, the chart injects THAT component's own pod selector
+  # (name + instance + component), so the constraint means "spread this component's replicas". A
+  # per-component `<component>.topologySpreadConstraints` overrides this global default for that one
+  # component. Use ScheduleAnyway (not DoNotSchedule) so a full/small cluster still schedules.
+  # Example — spread each component's replicas one-per-node, best-effort:
+  #   topologySpreadConstraints:
+  #     - maxSkew: 1
+  #       topologyKey: kubernetes.io/hostname
+  #       whenUnsatisfiable: ScheduleAnyway
+  topologySpreadConstraints: []
+  # How long a SYSTEM pod stays bound to a node that went NotReady/Unreachable before Kubernetes
+  # evicts it and schedules a replacement: the NoExecute tolerationSeconds for
+  # node.kubernetes.io/not-ready and node.kubernetes.io/unreachable, rendered by
+  # `vexa.systemTolerations` onto every component, stateful and Job pod after `tolerations` above.
+  # Empty (the default) leaves Kubernetes' own 300 s and renders nothing. Spawned bot and agent
+  # worker Pods never get it: their tolerations come from runtime.workloadScheduling /
+  # runtime.tolerations only, because a bot is one live meeting that a reschedule cannot resume.
+  # Example — leave a lost node after 30 s:
+  #   systemPods:
+  #     nodeLossTolerationSeconds: 30
+  systemPods:
+    nodeLossTolerationSeconds: ""
+  # Every Pod the chart renders runs under the container runtime's default seccomp profile, which
+  # Pod Security `restricted` requires (the requirements table, row K5). Third-party images
+  # (postgres, redis, pgbouncer) take only this profile from here, never a uid. Set
+  # `seccompProfile: null` to leave the choice to the node.
+  podSecurityContext:
+    seccompProfile:
+      type: RuntimeDefault
+  # Hardened defaults: block privilege escalation, drop all caps. Override per-component only if a
+  # workload genuinely needs a cap back.
+  #
+  # Who runs as root: gateway, admin-api, meeting-api (and the migrations Job), and mcp run as uid 10001 — their Dockerfile USER — and their pods also set runAsNonRoot with that
+  # uid (`vexa.nonRootPodSecurityContext`). The credential broker runs as 10001 and the dashboard as
+  # 1001, its Dockerfile USER. The runtime runs as 10001 on the k8s backend (it only calls the API server; 10001 is its
+  # Dockerfile USER) and as root on the docker backend, which holds the container engine (its pod asks
+  # for uid 0). shared/checks/release/tests/image-user.test.mjs holds each Dockerfile to this.
+  #
+  # `deliver` is the OpenShift switch, and it gates BOTH securityContext blocks (pod-level and
+  # container-level) on every workload this chart renders. It exists because the two platforms
+  # want opposite things and both are right:
+  #   deliver: true  (default) — PSA-restricted namespaces VALIDATE these fields, never inject
+  #     them, so a spec that omits them is refused. Every plain-Kubernetes install wants them.
+  #   deliver: false — OpenShift's `restricted-v2` SCC INJECTS them (measured on a real admitted
+  #     pod: runAsUser 1000920000, runAsNonRoot true, capabilities drop ALL, seccompProfile
+  #     RuntimeDefault, fsGroup set), and a spec that supplies its own securityContext is more
+  #     likely to be rejected than one that arrives bare. An OpenShift install
+  #     sets this false; nothing in this chart flips it for you.
+  # Substance is unchanged either way — what SCC injects is a superset of what is dropped here.
+  securityContext:
+    deliver: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+  # Corporate TLS inspection: your proxy re-signs every outbound HTTPS connection with your own root
+  # CA, so every Vexa Pod must trust it. Put the PEM (one or more certificates) in a ConfigMap OR a
+  # Secret in the release namespace and name it here:
+  #   oc create configmap corp-root-ca --from-file=ca.crt=<your-root-ca.pem>
+  #   --set global.extraCA.configMap=corp-root-ca
+  # Every Vexa Deployment and Job, and every bot Pod the runtime spawns, then mounts
+  # it read-only at /etc/vexa/extra-ca/ca.crt; an init container writes the image's system bundle plus
+  # your PEM into an emptyDir (/etc/vexa/ca-bundle/ca-bundle.crt, read-only to the app), and
+  # SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE, GIT_SSL_CAINFO and AWS_CA_BUNDLE point at that
+  # bundle, NODE_EXTRA_CA_CERTS at your PEM; the bot adds it to Chromium's own store. No root, no
+  # writable root filesystem: it runs under OpenShift restricted-v2. AWS_CA_BUNDLE is left out when
+  # storage.s3.caBundle names S3's own CA. Unset (the default) renders exactly as before.
+  # Infra Pods running third-party images (postgres, redis, pgbouncer, livekit) make no outbound
+  # HTTPS and are left as they are.
+  extraCA:
+    configMap: ""
+    secret: ""
+    key: ca.crt
+    # The bundle writer's image; empty = the runtime image (it carries the system bundle and a shell).
+    image: ""
+    # The bundle writer's own requests/limits (a quota that requires them on every container).
+    resources:
+      requests: {cpu: 10m, memory: 16Mi}
+      limits: {cpu: 100m, memory: 64Mi}
+
+# ---------- gateway-identity.v1: the gateway's signing keypair ----------
+# The gateway signs the identity it resolved onto every forward with an Ed25519 PRIVATE key;
+# meeting-api and the credential broker verify it with the PUBLIC key and cannot sign. The chart keeps
+# the private key in the `<release>-identity-signing-key` Secret (mounted by the gateway only) and the
+# public key in the `<release>-identity-public-key` ConfigMap, derived from it on every render.
+identity:
+  # Empty → GENERATED at install and kept across upgrades (read back from the release's Secret, which
+  # also survives an uninstall). Set it to a PKCS#8 PEM Ed25519 private key
+  # (`openssl genpkey -algorithm ed25519`) when a GitOps tool renders the chart with `helm template`,
+  # which cannot read the Secret back and would otherwise mint a new pair on every render.
+  # To rotate: delete the Secret, `helm upgrade`, then restart the gateway, meeting-api
+  # and the credential broker.
+  signingKey: ""
+  # Or keep the private key out of values: name a Secret holding it as `signing-key.pem`, and give
+  # its PEM public key (`openssl pkey -in signing-key.pem -pubout`) here — a render cannot read the
+  # Secret to derive it. Nothing is generated then; this is the shape for GitOps renders.
+  existingSecret: ""
+  publicKey: ""
+
+# subject-ticket.v1: one Ed25519 keypair per ticket producer (subject-ticket-keys.yaml). The gateway's
+# service door forwards a call that acts for a person only with a ticket the producer of that
+# person's fact signed: `meetings` (meeting-api), `mail` (the external flows
+# engine's mail intake). Each private key is mounted by its producer alone; the gateway holds the public
+# halves. Rendered only with flows.apiUrl.
+#   Empty → GENERATED at install and kept across upgrades (read back from the release's Secret,
+#   which also survives an uninstall). With `helm template` / GitOps set, per producer, either
+#   `signingKey` (`openssl genpkey -algorithm ed25519`) or `existingSecret` (a Secret holding it as
+#   `signing-key.pem`) plus `publicKey` (`openssl pkey -in signing-key.pem -pubout`); otherwise
+#   every render mints a new pair and tickets stop verifying until producer and gateway restart on
+#   the same render. To rotate one: delete its Secret, `helm upgrade`, restart that producer and
+#   the gateway.
+subjectTickets:
+  meetings:
+    signingKey: ""
+    existingSecret: ""
+    publicKey: ""
+  mail:
+    signingKey: ""
+    existingSecret: ""
+    publicKey: ""
+
+# ---------- Shared secrets ----------
+# Recommended: override via --set-file / external secret tooling, or point existingSecretName at a
+# Secret carrying these keys: ADMIN_API_TOKEN, INTERNAL_API_SECRET, TRANSCRIPTION_SERVICE_TOKEN,
+# VEXA_SERVICE_AUTHORITY_SECRET, VEXA_SYSTEM_WEBHOOK_SECRET, VEXA_SYSTEM_WEBHOOK_TARGET_SECRETS,
+# RUNTIME_API_TOKEN, REDIS_PASSWORD, NEXTAUTH_SECRET. READ_LOG_DATABASE_URL is optional.
+# The deployment profile, the same word the mcp and transcription services read. Anything but
+# `production` (including unset) is a development posture.
+vexaEnv: "development"
+# Unproven features (VEXA_FEATURES; meeting-api and the MCP read it). Empty — the
+# release default — switches every one OFF: absent from the MCP, refused by
+# their routes; their data stays. "all" switches every one on (a dev install); a comma list switches
+# on just those ("calls"); "all,-calls" takes one back. Rendered into mcp and meeting-api.
+features: ""
+secrets:
+  existingSecretName: ""
+  adminApiToken: ""                 # admin-api auth. Never a published value (the old default CHANGE_ME is
+                                    # refused). Empty → kept from this release's Secret, else generated;
+                                    # with existingSecretName, carry ADMIN_API_TOKEN.
+  internalApiSecret: ""             # REQUIRED, no default: the internal tier every service
+                                    # presents AND believes — `openssl rand -hex 32`
+  transcriptionServiceToken: ""     # funded STT token threaded into spawned bots
+  serviceAuthoritySecret: ""        # exact-byte HMAC secret; required only when meetingApi.serviceAuthorityConfig is set
+  systemWebhookSecret: ""           # exact-byte HMAC secret; required only when meetingApi.systemWebhookUrl is set
+  systemWebhookTargetSecrets: ""    # JSON {name: secret}, one own secret per meetingApi.systemWebhookTargets entry
+  readLogDatabaseUrl: ""            # postgresql:// address of a login that may only add rows to read_log; empty:
+                                    # meeting-api's own login. With existingSecretName, carry READ_LOG_DATABASE_URL.
+  mcpDelegationSecret: ""           # identity verifies delegation tokens (delegation.v1) with it. Generated at
+                                    # install like the one above; with existingSecretName, carry
+                                    # VEXA_MCP_DELEGATION_SECRET.
+  terminalSessionSecret: ""         # the session secret — identity mints the signed-in
+                                    # browser's SESSION credential only with it. Generated at install like
+                                    # the one above; with existingSecretName, carry VEXA_TERMINAL_SESSION_SECRET
+                                    # (optional: without it sign-in uses an ordinary key).
+  flowsServiceKey: ""               # an external flows engine's ONE credential (VEXA_FLOWS_SERVICE_KEY, 32+
+                                    # bytes): the engine and the gateway hold it, and it opens only the
+                                    # gateway's service door (8002, ClusterIP gateway-door), which forwards
+                                    # the calls on the flows allow-list. Flows holds no ADMIN_API_TOKEN and
+                                    # no INTERNAL_API_SECRET. Empty → kept from this release's Secret, else
+                                    # generated; with existingSecretName, carry VEXA_FLOWS_SERVICE_KEY
+                                    # (with flows.apiUrl: without it the door does not start).
+  redisPassword: ""                 # the chart redis's default-user password (REDIS_PASSWORD, 32+ URL-safe
+                                    # chars): the services connect with it, bots never see it.
+                                    # Empty → kept from this release's Secret, else generated; with
+                                    # existingSecretName, carry REDIS_PASSWORD.
+  runtimeApiToken: ""               # the runtime caller credential (RUNTIME_API_TOKEN, 32+ bytes): the
+                                    # runtime refuses every workload/schedule call without it; only
+                                    # meeting-api holds it. Empty → kept from this release's
+                                    # Secret, else generated; with existingSecretName, carry RUNTIME_API_TOKEN.
+  # Three keys that running bots depend on, one use each. Empty: an upgrade keeps the value the earlier
+  # release used (named on each line), and a new install generates one. Bots that are in a meeting
+  # then go on, through the upgrade and through the way back. Two keys may hold the same value.
+  # Whoever changes one does so while no bot runs.
+  meetingTokenSecret: ""            # signs the token each bot carries (MEETING_TOKEN_SECRET); earlier
+                                    # releases used ADMIN_API_TOKEN
+  botRedisPasswordSecret: ""        # each bot's Redis password is derived from it
+                                    # (BOT_REDIS_PASSWORD_SECRET); earlier: ADMIN_API_TOKEN
+  runtimeCallbackSecret: ""         # signs the runtime's events to meeting-api
+                                    # (RUNTIME_CALLBACK_SECRET); earlier: RUNTIME_API_TOKEN
+  existingSecretKeys:               # with existingSecretName: which key of your Secret holds each. The
+    meetingToken: ADMIN_API_TOKEN   # defaults are the keys it already has, so an upgrade needs nothing.
+    botRedisPassword: ADMIN_API_TOKEN
+    runtimeCallback: RUNTIME_API_TOKEN
+  livekitApiSecret: ""              # calls (livekit.enabled): the LiveKit API secret (32+ bytes) meeting-api
+                                    # signs room tokens with. Empty → kept from this release's
+                                    # Secret, else generated; with existingSecretName, carry LIVEKIT_API_SECRET.
+  mailSmtpPassword: ""              # the mail relay's AUTH password (VEXA_MAIL_SMTP_PASSWORD; see dashboard.mail)
+  nextauthSecret: ""                # dashboard sign-in signing secret (32+ bytes, never a published
+                                    # value). Empty → kept from this release's Secret, else generated;
+                                    # set it when rendering with `helm template` — `openssl rand -hex 32`
+
+# ---------- Shared backing config ----------
+database:
+  host: ""          # auto-filled when postgres.enabled=true, else REQUIRED
+  port: 5432
+  name: "vexa"
+  user: "postgres"
+  # The bundled database's password. Empty (the default): generated at install and kept across
+  # upgrades; an install still on the old published `postgres` is moved to a new one after its next
+  # upgrade (the postgres-password hook). Set it only with 32+ bytes (`openssl rand -hex 32`), and
+  # always when a GitOps tool renders the chart (it cannot read the existing Secret).
+  password: ""
+  # Or bring the credentials Secret yourself (keys POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD):
+  # the chart then renders none, never rotates it, and the bundled database and every service read
+  # this one. The shape for GitOps renders that keep the password out of values.
+  existingSecret: ""
+  sslMode: "disable"
+
+redisConfig:
+  url: ""           # auto-filled when redis.enabled=true, else REQUIRED
+  host: ""
+  port: 6379
+
+# Object storage — REQUIRED. meeting-api stores recordings in YOUR bucket on AWS S3 or any
+# S3-compatible store. The chart runs no object store and has no pod-local fallback: rendering
+# fails while endpoint, bucket or existingSecret is empty, and a stale `minio.enabled: true` (the
+# removed built-in MinIO) fails with the upgrade steps. The bucket must already exist; the chart
+# never creates it. Docs: https://docs.vexa.ai/deployment-kubernetes#object-storage
+#
+# storage.backend: azure puts the recordings in an Azure Blob container instead, gcs in a Google Cloud
+# Storage bucket. storage.s3 is then needed only for what else lives there: people's photos, the chat session store, saved bot sessions.
+storage:
+  backend: s3                 # s3 | azure | gcs
+  azure:
+    container: ""             # REQUIRED for azure, an existing container
+    # One of: a Secret holding the account's connection string, or the account's blob endpoint, reached
+    # with the Pod's workload identity (meetingApi.serviceAccountName and meetingApi.podLabels).
+    existingSecret: ""
+    connectionStringKey: AZURE_STORAGE_CONNECTION_STRING
+    accountUrl: ""            # https://<account>.blob.core.windows.net
+  gcs:
+    # REQUIRED for gcs, an existing bucket, reached as the Pod's Google service account (Workload
+    # Identity: meetingApi.serviceAccountName).
+    bucket: ""
+  s3:
+    endpoint: ""              # REQUIRED, a full URL: https://s3.eu-central-1.amazonaws.com
+    bucket: ""                # REQUIRED, an existing bucket
+    region: "us-east-1"       # SigV4 signing region; most S3-compatible stores accept us-east-1
+    # true: path-style requests (https://host/bucket/key).
+    # false: virtual-hosted style (https://bucket.host/key), which needs DNS for bucket.host.
+    forcePathStyle: true
+    # REQUIRED: a Secret you create in the release namespace, holding the access key pair:
+    #   kubectl -n vexa create secret generic vexa-s3 \
+    #     --from-literal=AWS_ACCESS_KEY_ID=… --from-literal=AWS_SECRET_ACCESS_KEY=…
+    existingSecret: ""
+    accessKeyIdKey: AWS_ACCESS_KEY_ID          # the Secret key holding the access key id
+    secretAccessKeyKey: AWS_SECRET_ACCESS_KEY  # the Secret key holding the secret access key
+    # A private CA for an https endpoint: name a ConfigMap OR a Secret in the release namespace (not
+    # both) and the key holding the PEM bundle. It replaces the default trust store for S3 calls.
+    # OpenShift: a ConfigMap labelled config.openshift.io/inject-trusted-cabundle=true receives the
+    # cluster's trusted bundle under the key ca-bundle.crt.
+    caBundle:
+      configMapName: ""
+      secretName: ""
+      key: ca.crt
+
+# Captured-signal tapes: a bot can tee its raw captured stream (audio, captions, speaker events) to
+# your bucket under signal/, for replaying a meeting when debugging transcription. OFF by default on
+# Kubernetes: nothing is taped unless you set captureSignal "true" here, or switch it on fleet-wide
+# (PUT /internal/settings/diagnostics) or for one account. It sets VEXA_CAPTURE_SIGNAL_DEFAULT on
+# admin-api and meeting-api; an explicit platform or per-user setting still wins over it.
+diagnostics:
+  captureSignal: "false"
+  # A tape is deleted this many days after it was stored, a promoted one after its own number. Empty: only the size
+  # budget deletes. Rendered as SIGNAL_TAPE_MAX_AGE_DAYS and SIGNAL_TAPE_PROMOTED_MAX_AGE_DAYS on meeting-api.
+  captureSignalMaxAgeDays: ""
+  captureSignalPromotedMaxAgeDays: ""
+  # For this many days the size budget deletes no tape, and the bucket may grow past it (SIGNAL_TAPE_KEEP_DAYS). The tape
+  # of a call that ended with a fault is marked to be kept for its own number (SIGNAL_TAPE_FAULT_DAYS). Empty: neither.
+  captureSignalKeepDays: ""
+  captureSignalFaultDays: ""
+  # The sentence that tells a meeting about its tape. While it is set, only a recorded meeting whose chat_notice was
+  # posted before anything was heard is taped, and the sentence is added to that notice (VEXA_CAPTURE_SIGNAL_NOTICE).
+  captureSignalNotice: ""
+  # The version of your terms an account must have accepted before its meetings are taped (POST /admin/users/{id}/terms).
+  # Quote it: a date without quotes is no text in YAML. VEXA_CAPTURE_SIGNAL_TERMS on admin-api and meeting-api.
+  captureSignalTerms: ""
+
+# Calendars (docs: /calendar-integration#enterprise-settings). Both are operator settings; no user
+# can change or widen them.
+calendar:
+  # Internal hosts and networks a calendar (ICS) feed may be served from — a feed inside your
+  # corporate network. Exact host names and CIDRs, comma-separated: "cal.corp.example, 10.20.0.0/16".
+  # Loopback, link-local/cloud metadata and other reserved ranges are never allowed (the services
+  # refuse to start on such an entry). Applies to calendar feeds only, never to webhooks.
+  internalFeedAllow: ""
+  # The largest calendar feed accepted, in bytes (10 MB). A provider's secret iCal address exports the
+  # whole calendar, past events included: raise it when a real calendar is refused as too large.
+  maxIcsBytes: 10485760
+  # Domains and addresses the calendar auto-join must never join, for every account: a meeting whose
+  # organiser, an invitee or the meeting link's host matches is skipped and marked on the meeting.
+  # "gated.example, ceo@partner.example". Each person can add their own (PUT /user/calendar).
+  autoJoinBlock: ""
+
+# ============ Components ============
+
+# The HTTP front door (compose: gateway → :8000).
+# The ONE MCP server (ADR-0037): the gateway relays /mcp here, and it serves the tools every
+# deployed domain declares to a person's own MCP client.
+mcp:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: vexaai/vexa-mcp
+    tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
+  service:
+    port: 8010
+  logLevel: "info"
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits:   { cpu: 500m, memory: 384Mi }
+  # Which MCP tools a caller is shown in tools/list and may call (vexa_mcp/visibility.py).
+  # allow: comma list for ordinary callers, empty = every registered tool (unchanged behaviour).
+  # deny: comma list nobody gets. cohort: people (ids, emails, @domain, *) shown every tool.
+  # An upgrade that must not change existing keys pins `allow` to the previous release's list.
+  tools:
+    allow: ""
+    deny: ""
+    cohort: ""
+  extraEnv: []
+
+# Who may open a connection to meeting-api and the runtime, and where the Pods the runtime spawns may
+# connect. meeting-api reads the person it acts for from a signed identity (gateway-identity.v1), and
+# this is the second wall: only the Pods that legitimately call it can reach it at all — the gateway,
+# the MCP service, the runtime and the meeting bots (their lifecycle callbacks and recording uploads).
+# The runtime admits meeting-api only. Spawned bots take no inbound connection and reach only
+# meeting-api, redis, DNS and addresses outside `privateCidrs`
+# (templates/network/workloads.yaml). Pods this chart does not render (an operator's own
+# services) are added with extraFrom, as NetworkPolicy `from` peers, and a bot's in-cluster
+# dependencies (an in-cluster STT or S3) with workloads.bot.extraEgress, as NetworkPolicy egress
+# rules. Inert without a CNI that enforces NetworkPolicy.
+networkPolicy:
+  enabled: true
+  # Where every Pod resolves names: the cluster DNS Pods, as NetworkPolicy peers, on these ports
+  # (UDP and TCP). The default selects kube-dns/CoreDNS in kube-system (kubeadm, kind, EKS, GKE, AKS,
+  # k3s). OpenShift: values-openshift.yaml selects openshift-dns on 5353. NodeLocal DNSCache: add
+  # `- ipBlock: {cidr: 169.254.20.10/32}`. An empty `to` allows these ports to any address.
+  dns:
+    to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kube-system
+        podSelector:
+          matchLabels:
+            k8s-app: kube-dns
+    ports: [53]
+  # A namespace-wide default-deny (both directions) with explicit allows for the chart's Pods
+  # (templates/network/namespace.yaml). It also denies every Pod in the namespace that is not
+  # the chart's, so install Vexa in a namespace of its own or give those Pods their own policies.
+  defaultDeny:
+    enabled: true
+  controlPlane:
+    # WHERE THE CHART'S PODS (all but postgres and redis) MAY CONNECT: DNS, each other, and the
+    # endpoints declared here, nothing else (requirements row N3).
+    #   - the object store (storage.s3.endpoint), on its port;
+    #   - an external database (postgres.enabled: false) on database.port, and an external Redis
+    #     (redis.enabled: false) on redisConfig.port;
+    #   - the Kubernetes API server, for the runtime and the postgres-password hook (apiServer);
+    #   - every entry of `egress`: the endpoints you configure, as CIDRs with their ports, e.g. your
+    #     speech-to-text, SMTP, Microsoft Graph and Google calendars, and webhook targets. Nothing outside them is reachable.
+    # An endpoint above with no CIDRs listed is reached on its port at any address outside
+    # egressExcept. anyAddress: true restores the rule before 0.13.4, any address outside
+    # egressExcept on any port.
+    anyAddress: false
+    egress: []
+    #   - {cidr: 203.0.113.10/32, ports: [443]}     # your speech-to-text
+    #   - {cidr: 198.51.100.0/24, ports: [587]}     # your SMTP relay
+    databaseEgress: []         # CIDRs of an external database, e.g. [10.20.0.5/32]
+    redisEgress: []            # CIDRs of an external Redis
+    storageEgress: []          # CIDRs of the object store
+    apiServer:
+      cidrs: []                # the API server's addresses (`kubectl get endpoints kubernetes -n default`)
+      ports: [443, 6443]
+    # Ranges "any address" never includes. The default keeps the chart's Pods off the cloud metadata
+    # range; empty it if a control-plane Pod authenticates through the metadata server (GKE Workload
+    # Identity, EKS Pod Identity), or add your private ranges to tighten it.
+    egressExcept:
+      ipv4: [169.254.0.0/16]
+      ipv6: ["fe80::/10"]
+    # More NetworkPolicy egress rules for the chart's Pods, rendered as written (a namespaceSelector
+    # for an in-cluster service in another namespace, a proxy).
+    extraEgress: []
+    # NetworkPolicy ingress rules added to every chart Pod — e.g. a Prometheus in another namespace.
+    extraIngress: []
+  postgres:
+    # More callers of the bundled database, as NetworkPolicy peers.
+    extraFrom: []
+  meetingApi:
+    extraFrom: []
+  runtime:
+    extraFrom: []
+  # admin-api admits the components that call it (the gateway, the dashboard, MCP and meeting-api).
+  # More callers here, as NetworkPolicy `from` peers. Applies under defaultDeny.
+  adminApi:
+    extraFrom: []
+  # The external flows engine's Pods (flows.apiUrl), as NetworkPolicy peers, e.g.
+  #   - {podSelector: {matchLabels: {app: flows}}}
+  #   - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: flows}}}
+  # They are admitted to the gateway's service door (8002) and to the credential broker, and the
+  # chart's Pods may connect to them. Empty, no Pod reaches the door while defaultDeny is on. An
+  # engine that keeps its tables in this chart's Postgres also needs networkPolicy.postgres.extraFrom.
+  flows:
+    peers: []
+  workloads:
+    # Ranges a workload may not reach except through the rules above: the cluster's Pod and Service
+    # networks, nodes and the cloud metadata endpoint all sit in them. Add your cluster's ranges if
+    # they are outside these.
+    privateCidrs:
+      ipv4: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8]
+      ipv6: ["fc00::/7", "fe80::/10", "::1/128"]
+    ipv6: true
+    bot:
+      extraEgress: []
+
+gateway:
+  enabled: true
+  replicaCount: 2
+  # Annotations on the gateway Deployment's own metadata (e.g. argocd.argoproj.io/sync-wave for a
+  # GitOps install). Empty renders no annotations block.
+  deploymentAnnotations: {}
+  image:
+    repository: vexaai/vexa-gateway
+    tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""              # sha256:<64 hex>; needs image.tag and global.imageTag empty
+  service:
+    type: ClusterIP
+    port: 8000
+    nodePort: ""
+  logLevel: "info"
+  # fastapi-guard edge layer: per-IP throttle + auto-ban at the gateway edge.
+  # ON by default with generous limits (600 req/min per IP); set enabled: false to opt out.
+  guard:
+    enabled: true
+    # Also guards /ws connects: the same address lists, settings and ban store, and a rate limit of its
+    # own. With enabled: false it still works, with its state in process.
+    wsEnabled: false
+    enableRedis: true         # reuse REDIS_URL for guard state (vexa:guard: namespace)
+    rateLimitRpm: 600         # per-IP requests per minute (0 disables rate limiting)
+    rateLimitWindow: 60
+    # Ban an IP that keeps exceeding the rate limit, on HTTP and /ws alike. Turn it on only when each
+    # caller has its own client IP (trustedProxies set behind an ingress). Off, /ws still bans on /ws alone.
+    autoBanRateLimit: false
+    autoBanThreshold: 10
+    autoBanDuration: 3600
+    # Comma-separated IPs or CIDR ranges. An invalid entry stops the start and is named.
+    ipWhitelist: ""           # allow-list: when set, every IP not listed is refused (403)
+    ipBlacklist: ""           # IPs/CIDRs to block (403)
+    trustedProxies: ""        # IPs/CIDRs whose X-Forwarded-For is trusted for client-IP resolution
+    trustXForwardedProto: false
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits:   { cpu: 500m, memory: 512Mi }
+  extraEnv: []
+  # Per-component override of global.topologySpreadConstraints (same shape). Omit `labelSelector`
+  # and the gateway's own pod selector is injected — spread gateway replicas across nodes:
+  #   topologySpreadConstraints:
+  #     - maxSkew: 1
+  #       topologyKey: kubernetes.io/hostname
+  #       whenUnsatisfiable: ScheduleAnyway
+
+# Identity / tokens (compose: admin-api → :8001).
+adminApi:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: vexaai/vexa-admin-api
+    tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
+  service:
+    type: ClusterIP
+    port: 8001
+  logLevel: "info"
+  # fastapi-guard edge layer: per-IP throttle + auto-ban at the gateway edge.
+  # ON by default with generous limits (600 req/min per IP); set enabled: false to opt out.
+  guard:
+    enabled: true
+    wsEnabled: false          # optional /ws connect guard (in-memory, per-process; opt-in)
+    enableRedis: true         # reuse REDIS_URL for guard state (vexa:guard: namespace)
+    rateLimitRpm: 600         # per-IP requests per minute (0 disables rate limiting)
+    rateLimitWindow: 60
+    autoBanThreshold: 10
+    autoBanDuration: 3600
+    ipWhitelist: ""           # comma-separated IPs that bypass the guard
+    ipBlacklist: ""           # comma-separated IPs to block (403)
+    trustedProxies: ""        # comma-separated trusted proxy IPs (enables X-Forwarded-For)
+    trustXForwardedProto: false
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits:   { cpu: 500m, memory: 512Mi }
+  # Who may sign in besides existing users and admins (VEXA_SIGNIN_ALLOW). It decides for the dashboard
+  # too; with no list, dashboard.allowRegistrations decides who gets an account there:
+  # comma-separated exact addresses and @domain entries, e.g. "@example.com,alice@example.org".
+  # `@example.com` admits everyone at exactly that domain (a subdomain needs its own entry).
+  # Empty = nobody new once an admin exists. A non-empty list also means only these addresses may
+  # sign in or claim the admin role while nobody has. The admin can add more through the
+  # API; the effective list is both.
+  signinAllow: ""
+  # The administrators (VEXA_ADMIN_EMAILS): comma-separated full addresses. They may always sign in
+  # and are the admins; naming them closes the admin claim. Left empty, the first admin claims the
+  # instance with the one-time code admin-api logs at boot (kubectl logs -l
+  # app.kubernetes.io/component=admin-api | grep -A4 'ADMIN CLAIM CODE'). Only admin-api
+  # reads it.
+  adminEmails: ""
+  # The ADMIN ACCOUNT (VEXA_ADMIN_ACCOUNT): one fresh address that is nobody's everyday account, e.g.
+  # "admin@example.com". It is the only account that writes the company layer `_global` (its files,
+  # flows, POLICIES.md) and it has nothing else — no desk, no shared workspaces, no meetings. Set it,
+  # roll admin-api, then sign in AS that address. An address that
+  # already signed in as an everyday account is never turned into the admin account. Empty = nobody
+  # writes `_global` (everybody reads it).
+  adminAccount: ""
+  # People's photos (UI 15g): admin-api keeps them in storage.s3's bucket under person-photos/, with
+  # its OWN key pair, never the recordings key. Make a key limited to <bucket>/person-photos/*
+  # (s3:ListBucket with prefix person-photos/*, s3:GetObject, s3:PutObject, s3:DeleteObject), put it in
+  # a Secret and name it here:
+  #   kubectl -n vexa create secret generic vexa-photos-s3 \
+  #     --from-literal=AWS_ACCESS_KEY_ID=… --from-literal=AWS_SECRET_ACCESS_KEY=…
+  # Empty ⇒ no photos (initials); photos already stored stay in the bucket and show again once a key
+  # is named. Rendering refuses storage.s3.existingSecret here.
+  photos:
+    existingSecret: ""
+    accessKeyIdKey: AWS_ACCESS_KEY_ID
+    secretAccessKeyKey: AWS_SECRET_ACCESS_KEY
+  extraEnv: []
+
+# Meetings + recordings (compose: meeting-api → :8080).
+meetingApi:
+  enabled: true
+  replicaCount: 2
+  # Keep the process alive briefly after Kubernetes marks the Pod terminating. This gives
+  # EndpointSlice/kube-proxy enough time to stop routing fresh connections to the old IP before
+  # Uvicorn exits; it is especially important when multiple co-located replicas disappear.
+  preStopDelaySeconds: 5
+  terminationGracePeriodSeconds: 30
+  image:
+    repository: vexaai/vexa-meeting-api
+    tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
+  service:
+    type: ClusterIP
+    port: 8080
+  # An existing ServiceAccount for the Pod, and labels to add to it: what a cloud's workload identity
+  # needs (storage.azure.accountUrl, storage.gcs). Empty = the namespace's default account, no labels.
+  serviceAccountName: ""
+  podLabels: {}
+  defaultBotName: "Vexa"    # the bot's display name; used when a request omits bot_name, so this is what
+                            # participants see. Blank it to get the service's VexaBot-{random}.
+  transcriptionServiceUrl: ""   # STT endpoint the spawned bot transcribes against (empty: a bot asked for a
+                                # transcript is refused with 503 unless its person saved an endpoint of
+                                # their own; a request with transcribe_enabled=false records only)
+  # The deployment's default transcription language (docs: /how-to/transcription-language). Used by
+  # every bot whose request and person set none. transcriptionLanguage: one code ("de"), or "" for
+  # none. transcriptionAllowedLanguages: the codes detection is restricted to (["de", "en"]); when
+  # both are set the language must be in the list and is the fallback for a window detected outside
+  # it. A value meeting-api refuses stops its boot, naming the fix.
+  transcriptionLanguage: ""
+  transcriptionAllowedLanguages: []
+  # Meeting servers inside your network a bot may join — an on-prem Jitsi, a Zoom front door on the
+  # corporate network. Exact host names and CIDRs, comma-separated: "jitsi.corp.example, 10.20.0.0/16".
+  # Without an entry a bot's meeting URL must resolve to public addresses, and the bot's browser is
+  # held to the same rule. Loopback, link-local/cloud metadata and reserved ranges are never allowed
+  # (meeting-api refuses to start on such an entry). Rendered as VEXA_MEETING_HOST_ALLOW.
+  meetingHostAllow: ""
+  # Erase a meeting's transcript, recordings and raw capture this many days after it ended. Those
+  # already older go first, from the first sweep on. Empty: nothing is erased by age. A meeting under a
+  # legal hold stays. Rendered as MEETING_RETENTION_DAYS.
+  retentionDays: ""
+  # Optional service-authority.v1 adapter JSON. Empty preserves stock OSS allow-all. A configured
+  # authority must use failure_policy=closed and mode=enforce|observe
+  # (continuation_on_unavailable=stop|continue is optional, default continue); the secret lives under
+  # secrets.serviceAuthoritySecret or the existing Secret key VEXA_SERVICE_AUTHORITY_SECRET.
+  serviceAuthorityConfig: ""
+  # Optional boot-frozen operator callback for terminal meeting facts. This is separate from
+  # customer webhook configuration; private HTTP requires the explicit deployment opt-in.
+  systemWebhookUrl: ""
+  systemWebhookAllowPrivateHttp: "false"
+  systemWebhookTimeoutSeconds: "10"
+  # Further operator callbacks (JSON list, credential-free): [{"name":"brain","url":"https://…"}];
+  # each name's secret goes in secrets.systemWebhookTargetSecrets.
+  systemWebhookTargets: ""
+  # The read log (docs: /how-to/read-log): a row when a meeting, transcript or recording is opened. Rendered as
+  # READ_LOG_ENABLED, READ_LOG_STRICT and READ_LOG_KEEP_DAYS. A database login that may only add rows goes in
+  # secrets.readLogDatabaseUrl.
+  readLog:
+    enabled: false
+    strict: false                   # true: a read whose row cannot be written is refused
+    keepDays: ""                    # after how many days a row is removed; empty: never
+  # Voice notes (docs: /minutes/voice-notes). The longest note, in seconds of audio
+  # (VOICE_NOTE_MAX_DURATION_SEC), and how long a note's bot waits with neither audio nor Stop
+  # before it ends the note (VOICE_NOTE_IDLE_TIMEOUT_SEC).
+  voiceNoteMaxDurationSeconds: "1800"
+  voiceNoteIdleTimeoutSeconds: "120"
+  # Whether POST /bots may ask for each participant's live sound, sent to the address the account saved
+  # (VEXA_PARTICIPANT_AUDIO; docs: /how-to/participant-audio).
+  participantAudio: "false"
+  # Whether POST /bots takes chat_leave_out_words on Zoom, where it is not measured in live meetings yet
+  # (VEXA_ZOOM_LEAVE_OUT; docs: /how-to/send-a-bot).
+  zoomLeaveOut: "false"
+  # Calls (docs: /minutes/calls; only used when livekit.enabled): a call's limits, and whether the
+  # person starting a call may start it untranscribed (CALL_TRANSCRIPTION_SWITCHABLE), and whether
+  # the sound of a shared screen is transcribed too (CALL_TRANSCRIBE_SHARED_SCREEN).
+  # ownServers needs no livekit.enabled, but the credential broker with bot accounts, which keeps the
+  # person's LiveKit keys: whether a person may have rooms of a LiveKit server of their own
+  # transcribed (CALL_OWN_SERVERS; docs: /how-to/own-livekit).
+  calls:
+    maxDurationSeconds: "14400"
+    emptyGraceSeconds: "30"
+    firstJoinTimeoutSeconds: "30"
+    maxParticipants: "50"
+    transcriptionSwitchable: "false"
+    transcribeSharedScreen: "true"
+    ownServers: "false"
+  # Authenticated-bot mode (deployment-scoped; docs: /authenticated-bots): botAuthenticated "true"
+  # makes every spawned bot restore the provisioned browser session and join signed-in. The BOT_S3
+  # values are the bots' READ-ONLY userdata-store pair (create it in your object store with
+  # s3:ListBucket on the prefix and s3:GetObject on <prefix>/* — nothing else), never the deployment's
+  # admin S3 creds: meeting-api refuses to spawn when either half equals the S3 credentials it holds.
+  # A bot's rotated session comes back through meeting-api, which writes it with ITS S3 credentials
+  # (the s3 existingSecret) at botS3Endpoint/botS3Bucket — those must be able to write the prefix.
+  botAuthenticated: "false"
+  botUserdataS3Path: ""
+  botS3Endpoint: ""
+  botS3Bucket: ""
+  botS3AccessKey: ""
+  botS3SecretKey: ""
+  # Read the bots' pair from a Secret instead of values (a GitOps install keeps no credential in
+  # values). When set, botS3AccessKey/botS3SecretKey are ignored.
+  botS3ExistingSecret: ""
+  botS3AccessKeyKey: BOT_S3_ACCESS_KEY
+  botS3SecretKeyKey: BOT_S3_SECRET_KEY
+  logLevel: "info"
+  resources:
+    requests: { cpu: 200m, memory: 512Mi }
+    limits:   { cpu: 1000m, memory: 1Gi }
+  extraEnv: []
+  # Per-component override of global.topologySpreadConstraints (same shape). Omit `labelSelector`
+  # and the meeting-api's own pod selector is injected. See global.topologySpreadConstraints.
+  # topologySpreadConstraints: []
+
+# Runtime kernel — spawns bot workloads (compose: runtime → :8090).
+runtime:
+  enabled: true
+  # backend selects the spawn substrate (runtime __main__._build_backend):
+  #   k8s    → Pods through the API server under the runtime SA/RBAC (this chart's RBAC). The real cloud path.
+  #   docker → host /var/run/docker.sock (single-node k3s fallback; mounts the socket — see below).
+  #   process→ child processes (no containers).
+  backend: "k8s"
+  replicaCount: 1               # keep at 1 unless backend=k8s (Redis is the state-of-record)
+  image:
+    repository: vexaai/vexa-runtime
+    tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
+  service:
+    type: ClusterIP
+    port: 8090
+  # The image the runtime spawns: the bot (published ~3.6GB, a reference, never built by this chart).
+  browserImage: ""            # empty → follows global.imageTag (fallback vexaai/vexa-bot:v<appVersion>)
+  logLevel: "info"
+  speakerStream:
+    minAudioSec: ""
+    submitIntervalSec: ""
+    confirmThreshold: ""
+    maxBufferSec: ""
+    idleTimeoutSec: ""
+    minFinalAudioSec: ""
+    sttTimeoutSec: ""
+    # BOT_TRANSCRIPTION_LATENCY: "" = fast drafts + reconfirmation (default); "standard" = confirm-on-agreement; "low" = fast even without reconfirmation.
+    latencyProfile: ""
+    # "strict" = also drop STT segments decoded with low confidence (BOT_STT_CONFIDENCE_FILTER); "" = off.
+    confidenceFilter: ""
+    # Show fast, then reconfirm (BOT_TRANSCRIPT_RECONFIRM_SEC): "" = 10 s; "0" = off.
+    reconfirmSec: ""
+    # Test a speaker's detected language again every so many seconds (BOT_LANGUAGE_RECHECK_SEC, at least 10);
+    # "" = keep the first one for the meeting.
+    languageRecheckSec: ""
+    # Teams and Zoom: ms of speech without a detected start before the bot opens a turn itself
+    # (VEXA_MISSED_OPEN_MS); "" = 12000.
+    missedOpenMs: ""
+  # VEXA_CAPTURE_SIGNAL_MAX_BYTES: the size at which a bot stops writing its captured-signal tape, as a
+  # string ("262144000"); "" = 250 MiB.
+  captureSignalMaxBytes: ""
+  # VEXA_CAPTURE_SIGNAL_PART_BYTES: the size of the parts in which a bot sends the tape's sound during the
+  # meeting, as a string of at least "1048576"; "" = whole, at the end.
+  captureSignalPartBytes: ""
+  # VEXA_SCREENSHOT_DIR: the folder in the bot container for the pictures of a join; "" = /app/storage/screenshots.
+  screenshotDir: ""
+  # BOT_STT_HOTWORDS: names and domain words sent as hotwords with every bot transcription request
+  # (e.g. "Robin, review queue, pull request"). "" = none.
+  sttHotwords: ""
+  # BOT_STT_PROMPT: a fixed opening for the prompt of every bot transcription request. "" = none.
+  sttPrompt: ""
+  # The speech of bots started with voice_agent_enabled: true (POST /bots/{platform}/{id}/speak).
+  # Empty = bots say no text; whether they may play audio is `enabled` below.
+  tts:
+    serviceUrl: ""              # TTS_SERVICE_URL: an OpenAI-compatible TTS base URL (24 kHz mono PCM)
+    voice: ""                   # TTS_VOICE: the voice when a request names none; empty = alloy
+    existingSecret: ""          # a Secret holding the TTS credential under tokenKey; empty = none sent
+    tokenKey: TTS_API_TOKEN
+    # VEXA_BOT_VOICE on meeting-api: whether bots may speak at all. Empty = only with a serviceUrl. "true" = also without one,
+    # to play your own audio. Off, POST and DELETE .../speak answer 409.
+    enabled: ""
+  # Active-phase remote-audio silence window. Empty uses the bot's 10-minute default.
+  aloneSilenceWindowMs: ""
+  # How long a Zoom, Teams or Jitsi bot that has heard nobody yet waits, in milliseconds, as a quoted string. Empty uses the
+  # bot's 15-minute default.
+  neverHeardWindowMs: ""
+  # How long silence may last, in milliseconds as a quoted string, while the meeting page names somebody besides the bot
+  # (Teams, Google Meet). Empty or "0" keeps it off; when on, from 600000 to 7200000.
+  peopleStillHereWindowMs: ""
+  # Longest time a bot stays in one meeting, in milliseconds, as a quoted string. Empty uses the bot's 4-hour default.
+  maxActiveMs: ""
+  # Google Meet refuses some anonymous knocks at random; the bot knocks again on the same page.
+  # Empty = the bot's default. Applies to bots spawned after the runtime restarts with the change.
+  googleMeetKnock:
+    # VEXA_GOOGLE_JOIN_MAX_KNOCKS: knocks per join, 1..20 (default 10).
+    maxKnocks: ""
+    # VEXA_GOOGLE_REKNOCK_BACKOFF_MS: extra wait in ms before knocks 2..n, comma-separated (default none).
+    reknockBackoffMs: ""
+    # VEXA_GOOGLE_REKNOCK_WIPE: "1" wipes the guest's Google cookies and storage before a re-knock (default off).
+    reknockWipe: ""
+  # VEXA_GOOGLE_ACCEPT_RECORDING_NOTICE: "1" lets bots accept Google Meet's notice that it is recording or
+  # transcribing the call. Where the meeting requires consent, that click gives it. "" = off.
+  googleMeetAcceptRecordingNotice: ""
+  # Teams CSRC transport-sensor inactivity window (ms). Empty uses the bot's measured 800 ms.
+  csrcInactiveMs: ""
+  # "off" = a guest bot in a Teams call that gives it no sound stream does not ask once more to enter, on a second page.
+  teamsSecondEntry: ""
+  # "false" = the bot's browser does not hide from meeting pages that it is automated. Empty: it does.
+  hideAutomation: ""
+  # Screen recording: "true" = every meeting that is recorded also gets its picture. Off by default.
+  # The video encoder's CPU comes on top of the bot profile's request.
+  recordVideo: ""
+  recordVideoCodec: ""   # h264 (default) | hevc | vp9 | av1
+  videoHwaccel: ""       # none (default) | vaapi | nvenc
+  # "true" = a finished meeting keeps the names the bot saw and when each was shown speaking.
+  retainParticipants: ""
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits:   { cpu: 500m, memory: 768Mi }
+  # Sizing for the Pods the runtime SPAWNS (backend=k8s) — NOT `runtime.resources` above, which sizes
+  # the runtime Deployment itself. Namespace policy commonly REQUIRES every container to declare CPU
+  # and memory requests AND limits (a ResourceQuota naming requests.cpu/limits.memory, or a restricted
+  # OpenShift project); a spawned Pod that declares none is rejected at admission and the meeting
+  # never starts (#1005).
+  #
+  # A meeting bot is a Chromium browser + capture pipeline. runtime.v1 carries ONE value per
+  # dimension, so each value sets BOTH the request and the limit (Guaranteed QoS). The one separate
+  # knob is meetingBot.cpuLimit: a
+  # CPU limit above the bot's cpu request, so a bot bursts onto a node's idle cores while the
+  # scheduler still packs on the request. It makes the bot Pod Burstable rather than Guaranteed.
+  #
+  # The defaults below are conservative and sized to fit a small dev cluster. RAISE THEM for real
+  # meetings: memoryMb is a hard ceiling, and a bot that exceeds it is OOM-killed mid-meeting (before
+  # #1005 nothing was enforced, so bots ran unbounded). Set the values to "" to emit no
+  # resources at all and keep exactly the pre-#1005 unbounded behaviour.
+  workloadResources:
+    meetingBot:
+      cpu: 1                    # cores → requests/limits cpu: 1000m
+      cpuLimit: ""              # cores → limits cpu only, at least cpu; "" ⇒ the limit equals cpu
+      memoryMb: 2048            # MiB   → requests/limits memory: 2048Mi
+    discordBot:                 # no browser: far smaller than a meeting bot
+      cpu: 0.5                  # cores → requests/limits cpu: 500m
+      memoryMb: 512             # MiB   → requests/limits memory: 512Mi
+  # Placement for the Pods the runtime SPAWNS (backend=k8s), e.g. bots on
+  # their own tainted pool, pulled with a private registry's Secret, at a priority below the
+  # workloads they must never displace. Rendered as RUNTIME_K8S_BOT_*
+  # and validated by the runtime at boot (a malformed value stops the boot by name). Callers cannot
+  # set any of this: it is the runtime's own configuration, never part of a workload spec.
+  #   nodeSelector / tolerations — when set, REPLACE runtime.nodeSelector / runtime.tolerations
+  #     (and so global.*) for bots; empty keeps those, exactly as before.
+  #   priorityClassName — a PriorityClass you create; Kubernetes' own system-* classes are refused.
+  #   imagePullSecrets — Secret names (or {name: …}) in this namespace. When set they replace the
+  #     ServiceAccount's own pull secrets on these Pods (Kubernetes adds the ServiceAccount's only to
+  #     a Pod that names none).
+  #   schedulerName — a scheduler you run (e.g. a bin-packing profile); "" ⇒ default-scheduler.
+  # Empty everywhere (the default) renders nothing new on the Pods.
+  workloadScheduling:
+    # Tolerations with no key (they tolerate every taint) or for control-plane/system taints
+    # (node-role.kubernetes.io/control-plane, …/master, CriticalAddonsOnly) are refused at the
+    # runtime's boot unless this is true — in runtime.tolerations / global.tolerations too.
+    allowBroadTolerations: false
+    meetingBot:
+      nodeSelector: {}
+      tolerations: []
+      priorityClassName: ""
+      imagePullSecrets: []
+      schedulerName: ""
+      # Linux capabilities a bot's containers keep; every other one is dropped. null keeps the
+      # profile's own (none); [] keeps none.
+      capabilities: null
+  # Chromium's sandbox for meeting bots. The bot's browser renders pages nobody here controls, and
+  # its sandbox is built on user namespaces, which the container runtime's default seccomp profile
+  # refuses. With this on, bot Pods (non-root) run under a Localhost profile that allows them for
+  # the bot's container only: Docker Engine's default profile plus that one rule
+  # (vexa_runtime/backends/process/seccomp-userns.json in the runtime image; Apache-2.0, see shared/docs/licenses/THIRD_PARTY_LICENSES.md).
+  # Off: RuntimeDefault, and each bot logs that its browser runs without its sandbox.
+  botSandbox:
+    enabled: true
+    # The profile as bot Pods name it, under the kubelet's seccomp root.
+    localhostProfile: vexa/seccomp-userns.json
+    # A DaemonSet (the runtime image, root, no capabilities, read-only root filesystem) writes the
+    # profile to <kubeletSeccompDir>/<localhostProfile> on every node bots may run on, through a
+    # hostPath. It needs a namespace that admits a hostPath volume (Pod Security "privileged"; not
+    # "baseline"/"restricted"). Turn it off where node files are managed elsewhere — on OpenShift a
+    # MachineConfig, or the Security Profiles Operator (then set localhostProfile to the path it
+    # installs, operator/<namespace>/<name>.json) — and see the chart README for the SCC bot Pods need.
+    installer:
+      enabled: true
+      # Namespace the installer DaemonSet renders into. "" = the release namespace. Set it to a
+      # separate namespace labelled Pod Security "privileged" (created by the cluster admin) so the
+      # namespace the services and bots run in keeps "baseline"/"restricted": the hostPath writer is
+      # the only Pod that needs it, and it never shares a namespace with the runtime's pods:create.
+      namespace: ""
+      kubeletSeccompDir: /var/lib/kubelet/seccomp
+      resources:
+        requests: { cpu: 5m, memory: 16Mi }
+        limits:   { cpu: 50m, memory: 64Mi }
+  # The name of a ConfigMap you create in the release's namespace, holding one file: the keys a meeting bot
+  # trusts for signed bundles, in the form of meetings/bot/hot/keys.json. Each bot gets it in place of the
+  # list in its image, which is empty as published. The runtime may read this one ConfigMap and no other.
+  # "" = bots keep their image's list, and the runtime reads no ConfigMap.
+  botKeysConfigMap: ""
+  # Per-component override of global.topologySpreadConstraints (same shape). Applies to the runtime
+  # Deployment's OWN pods (not the bot Pods it spawns — those carry runtime.tolerations/
+  # nodeSelector via the RUNTIME_K8S_* env below). Omit `labelSelector` and the runtime's own pod
+  # selector is injected. See global.topologySpreadConstraints.
+  # topologySpreadConstraints: []
+  # Scheduling for the Pods the runtime SPAWNS (backend=k8s). A spawned bot Pod is NOT a
+  # child of the runtime Deployment, so it does NOT inherit global.nodeSelector/global.tolerations —
+  # on an all-tainted pool (dedicated / spot / GPU node pools) every spawn strands Pending and the
+  # meeting silently fails (#673). By DEFAULT (leave these unset) spawned Pods inherit the runtime's
+  # own constraints — global.tolerations / global.nodeSelector — so they schedule wherever the runtime
+  # itself can, with zero operator action. Set these ONLY to send spawned workloads to a DIFFERENT
+  # pool than the kernel (e.g. GPU bots): they are passed to the backend as RUNTIME_K8S_TOLERATIONS /
+  # RUNTIME_K8S_NODE_SELECTOR (JSON) and stamped onto every spawned Pod's spec.
+  # tolerations: []            # override global.tolerations for spawned Pods (list of toleration objects)
+  # nodeSelector: {}           # override global.nodeSelector for spawned Pods (node-label map)
+  extraEnv: []
+
+# ---------- Connections: the credential broker (credential-broker.v1, ADR-0040) ----------
+# Holds the sign-ins saved for meeting bots and uses them without handing a credential over.
+# meeting-api signs as the `bots` role (bot accounts); a NetworkPolicy admits only its callers, and
+# no Pod the runtime spawns ever mounts a key.
+credentialBroker:
+  enabled: true
+  image:
+    repository: vexaai/vexa-credential-broker
+    tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
+  service:
+    type: ClusterIP
+    port: 8100
+  # Two keys: bots.key (the role key meeting-api signs with) and store.key (64 hex characters, the
+  # local store's AES-256 key). Empty existingSecret: the chart generates them on first
+  # install and keeps them across upgrades (lookup + resource-policy keep). With `helm template`
+  # pipelines (GitOps) lookup sees nothing and would mint new keys every render — create the
+  # Secret yourself and name it here instead. Losing store.key makes every saved sign-in
+  # unreadable; losing bots.key only breaks requests until both sides hold the new one.
+  # routes=own adds agent.key, human.key and one key for each of own.handOuts.
+  existingSecret: ""
+  # What the broker serves (VEXA_CONNECTIONS_ROUTES). `bots`: bot accounts, for meeting-api. `own`: those, and a person's connections,
+  # Git credentials and the outbound-mail password, for a service of your own that signs the calls with the keys of this Secret
+  # (broker/vexa_broker/own_caller/README.md). It needs botAccounts.
+  routes: bots
+  own:                          # routes=own only
+    # The roles that may be handed a secret, each with its key: git (Git tokens and deploy keys), sensors (calendar changes and the
+    # outbound-mail password). A role left out is off.
+    handOuts: [git, sensors]
+    # Who may open a connection beside meeting-api: NetworkPolicy peers, e.g. - podSelector: {matchLabels: {app: my-service}}
+    # Taken as written: an empty podSelector admits every Pod of the namespace, and the keys alone then guard the routes.
+    callers: []
+  google:                       # routes=own only: Gmail and Google Calendar consent; needs productRedirect
+    clientId: ""
+    clientSecret: ""            # stored in the keys Secret as google-client-secret
+  productRedirect: ""           # routes=own only: https://<your site>/api/auth/callback/google
+  store:
+    backend: local              # local | openbao
+    # The broker's state: connection metadata, audit, and (backend=local) the encrypted store.
+    # One replica writes it, so the Deployment is pinned to replicas: 1 with Recreate.
+    size: 1Gi
+    storageClassName: ""
+  openbao:                      # backend=openbao only: an OpenBao/Vault KV v2 you run
+    address: ""                 # https://openbao.example:8200 (https across hosts)
+    mount: connections
+    tokenSecret: ""             # a Secret with key `token`, policy create/update/read on <mount>/data/*
+  # Bot accounts (ADR-0049): meeting-api keeps saved signed-in browser profiles here, signing as the
+  # `bots` role with bots.key. False runs no broker; its volume and keys stay.
+  botAccounts: true
+  # A broker that runs elsewhere, a brain's own for example: its http(s) address. This chart then runs none, meeting-api calls that
+  # one, and existingSecret must name a Secret with the bots.key that broker was given. Its volume and generated keys stay here, for
+  # carrying the accounts over and back. meeting-api needs a way to it: networkPolicy.controlPlane.extraEgress, e.g.
+  #   - {to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: brain}}}], ports: [{port: 8100, protocol: TCP}]}
+  externalUrl: ""
+  # Hosts the bot-account sign-in browser may reach beside the platform's own (meeting-api
+  # VEXA_BOT_SIGNIN_EXTRA_HOSTS): a company identity provider, e.g. "adfs.bank.example" or
+  # "adfs.bank.example,login.bank.okta.com". Comma-separated exact hosts, https only; a wildcard, an IP
+  # literal, a single label or localhost refuses meeting-api's boot, and a host that resolves to an
+  # internal address is left out.
+  botSigninExtraHosts: ""
+  networkPolicy:
+    enabled: true               # ingress from meeting-api, and from own.callers with routes=own
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits:   { cpu: 500m, memory: 512Mi }
+
+# The dashboard: the web UI for meetings, transcripts, recordings and API keys.
+dashboard:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: vexaai/vexa-dashboard
+    tag: ""                 # empty → the chart's release, v<appVersion> (never a moving tag)
+    digest: ""
+  service:
+    type: ClusterIP
+    port: 3000
+    nodePort: ""
+  # External origin once an ingress/LB fronts the dashboard (NEXTAUTH_URL + public app URLs). OAuth
+  # callbacks and sign-in links are made from it. Empty = https://<ingress.host> when this chart's
+  # ingress serves the dashboard at / and ingress.tls lists that host.
+  publicUrl: ""
+  # Public gateway origin as the BROWSER reaches it: the live transcript's websocket and the API
+  # snippets use it. publicWsUrl overrides the derived wss:// value.
+  publicApiUrl: ""
+  publicWsUrl: ""
+  # Closed by default: only accounts that exist may sign in. true lets anybody who can receive a
+  # sign-in mail or pass the OAuth provider create one; ALLOWED_EMAIL_DOMAINS in extraEnv narrows it.
+  # A sign-in list (adminApi.signinAllow, or the one an admin stored) decides instead of both.
+  allowRegistrations: false
+  # The proxies whose X-Forwarded-For names the client, addresses or CIDR ranges, comma-separated: a
+  # client may ask for 20 sign-in links in 15 minutes. Empty = the private ranges while the Service is
+  # ClusterIP, where only the ingress reaches the pod, and none otherwise.
+  trustedProxies: ""
+  # The mail relay the sign-in link goes through. Sign-in mail needs the dashboard's public address
+  # (publicUrl): without one the chart refuses smtpHost. smtpHost turns it on. user and
+  # secrets.mailSmtpPassword go together, or neither is set for a relay without a login, which then
+  # needs from. An empty smtpPort is 587 with a login, 25 without. With no relay and no OAuth, an
+  # operator prints a link by running
+  # `node scripts/signin-link.mjs you@example.com` in a dashboard pod.
+  mail:
+    smtpHost: ""
+    smtpPort: ""
+    from: ""
+    user: ""
+    secure: ""            # the relay's implicit-TLS switch (:465)
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits:   { cpu: 500m, memory: 1Gi }
+  # OAuth: GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET, or AZURE_AD_CLIENT_ID + AZURE_AD_CLIENT_SECRET +
+  # AZURE_AD_TENANT_ID. Only an address the provider confirms may sign in: Google's email_verified; for
+  # Microsoft one named tenant, or on a shared tenant ("common") the xms_edov claim in the ID token.
+  extraEnv: []
+
+# Calls (#1783, ADR-0048 decision 6): the self-hosted LiveKit media server (Apache-2.0). OFF by
+# default. When on, meeting-api creates call rooms and their listeners. Network: browsers reach `url` (wss://,
+# behind your ingress/TLS) for signalling; media flows over the UDP range on each node's address
+# (hostNetwork), 7881/tcp is the ICE-over-TCP fallback, and the embedded TURN (3478/udp) serves
+# networks that block the range. Secret: secrets.livekitApiSecret (generated when empty).
+livekit:
+  enabled: false
+  image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
+  # The public signalling address browsers join (wss://calls.example.com). Required when enabled.
+  url: ""
+  apiKey: vexa
+  # WebRTC media needs the node's own ports: hostNetwork puts the UDP range on the node.
+  hostNetwork: true
+  # Where signalling (7880: the WebSocket browsers join, and the room service) listens. Empty = the
+  # pod's own IP (with hostNetwork, the node's primary address, not every interface). Name addresses
+  # to override, e.g. ["0.0.0.0"]; the Service and the readiness probe reach the pod IP, so keep it.
+  bindAddresses: []
+  udpPortStart: 50000
+  udpPortEnd: 50100
+  tcpPort: 7881
+  # true: the server learns its public address from a STUN server, and browsers are named the same one: LiveKit's
+  # public ones (Google, Twilio) unless stunServers lists others (host:port). false: nobody outside is asked.
+  useExternalIp: true
+  nodeIp: ""
+  stunServers: []
+  turn:
+    enabled: false
+    domain: ""
+    udpPort: 3478
+    # TURN over TLS, for networks that block UDP. 0 = off. Set 5349 (it must be above 1024) and
+    # name a kubernetes.io/tls Secret (tls.crt, tls.key) whose certificate covers turn.domain; the
+    # domain's DNS name must point at the node running LiveKit. Needs turn.enabled and hostNetwork.
+    tlsPort: 0
+    tlsSecretName: ""
+  service:
+    type: ClusterIP
+    port: 7880
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits:   { cpu: "2", memory: 1Gi }
+
+# Optional schema-convergence Job: admin-api's own `python -m admin_api.migrate` (additive, never
+# drops, idempotent) run pre-upgrade (Argo: PreSync), BEFORE any new admin-api or meeting-api pod
+# starts, so both roll new-beside-old with no request gap. Off by default (admin-api still converges
+# on boot); turn it on where the database credentials exist before the release (an upgrade, or
+# Secrets provisioned out of band).
+migrations:
+  enabled: false
+  backoffLimit: 3
+  image:
+    repository: ""
+    tag: ""
+    digest: ""
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits:   { cpu: 200m, memory: 256Mi }
+
+# ---------- Optional bundled dependencies ----------
+
+pgbouncer:
+  # Transaction-mode pooler in front of Postgres. Default off; enable against managed Postgres with a
+  # fixed slot budget or when scaling replicas. When on, every service's DB_HOST routes through it.
+  enabled: false
+  image: edoburu/pgbouncer:latest@sha256:60da975e9d47dd4785df5f855ee803dd54a185cc9509a6c81497b18756cabc08
+  replicaCount: 1
+  poolMode: transaction
+  defaultPoolSize: 20
+  maxClientConn: 1000
+  serverResetQuery: "DISCARD ALL"
+  authType: scram-sha-256
+  adminUsers: postgres
+  service:
+    port: 5432
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits:   { cpu: 200m, memory: 128Mi }
+
+postgres:
+  enabled: true
+  # Pinned by digest, the same bytes as meetings/shared/deploy/compose (shared/checks/release/tests/infra-image-digest.test.mjs).
+  image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+  credentialsSecretName: postgres-credentials
+  idleInTransactionTimeoutMs: 60000
+  service:
+    port: 5432
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClassName: ""
+  resources:
+    requests: { cpu: 200m, memory: 512Mi }
+    limits:   { cpu: 4000m, memory: 4Gi }
+  # The startup probe budget (periodSeconds × failureThreshold, 10 min by default) covers the first
+  # start's initdb on a slow or loaded node; liveness runs only after it passes.
+  probes:
+    startup:   { periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 60 }
+    readiness: { periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 3 }
+    liveness:  { periodSeconds: 20, timeoutSeconds: 5, failureThreshold: 6 }
+
+redis:
+  enabled: true
+  # Valkey (BSD-3 fork of Redis 7.2.4) — engine parity with Lite/compose and off source-available
+  # Redis ≥7.4. Wire-compatible (RESP): the `redis.*` keys, redisConfig.url, and the durability
+  # helper are unchanged so existing values overrides keep working; only the engine swaps (#653).
+  image: valkey/valkey:8-alpine@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1
+  service:
+    port: 6379
+  persistence:
+    enabled: true
+    size: 2Gi
+    storageClassName: ""
+  # Redis holds security state, not a cache: identity admits a delegation token only while
+  # vexa:delegation:live:<jti> exists, and refuses one whose revocation key exists. An eviction
+  # policy would drop those keys under memory pressure, so the store never evicts: a full Redis
+  # refuses writes (OOM), which every writer reports as a typed failure (a revocation still removes the live record first, which DEL is allowed to do when
+  # full). maxmemory sits below the container's memory limit so Redis refuses before the kernel
+  # kills it; raise both together. Any other policy is refused at render.
+  maxmemory: "768mb"
+  maxmemoryPolicy: "noeviction"
+  # Durability paired invariant (enforced by vexa.validateRedisDurability): AOF on ⇒ BGSAVE failures
+  # are non-blocking. Don't set stopWritesOnBgsaveError=yes without appendonly=yes.
+  durability:
+    appendonly: "yes"
+    appendfsync: "everysec"
+    stopWritesOnBgsaveError: "no"
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits:   { cpu: 1000m, memory: 1Gi }
+  # Empty: the image's own entrypoint runs as root, takes ownership of /data and steps down to its
+  # user, which needs capabilities. Under Pod Security `restricted`, start it as that user instead;
+  # the container then also gets global.securityContext (no capabilities, no privilege escalation).
+  # For the image above:
+  #   podSecurityContext: {runAsNonRoot: true, runAsUser: 999, runAsGroup: 1000, fsGroup: 1000}
+  podSecurityContext: {}
+  # The startup probe budget (periodSeconds × failureThreshold, 5 min by default) covers replaying
+  # the append-only file; liveness runs only after it passes.
+  probes:
+    startup:   { periodSeconds: 5, timeoutSeconds: 5, failureThreshold: 60 }
+    readiness: { periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 3 }
+    liveness:  { periodSeconds: 20, timeoutSeconds: 5, failureThreshold: 6 }
+
+# ---------- Ingress (optional; fronts the dashboard by default) ----------
+# The dashboard is the human front door (it calls the gateway and admin-api server-side). Add a second path to `gateway` if you also want the raw API exposed externally.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: "vexa.local"
+  tls: []
+  paths:
+    - path: /
+      pathType: Prefix
+      service: dashboard
+      servicePort: 3000
+
+# ---------- PodDisruptionBudgets (optional) ----------
+# Stateless services default on (paired with replicaCount 2). Keys are the component value keys;
+# kebabcase maps to the component label (e.g. meetingApi → meeting-api). State-bearing infra stays off.
+# At replicaCount 1 the budget is maxUnavailable: 1 whatever is set here, so it never blocks a node drain.
+podDisruptionBudgets:
+  gateway:
+    enabled: true
+    minAvailable: 1
+  adminApi:
+    enabled: true
+    minAvailable: 1
+  meetingApi:
+    enabled: true
+    minAvailable: 1
+  dashboard:
+    enabled: true
+    minAvailable: 1
+  runtime:
+    enabled: false        # default replicaCount 1; only enable with backend=k8s + replicas>1
+    minAvailable: 1
+
+# ── An external flows engine (off by default) ──
+# This chart runs no flows engine. Name one you run and the release links to it: admin-api and
+# meeting-api publish their facts to it, the MCP lists its tools, and the gateway opens its service
+# door to it (Service <release>-vexa-gateway-door, port 8002, never on an ingress). Give the engine
+# the same secrets.flowsServiceKey for that door, the subject-ticket-mail-key Secret for its mail
+# intake, and admit its Pods with networkPolicy.flows.peers.
+flows:
+  apiUrl: ""                          # e.g. http://flows-api.flows.svc:8200; empty = no engine, every link off
+  # The engine's operator key (VEXA_FLOWS_API_KEY). First that applies:
+  #   existingSecret       a Secret you manage carrying the key VEXA_FLOWS_API_KEY;
+  #   apiKey               the key in values, rendered into the chart's flows Secret;
+  #   secrets.existingSecretName, when both are empty.
+  # Setting both apiKey and existingSecret is refused.
+  apiKey: ""
+  existingSecret: ""
+
+# ── The workspaces claim of an earlier release ──
+# Releases before 0.15 kept workspace files on the claim <release>-vexa-agent-workspaces. `helm upgrade`
+# finds it and keeps it by itself. A render with no cluster (helm template, GitOps) cannot look, and
+# stops until this says:
+#   none   there is no such claim (a new install, or the agent service was off)
+#   kept   it exists and is annotated:
+#          kubectl -n <namespace> annotate pvc <release>-vexa-agent-workspaces helm.sh/resource-policy=keep
+agentWorkspaces:
+  claim: ""

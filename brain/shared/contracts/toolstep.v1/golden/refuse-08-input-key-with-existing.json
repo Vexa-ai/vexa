@@ -1,0 +1,20 @@
+{
+ "title": "a key of inputs with existing: a repeat writes nothing, it does not unend",
+ "schema": "toolstep.schema.json#/$defs/step",
+ "verdict": "refuse",
+ "value": {
+  "op": "node",
+  "key": {
+   "args": [
+    "a"
+   ]
+  },
+  "body": {
+   "kind": "Thing",
+   "says": {
+    "$in": "says"
+   }
+  },
+  "existing": "unend"
+ }
+}

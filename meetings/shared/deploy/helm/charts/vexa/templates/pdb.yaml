@@ -1,0 +1,38 @@
+{{/*
+PodDisruptionBudget templates.
+
+Rendered once per service block under .Values.podDisruptionBudgets
+when that block has `enabled: true`.
+
+A component with one replica always gets `maxUnavailable: 1`, whatever
+its block says: `minAvailable: 1` there allows no eviction, so a node
+drain waits forever and protects nothing. The keys of
+podDisruptionBudgets are the component value keys, so the component's
+own replicaCount is looked up by name.
+*/}}
+{{- range $name, $cfg := .Values.podDisruptionBudgets }}
+{{- if $cfg.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "vexa.componentName" (list $ (printf "%s-pdb" $name | kebabcase)) }}
+  labels:
+    {{- include "vexa.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name | kebabcase }}
+spec:
+  {{- if lt (int (default 1 (default dict (index $.Values $name)).replicaCount)) 2 }}
+  maxUnavailable: 1
+  {{- else if hasKey $cfg "minAvailable" }}
+  minAvailable: {{ $cfg.minAvailable }}
+  {{- else if hasKey $cfg "maxUnavailable" }}
+  maxUnavailable: {{ $cfg.maxUnavailable }}
+  {{- else }}
+  minAvailable: 1
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "vexa.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $name | kebabcase }}
+{{- end }}
+{{- end }}

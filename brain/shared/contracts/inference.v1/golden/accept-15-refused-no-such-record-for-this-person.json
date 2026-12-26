@@ -1,0 +1,12 @@
+{
+ "title": "refused: no such record for this person",
+ "schema": "inference.schema.json#/$defs/response",
+ "verdict": "accept",
+ "value": {
+  "http": 404,
+  "body": {
+   "status": "refused",
+   "reason": "not_found"
+  }
+ }
+}

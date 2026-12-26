@@ -1,0 +1,1 @@
+- **A page whose `kids=` is not a list is refused with words that name the page**, not with a traceback, when its package is built.

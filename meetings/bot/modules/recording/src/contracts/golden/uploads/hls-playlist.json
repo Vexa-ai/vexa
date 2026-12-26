@@ -1,0 +1,15 @@
+{
+  "path": "/internal/recordings/hls",
+  "fields": {},
+  "metadata": {
+    "session_uid": "conn-abc",
+    "name": "playlist.m3u8",
+    "is_final": true,
+    "capture_started_at_ms": 1791460000000
+  },
+  "file": {
+    "filename": "playlist.m3u8",
+    "content_type": "application/octet-stream",
+    "body": "#EXTM3U"
+  }
+}

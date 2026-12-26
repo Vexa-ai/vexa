@@ -1,0 +1,25 @@
+{
+ "title": "a table that does not say its rls",
+ "schema": "sql.schema.json#/$defs/table",
+ "verdict": "refuse",
+ "value": {
+  "read": true,
+  "insert": [
+   "body"
+  ],
+  "update": [
+   "body",
+   "rev"
+  ],
+  "delete": false,
+  "refuses": {
+   "insert": [
+    "42501"
+   ],
+   "update": [
+    "22023",
+    "42501"
+   ]
+  }
+ }
+}

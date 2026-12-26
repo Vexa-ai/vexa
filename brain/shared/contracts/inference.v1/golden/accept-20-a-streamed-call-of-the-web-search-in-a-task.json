@@ -1,0 +1,28 @@
+{
+ "title": "a streamed call of the web search, in a task",
+ "schema": "inference.schema.json#/$defs/stream",
+ "verdict": "accept",
+ "value": {
+  "drafts": [],
+  "last": {
+   "status": "ok",
+   "answer": {
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "call_1",
+      "name": "public_web_search",
+      "input": {}
+     }
+    ],
+    "usage": {
+     "model": "example-model",
+     "input_tokens": 100,
+     "output_tokens": 20,
+     "micro_usd": 600
+    },
+    "stop_reason": "tool_use"
+   }
+  }
+ }
+}

@@ -1,0 +1,18 @@
+{
+  "title": "a whole tool that reads: a search with a condition",
+  "schema": "tool.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Tool",
+    "name": "open_tasks",
+    "input_schema": {"type": "object", "properties": {}},
+    "calls": [
+      {
+        "op": "find",
+        "kind": "Task",
+        "where": {"all": [{"path": "record.state", "op": "eq", "value": "open"}]},
+        "lim": 50
+      }
+    ]
+  }
+}

@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/contracts/language.v2/condition.schema.json",
+  "title": "condition · when something holds",
+  "description": "`when` stands in an automation and in a tool; `where` stands in a search. The same words, and one table of cases checks both readers.",
+  "$defs": {
+    "op": {
+      "description": "The comparisons.",
+      "enum": [
+        "eq", "ne", "lt", "le", "gt", "ge", "in", "contains", "starts_with", "exists",
+        "missing", "past", "future", "past_within", "future_within"
+      ]
+    },
+    "value": {
+      "description": "What a field is compared with: a value as it stands. A time carries at most six digits of a second and a number is finite, so that both readers compare alike.",
+      "allOf": [{"$ref": "#/$defs/exact"}],
+      "not": {"type": "object", "required": ["copy"]}
+    },
+    "exact": {
+      "description": "Both readers read it alike, at any depth.",
+      "not": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{7,}(Z|[+-][0-9]{2}:[0-9]{2})$"
+          },
+          {"type": "number", "exclusiveMinimum": 1.7976931348623157e+308},
+          {"type": "number", "exclusiveMaximum": -1.7976931348623157e+308}
+        ]
+      },
+      "items": {"$ref": "#/$defs/exact"},
+      "additionalProperties": {"$ref": "#/$defs/exact"}
+    },
+    "leaf": {
+      "description": "One comparison of one field a run can see.",
+      "type": "object",
+      "required": ["path", "op"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"$ref": "words.schema.json#/$defs/path"},
+        "op": {"$ref": "#/$defs/op"},
+        "value": {"$ref": "#/$defs/value"}
+      },
+      "if": {"properties": {"op": {"enum": ["exists", "missing", "past", "future"]}}},
+      "then": {"not": {"required": ["value"]}},
+      "else": {
+        "required": ["value"],
+        "if": {"properties": {"op": {"enum": ["past_within", "future_within"]}}},
+        "then": {
+          "properties": {
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 31622400
+            }
+          }
+        }
+      }
+    },
+    "record_leaf": {
+      "description": "One comparison of one field of the record itself.",
+      "type": "object",
+      "required": ["path", "op"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "allOf": [
+            {"$ref": "words.schema.json#/$defs/path"},
+            {"pattern": "^record\\."}
+          ]
+        },
+        "op": {"$ref": "#/$defs/op"},
+        "value": {"$ref": "#/$defs/value"}
+      },
+      "if": {"properties": {"op": {"enum": ["exists", "missing", "past", "future"]}}},
+      "then": {"not": {"required": ["value"]}},
+      "else": {
+        "required": ["value"],
+        "if": {"properties": {"op": {"enum": ["past_within", "future_within"]}}},
+        "then": {
+          "properties": {
+            "value": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 31622400
+            }
+          }
+        }
+      }
+    },
+    "when": {
+      "description": "A condition of an automation or a tool: all or any of up to 16 comparisons, operations or groups, three levels deep.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/leaf"},
+              {"$ref": "words.schema.json#/$defs/op_tree"},
+              {"$ref": "#/$defs/when2"}
+            ]
+          }
+        },
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/leaf"},
+              {"$ref": "words.schema.json#/$defs/op_tree"},
+              {"$ref": "#/$defs/when2"}
+            ]
+          }
+        }
+      }
+    },
+    "when2": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/leaf"},
+              {"$ref": "words.schema.json#/$defs/op_tree"},
+              {"$ref": "#/$defs/when3"}
+            ]
+          }
+        },
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/leaf"},
+              {"$ref": "words.schema.json#/$defs/op_tree"},
+              {"$ref": "#/$defs/when3"}
+            ]
+          }
+        }
+      }
+    },
+    "when3": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/leaf"},
+              {"$ref": "words.schema.json#/$defs/op_tree"}
+            ]
+          }
+        },
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/leaf"},
+              {"$ref": "words.schema.json#/$defs/op_tree"}
+            ]
+          }
+        }
+      }
+    },
+    "where": {
+      "description": "A condition of a search. The database answers it, so it reads the record only and holds no operation.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/record_leaf"},
+              {"$ref": "#/$defs/where2"}
+            ]
+          }
+        },
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/record_leaf"},
+              {"$ref": "#/$defs/where2"}
+            ]
+          }
+        }
+      }
+    },
+    "where2": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/record_leaf"},
+              {"$ref": "#/$defs/where3"}
+            ]
+          }
+        },
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "anyOf": [
+              {"$ref": "#/$defs/record_leaf"},
+              {"$ref": "#/$defs/where3"}
+            ]
+          }
+        }
+      }
+    },
+    "where3": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {"anyOf": [{"$ref": "#/$defs/record_leaf"}]}
+        },
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {"anyOf": [{"$ref": "#/$defs/record_leaf"}]}
+        }
+      }
+    }
+  }
+}

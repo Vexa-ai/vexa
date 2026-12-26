@@ -1,0 +1,15 @@
+{
+ "title": "a release that moved a default",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "install: Notes@1.2.0",
+  "body": {
+   "kind": "changed",
+   "what": "The package updated the default",
+   "why": "Notes@1.2.0",
+   "where": "Notes",
+   "version": "v2"
+  }
+ }
+}

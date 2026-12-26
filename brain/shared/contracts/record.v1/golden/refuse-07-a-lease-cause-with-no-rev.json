@@ -1,0 +1,17 @@
+{
+ "title": "a lease cause with no rev",
+ "schema": "record.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "source": "queue",
+  "body": {
+   "op": "lease",
+   "lease": "11111111-2222-4333-8444-555555555555",
+   "until": "2026-12-04T10:00:00+00:00",
+   "cause": {
+    "job": "66666666-7777-4888-9999-aaaaaaaaaaaa",
+    "session": "77777777-8888-4999-8aaa-bbbbbbbbbbbb"
+   }
+  }
+ }
+}

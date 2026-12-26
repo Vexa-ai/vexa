@@ -1,0 +1,27 @@
+{
+ "title": "a URL sent by the core",
+ "schema": "broker.schema.json#/$defs/request",
+ "verdict": "refuse",
+ "value": {
+  "v": 1,
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "connection": "google-calendar",
+  "call": "events.list",
+  "args": {
+   "calendarId": "primary",
+   "syncToken": "abc"
+  },
+  "as": "22222222-2222-4222-8222-222222222222",
+  "grant": "88888888-8888-4888-8888-888888888888",
+  "run_as": "11111111-1111-4111-8111-111111111111",
+  "cause": {
+   "automation": "77777777-7777-4777-8777-777777777777",
+   "rev": 3,
+   "item": "55555555-5555-4555-8555-555555555555",
+   "depth": 1
+  },
+  "sent_at": "2026-11-24T16:00:00Z",
+  "url": "https://example.com/x"
+ },
+ "why": "additionalProperties"
+}

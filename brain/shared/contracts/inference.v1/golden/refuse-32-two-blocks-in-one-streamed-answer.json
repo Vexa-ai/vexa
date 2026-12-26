@@ -1,0 +1,30 @@
+{
+ "title": "two blocks in one streamed answer",
+ "schema": "inference.schema.json#/$defs/stream",
+ "verdict": "refuse",
+ "value": {
+  "drafts": [],
+  "last": {
+   "status": "ok",
+   "answer": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Hello there"
+     },
+     {
+      "type": "text",
+      "text": "Hello there"
+     }
+    ],
+    "usage": {
+     "model": "example-model",
+     "input_tokens": 100,
+     "output_tokens": 20,
+     "micro_usd": 600
+    },
+    "stop_reason": "end_turn"
+   }
+  }
+ }
+}

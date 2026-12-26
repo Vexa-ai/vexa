@@ -1,0 +1,5 @@
+{
+  "email": "ada@example.com",
+  "name": "ada",
+  "max_concurrent_bots": 3
+}

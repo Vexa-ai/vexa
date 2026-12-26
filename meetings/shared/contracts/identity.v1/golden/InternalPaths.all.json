@@ -1,0 +1,9 @@
+{
+  "BotContext": "/internal/users/{user_id}/bot-context",
+  "CalendarConfigs": "/internal/calendar-configs",
+  "PersonAdmin": "/internal/users/{user_id}/is-admin",
+  "PersonApiKey": "/internal/users/{user_id}/api-keys/{key_id}",
+  "PersonEmail": "/internal/users/{user_id}/email",
+  "PersonIdentity": "/internal/users/{user_id}/identity",
+  "PersonMemberships": "/internal/users/{user_id}/memberships"
+}

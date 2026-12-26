@@ -1,0 +1,31 @@
+{
+ "title": "a mail connection that can draft and never send",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "accept",
+ "value": {
+  "name": "gmail",
+  "host": "gmail.googleapis.com",
+  "auth": "person",
+  "calls": {
+   "history.list": {
+    "method": "GET",
+    "path": "/gmail/v1/users/me/history",
+    "args": [
+     "startHistoryId"
+    ],
+    "money": false
+   },
+   "drafts.create": {
+    "method": "POST",
+    "path": "/gmail/v1/users/me/drafts",
+    "args": [
+     "to",
+     "subject",
+     "body",
+     "thread"
+    ],
+    "money": false
+   }
+  }
+ }
+}

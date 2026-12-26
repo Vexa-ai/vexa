@@ -1,0 +1,31 @@
+{
+  "why": "a forwarded domain's tools live under its upstream prefix",
+  "manifest": {
+    "contract": "mcp.tools.v1",
+    "domain": "meetings",
+    "source": "oss",
+    "depends_on": [
+      "identity"
+    ],
+    "base_url_env": "MEETING_API_URL",
+    "forward": {
+      "edge_prefix": "/meetings/",
+      "upstream_prefix": "/api/"
+    },
+    "tools": [
+      {
+        "name": "t",
+        "identity": "user",
+        "auth": "subject",
+        "requires": [
+          "identity",
+          "meetings"
+        ],
+        "route": {
+          "method": "GET",
+          "path": "/other/t"
+        }
+      }
+    ]
+  }
+}

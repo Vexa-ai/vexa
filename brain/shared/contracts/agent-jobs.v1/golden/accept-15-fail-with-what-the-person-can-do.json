@@ -1,0 +1,13 @@
+{
+ "title": "fail, with what the person can do",
+ "schema": "agent-jobs.schema.json#/$defs/call",
+ "verdict": "accept",
+ "value": {
+  "name": "fail_agent_job",
+  "arguments": {
+   "record": "4590b77d-1848-8cf7-9b99-645c392e44d2",
+   "rev": 2,
+   "next": "Connection changed. Submit a new update."
+  }
+ }
+}

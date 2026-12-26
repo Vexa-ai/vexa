@@ -1,0 +1,14 @@
+{
+ "title": "last run: refused, with its reason, as a fact on the automation",
+ "schema": "automation.schema.json#/$defs/run",
+ "verdict": "accept",
+ "value": {
+  "kind": "run",
+  "state": "refused",
+  "reason": "run_as may not change the target node",
+  "step": 0,
+  "at": "2026-11-24T16:00:00Z",
+  "item": "55555555-5555-4555-8555-555555555555",
+  "rev": 3
+ }
+}

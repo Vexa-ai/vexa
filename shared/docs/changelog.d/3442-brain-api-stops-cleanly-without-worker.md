@@ -1,0 +1,1 @@
+- **brain-api without the worker now stops cleanly on a roll.** It answers the requests in flight and exits at once on SIGTERM, instead of being killed at the end of the grace period with those requests cut.

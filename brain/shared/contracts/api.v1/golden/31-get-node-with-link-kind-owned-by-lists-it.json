@@ -1,0 +1,61 @@
+{
+ "face": "http",
+ "title": "get node with link_kind=owned_by lists it",
+ "door": "GET /v1/node/{id}",
+ "request": {
+  "method": "GET",
+  "path": "/v1/node/01a204df-f37a-7cdc-a905-c68f5b68fe99?link_kind=owned_by&facts_limit=1",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "id": "01a204df-f37a-7cdc-a905-c68f5b68fe99",
+  "body": "{\"kind\":\"Queue\"}",
+  "rev": 1,
+  "by": "38342b07-08e1-460d-b241-dd4a429ea08c",
+  "at": "2026-12-05T07:09:51.134056+00:00",
+  "can_change": true,
+  "facts": [
+   {
+    "id": 5673,
+    "body": {
+     "op": "link.add",
+     "lid": 2035,
+     "kind": 6,
+     "side": "src"
+    },
+    "source": "core",
+    "by": "38342b07-08e1-460d-b241-dd4a429ea08c",
+    "at": "2026-12-05T07:09:51.42641+00:00"
+   }
+  ],
+  "links": [
+   {
+    "id": "01a204df-f2eb-705f-8ff5-e8eea08caa5b",
+    "kind": "owned_by",
+    "dir": "out",
+    "by": "38342b07-08e1-460d-b241-dd4a429ea08c",
+    "at": "2026-12-05T07:09:51.42641+00:00",
+    "readable": true
+   }
+  ],
+  "grants": [
+   {
+    "dst": "01a204df-f37a-7cdc-a905-c68f5b68fe99",
+    "holder": "38342b07-08e1-460d-b241-dd4a429ea08c",
+    "kind": "change",
+    "until": null,
+    "by": "38342b07-08e1-460d-b241-dd4a429ea08c",
+    "at": "2026-12-05T07:09:51.134056+00:00",
+    "readable": true
+   }
+  ],
+  "meter": [],
+  "filed_in": [],
+  "grants_hidden": [],
+  "vouched": false,
+  "facts_next": 5673,
+  "links_next": null,
+  "grants_next": null
+ }
+}

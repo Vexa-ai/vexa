@@ -1,0 +1,24 @@
+{
+ "title": "a plain chat request",
+ "schema": "agent-jobs.schema.json#/$defs/job",
+ "verdict": "accept",
+ "with": {
+  "operator": "99999999-9999-4999-8999-999999999999",
+  "key": "example submission key",
+  "tool": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+ },
+ "value": {
+  "id": "34ec5be4-3f30-808e-a36c-1f6cff798821",
+  "by": "11111111-1111-4111-8111-111111111111",
+  "rev": 1,
+  "at": "2026-12-23T04:26:40+00:00",
+  "body": {
+   "kind": "ChatRequest",
+   "stage": "waiting",
+   "thread": "77777777-7777-4777-8777-777777777777",
+   "prompt": "What did we agree?",
+   "request": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+   "submission": "1798000000.eaf40f12b4186cece031241fdf86ad9bd7fa16a1f99f387bd3668a3a19b6ecb0"
+  }
+ }
+}

@@ -1,0 +1,35 @@
+{
+ "title": "an action without its person",
+ "schema": "recap.schema.json#/$defs/response",
+ "verdict": "refuse",
+ "value": {
+  "http": 200,
+  "body": {
+   "status": "ok",
+   "answer": {
+    "title": "Shipping on Friday",
+    "summary": "Ana asked whether to ship on Friday and Ben agreed.",
+    "decisions": [
+     {
+      "what": "Ship on Friday.",
+      "only_if": "the last test is green"
+     }
+    ],
+    "actions": [
+     {
+      "what": "Write the notes",
+      "due": null
+     }
+    ],
+    "questions": []
+   },
+   "usage": {
+    "model": "example-model",
+    "input_tokens": 900,
+    "output_tokens": 120,
+    "seconds": 4.2,
+    "micro_usd": 6000
+   }
+  }
+ }
+}

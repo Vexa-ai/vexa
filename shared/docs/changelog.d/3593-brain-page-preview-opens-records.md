@@ -1,0 +1,1 @@
+- **The page preview of a package opens its records again.** `python3 alone.py --page <package>` answered every record with an error; it now answers the record with its links both ways, as the brain does.

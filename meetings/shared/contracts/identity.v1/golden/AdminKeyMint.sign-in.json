@@ -1,0 +1,5 @@
+{
+  "scopes": "bot,tx,browser",
+  "name": "dashboard-login",
+  "expires_in": "2592000"
+}

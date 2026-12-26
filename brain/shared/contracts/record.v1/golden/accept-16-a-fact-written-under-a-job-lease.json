@@ -1,0 +1,18 @@
+{
+ "title": "a fact written under a job lease",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "queue",
+  "body": {
+   "op": "lease",
+   "lease": "11111111-2222-4333-8444-555555555555",
+   "until": "2026-12-04T10:00:00+00:00",
+   "cause": {
+    "job": "66666666-7777-4888-9999-aaaaaaaaaaaa",
+    "rev": 4,
+    "session": "77777777-8888-4999-8aaa-bbbbbbbbbbbb"
+   }
+  }
+ }
+}

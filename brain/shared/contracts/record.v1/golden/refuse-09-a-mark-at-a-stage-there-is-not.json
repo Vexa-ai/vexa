@@ -1,0 +1,15 @@
+{
+ "title": "a mark at a stage there is not",
+ "schema": "record.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "source": "install: Note does not fit Notes@1.5.0",
+  "body": {
+   "kind": "substrate",
+   "stage": "erased",
+   "why": [
+    "the field text is missing"
+   ]
+  }
+ }
+}

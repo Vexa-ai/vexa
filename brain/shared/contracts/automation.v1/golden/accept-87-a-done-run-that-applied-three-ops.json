@@ -1,0 +1,17 @@
+{
+ "title": "a done run that applied three ops",
+ "schema": "automation.schema.json#/$defs/run",
+ "verdict": "accept",
+ "value": {
+  "kind": "run",
+  "state": "done",
+  "at": "2026-12-12T10:00:00Z",
+  "item": "55555555-5555-4555-8555-555555555555",
+  "rev": 3,
+  "started": "2026-12-12T10:00:00Z",
+  "ended": "2026-12-12T10:00:01Z",
+  "ok": true,
+  "writes": 2,
+  "wrote": 3
+ }
+}

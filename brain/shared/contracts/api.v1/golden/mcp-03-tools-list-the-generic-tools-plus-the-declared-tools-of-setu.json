@@ -1,0 +1,38 @@
+{
+ "face": "mcp-protocol",
+ "title": "tools/list: the generic tools plus the declared tools of setups the caller may see",
+ "method": "tools/list",
+ "tool": null,
+ "request": {
+  "method": "tools/list",
+  "params": {}
+ },
+ "status": 200,
+ "response": {
+  "tools": [
+   "whoami",
+   "get_node",
+   "get_nodes",
+   "put_node",
+   "put_link",
+   "add_fact",
+   "batch",
+   "count",
+   "get_bytes",
+   "put_bytes",
+   "find",
+   "search",
+   "walk",
+   "stream",
+   "claim",
+   "done",
+   "sign",
+   "erase",
+   "tool_counts",
+   "report_friction",
+   "file_into_global",
+   "new_note",
+   "new_card"
+  ]
+ }
+}

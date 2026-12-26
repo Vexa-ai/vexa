@@ -1,0 +1,15 @@
+{
+ "title": "a grant naming no automation (any automation could act for the person)",
+ "schema": "broker.schema.json#/$defs/grant",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Grant",
+  "connection": "google-calendar",
+  "person": "22222222-2222-4222-8222-222222222222",
+  "expires": "2027-02-24T00:00:00Z",
+  "calls": [
+   "events.list"
+  ]
+ },
+ "why": "automation required"
+}

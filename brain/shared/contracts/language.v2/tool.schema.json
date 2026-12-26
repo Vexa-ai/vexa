@@ -1,0 +1,364 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.test/contracts/language.v2/tool.schema.json",
+  "title": "tool · what a person or an agent may call",
+  "description": "The body of a Tool record.",
+  "$ref": "#/$defs/tool",
+  "$defs": {
+    "tool": {
+      "description": "One tool, as its author writes it. Fields not named here belong to the package.",
+      "type": "object",
+      "required": ["kind", "name", "input_schema", "calls"],
+      "properties": {
+        "kind": {"const": "Tool"},
+        "name": {"$ref": "words.schema.json#/$defs/name"},
+        "description": {
+          "description": "What a person or a model reads to choose it.",
+          "type": "string"
+        },
+        "input_schema": {
+          "description": "JSON Schema of the inputs; `$in` names one of its properties.",
+          "type": "object",
+          "required": ["type"],
+          "properties": {
+            "type": {"const": "object"},
+            "properties": {"type": "object"},
+            "required": {
+              "type": "array",
+              "items": {"type": "string"}
+            }
+          }
+        },
+        "calls": {
+          "description": "The steps. All of them read, or all of them write in one transaction.",
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/step"}
+        },
+        "on": {
+          "description": "The kind of the open record it is offered on; `Node` for any kind.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "when": {
+          "description": "Offered only while the open record meets this. It reads `record.<field>`, or `record.facts.<kind>.<field>` for the newest fact of a kind.",
+          "$ref": "condition.schema.json#/$defs/when"
+        },
+        "needs_change": {
+          "description": "Offered only to who may change the open record.",
+          "type": "boolean"
+        },
+        "opens": {
+          "description": "The record it answers is opened next; or the name of the field that holds the id to open.",
+          "anyOf": [
+            {"type": "boolean"},
+            {"$ref": "words.schema.json#/$defs/fieldname"}
+          ]
+        },
+        "like_open": {
+          "description": "Inputs that start with the open record's own values.",
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "lease": {
+          "description": "The tool takes a job for the session that calls it, or ends that hold.",
+          "enum": ["take", "end"]
+        }
+      },
+      "dependentRequired": {"when": ["on"], "needs_change": ["on"], "like_open": ["on"]}
+    },
+    "step": {
+      "description": "One step, with the placeholders filled when the tool is called.",
+      "type": "object",
+      "required": ["op"],
+      "properties": {"op": {"type": "string"}},
+      "oneOf": [
+        {
+          "properties": {
+            "op": {"enum": ["end", "unend"]},
+            "id": {
+              "anyOf": [
+                {"$ref": "#/$defs/own"},
+                {"$ref": "#/$defs/plain"}
+              ]
+            },
+            "existing": false
+          },
+          "required": ["op"],
+          "additionalProperties": {"$ref": "#/$defs/plain"}
+        },
+        {
+          "properties": {
+            "op": {"const": "edit"},
+            "set": {"additionalProperties": {"$ref": "#/$defs/value"}},
+            "patch": {
+              "if": {"type": "array"},
+              "then": {
+                "items": {
+                  "if": {
+                    "type": "object",
+                    "required": ["check"]
+                  },
+                  "then": {
+                    "required": ["check"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "check": {
+                        "allOf": [
+                          {
+                            "$ref": "#/$defs/value"
+                          },
+                          {
+                            "type": "object",
+                            "anyOf": [
+                              {
+                                "required": [
+                                  "$field"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "op"
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "say": {
+                        "type": "string",
+                        "pattern": "^[\\s\\S]{1,200}$"
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "set": {
+                        "$ref": "#/$defs/value"
+                      },
+                      "is": {
+                        "$ref": "#/$defs/value"
+                      }
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/$defs/plain"
+                    }
+                  }
+                }
+              },
+              "else": {"$ref": "#/$defs/plain"}
+            },
+            "existing": false
+          },
+          "required": ["op"],
+          "additionalProperties": {
+            "anyOf": [
+              {"$ref": "#/$defs/own"},
+              {"$ref": "#/$defs/plain"}
+            ]
+          }
+        },
+        {"$ref": "#/$defs/create"},
+        {
+          "properties": {
+            "op": {"const": "link"},
+            "dst": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": ["$account"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "$account": {
+                      "$ref": "words.schema.json#/$defs/accountkey"
+                    }
+                  }
+                },
+                {"$ref": "#/$defs/plain"}
+              ]
+            },
+            "existing": false
+          },
+          "if": {
+            "required": ["dst"],
+            "properties": {"dst": {"type": "object", "required": ["$account"]}}
+          },
+          "then": {"required": ["kind"], "properties": {"kind": {"enum": ["in", 5]}}},
+          "required": ["op"],
+          "additionalProperties": {"$ref": "#/$defs/plain"}
+        },
+        {
+          "properties": {
+            "op": {"not": {"enum": ["end", "unend", "edit", "node", "link"]}},
+            "existing": false
+          },
+          "required": ["op"],
+          "additionalProperties": {"$ref": "#/$defs/plain"}
+        }
+      ],
+      "if": {
+        "required": ["key"],
+        "properties": {
+          "key": {
+            "type": "object",
+            "anyOf": [{"required": ["args"]}, {"required": ["field"]}]
+          }
+        }
+      },
+      "then": {"properties": {"op": {"const": "node"}}}
+    },
+    "create": {
+      "description": "A step that makes a record, keyed by a text or by the call's own inputs.",
+      "properties": {"op": {"const": "node"}, "existing": {"const": "unend"}},
+      "dependentSchemas": {
+        "existing": {
+          "required": ["key"],
+          "properties": {"key": {"not": {"type": "null"}}},
+          "not": {
+            "required": ["space"],
+            "properties": {
+              "space": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        }
+      },
+      "required": ["op"],
+      "additionalProperties": {"$ref": "#/$defs/plain"},
+      "if": {
+        "required": ["key"],
+        "properties": {
+          "key": {
+            "type": "object",
+            "anyOf": [{"required": ["args"]}, {"required": ["field"]}]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "args": {
+                "type": "array",
+                "not": {"const": []},
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "not": {"const": ""}
+                }
+              },
+              "field": {
+                "type": "object",
+                "required": ["arg", "path"],
+                "additionalProperties": false,
+                "properties": {
+                  "arg": {
+                    "type": "string",
+                    "not": {
+                      "const": ""
+                    }
+                  },
+                  "path": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,7}$"
+                  }
+                }
+              }
+            }
+          },
+          "existing": false,
+          "id": {"type": "null"},
+          "space": {"type": "null"}
+        }
+      }
+    },
+    "plain": {
+      "description": "Plain data with places in it: `$in` an input, `$open` the open record's id or revision, `now` the time of the call.",
+      "anyOf": [
+        {"type": ["string", "number", "boolean", "null"]},
+        {"type": "array", "items": {"$ref": "#/$defs/plain"}},
+        {
+          "type": "object",
+          "required": ["$in"],
+          "additionalProperties": false,
+          "properties": {"$in": {"type": "string"}}
+        },
+        {
+          "type": "object",
+          "required": ["$open"],
+          "additionalProperties": false,
+          "properties": {"$open": {"enum": ["id", "rev"]}}
+        },
+        {"$ref": "words.schema.json#/$defs/now"},
+        {
+          "type": "object",
+          "not": {
+            "anyOf": [
+              {"required": ["$in"]},
+              {"required": ["$open"]},
+              {"required": ["$account"]},
+              {"required": ["$own"]},
+              {
+                "required": ["now"],
+                "properties": {"now": {"const": "time"}},
+                "propertyNames": {
+                  "enum": [
+                    "now", "plus_days",
+                    "plus_minutes"
+                  ]
+                }
+              },
+              {"required": ["$field"]}
+            ]
+          },
+          "additionalProperties": {"$ref": "#/$defs/plain"}
+        }
+      ]
+    },
+    "value": {
+      "description": "What an edit may set: plain data, a field of the record it edits, or an operation over both.",
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["$field"],
+          "additionalProperties": false,
+          "properties": {"$field": {"$ref": "words.schema.json#/$defs/fieldname"}}
+        },
+        {
+          "allOf": [
+            {"$ref": "words.schema.json#/$defs/op_call"},
+            {"not": {"properties": {"op": {"const": "get"}}}}
+          ],
+          "properties": {"args": {"items": {"$ref": "#/$defs/value"}}}
+        },
+        {
+          "allOf": [
+            {"$ref": "#/$defs/plain"},
+            {
+              "not": {
+                "type": "object",
+                "required": ["op", "args"],
+                "maxProperties": 2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "own": {
+      "description": "The caller's own record that this tool made at that key.",
+      "type": "object",
+      "required": ["$own"],
+      "additionalProperties": false,
+      "properties": {"$own": {"$ref": "words.schema.json#/$defs/accountkey"}}
+    }
+  }
+}

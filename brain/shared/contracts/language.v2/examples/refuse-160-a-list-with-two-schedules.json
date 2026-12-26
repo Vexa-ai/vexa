@@ -1,0 +1,13 @@
+{
+  "title": "a list with two schedules",
+  "schema": "automation.schema.json",
+  "verdict": "refuse",
+  "value": {
+    "kind": "Automation",
+    "name": "x",
+    "run_as": "11111111-1111-4111-8111-111111111111",
+    "scope": "@seed:calls",
+    "trigger": [{"every": 3600}, {"daily": "09:00", "zone": "UTC"}],
+    "steps": [{"action": "create", "in": "@seed:calls", "key": "digest", "body": {"kind": "Digest"}}]
+  }
+}

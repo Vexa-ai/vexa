@@ -1,0 +1,9 @@
+{
+ "title": "a failure that does not say when to try again",
+ "schema": "held-connections.schema.json#/$defs/failed",
+ "verdict": "refuse",
+ "value": {
+  "status": "failed",
+  "reason": "store_busy"
+ }
+}

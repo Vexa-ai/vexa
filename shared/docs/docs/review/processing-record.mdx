@@ -1,0 +1,51 @@
+---
+title: "Template: record of processing"
+description: "A starting text for the entry your organisation keeps about Vexa. For your lawyer or data protection officer to finish."
+---
+
+<Warning>
+**This is a template and no legal advice.** It is written by engineers. What stands in `[brackets]` is yours to decide, and your
+lawyer or data protection officer has to check all of it, also whether you need such a record. Using it makes nobody compliant.
+</Warning>
+
+It assumes that you run Vexa on your own servers. Then the people who make Vexa get no meeting content, unless you use their hosted speech-to-text. If you use
+the hosted service, its operator processes the content for you, and you need a contract with them.
+
+## The entry
+
+| Field | Starting text |
+|---|---|
+| Name of the processing | Transcription and recording of online meetings with Vexa |
+| Who is responsible | `[organisation, address, contact]` |
+| Data protection officer | `[name, contact]` |
+| Purpose | `[for example: minutes of internal meetings]`. Name each purpose; do not write "all meetings" |
+| Legal basis | `[your lawyer decides, for each purpose and country]` |
+| People concerned | employees; people from outside who take part; people who are talked about |
+| Kinds of data | voice, spoken words as text, names shown in the meeting, chat messages, times of speaking, calendar invitations with email addresses; `[screen recording, if switched on]`. See [What is stored](/review/what-is-stored) |
+| Special kinds of data | can come up in any conversation: `[which meetings are excluded]` |
+| Voice used to recognise people | Vexa does not recognise a person by their voice. Names come from what the meeting shows |
+| Who receives it | the meeting's owner, those they share it with, `[systems that get webhooks]`, `[receivers of each participant's live sound]`, `[apps and agents with a key]` |
+| Processors | `[speech-to-text provider, if not your own; AI provider of the dashboard's assistant, if set; text-to-speech provider; hosting provider; mail provider]`. Go through [what leaves the install](/review/what-is-stored#what-leaves-the-install) |
+| Outside the EU or EEA | `[none, if servers and speech-to-text are inside; otherwise which country and on what ground]` |
+| How long | `[days]`, set as [an age](/how-to/retention#set-an-age). Without it Vexa keeps meetings until somebody deletes them. Backups: `[days]` |
+| Protection | see [Security & compliance](/security-compliance). Yours to add: TLS at the entrance, encrypted disks and bucket, who holds `ADMIN_TOKEN`, how backups are kept |
+
+## What people ask for, and how you do it
+
+| Request | How |
+|---|---|
+| To see their data | `GET /meetings` with their key lists the meetings; [export](/how-to/move-a-meeting) gives all of one; for somebody without an account, search the transcripts by name |
+| To correct it | `[your procedure]`. Vexa has no way to edit one line of a transcript |
+| To delete what they said | [erase one speaker](/how-to/retention#erase-what-one-person-said); ask for the recording too |
+| To take part without being transcribed | [stop words](/how-to/send-a-bot#let-the-room-know-and-let-it-say-stop) in the chat; on Google Meet and Zoom [one person can be left out](/how-to/send-a-bot#leave-one-person-out-on-google-meet) (experimental; on Zoom only where the operator switched it on); or do not send a bot |
+| To take their data along | [export a meeting](/how-to/move-a-meeting) |
+
+## Settings to decide first
+
+- [ ] Is the raw copy off? With Docker Compose and Lite it is **on** until you set `VEXA_CAPTURE_SIGNAL_DEFAULT=false`.
+- [ ] Is an age set? The raw copy, if you keep it, and the read log each have an age of their own: [the copy's](/configuration#captured-signal-tapes), [the log's](/how-to/read-log#switch-it-on).
+- [ ] Is the [read log](/how-to/read-log) on? It shows who opened a meeting, and is itself personal data about the people who use Vexa.
+- [ ] Does every bot post a notice, and who tells people when the chat is closed? The notice is off until asked for.
+- [ ] Is recording needed, or is the transcript enough?
+- [ ] Where does the sound go to be transcribed? May people set their own service, or a receiver of the live sound?
+- [ ] Were the readable key values [erased](/review/what-is-stored#keys-are-stored-readable-until-you-erase-them)?

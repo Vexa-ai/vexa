@@ -1,0 +1,13 @@
+{
+ "title": "a node end by a person",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "core",
+  "body": {
+   "op": "node.end",
+   "reason": "person",
+   "because": null
+  }
+ }
+}

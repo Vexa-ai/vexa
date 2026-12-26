@@ -1,15 +1,15 @@
-name: Request a capability
-description: "What should Vexa do that it doesn't? Enters the same triage queue — three days is our target and the wait is longer today — then lands on the public roadmap as prepared, declared-later, or declined with a reason."
-labels: ["state: incoming", "type: feature"]
+name: Feature
+description: Something Vexa should do and does not
+labels: [feature]
 body:
   - type: textarea
     id: job
     attributes:
-      label: The job you're trying to get done
-      description: What you're trying to achieve and where Vexa stops short — the outcome, not the mechanism.
+      label: What are you trying to get done?
+      description: The result you need and where Vexa stops short, rather than how to build it.
     validations:
       required: true
   - type: textarea
     id: today
     attributes:
-      label: How you work around it today
+      label: How do you do it today?

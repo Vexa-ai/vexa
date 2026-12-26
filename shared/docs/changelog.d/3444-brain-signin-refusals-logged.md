@@ -1,0 +1,1 @@
+- **Sign-ins refused for their rate are now counted and logged.** While open sign-ins are refused for the per-address or the per-minute rate, one log line a minute names the rate that was reached and how many were refused (never the address), so a busy hour's lost sign-ins can be seen.

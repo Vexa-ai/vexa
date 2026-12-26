@@ -1,0 +1,16 @@
+{
+ "face": "http",
+ "title": "Ben cannot see Ana's note: 404, as if it did not exist",
+ "door": "GET /v1/node/{id}",
+ "request": {
+  "method": "GET",
+  "path": "/v1/node/01a204df-f225-79de-bcb5-f4b1aff4344b",
+  "body": null
+ },
+ "status": 404,
+ "response": {
+  "error": "not found",
+  "id": "01a204df-f225-79de-bcb5-f4b1aff4344b",
+  "reason": "not_found"
+ }
+}

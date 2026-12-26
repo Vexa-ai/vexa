@@ -1,0 +1,8 @@
+{
+ "title": "a bad signature",
+ "schema": "held-connections.schema.json#/$defs/error",
+ "verdict": "accept",
+ "value": {
+  "detail": "Signature refused"
+ }
+}

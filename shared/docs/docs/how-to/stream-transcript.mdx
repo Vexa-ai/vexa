@@ -1,0 +1,102 @@
+---
+title: "Stream a transcript over WebSocket"
+description: "Live, per-segment transcript push instead of polling."
+---
+
+Polling `GET /transcripts/...` works, but for a live UI you want segments **pushed** as they're produced.
+The gateway exposes a multiplexed WebSocket at **`/ws`** that fans transcripts out in real time.
+
+## Connect and authenticate
+
+Connect to `/ws` on the gateway and authenticate with your API key — as a header, or, when the
+client can't set headers (a browser), in the WebSocket subprotocol list:
+
+```
+ws://localhost:18056/ws          # header:  X-API-Key: <API_KEY>
+```
+
+```js
+// browser: the key travels in Sec-WebSocket-Protocol, never in the URL
+const ws = new WebSocket("ws://localhost:18056/ws", ["vexa.v1", `vexa.key.${API_KEY}`]);
+```
+
+The `Sec-WebSocket-Protocol` header carries the key, so set a proxy of your own to leave it out of its log.
+
+A key in the URL (`?api_key=<API_KEY>`) is deprecated: `/ws` still accepts it, and a later version will refuse it. Use
+the header. See [What changed in 0.13.4: auth](/changes-0-13-4-auth).
+
+A missing key gets a `missing_api_key` error frame, an invalid one `invalid_api_key`; both close the socket
+with code **4401**. If the key cannot be checked at that moment, the frame says `auth_unavailable`: connect again
+later with the same key.
+
+**Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
+account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
+
+## Subscribe
+
+Send a `subscribe` action naming the meetings you want. The socket multiplexes — subscribe to several at
+once:
+
+```json
+{ "action": "subscribe",
+  "meetings": [ { "platform": "google_meet", "native_id": "abc-defg-hij" } ] }
+```
+
+The gateway authorizes each meeting against your key and acks with what you're now subscribed to:
+
+```json
+{ "type": "subscribed", "meetings": [ { "platform": "google_meet", "native_id": "abc-defg-hij" } ] }
+```
+
+Transcript segments then stream in as frames. **Live drafts arrive as `completed: false`** and are
+replaced by `completed: true` confirmations — render the draft, then overwrite it when the confirmation
+lands. `health` frames surface engine/no-signal faults in-band.
+
+A frame's `pending` list holds the drafts that changed. A client that replaces all of a speaker's drafts with
+`pending` can lose one that did not change. `VEXA_LIVE_FULL_DRAFTS=true` in the environment of the meeting-api
+container makes `pending` carry every open draft of the speaker, and sends a frame when a draft is withdrawn.
+
+## Unsubscribe and keepalive
+
+```json
+{ "action": "unsubscribe", "meetings": [ { "platform": "google_meet", "native_id": "abc-defg-hij" } ] }
+{ "action": "ping" }     // → { "type": "pong" }
+```
+
+## Example (Node)
+
+```js
+import { WebSocket } from "ws";
+
+const ws = new WebSocket("ws://localhost:18056/ws", { headers: { "X-API-Key": process.env.API_KEY } });
+
+ws.on("open", () => ws.send(JSON.stringify({
+  action: "subscribe",
+  meetings: [{ platform: "google_meet", native_id: "abc-defg-hij" }],
+})));
+
+ws.on("message", (raw) => {
+  const msg = JSON.parse(raw);
+  if (msg.type === "subscribed") return console.log("subscribed", msg.meetings);
+  if (msg.segments) for (const s of msg.segments)
+    console.log(s.completed ? "✓" : "…", s.speaker, s.text);
+});
+```
+
+## Error frames
+
+| `error` | Meaning |
+|---|---|
+| `missing_api_key` | no key supplied (socket closes 4401) |
+| `invalid_api_key` | key rejected (socket closes 4401) |
+| `auth_unavailable` | the key could not be checked now (socket closes 4503); connect again later |
+| `insufficient_scope` | the key reads no meeting status (socket closes 4403), or, on `subscribe`, may not read transcripts |
+| `invalid_json` | payload wasn't a JSON object |
+| `invalid_subscribe_payload` | `meetings` missing, empty, or has no valid `{platform, native_id}` |
+| `invalid_unsubscribe_payload` | the same, for `unsubscribe` |
+| `authorization_call_failed` | access to the meetings could not be checked; subscribe again |
+| `subscription_revoked` | you no longer have access to a meeting you were subscribed to |
+| `unknown_action` | `action` wasn't `subscribe` / `unsubscribe` / `ping` |
+
+Prefer pull-based? Stick with [polling the transcript endpoint](/how-to/send-a-bot#2-read-the-transcript).

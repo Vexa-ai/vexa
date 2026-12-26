@@ -1,0 +1,162 @@
+{
+ "kind": "Connection",
+ "name": "google-calendar",
+ "host": "www.googleapis.com",
+ "auth": "person",
+ "credential": {
+  "provider": "google_calendar",
+  "oauth2": {
+   "client": "google",
+   "authorize": "https://accounts.google.com/o/oauth2/v2/auth",
+   "token": "https://oauth2.googleapis.com/token",
+   "scopes": [
+    "https://www.googleapis.com/auth/calendar.events.readonly",
+    "https://www.googleapis.com/auth/calendar.calendarlist.readonly"
+   ],
+   "params": {
+    "access_type": "offline",
+    "prompt": "select_account consent"
+   },
+   "account": {
+    "call": "calendar.primary",
+    "at": "id"
+   }
+  }
+ },
+ "grant_days": 365,
+ "hook": {
+  "scheme": "token",
+  "spec": {
+   "token_header": "x-goog-channel-token",
+   "id_headers": [
+    "x-goog-channel-id",
+    "x-goog-message-number"
+   ],
+   "keep_headers": [
+    "x-goog-channel-id",
+    "x-goog-resource-id",
+    "x-goog-resource-state",
+    "x-goog-channel-expiration"
+   ]
+  }
+ },
+ "calls": {
+  "calendar.watch": {
+   "method": "POST",
+   "path": "/calendar/v3/calendars/{resource}/events/watch",
+   "args": [
+    "resource",
+    "channel_id"
+   ],
+   "body": {
+    "id": "{channel_id}",
+    "type": "web_hook",
+    "address": "{hook.url}",
+    "token": "{hook.token}"
+   },
+   "money": false,
+   "cap": {
+    "n": 20,
+    "per": "hour"
+   },
+   "keep": [
+    "id",
+    "resourceId",
+    "expiration"
+   ]
+  },
+  "calendar.unwatch": {
+   "method": "POST",
+   "path": "/calendar/v3/channels/stop",
+   "args": [
+    "channel_id",
+    "resource_id"
+   ],
+   "body": {
+    "id": "{channel_id}",
+    "resourceId": "{resource_id}"
+   },
+   "money": false,
+   "cap": {
+    "n": 20,
+    "per": "hour"
+   }
+  },
+  "calendar.events": {
+   "method": "GET",
+   "path": "/calendar/v3/calendars/{resource}/events",
+   "args": [
+    "resource",
+    "sync_token",
+    "pageToken",
+    "timeMin",
+    "timeMax",
+    "singleEvents",
+    "maxResults"
+   ],
+   "query": {
+    "syncToken": "{sync_token}"
+   },
+   "money": false,
+   "cap": {
+    "n": 120,
+    "per": "hour"
+   },
+   "keep": [
+    "nextSyncToken",
+    "nextPageToken",
+    "items.id",
+    "items.iCalUID",
+    "items.status",
+    "items.summary",
+    "items.start.dateTime",
+    "items.start.date",
+    "items.end.dateTime",
+    "items.hangoutLink",
+    "items.location",
+    "items.conferenceData.entryPoints.uri",
+    "items.conferenceData.entryPoints.entryPointType",
+    "items.attendees.self",
+    "items.attendees.responseStatus",
+    "items.attendees.email",
+    "items.organizer.self",
+    "items.organizer.email",
+    "items.creator.self",
+    "items.description"
+   ]
+  },
+  "calendar.list": {
+   "method": "GET",
+   "path": "/calendar/v3/users/me/calendarList",
+   "args": [
+    "minAccessRole",
+    "maxResults"
+   ],
+   "money": false,
+   "cap": {
+    "n": 60,
+    "per": "hour"
+   },
+   "keep": [
+    "items.id",
+    "items.summary",
+    "items.primary",
+    "items.accessRole",
+    "nextPageToken"
+   ]
+  },
+  "calendar.primary": {
+   "method": "GET",
+   "path": "/calendar/v3/users/me/calendarList/primary",
+   "args": [],
+   "money": false,
+   "cap": {
+    "n": 60,
+    "per": "hour"
+   },
+   "keep": [
+    "id"
+   ]
+  }
+ }
+}

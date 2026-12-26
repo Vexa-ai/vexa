@@ -1,0 +1,21 @@
+{
+ "billing": [
+  "kind Carryover",
+  "kind Charge",
+  "kind Credit",
+  "kind Invoice",
+  "kind WelcomeTaken"
+ ],
+ "calendar": [
+  "connection google-calendar",
+  "kind CalendarRow",
+  "kind EventRow",
+  "kind PlannedJoin",
+  "kind Watch",
+  "kind WatchChannel",
+  "link code 120"
+ ],
+ "meetings": [
+  "kind PlannedJoin"
+ ]
+}

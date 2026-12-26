@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vexa.ai/contracts/meetings/service-authority.v1/service-authority.schema.json",
+  "title": "Vexa service authority v1",
+  "$defs": {
+    "Request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "user_id",
+        "action",
+        "request_id",
+        "service_identity",
+        "service_mode",
+        "transcription_provider",
+        "lifecycle_contract_version",
+        "active_concurrency"
+      ],
+      "properties": {
+        "user_id": { "type": "integer", "minimum": 1 },
+        "action": { "enum": ["admit", "continue", "probe"] },
+        "request_id": { "type": "string", "minLength": 1 },
+        "service_identity": { "type": "string", "minLength": 1 },
+        "service_mode": { "const": "bot" },
+        "transcription_provider": {
+          "enum": ["vexa", "customer", "none"]
+        },
+        "lifecycle_contract_version": { "const": "2026-07-28" },
+        "active_concurrency": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "admitted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "boundary_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "action": { "enum": ["admit", "probe"] } },
+            "required": ["action"]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                { "required": ["admitted_at"] },
+                { "required": ["boundary_at"] }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "action": { "const": "continue" } },
+            "required": ["action"]
+          },
+          "then": {
+            "required": ["admitted_at", "boundary_at"]
+          }
+        }
+      ]
+    },
+    "Decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "authority_version",
+        "decision_id",
+        "request_id",
+        "service_identity",
+        "allow",
+        "reason",
+        "decided_at"
+      ],
+      "properties": {
+        "authority_version": { "const": "service-authority.v1" },
+        "decision_id": { "type": "string", "minLength": 1 },
+        "request_id": { "type": "string", "minLength": 1 },
+        "service_identity": { "type": "string", "minLength": 1 },
+        "allow": { "type": "boolean" },
+        "reason": {
+          "description": "Opaque to the consumer, with one declared value. \"concurrency_limit_reached\" on a denied admit or probe means: refused only because the account is at its concurrent bot cap; the caller may queue the request and ask again. Every other value is opaque and is never branched on.",
+          "type": "string",
+          "minLength": 1
+        },
+        "decided_at": { "type": "string", "format": "date-time" },
+        "stop_scope": {
+          "type": ["string", "null"],
+          "enum": ["billable_service", null]
+        },
+        "billing_treatment": {
+          "description": "Optional, allowed decisions only: how the deciding service bills the service it admits (metered from prepaid credit, included in a plan, or under a commitment contract). The consumer freezes the admission's value and reports it on its terminal system webhook; it never interprets it.",
+          "type": ["string", "null"],
+          "enum": ["metered", "included", "commitment", null]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "allow": { "const": true } },
+            "required": ["allow"]
+          },
+          "then": {
+            "properties": { "stop_scope": { "type": "null" } }
+          }
+        },
+        {
+          "if": {
+            "properties": { "allow": { "const": false } },
+            "required": ["allow"]
+          },
+          "then": {
+            "properties": { "billing_treatment": { "type": "null" } }
+          }
+        }
+      ]
+    }
+  }
+}

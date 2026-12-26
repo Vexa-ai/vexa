@@ -1,0 +1,16 @@
+{
+ "face": "http",
+ "title": "health (no token)",
+ "door": "GET /v1/health",
+ "request": {
+  "method": "GET",
+  "path": "/v1/health",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "ok": true,
+  "version": "v1",
+  "operator": "018bcfe5-6801-7382-8dcc-509a6f75849b"
+ }
+}

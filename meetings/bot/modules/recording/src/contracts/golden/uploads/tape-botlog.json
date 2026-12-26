@@ -1,0 +1,17 @@
+{
+  "path": "/internal/recordings/upload",
+  "fields": {},
+  "metadata": {
+    "meeting_id": 1,
+    "session_uid": "conn-abc",
+    "media_type": "signal",
+    "media_format": "txt",
+    "part": "botlog",
+    "file_size_bytes": 9
+  },
+  "file": {
+    "filename": "botlog.txt",
+    "content_type": "text/plain; charset=utf-8",
+    "body": "one line\n"
+  }
+}

@@ -1,0 +1,89 @@
+{
+ "title": "a stream call with no opening message",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Connection",
+  "name": "example-feed",
+  "host": "api.example.com",
+  "auth": "person",
+  "key_header": "X-API-Key",
+  "grant_days": 365,
+  "sign_in": {
+   "key": {
+    "call": "connect",
+    "field": "key"
+   }
+  },
+  "hook": {
+   "path": "/hooks/example-feed",
+   "signature": "webhook.v1",
+   "keep": [
+    "event_type",
+    "data.item.id"
+   ]
+  },
+  "calls": {
+   "items.list": {
+    "method": "GET",
+    "path": "/items",
+    "args": [
+     "limit",
+     "offset"
+    ],
+    "money": false,
+    "cap": {
+     "n": 60,
+     "per": "minute"
+    },
+    "keep": [
+     "items.id",
+     "items.status",
+     "has_more"
+    ]
+   },
+   "items.live": {
+    "method": "GET",
+    "path": "/ws",
+    "args": [
+     "room"
+    ],
+    "money": false,
+    "stream": true
+   },
+   "connect": {
+    "method": "POST",
+    "path": "/connect",
+    "args": [
+     "id_token"
+    ],
+    "money": false,
+    "cap": {
+     "n": 20,
+     "per": "hour"
+    },
+    "keep": [
+     "key"
+    ]
+   },
+   "messages.compose": {
+    "method": "POST",
+    "path": "/messages",
+    "args": [
+     "to",
+     "subject",
+     "body"
+    ],
+    "money": false,
+    "form": "compose",
+    "fixed": {
+     "format": "raw"
+    },
+    "needs": [
+     "messages.compose"
+    ]
+   }
+  }
+ },
+ "why": "a stream call has its opening message"
+}

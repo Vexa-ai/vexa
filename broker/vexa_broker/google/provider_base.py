@@ -1,0 +1,30 @@
+"""What every provider adapter shares: the refusal a person can act on, the upstream-fault mapping,
+the bearer header, the single-address check, and the Gmail scopes the brain's Grants are held to.
+
+Split out of `providers.py` so the calendar sensor (`calendar_sync.py`) and the brain's Gmail calls
+(`brain_gmail.py`) import one definition; `providers` re-exports the names its callers use.
+"""
+from __future__ import annotations
+
+import httpx
+
+from ..calls.mail_form import _address as _address
+from ..outside.faults import ProviderError as ProviderError, UpstreamFault
+
+DRAFT_SCOPE = "https://www.googleapis.com/auth/gmail.compose"
+READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+
+
+#: httpx failures where no answer arrived at all: the provider is unreachable, not refusing.
+_NO_ANSWER = (httpx.TimeoutException, httpx.NetworkError, httpx.ProxyError)
+
+
+def _fault_for_status(status: int, message: str) -> UpstreamFault:
+    """A non-refusal HTTP answer: 429 is a rate limit, anything else (5xx, unexpected) a bad answer."""
+    return UpstreamFault("provider", "rate_limited" if status == 429 else "bad_answer", message)
+
+
+def _bearer(value) -> dict:
+    return {"Authorization": "Bearer " + value["access_token"]}
+
+

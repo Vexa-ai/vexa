@@ -1,0 +1,86 @@
+---
+title: "How-to guides"
+description: "Task-oriented recipes: plan, capture, stream, share and move meetings."
+---
+
+Each guide is a complete path to one outcome. They assume you've finished the
+[Quickstart](/quickstart) and have an `$API_BASE` and `$API_KEY` ([Authentication](/authentication)).
+
+<Tip>
+**Hosted, no install:** [connect your agent](https://vexa.ai/connect?utm_source=docs&utm_medium=tip&utm_campaign=how-to-overview) (Claude Code, Codex, Cursor) or [get an API key](https://vexa.ai/start?utm_source=docs&utm_medium=tip&utm_campaign=how-to-overview) (free credit, no card required). Self-hosting: [Deployment](/deployment).
+</Tip>
+
+**Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
+account and copy your key from [your account page](https://vexa.ai/account).
+Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
+
+## Capture
+
+<CardGroup cols={2}>
+  <Card title="Sync your calendar" icon="calendar" href="/how-to/calendar-sync">
+    Paste one secret ICS address — upcoming meetings import and auto-join.
+  </Card>
+  <Card title="Send a bot and get a transcript" icon="robot" href="/how-to/send-a-bot">
+    Capture Google Meet, Zoom, or Teams — live, speaker-attributed.
+  </Card>
+  <Card title="Stream a transcript over WebSocket" icon="bolt" href="/how-to/stream-transcript">
+    Per-segment push instead of polling.
+  </Card>
+  <Card title="Receive each participant's live audio" icon="wave-square" href="/how-to/participant-audio">
+    One stream per participant to your own server, from Google Meet. On your own deployment only, off until the operator switches it on.
+  </Card>
+  <Card title="Use a custom STT endpoint" icon="microphone" href="/how-to/custom-stt">
+    Point meeting transcription at your own OpenAI-compatible ASR service.
+  </Card>
+  <Card title="Retrieve a recording" icon="circle-play" href="/how-to/recordings">
+    List recordings and stream the audio from your own storage.
+  </Card>
+  <Card title="Set how long meetings are kept" icon="scale-balanced" href="/how-to/retention">
+    Erase meetings after a number of days, and hold those that must not be deleted.
+  </Card>
+  <Card title="Capture now, transcribe later" icon="clock-rotate-left" href="/how-to/deferred-transcription">
+    Record without transcribing, then run the audio through your own speech-to-text.
+  </Card>
+  <Card title="Automate summaries with n8n" icon="diagram-project" href="/n8n">
+    Calendar to bot to transcript to Slack — no backend to write or host.
+  </Card>
+</CardGroup>
+
+## Plan and share
+
+<CardGroup cols={2}>
+  <Card title="Plan a meeting" icon="calendar-check" href="/how-to/plan-a-meeting">
+    Create it ahead, invite your attendees, and the bot joins at start.
+  </Card>
+  <Card title="Share a meeting" icon="share" href="/how-to/share-a-meeting">
+    Let named people, or anyone with a link, read one meeting's transcript.
+  </Card>
+  <Card title="See who read a meeting" icon="list-check" href="/how-to/read-log">
+    Keep a log of who opened a meeting, transcript or recording, and search it.
+  </Card>
+  <Card title="Move a meeting" icon="box-archive" href="/how-to/move-a-meeting">
+    Export a meeting as one file and import it into another deployment.
+  </Card>
+</CardGroup>
+
+## More ways in
+
+<CardGroup cols={2}>
+  <Card title="Voice notes" icon="microphone-lines" href="/how-to/voice-notes">
+    Stream your own audio and get a transcript, with no meeting to join.
+  </Card>
+  <Card title="Calls" icon="phone" href="/how-to/calls">
+    Optional and self-hosted: hold a call on your own LiveKit server, transcribed per speaker. Off until the operator sets it up.
+  </Card>
+  <Card title="Bot accounts" icon="id-badge" href="/how-to/bot-accounts">
+    Sign an account in once and let your bots join as it. Off until the operator switches it on.
+  </Card>
+  <Card title="Connect your agent" icon="plug" href="/vexa-mcp">
+    The meeting tools and prompts over MCP.
+  </Card>
+</CardGroup>
+
+## Operate
+
+Running the stack itself — [Deployment](/deployment), [Configuration](/configuration), and
+[Troubleshooting](/troubleshooting).

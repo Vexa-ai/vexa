@@ -1,0 +1,41 @@
+[
+  {
+    "id": 7,
+    "user_id": 41,
+    "scopes": [
+      "bot",
+      "tx"
+    ],
+    "name": "ci",
+    "created_at": "2026-01-05T09:00:00",
+    "last_used_at": "2026-01-06T10:30:00",
+    "expires_at": "2126-01-05T09:00:00",
+    "sign_in": false
+  },
+  {
+    "id": 8,
+    "user_id": 41,
+    "scopes": [
+      "bot",
+      "tx",
+      "browser"
+    ],
+    "name": "dashboard-login",
+    "created_at": "2026-01-05T09:00:00",
+    "last_used_at": null,
+    "expires_at": "2126-01-05T09:00:00",
+    "sign_in": true
+  },
+  {
+    "id": 9,
+    "user_id": 41,
+    "scopes": [
+      "bot"
+    ],
+    "name": null,
+    "created_at": "2026-01-05T09:00:00",
+    "last_used_at": null,
+    "expires_at": null,
+    "sign_in": false
+  }
+]

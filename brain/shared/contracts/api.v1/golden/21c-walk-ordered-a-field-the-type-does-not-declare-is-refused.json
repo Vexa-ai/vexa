@@ -1,0 +1,14 @@
+{
+ "face": "http",
+ "title": "walk ordered: a field the Type does not declare is refused",
+ "door": "GET /v1/walk",
+ "request": {
+  "method": "GET",
+  "path": "/v1/walk?node=01a22804-f307-7b2a-8081-65fbfc814c02&kind=in&dir=in&type=Item&order=title&lim=10",
+  "body": null
+ },
+ "status": 400,
+ "response": {
+  "error": "order: the Type Item declares no list order title"
+ }
+}

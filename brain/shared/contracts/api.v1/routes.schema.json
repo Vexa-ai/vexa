@@ -1,0 +1,5513 @@
+{
+ "components": {
+  "schemas": {
+   "Error": {
+    "properties": {
+     "error": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "error"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "title": "brain core API",
+  "version": "v1"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/.well-known/oauth-authorization-server": {
+   "get": {
+    "operationId": "GET /.well-known/oauth-authorization-server",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/.well-known/oauth-authorization-server/api/oauth": {
+   "get": {
+    "operationId": "GET /.well-known/oauth-authorization-server/api/oauth",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/.well-known/oauth-protected-resource": {
+   "get": {
+    "operationId": "GET /.well-known/oauth-protected-resource",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/.well-known/oauth-protected-resource/mcp": {
+   "get": {
+    "operationId": "GET /.well-known/oauth-protected-resource/mcp",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/.well-known/openid-configuration/api/oauth": {
+   "get": {
+    "operationId": "GET /.well-known/openid-configuration/api/oauth",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/.well-known/vexa-host": {
+   "delete": {
+    "operationId": "DELETE /.well-known/vexa-host",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /.well-known/vexa-host",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /.well-known/vexa-host",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /.well-known/vexa-host",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/callback/google": {
+   "delete": {
+    "operationId": "DELETE /api/auth/callback/google",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/callback/google",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/callback/google",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/callback/google",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/callback/own": {
+   "delete": {
+    "operationId": "DELETE /api/auth/callback/own",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/callback/own",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/callback/own",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/callback/own",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/callback/{rest}": {
+   "delete": {
+    "operationId": "DELETE /api/auth/callback/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "get": {
+    "operationId": "GET /api/auth/callback/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "post": {
+    "operationId": "POST /api/auth/callback/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/callback/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   }
+  },
+  "/api/auth/delete": {
+   "delete": {
+    "operationId": "DELETE /api/auth/delete",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/delete",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/delete",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/delete",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/delete/cancel": {
+   "delete": {
+    "operationId": "DELETE /api/auth/delete/cancel",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/delete/cancel",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/delete/cancel",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/delete/cancel",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/instance": {
+   "delete": {
+    "operationId": "DELETE /api/auth/instance",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/instance",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/instance",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/instance",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/link": {
+   "delete": {
+    "operationId": "DELETE /api/auth/link",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/link",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/link",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/link",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/pair/approve": {
+   "delete": {
+    "operationId": "DELETE /api/auth/pair/approve",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/pair/approve",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/pair/approve",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/pair/approve",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/pair/look": {
+   "delete": {
+    "operationId": "DELETE /api/auth/pair/look",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/pair/look",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/pair/look",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/pair/look",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/pair/start": {
+   "delete": {
+    "operationId": "DELETE /api/auth/pair/start",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/pair/start",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/pair/start",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/pair/start",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/pair/wait": {
+   "delete": {
+    "operationId": "DELETE /api/auth/pair/wait",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/pair/wait",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/pair/wait",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/pair/wait",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/providers": {
+   "delete": {
+    "operationId": "DELETE /api/auth/providers",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/providers",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/providers",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/providers",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/signin/google": {
+   "delete": {
+    "operationId": "DELETE /api/auth/signin/google",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/signin/google",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/signin/google",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/signin/google",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/signin/{rest}": {
+   "delete": {
+    "operationId": "DELETE /api/auth/signin/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "get": {
+    "operationId": "GET /api/auth/signin/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "post": {
+    "operationId": "POST /api/auth/signin/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/signin/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   }
+  },
+  "/api/auth/signout": {
+   "delete": {
+    "operationId": "DELETE /api/auth/signout",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/signout",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/signout",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/signout",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/test/back": {
+   "delete": {
+    "operationId": "DELETE /api/auth/test/back",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/test/back",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/test/back",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/test/back",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/test/delete": {
+   "delete": {
+    "operationId": "DELETE /api/auth/test/delete",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/test/delete",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/test/delete",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/test/delete",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/test/enter": {
+   "delete": {
+    "operationId": "DELETE /api/auth/test/enter",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/test/enter",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/test/enter",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/test/enter",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/test/new": {
+   "delete": {
+    "operationId": "DELETE /api/auth/test/new",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/test/new",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/test/new",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/test/new",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/auth/test/switch": {
+   "delete": {
+    "operationId": "DELETE /api/auth/test/switch",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/auth/test/switch",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/auth/test/switch",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/auth/test/switch",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/connections": {
+   "delete": {
+    "operationId": "DELETE /api/connections",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /api/connections",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /api/connections",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /api/connections",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/api/connections/{rest}": {
+   "delete": {
+    "operationId": "DELETE /api/connections/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "get": {
+    "operationId": "GET /api/connections/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "post": {
+    "operationId": "POST /api/connections/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "put": {
+    "operationId": "PUT /api/connections/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   }
+  },
+  "/api/oauth/{rest}": {
+   "delete": {
+    "operationId": "DELETE /api/oauth/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "get": {
+    "operationId": "GET /api/oauth/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "post": {
+    "operationId": "POST /api/oauth/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "put": {
+    "operationId": "PUT /api/oauth/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   }
+  },
+  "/api/{rest}": {
+   "delete": {
+    "operationId": "DELETE /api/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "get": {
+    "operationId": "GET /api/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "post": {
+    "operationId": "POST /api/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "put": {
+    "operationId": "PUT /api/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   }
+  },
+  "/healthz": {
+   "delete": {
+    "operationId": "DELETE /healthz",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /healthz",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /healthz",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /healthz",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/mcp": {
+   "delete": {
+    "operationId": "DELETE /mcp",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /mcp",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /mcp",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /mcp",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/panel/approve": {
+   "delete": {
+    "operationId": "DELETE /panel/approve",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /panel/approve",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /panel/approve",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /panel/approve",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/panel/connect/{rest}": {
+   "delete": {
+    "operationId": "DELETE /panel/connect/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "get": {
+    "operationId": "GET /panel/connect/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "post": {
+    "operationId": "POST /panel/connect/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "put": {
+    "operationId": "PUT /panel/connect/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   }
+  },
+  "/press/{rest}": {
+   "delete": {
+    "operationId": "DELETE /press/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "get": {
+    "operationId": "GET /press/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "post": {
+    "operationId": "POST /press/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   },
+   "put": {
+    "operationId": "PUT /press/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   }
+  },
+  "/r/{rest}": {
+   "get": {
+    "operationId": "GET /r/{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "prefix"
+   }
+  },
+  "/readyz": {
+   "delete": {
+    "operationId": "DELETE /readyz",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /readyz",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /readyz",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /readyz",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/v1/apply": {
+   "post": {
+    "operationId": "POST /v1/apply",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "digest": {},
+         "dry_run": {},
+         "only": {},
+         "releases": {},
+         "request_id": {}
+        },
+        "required": [
+         "releases"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "access": {},
+          "changes": {},
+          "digest": {},
+          "dry_run": {},
+          "fit": {},
+          "in_the_way": {},
+          "marked": {},
+          "replayed": {}
+         },
+         "required": [
+          "changes",
+          "access",
+          "fit",
+          "marked",
+          "in_the_way",
+          "digest"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/batch": {
+   "post": {
+    "operationId": "POST /v1/batch",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "dry_run": {},
+         "ops": {},
+         "request_id": {}
+        },
+        "required": [
+         "ops"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "results": {}
+         },
+         "required": [
+          "results"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/bytes": {
+   "post": {
+    "operationId": "POST /v1/bytes",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "content": {},
+         "content_type": {},
+         "dry_run": {},
+         "request_id": {}
+        },
+        "required": [
+         "content"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "id": {},
+          "replayed": {},
+          "rev": {},
+          "sha256": {},
+          "size": {}
+         },
+         "required": [
+          "id",
+          "rev",
+          "size",
+          "sha256"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "id": {},
+          "replayed": {},
+          "rev": {},
+          "sha256": {},
+          "size": {}
+         },
+         "required": [
+          "id",
+          "rev",
+          "size",
+          "sha256"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   },
+   "put": {
+    "operationId": "PUT /v1/bytes",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "content": {},
+         "content_type": {},
+         "dry_run": {},
+         "request_id": {}
+        },
+        "required": [
+         "content"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "id": {},
+          "replayed": {},
+          "rev": {},
+          "sha256": {},
+          "size": {}
+         },
+         "required": [
+          "id",
+          "rev",
+          "size",
+          "sha256"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "id": {},
+          "replayed": {},
+          "rev": {},
+          "sha256": {},
+          "size": {}
+         },
+         "required": [
+          "id",
+          "rev",
+          "size",
+          "sha256"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/bytes/{id}": {
+   "get": {
+    "operationId": "GET /v1/bytes/{id}",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "<bytes>": {}
+         },
+         "required": [
+          "<bytes>"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "optional"
+   },
+   "post": {
+    "operationId": "POST /v1/bytes/{id}",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "content": {},
+         "content_type": {},
+         "dry_run": {},
+         "request_id": {},
+         "rev": {}
+        },
+        "required": [
+         "content",
+         "rev"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "id": {},
+          "replayed": {},
+          "rev": {},
+          "sha256": {},
+          "size": {}
+         },
+         "required": [
+          "id",
+          "rev",
+          "size",
+          "sha256"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   },
+   "put": {
+    "operationId": "PUT /v1/bytes/{id}",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "content": {},
+         "content_type": {},
+         "dry_run": {},
+         "request_id": {},
+         "rev": {}
+        },
+        "required": [
+         "content",
+         "rev"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "id": {},
+          "replayed": {},
+          "rev": {},
+          "sha256": {},
+          "size": {}
+         },
+         "required": [
+          "id",
+          "rev",
+          "size",
+          "sha256"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/claim": {
+   "post": {
+    "operationId": "POST /v1/claim",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "dry_run": {},
+         "queue": {},
+         "request_id": {},
+         "seconds": {}
+        },
+        "required": [
+         "queue"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "body": {},
+          "dry_run": {},
+          "item": {},
+          "lease": {},
+          "replayed": {},
+          "rev": {},
+          "until": {}
+         },
+         "required": [
+          "item",
+          "lease",
+          "until",
+          "body",
+          "rev"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     },
+     "204": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "body": {},
+          "dry_run": {},
+          "item": {},
+          "lease": {},
+          "replayed": {},
+          "rev": {},
+          "until": {}
+         },
+         "required": [
+          "item",
+          "lease",
+          "until",
+          "body",
+          "rev"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/confirm": {
+   "post": {
+    "operationId": "POST /v1/confirm",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
+  "/v1/count": {
+   "get": {
+    "operationId": "GET /v1/count",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "node",
+      "required": true,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "dir",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "ended",
+      "required": false,
+      "schema": {}
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "count": {},
+          "dir": {},
+          "kind": {},
+          "node": {}
+         },
+         "required": [
+          "node",
+          "kind",
+          "dir",
+          "count"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/done": {
+   "post": {
+    "operationId": "POST /v1/done",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "dry_run": {},
+         "item": {},
+         "lease": {},
+         "request_id": {},
+         "result": {}
+        },
+        "required": [
+         "item",
+         "lease"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "done": {},
+          "dry_run": {},
+          "item": {},
+          "replayed": {}
+         },
+         "required": [
+          "item",
+          "done"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/erase": {
+   "post": {
+    "operationId": "POST /v1/erase",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "content": {},
+         "dry_run": {},
+         "request_id": {},
+         "sig": {},
+         "sig_pq": {},
+         "signer": {}
+        },
+        "required": [
+         "content",
+         "signer",
+         "sig"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "hash": {},
+          "receipt": {},
+          "replayed": {},
+          "signer": {}
+         },
+         "required": [
+          "signer",
+          "hash",
+          "receipt"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/fact": {
+   "post": {
+    "operationId": "POST /v1/fact",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "body": {},
+         "dry_run": {},
+         "node": {},
+         "request_id": {},
+         "source": {}
+        },
+        "required": [
+         "node",
+         "body",
+         "source"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "id": {},
+          "node": {},
+          "replayed": {}
+         },
+         "required": [
+          "node",
+          "id"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "id": {},
+          "node": {},
+          "replayed": {}
+         },
+         "required": [
+          "node",
+          "id"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/find": {
+   "get": {
+    "operationId": "GET /v1/find",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "where",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "in",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "held_by",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "held",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "order",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "desc",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "lim",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "max_bytes",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "body_bytes",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "fields",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "ended",
+      "required": false,
+      "schema": {}
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cursor": {},
+          "left_out": {},
+          "results": {}
+         },
+         "required": [
+          "results"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/health": {
+   "get": {
+    "operationId": "GET /v1/health",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ok": {},
+          "operator": {},
+          "version": {}
+         },
+         "required": [
+          "ok",
+          "version",
+          "operator"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "none"
+   }
+  },
+  "/v1/link": {
+   "delete": {
+    "operationId": "DELETE /v1/link",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "dry_run": {},
+         "dst": {},
+         "kind": {},
+         "request_id": {},
+         "src": {}
+        },
+        "required": [
+         "src",
+         "dst",
+         "kind"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "ended": {},
+          "replayed": {}
+         },
+         "required": [
+          "ended"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   },
+   "post": {
+    "operationId": "POST /v1/link",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "dry_run": {},
+         "dst": {},
+         "kind": {},
+         "request_id": {},
+         "src": {},
+         "until": {}
+        },
+        "required": [
+         "src",
+         "dst",
+         "kind"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "dst": {},
+          "kind": {},
+          "replayed": {},
+          "src": {}
+         },
+         "required": [
+          "src",
+          "dst",
+          "kind"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "dst": {},
+          "kind": {},
+          "replayed": {},
+          "src": {}
+         },
+         "required": [
+          "src",
+          "dst",
+          "kind"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/node": {
+   "post": {
+    "operationId": "POST /v1/node",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "as": {},
+         "body": {},
+         "dry_run": {},
+         "id": {},
+         "key": {},
+         "request_id": {}
+        },
+        "required": [
+         "body"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "existing": {},
+          "id": {},
+          "replayed": {},
+          "rev": {}
+         },
+         "required": [
+          "id",
+          "rev"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "existing": {},
+          "id": {},
+          "replayed": {},
+          "rev": {}
+         },
+         "required": [
+          "id",
+          "rev"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/node/{id}": {
+   "get": {
+    "operationId": "GET /v1/node/{id}",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "facts_limit",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "facts_before",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "fact_kinds",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "links_limit",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "link_kind",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "links_after",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "ends",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "ends_kinds",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "last_fact_kinds",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "links_ended",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "grants_via",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "grants_ended",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "grants_limit",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "grants_after",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "include",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "fields",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "body_from",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "max_bytes",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "ended",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "at": {},
+          "body": {},
+          "body_next": {},
+          "by": {},
+          "can_change": {},
+          "ended": {},
+          "facts": {},
+          "facts_next": {},
+          "fields_bytes": {},
+          "filed_in": {},
+          "grants": {},
+          "grants_hidden": {},
+          "grants_next": {},
+          "id": {},
+          "left_out": {},
+          "links": {},
+          "links_next": {},
+          "meter": {},
+          "rev": {},
+          "vouched": {}
+         },
+         "required": [
+          "id",
+          "rev",
+          "by",
+          "at",
+          "can_change",
+          "vouched"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   },
+   "put": {
+    "operationId": "PUT /v1/node/{id}",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "body": {},
+         "dry_run": {},
+         "patch": {},
+         "request_id": {},
+         "rev": {},
+         "set": {},
+         "unset": {}
+        },
+        "required": [
+         "rev"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "id": {},
+          "replayed": {},
+          "rev": {}
+         },
+         "required": [
+          "id",
+          "rev"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/node/{id}/rev/{rev}": {
+   "get": {
+    "operationId": "GET /v1/node/{id}/rev/{rev}",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "rev",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "body": {},
+          "id": {},
+          "rev": {},
+          "sha256": {}
+         },
+         "required": [
+          "id",
+          "rev",
+          "body",
+          "sha256"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/nodes": {
+   "get": {
+    "operationId": "GET /v1/nodes",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "ids",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "key",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "of",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "space",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "facts_limit",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "facts_before",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "fact_kinds",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "links_limit",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "link_kind",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "links_after",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "ends",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "ends_kinds",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "last_fact_kinds",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "links_ended",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "grants_via",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "grants_ended",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "grants_limit",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "grants_after",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "include",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "fields",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "max_bytes",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "ended",
+      "required": false,
+      "schema": {}
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ended": {},
+          "missing": {},
+          "nodes": {},
+          "unread": {}
+         },
+         "required": [
+          "nodes",
+          "missing"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/search": {
+   "get": {
+    "operationId": "GET /v1/search",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "lim",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "max_bytes",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "ended",
+      "required": false,
+      "schema": {}
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cursor": {},
+          "left_out": {},
+          "q": {},
+          "results": {}
+         },
+         "required": [
+          "q",
+          "results"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/setting": {
+   "get": {
+    "operationId": "GET /v1/setting",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "key",
+      "required": true,
+      "schema": {}
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "default": {},
+          "key": {},
+          "missing": {},
+          "value": {}
+         },
+         "required": [
+          "key",
+          "value",
+          "default"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   },
+   "post": {
+    "operationId": "POST /v1/setting",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "dry_run": {},
+         "key": {},
+         "reason": {},
+         "request_id": {},
+         "value": {}
+        },
+        "required": [
+         "key",
+         "value"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "after": {},
+          "before": {},
+          "dry_run": {},
+          "effect_s": {},
+          "key": {},
+          "replayed": {},
+          "value": {}
+         },
+         "required": [
+          "key"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/sign": {
+   "post": {
+    "operationId": "POST /v1/sign",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "content": {},
+         "dry_run": {},
+         "presses": {},
+         "request_id": {},
+         "sig": {},
+         "sig_pq": {},
+         "signer": {}
+        },
+        "required": [
+         "content"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "group": {},
+          "hash": {},
+          "id": {},
+          "joined": {},
+          "node": {},
+          "person": {},
+          "receipt": {},
+          "record": {},
+          "replayed": {},
+          "results": {},
+          "signer": {},
+          "signers": {}
+         },
+         "required": [
+          "hash"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/stream": {
+   "get": {
+    "operationId": "GET /v1/stream",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "nodes",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "wait",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "lim",
+      "required": false,
+      "schema": {}
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cursor": {},
+          "events": {}
+         },
+         "required": [
+          "events",
+          "cursor"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/sum": {
+   "get": {
+    "operationId": "GET /v1/sum",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "node",
+      "required": true,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "field",
+      "required": true,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "group",
+      "required": true,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "dir",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "of",
+      "required": false,
+      "schema": {}
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "counted": {},
+          "dir": {},
+          "field": {},
+          "group": {},
+          "kind": {},
+          "node": {},
+          "of": {},
+          "skipped": {},
+          "sum": {}
+         },
+         "required": [
+          "node",
+          "kind",
+          "dir",
+          "field",
+          "group",
+          "sum",
+          "counted",
+          "skipped"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/tally": {
+   "get": {
+    "operationId": "GET /v1/tally",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "where",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "time",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "bucket",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "within",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "before",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "split",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "of",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "agg",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "by",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "group_by",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "count_where",
+      "required": false,
+      "schema": {}
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "buckets": {},
+          "partial": {},
+          "scanned": {},
+          "skipped": {}
+         },
+         "required": [
+          "buckets",
+          "scanned",
+          "partial"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/test-account": {
+   "post": {
+    "operationId": "POST /v1/test-account",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "person": {},
+         "request_id": {}
+        },
+        "required": [],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "expires": {},
+          "person": {},
+          "replayed": {},
+          "token": {}
+         },
+         "required": [
+          "person",
+          "token",
+          "expires"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "connector"
+   }
+  },
+  "/v1/test-account/{id}/enter": {
+   "post": {
+    "operationId": "POST /v1/test-account/{id}/enter",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "request_id": {}
+        },
+        "required": [],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "expires": {},
+          "person": {},
+          "url": {}
+         },
+         "required": [
+          "person",
+          "url",
+          "expires"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "connector"
+   }
+  },
+  "/v1/test-accounts": {
+   "get": {
+    "operationId": "GET /v1/test-accounts",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "accounts": {}
+         },
+         "required": [
+          "accounts"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "connector"
+   }
+  },
+  "/v1/tool": {
+   "post": {
+    "operationId": "POST /v1/tool",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "args": {},
+         "attest": {},
+         "name": {}
+        },
+        "required": [
+         "name"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "content": {},
+          "isError": {},
+          "structuredContent": {}
+         },
+         "required": [
+          "content",
+          "structuredContent",
+          "isError"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "session"
+   }
+  },
+  "/v1/vouch": {
+   "post": {
+    "operationId": "POST /v1/vouch",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "dry_run": {},
+         "node": {},
+         "request_id": {},
+         "rev": {}
+        },
+        "required": [
+         "node",
+         "rev"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "dry_run": {},
+          "node": {},
+          "replayed": {},
+          "rev": {},
+          "vouched": {}
+         },
+         "required": [
+          "node",
+          "rev",
+          "vouched"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/walk": {
+   "get": {
+    "operationId": "GET /v1/walk",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "node",
+      "required": true,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "dir",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "depth",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "lim",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "cap",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "order",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "type",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "ended",
+      "required": false,
+      "schema": {}
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "cursor": {},
+          "dir": {},
+          "kind": {},
+          "node": {},
+          "order": {},
+          "results": {},
+          "type": {}
+         },
+         "required": [
+          "node",
+          "kind",
+          "dir",
+          "results"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/who": {
+   "get": {
+    "operationId": "GET /v1/who",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "person",
+      "required": true,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "email",
+      "required": false,
+      "schema": {}
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "email_verified_matches": {},
+          "in_operator_group": {},
+          "is_operator": {}
+         },
+         "required": [
+          "is_operator",
+          "in_operator_group",
+          "email_verified_matches"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/who-attest": {
+   "get": {
+    "operationId": "GET /v1/who-attest",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "email",
+      "required": true,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "record",
+      "required": true,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "ctx",
+      "required": false,
+      "schema": {}
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "exp": {},
+          "statement": {}
+         },
+         "required": [
+          "statement",
+          "exp"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/who-verify": {
+   "post": {
+    "operationId": "POST /v1/who-verify",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "record": {},
+         "statement": {}
+        },
+        "required": [
+         "statement",
+         "record"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "ctx": {},
+          "email": {},
+          "genuine": {},
+          "person": {}
+         },
+         "required": [
+          "genuine"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/whoami": {
+   "get": {
+    "operationId": "GET /v1/whoami",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "ended",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
+      "name": "space",
+      "required": false,
+      "schema": {}
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "caller": {},
+          "elevated": {},
+          "groups": {},
+          "node": {},
+          "session_tools": {},
+          "space": {}
+         },
+         "required": [
+          "caller",
+          "node",
+          "groups",
+          "space",
+          "elevated",
+          "session_tools"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/{rest}": {
+   "delete": {
+    "operationId": "DELETE /{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "else"
+   },
+   "get": {
+    "operationId": "GET /{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "else"
+   },
+   "post": {
+    "operationId": "POST /{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "else"
+   },
+   "put": {
+    "operationId": "PUT /{rest}",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "else"
+   }
+  }
+ },
+ "x-rows": {
+  "http confirm else /": {
+   "face": "http",
+   "match": "else",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "confirm",
+   "paths": [
+    "/"
+   ],
+   "pins": {
+    "C.c_none": "5a43ea425e9d7eac",
+    "signin.confirm.at_none": "d22b5f53a075194e"
+   }
+  },
+  "http confirm exact /api/auth/signin/google /api/auth/callback/google /api/auth/signout": {
+   "face": "http",
+   "match": "exact",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "confirm",
+   "paths": [
+    "/api/auth/signin/google",
+    "/api/auth/callback/google",
+    "/api/auth/signout"
+   ],
+   "pins": {
+    "C.c_auth": "4b72cb0c31105d9d",
+    "signin.confirm.at_auth": "a4677b9b360835c5",
+    "signin.confirm.same_origin_post": "88431dae6a9410df",
+    "signin.new_account.provider_person": "c0a8d284fc7175df",
+    "signin.round_trip.callback": "2fc7fb316808f581",
+    "signin.round_trip.exchange": "e9e830557a842907",
+    "signin.round_trip.start": "41f0809a4dd48947"
+   }
+  },
+  "http confirm exact /v1/confirm": {
+   "face": "http",
+   "match": "exact",
+   "methods": [
+    "POST"
+   ],
+   "origin": "confirm",
+   "paths": [
+    "/v1/confirm"
+   ],
+   "pins": {
+    "C.c_confirm": "c985e8ed7c41913e",
+    "signin.confirm.answer_of": "984ae6c1d8225627",
+    "signin.confirm.at_confirm": "36201c9d958e1dff",
+    "signin.confirm.bound": "0b10a7f83916a305",
+    "signin.confirm.form_of": "f34e4cc3a984a925",
+    "signin.confirm.label_of": "1b85e370596d0d21",
+    "signin.confirm.press": "b81c45f16604ffaa",
+    "signin.confirm.read": "718eb738f378fe8d",
+    "signin.confirm.same_origin_post": "88431dae6a9410df",
+    "signin.confirm.session_caller": "41e129a63a22187d"
+   }
+  },
+  "http confirm prefix /r/": {
+   "face": "http",
+   "match": "prefix",
+   "methods": [
+    "GET"
+   ],
+   "origin": "confirm",
+   "paths": [
+    "/r/"
+   ],
+   "pins": {
+    "C.c_view": "5815e1d612b62d0d",
+    "signin.confirm.answer_of": "984ae6c1d8225627",
+    "signin.confirm.at_view": "a15b58f3b258b44b",
+    "signin.confirm.bound": "0b10a7f83916a305",
+    "signin.confirm.label_of": "1b85e370596d0d21",
+    "signin.confirm.read": "718eb738f378fe8d",
+    "signin.confirm.session_caller": "41e129a63a22187d",
+    "signin.confirm.view": "dcca2e06fe749cc5"
+   }
+  },
+  "http main exact /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/mcp /.well-known/oauth-authorization-server /.well-known/oauth-authorization-server/api/oauth /.well-known/openid-configuration/api/oauth": {
+   "face": "http",
+   "match": "exact",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "paths": [
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/mcp",
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-authorization-server/api/oauth",
+    "/.well-known/openid-configuration/api/oauth"
+   ],
+   "pins": {
+    "H.at_root": "48e5baa68423a618",
+    "H.oauth_root": "fbcff9f3935b818a",
+    "mcp.auth.asm": "7efe4b70369e80ef",
+    "mcp.auth.prm": "ffd0f3ae9c6aa197",
+    "mcp.auth.well_known": "1ca053a2af92a3c0"
+   }
+  },
+  "http main exact /api/auth/providers /api/auth/signin/google /api/auth/callback/google /api/auth/callback/own /api/auth/signout /api/auth/test/new /api/auth/test/switch /api/auth/test/back /api/auth/test/enter /api/auth/test/delete /api/auth/delete /api/auth/delete/cancel /api/auth/link": {
+   "face": "http",
+   "match": "exact",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/api/auth/providers",
+    "/api/auth/signin/google",
+    "/api/auth/callback/google",
+    "/api/auth/callback/own",
+    "/api/auth/signout",
+    "/api/auth/test/new",
+    "/api/auth/test/switch",
+    "/api/auth/test/back",
+    "/api/auth/test/enter",
+    "/api/auth/test/delete",
+    "/api/auth/delete",
+    "/api/auth/delete/cancel",
+    "/api/auth/link"
+   ],
+   "pins": {
+    "H.at_api": "5a0283820388c558",
+    "H.auth": "f94d52f6f82c8e68",
+    "connections.calls.is_connect": "7e3179589cd7d841",
+    "connections.own_apps.callback": "a7c7b89ceb1447e0",
+    "connections.press.callback": "edf2b0fe7b00448a",
+    "mcp.auth.callback": "f285f7d4d6a05b90",
+    "mcp.auth.is_mine": "df3ed36fe1f83dd3",
+    "signin.accounts_for_tests.test_delete": "2c1a6a5b42e83a54",
+    "signin.accounts_for_tests.test_door": "dcbd40015da9912d",
+    "signin.accounts_for_tests.test_redeem": "361654716bbba55f",
+    "signin.admit.admitted": "8a49ea79bbf34374",
+    "signin.admit.person_of": "27a52600c4a4dfd0",
+    "signin.attach.attach_back": "ad1f7034377807b3",
+    "signin.credentials.credential_of": "90df35af5c085e52",
+    "signin.credentials.unused": "b0a83c8733a746f8",
+    "signin.link.redeem": "3b65110246caf05b",
+    "signin.new_account.provider_person": "c0a8d284fc7175df",
+    "signin.round_trip.callback": "2fc7fb316808f581",
+    "signin.round_trip.cookie": "dc874338eeecc853",
+    "signin.round_trip.exchange": "e9e830557a842907",
+    "signin.round_trip.own_delete_door": "76cee51f00fa4504",
+    "signin.round_trip.start": "41f0809a4dd48947",
+    "signin.sealed_values.safe_callback": "57ce30c800316085",
+    "signin.session.answer": "aba8a5b42339310f",
+    "signin.session.strict": "e5d23882299bd3c6"
+   }
+  },
+  "http main exact /api/connections": {
+   "face": "http",
+   "match": "exact",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/api/connections"
+   ],
+   "pins": {
+    "H.at_api": "5a0283820388c558",
+    "H.connect": "38518acb78b8d681",
+    "connections.calls.call": "b709c387146adbc7",
+    "connections.calls.door_of": "dd2563f7fd632ac4",
+    "connections.press.answer": "63fb3fcffd1aa804"
+   }
+  },
+  "http main exact /healthz": {
+   "face": "http",
+   "match": "exact",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/healthz"
+   ],
+   "pins": {
+    "H.at_healthz": "993d87b575268da7"
+   }
+  },
+  "http main exact /mcp": {
+   "face": "http",
+   "match": "exact",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/mcp"
+   ],
+   "pins": {
+    "H.mcp": "c07ab78d20ea715a"
+   }
+  },
+  "http main exact /panel/approve /api/auth/instance /api/auth/pair/start /api/auth/pair/wait /api/auth/pair/look /api/auth/pair/approve": {
+   "face": "http",
+   "match": "exact",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/panel/approve",
+    "/api/auth/instance",
+    "/api/auth/pair/start",
+    "/api/auth/pair/wait",
+    "/api/auth/pair/look",
+    "/api/auth/pair/approve"
+   ],
+   "pins": {
+    "H.at_api": "5a0283820388c558",
+    "H.pair": "820ba360b20cf708",
+    "H.shell": "1c58b28720e06694",
+    "signin.attach.attach_bind": "bcacaf995249ff00",
+    "signin.attach.attach_proof": "fbe74a0f2f5e3b33",
+    "signin.attach.attach_seen": "eefd98d3804c6472",
+    "signin.attach.attach_start": "ab3f59d4b5e04566",
+    "signin.credentials.credential_of": "90df35af5c085e52",
+    "signin.pair._pair_route": "da4478dfd4207f79",
+    "signin.pair.pair_approve": "02b6dc914578514e",
+    "signin.pair.pair_approver": "fcebe9bec78a8032",
+    "signin.pair.pair_look": "72b8587a0bd1155f",
+    "signin.pair.pair_start": "ac2cc2b0f89de308",
+    "signin.pair.pair_wait": "54c35dea3b6a3e52",
+    "signin.pair_pages.pair_answer": "4384f87a32b4e971",
+    "signin.pair_pages.pair_html": "131fb5c9a3fcf28f"
+   }
+  },
+  "http main exact /readyz": {
+   "face": "http",
+   "match": "exact",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/readyz"
+   ],
+   "pins": {
+    "H.at_readyz": "58b8466a69bd2e45",
+    "server.ready.readyz": "a46f1170610e201a"
+   }
+  },
+  "http main prefix /api/": {
+   "face": "http",
+   "match": "prefix",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/api/"
+   ],
+   "pins": {
+    "H.at_api": "5a0283820388c558",
+    "server.web_paths.web_route": "491ce728a40136fc"
+   }
+  },
+  "http main prefix /api/auth/callback/": {
+   "face": "http",
+   "match": "prefix",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/api/auth/callback/"
+   ],
+   "pins": {
+    "H.at_api": "5a0283820388c558",
+    "H.auth_added": "7cadb8b8bd9caa85",
+    "signin.admit.open_id": "a8b80a686f0c2e31",
+    "signin.config.added_path": "36ed446c662f5a8d",
+    "signin.config.doors": "359cbbfbc18d53f3",
+    "signin.config.every": "984fc5e066a8678f",
+    "signin.config.issuer_of": "2897507f2423c3f6",
+    "signin.config.through": "70ec92edb2d58052",
+    "signin.round_trip.callback": "2fc7fb316808f581",
+    "signin.round_trip.exchange": "e9e830557a842907",
+    "signin.session.answer": "aba8a5b42339310f"
+   }
+  },
+  "http main prefix /api/auth/signin/": {
+   "face": "http",
+   "match": "prefix",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/api/auth/signin/"
+   ],
+   "pins": {
+    "H.at_api": "5a0283820388c558",
+    "H.auth_added": "7cadb8b8bd9caa85",
+    "signin.config.added_path": "36ed446c662f5a8d",
+    "signin.config.doors": "359cbbfbc18d53f3",
+    "signin.config.every": "984fc5e066a8678f",
+    "signin.provider._entry": "d3ba2aa057fdb8b5",
+    "signin.provider.added": "3084c054ca156d98",
+    "signin.round_trip.start": "41f0809a4dd48947",
+    "signin.session.answer": "aba8a5b42339310f"
+   }
+  },
+  "http main prefix /api/connections/": {
+   "face": "http",
+   "match": "prefix",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/api/connections/"
+   ],
+   "pins": {
+    "H.at_api": "5a0283820388c558",
+    "H.connect": "38518acb78b8d681",
+    "connections.calls.call": "b709c387146adbc7",
+    "connections.calls.door_of": "dd2563f7fd632ac4",
+    "connections.calls.door_session": "35797f2572c97184",
+    "connections.calls.state_of": "56ac699e342abbcc",
+    "connections.calls.the_session": "44335adc4172e02d",
+    "connections.feed.feed_join": "fd21c14f120e20f0",
+    "connections.hooks.group_hook": "412cf172fcca3b8b",
+    "connections.hooks.hook": "3e6408c0ed8e8d81",
+    "connections.hooks.member_of": "1078c7416a4737ad",
+    "connections.own_services.own_bytes": "b8df860e69583da4",
+    "connections.own_services.own_door": "ae4b8af4743fc8e8",
+    "connections.own_services.own_settings": "fc41f3e24b0a8d83",
+    "connections.own_services.own_stream": "346d10c2974a201f",
+    "connections.press._answer_doors": "8bb400876db29f23",
+    "connections.press._session_press": "965be9d31f57ea25",
+    "connections.press.answer": "63fb3fcffd1aa804",
+    "connections.press.confirm": "410c2fdf1d2c76a8",
+    "connections.press.connect": "cb9425e0f9e012c5",
+    "connections.press.consent": "f3d9d014e2cd2527",
+    "connections.press.gate": "dd3acc6986dd1cac",
+    "connections.press.may_own": "bceb6f7afd2020cc",
+    "connections.press.presses": "d7dcb054211ed111",
+    "connections.reader.door": "9877197ac29ddce7",
+    "connections.reader.door_body": "9d988c183427bae6",
+    "connections.reader.door_settings": "c8386e60f25a1004",
+    "connections.reader.node_owner": "9f9d173bca50cea0"
+   }
+  },
+  "http main prefix /api/oauth/": {
+   "face": "http",
+   "match": "prefix",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/api/oauth/"
+   ],
+   "pins": {
+    "H.at_api": "5a0283820388c558",
+    "H.oauth": "49eecbb682366f35",
+    "mcp.auth.answer": "b9d2a35383b1a09c",
+    "mcp.auth.authorize": "31eaab0f966ca687",
+    "mcp.auth.register": "87b65acf23d01d26",
+    "mcp.auth.revoke": "1d52f8ff04865c2d",
+    "mcp.auth.token": "3bde43bf02f12309",
+    "mcp.auth.tokens": "0bfbac58f80fbf1c",
+    "mcp.auth_clients.cimd": "13d18f6f32977f98",
+    "mcp.auth_clients.client_of": "cff61d3fb41d4628",
+    "mcp.auth_clients.is_cimd": "969b6019a50de5ac",
+    "mcp.auth_clients.pinned_get": "80aff3a07f4a320a",
+    "mcp.auth_clients.public": "67dd0c0b99cedd8a",
+    "mcp.auth_clients.redirect_ok": "8941878fd0145244",
+    "mcp.auth_clients.registered": "c62fef31d0ef6795",
+    "mcp.auth_tokens.person_ok": "9b0af6a45c1456e5",
+    "mcp.auth_tokens.pkce_ok": "32edc1ad068011f8",
+    "mcp.auth_tokens.unseal": "c01b378648b39e94"
+   }
+  },
+  "http main prefix /panel/connect/": {
+   "face": "http",
+   "match": "prefix",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/panel/connect/"
+   ],
+   "pins": {
+    "H.own_page": "3faffbc63795f7e2",
+    "H.shell": "1c58b28720e06694",
+    "connections.calls.call": "b709c387146adbc7",
+    "connections.calls.door_session": "35797f2572c97184",
+    "connections.own_keys._door_key": "9ff300f12de0d836",
+    "connections.own_keys._door_save": "594470cc1263ba00",
+    "connections.own_keys._door_session": "86ce7614a632bf06",
+    "connections.own_keys._door_sign_in": "89a0ca142b299ee7",
+    "connections.own_keys._scope": "b37bfacc575c0f29",
+    "connections.own_keys._scope_result": "378b104881082a6e",
+    "connections.own_keys.broker_sees": "fa30ed7f939c14fa",
+    "connections.own_keys.doc": "43c85c9ad35e6523",
+    "connections.own_keys.form": "8dca3a8fed1c5ace",
+    "connections.own_keys.page": "13522d989c98d9c2",
+    "connections.own_keys.record": "6ebcc71081b2c60d",
+    "connections.own_keys.teams": "48a808d60db912ef"
+   }
+  },
+  "http main prefix /press/": {
+   "face": "http",
+   "match": "prefix",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/press/"
+   ],
+   "pins": {
+    "H.at_root": "48e5baa68423a618",
+    "H.server_press": "c5d5d1ec86743612",
+    "connections.calls.call": "b709c387146adbc7",
+    "connections.server_press.answered": "85011a4cb3181d21",
+    "connections.server_press.form_csp": "8eb0a877f40a774a",
+    "connections.server_press.press": "8cd2d3951d5c0687",
+    "connections.server_press.press_form": "13101b55a5761d64",
+    "connections.server_press.press_token": "63c7e17535eb4199",
+    "connections.server_press.pressed": "e895cba5b6c3e103",
+    "connections.server_press.presser": "3558363715a21f02",
+    "connections.server_press.request_of": "d4069783d54b6f66",
+    "connections.server_press.server_presses": "2da0f69a78a3461f",
+    "connections.server_press.shown": "904f1ada2b371bd0",
+    "connections.server_press.target_of": "b105d442144736f7"
+   }
+  },
+  "http second exact /.well-known/vexa-host": {
+   "face": "http",
+   "match": "exact",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "second",
+   "paths": [
+    "/.well-known/vexa-host"
+   ],
+   "pins": {
+    "W.host_ask": "824fe795340d6523",
+    "records.settings.declared": "ccde51f2ad54ba41",
+    "server.web_paths.web_host": "2f0b3871a960f20b"
+   }
+  },
+  "http v1 DELETE /v1/link": {
+   "arity": null,
+   "auth": "required",
+   "body": [
+    "src",
+    "dst",
+    "kind",
+    "request_id?",
+    "dry_run?"
+   ],
+   "call": "link",
+   "doors": [
+    "DELETE /v1/link"
+   ],
+   "face": "http",
+   "methods": [
+    "DELETE"
+   ],
+   "origin": "main",
+   "out": [
+    "ended",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_unlink": "517f5f6f825776b0"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/bytes/{id}": {
+   "arity": [
+    2
+   ],
+   "auth": "optional",
+   "body": [],
+   "call": "bytes",
+   "doors": [
+    "GET /v1/bytes/{id}"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "<bytes>"
+   ],
+   "pins": {
+    "H.v_get_bytes": "4dd8124e2d86b7a1"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/count": {
+   "arity": null,
+   "auth": "required",
+   "body": [],
+   "call": "count",
+   "doors": [
+    "GET /v1/count"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "node",
+    "kind",
+    "dir",
+    "count"
+   ],
+   "pins": {
+    "H.v_count": "41fa42b1a1d24527"
+   },
+   "query": [
+    "node",
+    "kind",
+    "dir?",
+    "ended?"
+   ],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/find": {
+   "arity": null,
+   "auth": "required",
+   "body": [],
+   "call": "find",
+   "doors": [
+    "GET /v1/find"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "results",
+    "cursor?",
+    "left_out?"
+   ],
+   "pins": {
+    "H.v_find": "1cdc8fd5ae835e19"
+   },
+   "query": [
+    "kind?",
+    "q?",
+    "where?",
+    "in?",
+    "held_by?",
+    "held?",
+    "order?",
+    "desc?",
+    "lim?",
+    "cursor?",
+    "max_bytes?",
+    "body_bytes?",
+    "fields?",
+    "ended?"
+   ],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/health": {
+   "arity": null,
+   "auth": "none",
+   "body": [],
+   "call": "health",
+   "doors": [
+    "GET /v1/health"
+   ],
+   "face": "http",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "out": [
+    "ok",
+    "version",
+    "operator"
+   ],
+   "pins": {
+    "H.v_health": "6fb7b66696f51021"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/node/{id}": {
+   "arity": [
+    2
+   ],
+   "auth": "required",
+   "body": [],
+   "call": "node",
+   "doors": [
+    "GET /v1/node/{id}"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "id",
+    "body?",
+    "rev",
+    "by",
+    "at",
+    "can_change",
+    "facts?",
+    "links?",
+    "grants?",
+    "grants_hidden?",
+    "meter?",
+    "filed_in?",
+    "vouched",
+    "facts_next?",
+    "links_next?",
+    "grants_next?",
+    "body_next?",
+    "fields_bytes?",
+    "left_out?",
+    "ended?"
+   ],
+   "pins": {
+    "H.v_get_node": "46a342e7d604f6b3"
+   },
+   "query": [
+    "facts_limit?",
+    "facts_before?",
+    "fact_kinds?",
+    "links_limit?",
+    "link_kind?",
+    "links_after?",
+    "ends?",
+    "ends_kinds?",
+    "last_fact_kinds?",
+    "links_ended?",
+    "grants_via?",
+    "grants_ended?",
+    "grants_limit?",
+    "grants_after?",
+    "include?",
+    "fields?",
+    "body_from?",
+    "max_bytes?",
+    "ended?"
+   ],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/node/{id}/rev/{rev}": {
+   "arity": [
+    4
+   ],
+   "auth": "required",
+   "body": [],
+   "call": "node",
+   "doors": [
+    "GET /v1/node/{id}/rev/{rev}"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "id",
+    "rev",
+    "body",
+    "sha256"
+   ],
+   "pins": {
+    "H.v_get_revision": "fc56dc2eff4a9af8"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/nodes": {
+   "arity": [
+    1
+   ],
+   "auth": "required",
+   "body": [],
+   "call": "nodes",
+   "doors": [
+    "GET /v1/nodes"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "nodes",
+    "missing",
+    "unread?",
+    "ended?"
+   ],
+   "pins": {
+    "H.v_get_nodes": "060477e1ac7501bd"
+   },
+   "query": [
+    "ids?",
+    "key?",
+    "of?",
+    "space?",
+    "facts_limit?",
+    "facts_before?",
+    "fact_kinds?",
+    "links_limit?",
+    "link_kind?",
+    "links_after?",
+    "ends?",
+    "ends_kinds?",
+    "last_fact_kinds?",
+    "links_ended?",
+    "grants_via?",
+    "grants_ended?",
+    "grants_limit?",
+    "grants_after?",
+    "include?",
+    "fields?",
+    "max_bytes?",
+    "ended?"
+   ],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/search": {
+   "arity": null,
+   "auth": "required",
+   "body": [],
+   "call": "search",
+   "doors": [
+    "GET /v1/search"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "q",
+    "results",
+    "cursor?",
+    "left_out?"
+   ],
+   "pins": {
+    "H.v_search": "ad4b8ff2978a814a"
+   },
+   "query": [
+    "q",
+    "lim?",
+    "cursor?",
+    "max_bytes?",
+    "ended?"
+   ],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/setting": {
+   "arity": null,
+   "auth": "required",
+   "body": [],
+   "call": "setting",
+   "doors": [
+    "GET /v1/setting"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "key",
+    "value",
+    "default",
+    "missing?"
+   ],
+   "pins": {
+    "H.v_setting_get": "34d09f5864a866aa"
+   },
+   "query": [
+    "key"
+   ],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/stream": {
+   "arity": null,
+   "auth": "required",
+   "body": [],
+   "call": "stream",
+   "doors": [
+    "GET /v1/stream"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "events",
+    "cursor"
+   ],
+   "pins": {
+    "H.v_stream": "59d31eeb3c675572"
+   },
+   "query": [
+    "cursor?",
+    "nodes?",
+    "wait?",
+    "lim?"
+   ],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/sum": {
+   "arity": null,
+   "auth": "required",
+   "body": [],
+   "call": "sum",
+   "doors": [
+    "GET /v1/sum"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "node",
+    "kind",
+    "dir",
+    "field",
+    "group",
+    "of?",
+    "sum",
+    "counted",
+    "skipped"
+   ],
+   "pins": {
+    "H.v_sum": "249bea4528dd12b8"
+   },
+   "query": [
+    "node",
+    "kind",
+    "field",
+    "group",
+    "dir?",
+    "of?"
+   ],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/tally": {
+   "arity": null,
+   "auth": "required",
+   "body": [],
+   "call": "tally",
+   "doors": [
+    "GET /v1/tally"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "buckets",
+    "scanned",
+    "partial",
+    "skipped?"
+   ],
+   "pins": {
+    "H.v_tally": "248c9f9e939bdc27"
+   },
+   "query": [
+    "kind?",
+    "where?",
+    "time?",
+    "bucket?",
+    "within?",
+    "before?",
+    "split?",
+    "of?",
+    "agg?",
+    "by?",
+    "group_by?",
+    "count_where?"
+   ],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/test-accounts": {
+   "arity": [
+    1
+   ],
+   "auth": "connector",
+   "body": [],
+   "call": "test-accounts",
+   "doors": [
+    "GET /v1/test-accounts"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "accounts"
+   ],
+   "pins": {
+    "H.v_test_list": "5cb5e1a227ac9610"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/walk": {
+   "arity": null,
+   "auth": "required",
+   "body": [],
+   "call": "walk",
+   "doors": [
+    "GET /v1/walk"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "node",
+    "kind",
+    "dir",
+    "results",
+    "type?",
+    "order?",
+    "cursor?"
+   ],
+   "pins": {
+    "H.v_walk": "cf2058d49b6e31f2"
+   },
+   "query": [
+    "node",
+    "kind",
+    "dir?",
+    "depth?",
+    "lim?",
+    "cap?",
+    "cursor?",
+    "order?",
+    "type?",
+    "ended?"
+   ],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/who": {
+   "arity": null,
+   "auth": "required",
+   "body": [],
+   "call": "who",
+   "doors": [
+    "GET /v1/who"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "is_operator",
+    "in_operator_group",
+    "email_verified_matches"
+   ],
+   "pins": {
+    "H.v_who": "28e1e39250fc1629"
+   },
+   "query": [
+    "person",
+    "email?"
+   ],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/who-attest": {
+   "arity": null,
+   "auth": "required",
+   "body": [],
+   "call": "who-attest",
+   "doors": [
+    "GET /v1/who-attest"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "statement",
+    "exp"
+   ],
+   "pins": {
+    "H.v_who_attest": "246873d6f5eba030"
+   },
+   "query": [
+    "email",
+    "record",
+    "ctx?"
+   ],
+   "status": [
+    200
+   ]
+  },
+  "http v1 GET /v1/whoami": {
+   "arity": [
+    1
+   ],
+   "auth": "required",
+   "body": [],
+   "call": "whoami",
+   "doors": [
+    "GET /v1/whoami"
+   ],
+   "face": "http",
+   "methods": [
+    "GET"
+   ],
+   "origin": "main",
+   "out": [
+    "caller",
+    "node",
+    "groups",
+    "space",
+    "elevated",
+    "session_tools"
+   ],
+   "pins": {
+    "H.v_whoami": "0a9bc39a4bf949d5"
+   },
+   "query": [
+    "ended?",
+    "space?"
+   ],
+   "status": [
+    200
+   ]
+  },
+  "http v1 POST /v1/apply": {
+   "arity": [
+    1
+   ],
+   "auth": "required",
+   "body": [
+    "releases",
+    "dry_run?",
+    "digest?",
+    "only?",
+    "request_id?"
+   ],
+   "call": "apply",
+   "doors": [
+    "POST /v1/apply"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "changes",
+    "access",
+    "fit",
+    "marked",
+    "in_the_way",
+    "digest",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_apply": "6af06cbcfba4092f"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 POST /v1/batch": {
+   "arity": null,
+   "auth": "required",
+   "body": [
+    "ops",
+    "request_id?",
+    "dry_run?"
+   ],
+   "call": "batch",
+   "doors": [
+    "POST /v1/batch"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "results"
+   ],
+   "pins": {
+    "H.v_batch": "578349193c0a373c"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 POST /v1/bytes, PUT /v1/bytes": {
+   "arity": null,
+   "auth": "required",
+   "body": [
+    "content",
+    "content_type?",
+    "request_id?",
+    "dry_run?"
+   ],
+   "call": "bytes",
+   "doors": [
+    "POST /v1/bytes",
+    "PUT /v1/bytes"
+   ],
+   "face": "http",
+   "methods": [
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "out": [
+    "id",
+    "rev",
+    "size",
+    "sha256",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_put_bytes": "8fa7061b5e691619"
+   },
+   "query": [],
+   "status": [
+    201,
+    200
+   ]
+  },
+  "http v1 POST /v1/claim": {
+   "arity": null,
+   "auth": "required",
+   "body": [
+    "queue",
+    "seconds?",
+    "request_id?",
+    "dry_run?"
+   ],
+   "call": "claim",
+   "doors": [
+    "POST /v1/claim"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "item",
+    "lease",
+    "until",
+    "body",
+    "rev",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_claim": "bc4c8d8e58dd9472"
+   },
+   "query": [],
+   "status": [
+    200,
+    204
+   ]
+  },
+  "http v1 POST /v1/done": {
+   "arity": null,
+   "auth": "required",
+   "body": [
+    "item",
+    "lease",
+    "result?",
+    "request_id?",
+    "dry_run?"
+   ],
+   "call": "done",
+   "doors": [
+    "POST /v1/done"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "item",
+    "done",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_done": "fc2e5710875f3813"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 POST /v1/erase": {
+   "arity": null,
+   "auth": "required",
+   "body": [
+    "content",
+    "signer",
+    "sig",
+    "sig_pq?",
+    "request_id?",
+    "dry_run?"
+   ],
+   "call": "erase",
+   "doors": [
+    "POST /v1/erase"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "signer",
+    "hash",
+    "receipt",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_erase": "6c64baa4d8ba748d"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 POST /v1/fact": {
+   "arity": null,
+   "auth": "required",
+   "body": [
+    "node",
+    "body",
+    "source",
+    "request_id?",
+    "dry_run?"
+   ],
+   "call": "fact",
+   "doors": [
+    "POST /v1/fact"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "node",
+    "id",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_fact": "c165e034dc50d81d"
+   },
+   "query": [],
+   "status": [
+    201,
+    200
+   ]
+  },
+  "http v1 POST /v1/link": {
+   "arity": null,
+   "auth": "required",
+   "body": [
+    "src",
+    "dst",
+    "kind",
+    "until?",
+    "request_id?",
+    "dry_run?"
+   ],
+   "call": "link",
+   "doors": [
+    "POST /v1/link"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "src",
+    "dst",
+    "kind",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_link": "968a43576a8d71b1"
+   },
+   "query": [],
+   "status": [
+    201,
+    200
+   ]
+  },
+  "http v1 POST /v1/node": {
+   "arity": [
+    1
+   ],
+   "auth": "required",
+   "body": [
+    "body",
+    "key?",
+    "id?",
+    "as?",
+    "request_id?",
+    "dry_run?"
+   ],
+   "call": "node",
+   "doors": [
+    "POST /v1/node"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "id",
+    "rev",
+    "existing?",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_put_node": "e39f79d8c6832723"
+   },
+   "query": [],
+   "status": [
+    201,
+    200
+   ]
+  },
+  "http v1 POST /v1/setting": {
+   "arity": null,
+   "auth": "required",
+   "body": [
+    "key",
+    "value",
+    "reason?",
+    "request_id?",
+    "dry_run?"
+   ],
+   "call": "setting",
+   "doors": [
+    "POST /v1/setting"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "key",
+    "value?",
+    "before?",
+    "after?",
+    "effect_s?",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_setting": "672aa3dae74f94e8"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 POST /v1/sign": {
+   "arity": null,
+   "auth": "required",
+   "body": [
+    "content",
+    "signer?",
+    "sig?",
+    "sig_pq?",
+    "presses?",
+    "request_id?",
+    "dry_run?"
+   ],
+   "call": "sign",
+   "doors": [
+    "POST /v1/sign"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "signer?",
+    "hash",
+    "results?",
+    "record?",
+    "receipt?",
+    "joined?",
+    "person?",
+    "group?",
+    "signers?",
+    "node?",
+    "id?",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_sign": "993082c5164ffb07"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 POST /v1/test-account": {
+   "arity": [
+    1
+   ],
+   "auth": "connector",
+   "body": [
+    "person?",
+    "request_id?"
+   ],
+   "call": "test-account",
+   "doors": [
+    "POST /v1/test-account"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "person",
+    "token",
+    "expires",
+    "replayed?"
+   ],
+   "pins": {
+    "H.v_test_new": "e5d9a7f0c7d42c9f"
+   },
+   "query": [],
+   "status": [
+    201
+   ]
+  },
+  "http v1 POST /v1/test-account/{id}/enter": {
+   "arity": [
+    3
+   ],
+   "auth": "connector",
+   "body": [
+    "request_id?"
+   ],
+   "call": "test-account",
+   "doors": [
+    "POST /v1/test-account/{id}/enter"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "person",
+    "url",
+    "expires"
+   ],
+   "pins": {
+    "H.v_test_enter": "a412f7aebcb34b21"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 POST /v1/tool": {
+   "arity": [
+    1
+   ],
+   "auth": "session",
+   "body": [
+    "name",
+    "args?",
+    "attest?"
+   ],
+   "call": "tool",
+   "doors": [
+    "POST /v1/tool"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "content",
+    "structuredContent",
+    "isError"
+   ],
+   "pins": {
+    "H.v_tool": "bc533c474fc42b8b"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 POST /v1/vouch": {
+   "arity": null,
+   "auth": "required",
+   "body": [
+    "node",
+    "rev",
+    "request_id?",
+    "dry_run?"
+   ],
+   "call": "vouch",
+   "doors": [
+    "POST /v1/vouch"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "node",
+    "rev",
+    "vouched",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_vouch": "a6a0adaefb915d2e"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 POST /v1/who-verify": {
+   "arity": null,
+   "auth": "required",
+   "body": [
+    "statement",
+    "record"
+   ],
+   "call": "who-verify",
+   "doors": [
+    "POST /v1/who-verify"
+   ],
+   "face": "http",
+   "methods": [
+    "POST"
+   ],
+   "origin": "main",
+   "out": [
+    "genuine",
+    "person?",
+    "email?",
+    "ctx?"
+   ],
+   "pins": {
+    "H.v_who_verify": "f13c65a672ae9573"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 PUT /v1/bytes/{id}, POST /v1/bytes/{id}": {
+   "arity": [
+    2
+   ],
+   "auth": "required",
+   "body": [
+    "content",
+    "content_type?",
+    "rev",
+    "request_id?",
+    "dry_run?"
+   ],
+   "call": "bytes",
+   "doors": [
+    "PUT /v1/bytes/{id}",
+    "POST /v1/bytes/{id}"
+   ],
+   "face": "http",
+   "methods": [
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "out": [
+    "id",
+    "rev",
+    "size",
+    "sha256",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_put_bytes": "8fa7061b5e691619"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 PUT /v1/node/{id}": {
+   "arity": [
+    2
+   ],
+   "auth": "required",
+   "body": [
+    "body?",
+    "rev",
+    "set?",
+    "unset?",
+    "patch?",
+    "request_id?",
+    "dry_run?"
+   ],
+   "call": "node",
+   "doors": [
+    "PUT /v1/node/{id}"
+   ],
+   "face": "http",
+   "methods": [
+    "PUT"
+   ],
+   "origin": "main",
+   "out": [
+    "id",
+    "rev",
+    "replayed?",
+    "dry_run?"
+   ],
+   "pins": {
+    "H.v_edit_node": "a92f5bd19e143f32"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  }
+ }
+}

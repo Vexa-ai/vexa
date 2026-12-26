@@ -1,0 +1,14 @@
+{
+ "face": "http",
+ "title": "find: lim over list_nodes",
+ "door": "GET /v1/find",
+ "request": {
+  "method": "GET",
+  "path": "/v1/find?kind=Item&lim=501",
+  "body": null
+ },
+ "status": 400,
+ "response": {
+  "error": "lim 1..500"
+ }
+}

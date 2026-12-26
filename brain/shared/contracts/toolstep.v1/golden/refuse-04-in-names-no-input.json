@@ -1,0 +1,14 @@
+{
+ "title": "$in whose name is not a string",
+ "schema": "toolstep.schema.json#/$defs/step",
+ "verdict": "refuse",
+ "value": {
+  "op": "node",
+  "body": {
+   "kind": "Thing",
+   "title": {
+    "$in": 3
+   }
+  }
+ }
+}

@@ -1,0 +1,16 @@
+{
+  "title": "a formula as a converter",
+  "schema": "mapping.schema.json",
+  "verdict": "refuse",
+  "why": "converter enum",
+  "value": {
+    "kind": "Mapping",
+    "name": "Feed events to items",
+    "each": "items[*]",
+    "key": "id",
+    "cursor": "nextSyncToken",
+    "node": {"in": "@seed:people:meetings", "kind": "Item", "match": "external_id"},
+    "fields": {"start": "start.dateTime", "title": "summary", "status": "status", "link": "hangoutLink"},
+    "as": {"start": "time + 3600"}
+  }
+}

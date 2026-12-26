@@ -1,0 +1,33 @@
+{
+ "title": "a streamed reply: each draft holds the one before it",
+ "schema": "inference.schema.json#/$defs/stream",
+ "verdict": "accept",
+ "value": {
+  "drafts": [
+   {
+    "draft": "Hello"
+   },
+   {
+    "draft": "Hello there"
+   }
+  ],
+  "last": {
+   "status": "ok",
+   "answer": {
+    "content": [
+     {
+      "type": "text",
+      "text": "Hello there"
+     }
+    ],
+    "usage": {
+     "model": "example-model",
+     "input_tokens": 100,
+     "output_tokens": 20,
+     "micro_usd": 600
+    },
+    "stop_reason": "end_turn"
+   }
+  }
+ }
+}

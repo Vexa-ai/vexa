@@ -1,0 +1,15 @@
+{
+ "title": "a Connection named by a word",
+ "schema": "held-connections.schema.json#/$defs/read",
+ "verdict": "refuse",
+ "value": {
+  "v": 1,
+  "call_id": "66666666-6666-4666-8666-666666666666",
+  "caller": "host-a",
+  "requester": "user:7",
+  "sent_at": "2026-12-01T10:00:00Z",
+  "connection": "acme",
+  "grant": "55555555-5555-4555-8555-555555555555",
+  "op": "read"
+ }
+}

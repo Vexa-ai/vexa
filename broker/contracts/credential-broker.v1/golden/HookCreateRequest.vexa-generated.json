@@ -1,0 +1,5 @@
+{
+  "label": "Meeting events",
+  "scheme": "hmac",
+  "spec": {"format": "sha256-ts", "signature_header": "x-webhook-signature", "timestamp_header": "x-webhook-timestamp", "id_field": "event_id"}
+}

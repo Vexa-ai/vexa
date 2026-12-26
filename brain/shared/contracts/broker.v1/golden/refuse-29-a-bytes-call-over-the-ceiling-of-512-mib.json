@@ -1,0 +1,48 @@
+{
+ "title": "a bytes call over the ceiling of 512 MiB",
+ "schema": "broker.schema.json#/$defs/connection",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Connection",
+  "name": "example-files",
+  "host": "api.example.com",
+  "auth": "person",
+  "key_header": "X-API-Key",
+  "calls": {
+   "record.get": {
+    "method": "GET",
+    "path": "/records/{id}",
+    "args": [
+     "id"
+    ],
+    "keep": [
+     "files.id",
+     "files.rec"
+    ]
+   },
+   "file.raw": {
+    "method": "GET",
+    "path": "/files/{rec}/{file_id}/raw",
+    "args": [
+     "id",
+     "file_id"
+    ],
+    "answer": "bytes",
+    "types": [
+     "audio/webm",
+     "audio/ogg"
+    ],
+    "max_bytes": 536870913,
+    "bind": {
+     "file_id": {
+      "call": "record.get",
+      "at": "files.id",
+      "take": {
+       "rec": "files.rec"
+      }
+     }
+    }
+   }
+  }
+ }
+}

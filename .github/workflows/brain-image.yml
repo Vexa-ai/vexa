@@ -1,0 +1,132 @@
+# The Brain's core image of one commit, in minutes: vexaai/vexa-brain:<full commit id>.
+#
+# Started by hand on a version branch. It refuses a commit whose fast, security and sign-off checks are not green, makes
+# the image from that commit, scans it as a stable release is scanned, and only then signs in to Docker Hub and pushes.
+# It reads back from the registry that the tag is one linux/amd64 image and no index, and that its labels and BRAIN_BUILD
+# name the commit; the digest is in the run's summary and in the file `brain-image`. A tag that is already this commit's
+# image is left as it is and read back; any other image under it stops the run.
+#
+# A version is published by release-images.yml, this image among the others. Nothing here moves a version tag or :latest.
+#
+# GitHub starts a workflow by hand only when it knows it, from the default branch or from an earlier run. The push trigger
+# is there for that alone: when this file changes on a version branch, a run with its one job skipped makes it known, and
+#   gh workflow run brain-image.yml --ref <version branch>
+# then starts it.
+#
+# Repository secrets: DOCKERHUB_USERNAME and DOCKERHUB_TOKEN, as in release-images.yml. The repository vexaai/vexa-brain
+# must be public. Docker Hub makes a missing one at the first push, with the organisation's default privacy and only for a
+# token that may create repositories; the last check fails when the result is private.
+name: brain-image
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["[0-9]+.[0-9]+"]
+    paths: [.github/workflows/brain-image.yml]
+
+concurrency:
+  group: brain-image-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read                       # the state of the checks on this commit
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch'
+    environment: { name: release, deployment: false }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      IMAGE: vexaai/vexa-brain
+    steps:
+      - name: Started on a version branch, with the Docker Hub secrets
+        env:
+          DH_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          DH_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          [[ "$GITHUB_REF" =~ ^refs/heads/[0-9]+\.[0-9]+$ ]] || { echo "::error ::$GITHUB_REF is not a version branch"; exit 1; }
+          [ -n "$DH_USER" ] && [ -n "$DH_TOKEN" ] || { echo "::error ::DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are not set"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22 }
+      - name: The checkout is the commit the image will name
+        run: |
+          head="$(git rev-parse HEAD)"
+          [ "$head" = "$GITHUB_SHA" ] || { echo "::error ::the checkout is $head, not $GITHUB_SHA"; exit 1; }
+      - name: Fast, security and sign-off are green on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          node shared/checks/release/release-checks-gate.mjs --sha "$GITHUB_SHA" --only fast.yml,security.yml,sign-off.yml --wait 20 \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Is this commit's image published already
+        id: tag
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          state="$(node shared/checks/release/version-tag.mjs --version "$GITHUB_SHA" --revision "$GITHUB_SHA" \
+            --source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --single linux/amd64 "$IMAGE")"
+          echo "state=$state" | tee -a "$GITHUB_OUTPUT"
+      # No cache of another run, and no attestation: buildx would put it beside the image in an index.
+      - name: Make the image from this commit
+        if: steps.tag.outputs.state == 'absent'
+        run: |
+          set -euo pipefail
+          row="$(node shared/checks/release/candidate-image-map.mjs emit-build-row "$IMAGE")"
+          docker build --platform linux/amd64 --provenance=false --sbom=false \
+            -f "$(jq -er .dockerfile <<<"$row")" \
+            --build-arg "$(jq -er .revision_arg <<<"$row")=$GITHUB_SHA" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$GITHUB_SHA" \
+            -t "$IMAGE:$GITHUB_SHA" \
+            "$(jq -er .context <<<"$row")"
+      - name: Trivy
+        if: steps.tag.outputs.state == 'absent'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.74.0
+          cache: false
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          trivyignores: .github/trivy-ignore-vexa.yaml
+          exit-code: "1"
+          format: table
+          output: trivy.txt
+      - name: What the scan found
+        if: always() && steps.tag.outputs.state == 'absent'
+        run: |
+          { echo '```'; sed -n '1,400p' trivy.txt 2>/dev/null || echo "no report"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        if: steps.tag.outputs.state == 'absent'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Push
+        if: steps.tag.outputs.state == 'absent'
+        run: docker push "$IMAGE:$GITHUB_SHA"
+      - name: Read the image back from the registry
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          node shared/checks/release/image-labels.mjs --version "$GITHUB_SHA" --revision "$GITHUB_SHA" \
+            --source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --single linux/amd64 --out brain-image.json "$IMAGE"
+          echo "\`$IMAGE@$(jq -er '.[].digest' brain-image.json)\` is one linux/amd64 image of $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Anyone can pull it
+        run: |
+          curl -fsS --retry 5 --retry-all-errors "https://hub.docker.com/v2/repositories/$IMAGE/" | jq -e '.is_private == false' \
+            || { echo "::error ::$IMAGE is not public on Docker Hub"; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: brain-image
+          path: brain-image.json
+          if-no-files-found: error

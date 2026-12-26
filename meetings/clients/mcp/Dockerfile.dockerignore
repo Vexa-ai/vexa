@@ -1,0 +1,9 @@
+# The context is the repository root; only what the Dockerfile copies is sent.
+*
+!meetings/clients/mcp/pyproject.toml
+!meetings/clients/mcp/uv.lock
+!meetings/clients/mcp/vexa_mcp/
+!meetings/shared/library/vexa_shared/
+**/__pycache__/
+**/tests/
+**/*.md

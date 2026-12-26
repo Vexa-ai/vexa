@@ -1,0 +1,98 @@
+---
+title: "Vexa"
+sidebarTitle: "Overview"
+description: "Open-source meeting bots & real-time transcription API — Apache-2.0, cloud or self-hosted."
+---
+
+<div style={{ fontSize: "2rem", fontWeight: 600, lineHeight: 1.25, margin: "0.5rem 0 1.5rem" }}>
+  Open-source meeting bots and real-time transcription — cloud or fully self-hosted.
+</div>
+
+A bot joins Google Meet, Zoom or Teams; you get the transcript live over the API. Apache-2.0 all the way down. (Jitsi: transcripts seen with synthetic speakers, not yet with real participants — [#883](https://github.com/Vexa-ai/vexa/issues/883).)
+
+## Start here
+
+<Columns cols={3}>
+  <Card title="Connect your agent" icon="plug" color="#0D9373" href="https://vexa.ai/connect" horizontal arrow cta="Open the door">
+    Claude Code or Codex. Sign in, copy one prompt, paste it in your agent.
+  </Card>
+  <Card title="Get an API key" icon="key" color="#0D9373" href="https://vexa.ai/start" horizontal arrow cta="Open the door">
+    Hosted API. Send a bot with one call. Free credit, no card required.
+  </Card>
+  <Card title="Self-host the stack" icon="server" color="#0D9373" href="/deployment" horizontal arrow cta="Deployment">
+    `git clone` and `make all` on one Linux host. The full stack, on your own servers.
+  </Card>
+</Columns>
+
+## Explore
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Self-host the full stack with one `make all`. Up in minutes on a single Linux host.
+  </Card>
+  <Card title="Meetings" icon="video" href="/core/meetings">
+    Plan, capture and share meetings: calendar sync, auto-joining bots, real-time transcripts.
+  </Card>
+  <Card title="API reference" icon="code" href="/api/meetings">
+    Send bots, stream transcripts and read recordings over HTTP and WebSocket.
+  </Card>
+  <Card title="Architecture" icon="sitemap" href="/architecture/modules">
+    The modules, the contracts between them, and how trust works.
+  </Card>
+  <Card title="Concepts" icon="cube" href="/concepts">
+    The primitives everything composes from: meeting, container, module, contract.
+  </Card>
+  <Card title="MCP server" icon="plug" href="/vexa-mcp">
+    Give your own agent the meeting tools over one authenticated endpoint.
+  </Card>
+</CardGroup>
+
+## What it does
+
+- **Captures meetings natively** — real-time transcripts from [Google Meet, Zoom, and Teams](/core/meetings), no plugins or recorders. **Whisper included**. Jitsi transcripts are seen with synthetic speakers, not yet with real participants — [#883](https://github.com/Vexa-ai/vexa/issues/883).
+- **Meets you at your calendar** — [connect a secret ICS address](/how-to/calendar-sync) and upcoming meetings import automatically; the bot [auto-joins](/core/meetings#auto-join-—-“scheduled”-means-the-bot-comes) each one at start. [Plan a meeting](/how-to/plan-a-meeting) ahead and [share it](/how-to/share-a-meeting) with the people you're meeting.
+- **Runs every bot in isolation** — each bot is its own short-lived [container](/concepts#container), started and reaped by the [runtime](/core/runtime).
+- **Works with your agent** — the [MCP server](/vexa-mcp) gives a coding agent the meeting tools with the same key as the API.
+- **Cloud-native deployment** — self-host the whole stack with [Docker Compose](/deployment) on a single Linux host.
+- **Stays in your environment** — open-source, self-hostable, and able to run with [no egress](/deployment#no-egress) via a bundled STT unit. Then recordings and transcripts stay on infrastructure you control.
+
+## Try it
+
+**Hosted, no install** — [connect your agent](https://vexa.ai/connect) or [get an API key](https://vexa.ai/start), then [send a bot](/how-to/send-a-bot).
+
+**Self-hosted, the full stack:**
+
+```bash
+git clone https://github.com/Vexa-ai/vexa.git && cd vexa
+make all      # full stack via Docker Compose — seeds .env, pulls the published images
+              # (bot included), brings everything up, prints your API key + URLs
+```
+
+The API comes up at `http://localhost:18056` (gateway) and the dashboard web
+workbench at `http://localhost:13000`. Full options — your own speech service, your own
+storage — in [Deployment](/deployment).
+
+**Prefer not to run it yourself?** Hosted [vexa.ai](https://vexa.ai) runs meeting bots and transcription as a service.
+
+**Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
+account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
+
+## Why Vexa
+
+Meetings hold context that is lost when the call ends. Vexa captures it as data you own: a
+speaker-attributed transcript, live over an API, on infrastructure you choose.
+
+Every service is a **modular monolith**:
+a [module owns exactly one concern](/concepts#module) and is the single source of truth for
+it; modules join only through [sealed contracts](/concepts#contract) that CI refuses to let
+drift; every unit ships its code, its adversarial tests, and the goldens that validate it —
+with fixtures collected from real meetings. That is what makes the system tractable for
+human contributors **and** for AI agents working on it — debug any module in isolation, or
+any chain of modules at the scale a bug lives at. The map: [Modules & Seams](/architecture/modules).
+
+<CardGroup cols={3}>
+  <Card title="Send a bot" icon="video" href="/how-to/send-a-bot" horizontal />
+  <Card title="Stream a transcript" icon="bolt" href="/how-to/stream-transcript" horizontal />
+  <Card title="Calendar sync" icon="calendar" href="/how-to/calendar-sync" horizontal />
+</CardGroup>

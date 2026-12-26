@@ -1,0 +1,24 @@
+{
+  "title": "a reduce on each record linked to the node that changed",
+  "schema": "automation.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Automation",
+    "run_as": "11111111-1111-4111-8111-111111111111",
+    "scope": "33333333-3333-4333-8333-333333333333",
+    "name": "x",
+    "trigger": {"on": "change", "kind": "B"},
+    "steps": [
+      {
+        "action": "reduce",
+        "on": {"each_linked": {"to": "record", "link": 120, "direction": "in", "kind": "A"}},
+        "link": 120,
+        "dir": "out",
+        "agg": "any",
+        "where": {"path": "f", "op": "eq", "value": "y"},
+        "write": "s",
+        "default": false
+      }
+    ]
+  }
+}

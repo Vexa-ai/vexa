@@ -1,0 +1,1 @@
+- **A tool that edits the same record twice is refused when its package is built.** Such a tool installed, then failed as stale on every call, since each edit carries the revision read before the call.

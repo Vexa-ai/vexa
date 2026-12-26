@@ -1,0 +1,17 @@
+{
+ "title": "the files a release was made from",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "git:aaaaaaaaaaaa",
+  "body": {
+   "kind": "package_installed",
+   "package": "Notes",
+   "version": "1.6.0",
+   "digest": "ab12",
+   "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "patch_sha256": null,
+   "files_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+ }
+}

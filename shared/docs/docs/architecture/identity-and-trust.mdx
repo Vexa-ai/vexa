@@ -1,0 +1,60 @@
+---
+title: "Identity & trust"
+description: "Who is asking is decided once at the edge, signed, and checked again by every service behind it."
+---
+
+This is the cross-cutting **trust flow**. For the identity *domain* — accounts, the access-control model,
+what's shipped, and the roadmap — see [Identity](/core/identity).
+
+One rule runs through it: a caller's claim about itself is never believed. The edge resolves a
+credential to a person, signs what it resolved, and each service verifies the signature before it reads
+a name.
+
+## A request, hop by hop
+
+1. **Resolve.** The gateway sends the API key to identity's `POST /internal/validate`. An unknown key is
+   `401`; an identity service that cannot answer is an error, never a pass.
+2. **Strip.** Any identity header the client sent is removed.
+3. **Scope.** The key must hold a scope the route declares. A route with no declaration is refused.
+4. **Sign.** The gateway signs the resolved identity (`gateway-identity.v1`, Ed25519, 60 s) onto the
+   forward. Only the gateway holds the private key.
+5. **Verify.** The service checks the signature with the public key, then decides whether that person
+   owns the record.
+
+The same steps hold for the WebSocket: the key is resolved at the upgrade, and each meeting it asks to
+follow is authorized on its own.
+
+## A bot's token
+
+A meeting bot holds no person's API key. When meeting-api spawns it, it hands the bot a **MeetingToken**
+for that one meeting. The bot signs every transcript entry with it, and the collector admits an entry
+only when the token names that meeting. On Redis the bot has its own user, limited to its own meeting's
+keys.
+
+## Stored credentials
+
+A saved bot account's sign-in is held, encrypted, by the [credential broker](/connections). meeting-api
+asks for it with a short signed assertion; nothing returns it to a browser.
+
+The same posture covers **user-supplied secrets and URLs**. A calendar's ICS address is a
+credential: it is stored server-side, every user-facing read returns it **masked**, and it crosses
+in the clear only on the internal, secret-gated hop the sync poller calls. And because the poller
+dereferences a user-controlled URL, the fetch runs on the same **IP-pinned, SSRF-guarded
+transport** as webhook delivery — re-resolved and validated at connect time, so a DNS-rebinding
+flip can never turn calendar sync into an internal-network probe.
+
+## Delegation tokens
+
+Identity can also verify a **delegation token** (`vxd_…`, contract
+[`delegation.v1`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/shared/contracts/delegation.v1)): a
+short-lived bearer that lets a worker act for one person within a ceiling. No service in this repository
+mints one. Admission fails closed:
+
+- without `VEXA_MCP_DELEGATION_SECRET`, every such token is refused (`401`);
+- a token is admitted only while its live record (`vexa:delegation:live:<jti>`) exists in Redis and no
+  revocation of it does;
+- when Redis cannot be read the answer is `503`, never "not revoked". A person's own API key never
+  touches this store.
+
+Tests: `meetings/identity/vexa_identity/validation/tests/test_internal_validate_delegation.py` and
+`test_internal_validate_revocation.py`.

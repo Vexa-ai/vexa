@@ -1,0 +1,44 @@
+{
+ "title": "a due lead default above the record",
+ "schema": "automation.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Automation",
+  "name": "a reminder before each visit, as early as its clinic wants",
+  "run_as": "11111111-1111-4111-8111-111111111111",
+  "scope": "33333333-3333-4333-8333-333333333333",
+  "trigger": {
+   "every": 60,
+   "for_each": {
+    "kind": "Visit",
+    "when": {
+     "all": [
+      {
+       "path": "record.state",
+       "op": "eq",
+       "value": "booked"
+      }
+     ]
+    },
+    "due": {
+     "field": "at",
+     "lead": {
+      "on": "record",
+      "field": "remind_before",
+      "default": 2592001
+     }
+    }
+   }
+  },
+  "steps": [
+   {
+    "action": "set_field",
+    "on": "record",
+    "field": "state",
+    "value": "reminded",
+    "from": "booked"
+   }
+  ]
+ },
+ "why": "due_lead_seconds"
+}

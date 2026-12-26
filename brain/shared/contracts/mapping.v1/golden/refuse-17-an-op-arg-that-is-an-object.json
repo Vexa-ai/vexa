@@ -1,0 +1,25 @@
+{
+ "title": "an op's literal arg in a mapping is a scalar or a list of scalars, never an object",
+ "schema": "mapping.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Mapping",
+  "each": "data[*]",
+  "key": "id",
+  "node": {
+   "in": "@seed:x",
+   "kind": "E",
+   "match": "eid"
+  },
+  "fields": {
+   "host": {
+    "op": "coalesce",
+    "args": [
+     {
+      "value": "x"
+     }
+    ]
+   }
+  }
+ }
+}

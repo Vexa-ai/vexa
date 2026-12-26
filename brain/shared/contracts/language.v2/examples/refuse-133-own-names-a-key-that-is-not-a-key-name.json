@@ -1,0 +1,6 @@
+{
+  "title": "$own names a key that is not a key name",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "refuse",
+  "value": {"op": "end", "id": {"$own": "K k!"}}
+}

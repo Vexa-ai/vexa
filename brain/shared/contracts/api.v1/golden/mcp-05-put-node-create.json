@@ -1,0 +1,36 @@
+{
+ "face": "mcp",
+ "title": "put_node: create",
+ "method": "tools/call",
+ "tool": "put_node",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "put_node",
+   "arguments": {
+    "body": {
+     "kind": "Note",
+     "title": "via MCP"
+    }
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 5,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"id\": \"01a204df-f4eb-7540-84f2-7bac1922bbb4\", \"rev\": 1}"
+    }
+   ],
+   "structuredContent": {
+    "id": "01a204df-f4eb-7540-84f2-7bac1922bbb4",
+    "rev": 1
+   },
+   "isError": false
+  }
+ }
+}

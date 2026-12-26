@@ -1,0 +1,38 @@
+{
+  "title": "an extra node with a key the grammar has not",
+  "schema": "mapping.schema.json",
+  "verdict": "refuse",
+  "why": "nodes entry",
+  "value": {
+    "kind": "Mapping",
+    "each": "items[*]",
+    "key": "id",
+    "node": {
+      "in": "@seed:items:list",
+      "kind": "Item",
+      "match": "outside_id",
+      "key": {"space": "@seed:items:group", "prefix": "item"}
+    },
+    "write": "fields",
+    "fields": {"title": "title"},
+    "nodes": [
+      {
+        "key": {"prefix": "item_extra"},
+        "target": "@seed:items:extra",
+        "kind": "ItemExtra",
+        "fields": {
+          "names": "names",
+          "size": {"op": "len", "args": [{"op": "get", "args": ["names"]}]}
+        },
+        "about": {"key": {"copy": "answer.id"}, "space": "@seed:items:group", "prefix": "item"}
+      },
+      {
+        "key": {"prefix": "item_more"},
+        "target": "@seed:items:more",
+        "kind": "ItemMore",
+        "fields": {"origin": {"value": "listed"}},
+        "script": "x"
+      }
+    ]
+  }
+}

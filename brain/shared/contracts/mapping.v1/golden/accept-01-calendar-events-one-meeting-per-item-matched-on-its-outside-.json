@@ -1,0 +1,29 @@
+{
+ "title": "calendar events: one Item per entry, matched on its outside id, cursor kept",
+ "schema": "mapping.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "kind": "Mapping",
+  "name": "Google calendar events to items",
+  "each": "items[*]",
+  "key": "id",
+  "cursor": "nextSyncToken",
+  "node": {
+   "in": "@seed:people:meetings",
+   "kind": "Item",
+   "match": "external_id"
+  },
+  "fields": {
+   "start": "start.dateTime",
+   "title": "summary",
+   "status": "status",
+   "link": "hangoutLink"
+  },
+  "as": {
+   "start": "time",
+   "title": "string",
+   "status": "string",
+   "link": "string"
+  }
+ }
+}

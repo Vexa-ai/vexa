@@ -1,0 +1,12 @@
+{
+ "title": "end the caller's own node this tool keyed at k",
+ "schema": "toolstep.schema.json#/$defs/step",
+ "verdict": "accept",
+ "value": {
+  "op": "end",
+  "id": {
+   "$own": "k"
+  },
+  "reason": "revoked"
+ }
+}

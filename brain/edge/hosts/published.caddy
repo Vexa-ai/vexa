@@ -1,0 +1,46 @@
+# Hosts that people publish pages on. Their names are not known in advance: Edge asks the Core before it orders a
+# certificate, so a stranger's name pointed at this address gets none. `EDGE_PUBLISHED` is `on` or `off`.
+
+(ask_before_certificate_off) {
+}
+(ask_before_certificate_on) {
+	on_demand_tls {
+		ask http://{$EDGE_CORE_WEB:core:8081}/.well-known/vexa-host
+	}
+}
+
+(published_off) {
+	# plain http for a name that is not ours
+	http:// {
+		import access_log
+		header -Server
+		respond 404
+	}
+}
+
+(published_on) {
+	http:// {
+		import to_https
+	}
+
+	https:// {
+		tls {
+			on_demand
+		}
+		import every_host
+		request_body {
+			max_size {$EDGE_MAX_BODY:4MB}
+		}
+		route {
+			import only_paths
+			# a published host serves pages and nothing of the brain itself
+			@refused path /ops /ops/* /dev /dev/* /api /api/* /hooks /hooks/* /panel /panel/* /app /mcp /v1 /v1/*
+			respond @refused 404
+			reverse_proxy {$EDGE_CORE_WEB:core:8081} {
+				transport http {
+					response_header_timeout {$EDGE_HEADER_TIMEOUT:60s}
+				}
+			}
+		}
+	}
+}

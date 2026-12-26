@@ -1,0 +1,34 @@
+{
+ "face": "mcp",
+ "title": "a declared tool refuses an undeclared input",
+ "method": "tools/call",
+ "tool": "new_memo",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "new_memo",
+   "arguments": {
+    "title": "x",
+    "extra": 1
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 15,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"status\": 400, \"error\": \"unknown input 'extra'\"}"
+    }
+   ],
+   "structuredContent": {
+    "status": 400,
+    "error": "unknown input 'extra'"
+   },
+   "isError": true
+  }
+ }
+}

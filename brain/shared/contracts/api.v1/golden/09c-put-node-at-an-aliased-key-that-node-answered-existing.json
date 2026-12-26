@@ -1,0 +1,22 @@
+{
+ "face": "http",
+ "title": "put node at an aliased key: that node answered, existing",
+ "door": "POST /v1/node",
+ "request": {
+  "method": "POST",
+  "path": "/v1/node",
+  "body": {
+   "key": "memo-2",
+   "body": {
+    "kind": "Item",
+    "title": "again"
+   }
+  }
+ },
+ "status": 201,
+ "response": {
+  "id": "01a2474c-4bd8-7e9a-914b-c86ed50719af",
+  "rev": 1,
+  "existing": true
+ }
+}

@@ -1,0 +1,7 @@
+{
+  "memberships": [
+    {"workspace_id": "ws_alpha", "role": "owner", "added_at": "2026-01-05T09:00:00Z"},
+    {"workspace_id": "ws_beta", "role": "contributor", "added_at": "2026-01-06T09:00:00Z"},
+    {"workspace_id": "ws_gamma", "role": "viewer", "added_at": null}
+  ]
+}

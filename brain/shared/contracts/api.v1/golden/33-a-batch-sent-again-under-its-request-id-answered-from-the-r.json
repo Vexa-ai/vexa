@@ -1,0 +1,44 @@
+{
+ "face": "http",
+ "title": "a batch sent again under its request id: answered from the receipt, each result marked replayed",
+ "door": "POST /v1/batch",
+ "request": {
+  "method": "POST",
+  "path": "/v1/batch",
+  "body": {
+   "ops": [
+    {
+     "op": "node",
+     "as": "$n",
+     "body": {
+      "kind": "Item",
+      "name": "one"
+     }
+    },
+    {
+     "op": "link",
+     "src": "$n",
+     "dst": "01a204df-f3a2-7d22-8b3f-6c1d8e5f9a21",
+     "kind": "in"
+    }
+   ],
+   "request_id": "r-6f1c2a9e0b7d4c3a5e8f"
+  }
+ },
+ "status": 200,
+ "response": {
+  "results": [
+   {
+    "id": "01a204df-f3a1-7c11-9a2e-5b0c7d4e8f10",
+    "rev": 1,
+    "replayed": true
+   },
+   {
+    "src": "01a204df-f3a1-7c11-9a2e-5b0c7d4e8f10",
+    "dst": "01a204df-f3a2-7d22-8b3f-6c1d8e5f9a21",
+    "kind": "in",
+    "replayed": true
+   }
+  ]
+ }
+}

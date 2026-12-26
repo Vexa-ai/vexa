@@ -1,0 +1,11 @@
+{
+ "title": "ok with no answer",
+ "schema": "inference.schema.json#/$defs/response",
+ "verdict": "refuse",
+ "value": {
+  "http": 200,
+  "body": {
+   "status": "ok"
+  }
+ }
+}

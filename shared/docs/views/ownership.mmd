@@ -1,0 +1,56 @@
+%% GENERATED — pnpm arch:dsl --write
+flowchart LR
+  segments_stream[("transcription_segments (stream)")]
+  tc_mutable[("tc:meeting:{id}:mutable (pubsub)")]
+  style tc_mutable stroke-dasharray: 5 5,stroke-width:3px
+  tc_stream[("tc:meeting:{id} (stream)")]
+  segments_table[("transcription_segments (table)")]
+  recording_blob[("recordings bucket (blob)")]
+  style recording_blob stroke-dasharray: 5 5,stroke-width:3px
+  bot_hot_blob[("hot bots bucket (blob)")]
+  userdata_blob[("userdata bucket (blob)")]
+  style userdata_blob stroke-dasharray: 5 5,stroke-width:3px
+  bm_status[("bm:meeting:{id}:status (pubsub)")]
+  u_meetings[("u:{user}:meetings (pubsub)")]
+  bot_commands[("bot_commands:meeting:{id} (pubsub)")]
+  va_chat[("va:meeting:{id}:chat (pubsub)")]
+  identity_db[("identity (users/api_tokens/orgs)")]
+  credentials_store[("broker state (metadata.sqlite, secrets.sqlite)")]
+  signin_link_redeemed[("vexa:signin-link:redeemed:{jti} (redis key)")]
+  redis_acl_users[("Redis ACL users (vexa-unit-*, vexa-bot-*)")]
+  acl_bots_index[("vexa:acl:bots (redis hash)")]
+  meeting_bundle_file[("meeting bundle (portable file)")]
+  brain_records[("brain records")]
+  bot -->|write| segments_stream
+  bot -->|write| tc_mutable
+  meeting_api -.->|read| segments_stream
+  meeting_api -->|write| tc_mutable
+  meeting_api -->|write| segments_table
+  meeting_api -->|write| tc_stream
+  gateway -.->|read| tc_mutable
+  bot -->|write| recording_blob
+  bot -.->|read| bot_hot_blob
+  meeting_api -.->|read| bot_hot_blob
+  bot -.->|read| userdata_blob
+  meeting_api -->|write| userdata_blob
+  remote_browser -->|write| userdata_blob
+  gateway -.->|read| recording_blob
+  bot -.->|read| bot_commands
+  discord_bot -->|write| segments_stream
+  discord_bot -->|write| tc_mutable
+  discord_bot -.->|read| bot_commands
+  meeting_api -->|write| bm_status
+  meeting_api -->|write| u_meetings
+  meeting_api -->|write| bot_commands
+  meeting_api -->|write| recording_blob
+  gateway -.->|read| bm_status
+  gateway -.->|read| u_meetings
+  gateway -.->|read| va_chat
+  meeting_api -->|write| va_chat
+  admin_api -->|write| identity_db
+  credentials_broker -->|write| credentials_store
+  admin_api -->|write| signin_link_redeemed
+  meeting_api -->|write| redis_acl_users
+  meeting_api -->|write| acl_bots_index
+  meeting_api -->|write| meeting_bundle_file
+  meeting_api -.->|read| meeting_bundle_file

@@ -1,0 +1,8 @@
+# What shared/checks/check and its stand need (while one is missing, its checks are not run and it names this file); the pins of shared/deploy/pyproject.toml,
+# and jsonschema (shared/checks/gates/contractgoldens) at the version ../broker/uv.lock resolves.
+psycopg==3.3.9
+psycopg-binary==3.3.9
+psycopg-pool==3.3.3
+cryptography==51.0.1
+jsonschema==4.26.0
+Pillow==13.0.0

@@ -1,0 +1,35 @@
+{
+ "face": "http",
+ "title": "search: owned_by on each result (a Type's id, null, core; no mark without a kind)",
+ "door": "GET /v1/search",
+ "request": {
+  "method": "GET",
+  "path": "/v1/search?q=marker&lim=4",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "q": "marker",
+  "results": [
+   {
+    "id": "01a26adf-c3c4-79a8-ab82-f6886c8dbd2f",
+    "body": "{\"title\":\"marker\"}"
+   },
+   {
+    "id": "01a26adf-c3bc-7f81-b16c-063cfcd63937",
+    "body": "{\"kind\":\"Collection\",\"name\":\"marker\"}",
+    "owned_by": "core"
+   },
+   {
+    "id": "01a26adf-c3b5-73dc-900b-9560415248b2",
+    "body": "{\"kind\":\"Thing\",\"title\":\"marker\"}",
+    "owned_by": "ee38988a-a494-8350-8e6f-f825e7209de6"
+   },
+   {
+    "id": "01a26adf-c3ae-72ab-8d05-2dc2579c0698",
+    "body": "{\"kind\":\"Item\",\"title\":\"marker\"}",
+    "owned_by": null
+   }
+  ]
+ }
+}

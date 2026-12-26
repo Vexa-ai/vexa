@@ -1,0 +1,15 @@
+{
+ "face": "http",
+ "title": "stream: changes since a cursor (first call opens a window)",
+ "door": "GET /v1/stream",
+ "request": {
+  "method": "GET",
+  "path": "/v1/stream?wait=0&lim=5",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "events": [],
+  "cursor": "gAAAAABrA0vDqzSzwpmJkblay8PALmZmDXLE4ryiKM7FEi-0vSs_XPmfbQwh_9-im856zXACGhAxE0W4J0azoyxj4jObu9lBwe7GMPsdmafz4ZMRxZ5WVmTS16a3HA4HOcEnNwx3AHRO8_uQM3PrufiuYlAd7M4I1ZMoEuNuVY95XKCHwE3bQ01NnqO9yKPoLKfy9Caph-EL92x0FgzLdyECI9ToP3VfDljb5chqeJur_7j2HO32o-Y85hpHmEpSlA5MXxwLrDIcju6rTfIf9AUkYF8dfq_qsw=="
+ }
+}

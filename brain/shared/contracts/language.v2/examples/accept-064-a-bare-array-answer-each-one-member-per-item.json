@@ -1,0 +1,13 @@
+{
+  "title": "a bare-array answer (each [*]): one member per item",
+  "schema": "mapping.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Mapping",
+    "each": "[*]",
+    "key": "user.id",
+    "node": {"in": "@seed:feeds", "kind": "Member", "match": "user_id"},
+    "fields": {"since": "since", "name": "user.username"},
+    "as": {"since": "time"}
+  }
+}

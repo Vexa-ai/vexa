@@ -1,0 +1,147 @@
+{{- if .Values.edge.enabled }}
+{{- /* The brain's own front door: one small Caddy with its own LoadBalancer, its own certificate store (a volume, never a Secret) and
+       its own NetworkPolicy. Off by default. Its rules are the files of brain/edge, laid over the image's with this deployment's names
+       and addresses filled in, so a change of them is a change of the ConfigMap, which Edge takes without a restart. */ -}}
+{{- $host := required "edge.host: the one hostname this edge serves" .Values.edge.host }}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$" $host) }}{{ fail "edge.host: one lowercase DNS name" }}{{ end }}
+{{- $repo := required "edge.image.repository: the Caddy image's repository" .Values.edge.image.repository }}
+{{- $dig := toString .Values.edge.image.digest }}
+{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" $dig) }}{{ fail "edge.image.digest: sha256:<64 hex> of the pushed image, by digest only" }}{{ end }}
+{{- $img := printf "%s@%s" $repo $dig }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "brain.fullname" . }}-edge
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ .Values.componentPrefix }}edge
+data:
+{{- $settings := include "brain.edgeSettings" . | fromYaml }}
+{{- range $path := list "Caddyfile" "hosts/brain.caddy" "hosts/confirm.caddy" "hosts/published.caddy" }}
+{{- $text := required (printf "edge/%s is not in the chart: copy the chart with its links followed" $path) ($.Files.Get (printf "edge/%s" $path)) }}
+{{- range $name, $value := $settings }}
+{{- $text = regexReplaceAllLiteral (printf "\\{\\$%s(:[^}]*)?\\}" $name) $text (toString $value) }}
+{{- end }}
+  {{ base $path }}: |
+    {{- $text | nindent 4 }}
+{{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "brain.fullname" . }}-edge-data
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+    app.kubernetes.io/component: {{ .Values.componentPrefix }}edge
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: {{ .Values.edge.storage }}}}
+  {{- with .Values.edge.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "brain.fullname" . }}-edge
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}   # one RWO certificate volume; a restart of THIS edge touches only the brain's address
+  selector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}edge}}
+  template:
+    metadata: {labels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}edge}}
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      automountServiceAccountToken: false
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:   # the core's own pull Secret list (image.pullSecrets): the edge image lives in the same registry
+      {{- range . }}
+      - {name: {{ . | quote }}}
+      {{- end }}
+      {{- end }}
+      {{- with .Values.edge.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.edge.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+      - name: caddy
+        image: {{ $img }}
+        imagePullPolicy: IfNotPresent
+        # --watch: a config change is a graceful reload (no restart, no gap); the config is a directory mount, so it refreshes in place
+        command: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile, --watch]
+        env:
+        - {name: XDG_DATA_HOME, value: /data}       # ACME account and certificates: the volume, never a Secret
+        - {name: XDG_CONFIG_HOME, value: /tmp/config}
+        # the edge listens on 8080/8443 behind the Service, so it needs no capability; its image's caddy binary carries none
+        # (build-edge: setcap -r), else exec under no_new_privs would refuse a file capability outside the empty set
+        securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+        ports: [{name: http, containerPort: 8080}, {name: https, containerPort: 8443}]
+        readinessProbe: {tcpSocket: {port: https}, initialDelaySeconds: 2, periodSeconds: 3}
+        livenessProbe: {tcpSocket: {port: https}, initialDelaySeconds: 10, periodSeconds: 20}
+        resources: {{- toYaml .Values.edge.resources | nindent 10 }}
+        volumeMounts:
+        - {name: config, mountPath: /etc/caddy, readOnly: true}
+        - {name: data, mountPath: /data}
+        - {name: tmp, mountPath: /tmp}
+      volumes:
+      - name: config
+        configMap:
+          name: {{ include "brain.fullname" . }}-edge
+          items:
+          - {key: Caddyfile, path: Caddyfile}
+          - {key: brain.caddy, path: hosts/brain.caddy}
+          - {key: confirm.caddy, path: hosts/confirm.caddy}
+          - {key: published.caddy, path: hosts/published.caddy}
+      - {name: data, persistentVolumeClaim: {claimName: {{ include "brain.fullname" . }}-edge-data}}
+      - {name: tmp, emptyDir: {sizeLimit: 16Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "brain.fullname" . }}-edge
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+  {{- with .Values.edge.serviceAnnotations }}
+  annotations:   # e.g. the cloud's tags on the load balancer, so its address can be found by name in the console
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: LoadBalancer   # the brain's own cloud load balancer ((2)): its own address; DNS for edge.host points there
+  {{- with .Values.edge.externalTrafficPolicy }}
+  {{- if not (has . (list "Cluster" "Local")) }}{{ fail (printf "edge.externalTrafficPolicy is Cluster or Local, not %q" .) }}{{ end }}
+  externalTrafficPolicy: {{ . }}
+  {{- end }}
+  selector: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}edge}
+  ports:
+  - {name: http, port: 80, targetPort: http}
+  - {name: https, port: 443, targetPort: https}
+{{- if .Values.networkPolicy.enabled }}
+---
+# brain-edge: in from anywhere on its two ports (it is the public door); out only to brain-api and to ACME (80/443)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "brain.fullname" . }}-edge
+  labels:
+    {{- include "brain.labels" . | nindent 4 }}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}edge}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - ports: [{port: 8080, protocol: TCP}, {port: 8443, protocol: TCP}]
+  egress:
+  - to: [{podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}api}}}]
+    ports: [{port: {{ .Values.api.port }}, protocol: TCP}{{ if .Values.webapp.enabled }}, {port: {{ .Values.webapp.port }}, protocol: TCP}{{ end }}{{ if .Values.confirm.enabled }}, {port: {{ .Values.confirm.port }}, protocol: TCP}{{ end }}]
+  {{- if .Values.broker.enabled }}
+  - to: [{podSelector: {matchLabels: {app.kubernetes.io/instance: {{ include "brain.fullname" . }}, app.kubernetes.io/component: {{ .Values.componentPrefix }}broker}}}]
+    ports: [{port: 8100, protocol: TCP}]   # incoming webhooks (/hooks/*) to the broker
+  {{- end }}
+  - ports: [{port: 443, protocol: TCP}, {port: 80, protocol: TCP}]   # Let's Encrypt (HTTP-01 / TLS-ALPN, OCSP), as the shared Caddy's egress
+  # DNS: not here. The namespace's own allow-dns (every pod, port 53) already covers the edge; a second rule would only repeat it.
+{{- end }}
+{{- end }}

@@ -1,0 +1,14 @@
+{
+ "title": "a page that asks for no proof",
+ "schema": "agent-jobs.schema.json#/$defs/attest",
+ "verdict": "refuse",
+ "value": {
+  "name": "request_web_update",
+  "args": {
+   "about": "66666666-6666-4666-8666-666666666666",
+   "prompt": "What changed this month?",
+   "request": "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+  },
+  "attest": false
+ }
+}

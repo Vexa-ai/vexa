@@ -1,0 +1,7 @@
+{
+  "AdminAccount": "/admin/users/{user_id}",
+  "AdminAccountByEmail": "/admin/users/email/{email}",
+  "AdminAccountCreate": "/admin/users",
+  "AdminKeys": "/admin/users/{user_id}/tokens",
+  "AdminKey": "/admin/tokens/{key_id}"
+}

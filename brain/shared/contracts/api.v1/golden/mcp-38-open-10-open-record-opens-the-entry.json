@@ -1,0 +1,19 @@
+{
+ "face": "mcp",
+ "title": "open 10: open_record opens the entry",
+ "method": "tools/call",
+ "tool": "open_record",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "open_record",
+   "arguments": {
+    "id": "01a25238-3189-77de-9e68-556ba8d2f1c9"
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "now_open": true
+ }
+}

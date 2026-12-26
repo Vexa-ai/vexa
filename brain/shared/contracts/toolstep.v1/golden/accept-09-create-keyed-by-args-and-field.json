@@ -1,0 +1,23 @@
+{
+ "title": "a create keyed by an input and a dotted field of the record another input names",
+ "schema": "toolstep.schema.json#/$defs/step",
+ "verdict": "accept",
+ "value": {
+  "op": "node",
+  "key": {
+   "args": [
+    "day"
+   ],
+   "field": {
+    "arg": "of",
+    "path": "doc.name"
+   }
+  },
+  "body": {
+   "kind": "Thing",
+   "says": {
+    "$in": "says"
+   }
+  }
+ }
+}

@@ -1,0 +1,56 @@
+{
+ "face": "http",
+ "title": "tally grouped by two declared fields, with count_where",
+ "door": "GET /v1/tally",
+ "request": {
+  "method": "GET",
+  "path": "/v1/tally?kind=Item&group_by=record.state,record.owner&count_where=%7B%22all%22%3A%5B%7B%22path%22%3A%22record.size%22%2C%22op%22%3A%22gt%22%2C%22value%22%3A2%7D%5D%7D",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "buckets": [
+   {
+    "at": null,
+    "n": 8,
+    "hits": 4,
+    "groups": [
+     {
+      "values": [
+       "open",
+       "ann"
+      ],
+      "n": 3,
+      "hits": 1
+     },
+     {
+      "values": [
+       "done",
+       null
+      ],
+      "n": 2,
+      "hits": 0
+     },
+     {
+      "values": [
+       "open",
+       "bob"
+      ],
+      "n": 2,
+      "hits": 2
+     },
+     {
+      "values": [
+       "done",
+       "ann"
+      ],
+      "n": 1,
+      "hits": 1
+     }
+    ]
+   }
+  ],
+  "scanned": 8,
+  "partial": false
+ }
+}

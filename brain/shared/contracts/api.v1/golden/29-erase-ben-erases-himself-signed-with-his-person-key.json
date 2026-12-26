@@ -1,0 +1,40 @@
+{
+ "face": "http",
+ "title": "erase: Ben erases himself, signed with his person key",
+ "door": "POST /v1/erase",
+ "request": {
+  "method": "POST",
+  "path": "/v1/erase",
+  "body": {
+   "content": "{\"v\": 1, \"act\": \"erase\", \"nonce\": \"3217fa9f-9b63-4a92-8268-4fec5cb93594\", \"exp\": 1795378715, \"who\": \"31a41e5d-3a8b-4b2a-af3d-3a2497bc7ab3\"}",
+   "signer": "31a41e5d-3a8b-4b2a-af3d-3a2497bc7ab3",
+   "sig": "F7gixDkue-luqhWfoX50j4rDvRcblhRbOTMmdjTzwYfXo1GUTCpk2gM-tRUdMxIRIAeRTnk1KzASEhXUwEHWCA"
+  }
+ },
+ "status": 200,
+ "response": {
+  "signer": "31a41e5d-3a8b-4b2a-af3d-3a2497bc7ab3",
+  "hash": "9d27484c38099d0b0b407f8d5a18a5b3a092bbb1e23e5c6d44d4cc333a8124ba",
+  "receipt": {
+   "op": "erase",
+   "hash": "9d27484c38099d0b0b407f8d5a18a5b3a092bbb1e23e5c6d44d4cc333a8124ba",
+   "facts": 6,
+   "links": 0,
+   "nodes": 0,
+   "acts_by_others": [
+    {
+     "at": "2026-11-22T20:08:35.238121+00:00",
+     "by": "38342b07-08e1-460d-b241-dd4a429ea08c",
+     "op": "link.add",
+     "kind": 2
+    },
+    {
+     "at": "2026-11-22T20:08:35.398362+00:00",
+     "by": "38342b07-08e1-460d-b241-dd4a429ea08c",
+     "op": "link.remove",
+     "kind": 2
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,8 @@
+{
+ "title": "a kept field with a $ inside a segment (a$b)",
+ "schema": "broker.schema.json#/$defs/keep",
+ "verdict": "refuse",
+ "value": [
+  "a$b"
+ ]
+}

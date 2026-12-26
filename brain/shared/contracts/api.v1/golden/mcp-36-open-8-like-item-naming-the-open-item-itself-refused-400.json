@@ -1,0 +1,35 @@
+{
+ "face": "mcp",
+ "title": "open 8: like_item naming the open item itself: refused 400",
+ "method": "tools/call",
+ "tool": "like_item",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "like_item",
+   "arguments": {
+    "other": "01a25238-3185-7154-a2ca-bf07a21fba5f"
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 34,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"status\": 400, \"error\": \"like_item: input other names the open node itself, not another Item\", \"input\": \"other\", \"reason\": \"like_open\"}"
+    }
+   ],
+   "structuredContent": {
+    "status": 400,
+    "error": "like_item: input other names the open node itself, not another Item",
+    "input": "other",
+    "reason": "like_open"
+   },
+   "isError": true
+  }
+ }
+}

@@ -1,0 +1,6 @@
+{
+  "title": "field names the input's record but no field of it",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "refuse",
+  "value": {"op": "node", "key": {"field": {"arg": "of"}}, "body": {"kind": "Thing", "says": {"$in": "says"}}}
+}

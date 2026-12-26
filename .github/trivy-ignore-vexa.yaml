@@ -1,0 +1,11 @@
+# Fixed CRITICAL and HIGH advisories in Vexa's own images that a release may carry for now. Read by the
+# `scan` job of .github/workflows/release-candidate.yml, which blocks a stable version on any other.
+# An entry is for an advisory whose fix is upstream's and not out yet. Everything else is fixed by a
+# dependency bump or a newer base image. Each entry names the package it was found in, says why Vexa
+# cannot take the fix, and expires:
+#
+#   - id: CVE-YYYY-NNNNN
+#     purls: ["pkg:golang/stdlib@1.2.3"]
+#     statement: "which image, whose binary, which release will carry the fix"
+#     expired_at: YYYY-MM-DD
+vulnerabilities: []

@@ -1,0 +1,19 @@
+{
+ "title": "a cause at depth 0",
+ "schema": "record.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "source": "queue",
+  "body": {
+   "op": "done",
+   "lease": "11111111-2222-4333-8444-555555555555",
+   "result": {},
+   "cause": {
+    "automation": "66666666-7777-4888-9999-aaaaaaaaaaaa",
+    "rev": 2,
+    "item": "11111111-2222-4333-8444-555555555555",
+    "depth": 0
+   }
+  }
+ }
+}

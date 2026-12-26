@@ -1,0 +1,14 @@
+{
+  "configs": [
+    {
+      "user_id": 42,
+      "calendar_id": "team",
+      "calendar_name": "Team",
+      "bot_name": "Vexa",
+      "legacy": true,
+      "ics_url": "https://calendar.example.com/team.ics",
+      "auto_join": true
+    }
+  ],
+  "next_cursor": null
+}

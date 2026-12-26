@@ -1,0 +1,9 @@
+{
+  "mode": "verify",
+  "session_id": "0123456789abcdef0123456789abcdef",
+  "platform": "google",
+  "token": "BROWSER_SESSION_TOKEN_PLACEHOLDER",
+  "timeout_ms": 180000,
+  "restore_url": "http://meeting-api:8080/internal/browser-session-check/0123456789abcdef0123456789abcdef",
+  "result_url": "http://meeting-api:8080/internal/bot-accounts/checks/0123456789abcdef0123456789abcdef"
+}

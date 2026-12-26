@@ -1,0 +1,12 @@
+{
+  "title": "a check entry whose check is a plain true: a guard is an op tree or a $field",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "refuse",
+  "value": {
+    "op": "edit",
+    "id": {"$in": "section"},
+    "rev": {"$in": "rev"},
+    "patch": [{"check": true, "say": "always"}],
+    "set": {"text": "x"}
+  }
+}

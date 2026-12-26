@@ -1,0 +1,16 @@
+{
+ "face": "http",
+ "title": "get revision: a see grant is not enough (404, as missing)",
+ "door": "GET /v1/node/{id}/rev/{rev}",
+ "request": {
+  "method": "GET",
+  "path": "/v1/node/01a204df-f225-79de-bcb5-f4b1aff4344b/rev/1",
+  "body": null
+ },
+ "status": 404,
+ "response": {
+  "error": "not found",
+  "id": "01a204df-f225-79de-bcb5-f4b1aff4344b",
+  "reason": "not_found"
+ }
+}

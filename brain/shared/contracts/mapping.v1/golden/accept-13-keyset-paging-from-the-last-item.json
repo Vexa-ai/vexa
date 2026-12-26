@@ -1,0 +1,30 @@
+{
+ "title": "keyset: the next piece goes on from the last item's timestamp, while the answer names a next",
+ "schema": "mapping.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "kind": "Mapping",
+  "each": "results[*]",
+  "key": "id",
+  "node": {
+   "in": "44444444-4444-4444-8444-444444444444",
+   "kind": "Pageview",
+   "match": "event_id"
+  },
+  "fields": {
+   "path": "properties.$pathname",
+   "at": "timestamp"
+  },
+  "as": {
+   "at": "time"
+  },
+  "max_items": 1000,
+  "next": {
+   "last": "timestamp",
+   "arg": "after",
+   "more": "next",
+   "limit": 20,
+   "resume": true
+  }
+ }
+}

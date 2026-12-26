@@ -1,0 +1,19 @@
+{
+  "name": "@vexa/extension",
+  "version": "0.1.0",
+  "description": "In-tab transcription for Google Meet, Zoom, Microsoft Teams and YouTube — the live capture driver for the desktop. Captures audio in the user's own tab and streams capture.v1 to the desktop ingest. No bot, no admission.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx src/endpoints.test.ts && node scripts/dev-version.test.mjs && tsx src/capture-liveness.test.ts && tsx src/meeting.test.ts && tsx src/meeting.parity.test.ts && tsx src/ingest-socket.test.ts && node scripts/check-no-url-key.mjs && node scripts/check-preset-labels.mjs && tsx src/local-mic.test.ts && tsx src/background-release.test.ts && tsx src/page-release.test.ts"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.287",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

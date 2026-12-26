@@ -1,0 +1,17 @@
+{
+ "face": "http",
+ "title": "get revision: the body as it was at revision 1",
+ "door": "GET /v1/node/{id}/rev/{rev}",
+ "request": {
+  "method": "GET",
+  "path": "/v1/node/01a2450f-54ed-7653-a6cb-152256395f06/rev/1",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "id": "01a2450f-54ed-7653-a6cb-152256395f06",
+  "rev": 1,
+  "body": "{\"kind\":\"Item\",\"title\":\"first\"}",
+  "sha256": "1c0d66e9a4da645c415678f68bb70150ce87b6208c71807b6ed0268149ab52c3"
+ }
+}

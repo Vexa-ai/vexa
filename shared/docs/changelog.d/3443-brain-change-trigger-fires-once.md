@@ -1,0 +1,1 @@
+- **An automation triggered by a change to one field runs once for that change.** Several quick edits of a record no longer each start it again, which saves repeated reads such as a calendar's on subscribe and renewal. This holds where the record's history is kept and the automation may read it; otherwise it runs as before.

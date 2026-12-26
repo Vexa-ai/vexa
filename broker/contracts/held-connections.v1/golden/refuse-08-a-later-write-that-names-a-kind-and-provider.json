@@ -1,0 +1,21 @@
+{
+ "title": "a later write that names a kind and provider",
+ "schema": "held-connections.schema.json#/$defs/write",
+ "verdict": "refuse",
+ "value": {
+  "v": 1,
+  "call_id": "66666666-6666-4666-8666-666666666666",
+  "caller": "host-a",
+  "requester": "user:7",
+  "sent_at": "2026-12-01T10:00:00Z",
+  "connection": "44444444-4444-4444-8444-444444444444",
+  "grant": "55555555-5555-4555-8555-555555555555",
+  "op": "write",
+  "if_version": 3,
+  "secret": {
+   "value": "example"
+  },
+  "kind": "held-kind",
+  "provider": "acme"
+ }
+}

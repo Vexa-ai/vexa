@@ -1,0 +1,57 @@
+{
+ "face": "http",
+ "title": "a dry run: every op judged, each answer marked dry_run, nothing kept",
+ "door": "POST /v1/batch",
+ "request": {
+  "method": "POST",
+  "path": "/v1/batch",
+  "body": {
+   "ops": [
+    {
+     "op": "node",
+     "as": "$n",
+     "body": {
+      "kind": "Item",
+      "name": "one"
+     }
+    },
+    {
+     "op": "link",
+     "src": "$n",
+     "dst": "01a204df-f3a2-7d22-8b3f-6c1d8e5f9a21",
+     "kind": "in"
+    },
+    {
+     "op": "fact",
+     "node": "$n",
+     "body": {
+      "said": "dry"
+     },
+     "source": "c3a"
+    }
+   ],
+   "dry_run": true
+  }
+ },
+ "status": 200,
+ "response": {
+  "results": [
+   {
+    "id": "01a204df-f3a1-7c11-9a2e-5b0c7d4e8f10",
+    "rev": 1,
+    "dry_run": true
+   },
+   {
+    "src": "01a204df-f3a1-7c11-9a2e-5b0c7d4e8f10",
+    "dst": "01a204df-f3a2-7d22-8b3f-6c1d8e5f9a21",
+    "kind": "in",
+    "dry_run": true
+   },
+   {
+    "node": "01a204df-f3a1-7c11-9a2e-5b0c7d4e8f10",
+    "id": 412,
+    "dry_run": true
+   }
+  ]
+ }
+}

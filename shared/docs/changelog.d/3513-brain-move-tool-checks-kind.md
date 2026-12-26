@@ -1,0 +1,1 @@
+- **A Flow's move tools move only records of their own Type.** A move tool checked only the stage, so a record of another kind in a stage of the same name, which the caller could change, was moved. A package with a Flow built from this release refuses such a move; the move tools a brain already holds check only the stage until that package is installed again.

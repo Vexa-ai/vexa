@@ -1,0 +1,46 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- /*
+WHO MAY REACH meeting-api — derived from the callers in the code, not from memory:
+
+  meeting-api (8080)
+    gateway       the meetings proxy and the /ws subscribe-authorization hop
+    mcp           boot discovery of the meetings domain's manifest
+    runtime       workload callbacks (/runtime/callback)
+    admin-api     account delete: erase the person's meetings, over the internal tier
+    meeting bots  lifecycle callbacks and recording uploads: the runtime-managed Pods
+    meeting-api   itself
+
+An external flows engine does not reach it: it calls the gateway's service door, which forwards its allow-list.
+*/}}
+{{- $sel := include "vexa.selectorLabels" . }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "vexa.componentName" (list . "meeting-api-ingress") }}
+  labels:
+    {{- include "vexa.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- $sel | nindent 6 }}
+      app.kubernetes.io/component: meeting-api
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - port: 8080
+          protocol: TCP
+      from:
+        {{- range $c := list "gateway" "mcp" "runtime" "admin-api" "meeting-api" }}
+        - podSelector:
+            matchLabels:
+              {{- $sel | nindent 14 }}
+              app.kubernetes.io/component: {{ $c }}
+        {{- end }}
+        # meeting bots: every runtime-managed Pod
+        - podSelector:
+            matchLabels:
+              runtime.managed: "true"
+        {{- with .Values.networkPolicy.meetingApi.extraFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+{{- end }}

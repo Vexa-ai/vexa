@@ -1,0 +1,23 @@
+{
+ "records": {
+  "larkfield": {"kind": "Company", "name": "Larkfield", "domain": "larkfield.example"},
+  "northgate": {"kind": "Company", "name": "Northgate Data", "domain": "northgate.example"},
+  "bo": {"kind": "Person", "name": "Bo Lind", "title": "Head of Operations"},
+  "export": {"kind": "Ticket", "subject": "Export stops at 500 rows", "stage": "open", "received_at": "2026-01-05T09:12:00Z", "message": "The export file ends early."},
+  "login": {"kind": "Ticket", "subject": "Cannot sign in from the office", "stage": "new", "received_at": "2026-01-06T14:30:00Z", "message": ""},
+  "invoice": {"kind": "Ticket", "subject": "Second copy of the January invoice", "stage": "solved", "received_at": "2026-01-02T08:00:00Z", "message": ""}
+ },
+ "links": [["export", 103, "larkfield"], ["login", 103, "northgate"], ["invoice", 103, "larkfield"], ["export", 134, "bo"]],
+ "outside": {},
+ "pages": {
+  "export": {
+   "companies": [{"key": "larkfield", "name": "Larkfield", "sub": "larkfield.example"}],
+   "requesters": [{"key": "bo", "name": "Bo Lind", "sub": "Head of Operations"}]
+  }
+ },
+ "tools": [
+  {"as": "ann", "on": "login", "tool": "take_support", "with": {}, "leaves": {"kind": "Ticket", "stage": "open"}},
+  {"as": "ann", "on": "export", "tool": "ask_support", "with": {}, "leaves": {"kind": "Ticket", "stage": "waiting"}},
+  {"as": "ann", "on": "export", "tool": "solve_support", "with": {"from": "waiting"}, "leaves": {"kind": "Ticket", "stage": "solved"}}
+ ]
+}

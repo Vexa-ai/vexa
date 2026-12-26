@@ -1,0 +1,9 @@
+{
+ "title": "a top that does not say whether more follows",
+ "schema": "worker.schema.json#/$defs/top_answer",
+ "verdict": "refuse",
+ "value": [
+  "4150",
+  "2026-12-01T10:00:00.123456+00:00"
+ ]
+}

@@ -1,0 +1,26 @@
+{
+ "title": "a web update a person asked for",
+ "schema": "agent-jobs.schema.json#/$defs/job",
+ "verdict": "accept",
+ "with": {
+  "operator": "99999999-9999-4999-8999-999999999999",
+  "key": "example submission key",
+  "tool": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+ },
+ "value": {
+  "id": "4590b77d-1848-8cf7-9b99-645c392e44d2",
+  "by": "11111111-1111-4111-8111-111111111111",
+  "rev": 1,
+  "at": "2026-12-23T04:26:40+00:00",
+  "body": {
+   "kind": "AgentJob",
+   "role": "web_research",
+   "intent": "update",
+   "stage": "waiting",
+   "about": "66666666-6666-4666-8666-666666666666",
+   "how": "What changed this month?",
+   "request": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+   "submission": "1798000000.a280e762c7a980d74142cf61e713d1b2dad279b8e9c8c0a53a9bc8df2ada672a"
+  }
+ }
+}

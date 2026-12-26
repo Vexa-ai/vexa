@@ -1,0 +1,45 @@
+{
+  "contract": "mcp.tools.v1",
+  "domain": "meetings",
+  "source": "oss",
+  "owner": "core/meetings",
+  "base_url_env": "MEETING_API_URL",
+  "served_at": "/.well-known/mcp-tools.json",
+  "depends_on": [
+    "identity"
+  ],
+  "forward": {
+    "edge_prefix": "/meetings/",
+    "upstream_prefix": "/api/"
+  },
+  "tools": [
+    {
+      "name": "workspace_read",
+      "identity": "user",
+      "auth": "subject",
+      "requires": [
+        "identity",
+        "meetings"
+      ],
+      "route": {
+        "method": "GET",
+        "path": "/api/workspace/file"
+      },
+      "shared": "allow"
+    },
+    {
+      "name": "people_followups",
+      "identity": "user",
+      "auth": "subject",
+      "requires": [
+        "identity",
+        "meetings"
+      ],
+      "route": {
+        "method": "GET",
+        "path": "/api/people/followups"
+      },
+      "shared": "refuse"
+    }
+  ]
+}

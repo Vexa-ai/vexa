@@ -1,0 +1,55 @@
+---
+title: "Plan a meeting"
+description: "Create a meeting before it happens, let the bot join at start, and share it with the people you're meeting."
+---
+
+A meeting record can exist before the meeting does. Plan it with a title, a time and a link, and the bot
+joins on its own at the start. The record, its status and the transcript stay one object from plan to
+transcript; see [Meetings](/core/meetings).
+
+## 1. Plan the meeting
+
+```bash
+curl -X POST "$API_BASE/meetings" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"title":"Q3 kickoff with Acme","scheduled_at":"2026-07-10T15:00:00Z",
+       "meeting_url":"https://meet.google.com/abc-defg-hij"}'
+```
+
+Every field is optional. With a time the meeting is `scheduled`; without one it is `idle`. The link can be
+attached any time before the start. The answer carries the record's `id`, which the next steps use.
+
+<Note>
+Meetings on your calendar can create these records for you. See [Calendar sync](/how-to/calendar-sync).
+</Note>
+
+## 2. Change the plan
+
+Send only the fields you are changing; `null` clears one:
+
+```bash
+curl -X PATCH "$API_BASE/meetings/12345" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"scheduled_at":"2026-07-10T16:00:00Z"}'
+```
+
+A plan can be edited until the bot takes it over; after that the answer is `409`.
+
+## 3. The bot joins on its own
+
+At the start time the bot joins any scheduled meeting that has a link. Set `"auto_join": false` on a
+meeting you want to keep bot-free. To bring the bot in early, [send it yourself](/how-to/send-a-bot) with
+the same link: it takes over the planned record instead of creating a second one.
+
+Admit the bot like any participant. If it did not appear, see
+[Troubleshooting](/troubleshooting#a-scheduled-meeting-didn’t-auto-join).
+
+## 4. Share it
+
+Invite the people you are meeting to the record, before, during or after the call. They see the live
+transcript while the bot is in the meeting, and the finished one afterwards. See
+[Share a meeting](/how-to/share-a-meeting).
+
+## Related
+
+- [Meetings API › Plan a meeting](/api/meetings#plan-a-meeting) — every field, status and refusal.

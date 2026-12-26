@@ -1,0 +1,80 @@
+---
+title: "Voices in a room (beta)"
+description: "Beta. After a recording from one microphone ends, its lines are labelled Voice 1, Voice 2."
+---
+
+<Warning>
+**Beta.** Words may be missing or under the wrong voice, most of all when two people talk at once or
+far from the microphone. No figure of accuracy is promised.
+</Warning>
+
+When several people talk around one phone or laptop, the transcript shows them under one name. After the
+recording ends, Vexa can label its lines **Voice 1**, **Voice 2** and so on, and a person can give a voice a
+name for that meeting.
+
+## What it does and does not do
+
+- It is for a voice note: one phone or laptop on the table. Calls on Meet, Zoom or Teams keep their own names.
+- It changes only who a line is shown under. The words and their times stay as they were.
+- A line goes to the voice heard longest in it. Where two voices talk at the same time for about a third of a
+  line or more, it is shown under both, such as `Voice 1 and Voice 2`: one line cannot say which of them said
+  which word. A line in which people take turns goes to one of them only.
+- A voice number means "the same voice in this recording" and nothing more. Vexa keeps no voice print, does not
+  recognise anyone in another meeting, and looks at no face. What the model computes about a voice stays in the
+  memory of one request and is gone when it ends; only times and numbers leave it.
+- It needs the recording's sound, within a day of the note's end. A recording that was deleted, or was never
+  kept under the account's setting, gets no labels.
+- Only notes recorded while the setting below was on are labelled: switching it on later does not reach notes
+  recorded before.
+- If the separation fails, the lines stay as they are and the answer says so (`voices_failed`).
+
+## Before it is used
+
+It is off. A deployment switches it on by naming `room_voices` in `VEXA_FEATURES` (`all` alone does not) and by
+naming the service that tells voices apart in `VOICES_SERVICE_URL` (with `VOICES_SERVICE_TOKEN`); the recording
+is sent there and nowhere else. That service is the transcription service started with `VOICES_MODEL_DIR`, the
+folder of the separator model, in an image that also carries PyTorch and Transformers: the standard
+transcription image does not, and answers `voices_failed`. It takes a sound of up to `VOICES_LONGEST_S` seconds
+(1800, one voice note) and refuses a longer one.
+
+Then a person switches it on for themselves in their own settings (`in_person`: `in-person.v1`), confirming:
+
+> I will tell everyone in the room, before I start, that Vexa writes down what is said and tells the voices
+> apart for this recording only, and I will record only when they have agreed. I will not use it for people in
+> Illinois, Texas or Colorado.
+
+Only the person switches it on; a service may only switch it off. While it is on, each of their voice notes is
+told apart by itself after it ends, so «Voice 1» of one note need not be the same person as «Voice 1»
+of the next.
+
+## Tell a note's voices apart now
+
+```bash
+curl -X POST "$API_BASE/meetings/voice_note/$NATIVE_ID/voices?meeting_id=$MEETING_ID" -H "X-API-Key: $API_KEY"
+```
+
+`{"meeting_id", "voices", "lines_labelled", "two_at_once", "beta": true}`, or a refusal with `detail.reason`:
+`switch_off`, `off_when_recorded`, `withdrawn`, `not_kept`, `voices_off`, `voices_failed` (the lines are
+unchanged), `not_completed`. Only the
+note's owner may ask, once it has ended. The meeting's `data.voices` says `{"state", "names"}`, and each
+labelled line carries `speaker_key` (`voice:1`, `voice:both`) and `speaker_from` (`voice` or `person`).
+
+## Name a voice
+
+```bash
+curl -X PUT "$API_BASE/meetings/voice_note/$NATIVE_ID/voices/1?meeting_id=$MEETING_ID" \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" -d '{"name":"Anna"}'
+```
+
+The name, up to 64 characters, is for this meeting only. `{"name": null}` puts `Voice 1` back.
+
+## Someone said no
+
+```bash
+curl -X DELETE "$API_BASE/meetings/voice_note/$NATIVE_ID/voices?meeting_id=$MEETING_ID" -H "X-API-Key: $API_KEY"
+```
+
+One «no» covers the whole room, since one microphone cannot leave one person out: every label and name goes at
+once, the lines get back the speaker they had, and the meeting is never labelled again. A labelling still
+running at that moment writes nothing. This is taken at any time, also while the note is live and where the
+feature is switched off.

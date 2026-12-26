@@ -1,0 +1,13 @@
+{
+ "title": "the turn's steps",
+ "schema": "agent-jobs.schema.json#/$defs/call",
+ "verdict": "accept",
+ "value": {
+  "name": "chat_activity",
+  "arguments": {
+   "job": "4590b77d-1848-8cf7-9b99-645c392e44d2",
+   "rev": 3,
+   "activity": "{\"steps\":[\"Read \\u00b7 get_node\"]}"
+  }
+ }
+}

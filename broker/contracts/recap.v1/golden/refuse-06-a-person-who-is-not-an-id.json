@@ -1,0 +1,16 @@
+{
+ "title": "a person who is not an id",
+ "schema": "recap.schema.json#/$defs/request",
+ "verdict": "refuse",
+ "answered": {
+  "http": 400
+ },
+ "value": {
+  "v": 1,
+  "recap": "recap.v1",
+  "as": "ana",
+  "job": "44444444-4444-4444-8444-444444444444",
+  "sent_at": "2026-12-24T22:00:00.000001Z",
+  "transcript": "Ana: Shall we ship on Friday?\nBen: Yes. I will write the notes by Thursday."
+ }
+}

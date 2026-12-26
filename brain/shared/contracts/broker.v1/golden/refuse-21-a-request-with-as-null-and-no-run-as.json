@@ -1,0 +1,18 @@
+{
+ "title": "a request with as null and no run_as",
+ "schema": "broker.schema.json#/$defs/request",
+ "verdict": "refuse",
+ "value": {
+  "v": 1,
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "connection": "google-calendar",
+  "call": "events.list",
+  "args": {
+   "calendarId": "primary",
+   "syncToken": "abc"
+  },
+  "as": null,
+  "sent_at": "2026-11-24T16:00:00Z"
+ },
+ "why": "no run_as only for a person"
+}

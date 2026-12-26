@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# calls-on — write what calls need into .env, so that the stack started from it runs a LiveKit server.
+#   bin/calls-on <.env> [<host name>] [<address of this machine>]
+# With no host name, calls work in a browser on this machine. With one, browsers join wss://<host name>, which your
+# TLS proxy sends to the signalling port. The address is what the server tells browsers to send media to; with a
+# host name and no address the server asks a public STUN server for it, which needs the internet; browsers ask one too.
+# A key pair already set is kept. Values are never printed.
+set -euo pipefail
+umask 077
+env_file="$1" host="${2:-}" address="${3:-}"
+[ -f "$env_file" ] || { echo "calls-on: no $env_file" >&2; exit 1; }
+[[ "$host" =~ ^[A-Za-z0-9.-]*(:[0-9]+)?$ ]] || { echo "calls-on: CALLS_HOST is a host name, such as vexa.example.com" >&2; exit 1; }
+[[ "$address" =~ ^([0-9]{1,3}(\.[0-9]{1,3}){3})?$ ]] || { echo "calls-on: CALLS_IP is an IPv4 address" >&2; exit 1; }
+
+value() { { grep -E "^$1=" "$env_file" || true; } | head -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//'; }
+write() {
+  if grep -qE "^$1=" "$env_file"; then
+    awk -v key="$1" 'BEGIN { getline value < "/dev/stdin" } index($0, key "=") == 1 { print key "=" value; next } { print }' \
+      "$env_file" <<< "$2" > "$env_file.new"
+    cat "$env_file.new" > "$env_file"; rm -f "$env_file.new"
+  else
+    printf '%s=%s\n' "$1" "$2" >> "$env_file"
+  fi
+  echo "set $1"
+}
+fill() { if [ -n "$(value "$1")" ]; then echo "kept $1"; else write "$1" "$2"; fi; }
+
+fill LIVEKIT_API_KEY "API$(openssl rand -hex 8)"
+fill LIVEKIT_API_SECRET "$(openssl rand -hex 32)"
+write LIVEKIT_INTERNAL_URL ws://livekit:7880
+port="$(value LIVEKIT_SIGNAL_PORT)"
+if [ -n "$host" ]; then write LIVEKIT_URL "wss://$host"; else fill LIVEKIT_URL "ws://localhost:${port:-7880}"; fi
+if [ -n "$address" ]; then
+  write LIVEKIT_NODE_IP "$address"; write LIVEKIT_USE_EXTERNAL_IP false
+  # The server's own address, so that no browser asks a public STUN server.
+  write LIVEKIT_STUN_SERVERS "$address:3478"
+elif [ -n "$host" ] && [ -z "$(value LIVEKIT_NODE_IP)" ]; then
+  fill LIVEKIT_USE_EXTERNAL_IP true
+fi
+# Compose reads the profile from .env, so every later `make up` and `make down` includes the server.
+profiles="$(value COMPOSE_PROFILES)"
+case ",$profiles," in *,calls,*) ;; *) write COMPOSE_PROFILES "${profiles:+$profiles,}calls" ;; esac

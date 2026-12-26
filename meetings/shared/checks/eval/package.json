@@ -1,0 +1,13 @@
+{
+  "name": "@vexa/eval",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Sends speaker bots into a live meeting through the API, plays known speech on a set timeline, and scores the transcript against it.",
+  "scripts": {
+    "launch": "bin/eval.sh launch",
+    "drive": "bin/eval.sh drive",
+    "corpus": "bin/eval.sh corpus",
+    "judge": "bin/eval.sh judge"
+  }
+}

@@ -1,0 +1,13 @@
+{
+ "title": "failed: try again later",
+ "schema": "inference.schema.json#/$defs/response",
+ "verdict": "accept",
+ "value": {
+  "http": 503,
+  "body": {
+   "status": "failed",
+   "reason": "too_many",
+   "retry_after": 5
+  }
+ }
+}

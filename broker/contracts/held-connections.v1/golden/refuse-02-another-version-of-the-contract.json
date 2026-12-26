@@ -1,0 +1,12 @@
+{
+ "title": "another version of the contract",
+ "schema": "held-connections.schema.json#/$defs/list",
+ "verdict": "refuse",
+ "value": {
+  "v": 2,
+  "call_id": "66666666-6666-4666-8666-666666666666",
+  "caller": "host-a",
+  "requester": "user:7",
+  "sent_at": "2026-12-01T10:00:00Z"
+ }
+}

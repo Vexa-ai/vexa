@@ -1,0 +1,12 @@
+{
+ "title": "refused: over the budget",
+ "schema": "inference.schema.json#/$defs/response",
+ "verdict": "accept",
+ "value": {
+  "http": 409,
+  "body": {
+   "status": "refused",
+   "reason": "budget_exceeded"
+  }
+ }
+}

@@ -1,0 +1,13 @@
+{
+ "title": "failed with an answer body",
+ "schema": "broker.schema.json#/$defs/answer",
+ "verdict": "refuse",
+ "value": {
+  "v": 1,
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "status": "failed",
+  "reason": "x",
+  "answer": {}
+ },
+ "why": "failed carries no answer"
+}

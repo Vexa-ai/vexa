@@ -1,0 +1,95 @@
+%% GENERATED — pnpm arch:dsl --write
+flowchart LR
+  subgraph meetings["meetings"]
+    bot["bot"]
+    desktop["desktop"]
+    meeting_api["meeting-api"]
+    transcription["transcription"]
+    segments_table["transcription_segments (table)"]
+    credentials_broker["credential-broker"]
+  end
+  subgraph gateway_system["gateway"]
+    conformance["conformance"]
+    gateway["gateway"]
+    mcp["mcp"]
+  end
+  subgraph identity["identity"]
+    admin_api["admin-api"]
+  end
+  subgraph runtime_system["runtime"]
+    runtime["runtime"]
+  end
+  subgraph service_authority_system["service authority"]
+    service_authority["external service authority"]
+  end
+  subgraph system_webhook_system["system webhook"]
+    system_webhook["operator terminal callback"]
+  end
+  subgraph platform["platform"]
+    redis["redis"]
+    postgres["postgres"]
+    object_store["object-store"]
+    livekit["livekit"]
+  end
+  subgraph brain["brain"]
+    brain_api["brain-api"]
+    brain_broker["brain-broker"]
+    brain_pkg["brain-pkg"]
+  end
+  discord_bot["discord-bot"]
+  slim["slim"]
+  extension["extension"]
+  claude_plugin["claude-plugin"]
+  dashboard["dashboard"]
+  flows_api["flows engine (external)"]
+  credentials_vault["OpenBao (optional)"]
+  customer_audio_receiver["customer audio receiver"]
+  customer_webhook["customer webhook"]
+  own_caller["a service of the operator's own"]
+  connected_service["connected service"]
+  meeting_api -->|"write"| segments_table
+  bot -->|"HTTP"| meeting_api
+  bot -->|"HTTPS"| transcription
+  meeting_api -->|"HTTPS"| transcription
+  discord_bot -->|"HTTPS"| transcription
+  meeting_api -->|"JDBC"| postgres
+  meeting_api -->|"HTTPS"| object_store
+  meeting_api -->|"HTTP"| livekit
+  meeting_api -->|"HTTPS"| transcription
+  meeting_api -->|"HTTPS"| transcription
+  dashboard -->|"WebSocket"| livekit
+  bot -->|"WebSocket"| customer_audio_receiver
+  bot -->|"WebSocket"| livekit
+  admin_api -->|"HTTPS"| object_store
+  meeting_api -->|"HTTPS"| runtime
+  meeting_api -->|"HTTPS"| admin_api
+  meeting_api -->|"HTTPS"| admin_api
+  meeting_api -->|"HTTPS"| admin_api
+  meeting_api -->|"HTTPS"| service_authority
+  meeting_api -->|"HTTPS"| system_webhook
+  mcp -->|"HTTPS"| gateway
+  gateway -->|"HTTPS"| meeting_api
+  gateway -->|"HTTPS"| mcp
+  gateway -->|"HTTPS"| admin_api
+  admin_api -->|"JDBC"| postgres
+  dashboard -->|"HTTPS"| gateway
+  dashboard -->|"WebSocket"| gateway
+  slim -->|"HTTPS"| gateway
+  extension -->|"WebSocket"| gateway
+  credentials_broker -->|"req"| credentials_vault
+  bot -->|"HTTP"| meeting_api
+  runtime -->|"HTTP"| meeting_api
+  claude_plugin -->|"HTTPS"| gateway
+  mcp -->|"HTTP"| flows_api
+  mcp -->|"HTTP"| meeting_api
+  mcp -->|"HTTP"| admin_api
+  admin_api -->|"HTTP"| meeting_api
+  gateway -->|"HTTP"| flows_api
+  meeting_api -->|"HTTPS"| customer_webhook
+  brain_api -->|"HTTP"| brain_broker
+  brain_pkg -->|"HTTP"| brain_api
+  dashboard -->|"HTTP"| admin_api
+  flows_api -->|""| gateway
+  own_caller -->|"HTTP"| credentials_broker
+  credentials_broker -->|"HTTPS"| connected_service
+  meeting_api -->|"HTTP"| credentials_broker

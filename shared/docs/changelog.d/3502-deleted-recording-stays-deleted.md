@@ -1,0 +1,1 @@
+- **A deleted recording stays deleted when its bot's last piece arrives late.** A piece of a recording that reaches the service after its owner deleted that recording is now refused and removed from storage, rather than starting the recording again under the same id.

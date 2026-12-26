@@ -1,0 +1,7 @@
+# OSV-Scanner allow list for this directory's uv.lock (the scanner reads the config beside
+# each lockfile); shared/docs/security/known-advisories.md carries the reasoning.
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-03-31
+reason = "pillow 13.0.0, integer division in ImageMath; no fixed release exists. The service opens and re-encodes profile photos (Image, ImageOps) and never calls ImageMath."

@@ -1,0 +1,18 @@
+{
+ "title": "a path after the bare [*]: [*] comes last in each",
+ "schema": "mapping.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Mapping",
+  "each": "[*].items",
+  "key": "id",
+  "node": {
+   "in": "@seed:feeds",
+   "kind": "Member",
+   "match": "user_id"
+  },
+  "fields": {
+   "name": "name"
+  }
+ }
+}

@@ -1,0 +1,26 @@
+# BuildKit uses THIS file (next to the Dockerfile) instead of the root .dockerignore for
+# `docker build -f meetings/bot/Dockerfile.mock .`. The mock image carries the bot's source, the mock
+# and the meeting contracts; nothing else of the repository enters its context.
+*
+!meetings/bot/src
+!meetings/bot/mock
+!meetings/bot/modules/join/src/shared/url-redaction.ts
+!meetings/shared/contracts/acts.v1
+!meetings/shared/contracts/bot-hot.v1
+!meetings/shared/contracts/captured-signal.v1
+!meetings/shared/contracts/flagged-issue.v1
+!meetings/shared/contracts/invocation.v1
+!meetings/shared/contracts/lifecycle.v1
+!meetings/shared/contracts/sdk-capture.v1
+!meetings/shared/contracts/sdk-join.v1
+!meetings/shared/contracts/service-authority.v1
+!meetings/shared/contracts/session-profile.v1
+!meetings/shared/contracts/transcript.v1
+!meetings/shared/contracts/transcription-language.v1
+!meetings/shared/contracts/transcription.v1
+!meetings/shared/contracts/webhook.v1
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/.DS_Store

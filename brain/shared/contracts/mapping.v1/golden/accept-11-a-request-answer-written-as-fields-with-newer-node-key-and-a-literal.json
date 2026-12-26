@@ -1,0 +1,38 @@
+{
+ "title": "a request's answer written as fields, piece after piece: status only when newer, at a keyed node, with a literal origin",
+ "schema": "mapping.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "kind": "Mapping",
+  "each": "items[*]",
+  "key": "id",
+  "node": {
+   "in": "@seed:items:list",
+   "kind": "Item",
+   "match": "outside_id",
+   "key": {
+    "space": "@seed:items:group",
+    "prefix": "item"
+   }
+  },
+  "write": "fields",
+  "fields": {
+   "status": "status",
+   "title": "title",
+   "origin": {
+    "value": "listed"
+   }
+  },
+  "rules": {
+   "status": {
+    "newer": "status_at",
+    "at": "updated_at"
+   }
+  },
+  "next": {
+   "more": "has_more",
+   "offset": "offset",
+   "resume": true
+  }
+ }
+}

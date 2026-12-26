@@ -1,0 +1,11 @@
+{
+  "title": "$field inside a plain object of a set value: only as a computed value of its own",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "refuse",
+  "value": {
+    "op": "edit",
+    "id": {"$in": "section"},
+    "rev": {"$in": "rev"},
+    "set": {"copy": {"text": {"$field": "text"}}}
+  }
+}

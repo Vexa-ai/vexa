@@ -1,0 +1,15 @@
+{
+ "title": "a Grant open to nobody",
+ "schema": "held-connections.schema.json#/$defs/grant",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Grant",
+  "connection": "44444444-4444-4444-8444-444444444444",
+  "person": "11111111-1111-4111-8111-111111111111",
+  "automation": "33333333-3333-4333-8333-333333333333",
+  "expires": "2027-01-01T00:00:00Z",
+  "calls": [
+   "hand_out"
+  ]
+ }
+}

@@ -1,0 +1,13 @@
+{
+ "title": "failed, the provider is busy",
+ "schema": "recap.schema.json#/$defs/response",
+ "verdict": "accept",
+ "value": {
+  "http": 503,
+  "body": {
+   "status": "failed",
+   "reason": "provider_busy",
+   "retry_after": 30
+  }
+ }
+}

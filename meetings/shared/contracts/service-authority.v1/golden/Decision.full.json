@@ -1,0 +1,9 @@
+{
+  "authority_version": "service-authority.v1",
+  "decision_id": "decision-admit-full-41",
+  "request_id": "meeting-session-41:admit",
+  "service_identity": "meeting-session-41",
+  "allow": false,
+  "reason": "concurrency_limit_reached",
+  "decided_at": "2026-07-29T08:00:00Z"
+}

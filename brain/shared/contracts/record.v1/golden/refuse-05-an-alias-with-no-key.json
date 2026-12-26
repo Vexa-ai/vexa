@@ -1,0 +1,12 @@
+{
+ "title": "an alias with no key",
+ "schema": "record.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "source": "core",
+  "body": {
+   "op": "key.alias",
+   "space": "66666666-7777-4888-9999-aaaaaaaaaaaa"
+  }
+ }
+}

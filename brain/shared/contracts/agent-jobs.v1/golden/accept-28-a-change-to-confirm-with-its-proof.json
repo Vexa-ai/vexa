@@ -1,0 +1,19 @@
+{
+ "title": "a change to confirm, with its proof",
+ "schema": "agent-jobs.schema.json#/$defs/activity",
+ "verdict": "accept",
+ "value": {
+  "steps": [],
+  "proposal": {
+   "name": "edit_page",
+   "arguments": {
+    "text": "New"
+   },
+   "tool": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+   "rev": 3,
+   "record": "66666666-6666-4666-8666-666666666666",
+   "record_rev": 2
+  },
+  "proof": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+ }
+}

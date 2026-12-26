@@ -1,0 +1,12 @@
+{
+ "title": "the summed use an erase leaves on a meter",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "meter",
+  "body": {
+   "meter": "writes",
+   "use": 42
+  }
+ }
+}

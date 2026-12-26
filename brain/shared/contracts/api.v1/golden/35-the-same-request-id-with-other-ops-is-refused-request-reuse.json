@@ -1,0 +1,27 @@
+{
+ "face": "http",
+ "title": "the same request id with other ops is refused: request_reused",
+ "door": "POST /v1/batch",
+ "request": {
+  "method": "POST",
+  "path": "/v1/batch",
+  "body": {
+   "ops": [
+    {
+     "op": "node",
+     "body": {
+      "kind": "Item",
+      "name": "other"
+     }
+    }
+   ],
+   "request_id": "r-6f1c2a9e0b7d4c3a5e8f"
+  }
+ },
+ "status": 409,
+ "response": {
+  "error": "request_id was sent before with another write",
+  "reason": "request_reused",
+  "request_id": "r-6f1c2a9e0b7d4c3a5e8f"
+ }
+}

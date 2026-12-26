@@ -1,0 +1,9 @@
+{
+ "title": "a write answers the new version",
+ "schema": "held-connections.schema.json#/$defs/write_answer",
+ "verdict": "accept",
+ "value": {
+  "connection": "44444444-4444-4444-8444-444444444444",
+  "version": 4
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "title": "a signature that was not accepted",
+ "schema": "recap.schema.json#/$defs/response",
+ "verdict": "accept",
+ "value": {
+  "http": 401,
+  "body": {
+   "detail": "Signature refused"
+  }
+ }
+}

@@ -1,0 +1,13 @@
+{
+  "title": "int_list: a list of whole numbers copied whole",
+  "schema": "mapping.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Mapping",
+    "each": "items[*]",
+    "key": "id",
+    "node": {"in": "@seed:t:items", "kind": "Item", "match": "item_id"},
+    "fields": {"item_id": "id", "weeks": "weeks"},
+    "as": {"weeks": "int_list"}
+  }
+}

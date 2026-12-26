@@ -1,0 +1,24 @@
+{
+ "title": "a literal object",
+ "schema": "mapping.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Mapping",
+  "key": "id",
+  "node": {
+   "in": "@seed:items:list",
+   "kind": "Item",
+   "match": "outside_id"
+  },
+  "write": "fields",
+  "fields": {
+   "status": "status",
+   "extra": {
+    "value": {
+     "a": 1
+    }
+   }
+  }
+ },
+ "why": "a literal is a scalar only: no object, no template, no formula"
+}

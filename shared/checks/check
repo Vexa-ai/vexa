@@ -1,0 +1,9 @@
+#!/bin/sh
+# The one command that says whether the tree is sound. It runs what `parts` lists.
+#
+#   shared/checks/check               fast: nothing is started; a few seconds
+#   shared/checks/check full          and every suite, with the databases and stacks they start
+#   shared/checks/check fast secrets  only the parts whose name begins with `secrets`; says so in its last line
+#
+# --since <commit> compares with that commit in place of where the branch left origin/main.
+exec node "$(dirname "$0")/fast.mjs" "$@"

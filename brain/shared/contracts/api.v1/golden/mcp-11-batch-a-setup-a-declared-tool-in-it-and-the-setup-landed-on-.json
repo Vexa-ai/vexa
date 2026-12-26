@@ -1,0 +1,105 @@
+{
+ "face": "mcp",
+ "title": "batch: a Setup, a declared Tool in it, and the setup landed on the caller (how a tool is made)",
+ "method": "tools/call",
+ "tool": "batch",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "batch",
+   "arguments": {
+    "ops": [
+     {
+      "op": "node",
+      "as": "s",
+      "body": {
+       "kind": "Setup",
+       "name": "Docs setup",
+       "version": 1
+      }
+     },
+     {
+      "op": "node",
+      "as": "t",
+      "body": {
+       "kind": "Tool",
+       "name": "new_memo",
+       "description": "Make a memo with a title.",
+       "input_schema": {
+        "type": "object",
+        "properties": {
+         "title": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "title"
+        ],
+        "additionalProperties": false
+       },
+       "calls": [
+        {
+         "op": "node",
+         "body": {
+          "kind": "Memo",
+          "title": {
+           "$in": "title"
+          }
+         }
+        }
+       ]
+      }
+     },
+     {
+      "op": "link",
+      "src": "t",
+      "dst": "s",
+      "kind": "in"
+     },
+     {
+      "op": "link",
+      "src": "99f22d7c-ad2a-42ba-b598-447df9cf5eb8",
+      "dst": "s",
+      "kind": 110
+     }
+    ]
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 12,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"results\": [{\"id\": \"01a204df-f560-7caf-a46e-d97a75500aa8\", \"rev\": 1}, {\"id\": \"01a204df-f562-7f7d-9763-15fef5b60fd4\", \"rev\": 1}, {\"src\": \"01a204df-f562-7f7d-9763-15fef5b60fd4\", \"dst\": \"01a204df-f560-7caf-a46e-d97a75500aa8\", \"kind\": \"in\"}, {\"src\": \"99f22d7c-ad2a-42ba-b598-447df9cf5eb8\", \"dst\": \"01a204df-f560-7caf-a46e-d97a75500aa8\", \"kind\": 110}]}"
+    }
+   ],
+   "structuredContent": {
+    "results": [
+     {
+      "id": "01a204df-f560-7caf-a46e-d97a75500aa8",
+      "rev": 1
+     },
+     {
+      "id": "01a204df-f562-7f7d-9763-15fef5b60fd4",
+      "rev": 1
+     },
+     {
+      "src": "01a204df-f562-7f7d-9763-15fef5b60fd4",
+      "dst": "01a204df-f560-7caf-a46e-d97a75500aa8",
+      "kind": "in"
+     },
+     {
+      "src": "99f22d7c-ad2a-42ba-b598-447df9cf5eb8",
+      "dst": "01a204df-f560-7caf-a46e-d97a75500aa8",
+      "kind": 110
+     }
+    ]
+   },
+   "isError": false
+  }
+ }
+}

@@ -1,0 +1,6 @@
+{
+  "title": "a key of inputs has only args and field",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "refuse",
+  "value": {"op": "node", "key": {"args": ["a"], "text": "x"}, "body": {"kind": "Thing", "says": {"$in": "says"}}}
+}

@@ -1,0 +1,7 @@
+{
+  "status": 503,
+  "retry_after": "1",
+  "body": {
+    "detail": "Service busy. Please retry later."
+  }
+}

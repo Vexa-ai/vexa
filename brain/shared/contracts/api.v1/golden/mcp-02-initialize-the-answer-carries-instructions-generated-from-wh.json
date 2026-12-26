@@ -1,0 +1,33 @@
+{
+ "face": "mcp-protocol",
+ "title": "initialize: the answer carries instructions generated from what the caller may see",
+ "method": "initialize",
+ "tool": null,
+ "request": {
+  "method": "initialize",
+  "params": {
+   "protocolVersion": "2025-06-18",
+   "capabilities": {},
+   "clientInfo": {
+    "name": "docs-example",
+    "version": "1"
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "result": {
+   "protocolVersion": "2025-06-18",
+   "capabilities": {
+    "tools": {
+     "listChanged": true
+    }
+   },
+   "serverInfo": {
+    "name": "brain-api",
+    "version": "v1"
+   },
+   "instructions": "This is the brain: nodes (a JSON body with a \"kind\"), links between them and facts on them, each fact with its source. Read with search, find, get_node, get_nodes, walk and count; write with put_node, put_link, add_fact or batch. Prefer a declared tool when one fits: it writes the right shape. A refusal is the core's own answer; it is never worked around. When a tool gets in your way, call report_friction.\nSetup «Starter»:\n- kinds: «Document, Card, Post, Company»\nSetup «Vexa default»:\n- kinds: «Person, Company, Card, Meeting, Document, Post»\n- tools: «new_card»\nSetup «MCP tools»:\n- tools: «new…"
+  }
+ }
+}

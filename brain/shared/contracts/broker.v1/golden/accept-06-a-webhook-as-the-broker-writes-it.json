@@ -1,0 +1,18 @@
+{
+ "title": "a webhook, as the broker writes it",
+ "schema": "broker.schema.json#/$defs/event",
+ "verdict": "accept",
+ "value": {
+  "kind": "hook",
+  "connection": "stripe",
+  "event_id": "evt_1QX",
+  "body": {
+   "type": "invoice.paid",
+   "data": {
+    "object": {
+     "customer": "cus_1"
+    }
+   }
+  }
+ }
+}

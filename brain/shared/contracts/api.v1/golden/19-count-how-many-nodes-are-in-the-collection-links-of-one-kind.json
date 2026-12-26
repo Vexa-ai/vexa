@@ -1,0 +1,17 @@
+{
+ "face": "http",
+ "title": "count: how many nodes are in the collection (links of one kind, one direction)",
+ "door": "GET /v1/count",
+ "request": {
+  "method": "GET",
+  "path": "/v1/count?node=01a204df-f2eb-705f-8ff5-e8eea08caa5b&kind=in&dir=in",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "node": "01a204df-f2eb-705f-8ff5-e8eea08caa5b",
+  "kind": "in",
+  "dir": "in",
+  "count": 1
+ }
+}

@@ -1,0 +1,7 @@
+{
+  "path": "/internal/recordings/signal/settle",
+  "body": {
+    "session_uid": "conn-abc",
+    "keep": true
+  }
+}

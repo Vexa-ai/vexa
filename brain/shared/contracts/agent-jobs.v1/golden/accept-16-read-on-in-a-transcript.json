@@ -1,0 +1,12 @@
+{
+ "title": "read on in a transcript",
+ "schema": "agent-jobs.schema.json#/$defs/call",
+ "verdict": "accept",
+ "value": {
+  "name": "read_transcript",
+  "arguments": {
+   "transcript": "66666666-6666-4666-8666-666666666666",
+   "after": 0
+  }
+ }
+}

@@ -1,0 +1,19 @@
+{
+  "title": "field's path is a literal",
+  "schema": "mapping.schema.json",
+  "verdict": "refuse",
+  "value": {
+    "kind": "Mapping",
+    "each": "rows[*]",
+    "key": "id",
+    "node": {"in": "@seed:x", "kind": "E", "match": "eid"},
+    "fields": {"eid": "id"},
+    "next": {
+      "cursor": {
+        "op": "field",
+        "args": [{"op": "get", "args": ["answer"]}, {"op": "get", "args": ["cursor"]}]
+      },
+      "arg": "after"
+    }
+  }
+}

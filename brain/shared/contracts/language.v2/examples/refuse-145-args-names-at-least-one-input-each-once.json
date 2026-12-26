@@ -1,0 +1,6 @@
+{
+  "title": "args names at least one input, each once",
+  "schema": "tool.schema.json#/$defs/step",
+  "verdict": "refuse",
+  "value": {"op": "node", "key": {"args": []}, "body": {"kind": "Thing", "says": {"$in": "says"}}}
+}

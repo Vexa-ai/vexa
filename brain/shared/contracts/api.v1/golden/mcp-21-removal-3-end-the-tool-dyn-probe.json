@@ -1,0 +1,43 @@
+{
+ "face": "mcp",
+ "title": "removal 3: end the Tool dyn_probe",
+ "method": "tools/call",
+ "tool": "batch",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "batch",
+   "arguments": {
+    "ops": [
+     {
+      "op": "end",
+      "id": "01a25229-c64c-70ba-95dd-8e0f39bb1737",
+      "reason": "person"
+     }
+    ]
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 22,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"results\": [{\"id\": \"01a25229-c64c-70ba-95dd-8e0f39bb1737\", \"end\": 65}]}"
+    }
+   ],
+   "structuredContent": {
+    "results": [
+     {
+      "id": "01a25229-c64c-70ba-95dd-8e0f39bb1737",
+      "end": 65
+     }
+    ]
+   },
+   "isError": false
+  }
+ }
+}

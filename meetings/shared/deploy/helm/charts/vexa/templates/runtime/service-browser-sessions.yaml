@@ -1,0 +1,22 @@
+{{- if include "vexa.browserSessionsOn" . }}
+{{- /* The sign-in browser Pods' names in cluster DNS: the runtime gives each one this Service as its
+subdomain, so meeting-api reaches it as <pod>.<this Service>.<namespace>.svc. Headless: no address of its
+own, no load balancing. Only Pods the runtime labelled with this name are selected. */}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "vexa.browserSessionsService" . }}
+  labels:
+    {{- include "vexa.labels" . | nindent 4 }}
+    app.kubernetes.io/component: browser-sessions
+spec:
+  clusterIP: None
+  ports:
+    - name: view
+      port: {{ include "vexa.browserSessionsPort" . }}
+      targetPort: {{ include "vexa.browserSessionsPort" . }}
+      protocol: TCP
+  selector:
+    runtime.managed: "true"
+    runtime.subdomain: {{ include "vexa.browserSessionsService" . | quote }}
+{{- end }}

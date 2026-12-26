@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Write the next step. Run it after the files of sql/ are changed.
+#
+#   core/sql/steps/new-step "<what it does>" [function ...]
+#
+# Named functions are copied from the files as they are now, so a step and the files cannot say two things.
+# Tables, triggers, grants and rows are written by hand: only you know what becomes of what is already in them.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+last() { grep -v '^#' ledger | tail -1; }                 # "<step> <hash>"
+
+changed() { [ "$(last | cut -d' ' -f2)" != "$(../create-database.sh --hash)" ]; }
+
+# Every CREATE FUNCTION of this name in the files, as CREATE OR REPLACE: from its first line to the end of its body.
+copy_of() {
+    local file found
+    found=$(grep -v -e '^#' -e '^[[:space:]]*$' ../order | while read -r file; do awk -v name="$1" '
+        !inside && $0 ~ "^CREATE (OR REPLACE )?FUNCTION (public[.])?" name "[(]" { inside = 1; tag = ""; sub(/^CREATE (OR REPLACE )?/, "CREATE OR REPLACE ") }
+        inside {
+            print; rest = $0
+            while (match(rest, /[$][a-z_]*[$]/)) {
+                t = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+                if (tag == "") tag = t; else if (t == tag) { inside = 0; print "" }
+            }
+        }' "../$file"; done)
+    [ -n "$found" ] || { echo "no function $1 in the files of order" >&2; return 1; }
+    printf '%s\n\n' "$found"
+}
+
+header() {
+    printf -- '-- What         %s\n-- Access       \n-- Way back     \n-- from_sql: %s\n-- compat_min: %s\nSET ROLE core_owner;\n\n' \
+        "$1" "$(last | cut -d' ' -f2)" "$(sed -n 's/^-- compat_min: //p' "$(last | cut -d' ' -f1).sql")"
+}
+
+what="${1:?what the step does}"; shift
+changed || { echo "the files are what the ledger's last line says: nothing to step to" >&2; exit 1; }
+next=$(( $(last | cut -d' ' -f1) + 1 ))
+[ ! -e "$next.sql" ] || { echo "$next.sql is there already" >&2; exit 1; }
+step=$(header "$what"; for name in "$@"; do copy_of "$name"; done)
+printf '%s\n' "$step" > "$next.sql"
+echo "$next $(../create-database.sh --hash)" >> ledger
+echo "steps/$next.sql: say what moves for access, and the way back"

@@ -1,0 +1,1 @@
+- **The Brain's verified address follows the latest sign-in.** A person with two sign-ins that verify different addresses, used in turn, was refused `GET /v1/who-attest` for the address they had just signed in with. The address a sign-in verifies is now the one `who-attest` and `who` read, whichever sign-in came before.

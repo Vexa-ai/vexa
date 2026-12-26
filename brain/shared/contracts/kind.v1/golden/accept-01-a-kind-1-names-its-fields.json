@@ -1,0 +1,14 @@
+{
+ "title": "Kind/1: a Thing names its fields",
+ "schema": "kind.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "kind": "Kind",
+  "name": "Thing",
+  "shape": "Kind/1",
+  "fields": [
+   "title",
+   "stage"
+  ]
+ }
+}

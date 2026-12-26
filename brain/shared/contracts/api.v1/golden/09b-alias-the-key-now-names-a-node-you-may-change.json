@@ -1,0 +1,27 @@
+{
+ "face": "http",
+ "title": "alias: the key now names a node you may change",
+ "door": "POST /v1/batch",
+ "request": {
+  "method": "POST",
+  "path": "/v1/batch",
+  "body": {
+   "ops": [
+    {
+     "op": "alias",
+     "key": "memo-2",
+     "node": "01a2474c-4bd8-7e9a-914b-c86ed50719af"
+    }
+   ]
+  }
+ },
+ "status": 200,
+ "response": {
+  "results": [
+   {
+    "alias": "memo-2",
+    "node": "01a2474c-4bd8-7e9a-914b-c86ed50719af"
+   }
+  ]
+ }
+}

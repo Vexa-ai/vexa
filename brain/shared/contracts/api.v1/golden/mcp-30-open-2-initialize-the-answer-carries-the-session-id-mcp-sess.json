@@ -1,0 +1,21 @@
+{
+ "face": "mcp-protocol",
+ "title": "open 2: initialize: the answer carries the session id (Mcp-Session-Id)",
+ "method": "initialize",
+ "tool": null,
+ "request": {
+  "method": "initialize",
+  "params": {
+   "protocolVersion": "2025-06-18",
+   "capabilities": {},
+   "clientInfo": {
+    "name": "open-example",
+    "version": "1"
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "session": true
+ }
+}

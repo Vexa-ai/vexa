@@ -1,0 +1,16 @@
+{
+ "face": "mcp-protocol",
+ "title": "removal 9: only v2's tool is listed: v1's tools are gone though v1's landing link stays",
+ "method": "tools/list",
+ "tool": null,
+ "request": {
+  "method": "tools/list",
+  "params": {}
+ },
+ "status": 200,
+ "response": {
+  "listed": [
+   "dyn_keep2"
+  ]
+ }
+}

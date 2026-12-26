@@ -1,0 +1,9 @@
+{
+ "title": "a time with no offset",
+ "schema": "worker.schema.json#/$defs/mark_answer",
+ "verdict": "refuse",
+ "value": [
+  "4180",
+  "2026-12-01T10:00:00"
+ ]
+}

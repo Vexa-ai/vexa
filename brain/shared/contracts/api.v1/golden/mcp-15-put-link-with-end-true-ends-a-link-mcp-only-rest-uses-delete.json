@@ -1,0 +1,36 @@
+{
+ "face": "mcp",
+ "title": "put_link with end=true ends a link (MCP only; REST uses DELETE /v1/link)",
+ "method": "tools/call",
+ "tool": "put_link",
+ "request": {
+  "method": "tools/call",
+  "params": {
+   "name": "put_link",
+   "arguments": {
+    "src": "99f22d7c-ad2a-42ba-b598-447df9cf5eb8",
+    "dst": "01a204df-f4eb-7540-84f2-7bac1922bbb4",
+    "kind": "see"
+   }
+  }
+ },
+ "status": 200,
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 16,
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"src\": \"99f22d7c-ad2a-42ba-b598-447df9cf5eb8\", \"dst\": \"01a204df-f4eb-7540-84f2-7bac1922bbb4\", \"kind\": \"see\"}"
+    }
+   ],
+   "structuredContent": {
+    "src": "99f22d7c-ad2a-42ba-b598-447df9cf5eb8",
+    "dst": "01a204df-f4eb-7540-84f2-7bac1922bbb4",
+    "kind": "see"
+   },
+   "isError": false
+  }
+ }
+}

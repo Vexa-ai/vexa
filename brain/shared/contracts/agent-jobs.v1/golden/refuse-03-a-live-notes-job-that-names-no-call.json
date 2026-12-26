@@ -1,0 +1,18 @@
+{
+ "title": "a live notes job that names no call",
+ "schema": "agent-jobs.schema.json#/$defs/job",
+ "verdict": "refuse",
+ "value": {
+  "id": "c18d6b93-10eb-8cb2-9c1e-e5a99399c1cb",
+  "by": "11111111-1111-4111-8111-111111111111",
+  "rev": 1,
+  "at": "2026-12-23T04:26:40+00:00",
+  "body": {
+   "kind": "AgentJob",
+   "role": "meetings",
+   "intent": "listen",
+   "stage": "waiting",
+   "title": "Follow a call"
+  }
+ }
+}

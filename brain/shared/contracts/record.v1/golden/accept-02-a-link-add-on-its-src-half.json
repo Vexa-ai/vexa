@@ -1,0 +1,14 @@
+{
+ "title": "a link add on its src half",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "core",
+  "body": {
+   "op": "link.add",
+   "lid": 41,
+   "kind": 3,
+   "side": "src"
+  }
+ }
+}

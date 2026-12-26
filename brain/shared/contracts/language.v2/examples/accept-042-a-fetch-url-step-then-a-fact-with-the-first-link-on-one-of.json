@@ -1,0 +1,28 @@
+{
+  "title": "a fetch_url step, then a fact with the first link on one of its hosts",
+  "schema": "automation.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Automation",
+    "name": "keep it",
+    "run_as": "11111111-1111-4111-8111-111111111111",
+    "scope": "33333333-3333-4333-8333-333333333333",
+    "trigger": {"on": "create", "kind": "Thing"},
+    "steps": [
+      {"action": "fetch_url", "url": {"copy": "record.loc"}},
+      {
+        "action": "write_fact",
+        "on": "record",
+        "body": {
+          "kind": "noted",
+          "code": {
+            "copy": "answer.anchors",
+            "as": "link",
+            "hosts": ["network.example.test"],
+            "path_prefix": "/company/"
+          }
+        }
+      }
+    ]
+  }
+}

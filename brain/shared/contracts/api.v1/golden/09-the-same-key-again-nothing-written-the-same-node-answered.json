@@ -1,0 +1,22 @@
+{
+ "face": "http",
+ "title": "the same key again: nothing written, the same node answered",
+ "door": "POST /v1/node",
+ "request": {
+  "method": "POST",
+  "path": "/v1/node",
+  "body": {
+   "key": "memo-1",
+   "body": {
+    "kind": "Note",
+    "title": "again"
+   }
+  }
+ },
+ "status": 201,
+ "response": {
+  "id": "c3cc731c-76f9-8847-b30c-1b70f59e9417",
+  "rev": 1,
+  "existing": true
+ }
+}

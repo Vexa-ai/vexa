@@ -1,0 +1,11 @@
+{
+  "claims_golden": "claims-key.json",
+  "headers": {
+    "x-user-id": "42",
+    "x-user-email": "ada@example.com",
+    "x-user-scopes": "bot",
+    "x-user-limits": "3",
+    "x-user-credential-class": "key",
+    "x-user-key-id": "17"
+  }
+}

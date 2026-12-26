@@ -1,0 +1,17 @@
+{
+  "title": "code in a mapping",
+  "schema": "mapping.schema.json",
+  "verdict": "refuse",
+  "why": "additionalProperties",
+  "value": {
+    "kind": "Mapping",
+    "name": "Feed events to items",
+    "each": "items[*]",
+    "key": "id",
+    "cursor": "nextSyncToken",
+    "node": {"in": "@seed:people:meetings", "kind": "Item", "match": "external_id"},
+    "fields": {"start": "start.dateTime", "title": "summary", "status": "status", "link": "hangoutLink"},
+    "as": {"start": "time", "title": "string", "status": "string", "link": "string"},
+    "code": "lambda x: x"
+  }
+}

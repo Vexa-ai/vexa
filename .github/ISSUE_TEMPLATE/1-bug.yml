@@ -1,0 +1,24 @@
+name: Bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got. If it concerns a meeting, its id and platform.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: Hosted, or self-hosted with Compose, Lite or Helm, and the version.
+      placeholder: self-hosted Compose, v0.12.28
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs or screenshots
+      description: Remove keys, names and anything said in the meeting that is not yours to share.

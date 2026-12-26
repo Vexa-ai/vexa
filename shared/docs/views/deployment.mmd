@@ -1,0 +1,17 @@
+%% GENERATED — pnpm arch:dsl --write
+flowchart TB
+  subgraph runtime_wl["runtime workloads"]
+    bot["bot"]
+    discord_bot["discord-bot"]
+  end
+  meeting_api -->|"meeting-api drives the kernel with Authorization: Bearer RUNTIME_API_TOKEN (runtime.v1 CallerCredential): POST /workloads to spawn a bot, GET /workloads/{id} to read it and DELETE /workloads/{id} to tear it down; its RuntimeEvents come back signed on rt-ma"| runtime_wl
+  subgraph deploy_wl["deploy workloads"]
+    gateway["gateway"]
+    meeting_api["meeting-api"]
+    admin_api["admin-api"]
+    runtime["runtime"]
+    redis["redis"]
+    postgres["postgres"]
+    object_store["object-store"]
+    transcription["transcription"]
+  end

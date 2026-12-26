@@ -1,0 +1,14 @@
+{
+ "face": "mcp-protocol",
+ "title": "no token: refused like REST (401)",
+ "method": "tools/list",
+ "tool": null,
+ "request": {
+  "method": "tools/list",
+  "params": {}
+ },
+ "status": 401,
+ "response": {
+  "error": "no signed statement of who is calling"
+ }
+}

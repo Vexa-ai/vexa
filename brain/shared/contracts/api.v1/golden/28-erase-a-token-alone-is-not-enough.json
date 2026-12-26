@@ -1,0 +1,17 @@
+{
+ "face": "http",
+ "title": "erase: a token alone is not enough",
+ "door": "POST /v1/erase",
+ "request": {
+  "method": "POST",
+  "path": "/v1/erase",
+  "body": {
+   "content": "{\"v\": 1, \"act\": \"erase\", \"who\": \"31a41e5d-3a8b-4b2a-af3d-3a2497bc7ab3\"}",
+   "signer": "31a41e5d-3a8b-4b2a-af3d-3a2497bc7ab3"
+  }
+ },
+ "status": 403,
+ "response": {
+  "error": "an act runs only on a person's signature: content (the exact text) and sig are required"
+ }
+}

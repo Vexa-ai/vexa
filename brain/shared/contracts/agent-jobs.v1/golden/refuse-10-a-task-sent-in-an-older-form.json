@@ -1,0 +1,22 @@
+{
+ "title": "a task sent in an older form",
+ "schema": "agent-jobs.schema.json#/$defs/job",
+ "verdict": "refuse",
+ "value": {
+  "id": "36854296-07bb-8c96-9986-a0b1abd74278",
+  "by": "11111111-1111-4111-8111-111111111111",
+  "rev": 2,
+  "at": "2026-12-23T04:26:40+00:00",
+  "body": {
+   "kind": "PageTask",
+   "stage": "waiting",
+   "executor": "cloud_mcp",
+   "title": "Update a page",
+   "how": "Follow the instruction.",
+   "about": "66666666-6666-4666-8666-666666666666",
+   "request": "mcp-ref-1",
+   "dispatch": "{\"about\":\"66666666-6666-4666-8666-666666666666\",\"connection\":\"44444444-4444-4444-8444-444444444444\",\"consent_revision\":7,\"creator\":\"request_task\",\"model\":\"example-model\",\"prompt\":\"Do the assigned task\",\"public_name\":\"Example\",\"scope\":\"caller-mcp-v2\"}",
+   "submission": "1798000000.f6320d51a16347e31b9a2d8f0710334804020935f5dd49ea9a36bb4623060b6f"
+  }
+ }
+}

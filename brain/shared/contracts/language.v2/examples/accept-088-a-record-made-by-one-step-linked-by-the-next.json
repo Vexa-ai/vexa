@@ -1,0 +1,16 @@
+{
+  "title": "a record made by one step linked by the next",
+  "schema": "automation.schema.json",
+  "verdict": "accept",
+  "value": {
+    "kind": "Automation",
+    "name": "file a note",
+    "run_as": "11111111-1111-4111-8111-111111111111",
+    "scope": "@seed:calls",
+    "trigger": {"on": "create", "kind": "Task"},
+    "steps": [
+      {"action": "create", "in": "@seed:calls", "key": {"copy": "node"}, "body": {"kind": "Note"}, "save_as": "note"},
+      {"action": "link", "src": {"copy": "steps.note.id"}, "dst": "record", "kind": 110}
+    ]
+  }
+}

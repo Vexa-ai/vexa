@@ -1,0 +1,25 @@
+{
+  "title": "a create's key names where it is written, never a hop",
+  "schema": "automation.schema.json",
+  "verdict": "refuse",
+  "value": {
+    "kind": "Automation",
+    "name": "hop",
+    "run_as": "11111111-1111-4111-8111-111111111111",
+    "scope": "33333333-3333-4333-8333-333333333333",
+    "trigger": {"on": "fact", "kind": "Connection", "fact_kind": "hook"},
+    "steps": [
+      {
+        "action": "create",
+        "in": "33333333-3333-4333-8333-333333333333",
+        "key": {
+          "key": {"copy": "fact.body.id"},
+          "space": "44444444-4444-4444-8444-444444444444",
+          "prefix": "entry",
+          "via": "node"
+        },
+        "body": {"kind": "Entry"}
+      }
+    ]
+  }
+}

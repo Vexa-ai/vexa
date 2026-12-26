@@ -1,0 +1,9 @@
+{
+ "title": "a reason that is no fixed word",
+ "schema": "held-connections.schema.json#/$defs/refused",
+ "verdict": "refuse",
+ "value": {
+  "status": "refused",
+  "reason": "the Grant ended yesterday"
+ }
+}

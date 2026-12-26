@@ -1,0 +1,27 @@
+{
+ "face": "http",
+ "title": "a signed batch sent again under its request id: answered replayed, run once",
+ "door": "POST /v1/sign",
+ "request": {
+  "method": "POST",
+  "path": "/v1/sign",
+  "body": {
+   "content": "{\"v\": 1, \"act\": \"batch\", \"nonce\": \"5b8e0c2d-7f3a-4e19-a6d4-9c1b2e3f4a5b\", \"exp\": 1795000000, \"ops\": [{\"op\": \"node\", \"body\": {\"kind\": \"Item\", \"name\": \"signed\"}}]}",
+   "signer": "a7c3e9f1-52d4-4b6a-9e8c-1f2a3b4c5d6e",
+   "sig": "q0Zr8mY3vN1cT5wK7bH2jL9sD4fG6aP0eR1uI3oX5zC7vB9nM2kJ4hW6tQ8yE0pS1dF3gA5lZ7xV9bN2mQ4wE6rT8yU",
+   "request_id": "r-2c4e6a8b0d1f3e5a7c9b"
+  }
+ },
+ "status": 200,
+ "response": {
+  "signer": "a7c3e9f1-52d4-4b6a-9e8c-1f2a3b4c5d6e",
+  "hash": "3f6a9c2e5b8d1f4a7c0e3b6d9f2a5c8e1b4d7f0a3c6e9b2d5f8a1c4e7b0d3f6a",
+  "results": [
+   {
+    "id": "01a204df-f3c1-7f55-8c62-8e3f0a7b1c43",
+    "rev": 1
+   }
+  ],
+  "replayed": true
+ }
+}

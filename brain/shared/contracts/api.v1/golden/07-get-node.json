@@ -1,0 +1,63 @@
+{
+ "face": "http",
+ "title": "get node",
+ "door": "GET /v1/node/{id}",
+ "request": {
+  "method": "GET",
+  "path": "/v1/node/01a204df-f225-79de-bcb5-f4b1aff4344b",
+  "body": null
+ },
+ "status": 200,
+ "response": {
+  "id": "01a204df-f225-79de-bcb5-f4b1aff4344b",
+  "body": "{\"kind\":\"Note\",\"title\":\"first\"}",
+  "rev": 1,
+  "by": "38342b07-08e1-460d-b241-dd4a429ea08c",
+  "at": "2026-11-22T20:08:35.108209+00:00",
+  "can_change": true,
+  "facts": [
+   {
+    "id": 3826,
+    "body": {
+     "op": "node.create",
+     "rev": 1
+    },
+    "source": "core",
+    "by": "38342b07-08e1-460d-b241-dd4a429ea08c",
+    "at": "2026-11-22T20:08:35.108209+00:00"
+   },
+   {
+    "id": 3825,
+    "body": {
+     "op": "link.add",
+     "lid": 1397,
+     "kind": 3,
+     "side": "dst"
+    },
+    "source": "core",
+    "by": "38342b07-08e1-460d-b241-dd4a429ea08c",
+    "at": "2026-11-22T20:08:35.108209+00:00"
+   }
+  ],
+  "links": [],
+  "grants": [
+   {
+    "dst": "01a204df-f225-79de-bcb5-f4b1aff4344b",
+    "holder": "38342b07-08e1-460d-b241-dd4a429ea08c",
+    "kind": "change",
+    "until": null,
+    "by": "38342b07-08e1-460d-b241-dd4a429ea08c",
+    "at": "2026-11-22T20:08:35.108209+00:00",
+    "readable": true,
+    "holder_ended": false
+   }
+  ],
+  "meter": [],
+  "filed_in": [],
+  "grants_hidden": [],
+  "vouched": false,
+  "facts_next": null,
+  "links_next": null,
+  "grants_next": null
+ }
+}

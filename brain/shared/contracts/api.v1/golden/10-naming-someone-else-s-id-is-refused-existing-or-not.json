@@ -1,0 +1,20 @@
+{
+ "face": "http",
+ "title": "naming someone else's id is refused, existing or not",
+ "door": "POST /v1/node",
+ "request": {
+  "method": "POST",
+  "path": "/v1/node",
+  "body": {
+   "id": "31a41e5d-3a8b-4b2a-af3d-3a2497bc7ab3",
+   "body": {
+    "kind": "Note"
+   }
+  }
+ },
+ "status": 403,
+ "response": {
+  "error": "a node's id is minted by the core, or derived from your own key, or is your own id",
+  "reason": "not_allowed"
+ }
+}

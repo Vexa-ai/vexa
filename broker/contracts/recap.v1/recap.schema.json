@@ -1,0 +1,344 @@
+{
+ "$id": "urn:brain:contract:recap.v1",
+ "title": "recap.v1 \u00b7 the recap of one call through the credential broker",
+ "$comment": "JSON Schema 2020-12. $defs: request (the body of POST /recap) and response (the answer and its HTTP status). What a schema cannot say is in README.md.",
+ "$ref": "#/$defs/request",
+ "$defs": {
+  "uuid": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+  },
+  "count": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "title": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 200,
+   "pattern": "^(?!\\s*$)(?![\\s\\S]*(://|\\[\\[|\\]\\]))[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]*$",
+   "$comment": "one line of text: no web address with its scheme, no doubled square bracket, no control or direction character"
+  },
+  "summary": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 2000,
+   "pattern": "^(?!\\s*$)(?![\\s\\S]*(://|\\[\\[|\\]\\]))[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]*$"
+  },
+  "text": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 500,
+   "pattern": "^(?!\\s*$)(?![\\s\\S]*(://|\\[\\[|\\]\\]))[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]*$"
+  },
+  "text_or_null": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/text"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "request": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "v",
+    "recap",
+    "as",
+    "job",
+    "sent_at",
+    "transcript"
+   ],
+   "properties": {
+    "v": {
+     "const": 1
+    },
+    "recap": {
+     "const": "recap.v1"
+    },
+    "as": {
+     "$ref": "#/$defs/uuid",
+     "$comment": "the person the call belongs to: the budget is theirs"
+    },
+    "job": {
+     "$ref": "#/$defs/uuid",
+     "$comment": "one piece of work: kept for a repeat of it"
+    },
+    "sent_at": {
+     "type": "string",
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "transcript": {
+     "type": "string",
+     "pattern": "\\S",
+     "$comment": "how long it may be is a setting of the broker"
+    }
+   }
+  },
+  "recap": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "title",
+    "summary",
+    "decisions",
+    "actions",
+    "questions"
+   ],
+   "properties": {
+    "title": {
+     "$ref": "#/$defs/title"
+    },
+    "summary": {
+     "$ref": "#/$defs/summary"
+    },
+    "decisions": {
+     "type": "array",
+     "maxItems": 50,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "what",
+       "only_if"
+      ],
+      "properties": {
+       "what": {
+        "$ref": "#/$defs/text"
+       },
+       "only_if": {
+        "$ref": "#/$defs/text_or_null",
+        "$comment": "the condition the decision depends on"
+       }
+      }
+     }
+    },
+    "actions": {
+     "type": "array",
+     "maxItems": 50,
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "what",
+       "who",
+       "due"
+      ],
+      "properties": {
+       "what": {
+        "$ref": "#/$defs/text"
+       },
+       "who": {
+        "$ref": "#/$defs/text_or_null"
+       },
+       "due": {
+        "$ref": "#/$defs/text_or_null"
+       }
+      }
+     }
+    },
+    "questions": {
+     "type": "array",
+     "maxItems": 50,
+     "items": {
+      "$ref": "#/$defs/text"
+     }
+    }
+   }
+  },
+  "usage": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "model",
+    "input_tokens",
+    "output_tokens",
+    "seconds",
+    "micro_usd"
+   ],
+   "properties": {
+    "model": {
+     "type": "string",
+     "minLength": 1
+    },
+    "input_tokens": {
+     "$ref": "#/$defs/count"
+    },
+    "output_tokens": {
+     "$ref": "#/$defs/count"
+    },
+    "seconds": {
+     "type": "number",
+     "minimum": 0
+    },
+    "micro_usd": {
+     "$ref": "#/$defs/count"
+    }
+   }
+  },
+  "refused_reason": {
+   "enum": [
+    "switched_off",
+    "not_yet",
+    "no_key",
+    "key_refused",
+    "too_long",
+    "person_budget_spent",
+    "budget_spent",
+    "job_spent",
+    "request_refused",
+    "content_refused",
+    "answer_cut",
+    "bad_form"
+   ]
+  },
+  "failed_reason": {
+   "enum": [
+    "provider_busy",
+    "no_answer",
+    "too_many",
+    "store_unavailable"
+   ]
+  },
+  "response": {
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "http",
+      "body"
+     ],
+     "properties": {
+      "http": {
+       "const": 200
+      },
+      "body": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "status",
+        "answer",
+        "usage"
+       ],
+       "properties": {
+        "status": {
+         "const": "ok"
+        },
+        "answer": {
+         "$ref": "#/$defs/recap"
+        },
+        "usage": {
+         "$ref": "#/$defs/usage"
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "http",
+      "body"
+     ],
+     "properties": {
+      "http": {
+       "const": 409
+      },
+      "body": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "status",
+        "reason"
+       ],
+       "properties": {
+        "status": {
+         "const": "refused"
+        },
+        "reason": {
+         "$ref": "#/$defs/refused_reason"
+        },
+        "retry_after": {
+         "type": "integer",
+         "minimum": 1
+        },
+        "usage": {
+         "$ref": "#/$defs/usage"
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "http",
+      "body"
+     ],
+     "properties": {
+      "http": {
+       "const": 503
+      },
+      "body": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "status",
+        "reason",
+        "retry_after"
+       ],
+       "properties": {
+        "status": {
+         "const": "failed"
+        },
+        "reason": {
+         "$ref": "#/$defs/failed_reason"
+        },
+        "retry_after": {
+         "type": "integer",
+         "minimum": 1
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "http",
+      "body"
+     ],
+     "properties": {
+      "http": {
+       "enum": [
+        400,
+        401,
+        413,
+        503
+       ]
+      },
+      "body": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "detail"
+       ],
+       "properties": {
+        "detail": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

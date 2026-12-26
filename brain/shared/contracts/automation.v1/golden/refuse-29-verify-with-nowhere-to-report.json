@@ -1,0 +1,28 @@
+{
+ "title": "verify with nowhere to report",
+ "schema": "automation.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Automation",
+  "name": "copy a set of nodes",
+  "run_as": "11111111-1111-4111-8111-111111111111",
+  "scope": "33333333-3333-4333-8333-333333333333",
+  "trigger": {
+   "on": "fact",
+   "kind": "Set",
+   "fact_kind": "request"
+  },
+  "steps": [
+   {
+    "action": "verify",
+    "list": {
+     "of": {
+      "copy": "fact.index"
+     },
+     "field": "items"
+    }
+   }
+  ]
+ },
+ "why": "verify names where its fact goes"
+}

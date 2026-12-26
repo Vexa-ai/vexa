@@ -1,0 +1,12 @@
+{
+ "title": "redeem a ticket to set a state",
+ "schema": "held-connections.schema.json#/$defs/redeem",
+ "verdict": "accept",
+ "value": {
+  "v": 1,
+  "ticket": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "launch": "launch:123",
+  "op": "state",
+  "state": "expired"
+ }
+}

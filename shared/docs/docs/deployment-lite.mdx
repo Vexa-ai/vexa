@@ -1,0 +1,242 @@
+---
+title: "Vexa Lite (single container)"
+description: "The whole control plane in one container — process runtime backend, no Docker socket, two datastore sidecars."
+---
+
+Vexa Lite packs every control-plane service into a single image (`vexaai/vexa-lite`) and runs
+bots as **in-container processes** (`RUNTIME_BACKEND=process`) — no Docker
+socket, no per-bot containers. Two sidecars carry state: Postgres and the recordings storage
+(versitygw, an S3 server that keeps each recording as a plain file in a volume). Lite is one of the
+three supported deploy paths (lite · [compose](/deployment) · [Kubernetes](/deployment-kubernetes))
+and ships from the same images and contracts.
+
+## Quick start
+
+```bash
+git clone https://github.com/Vexa-ai/vexa.git && cd vexa
+make lite
+```
+
+`make lite` (= `make -C meetings/shared/deploy/lite all`) creates the repository-root `.env` if you don't have one (a copy of `meetings/shared/deploy/compose/.env` when that exists, otherwise a minimal one), pulls
+`vexaai/vexa-lite:$IMAGE_TAG` (by default the release of your checkout, such as `v0.15.3`; a locally built `vexa-lite:dev` wins when present),
+starts the `vexa-lite-postgres` and `vexa-lite-storage` sidecars on the `vexa-lite-net` Docker
+network, boots the app container, waits on the gateway health endpoint, and probes the two
+front doors, giving each up to two minutes to answer:
+
+| Front door | Port |
+|---|---|
+| **gateway** — the public REST API | `8056` |
+| **dashboard** — the web client | `3001` |
+
+`make -C meetings/shared/deploy/lite up` publishes these ports on every interface;
+`make -C meetings/shared/deploy/lite up HOST_BIND=127.0.0.1` publishes them on this machine only.
+
+<Warning>
+**Before a real meeting, two things to know.** With a token from vexa.ai the meeting's sound goes to
+our hosted speech service, which uses Cloudflare Workers AI; run
+your own [transcription unit](/deployment#transcription-the-separate-gpu-unit) and it does not. And bots keep a raw copy of the sound in your storage, also when recording
+is off: `VEXA_CAPTURE_SIGNAL_DEFAULT=false` in the `.env` that Lite reads stops it for new bots. See
+[What is stored](/security-compliance#what-is-stored-and-by-what-default).
+</Warning>
+
+`http://localhost:3001` asks you to sign in. On first boot Lite makes the account `self-host@vexa.ai` and
+prints a **sign-in link** for it to the container log. A link works for 15 minutes; print a fresh one at
+any time:
+
+```bash
+docker logs vexa-lite 2>&1 | grep -A2 'Sign in to the dashboard'
+docker exec vexa-lite vexa-signin-link                    # self-host@vexa.ai
+docker exec vexa-lite vexa-signin-link you@example.com    # any address; the account is made if missing
+```
+
+Make API keys under **API Keys** on the dashboard's Profile page. With a mail relay (`VEXA_MAIL_SMTP_*`) or a Google or
+Microsoft client set, the login page offers those too, for existing accounts only unless
+`ALLOW_REGISTRATIONS=true`: see [Authentication](/authentication#who-may-sign-in-to-the-dashboard).
+
+Name the instance's administrators with `VEXA_ADMIN_EMAILS=you@example.com` in the `.env` that Lite reads (or
+`-e VEXA_ADMIN_EMAILS=…` on a `docker run` of your own), then run `make lite` again.
+
+**Don't have a key yet?** Hosted: sign in at [vexa.ai/signin](https://vexa.ai/signin) with a Google
+account and copy your key from [your account page](https://vexa.ai/account) — free credit, no card
+required. Self-hosted: with Docker Compose, `make all` prints a key when the stack comes up; on Lite or Kubernetes, make one under **API Keys** on the dashboard's Profile page (the menu item **Profile & API Key**).
+
+Transcription needs a backend: point `TRANSCRIPTION_SERVICE_URL` / `TRANSCRIPTION_SERVICE_TOKEN`
+at a [transcription unit](/deployment#transcription-the-separate-gpu-unit), or run the bundled
+CPU sidecar:
+
+```bash
+# CPU Whisper (faster-whisper tiny.en, English-only) on :8083 — for trying it, not for real meetings
+make -C meetings/shared/deploy/lite up LOCAL_STT=1
+make -C meetings/shared/deploy/lite stt-smoke   # synthesizes speech in a container, asserts a transcript comes back
+```
+
+The sidecar has no login, so its port answers on this machine only. `HOST_STT_BIND=0.0.0.0` opens it to other machines.
+
+The sidecar runs `fedirz/faster-whisper-server:latest-cpu`, pinned by digest in `meetings/shared/deploy/lite/Dockerfile.stt`,
+which the first start uses to give it a current list of certificate authorities (from pypi.org). `WHISPER_IMAGE=<image>` runs another. That project no longer publishes images, so the pin is its last CPU build; its
+known findings are listed in [`shared/docs/security/known-advisories.md`](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/shared/docs/security/known-advisories.md).
+
+Without a transcription backend, a default `POST /bots` answers `503` and no bot joins. A spawn that
+opts out ([capture-only](/how-to/send-a-bot#capture-only-no-stt)) joins and records, and writes no text.
+
+## What's in the container
+
+One supervisord tree runs the services a compose deployment spreads across containers:
+
+| Program | Role |
+|---|---|
+| **gateway** (`:8056`), **dashboard** (`:3001`) | the two published front doors |
+| **meeting-api, admin-api, runtime** | loopback-only (`127.0.0.1`) — reach them with `docker exec` |
+| **mcp** (`:8010`) | the MCP server, loopback-only; the gateway serves it at `/mcp` |
+| **valkey** | in-container Redis-compatible store, loopback-only |
+
+Bots are **not** supervisord programs — the runtime spawns them as child processes, one per meeting. No child
+runs as root: each runs as a uid of its own. Each child gets a fresh private home
+directory, which is removed when it ends. If the runtime cannot isolate a child (for example, a
+missing uid range), it refuses the spawn and starts nothing. Each bot brings up its own virtual display and
+audio daemon as its own user, with a display cookie only it holds, so no bot can see or drive
+another's meeting. There is no shared screen, and so no VNC view. Each bot's browser runs with
+Chromium's sandbox: `make lite` starts the container under `meetings/runtime/vexa_runtime/backends/process/seccomp-userns.json` (Docker's
+default seccomp profile plus the user namespaces the sandbox needs, which only the bots keep).
+Inspect a running deployment with:
+
+```bash
+docker logs -f vexa-lite                            # all service logs go to stdout
+docker exec vexa-lite supervisorctl status          # the service tree
+docker exec vexa-lite ps aux | grep dist/index.js   # live bot processes
+```
+
+What stays root's alone inside the container: Valkey's data (`/var/lib/redis`), the workload logs
+(`/var/lib/vexa-runtime/logs`, one file per workload), and the rendered service config and Valkey's config
+(`/run/vexa`). Valkey's password is in that root-only config file,
+not on its command line. The browser install (`/ms-playwright`) is read-only to every child.
+
+## Configuration
+
+Lite reads the repo-root `.env` (via `docker run --env-file`) plus the flags the Makefile sets
+explicitly. Every key in the [configuration reference](/configuration) applies; mind its warning
+about inline `# comments` in `.env` values — it exists because of Lite's `--env-file` semantics.
+
+The database password has no default either. `make lite` mints `DB_PASSWORD` into `.env` and sets it
+on the bundled postgres sidecar on every run. **If you run the Lite image yourself, pass
+`DB_HOST` and `DB_PASSWORD`**: the entrypoint refuses to start on an unset `DB_HOST` (Lite holds no
+database inside it), and on an unset password or one published in this repository (`postgres` included).
+
+The dashboard's signing secret has no default. Leave `NEXTAUTH_SECRET` unset and the container
+mints one on first boot and keeps it in `/var/lib/vexa/state` (the `vexa-lite-state` volume under
+`make lite`); or set it in `.env` to a value of at least 32 bytes (`openssl rand -hex 32`). The
+dashboard refuses to start on a shorter value or one published in this repository.
+
+**The admin API** listens on the container's loopback only. If your own control plane creates users and
+keys from another container, set `ADMIN_API_HOST=0.0.0.0` and `ADMIN_TOKEN`, put both containers on a
+private network, and call `http://vexa-lite:8001`. Every route still asks for its credential, but the
+port speaks plain HTTP, so never publish it to the host or the internet.
+
+**In a rootless container** the user namespace usually maps 65,536 ids, and a meeting bot cannot start
+under Lite's default ids, which begin at 1,500,000,000. Name a range the container maps:
+`RUNTIME_WORKLOAD_UID_BASE=40000` and `RUNTIME_WORKLOAD_UID_SLOTS=20000`. The runtime refuses to start on
+a range that meets the ids it gives to people and shared workspaces (100,000 to 1,399,999,999) or an
+account of the image.
+
+## Persistence and upgrade
+
+State lives in the sidecars' named volumes and survives app-container replacement:
+
+| Data | Where |
+|---|---|
+| Users, meetings, transcripts (Postgres) | volume `vexa-lite-pgdata` |
+| Recordings, raw copies of meetings, screenshots of failed joins (the `vexa-lite-storage` sidecar, versitygw) | volume `vexa-lite-storagedata` — one plain file per object under `data/vexa/` |
+| The dashboard's signing secret (`NEXTAUTH_SECRET`, when `.env` sets none) | volume `vexa-lite-state` at `/var/lib/vexa/state` |
+| Valkey state | **in-container, ephemeral** — mount `/var/lib/redis` yourself if you need it kept |
+
+The postgres sidecar runs `postgres:17-alpine`, pinned by digest in `meetings/shared/deploy/lite/Makefile` (`PG_IMAGE`):
+the same bytes Compose and the Helm chart run.
+
+The storage sidecar runs `versity/versitygw` (Apache-2.0), pinned by tag and digest in
+`meetings/shared/deploy/lite/Makefile`. meeting-api reaches it over S3 at `vexa-lite-storage:9000` with the
+`MINIO_*` settings the Makefile passes. The names are unchanged; the credentials have no default:
+`make up` mints `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` into `.env` (or replaces the old published
+`vexa-access-key` / `vexa-secret-key`) and restarts the sidecar with them over the same volume. Set
+both on the `make` command line to use your own. Its port is not published. Back the volume up with a copy that keeps extended attributes (`rsync -aX`,
+`cp -a`); see [Recordings → Backups](/how-to/recordings#backups).
+
+Upgrading is re-running with a newer image: set `IMAGE_TAG` in `.env` (pin a specific release so
+deploys are reproducible), then `make lite` again — it replaces the app container and leaves the
+sidecars and their volumes untouched. Schema converges in-process on service startup; there is no
+separate migration step.
+
+**Coming from a Lite that ran MinIO**: old recordings stay in `vexa-lite-miniodata` and do not
+play back until copied. `make lite` stops with `STOP:` while recordings are only in the old volume.
+Run `make -C meetings/shared/deploy/lite migrate-storage` to copy and verify objects by SHA-256; it never deletes
+the old volume. [Where your recordings live now](/upgrade-from-minio) covers the copy and rollback.
+
+```bash
+make -C meetings/shared/deploy/lite down                                  # containers go, volumes stay
+docker volume rm vexa-lite-pgdata vexa-lite-storagedata vexa-lite-state   # full wipe
+```
+
+## Is this install actually working? — `make probe SURFACE=lite`
+
+```bash
+make probe SURFACE=lite
+```
+
+The probe mints a key and drives the whole journey — ready → spawn → schedule → boot → join →
+transcribe → live-view → stop → log sweep. Lite runs the **real** bot in-process, so a dead meeting URL ends in a truthful
+named failure, never a fake green. The container also carries a Docker `HEALTHCHECK` on the
+gateway's `/health` (30s interval, 120s start period).
+
+`make -C meetings/shared/deploy/lite test` checks a running Lite from inside. It waits for the two front doors,
+then starts meeting bots through the runtime and checks each one. No spawned
+process runs as root or can read another process's environment. The root-only paths above are unreadable to every child, and no service secret
+appears on a command line.
+
+## How it works
+
+1. **Boot.** The entrypoint mints every secret you did not set (the admin token, the internal secret,
+   the runtime caller credential, Valkey's password). It writes Valkey's config and the rendered
+   supervisor config into the root-only `/run/vexa`, then hands off to supervisord.
+2. **Services.** supervisord starts Valkey, admin-api, the runtime, meeting-api, the gateway,
+   the MCP server and the dashboard. Only the runtime and meeting-api hold the runtime caller
+   credential.
+3. **The runtime starts clean.** Its launcher drops every inherited variable the runtime's `config.v1`
+   does not declare, so no service secret reaches the runtime or anything it spawns.
+4. **Spawn.** meeting-api calls the runtime with the caller
+   credential. The runtime starts the child as a non-root uid with a fresh private home, or refuses.
+5. **Each bot is alone.** It starts its own virtual display and audio daemon as its own uid.
+6. **Tools.** At boot the MCP server asks each domain for its tool manifest.
+
+## Why it complies
+
+- **P14 config by env, validated.** `gate:config-contract` fails when the entrypoint exports a key no
+  service's `config.v1` declares.
+- **P20 and isolation.** The deny tests: in `meetings/runtime/tests/`,
+  `test_isolation_root.py` (`test_a_workspace_dispatch_runs_as_its_subject_never_root`,
+  `test_concurrent_children_cannot_read_each_other_or_the_runtime`,
+  `test_a_child_that_cannot_be_isolated_is_refused_and_never_started`) and `test_isolation.py`
+  (`test_a_root_runtime_refuses_a_subject_it_cannot_map`); in `meetings/shared/deploy/lite/tests/offline/`,
+  `test_runtime_environment.py` (`test_no_instance_secret_survives_into_the_runtime`) and
+  `test_child_isolation.py` (`test_valkeys_password_is_in_a_root_only_file_not_on_its_command_line`,
+  `test_the_browser_install_is_not_writable_by_children`). The three `test_isolation_root.py` tests
+  are skipped unless pytest runs as root on Linux, and no CI job runs them as root, so in CI they
+  are skipped; run them as root on a Linux host to exercise them. The other tests here run under
+  `gate:python`.
+- **Nothing missing from the image.** `meetings/shared/deploy/lite/tests/offline/test_image_by_path_reads.py`
+  (`test_every_file_a_service_reads_beside_its_code_is_in_the_image`) finds every file a service reads
+  beside its code and fails when the image does not carry it.
+- **The Makefile and the store.** `gate:lite-makefile` checks the Makefile's recipes;
+  `gate:runtime-parity` checks that the Valkey version Lite pins supports every command the code calls.
+- **P17.** `gate:vendor-payload` keeps the optional native meeting SDK out of the Lite build context.
+
+## Limits vs compose and Kubernetes
+
+- **Ephemeral Valkey.** In-container with no volume by default.
+- **Sidecar ports are unpublished.** Postgres and the storage sidecar's S3 port are reachable only
+  on the Docker network, not from the host.
+- **No calls.** Lite runs no LiveKit server, so it has no
+  [calls](/how-to/calls).
+- **Authenticated bots need your own setup.** Lite does not package the provisioning flow or create
+  the bots' read-only storage account ([Authenticated bots](/authenticated-bots#availability-by-deployment-surface)).
+
+Outgrown it? Switch to [compose](/deployment) — same images, same contracts. Per-feature honest
+status: [Roadmap → Status](/roadmap/status).

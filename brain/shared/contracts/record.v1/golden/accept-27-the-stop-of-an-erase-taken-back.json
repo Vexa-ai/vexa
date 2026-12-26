@@ -1,0 +1,11 @@
+{
+ "title": "the stop of an erase taken back",
+ "schema": "record.schema.json#",
+ "verdict": "accept",
+ "value": {
+  "source": "erase",
+  "body": {
+   "op": "resume"
+  }
+ }
+}

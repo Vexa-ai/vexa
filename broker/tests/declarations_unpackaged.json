@@ -1,0 +1,4 @@
+{
+ "_README": "The reviewed declarations of Connections that no package carries yet, as their pins were made. Once a package carries it, its entry here goes.",
+ "connections": {}
+}
