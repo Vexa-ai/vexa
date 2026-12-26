@@ -81,6 +81,8 @@ for (const [name, config] of [['a gapless feed', {}], ['a feed stamped at its ca
     ok(h.texts.length === 1 && h.texts[0].text === DRAFT && near(h.texts[0].end, 3000), `${name}: an empty final keeps the draft`);
     const [m] = h.missing();
     ok(!!m && near(m.startMs, 3000) && near(m.endMs, 8000), `${name}: the voice after the draft is recorded as missing (${JSON.stringify(h.missing())})`);
+    const c = h.mgr.coverage();
+    ok(Math.abs(c.transcribedSec - 3) < 0.5 && Math.abs(c.noSpeechSec - 5) < 0.5, `${name}: and only the first 3 s count as transcribed (${c.transcribedSec} / ${c.noSpeechSec})`);
     h.mgr.removeAll();
   }
   // ── the window reaches the hard cap and its request is answered empty
