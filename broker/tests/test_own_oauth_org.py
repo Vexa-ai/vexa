@@ -10,6 +10,8 @@ import pytest
 from test_own_keys import ME, service, world  # noqa: F401
 from test_own_oauth import REDIRECT, _callback, _connect, _view
 from vexa_broker.connect import own_app as oo
+from vexa_broker.connect import own_key as ok
+from vexa_broker.connections.grants import Failed, Refused
 
 ORG, SANDBOX = "acme.crm.example.com", "acme--trial.sandbox.crm.example.com"
 WEEK = 7 * 86400
@@ -18,6 +20,14 @@ ENTRY = {"title": "Example CRM", "org": {"ends": [".crm.example.com", ".sandbox.
          **{k: "https://{org}/oauth2/" + k for k in ("authorize", "token", "revoke")}, "host": "{org}", "scopes": ["api", "refresh_token"], "params": {},
          "lifetime": 900, "renew_every": WEEK,
          "calls": {"query": {"method": "GET", "path": "/api/records", "reads": "records that a question names", "args": {"q": {"type": "string", "max": 4000}}}}}
+
+
+RENEWED = [("authorization_code", None), ("refresh_token", "made-up-refresh-1")]
+
+
+def _later(world, seconds):  # noqa: F811
+    now = world.own_keys.clock
+    world.own_keys.clock = lambda: now() + seconds
 
 
 class Crm:
@@ -83,23 +93,143 @@ def test_an_address_is_given_only_where_the_list_asks_for_one(crm):
 
 def test_a_refused_token_is_renewed_once(world, crm):  # noqa: F811
     rid = _signed_in(world)
+    _later(world, 600)
     crm.good = "ended at the provider"
     assert _query(world, rid)["status"] == "ok"
-    assert [a[2:] for a in crm.asked if a[2]] == [("authorization_code", None), ("refresh_token", "made-up-refresh-1")]
+    assert [a[2:] for a in crm.asked if a[2]] == RENEWED
+
+
+def test_a_service_that_refuses_for_another_reason_is_not_asked_for_tokens_again_and_again(world, crm):  # noqa: F811
+    rid = _signed_in(world)
+    _later(world, 600)
+    said = []
+    for _ in range(4):
+        crm.good = "nothing it takes"                       # the first time a renewal helps, and right after it a refusal means something else
+        said.append(_query(world, rid)["status"])
+    assert said == ["ok", "refused", "refused", "refused"]
+    assert [a[2:] for a in crm.asked if a[2]] == RENEWED
 
 
 def test_a_quiet_sign_in_is_renewed_and_its_new_token_kept(world, crm):  # noqa: F811
     rid, keys = _signed_in(world), world.own_keys
     start = keys.clock()
-    keys.tick()
+    keys.oauth.renew_quiet()
     assert crm.n == 1
     for week in (1, 2):
         keys.clock = lambda week=week: start + week * WEEK + 60
-        keys.tick()
-        keys.tick()
+        keys.tick()                                         # what destroys ended keys renews nothing: a slow service holds it up in nothing
+        assert crm.n == week
+        keys.oauth.renew_quiet()
+        keys.oauth.renew_quiet()
         assert crm.n == 1 + week
         assert world.broker_.store.get("own-" + rid).data["tokens"]["refresh_token"] == "made-up-refresh-%d" % (1 + week)
     assert crm.asked[-1][3] == "made-up-refresh-2"
+
+
+def test_a_quiet_sign_in_is_renewed_only_while_its_record_stands(world, crm, monkeypatch):  # noqa: F811
+    rid, keys = _signed_in(world), world.own_keys
+    _later(world, WEEK + 60)
+    for answer in (Failed("core_unavailable", 30), (None, []), ({"by": ME, "body": _record(SANDBOX)}, [])):
+        def fetch(*_, answer=answer, **__):
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        with monkeypatch.context() as m:
+            m.setattr(keys.source, "fetch", fetch)
+            keys.oauth.renew_quiet()
+        assert crm.n == 1
+        _later(world, 1801)
+        keys.oauth._not_before.clear()
+    keys.oauth.renew_quiet()
+    assert crm.n == 2 and world.broker_.store.get("own-" + rid).data["state"] == "connected"
+
+
+def test_a_service_that_is_down_is_asked_once_an_hour(world, crm, service):  # noqa: F811
+    _signed_in(world)
+    _later(world, WEEK + 60)
+    asked = []
+    service.answer = lambda r: asked.append(r.url.path) or httpx.Response(503)
+    for _ in range(5):
+        world.own_keys.oauth.renew_quiet()
+    assert asked == ["/oauth2/token"]
+    _later(world, 3700)
+    world.own_keys.oauth.renew_quiet()
+    assert len(asked) == 2
+
+
+@pytest.mark.parametrize("meanwhile", ["ended", "another app"])
+def test_what_changed_while_a_renewal_waits_is_not_written_over(world, crm, service, meanwhile):  # noqa: F811
+    rid, store = _signed_in(world), world.broker_.store
+    _later(world, 600)
+    path, crm.good, seen = "own-" + rid, "ended at the provider", []
+
+    def answer(r):
+        if r.url.path == "/oauth2/token":
+            if meanwhile == "ended":
+                store.delete(path)
+            else:
+                d = store.get(path).data
+                store.put(path, {**d, "client": {**d["client"], "client_secret": "made-up-newer"}, "tokens": None, "state": "pending"})
+        if r.url.path == "/oauth2/revoke":
+            seen.append(parse_qs(r.content.decode())["token"][0])
+        return crm.answer(r)
+    service.answer = answer
+    with pytest.raises(Refused):
+        _query(world, rid)
+    now = store.get(path)
+    assert now is None if meanwhile == "ended" else (now.data["tokens"], now.data["client"]["client_secret"]) == (None, "made-up-newer")
+    assert seen == ["made-up-refresh-2", "made-up-access-2"]          # what nobody keeps is taken back at the service
+
+
+def test_a_change_of_another_field_meanwhile_stays_and_the_new_token_too(world, crm, service):  # noqa: F811
+    rid, store = _signed_in(world), world.broker_.store
+    _later(world, 600)
+    path, crm.good = "own-" + rid, "ended at the provider"
+
+    def answer(r):
+        if r.url.path == "/oauth2/token":
+            store.put(path, {**store.get(path).data, "group_name": "Renamed"})
+        return crm.answer(r)
+    service.answer = answer
+    assert _query(world, rid)["status"] == "ok"
+    d = store.get(path).data
+    assert (d["group_name"], d["tokens"]["refresh_token"]) == ("Renamed", "made-up-refresh-2")
+
+
+def test_a_disconnect_takes_the_tokens_back_at_the_customers_own_address(world, crm):  # noqa: F811
+    rid, keys = _signed_in(world), world.own_keys
+    keys.oauth.revoke_inline = True
+    keys.disconnect(rid, ME, {"actor": ME, "session": "s", "role": "human"})
+    assert [(h, path) for h, path, *_ in crm.asked if path.endswith("revoke")] == [(ORG, "/oauth2/revoke")] * 2
+
+
+def test_a_record_that_names_another_address_after_the_sign_in_gets_nothing(world, crm):  # noqa: F811
+    rid, keys = _signed_in(world), world.own_keys
+    before = len(crm.asked)
+    kept = world.broker_.store.get("own-" + rid).data
+    for org in (SANDBOX, "evil.example.com"):
+        with pytest.raises(Refused):
+            keys.oauth._as_agreed(rid, {**kept, "hash": ok.digest(rid, {**kept["spec"], "org": org})})
+    with pytest.raises(Refused):
+        keys.oauth.use({"record": rid, "call": "query", "args": {}, "as": ME}, {**kept, "spec": {**kept["spec"], "org": "evil.example.com"}})
+    assert len(crm.asked) == before
+
+
+@pytest.mark.parametrize("ends", [[".zendesk.example"], [".okta.example", ".crm.example.com"], [".my.crm.example.com"]])
+def test_endings_a_service_has(ends):
+    assert oo.read({"contract": "own_oauth_providers.v1", "providers": {"x": {**ENTRY, "org": {"ends": ends}}}})
+
+
+@pytest.mark.parametrize("ends", [[".com"], [".co.uk"], [".com.au"], [".crm.example.com", ".0.0.1"], [".crm.example.com", ".uk"], ["crm.example.com"]])
+def test_endings_too_wide_wherever_they_stand_in_the_list(ends):
+    with pytest.raises(ValueError):
+        oo.read({"contract": "own_oauth_providers.v1", "providers": {"x": {**ENTRY, "org": {"ends": ends}}}})
+
+
+def test_reading_a_list_leaves_it_as_it_was_given():
+    given = {"contract": "own_oauth_providers.v1", "providers": {"x": {**ENTRY}}}
+    oo.read(given)
+    assert "client_auth" not in given["providers"]["x"]
 
 
 @pytest.mark.parametrize("change", [{"org": {"ends": [".com"]}}, {"org": {"ends": []}}, {"host": "login.crm.example.com"}, {"token": "https://evil.example/{org}"}, {"lifetime": 1}])
