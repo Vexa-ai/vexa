@@ -129,3 +129,26 @@ def test_a_continued_meeting_starts_without_the_sound_the_run_before_lost():
     start(continue_meeting=True)
     assert len(repo._meetings) == 1
     assert not row["data"].get("transcript_gaps") and not row["data"].get("gap_fill")
+
+
+WEBHOOK_A = dict(webhook_url="https://a.example.test/hook", webhook_secret="secret-a",
+                 webhook_events={"meeting.completed": True})
+
+
+@pytest.mark.parametrize("before,now", [
+    (WEBHOOK_A, dict(webhook_url="https://b.example.test/hook", webhook_secret="secret-b",
+                     webhook_events={"meeting.started": True})),
+    (WEBHOOK_A, dict(webhook_url="https://b.example.test/hook")),
+    (WEBHOOK_A, {}),
+    ({}, WEBHOOK_A),
+    (WEBHOOK_A, WEBHOOK_A),
+], ids=["another", "another-without-secret-or-events", "removed", "first", "unchanged"])
+async def test_a_continued_run_has_the_webhook_of_its_own_request(before, now):
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    ask = dict(user_id=USER, platform=PLATFORM, native_meeting_id=NID, **KW)
+    first = await request_bot(repo, runtime, **ask, **before)
+    repo.set_status(first["id"], "completed")
+    second = await request_bot(repo, runtime, **ask, continue_meeting=True, **now)
+    assert second["id"] == first["id"]
+    row = await repo.get_meeting(first["id"])
+    assert {k: v for k, v in row["data"].items() if k.startswith("webhook_")} == now

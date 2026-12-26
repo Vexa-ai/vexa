@@ -568,7 +568,8 @@ still failing? See [Troubleshooting](/troubleshooting#bot-joins-but-there’s-no
 A bot that left too early (it was removed, the call dropped, or it was left alone) can be followed by a new
 bot on the **same meeting record**: send `"continue_meeting": true`. The new run's transcript, recordings
 and participants join those already there, under the same `id`. The earlier run's
-[gaps](#where-sound-was-lost) do not: they are cleared when the new bot starts.
+[gaps](#where-sound-was-lost) do not: they are cleared when the new bot starts. The new run's events go to
+the webhook you have when you send the request, not to the one of the earlier run.
 
 ```bash POST /bots
 curl -X POST "$API_BASE/bots" \
