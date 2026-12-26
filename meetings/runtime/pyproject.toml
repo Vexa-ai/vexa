@@ -1,6 +1,6 @@
 [project]
 name = "vexa-runtime"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 description = "The Runtime: starts, watches and stops workloads (implements runtime.v1)."
 requires-python = ">=3.11"
 dependencies = [

@@ -1,6 +1,6 @@
 [project]
 name = "vexa-seam-webhook-signing"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 description = "L3 SEAM proof for the per-user webhook secret: PUT /user/webhook through the REAL gateway into the REAL admin-api (Postgres) → /internal/validate → gateway header injection → REAL meeting-api POST /bots stores it on meeting.data → lifecycle callback delivers meeting.completed over real HTTP to a local receiver, signed with that secret. Admin-api and meeting-api run as real uvicorn servers on loopback; the gateway runs in-process over its production httpx adapters."
 requires-python = ">=3.11"
 dependencies = [

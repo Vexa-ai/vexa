@@ -1,6 +1,6 @@
 [project]
 name = "vexa-transcription"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 description = "The transcription service (P-meetings) — faster-whisper / CTranslate2 behind an OpenAI-compatible audio API (/v1/audio/transcriptions). A standalone, GPU-or-CPU STT worker the bot's whisper client streams audio windows to; deployed SEPARATELY from the main compose stack (the GPU workload is carved out) and reached via TRANSCRIPTION_SERVICE_URL. Self-contained: imports only third-party, its own module and the shared library."
 requires-python = ">=3.11"   # faster-whisper's onnxruntime (Silero VAD) ships wheels for cp311+
 dependencies = [

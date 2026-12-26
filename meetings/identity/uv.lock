@@ -1360,7 +1360,7 @@ wheels = [
 
 [[package]]
 name = "vexa-admin-api"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 source = { virtual = "." }
 dependencies = [
     { name = "asyncpg" },

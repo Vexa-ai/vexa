@@ -1,6 +1,6 @@
 [project]
 name = "vexa-shared"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 description = "Code that several meetings services must run in exactly the same way."
 requires-python = ">=3.11"
 # `logs` and `settings_check` need the standard library alone.

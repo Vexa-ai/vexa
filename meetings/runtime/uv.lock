@@ -972,7 +972,7 @@ wheels = [
 
 [[package]]
 name = "vexa-runtime"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 source = { virtual = "." }
 dependencies = [
     { name = "croniter" },

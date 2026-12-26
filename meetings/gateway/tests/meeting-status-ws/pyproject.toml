@@ -1,6 +1,6 @@
 [project]
 name = "vexa-seam-meeting-status-ws"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 description = "L3 SEAM proof for the user-scoped meeting.status WS feature: drive the REAL meeting-api intent endpoint (in-memory fakes) → capture the frame it publishes to u:{user_id}:meetings → feed it through the REAL gateway /ws user-scope forward path (in-memory fakes) → assert a faked socket receives it UNCHANGED and ws.v1-golden-conforming. Both services run IN-PROCESS over their injected fakes — no docker, no DB, no live redis. Proves intent→publish→forward end-to-end."
 requires-python = ">=3.11"
 dependencies = [

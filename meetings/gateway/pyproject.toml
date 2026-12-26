@@ -1,6 +1,6 @@
 [project]
 name = "vexa-gateway"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 description = "Gateway: the one door of the meeting services. It checks each call's key with Identity, signs the caller's identity onto it and forwards it to the service that answers; and the /ws socket."
 requires-python = ">=3.11"
 dependencies = [

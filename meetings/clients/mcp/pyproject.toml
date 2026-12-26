@@ -1,6 +1,6 @@
 [project]
 name = "vexa-mcp"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 description = "MCP service (v0.12 port of meetings/clients/mcp from 0.10.6) — a stateless FastAPI app exposing the Vexa PUBLIC API (the gateway) as Model Context Protocol tools + prompts. Every tool call forwards the caller's API key (Authorization: Bearer / X-API-Key) to the gateway as X-API-Key; no DB, no redis, no direct service access."
 requires-python = ">=3.11"
 dependencies = [

@@ -1,6 +1,6 @@
 [project]
 name = "vexa-admin-api"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 description = "Identity: accounts, API keys and sessions, and POST /internal/validate, which the Gateway asks for every call."
 requires-python = ">=3.11"
 dependencies = [

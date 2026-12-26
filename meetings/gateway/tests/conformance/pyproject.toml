@@ -1,6 +1,6 @@
 [project]
 name = "vexa-gateway-conformance"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 description = "Gateway lane (Group-6) behavioral conformance harness: a TestClient gateway whose downstream drives the SHIPPED, UNIFIED meeting-api app (vexa_meeting_api.create_app — /transcripts + /meetings + /ws-authorize via its folded-in collector, P2) plus a golden /bots port-fake, and a /ws unit harness driving the public gateway.run_multiplex — every response/frame validated against the sealed api.v1 / ws.v1 component schemas (loaded BY PATH)."
 requires-python = ">=3.11"
 dependencies = [

@@ -319,7 +319,7 @@ AI_API_KEY=your_ai_api_key_here`}
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Version</span>
-              <span className="font-medium">1.0.0</span>
+              <span className="font-medium">1.0.0-rc.1</span>
             </div>
             <Separator />
             <div className="space-y-2">

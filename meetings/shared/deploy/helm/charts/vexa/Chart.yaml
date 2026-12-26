@@ -4,8 +4,8 @@ description: Vexa — self-hostable real-time meeting transcription
 type: application
 # Chart version (SemVer) and appVersion, the image tag the chart deploys. Both are the repository's VERSION,
 # written by `node shared/checks/release/version.mjs set`.
-version: 1.0.0
-appVersion: "1.0.0"
+version: 1.0.0-rc.1
+appVersion: "1.0.0-rc.1"
 home: https://github.com/Vexa-ai/vexa
 sources:
   - https://github.com/Vexa-ai/vexa

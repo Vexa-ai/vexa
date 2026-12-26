@@ -1,6 +1,6 @@
 [project]
 name = "vexa-identity-core"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 description = "Identity domain CORE — scoped tokens, the canAccess authz port (default-deny owner-only), and the SecretsPort broker. Conforms to identity.v1."
 requires-python = ">=3.11"
 dependencies = [

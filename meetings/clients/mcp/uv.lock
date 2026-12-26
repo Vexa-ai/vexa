@@ -1259,7 +1259,7 @@ wheels = [
 
 [[package]]
 name = "vexa-mcp"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },

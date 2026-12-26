@@ -1,6 +1,6 @@
 [project]
 name = "vexa-discord-bot"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 description = "The Discord platform-lane bot (#875): joins a Discord voice channel over the DAVE/E2EE voice-gateway receive path, and speaks invocation.v1 / transcript.v1 / lifecycle.v1 / acts.v1 like every other meeting-bot kind."
 requires-python = ">=3.11,<3.13"
 dependencies = [

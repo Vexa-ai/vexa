@@ -1,6 +1,6 @@
 [project]
 name = "vexa-slim"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 description = "Gateway-only client for the meetings control plane (cookbook = intent layer)."
 requires-python = ">=3.10"
 dependencies = [

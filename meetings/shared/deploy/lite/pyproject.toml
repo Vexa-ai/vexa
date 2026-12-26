@@ -1,6 +1,6 @@
 [project]
 name = "vexa-lite-tests"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 description = "The single-image (Lite) bundle — its Dockerfile, Makefile, supervisor program set and launchers, plus the offline hygiene suite that reads them."
 requires-python = ">=3.11"
 # Nothing to install: the suite reads meetings/shared/deploy/compose/.env.example and meetings/shared/deploy/lite/Makefile as TEXT.

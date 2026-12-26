@@ -1,6 +1,6 @@
 [project]
 name = "vexa-compose-stack-test"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 description = "P5 — gate:compose: the autonomous stack-readiness proof. Brings up the REAL v0.12 compose stack and proves it is ready to run the vexa bot (health · auth surface · transcript dataflow · recording→object storage · control-plane fixtures), with the real bot-spawn proof gated behind COMPOSE_BOT=1."
 requires-python = ">=3.11"
 # Stdlib-first on purpose (urllib for HTTP, a hand-rolled RFC6455 client for /ws) so the harness
