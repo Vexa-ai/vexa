@@ -11,7 +11,7 @@ package, and only its own Group may change its own Collection. Who is in that Gr
 A Group that may change a Collection files into it, changes what is filed there, and may give others the right to see or change it, as
 everybody who holds that right in the core. The release lists the rights its Groups hold (`rights`), as it lists its members and what
 everyone sees, so that a brain that reads the list ends what a later version names no more. A brain that does not read it yet leaves the
-right in force until whoever gave it, or a member of the Group, ends it.
+right in force until whoever gave it ends it.
 Each other line means what the older word on that object means (readers, members, public) and is read into it, so there is one rule for
 both and one record made.
 """

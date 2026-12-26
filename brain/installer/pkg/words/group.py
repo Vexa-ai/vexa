@@ -209,6 +209,8 @@ def group_rights(package, collection, spec):
             raise Refused("%s: Group %s is at %s, a core access group: no package gives it a right" % (where, name, key))
         if "closed" in spec:
             raise Refused("%s: closed already names everyone who may hold it: no Grant to a Group beside it" % where)
+        if "space" in spec:          # the release names the Collection by its key alone, and an update would not find it in that Group's key space
+            raise Refused("%s: a Collection kept in a Group's key space takes no Grant to a Group" % where)
         out[right].append("@seed:" + key)
     return out
 
