@@ -142,8 +142,9 @@ BEGIN
 END$$;
 
 -- ---- What the last release had, and this one has not
--- Links that end, [{"src", "dst", "kind"}]: a membership its identity had, everyone's sight of a record it made public, and everyone's sight of
--- the replaced release itself (never of the one this release is kept against).
+-- Links that end, [{"src", "dst", "kind"}]: a membership its identity had, a right one of its Groups had on one of its Collections (the list
+-- `rights`), everyone's sight of a record it made public, and everyone's sight of the replaced release itself (never of the one this release is
+-- kept against).
 CREATE FUNCTION core_release_dropped(me uuid, pkg text, ver text, release jsonb) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
   WITH i AS (SELECT public.core_release_body(me, 'installed:' || lower(pkg))->>'release' AS r),
@@ -152,6 +153,9 @@ SET search_path = pg_catalog, pg_temp AS $$
     SELECT public.core_release_at(me, m->>0, NULL) AS src, public.core_release_at(me, m->>1, NULL) AS dst, 1 AS kind
       FROM o, jsonb_array_elements(CASE WHEN jsonb_typeof(o.b->'members') = 'array' THEN o.b->'members' ELSE '[]' END) m
      WHERE NOT coalesce(release->'members' @> jsonb_build_array(m), false)
+    UNION ALL SELECT public.core_release_at(me, m->>0, NULL), public.core_release_at(me, m->>1, NULL), CASE m->>2 WHEN 'see' THEN 2 WHEN 'change' THEN 3 END
+      FROM o, jsonb_array_elements(CASE WHEN jsonb_typeof(o.b->'rights') = 'array' THEN o.b->'rights' ELSE '[]' END) m
+     WHERE NOT coalesce(release->'rights' @> jsonb_build_array(m), false)
     UNION ALL SELECT '00000000-0000-0000-0000-000000000001', public.core_release_at(me, p, NULL), 2
       FROM o, jsonb_array_elements_text(CASE WHEN jsonb_typeof(o.b->'public') = 'array' THEN o.b->'public' ELSE '[]' END) p
      WHERE NOT coalesce(release->'public' ? p, false)

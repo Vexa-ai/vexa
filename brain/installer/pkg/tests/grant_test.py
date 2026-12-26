@@ -23,7 +23,7 @@ class WelcomePage(Seeded):
 """
 
 
-def compiled(collection="pass", group="pass", page="once = True"):
+def compiled(collection="pass", group="pass", page="once = True", told=()):
     declared = "class Inbox(Collection):\n    %s\n\n\nclass Writers(Group):\n    %s\n\n%s" % (collection, group, PAGE % page)
 
     def files_of(name):
@@ -34,7 +34,7 @@ def compiled(collection="pass", group="pass", page="once = True"):
         text = text.replace("class Inbox(Collection): pass", declared, 1).replace("from pkg import (", "from pkg import (Grant, Group, Seeded, ", 1)
         return dict(files, **{"package.py": text})
     parts = dict(compile_package(files_of, "feed"))
-    return {path: text for path, text in parts.items() if path.startswith(("collections/", "groups/", "records/", "identity"))}
+    return {path: text for path, text in parts.items() if path.startswith(("collections/", "groups/", "records/", "identity") + told)}
 
 
 READERS = '["@identity:automations:sample", "@seed:automation-identity:%s"]' % UUID
@@ -82,11 +82,13 @@ class OneForm(unittest.TestCase):
         plain, seed = compiled(), "collections/inbox.json.seed.json"
         before = json.loads(plain[seed])
         for right, other in (("see", "change"), ("change", "see")):
-            parts = compiled(collection=OWN % right)
-            now = json.loads(parts.pop(seed))
+            parts = compiled(collection=OWN % right, told=("release.json",))
+            now, said = json.loads(parts.pop(seed)), json.loads(parts.pop("release.json"))
+            self.assertEqual(said["rights"], [["group:feed/writers", "collection:feed/inbox", right]], "the release lists it, so that an update can end it")
             self.assertEqual(now[right], before[right] + ["@seed:group:feed/writers"])
             self.assertEqual(now[other], before[other])
             self.assertEqual(parts, {path: text for path, text in plain.items() if path != seed}, "nothing else is made")
+        self.assertNotIn("rights", json.loads(compiled(told=("release.json",))["release.json"]))
 
     def test_a_group_stands_beside_another_packages_automations(self):
         both = 'grants = [Grant("automations:sample", "see"), Grant("group:Writers", "change")]'
@@ -99,6 +101,15 @@ class OneForm(unittest.TestCase):
         for key in ("group:audiences/team", "account-group:x", "core:all"):
             with self.subTest(key), self.assertRaises(Refused):
                 compiled(collection=OWN % "see", group='key = "%s"' % key)
+
+    def test_a_collection_of_base_takes_no_grant(self):
+        def files_of(name):
+            files = SOURCES(name)
+            if name != "base":
+                return files
+            return dict(files, **{"package.py": bytes(files["package.py"]) + b"\n\nclass Lent(Collection):\n    grants = [Grant('automations:sample', 'see')]\n"})
+        with self.assertRaisesRegex(Refused, "never on one of Base"):
+            dict(compile_package(files_of, "feed"))
 
     def test_a_grant_is_said_once(self):
         for place, older, form in SAME:

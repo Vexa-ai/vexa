@@ -32,6 +32,8 @@ def read_vocabulary(classdef, word, package, where):
         if name not in rule["allowed"]:
             raise Refused("%s: a %s holds only %s" % (where, word, ", ".join(sorted(rule["allowed"])) or "pass"))
         if word == "Collection" and name == "grants":
+            if package.dir == BASE:          # a Collection of Base is no record of a package, so nothing would write the right
+                raise Refused("%s: grants stands on a package's own Collection, never on one of Base" % where)
             for name, value in read_grants(line.value, word, where):
                 set_once(spec, name, value, where)
                 check_readers(spec, where)
@@ -156,6 +158,12 @@ def members_of(parts):
         return []
     found = json.loads(parts["identity.json.seed.json"])
     return [[found["key"], g[len("@seed:"):]] for g in found.get("member_of") or []]
+
+
+def rights_of(package):
+    """[[a Group's key, a Collection's key, "see" or "change"]]: every right the release gives the package's own Groups, sorted"""
+    return sorted([group_key(package, name), collection_key(package, collection), right]
+                  for collection, (word, spec) in package.vocab.items() if word == "Collection" for name, right in spec.get("groups") or ())
 
 
 def group_members(package):

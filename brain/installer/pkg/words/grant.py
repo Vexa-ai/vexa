@@ -9,8 +9,9 @@
 No other holder or right can be said on an object: a person, a core group or a group of another package is never given a right by a
 package, and only its own Group may change its own Collection. Who is in that Group is decided by consent or by the operator, never here.
 A Group that may change a Collection files into it, changes what is filed there, and may give others the right to see or change it, as
-everybody who holds that right in the core. A right that was given stays when a later version names a lesser one or none, as with every
-word here: an install only adds rights. Who holds the right to change the Collection ends it.
+everybody who holds that right in the core. The release lists the rights its Groups hold (`rights`), as it lists its members and what
+everyone sees, so that a brain that reads the list ends what a later version names no more. A brain that does not read it yet leaves the
+right in force until whoever gave it, or a member of the Group, ends it.
 Each other line means what the older word on that object means (readers, members, public) and is read into it, so there is one rule for
 both and one record made.
 """
@@ -58,7 +59,8 @@ def older_word(pairs, word, where):
     else:
         fits, value = holders == [allowed], ["@automation"] if word == "Group" else True
     if not fits or {given for _, given in pairs} != {right}:
-        raise Refused('%s: on a %s a package gives only %s the right "%s"' % (where, word, allowed, right))
+        raise Refused('%s: on a %s a package gives only %s the right "%s"%s' % (
+            where, word, allowed, right, ', and its own Group ("group:<Class>") "see" or "change"' if word == "Collection" else ""))
     return [(older, value)]
 
 

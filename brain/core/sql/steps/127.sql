@@ -1121,6 +1121,28 @@ SET search_path = pg_catalog, pg_temp SET jit = off AS $$
   SELECT d.kind, count(m.id), coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'why', to_jsonb(m.why[1:5])) ORDER BY m.id) FILTER (WHERE cardinality(m.why) > 0), '[]')
     FROM d LEFT JOIN m ON m.kind = d.kind GROUP BY d.kind $$;
 
+-- ---- What the last release had, and this one has not
+-- Links that end, [{"src", "dst", "kind"}]: a membership its identity had, a right one of its Groups had on one of its Collections (the list
+-- `rights`), everyone's sight of a record it made public, and everyone's sight of the replaced release itself (never of the one this release is
+-- kept against).
+CREATE OR REPLACE FUNCTION core_release_dropped(me uuid, pkg text, ver text, release jsonb) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+  WITH i AS (SELECT public.core_release_body(me, 'installed:' || lower(pkg))->>'release' AS r),
+  o AS (SELECT i.r, public.core_release_body(me, 'release:' || i.r) AS b FROM i WHERE i.r IS NOT NULL AND i.r <> pkg || '@' || ver OR release IS NULL),
+  gone AS (
+    SELECT public.core_release_at(me, m->>0, NULL) AS src, public.core_release_at(me, m->>1, NULL) AS dst, 1 AS kind
+      FROM o, jsonb_array_elements(CASE WHEN jsonb_typeof(o.b->'members') = 'array' THEN o.b->'members' ELSE '[]' END) m
+     WHERE NOT coalesce(release->'members' @> jsonb_build_array(m), false)
+    UNION ALL SELECT public.core_release_at(me, m->>0, NULL), public.core_release_at(me, m->>1, NULL), CASE m->>2 WHEN 'see' THEN 2 WHEN 'change' THEN 3 END
+      FROM o, jsonb_array_elements(CASE WHEN jsonb_typeof(o.b->'rights') = 'array' THEN o.b->'rights' ELSE '[]' END) m
+     WHERE NOT coalesce(release->'rights' @> jsonb_build_array(m), false)
+    UNION ALL SELECT '00000000-0000-0000-0000-000000000001', public.core_release_at(me, p, NULL), 2
+      FROM o, jsonb_array_elements_text(CASE WHEN jsonb_typeof(o.b->'public') = 'array' THEN o.b->'public' ELSE '[]' END) p
+     WHERE NOT coalesce(release->'public' ? p, false)
+    UNION ALL SELECT '00000000-0000-0000-0000-000000000001', public.core_release_key(me, 'release:' || o.r), 2 FROM o
+     WHERE release IS NOT NULL AND 'release:' || o.r IS DISTINCT FROM release->>'base')
+  SELECT coalesce(jsonb_agg(to_jsonb(g) ORDER BY g.kind, g.dst, g.src), '[]') FROM gone g JOIN public.link l ON l.src = g.src AND l.dst = g.dst AND l.kind = g.kind AND l.until IS NULL $$;
+
 -- What changes, by key. A version whose setup stood here already and is not in force comes into force with everything that is filed in it, though
 -- not a letter of it changes: the landing takes every record filed there, whoever filed it and ended ones too. So each is said, those of the
 -- release as each is said of a version whose filings are new, and the others by the key they have in the caller's names, else by their id; of

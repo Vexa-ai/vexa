@@ -76,7 +76,7 @@ def release_record(manifest, parts, seeds):
     files = files_kept(parts, seeds)
     check_leaks(manifest, files)
     body = {"kind": "PackageRelease", **{word: manifest[word] for word in ("package", "version", "digest", "uses", "types", "names")},
-            "parts": len(manifest["parts"]), **{word: manifest[word] for word in ("contributions", "members", "public") if manifest.get(word)},
+            "parts": len(manifest["parts"]), **{word: manifest[word] for word in ("contributions", "members", "rights", "public") if manifest.get(word)},
             "files": files}
     return {"key": "release:" + release_name(manifest), "body": body, "literal": True, "grants": [{"kind": "see", "holder": EVERYONE}]}
 
