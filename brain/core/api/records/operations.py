@@ -270,12 +270,17 @@ def _own_box(c, a, refs, d):
     return box
 
 
+def _link_goes(k, s, a, refs):
+    """what a link may not be, whoever adds it: a landing on «all» outside a batch that op_begin began, a place where it means nothing"""
+    if k != 5 and a.get("at") is not None: raise errors.Fail(400, "a place goes with a link of kind in alone")
+    if k == 110 and s == transaction.ALL and refs.get(BEGUN) is not True:
+        raise errors.Fail(403, "a landing on «all» is made only in a batch whose first op is install", reason="not_allowed")
+
+
 def op_link(c, a, refs):
     s, d = transaction.R(refs, a.get("src"), "src"), transaction.R(refs, a.get("dst"), "dst")
     k = kinds.kind_written(a.get("kind")); until = a.get("until")
-    if k != 5 and a.get("at") is not None: raise errors.Fail(400, "a place goes with a link of kind in alone")
-    if k == 110 and s == transaction.ALL and refs.get(BEGUN) is not True:   # only in a batch op_begin began, whoever the caller is
-        raise errors.Fail(403, "a landing on «all» is made only in a batch whose first op is install", reason="not_allowed")
+    _link_goes(k, s, a, refs)
     if until is not None and not isinstance(until, str): raise errors.Fail(400, "until is an ISO 8601 time as a string")
     if isinstance(until, str) and "\x00" in until: raise errors.Fail(400, "a NUL character is not allowed")
     if k in (2, 3) and c.execute("UPDATE link SET until = %s WHERE src = %s AND dst = %s AND kind = %s AND until IS NOT NULL AND until <= now() "

@@ -6,6 +6,7 @@
 --   adopts       a group its identity may not join, for the package did not make it
 --   never_runs   an automation that could never act or never be set off
 --   closed       a collection said to be closed that somebody else could read
+--   apart        a collection with records in it that would begin, or cease, to be kept by every place for itself
 --   misfits      a record of somebody else's that does not fit, and cannot be marked so (core_release_plan, release.sql)
 -- `about` says of every package in the request what the others need to know: {name: {version, ends, uses, names, declares}}.
 SET ROLE core_owner;
@@ -193,6 +194,17 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
    WHERE g.seen AND EXISTS (SELECT 1 FROM public.link l WHERE l.src = g.key::uuid AND l.dst = g.id AND l.kind IN (2, 3))
      AND (SELECT count(*) > jsonb_array_length(g.value) OR coalesce(bool_or(NOT g.value ? f.by::text), false) FROM public.fact f
            WHERE f.node = g.key::uuid AND f.source = 'core' AND f.body->>'op' = 'link.add' AND f.body->>'kind' = '1' AND f.body->>'side' = 'dst')
+$$;
+
+-- ---- Whether every place keeps its own
+-- A collection's `each` is settled once something is filed in it. Records from before stay in the collection itself, and everybody who has the
+-- package may see that; and the boxes of one that ceases to be kept so would be read by nobody through it.
+CREATE FUNCTION core_release_apart(recs public.core_release_record[]) RETURNS TABLE (what text, name text, why text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT 'apart', r.sent, format('%s has records in it: whether every place keeps its own is settled; a new collection takes another name', r.sent)
+    FROM unnest(recs) r JOIN public.node n ON n.id = r.id
+   WHERE r.body->>'kind' = 'Collection' AND (coalesce(r.body->'each', 'false') = 'true') <> (coalesce(public.b2_json(n.body)->'each', 'false') = 'true')
+     AND EXISTS (SELECT 1 FROM public.link l WHERE l.kind = 5 AND (l.dst = n.id OR l.dst IN (SELECT b.box FROM public.core_boxes b WHERE b.of = n.id)))
 $$;
 
 -- ---- Whose group it is

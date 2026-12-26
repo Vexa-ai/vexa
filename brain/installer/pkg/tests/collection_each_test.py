@@ -24,6 +24,14 @@ TOOL = '''class FileOne(Tool):
 CODES = {"Filed": ["in"], "PartOf": ["in", "owned_by"], "About": 103}
 
 
+FIND = """
+class ListIt(Tool):
+    \"\"\"List them.\"\"\"
+    group = Field(max=36, required=True)
+    steps = [do.find(kind="Item", %s)]
+"""
+
+
 def steps(link, at):
     return tool_node(read_tool(ast.parse(TOOL % (link, at)).body[0], "test"), "test", lambda t: t, CODES.get)["calls"]
 
@@ -65,6 +73,13 @@ class Each(unittest.TestCase):
         for link, at in (("Filed", '"01a2b386-0d5a-734f-b799-b295380fb52d"'), ("Filed", "it"), ("About", "arg.group")):
             with self.subTest(link=link, at=at), self.assertRaises(Refused):
                 steps(link, at)
+
+    def test_a_search_says_in_which_group_the_same_way(self):
+        find = lambda how: tool_node(read_tool(ast.parse(FIND % how).body[0], "test"), "test", lambda t: t, CODES.get)["calls"]
+        self.assertEqual(find('in_="@seed:collection:feed/inbox", at=arg.group')[0]["at"], {"$in": "group"})
+        for how in ('in_="@seed:collection:feed/inbox", at="01a2b386-0d5a-734f-b799-b295380fb52d"', "at=arg.group"):
+            with self.subTest(how), self.assertRaises(Refused):
+                find(how)
 
 
 if __name__ == "__main__":

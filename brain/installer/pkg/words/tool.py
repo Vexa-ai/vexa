@@ -112,7 +112,7 @@ READ_STEPS = {
     "whoami": set(),
     "get": {"id", "key", "of", "space", "rev"},          # id, or key (of or space say whose key); rev: the body at that revision
     "get_many": {"ids", "keys", "of", "space"},          # at most 50 (core)
-    "find": {"kind", "q", "where", "in_", "lim", "cursor", "order", "desc"},   # lim 1..100 (core); order seq | at | record.<field>, desc False: oldest first
+    "find": {"kind", "q", "where", "in_", "at", "lim", "cursor", "order", "desc"},   # lim 1..100 (core); order seq | at | record.<field>, desc False: oldest first
     "search": {"q"},
     "walk": {"node", "kind", "dir", "depth"},
     "count": {"node", "kind", "dir"},
@@ -366,6 +366,8 @@ def read_step_shape(step, where):
         raise Refused(where + ": of and space say whose key: they go with a key")
     if step.action == "find" and isinstance(a.get("lim"), int) and not 1 <= a["lim"] <= 100:
         raise Refused(where + ": do.find(lim=...) is 1 to 100")
+    if step.action == "find" and "at" in a and "in_" not in a:
+        raise Refused(where + ": do.find(at=...) says whose collection it is: it goes with in_")
     if step.action == "stream" and isinstance(a.get("wait"), (int, float)) and not 0 <= a["wait"] <= 25:
         raise Refused(where + ": do.stream(wait=...) is 0 to 25 seconds")
 
@@ -397,8 +399,8 @@ def read_step(call, where):
     elif call.args:
         raise Refused("%s: do.%s takes keywords only" % (where, action))
 
-    if "at" in args and action == "link" and not (isinstance(args["at"], dict) and set(args["at"]) == {"$in"}):
-        raise Refused(where + ": do.link(..., at=arg.<x>): the group is the one the agent names, never one that the package writes")
+    if "at" in args and action in ("link", "find") and not (isinstance(args["at"], dict) and set(args["at"]) == {"$in"}):
+        raise Refused(where + ": at=arg.<x>: the group is the one the agent names, never one that the package writes")
     if action == "end" and args.get("on") != OPEN_RECORD_ID:
         raise Refused(where + ": do.end ends the open record: do.end(on=it, reason=\"...\")")
     if action == "end" and "reason" in args and not (isinstance(args["reason"], str) and OWN_KEY.fullmatch(args["reason"])):

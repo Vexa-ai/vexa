@@ -61,6 +61,19 @@ class KeepSomewhere(Tool):
     steps = [do.create(as_="new", body={"kind": "Item", "name": arg.name}), do.link(Filed, frm="new", to="@seed:collection:boxes/boxes")]
 
 
+class ShareItemThere(Tool):
+    """Keep a thing in that collection, and name a group."""
+    name = Field(max=80, required=True)
+    group = Field(max=36, required=True)
+    steps = [do.create(as_="new", body={"kind": "Item", "name": arg.name}), do.link(Filed, frm="new", to="@seed:collection:boxes/shared", at=arg.group)]
+
+
+class ListItems(Tool):
+    """The things that one group keeps."""
+    group = Field(max=36, required=True)
+    steps = [do.find(kind="Item", in_="@seed:collection:boxes/boxes", at=arg.group)]
+
+
 class KeepAgain(Tool):
     """Keep a thing under its name, again too."""
     name = Field(max=80, required=True)
@@ -237,10 +250,13 @@ class AtAGroup(unittest.TestCase):
                                       (priya, "keep_somewhere", {"name": "no"}, "a tool step may not do this"),         # even when she works in one alone
                                       (tom, "keep_again", {"name": "no", "group": mine}, "a tool step may not do this"),   # nor what may have been there before
                                       (tom, "share_item", {"name": "no"}, "a tool step may not do this"),               # nor where the author alone chose
+                                      (tom, "share_item_there", {"name": "no", "group": mine}, "a tool step may not do this"),   # a group named beside it makes it no better
                                       (tom, "take_item", {"item": ours, "group": theirs}, "a tool step may not do this")):   # nor what was there before
             with self.subTest(name), self.assertRaisesRegex(Refused, why):
                 who.answer(name, given)
         self.assertEqual(self.items(tom) - before, {"ours", "hers", "from her"})
+        listed = lambda who, group: {name for name in ("ours", "hers", "from her") if '\\"%s\\"' % name in json.dumps(who.answer("list_items", {"group": group}))}
+        self.assertEqual((listed(tom, mine), listed(tom, theirs), listed(priya, theirs)), ({"ours"}, {"hers", "from her"}, {"hers", "from her"}))
         shared = {"op": "node", "as": "shared", "body": {"kind": "Collection", "name": "Tom's"}}
         thing = {"op": "node", "as": "new", "body": {"kind": "Item", "name": "no"}}
         for link, why in (({"dst": "shared", "kind": "in"}, "no place keeps its own"), ({"dst": mine, "kind": "see"}, "a link of kind in alone")):

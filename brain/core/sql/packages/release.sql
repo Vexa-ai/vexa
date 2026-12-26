@@ -459,6 +459,7 @@ BEGIN
         UNION SELECT * FROM public.core_release_declared(r.pkg, recs, about)
         UNION SELECT * FROM public.core_release_never_runs(me, recs, made)
         UNION SELECT * FROM public.core_release_open(me, recs)
+        UNION SELECT * FROM public.core_release_apart(recs)
         UNION SELECT * FROM public.core_release_adopts(me, r.pkg, recs)) c;
       IF cardinality(recs) = 0 THEN p := public.core_release_leaves_with(me, r.pkg, r.ver);
       ELSE
