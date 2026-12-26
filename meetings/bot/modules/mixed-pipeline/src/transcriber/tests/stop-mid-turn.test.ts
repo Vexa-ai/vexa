@@ -89,6 +89,17 @@ const said = (n: number) => Array.from({ length: n }, (_, k) => `word${k}`);
   check('the voice after the draft is recorded as missing', !!m && Math.abs(m.startMs - 3000) < 300 && Math.abs(m.endMs - 7000) < 300,
     JSON.stringify(l.tc.missingRanges()));
 }
+// ── the last window is too quiet to be sent ────────────────────────────────
+{
+  const l = await lane((_pcm, call) => (call === 1 ? [{ text: 'the first words', start: 0, end: 3 }] : []));
+  l.opens(); l.feed(3, (n) => voice(n) * 0.12); await sleep(1200);
+  l.feed(9, (n) => voice(n) * 0.06);
+  await l.tc.dispose();
+  const [m] = l.tc.missingRanges();
+  check('a quiet last window is not sent', l.calls() === 1, `${l.calls()} calls`);
+  check('its voice after the draft is recorded as missing', !!m && m.reason === 'voice heard, too quiet to send'
+    && Math.abs(m.startMs - 3000) < 300 && Math.abs(m.endMs - 12_000) < 300, JSON.stringify(l.tc.missingRanges()));
+}
 
 if (failed) { console.error(`\n❌ stop-mid-turn: ${failed} check(s) FAILED.`); process.exit(1); }
 console.log('\n✅ stop-mid-turn: a stop in the middle of a turn loses no word without a trace.');

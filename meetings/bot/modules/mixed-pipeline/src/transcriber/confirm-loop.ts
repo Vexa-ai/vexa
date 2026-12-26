@@ -141,19 +141,22 @@ export class ConfirmLoop {
     const voiced = (a: number, b: number) => voicedSeconds(pcm.subarray(a, b), SAMPLE_RATE, SILENCE_RMS) >= VOICE_WITHOUT_TEXT_SEC;
     const at = (sample: number) => Math.min(window.endMs, window.startMs + (sample / SAMPLE_RATE) * 1000);
     if (!published) {
-      const fromMs = this.unheardFrom(turn, window);
-      const from = Math.max(0, pcm.length - Math.round(((window.endMs - fromMs) / 1000) * SAMPLE_RATE));
+      const { fromMs, from } = this.withoutDraft(turn, window, pcm);
       if (isMusicMarker(result?.text ?? '') || !voiced(from, pcm.length)) return;
-      this.retry.recordHeard(fromMs, at(pcm.length), spans.length ? VOICE_TEXT_OVER_SILENCE : VOICE_WITHOUT_TEXT);
+      const cut = spans.some(([, b]) => b > from);
+      this.retry.recordHeard(fromMs, at(pcm.length), cut ? VOICE_TEXT_OVER_SILENCE : VOICE_WITHOUT_TEXT);
       return;
     }
     for (const [a, b] of spans) if (voiced(a, b)) this.retry.recordHeard(at(a), at(b), VOICE_TEXT_OVER_SILENCE);
   }
 
-  /** Where the part of a window begins that no text stands for: the turn's draft stands for the audio it was heard in. */
-  private unheardFrom(turn: Turn, window: Window): number {
+  /** Where the part of a window begins that no text stands for, in audio time and as a sample of `pcm`: the turn's
+   *  draft stands for the audio it was heard in. */
+  private withoutDraft(turn: Turn, window: Window, pcm: Float32Array): { fromMs: number; from: number } {
     const drafted = turn.pendingTail.length > 0 ? turn.pendingHeard?.windowEnd ?? window.endMs : window.startMs;
-    return Math.min(window.endMs, Math.max(window.startMs, drafted));
+    const fromMs = Math.min(window.endMs, Math.max(window.startMs, drafted));
+    if (fromMs === window.startMs) return { fromMs, from: 0 };
+    return { fromMs, from: Math.max(0, pcm.length - Math.round(((window.endMs - fromMs) / 1000) * SAMPLE_RATE)) };
   }
 
   /** While speech-to-text is behind, the start of the window can leave the ring. That audio is lost: record it
@@ -177,7 +180,8 @@ export class ConfirmLoop {
   }
 
   /** The window's audio, or null when it is not worth a call: too short, too quiet, or nothing new in it. */
-  private audioToSend(turn: Turn, { startMs, endMs }: Window, closing: boolean): Float32Array | null {
+  private audioToSend(turn: Turn, window: Window, closing: boolean): Float32Array | null {
+    const { startMs, endMs } = window;
     const what = `turn=${turn.turnId} ${startMs}..${endMs}`;
     if (endMs - startMs < (closing ? MIN_CLOSING_MS : this.settings.minSubmitMs)) {
       this.trace(`skip-short ${what} (${endMs - startMs}ms) closing=${closing}`);
@@ -189,9 +193,10 @@ export class ConfirmLoop {
     const level = rms(pcm);
     if (pcm.length < SAMPLE_RATE * MIN_AUDIO_SEC || level < this.settings.dropRms) {
       this.trace(`skip-quiet ${what} rms=${level.toFixed(4)} closing=${closing}`);
-      // The turn's last window is not sent: a voice in it is recorded, unless a draft already stands for it.
-      if (closing && turn.pendingTail.length === 0 && voicedSeconds(pcm, SAMPLE_RATE, SILENCE_RMS) >= VOICE_WITHOUT_TEXT_SEC) {
-        this.retry.recordHeard(startMs, endMs, VOICE_UNDER_SEND_LEVEL);
+      // The turn's last window is not sent: a voice in it is recorded, but for the part a draft stands for.
+      const { fromMs, from } = this.withoutDraft(turn, window, pcm);
+      if (closing && voicedSeconds(pcm.subarray(from), SAMPLE_RATE, SILENCE_RMS) >= VOICE_WITHOUT_TEXT_SEC) {
+        this.retry.recordHeard(fromMs, endMs, VOICE_UNDER_SEND_LEVEL);
       }
       return null;
     }
