@@ -81,10 +81,12 @@ under `answer`; one refused before the brain was looked at has only the reason. 
 `at` names the group where the releases then hold, and every group inside it; without it, everyone. The same release goes in at any place, unchanged.
 Automations that it brings to a group run there, on that group's records and as the identity of that release. One that a service sets off, that calls a
 service for nobody, that reads the open web, that copies sealed records, that goes through the records of everybody who agreed, or whose scope is no
-collection does not: the answer names it in `do_not_run`, `{key, why}`, beside the digest and no part of it.
+collection does not: the answer names it in `do_not_run`, `{key, why}`, beside the digest and no part of it. One that names an identity no package made
+there is in the way.
 A package that is ended does not wait for the groups below that use it: `used_below`, beside the digest too, says how many of their packages do.
-A collection that a release marks `each` is kept by every group for itself. Who works in several of them names one: `at`, a group's id, on a link op
-of kind `in` and beside `in` in a search; without it 409 `which_place`, with `places`.
+A collection that a release marks `each` is kept by every group for itself, one inside another included. Who works in several of them names one: `at`, a
+group's id, on a link op of kind `in` and beside `in` in a search; without it 409 `which_place`, with `places`.
+On a link into any other collection `at` is 409 `refused`, on a link of any other kind 400. A tool that no operator vouched for names it always, from what the caller sent.
 
 At everyone the caller is a member of the operator's group, at a group the person who made it: the right to change a group is not enough. Both act for
 themselves: a step of an automation, a task, an open account and a session held to its own account are 403. What is written passes the checks of a batch before it is kept, in a look too: a tool that could never run is 400,

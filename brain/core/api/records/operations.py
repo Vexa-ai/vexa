@@ -262,14 +262,18 @@ def op_begin(c, a, refs):
 
 
 def _own_box(c, a, refs, d):
-    """the collection a record is filed in: d itself, or of one that every place keeps for itself the caller's own (packages/places.sql)"""
+    """the collection a record is filed in: d itself, or of one that every place keeps for itself the caller's own (packages/places.sql).
+    Who names a place means that place's own: a collection that all its readers share is then refused, not filed in"""
     transaction.work_at(c, transaction.R(refs, a["at"], "at") if a.get("at") is not None else None)
-    return str(c.execute("SELECT core_box(%s)", (d,)).fetchone()[0])
+    box = str(c.execute("SELECT core_box(%s)", (d,)).fetchone()[0])
+    if a.get("at") is not None and box == d: raise errors.Fail(409, "no place keeps its own of this collection: name none", reason="refused")
+    return box
 
 
 def op_link(c, a, refs):
     s, d = transaction.R(refs, a.get("src"), "src"), transaction.R(refs, a.get("dst"), "dst")
     k = kinds.kind_written(a.get("kind")); until = a.get("until")
+    if k != 5 and a.get("at") is not None: raise errors.Fail(400, "a place goes with a link of kind in alone")
     if k == 110 and s == transaction.ALL and refs.get(BEGUN) is not True:   # only in a batch op_begin began, whoever the caller is
         raise errors.Fail(403, "a landing on «all» is made only in a batch whose first op is install", reason="not_allowed")
     if until is not None and not isinstance(until, str): raise errors.Fail(400, "until is an ISO 8601 time as a string")

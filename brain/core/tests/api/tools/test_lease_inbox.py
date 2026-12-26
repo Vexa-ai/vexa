@@ -80,7 +80,7 @@ call.run_writes = lambda me, name, tool, shared, args, schema, ops, offer, open_
 
 SCHEMA = {"type": "object", "properties": {"record": {"type": "string"}, "rev": {"type": "integer"}}, "required": ["record", "rev"]}
 MOVE = [{"op": "edit", "id": {"$in": "record"}, "rev": {"$in": "rev"}, "set": {"stage": "claimed"}}, {"op": "fact", "node": {"$in": "record"}, "body": {"kind": "moved"}}]
-CLAIM = {"id": "t-claim", "lease": "take", "opens": "about", "input_schema": SCHEMA, "calls": MOVE}
+CLAIM = {"id": "t-claim", "vouched": True, "lease": "take", "opens": "about", "input_schema": SCHEMA, "calls": MOVE}
 FINISH = {"id": "t-finish", "lease": "end", "input_schema": SCHEMA, "calls": MOVE}
 
 did.clear()
@@ -92,6 +92,21 @@ C.add("opens about: the record's about is open, not the record", answer.get("now
 did.clear()
 answer = call.run_declared("ana", "claim_thing", CLAIM, False, {"record": "job-2", "rev": 1}, "s1")
 C.add("opens about: a record the caller may not see is never open", answer.get("now_open") is None and not [d for d in did if d[0] == "open"], (answer, did))
+
+# ── which record a tool that no operator vouches for may open: an open record counts as one the caller sent ───────────────────
+GROUPS, GET = dict(CLAIM, vouched=False), [{"op": "get", "id": {"$in": "record"}}]
+FIXED = dict(GROUPS, lease=None, opens=True, calls=[{"op": "get", "id": "about-1"}])
+call.reads.run_reads = lambda me, ops, vouched, table: [{"id": ops[0]["id"], "rev": 1}]
+for says, tool, record, opened in (
+        ("the record its caller named", dict(GROUPS, opens=True), "job-1", "job-1"), ("nothing that a field of that record names", GROUPS, "job-1", None),
+        ("a record its caller named, read", dict(GROUPS, lease=None, opens=True, calls=GET), "about-1", "about-1"),
+        ("no record its author named", FIXED, "job-1", None), ("nor when the caller happens to name it too", FIXED, "about-1", None)):
+    did.clear(); FakeServer.seen = {"about-1", "job-1"}
+    answer = call.run_declared("ana", "group_thing", tool, False, {"record": record, "rev": 3}, "s1")
+    C.add("a tool with no vouch opens " + says, answer.get("now_open") == opened and [d[2] for d in did if d[0] == "open"] == ([opened] if opened else []), (answer, did))
+FakeServer.seen = {"about-1"}
+did.clear(); answer = call.run_declared("ana", "thing", dict(FIXED, vouched=True), False, {"record": "job-1", "rev": 3}, "s1")
+C.add("a vouched one opens what its author named", answer.get("now_open") == "about-1", answer)
 
 did.clear()
 answer = call.run_declared("ana", "finish_thing", FINISH, False, {"record": "job-1", "rev": 4}, "s1")

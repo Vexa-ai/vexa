@@ -125,7 +125,7 @@ ALONE_STEPS = {"stream"}                                 # a long poll: no other
 WRITE_STEPS = {
     "create": {"as_", "body", "own_key", "existing", "key"},  # own_key: keyed in the caller's own space; existing="unend": a re-press;
                                                                # key=keyed(arg.x, ...) | keyed_by(arg.r, "<path>"): by inputs (docstring)
-    "link": {"frm", "to"},
+    "link": {"frm", "to", "at"},                         # at=arg.<x>: in which group, when `to` is a Collection with each = True. The brain asks it of every package installed at a group
     "unlink": {"frm", "to"},
     "fact": {"on", "body"},
     "edit": {"on", "set", "expect", "field", "value", "check", "say"},   # expect {field: value}: refused unless the field holds that value
@@ -397,6 +397,8 @@ def read_step(call, where):
     elif call.args:
         raise Refused("%s: do.%s takes keywords only" % (where, action))
 
+    if "at" in args and action == "link" and not (isinstance(args["at"], dict) and set(args["at"]) == {"$in"}):
+        raise Refused(where + ": do.link(..., at=arg.<x>): the group is the one the agent names, never one that the package writes")
     if action == "end" and args.get("on") != OPEN_RECORD_ID:
         raise Refused(where + ": do.end ends the open record: do.end(on=it, reason=\"...\")")
     if action == "end" and "reason" in args and not (isinstance(args["reason"], str) and OWN_KEY.fullmatch(args["reason"])):

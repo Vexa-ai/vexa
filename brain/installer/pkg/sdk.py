@@ -72,7 +72,8 @@ class Collection:
     """A collection records are filed in: `class Packages(Collection): pass`. Base's are everyone's; any other package's are
     its own, under its folder. `key = "meetings:listed"` adopts the running brain's record at that key in place. `space = Writers`
     (a Group declared here or imported) keys it in that Group's key space: the install makes it there, and a scope or inside
-    that names it resolves to that id, so no package writes the id."""
+    that names it resolves to that id, so no package writes the id. `each = True`: every group that uses the package keeps its own; what is
+    filed in one is seen in that group alone. The tool says which group, from what the person named: do.link(Filed, frm="new", to="@seed:collection:<folder>/<name>", at=arg.group)."""
 
 
 class Group:

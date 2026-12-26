@@ -5,6 +5,8 @@ import json
 import re
 import uuid
 
+import psycopg
+
 from core.api.language import clock
 from core.api.language import computed_fields
 from core.api.language import forms
@@ -35,7 +37,9 @@ def declared_offer(name, tool, session):
     return offer
 
 
-def after_declared(me, session, offer, answer):
+def after_declared(me, session, offer, answer, may_open=None):
+    """may_open: the ids a tool with no operator's vouch may open, or None for any. An open record counts as one the caller sent (step_limits),
+    so such a tool opens only what the caller named in this call or what the call itself wrote; for another record nothing opens."""
     first = answer["results"][0] if answer["results"] else None
     if offer.lease and not context.AGENT.dry:
         if offer.lease == "take" and isinstance(first, dict) and first.get("id") and isinstance(first.get("rev"), int):
@@ -49,6 +53,7 @@ def after_declared(me, session, offer, answer):
             now_open = input_keys.field_of(me, now_open, offer.opens_field())
             if now_open and not transaction.may_see(me, now_open):   # a record the caller may not see is not open: nothing opens
                 now_open = None
+        if now_open and may_open is not None and str(now_open) not in may_open: now_open = None
         if now_open:
             tools_session.open_in_session(me, session, now_open)
             above.live_sessions.session_changed(session)
@@ -73,8 +78,29 @@ def step_refusal(i, a, op, prefix):
     return None
 
 
+def files_in_own_box(me, a, op, made, known):
+    """whether this step files a node made in this call in a collection that every place keeps for itself (packages/places.sql core_box). Such a
+    node lands with the group that the caller named, or with the caller, and nowhere the tool's author chose, so any tool may name the collection: a package that a
+    group's own maker put in force has no operator's vouch. With no group named it may not: a collection holds in some of the caller's groups
+    alone, so the author would choose the group by it. Nor may a node that was there before and is only pressed again.
+    made: {name: whether this call makes it new}. known: the ids the caller sent and its own folders, which step_id judges"""
+    if op != "link" or a.get("kind") != kinds.kind_named("in") or a.get("at") is None or not isinstance(a.get("src"), str) or not made.get(a["src"]): return False
+    try: to = str(uuid.UUID(a.get("dst")))
+    except (ValueError, TypeError, AttributeError): return False              # a name that this call gave, or no text: step_id judges it
+    if to in known: return False
+    try:
+        with transaction.tx(me) as c:
+            transaction.work_at(c, transaction.U(a["at"], "at"))
+            box = c.execute("SELECT core_box_read(%s)", (to,)).fetchone()[0]     # itself: no such collection, or one the caller may not see
+    except psycopg.Error as e: raise errors.db_fail(e, me) from e
+    return box is None or str(box) != to
+
+
 def step_ids(me, i, a, op, made, sent, own, owned, vouched, bad, ids):
     """the id fields of one step: refusals go to bad, the fixed ids to check go to ids"""
+    if not vouched and a.get("at") is not None and not (isinstance(a["at"], str) and a["at"] in sent):
+        bad.append("step %d: a fixed place the caller did not send" % i); return
+    if not vouched and files_in_own_box(me, a, op, made, sent.union(own)): return   # its src is this call's own node, its end is judged
     for f in ("id", "node", "src", "dst"): step_id(me, i, a, op, f, made, sent, own, owned, vouched, bad, ids)
 
 
@@ -362,8 +388,8 @@ def run_declared(me, name, tool, shared, args, session, guard=None):
          keyed into {"$own": "<key>"} (own_tool_node; only an end's, unend's or edit's id: problems.own_step_problems);
       3. a read tool runs its reads, each answering what the REST read answers;
       4. a write tool runs as one batch with the caller's own rights (run_writes);
-      5. after a tool that opens, its first answer's node is the session's open node, and the
-         session's streams are told; opens: "<field>" opens the node that field of the first answer's record names;
+      5. after a tool that opens, its first answer's node is the session's open node (after_declared says which one a tool with no
+         vouch may open), and the session's streams are told; opens: "<field>" opens the node that field of the first answer's record names;
       6. a tool with lease: "take" leases the record its first step edited, at the rev it left ({job, rev} in the
          answer): the session's writes carry it as their cause until a tool with lease: "end" clears it."""
     offer = declared_offer(name, tool, session)
@@ -406,7 +432,11 @@ def run_declared(me, name, tool, shared, args, session, guard=None):
         answer = run_writes(me, name, tool, shared, args, input_schema, ops, offer, open_node, fact_kinds, tuple(mine.values()),
                             tuple(kept.values()))
 
-    return after_declared(me, session, offer, answer)
+    may_open = None
+    if offer.opens and not tool.get("vouched"):
+        may_open = {v.lower() for v in sent_by_caller(args, input_schema, tool.get("calls"))}
+        if not reads.is_read_tool(ops): may_open |= {str(r["id"]) for r in answer["results"] if isinstance(r, dict) and r.get("id")}
+    return after_declared(me, session, offer, answer, may_open)
 
 
 def refuse_unless_offered(name, offer, open_node):
@@ -543,27 +573,32 @@ def author_values(sch):
     return out
 
 
+def sent_by_caller(args, sch, calls):
+    """only a value the caller supplied counts as sent; any string the author wrote, anywhere in the schema or the
+    calls at any depth, never does"""
+    return {v for v in _strings(args)} - set(_strings(sch)) - set(_strings(calls))
+
+
 def step_limits(me, ops, args, vouched, tool_id="", sch=None, calls=None, open_ids=(), own=(), owned=()):
     """a declared tool's step touches only what the same call creates and the ids the caller sent; never a grant, membership or
     landing link, a consent fact, the caller's own identity node (but a link to or from it of a kind >= 100, not landing) or an
     operator-vouched node; a fixed id the author wrote only when
-    the tool itself is vouched by the operator at its current revision. own: the ids own_keyed filled, not counted
+    the tool itself is vouched by the operator at its current revision, or as files_in_own_box says; so is the place a step names. own: the ids own_keyed filled, not counted
     as sent: each only as the dst of an `in` link whose src this call made, refused anywhere else. owned: the ids own_tool_node
     filled ($own), not counted as sent: each only as the id of an end, unend or edit. existing: only "unend", on a keyed create
     with no space (the key is the tool's own, as every key a tool step writes). -> list of refusals ([] = fine)"""
-    # only a value the caller supplied counts as sent; any string the author wrote, anywhere in the schema or the
-    # calls at any depth, never does
-    bad, made, sent = [], set(), {v for v in _strings(args)} - set(_strings(sch)) - set(_strings(calls))
-    sent |= set(open_ids)                            # the node open in the session counts as an id the caller sent
+    bad, made, sent = [], {}, sent_by_caller(args, sch, calls)
+    sent |= set(open_ids)                            # the node open in the session counts as an id the caller sent (after_declared says who may open one)
     prefix = "tool:%s:" % tool_id
     ids = []
+    pressed = {a["key"] for a in ops if isinstance(a, dict) and a.get("existing") and isinstance(a.get("key"), str)}   # a key pressed again may be there before, whichever step names it
     for i, a in enumerate(ops):
         if not isinstance(a, dict): bad.append("step %d is not an object" % i); continue
         op = a.get("op")
         why = step_refusal(i, a, op, prefix)
         if why: bad.append(why); continue
         step_ids(me, i, a, op, made, sent, own, owned, vouched, bad, ids)
-        if op == "node" and isinstance(a.get("as"), str): made.add(a["as"])
+        if op == "node" and isinstance(a.get("as"), str): made[a["as"]] = made.get(a["as"], True) and not a.get("existing") and a.get("key") not in pressed
     if ids and not vouched:                                          # a vouched tool is the operator's own: its fixed targets stand
         with transaction.tx(me) as c:
             vv = {str(r[0]) for r in c.execute("SELECT n.id FROM node n WHERE n.id = ANY (%s::uuid[]) AND core_operator_member(n.by)", ([v for _, v in ids],)).fetchall()}

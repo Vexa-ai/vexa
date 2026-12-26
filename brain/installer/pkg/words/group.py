@@ -12,7 +12,7 @@ from .part import add, seed
 # may declare as its own (filed under its folder: collection:<folder>/<name>). Each holds `key = literal` lines.
 VOCABULARY = {
     "LinkKind": {"allowed": {"code", "core"}, "required": set()},
-    "Collection": {"allowed": {"key", "name", "closed", "space", "readers", "grants"}, "required": set()},   # readers: see only, for other packages' automation identities (READER), on the package's own Collection: the install writes them as its see list, which the access plan shows   # name: what it is called (else the class name); key: the running brain's record it adopts in place; closed: {a group's id: [its members' ids]}, the only others who may hold it (install.check_closed); space: a Group (by class name) whose key space it is keyed in (compiler.collection_ref)
+    "Collection": {"allowed": {"key", "name", "closed", "space", "readers", "grants", "each"}, "required": set()},   # each: True, every group that uses the package keeps its own (check_each); readers: see only, for other packages' automation identities (READER), on the package's own Collection: the install writes them as its see list, which the access plan shows   # name: what it is called (else the class name); key: the running brain's record it adopts in place; closed: {a group's id: [its members' ids]}, the only others who may hold it (install.check_closed); space: a Group (by class name) whose key space it is keyed in (compiler.collection_ref)
     "Audience": {"allowed": {"text", "rank", "changes", "holder"}, "required": {"text", "rank"}},
     "Act": {"allowed": {"needs"}, "required": {"needs"}},
 }
@@ -50,6 +50,8 @@ def read_vocabulary(classdef, word, package, where):
             raise Refused("%s: a Collection's name is the text it is called by" % where)
         if word == "Collection" and name == "readers":
             check_readers(spec, where)
+    if "each" in spec:
+        check_each(spec, package, where)
     missing = rule["required"] - set(spec)
     if missing:
         raise Refused("%s: %s %s needs %s" % (where, word, classdef.name, ", ".join(sorted(missing))))
@@ -67,6 +69,15 @@ def read_vocabulary(classdef, word, package, where):
         if not (isinstance(code, int) and LINK_CODES[0] <= code <= LINK_CODES[1]) or code == 110:
             raise Refused("%s: a link code is %d to %d, never 110: below 100 is the core's own, 110 is landing" % ((where,) + LINK_CODES))
     package.vocab[classdef.name] = (word, spec)
+
+
+def check_each(spec, package, where):
+    """A Collection that every group keeps for itself is seen by whoever has the package, for the brain then takes each to the one of their
+    own group: what is filed in a group's own is seen in that group alone. So nobody is named beside it"""
+    if spec["each"] is not True:
+        raise Refused("%s: each = True, or leave it out" % where)
+    if package.dir == BASE or set(spec) & {"closed", "space", "readers", "groups"}:
+        raise Refused("%s: a Collection with each = True is a package's own, kept by every group for itself: it names no closed, space, readers or grants" % where)
 
 
 def check_readers(spec, where):
@@ -226,11 +237,11 @@ def add_collections(packages, package, parts, change=()):
             {"kind": "Group", "name": audience["name"]}, seed(audience["key"], 27, see=()))
     for collection, spec in ((n, s) for n, (word, s) in package.vocab.items() if word == "Collection" and package.dir != BASE):
         rights = group_rights(package, collection, spec)
-        part_seed = seed(collection_key(package, collection), 27, see=tuple(spec.get("readers") or ()) + tuple(rights["see"]),
+        part_seed = seed(collection_key(package, collection), 27, see=(("all",) if spec.get("each") else ()) + tuple(spec.get("readers") or ()) + tuple(rights["see"]),
                          change=tuple(change) + tuple(rights["change"]))   # readers: see only
         space = collection_space(packages, package, collection)
         if space:
             part_seed["space"] = space          # made in that Group's key space (records.py, `space`)
         if "closed" in spec:
             part_seed["closed"] = spec["closed"]
-        add(parts, "collections/%s.json" % hyphenated(collection), {"kind": "Collection", "name": spec.get("name") or collection, "shape": "Collection/1"}, part_seed)
+        add(parts, "collections/%s.json" % hyphenated(collection), {"kind": "Collection", "name": spec.get("name") or collection, "shape": "Collection/1", **({"each": True} if spec.get("each") else {})}, part_seed)

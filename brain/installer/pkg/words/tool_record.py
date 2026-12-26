@@ -240,7 +240,7 @@ def calls_of(step, tool, where, find_link_code):
     owned_by), one link of each"""
     call = call_of(step, tool, where, find_link_code)
     if call["op"] in ("link", "unlink") and isinstance(call["kind"], list):
-        return [dict(call, kind=kind) for kind in call["kind"]]
+        return [{k: v for k, v in dict(call, kind=kind).items() if k != "at" or kind == "in"} for kind in call["kind"]]
     return [call]
 
 
@@ -281,7 +281,13 @@ def call_of(step, tool, where, find_link_code):
                 and OWN_KEY.fullmatch(a["to"]["$account"]) and a["frm"] in made):
             raise Refused(where + ": to={\"$account\": \"<key>\"} is the caller's own collection at that key, only in "
                           "do.link(Filed, frm=<a record this tool creates>, to={\"$account\": \"<key>\"})")
-    return {"op": step.action, "src": a["frm"], "dst": a["to"], "kind": code}
+    if "at" in a and "in" not in code_names(code):
+        raise Refused(where + ": at=... goes with a link that files a record in a Collection (Filed), no other")
+    return dict({"op": step.action, "src": a["frm"], "dst": a["to"], "kind": code}, **({"at": a["at"]} if "at" in a else {}))
+
+
+def code_names(code):
+    return code if isinstance(code, list) else [code]
 
 
 def own_tool_key(seed_key, own_key):

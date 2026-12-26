@@ -7,7 +7,8 @@ What a package adds to a brain, and how a new release of it is put in force.
 A package brings records, not code: the kinds it knows, its pages, tools and automations. They are listed in one record, its setup.
 A setup that lands on a group is in force for the group's members, those of the groups inside it included; one that lands on "all" is in
 force for everyone. Both go in by the same call and the same release: it only names the place (`places.sql`).
-Its automations run where it is in force: for everyone, or on that group's records alone (`../work/worker.sql`).
+Its automations run where it is in force: for everyone, or on that group's records alone (`../work/worker.sql`). In a
+collection marked `each` those are the group's own: what a group inside it files goes to the box of that group.
 
 ```
 a release ──> what would change ──> what stands in the way ──> the changes are written ──> the setup lands ──> kinds and declarations are in force

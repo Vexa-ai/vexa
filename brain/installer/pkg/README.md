@@ -4,8 +4,8 @@ Reads a package's `package.py` as a syntax tree, never running it, and turns wha
 (Type, Kind, Tool, Setup, Collection, Connection, Mapping, Automation, Identity, Installed). They go to the brain in one request, `POST /v1/apply`:
 the brain compares them with what it has, and writes all of it or none.
 
-The request is an operator's: `--token-file` names a file with a signed token that names the operator. A sign-in (`signin`) acts as an ordinary
-person, and with it the brain refuses the request.
+For everyone the request is an operator's: `--token-file` names a file with a signed token that names the operator. At a group (`--at <its id>`) it is
+that of the person who made the group: their own sign-in (`signin`) will do. Anybody else's is refused by the brain.
 
 | Where | What |
 |---|---|
