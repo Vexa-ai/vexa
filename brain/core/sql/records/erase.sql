@@ -302,6 +302,7 @@ BEGIN
   DELETE FROM public.landed WHERE scope = ANY (t) OR scope = me;            -- what was in force on what goes
   DELETE FROM public.landed_kind WHERE scope = ANY (t) OR scope = me;
   DELETE FROM public.core_declared_right WHERE (node = ANY (t) AND node <> ALL (named)) OR (holder = ANY (t) AND holder <> ALL (named));
+  DELETE FROM public.core_declared_node WHERE node = ANY (t) AND node <> ALL (named);
   DELETE FROM public.node WHERE id = ANY (t) AND id <> ALL (named);
 
   PERFORM public.core_creator_pass(t || me);

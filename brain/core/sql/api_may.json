@@ -235,6 +235,9 @@
     {"as": "anna", "call": ["$anna", "notes", "$folder"], "gives": "not declared"},
     {"as": "anna", "call": ["$ben", "notes", "$folder"], "gives": "not declared"}
   ]},
+  "core_account_mark": {"file": "access/joining.sql", "takes": "k text", "gives": "void", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": ["notes"], "refuses": "42501"}
+  ]},
   "core_worker": {"file": "work/worker.sql", "takes": "", "gives": "uuid", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": [], "gives": "$worker"}
   ]},

@@ -59,16 +59,60 @@ CREATE TABLE core_declared_right (
   PRIMARY KEY (node, holder, kind));
 ALTER TABLE core_declared_right ENABLE ROW LEVEL SECURITY;
 
--- Whether a declaration made the person's node n. Sign-in writes such a node and what its entry names in one transaction, as the person: so
--- the change record of the transaction that made n holds a right on it for a group that an operator made, or its filing in a collection that
--- an operator made. A node the person made at the same key has neither.
-CREATE FUNCTION core_account_made(person uuid, n uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT EXISTS (SELECT 1 FROM (SELECT f.tx, f.by FROM public.fact f WHERE f.node = n ORDER BY f.id LIMIT 1) m      -- n's first fact is of its making
+-- The nodes a declaration made for a person at their sign-in or a later pass: one row each, written by the write that makes the node, whatever
+-- becomes of its filing and rights. No login reads or writes it; core_account_mark adds a row, and nothing changes one.
+CREATE TABLE core_declared_node (
+  node uuid PRIMARY KEY);                 -- no key to node, as above: the erase takes the row out
+ALTER TABLE core_declared_node ENABLE ROW LEVEL SECURITY;
+
+-- Marks the caller's own node at key k as made by the declaration account.new:<k>. Sign-in calls it in the write that makes the node, right
+-- after the node and its rights. It is refused unless that declaration is in force, the caller made the node, and in this same transaction: a
+-- node that was there before is never marked.
+CREATE FUNCTION core_account_mark(k text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller(); n uuid;
+BEGIN
+  IF public.core_caller_ended() OR public.core_bounded_until() IS NOT NULL THEN
+    RAISE EXCEPTION 'only the Person itself marks its account node' USING ERRCODE = '42501';
+  END IF;
+  IF k IS NULL OR NOT EXISTS (SELECT 1 FROM public.core_declarations() x WHERE x.key = 'account.new:' || k) THEN
+    RAISE EXCEPTION 'no declaration in force makes a node at this key' USING ERRCODE = '42501';
+  END IF;
+  n := public.core_space_key_id(public.core_key_id_of(me, 'account-group:' || me::text), k);
+  IF NOT public.core_made_here(n) OR NOT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder = me) THEN
+    RAISE EXCEPTION 'the node at this key was not made by this write' USING ERRCODE = '42501';
+  END IF;
+  INSERT INTO public.core_declared_node VALUES (n) ON CONFLICT DO NOTHING;
+END$$;
+
+-- x is a member of the operator's group, or once was, at any depth, as the change record tells it: what an operator made stays an operator's
+-- when the member leaves.
+CREATE FUNCTION core_operator_was(x uuid) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF public.core_operator_member(x) THEN RETURN true; END IF;
+  RETURN EXISTS (WITH RECURSIVE m(node) AS (
+      SELECT public.core_operator_group()
+      UNION
+      SELECT s.node FROM m JOIN public.fact d ON d.node = m.node AND d.source = 'core' AND d.body->>'op' = 'link.add'
+                                AND d.body->>'kind' = '1' AND d.body->>'side' = 'dst'
+        JOIN public.fact s ON s.tx = d.tx AND s.source = 'core' AND s.body->>'op' = 'link.add' AND s.body->>'side' = 'src'
+                          AND s.body->>'lid' = d.body->>'lid')                       -- the two halves of one member link carry one number
+    SELECT 1 FROM m WHERE m.node = x);
+END$$;
+
+-- Whether a declaration made the person's node n: its mark says so. A node with no mark, from before there were marks, is told by the write
+-- that made it: sign-in wrote the node and what its entry names in one transaction, as the person, so the change record of that transaction
+-- holds a right on it for a group that an operator made, or its filing in a collection that an operator made. A node the person made at the
+-- same key has neither.
+CREATE FUNCTION core_account_made(person uuid, n uuid) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.core_declared_node d WHERE d.node = n) THEN RETURN true; END IF;
+  RETURN EXISTS (SELECT 1 FROM (SELECT f.tx, f.by FROM public.fact f WHERE f.node = n ORDER BY f.id LIMIT 1) m      -- n's first fact is of its making
      JOIN public.fact h ON h.tx = m.tx AND h.node = n AND h.by = person AND h.source = 'core' AND h.body->>'op' = 'link.add'
           AND ((h.body->>'side' = 'dst' AND h.body->>'kind' IN ('2', '3')) OR (h.body->>'side' = 'src' AND h.body->>'kind' = '5'))
      JOIN public.fact o ON o.tx = m.tx AND o.node <> n AND o.source = 'core' AND o.body->>'op' = 'link.add' AND o.body->>'lid' = h.body->>'lid'
      JOIN public.core_creator c ON c.node = o.node
-    WHERE m.by = person AND c.holder <> person AND public.core_operator_member(c.holder)) $$;
+    WHERE m.by = person AND c.holder <> person AND public.core_operator_was(c.holder));
+END$$;
 
 -- Whether holder once had a right of kind k on n that was taken away, as the change record tells it: the two halves of an end carry one number.
 CREATE FUNCTION core_right_ended(p_holder uuid, n uuid, k smallint) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
@@ -209,6 +253,6 @@ END$$;
 
 -- ---- Who may call these
 GRANT EXECUTE ON FUNCTION
-  core_member_add(uuid, uuid), core_join(uuid, uuid, uuid, uuid), core_account_rights(uuid, jsonb),
+  core_member_add(uuid, uuid), core_join(uuid, uuid, uuid, uuid), core_account_rights(uuid, jsonb), core_account_mark(text),
   core_account_in_why(uuid, text, uuid), core_account_in(uuid, text, uuid)
  TO core_app;

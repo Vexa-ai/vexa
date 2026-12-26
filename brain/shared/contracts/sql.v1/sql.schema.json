@@ -136,6 +136,15 @@
    "sql": "access/joining.sql",
    "writes": []
   },
+  "core_account_mark(text)": {
+   "caller": "any",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "void",
+   "sql": "access/joining.sql",
+   "writes": []
+  },
   "core_account_rights(uuid, jsonb)": {
    "caller": "operator",
    "refuses": [

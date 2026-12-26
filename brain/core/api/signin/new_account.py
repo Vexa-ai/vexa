@@ -172,7 +172,7 @@ def missing_entries(person, entries):
 
 def new_entries(person, entries):
     """the account.new entries for one Person, as that Person: each entry's node at its key in the Person's own group's key space, the
-    rights it names and its `in` links (grants.filer), one write each, create-only (a key that is there applies nothing:
+    rights it names, its mark as the declaration's and its `in` links (grants.filer), one write each, create-only (a key that is there applies nothing:
     operations.Existing). Sign-in and the worker's pass (grants.rights_all) both go through this. A refused write is skipped; the next
     entry is still written. -> (made, failed): how many nodes were made, how many writes were refused"""
     group, made, failed = group_id(person), 0, 0
