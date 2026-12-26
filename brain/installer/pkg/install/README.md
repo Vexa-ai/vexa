@@ -16,6 +16,12 @@ which is never held, and for a package the operator names in `--outside-range`, 
 cannot be read is refused the same way, by name. Only the installer holds this second check: the brain does not refuse such a release
 itself, so another client, or a package installed between a look and its write, is not held by it.
 
+With `--at <group>` a package comes into force in that group and in every group inside it, beside what holds for everyone. What is in
+force there, the versions it has had and the packages that use it are read of that group alone; a package it uses is the nearest one, of
+the group, then of a group above it, then everyone's. A group does not have to come along with everyone's packages, so none of those is
+asked whether it still fits. `end` takes away the group's own, and what holds from above is back. A package that several groups need is
+installed in each, or in one above them.
+
 ## The tree
 
 ```

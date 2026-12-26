@@ -204,7 +204,7 @@ result = refusal(lambda: look(brain, notes_at("2.0.0", remarks=wider), "notes", 
 check("Notes 2.0.0 goes when Remarks comes in the same request with a range that holds it", result is None, result)
 brain = users_in_force()
 held_read = brain.read
-brain.read = lambda key, ended=False: None if key == "release:Remarks@1.0.0" else held_read(key, ended)   # a release it does not give back
+brain.read = lambda key, ended=False, here=False: None if key == "release:Remarks@1.0.0" else held_read(key, ended)   # a release it does not give back
 result = refusal(lambda: look(brain, notes_at("1.1.0", b"max=41"), "notes")) or ""
 check("a package in force whose release cannot be read is refused by name, not taken as using nothing",
       result == "Remarks is in force as Remarks@1.0.0, whose release this brain does not give back: which range it uses the coming packages "

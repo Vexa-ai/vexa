@@ -24,6 +24,9 @@ write_only    {"releases": [...], "only": ["new", "changed"], "request_id": "...
 who starts or stops seeing or changing something, which records people already have that a new kind does not fit, and what is in the
 way. With anything in the way, nothing can be written.
 
+With `--at <group>` each of the three also carries `at`, the group's id, and the brain takes them only from the person who made it. Its
+answer may then name automations that do not run there yet.
+
 An answer that never came says nothing about what happened. Then the same write is sent once more under the same `request_id`: the brain
 does it once for one id, and answers again what it did. When that brings no answer, or a refusal, the look is repeated: nothing left to do
 means it was written, and records that still have a stage to move prove neither.

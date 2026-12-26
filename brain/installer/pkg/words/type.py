@@ -2,6 +2,7 @@
 import re
 
 from pkg.read import BASE, Refused
+from .answer import answer_words
 from .fields import field_spec, kind_field, loosens, read_fields_class
 from .flow import flow_data, flow_fields, move_tools, moves_of
 from .group import base_value
@@ -12,7 +13,7 @@ from .part import add, seed
 from .written_by import writers_of
 
 HEAD_TIMES = ("at", "seq")   # a record's own times, read from its head, never its body (Shell host.js HEAD)
-META = {"retired_fields", "abstract", "strict", "key", "key_prefix", "icon", "sourced", "written_by", "read_from", "title", "requires", "stands_alone"}   # sourced: drawn stale once a record it is About changes after it   # icon: the one its sidebar entry and pins take, from the Shell's set
+META = {"retired_fields", "abstract", "strict", "key", "key_prefix", "icon", "sourced", "written_by", "read_from", "title", "requires", "stands_alone", "answer"}   # sourced: drawn stale once a record it is About changes after it   # icon: the one its sidebar entry and pins take, from the Shell's set
 
 
 # abstract: a base for other Types, never a Type itself; strict: its records are checked; key: the field that names a record made
@@ -25,6 +26,7 @@ META = {"retired_fields", "abstract", "strict", "key", "key_prefix", "icon", "so
 # (schema/checks.py), in no compiled record
 # title = ["<field>", ...]: what a record of it is called, the first of these fields it holds (a StripeCustomer: name, else email,
 # else its Stripe id); compiled into the Type body as title_fields, which lists and boxes read before the record's kind
+# answer = {...}: a person answers a record of it with one press on the core's own page; the words are in answer.py
 
 
 def type_chain(packages, cls):
@@ -134,6 +136,8 @@ def type_body(packages, cls, package):
         body["written_by"] = sorted(snake(t) for t in meta["written_by"])   # the only tools that write its records
     if "title" in meta:
         body["title_fields"] = title_fields(meta["title"], fields, "%s.%s" % (package.dir, cls.name))
+    if "answer" in meta:
+        body["answer"] = answer_words(packages, package, meta["answer"], fields, "%s.%s" % (package.dir, cls.name))
     if "read_from" in meta:
         rf = meta["read_from"]
         if not isinstance(rf, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", rf):

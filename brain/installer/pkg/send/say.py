@@ -38,6 +38,9 @@ def say(answer, changes=(), names=None):
         lines.append("in the way of %s: %s" % (one["package"], one["why"]))
         if one["what"] in NEXT and not (one["what"] == "needs" and is_asked_for(one["name"], changes)):
             lines.append("  " + NEXT[one["what"]].format(**one))
+    if answer.do_not_run:
+        lines.append("these automations do not run at a group yet: " + ", ".join(brief(str(key)) for key in answer.do_not_run))
+    lines += ["%s ends for everyone; %d packages in groups still use it" % (one["package"], one["packages"]) for one in answer.used_below]
     if answer.late:
         lines.append("written; the brain's own answer was lost, so what it changed, and whose access moved, is not shown here")
     tell(*lines or ["nothing to change"])
@@ -73,16 +76,20 @@ def moved(one):
 
 def refusal(refused) -> list[str]:
     """The brain's sentence, and the next step where there is one that needs no name"""
+    if refused.places:
+        return [refused.why, "  name one with --at: " + ", ".join(brief(str(place)) for place in refused.places)]
     step = NEXT.get(refused.reason, "")
     return [refused.why, "  " + step] if step and "{" not in step else [refused.why]
 
 
-def log(home, changes, answer, ended, took):
+def log(home, changes, answer, ended, took, group=None):
     """One line for each request, in <home>/installs.jsonl: when, which packages and versions, the digest, how it ended, and the
-    seconds of each part of the work (`took`; `all` of them together)."""
+    seconds of each part of the work (`took`; `all` of them together). `group`: where, when it was not for everyone."""
     line = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "packages": {c.package: c.version for c in changes},
             "digest": answer.digest if answer else None, "changed": len(answer.changes) if answer else None, "ended": ended,
             "seconds": round(took["all"], 2), "took": {part: round(seconds, 2) for part, seconds in took.items() if part != "all"}}
+    if group:
+        line["group"] = group
     os.makedirs(home, mode=0o700, exist_ok=True)
     with os.fdopen(os.open(os.path.join(home, "installs.jsonl"), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a", encoding="utf-8") as f:
         f.write(json.dumps(line) + "\n")

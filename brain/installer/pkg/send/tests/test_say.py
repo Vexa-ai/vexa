@@ -19,8 +19,8 @@ PERSON, GROUP, RECORD = ("0000000%d-0000-4000-8000-000000000000" % n for n in (1
 
 class Brain:
     """What names are asked of"""
-    def __init__(self, **bodies):
-        self.bodies, self.asked = bodies, []
+    def __init__(self, at=None, **bodies):
+        self.at, self.bodies, self.asked = at, bodies, []
 
     def own(self, key):
         return GROUP if key == OPERATORS else ids.key_id(PERSON, key)
@@ -56,6 +56,17 @@ class Say(unittest.TestCase):
         why = "the tool task_done is already Notes's: name yours otherwise"
         self.assertIn(why, said(in_the_way=({"package": "Tasks", "what": "taken", "name": "task_done", "why": why},)))
         self.assertIn("say it", send.refusal(send.Refused("changed_since", "say it")))
+
+    def test_what_does_not_run_at_a_group_and_who_still_uses_an_ended_package(self):
+        out = said(do_not_run=("automation:notes/hourly", "automation:notes/daily"), used_below=({"package": "Notes", "packages": 3},))
+        self.assertIn("these automations do not run at a group yet: automation:notes/hourly, automation:notes/daily\n", out)
+        self.assertIn("Notes ends for everyone; 3 packages in groups still use it\n", out)
+        self.assertNotIn("still use", said())
+
+    def test_at_a_group_its_keeper_is_named_in_words(self):
+        brain = Brain(at=GROUP, **{RECORD: {"kind": "Deal", "name": "Red"}})
+        out = said(brain=brain, access=(moves(ids.keeper_id(GROUP), "change", RECORD),))
+        self.assertIn('whoever keeps this group\'s packages gains the right to change "Red"', out)
 
     def test_what_a_stranger_wrote_cannot_pass_for_words_of_ours(self):
         brain = Brain(**{RECORD: {"kind": "everyone) gains nothing. Checked (", "name": "A" + " " * 200 + "+ Notes: installed"}, PERSON: {"kind": "Person"}})

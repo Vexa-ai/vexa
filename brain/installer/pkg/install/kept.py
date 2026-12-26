@@ -15,14 +15,14 @@ from pkg.words import KIND
 from .versions import above, next_patch, satisfies, with_version
 
 
-def installed(brain, package):
-    """What is in force of a package, or None"""
-    return brain.read("installed:" + package.lower())
+def installed(brain, package, here=True):
+    """What is in force of a package, or None. At a group: what is in force at it, or with here=False at it or the nearest place above"""
+    return brain.read("installed:" + package.lower(), here=here)
 
 
 def last(brain, package):
     """What was in force last, of a package that has ended too: versions go on from there"""
-    return brain.read("installed:" + package.lower(), ended=True)
+    return brain.read("installed:" + package.lower(), ended=True, here=True)
 
 
 def ahead(brain, names):
@@ -74,14 +74,14 @@ def only_what_differs(brain, record, before):
     is whole; when more than half the bytes differ, it is whole itself. The same release again is the record the brain has."""
     if before is None:
         return record
-    held = brain.read(record["key"], ended=True)
+    held = brain.read(record["key"], ended=True, here=True)
     if held and held.get("digest") == record["body"]["digest"]:
         return dict(record, body=held)
     key = "release:" + before["release"]
-    whole = brain.read(key, ended=True) or {}
+    whole = brain.read(key, ended=True, here=True) or {}
     if whole.get("base"):
         key = whole["base"]
-        whole = brain.read(key, ended=True) or {}
+        whole = brain.read(key, ended=True, here=True) or {}
     if whole.get("package") != record["body"]["package"] or whole.get("base") or not isinstance(whole.get("files"), dict):
         return record
     files = record["body"]["files"]
@@ -107,7 +107,7 @@ def used_as_in_force(brain, sources, named):
         if name in named:
             return sources(name)
         if name not in held:
-            record = installed(brain, name)
+            record = installed(brain, name, here=False)
             held[name] = whole(files_of(brain, record["release"], record.get("digest", "")), files, sources, name, record) if record else sources(name)
         return held[name]
 
@@ -138,7 +138,7 @@ def check_uses(brain, made):
     coming = {one["package"]: one["version"] for one in made}
     for one in made:
         for used, wanted in one["uses"].items():
-            have = coming.get(used) or (installed(brain, used) or {}).get("version")
+            have = coming.get(used) or (installed(brain, used, here=False) or {}).get("version")
             if not have or not satisfies(have, wanted):
                 raise Refused("%s uses %s %s, this brain has %s" % (one["package"], used, wanted, have or "none"))
 
@@ -146,9 +146,10 @@ def check_uses(brain, made):
 def check_used_by(brain, made, refusing=True, leave=()):
     """Each package in force that uses one of these releases, and does not come along with them, finds the new version inside the range
     it uses it by. Refused when it does not, before the brain is asked; on the way back (refusing=False), which is never held, and for
-    a package the operator names in `leave`, it is said instead. -> {package: [what its author is told]}"""
+    a package the operator names in `leave`, it is said instead. At a group the packages above it are not asked: they go on with what is
+    in force there. -> {package: [what its author is told]}"""
     coming, leave = {one["package"].lower(): one for one in made}, {name.lower() for name in leave}
-    users = [body for body in brain.every("Installed") if body.get("release") and str(body.get("package")).lower() not in coming]
+    users = [body for body in brain.every("Installed", here=True) if body.get("release") and str(body.get("package")).lower() not in coming]
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         held = list(pool.map(lambda body: brain.read("release:" + body["release"], ended=True), users))
     notes = {}
@@ -202,7 +203,7 @@ def check_types(brain, parts, name):
     types = [json.loads(text) for path, text in parts.items() if path.startswith("types/") and not path.endswith(".seed.json")]
     notes = []
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
-        for new, old in zip(types, pool.map(lambda body: brain.read("type:" + body["name"], ended=True), types)):
+        for new, old in zip(types, pool.map(lambda body: brain.read("type:" + body["name"], ended=True, here=True), types)):
             if old:
                 check_update(old, new)
                 gone = sorted(field_paths(old.get("fields")) - field_paths(new.get("fields")))

@@ -17,7 +17,7 @@ class Brain:
     def __init__(self, **bodies):
         self.bodies = {"release:Notes@" + version.replace("_", "."): body for version, body in bodies.items()}
 
-    def read(self, key, ended=False):
+    def read(self, key, ended=False, here=False):
         return self.bodies.get(key)
 
 
@@ -74,7 +74,7 @@ class Differs(unittest.TestCase):
 class Types(unittest.TestCase):
     def asked(self, old, new):
         class Held(Brain):
-            def read(self, key, ended=False):
+            def read(self, key, ended=False, here=False):
                 return old if key == "type:Note" else None
         parts = {"release.json": json.dumps({"digest": "d"}), "types/note.json": json.dumps({"name": "Note", **new})}
         return kept.check_types(Held(), parts, "notes")

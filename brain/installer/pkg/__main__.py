@@ -13,11 +13,14 @@
     --accept-misfits <kind>,...       go on though more than a tenth of this kind's records would not fit,
                                       those that an erase left and nobody may change counted too
     --outside-range <package>,...     go on though these packages in force use a coming one by a range that leaves it out; it is said
+    --at <group>                      in force in this group and every group inside it, not for everyone; its id. Only the person who made
+                                      the group may
     --brain <address>                 which brain
     --token-file <file>               a signed token instead of the stored sign-in
 
 Whoever signs in acts as an ordinary person, and the brain takes a request for packages only from its operator, or from a member of the
-operator's group who has just signed in again. So `try`, `install`, `back` and `end` are given a signed token that names the operator.
+operator's group who has just signed in again. So `try`, `install`, `back` and `end` are given a signed token that names the operator, and with --at one that names
+the person who made the group.
 """
 
 import argparse
@@ -26,6 +29,7 @@ import signal
 import sys
 import time
 import traceback
+import uuid
 
 from pkg import install, read, schema, send
 
@@ -51,7 +55,7 @@ def main(args, brain=None):
         verb, names = names[0], names[1:]
     else:
         install.refuse_edited_installer()
-    brain = brain or send.HttpBrain(options.brain, options.token_file)
+    brain = brain or send.HttpBrain(options.brain, options.token_file, at=options.at)
     started, computing, took = time.monotonic(), time.process_time(), {}
     changes = install.changes_for(verb, names, brain, outside_range=options.outside_range)
     if verb == "install":
@@ -66,7 +70,7 @@ def main(args, brain=None):
         if not logged:                                   # one line for one request, also when a stop comes while it is written
             logged.append(how)
             took["all"] = time.monotonic() - started
-            send.log(send.home(), changes, answer, how, took)
+            send.log(send.home(), changes, answer, how, took, options.at)
             send.tell("seconds: " + ", ".join("%s %.1f" % one for one in took.items()), file=sys.stderr)   # of a stopped one too: which part was slow
         return code
 
@@ -144,6 +148,7 @@ def parse(args):
     reader.add_argument("--only", type=words, default=[])
     reader.add_argument("--accept-misfits", type=words, default=[])
     reader.add_argument("--outside-range", type=words, default=[])
+    reader.add_argument("--at", type=an_id)
     reader.add_argument("--brain")
     reader.add_argument("--token-file")
     options = reader.parse_intermixed_args(args)
@@ -153,6 +158,8 @@ def parse(args):
         reader.error("--only writes without a look, so it takes no --digest and no --accept-misfits")
     if options.verb == "try" and (options.only or options.digest):
         reader.error("try writes nothing, so it takes no --only and no --digest")
+    if options.at and options.verb in ("build", "signin"):
+        reader.error("%s is for no group, so it takes no --at" % options.verb)
     needed = {"signin": 0, "try": 2}.get(options.verb, 1)
     if len(options.names) < needed or options.verb == "try" and options.names[0] not in ("install", "back", "end"):
         reader.error("name a package")
@@ -161,6 +168,10 @@ def parse(args):
 
 def words(text):
     return [word for word in text.split(",") if word]
+
+
+def an_id(text):
+    return str(uuid.UUID(text))
 
 
 def run(args):

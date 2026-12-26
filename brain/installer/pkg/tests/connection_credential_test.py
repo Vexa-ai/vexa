@@ -106,10 +106,10 @@ class Held:
     def __init__(self, bodies, releases=None):
         self.bodies, self.releases = bodies, releases or {}
 
-    def every(self, kind):
+    def every(self, kind, here=False):
         return self.bodies if kind == "Connection" else []
 
-    def read(self, key, ended=False):
+    def read(self, key, ended=False, here=False):
         return self.releases.get(key)
 
 

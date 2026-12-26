@@ -7,6 +7,7 @@
 
 All of it is one request (send/). The brain compares it with what it holds, and writes all of it or nothing.
 """
+import dataclasses
 import json
 
 from pkg import read, release
@@ -53,7 +54,17 @@ def changes_for(verb, names, brain, roots=None, outside_range=()):
     made = releases(names, brain, roots) if verb == "install" else earlier(names, brain, roots)
     notes = refuse(brain, made, read.from_disk(*roots), back=verb == "back", outside_range=outside_range)
     folders = read.folders(*roots) if verb == "install" else {}
-    return [change(brain, name, parts, source_of(folders[name]) if name in folders else None, notes.get(name, ())) for name, parts in made]
+    changes = [change(brain, name, parts, source_of(folders[name]) if name in folders else None, notes.get(name, ())) for name, parts in made]
+    return changes if brain.at is None else unlisted(brain, changes)
+
+
+def unlisted(brain, changes):
+    """The changes as a group takes them. What is in force of a package is listed in the collection of packages, and at a group that has
+    none of its own that name is everyone's, where only the operator files. There the record stands at its key alone."""
+    if brain.read(release.PACKAGES, here=True) or any(record["key"] == release.PACKAGES for one in changes for record in one.records):
+        return changes
+    return [dataclasses.replace(one, records=tuple({word: value for word, value in record.items() if word != "links"}
+                                                   if record["key"].startswith("installed:") else record for record in one.records)) for one in changes]
 
 
 def refuse(brain, made, sources, back=False, outside_range=()):

@@ -35,6 +35,7 @@ words/
 
   contract.py      a value against a contract's schema        catalog.py   what a page may be made of
   written_by.py    a kind that names its only writers         creates.py   what is created is whole
+  answer.py        a Type whose records a press answers
   part.py          one record of a release                    names.py     keys and names
 ```
 

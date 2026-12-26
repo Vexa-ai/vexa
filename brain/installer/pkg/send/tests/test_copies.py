@@ -32,9 +32,11 @@ class Holds(http.server.BaseHTTPRequestHandler):
             status, body = (200, {"caller": here.caller}) if here.caller else (403, {"error": "no", "reason": "not_allowed"})
         elif path == "/v1/find":
             status, body = 200, {"results": [dict(one, left_out=[{"name": "body"}]) if key in here.cut else one for key, one in here.records.items() if json.loads(one["body"]).get("kind") == asked["kind"][0]]}
+        elif path == "/v1/walk":
+            status, body = 200, {"results": []}                 # the group is in no other
         else:
-            whole = asked["include"] == ["body"]
-            nodes = [dict(here.records[key], key=key) for key in asked["key"] if key in here.records]
+            whole, records = asked["include"] == ["body"], here.records if asked["of"] == ["operator"] else here.of_group
+            nodes = [dict(records[key], key=key) for key in asked["key"] if key in records]
             for node in nodes:
                 if not whole:
                     del node["body"]
@@ -42,7 +44,7 @@ class Holds(http.server.BaseHTTPRequestHandler):
                     node.update(body=node["body"][:5], left_out=[{"name": "body"}])
                 else:
                     here.gave.append(node["key"])
-            status, body = 200, {"nodes": nodes, "missing": [key for key in asked["key"] if key not in here.records]}
+            status, body = 200, {"nodes": nodes, "missing": [key for key in asked["key"] if key not in records]}
         text = json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Length", str(len(text)))
@@ -68,7 +70,7 @@ class WithCopies(unittest.TestCase):
 
     def serve(self):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Holds)
-        server.records, server.gave, server.paths, server.cut, server.caller = {}, [], [], set(), ANN
+        server.records, server.of_group, server.gave, server.paths, server.cut, server.caller = {}, {}, [], [], set(), ANN
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
@@ -77,11 +79,11 @@ class WithCopies(unittest.TestCase):
     def file(self, key, rev, **body):
         self.server.records[key] = {"id": "id of " + key, "rev": rev, "by": ANN, "at": "2026-01-0%d" % rev, "body": json.dumps(dict(body, files=self.files))}
 
-    def reads(self, server=None):
+    def reads(self, server=None, at=None):
         """({key: its body} of one run that reads ahead, the keys whose bodies the brain gave for it)"""
         server = server or self.server
         server.gave[:] = []
-        brain = send.HttpBrain("http://127.0.0.1:%d" % server.server_port, token="a-token")
+        brain = send.HttpBrain("http://127.0.0.1:%d" % server.server_port, token="a-token", at=at)
         brain.ahead(KEYS)
         return {key: brain.read(key, ended=True) for key in KEYS}, sorted(server.gave)
 
@@ -141,7 +143,15 @@ class WithCopies(unittest.TestCase):
         self.assertEqual(self.reads(), (self.now(), []))
         brain = send.HttpBrain("http://127.0.0.1:%d" % self.server.server_port, token="a-token")
         brain.ahead(KEYS)
-        self.assertEqual({key: ended for key, (ended, _) in brain.held.items()}, {KEYS[1]: True, KEYS[2]: False})
+        self.assertEqual({key: ended for key, (ended, _) in brain.held.items()}, {("operator", KEYS[1]): True, ("operator", KEYS[2]): False})
+
+    def test_at_a_group_its_own_record_and_everyones_at_one_key_are_two_copies(self):
+        self.reads()
+        self.server.of_group[KEYS[0]] = {"id": "the group's", "rev": 1, "by": BOB, "at": "2026-01-01", "body": json.dumps({"n": "the group's"})}
+        now = {**self.now(), KEYS[0]: {"n": "the group's"}}
+        self.assertEqual(self.reads(at=BOB), (now, [KEYS[0]]))
+        self.assertEqual(self.reads(at=BOB), (now, []))
+        self.assertEqual(self.reads(), (self.now(), []))
 
     def test_each_person_and_each_brain_has_copies_of_its_own(self):
         self.reads()

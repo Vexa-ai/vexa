@@ -37,7 +37,7 @@ class Verbs(unittest.TestCase):
     def run_it(self, *args):
         """(exit code, what was printed); the seconds it took are kept beside it"""
         out = io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), mock.patch.object(command.send, "HttpBrain", lambda *a: self.brain):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), mock.patch.object(command.send, "HttpBrain", lambda *a, **k: self.brain):
             try:
                 code = command.run(list(args))
             except SystemExit as end:

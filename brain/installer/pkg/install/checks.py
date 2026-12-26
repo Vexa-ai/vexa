@@ -67,8 +67,8 @@ def refuse_shared_provider(brain, made):
     if not coming:
         return
     for _, parts in made:
-        record = brain.read("installed:" + json.loads(parts["release.json"])["package"].lower())
-        held = brain.read("release:" + record["release"], ended=True) if record and record.get("release") else None
+        record = brain.read("installed:" + json.loads(parts["release.json"])["package"].lower(), here=True)
+        held = brain.read("release:" + record["release"], ended=True, here=True) if record and record.get("release") else None
         names |= set(((held or {}).get("names") or {}).get("Connection", ()))
     for body in brain.every("Connection"):
         provider = (body.get("credential") or {}).get("provider")

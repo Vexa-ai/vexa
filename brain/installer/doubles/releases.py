@@ -22,6 +22,7 @@ class StandInBrain(FakeBrain):
 
     def __init__(self):
         super().__init__()
+        self.at = None             # it knows one place, everyone
         self.in_force = {}         # package: {version, uses, records: {key: id}, source}
         self.lost = []             # what happens to the next requests to write: "answer" or "request"
         self.receipts = {}         # request id: (what was sent, its answer)
@@ -70,7 +71,7 @@ class StandInBrain(FakeBrain):
             raise NoAnswer("no answer came")
         return answer
 
-    def read(self, key, ended=False):
+    def read(self, key, ended=False, here=False):
         """The body of the live record at a key, of an ended one too when asked; None when there is none"""
         at = self.sid(key)
         return json.loads(self.records[at]["body"]) if at in self.records and (ended or at not in self.ended) else None
@@ -78,7 +79,7 @@ class StandInBrain(FakeBrain):
     def ahead(self, keys):
         """Nothing here is far away"""
 
-    def every(self, kind, leads=None, beside=()):
+    def every(self, kind, leads=None, beside=(), here=False):
         """The live bodies of a kind that packages brought"""
         ids = {at for one in self.in_force.values() for at in one["records"].values()} - set(self.ended)
         bodies = [json.loads(self.records[at]["body"]) for at in sorted(ids)]

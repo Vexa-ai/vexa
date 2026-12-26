@@ -23,6 +23,8 @@ def names_in(brain, answer, changes) -> dict[str, str]:
     if not spoken:
         return {}
     words = {EVERYONE: "everyone", brain.own(OPERATORS): "the operators' group"}
+    if brain.at:                                     # at a group the operators' part is its keeper's, whom nobody signs in as
+        words[ids.keeper_id(brain.at)] = "whoever keeps this group's packages"
     for change in changes:
         for record in change.records:
             words.setdefault(id_of(record, brain.own), described(record["body"], record["key"]))

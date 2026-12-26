@@ -53,7 +53,7 @@ class Checks(unittest.TestCase):
 
     def test_two_providers_of_the_catalog_are_refused(self):
         class Two:
-            def every(self, kind):
+            def every(self, kind, here=False):
                 return [{"package": name, "provides": ["view.catalog"]} for name in ("Shell", "Other")]
         with self.assertRaisesRegex(read.Refused, "Other and Shell"):
             checks.provider_of(Two(), None)

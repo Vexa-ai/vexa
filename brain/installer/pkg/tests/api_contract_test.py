@@ -13,7 +13,7 @@ from pkg import send
 from pkg.__main__ import KINDS
 from pkg.schema.records import Records
 from pkg.schema.to_link import ops_of
-from pkg.send.http import PARTS, refused
+from pkg.send.http import BESIDE_IT, PARTS, refused
 from pkg.send.say import NEXT
 
 PKG = os.path.join(INSTALLER, "pkg")
@@ -99,7 +99,7 @@ def asks():
 
 
 sent = list(asks())
-assert {address for _, _, address, *_ in sent} == {APPLY, "/v1/nodes", "/v1/find", "/v1/whoami", "/mcp"}, "the sender asks another address, or is not found: %s" % sent
+assert {address for _, _, address, *_ in sent} == {APPLY, "/v1/nodes", "/v1/find", "/v1/walk", "/v1/whoami", "/mcp"}, "the sender asks another address, or is not found: %s" % sent
 for where_, method, address, names, (taken, looked) in sent:
     if address != "/mcp":                   # the mover's tools: below
         gives = ROUTES[address][method.lower()]["responses"]["200"]["content"]["application/json"]["schema"]
@@ -129,7 +129,7 @@ assert Keeps.asked == [{"releases", "dry_run"}, {"releases", "digest", "request_
 post = ROUTES[APPLY]["post"]
 takes = post["requestBody"]["content"]["application/json"]["schema"]
 gives = post["responses"]["200"]["content"]["application/json"]["schema"]["required"]
-for request in Keeps.asked:
+for request in [*Keeps.asked, {"releases", "at"}]:
     assert set(takes["required"]) <= request <= set(takes["properties"]), request
 assert {"digest", *PARTS} <= set(gives), gives
 
@@ -138,6 +138,7 @@ with open(os.path.join(CONTRACT, "README.md")) as f:
     TEXT = f.read()
 reasons = dict(re.findall(r"^\| `(\w+)[^`]*` \|.*409 `(\w+)`", TEXT, re.M))
 assert set(reasons) == {"digest", "only"} and set(reasons.values()) <= set(NEXT), "no next step is said for one of %s" % reasons
+assert all("`%s`" % part in TEXT for part in BESIDE_IT), "the contract does not say one of %s" % (BESIDE_IT,)
 kinds = set(re.findall(r"`(\w+)`", re.search(r"^`only` takes ([^.]*)\.", TEXT, re.M).group(1)))
 assert set(KINDS) <= kinds, "--only takes %s, the contract %s" % (KINDS, sorted(kinds))
 assert contract("routes")["components"]["schemas"]["Error"]["required"] == ["error"]

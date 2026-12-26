@@ -21,6 +21,11 @@ def space_key_id(group, key):
     return made_from("%s:space:%s:%s" % (NAMESPACE, uuid.UUID(group), key))
 
 
+def keeper_id(group):
+    """Whose the records are that a release leaves at a group (core_keeper_id)"""
+    return made_from("%s:keeper:%s" % (NAMESPACE, uuid.UUID(group)))
+
+
 def made_from(text):
     digest = bytearray(hashlib.sha256(text.encode()).digest()[:16])
     digest[6] = (digest[6] & 15) | 128
