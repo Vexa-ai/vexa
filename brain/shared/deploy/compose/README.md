@@ -4,7 +4,7 @@ One command starts the Brain with Docker Compose: PostgreSQL, the schema install
 It needs Docker with Compose 2.20 or later (`docker compose version`), git, and a clone of this repository.
 
 ```bash
-git clone -b 1.0 https://github.com/Vexa-ai/vexa && cd vexa
+git clone https://github.com/Vexa-ai/vexa && cd vexa
 brain/shared/deploy/compose/brain install you@example.com
 ```
 
