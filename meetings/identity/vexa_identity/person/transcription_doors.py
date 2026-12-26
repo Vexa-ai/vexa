@@ -20,6 +20,15 @@ from vexa_shared.outbound_url import SSRFError, validate_url
 logger = logging.getLogger("admin_api")
 router = APIRouter()
 
+#: Checks of a saved endpoint under way in this process, by the person they are for. A person has one for each
+#: part of an endpoint, since a client may save its url, token and model by requests of their own.
+CHECKS_FOR_A_PERSON = 3
+CHECKS_AT_ONCE = 48
+_being_checked: list[int] = []
+#: How often an endpoint is checked for one write, when it changes while it is checked: enough for as many
+#: writes at once as a person has checks.
+_CHECKS_FOR_A_WRITE = 3
+
 
 class TranscriptionPrefsUpdate(BaseModel):
     url: Optional[str] = None
@@ -90,15 +99,26 @@ async def set_user_transcription(update: TranscriptionPrefsUpdate,
         """Probe the merged endpoint. Returns the `probe` note to answer with, or raises the typed
         422 (nothing stored). A config fault (bad/missing token, unfunded, wrong path) and an
         internal address refuse; `unreachable` is liveness, not config, so it saves (same rule
-        as the env gate) and is reported in the response."""
+        as the env gate) and is reported in the response. The check waits for a server that is not
+        ours, so this request holds no database connection and no lock meanwhile."""
         from vexa_identity.person import transcription_probe as probe_mod  # noqa: PLC0415
         url, token, model = endpoint
         if not url:
             return None
+        if _being_checked.count(user.id) >= CHECKS_FOR_A_PERSON:
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, headers={"Retry-After": "15"},
+                                detail="your transcription endpoint is being checked already; try again shortly")
+        if len(_being_checked) >= CHECKS_AT_ONCE:
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, headers={"Retry-After": "15"},
+                                detail="too many transcription endpoints are being checked; try again shortly")
+        _being_checked.append(user.id)
         try:
+            await db.commit()
             verdict = await probe_mod.probe_endpoint(url, token, model=model)
         except SSRFError as exc:
             raise _TranscriptionRejected("internal_address", None, str(exc))
+        finally:
+            _being_checked.remove(user.id)
         if not verdict["ok"] and probe_mod.is_config_fault(verdict["kind"]):
             raise _TranscriptionRejected(verdict["kind"], verdict.get("status"), verdict["reason"])
         if not verdict["ok"]:
@@ -106,24 +126,24 @@ async def set_user_transcription(update: TranscriptionPrefsUpdate,
         return {"ok": True}
 
     probe_note = None
-    probed = None
     if endpoint_changes:
-        # Probed BEFORE the row lock is taken below: a slow endpoint must not hold the user's
-        # row (and a transaction) for up to the probe timeout.
-        probed = _merged_endpoint(user)
-        try:
-            probe_note = await _judge(probed)
-        except _TranscriptionRejected as exc:
-            return _rejected(exc)
-    user = await get_current_user_for_update(user, db)
-    if endpoint_changes and _merged_endpoint(user) != probed:
-        # A concurrent write changed another part (url, token or model) between the probe and the
-        # lock: what would be stored is not what was judged, so it is judged again, under the
-        # lock, before anything is written. Nothing ever lands unprobed.
-        try:
-            probe_note = await _judge(_merged_endpoint(user))
-        except _TranscriptionRejected as exc:
-            return _rejected(exc)
+        # Judged before the row lock is taken. When a concurrent write changed another part (url,
+        # token or model) between the check and the lock, what would be stored is not what was judged:
+        # the lock is let go and it is judged again. Nothing ever lands unprobed.
+        for _ in range(_CHECKS_FOR_A_WRITE):
+            judged = _merged_endpoint(user)
+            try:
+                probe_note = await _judge(judged)
+            except _TranscriptionRejected as exc:
+                return _rejected(exc)
+            user = await get_current_user_for_update(user, db)
+            if _merged_endpoint(user) == judged:
+                break
+        else:
+            raise HTTPException(status.HTTP_409_CONFLICT,
+                                detail="your transcription endpoint keeps changing; nothing was saved, try again")
+    else:
+        user = await get_current_user_for_update(user, db)
     await put_user_prefs(fields, "transcription_prefs", user, db, language_fields=language_fields)
     view = await get_user_transcription(user)
     if probe_note:
