@@ -169,7 +169,8 @@ def test_a_guest_who_reloads_keeps_their_place_only_with_the_link(call):
     assert taken["identity"].startswith("g:"), "a guest never becomes an account"
 
 
-@pytest.mark.parametrize("name", ["", "   ", None, 7, "x" * 81, "\u202e", "(guest)"])
+@pytest.mark.parametrize("name", ["", "   ", None, 7, "x" * 81, "\u202e", "(guest)",
+                                  "Ada" + " (guest)" * 100_000])
 def test_a_name_that_is_none_is_refused(call, name):
     assert call.post("guest", invite=call.invite, name=name).status_code == 422
 
