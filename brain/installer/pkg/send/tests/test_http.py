@@ -142,14 +142,16 @@ class OverHttp(unittest.TestCase):
                      (200, {"results": [{"body": body(slot="columns"), "by": "installer"}, {"body": body(slot="forged"), "by": "someone"}]}))
         self.assertEqual(self.brain.every("Installed"), [{"package": "Shell"}])
         self.assertEqual(self.brain.every("Contribution"), [{"slot": "columns"}])
-        self.assertIn("of=operator&key=installed%3Ashell", self.server.asked[1][0])
+        self.assertIn("of=operator&include=body&key=installed%3Ashell", self.server.asked[1][0])
 
     def test_what_was_read_ahead_is_not_asked_again_until_something_is_written(self):
-        self.answers((200, {"nodes": [{"key": "a", "body": "{\"n\": 1}"}, {"key": "b", "body": "{\"n\": 2}", "ended": "2026-01-01"},
-                                      {"key": "large", "body": "{", "left_out": ["body"]}], "missing": ["none"], "unread": ["late"]}))
+        self.brain.me = mock.Mock(side_effect=send.NoAnswer("away"))      # no copies: test_copies.py has those
+        self.answers((200, {"nodes": [{"key": "a"}, {"key": "b", "ended": "2026-01-01"}, {"key": "large"}], "missing": ["none"], "unread": ["late"]}),
+                     (200, {"nodes": [{"key": "a", "body": "{\"n\": 1}"}, {"key": "b", "body": "{\"n\": 2}", "ended": "2026-01-01"},
+                                      {"key": "large", "body": "{", "left_out": ["body"]}], "missing": []}))
         self.brain.ahead(["a", "b", "large", "none", "late", "a"])
         self.assertEqual((self.brain.read("a"), self.brain.read("a", ended=True), self.brain.read("b", ended=True)), ({"n": 1}, {"n": 1}, {"n": 2}))
-        self.assertEqual(len(self.server.asked), 1)
+        self.assertEqual(len(self.server.asked), 2)
         self.answers((200, {"nodes": [], "missing": ["b"]}), (200, {"nodes": [{"body": "{\"n\": 3}"}], "missing": []}), (200, {"nodes": [], "missing": ["none"]}))
         self.assertIsNone(self.brain.read("b"))                          # it has ended, and only a live one was asked for
         self.assertEqual(self.brain.read("late"), {"n": 3})

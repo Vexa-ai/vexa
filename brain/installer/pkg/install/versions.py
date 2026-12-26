@@ -17,6 +17,7 @@ def above(one, other):
 
 def next_patch(version):
     """1.4.2 -> 1.4.3"""
+    numbers(version)
     *front, last = version.split(".")
     return ".".join([*front, str(int(last) + 1)])
 

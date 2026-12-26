@@ -11,6 +11,7 @@ import json
 
 from pkg import release
 from pkg.read import Refused, check_update, package_line
+from pkg.words import KIND
 from .versions import above, next_patch, satisfies, with_version
 
 
@@ -25,11 +26,16 @@ def last(brain, package):
 
 
 def ahead(brain, names):
-    """What an install asks of the brain in any case, together: the release of every package in force, and of those named here their types"""
-    bodies = [body for body in brain.every("Installed") if body.get("release")]
-    brain.ahead(["release:" + body["release"] for body in bodies] + ["operator:limits"])
-    named = [brain.read("release:" + body["release"], ended=True) or {} for body in bodies if str(body.get("package")).lower() in names]
-    brain.ahead([key for held in named for key in (*("type:" + name for name in (held.get("names") or {}).get("Type", ())), held.get("base")) if key])
+    """What an install asks of the brain in any case, together: the release of every package in force, and of those named here their
+    types and the release that would come next, which is there already when an earlier one was taken back"""
+    bodies = brain.every("Installed", leads=lambda body: ["release:%s" % body.get("release"), "operator:limits"], beside=(KIND,))
+    named = [body for body in bodies if body.get("release") and str(body.get("package")).lower() in names]
+    keys = []
+    for body in named:
+        held = brain.read("release:" + body["release"], ended=True) or {}
+        keys += ["type:" + name for name in (held.get("names") or {}).get("Type", ())] + [held.get("base")]
+        keys += ["release:%s@%s" % (body["package"], next_patch(body["version"]))] if body.get("version") else []
+    brain.ahead([key for key in keys if key])
 
 
 def in_force(brain, package) -> dict:

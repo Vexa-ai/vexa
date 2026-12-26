@@ -41,8 +41,10 @@ class Brain(Protocol):
     def ahead(self, keys: list[str]) -> None:
         """These keys will be read, of ended records too: a brain far away brings them together. Nothing is said of what is missing."""
 
-    def every(self, kind: str) -> list[dict]:
-        """The bodies of the records of a kind that installed packages brought, none of them ended"""
+    def every(self, kind: str, leads=None, beside: tuple[str, ...] = ()) -> list[dict]:
+        """The bodies of the records of a kind that installed packages brought, none of them ended. What will be asked next can be said
+        with it, for a brain far away: `leads`, from the package and release of each one installed the keys that will be read, and
+        `beside`, the other kinds that will be."""
 
     def own(self, key: str) -> str:
         """The id of the record at a key in the names of whoever is signed in, whether it is there or not"""

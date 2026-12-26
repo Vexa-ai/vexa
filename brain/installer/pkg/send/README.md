@@ -32,6 +32,11 @@ Everything one run asks is asked by one person: the token is read once, and rene
 brain's own address alone, so no redirect is followed. Whatever is shown passes `plain.py`, since a name or a sentence may come from
 anybody.
 
+An install reads the releases in force, which are large and seldom change. So the text of each is kept in a folder of this account, one
+for each brain and person (`$VEXA_PKG_COPIES`, else `~/.cache/pkg`). In every run the brain is first asked which revision each record is
+at; a copy of that very revision is used, and everything else is brought. With no copies, old ones or damaged ones an install reads the
+same, only slower. The folder may be removed at any time.
+
 ## The tree
 
 ```
@@ -44,6 +49,7 @@ send/
   ports.py       what is needed from outside: a brain, a browser
   http.py        the brain over HTTP: its answers, its refusals, and when to ask again
   sign_in.py     a new sign-in through the browser, and the renewal of the kept one
+  copies.py      copies of records already read, so that a large one is not brought twice
   stored.py      the kept sign-ins, one file for each brain, and which brain is meant
   address.py     which addresses a token may go to: that brain's own, over https or on this machine
   transport.py   one HTTP request, bounded in time and in size

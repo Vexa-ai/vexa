@@ -1,11 +1,13 @@
 """The Brain port over HTTP."""
 import concurrent.futures
 import json
+import threading
 import time
 import urllib.parse
 
 from pkg.release import ids
 from . import stored, transport
+from .copies import Copies, revision
 from .plain import brief
 from .ports import NAMING, Answer, NoAnswer, Refused
 from .sign_in import SignedIn
@@ -31,7 +33,11 @@ class HttpBrain:
         self.fixed = stored.token_in(token_file) if token_file else token
         self.signed_in = SignedIn(self.address)
         self.brought = self.person = None
+        self.once_known = threading.Lock()
         self.held = {}             # {key: the text of its live or last record}, until something is written
+        self.absent = set()        # keys at which there is no record, live or ended, until something is written
+        self.lists = {}            # {kind: what find() was asked for ahead}, until something is written
+        self.copies = None         # those on this machine, once it is known who asks; False when the brain does not say who that is
 
     def apply(self, request):
         """One POST to /v1/apply. A refusal is Refused, with the answer's `reason` and `error`; 503 is sent again, since nothing was
@@ -40,7 +46,7 @@ class HttpBrain:
         that one is done, for FREE_FOR seconds, and none of these asks counts among the others."""
         until = time.monotonic() + FREE_FOR
         if not request.get("dry_run"):
-            self.held, self.brought = {}, None
+            self.held, self.absent, self.lists, self.brought = {}, set(), {}, None
         for wait in (*AGAIN, None):
             status, body = self.ask("POST", "/v1/apply", request)
             while status == 503 and refused(status, body).reason == BESIDE and time.monotonic() < until:
@@ -61,7 +67,9 @@ class HttpBrain:
         ends, text = self.held.get(key, (True, None))
         if text is not None and (ended or not ends):
             return json.loads(text)
-        status, body = self.ask("GET", "/v1/nodes?" + urllib.parse.urlencode({"of": "operator", "key": key, **({"ended": 1} if ended else {})}))
+        if key in self.absent:
+            return None
+        status, body = self.ask("GET", "/v1/nodes?" + urllib.parse.urlencode({"of": "operator", "key": key, "include": "body", **({"ended": 1} if ended else {})}))
         if status == 404:
             return None
         if status != 200:
@@ -73,37 +81,79 @@ class HttpBrain:
             raise Refused("cut", "%s came back in part" % key)
         return self.keep(key, node)
 
-    def keep(self, key, node):
+    def keep(self, key, node, copied=True):
         text = node["body"] if isinstance(node["body"], str) else json.dumps(node["body"])
         self.held[key] = (bool(node.get("ended")), text)
+        at = revision(node)
+        if copied and self.copies and at:
+            self.copies.put(key, at, text)
         return json.loads(text)
 
     def ahead(self, keys):
-        """Several records in one answer, and several answers at a time. What the brain left unread or cut is asked for by read(), one
-        at a time, when it is needed."""
-        left = [key for key in dict.fromkeys(keys) if key not in self.held]
-        parts = [left[at:at + TOGETHER] for at in range(0, len(left), TOGETHER)]
+        """Several records in one answer, and several answers at a time. At which revision each stands is asked first; one of which there
+        is a copy at that revision is not brought. What the brain left unread or cut is asked for by read(), one at a time, when it is
+        needed. Each request waits for the way to the brain and back, so what does not need another's answer is asked beside it."""
+        left = [key for key in dict.fromkeys(keys) if key not in self.held and key not in self.absent]
+        if not left:
+            return
         with concurrent.futures.ThreadPoolExecutor(SIDE_BY_SIDE) as pool:
-            for nodes in pool.map(self.some, parts):
+            known = pool.submit(self.known)
+            stand = {}
+            for nodes, missing in pool.map(self.standing, parts(left, AT_ONCE)):
+                stand.update((node["key"], node) for node in nodes)
+                self.absent.update(missing)
+            copies = known.result()
+            texts = pool.map(lambda key: copies.get(key, revision(stand[key])), stand) if copies else ()
+            for key, text in zip(stand, texts):
+                if text is not None:
+                    self.held[key] = (bool(stand[key].get("ended")), text)
+            for nodes, _ in pool.map(self.some, parts([key for key in stand if key not in self.held], TOGETHER)):
                 for node in nodes:
                     if "left_out" not in node:
                         self.keep(node["key"], node)
 
-    def some(self, keys):
-        status, body = self.ask("GET", "/v1/nodes?" + urllib.parse.urlencode([("of", "operator"), ("ended", 1), *(("key", key) for key in keys)]))
+    def known(self):
+        """The copies of whoever asks, or None when the brain does not say who that is"""
+        with self.once_known:
+            if self.copies is None:
+                try:
+                    self.copies = Copies(self.address, self.me())
+                except (Refused, NoAnswer, ValueError, KeyError):
+                    self.copies = False              # asked once in a run: a brain that is slow to say it is not waited for again
+                    return None
+                self.copies.drop_unused()
+            return self.copies or None
+
+    def standing(self, keys):
+        """The same records without their bodies: which one is at a key, at which revision, and whether it has ended"""
+        return self.some(keys, include="meter")
+
+    def some(self, keys, include="body"):
+        status, body = self.ask("GET", "/v1/nodes?" + urllib.parse.urlencode(
+            [("of", "operator"), ("ended", 1), ("include", include), *(("key", key) for key in keys)]))
         if status != 200:
             raise refused(status, body)
-        return body["nodes"]
+        return body["nodes"], body["missing"]
 
-    def every(self, kind):
+    def every(self, kind, leads=None, beside=()):
         """The bodies of the records of a kind that packages brought. Anyone may write a record that says it is one: an Installed record
         counts when it is the one at the operator's key for that package, another record when the same hands wrote it."""
         if self.brought is None:
-            keys = sorted({"installed:" + str(json.loads(one["body"]).get("package")).lower() for one in self.find("Installed", "package")})
-            nodes = [node for at in range(0, len(keys), AT_ONCE) for node in self.nodes(keys[at:at + AT_ONCE])]
-            self.brought = [self.keep(node["key"], node) for node in nodes], {node["by"] for node in nodes}
+            with concurrent.futures.ThreadPoolExecutor(SIDE_BY_SIDE) as pool:
+                known, lists = pool.submit(self.known) if leads else None, {other: pool.submit(self.find, other) for other in beside}
+                claims = [json.loads(one["body"]) for one in self.find("Installed", "package,release")]
+                more = pool.submit(self.ahead, [key for claim in claims for key in leads(claim)]) if leads else None
+                keys = sorted({"installed:" + str(claim.get("package")).lower() for claim in claims})
+                nodes = [node for some in pool.map(self.nodes, parts(keys, AT_ONCE)) for node in some]
+                for one in (known, more):
+                    if one:
+                        one.result()
+                self.lists.update((other, found.result()) for other, found in lists.items() if not found.exception())     # asked again, and refused, where it is needed
+            self.brought = [self.keep(node["key"], node, copied=False) for node in nodes], {node["by"] for node in nodes}
         bodies, hands = self.brought
-        return bodies if kind == "Installed" else [json.loads(one["body"]) for one in self.find(kind) if one["by"] in hands]
+        if kind == "Installed":
+            return bodies
+        return [json.loads(one["body"]) for one in (self.lists[kind] if kind in self.lists else self.find(kind)) if one["by"] in hands]
 
     def find(self, kind, fields=None):
         """Every live record of a kind this sign-in can see, page by page"""
@@ -123,7 +173,7 @@ class HttpBrain:
 
     def nodes(self, keys):
         """The operator's live records at these keys, whole"""
-        status, body = self.ask("GET", "/v1/nodes?" + urllib.parse.urlencode([("of", "operator"), *(("key", key) for key in keys)]))
+        status, body = self.ask("GET", "/v1/nodes?" + urllib.parse.urlencode([("of", "operator"), ("include", "body"), *(("key", key) for key in keys)]))
         if status != 200:
             raise refused(status, body)
         if body.get("unread") or any("left_out" in node for node in body["nodes"]):
@@ -132,12 +182,16 @@ class HttpBrain:
 
     def own(self, key):
         """The id of the record at a key in the names of whoever asks. It is worked out here, so the record need not be there yet."""
+        return ids.key_id(self.me(), key)
+
+    def me(self):
+        """The id of whoever asks"""
         if self.person is None:
             status, body = self.ask("GET", "/v1/whoami?" + urllib.parse.urlencode({"space": 0}))
             if status != 200:
                 raise refused(status, body)
             self.person = body["caller"]
-        return ids.key_id(self.person, key)
+        return self.person
 
     def called(self, records):
         """{id: what it calls itself by}, of the records with these ids that this sign-in may see, ended ones too"""
@@ -192,6 +246,10 @@ class HttpBrain:
             if status != 401 or self.fixed:
                 break
         return status, text
+
+
+def parts(keys, most):
+    return [keys[at:at + most] for at in range(0, len(keys), most)]
 
 
 def named(node):

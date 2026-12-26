@@ -35,11 +35,13 @@ class SignedIn:
 
     def __init__(self, origin):
         self.origin, self.held = origin, None
+        self.first = threading.Lock()                   # requests side by side take the one sign-in the first of them reads
 
     def token(self, renew=False):
         """The access token while it lasts; else, or when the brain said 401 to it, a new one from the refresh token"""
-        if self.held is None:
-            self.held = kept(self.origin)
+        with self.first:
+            if self.held is None:
+                self.held = kept(self.origin)
         if not renew and lasts(self.held):
             return self.held["access_token"]
         stale = self.held.get("access_token")
