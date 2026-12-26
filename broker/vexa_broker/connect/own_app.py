@@ -5,6 +5,8 @@ person's agent, naming a provider instead of a host and a key: an OAuthConnectio
 secret or URL (the app is the person's own, given only at their yes). Everything that reaches the provider
 comes from the image's reviewed own_oauth_providers.v1.json: the authorize, token and revoke endpoints, the scope ceiling, the one
 API host and the declared calls (GET only). The person gives their app's client id and secret, nothing else.
+A provider whose customers each have an address of their own (`org` in the list) is named with it: {kind, provider, why, org}. The list
+says which addresses are the provider's, by how they end; any other is refused, and the page shows the one that is used.
 
   own-<record id>  {kind: oauth, owner, spec, hash, group, group_name, client: {client_id, client_secret, at},
                     tokens: {access_token, refresh_token, expires_at, scope} | null, state: pending|connected|needs_reconnect, at}
@@ -14,7 +16,9 @@ API host and the declared calls (GET only). The person gives their app's client 
   POST /api/own/{rid}/connect     {client_id, client_secret, group, group_name, hash}: kept, answered {status: authorize, authorize_url}
   POST /api/own/callback          {state, code?, error?}, forwarded by the core as the person who started it: the exchange
   POST /api/own/{rid}/disconnect  the owner: revoked at the provider (best effort), then deleted
-  POST /own                       a declared call, the token refreshed within 5 min of expiry; invalid_grant: needs reconnect
+  POST /own                       a declared call, the token refreshed within 5 min of expiry, or once when the service refuses it; invalid_grant: needs reconnect
+
+A provider that ends a sign-in nobody uses names `renew_every`: the follower renews what is older, call or no call.
 
 The client secret and the tokens are in no answer, log line or error.
 """
@@ -95,12 +99,54 @@ def _arg_rule_ok(r) -> bool:
     return False
 
 
+ORG = "{org}"                              # where an address of the list takes the customer's own
+ADDRESSES = ("authorize", "token", "revoke", "host")
+OPTIONAL = {"client_auth", "org", "lifetime", "renew_every"}
+_ORG_ENDS = re.compile(r"(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){3,6}")   # at least three names: never all of a public suffix, or of one site
+_LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
+
+
+def _org_ok(rule: dict, org) -> bool:
+    """one label, then exactly one of the endings the list gives this provider"""
+    return isinstance(org, str) and any(org.endswith(e) and _LABEL.fullmatch(org[:-len(e)]) is not None for e in rule["ends"])
+
+
+def _at(p: dict, org: str) -> dict:
+    return {**p, **{k: p[k].replace(ORG, org) for k in ADDRESSES}}
+
+
+def provider_of(spec: dict) -> Optional[dict]:
+    """the provider a record names, its addresses filled with the record's own when it has one; None: not on the list, or not so"""
+    p = PROVIDERS.get(spec["provider"]) if isinstance(spec.get("provider"), str) else None
+    if p is None or ("org" in p) != ("org" in spec):
+        return None
+    if "org" not in p:
+        return p
+    return _at(p, spec["org"]) if _org_ok(p["org"], spec["org"]) else None
+
+
+def _check_org(p: dict, bad) -> dict:
+    """the entry as it is for one customer, to be checked like any other"""
+    if "org" not in p:
+        return p
+    ends = p["org"].get("ends") if isinstance(p["org"], dict) and set(p["org"]) == {"ends"} else None
+    if not isinstance(ends, list) or not ends or not all(isinstance(e, str) and _ORG_ENDS.fullmatch(e) for e in ends):
+        raise bad("org is {ends: [the endings of the provider's own addresses]}")
+    if p["host"] != ORG or not all(isinstance(p[k], str) and p[k].startswith("https://" + ORG + "/") for k in ("authorize", "token", "revoke")):
+        raise bad("with org every address is the customer's own")
+    return _at(p, "example" + ends[0])
+
+
 def _check_entry(name, p: dict) -> None:
     bad = lambda why, name=name: ValueError("own_oauth_providers.v1.json: %s: %s" % (name, why))  # noqa: E731
     if not {"title", "authorize", "token", "revoke", "scopes", "params", "host", "calls"} <= set(p) \
-            <= {"title", "authorize", "token", "revoke", "scopes", "params", "host", "calls", "client_auth"}:
+            <= {"title", "authorize", "token", "revoke", "scopes", "params", "host", "calls"} | OPTIONAL:
         raise bad("fields")
-    if p.setdefault("client_auth", "body") not in ("body", "basic"):
+    p.setdefault("client_auth", "body")
+    p = _check_org(p, bad)
+    if not all(isinstance(p.get(k, 60), int) and p.get(k, 60) >= 60 for k in ("lifetime", "renew_every")):
+        raise bad("lifetime and renew_every are seconds, at least 60")
+    if p["client_auth"] not in ("body", "basic"):
         raise bad("client_auth is body or basic")
     if not all(_https(p[k]) for k in ("authorize", "token", "revoke")):
         raise bad("endpoints are https on a fixed host, no port or query")
@@ -153,14 +199,14 @@ def providers_of(document: dict):
 
 # ---- the record --------------------------------------------------------------------------------------------------------------
 def spec_of(body) -> Optional[dict]:
-    """an OAuthConnection's body -> {provider, why}, else None"""
-    if not isinstance(body, dict) or body.get("kind") != KIND or set(body) != {"kind", "provider", "why"}:
+    """an OAuthConnection's body -> {provider, why} and its org when it has one, else None"""
+    if not isinstance(body, dict) or body.get("kind") != KIND or set(body) - {"org"} != {"kind", "provider", "why"}:
         return None
-    return {"provider": body["provider"], "why": body["why"]}
+    return {k: v for k, v in body.items() if k != "kind"}
 
 
 def fits(spec) -> str:
-    if not isinstance(spec, dict) or not isinstance(spec.get("provider"), str) or spec["provider"] not in PROVIDERS:
+    if not isinstance(spec, dict) or provider_of(spec) is None:
         return "unknown_provider"
     if not ok._text(spec["why"], 160):
         return "unknown_provider"
@@ -237,9 +283,9 @@ class OwnOAuth:
 
     # ---- the page ------------------------------------------------------------------------------------------------------
     def page(self, rid: str, owner: str, spec: dict) -> dict:
-        if fits(spec):
+        p = provider_of(spec) if not fits(spec) else None
+        if p is None:
             return {"status": "refused", "reason": "unknown_provider", "why": WORDS["unknown_provider"]}
-        p = PROVIDERS[spec["provider"]]
         rec = self.b.store.get("own-" + rid)
         d = rec.data if rec else None
         client = {"client_id": d["client"]["client_id"], "at": d["client"]["at"]} \
@@ -261,12 +307,12 @@ class OwnOAuth:
             raise Refused("not_found")
         if ok.digest(rid, spec) != seen:
             raise Refused("changed")
-        if fits(spec) or body.get("provider", spec["provider"]) != spec["provider"]:
+        p = provider_of(spec) if not fits(spec) else None
+        if p is None or body.get("provider", spec["provider"]) != spec["provider"]:
             raise Refused("unknown_provider")
         redirect = self.redirect()
         if not redirect:
             raise Refused("not_configured")
-        p = PROVIDERS[spec["provider"]]
         self._keep_app(rid, owner, spec, p, (cid, secret, group, gname, seen), who)
         state = STATE_PREFIX + secrets.token_urlsafe(32)
         verifier = secrets.token_urlsafe(64)
@@ -329,7 +375,7 @@ class OwnOAuth:
                 raise Refused("not_found")
             if ok.digest(rid, spec) != d["hash"]:
                 raise Refused("changed")
-            p = PROVIDERS.get(d["spec"]["provider"])
+            p = provider_of(d["spec"])
             if p is None:                                             # no longer on the list since the sign-in began
                 raise Refused("unknown_provider")
             tokens = self._exchange(p, d, code, data["verifier"])
@@ -372,7 +418,7 @@ class OwnOAuth:
             self.b.audit(person, rid, "own.oauth.callback", "connected")
             ix["c"][rid] = [owner, d["group"], p["host"]]
             self.b.store.put(ok.INDEX, ix)
-            self.b.store.put("own-" + rid, {**d, "tokens": got, "state": "connected"})
+            self.b.store.put("own-" + rid, {**d, "tokens": {**got, "renewed_at": self.k.clock()}, "state": "connected"})
             self.k._drop(ix, old)                                 # a new connection to the same host takes the old one's place
 
     @staticmethod
@@ -381,18 +427,36 @@ class OwnOAuth:
 
     # ---- use -----------------------------------------------------------------------------------------------------------
     def use(self, s: dict, d: dict) -> dict:
-        p = PROVIDERS.get(d["spec"]["provider"])
+        p = provider_of(d["spec"])
         if p is None:
             raise Refused("unknown_provider")
         url, params = declared_url(p, s["call"], s["args"])     # an undeclared call or argument goes nowhere
         access = self._fresh(s["record"], p)
         code, _, answer = self.k._send({"key_in": "bearer", "headers": {}}, url, params, access, s["as"])
+        if code == 401:                                         # ended before its time: renewed once, and the read asked once more
+            access = self._fresh(s["record"], p, refused=access)
+            code, _, answer = self.k._send({"key_in": "bearer", "headers": {}}, url, params, access, s["as"])
         if not 200 <= code < 300:
             return {"status": "refused", "reason": "the_service_said_no", "code": code}
         return {"status": "ok", "answer": answer}
 
-    def _fresh(self, rid: str, p: dict) -> str:
-        """the access token, refreshed when within REFRESH_BEFORE of expiry; a refusal at the token endpoint (invalid_grant)
+    def renew_quiet(self) -> None:
+        """one pass of the follower: a sign-in last renewed longer ago than its provider's `renew_every` is renewed, so that one
+        nobody uses does not end. A provider that does not answer is asked again at the next pass"""
+        for rid in list(self.k._index()["c"]):
+            rec = self.b.store.get("own-" + rid)
+            d = rec.data if rec else {}
+            p = provider_of(d["spec"]) if d.get("kind") == "oauth" and d.get("state") == "connected" and d.get("tokens") else None
+            if p is None or "renew_every" not in p or self.k.clock() - float(d["tokens"].get("renewed_at", 0)) < p["renew_every"]:
+                continue
+            try:
+                self._fresh(rid, p, refused=d["tokens"]["access_token"])
+            except (Refused, Failed):
+                continue
+
+    def _fresh(self, rid: str, p: dict, refused: Optional[str] = None) -> str:
+        """the access token, refreshed when within REFRESH_BEFORE of expiry, or when it is the one named as `refused` (another caller
+        may have renewed it meanwhile: a refresh token works once, so only one of them does it, under the lock); a refusal at the token endpoint (invalid_grant)
         marks the connection needs_reconnect and nothing is sent"""
         with self._rid_lock(rid):
             rec = self.b.store.get("own-" + rid)
@@ -404,7 +468,7 @@ class OwnOAuth:
             t = d.get("tokens")
             if d.get("state") != "connected" or not t:
                 raise Refused("not_connected")
-            if float(t.get("expires_at", 0)) - self.k.clock() > REFRESH_BEFORE:
+            if t["access_token"] != refused and float(t.get("expires_at", 0)) - self.k.clock() > REFRESH_BEFORE:
                 return t["access_token"]
             if not t.get("refresh_token"):
                 self._mark(rid, d, "needs_reconnect")
@@ -420,6 +484,7 @@ class OwnOAuth:
                 raise Failed("provider_unavailable", 30) from None
             new["scope"] = new.get("scope") or t.get("scope", "")
             new["expires_at"] = self.k.clock() + (new["expires_at"] - time.time())
+            new["renewed_at"] = self.k.clock()
             self.b.store.put("own-" + rid, {**d, "tokens": new})
             return new["access_token"]
 
@@ -430,7 +495,7 @@ class OwnOAuth:
     # ---- revoke --------------------------------------------------------------------------------------------------------
     def revoke(self, d: dict, why: str) -> None:
         """at the provider's revoke endpoint, best effort: a failure is logged by its kind and the caller deletes anyway"""
-        p = PROVIDERS.get((d.get("spec") or {}).get("provider"))
+        p = provider_of(d.get("spec") or {})
         t = d.get("tokens") or {}
         toks = [x for x in (t.get("refresh_token"), t.get("access_token")) if x]
         if p is not None and toks:
