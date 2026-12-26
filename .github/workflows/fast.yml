@@ -37,14 +37,15 @@ jobs:
       # their files. The sign-off check needs the rest of the history but none of its files: commits
       # alone are about 4 MB. Whatever else is read, git fetches on demand. A push names no commits, and a new
       # branch's push is read from where it left main: on demand that is a request for each commit, longer
-      # than this job may take, so there the history comes with its files.
+      # than this job may take, so there the history comes with its files. The merge queue names no commits
+      # either, and git fails there when it fetches a long history without its files: it takes them too.
       - name: Fetch the pull request's commits, then the history without its files
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           COMMITS: ${{ github.event.pull_request.commits }}
         run: |
           if [ "${COMMITS:-1}" -gt 1 ]; then git fetch --quiet --no-tags --depth="$((COMMITS + 1))" origin "$GITHUB_SHA"; fi
-          filter=(--filter=tree:0); if [ "$GITHUB_EVENT_NAME" = push ]; then filter=(); fi
+          filter=(); if [ "$GITHUB_EVENT_NAME" = pull_request ]; then filter=(--filter=tree:0); fi
           # a pull request deeper than its base has fetched the whole history above: nothing is left to unshallow
           rest=(); if [ "$(git rev-parse --is-shallow-repository)" = true ]; then rest=(--unshallow); fi
           git fetch --quiet --no-tags "${rest[@]}" "${filter[@]}" origin "$GITHUB_SHA" "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
