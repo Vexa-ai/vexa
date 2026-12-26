@@ -34,7 +34,7 @@ domain).
   time; an event that is over does not end a later time the user set. Rows imported before plural
   calendars — bare `data.calendar_uid`, no sources — are claimed only by the `legacy=True` connection,
   which is also the one that may retire them. A finished occurrence (the bot was there, or the user
-  stopped it or had switched it off) is not planned again, and takes over no other plan, whether of its
+  stopped it, had switched it off or deleted its plan) is not planned again, and takes over no other plan, whether of its
   own series or on its link: the series' plan for a later date stays where it is, and one left at the
   finished occurrence or before it is retired, unless the user switched its bot off or made it for that
   occurrence.

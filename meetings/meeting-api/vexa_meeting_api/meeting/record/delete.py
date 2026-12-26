@@ -109,10 +109,12 @@ class MeetingDeletion:
                       fields={"error_type": type(e).__name__})
 
     async def delete(self, user_id: int, meeting_id: int, *, may_defer: bool = True,
-                                    account: bool = False, plans: bool = True) -> dict:
-        """``plans=False``: a meeting that is a plan by now stays, and is refused as one that has not ended."""
+                                    account: bool = False, plans: bool = True, by_user: bool = False) -> dict:
+        """``plans=False``: a meeting that is a plan by now stays, and is refused as one that has not ended.
+        ``by_user``: the person meant this very meeting, so calendar sync does not plan it again."""
         before = await self._owned_row(user_id, meeting_id)
-        result = await self.store.delete_planned_meeting(user_id, meeting_id, account=account) if plans else False
+        result = await self.store.delete_planned_meeting(
+            user_id, meeting_id, account=account, by_user=by_user) if plans else False
         if result is None:
             raise HTTPException(status_code=404, detail="Meeting not found")
         if result is False:

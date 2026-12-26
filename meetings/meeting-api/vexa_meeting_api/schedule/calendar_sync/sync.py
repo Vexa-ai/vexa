@@ -222,6 +222,12 @@ async def sync_user(store, user_id: int, parsed: dict, *, auto_join_default: boo
         if row.get("native_meeting_id"):
             by_native.setdefault((row["platform"], row["native_meeting_id"]), row)
 
+    # A date whose plan the person deleted is finished too, with no row to say so.
+    uids = {ev["uid"] for ev in parsed.get("events", [])}
+    for connection in {calendar_id, None} if legacy else {calendar_id}:
+        for uid, at in (await store.deleted_plan_dates(user_id, connection, uids)).items():
+            finished_rows.setdefault(uid, []).append({"data": {"scheduled_at": at}})
+
     out = {"created": [], "updated": [], "cancelled": []}
     # The earliest first, so a link two events share goes to the next meeting on it.
     latest = datetime.max.replace(tzinfo=timezone.utc)

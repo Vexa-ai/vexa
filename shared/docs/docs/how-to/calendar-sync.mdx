@@ -113,6 +113,13 @@ with auto-join on.
 `data.calendar_scheduled_at` keeps the event's own. When the event itself moves in your calendar, the meeting
 follows the calendar again. Your calendar is never changed.
 
+**A meeting you deleted in Vexa.** It stays deleted: the next polls bring back neither the meeting nor its bot. Only
+that date is deleted. The other dates of a series are planned as before, and an event that moves to another time
+is planned again. In the API, name the meeting: `DELETE /meetings/{id}`, or
+`DELETE /meetings/{platform}/{native_meeting_id}?meeting_id=<id>`. Without the id the newest of your meetings on that
+link is deleted; when there are others on it, the next poll plans that one again. Vexa remembers a deleted date in Redis,
+until an hour after it or until the account is deleted. A meeting deleted while Redis does not answer can come back.
+
 **A meeting you planned yourself on the same link.** When it is for the same time as the event (within
 five minutes), or has no time, the event joins your plan and there is one meeting. When it is for another
 time, both are listed and the link goes to whichever starts first. If that is an event with auto-join on, your

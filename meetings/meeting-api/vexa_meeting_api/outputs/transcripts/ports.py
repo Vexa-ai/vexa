@@ -21,7 +21,7 @@ from __future__ import annotations
 import copy
 import re
 from datetime import datetime
-from typing import Any, AsyncIterator, Callable, Optional, Protocol, runtime_checkable
+from typing import Any, AsyncIterator, Callable, Iterable, Optional, Protocol, runtime_checkable
 
 from vexa_meeting_api.outputs.transcripts.cursor import retracted_key
 
@@ -850,11 +850,22 @@ class TranscriptStore(Protocol):
         ...
 
     async def delete_planned_meeting(
-        self, user_id: int, meeting_id: int, *, account: bool = False
+        self, user_id: int, meeting_id: int, *, account: bool = False, by_user: bool = False
     ) -> Optional[bool]:
         """OWNER-scoped delete of a PLANNED (``idle``/``scheduled``) row. Returns ``True`` on
         delete, ``None`` when the user owns no such row (→ 404), ``False`` when the row is
-        FSM-owned (→ 409). An FSM row is never deletable from here."""
+        FSM-owned (→ 409). An FSM row is never deletable from here. ``by_user``: the person deleted it, so calendar
+        sync does not plan this date of its event again (``deleted_plan_dates``)."""
+        ...
+
+    async def deleted_plan_dates(self, user_id: int, calendar_id: Optional[str], uids: Iterable[str]) -> dict[str, str]:
+        """``{uid: date}`` of the events of one calendar whose plan the person deleted (``meeting/record/deleted_plans.py``).
+        Empty when that cannot be read: the calendar is followed, and the next pass that can read it retires what was
+        planned again meanwhile."""
+        ...
+
+    async def forget_deleted_plans(self, user_id: int) -> None:
+        """Remove what ``deleted_plan_dates`` reads of this person, for the account's delete."""
         ...
 
     async def prepare_completed_artifact_deletion(

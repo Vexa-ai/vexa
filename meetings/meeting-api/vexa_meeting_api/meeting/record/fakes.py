@@ -5,6 +5,7 @@ import json
 import zlib
 from typing import Optional
 
+from vexa_meeting_api.meeting.record import deleted_plans
 from vexa_meeting_api.meeting.record.retained_context import list_fields, observed_names, stated_names
 from vexa_meeting_api.meeting.record.planned_time import keeps_the_users_choice, set_time
 from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
@@ -556,7 +557,7 @@ class InMemoryMeetings:
             m["data"] = {**(m.get("data") or {}),
                          ACCOUNT_ERASED_FIELD: datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}
 
-    async def delete_planned_meeting(self, user_id, meeting_id, *, account=False):
+    async def delete_planned_meeting(self, user_id, meeting_id, *, account=False, by_user=False):
         m = self._meetings.get(meeting_id)
         if m is None or not share_access.deletable(m["user_id"], m.get("data"), user_id, account):
             return None
@@ -564,7 +565,18 @@ class InMemoryMeetings:
         if m["status"] not in ("idle", "scheduled"):
             return False
         del self._meetings[meeting_id]
+        if by_user:
+            self._deleted_plans.update({key: at for key, at, _ in deleted_plans.notes(user_id, m.get("data") or {})})
         return True
+
+    async def deleted_plan_dates(self, user_id, calendar_id, uids):
+        found = {uid: self._deleted_plans.get(deleted_plans.key(user_id, calendar_id, uid)) for uid in uids}
+        return {uid: at for uid, at in found.items() if at}
+
+    async def forget_deleted_plans(self, user_id):
+        mine = [key for key in self._deleted_plans if key.startswith(deleted_plans.prefix(user_id))]
+        for key in mine:
+            del self._deleted_plans[key]
 
     async def prepare_completed_artifact_deletion(
         self, user_id, meeting_id, *, account=False, check_recording=None

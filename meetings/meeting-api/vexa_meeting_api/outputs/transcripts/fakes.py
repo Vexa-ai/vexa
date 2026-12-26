@@ -67,6 +67,8 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings, InMemoryRetentio
         self._redis = redis_client
         self._to_silence: set[int] = set()
         self._refused_in: set[int] = set()
+        # {key: date}: what ``deleted_plans`` notes in Redis.
+        self._deleted_plans: dict[str, str] = {}
 
     async def get_transcript_gaps(self, meeting_id) -> list:
         """Mirror of the real store: the stored ``transcript_gaps`` report of a row, ``[]`` when none."""

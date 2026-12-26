@@ -211,6 +211,18 @@ def test_a_person_without_meetings(world):
     assert len(storage.blobs) == 5
 
 
+def test_what_is_noted_of_the_calendar_meetings_they_deleted_goes_too(world):
+    client, store, storage = world
+    for meeting_id, user in ((41, USER), (50, OTHER)):
+        _add(store, storage, meeting_id, user=user, status="scheduled", scheduled_at="2999-01-01T09:00:00+00:00",
+             calendar_sources=[{"id": "work", "uid": "standup"}])
+        assert client.delete(f"/meetings/{meeting_id}", headers={"x-user-id": str(user)}).status_code == 204
+    assert len(store._deleted_plans) == 2
+    assert _erase(client).status_code == 200
+    (left,) = store._deleted_plans
+    assert left.startswith(f"cal:deleted:{OTHER}:")
+
+
 @pytest.mark.parametrize("status", ["requested", "joining", "awaiting_admission", "active", "stopping"])
 def test_a_bot_in_a_meeting_refuses_all_of_it(world, status):
     client, store, storage = world
