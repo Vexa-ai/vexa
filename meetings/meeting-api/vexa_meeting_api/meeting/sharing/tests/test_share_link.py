@@ -269,6 +269,58 @@ def test_the_two_real_modes_still_mint():
     assert _mint(client, {"mode": "   "}, by_id=mid).status_code == 200
 
 
+@pytest.mark.parametrize("unset", [{}, {"mode": ""}, {"mode": "  "}])
+@pytest.mark.parametrize("by_row", [True, False])
+def test_a_list_of_addresses_without_a_mode_is_a_restricted_share(by_row, unset):
+    client, store, mid = _client_and_row()
+    r = _mint(client, {**unset, "allowed_emails": ["guest@acme.test"]}, by_id=mid if by_row else None)
+    assert r.status_code == 200 and r.json()["mode"] == "restricted"
+    assert store._meetings[mid]["data"]["share_grants"][-1]["mode"] == "restricted"
+
+    def accept(email):
+        return client.post("/transcripts/share/accept", json={"token": r.json()["token"]},
+                           headers={"x-user-id": str(VISITOR), "x-user-email": email}).status_code
+    assert accept("someone@else.test") == 403
+    assert accept("guest@acme.test") == 200
+
+
+@pytest.mark.parametrize("unset", [{}, {"mode": ""}])
+@pytest.mark.parametrize("by_row", [True, False])
+def test_a_list_of_blanks_without_a_mode_is_refused_and_mints_nothing(by_row, unset):
+    client, store, mid = _client_and_row()
+    by_id = mid if by_row else None
+    for blanks in ([""], ["  ", ""]):
+        assert _mint(client, {**unset, "allowed_emails": blanks}, by_id=by_id).status_code == 422
+    assert not store._meetings[mid]["data"].get("share_grants")
+    # A blank beside an address is dropped, and an empty list is a list left out.
+    r = _mint(client, {**unset, "allowed_emails": ["  ", "guest@acme.test"]}, by_id=by_id)
+    assert r.status_code == 200 and r.json()["mode"] == "restricted"
+    assert store._meetings[mid]["data"]["share_grants"][-1]["allowed_emails"] == ["guest@acme.test"]
+    r = _mint(client, {**unset, "allowed_emails": []}, by_id=by_id)
+    assert r.status_code == 200 and r.json()["mode"] == "open"
+
+
+@pytest.mark.parametrize("body", [
+    b'{"mode": "restricted", "allowed_emails": ["guest@acme.test"],}', b"{", b"mode=restricted", b"\xff\xfe",
+    b'["guest@acme.test"]', b'"restricted"', b"7"])
+@pytest.mark.parametrize("by_row", [True, False])
+def test_a_body_that_is_not_a_json_object_is_refused_and_mints_nothing(by_row, body):
+    client, store, mid = _client_and_row()
+    path = f"/meetings/{mid}/share" if by_row else f"/meetings/{PLAT}/{NID}/share"
+    r = client.post(path, content=body, headers={"x-user-id": str(OWNER), "content-type": "application/json"})
+    assert r.status_code == 422, r.text
+    assert not store._meetings[mid]["data"].get("share_grants")
+
+
+@pytest.mark.parametrize("body", [b"", b"  ", b"null", b"{}"])
+@pytest.mark.parametrize("by_row", [True, False])
+def test_an_empty_body_still_mints_the_default_share(by_row, body):
+    client, _store, mid = _client_and_row()
+    path = f"/meetings/{mid}/share" if by_row else f"/meetings/{PLAT}/{NID}/share"
+    r = client.post(path, content=body, headers={"x-user-id": str(OWNER)})
+    assert r.status_code == 200 and r.json()["mode"] == "open"
+
+
 @pytest.mark.parametrize("bad_ttl", ["soon", "1 day", [], {}, True])
 def test_a_non_numeric_ttl_is_a_422_not_a_500(bad_ttl):
     """`int("soon")` raised inside the handler — an unhandled exception on a public route."""
