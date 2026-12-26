@@ -40,7 +40,8 @@ export interface SttOutageOptions {
 
 export class SttOutagePolicy {
   private finalPassSince: number | undefined;
-  private abandoned = false;
+  /** The host waits no longer: the speech still owed is recorded. */
+  abandoned = false;
   /** Ends the wait of each request that sleeps before a retry. */
   private readonly sleeping = new Set<() => void>();
   private readonly missing: MissingRange[] = [];

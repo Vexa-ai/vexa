@@ -15,6 +15,8 @@ function open(maxBufferDuration = 30) {
   const buffer = new GmeetCompatibleBuffer({ sampleRate: RATE, scheduleSubmissions: false, flushOnInputGap: false, maxBufferDuration, now: () => now });
   const sent: number[] = [];
   const said: { text: string; startMs: number; endMs: number }[] = [];
+  const unsaid: number[][] = [];
+  buffer.onAudioWithoutText = (_id, audio, startMs) => unsaid.push([startMs - START, startMs - START + audio.length]);
   buffer.onSegmentReady = (_id, _name, audio) => sent.push(audio.length);
   buffer.onSegmentConfirmed = (_id, _name, text, startMs, endMs) => said.push({ text, startMs, endMs });
   buffer.addSpeaker('a', 'A');
@@ -29,7 +31,7 @@ function open(maxBufferDuration = 30) {
   const answer = (text: string, segments?: { text: string; start: number; end: number }[]) =>
     buffer.handleTranscriptionResult('a', text, segments?.at(-1)?.end, segments);
   const texts = () => said.map((s) => s.text);
-  return { buffer, sent, said, texts, feed, answer };
+  return { buffer, sent, said, unsaid, texts, feed, answer };
 }
 
 {
@@ -79,14 +81,41 @@ function open(maxBufferDuration = 30) {
   assert.equal(sent.length, 1);
 }
 {
-  const { buffer, texts, feed, answer } = open();
+  const { buffer, said, unsaid, feed, answer } = open();
   feed(speech(3000));
   await buffer.requestTranscription('a', true);
   answer('I can do that');
   feed(speech(2000));
   await buffer.flushSpeaker('a', true);
   answer('');
-  assert.deepEqual(texts(), ['I can do that'], 'an empty last answer does not take back what was heard');
+  assert.deepEqual(said, [{ text: 'I can do that', startMs: START, endMs: START + 3000 }],
+    'an empty last answer does not take back what was heard, and the text ends with the audio it heard');
+  assert.deepEqual(unsaid, [[3000, 5000]], 'the audio after it is handed out as without text');
+}
+{
+  const { buffer, said, unsaid, feed, answer } = open(4);
+  const tick = () => (buffer as unknown as { trySubmit(id: string): Promise<void> }).trySubmit('a');
+  feed(speech(5000));
+  await buffer.requestTranscription('a', true);
+  answer('');
+  feed(speech(1000));
+  await tick();
+  assert.deepEqual(said, []);
+  assert.deepEqual(unsaid, [[0, 5000]], 'a window at its longest that was answered with nothing is handed out as without text');
+}
+{
+  const { buffer, said, unsaid, feed, answer } = open();
+  feed(speech(3000));
+  await buffer.requestTranscription('a', true);
+  answer('I can do that');
+  await buffer.requestTranscription('a', true);
+  feed(speech(1000));
+  answer('I can do that');
+  assert.deepEqual(said, [{ text: 'I can do that', startMs: START, endMs: START + 3000 }], 'a confirmed text ends with the audio its answer heard');
+  await buffer.flushSpeaker('a', true);
+  answer('and more');
+  assert.deepEqual(said[1], { text: 'and more', startMs: START + 3000, endMs: START + 4000 });
+  assert.deepEqual(unsaid, []);
 }
 {
   const { buffer, sent, said, feed, answer } = open(4);

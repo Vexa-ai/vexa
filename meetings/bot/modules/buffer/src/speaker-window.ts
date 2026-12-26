@@ -147,7 +147,8 @@ function forgetAnswers(window: SpeakerWindow): void {
 export function dropConfirmedAudio(window: SpeakerWindow, sampleRate: number, segmentEndSec?: number): void {
   let excess = segmentEndSec === undefined
     ? window.totalSamples
-    : Math.min(Math.floor(segmentEndSec * sampleRate), window.totalSamples);
+    // A count of samples turned into seconds comes back a hair under itself: it is not cut one sample short.
+    : Math.min(Math.floor(segmentEndSec * sampleRate + 1e-6), window.totalSamples);
   const last = window.chunks.at(-1);
   if (last) {
     window.totalSamples -= excess;

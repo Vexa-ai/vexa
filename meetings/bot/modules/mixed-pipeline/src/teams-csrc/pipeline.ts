@@ -168,6 +168,12 @@ export class TeamsCsrcGmeetPipeline {
       if (last && text.trim()) last.publishedAfter = true;
       this.rows.confirm(sourceKey, segmentId, text, startMs, endMs, language);
     };
+    this.window.onAudioWithoutText = (sourceKey, audio, startMs) => {
+      const last = this.lastAnswer.get(sourceKey);
+      // Without an answer it was refused, and after `abandon` it was owed: either is recorded already.
+      if (!last || this.outage.abandoned || isMusicMarker(last.text) || !this.holdsVoice(audio)) return;
+      this.recordHeard(startMs, startMs + msOf(audio), last.overSilence.length ? VOICE_TEXT_OVER_SILENCE : VOICE_WITHOUT_TEXT);
+    };
   }
 
   // ── what goes in ──────────────────────────────────────────────────────────────────────────────
@@ -359,8 +365,7 @@ export class TeamsCsrcGmeetPipeline {
       .map(({ start, end }) => [Math.max(0, Math.floor(start * SAMPLE_RATE)), Math.min(last.audio.length, Math.ceil(end * SAMPLE_RATE))])
       .filter(([a, b]) => b > a);
     this.levels.overSilence += spans.reduce((n, [a, b]) => n + b - a, 0);
-    const minRms = this.options.buffer?.silenceRmsThreshold ?? SILENCE_RMS;
-    const voiced = (a: number, b: number) => voicedSeconds(last.audio.subarray(a, b), SAMPLE_RATE, minRms) >= VOICE_WITHOUT_TEXT_SEC;
+    const voiced = (a: number, b: number) => this.holdsVoice(last.audio.subarray(a, b));
     const at = (sample: number) => last.startMs + (sample / SAMPLE_RATE) * 1000;
     if (!last.publishedAfter) {
       if (!isMusicMarker(last.text) && voiced(0, last.audio.length)) {
@@ -369,6 +374,11 @@ export class TeamsCsrcGmeetPipeline {
       return;
     }
     for (const [a, b] of spans) if (voiced(a, b)) this.recordHeard(at(a), at(b), VOICE_TEXT_OVER_SILENCE);
+  }
+
+  /** Whether the audio holds a voice of a second or more. */
+  private holdsVoice(audio: Float32Array): boolean {
+    return voicedSeconds(audio, SAMPLE_RATE, this.options.buffer?.silenceRmsThreshold ?? SILENCE_RMS) >= VOICE_WITHOUT_TEXT_SEC;
   }
 
   /** Stretches of one reason that touch or overlap become one range. */
