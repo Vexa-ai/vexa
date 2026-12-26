@@ -129,7 +129,8 @@ BEGIN
 END$$;
 
 -- A new account's node is filed in a collection its declaration names, which the person may not change. It is allowed only for a node a
--- declaration made, and when the filing gives nobody a right they did not already get from the same declaration.
+-- declaration made, or that this same write makes (its filing is then the first that says so), and when the filing gives nobody a right they
+-- did not already get from the same declaration.
 CREATE FUNCTION core_account_in_why(person uuid, k text, target uuid) RETURNS text LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE d jsonb; tb jsonb; see uuid[]; chg uuid[]; ts uuid[]; was text := current_setting('core.caller', true); g uuid; n uuid; me uuid := public.core_caller();
@@ -171,7 +172,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder = person)
      OR EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = n)
      OR EXISTS (SELECT 1 FROM public.link l WHERE l.dst = n AND l.kind = 1)
-     OR NOT public.core_account_made(person, n) THEN RETURN 'not the account''s node'; END IF;
+     OR NOT (public.core_account_made(person, n) OR public.core_made_here(n)) THEN RETURN 'not the account''s node'; END IF;
   PERFORM set_config('core.caller', person::text, true);
   IF NOT public.core_may_change(n) THEN PERFORM set_config('core.caller', coalesce(was, ''), true); RETURN 'not the account''s node'; END IF;
   PERFORM set_config('core.caller', coalesce(was, ''), true);

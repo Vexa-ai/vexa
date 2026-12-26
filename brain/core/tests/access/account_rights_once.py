@@ -6,7 +6,7 @@ from lc import *
 
 C = Checks(); numbers = {}
 w, op = world("core_rights_once")
-P = person(w, 2, "a person"); Q = person(w, 3, "another person"); M = person(w, 4, "a member of the team")
+P = person(w, 2, "a person"); S = person(w, 5, "a third person"); Q = person(w, 3, "another person"); M = person(w, 4, "a member of the team")
 seed = lambda key: w.run(op, "SELECT id::text FROM core_node_key(%s, %s)", ("group:" + key, J({"kind": "Group", "name": key})))[0][0]
 TEAM, DESK, LATE = map(seed, ("team", "desk", "late"))
 w.join(op, M, TEAM)
@@ -57,6 +57,12 @@ w.link(Q, DESK, MINE, SEE)
 C.add("a right given on it by hand later makes it no declared record", apply_(Q, "calendar", *DECLARED) == 0 and not has(TEAM, MINE, CHANGE) and has(DESK, MINE, SEE))
 OWN = group(w, Q, "Q's own"); B = signed_in(Q, gQ, "shelf", [(OWN, SEE)])
 C.add("nor does a right for a group of the person's own, given as it was made", apply_(Q, "shelf", *DECLARED) == 0 and not has(TEAM, B, CHANGE))
+gS = account(S)
+with As(w.app, S) as c:                                                         # filed by the write that makes it, with no right on it yet
+    F = c.execute("SELECT id::text FROM core_node_space_key(%s, 'calendar', %s)", (gS, J({"kind": "Collection"}))).fetchone()[0]
+    r = c.execute("SELECT core_account_in(%s, 'calendar', %s)", (S, SHARED)).fetchone()[0]
+C.add("a node with no right on it is filed by the write that makes it", r == "filed" and filed(F), r)
+C.add("and its filing says a declaration made it: a declared right reaches it", apply_(S, "calendar", *DECLARED) == 2 and has(TEAM, F, CHANGE), w.rows("SELECT src, kind FROM link WHERE dst = %s", (F,)))
 for f in ("core_account_made(%s, %s)", "core_right_ended(%s, %s, 3::smallint)"):
     r = w.act(P, "SELECT " + f, (P, E)); C.add("the application does not ask %s itself" % f.split("(")[0], "permission denied" in r, r)
 C.add("the record and the links agree", w.one("SELECT count(*) FROM link_replay_diff") == 0)
