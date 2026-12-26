@@ -26,7 +26,6 @@ OWN_GROUP = re.compile(r"group:([A-Z][A-Za-z0-9]{0,63})")          # a Group of 
 
 def read_grants(node, word, where):
     """What these lines say on this object: [(a word of its class, its value)], the older word they stand for, and `groups`"""
-    older, allowed, right = FORMS[word]
     lines = node.elts if isinstance(node, ast.List) else []
     pairs = []
     for line in lines:
@@ -47,6 +46,8 @@ def read_grants(node, word, where):
 
 
 def older_word(pairs, word, where):
+    """The one older word these pairs stand for on this object, and its value"""
+    older, allowed, right = FORMS[word]
     holders = [holder for holder, _ in pairs]
     if word == "Collection":
         fits = all(holder.startswith(("automations:", "automation-identity:")) for holder in holders)
