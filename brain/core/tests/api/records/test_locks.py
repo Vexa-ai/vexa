@@ -265,4 +265,6 @@ C.add("14 · and with that session gone the same write answers 200 (the request'
 # 15 · pool-leader E: /readyz names whether this process leads (has the worker lock)
 with urllib.request.urlopen(client.API + "/readyz", timeout=10) as r: rz = json.loads(r.read())
 C.add("15 · pool-leader E: /readyz carries leader true|false", isinstance(rz.get("leader"), bool), rz)
+C.add("16 · /readyz shows how the last look-up of the tools packages declare went", isinstance(rz.get("tool_lookup"), dict)
+      and rz["tool_lookup"]["failed"] is None and rz["tool_lookup"]["ms"] < 1000, rz.get("tool_lookup"))
 C.done("locks")
