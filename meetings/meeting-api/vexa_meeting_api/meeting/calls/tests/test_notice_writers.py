@@ -6,7 +6,9 @@ import os
 
 import pytest
 
-from vexa_meeting_api.meeting.calls import Calls, end_call_room, one_writer, record_meeting
+from vexa_meeting_api.machinery.infra.single_flight import InProcessLock
+from vexa_meeting_api.meeting.calls import Calls, end, end_call_room, one_writer, record_meeting
+from vexa_meeting_api.meeting.calls.deployment import NOTICES_AT_ONCE
 from vexa_meeting_api.meeting.calls.errors import NoSuchCall
 from vexa_meeting_api.meeting.calls.fakes import InMemoryCallRooms
 from vexa_meeting_api.meeting.calls.join import link, look
@@ -143,6 +145,92 @@ async def test_a_writer_that_hangs_gives_the_notice_back(monkeypatch):
     with pytest.raises(NoticeBusy):
         await call.renew()
     assert await call.calls.lock.try_lock(notice_lock_key(call.room))
+
+
+async def test_a_write_that_lands_after_its_writer_gave_up_does_not_undo_the_end(monkeypatch):
+    """The room service applies a renewal it got before the end, after the end."""
+    call = await _call(InMemoryCallRooms())
+    call.someone_stays()
+    before = dict(call.notice())
+    write, late = call.calls.rooms.update_metadata, [before]
+
+    async def then_the_late_one(room, metadata):
+        await write(room, metadata)
+        if late:
+            await write(room, late.pop())
+
+    monkeypatch.setattr(call.calls.rooms, "update_metadata", then_the_late_one)
+    await call.end()
+    assert not late and call.notice() == {**before, "meeting_id": 41, "ended": True}
+
+
+async def test_a_database_that_does_not_answer_holds_a_writer_no_longer_than_the_wait(monkeypatch):
+    monkeypatch.setattr(one_writer, "WAIT_SEC", 0.02)
+
+    class NoAnswer:
+        async def try_lock(self, key):
+            await asyncio.sleep(60)
+
+    class NoAnswerAtTheEnd(InProcessLock):
+        async def unlock(self, key):
+            await asyncio.sleep(60)
+
+    monkeypatch.setattr(one_writer, "GIVE_BACK_SEC", 0.02)
+    call = await _call()
+    call.someone_stays()
+    call.calls.lock = NoAnswerAtTheEnd()
+    async with asyncio.timeout(2):
+        await call.renew()
+    call.calls.lock = NoAnswer()
+    async with asyncio.timeout(2):
+        with pytest.raises(NoticeBusy):
+            await call.renew()
+        await call.end()
+    assert call.notice()["ended"] is True
+
+
+async def test_a_room_service_that_hangs_holds_the_end_no_longer_than_its_time(monkeypatch):
+    monkeypatch.setattr(end, "END_SEC", 0.05)
+
+    class Hanging(InMemoryCallRooms):
+        async def update_metadata(self, room, metadata):
+            await asyncio.sleep(60)
+
+    call = await _call(Hanging())
+    async with asyncio.timeout(2):
+        await call.end()
+    assert await call.calls.lock.try_lock(notice_lock_key(call.room))
+
+
+async def test_few_writers_hold_a_connection_at_once_and_a_cancelled_one_gives_all_back():
+    held, most = set(), []
+
+    class Counting(InProcessLock):
+        async def try_lock(self, key):
+            held.add(key)
+            most.append(len(held))
+            await asyncio.sleep(0)
+            return await super().try_lock(key)
+
+        async def unlock(self, key):
+            await asyncio.sleep(0)
+            held.discard(key)
+            await super().unlock(key)
+
+    calls = Calls(CFG, InMemoryCallRooms(), Counting())
+
+    async def write(n):
+        async with one_writer.one_writer(calls, f"call-{n:012x}"):
+            await asyncio.sleep(0.005)
+
+    writers = [asyncio.ensure_future(write(n)) for n in range(20)]
+    await asyncio.sleep(0.002)
+    writers[0].cancel()
+    await asyncio.gather(*writers, return_exceptions=True)
+    await asyncio.sleep(0.01)
+    assert max(most) == NOTICES_AT_ONCE and not held
+    for n in range(NOTICES_AT_ONCE):
+        await asyncio.wait_for(calls.turns.acquire(), 1)
 
 
 async def test_a_call_whose_room_is_gone_is_not_named_and_no_room_comes_back():
