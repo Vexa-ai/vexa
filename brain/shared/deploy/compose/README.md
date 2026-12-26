@@ -74,15 +74,12 @@ The list is read at the first install only. A Brain that has Starter takes no Pe
 (`./brain uninstall --yes`, which deletes this one's records, then `install` with the list).
 
 People and the desks are used signed in: what a person makes is kept in their own account, and a person of another account sees
-none of it until they share it. The image that `images.env` names today is older than this text: sign-in by link and records
-kept in one's own account come with the next one. Calls' `extract_records`, which sends in a call recorded elsewhere, needs
-Meetings, which is not here yet (below): without it that one tool is refused.
+none of it until they share it. Calls' `extract_records`, which sends in a call recorded elsewhere, needs Meetings, which is
+not here yet (below): without it that one tool is refused.
 
 ## Sign-in
 
-The page needs sign-in. The image that `images.env` names was made before sign-in by link, so with it `install` says the image
-has none, and the API and `/mcp` take only the operator's token (below). With an image that has it and no Google client, people
-sign in by a link that you print on this machine:
+The page needs sign-in. With no Google client, people sign in by a link that you print on this machine:
 
 ```bash
 ./brain signin-link ada@example.com

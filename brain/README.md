@@ -30,9 +30,6 @@ name its packages before the first install (a brain takes Starter or People and 
 
     BRAIN_PACKAGES="base shell jobs people calls wiki" brain/shared/deploy/compose/brain install you@example.com
 
-The image the compose install names today is older than this text: signing in from the browser by a link, and records kept in
-each person's own account, come with the next one.
-
 Meetings is not part of it: it needs a credential broker beside the brain, and without one its install is refused. Without
 Meetings, Calls' `extract_records`, which sends in a call recorded elsewhere, is refused; the rest of Calls works. People, Calls
 and the desks are used signed in: what a person makes stays in their own account, and a person of another account sees none of it
