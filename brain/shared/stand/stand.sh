@@ -38,7 +38,8 @@ run_one() {
     --shm-size "$SHM" -e POSTGRES_USER=spike -e POSTGRES_PASSWORD=spike -p 127.0.0.1::5432 "$PGIMG" \
     -c shared_buffers="$SB" -c work_mem=16MB -c maintenance_work_mem=1GB -c max_connections=300 \
     -c max_wal_size=8GB -c checkpoint_timeout=20min -c random_page_cost=1.1 -c track_io_timing=on \
-    -c max_parallel_workers_per_gather=2 -c synchronous_commit=${SYNC:-off} $PGARGS >/dev/null
+    -c max_parallel_workers_per_gather=2 -c synchronous_commit=${SYNC:-off} \
+    -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all $PGARGS >/dev/null
   # self-destruct: the container dies after MAXLIFE seconds even if this shell is gone
   ( nohup sh -c "sleep $MAXLIFE; docker rm -fv $C" >/dev/null 2>&1 9>&- & )   # 9>&-: a caller's lock (go.sh) is not held for MAXLIFE
   [ -n "${KEEP:-}" ] || trap "docker rm -fv $C >/dev/null 2>&1 || true" EXIT INT TERM

@@ -134,7 +134,7 @@ def ops():
 STATS = """SELECT toplevel, queryid, regexp_replace(query, '\\s+', ' ', 'g'), calls, shared_blks_hit + shared_blks_read, wal_records FROM pg_stat_statements s
             JOIN pg_database d ON d.oid = s.dbid WHERE d.datname = current_database() AND query NOT LIKE '%%pg_stat_statements%%'"""
 def count():
-    out = {}
+    out = {}; su.execute("SELECT pg_stat_statements_reset()")   # a server without it stops the test here, and says so
     for name, (before, act) in ops().items():
         try:
             for turn in range(2):   # the first turn fills the caches and plans
