@@ -45,6 +45,12 @@ const quiet = () => { /* swallow the fallback log line in unit cases */ };
   await languageAwareTranscribe(auto.stt, createLanguageControl({}), quiet)(PCM);
   check('auto: the call carries no language', auto.calls.length === 1 && auto.calls[0] === undefined, JSON.stringify(auto.calls));
 
+  const named = fakeStt('english');
+  const na = await languageAwareTranscribe(named.stt, createLanguageControl({}), quiet)(PCM);
+  check('auto: a detection reported by English name ("english") reaches the lane as its code', na.language === 'en' && named.calls.length === 1, na.language);
+  const regional = await languageAwareTranscribe(fakeStt('pt-BR').stt, createLanguageControl({}), quiet)(PCM);
+  check('auto: a code reaches the lane as the service wrote it ("pt-BR")', regional.language === 'pt-BR', regional.language);
+
   const forced = fakeStt('fr');
   const tf = languageAwareTranscribe(forced.stt, createLanguageControl({ language: 'de' }), quiet);
   await tf(PCM); await tf(PCM, 'prompt');

@@ -202,6 +202,9 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
   // 'unknown' is the client's no-detection sentinel, not an ISO code — NULL stays honest.
   const langOf = (l: string | undefined): string | undefined =>
     l && l !== 'unknown' ? l : undefined;
+  /** A pin goes back to the service as the request's language, which takes a code, with a region or without
+   *  ("en", "pt-BR"): a language reported by any other name is never pinned. */
+  const canPin = (lang: string): boolean => /^[a-z]{2,3}([-_][a-z\d]{2,8})*$/i.test(lang);
 
   // Each request carries its number back, so several requests for one speaker (a stalled one and the
   // window sent again beside it) are told apart and only the newest valid answer is used.
@@ -263,8 +266,8 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
       // An earlier, shorter window of the same audio, answered late: nothing new.
     } else if (seen.key !== key || pcm.length < seen.samples) {
       // Another turn, or a window whose front has moved on: not the same audio sent again.
-      log(`[gmeet-pipeline] language pin moved for ${channelOf(key)}: ${st.pinned} → ${lang}`);
-      st.pinned = lang; st.doubt = undefined;
+      log(`[gmeet-pipeline] language pin moved for ${channelOf(key)}: ${st.pinned} → ${canPin(lang) ? lang : 'none'}`);
+      st.pinned = canPin(lang) ? lang : undefined; st.streak = 0; st.doubt = undefined;
     } else {
       seen.samples = pcm.length; seen.asked = mine;
     }
@@ -274,7 +277,7 @@ export function createGmeetPipeline(opts: GmeetPipelineOptions): GmeetPipeline {
     if (opts.pinLanguage === false || !r) return;
     const lang = langOf(r.language);
     const words = (r.text || '').trim().split(/\s+/).filter(Boolean).length;
-    if (!lang || words < 3 || (r.language_probability !== undefined && r.language_probability > 0 && r.language_probability < 0.7)) return;
+    if (!lang || !canPin(lang) || words < 3 || (r.language_probability !== undefined && r.language_probability > 0 && r.language_probability < 0.7)) return;
     const st = langs.get(voiceOf(key)) ?? { streak: 0 };
     if (st.pinned) return;
     st.streak = st.last === lang ? st.streak + 1 : 1;
