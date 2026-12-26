@@ -197,6 +197,11 @@ The bot was in the meeting and some lines arrived, but long stretches of speech 
 usual cause is a slow transcription backend: a remote STT can take 15–30 s to answer a few seconds
 of audio.
 
+- Read the bot's `[ROOM]` line, written every minute with numbers only: `people` the page shows besides the bot (Google Meet
+  and Teams), `speaking_marks` it showed, `tracks` and `tracks_live` (not Google Meet), the `frames` of sound that came and how
+  loud the loudest was. `?` means that nothing reported it in that minute. The page passes on only frames above a
+  small loudness, so marks of speech with `frames=0` for several minutes point to a bot that hears nothing; no marks and no
+  frames, to a quiet room.
 - Read the bot's `[COVERAGE]` line (written every minute and when the bot leaves):
   `captured=…s submitted=…s transcribed=…s (…% of captured) no_speech=…s short=…s dropped=…s loudest=… loudest_skipped=…`.
   `transcribed` close to `captured` means nothing was lost. `no_speech` is silence or audio the STT

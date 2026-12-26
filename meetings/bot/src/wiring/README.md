@@ -9,6 +9,7 @@ imports this folder. A file here builds things and connects them. It makes no de
 | `hot-stamp.ts` | Puts what this launch actually ran (`bot_hot`) on every lifecycle event, and sends `active` once more when audio first flows. |
 | `telemetry.ts` | The optional recording of the captured signal, the bot's own log and the final transcript; the log lines a failed meeting reports. |
 | `meeting-health.ts` | What watches a running meeting, and the faults reported on its last event. |
+| `room-line.ts` | One log line a minute, numbers only: people on the page, marks of speech, sound that came. |
 | `language.ts` | The live transcription language and the command that changes it. |
 | `session.ts` | What every kind of session is given and what it hands to the orchestrator. |
 | `session-kind.ts` | The choice between the kinds of session. |

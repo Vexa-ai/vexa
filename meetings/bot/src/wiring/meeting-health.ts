@@ -19,6 +19,7 @@ import {
   audioLevelsReport, createSttFaultReporter, describeGaps, mergeDegraded, transcriptGapsReport, type BotPipeline,
   type MissingRange, type SttFaultReporter,
 } from '../transcription/index.js';
+import { createRoomLine } from './room-line.js';
 
 /** A source that flaps must not grow the list without end; the terminal event carries fewer anyway. */
 const MAX_SOURCE_GAPS = 500;
@@ -52,7 +53,9 @@ export function wireMeetingHealth(inv: Invocation, env: NodeJS.ProcessEnv): Meet
     source: inv.platform === 'teams' ? 'dom-outline' : 'dom-active',
     oneAtATime: inv.platform === 'zoom',
   }) : undefined;
-  const activity = createRemoteAudioActivityTap();
+  const room = createRoomLine(createRemoteAudioActivityTap());
+  const { activity } = room;
+  const stopRoomLine = room.start();
   let engine: BotPipeline | undefined;
   const sourceGaps: MissingRange[] = [];
   let restartCapture: (() => void) | undefined;
@@ -97,6 +100,6 @@ export function wireMeetingHealth(inv: Invocation, env: NodeJS.ProcessEnv): Meet
       return mergeDegraded(recording?.report(), sttFaults.report(), transcriptGapsReport(ranges),
         audioLevelsReport(engine?.audioLevels?.()), again ? { second_entry: again } : undefined);
     },
-    stop: stopDeafLane,
+    stop() { stopRoomLine(); stopDeafLane(); },
   };
 }
