@@ -102,7 +102,7 @@ for kind in ("Collection", "Setup"):
 # ---- 5: the cost
 P = place("Collection")
 for i in range(6): write(A, [o for k in range(500) for o in ({"op": "node", "body": {"kind": "Note", "n": k}, "as": "n%d" % k}, link("n%d" % k, P, "in"))])
-read = []
+w.su.execute("ANALYZE link"); read = []   # as on a brain in use: with nothing known of the table a small one is read whole
 def reads(c, _out):
     read.append(c.execute("SELECT sum(coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0)) FROM pg_stat_xact_all_tables WHERE relname LIKE 'link%'").fetchone()[0])
 r = write(A, [{"op": "node", "body": {"kind": "Note", "name": "one more"}, "as": "n"}, link("n", P, "in")], post=reads)
