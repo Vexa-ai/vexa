@@ -51,6 +51,7 @@ class ModelDoorTest(unittest.TestCase):
     def test_refusals(self):
         for operation, code, reason, error in (
                 ("messages", 409, "budget_exceeded", ListenerRefused), ("chat", 404, "not_found", ListenerRefused),
+                ("chat", 503, "core_unavailable", ListenerRefused), ("chat_tools", 503, "core_unavailable", ListenerRefused),
                 ("web_search", 409, "old_job", ResearchError), ("messages", 409, "unknown words", RuntimeError),
                 ("messages", 500, "budget_exceeded", urllib.error.HTTPError)):
             with self.subTest(operation=operation, code=code, reason=reason), self.assertRaises(error) as raised:

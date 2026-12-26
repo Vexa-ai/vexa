@@ -25,6 +25,7 @@ STOPPED = {
     "bad_model_response": "The answer was cut off or not understood. Check the record, then send this again. If it repeats, report it.",
     "unavailable": "No answer for now. Check the record, then send this again in a few minutes.",
     "no_answer": "No answer for now. Check the record, then send this again in a few minutes.",
+    "core_unavailable": "No answer for now. Check the record, then send this again in a few minutes.",
     "usage_busy": "Busy for now. Check the record, then send this again in a few minutes.",
     "too_many": "Too many calls at once. Check the record, then send this again in a few minutes.",
     "lost_race": "The record changed meanwhile. Check it, then send this again.",

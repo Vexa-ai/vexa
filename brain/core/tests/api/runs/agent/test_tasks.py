@@ -249,6 +249,7 @@ class TaskTest(unittest.TestCase):
                 self.assertEqual(sent[1][1]["next"], STOPPED[code])
                 self.assertIn(" " + code, log.output[0])
                 self.assertNotIn(private, log.output[0] + str(sent))
+        self.assertEqual(STOPPED["core_unavailable"], STOPPED["unavailable"])
         self.assertTrue(all(len(words) <= 200 for words in STOPPED.values()))
 
 
