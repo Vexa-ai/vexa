@@ -19,7 +19,7 @@ const STATIC_DIR = path.join(APP_ROOT, '.next', 'static');
 function normalizeVersion(value) {
   if (!value) return null;
   const text = String(value).trim().replace(/^v/, '');
-  return /^\d+(?:\.\d+)+$/.test(text) ? text : null;
+  return /^\d+(?:\.\d+)+(?:-rc\.\d+)?$/.test(text) ? text : null;
 }
 
 function readVersionFile() {
@@ -31,7 +31,7 @@ function readVersionFile() {
 function readChartAppVersion() {
   const file = path.join(REPO_ROOT, 'meetings', 'shared', 'deploy', 'helm', 'charts', 'vexa', 'Chart.yaml');
   if (!fs.existsSync(file)) return null;
-  const m = fs.readFileSync(file, 'utf-8').match(/^\s*appVersion\s*:\s*['"]?(\d+(?:\.\d+)+)['"]?\s*$/m);
+  const m = fs.readFileSync(file, 'utf-8').match(/^\s*appVersion\s*:\s*['"]?(\d+(?:\.\d+)+(?:-rc\.\d+)?)['"]?\s*$/m);
   return m ? normalizeVersion(m[1]) : null;
 }
 
