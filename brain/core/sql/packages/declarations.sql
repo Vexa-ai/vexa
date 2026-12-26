@@ -246,10 +246,13 @@ SET search_path = pg_catalog, pg_temp AS $$
 -- How many rights that a declaration gave on a new account's records still stand though no declaration in force names them any more: the setup
 -- was ended, or a newer version leaves the right out or gives another kind. They stay by design (core_account_rights); this only counts them.
 -- A right that was ended, or was given again by hand, is not counted. It reads core_declared_right once, and for each row the link by its key,
--- the record's maker by its key, and the few account declarations; no history.
+-- the record's maker by its key, and the few account declarations; no history. A declaration names a right's group by id or, in an older brain,
+-- by the operator's key, as core_account_rights reads it.
 CREATE FUNCTION core_declared_left_count() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WITH named AS MATERIALIZED (
-      SELECT split_part(x.key, ':', 2) AS k, r->>'group' AS holder, r->>'kind' AS kind FROM public.core_declarations() x
+      SELECT split_part(x.key, ':', 2) AS k, CASE WHEN r->>'group' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN r->>'group'
+                    WHEN length(r->>'group') BETWEEN 1 AND 200 AND public.core_operator() IS NOT NULL
+                    THEN public.core_key_id_of(public.core_operator(), r->>'group')::text END AS holder, r->>'kind' AS kind FROM public.core_declarations() x
        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(x.value->'rights') = 'array' THEN x.value->'rights' ELSE '[]' END) r
        WHERE x.key LIKE 'account.new:%'
       UNION ALL

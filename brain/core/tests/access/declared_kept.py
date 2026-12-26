@@ -39,6 +39,11 @@ def land(version, rights, more=()):
 C.add("no declaration is in force: both rights are counted", counted() == 2, counted())
 land(1, [(DESK, "see")], [(TEAM, "change")])
 C.add("both are named, one by a declaration of its own: none is counted", counted() == 0, counted())
+BYKEY = "UPDATE landed_decl SET value = jsonb_set(value, '{rights,0,group}', to_jsonb(%s::text)) WHERE key = 'account.new:calendar'"
+w.su.execute(BYKEY, ("group:desk",))                                            # as a brain from before a declaration named its groups by id
+C.add("a declaration that names the group by its key names the same right: none is counted", counted() == 0, counted())
+w.su.execute(BYKEY, ("group:other",)); C.add("another key names another group: the right is counted", counted() == 1, counted())
+w.su.execute(BYKEY, (DESK,))
 s2 = land(2, [(DESK, "see"), (TEAM, "see")])
 C.add("the newer version names the team with another kind: its right to change is counted", counted() == 1, counted())
 C.add("counting changes nothing", has(TEAM, CHANGE) and has(DESK, SEE))
