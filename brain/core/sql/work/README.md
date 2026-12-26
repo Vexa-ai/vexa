@@ -18,6 +18,9 @@ The worker's machine dies. When the time runs out another worker takes the same 
 An automation acts for the person it belongs to and can do no more than they can. An agent is offered the tools that fit the record
 it has open. What either writes says in the history for which work it was written.
 
+A run of an automation is no record. It waits, runs and ends in a table of its own, so it is in no search and a long history of runs slows
+nothing. Its automation keeps only the last one. How long the others stay is a setting; unset, they all do.
+
 A limit works the same way for both: an operator sets 100 runs, each run is one fact, and the 101st is refused.
 
 ## The tree
@@ -26,6 +29,7 @@ A limit works the same way for both: an operator sets 100 runs, each run is one 
 work/
   README.md            this page
   queue.sql            what is there to do, and who has taken it
+  runs.sql             the runs of automations: each once, and what is kept of them
   worker.sql           who the worker is, and what only it may write
   agent-sessions.sql   what is this agent doing now
   limits.sql           how much may be used, and how much is

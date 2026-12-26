@@ -1,4 +1,4 @@
-"""One worker claims a queued run; it is done, or given back."""
+"""The doors to any queue of records, and the guard a run passes before it begins (the runs themselves: rows.py)."""
 
 import json
 import psycopg
@@ -28,21 +28,10 @@ def claim(caller, a, rid=None, dry=False):
         r = c.execute(take, (qn, a.get("seconds"))).fetchone()
         return {"item": str(r[0]), "lease": str(r[1]), "until": r[2].isoformat()} if r else None
     try: r = requests.once(caller, took, rid, dry, a)
-    except psycopg.Error as e:
-        f = errors.db_fail(e, caller, [qn])
-        f.no_queue = f.status == 404   # the caller sees no such queue: none was made on this brain, or it is not the caller's to see
-        raise f from e
+    except psycopg.Error as e: raise errors.db_fail(e, caller, [qn]) from e
     if not r: return None
-    try: item = records_nodes.get_node(caller, r["item"])
-    except errors.Fail as f:
-        if errors.for_now(f) and not dry: f.claimed = r   # not read now: the caller gives it back at once, not left unrun for its lease
-        raise
+    item = records_nodes.get_node(caller, r["item"])
     return dict(r, body=item["body"], rev=item["rev"])
-
-
-def renew(caller, item, lease, seconds):
-    """The caller's live lease runs on for `seconds` from now. Refused when it is no longer the item's."""
-    with transaction.tx(caller) as c: c.execute("SELECT core_renew(%s, %s, %s)", (item, lease, seconds))
 
 
 def done(caller, a, rid=None, dry=False):
@@ -52,16 +41,6 @@ def done(caller, a, rid=None, dry=False):
         c.execute("SELECT core_done(%s, %s, %s::jsonb)", (item, lease, json.dumps(a.get("result") or {})))
         return {"item": item, "done": True}
     try: return requests.once(caller, fin, rid, dry, a)
-    except psycopg.Error as e: raise errors.db_fail(e, caller, [item]) from e
-
-
-def release(caller, a):
-    """Gives back an item the caller claimed and has not started (core_release): its lease ends at once, so any worker may claim it. No
-    route leads here; the worker calls it when it stops. -> {item, released}; released is false, and nothing is written, when the lease is
-    no longer the caller's live lease on an open item."""
-    item, lease = transaction.U(a.get("item"), "item"), transaction.U(a.get("lease"), "lease")
-    def give(c): return {"item": item, "released": bool(c.execute("SELECT core_release(%s, %s)", (item, lease)).fetchone()[0])}
-    try: return requests.once(caller, give, None, False, a)
     except psycopg.Error as e: raise errors.db_fail(e, caller, [item]) from e
 
 

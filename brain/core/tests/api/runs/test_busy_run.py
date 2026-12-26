@@ -5,7 +5,6 @@ schedule. Run for real in the worker (Queue.run_held, guard, run, step, schedule
            failed; the items of one key keep their order; a process that stops gives the item back; a lost lease leaves it to the run that
            holds it; busy past the last pause, it says so
   end      the item's end refused for now: asked again, so the run is not made twice
-  claim    an item claimed and not read now: given back at once
   step     a step's own reads, a hop included: the step is run again, and writes once
   locks    a step's write while a release of packages keeps the brain-wide locks: made again until it is taken, once
   outside  a request's checks before it is sent and after it came back: asked again, and sent once
@@ -222,13 +221,6 @@ st.flow.done = done_busy
 with quiet(): w.run_held(c, None)
 check("end: the end refused for now is asked again, so the run is not made a second time", len(st.done) == 1 and st.done[0][1].get("ok") is True
       and len(st.log) == 1 and refused == [0], (st.done, st.log, refused))
-
-st, w = world([NOTE]); c = item(st); asked = []
-st.fake.once = lambda caller, fn, rid, dry, a: asked.append(fn.__name__) or {"item": c["item"], "lease": "l", "until": "x"}
-st.busy = {c["item"]: 1}; w.queue = u(0x99)
-try: w.claim_one(); got = None
-except RuntimeError as e: got = isinstance(e.__cause__, Fail) and e.__cause__.status
-check("claim: an item claimed and not read now goes back at once, not held for its lease", got == 503 and asked == ["took"] and st.back == [c["item"]], (got, asked, st.back))
 
 st, w = world([dict(NOTE, body={"kind": "note", "text": {"copy": "prev.n"}})])
 a, b = item(st), item(st)

@@ -37,7 +37,7 @@ runs/
   agent_loop.py      The turns of an agent: ask the model, run the tool it asks for, tell it what came back, until it is done
   agent_step.py      An agent run: one step for every agent, whatever package it comes from
   chain.py           A chain of runs: its id, what it already did, and the loop that stops it
-  claim.py           One worker claims a queued run; it is done, or given back
+  claim.py           The doors to any queue of records, and what is checked before a run begins
   fan_out.py         One run over many records: the records a schedule or a step names, a share at a time
   figures.py         What the loops count and time of themselves, as /readyz shows it
   loading.py         The automations that are live: read, checked, and left out with a reason
@@ -45,6 +45,7 @@ runs/
   outcomes.py        How a run ends: done, nothing to do, refused, or failed and tried again
   queue.py           The queue: runs that wait are taken and done, on several threads of this process
   repeat.py          One step done once for each of many: the linked records or the members of a list its `each` names
+  rows.py            The runs' own table: a run queued, taken, held, ended, and let go when its time is over
   schedules.py       Runs due by the clock, for one record or for each of many
   state.py           What the worker's loops share: who the worker is, its queue and the automations in force
   step_values.py     What a step writes, worked out from its declaration: its fields, its source, its keys; and whether an account's collection may take it
@@ -54,7 +55,7 @@ runs/
   steps_sealed.py    Steps that copy sealed records and check the copies
   steps_totals.py    Steps that write a total over linked records
   triggers.py        Which automations a change starts, and what each is given to read
-  upkeep.py          What time brings on: grants that lapse, records that end with their owner, and the rights connections declare
+  upkeep.py          What time brings on: grants that lapse, records that end with their owner, runs kept long enough, and the rights connections declare
   worker.py          The worker: started with the API, stopped with it
   __init__.py        the folder is a package
 ```

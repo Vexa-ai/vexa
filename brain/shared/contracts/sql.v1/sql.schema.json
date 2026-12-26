@@ -785,6 +785,64 @@
    "sql": "work/queue.sql",
    "writes": []
   },
+  "core_run_claim(integer, boolean)": {
+   "returns": "TABLE(item uuid, lease uuid, until timestamp with time zone, body jsonb, by uuid, at timestamp with time zone)",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/runs.sql"
+  },
+  "core_run_done(uuid, uuid, jsonb)": {
+   "returns": "void",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/runs.sql"
+  },
+  "core_run_queue(uuid, jsonb)": {
+   "returns": "boolean",
+   "caller": "any",
+   "refuses": [
+    "22023"
+   ],
+   "writes": [],
+   "sql": "work/runs.sql"
+  },
+  "core_run_read(uuid)": {
+   "returns": "TABLE(id uuid, automation uuid, body jsonb, by uuid, at timestamp with time zone, ended timestamp with time zone, result jsonb, said jsonb, notes jsonb)",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/runs.sql"
+  },
+  "core_run_release(uuid, uuid)": {
+   "returns": "boolean",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/runs.sql"
+  },
+  "core_run_renew(uuid, uuid, integer)": {
+   "returns": "timestamp with time zone",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/runs.sql"
+  },
+  "core_runs_end(integer)": {
+   "returns": "integer",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/runs.sql"
+  },
+  "core_runs_of(uuid, integer)": {
+   "returns": "TABLE(id uuid, body jsonb, at timestamp with time zone, ended timestamp with time zone, result jsonb, said jsonb, notes jsonb)",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/runs.sql"
+  },
   "core_search(text, integer)": {
    "caller": "any",
    "refuses": [],

@@ -20,7 +20,7 @@ sys.path.insert(0, BRAIN)
 
 from core.api.runs import state
 from core.api.runs import worker
-from core.api.runs import claim
+from core.api.runs import rows
 from core.tests.api.stand_in import stand_in
 import os, signal, subprocess, sys, threading, time, types, uuid
 from core.tests.api import listen_standin
@@ -84,8 +84,8 @@ check("4 refused and raising releases are left to their lease; the rest go on", 
 
 # 5: stop() reaches every worker of the process
 fa, fb = Flow([("m1", "M"), ("m2", "M")]), Flow([("n1", "N"), ("n2", "N")]); wa, wb = mk(fa), mk(fb)
-claim.claim, claim.release = fa.claim, fa.release; wa.claim_one(); wa.claim_one(); claim.claim, claim.release = fb.claim, fb.release; wb.claim_one(); wb.claim_one()
-claim.release = (lambda who, a: (fa if a["item"].startswith("m") else fb).release(who, a))
+rows.claim, rows.release = fa.claim, fa.release; wa.claim_one(); wa.claim_one(); rows.claim, rows.release = fb.claim, fb.release; wb.claim_one(); wb.claim_one()
+rows.release = (lambda who, a: (fa if a["item"].startswith("m") else fb).release(who, a))
 state.INST[:] = [wa, wb]; worker.stop(2.0)
 check("5 stop() gives back the handed items of every worker", fa.rel == [("m2", "L-m2")] and fb.rel == [("n2", "L-n2")] and wa.stop and wb.stop, (fa.rel, fb.rel))
 

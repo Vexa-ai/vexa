@@ -59,7 +59,7 @@ def rec(node, body=None):
     """worker.record as the worker (the path Worker.last_run takes): 'done' or the refusal's status"""
     try: loading.record(WK, node, body or {"kind": "run", "state": "done", "ok": True}, None); return "done"
     except errors.Fail as e: return str(e.status)          # 404 where the worker may not see the node, else 403
-def runs(node): return w.one("SELECT count(*) FROM fact WHERE node = %s AND source = 'worker' AND body->>'kind' = 'run' AND by = %s", (node, WK))
+def runs(node): return w.one("SELECT count(*) FROM fact_all WHERE node = %s AND source = 'worker' AND body->>'kind' = 'run' AND by = %s", (node, WK))
 def may_change(node): return w.run(WK, "SELECT core_may_change(%s)", (node,))[0][0]
 
 LS, LA, LN = setup("live", True)
@@ -88,8 +88,8 @@ C.add("4 the next slot reads page 1's resume cursor back (kept_cursor): value 50
 C.add("4 page 2 goes on from it: its cursors land too", page(2, k1["body"]["value"] + 50 if k1 else None) == ("done", "done"))
 k2 = kept()
 C.add("4 the read-back is now page 2's cursor (value 100)", k2 is not None and k2["body"]["value"] == 100 and k2["body"]["request_id"] == "r2", k2)
-C.add("4 two cursor facts of kind cursor on the Automation, both by the worker",
-      w.one("SELECT count(*) FROM fact WHERE node = %s AND source = 'worker' AND body->>'kind' = 'cursor' AND by = %s", (LA, WK)) == 2)
+C.add("4 of the run's own cursors the newest is kept, by the worker",
+      w.rows("SELECT body->>'request_id' FROM fact_all WHERE node = %s AND source = 'worker' AND body->>'kind' = 'cursor' AND by = %s", (LA, WK)) == [("r2",)])
 
 US, UA, _ = setup("unlanded", False)
 C.add("2 an Automation filed in a Setup that never landed: refused", rec(UA) in ("403", "404") and runs(UA) == 0)
@@ -103,7 +103,7 @@ C.add("2 a cursor fact there: refused too", rec(EA, {"kind": "cursor", "mapping"
 LONE = write([{"op": "node", "body": auto("lone")}])[0]["id"]
 C.add("2 an Automation filed in no Setup: refused", rec(LONE) in ("403", "404") and runs(LONE) == 0)
 C.add("2 a cursor fact there: refused too", rec(LONE, {"kind": "cursor", "mapping": "m1", "value": 1}) in ("403", "404")
-      and w.one("SELECT count(*) FROM fact WHERE node = %s AND source = 'worker'", (LONE,)) == 0)
+      and w.one("SELECT count(*) FROM fact_all WHERE node = %s AND source = 'worker'", (LONE,)) == 0)
 
 def code(caller, sql, p=None):
     try: w.run(caller, sql, p); return "done"

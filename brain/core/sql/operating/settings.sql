@@ -3,6 +3,7 @@
 --   broker_identity       the identity connections are used as; never an operator's
 --   own_hosts             this deployment's own serving host names; no package declares one of them
 --   operator_email        the address the first operator was named by at install
+--   runs_keep_days        how many days a run of an automation is kept after it ended (work/runs.sql); null: every run is kept
 --   write_rules_enforce   the classes of session whose declared write rules decide (access/rules.sql)
 -- The table keeps only what somebody set; a key that is not listed in core_setting_defaults is not a setting.
 SET ROLE core_owner;
@@ -13,6 +14,7 @@ CREATE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fallback jsonb)
     ('broker_identity', 'null'::jsonb),
     ('own_hosts', '[]'::jsonb),
     ('operator_email', 'null'::jsonb),
+    ('runs_keep_days', 'null'::jsonb),
     ('write_rules_enforce', '[]'::jsonb) $$;
 
 -- every core setting: (key, value set, default)
@@ -67,6 +69,10 @@ BEGIN
     IF v <> 'null'::jsonb AND NOT (jsonb_typeof(v) = 'string' AND length(v #>> '{}') <= 254
            AND v #>> '{}' ~ '^[a-z0-9.!#$%&''*+/=?^_`{|}~-]{1,64}@[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$') THEN
       RAISE EXCEPTION 'operator_email is one lowercase address, or null' USING ERRCODE = '22023';
+    END IF;
+  ELSIF k = 'runs_keep_days' THEN
+    IF v <> 'null'::jsonb AND NOT (jsonb_typeof(v) = 'number' AND v #>> '{}' ~ '^[1-9][0-9]{0,3}$') THEN
+      RAISE EXCEPTION 'runs_keep_days is a whole number of days from 1 to 9999, or null' USING ERRCODE = '22023';
     END IF;
   ELSIF k = 'write_rules_enforce' THEN                  -- write-rules-enforce: the classes whose declared rules decide, a list
     IF jsonb_typeof(v) IS DISTINCT FROM 'array' OR jsonb_array_length(v) > 6 OR EXISTS (SELECT 1 FROM jsonb_array_elements(v) x

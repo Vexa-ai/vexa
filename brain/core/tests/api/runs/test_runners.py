@@ -22,7 +22,7 @@ sys.path.insert(0, BRAIN)
 
 from core.api.records import nodes
 from core.api.request import context
-from core.api.runs import claim
+from core.api.runs import rows
 from core.api.runs import state
 from core.api.runs import figures
 from core.api.runs import worker
@@ -79,7 +79,7 @@ def run_one(c):                                                   # the item's r
         LOG.append(("start", item, node, clash, threading.current_thread().name))
     time.sleep(random.uniform(0.001, 0.02))
     with LK: RUNNING.pop(item); LOG.append(("end", item, node, False, None))
-    claim.done(w.wid, {"item": item, "lease": c["lease"], "result": {"ok": True}})
+    rows.done(w.wid, {"item": item, "lease": c["lease"], "result": {"ok": True}})
 w.run_one = run_one
 
 # ---- 1, 2, 3: a mixed backlog over 8 runners --------------------------------------------------------------------------------------
@@ -112,7 +112,7 @@ check("4 the queue empty: every runner idle, no target held, no open event item"
 n0 = state.C["claims"]; c0 = len(QU.claims); calls = [0]
 real = QU.claim
 def counted(caller, a, dry=False): calls[0] += 1; return real(caller, a, dry)
-claim.claim = counted
+rows.claim = counted
 w.kick(); time.sleep(0.2)
 check("4 idle: one kick, one claim (not one per runner)", calls[0] == 1, calls[0])
 
@@ -166,7 +166,7 @@ w.run_one = run_one; del LOG[:]; PEAK[0] = 0
 def slow_one(c):
     time.sleep(0.01); run_one(c)
 w.run_one = slow_one
-QU2 = Queue(); claim.claim = QU2.claim; claim.done = QU2.finish
+QU2 = Queue(); rows.claim = QU2.claim; rows.done = QU2.finish
 ids = [QU2.add("conn") for _ in range(60)]
 MAXW, MAXL, BUSY = [0], [0], []
 w.kick()

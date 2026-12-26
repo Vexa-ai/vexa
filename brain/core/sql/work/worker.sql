@@ -32,9 +32,9 @@ BEGIN
   RETURN made;
 END$$;
 
--- The worker's records. They need change on the item, or an automation carried by a live setup landed on "all", or one that a group's own package
--- carries there. Until the identity
--- exists, the operator writes them.
+-- The worker's records. What a run says is kept with the runs (work/runs.sql), the rest are facts. They need change on the item, a run
+-- of its own, or an automation carried by a live setup landed on "all", or one that a group's own package carries there. Until the
+-- identity exists, the operator writes them, all as facts.
 CREATE FUNCTION core_worker_record(item uuid, body jsonb) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE r bigint;
 BEGIN
@@ -43,7 +43,7 @@ BEGIN
       RAISE EXCEPTION 'worker records are written by the worker only' USING ERRCODE = '42501';
     END IF;
   ELSIF public.core_caller() IS DISTINCT FROM public.core_worker()
-     OR NOT (public.core_may_change(item)
+     OR NOT (public.core_may_change(item) OR EXISTS (SELECT 1 FROM public.run x WHERE x.id = item)
              OR (EXISTS (SELECT 1 FROM public.node n WHERE n.id = item AND public.b2_json(n.body)->>'kind' = 'Automation')
                  AND EXISTS (SELECT 1 FROM public.link l JOIN public.landed d ON d.setup = l.dst
                               WHERE l.src = item AND l.kind = 5 AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = d.setup)
@@ -51,7 +51,8 @@ BEGIN
                                      OR EXISTS (SELECT 1 FROM public.core_place p JOIN public.core_creator c ON c.node = item AND c.holder = p.keeper WHERE p.id = d.scope))))) THEN
     RAISE EXCEPTION 'worker records are written by the worker only' USING ERRCODE = '42501';
   END IF;
-  INSERT INTO public.fact (node, body, source) VALUES (item, body, 'worker') RETURNING id INTO r;
+  IF public.core_worker() IS NOT NULL THEN r := public.core_run_said(item, body); END IF;     -- of a run: work/runs.sql
+  IF r IS NULL THEN INSERT INTO public.fact (node, body, source) VALUES (item, body, 'worker') RETURNING id INTO r; END IF;
   RETURN r;
 END$$;
 

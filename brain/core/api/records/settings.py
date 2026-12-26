@@ -72,7 +72,8 @@ def deploys_broker():
 
 
 def core_setting(key):
-    """one core setting (worker_on, broker_identity, own_hosts, operator_email, write_rules_enforce), its default when unset; None when there is none.
+    """one core setting (worker_on, broker_identity, own_hosts, operator_email, runs_keep_days, write_rules_enforce), its default
+    when unset; None when there is none.
     broker_identity unset: the deploy's (deploys_broker); the setting overrides it, and every reader checks what it gets with core_broker_ok"""
     v = core_settings().get(key)
     if key == "broker_identity" and v is None: return deploys_broker()

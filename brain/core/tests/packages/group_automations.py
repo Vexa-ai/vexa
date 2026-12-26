@@ -59,8 +59,9 @@ def main():
     well = lambda a: isinstance(a, dict) and not a["in_the_way"]
     at_key = lambda place, key: str(w.one("SELECT core_apply_id(core_keeper(%s), NULL, %s)", (place, key)))
     facts = lambda n, k: [str(r[0]) for r in w.rows("SELECT by FROM fact WHERE node = %s AND body->>'kind' = %s ORDER BY id", (n, k))]
-    runs = lambda a: [(r[0], r[1]) for r in w.rows("SELECT body->>'state', (SELECT max(x.body->>'why') FROM fact x WHERE x.node::text = f.body->>'item' AND x.body->>'op' = 'refused') FROM fact f WHERE node = %s AND body->>'kind' = 'run' ORDER BY id", (a,))]
-    work = lambda a: w.one("SELECT count(*) FROM node WHERE b2_json(body)->>'automation' = %s AND b2_json(body)->>'kind' = 'Work'", (a,))
+    runs = lambda a: [(r[0], r[1]) for r in w.rows("SELECT said->>'state', (SELECT max(x->>'why') FROM jsonb_array_elements(notes) x WHERE x->>'op' = 'refused') FROM run WHERE automation = %s AND said IS NOT NULL ORDER BY seq", (a,))]
+    work = lambda a: w.one("SELECT count(*) FROM run WHERE automation = %s", (a,))
+    told_of = lambda who, a: w.run(who, "SELECT count(*) FROM core_last_facts(ARRAY[%s]::uuid[], ARRAY['run'], 100)", (a,))[0][0]
 
     wk = worker.Worker(B.op, tick=1.0); wk.L = types.SimpleNamespace(up=False, leader=True, alone=lambda: True)
     C.add("0 the worker runs here", wk.on() is True, wk.vals); wk.active = True
@@ -84,7 +85,7 @@ def main():
         C.add(part + " and gone through at its time", (facts(one, "seen"), facts(two, "seen")) == ([his[G]], [his[H]]), (facts(one, "seen"), facts(two, "seen"), runs(at_key(G, "automation:%s/round" % low))))
         C.add(part + " an identity sees nothing of the other group", not any(w.run(his[G], "SELECT core_may_see(%s)", (x,))[0][0] for x in (H, two, at_key(H, "collection:%s/inbox" % low), at_key(H, "automation:%s/mark" % low))))
         C.add(part + " nor do its people", not w.run(ben, "SELECT core_may_see(%s)", (one,))[0][0] and not w.run(ana, "SELECT core_may_see(%s)", (two,))[0][0])
-        C.add(part + " its people see that it ran", ("done", None) in runs(at_key(G, "automation:%s/mark" % low)) and w.run(ana, "SELECT count(*) FROM fact WHERE node = %s AND body->>'kind' = 'run'", (at_key(G, "automation:%s/mark" % low),))[0][0] > 0, runs(at_key(G, "automation:%s/mark" % low)))
+        C.add(part + " its people see that it ran", ("done", None) in runs(at_key(G, "automation:%s/mark" % low)) and told_of(ana, at_key(G, "automation:%s/mark" % low)) == 1 and told_of(ben, at_key(G, "automation:%s/mark" % low)) == 0, runs(at_key(G, "automation:%s/mark" % low)))
         if part == "1": G1, H1 = G, H
         else: boxed = his[G]
 

@@ -17,7 +17,7 @@ sys.path.insert(0, BRAIN)
 
 from core.api.records import nodes
 from core.api.request import context
-from core.api.runs import claim
+from core.api.runs import rows
 from core.api.runs import outcomes
 from core.api.runs import queue
 from core.api.runs import state
@@ -57,7 +57,7 @@ class Shared:
             del s.open[a["item"]]; s.ran.append(a["item"])
 
 
-Q = Shared(); claim.claim, claim.done, claim.renew = Q.claim, Q.done, Q.renew
+Q = Shared(); rows.claim, rows.done, rows.renew = Q.claim, Q.done, Q.renew
 nodes.node_or_none = lambda *a, **k: None
 state.EVERYWHERE, state.LEASE_S, state.RENEW_S = True, 0.5, 0.1
 BUSY, CLASH, BY = {}, [], {}
@@ -77,7 +77,7 @@ def process(name, leads):
         time.sleep(random.random() * 0.002)
         if w.dead: time.sleep(3600)                               # the process is gone: it ends nothing
         with LK: BUSY[key] -= 1; BY[c["item"]] = name
-        claim.done(w.wid, {"item": c["item"], "lease": c["lease"], "result": {}})
+        rows.done(w.wid, {"item": c["item"], "lease": c["lease"], "result": {}})
     w.run_one = run_one
     w._nrun = 8; w.start_runners()
     for loop in worker.LOOPS: threading.Thread(target=w.repeat_turns, args=(loop,), daemon=True).start()
@@ -102,8 +102,8 @@ check("the process that does not lead only takes items", b.turns == set() and a.
 
 # one process dies with items in hand
 Q.ran.clear(); BY.clear(); BUSY.clear(); more = ["more%03d" % i for i in range(200)]
-b.dead = True; real = claim.renew
-claim.renew = lambda wid, i, token, seconds: real(wid, i, token, seconds) if HOLD.get(i) != "b" else time.sleep(3600)
+b.dead = True; real = rows.renew
+rows.renew = lambda wid, i, token, seconds: real(wid, i, token, seconds) if HOLD.get(i) != "b" else time.sleep(3600)
 HOLD: dict = {}
 run_b = b.run_one
 def run_dead(c): HOLD[c["item"]] = "b"; time.sleep(3600)          # taken by the dead process: never renewed, never ended
@@ -115,8 +115,8 @@ b.stop = True
 check("its items are taken again and all are done once", wait(lambda: not Q.open, 20) and sorted(Q.ran) == more and set(BY.values()) == {"a"}, (len(Q.open), len(Q.ran), len(HOLD)))
 
 # a run longer than its lease keeps it
-Q.ran.clear(); claim.renew = real
-def long_run(c): time.sleep(1.2); claim.done(a.wid, {"item": c["item"], "lease": c["lease"], "result": {}})
+Q.ran.clear(); rows.renew = real
+def long_run(c): time.sleep(1.2); rows.done(a.wid, {"item": c["item"], "lease": c["lease"], "result": {}})
 a.run_one = long_run; n0 = Q.renewed
 with Q.lk: Q.open["long"] = None
 a.kick()
@@ -134,13 +134,13 @@ def away(*_a): raise RuntimeError("the database is away")
 
 
 def lost_after(renew, seconds):
-    claim.renew = renew
+    rows.renew = renew
     with queue.Kept("w", {"item": "i", "lease": "l"}) as k: return not k.lost and wait(lambda: k.lost, seconds), steps.lease_lost()
 
 
 said = lost_after(refuses, 0.35); check("another run took the item: this one knows at its next renewal", said == (True, True), said)
 said = lost_after(away, 2); check("no renewal for as long as a lease lasts: the same", said == (True, True), said)
-claim.renew = lambda *_a: None
+rows.renew = lambda *_a: None
 with queue.Kept("w", {"item": "i", "lease": "l"}) as k: time.sleep(0.8); said = k.lost, steps.lease_lost()
 check("a renewed one goes on", said == (False, False), said); check("nothing of it stays on the thread", not steps.lease_lost())
 context.LOCAL.run_as = "me"; context.LOCAL.applied = 0; context.LOCAL.kept = types.SimpleNamespace(lost=True)
@@ -157,11 +157,11 @@ class Breaks(worker.Worker):
 
 
 def broken(lost):
-    d = Breaks(); d.lease_end = []; was = nodes.node_or_none, claim.done
+    d = Breaks(); d.lease_end = []; was = nodes.node_or_none, rows.done
     nodes.node_or_none = lambda *_a: {"id": "i", "rev": 1, "body": {"kind": "Work", "automation": "a", "automation_rev": 1, "depth": 1}}
-    claim.done = lambda *_a: d.lease_end.append(1); context.LOCAL.kept = types.SimpleNamespace(lost=lost)
+    rows.done = lambda *_a: d.lease_end.append(1); context.LOCAL.kept = types.SimpleNamespace(lost=lost)
     try: d.run_one({"item": "i", "lease": "l"}); return d.said
-    finally: nodes.node_or_none, claim.done = was; context.LOCAL.kept = None
+    finally: nodes.node_or_none, rows.done = was; context.LOCAL.kept = None
 
 
 said = broken(False), broken(True)
@@ -172,7 +172,7 @@ hook = {"id": "x", "body": {"trigger": {"on": "fact", "kind": "C", "fact_kind": 
 check("a hook's items are ordered by their event, others by their record, a slot by nothing",
       [triggers.order_of(hook, {"node": "n", "on": "fact", "event": 7}), triggers.order_of(hook, {"node": "n", "on": "create"}), triggers.order_of(hook, {"slot": 3})] == ["event:7", "n", None])
 state.EVERYWHERE = False
-check("switched off: one long lease, as one process claims", queue.lease("q") == {"queue": "q", "seconds": 3600})
+check("switched off: one long lease, as one process claims", queue.lease() == {"seconds": 3600})
 c = process("c", False); time.sleep(0.2)
 check("...and a process that does not lead claims nothing", not c.may_claim() and c.turns == set(), c.turns); c.stop = True
 

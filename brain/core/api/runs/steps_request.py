@@ -154,7 +154,7 @@ class RequestSteps:
             # failure.reason: the service's own words
             if isinstance(ans.get("reason"), str) and ans["reason"]: ctx["_outside_reason"] = fact["reason"]
             raise (outcomes.Failed if ans["status"] == "failed" else outcomes.Refused)("broker: %s.%s: %s" % (st["connection"], st["call"], fact["reason"]))
-        if runs_steps.patient(lambda: s.newest(item, "answer", lambda f: f["source"] == "worker" and f["body"].get("request_id") == rid and f["body"].get("status") == "ok")):
+        if runs_steps.patient(lambda: s.answered(item, rid)):
             return ans.get("answer")   # this request was mapped before: a repeat writes nothing
         if mapping: s.write_mapping(ctx, me, mapping, mid, rid, st["connection"], ans.get("answer"), fact, cause, item, person, on, args, aid)
         else: fact["written"] = 0; loading.record(s.wid, item, fact, cause)

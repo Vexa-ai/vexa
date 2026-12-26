@@ -53,7 +53,7 @@ class MappingSteps:
             if k in mapping: raise outcomes.Refused("a map step's mapping has no %s: no request ran, nothing pages, no person" % k)
         rid = str(uuid.uuid5(connections_broker.NS, "map/%s/%s/%d" % (aid, ev, i)))
         # mapped before: nothing again; a failed answer is done again
-        if s.newest(item, "answer", lambda f: f["source"] == "worker" and f["body"].get("request_id") == rid and f["body"].get("status") == "ok"): return
+        if s.answered(item, rid): return
         ok, val = values.value(st["from"], ctx)
         if not ok: val = None   # nothing at `from`: no item carries a key, so nothing is written
         cause = s.wrote(ctx, cause, aid, ctx.get("node") or aid, ["map", mid, ev])

@@ -13,28 +13,29 @@ from core.api.request import context
 from core.api.request import errors
 from core.api.request import postgres
 from core.api.runs import chain as runs_chain
-from core.api.runs import claim
 from core.api.runs import figures
 from core.api.runs import loading
 from core.api.runs import outcomes
+from core.api.runs import rows
 from core.api.runs import state as runs_state
 from core.api.runs import steps as runs_steps
 from core.api.runs import triggers
 
 
 def tick(w):
-    """One turn of the queue loop: looks whether events wait at the queue's head, and wakes a runner when an item was written or named, and
-    every CLAIM_S (RENEW_S when runs are claimed everywhere) for a lease that ran out. The runners take the items."""
+    """One turn of the queue loop: looks whether events wait at the queue's head, and wakes a runner when a run was queued here, and
+    every CLAIM_S (RENEW_S when runs are claimed everywhere) for a lease that ran out. A process that does not lead hears of no run: where runs
+    are claimed everywhere it looks on each turn, one small read of what is open. The runners take the runs."""
     w.waits = w.events_open()
     with w.lk: named, w.queue_named = w.queue_named, False
     if named or w.enq or not w.L.up or time.monotonic() >= w.next_claim:
-        w.enq = False; w.kick(); w.next_claim = time.monotonic() + (runs_state.RENEW_S if runs_state.EVERYWHERE else runs_state.CLAIM_S)
+        w.enq = False; w.kick(); w.next_claim = time.monotonic() + (runs_state.CLAIM_S if not runs_state.EVERYWHERE else runs_state.RENEW_S if w.first else 0)
 
 
-def lease(queue):
+def lease():
     """What a claim asks for. When one process claims, a lease outlasts the longest run (10 steps, 3 tries of 20 s each). When every process
     does, it is short and renewed."""
-    return {"queue": queue, "seconds": runs_state.LEASE_S, "in_order": True} if runs_state.EVERYWHERE else {"queue": queue, "seconds": 3600}
+    return {"seconds": runs_state.LEASE_S, "in_order": True} if runs_state.EVERYWHERE else {"seconds": 3600}
 
 
 NOT_OURS = ("23514", "42501")     # core_renew's refusals: done, or another's lease; not to be seen any more
@@ -56,7 +57,7 @@ class Kept:
     def keep(s):
         while not s.end.wait(runs_state.RENEW_S):
             asked = time.monotonic()
-            try: claim.renew(s.wid, s.c["item"], s.c["lease"], runs_state.LEASE_S); s.until = asked + runs_state.LEASE_S
+            try: rows.renew(s.wid, s.c["item"], s.c["lease"], runs_state.LEASE_S); s.until = asked + runs_state.LEASE_S
             except Exception as e:
                 s.lost = s.lost or getattr(e, "sqlstate", None) in NOT_OURS or time.monotonic() + runs_state.RENEW_S >= s.until
                 if not s.end.is_set(): runs_state.bump("errors"); print("worker: a lease was not renewed (%s)" % type(e).__name__, flush=True)
@@ -108,16 +109,6 @@ class Queue:
             finally:
                 with runs_state.CL: runs_state.RUN["busy"] -= 1
 
-    def say_queue(s, there):
-        """Says once when the worker finds no work queue (worker:queue, which a package makes) and once when it is there again: a brain
-        without that package runs no queued work, and that is no fault to print at every claim. Each such claim is still counted in
-        errors, since a queue the worker no longer sees answers the same"""
-        if getattr(s, "queue_there", True) == there: return
-        s.queue_there = there
-        print("worker: %s" % ("the work queue is there: queued runs are claimed" if there else
-                               "no work queue the worker sees (worker:queue, made by a package; or the worker lost sight of it); nothing is claimed until"
-                               " it sees one"), flush=True)
-
     def may_claim(s):
         """This process may claim now: the last look found it so (s.active) and, while the listener is up, it still holds the lock that
         makes it lead. That is read from memory, so a lock lost between two turns stops the runners at once. With EVERYWHERE the lock is not
@@ -133,13 +124,8 @@ class Queue:
         context.AGENT.v = "worker"
         with s.claim_lk:
             if s.waiting >= runs_state.HELD_MAX: return None   # bounded, so few leases are held unrun
-            try: c = claim.claim(s.wid, lease(s.queue))
-            except errors.Fail as f:
-                if getattr(f, "claimed", None): s.give_back([f.claimed])   # claimed, and its item not read now
-                if getattr(f, "no_queue", False):   # nothing to claim from: said once, and counted at every claim
-                    runs_state.bump("errors"); s.say_queue(False); return None
-                raise RuntimeError("claim: %s %s" % (f.status, f)) from f
-            s.say_queue(True)
+            try: c = rows.claim(s.wid, lease())
+            except errors.Fail as f: raise RuntimeError("claim: %s %s" % (f.status, f)) from f
             if not c: return None
             with runs_state.CL: runs_state.C["claims"] += 1; runs_state.SEEN["claim_at"] = clock.now_text()
             b = records_nodes.body_of(c); inp = b.get("input") if isinstance(b.get("input"), dict) else {}
@@ -218,7 +204,7 @@ class Queue:
         ib = records_nodes.body_of(c) if c.get("body") else {}; cause = cause_of(ib)   # as claimed, until it is read
         try:
             try:
-                it = records_nodes.node_or_none(s.op, item); ib = records_nodes.body_of(it) if it else {}; cause = cause_of(ib)
+                it = c if c.get("by") else records_nodes.node_or_none(s.op, item); ib = records_nodes.body_of(it) if it else {}; cause = cause_of(ib)
                 if it: s.aged(item, it.get("at"))
                 why = s.guard(it, ib)
                 if why:
@@ -247,10 +233,10 @@ class Queue:
         open is claimed again and its whole run made again."""
         a = {"item": item, "lease": lease, "result": res}
         for wait in runs_state.BUSY_WAITS:
-            try: return claim.done(s.wid, a)
+            try: return rows.done(s.wid, a)
             except errors.Fail as f:
                 if not errors.for_now(f) or runs_steps.lease_lost() or not s.pause(wait): raise
-        return claim.done(s.wid, a)
+        return rows.done(s.wid, a)
 
     def aged(s, item, at):
         """An open event item's age counts from when its node was made (/readyz)."""
@@ -267,7 +253,7 @@ class Queue:
         for c in items:
             if until is not None and time.monotonic() > until: break
             try:
-                if claim.release(s.wid, {"item": c["item"], "lease": c["lease"]}).get("released"): n += 1
+                if rows.release(s.wid, {"item": c["item"], "lease": c["lease"]}).get("released"): n += 1
             except Exception: traceback.print_exc()
             with runs_state.CL: s.open_ev.pop(c["item"], None)
         with runs_state.CL: runs_state.C["released"] += n
@@ -308,10 +294,10 @@ class Queue:
         elif time.monotonic() >= s.peek_due:
             s.peek_due = time.monotonic() + runs_state.PEEK_S
             try:
-                with s.claim_lk: c = claim.claim(s.wid, dict(lease(s.queue), seconds=1), dry=True)
+                with s.claim_lk: c = rows.claim(s.wid, dict(lease(), seconds=1), dry=True)
                 h = None
                 if c and not language_triggers.is_slot(records_nodes.body_of(c).get("trigger")):
-                    try: h = datetime.datetime.fromisoformat(str((records_nodes.node_or_none(s.op, c["item"]) or {}).get("at")).replace("Z", "+00:00")).timestamp()
+                    try: h = datetime.datetime.fromisoformat(str((c if c.get("at") else records_nodes.node_or_none(s.op, c["item"]) or {}).get("at")).replace("Z", "+00:00")).timestamp()
                     except (TypeError, ValueError, errors.Fail): h = time.time()   # it waits, whenever it was made
                 s.head = h
             except Exception as e:
@@ -323,15 +309,17 @@ class Queue:
     def again(s, word):
         """Called when declared rights were added: each item an automation refused for that reason word (RIGHTS_WORD) is queued once more
         under a new key, its trigger plus /again-<generation>, with its own input and depth. The run checks everything again, as any run
-        does. The items are found by each automation's newest run facts. -> how many"""
+        does. The items are found by each automation's newest runs. -> how many"""
         gen, n = runs_state.AGAIN[0] + 1, 0   # the count goes on once every item is queued: a pass done again uses the same keys
         for aid, a in list(s.autos.items()):
             last = {}   # per trigger node: the run of its newest event, whose input is still current
-            for f in (records_nodes.node_or_none(s.hand(aid), aid, ["run"]) or {}).get("facts", []):
-                b = f.get("body") if isinstance(f.get("body"), dict) else {}
+            told = [(r["said"], r["body"]) for r in rows.newest_of(s.wid, aid)]   # and those from before the runs had a table
+            told += [(f.get("body"), None) for f in (records_nodes.node_or_none(s.hand(aid), aid, ["run"]) or {}).get("facts", [])]
+            for b, ib in told:
+                b = b if isinstance(b, dict) else {}
                 it = b.get("item")
                 if not it or any(it == x[1] for x in last.values()): continue
-                ib = records_nodes.body_of(records_nodes.node_or_none(s.op, it) or {}) or {}; inp = ib.get("input") if isinstance(ib.get("input"), dict) else {}
+                ib = ib or records_nodes.body_of(records_nodes.node_or_none(s.op, it) or {}) or {}; inp = ib.get("input") if isinstance(ib.get("input"), dict) else {}
                 if ib.get("automation") != aid or not isinstance(ib.get("trigger"), str) or not isinstance(inp.get("event"), int): continue
                 k = inp.get("node")
                 if k in last and last[k][0] >= inp["event"]: continue

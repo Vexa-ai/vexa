@@ -64,6 +64,15 @@ def sources(coll, live):
     return [str(coll)] + sorted(live)
 
 
+def held_by(op, src):
+    """every record filed in src, page after page: a list cut short would lack an automation"""
+    q = {"node": [src], "kind": ["in"], "dir": ["in"], "depth": ["1"], "lim": [str(LIMS["list_nodes"])]}; out = []
+    while True:
+        w = search.walk(op, q); out += w.get("results", [])
+        if not w.get("cursor"): return out
+        q["cursor"] = [w["cursor"]]
+
+
 def installed(op, coll, a):
     """whether load() would list this automation now: a live Setup holds it, and it is filed in one of the sources"""
     ss = setups(op)
@@ -192,12 +201,12 @@ class Loading:
             return   # the last list is kept, as after a failed walk
         out, ns, seen = {}, [], set()
         for src in sources(s.coll, live):
-            try: w = search.walk(s.op, {"node": [src], "kind": ["in"], "dir": ["in"], "depth": ["1"], "lim": [str(LIMS["list_nodes"])]})
+            try: held = held_by(s.op, src)
             except errors.Fail as f:
                 if f.status == 404: continue   # a source that does not exist lists nothing
                 errors.raise_busy(f)
                 return   # any other failure keeps the last list; the guard reads each automation again anyway
-            for r in w.get("results", []):
+            for r in held:
                 if r["id"] in seen: continue
                 seen.add(r["id"]); n = records_nodes.node_or_none(s.op, r["id"])
                 if n and records_nodes.body_of(n).get("kind") == "Automation": ns.append(n)

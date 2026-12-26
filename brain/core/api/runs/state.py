@@ -12,14 +12,14 @@ and what is queued waits. How a run comes about:
      reason, never ended.
   2. The triggers loop reads the stream once per automation identity, AS that identity: an automation is fired only by what its own
      identity may see, never by what the operator may see. The schedules loop looks for slots that came due. Each event or slot gives
-     one work item `in` worker:queue, at a key made from the automation and the trigger, so a repeat, or another process, writes
+     one run in the runs' own table (rows.py), at an id made from the automation and the trigger, so a repeat, or another process, writes
      nothing twice. The item carries its depth (the event's own depth + 1; a person's write is 0) and its chain (below).
   3. The runners claim an item by a lease, check the guard, run the steps, record the run and mark the item done.
 
 Each step runs as run_as, the automation's identity, by the write path every caller uses (core/api/records/batch.py), with core.cause =
 {automation, rev, item, event?, depth, chain} on the transaction. So the database checks it as it checks any caller, and every fact it
-writes says why. Bookkeeping (queue items, leases, run, answer and cursor facts) is written by the worker's own identity, source `worker`
-(core_worker_record).
+writes says why. Bookkeeping (runs, leases, and what core_worker_record says of a run, an answer or a cursor) is written by the worker's own identity
+and kept apart from the records (core/sql/work/runs.sql); an automation's record shows its last run.
 
 THE GUARD (claim.py). An item runs only if all of this holds; else it is finished {refused: why} and nothing runs:
 
@@ -97,6 +97,8 @@ LIM = 500            # events per stream read
 AGAIN = [0, int(time.time())]   # the generation of again(): this process's count and its start, so the keys of each pass are new
 NEXT_DECLARED = [0.0]   # when the upkeep next looks at the rights connections declare (grants.declared_pass)
 NEXT_LIFE = [0.0]          # when the cascade next runs
+NEXT_RUNS = [0.0]          # when runs older than their term are next let go
+RUNS_END_S = 600.0   # and how long after a look that found few (tuning)
 LIFE_ON = [None]   # whether the schema has core_end_cascade(integer): probed once
 READS_PER_TICK = 10   # full stream reads in one turn before the triggers loop pauses; the next turn reads on
 WORK_S, WORK_ITEMS = 5.0, 200   # work(), the drain on the caller's own thread, claims until either is reached

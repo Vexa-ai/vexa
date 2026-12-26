@@ -1,4 +1,4 @@
-"""What time brings on: grants that lapse, records that end with their owner, and the rights connections declare."""
+"""What time brings on: grants that lapse, records that end with their owner, runs kept long enough, and the rights connections declare."""
 
 import time
 
@@ -7,6 +7,7 @@ from core.api.records import keys as records_keys
 from core.api.request import transaction
 from core.api.runs import figures
 from core.api.runs import loading
+from core.api.runs import rows
 from core.api.runs import state as runs_state
 
 
@@ -16,6 +17,8 @@ def tick(w):
     figures.phase("clock", w.clock)
     with w.lk: named, w.ends_named = w.ends_named, False
     figures.phase("lifetime", lambda: w.lifetime(named))
+    if w.wid and time.monotonic() >= runs_state.NEXT_RUNS[0]:
+        runs_state.NEXT_RUNS[0] = time.monotonic() + (0 if rows.let_go(w.wid, runs_state.LIM) >= runs_state.LIM else runs_state.RUNS_END_S)
     if w.active and calls.CFG and time.monotonic() >= runs_state.NEXT_DECLARED[0]:
         runs_state.NEXT_DECLARED[0] = time.monotonic() + runs_state.CLAIM_S
         figures.phase("connections", w.connections_pass)

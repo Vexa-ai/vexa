@@ -62,7 +62,7 @@ C.add("3 core_worker_record as the operator is refused 42501", code(w, ADMIN, "S
 w.run(ADMIN, "INSERT INTO link (src, dst, kind) VALUES (%s, %s, 3)", (WK, N))
 C.add("3 core_worker_record as the worker, on a node it changes, is written by it",
       code(w, WK, "SELECT core_worker_record(%s, '{\"kind\": \"run\"}')", (N,)) == "done"
-      and w.one("SELECT by::text FROM fact WHERE node = %s AND source = 'worker'", (N,)) == WK)
+      and w.one("SELECT by::text FROM fact_all WHERE node = %s AND source = 'worker'", (N,)) == WK)
 su.close(); app.close()
 
 # ---- 7: a stand from load.sh (the fixture path lib.fixture runs): the node, the check, the checksum ------------------------------

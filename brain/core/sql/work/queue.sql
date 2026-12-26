@@ -68,12 +68,21 @@ BEGIN
   END LOOP;
 END$$;
 
+-- The worker of a version before the runs had a table asks here for what waits in worker:queue: core_run_back (work/runs.sql) puts it there.
 CREATE FUNCTION core_claim(queue uuid, seconds int) RETURNS TABLE (item uuid, lease uuid, until timestamptz)
-LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$ SELECT * FROM public.core_claim_next($1, $2, false) $$;
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  PERFORM public.core_run_back(queue);
+  RETURN QUERY SELECT * FROM public.core_claim_next(queue, seconds, false);
+END$$;
 
 -- The same, in order. An earlier item holds the later ones with its "order" for as long as it is open, also while another worker has it.
 CREATE FUNCTION core_claim_in_order(queue uuid, seconds int) RETURNS TABLE (item uuid, lease uuid, until timestamptz)
-LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$ SELECT * FROM public.core_claim_next($1, $2, true) $$;
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  PERFORM public.core_run_back(queue);
+  RETURN QUERY SELECT * FROM public.core_claim_next(queue, seconds, true);
+END$$;
 
 -- Holds the item still, and refuses unless `lease` is its newest, still live, and the caller's own. Anyone who sees the item can read a
 -- lease's id, so knowing it proves nothing: the one who wrote it must be the caller.
@@ -134,7 +143,7 @@ CREATE FUNCTION queue_open_link() RETURNS trigger LANGUAGE plpgsql SECURITY DEFI
 BEGIN
   IF TG_OP = 'INSERT' THEN
     PERFORM 1 FROM public.node n WHERE n.id = NEW.src FOR SHARE;
-    IF NOT public.core_item_done(NEW.src) THEN
+    IF NOT public.core_item_done(NEW.src) AND NOT EXISTS (SELECT 1 FROM public.run r WHERE r.id = NEW.src) THEN   -- a run of work/runs.sql is not queued twice
       INSERT INTO public.queue_open (queue, item) VALUES (NEW.dst, NEW.src) ON CONFLICT DO NOTHING;
     END IF;
   ELSE
@@ -184,6 +193,7 @@ CREATE TRIGGER queue_open_class BEFORE INSERT ON queue_open FOR EACH ROW EXECUTE
 CREATE FUNCTION core_queue_open_rebuilt() RETURNS TABLE (queue uuid, item uuid) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT k.dst, k.src FROM public.link k WHERE k.kind = 5
      AND NOT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = k.src AND f.source = 'queue' AND f.body->>'op' = 'done')
+     AND NOT EXISTS (SELECT 1 FROM public.run r WHERE r.id = k.src)
 $$;
 
 CREATE FUNCTION core_queue_open_diff() RETURNS TABLE (queue uuid, item uuid, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$

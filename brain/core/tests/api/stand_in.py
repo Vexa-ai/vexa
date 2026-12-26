@@ -36,7 +36,7 @@ NAMES = {
         "server/routes": "V1",
     },
     "connections": {"connections/grants": "new_account", "connections/calls": "declared declared=declared_now"},
-    "flow": {"records/changes": "mark top window stream cut part", "runs/claim": "claim done release"},
+    "flow": {"records/changes": "mark top window stream cut part", "runs/rows": "claim done release renew"},
     "limits": {"records/limits": "KEY read"},
     "listen": {"records/listener": "dsn ensure L Listener Waiter"},
     "reads": {"records/search": "walk search", "records/find": "find"},
@@ -45,6 +45,23 @@ NAMES = {
 # what is answered while the object says nothing of groups: a brain where no group has put anything in force
 NO_GROUPS = {("records/changes", "groups_touched"): lambda *a: (False, frozenset()), ("runs/loading", "at_groups"): lambda *a: []}
 _live_ones: set = set()
+
+
+# The runs' table, for a test that has no database: a run is kept among the object's own records, as one of the older form is
+def _queue(wid, automation, body):
+    key = "work:%s/%s" % (automation, body["trigger"])
+    try: made = _module("runs/steps").act(wid, [{"op": "node", "key": key, "body": body, "as": "w"}])
+    except _module("request/errors").Fail as f:
+        if f.status == 409: return False
+        raise
+    return not made[0].get("existing")
+
+
+RUNS = {"queue": _queue, "read": lambda wid, op, item: _module("records/nodes").node_or_none(op, item), "noted": lambda wid, item: None,
+        "newest_of": lambda wid, automation, lim=50: [], "let_go": lambda wid, lim: 0}
+
+
+def _module(file): return importlib.import_module("core.api." + file.replace("/", "."))
 _real: dict = {}      # (module, name) -> what was there before
 
 
@@ -76,7 +93,7 @@ def stand_in(fake):
         if there is None or isinstance(there, types.ModuleType):
             continue
         for file, names in files.items():
-            module = importlib.import_module("core.api." + file.replace("/", "."))
+            module = _module(file)
             for pair in names.split():
                 fixed = pair.endswith("!")      # taken as it is, so another table may name the same function
                 given, _, own = pair.rstrip("!").partition("=")
@@ -86,6 +103,7 @@ def stand_in(fake):
                     _put(module, name, _live(fake, part, given, real))
                 elif hasattr(there, given):
                     _put(module, name, getattr(there, given))
+    for name, value in RUNS.items(): _put(_module("runs/rows"), name, getattr(getattr(fake, "flow", None), name, value))
     if hasattr(fake, "psycopg"):      # the driver's errors, as the test's own
         for name, module in list(sys.modules.items()):
             if name.startswith("core.api.") and hasattr(module, "psycopg"):

@@ -10,5 +10,7 @@ Work is done once, within its bounds, and says who did it. The rules are in [`co
 - `meters.py`: usage counts exactly to the limit with 64 callers at once
 - `claims.py`: work is claimed once, and a long history does not slow a claim
 - `release.py`: whoever claimed an item can give it back
+- `run_worker.py`: the worker itself: an event and a slot run once, after a restart, beside another process, and after one that died
+- `runs.py`: a run is started once, adds nothing to the records, and is let go only after the term an operator set
 - `setup_runs.py`: the worker writes down a run on an automation that only its setup holds
 - `worker.py`: the worker has an identity of its own, made at its first start

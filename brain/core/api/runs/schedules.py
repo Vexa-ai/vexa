@@ -16,6 +16,7 @@ from core.api.runs import chain as runs_chain
 from core.api.runs import figures
 from core.api.runs import loading
 from core.api.runs import outcomes
+from core.api.runs import rows
 from core.api.runs import state as runs_state
 from core.api.runs import steps as runs_steps
 from core.api.runs import triggers
@@ -145,7 +146,7 @@ class Schedules:
 
     def slot_ran(s, aid, b, word, e, starts, at):
         """The slot a run fact b is of: its item's input.slot when the item is of this schedule, else the slot of its time"""
-        ib = records_nodes.body_of(records_nodes.node_or_none(s.op, b["item"]) or {}) if isinstance(b.get("item"), str) and b["item"] != aid else {}
+        ib = records_nodes.body_of(rows.read(s.wid, s.op, b["item"]) or {}) if isinstance(b.get("item"), str) and b["item"] != aid else {}
         inp = ib.get("input") if isinstance(ib.get("input"), dict) else {}
         mine = ib.get("automation") == aid and str(ib.get("trigger", "")).startswith("%s/%s/" % (word, e)) and forms.is_int(inp.get("slot"))
         return inp["slot"] if mine else starts(at)
@@ -233,14 +234,14 @@ class Schedules:
                 if b["state"] == "done" and starts(at) == slot: s.slots[aid] = (e, slot)
                 return
             if not isinstance(b.get("item"), str) or b["item"] == aid: return
-            ib = records_nodes.body_of(records_nodes.node_or_none(s.op, b["item"]) or {}); inp = ib.get("input") if isinstance(ib.get("input"), dict) else {}
+            ib = records_nodes.body_of(rows.read(s.wid, s.op, b["item"]) or {}); inp = ib.get("input") if isinstance(ib.get("input"), dict) else {}
             fi = inp.get("fe")
             if not (ib.get("automation") == aid and str(ib.get("trigger", "")).startswith("%s/%s/" % (word, e)) and forms.is_int(inp.get("slot"))
                     and isinstance(fi, dict)) or inp["slot"] > slot: return
             pos = fi.get("next")
             if inp["slot"] == slot:
                 last = fi.get("last")
-                if isinstance(last, str) and records_nodes.node_or_none(s.op, records_keys.key_id(s.wid, "work:%s/%s/%s/%d/%s" % (aid, word, e, slot, last))): s.slots[aid] = (e, slot)
+                if isinstance(last, str) and rows.read(s.wid, s.op, records_keys.key_id(s.wid, "work:%s/%s/%s/%d/%s" % (aid, word, e, slot, last))): s.slots[aid] = (e, slot)
                 else: pos = fi.get("from")   # stopped halfway: the same share again
             if isinstance(pos, list): s.fe_pos[aid] = tuple(pos)   # none: from the start
         except Exception as x:

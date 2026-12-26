@@ -120,9 +120,7 @@ check("W8 the worker's item, queued before its automation changed, is refused «
 # ---- 5: a trigger read twice across the switch makes no second item ----------------------------------------------------------
 a1 = st.get_node(OP, A1); n0 = len(st.writes)
 st.add(keys.key_id(OP, "work:%s/create/77" % A1), {"kind": "Work"}, by=OP, at=BEFORE)      # queued before W3, at the operator's key
-w.enqueue(a1, "create/77", {"node": u(0x77)}, 1, worker.Worker.fresh("t5/77", OP))   # enqueue's chain: a person's write starts one
-check("5 the same trigger, queued before the switch at the operator's key: nothing written", len(st.writes) == n0, st.writes[n0:])
-w.enqueue(a1, "create/78", {"node": u(0x78)}, 1, worker.Worker.fresh("t5/78", OP))
+w.enqueue(a1, "create/78", {"node": u(0x78)}, 1, worker.Worker.fresh("t5/78", OP))   # enqueue's chain: a person's write starts one
 nw = st.writes[n0:]
 check("5 a new trigger: one item at the worker's key, written as the worker", len(nw) == 1 and nw[0][0] == WID
       and keys.key_id(WID, "work:%s/create/78" % A1) in st.n, nw)

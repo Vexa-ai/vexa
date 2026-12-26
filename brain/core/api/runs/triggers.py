@@ -25,6 +25,7 @@ from core.api.runs import chain as runs_chain
 from core.api.runs import figures
 from core.api.runs import loading
 from core.api.runs import outcomes
+from core.api.runs import rows
 from core.api.runs import state as runs_state
 from core.api.runs import steps as runs_steps
 
@@ -172,14 +173,12 @@ class Triggers:
         # which trigger of a list; the key names the event alone, so two triggers that match one event give one run
         if "t" in a: inp = dict(inp, t=a["t"])
         k = "work:%s/%s" % (a["id"], key); iid = records_keys.key_id(s.wid, k)   # the worker's node at the item's key
-        # the same trigger, queued by the operator before the worker had its own identity
-        if records_nodes.node_or_none(s.op, records_keys.key_id(s.op, k)): return
         # Past the cap the item is not queued, and that is said on the automation and on the chain. An item already queued, met again when a
         # window is read twice, is no new work: it passes and counts nothing.
         # What a group's package starts counts for the group too, whoever set it off.
         by = [chain["by"]] + (["group %s" % a["place"]] if a.get("place") else [])
         full = next((x for x in by if not s.per_minute(x)), None)
-        if full and not records_nodes.node_or_none(s.op, iid):
+        if full and not rows.read(s.wid, s.op, iid):
             why = "cap: %s queued %d work items in the last minute, the Limits record's chain_work_per_minute" % (full, loading.LIMS["chain_work_per_minute"])
             cause = runs_chain.item_cause(a["id"], a["rev"], iid, depth, inp.get("event"), chain)
             runs_state.bump("refused"); s.last_run(a["id"], {"automation_rev": a["rev"]}, iid, "refused", why, None, cause)
@@ -187,19 +186,15 @@ class Triggers:
             return
         body = {"kind": "Work", "automation": a["id"], "automation_rev": a["rev"], "trigger": key, "input": inp, "depth": depth, "chain": chain}
         if runs_state.EVERYWHERE and order_of(a, inp): body["order"] = order_of(a, inp)
-        # A lock_wait on this small write is tried again here, not after a whole turn. The node is at a fixed key, so a second try is the
-        # same write.
+        # A lock_wait on this small write is tried again here, not after a whole turn. A run's id is made from its key, so a second try is
+        # the same write.
         for wait in ENQUEUE_WAITS + (None,):
-            try:
-                r = runs_steps.act(s.wid, [{"op": "node", "key": k, "body": body, "as": "w"}, {"op": "link", "src": "w", "dst": s.queue, "kind": "in"}],
-                        runs_chain.item_cause(a["id"], a["rev"], iid, depth, inp.get("event"), chain))
-                break
+            try: new = rows.queue(s.wid, a["id"], body); break
             except errors.Fail as f:
-                if f.status == 409: return
                 if wait is None or (getattr(f, "extra", None) or {}).get("reason") != "lock_wait" or s.stop: raise
                 time.sleep(wait)
         # a runner claims it
-        if not r[0].get("existing"): runs_state.bump("queued"); s.enq = True; [s.per_minute(x, True) for x in by]; s.kick()
+        if new: runs_state.bump("queued"); s.enq = True; [s.per_minute(x, True) for x in by]; s.kick()
 
     def stop_chain(s, chain, aid, item, node, why, cause):
         """A loud stop: the chain's node (key chain:<id>, the worker's) filed in worker:stops, with a stop fact. A failure here is counted,

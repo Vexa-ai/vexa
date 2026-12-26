@@ -123,9 +123,9 @@ check("every trigger window is read as an automation identity; the operator read
 check("the operator reads no trigger node and walks no scope", not [x for x in LOG["get"] if x[0] == OP and x[1] in (BA, MT, HID, OPONLY)]
       and not [x for x in LOG["walk"] if x[0] == OP and x[1] != COLL], (LOG["get"], LOG["walk"]))
 def place_write(o): return bool(o) and (o[0].get("key") == "worker:place" or (o[0].get("op") == "fact" and (o[0].get("body") or {}).get("kind") == "stream_place"))
-check("the work items are the worker's bookkeeping (written as the worker's identity, in worker:queue); W2: every other write is the stream place",
+check("the work items are the worker's bookkeeping (queued as the worker's identity); W2: every other write is the stream place",
       LOG["writes"] and all(c == WID for c, o in LOG["writes"])
-      and all(any(x.get("op") == "link" and x.get("dst") == QUEUE for x in o) for c, o in LOG["writes"] if not place_write(o))
+      and all(any(str(x.get("key")).startswith("work:") for x in o) for c, o in LOG["writes"] if not place_write(o))
       and len([o for c, o in LOG["writes"] if not place_write(o)]) == 2, [(c, o[0].get("op"), o[0].get("key")) for c, o in LOG["writes"]])
 
 # an identity whose scope it may not see: nothing fires (the scope is walked as run_as)

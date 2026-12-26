@@ -138,7 +138,7 @@ SET search_path = pg_catalog, pg_temp SET enable_sort = off SET enable_increment
       SELECT jsonb_object_agg(k.k, f.b) FROM unnest(fk) k(k), LATERAL (
         SELECT CASE WHEN jsonb_typeof(ff.body) = 'object' THEN ff.body ELSE '{}'::jsonb END
                || jsonb_build_object('at', to_char(ff.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')) AS b
-          FROM public.fact ff
+          FROM public.fact_all ff
          WHERE ff.node = n AND (ff.body ->> 'kind') = k.k
            AND (coalesce(chg, false) OR NOT public.core_fact_change_only(ff.source, ff.body, coalesce(res, '{}'::text[])))
          ORDER BY ff.at DESC, ff.id DESC LIMIT 1) f), '{}'::jsonb)) END

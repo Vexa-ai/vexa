@@ -257,6 +257,44 @@
     {"as": "worker", "call": [0, 0, 0, 0, ["$folder"]], "gives": {"changed": false, "touched": []}},
     {"as": "ben", "call": [0, 0, 0, 0, ["$folder"]], "refuses": "42501"}
   ]},
+  "core_run_queue": {"file": "work/runs.sql", "takes": "automation uuid, body jsonb", "gives": "boolean", "by": "worker", "refuses": ["22023", "42501"], "writes": [], "examples": [
+    {"as": "worker", "call": ["$note", {"kind": "Work", "trigger": "fact/1"}], "gives": true},
+    {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true]], "call": ["$note", {"kind": "Work", "trigger": "fact/1"}], "gives": false},
+    {"as": "worker", "call": ["$note", {"kind": "Work"}], "refuses": "22023"},
+    {"as": "olga", "call": ["$note", {"kind": "Work", "trigger": "fact/1"}], "refuses": "42501"}
+  ]},
+  "core_run_claim": {"file": "work/runs.sql", "takes": "seconds integer, in_order boolean", "gives": "TABLE(item uuid, lease uuid, until timestamp with time zone, body jsonb, by uuid, at timestamp with time zone)", "by": "worker", "refuses": ["42501"], "writes": ["fact"], "examples": [
+    {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true]], "call": [60, false], "gives": [{"item": "?", "lease": "?", "until": "?", "body": {"kind": "Work", "trigger": "fact/1"}, "by": "$worker"}]},
+    {"as": "worker", "call": [60, true], "gives": []},
+    {"as": "anna", "call": [60, false], "refuses": "42501"}
+  ]},
+  "core_run_renew": {"file": "work/runs.sql", "takes": "item uuid, lease uuid, seconds integer", "gives": "timestamp with time zone", "by": "worker", "refuses": ["23514", "42501"], "writes": [], "examples": [
+    {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true], ["core_run_claim", [60, false], [{"item": "?run", "lease": "?lease"}]]], "call": ["?run", "?lease", 600], "gives": "?"},
+    {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true], ["core_run_claim", [60, false], [{"item": "?run", "lease": "?lease"}]]], "call": ["?run", "$note", 600], "refuses": "23514"},
+    {"as": "olga", "call": ["$job", "$note", 600], "refuses": "42501"}
+  ]},
+  "core_run_done": {"file": "work/runs.sql", "takes": "item uuid, lease uuid, result jsonb", "gives": "void", "by": "worker", "refuses": ["23514", "42501"], "writes": ["fact"], "examples": [
+    {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true], ["core_run_claim", [60, false], [{"item": "?run", "lease": "?lease"}]]], "call": ["?run", "?lease", {"ok": true}], "gives": null},
+    {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true], ["core_run_claim", [60, false], [{"item": "?run", "lease": "?lease"}]]], "call": ["?run", "$note", {"ok": true}], "refuses": "23514"},
+    {"as": "olga", "call": ["$job", "$note", {}], "refuses": "42501"}
+  ]},
+  "core_run_release": {"file": "work/runs.sql", "takes": "item uuid, lease uuid", "gives": "boolean", "by": "worker", "refuses": ["42501"], "writes": ["fact"], "examples": [
+    {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true], ["core_run_claim", [60, false], [{"item": "?run", "lease": "?lease"}]]], "call": ["?run", "?lease"], "gives": true},
+    {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true], ["core_run_claim", [60, false], [{"item": "?run", "lease": "?lease"}]]], "call": ["?run", "$note"], "gives": false},
+    {"as": "olga", "call": ["$job", "$note"], "refuses": "42501"}
+  ]},
+  "core_run_read": {"file": "work/runs.sql", "takes": "item uuid", "gives": "TABLE(id uuid, automation uuid, body jsonb, by uuid, at timestamp with time zone, ended timestamp with time zone, result jsonb, said jsonb, notes jsonb)", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true], ["core_run_claim", [60, false], [{"item": "?run", "lease": "?lease"}]]], "call": ["?run"], "gives": [{"id": "?run", "automation": "$note", "body": {"kind": "Work", "trigger": "fact/1"}, "ended": null}]},
+    {"as": "olga", "call": ["$note"], "gives": []}
+  ]},
+  "core_runs_of": {"file": "work/runs.sql", "takes": "automation uuid, lim integer", "gives": "TABLE(id uuid, body jsonb, at timestamp with time zone, ended timestamp with time zone, result jsonb, said jsonb, notes jsonb)", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "worker", "first": [["core_run_queue", ["$note", {"kind": "Work", "trigger": "fact/1"}], true]], "call": ["$note", 10], "gives": [{"id": "?", "body": {"kind": "Work", "trigger": "fact/1"}, "ended": null}]},
+    {"as": "anna", "call": ["$note", 10], "gives": []}
+  ]},
+  "core_runs_end": {"file": "work/runs.sql", "takes": "lim integer", "gives": "integer", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": [100], "gives": 0},
+    {"as": "olga", "call": [100], "refuses": "42501"}
+  ]},
   "core_erase_hooks": {"file": "records/erase.sql", "takes": "", "gives": "TABLE(node uuid, hook text)", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "anna", "call": [], "gives": []}
   ]},
@@ -277,10 +315,10 @@
     {"as": "olga", "call": ["$olga"], "gives": false}
   ]},
   "core_setting_defaults": {"file": "operating/settings.sql", "takes": "", "gives": "TABLE(key text, fallback jsonb)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [], "gives": [{"key": "worker_on", "fallback": true}, {"key": "broker_identity", "fallback": null}, {"key": "own_hosts", "fallback": []}, {"key": "operator_email", "fallback": null}, {"key": "write_rules_enforce", "fallback": []}]}
+    {"as": "anna", "call": [], "gives": [{"key": "worker_on", "fallback": true}, {"key": "broker_identity", "fallback": null}, {"key": "own_hosts", "fallback": []}, {"key": "operator_email", "fallback": null}, {"key": "runs_keep_days", "fallback": null}, {"key": "write_rules_enforce", "fallback": []}]}
   ]},
   "core_settings": {"file": "operating/settings.sql", "takes": "", "gives": "TABLE(key text, value jsonb, fallback jsonb)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [], "gives": [{"key": "broker_identity", "value": null, "fallback": null}, {"key": "operator_email", "value": "olga@example.test", "fallback": null}, {"key": "own_hosts", "value": null, "fallback": []}, {"key": "worker_on", "value": null, "fallback": true}, {"key": "write_rules_enforce", "value": null, "fallback": []}]}
+    {"as": "anna", "call": [], "gives": [{"key": "broker_identity", "value": null, "fallback": null}, {"key": "operator_email", "value": "olga@example.test", "fallback": null}, {"key": "own_hosts", "value": null, "fallback": []}, {"key": "runs_keep_days", "value": null, "fallback": null}, {"key": "worker_on", "value": null, "fallback": true}, {"key": "write_rules_enforce", "value": null, "fallback": []}]}
   ]},
   "core_setting_get": {"file": "operating/settings.sql", "takes": "k text", "gives": "jsonb", "by": "operator", "refuses": ["22023", "42501"], "writes": [], "examples": [
     {"as": "olga", "call": ["worker_on"], "gives": {"key": "worker_on", "value": true, "default": true}},

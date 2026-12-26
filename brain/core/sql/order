@@ -19,6 +19,7 @@ records/history.sql
 records/keys.sql
 access/joining.sql
 work/worker.sql
+work/runs.sql
 access/lost-rights.sql
 records/erase.sql
 access/saved.sql

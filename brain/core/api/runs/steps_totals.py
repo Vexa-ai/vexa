@@ -11,6 +11,7 @@ from core.api.request import errors
 from core.api.runs import fan_out
 from core.api.runs import loading
 from core.api.runs import outcomes
+from core.api.runs import rows
 from core.api.runs import steps as runs_steps
 
 REDUCE_BATCH = 50   # ids in one read of linked nodes: records/nodes.py NODES_MAX
@@ -128,6 +129,12 @@ class TotalSteps:
             if got.get("unread"): raise outcomes.Refused("the linked nodes are more than one step reads (unread)")
             for x in got.get("nodes") or []: out[x["id"]] = "ended" if x.get("ended") else records_nodes.body_of(x)
         return [out.get(i) for i in ids if out.get(i) != "ended"]
+
+    def answered(s, item, rid):
+        """This run kept an ok answer to the request rid: its writes were made, and are not made again"""
+        said = rows.noted(s.wid, item)
+        if said is not None: return any(b.get("kind") == "answer" and b.get("request_id") == rid and b.get("status") == "ok" for b in said)
+        return bool(s.newest(item, "answer", lambda f: f["source"] == "worker" and f["body"].get("request_id") == rid and f["body"].get("status") == "ok"))
 
     def newest(s, nid, kind, pred, caller=None):
         n = records_nodes.node_or_none(caller or s.hand(nid), nid, [kind])   # read as the operator, unless only the node's writer sees it
