@@ -27,8 +27,9 @@ alone, not a node anyone else may change, see or is a member of, and keeps, with
 declared erase.keep:<Kind>. The erase receipt stops the person's cookies at once (records/erase.py). A fault is one log line; that
 entry is tried again after RETRY_FIRST seconds, then after twice as long each time, RETRY_MOST at the longest.
 A delete that failed TELL_AFTER times is told on the queue node, where the operator reads it (delete-failing {person, hash, tries,
-error}), and once a day after that while it fails. The log names a delete by its start's hash, which the queue node has, and nobody's id. Of two processes that sweep one entry one erases and the other leaves it
-(records/erase.py stopped_first); an erase whose process died is taken up again once its stop is too old.
+error}), and once a day after that while it fails. The log names a delete by its start's hash, which the queue
+node has, and has nobody's id. Of two processes that sweep one entry one erases and the other leaves it (records/erase.py
+stopped_first); an erase whose process died is taken up again once its stop is too old.
 
 The fast mark: the record at the marker's own key FAST_KEY (node id key_id(<marker>, FAST_KEY)), {"kind": "FastDelete",
 "persons": [<person id>, ...]} (a person's first id: the mark follows that sign-in to each next generation, admit.after_erase), where the
@@ -75,8 +76,8 @@ OPEN_DUES = ("SELECT max(body->>'person') FILTER (WHERE body->>'kind' = 'delete-
              "GROUP BY body->>'hash' HAVING bool_or(body->>'kind' = 'delete-due') "
              "AND NOT bool_or(body->>'kind' IN ('delete-off', 'delete-done'))")
 # the deletes a person started in the last day, cancelled ones too, as the queue has them, and the last one's hash
-STARTS = ("SELECT count(DISTINCT body->>'hash'), (array_agg(body->>'hash' ORDER BY id DESC))[1] FROM fact WHERE node = %s::uuid AND source = %s AND by = %s::uuid "
-          "AND body->>'kind' = 'delete-due' AND body->>'person' = %s AND at > now() - interval '1 day'")
+STARTS = ("SELECT count(DISTINCT body->>'hash'), (array_agg(body->>'hash' ORDER BY id DESC))[1] FROM fact "
+          "WHERE node = %s::uuid AND source = %s AND by = %s::uuid AND body->>'kind' = 'delete-due' AND body->>'person' = %s AND at > now() - interval '1 day'")
 # the marker's record as it is now, and the change record of its current revision: when it was written, and in which run or tool session
 MARK = ("SELECT n.by, n.body, n.rev, f.at, f.body->'cause' FROM node n LEFT JOIN LATERAL (SELECT at, body FROM fact WHERE node = n.id "
         "AND source = 'core' AND body->>'op' IN ('node.create', 'node.edit') AND body->>'rev' = n.rev::text ORDER BY id DESC LIMIT 1) f ON true "

@@ -114,7 +114,8 @@ if os.environ.get("BRAIN_DSN"):
         C.add("database: a stop too old does not", s is False and last[1] is True and last[2] > erase.STOP_MINUTES * 60, (s, last))
         read(("begin", 1))
         with db.transaction():
-            db.execute("SELECT pg_sleep(2)"); age, began = db.execute(erase.LAST_STOP, (ME,)).fetchone()[2], db.execute("SELECT extract(epoch FROM now() - at)::float8 FROM pg_temp.fact").fetchone()[0]
+            db.execute("SELECT pg_sleep(2)"); age = db.execute(erase.LAST_STOP, (ME,)).fetchone()[2]
+            began = db.execute("SELECT extract(epoch FROM now() - at)::float8 FROM pg_temp.fact").fetchone()[0]
         C.add("database: the time a transaction waited counts in the stop's age", age - began >= 1.9, (age, began))
         db.execute("DROP TABLE pg_temp.fact")
 else:
