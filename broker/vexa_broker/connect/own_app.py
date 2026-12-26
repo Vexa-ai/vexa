@@ -11,7 +11,7 @@ says which addresses are the provider's, by how they end; any other is refused, 
   own-<record id>  {kind: oauth, owner, spec, hash, group, group_name, client: {client_id, client_secret, at},
                     tokens: {access_token, refresh_token, expires_at, scope, renewed_at, lives} | null, state: pending|connected|needs_reconnect, at,
                     generation: new with every other app or address, and with a start after an end}
-  own-state-<sha256(state)>  {rid, actor, verifier, at}   one use, 600 s, the person who started it
+  own-state-<sha256(state)>  {rid, actor, verifier, at, generation}   one use, 600 s, the person who started it, for the agreement they started it under
 
   POST /api/own/{rid}/view        an oauth record gains kind "oauth", the provider's endpoints and calls, and the kept client id
   POST /api/own/{rid}/connect     {client_id, client_secret, group, group_name, hash}: kept, answered {status: authorize, authorize_url}
@@ -339,16 +339,17 @@ class OwnOAuth:
         redirect = self.redirect()
         if not redirect:
             raise Refused("not_configured")
-        self._keep_app(rid, owner, spec, p, (cid, secret, group, gname, seen), who)
+        generation = self._keep_app(rid, owner, spec, p, (cid, secret, group, gname, seen), who)
         state = STATE_PREFIX + secrets.token_urlsafe(32)
         verifier = secrets.token_urlsafe(64)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         self._remember_state(state, owner)
-        self.b.store.put(_state_path(state), {"rid": rid, "actor": owner, "verifier": verifier, "at": time.time()})
+        self.b.store.put(_state_path(state), {"rid": rid, "actor": owner, "verifier": verifier, "at": time.time(), "generation": generation})
         url = providers.authorize(p, {"client_id": cid}, redirect, state, challenge)
         return {"status": "authorize", "authorize_url": url, "title": p["title"]}
 
-    def _keep_app(self, rid: str, owner: str, spec: dict, p: dict, fields: tuple, person: dict) -> None:
+    def _keep_app(self, rid: str, owner: str, spec: dict, p: dict, fields: tuple, person: dict) -> Optional[str]:
+        """the app kept under this record; answers the generation of the agreement"""
         cid, secret, group, gname, seen = fields
         with self.k._lock:
             rec = self.b.store.get("own-" + rid)
@@ -365,15 +366,14 @@ class OwnOAuth:
             same = here and d["client"]["client_id"] == cid and d["client"]["client_secret"] == secret
             ix["c"][rid] = [owner, group, p["host"]]          # the index first: a kept secret is never left out of it
             self.b.store.put(ok.INDEX, ix)
-            kept = {
-                "kind": "oauth", "owner": owner, "spec": spec, "hash": seen, "group": group, "group_name": gname,
-                "client": {"client_id": cid, "client_secret": secret, "at": d["client"]["at"] if same else int(self.k.clock())},
-                "tokens": d.get("tokens") if same else None, "state": d.get("state", "pending") if same else "pending",
-                "generation": d.get("generation") if same else uuid.uuid4().hex,
-                "at": d.get("at", int(self.k.clock())) if d else int(self.k.clock())}
-            self.b.store.put("own-" + rid, kept)
-            if d is not None and not same:
-                self.revoke(d, "app_changed")                 # at the address they were given for
+            now = int(self.k.clock())
+            as_it_was = {k: d.get(k) for k in ("client", "tokens", "state", "generation")} if same else {
+                "client": {"client_id": cid, "client_secret": secret, "at": now}, "tokens": None, "state": "pending", "generation": uuid.uuid4().hex}
+            self.b.store.put("own-" + rid, {"kind": "oauth", "owner": owner, "spec": spec, "hash": seen, "group": group, "group_name": gname,
+                                            **as_it_was, "at": (d or {}).get("at", now)})
+            if d is not None and not (here and d["client"]["client_id"] == cid):
+                self.revoke(d, "app_changed")                 # at the address they were given for. Not for a new secret of the same app: the
+        return as_it_was["generation"]                        # service may end with them what the person has through that app elsewhere
 
     def _remember_state(self, state: str, actor: str) -> None:
         with self._lock:
@@ -400,6 +400,8 @@ class OwnOAuth:
             d = kept.data if kept else None
             if not d or d.get("kind") != "oauth" or d.get("owner") != owner:
                 raise Refused("not_found")
+            if data.get("generation") != d.get("generation"):
+                raise Refused("changed")                              # begun before an end, another app or another address: its code goes nowhere
             self._as_agreed(rid, d)                                   # the record now: gone, revoked or changed, and nothing
             p = provider_of(d["spec"])
             if p is None:                                             # no longer on the list since the sign-in began

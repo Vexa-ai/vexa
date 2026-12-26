@@ -5,6 +5,8 @@ from __future__ import annotations
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+import threading
+
 import pytest
 
 from test_own_keys import ME, service, world  # noqa: F401
@@ -373,3 +375,74 @@ def test_a_call_that_waited_while_another_address_was_agreed_goes_nowhere(world,
     with pytest.raises(Refused, match="changed"):
         keys.oauth._fresh(rid, oo.provider_of(old["spec"]), old["hash"])
     assert len(crm.asked) == asked
+
+
+def test_a_consent_begun_before_an_end_or_another_address_is_not_taken(world, crm):  # noqa: F811
+    """the code of the first consent would go, with its verifier, where the person agreed to something else since"""
+    rid, first = _on_the_way(world)
+    world.own_keys.disconnect(rid, ME, HUMAN)
+    _connect(world, rid, client="made-up-client")
+    asked = len(crm.asked)
+    assert _callback(world, first).json().get("status") != "connected"
+    second = parse_qs(urlsplit(_connect(world, rid, client="made-up-client").json()["authorize_url"]).query)["state"][0]
+    world.core_.records[rid][0]["body"] = _record(SANDBOX)
+    _connect(world, rid, client="made-up-client")
+    assert _callback(world, second).json().get("status") != "connected"
+    assert len(crm.asked) == asked
+
+
+def test_two_consents_of_one_agreement_are_both_good(world, crm):  # noqa: F811
+    rid, first = _on_the_way(world)
+    _connect(world, rid, client="made-up-client")
+    assert _callback(world, first).json()["status"] == "connected"
+
+
+def test_a_new_secret_of_the_same_app_takes_nothing_back(world, crm):  # noqa: F811
+    rid = _signed_in(world)
+    world.own_keys.oauth.revoke_inline = True
+    assert _connect(world, rid, client="made-up-client", secret="another-made-up-secret").json()["status"] == "authorize"
+    assert world.broker_.store.get("own-" + rid).data["tokens"] is None
+    assert not [path for _, path, *_ in crm.asked if path.endswith("revoke")]
+
+
+def test_one_ended_record_that_cannot_be_read_does_not_keep_the_others(world, crm, monkeypatch):  # noqa: F811
+    rids, store = [_signed_in(world), _signed_in(world, SANDBOX)], world.broker_.store
+    world.core_.records.clear()
+    get = store.get
+    first = next(iter(world.own_keys._index()["c"]))
+    monkeypatch.setattr(store, "get", lambda path, **k: (_ for _ in ()).throw(StoreUnavailable("integrity")) if path == "own-" + first else get(path, **k))
+    assert world.own_keys.tick() == 1
+    assert list(world.own_keys._index()["c"]) == [first] and get("own-" + next(r for r in rids if r != first)) is None
+
+
+def test_the_look_and_the_write_are_one(world, crm, monkeypatch):  # noqa: F811
+    """an end that comes between them waits: without the lock a renewed token would be written after it"""
+    rid, store = _signed_in(world), world.broker_.store
+    rec, put, others = store.get("own-" + rid), store.put, []
+
+    def between(path, data, **k):
+        if path == "own-" + rid and not others:
+            others.append(threading.Thread(target=world.own_keys.disconnect, args=(rid, ME, HUMAN)))
+            others[0].start()
+            others[0].join(0.3)
+            assert others[0].is_alive() and store.get("own-" + rid) is not None
+        return put(path, data, **k)
+    monkeypatch.setattr(store, "put", between)
+    assert world.own_keys.oauth._put_if_same(rid, rec, {"state": "connected", "group_name": "x"})
+    others[0].join(5)
+    assert store.get("own-" + rid) is None
+
+
+def test_a_core_that_does_not_answer_costs_a_quiet_sign_in_no_hour(world, crm, monkeypatch):  # noqa: F811
+    rid, fetch = _signed_in(world), world.own_keys.source.fetch
+    _later(world, WEEK + 60)
+    monkeypatch.setattr(world.own_keys.source, "fetch", lambda *a, **k: (_ for _ in ()).throw(Failed("core")))
+    world.own_keys.oauth.renew_quiet()
+    assert crm.n == 1
+    monkeypatch.setattr(world.own_keys.source, "fetch", fetch)
+    world.own_keys.oauth.renew_quiet()
+    assert crm.n == 2 and store_token(world, rid) == "made-up-refresh-2"
+
+
+def store_token(world, rid):  # noqa: F811
+    return world.broker_.store.get("own-" + rid).data["tokens"]["refresh_token"]

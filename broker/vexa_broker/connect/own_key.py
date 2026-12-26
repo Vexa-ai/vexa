@@ -804,8 +804,12 @@ class OwnKeys:
             except Failed:
                 continue
             if node is None or node.get("by") != owner or _ended(states, owner):
-                with self._lock:
-                    self._drop(self._index(), [rid])
+                try:
+                    with self._lock:
+                        self._drop(self._index(), [rid])
+                except Exception as e:  # noqa: BLE001 — one that cannot be read or deleted now is tried in the next pass; said by kind only
+                    log_event("own_end_fault", level="warning", fields={"kind": type(e).__name__})
+                    continue
                 self.b.audit({"actor": owner, "session": "follower", "role": "broker"}, rid, "own.end",
                              "gone" if node is None else "revoked")
                 n += 1
