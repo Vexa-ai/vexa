@@ -498,10 +498,11 @@ C.add("core_verify runs its one report: every check named, synchronous_commit in
 C.add("core_verify connects at most once (CONNECTION LIMIT 1) and holds no other role", one("SELECT rolconnlimit FROM pg_roles WHERE rolname = 'core_verify'") == 1
       and one("SELECT count(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member WHERE r.rolname = 'core_verify'") == 0)
 # ---------- (core/sql/access/walls.sql) an automation's run record is read by
-# whoever may see the automation; nothing else the worker or the core writes is. Three cases:
-#  (a) a see-only holder of an Automation reads its kind:run fact, directly and through core_stream;
+# whoever may see the automation; nothing else the worker or the core writes is. The record is kept in run_kept (core/sql/work/runs.sql)
+# and is no fact: a page reads it with the record's facts (core_node_page), and the stream of changes does not tell of it. Three cases:
+#  (a) a see-only holder of an Automation reads its run record on the page;
 #  (b) the same holder does not read the item's run-detail, nor any other worker or reserved fact (nor the change record);
-#  (c) a run fact on a node the caller cannot see stays hidden, directly and through core_stream.
+#  (c) a run record on a node the caller cannot see stays hidden: on the page, in the table of facts and through core_stream.
 # The facts are written the way core/api/worker.py writes them: core_worker_record as the worker's identity (last_run, record).
 SEER, NOB = str(_u.uuid4()), str(_u.uuid4())
 for x in (SEER, NOB): w.run(x, "SELECT core_node_self(%s)", (J({"kind": "Person"}),))
@@ -528,27 +529,35 @@ ALL21 = {r[0] for r in w.rows("SELECT id FROM fact WHERE node = ANY(%s::uuid[])"
 HIDDEN = {DETAIL, REFUSED, WOTHER, NOKIND, RUN2} | set(RES.values())
 CORE21 = {r[0] for r in w.rows("SELECT id FROM fact WHERE node = ANY(%s::uuid[]) AND source = 'core'", (R21,))}
 direct = lambda who, ns=R21: {r[0] for r in w.run(who, "SELECT id FROM fact WHERE node = ANY(%s::uuid[])", (ns,))}
+def page(who, ns=R21, kinds=None):                      # what a page shows: every fact of the nodes that the caller may read, as it is shown
+    return {f["id"]: f for n in ns for r in w.run(who, "SELECT facts FROM core_node_page(%s, NULL, %s::text[], 1000)", (n, kinds)) for f in r[0] or []}
 stream = lambda who, ns=R21: {r[0] for r in w.run(who, "SELECT id FROM core_stream(%s, %s, %s, 0, %s::uuid[], 1000)", (h0, h1, t0, ns))}
 stream_all = lambda who: {r[0] for r in w.run(who, "SELECT id FROM core_stream(%s, %s, %s, 0, NULL, 1000)", (h0, h1, t0))}
 C.add("run records, setup: every planted fact is in the stream's window (the change holder reads them all through core_stream)", stream(OPR) == ALL21, (len(stream(OPR)), len(ALL21)))
 C.add("run records, setup: the see-only holder may see the automation and its item, may change neither",
       w.run(SEER, "SELECT core_may_see(%s), core_may_change(%s), core_may_see(%s), core_may_change(%s), core_may_see(%s)", (AU, AU, AIT, AIT, AU2))[0] == (True, False, True, False, False))
-d, s = direct(SEER), stream(SEER)
-C.add("run records (a) a see-only holder of an Automation reads its kind:run fact directly", RUN in d, sorted(d))
-C.add("run records (a) ...and through core_stream", RUN in s, sorted(s))
-C.add("run records (a) ...the run record as written: source worker, by the worker's identity, the body whole",
-      w.run(SEER, "SELECT source, by::text, body->>'kind', body->>'state' FROM fact WHERE id = %s", (RUN,)) == [("worker", WK, "run", "failed")])
-C.add("run records (b) the see-only holder does not read the item's run-detail (directly, through core_stream)", DETAIL not in d and DETAIL not in s)
+d, s, p = direct(SEER), stream(SEER), page(SEER)
+C.add("run records (a) a see-only holder of an Automation reads its run record on the page, whether all is asked for or runs only",
+      RUN in p and set(page(SEER, kinds=["run"])) == {RUN}, (sorted(p), sorted(page(SEER, kinds=["run"]))))
+C.add("run records (a) ...as written: source worker, by the worker's identity, the body whole",
+      RUN in p and (p[RUN]["source"], str(p[RUN]["by"]), p[RUN]["body"]["kind"], p[RUN]["body"]["state"], p[RUN]["body"]["reason"]) == ("worker", WK, "run", "failed", "refused"), p.get(RUN))
+C.add("run records (a) ...and it is no fact: neither the table of facts nor core_stream has it, for them or for the change holder",
+      not {RUN, RUN2} & (d | s | direct(OPR) | stream(OPR) | stream_all(OPR)))
+C.add("run records (b) the see-only holder does not read the item's run-detail (on the page, directly, through core_stream)", DETAIL not in d | s | set(p))
 C.add("run records (b) ...nor the worker's refused record on the item, a non-run worker fact on the automation, or 'run' outside body.kind",
-      not ({REFUSED, WOTHER, NOKIND} & (d | s)), sorted({REFUSED, WOTHER, NOKIND} & (d | s)))
+      not ({REFUSED, WOTHER, NOKIND} & (d | s | set(p))), sorted({REFUSED, WOTHER, NOKIND} & (d | s | set(p))))
 C.add("run records (b) ...nor any reserved source with a kind:run body (queue, sign, erase, consent-used, brain-api:loop-cap)",
-      not (set(RES.values()) & (d | s)), {k: v in (d | s) for k, v in RES.items()})
-C.add("run records (b) ...nor the change record (source core)", not (CORE21 & (d | s)))
-C.add("run records (a+b) exactly: the see-only holder reads the run record and the content notes, nothing else, both ways", d == s == {RUN, NOTE_AU, NOTE_IT}, (sorted(d), sorted(s)))
-C.add("run records (c) a run fact on an automation the caller cannot see stays hidden: directly, through core_stream on it, through the whole stream",
-      not direct(SEER, [AU2]) and not stream(SEER, [AU2]) and RUN2 not in stream_all(SEER))
-C.add("run records (c) a caller with no grant reads no fact of these nodes, both ways", not direct(NOB) and not stream(NOB))
-C.add("run records: the change holder still reads every fact: run record, run-detail, reserved, change record", direct(OPR) == ALL21 and HIDDEN | CORE21 | {RUN} <= ALL21)
+      not (set(RES.values()) & (d | s | set(p))), {k: v in (d | s | set(p)) for k, v in RES.items()})
+C.add("run records (b) ...nor the change record (source core)", not (CORE21 & (d | s | set(p))))
+C.add("run records (a+b) exactly: the see-only holder reads the content notes both ways, on the page the run record too, and nothing else",
+      d == s == {NOTE_AU, NOTE_IT} and set(p) == {RUN, NOTE_AU, NOTE_IT}, (sorted(d), sorted(s), sorted(p)))
+C.add("run records (c) a run record that is there, on an automation the caller cannot see, stays hidden: on the page, directly, through core_stream on it, through the whole stream",
+      RUN2 in page(OPR, [AU2]) and not page(SEER, [AU2]) and not direct(SEER, [AU2]) and not stream(SEER, [AU2]) and RUN2 not in stream_all(SEER))
+C.add("run records (c) a caller with no grant reads no fact of these nodes, on the page nor both ways", not page(NOB) and not direct(NOB) and not stream(NOB))
+C.add("run records: the change holder still reads every fact: run-detail, reserved, change record; on the page the run records too",
+      direct(OPR) == ALL21 and HIDDEN | CORE21 <= ALL21 | {RUN2} and set(page(OPR)) == ALL21 | {RUN, RUN2})
+shut = lambda who, t: own(who, "SELECT 1 FROM %s LIMIT 1" % t).startswith("refused")
+C.add("run records: the tables they are kept in are closed to every caller, the change holder and the worker too", all(shut(x, t) for x in (SEER, NOB, OPR, WK) for t in ("run", "run_kept", "fact_all")))
 C.add("run records: the see-only holder cannot write a run record: as a plain fact (reserved source) or through core_worker_record",
       own(SEER, "INSERT INTO fact (node, body, source) VALUES (%s, %s, 'worker')", (AU, J({"kind": "run", "state": "done"}))).startswith("refused")
       and own(SEER, "SELECT core_worker_record(%s, %s::jsonb)", (AU, J({"kind": "run", "state": "done"}))).startswith("refused"))
