@@ -9,7 +9,7 @@ import httpx
 import pytest
 
 from vexa_shared import outbound_url
-from vexa_shared.outbound_url import lookup
+from vexa_shared.outbound_url import check, lookup
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 TABLE = json.loads((CONTRACTS / "outbound-url.v1/golden/outbound-url-vectors.json").read_text())
@@ -236,6 +236,31 @@ def test_a_redirect_uses_the_new_hosts_tls_name_also_when_it_is_an_address():
     with httpx.Client(transport=transport, follow_redirects=True) as client:
         assert str(client.get("https://hooks.example.com/x").url) == "https://93.184.216.35/y"
     assert seen == [("93.184.216.34", "hooks.example.com", "hooks.example.com"), ("93.184.216.35", "93.184.216.35", None)]
+
+
+async def test_two_hosts_at_one_address_never_share_a_connection(monkeypatch):
+    connections = []
+
+    async def serve(reader, writer):
+        hosts = []
+        connections.append(hosts)
+        try:
+            while True:
+                head = (await reader.readuntil(b"\r\n\r\n")).decode().lower()
+                hosts.append(head.split("host: ")[1].split(":")[0])
+                writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                await writer.drain()
+        except asyncio.IncompleteReadError:
+            writer.close()
+
+    monkeypatch.setattr(check, "is_blocked_ip", lambda ip: False)   # the server of this test is on loopback
+    async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        transport = outbound_url.build_pinned_transport(resolver=lambda host: ["127.0.0.1"])
+        async with httpx.AsyncClient(transport=transport) as client:
+            for host in ("one.example.com", "two.example.com"):
+                assert (await client.get(f"http://{host}:{port}/")).text == "ok"
+    assert connections == [["one.example.com"], ["two.example.com"]]
 
 
 def test_a_redirect_to_an_internal_address_is_refused():

@@ -53,7 +53,7 @@ domain).
     end is two days past, no meeting is between its two times, and a new beginning with no end can be set;
   - once every meeting planned before the beginning is over (the horizon, 14 days), the beginning can
     go. A deployment that set an end keeps both until it has moved over again.
-- `fetch_ics(url, client=None)` — **SSRF-pinned** (`vexa_shared.outbound_url.build_pinned_transport`), no redirects; pass a `build_ics_client()` to share one connection pool across a sweep.
+- `fetch_ics(url, client=None)` — **SSRF-pinned** (`vexa_shared.outbound_url.build_pinned_transport`), no redirects; pass a `build_ics_client()` to share one client across a sweep.
   `build_ics_client` builds the transport with the operator's calendar-feed allowance
   (`feed_allowance()`, env `VEXA_CALENDAR_FEED_ALLOW`, parsed at boot): internal hosts/networks a
   feed may be served from. Nothing else in meeting-api uses it. See

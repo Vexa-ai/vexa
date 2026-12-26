@@ -46,8 +46,8 @@ def feed_allowance(raw: Optional[str] = None):
 def build_ics_client(*, timeout_s: float = 15.0, allow=None):
     """A pinned httpx client for ICS fetches — the ONE place the transport is configured.
 
-    A sweep that reuses a single client across a tick's feeds keeps connection pooling and TLS
-    handshakes amortized; ``fetch_ics`` builds a per-call one when no client is passed. ``allow``
+    A sweep reuses a single client across a tick's feeds; ``fetch_ics`` builds a per-call one when
+    no client is passed. No connection is shared between feeds: the transport keeps none. ``allow``
     defaults to the operator's calendar-feed allowance; the transport still pins every request
     and re-checks at connect, so an allowed host that re-resolves elsewhere is refused.
     """
@@ -132,7 +132,7 @@ async def fetch_ics(url: str, *, timeout_s: float = 15.0,
     page instead of a feed, a bad status, the size cap in force — never a stack trace. ``timeout_s`` is
     the client's, ``MAX_FETCH_S`` for the whole fetch.
 
-    ``client`` (optional) is a caller-owned pinned client — pass one to share a connection pool
+    ``client`` (optional) is a caller-owned pinned client — pass one to share it
     across a sweep; the caller owns its lifetime."""
     cap = max_ics_bytes()
     limit = asyncio.timeout(MAX_FETCH_S)
