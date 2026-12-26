@@ -243,6 +243,26 @@ SET search_path = pg_catalog, pg_temp AS $$
    WHERE NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = d.setup)
    ORDER BY d.key $$;
 
+-- How many rights that a declaration gave on a new account's records still stand though no declaration in force names them any more: the setup
+-- was ended, or a newer version leaves the right out or gives another kind. They stay by design (core_account_rights); this only counts them.
+-- A right that was ended, or was given again by hand, is not counted. It reads core_declared_right once, and for each row the link by its key,
+-- the record's maker by its key, and the few account declarations; no history.
+CREATE FUNCTION core_declared_left_count() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  WITH named AS MATERIALIZED (
+      SELECT split_part(x.key, ':', 2) AS k, r->>'group' AS holder, r->>'kind' AS kind FROM public.core_declarations() x
+       CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(x.value->'rights') = 'array' THEN x.value->'rights' ELSE '[]' END) r
+       WHERE x.key LIKE 'account.new:%'
+      UNION ALL
+      SELECT split_part(x.key, ':', 2), split_part(x.key, ':', 3), x.value->>'kind' FROM public.core_declarations() x
+       WHERE x.key LIKE 'account.right:%'
+         AND EXISTS (SELECT 1 FROM public.core_declarations() a WHERE a.key = 'account.new:' || split_part(x.key, ':', 2)))
+  SELECT count(*) FROM public.core_declared_right d
+    JOIN public.link l ON l.src = d.holder AND l.dst = d.node AND l.kind = d.kind AND l.seq = d.link AND (l.until IS NULL OR l.until > now())
+    LEFT JOIN public.core_creator c ON c.node = d.node
+   WHERE NOT EXISTS (SELECT 1 FROM named n WHERE n.holder = d.holder::text AND n.kind = CASE d.kind WHEN 2 THEN 'see' WHEN 3 THEN 'change' END
+                        AND CASE WHEN c.holder IS NOT NULL                  -- the record the entry's key names for its maker, as the pass finds it
+                                 THEN public.core_space_key_id(public.core_key_id_of(c.holder, 'account-group:' || c.holder), n.k) = d.node END) $$;
+
 -- Link names: the LinkKind records carried by the setups in force on "all"; the earliest landing names a code first. Codes 100 to 32767 but
 -- 110: a name never stands for a core kind.
 CREATE FUNCTION core_link_names() RETURNS TABLE (code int, name text) LANGUAGE sql STABLE SECURITY DEFINER

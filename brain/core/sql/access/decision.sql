@@ -53,6 +53,15 @@ CREATE FUNCTION core_changes_apart(w uuid, s uuid, k smallint, d uuid) RETURNS b
                     AND (a.by <> w OR EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = a.dst AND c.holder = w)))
 $$;
 
+-- The latest end of the caller's right to change x, by every route it has: its own link, a group it is in, a collection x is filed in.
+-- 'infinity' when one of them lasts; NULL when it has none.
+CREATE FUNCTION core_change_end(x uuid) RETURNS timestamptz LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT max(coalesce(a.until, 'infinity'::timestamptz)) FROM public.link a
+   WHERE a.dst = ANY (ARRAY[x] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = x AND c.kind = 5))
+     AND a.kind = 3 AND (a.until IS NULL OR a.until > now())
+     AND COALESCE(a.src, a.src) = ANY (ARRAY(SELECT public.core_caller() UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = public.core_caller() AND c.kind = 1
+                                             UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid)) $$;
+
 -- ---- The laws
 -- Who may add and who may end a link.
 --   member, in    add: change on both ends.   end: the source itself (it leaves), or change on either end.
@@ -71,15 +80,6 @@ $$;
 --   · the operator's group is its members' to change, not whoever may change the group's node
 --   · a bounded caller adds no grant, membership or filing, and ends only its own links
 -- The reason names the law, never what was found: a caller learns from it no link and no maker it could not read.
--- The latest end of the caller's right to change x, by every route it has: its own link, a group it is in, a collection x is filed in.
--- 'infinity' when one of them lasts; NULL when it has none.
-CREATE FUNCTION core_change_end(x uuid) RETURNS timestamptz LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT max(coalesce(a.until, 'infinity'::timestamptz)) FROM public.link a
-   WHERE a.dst = ANY (ARRAY[x] || ARRAY(SELECT c.anc FROM public.closure c WHERE c.node = x AND c.kind = 5))
-     AND a.kind = 3 AND (a.until IS NULL OR a.until > now())
-     AND COALESCE(a.src, a.src) = ANY (ARRAY(SELECT public.core_caller() UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = public.core_caller() AND c.kind = 1
-                                             UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid)) $$;
-
 CREATE FUNCTION core_laws(op text, l public.link) RETURNS public.core_answer LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE told boolean := false; me uuid := public.core_caller(); adding boolean := op <> 'end'; ok boolean; why text; opg boolean := false; g uuid; passed boolean := false;
         e timestamptz;

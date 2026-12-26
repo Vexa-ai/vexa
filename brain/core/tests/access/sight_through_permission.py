@@ -39,16 +39,19 @@ end(newer); C.add("...and the end of the one it names takes it", not sees(t))
 note = new(w, P, {"kind": "Note", "name": "no permission"}); t = sight("g", note); end(note)
 C.add("the end of a record that is no permission looks for no marks", sees(t))
 
+counted = lambda: dict(w.rows("SELECT name, faults FROM core_report.verify_report()")).get("core_sight_left_count")
 left = lambda: sorted(r[0] for r in w.rows("SELECT permission::text FROM core_sight_left()"))
-C.add("nothing is left to count", left() == [], left())
+C.add("nothing is left to count, and the health report says 0", left() == [] and counted() == 0, (left(), counted()))
 old1, old2 = permission("old, ended"), permission("old, revoked"); t1, t2 = sight("h", old1), sight("i", old2)
 over, now_ = permission("old, replaced"), permission("in its place"); t3 = sight("j", over); mark(t3, now_)
 for tab, trg in (("node_end", "permission_ended"), ("fact", "permission_revoked")): w.su.execute("ALTER TABLE %s DISABLE TRIGGER %s" % (tab, trg))
 end(old1); state(old2, "revoked"); end(over)                                  # as a brain that did not look for the sight then
 for tab, trg in (("node_end", "permission_ended"), ("fact", "permission_revoked")): w.su.execute("ALTER TABLE %s ENABLE TRIGGER %s" % (tab, trg))
 C.add("two permissions that were over before are found, and not one whose place another took", sees(t1) and sees(t2) and left() == sorted([old1, old2]), left())
+C.add("the health report says two", counted() == 2, counted())
 r = w.run_owner(op, "SELECT core_sight_left_repair()")[0][0]
 C.add("the repair ends the two links and no other", r == 2 and not sees(t1) and not sees(t2) and sees(t3) and sees(hand) and sees(other), r)
+C.add("after the repair the health report says 0", counted() == 0, counted())
 C.add("nothing is left, and a second run ends nothing", left() == [] and w.run_owner(op, "SELECT core_sight_left_repair()")[0][0] == 0, left())
 for f, a in (("core_sight_end(%s)", (old1,)), ("core_is_permission(%s)", (old1,)), ("core_sight_left()", ()), ("core_sight_left_repair()", ())):
     r = w.act(P, "SELECT " + f, a); C.add("the application does not call %s" % f.split("(")[0], "permission denied" in r, r)
