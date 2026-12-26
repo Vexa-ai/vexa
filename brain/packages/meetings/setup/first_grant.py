@@ -11,11 +11,8 @@ class FirstGrant(Declaration):
     value = {"connection": "vexa-meetings",
              "automation": "@identity:automations:meetings",
              "days": 90, "service": "vexa", "kind": "Transcript", "writers": "@seed:meetings:group",
-             # by_id: one sitting's words, bound to the Transcript's own vexa_id (transcript.get answers for the newest sitting of a
-             # reused link); get stays until no reader uses it
-             "reader_calls": {"transcript.by_id": {"meeting_id": "vexa_id"},
-                              "transcript.get": {"platform": "platform", "native_meeting_id": "native_meeting_id"},
-                              "transcript.live": {"platform": "platform", "native_meeting_id": "native_meeting_id"}},
+             # by_id: one sitting's words, bound to the Transcript's own vexa_id
+             "reader_calls": {"transcript.by_id": {"meeting_id": "vexa_id"}},
              "collection": "transcripts",
              "bytes_calls": {"recording.media": {"bind": {"meeting_id": "vexa_id"}, "value": "media_file_id"}}}
 
