@@ -37,6 +37,13 @@ def declared_offer(name, tool, session):
     return offer
 
 
+def chosen_here(tool, args, input_schema, ops, answer):
+    """the ids that the caller sent in this call, and those of what the call wrote"""
+    chosen = {v.lower() for v in sent_by_caller(args, input_schema, tool.get("calls"))}
+    if not reads.is_read_tool(ops): chosen |= {str(r["id"]) for r in answer["results"] if isinstance(r, dict) and r.get("id")}
+    return chosen
+
+
 def after_declared(me, session, offer, answer, may_open=None):
     """may_open: the ids a tool with no operator's vouch may open, or None for any. An open record counts as one the caller sent (step_limits),
     so such a tool opens only what the caller named in this call or what the call itself wrote; for another record nothing opens."""
@@ -432,11 +439,7 @@ def run_declared(me, name, tool, shared, args, session, guard=None):
         answer = run_writes(me, name, tool, shared, args, input_schema, ops, offer, open_node, fact_kinds, tuple(mine.values()),
                             tuple(kept.values()))
 
-    may_open = None
-    if offer.opens and not tool.get("vouched"):
-        may_open = {v.lower() for v in sent_by_caller(args, input_schema, tool.get("calls"))}
-        if not reads.is_read_tool(ops): may_open |= {str(r["id"]) for r in answer["results"] if isinstance(r, dict) and r.get("id")}
-    return after_declared(me, session, offer, answer, may_open)
+    return after_declared(me, session, offer, answer, None if tool.get("vouched") else chosen_here(tool, args, input_schema, ops, answer))
 
 
 def refuse_unless_offered(name, offer, open_node):

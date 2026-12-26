@@ -38,15 +38,14 @@ def package(name="Loop", kind="Signal", ver="1.0.0", more=(), uses=None, field="
 
 def main():
     B = Brain("core_any_depth"); w = B.w; partner, customer, person = B.people
-    neighbour, below = w.person(9971, J({"kind": "Person", "name": "neighbour"})), w.person(9972, J({"kind": "Person", "name": "below"}))
-    group = lambda who, name: B.node(who, "place:" + name, {"kind": "Group", "name": name})
-    P, K, D, N = group(partner, "partner"), group(customer, "customer"), group(customer, "department"), group(neighbour, "neighbour")
+    neighbour, below = w.person(9971, J({"kind": "Person", "name": "neighbour"})), w.person(9972, J({"kind": "Person", "name": "below"})); head = w.person(9974, J({"kind": "Person", "name": "head"}))
+    def group(who, name):
+        g = B.node(who, "place:" + name, {"kind": "Group", "name": name}); w.link(who, who, g, MEMBER); return g
+    P, K, D, N = group(partner, "partner"), group(customer, "customer"), group(head, "department"), group(neighbour, "neighbour")
 
-    w.link(customer, D, K, MEMBER)
-    for low, who in ((K, customer), (N, neighbour)):                 # the partner lets them change its group for as long as it takes to join
-        w.link(partner, who, P, 3); w.link(who, low, P, MEMBER); w.run(partner, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = 3 RETURNING 1", (who, P))
-    w.link(customer, customer, K, MEMBER); w.link(partner, partner, P, MEMBER); w.link(neighbour, neighbour, N, MEMBER)
-    w.join(customer, person, D); w.join(customer, below, D)
+    for low, who, up, top in ((K, customer, P, partner), (N, neighbour, P, partner), (D, head, K, customer)):     # above, they are let change the group for as long as it takes to join
+        w.link(top, who, up, 3); w.link(who, low, up, MEMBER); w.run(top, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = 3 RETURNING 1", (who, up))
+    w.join(head, person, D); w.join(head, below, D)
 
     def ask(me, at, *releases, **how):
         how = how or {"only_try": True}
@@ -92,24 +91,24 @@ def main():
     # ---- 2
     memo = {"key": "memo:extra/m", "body": {"kind": "Memo", "of": "@seed:kind:loop/signal"}, "links": [], "grants": []}
     extra = package("Extra", "Extra", more=[memo], uses={"Loop": "^1.0"})
-    a = ask(customer, D, extra, only=ALL_CHANGES); C.add("2 a package of the department uses the partner's", well(a), a)
+    a = ask(head, D, extra, only=ALL_CHANGES); C.add("2 a package of the department uses the partner's", well(a), a)
     C.add("2 the name leads to the partner's record", json.loads(w.one("SELECT body FROM node WHERE id = %s", (at_key(D, "memo:extra/m"),)))["of"] == at_key(P, "kind:loop/signal") if well(a) else False)
     C.add("2 it holds in the department and nowhere else", tools(person) == ["new_extra", "new_signal"] and tools(customer) == ["new_signal"] and "new_extra" not in tools(neighbour), (tools(person), tools(customer)))
-    a = ask(customer, D, package("Mine", "Signal")); C.add("2 a name taken above is not taken again", isinstance(a, dict) and any(x["what"] == "taken" for x in a["in_the_way"]), a)
+    a = ask(head, D, package("Mine", "Signal")); C.add("2 a name taken above is not taken again", isinstance(a, dict) and any(x["what"] == "taken" for x in a["in_the_way"]), a)
     a = ask(neighbour, N, package("Extra", "Extra"), only=ALL_CHANGES); C.add("1 the neighbour puts in force a package of the same name, and meets nobody", well(a), a)
     a = ask(neighbour, N, dict(package("Lone", "Lone", uses={"Extra": "^2"}))); C.add("2 a version that is not there is said", isinstance(a, dict) and any(x["what"] == "needs" for x in a["in_the_way"]), a)
     a = ask(partner, P, dict(package(), records=[])); C.add("2 what is used below is ended above all the same, and how many use it is said", well(a) and a.get("used_below") == [{"package": "Loop", "packages": 1}], a)
 
     # ---- 4
-    w.link(customer, below, D, 3)
+    w.link(head, below, D, 3)
     for says, who, at in (("a member of the department, there", person, D), ("one who may change the department but did not make it", below, D), ("the customer, at the partner", customer, P), ("the partner, at a customer it does not run", partner, K), ("the partner, for everyone", partner, ALL)):
         was = B.last(); a = ask(who, at, package("Else", "Else")); C.add("4 refused: " + says, a[0] == "42501" and B.last() == was, a)
     secret = B.node(neighbour, "secret", {"kind": "Memo"})
     one = lambda **k: dict({"key": "memo:else/x", "body": {"kind": "Memo"}, "links": [], "grants": []}, **k)
     for says, r in (("a link to a record nobody showed them", one(links=[{"kind": "same-as", "dst": secret}])), ("a record filed in somebody else's", one(links=[{"kind": "in", "dst": box(neighbour)}])),
                     ("a member of the operators' group", {"key": "group:else", "body": {"kind": "Group", "name": "x"}, "links": [{"kind": "member", "dst": w.one("SELECT core_operator_group()::text") or P}], "grants": []})):
-        was = B.last(); a = ask(customer, D, package("Else", "Else", more=[r]), only=ALL_CHANGES); C.add("4 refused by the ordinary laws: " + says, isinstance(a, tuple) and B.last() == was, a if isinstance(a, dict) else a[:3])
-    a = ask(customer, D, package("Else", "Else", more=[{"key": "d:else", "body": {"kind": "GlobalDeclaration", "key": "web.shell", "value": {}}, "links": [{"kind": "in", "dst_key": "setup:else/1.0.0"}], "grants": []}]))
+        was = B.last(); a = ask(head, D, package("Else", "Else", more=[r]), only=ALL_CHANGES); C.add("4 refused by the ordinary laws: " + says, isinstance(a, tuple) and B.last() == was, a if isinstance(a, dict) else a[:3])
+    a = ask(head, D, package("Else", "Else", more=[{"key": "d:else", "body": {"kind": "GlobalDeclaration", "key": "web.shell", "value": {}}, "links": [{"kind": "in", "dst_key": "setup:else/1.0.0"}], "grants": []}]))
     C.add("4 a declaration for the whole brain is said to be one", isinstance(a, dict) and any(x["what"] == "declared" for x in a["in_the_way"]), a)
     tool = at_key(P, "tool:loop/new"); r = w.run(person, "SELECT core_may_change(%s)", (tool,))[0][0]; C.add("4 no member of the place changes what is in force there", r is False)
 
@@ -133,9 +132,9 @@ def main():
     # ---- 7
     line = [D]                                                       # eight groups more, one inside the other
     for n in range(8):
-        line.append(group(customer, "level %d" % n)); w.link(customer, line[-1], line[-2], MEMBER)
-    last = w.person(9973, J({"kind": "Person", "name": "last"})); w.join(customer, last, line[-1])
-    a = ask(customer, line[4], package("Deep", "Deep"), only=ALL_CHANGES); C.add("7 a package goes in halfway down", well(a), a)
+        line.append(group(head, "level %d" % n)); w.link(head, line[-1], line[-2], MEMBER)
+    last = w.person(9973, J({"kind": "Person", "name": "last"})); w.join(head, last, line[-1])
+    a = ask(head, line[4], package("Deep", "Deep"), only=ALL_CHANGES); C.add("7 a package goes in halfway down", well(a), a)
     C.add("7 ten places below the partner its tool is there, the department's and the one of halfway", {"new_signal", "new_extra", "new_deep"} <= set(tools(last)), tools(last))
     C.add("7 above halfway that one is not", "new_deep" not in tools(person), tools(person))
     good10, bad10 = B.node(last, "good10", {"kind": "Signal", "line": "ten down"}), B.node(last, "bad10", {"kind": "Signal"})
