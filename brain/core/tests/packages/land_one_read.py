@@ -112,7 +112,12 @@ r = land(ALL, setup("two", 1, K2("Bee2", "refuse", {}), K2("Ant2", "refuse", {})
 C.add("2 two kinds with a miss in one landing: refused, naming the first by name and its record alone",
       r == "kind Ant2: nodes in this scope miss it (1 you may see: {%s}); land it in warn mode until none do" % ids["Ant2"], r)
 
+# Among many other records, as in a brain in use. In a table of a few dozen pages reading it whole costs the planner about what five probes of
+# its index do, so which of the two it takes there turns on its statistics of the moment and says nothing about the landing.
+w.mk(A, "INSERT INTO node (body) SELECT %s FROM generate_series(1, 4000)", (J({"kind": "Filler", "text": "filler " * 200}),))
 for t in ("node", "link", "node_head"): w.su.execute("ANALYZE " + t)
+pages = w.one("SELECT relpages FROM pg_class WHERE oid = 'public.node'::regclass")
+C.add("3 the node table is so large that reading it whole costs far more than finding a few records in it", pages > 500, pages)
 base, one, five = (passes(w, A, m, n) for m, n in (("warn", 5), ("refuse", 1), ("refuse", 5)))
 C.add("3 the kinds' records are found by their heads: node is never read whole", (base, one, five) == (0, 0, 0), (base, one, five))
 finish("land_one_read", C, "a landing reads the records once: %d landings as the one-kind-at-a-time check, %d refused, %d accepted" % (same, refused, accepted))
