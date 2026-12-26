@@ -127,6 +127,7 @@ class StreamDoor:
         used: set = set()
         path = declared_call.fill(c["path"], s["args"], used)
         opening = declared_call.fill_text(c["open"], s["args"])
+        first = declared_call.fill_first(c["first"], s["args"]) if "first" in c else None
         hdr = conn.get("key_header")
         door = self.door
 
@@ -134,7 +135,7 @@ class StreamDoor:
             key = door.keys.get(s["grant"], s["connection"])
             return self.opener(conn["host"], path, hdr or "Authorization", key if hdr else "Bearer " + key)
         canon = json.dumps(s["args"], sort_keys=True, separators=(",", ":"))
-        return self.feeds.join((s["connection"], s["as"], canon), opener, opening, self.still_ok(s))
+        return self.feeds.join((s["connection"], s["as"], cx.digest(c), canon), opener, opening, self.still_ok(s), first)
 
     def handle(self, raw: bytes, header: str, pq: str = ""):
         try:

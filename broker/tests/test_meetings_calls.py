@@ -1,6 +1,7 @@
-"""Starting a bot with its words for the chat, the two reads a recap needs, and the word for a deleted transcript.
+"""Starting a bot, a call held in the service's own rooms, the two reads a recap needs, and the word for a deleted transcript.
 
-`bot.start` takes the line a bot posts in the chat when it is let in, and the chat lines that make it leave. `recap.words` brings who
+`bot.start` takes what the packages declare and nothing more. `call.link` and `call.join` answer a link's secret and a seat's token:
+they pass to the one who asked and are never stored. `recap.words` brings who
 said what and why the call ended, `recap.still_there` the status alone. A 410 that says the transcript was deleted is refused
 `gone`; any other 410 stays `provider_refused`, at which a calendar is read afresh. The calls are the reviewed ones, held here to
 the pins the image ships; the service is an httpx MockTransport."""
@@ -38,14 +39,44 @@ def test_the_image_pins_the_call(call):
     assert cx.digest(CALLS[call]) == cx.load_pins()[NAME]["calls"][call]
 
 
-def test_a_bot_is_started_with_its_notice_and_its_stop_words(ask):
+@pytest.mark.parametrize("asked", [
+    {"platform": "google_meet", "native_meeting_id": "abc-defg-hij"},   # sent again from a list or a meeting's page
+    {"platform": "zoom", "native_meeting_id": "81234567890", "passcode": "pass"},   # from a pasted link
+    {"platform": "teams", "native_meeting_id": "9876543210987", "meeting_url": "https://teams.example.com/meet/9876543210987",
+     "passcode": "pass", "teams_base_host": "teams.example.com"},
+    {"platform": "vexa_call"},   # a call held in the service's own rooms
+    dict.fromkeys(CALLS["bot.start"]["args"], "x"),   # everything the packages declare, at once
+], ids=["again", "link", "teams", "room", "all"])
+def test_a_bot_is_started_as_the_packages_ask(ask, asked):
     send, up = ask
     up.answers["/bots"] = (201, {"id": 7, "status": "requested"})
-    chat = {"chat_notice": "This call is being written down. Write stop and the bot leaves.", "chat_stop_words": ["stop", "leave us"]}
-    asked = {"platform": "google_meet", "native_meeting_id": "abc-defg-hij", **chat}
     assert send("bot.start", asked)["status"] == "ok"
     assert json.loads(up.requests[-1].content) == asked
-    assert send("bot.start", {**asked, "chat_stop_word": "stop"})["reason"] == "undeclared_argument" and len(up.requests) == 1
+
+
+def test_a_bot_is_not_started_with_an_undeclared_argument(ask):
+    send, up = ask
+    asked = {"platform": "google_meet", "native_meeting_id": "abc-defg-hij", "chat_notice": "words"}
+    assert send("bot.start", asked)["reason"] == "undeclared_argument" and not up.requests
+
+
+ROOM = "call-0123456789ab"
+
+
+def test_a_seat_in_a_room_is_answered_with_its_token_and_nothing_undeclared(ask):
+    send, up = ask
+    seat = {"room": ROOM, "url": "wss://calls.example.com", "token": "a-seat-token", "seat": "s1", "identity": "i1", "name": "Ann", "owner": True}
+    up.answers["/calls/" + ROOM + "/join"] = (200, {**seat, "server_secret": "never"})
+    got = send("call.join", {"room": ROOM, "name": "Ann", "transcribe": True})
+    assert got["answer"] == seat
+    assert json.loads(up.requests[-1].content) == {"name": "Ann", "transcribe": True}
+
+
+def test_someone_is_removed_from_the_named_room_only(ask):
+    send, up = ask
+    up.answers["/calls/" + ROOM + "/participants/i2"] = (200, {"removed": True})
+    assert send("call.remove", {"room": ROOM, "identity": "i2"})["answer"] == {"removed": True}
+    assert (up.requests[-1].method, up.requests[-1].url.path) == ("DELETE", "/calls/" + ROOM + "/participants/i2")
 
 
 def test_a_deleted_transcript_is_gone(ask, capsys):

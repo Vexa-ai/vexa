@@ -107,7 +107,7 @@ def test_the_image_pins_each_connection_to_the_host_and_header_it_uses():
         "vexa-meetings": {"host": "api.cloud.vexa.ai", "key_header": "X-API-Key", "relay": {
             "transcript.live": "/ws", "transcript.get": "/transcripts/{platform}/{native_meeting_id}",
             "recording.media": "/recordings/{recording_id}/media/{media_file_id}/raw"},
-            "unkept": ["recap.words", "recap.still_there"]},
+            "unkept": ["recap.words", "recap.still_there", "call.link", "call.join"]},
         "google-calendar": {"host": "www.googleapis.com", "key_header": None},
         "gmail": {"host": "gmail.googleapis.com", "key_header": None},
         "browser-profile": {"host": None, "key_header": None, "hand_out_to": ["browser-host"]}}
