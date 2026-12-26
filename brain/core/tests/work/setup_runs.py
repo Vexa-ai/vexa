@@ -79,7 +79,7 @@ ITEM = "00000000-0000-4000-8000-000000000095"
 def page(n, value):
     return (rec(LA, {"kind": "cursor", "mapping": MID, "request_id": "r%d" % n, "value": value, "item": ITEM}),
             rec(LA, {"kind": outcomes.resume_kind(FOR, MID), "mapping": MID, "request_id": "r%d" % n, "value": value, "item": ITEM, "node": FOR}))
-kept = lambda: worker.Worker.kept_cursor(types.SimpleNamespace(op=OP), LA, MID, FOR)
+kept = lambda: worker.Worker.kept_cursor(types.SimpleNamespace(op=OP, hand=lambda aid: OP), LA, MID, FOR)
 C.add("4 before any page, no cursor is kept (page 1 starts at the first piece)", kept() is None)
 C.add("4 page 1: its cursor fact and its resume cursor land on the Setup-only Automation", page(1, 50) == ("done", "done"))
 k1 = kept()

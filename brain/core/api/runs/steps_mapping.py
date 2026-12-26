@@ -27,8 +27,8 @@ class MappingSteps:
 
     def mapping_of(s, st, ctx):
         """The step's Mapping -> (its id, its body): a revision the operator wrote, valid by the contract, within the run's limits."""
-        mid = runs_steps.resolve(st["mapping"], ctx, s.op); m = records_nodes.node_or_none(s.op, mid)
-        if not m or check.check_mapping(records_nodes.body_of(m)) or not loading.by_operator(m): raise outcomes.Refused("the mapping is not a valid operator mapping")
+        mid = runs_steps.resolve(st["mapping"], ctx, s.op); m = s.declared(mid)
+        if not m or check.check_mapping(records_nodes.body_of(m)): raise outcomes.Refused("the mapping is not a valid operator mapping")
         mapping = records_nodes.body_of(m)
         why = bounds.mapping_within(mapping, ctx["lim"])
         if why: raise outcomes.Refused("limits: the mapping %s" % why)
@@ -250,7 +250,7 @@ class MappingSteps:
     def kept_cursor(s, aid, mid, node):
         """next.resume: the cursor fact the worker kept on the automation for this for_each node and mapping, in one read. Its kind names
         both (resume_kind), so the newest fact of that kind is the one, however many other nodes' slots came between."""
-        try: n = records_nodes.get_node(s.op, str(aid), {"facts_limit": ["1"], "fact_kinds": [outcomes.resume_kind(node, mid)]}) or {}
+        try: n = records_nodes.get_node(s.hand(str(aid)), str(aid), {"facts_limit": ["1"], "fact_kinds": [outcomes.resume_kind(node, mid)]}) or {}
         except errors.Fail as x:
             errors.raise_busy(x)   # not read now is not "none kept", which would start from the first piece again
             return None

@@ -58,9 +58,9 @@ class Say(unittest.TestCase):
         self.assertIn("say it", send.refusal(send.Refused("changed_since", "say it")))
 
     def test_what_does_not_run_at_a_group_and_who_still_uses_an_ended_package(self):
-        out = said(do_not_run=("automation:notes/hourly", "automation:notes/daily"), used_below=({"package": "Notes", "packages": 3},))
-        self.assertIn("these automations do not run at a group yet: automation:notes/hourly, automation:notes/daily\n", out)
-        self.assertIn("Notes ends for everyone; 3 packages in groups still use it\n", out)
+        out = said(do_not_run=({"key": "automation:notes/hourly", "why": "it reads the open web"},), used_below=({"package": "Notes", "packages": 3},))
+        self.assertIn("automation:notes/hourly does not run at a group: it reads the open web\n", out)
+        self.assertIn("Notes ends; 3 packages in groups below still use it\n", out)
         self.assertNotIn("still use", said())
 
     def test_at_a_group_its_keeper_is_named_in_words(self):

@@ -33,7 +33,7 @@ def check(name, c, got=None):
 NODES = {}
 stand_in(types.SimpleNamespace(seedkeys=keys))
 nodes.node_or_none = lambda who, nid: NODES.get(nid)
-w = worker.Worker.__new__(worker.Worker); w.op = OP
+w = worker.Worker.__new__(worker.Worker); w.op, w.autos = OP, {}
 
 
 def put(nid, body, by=OP): NODES[nid] = {"id": nid, "body": json.dumps(body), "by": by}

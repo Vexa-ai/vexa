@@ -15,8 +15,8 @@ from core.api.request import errors
 # Inside a request the bound runs from the request's arrival (route() sets AGENT.t0) and covers the wait for the pool too
 # (Slot); a request that waits on purpose (a stream's wait, a feed) gives each of its transactions the whole bound (long_lived()).
 TX_MAX_S = float(os.environ.get("BRAIN_TX_MAX_S", "30"))
-# One request may take longer: a release of packages, looked at or put in force (records/releases.py). It is the operator's, and the
-# database runs one at a time. What is in front of the API waits longer than this for its answer (60 s in edge/hosts/brain.caddy), so none is written unsaid.
+# One request may take longer: a release of packages, looked at or put in force (records/releases.py). The
+# database runs one at a time for everyone, one at a time at each group, and one at a time for each person. What is in front of the API waits longer than this for its answer (60 s in edge/hosts/brain.caddy), so none is written unsaid.
 RELEASE_MAX_S = 55.0
 _open = {}; _open_lk = threading.Lock()  # type: ignore[var-annotated]   # {connection: when its transaction's bound ends}
 def _watchdog():

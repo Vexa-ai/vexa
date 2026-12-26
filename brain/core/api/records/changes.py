@@ -65,13 +65,23 @@ def part(caller, lo, after, upto, nodes, lim):
     return [{"id": r[0], "node": str(r[1]), "body": r[2], "source": r[3], "by": str(r[4]), "at": r[5].isoformat()} for r in rows]
 
 
+def groups_touched(caller, w, after, scopes):
+    """for the worker, one read whatever the number of groups -> (whether something that a group's package brought was changed in the window w,
+    the ones of scopes that something happened in): core_groups_touched"""
+    with transaction.tx(caller) as cn:
+        r = cn.execute("SELECT changed, touched::text[] FROM core_groups_touched(%s::numeric, %s::numeric, %s, %s, %s::uuid[])",
+                       (w["lo"], w["hi"], after, w.get("upto"), scopes)).fetchone()
+    return bool(r[0]), frozenset(r[1] or ())
+
+
 # One transaction may hold more facts than a statement can read in its bound (an install, an import or an erase of a million records). A
 # window [lo, hi) cannot end inside a transaction, so such a window would be read whole on every page. The worker's window may therefore
 # begin and end inside one transaction: its place is (transaction, fact id). core_stream_cut finds where a piece ends by the index of
 # (tx, id) alone; core_stream_part reads the piece with core_stream's own filter of what the caller may see. Nothing is skipped (a committed
 # transaction's facts no longer change) and nothing is read twice (the next piece begins after the last id of this one). The worker does not
 # run on a database without these two (NEEDS), or where it may not run them: it says so at its start.
-NEEDS = ("core_stream_cut(numeric, bigint, integer)", "core_stream_part(numeric, bigint, bigint, uuid[], integer)")
+NEEDS = ("core_stream_cut(numeric, bigint, integer)", "core_stream_part(numeric, bigint, bigint, uuid[], integer)",
+         "core_group_automations(uuid)", "core_groups_touched(numeric, numeric, bigint, bigint, uuid[])")
 
 
 def has_needs(cn):

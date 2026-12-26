@@ -192,7 +192,7 @@ class Schedules:
         if fe: return s.restore_each(a, word, e, slot, starts)
         if not (forms.is_int(r) and r > 0): return
         try:
-            fs = (records_nodes.node_or_none(s.op, aid, ["run"]) or {}).get("facts") or []
+            fs = (records_nodes.node_or_none(s.hand(aid), aid, ["run"]) or {}).get("facts") or []
             b = fs[0].get("body") if fs and isinstance(fs[0].get("body"), dict) else {}
             at = clock.epoch(b.get("at"))
             if at is None or b.get("state") not in ("done", "failed", "refused"): return
@@ -225,7 +225,7 @@ class Schedules:
         that fails: listed from the start. A read refused for now raises, and nothing is changed."""
         aid = a["id"]
         try:
-            fs = (records_nodes.node_or_none(s.op, aid, ["run"]) or {}).get("facts") or []
+            fs = (records_nodes.node_or_none(s.hand(aid), aid, ["run"]) or {}).get("facts") or []
             b = fs[0].get("body") if fs and isinstance(fs[0].get("body"), dict) else {}
             at = clock.epoch(b.get("at"))
             if at is None or b.get("state") not in ("done", "failed", "refused"): return
@@ -253,7 +253,7 @@ class Schedules:
         than EMPTY_RUN_SECONDS. A failure here is counted and logged, not raised."""
         aid = a["id"]; t0 = time.time()
         try:
-            fs = (records_nodes.node_or_none(s.op, aid, ["run"]) or {}).get("facts") or []
+            fs = (records_nodes.node_or_none(s.hand(aid), aid, ["run"]) or {}).get("facts") or []
             b = fs[0].get("body") if fs and isinstance(fs[0].get("body"), dict) else {}
             at = clock.epoch(b.get("at")) if b.get("items") == 0 else None
             if at is not None and t0 - at < EMPTY_RUN_SECONDS: return

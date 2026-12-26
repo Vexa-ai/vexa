@@ -327,7 +327,7 @@ class Queue:
         gen, n = runs_state.AGAIN[0] + 1, 0   # the count goes on once every item is queued: a pass done again uses the same keys
         for aid, a in list(s.autos.items()):
             last = {}   # per trigger node: the run of its newest event, whose input is still current
-            for f in (records_nodes.node_or_none(s.op, aid, ["run"]) or {}).get("facts", []):
+            for f in (records_nodes.node_or_none(s.hand(aid), aid, ["run"]) or {}).get("facts", []):
                 b = f.get("body") if isinstance(f.get("body"), dict) else {}
                 it = b.get("item")
                 if not it or any(it == x[1] for x in last.values()): continue

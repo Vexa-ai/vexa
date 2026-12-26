@@ -17,7 +17,9 @@
 -- again when it comes back. At a place that is ended nothing new is put in force. What was in force there goes on for whoever is still a member, as
 -- with every group that is ended.
 --
--- Automations that a release brings to a group do not run yet: the worker reads those in force for everyone. The answer names them (do_not_run).
+-- The automations that a release brings to a group run there, for that group only (core_group_automations, work/worker.sql). The person who made a
+-- group is nobody the operator knows, so what such an automation may do is less than what the operator's may; the answer names those that will not run,
+-- and why (do_not_run).
 --
 -- What people write stays where they wrote it. A collection that a release marks `each` holds nothing itself: every place that uses it has a box of its
 -- own (core_box), which that place alone reads. Nothing goes up, down or sideways unless somebody shares it.
@@ -137,7 +139,8 @@ END$$;
 
 -- Where kind k is declared that holds for n, once it is filed in `going` too. Each collection or group n is in, and the place whose keeper made n, has one way
 -- up: itself, the place whose keeper made it, the places above, and everyone last. On each way the nearest declaration holds; so what is filed
--- both in a department and in what the partner above shares fits both. Everyone's holds where no place's does, and in a collection of everyone's own.
+-- both in a department and in what the place above shares fits both. Everyone's holds where no place's does: in a collection of everyone's own, and in one
+-- of somebody who wrote no part of n and is in none of the places whose declaration holds for it.
 -- also: a place that is about to declare it.
 CREATE FUNCTION core_kind_near(k text, n uuid, going uuid DEFAULT NULL, also uuid DEFAULT NULL) RETURNS uuid[] LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE everyone CONSTANT uuid := '00000000-0000-0000-0000-000000000001'; said uuid[];
@@ -153,7 +156,9 @@ BEGIN
               AND NOT EXISTS (SELECT 1 FROM up x WHERE x.way = u.way AND x.id = ANY (said) AND public.core_place_below(x.id, u.id)))
     SELECT ARRAY(SELECT near.id FROM near WHERE near.id <> everyone
                  UNION SELECT everyone FROM near WHERE near.id = everyone
-                    AND ((near.way <> n AND EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = near.way AND c.holder = public.core_operator()))
+                    AND ((near.way <> n AND EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = near.way AND (c.holder = public.core_operator()
+                              OR NOT EXISTS (SELECT 1 FROM public.core_creator o WHERE o.node = n AND o.holder = c.holder)
+                             AND NOT EXISTS (SELECT 1 FROM near x JOIN public.closure m ON m.anc = x.id AND m.kind = 1 AND m.node = c.holder WHERE x.id <> everyone))))
                          OR NOT EXISTS (SELECT 1 FROM near x JOIN public.core_place p ON p.id = x.id))));
 END$$;
 
@@ -165,13 +170,12 @@ BEGIN RETURN QUERY SELECT lk.* FROM public.landed_kind lk WHERE lk.kname = k AND
 CREATE FUNCTION core_kind_reaches(here uuid, k text, n uuid) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN RETURN here = ANY (public.core_kind_near(k, n, NULL, here)); END$$;
 
--- Whether a new record with this body waits for its filing before it is met with its kind: a place the caller works in, or keeps, declares that kind.
+-- Whether a new record with this body waits for its filing before it is met with its kind: some place declares that kind. Whoever writes it may be in none:
+-- somebody from outside who was let into a collection of a group files what holds there.
 CREATE FUNCTION core_kind_waits(b text) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE me uuid := public.core_caller();
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.core_place) THEN RETURN false; END IF;
-  RETURN EXISTS (SELECT 1 FROM public.landed_kind lk JOIN public.core_place p ON p.id = lk.scope WHERE lk.kname = public.b2_json(b)->>'kind'
-                    AND (p.keeper = me OR EXISTS (SELECT 1 FROM public.closure c WHERE c.node = me AND c.kind = 1 AND c.anc = p.id)));
+  RETURN EXISTS (SELECT 1 FROM public.landed_kind lk JOIN public.core_place p ON p.id = lk.scope WHERE lk.kname = public.b2_json(b)->>'kind');
 END$$;
 CREATE CONSTRAINT TRIGGER b2_node_filed AFTER INSERT ON node DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (public.core_kind_waits(NEW.body)) EXECUTE FUNCTION b2_node_filed();
 
@@ -196,6 +200,8 @@ BEGIN
     END IF;
     RETURN said;
   END IF;
+  g := ARRAY[public.core_place_made(me)];                                -- an identity that a package brought to a group works in that group
+  IF g[1] <> everyone AND me <> public.core_keeper(g[1]) AND (above = everyone OR above = g[1] OR public.core_place_below(g[1], above)) THEN RETURN g[1]; END IF;
   g := ARRAY(SELECT l.dst FROM public.link l WHERE l.src = me AND l.kind = 1 AND (above = everyone OR above = l.dst OR public.core_place_below(l.dst, above)));
   g := ARRAY(SELECT x FROM unnest(g) x WHERE NOT EXISTS (SELECT 1 FROM unnest(g) y JOIN public.closure c ON c.node = y AND c.kind = 1 AND c.anc = x));
   IF cardinality(g) > 1 THEN RAISE EXCEPTION 'you work in several places where this holds: say which' USING ERRCODE = 'VX006', DETAIL = to_jsonb(g)::text; END IF;
@@ -211,7 +217,7 @@ END$$;
 
 -- The caller's box of collection c, or c itself when it is no such collection. NULL: there is none yet.
 CREATE FUNCTION core_box_read(c uuid) RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT CASE WHEN c IS NULL OR NOT public.core_kept_apart(c) THEN c
+  SELECT CASE WHEN c IS NULL OR NOT public.core_may_see(c) OR NOT public.core_kept_apart(c) THEN c        -- one that is hidden is answered as one that is not there
               ELSE (SELECT b.box FROM public.core_boxes b WHERE b.of = c AND b.place = public.core_place_mine(public.core_place_made(c))) END $$;
 
 -- The same, made when there is none: the place's keeper makes it, and the place's members, at any depth, read and fill it.
@@ -228,9 +234,27 @@ BEGIN
   PERFORM set_config('core.caller', k::text, true);
   SELECT n.id INTO b FROM public.core_node_key('box:' || c, said) n;
   IF here <> k AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = here AND l.dst = b AND l.kind = 3) THEN INSERT INTO public.link (src, dst, kind) VALUES (here, b, 3); END IF;
+  IF here = public.core_place_made(c) THEN                               -- whom the release let into the collection, its automation too, it lets into the box beside it
+    INSERT INTO public.link (src, dst, kind) SELECT l.src, b, l.kind FROM public.link l WHERE l.dst = c AND l.kind IN (2, 3) AND l.until IS NULL
+      AND NOT EXISTS (SELECT 1 FROM public.link x WHERE x.src = l.src AND x.dst = b AND x.kind = l.kind);
+  END IF;
   PERFORM set_config('core.caller', me::text, true);
   INSERT INTO public.core_boxes (of, place, box) VALUES (c, here, b) ON CONFLICT DO NOTHING;
   RETURN b;
+END$$;
+
+-- Who may read and change the collections of place `here` that it keeps a box beside: read before a release and given to core_boxes_follow after it.
+CREATE FUNCTION core_boxes_let(here uuid) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT coalesce(jsonb_agg(jsonb_build_array(l.src, b.box, l.kind)), '[]') FROM public.core_boxes b JOIN public.link l ON l.dst = b.of AND l.kind IN (2, 3) AND l.until IS NULL
+   WHERE b.place = here AND public.core_place_made(b.of) = here $$;
+
+-- What a later release of the place gave or took on a collection is given or taken on its box too. What somebody gave or took on the box itself stays so.
+CREATE FUNCTION core_boxes_follow(here uuid, was jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE now_ jsonb := public.core_boxes_let(here);
+BEGIN
+  DELETE FROM public.link l USING jsonb_array_elements(was) w WHERE NOT now_ @> jsonb_build_array(w) AND l.src = (w->>0)::uuid AND l.dst = (w->>1)::uuid AND l.kind = (w->>2)::int AND l.src <> here;
+  INSERT INTO public.link (src, dst, kind) SELECT (w->>0)::uuid, (w->>1)::uuid, (w->>2)::int FROM jsonb_array_elements(now_) w
+   WHERE NOT was @> jsonb_build_array(w) AND NOT EXISTS (SELECT 1 FROM public.link x WHERE x.src = (w->>0)::uuid AND x.dst = (w->>1)::uuid AND x.kind = (w->>2)::int);
 END$$;
 
 -- Whatever files a record in such a collection, a session, a tool or an automation, files it in the box. The API has the box made in a statement of

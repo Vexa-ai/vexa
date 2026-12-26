@@ -112,6 +112,11 @@ def applied(ops, r):
 def _same_tx(c): return None
 
 
+def hand_of(op):
+    """Who put the automation of this run in force: the hand of the group whose package brought it, else the operator"""
+    return (getattr(context.LOCAL, "auto", None) or {}).get("hand") or op
+
+
 def resolve(t, ctx, op):
     """A target (record | copy | a key in a space | @seed: | id) -> a node id. Refused when it names nothing."""
     if t == "record":
@@ -129,12 +134,12 @@ def resolve(t, ctx, op):
         n = records_nodes.node_or_none(ctx.get("run_as") or op, nid)   # one hop: the node id that this node carries in its `via` field
         if n and "by" in t:   # only when exactly the named identity wrote its current revision
             if str(n.get("by")) != t["by"]: raise outcomes.Refused("hop writer: the %s:%s node was last written by another than the named identity" % (t["prefix"], str(v)[:64]))
-        elif n and n.get("by") not in (ctx.get("run_as") or op, op):   # a hop only through a node that run_as or the operator wrote last
+        elif n and n.get("by") not in (ctx.get("run_as") or op, hand_of(op)):   # a hop only through a node that run_as or the automation's own hand wrote last
             raise outcomes.Refused("the %s:%s node was last written by someone else" % (t["prefix"], str(v)[:64]))
         x = records_nodes.body_of(n).get(t["via"]) if n else None
         if not isinstance(x, str) or not forms.UUID.match(x): raise outcomes.Refused("no %s:%s to follow" % (t["prefix"], str(v)[:64]))
         return x
-    if t.startswith("@seed:"): return records_keys.key_id(op, t[6:])
+    if t.startswith("@seed:"): return records_keys.key_id(hand_of(op), t[6:])
     return t
 
 

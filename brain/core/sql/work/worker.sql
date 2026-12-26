@@ -32,7 +32,8 @@ BEGIN
   RETURN made;
 END$$;
 
--- The worker's records. They need change on the item, or an automation carried by a live setup landed on "all". Until the identity
+-- The worker's records. They need change on the item, or an automation carried by a live setup landed on "all", or one that a group's own package
+-- carries there. Until the identity
 -- exists, the operator writes them.
 CREATE FUNCTION core_worker_record(item uuid, body jsonb) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE r bigint;
@@ -44,12 +45,77 @@ BEGIN
   ELSIF public.core_caller() IS DISTINCT FROM public.core_worker()
      OR NOT (public.core_may_change(item)
              OR (EXISTS (SELECT 1 FROM public.node n WHERE n.id = item AND public.b2_json(n.body)->>'kind' = 'Automation')
-                 AND EXISTS (SELECT 1 FROM public.link l JOIN public.landed d ON d.setup = l.dst AND d.scope = '00000000-0000-0000-0000-000000000001'::uuid
-                              WHERE l.src = item AND l.kind = 5 AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = d.setup)))) THEN
+                 AND EXISTS (SELECT 1 FROM public.link l JOIN public.landed d ON d.setup = l.dst
+                              WHERE l.src = item AND l.kind = 5 AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = d.setup)
+                                AND (d.scope = '00000000-0000-0000-0000-000000000001'::uuid
+                                     OR EXISTS (SELECT 1 FROM public.core_place p JOIN public.core_creator c ON c.node = item AND c.holder = p.keeper WHERE p.id = d.scope))))) THEN
     RAISE EXCEPTION 'worker records are written by the worker only' USING ERRCODE = '42501';
   END IF;
   INSERT INTO public.fact (node, body, source) VALUES (item, body, 'worker') RETURNING id INTO r;
   RETURN r;
+END$$;
+
+-- ---- The automations of groups
+-- Why an automation with this body does not run when a group's own package brings it; NULL: it runs. A group's package is written by the person who made
+-- the group, not by the operator: its automation works on that group's records and goes outside only for a person who agreed to it.
+CREATE FUNCTION core_not_at_a_group(b jsonb) RETURNS text LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+DECLARE t jsonb; st jsonb;
+BEGIN
+  FOR t IN SELECT x FROM jsonb_array_elements(CASE jsonb_typeof(b->'trigger') WHEN 'array' THEN b->'trigger' ELSE jsonb_build_array(coalesce(b->'trigger', '{}')) END) x LOOP
+    IF t->>'fact_kind' = 'hook' THEN RETURN 'a service sets it off: what services send is heard for everyone, not for one group'; END IF;
+    IF t ? 'grant' OR t->'for_each' ? 'grant' THEN RETURN 'it goes through the records of everybody who agreed, not through one group''s'; END IF;
+    IF (t ? 'on' OR t ? 'for_each') AND jsonb_typeof(b->'scope') IS DISTINCT FROM 'string' THEN
+      RETURN 'its scope is no collection of the group'; END IF;
+  END LOOP;
+  FOR st IN SELECT x FROM jsonb_path_query(b, 'strict $.** ? (@.type() == "object" && exists (@.action))', silent => true) x LOOP
+    IF st->>'action' IN ('snapshot', 'put_copies') THEN RETURN 'it copies sealed records'; END IF;
+    IF st->>'action' IN ('fetch_url', 'keep_file_from') THEN RETURN 'it reads the open web'; END IF;
+    IF st->>'action' IN ('request', 'agent') AND coalesce(st->>'as', 'self') IN ('self', b->>'run_as') THEN RETURN 'it calls a service for nobody: at a group a person agrees to it first'; END IF;
+  END LOOP;
+  RETURN NULL;
+END$$;
+
+-- who is the identity that `hand` made for automation a: at the key automation-identity:<a>, or at that of another automation, whose identity names a
+-- among those it is shared with. The worker reads as run_as before a run is judged, to list records and to follow changes, so this is asked before.
+CREATE FUNCTION core_automation_acts_as(hand uuid, a uuid, who text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.node n JOIN public.core_creator c ON c.node = n.id AND c.holder = hand CROSS JOIN LATERAL public.b2_json(n.body) b
+                  WHERE n.id = CASE WHEN pg_input_is_valid(who, 'uuid') THEN who::uuid END AND n.by = hand AND b->>'kind' = 'Identity' AND public.core_ended_at(n.id) IS NULL
+                    AND (n.id = public.core_key_id_of(hand, 'automation-identity:' || a)
+                         OR (b->'shared' ? a::text AND n.id = public.core_key_id_of(hand, 'automation-identity:' || (b->>'automation'))))) $$;
+
+-- The automations in force at groups, for the worker alone, or the one asked for: written by the hand of its place (the keeper), listed by a live setup of
+-- that place, neither it nor the place ended. scope: where it works, the place's own box when its collection is one that every place keeps for itself.
+CREATE FUNCTION core_group_automations(one uuid DEFAULT NULL) RETURNS TABLE (id uuid, rev int, by uuid, at timestamptz, body text, place uuid, hand uuid, scope text, why text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+#variable_conflict use_column
+BEGIN
+  IF public.core_caller() IS DISTINCT FROM public.core_worker() THEN RAISE EXCEPTION 'the worker reads these' USING ERRCODE = '42501'; END IF;
+  RETURN QUERY
+    SELECT DISTINCT ON (n.id) n.id, n.rev, n.by, n.at, n.body, p.id, p.keeper,
+           CASE WHEN o.sc IS NOT NULL AND public.core_kept_apart(o.sc) THEN (SELECT x.box::text FROM public.core_boxes x WHERE x.of = o.sc AND x.place = p.id) ELSE o.b->>'scope' END,
+           CASE WHEN public.core_automation_acts_as(p.keeper, n.id, o.b->>'run_as') THEN public.core_not_at_a_group(o.b) ELSE 'it acts as somebody else: its identity was not made for it' END
+      FROM public.core_place p JOIN public.landed d ON d.scope = p.id JOIN public.node s ON s.id = d.setup JOIN public.link l ON l.dst = d.setup AND l.kind = 5 AND l.until IS NULL
+      JOIN public.node n ON n.id = l.src JOIN public.core_creator c ON c.node = n.id AND c.holder = p.keeper
+      CROSS JOIN LATERAL (SELECT public.b2_json(n.body) AS b, public.b2_json(s.body)->'holds' AS holds) j
+      CROSS JOIN LATERAL (SELECT j.b, CASE WHEN pg_input_is_valid(j.b->>'scope', 'uuid') THEN (j.b->>'scope')::uuid END AS sc) o
+     WHERE (one IS NULL OR n.id = one) AND n.by = p.keeper AND s.by = p.keeper AND o.b->>'kind' = 'Automation' AND (j.holds ? (o.b->>'run_as') OR j.holds ? n.id::text)
+       AND public.core_ended_at(p.id) IS NULL AND public.core_ended_at(d.setup) IS NULL AND public.core_ended_at(n.id) IS NULL
+     ORDER BY n.id;
+END$$;
+
+-- What a window of the stream holds for groups, in one read whatever their number: changed: a keeper's record, or a place itself, was changed, so the
+-- list above is read again; touched: those of the collections named that something happened in. Which fact it was is not told: each automation reads
+-- the stream as its own identity, and only when its collection is among these.
+CREATE FUNCTION core_groups_touched(lo numeric, hi numeric, after bigint, upto bigint, scopes uuid[], OUT changed boolean, OUT touched uuid[])
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET plan_cache_mode = force_custom_plan AS $$
+BEGIN
+  IF public.core_caller() IS DISTINCT FROM public.core_worker() THEN RAISE EXCEPTION 'the worker reads this' USING ERRCODE = '42501'; END IF;
+  WITH w AS MATERIALIZED (SELECT f.node, bool_or(f.source = 'core' AND f.body->>'op' LIKE 'node.%') AS moved FROM public.fact f
+                           WHERE f.tx >= lo::text::xid8 AND f.tx < hi::text::xid8 AND f.id > coalesce(after, 0) AND (upto IS NULL OR f.id <= upto) GROUP BY f.node)
+  SELECT EXISTS (SELECT 1 FROM w WHERE w.moved AND (EXISTS (SELECT 1 FROM public.core_place p WHERE p.id = w.node)
+                                                    OR EXISTS (SELECT 1 FROM public.core_creator c JOIN public.core_place p ON p.keeper = c.holder WHERE c.node = w.node))),
+         ARRAY(SELECT c.anc FROM w JOIN public.closure c ON c.node = w.node AND c.kind = 5 WHERE c.anc = ANY (scopes) UNION SELECT w.node FROM w WHERE w.node = ANY (scopes))
+    INTO changed, touched;
 END$$;
 
 -- ---- Upkeep
@@ -87,4 +153,5 @@ CREATE FUNCTION core_worker_repair() RETURNS bigint LANGUAGE sql SET search_path
 $$;
 
 -- ---- Who may call these
-GRANT EXECUTE ON FUNCTION core_worker(), core_worker_ensure(), core_worker_record(uuid, jsonb) TO core_app;
+GRANT EXECUTE ON FUNCTION core_worker(), core_worker_ensure(), core_worker_record(uuid, jsonb), core_group_automations(uuid),
+  core_groups_touched(numeric, numeric, bigint, bigint, uuid[]) TO core_app;

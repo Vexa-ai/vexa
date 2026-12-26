@@ -42,6 +42,8 @@ NAMES = {
     "reads": {"records/search": "walk search", "records/find": "find"},
     "seedkeys": {"records/keys": "key_id OPERATOR sid space_key_id"},
 }
+# what is answered while the object says nothing of groups: a brain where no group has put anything in force
+NO_GROUPS = {("records/changes", "groups_touched"): lambda *a: (False, frozenset()), ("runs/loading", "at_groups"): lambda *a: []}
 _live_ones: set = set()
 _real: dict = {}      # (module, name) -> what was there before
 
@@ -67,6 +69,8 @@ def stand_in(fake):
         setattr(module, name, value)
     if fake is None:
         return
+    for (file, name), answer in NO_GROUPS.items():
+        _put(importlib.import_module("core.api." + file.replace("/", ".")), name, getattr(fake, name, answer))
     for part, files in NAMES.items():
         there = getattr(fake, part, None) if part else fake
         if there is None or isinstance(there, types.ModuleType):

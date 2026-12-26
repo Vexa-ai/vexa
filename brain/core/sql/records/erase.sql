@@ -310,8 +310,9 @@ BEGIN
   DELETE FROM public.core_carry WHERE node = ANY (t);
   DELETE FROM public.meter WHERE node = ANY (t) OR node = me;
   DELETE FROM public.tool_session WHERE caller = me OR caller = ANY (t) OR open_node = ANY (t);   -- its sessions, and any with an erased node open
-  DELETE FROM public.landed WHERE scope = ANY (t) OR scope = me;            -- what was in force on what goes
-  DELETE FROM public.landed_kind WHERE scope = ANY (t) OR scope = me;
+  -- what was in force on what goes; and at a place that stays, what a release put there and that goes now with its maker
+  DELETE FROM public.landed WHERE scope = ANY (t) OR scope = me OR (setup = ANY (t) AND scope IN (SELECT p.id FROM public.core_place p));
+  DELETE FROM public.landed_kind WHERE scope = ANY (t) OR scope = me OR (setup = ANY (t) AND scope IN (SELECT p.id FROM public.core_place p));
   DELETE FROM public.core_declared_right WHERE (node = ANY (t) AND node <> ALL (named)) OR (holder = ANY (t) AND holder <> ALL (named));
   DELETE FROM public.core_declared_node WHERE node = ANY (t) AND node <> ALL (named);
   DELETE FROM public.node WHERE id = ANY (t) AND id <> ALL (named);

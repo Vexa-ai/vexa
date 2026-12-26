@@ -91,7 +91,7 @@ stand_in(types.SimpleNamespace(Fail=Fail, op_writer=lambda by: by == OP, AGENT=t
                                                            space_key_id=lambda sp, k: "id:%s@%s" % (k, sp))))
 steps.act, records_nodes.node_or_none = fake_act, fake_read
 loading.LIMS = {"mapping_items_default": 500, "busy_retries": 2, "busy_retries_piece": 20, "request_retries": 2}
-s = object.__new__(worker.Worker); s.op, s.wid = OP, WID
+s = object.__new__(worker.Worker); s.op, s.wid, s.autos = OP, WID, {}
 LIM = {"mapping_items": 1000, "request_pieces": 50, "chain_seen": 1000, "chain_revisits": 50}
 HOOK = {"on": "fact", "kind": "Connection", "fact_kind": "hook"}
 AB = {"run_as": ME, "trigger": HOOK, "steps": []}

@@ -79,8 +79,10 @@ under `answer`; one refused before the brain was looked at has only the reason. 
 503 `another_runs` at once, with nothing written. In a body `@seed:<key>` and `@space{<group key>|<key>}` stand for the id of the record at that key.
 
 `at` names the group where the releases then hold, and every group inside it; without it, everyone. The same release goes in at any place, unchanged.
-Automations that it brings to a group do not run yet: the answer names them in `do_not_run`, beside the digest and no part of it.
-A package that is ended for everyone does not wait for the groups that use it: `used_below`, beside the digest too, says how many of their packages do.
+Automations that it brings to a group run there, on that group's records and as the identity of that release. One that a service sets off, that calls a
+service for nobody, that reads the open web, that copies sealed records, that goes through the records of everybody who agreed, or whose scope is no
+collection does not: the answer names it in `do_not_run`, `{key, why}`, beside the digest and no part of it.
+A package that is ended does not wait for the groups below that use it: `used_below`, beside the digest too, says how many of their packages do.
 A collection that a release marks `each` is kept by every group for itself. Who works in several of them names one: `at`, a group's id, on a link op
 of kind `in` and beside `in` in a search; without it 409 `which_place`, with `places`.
 

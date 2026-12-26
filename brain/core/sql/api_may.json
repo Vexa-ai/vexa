@@ -249,6 +249,14 @@
     {"as": "worker", "call": ["$worker", {"run": "started"}], "gives": "?"},
     {"as": "anna", "call": ["$plan", {"run": "started"}], "refuses": "42501"}
   ]},
+  "core_group_automations": {"file": "work/worker.sql", "takes": "one uuid DEFAULT NULL::uuid", "gives": "TABLE(id uuid, rev integer, by uuid, at timestamp with time zone, body text, place uuid, hand uuid, scope text, why text)", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": ["$note"], "gives": []},
+    {"as": "ben", "call": [], "refuses": "42501"}
+  ]},
+  "core_groups_touched": {"file": "work/worker.sql", "takes": "lo numeric, hi numeric, after bigint, upto bigint, scopes uuid[], OUT changed boolean, OUT touched uuid[]", "gives": "record", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": [0, 0, 0, 0, ["$folder"]], "gives": {"changed": false, "touched": []}},
+    {"as": "ben", "call": [0, 0, 0, 0, ["$folder"]], "refuses": "42501"}
+  ]},
   "core_erase_hooks": {"file": "records/erase.sql", "takes": "", "gives": "TABLE(node uuid, hook text)", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "anna", "call": [], "gives": []}
   ]},

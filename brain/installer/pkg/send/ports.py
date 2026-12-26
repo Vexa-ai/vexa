@@ -15,8 +15,8 @@ class Answer:
     fit: tuple[dict, ...]         # {kind, records, misfits, why}: records people already have, against the new kinds
     in_the_way: tuple[dict, ...]  # {package, what, name, why}: with any of these, nothing can be written
     marked: tuple[dict, ...] = () # {package, record, stage, why}: records people have that did not fit, and the stage each moves to; "passed by" stays
-    do_not_run: tuple[str, ...] = ()     # the automations brought to a group: they do not run there yet
-    used_below: tuple[dict, ...] = ()    # {package, packages}: how many packages in groups still use one that ends for everyone
+    do_not_run: tuple[dict, ...] = ()    # {key, why}: the automations that do more than one brought to a group may
+    used_below: tuple[dict, ...] = ()    # {package, packages}: how many packages in groups below still use one that ends
     late: bool = False            # the answer of a write was lost, and this is a later look: what the write changed is not in it
 
 

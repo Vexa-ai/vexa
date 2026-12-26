@@ -98,7 +98,7 @@ def main():
     a = ask(customer, D, package("Mine", "Signal")); C.add("2 a name taken above is not taken again", isinstance(a, dict) and any(x["what"] == "taken" for x in a["in_the_way"]), a)
     a = ask(neighbour, N, package("Extra", "Extra"), only=ALL_CHANGES); C.add("1 the neighbour puts in force a package of the same name, and meets nobody", well(a), a)
     a = ask(neighbour, N, dict(package("Lone", "Lone", uses={"Extra": "^2"}))); C.add("2 a version that is not there is said", isinstance(a, dict) and any(x["what"] == "needs" for x in a["in_the_way"]), a)
-    a = ask(partner, P, dict(package(), records=[])); C.add("2 what is used below is not ended above", isinstance(a, dict) and any("places below" in x["why"] for x in a["in_the_way"]), a)
+    a = ask(partner, P, dict(package(), records=[])); C.add("2 what is used below is ended above all the same, and how many use it is said", well(a) and a.get("used_below") == [{"package": "Loop", "packages": 1}], a)
 
     # ---- 4
     w.link(customer, below, D, 3)

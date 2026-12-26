@@ -61,7 +61,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
    WHERE r.body->>'kind' = 'Setup' AND jsonb_typeof(r.body->'version') = 'number' AND (r.body->>'version')::numeric <= l.version
 $$;
 
--- How many packages in force at the places below use this one.
+-- How many packages in force at the places below use this one. They keep none from ending: whoever is below could hold it in force for ever.
 CREATE FUNCTION core_release_used_below(pkg text) RETURNS bigint LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
   SELECT count(*) FROM public.core_place p JOIN public.node n ON n.id = ANY (ARRAY(SELECT c.node FROM public.core_creator c JOIN public.record_head h ON h.node = c.node AND h.kind = 'PackageRelease' WHERE c.holder = p.keeper))
    WHERE public.core_place_below(p.id, public.core_place_now()) AND public.b2_json(n.body)->'uses' ? pkg
@@ -82,9 +82,6 @@ RETURNS TABLE (what text, name text, why text) LANGUAGE sql STABLE SECURITY DEFI
     FROM (SELECT x.package, x.release->'uses' AS uses FROM public.core_release_others(me, about) x WHERE (about->pkg->>'ends')::boolean
           UNION ALL SELECT a.key, a.value->'uses' FROM jsonb_each(about) a WHERE (about->pkg->>'ends')::boolean AND NOT (a.value->>'ends')::boolean) o
    WHERE jsonb_typeof(o.uses) IN ('object', 'array') AND o.uses ? pkg
-  -- not at the top: everybody's group is below it, and one package put in force in one of them would keep the operator's from ever ending
-  UNION ALL SELECT 'needs', pkg, format('%s of the places below use %s: end it there first', public.core_release_used_below(pkg), pkg)
-   WHERE (about->pkg->>'ends')::boolean AND public.core_place_now() <> '00000000-0000-0000-0000-000000000001' AND public.core_release_used_below(pkg) > 0
 $$;
 
 -- A type, kind, flow, connection, tool or label is one package's. A kind or a tool new to this one is asked for in every setup there ever was:
@@ -135,15 +132,21 @@ CREATE FUNCTION core_release_leaves(w jsonb) RETURNS SETOF jsonb LANGUAGE sql IM
 -- An automation writes in its scope as its identity: the scope is there and the identity may change it, by its own right or by that of a group
 -- it is in. One that a connection sets off hears it only when the connection is filed in the scope. What another release of the request makes
 -- (made) and has not made yet is passed over: the question is asked once more when everything is written, with made empty.
+-- At a group the identity is one that the group's own packages made, and nothing is said of a scope that the group does not see.
 CREATE FUNCTION core_release_never_runs(me uuid, recs public.core_release_record[], made uuid[]) RETURNS TABLE (what text, name text, why text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE a record; sc uuid; who uuid; hooks text[]; c uuid;
+DECLARE a record; sc uuid; who uuid; hooks text[]; c uuid; grouped boolean := EXISTS (SELECT 1 FROM public.core_place p WHERE p.keeper = me);
 BEGIN
   what := 'never_runs';
   FOR a IN SELECT r.* FROM unnest(recs) r WHERE r.body->>'kind' = 'Automation' ORDER BY r.o LOOP
     name := coalesce(a.body->>'name', a.sent);
     sc := CASE WHEN pg_input_is_valid(a.body->>'scope', 'uuid') THEN (a.body->>'scope')::uuid END;
     who := CASE WHEN pg_input_is_valid(a.body->>'run_as', 'uuid') THEN (a.body->>'run_as')::uuid END;
+    IF grouped AND NOT coalesce(who = ANY (made) OR EXISTS (SELECT 1 FROM unnest(recs) r WHERE r.id = who) OR EXISTS (SELECT 1 FROM public.core_creator o WHERE o.node = who AND o.holder = me), false) THEN
+      why := format('its identity %s is none that a package made here', coalesce(a.body->>'run_as', '')); RETURN NEXT; CONTINUE;
+    ELSIF grouped AND NOT coalesce(sc = ANY (made) OR EXISTS (SELECT 1 FROM unnest(recs) r WHERE r.id = sc) OR cardinality(public.core_may_see_any(ARRAY[sc])) > 0, false) THEN
+      why := format('its scope %s is no record here', coalesce(a.body->>'scope', 'is not said, and')); RETURN NEXT; CONTINUE;
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM unnest(recs) r, jsonb_array_elements(r.grants) g WHERE r.id = sc AND g->>'kind' = '3' AND g->>'holder' = who::text) THEN
       IF sc IS NULL OR (sc <> ALL (made) AND public.core_ended_at(sc) IS NOT NULL) OR NOT (sc = ANY (made) OR EXISTS (SELECT 1 FROM public.node n WHERE n.id = sc)) THEN
         why := format('its scope %s is no record here', coalesce(a.body->>'scope', 'is not said, and')); RETURN NEXT; CONTINUE;

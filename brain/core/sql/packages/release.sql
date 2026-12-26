@@ -530,20 +530,25 @@ END$$;
 CREATE FUNCTION core_apply(releases json, looked_at text DEFAULT NULL, only_try boolean DEFAULT false, only_these text[] DEFAULT NULL,
                            at uuid DEFAULT '00000000-0000-0000-0000-000000000001') RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-DECLARE asks uuid := public.core_caller(); me uuid; answer jsonb; looked boolean := false; r record; still jsonb;
+DECLARE asks uuid := public.core_caller(); me uuid; answer jsonb; looked boolean := false; r record; still jsonb; let jsonb;
 BEGIN
   BEGIN
     IF NOT public.core_may_publish(at) THEN PERFORM public.core_place_enter(at); END IF;           -- says who may
-    IF at <> '00000000-0000-0000-0000-000000000001' AND NOT pg_try_advisory_xact_lock(20261217, hashtext('apply@' || at)) THEN PERFORM public.core_apply_busy(); END IF;
-    me := public.core_place_enter(at);
+    -- one at a time at a group, and one at a time for a person, however many groups they made
+    IF at <> '00000000-0000-0000-0000-000000000001' AND NOT (pg_try_advisory_xact_lock(20261217, hashtext('apply@' || at)) AND pg_try_advisory_xact_lock(20261217, hashtext('apply by ' || asks)))
+      THEN PERFORM public.core_apply_busy(); END IF;
+    me := public.core_place_enter(at); let := public.core_boxes_let(at);
     answer := public.core_apply_here(releases, looked_at, only_try, only_these);
+    IF at <> '00000000-0000-0000-0000-000000000001' THEN PERFORM public.core_boxes_follow(at, let); END IF;
     SET CONSTRAINTS public.b2_node_filed IMMEDIATE; SET CONSTRAINTS public.b2_node_filed DEFERRED;     -- its records are met with their kinds here, and not after the answer
-    IF at = '00000000-0000-0000-0000-000000000001' THEN                                          -- what is ended for everyone does not wait for the groups that use it: they are counted
-      SELECT jsonb_agg(jsonb_build_object('package', x.pkg, 'packages', x.n) ORDER BY x.pkg) INTO still
-        FROM (SELECT e->>'package' AS pkg, public.core_release_used_below(e->>'package') AS n FROM json_array_elements(releases) e WHERE json_array_length(e->'records') = 0) x WHERE x.n > 0;
-      IF still IS NOT NULL THEN answer := answer || jsonb_build_object('used_below', still); END IF;
-    ELSE                                                                                         -- the worker reads what is in force for everyone, and no group's
-      SELECT jsonb_agg(a->'key') INTO still FROM json_array_elements(releases) e, jsonb_array_elements((e->'records')::jsonb) a WHERE public.b2_json(a->>'body')->>'kind' = 'Automation';
+    -- what is ended does not wait for the places below that use it: they are counted
+    SELECT jsonb_agg(jsonb_build_object('package', x.pkg, 'packages', x.n) ORDER BY x.pkg) INTO still
+      FROM (SELECT e->>'package' AS pkg, public.core_release_used_below(e->>'package') AS n FROM json_array_elements(releases) e WHERE json_array_length(e->'records') = 0) x WHERE x.n > 0;
+    IF still IS NOT NULL THEN answer := answer || jsonb_build_object('used_below', still); END IF;
+    IF at <> '00000000-0000-0000-0000-000000000001' THEN                                         -- a group's automations may do less than everyone's
+      SELECT jsonb_agg(jsonb_build_object('key', x.k, 'why', x.why)) INTO still
+        FROM (SELECT a->'key' AS k, public.core_not_at_a_group(public.b2_json(a->>'body')) AS why FROM json_array_elements(releases) e, jsonb_array_elements((e->'records')::jsonb) a
+               WHERE public.b2_json(a->>'body')->>'kind' = 'Automation') x WHERE x.why IS NOT NULL;
       IF still IS NOT NULL THEN answer := answer || jsonb_build_object('do_not_run', still); END IF;
     END IF;
     IF me <> asks AND NOT only_try THEN

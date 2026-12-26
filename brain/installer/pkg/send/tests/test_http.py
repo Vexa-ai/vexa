@@ -164,7 +164,7 @@ class OverHttp(unittest.TestCase):
             if address.startswith("/v1/walk"):
                 return 200, {"results": [{"id": one} for one in above[given["node"]]]}
             if address == "/v1/apply":
-                return 200, {**WHOLE, "do_not_run": ["automation:notes/hourly"], "used_below": []}
+                return 200, {**WHOLE, "do_not_run": [{"key": "automation:notes/hourly", "why": "it reads the open web"}], "used_below": []}
             n, ended = there.get((given["of"], given["key"]), (None, True))
             return 200, {"nodes": [{"key": given["key"], "body": {"n": n}, **({"ended": "2026-01-01"} if ended else {})}]
                          if n and (not ended or "ended" in given) else []}
@@ -179,7 +179,7 @@ class OverHttp(unittest.TestCase):
             self.assertEqual(brain.own("type:Deal"), ids.key_id(keepers[0], "type:Deal"))
             answer = brain.apply({"releases": [], "dry_run": True})
         self.assertEqual(asked[-1][2]["at"], team)
-        self.assertEqual((answer.do_not_run, answer.used_below), (("automation:notes/hourly",), ()))
+        self.assertEqual((answer.do_not_run, answer.used_below), (({"key": "automation:notes/hourly", "why": "it reads the open web"},), ()))
 
     def test_at_a_group_a_package_counts_where_it_is_nearest(self):
         team = "00000001-0000-4000-8000-000000000000"

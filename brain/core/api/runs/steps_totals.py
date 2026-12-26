@@ -130,7 +130,7 @@ class TotalSteps:
         return [out.get(i) for i in ids if out.get(i) != "ended"]
 
     def newest(s, nid, kind, pred, caller=None):
-        n = records_nodes.node_or_none(caller or s.op, nid, [kind])   # read as the operator, unless only the node's writer sees it
+        n = records_nodes.node_or_none(caller or s.hand(nid), nid, [kind])   # read as the operator, unless only the node's writer sees it
         for f in (n or {}).get("facts", []):                      # newest first
             if isinstance(f.get("body"), dict) and pred(f): return f
         return None

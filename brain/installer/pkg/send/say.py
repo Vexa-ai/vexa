@@ -38,9 +38,8 @@ def say(answer, changes=(), names=None):
         lines.append("in the way of %s: %s" % (one["package"], one["why"]))
         if one["what"] in NEXT and not (one["what"] == "needs" and is_asked_for(one["name"], changes)):
             lines.append("  " + NEXT[one["what"]].format(**one))
-    if answer.do_not_run:
-        lines.append("these automations do not run at a group yet: " + ", ".join(brief(str(key)) for key in answer.do_not_run))
-    lines += ["%s ends for everyone; %d packages in groups still use it" % (one["package"], one["packages"]) for one in answer.used_below]
+    lines += ["%s does not run at a group: %s" % (brief(str(one["key"])), brief(one["why"])) for one in answer.do_not_run]
+    lines += ["%s ends; %d packages in groups below still use it" % (one["package"], one["packages"]) for one in answer.used_below]
     if answer.late:
         lines.append("written; the brain's own answer was lost, so what it changed, and whose access moved, is not shown here")
     tell(*lines or ["nothing to change"])

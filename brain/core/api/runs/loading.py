@@ -73,16 +73,48 @@ def installed(op, coll, a):
                               (a["id"], sources(coll, ss))).fetchone()[0])
 
 
+def at_groups(wid, one=None):
+    """The automations that groups' own packages bring, or the one asked for, as the database holds them in force (core_group_automations):
+    nodes like any other, with `place`, the group it holds for, `hand`, the identity that put it there and whose word counts for it in the
+    operator's stead, and `why`, why it does not run at a group. Its body's scope is the group's own box where each keeps its own."""
+    if not wid: return []   # the worker has no identity yet, so nothing is asked in its name
+    with transaction.tx(wid) as c:
+        rows = c.execute("SELECT id::text, rev, by::text, at, body, place::text, hand::text, scope, why FROM core_group_automations(%s)", (one,)).fetchall()
+    out = []
+    for i, rev, by, at, body, place, hand, scope, why in rows:
+        try: b = json.loads(body)
+        except ValueError: continue
+        if scope: b["scope"] = scope
+        out.append({"id": i, "rev": int(rev), "by": by, "at": at.isoformat(), "body": b, "place": place, "hand": hand, "why": why})
+    return out
+
+
+def unfit_at_a_group(n):
+    """unfit() for a group's automation. It is in force by the database's own answer; `needs` raises no limit, for the record's ceilings are
+    what the operator lets its own packages ask for"""
+    bad = check.check_automation(records_nodes.body_of(n))
+    if bad: return "contract refused: %s" % bad
+    if n["why"]: return "at a group: %s" % n["why"]
+    over = bounds.within(records_nodes.body_of(n), LIMS, {})
+    return "limits: %s" % over if over else None
+
+
 def unfit(n):
     """Why the worker does not load this automation, as its run fact's reason text; None: it loads. The body fails the check, the current
     revision is not the operator's, no live Setup lists it, or it is over the operator's Limits record. load() writes each once per revision
-    and reason."""
+    and reason. A group's automation has its own (unfit_at_a_group)."""
+    if n.get("hand"): return unfit_at_a_group(n)
     bad = check.check_automation(records_nodes.body_of(n))
     if bad: return "contract refused: %s" % bad
     if not by_operator(n): return "not the operator's: its current revision was written by another identity"
     if not listed(n): return UNINSTALLED   # only an automation that a live Setup lists runs
     over = bounds.within(records_nodes.body_of(n), LIMS, CEILS)
     return "limits: %s" % over if over else None
+
+
+def run_as_of(autos):
+    """The identities whose revisions are watched: those of the operator's automations. A group's is met by its own collections (groups_in)"""
+    return {me for me in (records_nodes.body_of(a).get("run_as") for a in autos if not a.get("hand")) if isinstance(me, str)}
 
 
 def record(op, node, body, cause):
@@ -169,8 +201,9 @@ class Loading:
                 if r["id"] in seen: continue
                 seen.add(r["id"]); n = records_nodes.node_or_none(s.op, r["id"])
                 if n and records_nodes.body_of(n).get("kind") == "Automation": ns.append(n)
-        s.known = {n["id"] for n in ns} | set(live)   # a link filed into a live Setup names it: read again
-        for n in ns:
+        grouped = at_groups(s.wid)
+        s.known = {n["id"] for n in ns + grouped} | set(live)   # a link filed into a live Setup names it: read again
+        for n in ns + grouped:
             # One that does not fit never fires and is never queued. It is refused loudly, once per revision and reason; a record edited
             # back and forth is refused again.
             why = unfit(n)
@@ -183,7 +216,7 @@ class Loading:
             s.over.pop(n["id"], None); out[n["id"]] = n
         s.autos = out
         # the revisions this load read, so an edit after it differs, and the run_as identities' as they are read here
-        s.idents = {records_nodes.body_of(a).get("run_as") for a in out.values() if isinstance(records_nodes.body_of(a).get("run_as"), str)}
+        s.idents = run_as_of(out.values())
         key = {n["id"]: (int(n["rev"]), bool(n.get("ended"))) for n in ns}
         try: key.update(load_key(s.op, s.idents - set(key)))
         except Exception: key = None   # unknown: the next window reads its facts instead

@@ -15,6 +15,7 @@ from core.api.request import transaction
 from core.api.runs import chain as runs_chain
 from core.api.runs import loading
 from core.api.runs import state as runs_state
+from core.api.runs import steps as runs_steps
 
 def claim(caller, a, rid=None, dry=False):
     """The queue's next item, held by a lease of `seconds`. in_order: never an item while an earlier one of the same order key is open, so
@@ -73,15 +74,39 @@ class Claiming:
         return b if isinstance(b, str) and forms.UUID.match(b) and b not in (s.op, s.wid) else None
 
     # claim, guard, run, done
+    def hand(s, aid):
+        """In whose name an automation is in force, and as whom its own records are read: the operator, or, for one that a group's package
+        brought, the hand of that group"""
+        return (s.autos.get(aid) or {}).get("hand") or s.op
+
+    def declared(s, nid):
+        """A record that the package of the run's automation brought, or None: written by the hand that put the automation in force"""
+        hand = runs_steps.hand_of(s.op); n = records_nodes.node_or_none(hand, nid)
+        return n if n and (loading.by_operator(n) if hand == s.op else n.get("by") == hand) else None
+
     def identity_problem(s, aid, run_as, sealed):
         """-> None, or why run_as is not the identity this automation may run as"""
-        if run_as != writers.identity_of(s.op, aid) and (sealed or not s.shared(aid, run_as)):
+        hand = s.hand(aid)   # the operator, or the hand of the group it is in force at
+        if run_as != writers.identity_of(hand, aid) and (sealed or not s.shared(aid, run_as)):
             return "run_as is not the identity created with this automation"
         if sealed: return None
-        idn = records_nodes.node_or_none(s.op, run_as)
-        if not idn or idn.get("by") != s.op: return "the automation's identity does not exist (the operator creates it at automation-identity:<id>)"
+        idn = records_nodes.node_or_none(hand, run_as)
+        if not idn or idn.get("by") != hand: return "the automation's identity does not exist (it is created with it, at automation-identity:<id>)"
         if idn.get("ended"): return "run_as has ended: an ended identity has no rights (C16), so nothing runs as it"
         return None
+
+    def as_now(s, aid, hand):
+        """The automation as it is at this moment -> (it, None), or (None, why it does not run)."""
+        if hand:   # a group's is read whole again: out of the group with its package, or the group ended, it is not there
+            a = next(iter(loading.at_groups(s.wid, aid)), None)
+            if not a: return None, loading.UNINSTALLED
+            why = loading.unfit(a); return (None, why) if why else (a, None)
+        a = records_nodes.node_or_none(s.op, aid)
+        if not a: return None, "the automation is not readable"
+        if a.get("ended"): return None, loading.ENDED   # ended since the last load(): still in s.autos
+        # a process that does not lead reads no changes, so its list may be old: what is installed is read for each run
+        if runs_state.EVERYWHERE and not loading.installed(s.op, s.coll, a): return None, loading.UNINSTALLED
+        return a, None
 
     def guard(s, it, ib):
         if not it or not (it.get("by") == s.wid or (it.get("by") == s.op and str(it.get("at")) < str(s.since))):
@@ -95,14 +120,11 @@ class Claiming:
             # filed as an automation, listed by no live Setup
             if (s.over.get(aid) or (None, None))[1] == loading.UNINSTALLED: return loading.UNINSTALLED
             return "the automation is not one of worker:automations' (or no longer valid)"
-        a = records_nodes.node_or_none(s.op, aid)
-        if not a: return "the automation is not readable"
-        if a.get("ended"): return loading.ENDED   # ended since the last load(): still in s.autos
-        # a process that does not lead reads no changes, so its list may be old: what is installed is read for each run
-        if runs_state.EVERYWHERE and not loading.installed(s.op, s.coll, a): return loading.UNINSTALLED
+        hand = s.autos[aid].get("hand"); a, why = s.as_now(aid, hand)
+        if why: return why
         if a["rev"] != ib.get("automation_rev"):
             return "the automation changed after this item was queued (rev %s, queued at %s)" % (a["rev"], ib.get("automation_rev"))
-        if not loading.by_operator(a): return "the automation's current revision was not written by the operator"
+        if not hand and not loading.by_operator(a): return "the automation's current revision was not written by the operator"
         why = check.check_automation(records_nodes.body_of(a))
         if why: return "the automation does not fit automation.v1: %s" % why
         sealed = check.is_sealed(records_nodes.body_of(a))
@@ -110,8 +132,9 @@ class Claiming:
         if why: return why
         d = ib.get("depth")
         if not forms.is_int(d) or d < 1: return "the item's depth %s is not a whole number of at least 1" % d
-        e, why = bounds.effective(records_nodes.body_of(a), loading.LIMS, loading.CEILS)
-        why = why or bounds.within(records_nodes.body_of(a), loading.LIMS, loading.CEILS)
+        ceils = {} if hand else loading.CEILS
+        e, why = bounds.effective(records_nodes.body_of(a), loading.LIMS, ceils)
+        why = why or bounds.within(records_nodes.body_of(a), loading.LIMS, ceils)
         if why: return "limits: %s" % why
         s.eff[aid] = e; context.LOCAL.eff = e   # run() takes this thread's limits, not another revision's
         if sealed:
@@ -123,10 +146,10 @@ class Claiming:
 
     def shared(s, aid, me):
         """True when run_as (me) is the identity of another automation that lists this one: the node at the key automation-identity:<first>,
-        made by the operator (so only the operator lists), with the body {kind: Identity, automation: first, shared: [ids]} and aid among
+        made by the operator, or by the group's own hand (so nobody else lists), with the body {kind: Identity, automation: first, shared: [ids]} and aid among
         them. One identity then carries the Grants and rights of automations that do one piece of work together."""
-        n = records_nodes.node_or_none(s.op, me)
+        hand = s.hand(aid); n = records_nodes.node_or_none(hand, me)
         b = records_nodes.body_of(n) if n else {}
         first, lst = b.get("automation"), b.get("shared")
-        return bool(n and n.get("by") == s.op and b.get("kind") == "Identity" and isinstance(first, str) and forms.UUID.match(first)
-                    and writers.identity_of(s.op, first) == me and isinstance(lst, list) and aid in lst)
+        return bool(n and n.get("by") == hand and b.get("kind") == "Identity" and isinstance(first, str) and forms.UUID.match(first)
+                    and writers.identity_of(hand, first) == me and isinstance(lst, list) and aid in lst)

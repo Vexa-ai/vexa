@@ -418,11 +418,29 @@
    "sql": "reading/rights-on.sql",
    "writes": []
   },
+  "core_group_automations(uuid)": {
+   "caller": "worker",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "TABLE(id uuid, rev integer, by uuid, at timestamp with time zone, body text, place uuid, hand uuid, scope text, why text)",
+   "sql": "work/worker.sql",
+   "writes": []
+  },
   "core_groups()": {
    "caller": "any",
    "refuses": [],
    "returns": "uuid[]",
    "sql": "access/who-sees.sql",
+   "writes": []
+  },
+  "core_groups_touched(numeric, numeric, bigint, bigint, uuid[])": {
+   "caller": "worker",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "record",
+   "sql": "work/worker.sql",
    "writes": []
   },
   "core_identities()": {

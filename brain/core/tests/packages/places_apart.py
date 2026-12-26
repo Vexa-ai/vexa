@@ -8,7 +8,8 @@
   7 the keeper of a place is nobody who can act on it: the last person who may change a group stays, and a group whose maker is gone goes to another
   8 a person in several places that each keep their own of a collection says which; without that the answer names them
   9 what is filed in a collection that a place above shares fits the kind of that place too; a new record is met with the kind that holds where it is filed
-  10 a package for everyone is ended whoever uses it in a group of their own"""
+  10 a package is ended whoever uses it in a place below
+  11 what a person may do across places: file with a colleague, with a stranger, from outside; and whom one can leave a record to"""
 import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -86,7 +87,7 @@ def main():
     C.add("3 nobody has the keeper in hand, not the one who made the place either", not any(w.run(x, "SELECT core_may_change(%s)", (keeper,))[0][0] for x in (maker, worker, owner, other)))
 
     # a package as the packages of this repository are: a group and an identity of its own, an automation, rights for the operators
-    notes = whole(); a = ask(maker, K, notes, only_try=True); C.add("3 a whole package goes in at a group, and the answer names the automation that will not run there", well(a) and a.get("do_not_run") == ["automation:notes/file"], a)
+    notes = whole(); a = ask(maker, K, notes, only_try=True); C.add("3 a whole package goes in at a group, its automation too", well(a) and "do_not_run" not in a, a)
     C.add("3 who gains by it: nobody outside the place", isinstance(a, dict) and not [x for x in a["access"] if x["who"] in (N, other, owner, P, ALL)], a.get("access") if isinstance(a, dict) else a)
     print("3 access:", J(a["access"]) if isinstance(a, dict) else a)
     a = ask(maker, K, notes); C.add("3 and it is written", well(a), a)
@@ -190,8 +191,33 @@ def main():
     a = ask(both, G2, package("Leans", "Leans", uses={"Third": "^1.0"})); C.add("10 a package in anybody's group uses one that is everyone's", well(a), a)
     a = ask(B.op, ALL, dict(package("Third", "Sig", field="third"), records=[])); C.add("10 the operator ends that one all the same, and is told how many use it", well(a) and a.get("used_below") == [{"package": "Third", "packages": 1}], a)
     a = alone(9990, "every"); C.add("6 what is filed in the box of a collection that is everyone's goes too", a == [], a)
-    text = whole(); text["records"] = [dict(r, body=json.dumps(r["body"])) for r in text["records"]]
-    a = ask(both, G1, text); C.add("10 a release whose bodies come as text names its automations too", well(a) and a.get("do_not_run") == ["automation:notes/file"], a)
+    text = whole(automation={"trigger": {"on": "fact", "kind": "Note", "fact_kind": "hook"}}); text["records"] = [dict(r, body=json.dumps(r["body"])) for r in text["records"]]
+    a = ask(both, G1, text); C.add("10 a release whose bodies come as text names the automation that does not run there too", well(a) and [x["key"] for x in a.get("do_not_run", [])] == ["automation:notes/file"], a)
+    a = ask(up, U, package("Base", "Base")); b = ask(low, L, package("Rests", "Rests", uses={"Base": "^1.0"})); C.add("10 a package below uses one of the place above", well(a) and well(b), (a, b))
+    a = ask(up, U, dict(package("Base", "Base"), records=[])); C.add("10 the place above ends that one all the same, and is told so too", well(a) and a.get("used_below") == [{"package": "Base", "packages": 1}], a)
+
+    # ---- 11
+    mate, guest = w.person(9991, J({"kind": "Person", "name": "mate"})), w.person(9992, J({"kind": "Person", "name": "guest"})); w.join(low, mate, L)
+    his, hers = B.node(mate, "own", {"kind": "Collection", "name": "a colleague's"}), B.node(guest, "own", {"kind": "Collection", "name": "somebody else's"})
+    w.link(mate, low, his, 3); w.link(guest, low, hers, 3)
+    a = make("t1", {"kind": "Sig", "line": "1"}, inbox, his); C.add("11 a record that fits the kind of its place goes into a colleague's collection too", a is True, a)
+    a = make("t2", {"kind": "Sig", "line": "1"}, inbox, hers); C.add("11 but not into that of somebody who is in no such place: everyone's holds there", "shape not met" in str(a), a)
+    a = ask(low, L, package("Open", "Opened", more=[{"key": "collection:open/desk", "body": {"kind": "Collection", "name": "Desk"}, "links": [{"kind": "in", "dst_key": "setup:open/1.0.0"}], "grants": [{"kind": "change", "holder": ALL}]}])); C.add("11 a package with a desk", well(a), a)
+    a = ask(B.op, ALL, package("Same", "Opened", field="else")); C.add("11 everyone gets that name later", well(a), a)
+    desk = at_key(L, "collection:open/desk"); letter = B.node(low, "letters", {"kind": "Collection", "name": "letters"}); w.link(low, guest, letter, 3)
+    try: B.write(low, [{"op": "link", "src": letter, "dst": desk, "kind": "in"}]); B.write(guest, [{"op": "node", "body": {"kind": "Opened", "line": "from outside"}, "as": "x"}, {"op": "link", "src": "$x", "dst": letter, "kind": "in"}]); a = True
+    except errors.Fail as e: a = e.msg
+    C.add("11 somebody from outside who may file there files what holds there", a is True, a)
+    keeper = str(w.one("SELECT core_keeper(%s)", (L,))); own = B.node(guest, "kept", {"kind": "Collection", "name": "mine"}); w.link(guest, keeper, own, 3)
+    a = w.act(guest, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = 3", (guest, own)); C.add("11 the keeper of a group is nobody one can leave a record to", "no change link" in str(a), a)
+    one = w.person(9995, J({"kind": "Person", "name": "one"})); Q = group(one, "left"); w.link(one, one, Q, MEMBER); w.join(one, mate, Q); w.link(one, mate, Q, 3)
+    a = ask(one, Q, package("Left", "Left")); C.add("11 the one who made a group puts a package in force there", well(a), a)
+    w.act(one, "DELETE FROM link WHERE src = %s AND dst = %s AND kind = 1", (one, Q)); a = ask(one, Q, package("Left", "Left", field="more")); C.add("11 but not once they left it, and may still change it", isinstance(a, tuple) and a[0] == "42501", a)
+    a = ask(mate, Q, package("Left", "Left", field="more")); C.add("11 nor does another member then", isinstance(a, tuple) and a[0] == "42501", a)
+    w.link(one, one, Q, MEMBER); a = ask(one, Q, package("Left", "Left", field="more")); C.add("11 back in it, they do again", well(a), a)
+    goes, sees_it = w.person(9993, J({"kind": "Person", "name": "goes"})), w.person(9994, J({"kind": "Person", "name": "sees"})); R = group(goes, "seen"); w.link(goes, goes, R, MEMBER)
+    a = ask(goes, R, package("Seen", "Seen")); w.link(goes, sees_it, R, 2); erase(w, goes); C.add("11 a group that somebody else could see stays when its maker is erased", well(a) and w.one("SELECT count(*) FROM node WHERE id = %s", (R,)) == 1, a)
+    C.add("11 but no kind holds of a setup that is gone", w.one("SELECT count(*) FROM landed_kind k WHERE NOT EXISTS (SELECT 1 FROM node n WHERE n.id = k.setup)") == 0)
     finish("places-apart", C, "a place's own is its own, whatever is done beside it and to it")
 
 

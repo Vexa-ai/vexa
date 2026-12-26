@@ -176,8 +176,11 @@ class Triggers:
         if records_nodes.node_or_none(s.op, records_keys.key_id(s.op, k)): return
         # Past the cap the item is not queued, and that is said on the automation and on the chain. An item already queued, met again when a
         # window is read twice, is no new work: it passes and counts nothing.
-        if not s.per_minute(chain["by"]) and not records_nodes.node_or_none(s.op, iid):
-            why = "cap: %s queued %d work items in the last minute, the Limits record's chain_work_per_minute" % (chain["by"], loading.LIMS["chain_work_per_minute"])
+        # What a group's package starts counts for the group too, whoever set it off.
+        by = [chain["by"]] + (["group %s" % a["place"]] if a.get("place") else [])
+        full = next((x for x in by if not s.per_minute(x)), None)
+        if full and not records_nodes.node_or_none(s.op, iid):
+            why = "cap: %s queued %d work items in the last minute, the Limits record's chain_work_per_minute" % (full, loading.LIMS["chain_work_per_minute"])
             cause = runs_chain.item_cause(a["id"], a["rev"], iid, depth, inp.get("event"), chain)
             runs_state.bump("refused"); s.last_run(a["id"], {"automation_rev": a["rev"]}, iid, "refused", why, None, cause)
             s.stop_chain(chain, a["id"], iid, inp.get("node"), why, cause)
@@ -196,7 +199,7 @@ class Triggers:
                 if wait is None or (getattr(f, "extra", None) or {}).get("reason") != "lock_wait" or s.stop: raise
                 time.sleep(wait)
         # a runner claims it
-        if not r[0].get("existing"): runs_state.bump("queued"); s.enq = True; s.per_minute(chain["by"], True); s.kick()
+        if not r[0].get("existing"): runs_state.bump("queued"); s.enq = True; [s.per_minute(x, True) for x in by]; s.kick()
 
     def stop_chain(s, chain, aid, item, node, why, cause):
         """A loud stop: the chain's node (key chain:<id>, the worker's) filed in worker:stops, with a stop fact. A failure here is counted,
@@ -367,11 +370,7 @@ class Triggers:
             if not d:   # worker:automations, "all" or a live Setup moved in the window
                 ev = s.read_window(s.op, w, frm_of(w), [s.coll, loading.EVERYONE] + sorted(s.live or ()), 1)
                 if ev: d, why = True, "other" if ev[0].get("node") == s.coll else "setup"
-            if not d: why = s.moved(w); d = why is not None   # a revision or an end of an automation or an identity
-            if d: s.load(why)
-            elif na:   # named, but nothing load() depends on moved: the worker's own run facts
-                with runs_state.CL: runs_state.LOADS["skipped"] += 1
-            ids = sorted({records_nodes.body_of(a)["run_as"] for a in evented(s.autos)})
+            ids = s.readers(w, why if d else None, na)
             # read: a heap of (fact id, run_as, n, event), not fired yet
             w["after"] = {me: frm_of(w) for me in ids}; w["reading"] = set(ids); w["read"] = []
             figures.trig_ms(s.tc, "prep", tq)
@@ -434,6 +433,23 @@ class Triggers:
             with s.lk: s.more = True   # catching up: the next window is read next, in this turn or the next
         return bool(w["full"])
 
+    def readers(s, w, why, named):
+        """The automations read again, when something they depend on moved (why, or found here) -> the identities that read this window. named:
+        a fact of the window named an automation."""
+        grouped = s.groups_in(w)
+        if not why and grouped[0]: why = "group"   # what a group's package brought was changed, or a group ended
+        why = why or s.moved(w)   # a revision or an end of an automation or an identity
+        if why: s.load(why); grouped = s.groups_in(w)   # by the list just read
+        elif named:   # but nothing load() depends on moved: the worker's own run facts
+            with runs_state.CL: runs_state.LOADS["skipped"] += 1
+        # A group's automations read the window only when something happened in their collection, so groups where nothing did cost nothing.
+        return sorted({records_nodes.body_of(a)["run_as"] for a in evented(s.autos) if not a.get("hand") or records_nodes.body_of(a)["scope"] in grouped[1]})
+
+    def groups_in(s, w):
+        """what the window holds for the automations of groups: changes.groups_touched over their collections"""
+        scopes = sorted({records_nodes.body_of(a)["scope"] for a in evented(s.autos) if a.get("hand")})
+        return changes.groups_touched(s.wid, w, frm_of(w), scopes)
+
     def moved(s, w):
         """Why the automations must be read again before this window fires (automation, identity); None when nothing load() depends on
         moved. The key is each automation's and run_as identity's (rev, ended), one read by id (load_key). A fact on an automation, such as
@@ -444,7 +460,7 @@ class Triggers:
         if s.key is not None:
             try: k = loading.load_key(s.op, set(s.key) | s.idents)
             except Exception: k = None
-            if k is not None and not set(s.autos) <= set(k): k = None   # an automation the operator read is not there: decide by the facts
+            if k is not None and not {i for i, a in list(s.autos.items()) if not a.get("hand")} <= set(k): k = None   # an automation the operator read is not there: decide by the facts
         if k is not None:
             diff = {i for i in set(k) | set(s.key) if k.get(i) != s.key.get(i)}
             if not diff: return None
