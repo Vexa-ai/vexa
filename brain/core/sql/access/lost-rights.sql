@@ -148,7 +148,7 @@ BEGIN
   RETURN coalesce(public.core_kind_of(n) = 'Grant', false)
       OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n AND f.body->>'kind' = 'grant')
       OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'op' = 'node.edit'
-                    AND CASE WHEN f.body->>'prev' LIKE '%Grant%' OR strpos(f.body->>'prev', '\u') > 0
+                    AND CASE WHEN f.body->>'prev' LIKE '%Grant%' OR strpos(f.body->>'prev', chr(92) || 'u') > 0
                              THEN public.b2_json(f.body->>'prev')->>'kind' = 'Grant' ELSE false END);
 END$$;
 CREATE FUNCTION permission_over() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
