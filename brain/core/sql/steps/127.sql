@@ -2,6 +2,7 @@
 --              is given once and only on what a declaration made; the end of a permission alone looks for sight; the lists of tools, a whole
 --              count and a list by kind beside waiting records read less; two more numbers in the health report;
 --              a kind may leave its other links free;
+--              an update ends the right on a Collection that a Group of the package no longer has;
 --              core_declared_node, a new table: sign-in marks in it each record that a declaration made
 -- Rows         none is written, changed or deleted by the step; the new table is empty after it
 -- Access       NARROWER: a declared right that was ended is not given again, and a record that a person made at a declared key gets none and
