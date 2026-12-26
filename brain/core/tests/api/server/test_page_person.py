@@ -25,12 +25,14 @@ from core.api.records import batch
 from core.api.records import bytes as records_bytes
 from core.api.records import erase
 from core.api.records import releases
+from core.api.records import requests
 from core.api.records import signed
 from core.api.request import caller_tokens
 from core.api.request import errors
 from core.api.runs import claim
 from core.api.server import handler
 from core.api.server import routes
+from core.api.signin import accounts_for_tests
 from core.api.signin import config
 from core.api.signin import sealed_values
 from core.api.signin import session
@@ -55,6 +57,8 @@ batch.write = ran([MADE])
 claim.claim, claim.done = ran({"item": NODE}), ran({"item": NODE, "done": True})
 releases.apply, signed.sign, signed.erase = ran({}), ran({}), ran({})
 records_bytes.put_bytes, tools_call.run_tool = ran(MADE), ran({"isError": False})
+accounts_for_tests.test_new, accounts_for_tests.test_enter = ran({"person": OTHER}), ran({"person": OTHER})
+requests.once = lambda me, run, *a: ran({})(me, *a)         # vouch and setting: what is kept and compared, without the function itself
 erase.not_ended = erase.not_erased = lambda me: me
 config.CFG = {"session_cookie": "brain-session", "origin": SITE, "k_session": b"k"}
 session.session = lambda cfg, h: ME if session.cookies(h).get("brain-session") == "live" else None
@@ -88,15 +92,28 @@ DOORS = (("POST", "/v1/node", {"body": {"kind": "Item"}}), ("PUT", "/v1/node/" +
          ("POST", "/v1/link", {"src": ME, "dst": NODE, "kind": "see"}), ("DELETE", "/v1/link", {"src": ME, "dst": NODE, "kind": "see"}),
          ("POST", "/v1/fact", {"node": NODE, "body": {}, "source": "x"}), ("POST", "/v1/batch", {"ops": [{"op": "end", "id": NODE}]}),
          ("POST", "/v1/bytes", {"content": ""}), ("POST", "/v1/apply", {"releases": []}), ("POST", "/v1/done", {"item": NODE, "lease": "l"}),
-         ("POST", "/v1/sign", {"content": "{}"}), ("POST", "/v1/erase", {"content": "{}"}), ("POST", "/v1/tool", {"name": "a_tool"}))
-for m, p, body in DOORS:
-    st, out = ask(m, p, body); plain = repr(RAN)
+         ("POST", "/v1/sign", {"content": "{}"}), ("POST", "/v1/erase", {"content": "{}"}), ("POST", "/v1/tool", {"name": "a_tool"}),
+         ("PUT", "/v1/bytes/" + NODE, {"content": "", "rev": 1}), ("POST", "/v1/bytes/" + NODE, {"content": "", "rev": 1}),
+         ("POST", "/v1/claim", {"queue": NODE}), ("POST", "/v1/setting", {"key": "worker_on", "value": True}),
+         ("POST", "/v1/test-account", {}), ("POST", "/v1/test-account/%s/enter" % OTHER, {}))
+VOUCH = ("POST", "/v1/vouch", {"node": NODE, "rev": 1})         # never by the browser's session: asked below, with a token
+def row(m, p): parts = p.split("/")[2:]; return routes.door(m, parts[0], parts, ("required", "connector", "session"))
+asked = [row(m, p) for m, p, _ in (*DOORS, VOUCH)]
+C.add("every row that takes the field is asked here", not [d.name for d in WRITES if d not in asked], [d.name for d in WRITES if d not in asked])
+
+
+def held(m, p, body, headers=LIVE):
+    """one door as it is, from a page loaded for this person, and from one loaded for somebody else"""
+    st, out = ask(m, p, body, headers); plain = repr(RAN)
     C.add("%s %s without the field runs" % (m, p), st in (200, 201) and len(RAN) == 1, (st, out))
-    st, out = ask(m, p, dict(body, expect=ME))
+    st, out = ask(m, p, dict(body, expect=ME), headers)
     C.add("%s %s from a page loaded for this person: the same call, without the field" % (m, p), st in (200, 201) and repr(RAN) == plain, (st, out, RAN, plain))
-    st, out = ask(m, p, dict(body, expect=OTHER))
+    st, out = ask(m, p, dict(body, expect=OTHER), headers)
     C.add("%s %s from a page loaded for somebody else: 409 session_changed, nothing runs" % (m, p),
           st == 409 and out.get("reason") == "session_changed" and not RAN, (st, out, RAN))
+
+
+for door in DOORS: held(*door)
 for bad in (None, "", 7, "someone", [ME], ME + " "):
     st, out = ask("POST", "/v1/node", {"body": {}, "expect": bad})
     C.add("expect %r: 400, nothing runs" % (bad,), st == 400 and not RAN, (st, out))
@@ -107,6 +124,7 @@ handler.caller.writers.sealed_identity, handler.caller.writers.worker_identity =
 for who, want in ((ME, 201), (OTHER, 409)):
     st, out = ask("POST", "/v1/node", {"body": {}, "expect": who}, {"Authorization": "Bearer x.y"})
     C.add("a bearer token is held to it too: %d" % want, st == want and len(RAN) == (want == 201), (st, out))
+held(*VOUCH, {"Authorization": "Bearer x.y"})
 
 # ---- the door of a named Connection
 connections_calls.CFG = {"on": 1}
