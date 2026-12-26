@@ -70,6 +70,21 @@ const turns = ['en', 'en', 'en', 'nl', 'nl', 'nl', 'nl', 'nl'];
   check('one stretch in another language does not move the pin', !calls.some((c) => c.hint === 'nl'), show(calls));
 }
 {
+  // A service that reports a language by its name takes only the code back.
+  const { calls, out } = await run(['english', 'english', 'english', 'english'], undefined);
+  check('a language reported by name is not sent back as the request\'s language', calls.length > 2 && calls.every((c) => c.hint === undefined), show(calls));
+  check('a language reported by name is still the transcript\'s', out.length > 0 && out.every((s) => s.language === 'english'), JSON.stringify(out.slice(-2)));
+}
+for (const code of ['en-US', 'zh-Hant-TW', 'EN']) {
+  const { calls } = await run([code, code, code, code], undefined);
+  check(`a code goes back as the service reported it ("${code}")`, calls[calls.length - 1].hint === code, show(calls));
+}
+{
+  const { calls, out } = await run(['en', 'en', 'en', 'tamil', 'tamil', 'tamil', 'tamil'], 1);
+  check('a speaker who changes to a language reported by name loses the pin and gets no other',
+    calls.some((c) => c.hint === 'en') && !calls.some((c) => c.hint === 'tamil') && calls[calls.length - 1].hint === undefined && out[out.length - 1]?.language === 'tamil', show(calls));
+}
+{
   let free = 0;
   const seen: string[] = [];
   const pipe = createGmeetPipeline({

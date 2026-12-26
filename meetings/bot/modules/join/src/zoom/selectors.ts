@@ -136,6 +136,17 @@ export const zoomLobbySentences = [
 // ---- Removal / end-of-meeting indicators ----
 // Modal: <div class="zm-modal-body-title">This meeting has been ended by host</div>
 export const zoomMeetingEndedModalSelector = '.zm-modal-body-title';
+// Zoom's own notices over the call, and where it shows what people write: the message list and each message.
+// removal.ts reads the texts below only in the first while the call stands, and never in the second.
+export const zoomNoticeSelectors = ['.zm-modal', '.ReactModal__Content', '[role="dialog"]', '[role="alertdialog"]'];
+export const zoomChatSelectors = [
+  '[aria-label="Chat Message List"]',
+  '.chat-virtuoso-wrapper',
+  '#chat-list-content',
+  '[class*="chat-list"]',
+  '[class*="chat-message-list"]',
+  '.new-chat-message__container',
+];
 export const zoomRemovalTexts = [
   'This meeting has been ended by host',
   'removed from the meeting',
@@ -170,4 +181,4 @@ export const zoomBotBlockTexts = [
 export const zoomLeaveConfirmSelector = 'button.leave-meeting-options__btn--danger';
 
 // Run inside the page as plain CSS; the validity check reads this list.
-export const browserContextSelectorArrays: string[] = ['zoomMicButtonSelectors'];
+export const browserContextSelectorArrays: string[] = ['zoomMicButtonSelectors', 'zoomNoticeSelectors', 'zoomChatSelectors'];

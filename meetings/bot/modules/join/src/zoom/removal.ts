@@ -1,6 +1,6 @@
 import { Page } from "playwright";
 import { log, joinPolicy } from "../_host";
-import { zoomLeaveButtonSelector, zoomRemovalTexts } from "./selectors";
+import { zoomChatSelectors, zoomLeaveButtonSelector, zoomNoticeSelectors, zoomRemovalTexts } from "./selectors";
 import { dismissZoomPopups, readZoomEndModal } from "./leave";
 import { onZoom } from "./hosts";
 import { redactMeetingUrl } from '../shared/url-redaction';
@@ -25,6 +25,31 @@ function isZoomAudioInitUrl(url: string): boolean {
   return ZOOM_AUDIO_INIT_URL_PATTERNS.some(pattern => pattern.test(url));
 }
 
+/** Reads in a row that must show a removal text, so that text on its way in or out of the page is not one. */
+const REMOVAL_TEXT_READS = 2;
+
+/** What the page itself is asked: which removal text a notice of Zoom's own holds. */
+export const zoomRemovalTextQuery = {
+  texts: zoomRemovalTexts,
+  leaveButton: zoomLeaveButtonSelector,
+  notices: zoomNoticeSelectors.join(', '),
+  chat: zoomChatSelectors.join(', '),
+};
+
+/**
+ * Runs in the page. While the Leave button is in the page (Zoom hides its toolbar, so shown or not) only a notice
+ * over the call is read, afterwards the whole page; what the chat holds is never counted.
+ */
+export function findZoomRemovalText({ texts, leaveButton, notices, chat }: typeof zoomRemovalTextQuery): string | null {
+  const places = document.querySelector(leaveButton)
+    ? [...document.querySelectorAll<HTMLElement>(notices)].filter((el) => el.getClientRects().length > 0 && !el.closest(chat))
+    : [document.body];
+  const written = [...document.querySelectorAll<HTMLElement>(chat)]
+    .filter((el) => el.getClientRects().length > 0 && !el.parentElement?.closest(chat));
+  return texts.find((text) => places.some((place) => (place.innerText || '').split(text).length - 1
+    > written.reduce((n, el) => n + (place.contains(el) ? el.innerText.split(text).length - 1 : 0), 0))) ?? null;
+}
+
 export function startZoomRemovalMonitor(
   page: Page | null,
   onRemoval?: () => void | Promise<void>
@@ -33,6 +58,7 @@ export function startZoomRemovalMonitor(
 
   let stopped = false;
   let consecutiveLeaveButtonMisses = 0;
+  let removalTextReads = 0;
   // removalMisses: consecutive misses before acting (3 = 9 s). removalGraceMs: Zoom audio init can take 10-15 s with slow networks.
   const { removalMisses, removalGraceMs } = joinPolicy().zoom;
   const joinedAtMs = Date.now();
@@ -101,21 +127,20 @@ export function startZoomRemovalMonitor(
         }
       }
 
-      // Sweep benign Zoom popups off the meeting on every poll — the "mic is muted" advisory, the AI
-      // Companion notice, feature tips — so they don't linger over the call or the server-side recording.
-      // dismissZoomPopups is text/selector-anchored, no-ops when absent, and leaves an end modal alone.
-      await dismissZoomPopups(page).catch(() => {});
+      // Check the page's own notices for removal phrases
+      const detected = await page.evaluate(findZoomRemovalText, zoomRemovalTextQuery).catch(() => null);
+      removalTextReads = detected ? removalTextReads + 1 : 0;
 
-      // Check via body text for removal phrases
-      const detected = await page.evaluate((texts: string[]) => {
-        const bodyText = document.body.innerText || '';
-        return texts.find(t => bodyText.includes(t)) || null;
-      }, zoomRemovalTexts).catch(() => null);
-
-      if (detected) {
+      if (removalTextReads >= REMOVAL_TEXT_READS) {
         await triggerRemoval(`Removal detected via text: "${detected}"`);
         return;
       }
+
+      // Sweep benign Zoom popups off the meeting on every poll — the "mic is muted" advisory, the AI
+      // Companion notice, feature tips — so they don't linger over the call or the server-side recording.
+      // dismissZoomPopups is text/selector-anchored, no-ops when absent, and leaves an end modal alone. A removal
+      // text just read stays where it is for the read that confirms it.
+      if (!detected) await dismissZoomPopups(page).catch(() => {});
 
       // Check if Leave button disappeared — require consecutive misses to avoid
       // false positives from Zoom UI transitions (popups, tooltips, feature tips).
