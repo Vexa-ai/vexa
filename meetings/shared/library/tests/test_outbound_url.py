@@ -1,11 +1,15 @@
 """The guard against the table of addresses, names and URLs it shares with the bot's own guard."""
+import asyncio
 import json
+import threading
+import time
 from pathlib import Path
 
 import httpx
 import pytest
 
 from vexa_shared import outbound_url
+from vexa_shared.outbound_url import lookup
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 TABLE = json.loads((CONTRACTS / "outbound-url.v1/golden/outbound-url-vectors.json").read_text())
@@ -49,6 +53,88 @@ def test_a_host_with_no_address_is_told_from_an_address_that_is_refused(addresse
     assert refused.type is error
 
 
+@pytest.fixture
+def slow_resolver(monkeypatch):
+    """A resolver whose answer comes after the limit, and the hosts it was asked for."""
+    monkeypatch.setattr(lookup, "LOOKUP_LIMIT_S", 0.3)
+    over, asked = threading.Event(), []
+
+    def resolver(host):
+        asked.append(host)
+        over.wait(3)
+        return ["93.184.216.34"]
+
+    resolver.asked = asked
+    yield resolver
+    over.set()
+
+
+async def _loop_turns_while(work):
+    """How ``work`` ended, how long it took, and how often another task had its turn meanwhile."""
+    turns = 0
+
+    async def others():
+        nonlocal turns
+        while True:
+            await asyncio.sleep(0.01)
+            turns += 1
+
+    beside = asyncio.create_task(others())
+    started = time.monotonic()
+    (ended,) = await asyncio.gather(work, return_exceptions=True)
+    took = time.monotonic() - started
+    beside.cancel()
+    return ended, took, turns
+
+
+async def _check(resolver):
+    return await outbound_url.validate_url_async("https://hooks.example.com/x", resolver)
+
+
+async def _request(resolver):
+    transport = outbound_url.build_pinned_transport(httpx.MockTransport(lambda r: httpx.Response(200)), resolver=resolver)
+    async with httpx.AsyncClient(transport=transport) as client:
+        return await client.get("https://hooks.example.com/x")
+
+
+@pytest.mark.parametrize("work", [_check, _request])
+async def test_a_lookup_is_waited_for_beside_the_loop_until_the_limit(slow_resolver, work):
+    ended, took, turns = await _loop_turns_while(work(slow_resolver))
+    assert isinstance(ended, outbound_url.HostUnresolvedError)
+    assert took < 2 and turns > 5
+
+
+def test_a_blocking_check_ends_at_the_same_limit(slow_resolver):
+    started = time.monotonic()
+    with pytest.raises(outbound_url.HostUnresolvedError):
+        outbound_url.validate_url("https://hooks.example.com/x", slow_resolver)
+    assert time.monotonic() - started < 2
+
+
+async def test_a_name_being_looked_up_is_not_looked_up_a_second_time(slow_resolver):
+    await asyncio.gather(*(_check(slow_resolver) for _ in range(5)), return_exceptions=True)
+    started = time.monotonic()
+    with pytest.raises(outbound_url.HostUnresolvedError):
+        await _check(slow_resolver)      # its lookup is past the limit and still running
+    assert time.monotonic() - started < 0.2
+    assert slow_resolver.asked == ["hooks.example.com"]
+
+
+async def test_a_caller_that_stops_waiting_leaves_the_lookup_to_the_others(monkeypatch):
+    answer = threading.Event()
+
+    def resolver(host):
+        answer.wait(3)
+        return ["93.184.216.34"]
+
+    first, second = asyncio.create_task(_check(resolver)), asyncio.create_task(_check(resolver))
+    await asyncio.sleep(0.05)
+    first.cancel()
+    await asyncio.sleep(0)
+    answer.set()
+    assert (await second).pinned_ips == ["93.184.216.34"]
+
+
 def test_every_request_is_dialled_at_the_checked_address():
     dialled = []
 
@@ -83,7 +169,6 @@ def test_a_host_whose_first_address_cannot_be_reached_is_reached_at_the_next():
 
 
 def test_the_async_transport_also_tries_the_next_address():
-    import asyncio
     dialled = []
 
     async def send():

@@ -8,6 +8,7 @@ May this service fetch a URL a person gave it: a webhook, a calendar feed, a pic
 | `addresses.py` | which address a socket would reach, and which are refused |
 | `allowance.py` | the one exception, which only an operator can make |
 | `check.py` | the check of a URL, and the checked URL it gives back |
+| `lookup.py` | the lookup of a name beside the caller, with a limit on the wait |
 | `transport.py` | httpx transports that check and pin every request |
 
 Three rules, applied together:

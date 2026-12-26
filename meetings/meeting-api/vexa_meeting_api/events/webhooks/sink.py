@@ -7,7 +7,7 @@ from typing import AbstractSet, Any, Callable, Dict, Optional
 from vexa_meeting_api.events.webhooks.attempt import Attempt, Outcome, post_signed
 from vexa_meeting_api.events.webhooks.ports import Transport
 from vexa_meeting_api.events.webhooks.retry_queue import RetryQueue
-from vexa_shared.outbound_url import HostUnresolvedError, SSRFError, validate_webhook_url
+from vexa_shared.outbound_url import HostUnresolvedError, SSRFError, validate_url_async
 
 # What a subscriber with no filter configured receives.
 DEFAULT_ENABLED_EVENTS = frozenset({"meeting.completed"})
@@ -43,7 +43,7 @@ class WebhookSink:
         if scope == "per-client" and not is_event_enabled(events_config, envelope.get("event_type", "")):
             return DeliveryResult(status="suppressed")
         try:
-            url = validate_webhook_url(url, resolver=self._resolver).url
+            url = (await validate_url_async(url, self._resolver, what="Webhook URL")).url
         except HostUnresolvedError as unresolved:
             # A lookup can fail for a moment. The retry resolves and checks the host again before it dials.
             attempt = Attempt(Outcome.RETRYABLE, exception_text=str(unresolved))
