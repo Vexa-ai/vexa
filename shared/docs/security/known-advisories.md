@@ -41,6 +41,10 @@ Categories A and B (LGPL is Category X there, and in ADR-0004 since 2026-10-10).
   history section of the PSF licence file and reports GPL-1.0-or-later.
 - **`json-schema`** 0.4.0 (the dashboard, through `@ai-sdk/provider`) declares `(AFL-2.1 OR BSD-3-Clause)`
   and is taken under BSD-3-Clause; GitHub's detector reads its licence files as an AND.
+- **`psycopg`**, **`psycopg-binary`** and **`psycopg-pool`** are LGPL-3.0-only: the brain's Postgres driver.
+  [`license-exceptions.json`](../licenses/license-exceptions.json) admits them for the brain's core image only, until a
+  permissively licensed driver replaces them. The review matches by name, whatever the version.
+- **`pillow`** is MIT-CMU, a permissive licence that the step's `allow-licenses` does not name.
 
 ## Third-party images (Trivy)
 
