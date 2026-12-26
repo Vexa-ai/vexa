@@ -73,6 +73,7 @@ domain).
 | `connections.py`, `fetch.py` | who has a calendar connected; the feed's text |
 | `ics.py`, `ics_snapshot.py`, `occurrences.py` | the feed as meetings to plan; an event as JSON; when it happens next |
 | `sync.py`, `sources.py`, `past_runs.py` | the changes to the rows; which calendars a row came from; what earlier runs mean |
+| `rule_walk.py` | walking a repeating event's rule, within a bound on steps and on time |
 | `changeover.py`, `stamps.py` | moving to the event's own timezone; the last result in Redis |
 
 ## Wiring (entrypoint)

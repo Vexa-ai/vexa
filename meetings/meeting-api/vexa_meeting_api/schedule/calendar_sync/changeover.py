@@ -24,6 +24,8 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Iterator, Optional
 
+from vexa_meeting_api.schedule.calendar_sync.rule_walk import RuleWalks
+
 FROM_ENV, UNTIL_ENV = "VEXA_CALENDAR_LOCAL_TIME_FROM", "VEXA_CALENDAR_LOCAL_TIME_UNTIL"
 
 # The parts of an RRULE that name days. Without one the days follow from DTSTART, whichever zone it is in.
@@ -58,11 +60,10 @@ class TwoReadings:
     # No call has its two times this far apart: at most a day and a clock change.
     _APART = timedelta(days=2)
 
-    def __init__(self, rule: str, seed: datetime):
-        from dateutil.rrule import rrulestr
-
+    def __init__(self, rule: str, seed: datetime, walks: RuleWalks):
         in_utc = seed.astimezone(timezone.utc)
-        self._series = {True: rrulestr(rule, dtstart=seed), False: rrulestr(rule, dtstart=in_utc)}
+        self._walks = walks
+        self._series = {True: walks.rule(rule, seed), False: walks.rule(rule, in_utc)}
         self._zone, self._offset = seed.tzinfo, seed.utcoffset()
         # Each reading looks for the days a rule names on its own calendar, and those can be a day apart.
         self._days_apart = seed.date() - in_utc.date() if _NAMES_DAYS.search(rule) else timedelta(0)
@@ -78,7 +79,7 @@ class TwoReadings:
     def _stretch(self, since: datetime, until: datetime, own: bool,
                  begin: Optional[datetime], end: Optional[datetime]) -> Iterator[tuple]:
         """What one reading plans of the calls whose earlier time is from ``begin`` on and before ``end``."""
-        for date in self._series[own].xafter(max(since, begin or since), inc=True):
+        for date in self._walks.dates(self._series[own], max(since, begin or since)):
             wall_clock = date.replace(tzinfo=None) + (timedelta(0) if own else self._offset)
             at, also_at = self._times(wall_clock)[own], self._also_at(wall_clock, own)
             if at > min(until, end or until) + self._APART:
@@ -88,7 +89,7 @@ class TwoReadings:
                 yield at, also_at
 
     def _has(self, own: bool, at: datetime) -> bool:
-        return bool(self._series[own].between(at, at, inc=True))
+        return self._walks.has(self._series[own], at)
 
     def _times(self, wall_clock: datetime) -> dict:
         """When a wall-clock hour is, in each reading. At most the clock change apart."""
