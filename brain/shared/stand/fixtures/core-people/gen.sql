@@ -1,4 +1,5 @@
--- Fixture · core-people. usage: psql -v N=10000 < gen.sql, in one session, after core/install.sh. The `people` shape (A1's), on the
+-- Fixture · core-people. The first of three parts, sent by load.sh after core/install.sh: gen.sql in one session, pages.sql in
+-- several at once, a range of people each, then rest.sql in one. The `people` shape (A1's), on the
 -- promoted schema. Loaded by the owner role in bulk, with every trigger on: each actor's rows are written with that actor as the
 -- caller, so the rules (06), the closure trigger (04) and the record (07) all run. Only the walls (08) are not in the path: the
 -- owner bypasses them. core/tests/07_speed.py then proves the loaded data satisfies every rule.
@@ -59,48 +60,5 @@ BEGIN
     PERFORM fx.as_(me); INSERT INTO link (src, dst, kind) VALUES (team, me, 2);
   END LOOP;
   COMMIT;
-  -- every person: 50 pages (the database adds each page's change link), 4 facts on each
-  FOR p IN 1..n LOOP
-    PERFORM fx.as_(fx.id(1 + p));
-    INSERT INTO node (id, body) SELECT fx.id(p0 + (p - 1) * 50 + k), fx.words(30, p * 50 + k) FROM generate_series(0, 49) k;
-    INSERT INTO fact (node, body, source)
-      SELECT fx.id(p0 + (p - 1) * 50 + k), jsonb_build_object('text', fx.words(8, p * 200 + k * 4 + f)), 'gen' FROM generate_series(0, 49) k, generate_series(1, 4) f;
-    IF p % 500 = 0 THEN COMMIT; END IF;
-  END LOOP;
-  COMMIT;
-  -- every team: 500 pages, 25 made by each member, each then granted to the team with change
-  FOR p IN 1..20 * t LOOP
-    i := (p - 1) / 20 + 1; team := fx.id(n + 1 + i); PERFORM fx.as_(fx.id(1 + p));
-    INSERT INTO node (id, body) SELECT fx.id(q0 + (i - 1) * 500 + j), fx.words(30, i * 500 + j) FROM generate_series(0, 499) j WHERE j % 20 = (p - 1) % 20;
-    INSERT INTO link (src, dst, kind) SELECT team, fx.id(q0 + (i - 1) * 500 + j), 3 FROM generate_series(0, 499) j WHERE j % 20 = (p - 1) % 20;
-  END LOOP;
-  COMMIT;
-  -- every person, on their own pages: 1% made public; 2% given 3 to 5 extra see grants (people, teams, companies);
-  -- 60 plain links, 70% to an own page and 30% to any page.
-  -- The 1% public pages stand for old data: only the operators' group may make a page public (core/sql/access/decision.sql). The loader turns
-  -- the trigger that asks for the right (link_rights) off for this loop only, so that the rows and the checksum stay those of version 1;
-  -- the loop's other links are ones their writers may add. Every other trigger stays on. core/tests/access/public.py proves the refusal.
-  ALTER TABLE public.link DISABLE TRIGGER link_rights;
-  FOR p IN 1..n LOOP
-    PERFORM fx.as_(fx.id(1 + p));
-    INSERT INTO link (src, dst, kind) SELECT al, fx.id(p0 + (p - 1) * 50 + k), 2 FROM generate_series(0, 49) k WHERE random() < 0.01;
-    INSERT INTO link (src, dst, kind)
-      SELECT DISTINCT fx.id(g), fx.id(pg), 2 FROM (
-        SELECT pg, CASE WHEN r < 0.8 THEN 2 + floor(random() * n)::bigint
-                        WHEN r < 0.95 THEN n + 2 + floor(random() * t)::bigint
-                        ELSE cbase + 1 + floor(random() * c)::bigint END AS g
-        FROM (SELECT p0 + (p - 1) * 50 + k AS pg, generate_series(1, 3 + floor(random() * 3)::int) AS x FROM generate_series(0, 49) k WHERE random() < 0.02) a,
-             LATERAL (SELECT random() AS r WHERE a.x IS NOT NULL) rr) s
-      ON CONFLICT DO NOTHING;
-    INSERT INTO link (src, dst, kind)
-      SELECT fx.id(p0 + (p - 1) * 50 + floor(random() * 50)::int),
-             fx.id(CASE WHEN random() < 0.7 THEN p0 + (p - 1) * 50 + floor(random() * 50)::int ELSE p0 + floor(random() * (50 * n))::bigint END), 100
-      FROM generate_series(1, 60) l
-      ON CONFLICT DO NOTHING;
-    IF p % 500 = 0 THEN COMMIT; END IF;
-  END LOOP;
-  ALTER TABLE public.link ENABLE TRIGGER link_rights;
 END$$;
 RESET ROLE;
-DROP FUNCTION fx.words(int, bigint); DROP TABLE fx.pool30, fx.pool8, fx.vocab;
-VACUUM ANALYZE;
