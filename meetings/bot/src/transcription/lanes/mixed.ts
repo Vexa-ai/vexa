@@ -1,6 +1,10 @@
 /**
  * The mixed lane (Jitsi): one combined stream, cut into speakers by a segmentation model and named from
  * time-windowed speaker hints.
+ *
+ * TODO(jitsi): transcribe Jitsi on one channel per participant, as Zoom, and drop the separation by a model.
+ * It waits for proof on a live call that a remote track stays one participant's. Until then overlapping
+ * speech and speaker names on Jitsi are expected to be weaker than they could be; this is not measured.
  */
 import {
   ChunkedTranscriber,

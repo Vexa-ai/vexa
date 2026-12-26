@@ -43,7 +43,11 @@ export function isMixedLanePlatform(p: Platform | string): boolean {
  *  per-channel (gmeet) engine instead of the pyannote mix. Zoom is verified live (10 stable
  *  streams, 0 teardowns). Teams/Jitsi stay on the mix until witnessed the same way — a Teams
  *  active-speaker SLOT model would defeat per-track, so it is NOT assumed. Both the capture
- *  bridge (which capture) and the pipeline pick (which engine) read THIS one predicate. */
+ *  bridge (which capture) and the pipeline pick (which engine) read THIS one predicate.
+ *
+ *  TODO(jitsi): add Jitsi here once a live call shows that each of its remote tracks stays one
+ *  participant's. Today its tracks are joined and separated again by a model (`capture/page/mixed.ts`,
+ *  `transcription/lanes/mixed.ts`). */
 export function isPerTrackLanePlatform(p: Platform | string): boolean {
   // Nextcloud Talk's Janus SFU subscribes each participant on its own connection: one stable track each.
   return p === 'zoom' || p === 'nextcloud_talk';

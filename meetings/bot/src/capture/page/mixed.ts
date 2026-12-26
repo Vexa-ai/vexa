@@ -2,6 +2,11 @@
  * In the page, Teams and Jitsi: the remote audio is combined into one stream and sent to Node as mixed
  * frames; the mixed lane separates the speakers again.
  *
+ * TODO(jitsi): give each participant a channel of their own, as on Zoom (`per-track.ts`). Here the remote
+ * tracks of a Jitsi call are joined into one stream, and a model separates the speakers again in Node. First
+ * show on a live call that a track stays one participant's from start to end. Until then overlapping speech
+ * and speaker names on Jitsi are expected to be weaker than they could be; the difference is not measured.
+ *
  * Runs in the browser: no imports, no closure. See README.md in this folder.
  */
 
