@@ -1,28 +1,74 @@
 -- What         an install counts misfits once, and a version that was written but never came into force comes into force; a declared right
 --              is given once and only on what a declaration made; the end of a permission alone looks for sight; the lists of tools, a whole
 --              count and a list by kind beside waiting records read less; two more numbers in the health report;
---              a kind may leave its other links free
--- Rows         none is written, changed or deleted by the step
+--              a kind may leave its other links free;
+--              core_declared_node, a new table: sign-in marks in it each record that a declaration made
+-- Rows         none is written, changed or deleted by the step; the new table is empty after it
 -- Access       NARROWER: a declared right that was ended is not given again, and a record that a person made at a declared key gets none and
 --              is filed nowhere; a collection in a folder that two packages share is taken by neither; no package keeps a person's
 --              permission, connection or credential when they delete themselves. Nobody gains a right. The step ends nobody's sight:
 --              core_sight_left names what still stands, and only who runs the brain calls its repair
 -- Way back     a new step with the functions as step 126 had them, and those made here dropped; nothing written meanwhile depends on them,
---              but for a kind that leaves its other links free: its list is closed again
+--              but for a kind that leaves its other links free: its list is closed again.
+--              core_declared_node goes with its marks: a record that got neither a right nor a filing when it was made then gets no later one
 -- from_sql: bb40d21c6dd45d9a
 -- compat_min: 56
 SET ROLE core_owner;
 
--- Whether a declaration made the person's node n. Sign-in writes such a node and what its entry names in one transaction, as the person: so
--- the change record of the transaction that made n holds a right on it for a group that an operator made, or its filing in a collection that
--- an operator made. A node the person made at the same key has neither.
-CREATE FUNCTION core_account_made(person uuid, n uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT EXISTS (SELECT 1 FROM (SELECT f.tx, f.by FROM public.fact f WHERE f.node = n ORDER BY f.id LIMIT 1) m      -- n's first fact is of its making
+-- The nodes a declaration made for a person at their sign-in or a later pass: one row each, written by the write that makes the node, whatever
+-- becomes of its filing and rights. No login reads or writes it; core_account_mark adds a row, and nothing changes one.
+CREATE TABLE core_declared_node (
+  node uuid PRIMARY KEY);                 -- no key to node, as above: the erase takes the row out
+ALTER TABLE core_declared_node ENABLE ROW LEVEL SECURITY;
+
+-- Marks the caller's own node at key k as made by the declaration account.new:<k>. Sign-in calls it in the write that makes the node, right
+-- after the node and its rights. It is refused unless that declaration is in force, the caller made the node, and in this same transaction: a
+-- node that was there before is never marked.
+CREATE FUNCTION core_account_mark(k text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller(); n uuid;
+BEGIN
+  IF public.core_caller_ended() OR public.core_bounded_until() IS NOT NULL THEN
+    RAISE EXCEPTION 'only the Person itself marks its account node' USING ERRCODE = '42501';
+  END IF;
+  IF k IS NULL OR NOT EXISTS (SELECT 1 FROM public.core_declarations() x WHERE x.key = 'account.new:' || k) THEN
+    RAISE EXCEPTION 'no declaration in force makes a node at this key' USING ERRCODE = '42501';
+  END IF;
+  n := public.core_space_key_id(public.core_key_id_of(me, 'account-group:' || me::text), k);
+  IF NOT public.core_made_here(n) OR NOT EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder = me) THEN
+    RAISE EXCEPTION 'the node at this key was not made by this write' USING ERRCODE = '42501';
+  END IF;
+  INSERT INTO public.core_declared_node VALUES (n) ON CONFLICT DO NOTHING;
+END$$;
+
+-- x is a member of the operator's group, or once was, at any depth, as the change record tells it: what an operator made stays an operator's
+-- when the member leaves.
+CREATE FUNCTION core_operator_was(x uuid) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF public.core_operator_member(x) THEN RETURN true; END IF;
+  RETURN EXISTS (WITH RECURSIVE m(node) AS (
+      SELECT public.core_operator_group()
+      UNION
+      SELECT s.node FROM m JOIN public.fact d ON d.node = m.node AND d.source = 'core' AND d.body->>'op' = 'link.add'
+                                AND d.body->>'kind' = '1' AND d.body->>'side' = 'dst'
+        JOIN public.fact s ON s.tx = d.tx AND s.source = 'core' AND s.body->>'op' = 'link.add' AND s.body->>'side' = 'src'
+                          AND s.body->>'lid' = d.body->>'lid')                       -- the two halves of one member link carry one number
+    SELECT 1 FROM m WHERE m.node = x);
+END$$;
+
+-- Whether a declaration made the person's node n: its mark says so. A node with no mark, from before there were marks, is told by the write
+-- that made it: sign-in wrote the node and what its entry names in one transaction, as the person, so the change record of that transaction
+-- holds a right on it for a group that an operator made, or its filing in a collection that an operator made. A node the person made at the
+-- same key has neither.
+CREATE FUNCTION core_account_made(person uuid, n uuid) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.core_declared_node d WHERE d.node = n) THEN RETURN true; END IF;
+  RETURN EXISTS (SELECT 1 FROM (SELECT f.tx, f.by FROM public.fact f WHERE f.node = n ORDER BY f.id LIMIT 1) m      -- n's first fact is of its making
      JOIN public.fact h ON h.tx = m.tx AND h.node = n AND h.by = person AND h.source = 'core' AND h.body->>'op' = 'link.add'
           AND ((h.body->>'side' = 'dst' AND h.body->>'kind' IN ('2', '3')) OR (h.body->>'side' = 'src' AND h.body->>'kind' = '5'))
      JOIN public.fact o ON o.tx = m.tx AND o.node <> n AND o.source = 'core' AND o.body->>'op' = 'link.add' AND o.body->>'lid' = h.body->>'lid'
      JOIN public.core_creator c ON c.node = o.node
-    WHERE m.by = person AND c.holder <> person AND public.core_operator_member(c.holder)) $$;
+    WHERE m.by = person AND c.holder <> person AND public.core_operator_was(c.holder));
+END$$;
 
 -- Whether holder once had a right of kind k on n that was taken away, as the change record tells it: the two halves of an end carry one number.
 CREATE FUNCTION core_right_ended(p_holder uuid, n uuid, k smallint) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
@@ -159,7 +205,8 @@ CREATE FUNCTION core_sight_left() RETURNS TABLE (permission uuid) LANGUAGE sql S
    CROSS JOIN LATERAL (SELECT CASE WHEN pg_input_is_valid(t.body->>'grant', 'uuid') THEN (t.body->>'grant')::uuid END AS id,
                               CASE WHEN pg_input_is_valid(m.grp, 'uuid') THEN m.grp::uuid END AS grp) p
    WHERE NOT t.body ? 'dropped'
-     AND EXISTS (SELECT 1 FROM public.link l WHERE l.src = p.grp AND l.dst = m.node AND l.kind = 2 AND l.by = m.writer)
+     AND EXISTS (SELECT 1 FROM public.link l WHERE l.src = p.grp AND l.dst = m.node AND l.kind = 2 AND l.by = m.writer
+                    AND (l.until IS NULL OR l.until > now()))                                                  -- one whose time is up gives no sight
      AND (EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = p.id)
           OR EXISTS (SELECT 1 FROM public.fact r WHERE r.node = p.id AND r.body->>'kind' = 'grant' AND r.body->>'state' IN ('revoked', 'expired')))
      AND public.core_is_permission(p.id) $$;
@@ -263,6 +310,98 @@ BEGIN
                          AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = dc.setup)));
 END$$;
 
+CREATE OR REPLACE FUNCTION core_erase_self(act_hash text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller(); t uuid[]; named uuid[]; n uuid; acts jsonb; nn bigint; nl bigint; nf bigint; nf2 bigint; r jsonb;
+BEGIN
+  IF me = '00000000-0000-0000-0000-000000000001'::uuid THEN RAISE EXCEPTION '"all" cannot be erased' USING ERRCODE = '42501'; END IF;
+  IF me = public.core_operator() THEN
+    RAISE EXCEPTION 'this brain''s operator cannot be erased: "all" keeps a live operator' USING ERRCODE = '23514'; END IF;
+  -- locks first (taking them after reads could deadlock with another erase). SHARE ROW EXCLUSIVE, as ALTER TABLE ... DISABLE TRIGGER
+  -- needs anyway: writers and other erases wait for it, readers do not and see the state before this transaction until it
+  -- commits (ACCESS EXCLUSIVE stopped every read of fact and link in the brain)
+  LOCK TABLE public.link, public.fact IN SHARE ROW EXCLUSIVE MODE;
+  IF NOT EXISTS (SELECT 1 FROM public.node WHERE id = me) THEN RAISE EXCEPTION 'the caller is not a node' USING ERRCODE = '42501'; END IF;
+  IF EXISTS (SELECT 1 FROM public.fact WHERE node = me AND source = 'erase' AND body->>'op' = 'erase') THEN
+    RAISE EXCEPTION 'already erased' USING ERRCODE = '23514';
+  END IF;
+
+  t := public.core_erase_set(me);
+  nn := cardinality(t);
+
+  -- the receipt's audit list: acts by others on what is erased, without content
+  SELECT coalesce(jsonb_agg(jsonb_build_object('by', f.by, 'op', coalesce(f.body->>'op', 'fact'), 'kind', f.body->'kind', 'at', f.at) ORDER BY f.at), '[]')
+    INTO acts FROM public.fact f WHERE (f.node = ANY (t) OR f.node = me) AND f.by <> me;
+
+  ALTER TABLE public.fact DISABLE TRIGGER fact_no_change;
+  ALTER TABLE public.fact DISABLE TRIGGER fact_meter_i;     -- a sum written below is already in the counter
+  ALTER TABLE public.link DISABLE TRIGGER link_last_change;
+  ALTER TABLE public.link DISABLE TRIGGER link_rights;
+  ALTER TABLE public.link DISABLE TRIGGER rules_land;       -- a landing is never taken back, but by the erase of one of its ends
+
+  -- the nodes that go and are named as the writer of a row that stays: the text goes now, under a change right of the caller's that the
+  -- delete of the links takes away again; the row itself is a tombstone
+  named := ARRAY(SELECT x FROM unnest(t) x
+                  WHERE EXISTS (SELECT 1 FROM public.node o WHERE o.by = x AND o.id <> ALL (t))
+                     OR EXISTS (SELECT 1 FROM public.link l WHERE l.by = x AND l.src <> ALL (t || me) AND l.dst <> ALL (t || me))
+                     OR EXISTS (SELECT 1 FROM public.fact f WHERE f.by = x AND f.node <> ALL (t || me)
+                                AND (f.source = 'core' OR left(f.source, 5) = 'core:')));
+  FOREACH n IN ARRAY named LOOP
+    INSERT INTO public.link (src, dst, kind) VALUES (me, n, 3) ON CONFLICT (src, kind, dst) DO UPDATE SET until = NULL;
+    UPDATE public.node SET body = '{"kind":"Erased"}', rev = rev + 1 WHERE id = n;
+  END LOOP;
+
+  PERFORM set_config('core.sweep', '1', true);              -- no sweep yet: below, once a record's last change right is guarded again
+  DELETE FROM public.link WHERE (src = ANY (t) OR dst = ANY (t) OR src = me OR dst = me) AND NOT (src = me AND dst = me AND kind = 3);
+  GET DIAGNOSTICS nl = ROW_COUNT;
+  IF NOT EXISTS (SELECT 1 FROM public.link WHERE src = me AND dst = me AND kind = 3 AND until IS NULL) THEN
+    RAISE EXCEPTION 'the caller''s node has no lasting change on itself; erase refused' USING ERRCODE = '23514';
+  END IF;
+  PERFORM set_config('core.sweep', '', true);
+  -- what the caller gave on others' records ends as when a right is lost, but never the last right to change one
+  ALTER TABLE public.link ENABLE TRIGGER link_last_change;
+  PERFORM public.core_sweep(me);
+  -- the tombstone (node_edit checks the caller's own change and the revision; node_rec records the old body, deleted next)
+  UPDATE public.node SET body = '{"kind":"Erased"}', rev = rev + 1 WHERE id = me;
+  DELETE FROM public.fact WHERE node = ANY (t) OR node = me;
+  GET DIAGNOSTICS nf = ROW_COUNT;
+  -- What they wrote on records that stay. A limit is a rule of that record and stays (work/limits.sql). What they used stays counted, as one
+  -- sum without the acts, so an erase frees no limit. Each such record says that facts were taken out, so that who keeps a copy reads it again.
+  -- None of the three names the person: they stand in the name of "all".
+  WITH gone AS (DELETE FROM public.fact f WHERE (f.by = me OR f.by = ANY (t)) AND f.source <> 'core' AND left(f.source, 5) <> 'core:'
+                   AND NOT (f.body->>'meter' IS NOT NULL AND f.body ? 'limit') RETURNING f.node, f.body),
+       used AS (INSERT INTO public.fact (node, body, source)
+                SELECT g.node, jsonb_build_object('meter', g.body->>'meter', 'use', sum((g.body->>'use')::bigint)), 'meter' FROM gone g
+                 WHERE g.body->>'meter' IS NOT NULL AND g.body->>'use' IS NOT NULL GROUP BY g.node, g.body->>'meter' HAVING sum((g.body->>'use')::bigint) <> 0),
+       told AS (SELECT public.core_erased_rec(g.node, count(*)) AS facts FROM gone g GROUP BY g.node)
+  SELECT coalesce(sum(t.facts), 0) INTO nf2 FROM told t;
+  UPDATE public.fact SET by = '00000000-0000-0000-0000-000000000001'
+   WHERE (by = me OR by = ANY (t)) AND (source = 'core:erase' OR (source NOT IN ('core', 'erase') AND left(source, 5) <> 'core:'))
+     AND EXISTS (SELECT 1 FROM public.node WHERE id = '00000000-0000-0000-0000-000000000001');   -- a brain without "all" keeps the tombstone's id
+  DELETE FROM public.search_idx WHERE node = ANY (t);
+  DELETE FROM public.node_end WHERE node = ANY (t);     -- side tables keyed by node, as search_idx and meter
+  DELETE FROM public.core_carry WHERE node = ANY (t);
+  DELETE FROM public.meter WHERE node = ANY (t) OR node = me;
+  DELETE FROM public.tool_session WHERE caller = me OR caller = ANY (t) OR open_node = ANY (t);   -- its sessions, and any with an erased node open
+  DELETE FROM public.landed WHERE scope = ANY (t) OR scope = me;            -- what was in force on what goes
+  DELETE FROM public.landed_kind WHERE scope = ANY (t) OR scope = me;
+  DELETE FROM public.core_declared_right WHERE (node = ANY (t) AND node <> ALL (named)) OR (holder = ANY (t) AND holder <> ALL (named));
+  DELETE FROM public.core_declared_node WHERE node = ANY (t) AND node <> ALL (named);
+  DELETE FROM public.node WHERE id = ANY (t) AND id <> ALL (named);
+
+  PERFORM public.core_creator_pass(t || me);
+  UPDATE public.core_creator SET holder = me WHERE holder = ANY (t);   -- a place no living person takes stays with the tombstone
+
+  ALTER TABLE public.link ENABLE TRIGGER rules_land;
+  ALTER TABLE public.link ENABLE TRIGGER link_rights;
+  ALTER TABLE public.fact ENABLE TRIGGER fact_meter_i;
+  ALTER TABLE public.fact ENABLE TRIGGER fact_no_change;
+
+  r := jsonb_build_object('op', 'erase', 'hash', act_hash, 'nodes', nn, 'links', nl, 'facts', nf + nf2, 'acts_by_others', acts);
+  INSERT INTO public.fact (node, body, source) VALUES (me, r, 'erase');
+  INSERT INTO public.fact (node, body, source) SELECT x, jsonb_build_object('op', 'erase', 'hash', act_hash), 'erase' FROM unnest(named) x;   -- nobody acts as it again
+  RETURN r;
+END$$;
+
 -- What is wrong with a Kind/2 itself, read at landing; NULL when nothing.
 CREATE OR REPLACE FUNCTION b2_kind_bad(b jsonb) RETURNS text LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE
@@ -306,10 +445,13 @@ END$$;
 -- How many rights that a declaration gave on a new account's records still stand though no declaration in force names them any more: the setup
 -- was ended, or a newer version leaves the right out or gives another kind. They stay by design (core_account_rights); this only counts them.
 -- A right that was ended, or was given again by hand, is not counted. It reads core_declared_right once, and for each row the link by its key,
--- the record's maker by its key, and the few account declarations; no history.
+-- the record's maker by its key, and the few account declarations; no history. A declaration names a right's group by id or, in an older brain,
+-- by the operator's key, as core_account_rights reads it.
 CREATE FUNCTION core_declared_left_count() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WITH named AS MATERIALIZED (
-      SELECT split_part(x.key, ':', 2) AS k, r->>'group' AS holder, r->>'kind' AS kind FROM public.core_declarations() x
+      SELECT split_part(x.key, ':', 2) AS k, CASE WHEN r->>'group' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN r->>'group'
+                    WHEN length(r->>'group') BETWEEN 1 AND 200 AND public.core_operator() IS NOT NULL
+                    THEN public.core_key_id_of(public.core_operator(), r->>'group')::text END AS holder, r->>'kind' AS kind FROM public.core_declarations() x
        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(x.value->'rights') = 'array' THEN x.value->'rights' ELSE '[]' END) r
        WHERE x.key LIKE 'account.new:%'
       UNION ALL
@@ -405,6 +547,330 @@ BEGIN
                           AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = o.setup));
   END IF;
   RETURN CASE WHEN s IS NOT NULL THEN jsonb_build_object('by', 'key', 'setup', s) END;
+END$$;
+
+-- the diff: items is [setup, desired...], each {key, space, body (a JSON object), links: [{kind, dst | dst_key, dst_space}],
+-- grants: [{kind, holder | holder_key, holder_space}]} with kinds as numbers (core/api/apply.py resolves link names before). The release is
+-- compared as a whole: each question is asked once for all its records, so its cost follows the size of the release and what changed.
+CREATE OR REPLACE FUNCTION core_apply_diff(mgr text, items jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+DECLARE me uuid := public.core_caller(); everyone CONSTANT uuid := '00000000-0000-0000-0000-000000000001';
+        cur uuid; base jsonb; lby uuid; st uuid; landing boolean; sb jsonb; towns text[]; unread jsonb; mwhy text;
+        ids uuid[]; states text[]; back boolean[]; revs int[];          -- of each desired record, in the order they came
+        lists jsonb; mine uuid[]; nown uuid[] := '{}'; filed uuid[]; gone_ids uuid[]; unowned jsonb;
+        got jsonb; conflicts jsonb := '[]'; adopted jsonb; retire jsonb;
+        adds jsonb;                                                     -- every link the apply adds: {src, dst, kind, key}
+        k record; kspec jsonb; flds text[]; oldf text[]; gone text[]; cnt bigint; vis bigint; few uuid[]; held jsonb; carried text[] := '{}';
+        misfits jsonb := '[]'; removed jsonb := '[]'; frozen jsonb := '[]';
+        decls jsonb := '{}'; hids jsonb := '{}'; nh uuid[]; writers jsonb := '[]'; acc jsonb; unk jsonb := '[]'; setters jsonb;
+BEGIN
+  IF me IS NULL OR NOT public.core_is_operator(public.core_caller()) THEN
+    RAISE EXCEPTION 'apply is the operator''s: a member of the operator''s group, acting for itself' USING ERRCODE = '42501';
+  END IF;
+  IF mgr IS NULL OR length(mgr) NOT BETWEEN 1 AND 200 THEN RAISE EXCEPTION 'a manager is a name of 1 to 200 characters' USING ERRCODE = '22023'; END IF;
+  IF jsonb_typeof(items) IS DISTINCT FROM 'array' OR jsonb_array_length(items) < 1 THEN
+    RAISE EXCEPTION 'items is a list: the setup first, then the desired records' USING ERRCODE = '22023';
+  END IF;
+  sb := items->0->'body';
+  IF jsonb_typeof(sb) IS DISTINCT FROM 'object' OR sb->>'kind' IS DISTINCT FROM 'Setup' OR sb->>'name' IS DISTINCT FROM mgr THEN
+    RAISE EXCEPTION 'the setup is a Setup whose name is the manager' USING ERRCODE = '22023';
+  END IF;
+  towns := public.core_apply_owns(sb);
+  IF towns IS NULL THEN
+    RAISE EXCEPTION 'the setup''s owns is a list of at most 20,000 keys of 1 to 512 characters, none of them an id' USING ERRCODE = '22023';
+  END IF;
+  SELECT l.setup, l.by, jsonb_build_object('setup', l.setup, 'version', l.version, 'rev', n.rev) INTO cur, lby, base
+    FROM public.landed l JOIN public.node n ON n.id = l.setup WHERE l.scope = everyone AND l.name = mgr;
+  ids := ARRAY(SELECT public.core_apply_id(me, nullif(t.e->>'space', '')::uuid, t.e->>'key')
+                 FROM jsonb_array_elements(items) WITH ORDINALITY t(e, o) ORDER BY t.o);
+  IF (SELECT count(DISTINCT u) FROM unnest(ids) u) <> cardinality(ids) THEN
+    RAISE EXCEPTION 'two desired records name one node (the same key, or an alias of it)' USING ERRCODE = '22023';
+  END IF;
+  st := ids[1];
+  landing := st IS DISTINCT FROM cur;
+  -- every landed Setup's `owns` on "all", as the operator landed it: each key at its lander's own id, with the managers listing it
+  SELECT coalesce(jsonb_object_agg(z.i, z.n), '{}') INTO lists FROM (
+    SELECT public.core_key_id_of(ld.by, ow.v)::text AS i, jsonb_agg(DISTINCT ld.name) AS n
+      FROM public.landed ld JOIN public.node s ON s.id = ld.setup
+           CROSS JOIN LATERAL unnest(public.core_apply_owns(public.b2_json(s.body))) AS ow(v)
+     WHERE ld.scope = everyone AND s.at <= ld.at AND public.core_apply_operator(s.by) GROUP BY 1) z;
+  -- landed Setups with a list that counts for nothing: not keys, or a body written after the landing or not by the operator
+  SELECT coalesce(jsonb_agg(jsonb_build_object('manager', u.name, 'why', u.why) ORDER BY u.name), '[]') INTO unread FROM (
+    SELECT ld.name, CASE WHEN public.core_apply_owns(public.b2_json(s.body)) IS NULL THEN 'not keys'
+                         WHEN s.at > ld.at THEN 'written after the landing' ELSE 'not written by the operator' END AS why
+      FROM public.landed ld JOIN public.node s ON s.id = ld.setup
+     WHERE ld.scope = everyone AND public.b2_json(s.body) ? 'owns'
+       AND (public.core_apply_owns(public.b2_json(s.body)) IS NULL OR s.at > ld.at OR NOT public.core_apply_operator(s.by))) u;
+  mwhy := (SELECT u->>'why' FROM jsonb_array_elements(unread) u WHERE u->>'manager' = mgr);
+  IF mwhy IS NOT NULL THEN                                     -- M's own list cannot be read as landed: nothing of it is M's
+    conflicts := conflicts || jsonb_build_object('why', 'list ' || mwhy, 'holder', mgr, 'id', cur);
+  END IF;
+  unread := coalesce((SELECT jsonb_agg(u) FROM jsonb_array_elements(unread) u WHERE u->>'manager' <> mgr), '[]');
+  mine := ARRAY(SELECT j.key::uuid FROM jsonb_each(lists) j WHERE j.value ? mgr ORDER BY 1);
+  IF cardinality(mine) > 0 AND lby IS DISTINCT FROM me THEN    -- M's list names ids under its lander, not the caller's
+    conflicts := conflicts || jsonb_build_object('why', 'listed under another operator', 'holder', lby);
+  END IF;
+
+  -- 1. whose each desired record is, and what becomes of it. A record no manager holds is a person's own, or hidden from the caller, unless
+  --    it is the operator's alone and this manager's (core_apply_adoptable): then it is taken in here
+  WITH it AS MATERIALIZED (SELECT (t.o - 1)::int AS i, t.e, ids[t.o::int] AS id FROM jsonb_array_elements(items) WITH ORDINALITY t(e, o)),
+  fl AS MATERIALIZED (SELECT it.id, array_agg(DISTINCT ld.name ORDER BY ld.name) AS names FROM it JOIN public.link l ON l.src = it.id AND l.kind = 5
+                             JOIN public.landed ld ON ld.setup = l.dst AND ld.scope = everyone GROUP BY 1),
+  rd AS MATERIALIZED (SELECT it.i, it.e, it.id, n.id IS NOT NULL AS here, n.rev, public.b2_json(n.body) AS b,
+                             EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = n.id) AS ended, coalesce(fl.names, '{}') AS fm,
+                             ARRAY(SELECT jsonb_array_elements_text(coalesce(lists->(it.id::text), '[]')) ORDER BY 1) AS lm,
+                             CASE WHEN it.i = 0 THEN (SELECT ld.name FROM public.landed ld WHERE ld.setup = it.id AND ld.scope = everyone LIMIT 1) END AS other
+                        FROM it LEFT JOIN public.node n ON n.id = it.id LEFT JOIN fl ON fl.id = it.id),
+  ow AS MATERIALIZED (SELECT rd.*, ARRAY(SELECT DISTINCT u FROM unnest(rd.fm || rd.lm) u ORDER BY 1) AS mgrs FROM rd),
+  ad AS MATERIALIZED (SELECT ow.*, CASE WHEN here AND i > 0 AND cardinality(mgrs) = 0
+                                          THEN public.core_apply_adoptable(id, mgr, e->'body'->>'kind') END AS adopt,
+       -- filed in nothing landed, and in the names of a group that this manager alone lists: it goes with the group. It is the group's own
+       -- record at that key, not one an alias leads to, the operator wrote every revision, the caller sees it, its kind is the desired one
+       -- and none of access, and its body names no other package
+       CASE WHEN here AND i > 0 AND cardinality(mgrs) = 0 AND lists->(e->>'space') = jsonb_build_array(mgr) THEN
+              id = public.core_space_key_id((e->>'space')::uuid, e->>'key') AND b->>'kind' = e->'body'->>'kind' AND b->>'kind' <> ALL ('{Setup,Person,PersonIdentity,Credential,Invites,SigninPairs,Group,Grant,Connection,Identity}'::text[])
+              AND (NOT b ? 'package' OR b->>'package' = mgr) AND public.core_may_see(id) AND public.core_apply_op_written(id)
+              AND NOT EXISTS (SELECT 1 FROM public.landed ld WHERE ld.setup = id OR ld.setup IN (SELECT l.dst FROM public.link l WHERE l.src = id AND l.kind = 5
+                                                                                      UNION SELECT c.anc FROM public.closure c WHERE c.node = id AND c.kind = 5))
+            ELSE false END AS in_group FROM ow),
+  ju AS MATERIALIZED (SELECT ad.*, CASE
+      WHEN NOT here THEN 'create'
+      WHEN i = 0 THEN                                              -- the setup: M's landed one, or a Setup named M landed nowhere
+        CASE WHEN id = cur OR (other IS NULL AND b->>'kind' = 'Setup' AND b->>'name' = mgr AND public.core_may_see(id)) THEN 'owned' END
+      WHEN mgrs = ARRAY[mgr] OR adopt IS NOT NULL OR in_group THEN 'owned' END AS was FROM ad)
+  SELECT array_agg(CASE WHEN was = 'owned' THEN CASE WHEN b IS NOT DISTINCT FROM e->'body' AND adopt IS NULL THEN 'same' ELSE 'edit' END   -- an
+                        ELSE was END ORDER BY i),                  -- adopted record is an edit, even of the same body: its rev is checked as it is written
+         array_agg(was = 'owned' AND ended ORDER BY i), array_agg(rev ORDER BY i),
+         conflicts || coalesce(jsonb_agg(jsonb_strip_nulls(CASE
+           WHEN i = 0 THEN jsonb_build_object('key', e->>'key', 'id', id, 'holder', other,
+                  'why', CASE WHEN other IS NOT NULL THEN 'another manager' WHEN public.core_may_see(id) THEN 'not this manager''s setup' ELSE 'hidden' END)
+           WHEN cardinality(mgrs) > 0 THEN                         -- owned by another manager too, or only: refused, not picked
+             jsonb_build_object('key', e->>'key', 'space', e->>'space', 'id', id, 'holder', to_jsonb(mgrs), 'filed_in', to_jsonb(fm), 'listed_by', to_jsonb(lm),
+                  'why', CASE WHEN mgr = ANY (mgrs) THEN 'more than one manager' ELSE 'moving between managers' END)
+           ELSE jsonb_build_object('key', e->>'key', 'space', e->>'space', 'id', id,
+                  -- a collection whose key is in the folder of other packages' Setups in force: they are named, also when one is this
+                  -- package under an older name, since that Setup is to be ended first (core_apply_adoptable)
+                  'folder_held_by', CASE WHEN e->'body'->>'kind' = 'Collection' AND public.core_may_see(id) THEN
+                     (SELECT jsonb_agg(jsonb_build_object('name', o.name, 'setup', o.setup) ORDER BY o.name) FROM public.landed o
+                       WHERE o.scope = everyone AND o.name <> mgr AND public.core_apply_folder(o.setup, 'setup') = public.core_apply_folder(ju.id, 'collection')
+                         AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = o.setup)) END,
+                  'why', CASE WHEN public.core_may_see(id) THEN 'in no setup' ELSE 'hidden' END) END) ORDER BY i) FILTER (WHERE was IS NULL), '[]'),
+         coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('key', e->>'key', 'space', e->>'space', 'id', id, 'kind', b->>'kind', 'rev', rev,
+                     'linked_by_others', public.core_apply_capped((SELECT count(*) FROM (SELECT 1 FROM public.link l WHERE (l.dst = ju.id OR l.src = ju.id)
+                                            AND (l.until IS NULL OR l.until > now()) AND l.by IS DISTINCT FROM public.core_operator() LIMIT 1000) z)),
+                     'facts_by_others', public.core_apply_capped((SELECT count(*) FROM (SELECT 1 FROM public.fact f WHERE f.node = ju.id AND f.source <> 'core'
+                                            AND f.by IS DISTINCT FROM public.core_operator() LIMIT 1000) z)),
+                     -- every record under it (closure): the operator's alone (core_apply_op_written) and the rest
+                     'filed_under', jsonb_build_object(
+                        'operator', public.core_apply_capped((SELECT count(*) FROM (SELECT 1 FROM public.closure c WHERE c.anc = ju.id AND c.kind = 5
+                                                                AND public.core_apply_op_written(c.node) LIMIT 1000) z)),
+                        'others', public.core_apply_capped((SELECT count(*) FROM (SELECT 1 FROM public.closure c WHERE c.anc = ju.id AND c.kind = 5
+                                                              AND NOT public.core_apply_op_written(c.node) LIMIT 1000) z))),
+                     -- the live see and change grants on it, whoever wrote them: they carry over with it
+                     'grants', (SELECT coalesce(jsonb_agg(jsonb_build_object('holder', g.src, 'kind', CASE WHEN g.kind = 2 THEN 'see' ELSE 'change' END,
+                                                                            'by', g.by) ORDER BY g.kind, g.src), '[]')
+                                  FROM (SELECT l.src, l.kind, l.by FROM public.link l WHERE l.dst = ju.id AND l.kind BETWEEN 2 AND 3
+                                          AND (l.until IS NULL OR l.until > now()) ORDER BY l.kind, l.src LIMIT 1000) g),
+                     'grants_capped', CASE WHEN (SELECT count(*) FROM (SELECT 1 FROM public.link l WHERE l.dst = ju.id AND l.kind BETWEEN 2 AND 3
+                                                   AND (l.until IS NULL OR l.until > now()) LIMIT 1000) z) >= 1000 THEN true END))
+                     || coalesce(adopt, jsonb_build_object('by', 'group', 'group', e->>'space')) ORDER BY i) FILTER (WHERE adopt IS NOT NULL OR in_group), '[]')
+    INTO states, back, revs, conflicts, adopted FROM ju;
+
+  -- 2. retire: what M owns (filed in its landed setup, or on its list) and the set no longer names; one another manager owns too is
+  --    a conflict (apply closes no other manager's record)
+  WITH x AS MATERIALIZED (
+    SELECT o.id FROM (SELECT l.src AS id FROM public.link l WHERE cur IS NOT NULL AND l.dst = cur AND l.kind = 5 UNION SELECT u FROM unnest(mine) u) o
+     WHERE o.id <> ALL (ids) AND EXISTS (SELECT 1 FROM public.node n WHERE n.id = o.id) AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = o.id)),
+  h AS MATERIALIZED (SELECT x.id, ARRAY(SELECT DISTINCT ld.name FROM public.link l JOIN public.landed ld ON ld.setup = l.dst AND ld.scope = everyone
+                                         WHERE l.src = x.id AND l.kind = 5 ORDER BY 1) AS fm,
+                            ARRAY(SELECT jsonb_array_elements_text(coalesce(lists->(x.id::text), '[]')) ORDER BY 1) AS lm FROM x),
+  m AS MATERIALIZED (SELECT h.*, ARRAY(SELECT DISTINCT u FROM unnest(h.fm || h.lm) u ORDER BY 1) AS mgrs FROM h)
+  SELECT coalesce(array_agg(m.id ORDER BY m.id) FILTER (WHERE m.mgrs = ARRAY[mgr]), '{}'),
+         conflicts || coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', m.id, 'holder', to_jsonb(m.mgrs), 'filed_in', to_jsonb(m.fm),
+                     'listed_by', to_jsonb(m.lm), 'why', 'more than one manager',
+                     'key', (SELECT f.body->>'key' FROM public.fact f WHERE f.node = m.id AND f.source = 'core' AND f.body->>'op' = 'node.create' LIMIT 1)))
+                     ORDER BY m.id) FILTER (WHERE m.mgrs IS DISTINCT FROM ARRAY[mgr]), '[]')
+    INTO gone_ids, conflicts FROM m;
+  -- the target setup's own list, once landed: a key another manager holds is a conflict now, not a second holder later
+  IF landing THEN
+    WITH o AS MATERIALIZED (SELECT t.v AS key, public.core_key_id_of(me, t.v) AS id FROM unnest(towns) AS t(v)),
+    f AS MATERIALIZED (SELECT DISTINCT o.id, ld.name FROM o JOIN public.link l ON l.src = o.id AND l.kind = 5
+                              JOIN public.landed ld ON ld.setup = l.dst AND ld.scope = everyone
+                       UNION SELECT o.id, jsonb_array_elements_text(coalesce(lists->(o.id::text), '[]')) FROM o),
+    h AS MATERIALIZED (SELECT f.id, jsonb_agg(f.name ORDER BY f.name) AS names FROM f WHERE f.name <> mgr GROUP BY 1)
+    SELECT coalesce(array_agg(o.id ORDER BY o.key), '{}'),
+           conflicts || coalesce(jsonb_agg(jsonb_build_object('key', o.key, 'id', o.id, 'holder', h.names, 'why', 'moving between managers')
+                                           ORDER BY o.key) FILTER (WHERE h.id IS NOT NULL), '[]')
+      INTO nown, conflicts FROM o LEFT JOIN h ON h.id = o.id;
+  ELSE
+    nown := mine;
+  END IF;
+  IF jsonb_array_length(conflicts) > 0 THEN
+    RETURN jsonb_build_object('base', base, 'setup', st, 'landing', landing, 'conflicts', conflicts);
+  END IF;
+  -- the links and grants the set names that are not there live, each name looked up once
+  WITH it AS MATERIALIZED (SELECT (t.o - 1)::int AS i, t.e, ids[t.o::int] AS id FROM jsonb_array_elements(items) WITH ORDINALITY t(e, o)),
+  asked AS MATERIALIZED (
+    SELECT it.i, false AS held, (x->>'kind')::smallint AS kind, nullif(x->>'dst', '')::uuid AS at, nullif(x->>'dst_space', '')::uuid AS sp, x->>'dst_key' AS k
+      FROM it, jsonb_array_elements(coalesce(it.e->'links', '[]')) x
+    UNION ALL SELECT it.i, true, (x->>'kind')::smallint, nullif(x->>'holder', '')::uuid, nullif(x->>'holder_space', '')::uuid, x->>'holder_key'
+      FROM it, jsonb_array_elements(coalesce(it.e->'grants', '[]')) x),
+  named AS MATERIALIZED (SELECT d.sp, d.k, public.core_apply_id(me, d.sp, d.k) AS id FROM (SELECT DISTINCT a.sp, a.k FROM asked a WHERE a.at IS NULL) d),
+  wanted AS MATERIALIZED (SELECT DISTINCT a.i, a.held, a.kind, ids[a.i + 1] AS me, coalesce(a.at, n.id) AS other
+                            FROM asked a LEFT JOIN named n ON a.at IS NULL AND n.k = a.k AND n.sp IS NOT DISTINCT FROM a.sp),
+  miss AS MATERIALIZED (SELECT w.* FROM wanted w WHERE NOT EXISTS (
+      SELECT 1 FROM public.link l WHERE l.src = CASE WHEN w.held THEN w.other ELSE w.me END AND l.dst = CASE WHEN w.held THEN w.me ELSE w.other END
+         AND l.kind = w.kind AND (l.until IS NULL OR l.until > now()))),
+  per AS MATERIALIZED (SELECT m.i, jsonb_agg(jsonb_build_object('kind', m.kind, 'dst', m.other) ORDER BY m.kind, m.other) FILTER (WHERE NOT m.held) AS ml,
+                              jsonb_agg(jsonb_build_object('kind', m.kind, 'holder', m.other) ORDER BY m.kind, m.other) FILTER (WHERE m.held) AS mg,
+                              coalesce(bool_or(NOT m.held AND m.kind = 5 AND m.other = st), false) AS files FROM miss m GROUP BY 1)
+  SELECT jsonb_agg(jsonb_build_object('i', it.i, 'id', it.id, 'state', states[it.i + 1], 'unend', back[it.i + 1], 'rev', revs[it.i + 1],
+                                      'kind', it.e->'body'->>'kind', 'links', coalesce(per.ml, '[]'), 'grants', coalesce(per.mg, '[]')) ORDER BY it.i),
+         coalesce((SELECT jsonb_agg(jsonb_build_object('src', CASE WHEN m.held THEN m.other ELSE m.me END, 'dst', CASE WHEN m.held THEN m.me ELSE m.other END,
+                                                       'kind', m.kind, 'key', items->m.i->>'key') ORDER BY m.i, m.held, m.kind, m.other) FROM miss m), '[]'),
+         -- carried by the target setup once the apply is written
+         coalesce(array_agg(it.id ORDER BY it.i) FILTER (WHERE it.i > 0 AND (per.files
+             OR EXISTS (SELECT 1 FROM public.link l WHERE l.src = it.id AND l.dst = st AND l.kind = 5))), '{}')
+    INTO got, adds, filed FROM it LEFT JOIN per ON per.i = it.i;
+  -- desired records the manager will not own once this is written (in no list and not filed in the target): the next apply finds
+  -- them in no setup, a conflict, unless they go with a group it lists (in_group)
+  unowned := coalesce((SELECT jsonb_agg(t.e->>'key' ORDER BY t.o) FROM jsonb_array_elements(items) WITH ORDINALITY t(e, o)
+                        WHERE t.o > 1 AND ids[t.o::int] <> ALL (filed) AND ids[t.o::int] <> ALL (nown)), '[]');
+
+  -- retire facts, for what this manager alone owns
+  SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+           'id', x.id, 'key', x.ck->>'key', 'space', x.ck->>'space', 'kind', x.kind,
+           'edited_by_others', EXISTS (SELECT 1 FROM public.fact f WHERE f.node = x.id AND f.source = 'core' AND f.body->>'op' = 'node.edit'
+                                         AND NOT public.core_apply_operator(f.by)),
+           'linked_by_others', (SELECT count(*) FROM (SELECT 1 FROM public.link l WHERE (l.dst = x.id OR l.src = x.id)
+                                  AND (l.until IS NULL OR l.until > now()) AND NOT public.core_apply_operator(l.by) LIMIT 1000) z),
+           'facts_by_others', (SELECT count(*) FROM (SELECT 1 FROM public.fact f WHERE f.node = x.id AND f.source <> 'core'
+                                  AND NOT public.core_apply_operator(f.by) LIMIT 1000) z))) ORDER BY x.id), '[]') INTO retire
+    FROM (SELECT n.id, public.b2_json(n.body)->>'kind' AS kind,
+                 (SELECT f.body FROM public.fact f WHERE f.node = n.id AND f.source = 'core' AND f.body->>'op' = 'node.create' LIMIT 1) AS ck
+            FROM public.node n WHERE n.id = ANY (gone_ids)) x;
+
+  -- 3. what the landing alters (only when a setup other than M's landed one is landed): kinds, declarations, held ids
+  IF landing THEN
+    -- a kind reads its own records only, by their heads
+    FOR k IN SELECT e->'body' AS b, e->'body'->>'name' AS name, e->'body'->>'shape' AS shape
+               FROM jsonb_array_elements(items) WITH ORDINALITY t(e, o)
+              WHERE t.o > 1 AND e->'body'->>'kind' = 'Kind' AND e->'body'->>'name' IS NOT NULL AND ids[t.o::int] = ANY (filed)
+              ORDER BY 2 LOOP
+      carried := carried || k.name;
+      IF k.shape = 'Kind/2' THEN
+        kspec := k.b - 'kind' - 'name' - 'shape' - 'mode';
+        flds := ARRAY(SELECT jsonb_object_keys(CASE WHEN jsonb_typeof(k.b->'fields') = 'object' THEN k.b->'fields' ELSE '{}' END));
+      ELSE
+        kspec := NULL;
+        flds := ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(k.b->'fields') = 'array' THEN k.b->'fields' ELSE '[]' END));
+      END IF;
+      SELECT lk.fields INTO oldf FROM public.landed_kind lk WHERE lk.scope = everyone AND lk.kname = k.name;
+      CONTINUE WHEN FOUND AND EXISTS (SELECT 1 FROM public.landed_kind lk WHERE lk.scope = everyone AND lk.kname = k.name AND NOT lk.frozen
+                                        AND lk.fields IS NOT DISTINCT FROM flds AND lk.spec IS NOT DISTINCT FROM kspec
+                                        AND lk.mode = CASE WHEN k.shape = 'Kind/2' THEN coalesce(k.b->>'mode', 'warn') ELSE 'refuse' END);
+      -- b2_land_kinds' check, record by record (OFFSET 0 keeps the parse inside the read)
+      SELECT count(*), count(*) FILTER (WHERE public.core_may_see(x.id)), (array_agg(x.id ORDER BY x.id) FILTER (WHERE public.core_may_see(x.id)))[1:5]
+        INTO cnt, vis, few
+        FROM (SELECT n.id, public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.record_head h WHERE h.kind = k.name) OFFSET 0) x
+       WHERE x.b->>'kind' = k.name
+         AND (CASE WHEN kspec IS NOT NULL THEN cardinality(public.b2_shape(x.b, kspec, x.b)) > 0 ELSE false END
+              OR EXISTS (SELECT 1 FROM jsonb_object_keys(x.b) f WHERE f NOT IN ('kind', 'shape') AND f <> ALL (flds)));
+      IF cnt > 0 THEN
+        misfits := misfits || jsonb_build_object('kind', k.name, 'nodes', cnt, 'visible', vis, 'first', to_jsonb(coalesce(few, '{}')),
+                     'mode', CASE WHEN k.shape = 'Kind/2' THEN coalesce(k.b->>'mode', 'warn') ELSE 'refuse' END);
+      END IF;
+      gone := ARRAY(SELECT u FROM unnest(coalesce(oldf, '{}')) u WHERE u <> ALL (flds) ORDER BY u);
+      IF cardinality(gone) > 0 THEN
+        SELECT coalesce(jsonb_object_agg(g.f, g.c), '{}') INTO held FROM (
+          SELECT u AS f, count(*) FILTER (WHERE coalesce(jsonb_typeof(x.b->u), 'null') <> 'null') AS c
+            FROM unnest(gone) u CROSS JOIN (SELECT n.id, public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.record_head h WHERE h.kind = k.name) OFFSET 0) x
+           WHERE x.b->>'kind' = k.name GROUP BY u) g WHERE g.c > 0;
+        IF held <> '{}' THEN removed := removed || jsonb_build_object('kind', k.name, 'fields', held); END IF;
+      END IF;
+    END LOOP;
+    -- the older setup's kinds this one does not carry again are frozen at the landing: their records stay readable, not writable
+    FOR k IN SELECT lk.kname AS name FROM public.landed_kind lk
+              WHERE cur IS NOT NULL AND lk.scope = everyone AND lk.setup = cur AND lk.fields IS NOT NULL AND lk.kname <> ALL (carried)
+              ORDER BY 1 LOOP
+      SELECT count(*) INTO cnt FROM (SELECT public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.record_head h WHERE h.kind = k.name) OFFSET 0) x
+       WHERE x.b->>'kind' = k.name;
+      frozen := frozen || jsonb_build_object('kind', k.name, 'nodes', cnt);
+    END LOOP;
+    -- declarations the landing alters: the GlobalDeclarations the target setup carries (keys the core reads) against landed_decl
+    WITH nw AS (SELECT DISTINCT ON (e->'body'->>'key') e->'body'->>'key' AS key, e->'body'->'value' AS value
+                  FROM jsonb_array_elements(items) WITH ORDINALITY t(e, o)
+                 WHERE t.o > 1 AND e->'body'->>'kind' = 'GlobalDeclaration' AND jsonb_typeof(e->'body'->'key') = 'string'
+                   AND ids[t.o::int] = ANY (filed) AND public.b2_decl_key(e->'body'->>'key') IS NOT NULL ORDER BY e->'body'->>'key'),
+         od AS (SELECT d.key, d.value FROM public.landed_decl d WHERE d.name = mgr)
+    SELECT jsonb_build_object(
+             'added', coalesce((SELECT jsonb_agg(nw.key ORDER BY nw.key) FROM nw WHERE nw.key NOT IN (SELECT od.key FROM od)), '[]'),
+             'changed', coalesce((SELECT jsonb_agg(nw.key ORDER BY nw.key) FROM nw JOIN od ON od.key = nw.key WHERE od.value IS DISTINCT FROM nw.value), '[]'),
+             'removed', coalesce((SELECT jsonb_agg(od.key ORDER BY od.key) FROM od WHERE od.key NOT IN (SELECT nw.key FROM nw)), '[]'))
+      INTO decls;
+    -- held ids the landing alters: the target setup's list against landed_hold
+    nh := CASE WHEN jsonb_typeof(sb->'holds') = 'array' THEN ARRAY(SELECT h::uuid FROM jsonb_array_elements_text(sb->'holds') h
+                                                                     WHERE h ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') ELSE '{}' END;
+    SELECT jsonb_build_object(
+             'added', coalesce((SELECT jsonb_agg(u ORDER BY u) FROM unnest(nh) u WHERE u NOT IN (SELECT x.id FROM public.landed_hold x WHERE x.name = mgr)), '[]'),
+             'removed', coalesce((SELECT jsonb_agg(x.id ORDER BY x.id) FROM public.landed_hold x WHERE x.name = mgr AND x.id <> ALL (nh)), '[]'))
+      INTO hids;
+    writers := coalesce((SELECT jsonb_agg(v ORDER BY v) FROM (SELECT jsonb_array_elements_text(decls->'added') v
+                                                               UNION SELECT jsonb_array_elements_text(decls->'changed')) w
+                          WHERE v LIKE 'write.rule:%'), '[]');
+  END IF;
+
+  -- 4. access: every grant, membership and filing the apply adds, links reaching outside the set, and what the core cannot judge
+  WITH p AS MATERIALIZED (SELECT x->>'key' AS key, (x->>'src')::uuid AS src, (x->>'dst')::uuid AS dst, (x->>'kind')::smallint AS kind
+                            FROM jsonb_array_elements(adds) x),
+  f AS MATERIALIZED (SELECT p.key, p.src, p.dst FROM p WHERE p.kind = 5),
+  onto AS MATERIALIZED (SELECT d.dst, a.src, a.kind FROM (SELECT DISTINCT f.dst FROM f) d CROSS JOIN LATERAL public.core_apply_reach(d.dst) a
+                        UNION SELECT p.dst, p.src, p.kind FROM p WHERE p.kind IN (2, 3)),
+  -- a filing puts the node under the grants on its new collection and that collection's own: those it did not have before
+  more AS MATERIALIZED (SELECT f.src AS node, f.dst, o.src, o.kind FROM f JOIN onto o ON o.dst = f.dst
+                        EXCEPT SELECT f.src, f.dst, b.src, b.kind FROM f CROSS JOIN LATERAL public.core_apply_reach(f.src) b),
+  inh AS MATERIALIZED (SELECT m.node, m.dst, jsonb_agg(jsonb_build_object('holder', m.src, 'kind', CASE WHEN m.kind = 2 THEN 'see' ELSE 'change' END)
+                                                       ORDER BY m.src, m.kind) AS holders FROM more m GROUP BY 1, 2)
+  SELECT jsonb_build_object(
+    'grants', coalesce((SELECT jsonb_agg(jsonb_build_object('key', p.key, 'node', p.dst, 'kind', CASE WHEN p.kind = 2 THEN 'see' ELSE 'change' END,
+                                                             'holder', p.src) ORDER BY p.key, p.kind::text, p.src::text) FROM p WHERE p.kind IN (2, 3)), '[]'),
+    'members', coalesce((SELECT jsonb_agg(jsonb_build_object('key', p.key, 'group', p.dst) ORDER BY p.key, p.dst::text) FROM p WHERE p.kind = 1), '[]'),
+    'filings', coalesce((SELECT jsonb_agg(jsonb_build_object('key', f.key, 'into', f.dst, 'inherits', coalesce(inh.holders, '[]')) ORDER BY f.key, f.dst::text)
+                           FROM f LEFT JOIN inh ON inh.node = f.src AND inh.dst = f.dst), '[]'),
+    'outside', coalesce((SELECT jsonb_agg(jsonb_build_object('key', p.key, 'kind', p.kind, 'dst', p.dst) ORDER BY p.key, p.kind::text, p.dst::text)
+                           FROM p WHERE p.kind NOT IN (2, 3) AND p.dst <> ALL (ids)), '[]'))
+    INTO acc;
+  -- what the core cannot judge here: altered declarations and held ids (they decide doors, sign-in and writers), link kinds whose
+  -- meaning the walls read (same-as, owned_by, keeps), and records of the core's own access kinds (people, identities, credentials,
+  -- invites, sign-in pairs, groups, grants, connections) written or retired
+  IF decls <> '{}' AND (jsonb_array_length(decls->'added') + jsonb_array_length(decls->'changed') + jsonb_array_length(decls->'removed')) > 0 THEN
+    unk := unk || to_jsonb('declarations altered'::text);
+  END IF;
+  IF hids <> '{}' AND (jsonb_array_length(hids->'added') + jsonb_array_length(hids->'removed')) > 0 THEN
+    unk := unk || to_jsonb('held ids altered'::text);
+  END IF;
+  IF jsonb_array_length(unread) > 0 THEN                       -- what another manager owns by its list is not known: one may move here
+    unk := unk || to_jsonb('lists unreadable'::text);
+  END IF;
+  unk := unk || coalesce((SELECT jsonb_agg(DISTINCT 'link kind ' || (p->>'kind')) FROM jsonb_array_elements(adds) p
+                                   WHERE (p->>'kind')::int IN (4, 6, 7)), '[]')
+                     || coalesce((SELECT jsonb_agg(DISTINCT 'a ' || x.kind || ' record written or retired') FROM (
+                                    SELECT w->>'kind' AS kind FROM jsonb_array_elements(got) w WHERE w->>'state' IN ('create', 'edit') OR (w->>'unend')::boolean
+                                    UNION SELECT w->>'kind' FROM jsonb_array_elements(retire) w) x
+                                   WHERE x.kind IN ('Person', 'PersonIdentity', 'Identity', 'Credential', 'Invites', 'SigninPairs', 'Group', 'Grant',
+                                                    'Connection')), '[]');
+  -- holders other than the operator of change on M's setup (the landed one and the target), directly or through a collection it is in,
+  -- or granted change on it by this apply: such a holder could file records into it, and so claim them for M
+  SELECT coalesce(jsonb_agg(DISTINCT jsonb_build_object('setup', s.id, 'holder', s.holder)), '[]') INTO setters FROM (
+    SELECT x AS id, a.src AS holder FROM unnest(ARRAY[cur, st]) x CROSS JOIN LATERAL public.core_apply_reach(x) a
+     WHERE x IS NOT NULL AND a.kind = 3 AND NOT public.core_apply_operator(a.src)
+    UNION SELECT (p->>'dst')::uuid, (p->>'src')::uuid FROM jsonb_array_elements(adds) p
+     WHERE (p->>'kind')::int = 3 AND (p->>'dst')::uuid = st AND NOT public.core_apply_operator((p->>'src')::uuid)) s;
+  RETURN jsonb_build_object('base', base, 'setup', st, 'landing', landing, 'conflicts', '[]'::jsonb, 'items', got, 'retire', retire,
+    'facts', jsonb_build_object('adopted', adopted, 'unowned_after', unowned, 'lists_unreadable', unread, 'misfits', misfits, 'removed_fields', removed, 'frozen', frozen, 'declarations', decls, 'held_ids', hids,
+                                'writers', writers, 'retired_touched', coalesce((SELECT jsonb_agg(w ORDER BY w->>'id') FROM jsonb_array_elements(retire) w
+                                   WHERE (w->>'edited_by_others')::boolean OR (w->>'linked_by_others')::int > 0 OR (w->>'facts_by_others')::int > 0), '[]'),
+                                'access', acc || jsonb_build_object('unknown', unk, 'setup_changed_by', setters)));
 END$$;
 
 -- The queued candidates of a find: the nodes queued under the keys ks that have t1 and every term of more, by the terms the drain will
@@ -831,4 +1297,5 @@ BEGIN
   name := 'core_sight_left_count'; faults := (SELECT count(*) FROM public.core_sight_left()); RETURN NEXT;
 END$$;
 
-REVOKE ALL ON FUNCTION core_account_made(uuid, uuid), core_right_ended(uuid, uuid, smallint), core_is_permission(uuid), core_sight_left(), core_sight_left_repair(), core_declared_left_count() FROM PUBLIC;
+REVOKE ALL ON FUNCTION core_account_mark(text), core_operator_was(uuid), core_account_made(uuid, uuid), core_right_ended(uuid, uuid, smallint), core_is_permission(uuid), core_sight_left(), core_sight_left_repair(), core_declared_left_count() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION core_account_mark(text) TO core_app;
