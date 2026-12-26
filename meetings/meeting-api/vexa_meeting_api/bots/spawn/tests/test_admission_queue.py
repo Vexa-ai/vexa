@@ -613,7 +613,7 @@ async def _admit_with(repo, runtime, authority):
     return admit
 
 
-async def test_a_concurrency_refusal_by_the_deciding_service_queues_a_new_meeting(monkeypatch):
+async def test_a_concurrency_refusal_by_the_deciding_service_queues_a_new_meeting(monkeypatch, capsys):
     _context(monkeypatch, _ctx(cap=5, **ON))                    # this service's own ceiling is not reached
     repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
     auth = _Authority(limit=1)
@@ -624,6 +624,7 @@ async def test_a_concurrency_refusal_by_the_deciding_service_queues_a_new_meetin
     row = repo._meetings[answer["id"]]
     assert "service_authority" not in row["data"]               # the refusal is not a launch record
     assert len(runtime.specs) == 1
+    assert "bot_start_refused_by_authority" not in capsys.readouterr().out      # it waits, it was not refused
 
 
 @pytest.mark.parametrize("ctx,queue,key_id", [(_ctx(cap=5, **ON), False, KEY), (_ctx(cap=5, **ON), True, None),
@@ -638,6 +639,21 @@ async def test_a_concurrency_refusal_that_may_not_queue_stays_a_refusal(monkeypa
         await _spawn(repo, runtime, A, "m-2", cap=5, authority=auth, queue=queue, key_id=key_id)
     assert e.value.reason == admission_queue.AUTHORITY_FULL_REASON
     assert await repo.count_queued() == 0
+
+
+async def test_a_refusal_by_the_deciding_service_is_logged_with_what_it_counted(monkeypatch, capsys):
+    """This service's own cap is not reached, so its admission log alone would read as an admitted start."""
+    from vexa_meeting_api.bots.authority import ServiceAuthorityDenied
+    _context(monkeypatch, _ctx(cap=5, mode="on"))
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    auth = _Authority(limit=1)
+    await _spawn(repo, runtime, A, "m-1", cap=5, authority=auth)
+    with pytest.raises(ServiceAuthorityDenied):
+        await _spawn(repo, runtime, A, "m-2", cap=5, authority=auth)
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    [said] = [line for line in lines if line.get("event") == "bot_start_refused_by_authority"]
+    assert said["fields"] == {"reason": admission_queue.AUTHORITY_FULL_REASON, "decision_id": "d-2",
+                              "running": 1, "cap": 5}
 
 
 async def test_any_other_refusal_by_the_deciding_service_is_not_queued(monkeypatch):

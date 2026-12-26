@@ -16,6 +16,7 @@ block, lets people in, and closes the room when the meeting ends. `POST /bots` s
 | `router.py` | those steps as routes; which need a signed-in person and which a guest may call |
 | `end.py` | the meeting ended, or never started: mark the room ended, delete it when no person is in it |
 | `notice.py` | the room's metadata, the one place its fields are written |
+| `one_writer.py` | the lock on a room's notice, so that the start, a renewed link and the end never undo each other |
 | `limits.py` | `CallLimits`: how long, how many, and whether transcription can be switched off (`CALL_*`) |
 | `deployment.py` | `Calls`: this deployment's LiveKit server and its rooms, or None |
 | `livekit_tokens.py` | `LiveKitConfig` and the three access tokens: participant, listener, room service |

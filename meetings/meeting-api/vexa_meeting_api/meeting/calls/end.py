@@ -5,25 +5,36 @@ transcribing.
 """
 from __future__ import annotations
 
+import asyncio
+from typing import Optional
+
 from vexa_meeting_api.meeting.calls.deployment import Calls
 from vexa_meeting_api.meeting.calls.notice import PLATFORM, ended_notice
+from vexa_meeting_api.meeting.calls.one_writer import one_writer
 from vexa_meeting_api.meeting.calls.seat import account_identity
 from vexa_meeting_api.meeting.calls.start import PreparedCall
+
+#: How long ending the room may take in all. What the meeting's owner is told of the end waits for it.
+END_SEC = 20.0
 
 
 async def end_call_room(calls: Calls, meeting_row: dict) -> None:
     """The call's meeting has ended. Mark the room ended first, then delete it if no person is in
     it; a person still in the room keeps their connection. Never raises: a step that
-    fails is passed over in silence, and the room's own timeouts end it."""
+    fails or has no time left is passed over in silence, and the room's own timeouts end it."""
     if not isinstance(meeting_row, dict) or meeting_row.get("platform") != PLATFORM:
         return
     room = _room_of(meeting_row)
     if not room.startswith("call-"):      # a room on somebody's own LiveKit server is theirs to end
         return
     owner = account_identity(calls.config, room, meeting_row.get("user_id") or 0)
-    await _mark_ended(calls, room, ended_notice(meeting_row, owner=owner))
-    if await _nobody_left(calls, room):
-        await _delete(calls, room)
+    try:
+        async with asyncio.timeout(END_SEC):
+            await _mark_ended(calls, room, ended_notice(meeting_row, owner=owner))
+            if await _nobody_left(calls, room):
+                await _delete(calls, room)
+    except TimeoutError:
+        pass
 
 
 async def discard_call(calls: Calls, prepared: PreparedCall) -> None:
@@ -38,12 +49,38 @@ def _room_of(meeting_row: dict) -> str:
     return str(meeting_row.get("native_meeting_id") or meeting_row.get("platform_specific_id") or "")
 
 
-async def _mark_ended(calls: Calls, room: str, notice: dict) -> None:
-    """Write `ended` into the room's metadata."""
+async def _mark_ended(calls: Calls, room: str, rebuilt: dict) -> None:
+    """Add `ended` to the room's notice and look once whether it stayed. A writer that lost its time may have
+    left a write with the room service that lands after this one, and that one does not say `ended`."""
+    await _write_ended(calls, room, rebuilt)
     try:
-        await calls.rooms.update_metadata(room, notice)
+        notice = await _notice(calls, room)
+    except Exception:
+        return
+    if notice is not None and not notice.get("ended"):
+        await _write_ended(calls, room, rebuilt)
+
+
+async def _write_ended(calls: Calls, room: str, rebuilt: dict) -> None:
+    """Add `ended` to what the notice says. When it cannot be read or held in time, write the one `rebuilt`
+    from the meeting row all the same: an ended call must never read as going on."""
+    ended = {"meeting_id": rebuilt["meeting_id"], "ended": True}
+    try:
+        async with one_writer(calls, room):
+            await calls.rooms.update_metadata(room, {**(await _notice(calls, room) or rebuilt), **ended})
+        return
     except Exception:
         pass
+    try:
+        await calls.rooms.update_metadata(room, rebuilt)
+    except Exception:
+        pass
+
+
+async def _notice(calls: Calls, room: str) -> Optional[dict]:
+    """The room's notice, or None when it holds none of a call."""
+    notice = await calls.rooms.read_metadata(room)
+    return notice if notice and notice.get("vexa_call") == 1 else None
 
 
 async def _nobody_left(calls: Calls, room: str) -> bool:

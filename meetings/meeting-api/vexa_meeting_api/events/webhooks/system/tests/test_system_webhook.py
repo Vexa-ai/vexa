@@ -6,14 +6,17 @@ events.  It is a different trust boundary from a user-configured webhook URL.
 from __future__ import annotations
 
 import asyncio
+import time
 
 import pytest
 from fastapi.testclient import TestClient
 
 from vexa_meeting_api import create_app
 from vexa_meeting_api.bots.spawn.fakes import InMemoryMeetingRepo
-from vexa_meeting_api.events.webhooks.retry_queue import BACKOFF_SCHEDULE, RETRY_QUEUE_KEY
-from vexa_meeting_api.events.webhooks.system.targets import SYSTEM_RETRY_QUEUE_KEY
+from vexa_meeting_api.events.webhooks.retry_queue import (
+    BACKOFF_SCHEDULE, DAY_LONG_SCHEDULE, MAX_AGE_SECONDS, RETRY_QUEUE_KEY,
+)
+from vexa_meeting_api.events.webhooks.system.targets import SYSTEM_DEAD_LETTER_KEY, SYSTEM_RETRY_QUEUE_KEY
 from vexa_meeting_api.events.webhooks.system.sink import SystemWebhookSink
 from vexa_meeting_api.events.webhooks import WebhookSink, build_system_webhook_from_env
 from vexa_meeting_api.events.webhooks.envelope import build_envelope
@@ -209,6 +212,62 @@ async def test_retry_uses_system_queue_and_same_event_identity(
     assert await system.retry_depth() == 0
     bodies = [item["body"] for item in receiver.received]
     assert all(b'"event_id": "evt_00000000000000000000000000000043"' in body for body in bodies)
+
+
+def _completed(n: int):
+    return build_envelope("meeting.completed", {"meeting": {"id": n}}, event_id=f"evt_{n:032d}")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code", [401, 403, 404])
+async def test_a_refusal_of_our_own_service_is_sent_again_signed_with_todays_secret(receiver, fake_redis, code):
+    """The receiver's secret changes first and refuses what the old one signed. The event waits, and the service
+    that comes up with the new secret, at a new address too, sends it."""
+    def sink(url, secret):
+        return SystemWebhookSink(url=url, secret=secret, transport=receiver, redis=fake_redis,
+                                 allow_private_http=True)
+
+    receiver.default_code = code
+    before = sink(SYSTEM_URL, SECRET)
+    result = await before.deliver(_completed(44), label="meeting:44")
+    assert (result.status, result.status_code) == ("queued", code)
+    first_retry = time.time() + BACKOFF_SCHEDULE[0] + 1
+    assert await before.drain(now=first_retry) == 1
+    assert await before.retry_depth() == 1, "refused again, and still waiting"
+
+    receiver.default_code = 200
+    after = sink("http://webapp-two:3000/api/hooks/meeting-completed", "the-new-secret")
+    assert await after.drain(now=first_retry + BACKOFF_SCHEDULE[1] + 1) == 1
+    assert await after.retry_depth() == 0
+    last = receiver.received[-1]
+    assert last["url"].startswith("http://webapp-two:3000/")
+    assert verify_signature(last["body"], last["headers"], "the-new-secret")
+
+
+@pytest.mark.asyncio
+async def test_an_event_our_own_service_finds_wrong_is_not_sent_again(receiver, fake_redis):
+    system = SystemWebhookSink(url=SYSTEM_URL, secret=SECRET, transport=receiver, redis=fake_redis,
+                               allow_private_http=True)
+    receiver.default_code = 422
+    assert (await system.deliver(_completed(45), label="meeting:45")).status == "failed"
+    assert await system.retry_depth() == 0
+
+
+@pytest.mark.asyncio
+async def test_a_meetings_end_is_tried_through_the_day_and_then_kept_where_it_can_be_seen(receiver, fake_redis):
+    system = SystemWebhookSink(url=SYSTEM_URL, secret=SECRET, transport=receiver, redis=fake_redis,
+                               allow_private_http=True)
+    receiver.default_code = 401
+    clock = time.time()
+    await system.deliver(_completed(46), label="meeting:46")
+    for wait in DAY_LONG_SCHEDULE:
+        assert await system.retry_depth() == 1
+        clock += wait + 1
+        await system.drain(now=clock)
+    assert sum(DAY_LONG_SCHEDULE) < MAX_AGE_SECONDS
+    assert await system.retry_depth() == 0
+    assert await fake_redis.llen(SYSTEM_DEAD_LETTER_KEY) == 1
+    assert len(receiver.received) == 1 + len(DAY_LONG_SCHEDULE)
 
 
 @pytest.mark.asyncio

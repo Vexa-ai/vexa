@@ -2,7 +2,8 @@
 
 Outbound deliveries in the webhook.v1 shape: to the endpoint a customer configured (untrusted, so
 every URL passes the outbound guard) and to the operator's own targets (`system/`). A delivery that
-fails for a reason a retry can cure waits in Redis and is sent again on a schedule.
+fails for a reason a retry can cure waits in Redis and is sent again on a schedule. For an operator's own
+target that includes a refusal such as 401 or 404, which passes once its secret or its route is right again.
 
 | File | Why it exists |
 |---|---|
