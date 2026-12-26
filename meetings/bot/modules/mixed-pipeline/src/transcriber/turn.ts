@@ -3,6 +3,7 @@
  * about it while it is confirmed, named and closed.
  */
 
+import type { CutClock } from './audio-ring.js';
 import type { ChunkSegment } from './callbacks.js';
 import type { TimedText } from './output-gates.js';
 import { PROVISIONAL_SPEAKER } from './settings.js';
@@ -62,6 +63,8 @@ export interface Turn {
   // ── a closing window speech-to-text refused ──
   /** The audio that was sent, so a retry sends the same even after the ring has moved on. */
   heldPcm?: Float32Array;
+  /** Where that audio lies in time. */
+  heldClock?: CutClock;
   closeFailures?: number;
 }
 

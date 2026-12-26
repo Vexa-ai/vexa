@@ -11,7 +11,7 @@ import {
   VOICE_TEXT_OVER_SILENCE, VOICE_UNDER_SEND_LEVEL, VOICE_WITHOUT_TEXT, VOICE_WITHOUT_TEXT_SEC, isMusicMarker, voicedSeconds,
   type LevelCount, type TranscriptionResult,
 } from '@vexa/transcribe-whisper';
-import { rms, type AudioRing } from './audio-ring.js';
+import { rms, type AudioRing, type CutClock } from './audio-ring.js';
 import type { ChunkedTranscriberCallbacks, ChunkSegment } from './callbacks.js';
 import { hallucinationRule } from './hallucination-gate.js';
 import {
@@ -31,6 +31,9 @@ const MIN_AUDIO_SEC = 0.2;
 
 /** What a pass sends: `[startMs, endMs)`. Published times stop at `publishEndMs`. */
 interface Window { startMs: number; publishEndMs: number; endMs: number }
+
+/** The sound of a window, and where it lies in audio time. */
+interface Sound { pcm: Float32Array; clock: CutClock }
 
 export class ConfirmLoop {
   /** Audio is confirmed, or given up, to here over the whole session. A new turn starts no earlier, or the same
@@ -117,15 +120,15 @@ export class ConfirmLoop {
   async pass(turn: Turn, closing: boolean): Promise<void> {
     if (!(closing && turn.heldPcm)) this.skipLostAudio(turn);
     const window = this.windowOf(turn, closing);
-    const pcm = this.audioToSend(turn, window, closing);
-    const answer = pcm && await this.transcribe(turn, pcm, closing);
+    const sound = this.audioToSend(turn, window, closing);
+    const answer = sound && await this.transcribe(turn, sound, closing);
     if (answer === 'kept for retry') return;
-    const heard = answer ? this.publishable(answer.result, answer.prompt, window, closing) : [];
+    const heard = answer ? this.publishable(answer.result, answer.prompt, window, sound.clock, closing) : [];
     if (heard.length > 0) {
       turn.lastVoicedWallMs = this.now();
       this.dropRepeat(heard, window.startMs);
     }
-    if (closing && answer && pcm) this.noteVoiceWithoutText(turn, pcm, answer.result, window, heard.length > 0);
+    if (closing && answer) this.noteVoiceWithoutText(turn, sound, answer.result, window, heard.length > 0);
     if (heard.length > 0) this.confirm(turn, heard, window, closing);
     if (closing) this.closeOut(turn);
   }
@@ -133,30 +136,29 @@ export class ConfirmLoop {
   /** A closing window was answered. A stretch of it that holds a voice of a second or more and got no text is
    *  recorded as missing: when nothing of it is published, all that no draft stands for, else each part the speech
    *  client cut as over silence. It asks for nothing again and changes no text. */
-  private noteVoiceWithoutText(turn: Turn, pcm: Float32Array, result: TranscriptionResult, window: Window, published: boolean): void {
+  private noteVoiceWithoutText(turn: Turn, { pcm, clock }: Sound, result: TranscriptionResult, window: Window, published: boolean): void {
     const spans = (result?.overSilence ?? [])
       .map(({ start, end }) => [Math.max(0, Math.floor(start * SAMPLE_RATE)), Math.min(pcm.length, Math.ceil(end * SAMPLE_RATE))])
       .filter(([a, b]) => b > a);
     if (this.levels) this.levels.overSilence += spans.reduce((n, [a, b]) => n + b - a, 0);
     const voiced = (a: number, b: number) => voicedSeconds(pcm.subarray(a, b), SAMPLE_RATE, SILENCE_RMS) >= VOICE_WITHOUT_TEXT_SEC;
-    const at = (sample: number) => Math.min(window.endMs, window.startMs + (sample / SAMPLE_RATE) * 1000);
+    const endAt = (sample: number) => Math.min(window.endMs, clock.endAt((sample / SAMPLE_RATE) * 1000));
     if (!published) {
-      const { fromMs, from } = this.withoutDraft(turn, window, pcm);
+      const { fromMs, from } = this.withoutDraft(turn, window, clock);
       if (isMusicMarker(result?.text ?? '') || !voiced(from, pcm.length)) return;
       const cut = spans.some(([, b]) => b > from);
-      this.retry.recordHeard(fromMs, at(pcm.length), cut ? VOICE_TEXT_OVER_SILENCE : VOICE_WITHOUT_TEXT);
+      this.retry.recordHeard(fromMs, endAt(pcm.length), cut ? VOICE_TEXT_OVER_SILENCE : VOICE_WITHOUT_TEXT);
       return;
     }
-    for (const [a, b] of spans) if (voiced(a, b)) this.retry.recordHeard(at(a), at(b), VOICE_TEXT_OVER_SILENCE);
+    for (const [a, b] of spans) if (voiced(a, b)) this.retry.recordHeard(clock.startAt((a / SAMPLE_RATE) * 1000), endAt(b), VOICE_TEXT_OVER_SILENCE);
   }
 
-  /** Where the part of a window begins that no text stands for, in audio time and as a sample of `pcm`: the turn's
-   *  draft stands for the audio it was heard in. */
-  private withoutDraft(turn: Turn, window: Window, pcm: Float32Array): { fromMs: number; from: number } {
+  /** Where the part of a window begins that no text stands for, in audio time and as a sample of its sound: the
+   *  turn's draft stands for the audio it was heard in. */
+  private withoutDraft(turn: Turn, window: Window, clock: CutClock): { fromMs: number; from: number } {
     const drafted = turn.pendingTail.length > 0 ? turn.pendingHeard?.windowEnd ?? window.endMs : window.startMs;
     const fromMs = Math.min(window.endMs, Math.max(window.startMs, drafted));
-    if (fromMs === window.startMs) return { fromMs, from: 0 };
-    return { fromMs, from: Math.max(0, pcm.length - Math.round(((window.endMs - fromMs) / 1000) * SAMPLE_RATE)) };
+    return { fromMs, from: Math.max(0, Math.round((clock.placeOf(fromMs) / 1000) * SAMPLE_RATE)) };
   }
 
   /** While speech-to-text is behind, the start of the window can leave the ring. That audio is lost: record it
@@ -179,8 +181,8 @@ export class ConfirmLoop {
     return { startMs: turn.confirmedUpToMs, publishEndMs, endMs };
   }
 
-  /** The window's audio, or null when it is not worth a call: too short, too quiet, or nothing new in it. */
-  private audioToSend(turn: Turn, window: Window, closing: boolean): Float32Array | null {
+  /** The window's sound, or null when it is not worth a call: too short, too quiet, or nothing new in it. */
+  private audioToSend(turn: Turn, window: Window, closing: boolean): Sound | null {
     const { startMs, endMs } = window;
     const what = `turn=${turn.turnId} ${startMs}..${endMs}`;
     if (endMs - startMs < (closing ? MIN_CLOSING_MS : this.settings.minSubmitMs)) {
@@ -190,27 +192,28 @@ export class ConfirmLoop {
     if (!closing && endMs - turn.lastSubmitEndMs < this.settings.minNewAudioMs) return null;
     turn.lastSubmitEndMs = endMs;
     const pcm = (closing && turn.heldPcm) || this.ring.cut(startMs, endMs);
+    const clock = (closing && turn.heldClock) || this.ring.clockOf(startMs, endMs);
     const level = rms(pcm);
     if (pcm.length < SAMPLE_RATE * MIN_AUDIO_SEC || level < this.settings.dropRms) {
       this.trace(`skip-quiet ${what} rms=${level.toFixed(4)} closing=${closing}`);
       // The turn's last window is not sent: a voice in it is recorded, but for the part a draft stands for.
-      const { fromMs, from } = this.withoutDraft(turn, window, pcm);
+      const { fromMs, from } = this.withoutDraft(turn, window, clock);
       if (closing && voicedSeconds(pcm.subarray(from), SAMPLE_RATE, SILENCE_RMS) >= VOICE_WITHOUT_TEXT_SEC) {
         this.retry.recordHeard(fromMs, endMs, VOICE_UNDER_SEND_LEVEL);
       }
       return null;
     }
     this.trace(`submit ${what} (${endMs - startMs}ms) closing=${closing}`);
-    return pcm;
+    return { pcm, clock };
   }
 
-  private async transcribe(turn: Turn, pcm: Float32Array, closing: boolean):
+  private async transcribe(turn: Turn, { pcm, clock }: Sound, closing: boolean):
   Promise<{ result: TranscriptionResult; prompt?: string } | 'kept for retry' | null> {
     const prompt = this.promptText ? this.promptText.slice(-this.settings.promptTailChars) : undefined;
     if (closing) this.retry.closingInFlight.add(turn);
     try {
       const result = await this.cb.transcribe(pcm, prompt);
-      if (closing) turn.heldPcm = undefined;
+      if (closing) turn.heldPcm = turn.heldClock = undefined;
       return { result, prompt };
     } catch (fault: any) {
       this.cb.onError?.(fault);
@@ -218,6 +221,7 @@ export class ConfirmLoop {
       // An open turn keeps its audio, and the next tick sends it. A closing window is the turn's last chance.
       if (!closing || this.retry.abandoned) return null;
       this.confirmTo(Math.max(turn.t1, turn.confirmedUpToMs));   // the next turn must not cover it again
+      turn.heldClock = clock;
       return this.retry.keepForRetry(turn, pcm, fault) ? 'kept for retry' : null;
     } finally {
       this.retry.closingInFlight.delete(turn);
@@ -225,9 +229,10 @@ export class ConfirmLoop {
   }
 
   /** What speech-to-text heard, in audio time, without what must not be published. */
-  private publishable(result: TranscriptionResult, prompt: string | undefined, window: Window, closing: boolean): TimedText[] {
+  private publishable(result: TranscriptionResult, prompt: string | undefined, window: Window, clock: CutClock, closing: boolean): TimedText[] {
     const language = this.cb.language || result?.language || 'en';
     return acceptedSegments(result, !!this.cb.language, this.settings.minLanguageProbability)
+      .map((segment) => clock.inAudioTime({ ...segment, start: segment.start || 0, words: segment.words?.map((word) => clock.inAudioTime(word)) }))
       .map((segment) => inAudioTime(segment, window.startMs, window.publishEndMs, language))
       .filter((s) => {
         if (!s.text || s.endMs <= s.startMs) return false;

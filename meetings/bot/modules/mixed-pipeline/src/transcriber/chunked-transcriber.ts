@@ -81,7 +81,7 @@ export class ChunkedTranscriber {
       },
     }, log);
     this.owner = new WordOwner(this.naming.tracks, settings, cb.hintIsVerdict
-      ? (from, ms) => this.naming.shownAt(this.ring.timeInCut(from, ms)) : null);
+      ? (tMs) => this.naming.shownAt(tMs) : null);
     this.confirm = new ConfirmLoop(cb, settings, this.ring, this.naming, this.retry,
       (segment, windowStart, turnName) => this.owner.split(segment, windowStart, turnName, this.spine.transport), now, log,
       this.levels);
