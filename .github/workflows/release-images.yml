@@ -1253,6 +1253,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      statuses: read
       id-token: write
       attestations: write
     uses: ./.github/workflows/release-verify.yml
