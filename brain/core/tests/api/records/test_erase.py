@@ -85,6 +85,11 @@ C.add("the stop of an erase that died is made anew, logged, and the erase runs",
 def slow(): NOW[0] = OLD
 fresh(hooks=slow); r, _ = tried()
 C.add("an erase whose stop has grown too old erases nothing and takes it back", r == "UnderWay" and "erased" not in DID and FACTS[-1][0] == "resume", (r, FACTS))
+for left, want in ((erase.ERASE_MOST_S, "UnderWay"), (erase.ERASE_MOST_S + 1, "receipt")):
+    def until(left=left): NOW[0] = erase.STOP_MINUTES * 60 - left
+    fresh(hooks=until); r, _ = tried()
+    C.add("with %d s left to its stop an erase %s" % (left, "runs" if want == "receipt" else "erases nothing"), r == want and ("erased" in DID) == (want == "receipt"), (r, DID))
+C.add("an erase has longer than its transaction and the database's bound of one statement", erase.ERASE_MOST_S >= erase.time_bound.TX_MAX_S + 30, erase.ERASE_MOST_S)
 def overtaken(): NOW[0] = OLD; FACTS.extend([("resume", OLD), ("begin", OLD)])
 fresh(hooks=overtaken); r, _ = tried()
 C.add("an erase whose stop another made anew erases nothing and leaves that stop", r == "UnderWay" and "erased" not in DID and FACTS[-1] == ("begin", OLD) and len(FACTS) == 3, (r, FACTS))
@@ -107,6 +112,10 @@ if os.environ.get("BRAIN_DSN"):
         C.add("database: a stop taken back does not", s is False and last[1] is False, (s, last))
         s, last = read(("begin", erase.STOP_MINUTES + 1))
         C.add("database: a stop too old does not", s is False and last[1] is True and last[2] > erase.STOP_MINUTES * 60, (s, last))
+        read(("begin", 1))
+        with db.transaction():
+            db.execute("SELECT pg_sleep(2)"); age, began = db.execute(erase.LAST_STOP, (ME,)).fetchone()[2], db.execute("SELECT extract(epoch FROM now() - at)::float8 FROM pg_temp.fact").fetchone()[0]
+        C.add("database: the time a transaction waited counts in the stop's age", age - began >= 1.9, (age, began))
         db.execute("DROP TABLE pg_temp.fact")
 else:
     print("no BRAIN_DSN: the reading of the stop on a database is not run")

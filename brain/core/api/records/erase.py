@@ -28,8 +28,13 @@ def erased(person):
 STOP_MINUTES = 15
 STOPPED = ("coalesce((SELECT body->>'op' = 'begin' AND at > now() - interval '%d minutes' FROM fact WHERE node = %%s::uuid AND source = 'erase'"
            " AND body->>'op' IN ('begin', 'resume') ORDER BY id DESC LIMIT 1), false)" % STOP_MINUTES)
-# the person's latest stop: its id, whether it stands, and how old it is in seconds
-LAST_STOP = ("SELECT id, body->>'op' = 'begin', extract(epoch FROM now() - at)::float8 FROM fact WHERE node = %s::uuid AND source = 'erase'"
+# An erase begins only while its stop has this long to stand: its transaction gets a connection within TX_MAX_S or fails, and is cancelled
+# TX_MAX_S after it asked for one, in the sweep of the deletes as in a request (request/time_bound.py). Should a cancel not get through, the
+# database itself ends the one long statement after core_app's statement_timeout, 30 s; the rest is spare
+ERASE_MOST_S = time_bound.TX_MAX_S + 60
+# the person's latest stop: its id, whether it stands, and how old it is in seconds, by the clock: now() is when the transaction began, and it
+# may have waited for the person's lock since
+LAST_STOP = ("SELECT id, body->>'op' = 'begin', extract(epoch FROM clock_timestamp() - at)::float8 FROM fact WHERE node = %s::uuid AND source = 'erase'"
              " AND body->>'op' IN ('begin', 'resume') ORDER BY id DESC LIMIT 1")
 PERSON_STATE = "SELECT EXISTS (" + ERASED + "), core_caller_ended() OR " + STOPPED
 
@@ -93,9 +98,9 @@ def stop(person):
 
 
 def holds(person, mark):
-    """whether this erase's stop still stands, with a minute left for the erase itself"""
+    """whether this erase's stop still stands, and for as long as the erase itself may take (ERASE_MOST_S)"""
     with transaction.tx(person) as c: last = last_stop(c, person)
-    return bool(last) and last[0] == mark and last[1] and last[2] < (STOP_MINUTES - 1) * 60
+    return bool(last) and last[0] == mark and last[1] and last[2] < STOP_MINUTES * 60 - ERASE_MOST_S
 
 
 def take_back(person, mark):
