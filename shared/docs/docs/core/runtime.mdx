@@ -86,6 +86,22 @@ the start, so the restarted runtime goes on sending the workload's events and en
 4. **Lifecycle.** The kernel watches the exit code, emits an event on every transition, and reaps a
    workload that is idle or past its lifetime.
 
+## What `/health` says of the bots' browser sandbox
+
+`GET /health` has a field `bot_seccomp_profile`: which seccomp profile the runtime starts browser bots with. It never
+changes the status code.
+
+| Value | What the runtime knows |
+|---|---|
+| `configured` | Docker: it read its profile file and gives it to each bot's container. Kubernetes: bot Pods name the profile of `RUNTIME_K8S_BOT_SECCOMP_PROFILE`. The runtime cannot see whether that file is on the node |
+| `unreadable` | Docker: it could not read its profile file, so bots start under Docker's own default profile |
+| `not configured` | Kubernetes: no profile is named, so bots start under `RuntimeDefault` |
+| `inherited` | Child processes, as in Vexa Lite: a bot runs under the profile the runtime's own container was started with, which the runtime does not know |
+| `null` | The runtime has no profile for browser bots, or its backend does not say |
+
+It does not say that Chromium's sandbox runs. Only the bot sees that: a bot whose browser runs without it logs
+`Chromium runs without its sandbox: …`.
+
 ## Why it complies
 
 - **P3 the kernel depends on nothing above it.** `gate:graph-py` fails when `vexa_runtime` imports
