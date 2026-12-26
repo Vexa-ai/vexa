@@ -4,6 +4,7 @@ import json
 import os
 import psycopg
 import re
+import uuid
 
 from core.api.records import kinds
 from core.api.request import errors
@@ -192,32 +193,41 @@ SELECT n.id, n.body FROM node n JOIN cand ON cand.id = n.id WHERE n.body LIKE '%
               AND (p.body LIKE '%%"Setup"%%' OR p.body LIKE '%%"Collection"%%'))"""
 
 
-def files_only(a):
-    """whether an op shares nothing of what is in the records it names already: a new record, or a link that neither gives a right nor puts
-    a Setup in force. A link whose kind is not said may be any."""
-    if a.get("op") == "node": return True
-    return a.get("op") in ("link", "unlink") and a.get("kind") is not None and kinds.kind_of(a["kind"]) not in (2, 3, 110)
+def one_form(x):
+    """an id as the database writes it, or None when x is none"""
+    try: return str(uuid.UUID(str(x)))
+    except ValueError: return None
+
+
+def shares_contents_of(a):
+    """which of the records an op names it shares the contents of: a filing, of what is filed, not of where it goes; a right given or a
+    landing, of both; a new record, of none. An edit, or a link whose kind is not said, may share any."""
+    if a.get("op") == "node": return ()
+    if a.get("op") not in ("link", "unlink") or a.get("kind") is None: return ("id", "src", "dst", "as")
+    k = kinds.kind_of(a["kind"])
+    return ("src",) if k == kinds.KINDS["in"] else ("src", "dst") if k in (kinds.KINDS["see"], kinds.KINDS["change"], 110) else ()
 
 
 def after_write(c, me, ops, refs, out):
     """in the write's own transaction, after its ops: every Tool the batch made, edited or linked that is now shared (written last by
     someone other than the operator, `in` a Setup or Collection the operator wrote) must hold no grant operation; else the whole batch is
     refused (403) and rolls back. Other tools are not re-checked here (one bad tool must not block every change); the run-time check covers them.
-    An edit, a right given or a landing can share what is in a Setup or Collection already, so its contents are looked at. Filing into one
-    shares only what is filed: its contents are not read, however many there are."""
+    What is in a Setup or Collection already is looked at when the batch can share it: shares_contents_of, and a record its key brought
+    back. Filing into one reads what is filed: what lies beside it is not read, however many there are."""
     refuse_tools_that_cannot_run(c, ops, refs, out)
     ids, wider = set(), set()
     for a in ops:
+        read = shares_contents_of(a)
         for k in ("id", "src", "dst", "as"):
-            v = a.get(k)
-            if not isinstance(v, str): continue
-            v = transaction.as_id(refs, v); ids.add(v)
-            if not files_only(a): wider.add(v)
+            v = one_form(transaction.as_id(refs, a[k])) if isinstance(a.get(k), str) else None
+            if v: ids.add(v)
+            if v and k in read: wider.add(v)
     for r in out:
-        if isinstance(r, dict) and isinstance(r.get("id"), str): ids.add(r["id"])
-    ids = [i for i in ids if re.fullmatch(r"[0-9a-f-]{36}", str(i))]
+        v = one_form(r["id"]) if isinstance(r, dict) and isinstance(r.get("id"), str) else None
+        if v: ids.add(v)
+        if v and r.get("existing"): wider.add(v)
     if not ids: return
-    for tid, body in c.execute(SHARED_TOOLS, {"ids": ids, "wider": [i for i in ids if i in wider]}).fetchall():
+    for tid, body in c.execute(SHARED_TOOLS, {"ids": list(ids), "wider": list(wider)}).fetchall():
         try: t = json.loads(body)
         except ValueError: continue
         if not isinstance(t, dict) or t.get("kind") != "Tool": continue

@@ -183,7 +183,7 @@
   "core/api/tools/above.py": "0a6c81e4214e5a561d4e661cc5ef21b72511067b2a9452e5b6d8bdd5d710122a",
   "core/api/tools/brain_tools.py": "f67c656445ed116f44e84ba50bc94cbe43e68948cf668eda8abca57503458ddb",
   "core/api/tools/call.py": "6b23c3a1592dc1255853eb98d5f0bcbf1133bac19894ffb02bb1db26d698cd01",
-  "core/api/tools/declared_tools.py": "d808f68542379537ee9eb05a353ffe63fee039cde4ff59d5d87c1a142f608612",
+  "core/api/tools/declared_tools.py": "75d92514195dc7e951e70dde49b10bf020cf5e699afefd363632316f6dacaffb",
   "core/api/tools/generic_tools.py": "51f3c9fb51ab60c29da44331cafb0c55bd116447440f1c76707e4aec70fb4a58",
   "core/api/tools/inbox.py": "642784fe4d349c59ec89d9fa81ad65768337ff4fc8f98d99c549e31bfae868ec",
   "core/api/tools/input_keys.py": "2283ace1244d61c06f960cd9799b980687e5a91a904e42aed9d768c9358c6e4c",

@@ -4,7 +4,8 @@ tool there is tried, and a refused write leaves nothing.
 1  the tool's own way in: made and filed at once; filed later; a plain tool edited once it is there; filed by its link alone.
 2  the place's way: a record that has the tool in it is edited into a Collection; a new Collection takes it in one write.
 3  what is no sharing goes on: a plain tool, a plain record, a name.
-4  a tool that came in unseen, by an editor who may not see the place: giving a right on the place, and landing it, are refused.
+4  a tool that came in unseen, by an editor who may not see the place: giving a right on the place, landing it, filing the place itself
+   and bringing it back by its key are refused, and so is a run of the tool.
 5  the cost: a filing into a Collection of 3,000 records does not read them."""
 
 import json
@@ -20,8 +21,10 @@ from core.api.server import wiring
 wiring.wire()
 from core.api.records import batch
 from core.api.records import keys
+from core.api.request import context
 from core.api.request import errors
 from core.api.request import postgres
+from core.api.tools import call
 from core.tests.lib import *
 
 DB = "core_shared_tools"
@@ -98,6 +101,28 @@ for kind in ("Collection", "Setup"):
         C.add("4 Setup: put in force: refused", refused(r), r)
     r = write(A, [{"op": "node", "body": {"kind": "Note", "name": "beside"}, "as": "n"}, link("n", P, "in")])
     C.add("3 %s: a note filed beside it shares no tool, and is filed" % kind, done(r), r)
+
+    r = write(A, [link(P, place("Collection"), "in")])
+    C.add("4 %s: filed into another Collection: refused" % kind, refused(r), r)
+    r = write(A, [link(P.upper(), place("Collection").replace("-", ""), "in")])
+    C.add("4 %s: the same with the ids in other forms: refused" % kind, refused(r), r)
+
+    key = "place-%s" % kind; P = write(OP, [{"op": "node", "key": key, "body": {"kind": kind, "name": "k", "version": 1}, "as": "p"}, link(A, "p", "change")])[0]["id"]
+    t = tool(PLAIN, B); write(A, [link(t, P, "in")]); C.add("   %s: a place at a key" % kind, done(write(OP, [{"op": "end", "id": P}])) and inside(t, P))
+    r = write(B, [{"op": "edit", "id": t, "rev": 1, "body": GIVES}]); C.add("   %s: the edit nobody there sees" % kind, done(r), r)
+    context.AGENT.repress = frozenset([key])   # as tools/call.py run_writes says it for a step with existing "unend"
+    r = write(OP, [{"op": "node", "key": key, "body": {"kind": kind, "name": "k", "version": 1}}]); context.AGENT.repress = frozenset()
+    C.add("4 %s: brought back by its key: refused, and still ended" % kind, refused(r) and w.one("SELECT core_ended_at(%s) IS NOT NULL", (P,)), r)
+
+def run(who, name):
+    try: return call.call_tool(who, name, {})
+    except errors.Fail as f: return "%s %s" % (f.status, f.msg)
+
+P, t = place("Setup"), tool(dict(PLAIN, name="made_here"), B); r = write(A, [link(t, P, "in")]), write(OP, [link(OP, P, 110)]); C.add("   a Setup with a tool is landed", done(r[0]) and done(r[1]), r)
+r = run(OP, "made_here"); C.add("4 the plain tool runs for whom its Setup is landed on", not isinstance(r, str), r)
+r = write(B, [{"op": "edit", "id": t, "rev": 1, "body": dict(GIVES, name="made_here", calls=[{"op": "node", "body": {"kind": "Item"}, "as": "x"}, {"op": "link", "src": A, "dst": "x", "kind": "see"}])}])
+C.add("   it is edited unseen", done(r), r)
+r = run(OP, "made_here"); C.add("4 now that it gives a right, it is refused when it runs", refused(r), r)
 
 # ---- 5: the cost
 P = place("Collection")
