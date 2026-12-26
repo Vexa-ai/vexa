@@ -75,7 +75,8 @@ A request says exactly one of three things:
 
 The answer is `changes` (`new`, `changed`, `gone`), `access` (who gains or loses what), `fit` (the records people have, against the new kinds),
 `marked`, `in_the_way` (with anything here a write is 409 `in_the_way`) and `digest`, of all of these. A 409 of the three reasons carries it
-under `answer`; one refused before the brain was looked at has only the reason. In a body `@seed:<key>` and `@space{<group key>|<key>}` stand for the id of the record at that key.
+under `answer`; one refused before the brain was looked at has only the reason. One request runs at a time, a dry run too: a second beside it is
+503 `another_runs` at once, with nothing written. In a body `@seed:<key>` and `@space{<group key>|<key>}` stand for the id of the record at that key.
 
 The caller is a member of the operator's group, acting for themselves: a step of an automation, a task, an open account and a session held to
 its own account are 403. What is written passes the checks of a batch before it is kept, in a look too: a tool that could never run is 400,

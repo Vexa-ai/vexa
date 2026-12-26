@@ -2,6 +2,7 @@
 --              is given once and only on what a declaration made; the end of a permission alone looks for sight; the lists of tools, a whole
 --              count and a list by kind beside waiting records read less; two more numbers in the health report;
 --              a kind may leave its other links free;
+--              an install beside another one is told so at once and waits for nothing;
 --              an update ends the right on a Collection that a Group of the package no longer has;
 --              core_declared_node, a new table: sign-in marks in it each record that a declaration made
 -- Rows         none is written, changed or deleted by the step; the new table is empty after it
@@ -1182,11 +1183,12 @@ BEGIN
   PERFORM public.core_release_shape(releases);
   heads := (SELECT jsonb_agg(jsonb_build_object('package', e->>'package', 'version', e->>'version', 'uses', coalesce(e->'uses', '{}'), 'source', e->'source', 'ends', json_array_length(e->'records') = 0) ORDER BY o)
               FROM json_array_elements(releases) WITH ORDINALITY j(e, o));                -- the request without its records
-  -- one at a time for each package, before any other lock; then one at a time for the names that are the whole brain's
-  FOR mgr IN SELECT e->>'package' FROM jsonb_array_elements(heads) e ORDER BY 1 LOOP
-    PERFORM pg_advisory_xact_lock(20261217, hashtext('apply:' || mgr));
-  END LOOP;
-  PERFORM pg_advisory_xact_lock(20261217, hashtext('apply'));
+  -- one call at a time in the whole brain, a look too, before any other lock; and none beside a write of core_apply_diff's of the same package.
+  -- A second one is told so at once: to wait here would hold its connection for as long as the first one runs
+  IF NOT pg_try_advisory_xact_lock(20261217, hashtext('apply')) OR EXISTS (
+       SELECT 1 FROM jsonb_array_elements(heads) e WHERE NOT pg_try_advisory_xact_lock(20261217, hashtext('apply:' || (e->>'package')))) THEN
+    RAISE EXCEPTION 'another release is being looked at or put in force: nothing was written, ask again when it is done' USING ERRCODE = '55P03', CONSTRAINT = 'apply_another_runs';
+  END IF;
   every := public.core_release_read(me, releases);
   SELECT x.sent INTO mgr FROM unnest(every) x WHERE (x.body->>'kind' = 'Setup' AND x.body->>'name' IS DISTINCT FROM heads->(x.rel - 1)->>'package')
      OR (x.body->>'kind' IN ('Installed', 'PackageRelease') AND x.body->>'package' IS DISTINCT FROM heads->(x.rel - 1)->>'package')

@@ -172,7 +172,8 @@
    "refuses": [
     "22023",
     "23514",
-    "42501"
+    "42501",
+    "55P03"
    ],
    "returns": "jsonb",
    "sql": "packages/release.sql",

@@ -3,16 +3,19 @@
   2 a brain that moved since the look, more than was named, and a release that cannot go in are each a 409 with the reason and the answer
   3 a tool that could never run and a mapping the worker's checker refuses are refused here as in a batch, in a look too, and nothing is left
   4 a request id is answered again from its receipt; whoever is no operator is refused
+  5 beside another request, or another write of the same package, a look and a write are told so at once
 Run: core/tests/run-as-ci.sh core/tests/api/records/test_releases_written.py"""
 
 import json
 import os
 import sys
+import time
 
 BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
 sys.path.insert(0, BRAIN)
 sys.path.insert(0, os.path.join(BRAIN, "core", "tests"))
 
+import psycopg
 from psycopg_pool import ConnectionPool
 
 from lib import *
@@ -84,6 +87,24 @@ got = ask(OP, one, only=["new", "changed"], rid="release-1-2-0")
 C.add("4 ...and with another request it is refused", refused(got, 409, "request_reused") and stands() == now, got)
 for how in ({"dry": True}, {"only": ["new"]}):
     got = ask(P, [release("1.3.0")], **how); C.add("4 whoever is no operator is refused: %s" % list(how)[0], refused(got, 403, "not_allowed") and stands() == now, got)
+
+# ---- 5 one at a time, and the second is told at once
+def beside(lock):
+    """what a look and a write are told while another session holds this lock, the longer of the two in seconds, and whether nothing changed"""
+    with psycopg.connect(dsn(DB, "core_app", APP_PW)) as other:
+        other.execute("SELECT pg_advisory_xact_lock(20261217, hashtext(%s))", (lock,))
+        before, took, said = stands(), [], []
+        for how in ({"dry": True}, {"only": ["new", "changed"]}):
+            start = time.monotonic(); said.append(ask(OP, [release("1.3.0", ("note:a", {"kind": "Note", "text": "beside"}))], **how)); took.append(time.monotonic() - start)
+        return said, max(took), stands() == before
+
+
+for lock in ("apply", "apply:Notes"):
+    said, took, same = beside(lock)
+    C.add("5 beside another one (%s) a look and a write are 503 at once, and write nothing" % lock, all(refused(s, 503, "another_runs") for s in said) and took < 2 and same, (said, took))
+said, took, same = beside("apply:Another")
+C.add("5 a write of another package's own holds up neither", isinstance(said[0], dict), said)
+C.add("5 when it is done the next one goes in", isinstance(ask(OP, two, dry=True), dict))
 
 postgres.pool.close()
 finish("api_releases", C, "a release is looked at and put in force through the API's one call")

@@ -35,7 +35,9 @@ def apply(me, body, rid=None, dry=False):
     try:
         out = requests.once(me, lambda c: put_in_force(c, me, body["releases"], asked), rid, dry, body)
     except psycopg.Error as e:
-        reason = REASONS.get(getattr(e.diag, "constraint_name", None) or "")
+        name = getattr(e.diag, "constraint_name", None) or ""
+        if name == "apply_another_runs": raise errors.Fail(503, e.diag.message_primary, reason="another_runs") from e
+        reason = REASONS.get(name)
         if reason is None: raise errors.db_fail(e, me) from e
         answer = json.loads(e.diag.message_detail or "null")   # null: the database refused before it had looked
         if answer and dry and reason == "in_the_way": return dict(answer, dry_run=True)   # a look says it; nothing was written
