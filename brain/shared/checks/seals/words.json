@@ -4958,12 +4958,14 @@
   "core/sql/packages/tools.sql": {
    "ask": 1,
    "ends": 1,
-   "hold": 7,
-   "join": 1,
+   "hold": 15,
+   "join": 2,
    "makes": 1,
    "min": 1,
    "moved": 2,
-   "never": 3,
+   "never": 4,
+   "plan": 1,
+   "row": 2,
    "token": 1,
    "watch": 1,
    "who": 1
@@ -5526,6 +5528,13 @@
    "row": 6,
    "stage": 11,
    "who": 4
+  },
+  "core/sql/steps/129.sql": {
+   "changes": 1,
+   "hold": 7,
+   "join": 1,
+   "never": 1,
+   "row": 2
   },
   "core/sql/steps/13.sql": {
    "hold": 1,

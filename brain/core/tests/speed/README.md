@@ -4,6 +4,7 @@ It stays fast when it is large. These pass or fail:
 
 - `dense_kind.py`: the newest facts of a kind with 20,000 of them are a short read
 - `group_key.py`: making a record in a group's names does not check again all its maker ever wrote
+- `many_versions.py`: the tools a caller is offered do not cost more with a poor plan, whatever the number of old versions of a setup
 - `one_large_box.py`: one collection that holds nearly everything does not slow a new right
 - `people.py`: the reads of the start page at 10,000 people
 - `plan_budget.py`: no read goes through all records to find the few a caller sees

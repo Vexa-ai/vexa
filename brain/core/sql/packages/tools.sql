@@ -5,15 +5,17 @@
 -- revision, never under an automation's cause.
 SET ROLE core_owner;
 
--- Each tool the caller may see, with its setup, both ends judged in one core_access call. It starts from the setups, those landed on the
--- caller's side and the operator's own, and goes to their tools: what else a brain holds costs nothing here. The heads of setups,
--- collections and tools are read once (hd): a record without a head whose text the kind index cannot read is read once, not for each id.
+-- Each tool the caller may see, with its setup, both ends judged in one core_access call. It starts from the tools, goes to the setups and
+-- collections that hold one, and keeps those landed on the caller's side and the operator's own: what else a brain holds costs nothing here.
+-- A brain keeps every version of a setup, so the two lists are long. They are made first, as arrays, and compared as sets: inside the query a
+-- plan only guesses how long they are, and may then compare them row by row. The heads are read once: a record without a head whose text the
+-- kind index cannot read is read once, not for each id.
 CREATE FUNCTION core_declared(sh uuid)
 RETURNS TABLE (tid uuid, body text, rev int, sid uuid, shared boolean, tv boolean, landed_seq bigint, sv boolean)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off SET plan_cache_mode = force_generic_plan AS $$
 #variable_conflict use_column
 DECLARE me uuid := nullif(current_setting('core.caller', true), '')::uuid;
-        g uuid[]; ops uuid[] := CASE WHEN public.core_is_operator_scope(me) THEN   -- under an automation's cause no writer is the operator (core_is_operator)
+        g uuid[]; tools uuid[]; hold uuid[]; ops uuid[] := CASE WHEN public.core_is_operator_scope(me) THEN   -- under an automation's cause no writer is the operator (core_is_operator)
                              ARRAY(SELECT public.core_operator_walk(NULL)   -- live member links only, as core_operator_member: an ended group on the path counts for no one
                              UNION SELECT public.core_operator() WHERE NOT public.core_operator_remains(NULL))   -- no person in the group (or no group): the operator alone (core_operator_member)
                              ELSE '{}'::uuid[] END;
@@ -21,17 +23,20 @@ BEGIN
   IF me IS NULL OR public.core_caller_ended() THEN RETURN; END IF;
   g := ARRAY(SELECT me UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = me AND c.kind = 1
              UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid);
+  -- the tools, and of the setups and collections those that hold one
+  SELECT array_agg(h.node) FILTER (WHERE h.kind = 'Tool'), array_agg(h.node) FILTER (WHERE h.kind <> 'Tool') INTO tools, hold
+    FROM public.record_head h WHERE h.kind IN ('Setup', 'Collection', 'Tool');
+  hold := ARRAY(SELECT f.dst FROM unnest(tools) t(id), LATERAL (SELECT l.dst FROM public.link l WHERE l.src = t.id AND l.kind = 5 OFFSET 0) f
+                INTERSECT SELECT unnest(hold));
   RETURN QUERY
     WITH lg AS MATERIALIZED (                                                                  -- landed on the caller's side: the current version only
       SELECT x.src, x.dst, x.seq FROM unnest(g) AS m(id) JOIN public.link x ON x.src = m.id AND x.kind = 110
        WHERE EXISTS (SELECT 1 FROM public.landed d WHERE d.scope = x.src AND d.setup = x.dst)),
-    hd AS MATERIALIZED (SELECT h.node, h.kind FROM public.record_head h WHERE h.kind IN ('Setup', 'Collection', 'Tool')),
     s AS MATERIALIZED (
-      SELECT hd.node AS sid FROM hd WHERE hd.node IN (SELECT lg.dst FROM lg) AND hd.kind IN ('Setup', 'Collection')
+      (SELECT lg.dst AS sid FROM lg INTERSECT SELECT unnest(hold))
       UNION
-      SELECT o.id FROM (SELECT n.id, public.b2_json(n.body) AS j FROM hd JOIN public.node n ON n.id = hd.node   -- an operator's, unless superseded on the caller's side
-                         WHERE hd.kind IN ('Setup', 'Collection') AND n.by = ANY (ops)
-                           AND EXISTS (SELECT 1 FROM public.link l JOIN hd t ON t.node = l.src AND t.kind = 'Tool' WHERE l.dst = n.id AND l.kind = 5) OFFSET 0) o
+      SELECT o.id FROM (SELECT n.id, public.b2_json(n.body) AS j FROM unnest(hold) u(id) JOIN public.node n ON n.id = u.id   -- an operator's, unless superseded on the caller's side
+                         WHERE n.by = ANY (ops) OFFSET 0) o
        WHERE NOT EXISTS (
                 SELECT 1 FROM public.landed d
                  WHERE d.scope = ANY (g) AND d.setup <> o.id AND d.name = o.j->>'name'
@@ -41,8 +46,9 @@ BEGIN
     k AS MATERIALIZED (
       SELECT t.id AS tid, t.by AS tby, sn.id AS sid, sn.by AS sby
         FROM s JOIN public.node sn ON sn.id = s.sid JOIN public.link l ON l.dst = s.sid AND l.kind = 5
-             JOIN hd h ON h.node = l.src AND h.kind = 'Tool' JOIN public.node t ON t.id = h.node
-       WHERE NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = t.id)                  -- ended: the Tool
+             JOIN public.node t ON t.id = l.src
+       WHERE (l.src IN (SELECT unnest(tools))) IS TRUE   -- IS TRUE: looked up in a hash of the tools, never a join
+         AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = t.id)                  -- ended: the Tool
          AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = sn.id)),               -- ended: its Setup or Collection
     a AS MATERIALIZED (
       SELECT v.id, v.chg FROM public.core_access(ARRAY(SELECT k.tid FROM k UNION SELECT k.sid FROM k UNION SELECT lg.src FROM lg
