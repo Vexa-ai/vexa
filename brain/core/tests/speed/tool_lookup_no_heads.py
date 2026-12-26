@@ -3,6 +3,7 @@ an older version holds many records with no head until the fill reaches them; a 
   1 core_declared and core_landed_tools answer the same before the fill and after it, for a person and for the operator;
   2 before the fill each reads at most twice the buffers it reads after it, a few hundred more, and once each old record whose text the kind
     index cannot read, whatever the number of old records.
+  3 with FILED records that are no tool filed in one setup in force, core_landed_tools answers the same and reads at most twice the buffers, 300 more.
 OLD_RECORDS old records (400,000 unless set), one in a hundred with an escape in its text that the kind index cannot read, one in fifty
 naming a tool in its text, one in a thousand written by the operator; half of the setups and tools have no head either."""
 import json, os, random, re, statistics, time
@@ -79,6 +80,20 @@ for n, who, s in ASKED:
     C.add("2 %s for %s: before the fill at most twice the buffers after it, 300 more and one for each of %d records the index cannot read" % (f, n, unread),
           ba is not None and bb is not None and ba <= 2 * bb + 300 + unread, numbers["%s %s" % (f, n)])
 C.add("the old records had no head before the fill", without >= OLD, without)
+
+FILED = min(OLD, 50000)
+busy = w.one("SELECT setup::text FROM landed WHERE scope = %s ORDER BY setup LIMIT 1", (ALL,))
+with w.su.transaction():
+    w.su.execute("SET LOCAL session_replication_role = replica")
+    w.su.execute("""INSERT INTO link (src, dst, kind, by) SELECT h.node, %s, 5, %s FROM node_head h WHERE h.kind ~ '^K[0-9]+$' ORDER BY h.node LIMIT %s
+        ON CONFLICT DO NOTHING""", (busy, OP, FILED))
+w.su.execute("VACUUM ANALYZE link")
+for n, who, s in ASKED:
+    if "core_landed_tools" not in s: continue
+    (b, mb, bb), (c, mc, bc) = after[(n, s)], look(who, s)
+    numbers["core_landed_tools %s, %d records in one setup" % (n, FILED)] = {"ms": mc, "buffers": bc, "rows": len(c)}
+    C.add("3 core_landed_tools for %s: %d records that are no tool in one setup change neither the rows nor what it reads" % (n, FILED),
+          c == b and bc is not None and bc <= 2 * bb + 300, (len(b), len(c), bb, bc))
 w.su.close(); w.app.close()
 finish("tool_lookup_no_heads", C, "tools offered before the fill of %d heads cost what they cost after it" % without, numbers,
        "%d old records, half of the setups and tools without a head" % OLD)

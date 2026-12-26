@@ -64,28 +64,40 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   WITH ops AS MATERIALIZED (   -- core_declared's own: the operator's group's live members, or the operator alone while it has no person
     SELECT x.id FROM (SELECT public.core_operator_walk(NULL) AS id
                       UNION SELECT public.core_operator() WHERE NOT public.core_operator_remains(NULL)) x
-     WHERE x.id IS NOT NULL AND public.core_is_operator_scope(nullif(current_setting('core.caller', true), '')::uuid))
-  SELECT t.id, t.body, t.rev, s.id, min(g.seq), coalesce(t.by IN (SELECT ops.id FROM ops), false)
-    FROM public.link g JOIN public.landed d ON d.scope = g.src AND d.setup = g.dst   -- the current version on that scope only
-    JOIN public.node s ON s.id = g.dst JOIN public.link l ON l.dst = s.id AND l.kind = 5 JOIN public.node t ON t.id = l.src
-   WHERE g.kind = 110 AND g.src = ANY (public.core_groups())   -- the caller, its groups and "all"; none once it has ended
-     AND (EXISTS (SELECT 1 FROM public.record_head h WHERE h.node = l.src AND h.kind = 'Tool')          -- the head first; the body only
-          OR (NOT EXISTS (SELECT 1 FROM public.record_head h WHERE h.node = l.src) AND public.core_kind_of(l.src) = 'Tool'))   -- of a record with none
-     AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = t.id)
-     AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = s.id)
-   GROUP BY t.id, t.body, t.rev, s.id, t.by
+     WHERE x.id IS NOT NULL AND public.core_is_operator_scope(nullif(current_setting('core.caller', true), '')::uuid)),
+  ls AS MATERIALIZED (   -- the setups in force on the caller, its groups and "all", the current version on each scope only; none once it has ended
+    SELECT g.dst AS sid, min(g.seq) AS seq FROM public.link g JOIN public.landed d ON d.scope = g.src AND d.setup = g.dst
+     WHERE g.kind = 110 AND g.src = ANY (public.core_groups()) AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = g.dst)
+     GROUP BY g.dst),
+  k AS MATERIALIZED (   -- their tools, from the heads of kind Tool: a setup may hold very many records that are no tool
+    SELECT h.node AS tid, f.dst AS sid
+      FROM public.node_head h, LATERAL (SELECT l.dst FROM public.link l WHERE l.src = h.node AND l.kind = 5 OFFSET 0) f
+     WHERE h.kind = 'Tool' AND f.dst IN (SELECT ls.sid FROM ls)   -- OFFSET 0: from each tool to its setups, never from a setup to all it holds
+    UNION ALL   -- a record without a head, by its body: only until the heads are filled
+    SELECT l.src, l.dst FROM ls JOIN public.link l ON l.dst = ls.sid AND l.kind = 5
+     WHERE NOT (SELECT public.core_heads_filled()) AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = l.src)
+       AND public.core_kind_of(l.src) = 'Tool')
+  SELECT t.id, t.body, t.rev, ls.sid, ls.seq, coalesce(t.by IN (SELECT ops.id FROM ops), false)
+    FROM k JOIN ls ON ls.sid = k.sid JOIN public.node t ON t.id = k.tid
+   WHERE NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = t.id)
 $$;
 
 -- Could the window [lo, hi) of the change stream have changed anyone's list? The change listener asks once a tick, with no caller, and only
 -- then are the lists made again. What can: a Tool, Setup or Collection edited, ended or brought back, a membership, a landing, and a filing
 -- or a grant on a Tool or Setup or on something that holds one. Clocks that write no fact are the API's to watch.
+-- What holds one is found once for the whole window, not once for each grant: from every Tool and Setup up to what they are in (h). A Tool or
+-- a Setup is any record whose text holds the word, as the two indexes on the text have it: a record that only mentions it says yes too.
 CREATE FUNCTION core_tools_moved(lo numeric, hi numeric) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
   WITH f AS MATERIALIZED (
     SELECT f.node, f.body->>'op' AS op, f.body->>'kind' AS k, f.body->>'side' AS side,
            CASE WHEN f.body->>'op' = 'node.edit' THEN f.body->>'prev' END AS prev
       FROM public.fact f
-     WHERE lo IS NOT NULL AND hi IS NOT NULL AND f.tx >= lo::text::xid8 AND f.tx < hi::text::xid8 AND f.source = 'core')
+     WHERE lo IS NOT NULL AND hi IS NOT NULL AND f.tx >= lo::text::xid8 AND f.tx < hi::text::xid8 AND f.source = 'core'),
+  h AS MATERIALIZED (   -- what was filed or granted and has something in it
+    SELECT DISTINCT f.node FROM f
+     WHERE ((f.k = '5' AND f.side = 'src') OR (f.k IN ('2', '3') AND f.side = 'dst'))
+       AND EXISTS (SELECT 1 FROM public.closure c WHERE c.anc = f.node AND c.kind = 5))
   SELECT EXISTS (
     SELECT 1 FROM f LEFT JOIN public.node n ON n.id = f.node
      WHERE f.k IN ('1', '110')
@@ -95,10 +107,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET j
         OR (f.op IN ('node.end', 'node.unend')
             AND (n.body LIKE '%"Tool"%' OR n.body LIKE '%"Setup"%' OR n.body LIKE '%"Collection"%'))
         OR (((f.k = '5' AND f.side = 'src') OR (f.k IN ('2', '3') AND f.side = 'dst'))
-            AND (n.body LIKE '%"Tool"%' OR n.body LIKE '%"Setup"%'
-                 OR EXISTS (SELECT 1 FROM (SELECT t.id FROM public.node t WHERE t.body LIKE '%"Tool"%'
-                                           UNION ALL SELECT t.id FROM public.node t WHERE t.body LIKE '%"Setup"%' OFFSET 0) t
-                             WHERE EXISTS (SELECT 1 FROM public.closure c WHERE c.node = t.id AND c.kind = 5 AND c.anc = f.node)))))
+            AND (n.body LIKE '%"Tool"%' OR n.body LIKE '%"Setup"%')))
+    OR (EXISTS (SELECT 1 FROM h) AND EXISTS (   -- one meeting of two lists; OFFSET 0: from each Tool or Setup up, never from a collection to all it holds
+          SELECT h.node FROM h
+          INTERSECT
+          SELECT up.anc FROM (SELECT t.id FROM public.node t WHERE t.body LIKE '%"Tool"%'
+                              UNION ALL SELECT t.id FROM public.node t WHERE t.body LIKE '%"Setup"%') t,
+                 LATERAL (SELECT c.anc FROM public.closure c WHERE c.node = t.id AND c.kind = 5 OFFSET 0) up))
 $$;
 
 -- ---- Vouching: a mark an operator makes on purpose for one revision; any later save clears it
