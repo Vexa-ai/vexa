@@ -4910,13 +4910,15 @@
   "core/sql/packages/apply.sql": {
    "ask": 5,
    "asked": 5,
+   "ends": 1,
    "hold": 9,
+   "install": 2,
    "never": 3,
    "package": 19,
-   "release": 2,
+   "release": 10,
    "rule": 3,
    "takes": 1,
-   "who": 3
+   "who": 4
   },
   "core/sql/packages/declarations.sql": {
    "account": 27,
@@ -5734,6 +5736,17 @@
    "scale": 1,
    "takes": 2,
    "who": 4
+  },
+  "core/sql/steps/137.sql": {
+   "ask": 3,
+   "asked": 3,
+   "changes": 1,
+   "hold": 7,
+   "install": 1,
+   "package": 5,
+   "release": 7,
+   "row": 1,
+   "rule": 1
   },
   "core/sql/steps/14.sql": {
    "changes": 1,

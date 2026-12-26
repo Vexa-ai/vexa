@@ -16,6 +16,7 @@ What a release brings, and when it is in force. The rules are in [`core/sql/pack
 - `release_misfit_share.py`: a write in one call stops when more than a tenth of a kind's records do not fit, those nobody may mark too
 - `release_bound.py`: how long a release may take, and what waits beside it: nothing a client or an automation writes meanwhile is lost.
 - `release_many_facts.py`: a release that ends a record with a great many facts does not read them all.
+- `release_right_through_group.py`: a right that its holder has as a member of a group, on a record in that group's key space, is not given a second time
 - `release_whole.py`: a release compared as a whole gets the answer it got record by record (`release_one_by_one.sql`)
 - `release_written.py`: a release written in one call leaves what the API's record by record write leaves
 - `release_written_before.py`: a version that was written and never came into force does so with the next install, which says it first, with whatever others filed in it

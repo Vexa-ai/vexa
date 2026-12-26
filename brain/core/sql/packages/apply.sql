@@ -170,6 +170,21 @@ BEGIN
   RETURN CASE WHEN s IS NOT NULL THEN jsonb_build_object('by', 'key', 'setup', s) END;
 END$$;
 
+-- Whether the holder has this right on a record already, as a member of the group in whose key space the record lies: the grant is then not
+-- given a second time, and who installs needs no right on the record to give it. A membership that the release in force made does not count: it
+-- ends with the release that no longer names it, and the holder's right with it.
+CREATE FUNCTION core_apply_through_group(mgr text, grp uuid, holder uuid, n uuid, k smallint) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller();
+BEGIN
+  RETURN grp IS NOT NULL
+     AND EXISTS (SELECT 1 FROM public.link g WHERE g.src = grp AND g.dst = n AND g.kind = k AND (g.until IS NULL OR g.until > now()))
+     AND EXISTS (SELECT 1 FROM public.link m WHERE m.src = holder AND m.dst = grp AND m.kind = 1 AND (m.until IS NULL OR m.until > now()))
+     AND NOT EXISTS (
+       SELECT 1 FROM jsonb_path_query(public.core_release_body(me, 'release:' || (public.core_release_body(me, 'installed:' || lower(mgr))->>'release')), 'lax $.members[*]') p
+        WHERE public.core_release_at(me, p->>0, NULL) = holder AND public.core_release_at(me, p->>1, NULL) = grp);
+END$$;
+
 -- the diff: items is [setup, desired...], each {key, space, body (a JSON object), links: [{kind, dst | dst_key, dst_space}],
 -- grants: [{kind, holder | holder_key, holder_space}]} with kinds as numbers (core/api/apply.py resolves link names before). The release is
 -- compared as a whole: each question is asked once for all its records, so its cost follows the size of the release and what changed.
@@ -341,7 +356,8 @@ BEGIN
                             FROM asked a LEFT JOIN named n ON a.at IS NULL AND n.k = a.k AND n.sp IS NOT DISTINCT FROM a.sp),
   miss AS MATERIALIZED (SELECT w.* FROM wanted w WHERE NOT EXISTS (
       SELECT 1 FROM public.link l WHERE l.src = CASE WHEN w.held THEN w.other ELSE w.me END AND l.dst = CASE WHEN w.held THEN w.me ELSE w.other END
-         AND l.kind = w.kind AND (l.until IS NULL OR l.until > now()))),
+         AND l.kind = w.kind AND (l.until IS NULL OR l.until > now()))
+    AND NOT (w.held AND public.core_apply_through_group(mgr, nullif(items->w.i->>'space', '')::uuid, w.other, w.me, w.kind))),
   per AS MATERIALIZED (SELECT m.i, jsonb_agg(jsonb_build_object('kind', m.kind, 'dst', m.other) ORDER BY m.kind, m.other) FILTER (WHERE NOT m.held) AS ml,
                               jsonb_agg(jsonb_build_object('kind', m.kind, 'holder', m.other) ORDER BY m.kind, m.other) FILTER (WHERE m.held) AS mg,
                               coalesce(bool_or(NOT m.held AND m.kind = 5 AND m.other = st), false) AS files FROM miss m GROUP BY 1)
