@@ -19,5 +19,15 @@ C.add("and on the holder's", told(Z) == want, told(Z))
 C.add("once: the next turn writes nothing", clock() == 0 and len(told(note)) == 2)
 r = w.act(Z, "SELECT * FROM core_lapse_due(500)"); C.add("only the worker runs the clock", "refused" in r, r)
 
+# a grant whose end passes before it is committed: the clock has gone past that end meanwhile, and writes it at the first turn after the commit
+Y, X = person(w, 4, "Y"), person(w, 5, "X"); late = new(w, P, {"kind": "Note", "text": "shared in a long transaction"})
+give = "INSERT INTO link (src, dst, kind, until) VALUES (%s, %s, 2, clock_timestamp() + %s)"
+with As(app_conn(w.db), P) as slow:
+    slow.execute(give, (Y, late, "1 second"))
+    w.must(P, give, (X, note, "1.5 seconds")); time.sleep(2)
+    C.add("a grant not yet committed is not seen, one that ends later is written", clock() == 1 and told(late) == [])
+C.add("a grant committed after the clock passed its end is written then", clock() == 1 and [r[0] for r in told(late)] == [SEE], told(late))
+C.add("and once", clock() == 0 and len(told(late)) == 1)
+
 finish("lapse", C, "a right that runs out is on the record of both ends once the worker's clock has run", numbers,
        "one fresh database; end times one second ahead; the clock called as the running service calls it")
