@@ -59,7 +59,7 @@ domain).
   feed may be served from. Nothing else in meeting-api uses it. See
   [Calendar sync → Enterprise settings](../../../../../shared/docs/docs/how-to/calendar-sync.mdx).
   The body streams: it is judged a feed or not on its first bytes and abandoned past
-  `CALENDAR_MAX_ICS_BYTES` (default 10 MB).
+  `CALENDAR_MAX_ICS_BYTES` (default 10 MB) or `MAX_FETCH_S` (two minutes) in all.
 - `fetch_configs(admin_api_url, secret)` — the internal discovery hop, page by page. `[]` means
   nobody has a feed; an answer short of every page raises `CalendarConfigsUnavailable`: the sweep
   skips the tick, and sync-now answers `503`, never the `404` of a person with no feed.
