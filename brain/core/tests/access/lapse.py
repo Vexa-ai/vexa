@@ -29,5 +29,31 @@ with As(app_conn(w.db), P) as slow:
 C.add("a grant committed after the clock passed its end is written then", clock() == 1 and [r[0] for r in told(late)] == [SEE], told(late))
 C.add("and once", clock() == 0 and len(told(late)) == 1)
 
+# rights whose time passes with nothing written since the clock's last mark, for a worker that has just started, and for two workers at once
+import threading
+def turns(k):
+    """what k workers starting at one moment write, each on a connection of its own"""
+    got, gate = [], threading.Barrier(k)
+    def work():
+        with As(app_conn(w.db), WK) as c:
+            c.execute("SELECT 1"); gate.wait(); got.append(c.execute("SELECT lapsed FROM core_lapse_due(500)").fetchone()[0])
+    ts = [threading.Thread(target=work) for _ in range(k)]
+    for t in ts: t.start()
+    for t in ts: t.join()
+    return got
+
+quiet, sooner = new(w, P, {"kind": "Note", "text": "ends in silence"}), new(w, P, {"kind": "Note", "text": "ends first"})
+many = [new(w, P, {"kind": "Note", "text": "one of many"}) for _ in range(30)]
+w.must(P, give, (Y, quiet, "4 seconds")); w.must(P, give, (Y, sooner, "2 seconds"))
+for n in many: w.must(P, give, (Y, n, "4 seconds"))
+time.sleep(2.2); C.add("the clock marks the first end", clock() == 1 and [r[0] for r in told(sooner)] == [SEE])
+last = w.one("SELECT max(seq) FROM fact"); seen = w.may(Y, quiet)
+time.sleep(3)
+C.add("nothing was written meanwhile, and the right no longer lets in", w.one("SELECT max(seq) FROM fact") == last and seen and not w.may(Y, quiet) and told(quiet) == [])
+got = turns(2)
+while sum(got) < 31 and len(got) < 6: got += turns(2)
+C.add("two workers that have just started write each such end once", sum(got) == 31 and all(len(told(n)) == 1 for n in many + [quiet]), got)
+C.add("and once: nothing is left for the next", turns(2) == [0, 0])
+
 finish("lapse", C, "a right that runs out is on the record of both ends once the worker's clock has run", numbers,
        "one fresh database; end times one second ahead; the clock called as the running service calls it")
