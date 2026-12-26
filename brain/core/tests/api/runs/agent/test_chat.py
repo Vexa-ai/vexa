@@ -13,6 +13,7 @@ from unittest.mock import patch
 from core.api.runs.agent.chat import Dialogue
 from core.api.runs.agent.model_door import ListenerRefused
 from core.api.runs.agent.model_loop import Proposal, model_loop, public_result
+from core.api.runs.agent.written import Written
 
 
 class ChatTest(unittest.TestCase):
@@ -86,7 +87,7 @@ class ChatTest(unittest.TestCase):
             if look:
                 tool[0] = look
         with patch("core.api.runs.agent.chat.time.sleep", sleep), self.assertRaises(Stop):
-            Dialogue(core, "me").poll()
+            Dialogue(core, "me").poll(Written(SimpleNamespace(subscribe=lambda fn: None, up=lambda: False), "me"))   # nothing names a change: read at every turn
         self.assertEqual(calls, ["find", "get_node", "declared", "declared",   # refused, under the tools read then
                                  "declared", "find",                          # not read again
                                  "declared", "find", "get_node", "declared", "declared"])   # read again once the request tool changed

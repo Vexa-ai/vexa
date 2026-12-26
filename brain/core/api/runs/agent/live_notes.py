@@ -11,6 +11,7 @@ from core.api.runs.agent.core_door import CoreDoor, body
 from core.api.runs.agent.model_door import ListenerRefused, signed
 from core.api.runs.agent_answers import selection
 from core.api.runs.agent.turn import run_harness_turn
+from core.api.runs.agent.written import Look
 
 
 class LiveHarness:
@@ -140,15 +141,15 @@ class Listener(CoreDoor):
             except Exception:
                 logging.warning("Live agent lost claim")
 
-    def poll(self):
+    def poll(self, written):
         self.bind()
+        look = Look(written, "AgentJob", "ModelProfile")
         while True:
             try:
                 self.running = {k:v for k,v in self.running.items() if v.is_alive()}
-                if self.core.core_setting("worker_on") is True:
-                    profile = self.profile()
+                if self.core.core_setting("worker_on") is True and look.due():
+                    profile, pending = self.profile(), set()
                     if profile:
-                        pending = set()
                         for job in self.find("AgentJob", stage="waiting", intent="listen", role="meetings"):
                             pending.add(job["id"])
                             try:
@@ -156,6 +157,8 @@ class Listener(CoreDoor):
                             except Exception:
                                 logging.warning("Live agent could not start a meeting")
                         self.ineligible = {k for k in self.ineligible if k[0] in pending}
+                    if not pending:   # a job that waits may start when its meeting does, with nothing written on the job
+                        look.done()
             except Exception:
                 logging.warning("Live agent could not read preferences or queue")
             time.sleep(10)

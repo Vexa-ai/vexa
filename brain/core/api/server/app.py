@@ -16,6 +16,7 @@ from core.api.mcp import endpoint
 from core.api.records import erase
 from core.api.records import keys
 from core.api.records import kinds
+from core.api.records import listener
 from core.api.records import nodes
 from core.api.records import settings
 from core.api.records import write_rules
@@ -75,6 +76,12 @@ def named(**values):
     return namedtuple("Named", values)(**values)
 
 
+def kinds_written(person, ids):
+    """the kinds of these records, of those this person may see"""
+    with transaction.tx(person) as c:
+        return [k for (k,) in c.execute("SELECT DISTINCT kind FROM core_node_heads(%s::uuid[])", (ids,)).fetchall()]
+
+
 def agent_core():
     """what the agent in runs/agent takes from the API, in one value: its threads act as a person, by the same calls as a request"""
     return named(
@@ -84,7 +91,8 @@ def agent_core():
         toolsession=named(new_session=session.new_session, check_session=session.check_session, lease_of=session.lease_of,
                                           open_in_session=session.open_in_session, input_key_text=input_keys.input_key_text, is_read_tool=reads.is_read_tool),
         mcpauth=named(AGENT=context.CONNECTOR_CLAIM), seedkeys=keys, connections=named(door_settings=reader.door_settings, node_owner=reader.node_owner),
-        worker=named(signed=broker.signed, OPENER=ports.wired().broker))
+        worker=named(signed=broker.signed, OPENER=ports.wired().broker),
+        changes=named(subscribe=lambda fn: listener.ensure(listener.dsn()).subscribe_nodes(fn), up=lambda: bool(listener.L and listener.L.up), kinds=kinds_written))
 
 
 def main(on_worker=None):

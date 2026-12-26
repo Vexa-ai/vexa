@@ -44,6 +44,9 @@ class CoreNamesTest(unittest.TestCase):
         takes(s.connections.door_settings)
         takes(s.connections.node_owner, "me", "id", {})
         takes(s.worker.signed, "/own", {})
+        takes(s.changes.subscribe, print)
+        takes(s.changes.up)
+        takes(s.changes.kinds, "me", ["id"])
 
     def test_values(self):
         server = app.agent_core()

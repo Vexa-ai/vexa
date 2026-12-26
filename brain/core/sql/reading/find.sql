@@ -4,8 +4,25 @@
 -- condition. A scope is one of:
 --   inside a collection   the caller must see it, and then sees all in it, at any depth
 --   held by a group       the caller must be it or in it; only nodes it has a live grant on
---   neither               everything under the caller's own keys: itself, its groups, "all", and the collections they hold a grant on
+--   neither               everything under the caller's own keys (core_find_keys)
 SET ROLE core_owner;
+
+-- The caller's own keys: itself, its groups, "all", and the collections they hold a grant on. A brain keeps every version of a setup, and
+-- each is a collection its readers hold a grant on, so a search of all keys would look under every version there ever was. The setups that
+-- landed on the caller's side and gave way to a newer version there are left out. What is filed in nothing else is then found only with
+-- "inside" (or by its id), and with the ended records (gone), where nothing is left out. A Collection that landed stays: people file in it.
+CREATE FUNCTION core_find_keys(me uuid, gone boolean) RETURNS uuid[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+DECLARE side uuid[] := ARRAY(SELECT me UNION SELECT c.anc FROM public.closure c WHERE c.node = me AND c.kind = 1
+                             UNION SELECT '00000000-0000-0000-0000-000000000001'::uuid);
+BEGIN
+  RETURN side || ARRAY(
+    SELECT cg.dst FROM public.cgrant cg WHERE cg.src = ANY (side)
+       AND EXISTS (SELECT 1 FROM public.link_grant a WHERE a.src = cg.src AND a.kind = cg.kind AND a.dst = cg.dst
+                     AND (a.until IS NULL OR a.until > now()))
+    EXCEPT (SELECT x.dst FROM public.link_other x WHERE x.src = ANY (side) AND x.kind = 110 AND gone IS NOT TRUE
+            EXCEPT SELECT d.setup FROM public.landed d WHERE d.scope = ANY (side)
+            EXCEPT SELECT h.node FROM public.record_head h WHERE h.kind = 'Collection'));
+END$$;
 
 -- By seq, newest first. One call passes over at most `scan` entries a key: that bounds how much one read answers, never how much is
 -- seen. When it stops early, a last line with id NULL carries the seq where it stopped, and the next call reads on from there.
@@ -33,11 +50,7 @@ BEGIN
     IF NOT held = ANY (public.core_groups()) THEN RETURN; END IF;
     ks := ARRAY[held];
   ELSE
-    ks := ARRAY(SELECT me UNION SELECT c.anc FROM public.closure c WHERE c.node = me AND c.kind = 1
-                UNION SELECT '00000000-0000-0000-0000-000000000001'::uuid);
-    ks := ks || ARRAY(SELECT DISTINCT cg.dst FROM public.cgrant cg WHERE cg.src = ANY (ks)
-                        AND EXISTS (SELECT 1 FROM public.link_grant a WHERE a.src = cg.src AND a.kind = cg.kind AND a.dst = cg.dst
-                                      AND (a.until IS NULL OR a.until > now())));
+    ks := public.core_find_keys(me, ended);
   END IF;
   IF tm THEN PERFORM public.core_timing_add('core_find.keys', extract(epoch FROM clock_timestamp() - t0) * 1000); t0 := clock_timestamp(); END IF;
   -- the candidates: per key the next `scan` entries past the cursor, read from the index in its own direction (two statements: an
@@ -216,11 +229,7 @@ BEGIN
     IF NOT held = ANY (public.core_groups()) THEN RETURN; END IF;
     ks := ARRAY[held];
   ELSE
-    ks := ARRAY(SELECT me UNION SELECT c.anc FROM public.closure c WHERE c.node = me AND c.kind = 1
-                UNION SELECT '00000000-0000-0000-0000-000000000001'::uuid);
-    ks := ks || ARRAY(SELECT DISTINCT cg.dst FROM public.cgrant cg WHERE cg.src = ANY (ks)
-                        AND EXISTS (SELECT 1 FROM public.link_grant a WHERE a.src = cg.src AND a.kind = cg.kind AND a.dst = cg.dst
-                                      AND (a.until IS NULL OR a.until > now())));
+    ks := public.core_find_keys(me, ended);
   END IF;
   IF cardinality(fk) > 0 THEN res := ARRAY(SELECT r.source FROM public.core_reserved_source r); END IF;
   walks := words IS NULL AND kind IS NOT NULL AND EXISTS (SELECT 1 FROM public.core_search_fill fl WHERE fl.done)

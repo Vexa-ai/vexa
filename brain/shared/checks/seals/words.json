@@ -3464,12 +3464,12 @@
   },
   "core/api/runs/agent/live_notes.py": {
    "connect": 1,
-   "job": 25,
+   "job": 28,
    "join": 2,
    "mcp": 2,
-   "meet": 10,
-   "meeting": 14,
-   "model": 23,
+   "meet": 11,
+   "meeting": 15,
+   "model": 24,
    "never": 1,
    "note": 11,
    "notes": 2,
@@ -3516,7 +3516,7 @@
   "core/api/runs/agent/research.py": {
    "budget": 2,
    "finding": 2,
-   "job": 22,
+   "job": 23,
    "join": 2,
    "mcp": 1,
    "meeting": 1,
@@ -3532,6 +3532,7 @@
   },
   "core/api/runs/agent/start.py": {
    "account": 1,
+   "changes": 1,
    "job": 1,
    "mcp": 1,
    "note": 1,
@@ -3546,7 +3547,7 @@
    "hold": 1,
    "job": 21,
    "join": 2,
-   "mcp": 10,
+   "mcp": 12,
    "model": 18,
    "package": 2,
    "prompt": 1,
@@ -3561,6 +3562,12 @@
    "mcp": 3,
    "model": 3,
    "prompt": 2
+  },
+  "core/api/runs/agent/written.py": {
+   "ask": 6,
+   "asked": 2,
+   "changes": 7,
+   "takes": 1
   },
   "core/api/runs/agent_answers.py": {
    "model": 5,
@@ -3851,6 +3858,7 @@
   "core/api/server/app.py": {
    "account": 2,
    "broker": 5,
+   "changes": 1,
    "connect": 3,
    "context": 6,
    "ends": 2,
@@ -5028,7 +5036,7 @@
   },
   "core/sql/reading/find.sql": {
    "ends": 1,
-   "hold": 1,
+   "hold": 2,
    "never": 2,
    "seen": 2,
    "short": 3,
@@ -5572,6 +5580,13 @@
    "rule": 1,
    "seen": 3,
    "takes": 1
+  },
+  "core/sql/steps/132.sql": {
+   "ask": 1,
+   "changes": 1,
+   "row": 1,
+   "short": 2,
+   "who": 2
   },
   "core/sql/steps/14.sql": {
    "changes": 1,

@@ -5,6 +5,7 @@ import time
 
 from core.api.runs.agent.core_door import CoreDoor, body
 from core.api.runs.agent.model_door import ResearchError, signed
+from core.api.runs.agent.written import Look
 from core.api.runs.agent_answers import selection
 
 
@@ -92,16 +93,21 @@ class Research(CoreDoor):
         finally:
             self.bind()
 
-    def poll(self):
+    def poll(self, written):
         self.bind()
+        look = Look(written, "AgentJob")
         while True:
             try:
-                if self.core.core_setting("worker_on") is True:
+                if self.core.core_setting("worker_on") is True and look.due():
+                    found = False
                     for job in self.find("AgentJob", stage="waiting", intent="update", role="web_research"):
+                        found = True
                         try:
                             self.update(job)
                         except Exception:
                             logging.warning("Research job unavailable")
+                    if not found:
+                        look.done()
             except Exception:
                 logging.warning("Research queue unavailable")
             time.sleep(10)

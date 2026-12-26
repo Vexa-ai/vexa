@@ -7,6 +7,7 @@ import time
 from core.api.runs.agent.core_door import CoreDoor, body
 from core.api.runs.agent.model_door import CHAT_FAILURES, ListenerRefused, signed
 from core.api.runs.agent.model_loop import Proposal, model_loop
+from core.api.runs.agent.written import Look
 from core.api.runs.agent_answers import selection
 
 
@@ -199,18 +200,24 @@ class Dialogue(CoreDoor):
         finally:
             self.bind()
 
-    def poll(self):
+    def poll(self, written):
         self.bind()
+        look = Look(written, "ChatRequest")
         while True:
             try:
                 if self.core.core_setting("worker_on") is True:
                     if self.refused and self.request_tools() != self.refused_under:   # read only while something is refused
-                        self.refused = set()
-                    for job in self.find("ChatRequest", skip=self.refused, stage="waiting"):
-                        try:
-                            self.answer(job)
-                        except Exception:
-                            logging.warning("Chat request unavailable")
+                        self.refused, look = set(), Look(written, "ChatRequest")
+                    if look.due():
+                        failed = False
+                        for job in self.find("ChatRequest", skip=self.refused, stage="waiting"):
+                            try:
+                                self.answer(job)
+                            except Exception:
+                                failed = True
+                                logging.warning("Chat request unavailable")
+                        if not failed:
+                            look.done()
             except Exception:
                 logging.warning("Chat queue unavailable")
             time.sleep(1)

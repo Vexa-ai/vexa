@@ -7,6 +7,7 @@ from core.api.runs.agent.chat import Dialogue
 from core.api.runs.agent.live_notes import Listener
 from core.api.runs.agent.research import Research
 from core.api.runs.agent.tasks import task_pool
+from core.api.runs.agent.written import Written
 
 # The tools whose jobs this process does for the people it works for: the core offers them only then.
 SESSION_TOOLS = ("dispatch_mcp_task", "request_web_update", "request_chat", "request_brain_chat")
@@ -27,10 +28,11 @@ def start(core):
         if person == core.seedkeys.OPERATOR:
             raise ValueError("personal account required")
         people.append(person)
-    for person in people:   # each entry is checked before any thread starts
-        threading.Thread(target=Listener(core, person).poll, daemon=True).start()
-        threading.Thread(target=Research(core, person).poll, daemon=True).start()
-        threading.Thread(target=Dialogue(core, person).poll, daemon=True).start()
+    written = {person: Written(core.changes, person) for person in people}   # each entry is checked before any thread starts
+    for person in people:
+        threading.Thread(target=Listener(core, person).poll, args=(written[person],), daemon=True).start()
+        threading.Thread(target=Research(core, person).poll, args=(written[person],), daemon=True).start()
+        threading.Thread(target=Dialogue(core, person).poll, args=(written[person],), daemon=True).start()
 
     if people:
-        threading.Thread(target=task_pool, args=(core, people), daemon=True).start()
+        threading.Thread(target=task_pool, args=(core, written), daemon=True).start()

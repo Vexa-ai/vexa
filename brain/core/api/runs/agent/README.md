@@ -19,6 +19,7 @@ It is not the worker (`core/api/runs/worker.py`): the worker runs automations by
 | `__main__.py` | runs the API with the agent beside it |
 | `start.py` | who the agent works for, and its threads for each person |
 | `core_door.py` | one person's tool calls and reads |
+| `written.py` | when a queue is read again: after a record of its kind was written, and at least once a minute |
 | `model_door.py` | the signed model request, its streamed answer and its refusals |
 | `turn.py` | one harness turn, from this repository's agent harness |
 | `model_loop.py` | the model's turns over the brain's tools |

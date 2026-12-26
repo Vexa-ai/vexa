@@ -10,6 +10,7 @@ from core.api.runs.agent.assignment import Assignment
 from core.api.runs.agent.core_door import CoreDoor, body
 from core.api.runs.agent.model_door import CHAT_FAILURES, ListenerRefused, ResearchError, signed
 from core.api.runs.agent.model_loop import model_loop
+from core.api.runs.agent.written import Look
 
 # Why a task stopped: the code goes to the log, the words to the person. What a chat says too is in CHAT_FAILURES.
 STOPPED = {
@@ -193,28 +194,36 @@ class CloudTask(CoreDoor):
         return assignment.summary
 
 
-def task_pool(core, people):
-    """One bounded pool for the API process. The job revision arbitrates across replicas."""
+def task_pool(core, written):
+    """One bounded pool for the API process; written: {person: what was written in their sight}. The job revision arbitrates across replicas."""
+    looks = {person: Look(w, "McpAction") for person, w in written.items()}
+
     def drain(person):
         agent = CloudTask(core, person)
         agent.bind()
         try:
-            if core.core_setting("worker_on"):
+            if core.core_setting("worker_on") and looks[person].due():
+                kinds, found = {"McpAction"}, False
                 for action in agent.find("McpAction"):
                     if not action.get("vouched") or action["by"] != core.seedkeys.OPERATOR:
                         continue
-                    for job in agent.find(body(action)["queue"], stage="waiting", executor="cloud_mcp"):
+                    queue = body(action)["queue"]
+                    kinds.add(queue)
+                    for job in agent.find(queue, stage="waiting", executor="cloud_mcp"):
+                        found = True
                         try:
                             agent.update(job, action)
                         except Exception as error:
                             logging.warning("Cloud task not run here: %s %s", type(error).__name__, stop_code(error))
+                if not found:
+                    looks[person].done(*kinds)
         finally:
             core.take_thread_state(None)
 
     with ThreadPoolExecutor(thread_name_prefix="mcp-task") as pool:
         active = {}
         while True:
-            for person in people:
+            for person in written:
                 previous = active.get(person)
                 if previous is None or previous.done():
                     if previous and previous.exception():

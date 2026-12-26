@@ -13,7 +13,7 @@ from core.api.runs.agent import start
 
 OPERATOR = "00000000-0000-0000-0000-0000000000aa"
 PERSON = "00000000-0000-0000-0000-0000000000bb"
-CORE = SimpleNamespace(seedkeys=SimpleNamespace(OPERATOR=OPERATOR))
+CORE = SimpleNamespace(seedkeys=SimpleNamespace(OPERATOR=OPERATOR), changes=SimpleNamespace(subscribe=lambda fn: None))
 
 
 class StartTest(unittest.TestCase):
