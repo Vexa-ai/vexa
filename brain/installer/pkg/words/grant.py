@@ -8,6 +8,9 @@
 
 No other holder or right can be said on an object: a person, a core group or a group of another package is never given a right by a
 package, and only its own Group may change its own Collection. Who is in that Group is decided by consent or by the operator, never here.
+A Group that may change a Collection files into it, changes what is filed there, and may give others the right to see or change it, as
+everybody who holds that right in the core. A right that was given stays when a later version names a lesser one or none, as with every
+word here: an install only adds rights. Who holds the right to change the Collection ends it.
 Each other line means what the older word on that object means (readers, members, public) and is read into it, so there is one rule for
 both and one record made.
 """
