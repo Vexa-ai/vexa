@@ -265,7 +265,9 @@ async def test_two_replicas_order_their_writers(setting):
             here.someone_stays()
             here.calls.lock = locks[0]
             there = _Started(Calls(CFG, here.calls.rooms, locks[1]), here.prepared)
-            await _together(here.renew(), there.end())
+            renewed, _ = await _together(here.renew(), there.end())
+            # The end is written also when the lock cannot be had, so `ended` alone says nothing of the lock.
+            assert not isinstance(renewed, one_writer.NoticeBusy), renewed
             assert here.notice()["ended"] is True
 
         # Taken and given back again and again while others use the pooler, no key stays held.
