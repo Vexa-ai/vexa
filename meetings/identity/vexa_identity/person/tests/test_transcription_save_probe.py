@@ -35,7 +35,8 @@ TOKEN = "stt-token-never-echo-5d2e"
 @pytest.fixture()
 def stub():
     # `gate`: when set to a threading.Event, the stub stalls (after counting the hit) until it is set.
-    state = {"status": 200, "hits": 0, "location": None, "gate": None, "requests": []}
+    # `body_s`: how many seconds the answer's body takes.
+    state = {"status": 200, "hits": 0, "location": None, "gate": None, "body_s": 0, "requests": []}
 
     class H(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -47,8 +48,14 @@ def stub():
             self.send_response(state["status"])
             if state["location"]:
                 self.send_header("Location", state["location"])
-            self.send_header("Content-Length", "0")
+            self.send_header("Content-Length", str(state["body_s"] * 10))
             self.end_headers()
+            try:
+                for _ in range(state["body_s"] * 10):
+                    time.sleep(0.1)
+                    self.wfile.write(b"x")
+            except OSError:
+                pass  # the caller has gone
 
         def log_message(self, *a):
             pass
@@ -133,6 +140,15 @@ def test_a_working_endpoint_is_stored(client, stub):
     assert stub["hits"] == 1
 
 
+def test_a_save_does_not_wait_for_the_body_of_the_answer(client, stub):
+    h = _key(client, "body@vexa.ai")
+    stub["body_s"] = 5
+    started = time.monotonic()
+    r = client.put("/user/transcription", headers=h, json={"url": stub["url"], "token": TOKEN})
+    assert r.status_code == 200 and r.json()["probe"] == {"ok": True}
+    assert time.monotonic() - started < 3
+
+
 def test_an_unreachable_endpoint_saves_and_says_so(client, caplog):
     h = _key(client, "down@vexa.ai")
     s = socket.socket(); s.bind(("127.0.0.1", 0)); closed = s.getsockname()[1]; s.close()  # refused connection
@@ -155,7 +171,7 @@ def test_a_name_resolving_to_a_private_address_is_refused_without_a_connection(c
     monkeypatch.setattr(url_check, "resolve_host", lambda host: ["10.1.2.3"])
     import httpx
     dialled = []
-    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", lambda self, req: dialled.append(req))
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", lambda self, req: dialled.append(req))
     r = client.put("/user/transcription", headers=h, json={"url": "http://stt.public-looking.example", "token": TOKEN})
     assert r.status_code == 422, r.text
     body = r.json()

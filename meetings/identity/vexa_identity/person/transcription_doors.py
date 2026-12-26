@@ -1,5 +1,4 @@
 """The person's routes over their transcription preference."""
-import asyncio
 import logging
 from typing import Any, Optional
 
@@ -92,13 +91,12 @@ async def set_user_transcription(update: TranscriptionPrefsUpdate,
         422 (nothing stored). A config fault (bad/missing token, unfunded, wrong path) and an
         internal address refuse; `unreachable` is liveness, not config, so it saves (same rule
         as the env gate) and is reported in the response."""
-        import asyncio  # noqa: PLC0415
         from vexa_identity.person import transcription_probe as probe_mod  # noqa: PLC0415
         url, token, model = endpoint
         if not url:
             return None
         try:
-            verdict = await asyncio.to_thread(probe_mod.probe_endpoint, url, token, model=model)
+            verdict = await probe_mod.probe_endpoint(url, token, model=model)
         except SSRFError as exc:
             raise _TranscriptionRejected("internal_address", None, str(exc))
         if not verdict["ok"] and probe_mod.is_config_fault(verdict["kind"]):
