@@ -31,8 +31,8 @@ export interface Turn {
   confirmedAny: boolean;
   /** The unconfirmed tail, and the name it was last published under. */
   pendingTail: ChunkSegment[];
-  /** That tail as it was heard, and the start of its window: who said which part is asked when it is confirmed. */
-  pendingHeard?: { heard: TimedText[]; windowStart: number };
+  /** That tail as it was heard, and the window it was heard in: who said which part is asked when it is confirmed. */
+  pendingHeard?: { heard: TimedText[]; windowStart: number; windowEnd: number };
   pendingName: string | null;
   /** Audio up to here goes to speech-to-text when the turn closes. Published times stop at `t1`. */
   contextEndMs?: number;

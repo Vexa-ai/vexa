@@ -131,8 +131,8 @@ export class ConfirmLoop {
   }
 
   /** A closing window was answered. A stretch of it that holds a voice of a second or more and got no text is
-   *  recorded as missing: the whole window when nothing of it is published and no draft stands for it, else each
-   *  part the speech client cut as over silence. It asks for nothing again and changes no text. */
+   *  recorded as missing: when nothing of it is published, all that no draft stands for, else each part the speech
+   *  client cut as over silence. It asks for nothing again and changes no text. */
   private noteVoiceWithoutText(turn: Turn, pcm: Float32Array, result: TranscriptionResult, window: Window, published: boolean): void {
     const spans = (result?.overSilence ?? [])
       .map(({ start, end }) => [Math.max(0, Math.floor(start * SAMPLE_RATE)), Math.min(pcm.length, Math.ceil(end * SAMPLE_RATE))])
@@ -140,12 +140,20 @@ export class ConfirmLoop {
     if (this.levels) this.levels.overSilence += spans.reduce((n, [a, b]) => n + b - a, 0);
     const voiced = (a: number, b: number) => voicedSeconds(pcm.subarray(a, b), SAMPLE_RATE, SILENCE_RMS) >= VOICE_WITHOUT_TEXT_SEC;
     const at = (sample: number) => Math.min(window.endMs, window.startMs + (sample / SAMPLE_RATE) * 1000);
-    if (!published && turn.pendingTail.length === 0) {
-      if (isMusicMarker(result?.text ?? '') || !voiced(0, pcm.length)) return;
-      this.retry.recordHeard(window.startMs, at(pcm.length), spans.length ? VOICE_TEXT_OVER_SILENCE : VOICE_WITHOUT_TEXT);
+    if (!published) {
+      const fromMs = this.unheardFrom(turn, window);
+      const from = Math.max(0, pcm.length - Math.round(((window.endMs - fromMs) / 1000) * SAMPLE_RATE));
+      if (isMusicMarker(result?.text ?? '') || !voiced(from, pcm.length)) return;
+      this.retry.recordHeard(fromMs, at(pcm.length), spans.length ? VOICE_TEXT_OVER_SILENCE : VOICE_WITHOUT_TEXT);
       return;
     }
     for (const [a, b] of spans) if (voiced(a, b)) this.retry.recordHeard(at(a), at(b), VOICE_TEXT_OVER_SILENCE);
+  }
+
+  /** Where the part of a window begins that no text stands for: the turn's draft stands for the audio it was heard in. */
+  private unheardFrom(turn: Turn, window: Window): number {
+    const drafted = turn.pendingTail.length > 0 ? turn.pendingHeard?.windowEnd ?? window.endMs : window.startMs;
+    return Math.min(window.endMs, Math.max(window.startMs, drafted));
   }
 
   /** While speech-to-text is behind, the start of the window can leave the ring. That audio is lost: record it
@@ -263,7 +271,7 @@ export class ConfirmLoop {
       turn.pendingName = null;
     }
     turn.pendingTail = draft;
-    turn.pendingHeard = { heard: heard.slice(confirmCount), windowStart: window.startMs };
+    turn.pendingHeard = { heard: heard.slice(confirmCount), windowStart: window.startMs, windowEnd: window.endMs };
   }
 
   private publishConfirmed(turn: Turn, name: string, heard: TimedText[], windowStart: number, draft: ChunkSegment[]): void {
