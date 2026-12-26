@@ -106,6 +106,13 @@ jobs:
           #    licence file's history section and reports GPL-1.0-or-later.
           #  - json-schema 0.4.0 (the dashboard, via @ai-sdk/provider) declares "(AFL-2.1 OR BSD-3-Clause)"
           #    and is taken under BSD-3-Clause; GitHub's detector reads its licence files as AND.
+          #  - psycopg, psycopg-binary and psycopg-pool (LGPL-3.0-only) are the brain's Postgres driver, admitted
+          #    for that image only, for now, by shared/docs/licenses/license-exceptions.json.
+          #  - pillow is MIT-CMU, a permissive licence that the list above does not name.
           allow-dependencies-licenses: >-
             pkg:pypi/typing-extensions,
-            pkg:npm/json-schema
+            pkg:npm/json-schema,
+            pkg:pypi/psycopg,
+            pkg:pypi/psycopg-binary,
+            pkg:pypi/psycopg-pool,
+            pkg:pypi/pillow
