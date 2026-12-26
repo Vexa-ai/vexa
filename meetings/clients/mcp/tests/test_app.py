@@ -313,6 +313,42 @@ def test_transcript_cursor_past_the_end_is_empty_not_an_error(client, gateway, a
     assert body["next_index"] == 2
 
 
+def _live(gateway, *lines):
+    """The transcript of a running meeting; a line that ends in … is still being spoken."""
+    gateway.routes[("GET", "/transcripts/google_meet/abc-defg-hij")] = (200, {"status": "active", "segments": [
+        {"speaker": "A", "text": text, "completed": not text.endswith("…")} for text in lines]})
+
+
+def test_a_follower_gets_every_line_when_unfinished_lines_become_one(client, gateway, auth):
+    _live(gateway, "Morning.", "Hello.", "So the…", "budget for…", "next year…")
+    first = _get(client, auth, "since_index=0").json()
+    assert len(first["segments"]) == 5 and first["next_index"] == 2 and first["complete"] is True
+    _live(gateway, "Morning.", "Hello.", "So the budget for next year is set.", "Who writes it down?")
+    then = _get(client, auth, f"since_index={first['next_index']}").json()
+    assert [s["text"] for s in then["segments"]] == ["So the budget for next year is set.", "Who writes it down?"]
+    assert then["next_index"] == 4
+
+
+def test_a_chat_message_is_a_finished_line(client, gateway, auth):
+    gateway.routes[("GET", "/transcripts/google_meet/abc-defg-hij")] = (200, {"status": "active", "segments": [
+        {"speaker": "A", "text": "the link", "source": "chat", "completed": False}]})
+    assert _get(client, auth, "since_index=0").json()["next_index"] == 1
+
+
+def test_paging_goes_on_past_a_line_still_being_spoken_and_leads_back_to_it(client, gateway, auth):
+    _live(gateway, "a", "b…", "c", "d", "e", "f")
+    seen, positions, nxt = [], [], 0
+    for _ in range(10):
+        page = _get(client, auth, f"since_index={nxt}&limit=2").json()
+        seen += [s["text"] for s in page["segments"]]
+        nxt = page["next_index"]
+        positions.append(nxt)
+        if not page["has_more"]:
+            break
+    assert page["complete"] is True and nxt == 1
+    assert list(dict.fromkeys(seen)) == ["a", "b…", "c", "d", "e", "f"], positions
+
+
 def test_list_recordings_params(client, gateway, auth):
     client.get("/recordings?limit=3&offset=1&meeting_db_id=42", headers=auth)
     req = gateway.requests[-1]

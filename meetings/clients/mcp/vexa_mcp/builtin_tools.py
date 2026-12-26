@@ -36,6 +36,16 @@ BOT_IN_MEETING_STATUSES = frozenset({
 BOT_WAITING_STATUSES = frozenset({"queued"})
 
 
+def first_unfinished(segments: list) -> int:
+    """The index of the first line still being spoken, or the count when every line is finished. Several
+    unfinished lines can become one, so what stands after the first of them still moves. One without words, or
+    one whose finished line is there already, counts too: it leaves the list, and a position after it would
+    skip a line."""
+    return next((i for i, seg in enumerate(segments)
+                 if isinstance(seg, dict) and seg.get("completed") is False and seg.get("source") != "chat"),
+                len(segments))
+
+
 def with_meeting_refs(result: Any) -> Any:
     """Each meeting carries its FULL REFERENCE, ``ref: [[meeting:<id>]]``: many meetings
     share a title, so every meeting is named by a full reference. The agent copies it into
@@ -280,7 +290,8 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
             ge=0,
             description=(
                 "Return only segments at or after this index. Pass the `next_index` from your "
-                "previous call to follow a live meeting without re-reading what you already have."
+                "previous call to follow a live meeting without re-reading what you already have. "
+                "It never passes a line still being spoken, so it can stand still or be lower than before."
             ),
         ),
         limit: Optional[int] = Query(
@@ -316,6 +327,9 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
 
         To follow a live meeting cheaply, pass `since_index` = the `next_index` from your previous
         call; you get only what has been said since, instead of the whole transcript every time.
+        A line with `completed: false` is still being spoken: its words change, and several such
+        lines can become one. `next_index` stops at the first of them, so that line and what follows
+        it come again in the next answer; take their words from there.
 
         Paging: one answer carries at most `limit` segments (default and maximum 200) from
         `since_index` up to, not including, `until_index`. `has_more` is true when the range you
@@ -359,16 +373,22 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
                 # half way and said "not discussed" about what was said after the cut. A page is
                 # at most `limit` (default TRANSCRIPT_PAGE) segments, ending no later than
                 # `until_index`; `next_index` is where the next page starts.
+                # A line still being spoken is given but not passed: when several of them become one
+                # finished line the list gets shorter, and a position after them would skip lines. The
+                # same right after the meeting: its last lines can change until they are stored.
                 end = min(stop, start + page)
                 has_more = end < stop
+                next_index = min(end, first_unfinished(segments))
+                if has_more and next_index <= start:
+                    next_index = end      # paging goes on; the last page leads back to that line
                 result = {**result, key: segments[start:end], "total_segments": total,
-                          "next_index": end, "has_more": has_more, "complete": end >= total}
+                          "next_index": next_index, "has_more": has_more, "complete": end >= total}
                 if has_more:
                     bound = f"&until_index={until_index}" if until_index is not None else ""
                     result["note"] = (
                         f"Segments {start}-{end - 1} of {total}. This is NOT the whole "
                         f"{'range you asked for' if until_index is not None else 'transcript'}: "
-                        f"call again with since_index={end}{bound} until has_more is false before "
+                        f"call again with since_index={next_index}{bound} until has_more is false before "
                         "you summarise it, and never say something was not discussed from a part "
                         "of it.")
                 if since_index is not None:

@@ -92,6 +92,73 @@ def test_it_returns_at_once_when_the_meeting_ends():
     assert body["signal"] == "ended" and body["status"] == "completed"
 
 
+def _open(i, text, speaker="Anna"):
+    """A line still being spoken."""
+    return {**_seg(i, text, speaker), "completed": False}
+
+
+def test_a_line_is_judged_once_it_is_finished():
+    store, mid = _store([_seg(0, "Hello."), _open(1, "Claude, what did")])
+    client = TestClient(create_app(store, redis=None))
+    body = client.get(URL, headers=HEAD, params={"timeout_sec": 1}).json()
+    assert (body["signal"], body["lines"], body["new_lines"], body["next_index"]) == ("quiet", [], 1, 1)
+    store._meetings[mid]["segments"]["s-1"] = _seg(1, "Claude, what did we decide on pricing?")
+    body = client.get(URL, headers=HEAD, params={"timeout_sec": 1, "since_index": 1}).json()
+    assert body["signal"] == "addressed" and body["next_index"] == 2
+    assert [line["text"] for line in body["lines"]] == ["Claude, what did we decide on pricing?"]
+
+
+def test_a_question_is_heard_after_unfinished_lines_become_one():
+    """The list gets shorter when several unfinished lines become one finished line."""
+    store, mid = _store([_seg(0, "Hello."), _open(1, "So the"), _open(2, "budget for"), _open(3, "next year")])
+    client = TestClient(create_app(store, redis=None))
+    nxt = client.get(URL, headers=HEAD, params={"timeout_sec": 1}).json()["next_index"]
+    segments = store._meetings[mid]["segments"]
+    del segments["s-2"], segments["s-3"]
+    segments["s-1"] = _seg(1, "So the budget for next year is set.")
+    segments["s-4"] = _seg(4, "Claude, write it down.", speaker="Bob")
+    body = client.get(URL, headers=HEAD, params={"timeout_sec": 1, "since_index": nxt}).json()
+    assert body["signal"] == "addressed" and body["new_lines"] == 2 and body["next_index"] == 3
+    assert [line["text"] for line in body["lines"]] == ["Claude, write it down."]
+
+
+def test_a_question_is_heard_after_the_drafts_of_a_finished_line_are_withdrawn():
+    """A finished line stands beside the drafts it replaces until they are withdrawn."""
+    store, mid = _store([{**_seg(0, "So the budget for next year is set."), "end": 2.9},
+                         _open(1, "budget for"), _open(2, "next year")])
+    client = TestClient(create_app(store, redis=None))
+    nxt = client.get(URL, headers=HEAD, params={"timeout_sec": 1}).json()["next_index"]
+    segments = store._meetings[mid]["segments"]
+    del segments["s-1"], segments["s-2"]
+    segments["s-3"] = _seg(3, "Claude, write it down.", speaker="Bob")
+    body = client.get(URL, headers=HEAD, params={"timeout_sec": 1, "since_index": nxt}).json()
+    assert nxt == 1 and [line["text"] for line in body["lines"]] == ["Claude, write it down."]
+
+
+def test_a_question_behind_a_line_still_being_spoken_is_answered_once():
+    store, mid = _store([_open(0, "And another thing"), _seg(1, "Claude, stop there.", speaker="Bob")])
+    client = TestClient(create_app(store, redis=None))
+    first = client.get(URL, headers=HEAD, params={"timeout_sec": 1}).json()
+    assert first["signal"] == "quiet" and first["next_index"] == 0
+    store._meetings[mid]["segments"]["s-0"] = _seg(0, "And another thing entirely.")
+    second = client.get(URL, headers=HEAD, params={"timeout_sec": 1, "since_index": 0}).json()
+    assert [line["index"] for line in second["lines"]] == [1] and second["next_index"] == 2
+
+
+def test_the_last_lines_of_an_ended_meeting_are_judged_as_they_stand():
+    store, _ = _store([_seg(0, "Bye."), _open(1, "Claude, send the notes")], status="completed")
+    body = TestClient(create_app(store, redis=None)).get(URL, headers=HEAD, params={"timeout_sec": 1}).json()
+    assert [line["index"] for line in body["lines"]] == [1] and body["next_index"] == 2
+
+
+def test_noting_stops_at_a_line_still_being_spoken():
+    store, mid = _store([_seg(0, "We agreed on the budget."), _open(1, "The price is $4,000")])
+    client = TestClient(create_app(store, redis=None))
+    body = client.get(URL, headers=HEAD, params={"timeout_sec": 1, "notes": 1}).json()
+    assert body["signal"] == "noted" and [n["index"] for n in body["noted"]] == [0]
+    assert store._meetings[mid]["data"]["metadata"]["listener_noted_index"] == 1
+
+
 def test_the_wait_is_bounded_under_the_gateway_forward():
     store, _ = _store([])
     client = TestClient(create_app(store, redis=None))
