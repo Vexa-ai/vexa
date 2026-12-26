@@ -12,6 +12,7 @@ records/erase.sql: core_erase_self(text) as it stands now (one DELETE more).
 
 access/lost-rights.sql: core_sight_left() as it stands now.
 packages/declarations.sql: core_declared_left_count() as it stands now.
+packages/apply.sql: core_apply_diff(text, jsonb) as it stands now.
 
 No row is written, changed or deleted by the step. The table is empty after it: records made before it are told by core_account_made's older
 test, and only those that sign-in or the pass makes from then on have a mark.

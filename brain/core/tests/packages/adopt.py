@@ -435,6 +435,12 @@ DEN = old("collection:den/box", J(coll("box"))); in_force("Den", "setup:den/1");
 C.add("key: one package in the folder: taken", isinstance(r, dict) and [a["id"] for a in r["facts"]["adopted"]] == [DEN], r)
 in_force("Lair", "setup:den/2"); r = [release(m, "den", "collection:den/box", coll("box"), version=v) for m, v in (("Den", "9"), ("Lair", "10"))]
 C.add("key: two packages have a Setup in force in the folder: neither takes it: 409", all(said_no(x, DEN) for x in r), r)
+# a package renamed while its Setup under the old name stays in force: the folder is held by both, and the refusal names the old one
+HUT = old("collection:hut/box", J(coll("box"))); was = in_force("Hut", "setup:hut/1"); in_force("Cabin", "setup:hut/2")
+r = release("Cabin", "hut", "collection:hut/box", coll("box"), version="3"); no = json.loads(r.split(" ", 2)[2]) if said_no(r, HUT) else r
+C.add("key: renamed, the old Setup in force: 409, and it names that Setup", isinstance(no, list) and [x.get("folder_held_by") for x in no] == [[{"name": "Hut", "setup": was}]], r)
+e = write(OP, [{"op": "end", "id": was, "reason": "renamed"}]); r = release("Cabin", "hut", "collection:hut/box", coll("box"), version="3")
+C.add("key: the old Setup ended: taken under the new name", not isinstance(e, str) and isinstance(r, dict) and [a["id"] for a in r["facts"]["adopted"]] == [HUT], (e, r))
 
 # last (once a person is a member of the operator's group, only members count): a member of that group who is not the operator itself wrote a revision: refused (only core_operator() counts)
 PM = w.person(9963, J({"kind": "Person", "name": "a member"}))
