@@ -113,6 +113,13 @@ with auto-join on.
 `data.calendar_scheduled_at` keeps the event's own. When the event itself moves in your calendar, the meeting
 follows the calendar again. Your calendar is never changed.
 
+**A meeting you deleted in Vexa.** It stays deleted: the next polls bring back neither the meeting nor its bot. Only
+that date is deleted. The other dates of a series are planned as before, and an event that moves to another time
+is planned again. In the API, name the meeting: `DELETE /meetings/{id}`, or
+`DELETE /meetings/{platform}/{native_meeting_id}?meeting_id=<id>`. Without the id the newest of your meetings on that
+link is deleted; when there are others on it, the next poll plans that one again. Vexa remembers a deleted date in Redis,
+until an hour after it or until the account is deleted. A meeting deleted while Redis does not answer can come back.
+
 **A meeting you planned yourself on the same link.** When it is for the same time as the event (within
 five minutes), or has no time, the event joins your plan and there is one meeting. When it is for another
 time, both are listed and the link goes to whichever starts first. If that is an event with auto-join on, your
@@ -275,6 +282,7 @@ can show:
 | `the URL redirects — paste the final feed URL` | The address bounces through a redirect; the guarded fetch doesn't follow them. | Paste the URL the redirect lands on. |
 | `the URL doesn't return an ICS calendar (no BEGIN:VCALENDAR)` | The server answered, but not with calendar data. | Check you copied the full `.ics` address. |
 | `the feed is too large (over 10 MB) — an operator can raise CALENDAR_MAX_ICS_BYTES` | The feed is over this deployment's limit. A secret iCal address exports the whole calendar, past events included. | Self-hosting: raise [`CALENDAR_MAX_ICS_BYTES`](/configuration). Otherwise sync one calendar rather than an aggregate. |
+| `the feed took too long to arrive (over 120 seconds)` | The server sends the feed too slowly. What is planned stays, and the next poll tries again. | Sync one calendar rather than an aggregate, or publish the feed from a faster server. |
 | `couldn't reach the URL (unreachable, timed out, or a blocked/internal address)` | Network failure, or the address points somewhere the server-side guard refuses (internal hosts). | Verify the URL opens from a browser; use the calendar provider's public host. |
 
 ## What imports (and what doesn't)
@@ -285,8 +293,8 @@ can show:
   a meeting link is added.
 - **One meeting per event — the next occurrence only.** A recurring series tracks its next
   upcoming occurrence; the one after imports once the current completes. A series that ends on a plain date
-  (`UNTIL=20270630`) runs through that day in the event's own time zone. A repeating rule Vexa cannot read plans
-  nothing new, and a meeting already planned for the event stays.
+  (`UNTIL=20270630`) runs through that day in the event's own time zone. A repeating rule that Vexa
+  cannot read, or that takes too long to work out, plans nothing new, and a meeting already planned for the event stays.
 - **Moves and cancellations follow the feed.** A rescheduled event moves its meeting; a cancelled
   or deleted event removes it. Title, start time, meeting link, and attendee changes are also
   reconciled while the row remains planned. Once the bot lifecycle claims the meeting (requested,

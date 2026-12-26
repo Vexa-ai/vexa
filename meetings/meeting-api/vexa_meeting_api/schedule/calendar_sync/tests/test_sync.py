@@ -9,6 +9,8 @@ Drives the SHIPPED parse_ics/sync_user over the in-memory collector store, OFFLI
 """
 from __future__ import annotations
 
+import copy
+
 import pytest
 
 from datetime import datetime, timedelta, timezone
@@ -853,6 +855,25 @@ async def test_user_disarmed_meeting_stays_disarmed_across_sweeps():
     (row,) = await store.list_meetings(USER)
     assert row["data"]["auto_join"] is False
     assert row["data"]["calendar_name"] == "Work calendar"
+
+
+@pytest.mark.parametrize("bot", [False, True], ids=["switched off", "switched on"])
+async def test_a_choice_made_while_the_feeds_are_fetched_stays(bot):
+    """The pass reads the person's rows before it fetches their feeds. A choice made in between is on the stored
+    row and not in what the pass read."""
+    store = InMemoryTranscriptStore()
+    parsed = parse_ics(_ics(_event()), now=NOW)
+    await sync_user(store, USER, parsed, calendar_id="work", calendar_name="Work", auto_join_default=not bot)
+    read_before = copy.deepcopy(await store.list_meetings(USER))
+    await store.update_planned_meeting(USER, read_before[0]["id"], {"auto_join": bot, "auto_join_user_set": True})
+
+    result = await sync_user(store, USER, parsed, calendar_id="work", calendar_name="Renamed",
+                             auto_join_default=not bot, rows=read_before)
+
+    assert result["counts"]["updated"] == 1
+    (row,) = await store.list_meetings(USER)
+    assert row["data"]["calendar_name"] == "Renamed"
+    assert (row["data"]["auto_join"], row["data"]["auto_join_user_set"]) == (bot, True)
 
 
 def _patch_time(store, meeting_id, at):

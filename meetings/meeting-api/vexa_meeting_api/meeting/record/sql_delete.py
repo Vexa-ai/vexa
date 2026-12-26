@@ -1,13 +1,17 @@
 """Deleting a meeting, and all meetings of an account, over the tables."""
 from __future__ import annotations
 
-from typing import Optional
+import logging
+from typing import Iterable, Optional
 
+from vexa_meeting_api.meeting.record import deleted_plans
 from vexa_meeting_api.meeting.retention.hold import assert_not_held
 from vexa_meeting_api.meeting.sharing.sql import deletable, owned_by
 from vexa_meeting_api.outputs.transcripts.ports import (
     ACCOUNT_ERASED_FIELD, ARTIFACT_DELETION_FIELD, deletion_stamp, report_unlisted_fields, without_erased_fields,
 )
+
+log = logging.getLogger(__name__)
 
 
 class SqlMeetingDeletion:
@@ -50,7 +54,7 @@ class SqlMeetingDeletion:
             flag_modified(meeting, "data")
             await db.commit()
 
-    async def delete_planned_meeting(self, user_id, meeting_id, *, account=False) -> "Optional[bool]":
+    async def delete_planned_meeting(self, user_id, meeting_id, *, account=False, by_user=False) -> "Optional[bool]":
         from sqlalchemy import select
 
         from vexa_meeting_api.outputs.transcripts.models import Meeting
@@ -65,9 +69,26 @@ class SqlMeetingDeletion:
             await assert_not_held(db, meeting)      # before the status: a held call's bot is not asked to leave
             if meeting.status not in ("idle", "scheduled"):
                 return False
+            data = dict(meeting.data) if isinstance(meeting.data, dict) else {}
             await db.delete(meeting)
             await db.commit()
-            return True
+        if by_user and self._redis is not None:
+            try:
+                await deleted_plans.note(self._redis, user_id, data)
+            except Exception as e:  # noqa: BLE001, the plan is gone, which is what was asked for
+                log.warning("meeting %s was deleted and its calendar may plan it again: %s", meeting_id, type(e).__name__)
+        return True
+
+    async def deleted_plan_dates(self, user_id, calendar_id: Optional[str], uids: Iterable[str]) -> dict:
+        try:
+            return await deleted_plans.noted(self._redis, user_id, calendar_id, uids)
+        except Exception as e:  # noqa: BLE001, a calendar is followed also while Redis is away; the next read puts it right
+            log.warning("the calendar of user %s may plan meetings they deleted: %s", user_id, type(e).__name__)
+            return {}
+
+    async def forget_deleted_plans(self, user_id) -> None:
+        if self._redis is not None:
+            await deleted_plans.forget(self._redis, user_id)
 
     async def prepare_completed_artifact_deletion(
         self, user_id, meeting_id, *, account=False, check_recording=None

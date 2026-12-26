@@ -8,8 +8,9 @@ however many meetings there are. Then their saved LiveKit server, and whatever i
 object prefixes.
 
 The saved sign-ins of the account's bots go before the meetings: while they stay, a bot can still join as the person. They are looked for again at the end,
-as a sign-in browser opened meanwhile saves without asking who the person is. Last, the person leaves the sharing of other
-people's meetings (``TranscriptStore.forget_viewer``).
+as a sign-in browser opened meanwhile saves without asking who the person is. Last, what is noted of the calendar meetings
+they deleted goes (``deleted_plans.py``), and the person leaves the sharing of other people's meetings
+(``TranscriptStore.forget_viewer``).
 
 Anything still listed after its delete, and any store fault, answers 502 and logs ``account_erase_failed``:
 the caller keeps the account and asks again.
@@ -119,6 +120,7 @@ def build_router(store: TranscriptStore, storage: Storage, *, erase_meeting: Cal
                 gone, kept = await sweep_prefix(held, prefix, since=since - CLOCK_SLACK_S)
                 objects, earlier = objects + gone, earlier + kept
         await forget_sign_ins(user_id)
+        await store.forget_deleted_plans(user_id)
         shared = await store.forget_viewer(user_id)
         seen = {r["id"] for r in rows}
         if any(r["id"] not in seen for r in await store.account_meetings(user_id)):

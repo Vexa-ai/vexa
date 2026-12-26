@@ -34,7 +34,7 @@ domain).
   time; an event that is over does not end a later time the user set. Rows imported before plural
   calendars — bare `data.calendar_uid`, no sources — are claimed only by the `legacy=True` connection,
   which is also the one that may retire them. A finished occurrence (the bot was there, or the user
-  stopped it or had switched it off) is not planned again, and takes over no other plan, whether of its
+  stopped it, had switched it off or deleted its plan) is not planned again, and takes over no other plan, whether of its
   own series or on its link: the series' plan for a later date stays where it is, and one left at the
   finished occurrence or before it is retired, unless the user switched its bot off or made it for that
   occurrence.
@@ -59,7 +59,7 @@ domain).
   feed may be served from. Nothing else in meeting-api uses it. See
   [Calendar sync → Enterprise settings](../../../../../shared/docs/docs/how-to/calendar-sync.mdx).
   The body streams: it is judged a feed or not on its first bytes and abandoned past
-  `CALENDAR_MAX_ICS_BYTES` (default 10 MB).
+  `CALENDAR_MAX_ICS_BYTES` (default 10 MB) or `MAX_FETCH_S` (two minutes) in all.
 - `fetch_configs(admin_api_url, secret)` — the internal discovery hop, page by page. `[]` means
   nobody has a feed; an answer short of every page raises `CalendarConfigsUnavailable`: the sweep
   skips the tick, and sync-now answers `503`, never the `404` of a person with no feed.
@@ -73,6 +73,7 @@ domain).
 | `connections.py`, `fetch.py` | who has a calendar connected; the feed's text |
 | `ics.py`, `ics_snapshot.py`, `occurrences.py` | the feed as meetings to plan; an event as JSON; when it happens next |
 | `sync.py`, `sources.py`, `past_runs.py` | the changes to the rows; which calendars a row came from; what earlier runs mean |
+| `rule_walk.py` | walking a repeating event's rule, within a bound on steps and on time |
 | `changeover.py`, `stamps.py` | moving to the event's own timezone; the last result in Redis |
 
 ## Wiring (entrypoint)
