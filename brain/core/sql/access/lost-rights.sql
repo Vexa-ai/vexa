@@ -141,11 +141,50 @@ BEGIN
   END LOOP;
   RETURN n;
 END$$;
+-- Whether n is a permission: its kind says so, now or in an earlier revision, or a permission's own fact stands on it. A record that is none
+-- is ended without a read of the marks.
+CREATE FUNCTION core_is_permission(n uuid) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  RETURN coalesce(public.core_kind_of(n) = 'Grant', false)
+      OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n AND f.body->>'kind' = 'grant')
+      OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'op' = 'node.edit'
+                    AND public.b2_json(f.body->>'prev')->>'kind' = 'Grant');
+END$$;
 CREATE FUNCTION permission_over() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-BEGIN PERFORM public.core_sight_end(NEW.node); RETURN NULL; END$$;
+BEGIN
+  IF public.core_is_permission(NEW.node) THEN PERFORM public.core_sight_end(NEW.node); END IF;
+  RETURN NULL;
+END$$;
 CREATE TRIGGER permission_ended AFTER INSERT ON node_end FOR EACH ROW EXECUTE FUNCTION permission_over();
 CREATE TRIGGER permission_revoked AFTER INSERT ON fact FOR EACH ROW
   WHEN (NEW.body->>'kind' = 'grant' AND NEW.body->>'state' IN ('revoked', 'expired')) EXECUTE FUNCTION permission_over();
+
+-- Permissions that are over while sight given through them still stands: a brain has them from before their end took the sight with it. It
+-- starts from the marks, so it finds those of a connection that no package declares any more, and takes only what core_sight_end would end.
+CREATE FUNCTION core_sight_left() RETURNS TABLE (permission uuid) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT DISTINCT p.id FROM (SELECT DISTINCT f.node, f.body->>'group' AS grp, f.by AS writer FROM public.fact f
+                              WHERE f.body->>'kind' = 'grant-sight' AND f.source = 'grant-sight') m
+   CROSS JOIN LATERAL (SELECT x.body FROM public.fact x WHERE x.node = m.node AND x.body->>'kind' = 'grant-sight' AND x.source = 'grant-sight'
+                          AND x.body->>'group' = m.grp AND x.by = m.writer ORDER BY x.at DESC, x.id DESC LIMIT 1) t       -- the writer's newest mark
+   CROSS JOIN LATERAL (SELECT CASE WHEN pg_input_is_valid(t.body->>'grant', 'uuid') THEN (t.body->>'grant')::uuid END AS id,
+                              CASE WHEN pg_input_is_valid(m.grp, 'uuid') THEN m.grp::uuid END AS grp) p
+   WHERE NOT t.body ? 'dropped'
+     AND EXISTS (SELECT 1 FROM public.link l WHERE l.src = p.grp AND l.dst = m.node AND l.kind = 2 AND l.by = m.writer)
+     AND (EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = p.id)
+          OR EXISTS (SELECT 1 FROM public.fact r WHERE r.node = p.id AND r.body->>'kind' = 'grant' AND r.body->>'state' IN ('revoked', 'expired')))
+     AND public.core_is_permission(p.id) $$;
+-- Ends that sight. -> how many links it ended. Nothing calls it: it takes sight away from people who have it, so whoever runs this brain
+-- decides, after the count.
+CREATE FUNCTION core_sight_left_repair() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE p uuid; t bigint := 0; me text := current_setting('core.caller', true);
+BEGIN
+  INSERT INTO public.core_sweeping VALUES (pg_current_xact_id()) ON CONFLICT DO NOTHING;
+  PERFORM set_config('core.caller', coalesce(nullif(me, ''), public.core_operator()::text), true);
+  FOR p IN SELECT s.permission FROM public.core_sight_left() s LOOP t := t + public.core_sight_end(p); END LOOP;
+  PERFORM set_config('core.caller', coalesce(me, ''), true);
+  DELETE FROM public.core_sweeping WHERE xid = pg_current_xact_id();
+  RETURN t;
+END$$;
 
 -- ---- What the moment cannot decide
 -- core_may_change for a named person. It only reads; it never sets the caller.

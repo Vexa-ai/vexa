@@ -22,4 +22,5 @@ Who sees and changes what, and who may change that. The rules are in [`core/sql/
 - `rules_on_off.py`: the list of classes whose rules decide is changed by whoever runs the database, by no session
 - `rules_shadow.py`: rules that are not switched on change nothing and are only counted
 - `saved.py`: an answered write is on the disk; switching that off is refused, but for one route the test records
+- `sight_through_permission.py`: sight given through a permission ends with the permission, and only that sight
 - `who_sees.py`: what each person sees is what a plain walk over the links says
