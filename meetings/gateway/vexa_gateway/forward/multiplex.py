@@ -83,7 +83,8 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
     guard (PRE-accept, opt-in) → accept → authenticate (missing key → error + close 4401; a key in
       the URL is still taken, deprecated, and logged) →
       loop over client frames:
-      subscribe   → authorize, register a redis fan-in per meeting, ack ``subscribed``;
+      subscribe   → authorize, register a redis fan-in per meeting, ack ``subscribed`` (again for the
+                    same link: the stream moves to the meeting the authorizer names now);
       unsubscribe → cancel the fan-in task(s), ack ``unsubscribed`` (stops forwarding);
       ping        → ``pong``;
       otherwise   → an ``error`` frame (invalid_json / unknown_action / invalid_*_payload).
@@ -204,15 +205,19 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
 
     async def subscribe_meeting(platform: str, native_id: str, user_id, meeting_id):
         key = (platform, native_id, user_id)
+        if key in sub_tasks:
+            if streamed_row[key] == str(meeting_id):
+                return
+            # The link names another meeting now: the stream and its row are replaced together.
+            await unsubscribe_meeting(*key)
         subscribed_meetings.add(key)
         streamed_row[key] = str(meeting_id)
-        if key not in sub_tasks:
-            channels = [
-                f"tc:meeting:{meeting_id}:mutable",
-                f"bm:meeting:{meeting_id}:status",
-                f"va:meeting:{meeting_id}:chat",
-            ]
-            sub_tasks[key] = asyncio.create_task(fan_in(channels))
+        channels = [
+            f"tc:meeting:{meeting_id}:mutable",
+            f"bm:meeting:{meeting_id}:status",
+            f"va:meeting:{meeting_id}:chat",
+        ]
+        sub_tasks[key] = asyncio.create_task(fan_in(channels))
 
     async def unsubscribe_meeting(platform: str, native_id: str, user_id):
         key = (platform, native_id, user_id)
@@ -273,6 +278,7 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
         keys = list(subscribed_meetings)
         if not keys:
             return True
+        asked = dict(streamed_row)
         refs = [{"platform": k[0], "native_meeting_id": k[1]} for k in keys]
         try:
             result = await authorizer.authorize_subscribe(api_key, refs)
@@ -301,7 +307,8 @@ async def run_multiplex(ws: WebSocket, authorizer: Authorizer, redis: RedisBus, 
         still = {str(a.get("meeting_id")) for a in (result.get("authorized") or [])
                  if a.get("meeting_id") is not None}
         for k in keys:
-            if streamed_row.get(k) in still:
+            # Subscribed anew or unsubscribed while the answer was on its way: it is not about this stream.
+            if asked[k] in still or streamed_row.get(k) != asked[k]:
                 continue
             await unsubscribe_meeting(*k)
             log_event("ws_subscription_revoked", audience="user", span="ws", user_id=user_id,
