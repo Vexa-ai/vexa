@@ -16,6 +16,6 @@ from .connections import services, call_ended
 from .setup import keys, groups, meetings_role, first_grant
 
 package = Package(
-    "Meetings", "2.7.5",
+    "Meetings", "2.7.6",
     uses={"Base": "^1.0", "Shell": "^3.0.10", "Calls": "^0.33.5", "Jobs": "^1.13.0"},
 )

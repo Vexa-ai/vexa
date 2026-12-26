@@ -20,4 +20,7 @@ Starter's `connect_meetings` can reach one, to read.
 Signing in connects the account: the credential broker posts the person's Google sign-in token to that host's connect call (`sign_in` in
 `connections/services.py`), so the service knows the same person. Change the host line to send it to your own service.
 
+A person who may see a call's Transcript and does not own the call reads its words by the meeting's own number: the words there
+when they open it. Lines that arrive by themselves while the call runs are on its owner's page only.
+
 Sending a bot by itself to a call planned in a calendar is not here: it comes with a calendar package.
