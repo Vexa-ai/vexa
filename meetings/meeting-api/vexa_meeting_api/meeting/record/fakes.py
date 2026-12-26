@@ -6,7 +6,7 @@ import zlib
 from typing import Optional
 
 from vexa_meeting_api.meeting.record.retained_context import list_fields, observed_names, stated_names
-from vexa_meeting_api.meeting.record.planned_time import set_time
+from vexa_meeting_api.meeting.record.planned_time import keeps_the_users_choice, set_time
 from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
 from vexa_meeting_api.meeting.retention.hold import loses, plan_loses
 from vexa_meeting_api.meeting.sharing import access_list as share_access
@@ -505,7 +505,7 @@ class InMemoryMeetings:
                 data["auto_join_waiting"] = updates["auto_join_waiting"]
             else:
                 data.pop("auto_join_waiting", None)
-        if "auto_join" in updates:
+        if "auto_join" in updates and not keeps_the_users_choice(data, updates):
             data["auto_join"] = bool(updates["auto_join"])
         if "auto_join_user_set" in updates:
             if updates["auto_join_user_set"]:
