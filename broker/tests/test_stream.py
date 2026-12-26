@@ -17,7 +17,7 @@ import pytest
 from conftest import PQ_KEY, pq_header
 from vexa_broker.connections import catalog as cx
 from vexa_broker.calls import feed, lines as routes_stream
-from test_declared_connection import GRANT, GRANT_OTHER, KEY, OTHER, PERSON, _pinned, world  # noqa: F401 — the shared world (and its pins)
+from test_declared_connection import FEED, GRANT, GRANT_OTHER, KEY, OTHER, PERSON, _pinned, world  # noqa: F401 — the shared world (and its pins)
 
 
 class FakeSocket:
@@ -152,6 +152,85 @@ def test_the_opening_message_is_sent_and_no_message_is_read(streams):
     s = opened[0]
     assert s.sent == ['{"action":"subscribe","rooms":["r\\"1"]}']           # sent once; the arguments escaped
     assert s.host == "api.example.test" and s.path == "/ws" and s.header == "X-API-Key" and s.key == KEY
+
+
+FIRST = [["/type", "subscribed"], ["/rooms/0/id", "{room}"]]
+
+
+@pytest.fixture
+def answered(streams, monkeypatch):
+    """the stream call of the shared world, declaring what the answer to its opening message must hold"""
+    sd, opened, body, post, core = streams
+    checked = sd.checked
+
+    def declared(s):
+        conn, c = checked(s)
+        return conn, {**c, "first": FIRST}
+    monkeypatch.setattr(sd, "checked", declared)
+    b = body(args={"room": "4182"})
+    f = sd.open(b, *sd.checked(b))
+    assert _wait(lambda: len(opened) == 1)
+    return sd, opened, f
+
+
+def _answer(room):
+    return json.dumps({"type": "subscribed", "rooms": [{"id": room}]})
+
+
+def test_nothing_passes_before_the_answer_holds_what_is_declared(answered):
+    sd, opened, f = answered
+    early = ['{"type":"status","rooms":[{"id":4182}]}', "not json at all", "[" * 100000, '{"type":"error"}', '["subscribed"]']
+    opened[0].inbox.extend(early + [_answer(4182), '{"type":"text"}', "not json at all"])
+    assert _wait(lambda: f.mark >= 3)
+    assert [t for _, t in sd.feeds.after(f, 0, 0)] == [_answer(4182), '{"type":"text"}', "not json at all"]
+
+
+@pytest.mark.parametrize("other", [_answer(4183), _answer("04182"), _answer(4182.0), _answer(True), _answer(None),
+                                   '{"type":"subscribed"}', '{"type":"subscribed","rooms":[]}', '{"type":"subscribed","rooms":"4182"}'])
+def test_an_answer_that_holds_something_else_closes_the_socket(answered, other):
+    sd, opened, f = answered
+    opened[0].inbox.extend([other, _answer(4182), '{"type":"text"}'])
+    assert _wait(lambda: opened[0].closed) and f.mark == 0
+
+
+def test_no_answer_in_time_closes_the_socket_and_each_socket_is_checked_anew(answered, monkeypatch):
+    sd, opened, f = answered
+    opened[0].inbox.append(_answer("4182"))
+    assert _wait(lambda: f.mark == 1)
+    monkeypatch.setattr(feed, "ANSWER_SECONDS", 0.3)
+
+    def lost(timeout):
+        raise feed.WSError("lost")
+    opened[0].recv = lost
+    assert _wait(lambda: len(opened) == 2)
+    opened[1].inbox.append('{"type":"text"}')
+    assert _wait(lambda: opened[1].closed) and f.mark == 1
+
+
+def test_a_declaration_that_changed_never_joins_the_feed_opened_before(streams):
+    sd, opened, body, post, core = streams
+    b = body()
+    conn, c = sd.checked(b)
+    old, new = sd.open(b, conn, c), sd.open(b, conn, {**c, "first": FIRST})
+    assert old is not new and old.first is None and new.first == [("/type", "subscribed"), ("/rooms/0/id", "r1")]
+
+
+def test_an_answer_that_needs_an_argument_left_out_is_refused(streams):
+    sd, opened, body, post, core = streams
+    b = body(args={})
+    conn, c = sd.checked(b)
+    with pytest.raises(routes_stream.Refused):
+        sd.open(b, conn, {**c, "first": FIRST})
+    assert opened == []
+
+
+@pytest.mark.parametrize("change", [{"first": []}, {"first": {"/type": "subscribed"}}, {"first": [["type", "subscribed"]]},
+                                    {"first": [["/type"]]}, {"first": [["/type", None]]}, {"first": [["/type", 1.5]]},
+                                    {"first": [["/type", "{gone}"]]}, {"first": [["/type", "x"]] * 9},
+                                    {"first": FIRST, "stream": False}])
+def test_a_first_that_does_not_fit_is_not_run(change):
+    live = FEED["calls"]["items.live"]
+    assert cx._call_flags_why({**live, "first": FIRST}) == "" and cx._call_flags_why({**live, **change}) != ""
 
 
 def test_a_reader_past_a_replay_mark_gets_only_later_lines(streams):
