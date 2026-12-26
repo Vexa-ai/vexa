@@ -9,7 +9,8 @@ A provider whose customers each have an address of their own (`org` in the list)
 says which addresses are the provider's, by how they end; any other is refused, and the page shows the one that is used.
 
   own-<record id>  {kind: oauth, owner, spec, hash, group, group_name, client: {client_id, client_secret, at},
-                    tokens: {access_token, refresh_token, expires_at, scope} | null, state: pending|connected|needs_reconnect, at}
+                    tokens: {access_token, refresh_token, expires_at, scope, renewed_at, lives} | null, state: pending|connected|needs_reconnect, at,
+                    generation: new with every other app or address, and with a start after an end}
   own-state-<sha256(state)>  {rid, actor, verifier, at}   one use, 600 s, the person who started it
 
   POST /api/own/{rid}/view        an oauth record gains kind "oauth", the provider's endpoints and calls, and the kept client id
@@ -18,7 +19,7 @@ says which addresses are the provider's, by how they end; any other is refused, 
   POST /api/own/{rid}/disconnect  the owner: revoked at the provider (best effort), then deleted
   POST /own                       a declared call, the token refreshed within 5 min of expiry, or once when the service refuses it; invalid_grant: needs reconnect
 
-A provider that ends a sign-in nobody uses names `renew_every`: the follower renews what is older, call or no call.
+A provider that ends a sign-in nobody uses names `renew_every`: a thread of its own (renew_quiet) renews what is older, call or no call.
 
 The client secret and the tokens are in no answer, log line or error.
 """
@@ -32,6 +33,7 @@ import re
 import secrets
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlsplit
@@ -51,13 +53,15 @@ from ..store.port import Record, StoreUnavailable
 
 KIND = "OAuthConnection"
 CALLBACK_PATH = "/api/auth/callback/own"
+AGREED = ("generation", "client", "hash")  # what a person agreed to: a new app, address or sign-in after an end is another agreement
 STATE_PREFIX = "vxo_"
 STATE_SECONDS = 600
 STATES = "own-states"                      # {state hash: [at, actor]}: swept past 600 s, at most 5 per person
 MAX_STATES_PER_PERSON = 5
 REFRESH_BEFORE = 300                       # seconds before expiry a token is refreshed
 REFUSED_AGAIN = 300                        # a token renewed less than this many seconds ago is not renewed for a refusal: it is no old one
-QUIET_EVERY, QUIET_WAIT = 600, 3600        # seconds between two passes over the quiet sign-ins, and before one that failed is tried again
+QUIET_EVERY, QUIET_WAIT = 600, 3600        # seconds between two passes over the quiet sign-ins, and before one whose renewal failed is tried again
+PUT_TRIES, PUT_PAUSE = 4, 0.2              # a store that does not answer is asked again: a renewed token that is not kept is lost for good
 _CLIENT_ID = re.compile(r"[\x21-\x7e]{1,300}")
 _SECRET = re.compile(r"[\x21-\x7e]{1,500}")
 FILE = Path(__file__).parents[1] / "outside" / "own_oauth_providers.v1.json"
@@ -107,7 +111,7 @@ ORG = "{org}"                              # where an address of the list takes 
 ADDRESSES = ("authorize", "token", "revoke", "host")
 OPTIONAL = {"client_auth", "org", "lifetime", "renew_every"}
 # two names or more, and of two the first is four letters or longer: not .com, .co.uk or .com.au. A shared site such as .github.io fits and
-# must not be listed: whoever reviews the list reads each ending
+# must not be listed: whoever reviews the list reads each ending. Three letters, as in .sap.com, do not fit: such a service needs a change here
 _ORG_ENDS = re.compile(r"\.(?:[a-z0-9][a-z0-9-]{2,61}[a-z0-9]|[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?){1,4})\.[a-z]{2,63}")
 _LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 
@@ -265,6 +269,16 @@ def declared_url(p: dict, name, args):
     return dc.sent_url(p["host"], path), [(k, v) for k, v in args.items() if k not in used]
 
 
+def _place(spec: dict) -> tuple:
+    """where a sign-in goes: an app's secret and its tokens are used there and nowhere else"""
+    return spec.get("provider"), spec.get("org")
+
+
+def _margin(t: dict) -> float:
+    """how long before its end a token is renewed: at half its life when it lives less than two REFRESH_BEFORE"""
+    return min(REFRESH_BEFORE, float(t.get("lives", 2 * REFRESH_BEFORE)) / 2)
+
+
 def _state_path(state: str) -> str:
     return "own-state-" + hashlib.sha256(state.encode()).hexdigest()
 
@@ -301,7 +315,7 @@ class OwnOAuth:
         rec = self.b.store.get("own-" + rid)
         d = rec.data if rec else None
         client = {"client_id": d["client"]["client_id"], "at": d["client"]["at"]} \
-            if d and d.get("kind") == "oauth" and d.get("owner") == owner and d.get("client") else None
+            if d and d.get("kind") == "oauth" and d.get("owner") == owner and d.get("client") and _place(d["spec"]) == _place(spec) else None
         return {"status": "ok", "kind": "oauth", "id": rid, "title": p["title"], "why": spec["why"], "provider": spec["provider"],
                 "authorize_base": p["authorize"], "redirect_uri": self.redirect() or None, "scopes": list(p["scopes"]),
                 "host": p["host"], "warning": "",
@@ -339,22 +353,27 @@ class OwnOAuth:
         with self.k._lock:
             rec = self.b.store.get("own-" + rid)
             d: Any = rec.data if rec and rec.data.get("kind") == "oauth" and rec.data.get("owner") == owner else None
-            if not secret:                                     # a reconnect: the kept secret of the same app
-                if not d or (d.get("client") or {}).get("client_id") != cid:
+            here = d is not None and _place(d["spec"]) == _place(spec)
+            if not secret:                                     # a reconnect: the kept secret of the same app, at the same address
+                if not here or (d.get("client") or {}).get("client_id") != cid:
                     raise Refused("client_secret")
                 secret = d["client"]["client_secret"]
             ix = self.k._index()
             if rid not in ix["c"] and sum(o == owner for o, _, _ in ix["c"].values()) >= ok.MAX_KEPT:
                 raise Refused("too_many_connections")
             self.b.audit(person, rid, "own.oauth.connect", "client_kept")
-            same = d is not None and d["client"]["client_id"] == cid and d["client"]["client_secret"] == secret
+            same = here and d["client"]["client_id"] == cid and d["client"]["client_secret"] == secret
             ix["c"][rid] = [owner, group, p["host"]]          # the index first: a kept secret is never left out of it
             self.b.store.put(ok.INDEX, ix)
-            self.b.store.put("own-" + rid, {
+            kept = {
                 "kind": "oauth", "owner": owner, "spec": spec, "hash": seen, "group": group, "group_name": gname,
                 "client": {"client_id": cid, "client_secret": secret, "at": d["client"]["at"] if same else int(self.k.clock())},
                 "tokens": d.get("tokens") if same else None, "state": d.get("state", "pending") if same else "pending",
-                "at": d.get("at", int(self.k.clock())) if d else int(self.k.clock())})
+                "generation": d.get("generation") if same else uuid.uuid4().hex,
+                "at": d.get("at", int(self.k.clock())) if d else int(self.k.clock())}
+            self.b.store.put("own-" + rid, kept)
+            if d is not None and not same:
+                self.revoke(d, "app_changed")                 # at the address they were given for
 
     def _remember_state(self, state: str, actor: str) -> None:
         with self._lock:
@@ -386,7 +405,9 @@ class OwnOAuth:
             if p is None:                                             # no longer on the list since the sign-in began
                 raise Refused("unknown_provider")
             tokens = self._exchange(p, d, code, data["verifier"])
-            self._write_kept(rid, owner, d, p, tokens, who)
+            if not self._write_kept(rid, owner, kept, p, tokens, who):       # ended, or its app given anew, while the service answered
+                self._revoke(p, [x for x in (tokens.get("refresh_token"), tokens["access_token"]) if x], "gone_meanwhile", self._client(d))
+                raise Refused("changed")
         log_event("own_oauth_connected", fields={"provider": d["spec"]["provider"]})
         return {"status": "connected", "title": p["title"], "rid": rid, "group": d["group"]}
 
@@ -418,15 +439,22 @@ class OwnOAuth:
         except UpstreamFault:
             raise Failed("provider_unavailable", 30) from None
 
-    def _write_kept(self, rid: str, owner: str, d: dict, p: dict, got: dict, person: dict) -> None:
+    def _write_kept(self, rid: str, owner: str, rec: Record, p: dict, got: dict, person: dict) -> bool:
+        """the tokens of a sign-in kept, unless it was ended or its app given anew since `rec` was read: then nothing, False"""
         with self.k._lock:
+            self.b.audit(person, rid, "own.oauth.callback", "connected")
+            if not self._put_if_same(rid, rec, {"tokens": self._dated(got), "state": "connected"}, AGREED):
+                self.b.audit(person, rid, "own.oauth.callback", "gone_meanwhile")
+                return False
             ix = self.k._index()
             old = [r for r, (o, _, h) in ix["c"].items() if r != rid and o == owner and h == p["host"]]
-            self.b.audit(person, rid, "own.oauth.callback", "connected")
-            ix["c"][rid] = [owner, d["group"], p["host"]]
-            self.b.store.put(ok.INDEX, ix)
-            self.b.store.put("own-" + rid, {**d, "tokens": {**got, "renewed_at": self.k.clock()}, "state": "connected"})
             self.k._drop(ix, old)                                 # a new connection to the same host takes the old one's place
+        return True
+
+    def _dated(self, tokens: dict) -> dict:
+        """what the service just gave, with when it did and how long the access token lives"""
+        now, lives = self.k.clock(), tokens["expires_at"] - time.time()
+        return {**tokens, "expires_at": now + lives, "renewed_at": now, "lives": lives}
 
     @staticmethod
     def _client(d: dict) -> dict:
@@ -438,10 +466,10 @@ class OwnOAuth:
         if p is None:
             raise Refused("unknown_provider")
         url, params = declared_url(p, s["call"], s["args"])     # an undeclared call or argument goes nowhere
-        access = self._fresh(s["record"], p)
+        access = self._fresh(s["record"], p, d["hash"])
         code, _, answer = self.k._send({"key_in": "bearer", "headers": {}}, url, params, access, s["as"])
         if code == 401:                                         # ended before its time: renewed once, and the read asked once more
-            newer = self._fresh(s["record"], p, refused=access)
+            newer = self._fresh(s["record"], p, d["hash"], refused=access)
             if newer != access:
                 code, _, answer = self.k._send({"key_in": "bearer", "headers": {}}, url, params, newer, s["as"])
         if not 200 <= code < 300:
@@ -451,21 +479,31 @@ class OwnOAuth:
     def renew_quiet(self) -> None:
         """one pass, in a thread of its own (start): a sign-in last renewed longer ago than its provider's `renew_every` is renewed, so
         that one nobody uses does not end. Its record is read first, as before every use: with no record, or no answer of the core,
-        nothing is renewed. One that failed is tried again after QUIET_WAIT"""
+        nothing is renewed. One whose renewal failed is tried again after QUIET_WAIT, and none that fails holds up the others"""
         kept = self.k._index()["c"]
         self._not_before = {rid: at for rid, at in self._not_before.items() if rid in kept}
         for rid in list(kept):
-            rec = self.b.store.get("own-" + rid)
-            d = rec.data if rec else {}
-            p = provider_of(d["spec"]) if d.get("kind") == "oauth" and d.get("state") == "connected" and d.get("tokens") else None
-            if p is None or "renew_every" not in p or self.k.clock() - float(d["tokens"].get("renewed_at", 0)) < p["renew_every"] \
-                    or self.k.clock() < self._not_before.get(rid, 0):
+            if self.k.clock() < self._not_before.get(rid, 0):
                 continue
             try:
-                self._as_agreed(rid, d)
-                self._fresh(rid, p, refused=d["tokens"]["access_token"])
+                self._renew_when_due(rid)
             except (Refused, Failed):
                 self._not_before[rid] = self.k.clock() + QUIET_WAIT
+            except Exception as e:  # noqa: BLE001 — one that cannot be read or kept; said by kind only
+                self._not_before[rid] = self.k.clock() + QUIET_WAIT
+                log_event("own_renew_fault", level="warning", fields={"kind": type(e).__name__})
+
+    def _renew_when_due(self, rid: str) -> None:
+        rec = self.b.store.get("own-" + rid)
+        d = rec.data if rec else {}
+        p = provider_of(d["spec"]) if d.get("kind") == "oauth" and d.get("state") == "connected" and d.get("tokens") else None
+        if p is None or "renew_every" not in p or self.k.clock() - float(d["tokens"].get("renewed_at", 0)) < p["renew_every"]:
+            return
+        try:
+            self._as_agreed(rid, d)
+        except (Refused, Failed):                             # nothing was asked of the service: looked at again in the next pass
+            return
+        self._fresh(rid, p, d["hash"], refused=d["tokens"]["access_token"])
 
     def start(self, every: int = QUIET_EVERY) -> threading.Thread:
         """the passes of renew_quiet, beside the thread that destroys ended keys: a service that is slow holds up none of that"""
@@ -489,23 +527,25 @@ class OwnOAuth:
         if ok.digest(rid, spec) != d["hash"]:
             raise Refused("changed")
 
-    def _fresh(self, rid: str, p: dict, refused: Optional[str] = None) -> str:
-        """the access token, refreshed when within REFRESH_BEFORE of expiry, or when it is the one named as `refused` (another caller
-        may have renewed it meanwhile: a refresh token works once, so only one of them does it, under the lock; and one renewed less than
-        REFUSED_AGAIN ago is answered as it is, for the service then refuses for another reason); a refusal at the token endpoint
-        (invalid_grant) marks the connection needs_reconnect and nothing is sent"""
+    def _fresh(self, rid: str, p: dict, agreed: str, refused: Optional[str] = None) -> str:
+        """the access token of what was agreed under this hash, whose provider is `p`. It is refreshed within _margin of its end, or when
+        it is the one named as `refused`. Another caller may have renewed it meanwhile: a refresh token works once, so only one of them does
+        it, under the lock; and one renewed less than REFUSED_AGAIN ago is answered as it is, for the service then refuses for another
+        reason. When it cannot be renewed nothing is sent: _not_renewed"""
         with self._rid_lock(rid):
             rec = self.b.store.get("own-" + rid)
             if not rec:
                 raise Refused("not_found")
             d = rec.data
+            if d.get("hash") != agreed:                        # agreed anew meanwhile, perhaps for another address
+                raise Refused("changed")
             if d.get("state") == "needs_reconnect":
                 raise Refused("needs_reconnect")
             t = d.get("tokens")
             if d.get("state") != "connected" or not t:
                 raise Refused("not_connected")
             if (t["access_token"] != refused or self.k.clock() - float(t.get("renewed_at", 0)) < REFUSED_AGAIN) \
-                    and float(t.get("expires_at", 0)) - self.k.clock() > REFRESH_BEFORE:
+                    and float(t.get("expires_at", 0)) - self.k.clock() > _margin(t):
                 return t["access_token"]
             if not t.get("refresh_token"):
                 self._mark(rid, rec, "needs_reconnect")
@@ -514,33 +554,45 @@ class OwnOAuth:
                 new = providers.tokens(p, self._client(d), ceiling=p["scopes"], refresh=t["refresh_token"],
                                        basic=p["client_auth"] == "basic",
                                        widened=lambda ts: self._revoke(p, ts, "scope_wider", self._client(d)))
-            except ProviderError:
-                self._mark(rid, rec, "needs_reconnect")
-                raise Refused("needs_reconnect") from None
+            except ProviderError as e:
+                raise self._not_renewed(rid, rec, e) from None
             except UpstreamFault:
                 raise Failed("provider_unavailable", 30) from None
             new["scope"] = new.get("scope") or t.get("scope", "")
-            new["expires_at"] = self.k.clock() + (new["expires_at"] - time.time())
-            new["renewed_at"] = self.k.clock()
+            new = self._dated(new)
             if not self._put_if_same(rid, rec, {"tokens": new}):
                 self._revoke(p, [x for x in (new.get("refresh_token"), new["access_token"]) if x], "gone_meanwhile", self._client(d))
                 raise Refused("not_connected")
             return new["access_token"]
 
-    def _put_if_same(self, rid: str, rec: Record, change: dict) -> bool:
-        """`change` kept, unless the sign-in was ended or its app or tokens were given anew since `rec` was read: then nothing, False"""
-        d = rec.data
-        for _ in range(5):
-            try:
-                self.b.store.put("own-" + rid, {**rec.data, **change}, cas=rec.version)
-                return True
-            except StoreUnavailable as e:
-                if e.kind != "conflict":
-                    raise
-            now = self.b.store.get("own-" + rid)
-            if now is None or any(now.data.get(k) != d.get(k) for k in ("client", "tokens", "state", "hash")):
-                return False
-            rec = now                                      # another field of it changed, such as its group
+    def _not_renewed(self, rid: str, rec: Record, e: ProviderError):
+        """what a refused renewal means. invalid_grant, or a grant wider or narrower than agreed: this sign-in is over, and it is kept so.
+        Another error the service names, such as an app it does not know now: the person is told so, and the next use asks again. An answer
+        that names none is no answer to this question: a sign-in is not ended for it"""
+        error = getattr(e, "error", "invalid_grant")
+        if error == "":
+            return Failed("provider_unavailable", 30)
+        if error == "invalid_grant":
+            self._mark(rid, rec, "needs_reconnect")
+        return Refused("needs_reconnect")
+
+    def _put_if_same(self, rid: str, rec: Record, change: dict, same=AGREED + ("tokens", "state")) -> bool:
+        """`change` kept, unless one of `same` is not as it was in `rec`: then nothing, False. Under the lock that every new app and every end
+        takes, so none of them falls between the look and the write. A version alone would not do: a store counts from one again after a delete"""
+        with self.k._lock:
+            for left in reversed(range(PUT_TRIES)):
+                try:
+                    now = self.b.store.get("own-" + rid)
+                    if now is not None and left < PUT_TRIES - 1 and all(now.data.get(k) == v for k, v in change.items()):
+                        return True                            # an earlier try was kept, and only its answer was lost
+                    if now is None or any(now.data.get(k) != rec.data.get(k) for k in same):
+                        return False
+                    self.b.store.put("own-" + rid, {**now.data, **change}, cas=now.version)
+                    return True
+                except StoreUnavailable:
+                    if not left:
+                        raise
+                    time.sleep(PUT_PAUSE)
         return False
 
     def _mark(self, rid: str, rec: Record, state: str) -> None:

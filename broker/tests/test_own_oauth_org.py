@@ -1,5 +1,5 @@
 """A provider whose customers each have an address of their own (connect/own_app.py, `org`): the address is the record's, held to the
-endings of the reviewed list; a refused token is renewed once; a sign-in nobody uses is renewed by the follower."""
+endings of the reviewed list; a refused token is renewed once; a sign-in nobody uses is renewed by a thread of its own."""
 from __future__ import annotations
 
 from urllib.parse import parse_qs, urlsplit
@@ -12,6 +12,7 @@ from test_own_oauth import REDIRECT, _callback, _connect, _view
 from vexa_broker.connect import own_app as oo
 from vexa_broker.connect import own_key as ok
 from vexa_broker.connections.grants import Failed, Refused
+from vexa_broker.store.port import StoreUnavailable
 
 ORG, SANDBOX = "acme.crm.example.com", "acme--trial.sandbox.crm.example.com"
 WEEK = 7 * 86400
@@ -236,3 +237,139 @@ def test_reading_a_list_leaves_it_as_it_was_given():
 def test_a_list_with_a_loose_address_does_not_load(change):
     with pytest.raises(ValueError):
         oo.read({"contract": "own_oauth_providers.v1", "providers": {"x": {**ENTRY, **change}}})
+
+
+HUMAN = {"actor": ME, "session": "s", "role": "human"}
+
+
+def test_one_record_that_cannot_be_read_does_not_keep_the_others_from_being_renewed(world, crm, monkeypatch):  # noqa: F811
+    rid, store = _signed_in(world), world.broker_.store
+    _later(world, WEEK + 60)
+    ix = world.own_keys._index()
+    monkeypatch.setattr(world.own_keys, "_index", lambda: {"c": {"0" * 8: [ME, None, "x"], **ix["c"]}})
+    get = store.get
+    monkeypatch.setattr(store, "get", lambda path, **k: (_ for _ in ()).throw(StoreUnavailable("integrity")) if path == "own-" + "0" * 8 else get(path, **k))
+    world.own_keys.oauth.renew_quiet()
+    assert crm.n == 2 and store.get("own-" + rid).data["tokens"]["refresh_token"] == "made-up-refresh-2"
+
+
+def _on_the_way(world):  # noqa: F811
+    """a sign-in at the service's own page: the record, and the state it comes back with"""
+    rid = world.core_.put(_record())
+    return rid, parse_qs(urlsplit(_connect(world, rid, client="made-up-client").json()["authorize_url"]).query)["state"][0]
+
+
+def _when_asked_for_tokens(crm, service, act):  # noqa: F811
+    taken = []
+
+    def answer(r):
+        if r.url.path == "/oauth2/token":
+            act()
+        if r.url.path == "/oauth2/revoke":
+            taken.append(parse_qs(r.content.decode())["token"][0])
+        return crm.answer(r)
+    service.answer = answer
+    return taken
+
+
+def test_a_disconnect_while_the_service_answers_the_sign_in_stays(world, crm, service):  # noqa: F811
+    rid, state = _on_the_way(world)
+    taken = _when_asked_for_tokens(crm, service, lambda: world.own_keys.disconnect(rid, ME, HUMAN))
+    assert _callback(world, state).json().get("status") != "connected"
+    assert world.broker_.store.get("own-" + rid) is None and rid not in world.own_keys._index()["c"]
+    assert taken == ["made-up-refresh-1", "made-up-access-1"]
+
+
+def test_a_new_start_after_an_end_is_not_taken_for_the_old_one(world, crm, service):  # noqa: F811
+    """a store counts versions from one again after a delete, and the same app is given again: only the generation tells the two apart"""
+    rid, state = _on_the_way(world)
+
+    def again():
+        world.own_keys.disconnect(rid, ME, HUMAN)
+        _connect(world, rid, client="made-up-client")
+    _when_asked_for_tokens(crm, service, again)
+    before = world.broker_.store.get("own-" + rid).data["generation"]
+    assert _callback(world, state).json().get("status") != "connected"
+    d = world.broker_.store.get("own-" + rid).data
+    assert (d["state"], d["tokens"]) == ("pending", None) and d["generation"] != before
+
+
+def test_the_same_app_given_again_while_a_renewal_waits_keeps_the_renewed_token(world, crm, service):  # noqa: F811
+    rid = _signed_in(world)
+    _later(world, 600)
+    crm.good = "ended at the provider"
+    _when_asked_for_tokens(crm, service, lambda: _connect(world, rid, client="made-up-client"))
+    assert _query(world, rid)["status"] == "ok"
+    assert world.broker_.store.get("own-" + rid).data["tokens"]["refresh_token"] == "made-up-refresh-2"
+
+
+@pytest.mark.parametrize("lost", ["the write", "only its answer"])
+def test_a_store_that_does_not_answer_once_loses_no_renewed_token(world, crm, monkeypatch, lost):  # noqa: F811
+    rid, store = _signed_in(world), world.broker_.store
+    _later(world, 600)
+    crm.good, put, failed = "ended at the provider", store.put, []
+
+    def once(path, data, **k):
+        if path == "own-" + rid and not failed:
+            failed.append(path)
+            if lost == "only its answer":
+                put(path, data, **k)
+            raise StoreUnavailable("transport")
+        return put(path, data, **k)
+    monkeypatch.setattr(store, "put", once)
+    monkeypatch.setattr(oo, "PUT_PAUSE", 0)
+    assert _query(world, rid)["status"] == "ok" and failed
+    assert store.get("own-" + rid).data["tokens"]["refresh_token"] == "made-up-refresh-2"
+
+
+@pytest.mark.parametrize("answer, said, state", [
+    (httpx.Response(400, json={"error": "invalid_grant"}), Refused, "needs_reconnect"),
+    (httpx.Response(401, json={"error": "invalid_client"}), Refused, "connected"),
+    (httpx.Response(403, text="<html>blocked</html>"), Failed, "connected"),
+    (httpx.Response(302, headers={"location": "https://elsewhere.example"}), Failed, "connected"),
+    (httpx.Response(400, json=["odd"]), Failed, "connected")])
+def test_only_the_services_own_word_ends_a_sign_in(world, crm, service, answer, said, state):  # noqa: F811
+    rid = _signed_in(world)
+    _later(world, 1000)
+    service.answer = lambda r: answer
+    with pytest.raises(said):
+        _query(world, rid)
+    assert world.broker_.store.get("own-" + rid).data["state"] == state
+
+
+def test_an_app_agreed_for_one_address_is_not_used_at_another(world, crm):  # noqa: F811
+    rid, keys = _signed_in(world), world.own_keys
+    keys.oauth.revoke_inline = True
+    world.core_.records[rid][0]["body"] = _record(SANDBOX)
+    assert _view(world, rid).json()["client"] is None
+    assert _connect(world, rid, client="made-up-client", secret="").json().get("status") != "authorize"        # the kept secret is not sent there
+    old = world.broker_.store.get("own-" + rid).data
+    assert _connect(world, rid, client="made-up-client").json()["status"] == "authorize"
+    d = world.broker_.store.get("own-" + rid).data
+    assert (d["tokens"], d["state"], d["spec"]["org"]) == (None, "pending", SANDBOX)
+    assert [(h, path) for h, path, *_ in crm.asked if path.endswith("revoke")] == [(ORG, "/oauth2/revoke")] * 2
+    with pytest.raises(Refused):
+        keys.oauth.use({"record": rid, "call": "query", "args": {}, "as": ME}, old)
+    assert SANDBOX not in {h for h, *_ in crm.asked}
+
+
+def test_a_token_that_lives_a_few_minutes_is_not_renewed_at_every_call(world, crm, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(oo.PROVIDERS["example-crm"], "lifetime", 240)
+    rid = _signed_in(world)
+    for _ in range(3):
+        assert _query(world, rid)["status"] == "ok"
+    assert crm.n == 1
+    _later(world, 150)
+    assert _query(world, rid)["status"] == "ok" and crm.n == 2
+
+
+def test_a_call_that_waited_while_another_address_was_agreed_goes_nowhere(world, crm):  # noqa: F811
+    rid, keys = _signed_in(world), world.own_keys
+    old = world.broker_.store.get("own-" + rid).data
+    world.core_.records[rid][0]["body"] = _record(SANDBOX)
+    _connect(world, rid, client="made-up-client")
+    world.broker_.store.put("own-" + rid, {**world.broker_.store.get("own-" + rid).data, "tokens": old["tokens"], "state": "connected"})
+    asked = len(crm.asked)
+    with pytest.raises(Refused, match="changed"):
+        keys.oauth._fresh(rid, oo.provider_of(old["spec"]), old["hash"])
+    assert len(crm.asked) == asked

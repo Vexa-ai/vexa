@@ -60,6 +60,23 @@ def _kept(o: dict, result: dict, refresh, unechoed, ceiling, widened) -> dict:
             "scope": result.get("scope", "")}
 
 
+class Declined(ProviderError):
+    """the token endpoint gave no tokens. `error` is the code it named (RFC 6749 5.2), such as invalid_grant; "" when it named none"""
+
+    def __init__(self, words: str, error: str):
+        super().__init__(words)
+        self.error = error
+
+
+def _error_of(response) -> str:
+    try:
+        said = response.json()
+    except ValueError:
+        return ""
+    error = said.get("error") if isinstance(said, dict) else None
+    return error if isinstance(error, str) else ""
+
+
 def tokens(o: dict, client: dict, *, ceiling, unechoed=(), code=None, verifier=None, redirect=None, refresh=None, http=None,
            widened=None, basic=False) -> dict:
     """a code exchanged at the block's exchange endpoint (or a refresh): the grant to keep. The first consent must prove every scope
@@ -82,7 +99,7 @@ def tokens(o: dict, client: dict, *, ceiling, unechoed=(), code=None, verifier=N
         if response.status_code == 429 or response.status_code >= 500:
             raise _fault_for_status(response.status_code, "Provider authorization is unavailable; try again later")
         if response.status_code != 200:
-            raise ProviderError("Authorization failed; reconnect this account")
+            raise Declined("Authorization failed; reconnect this account", _error_of(response))
         return _kept(o, response.json(), refresh, unechoed, ceiling, widened)
     except (*_NO_ANSWER, ssrf.SSRFError):
         # an address outside the public ones is not reached at all: the endpoint cannot be reached, as a network fault
