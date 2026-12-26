@@ -96,13 +96,13 @@ export function useLiveTranscripts(
     [nativeId]
   );
 
-  // Step 1: Bootstrap from REST API
+  // Step 1: Bootstrap from REST API, by the meeting's own id: a link may have been used for several meetings
   const bootstrapFromRest = useCallback(async () => {
     if (bootstrappedRef.current) return;
 
     try {
       console.log(`[LiveTranscripts] Bootstrapping from REST API: ${platform}/${nativeId}`);
-      const segments = await vexaAPI.getTranscripts(platform, nativeId);
+      const segments = await vexaAPI.getTranscripts(platform, nativeId, meetingId);
       console.log(`[LiveTranscripts] Bootstrapped ${segments.length} segments from REST API`);
       
       // Bootstrap the transcript map (algorithm step 1)
@@ -114,17 +114,17 @@ export function useLiveTranscripts(
       bootstrappedRef.current = true;
       staleRef.current = true;
     }
-  }, [platform, nativeId, bootstrapTranscripts]);
+  }, [platform, nativeId, meetingId, bootstrapTranscripts]);
 
   // Load the whole text again, for the lines said while the socket was closed.
   const reloadFromRest = useCallback(async () => {
     try {
-      bootstrapTranscripts(await vexaAPI.getTranscripts(platform, nativeId));
+      bootstrapTranscripts(await vexaAPI.getTranscripts(platform, nativeId, meetingId));
       staleRef.current = false;
     } catch (error) {
       console.error("[LiveTranscripts] Reload from REST API failed:", error);
     }
-  }, [platform, nativeId, bootstrapTranscripts]);
+  }, [platform, nativeId, meetingId, bootstrapTranscripts]);
 
   // Cleanup all intervals and connections
   const cleanup = useCallback(() => {

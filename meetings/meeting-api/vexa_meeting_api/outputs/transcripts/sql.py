@@ -18,6 +18,7 @@ from vexa_meeting_api.meeting.record.sql_planned import SqlPlannedMeetings
 from vexa_meeting_api.meeting.retention.sql import SqlRetention
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.meeting.sharing.sql import SqlShareStore, owned_by
+from vexa_meeting_api.meeting.tables.statuses import BOT_RUNNING_STATUSES
 from vexa_meeting_api.outputs.transcripts.cursor import (
     RETRACTED_TTL_SEC, changed_after, changed_since, iso, retracted_key,
 )
@@ -40,6 +41,15 @@ log = logging.getLogger("meeting_api.collector.adapters")
 
 def _text(v):
     return v.decode() if isinstance(v, bytes) else v
+
+
+def _running_then_newest(meeting) -> tuple:
+    """The order in which a link's meetings are read: one a bot is in comes before the ended and the planned
+    ones, and among equals the newest."""
+    from sqlalchemy import case
+
+    return (case((meeting.status.in_(sorted(BOT_RUNNING_STATUSES)), 0), else_=1),
+            meeting.created_at.desc(), meeting.id.desc())
 
 
 class SqlAlchemyTranscriptStore(
@@ -254,14 +264,14 @@ class SqlAlchemyTranscriptStore(
         from vexa_meeting_api.outputs.transcripts.models import Meeting  # local re-export of the admin-api models
 
         async with self._session_factory() as db:
-            # The newest of the caller's meetings on the link whose transcript is not deleted: the
-            # rule authorize_subscribe applies to every reader of a link.
+            # The running one of the caller's meetings on the link, or else the newest, whose transcript
+            # is not deleted: the rule authorize_subscribe applies to every reader of a link.
             owned = (await db.execute(
                 select(Meeting.id, Meeting.data["artifact_deletion"]).where(
                     owned_by(Meeting, user_id),
                     Meeting.platform == platform,
                     Meeting.platform_specific_id == native_meeting_id,
-                ).order_by(Meeting.created_at.desc(), Meeting.id.desc())
+                ).order_by(*_running_then_newest(Meeting))
             )).all()
             meeting = None
             for mid, deletion in owned:
@@ -328,20 +338,20 @@ class SqlAlchemyTranscriptStore(
             caller is a member of. ``member_workspaces`` is the caller's workspace-id set (gateway-injected
             x-user-workspaces). The binding IS the authorization: a member of the bound workspace sees the
             feed. Native-id collisions across tenants are handled by scanning candidates and matching the
-            binding, never by picking a row blindly. A link used for several meetings names the newest the
-            caller may read whose transcript is not deleted."""
+            binding, never by picking a row blindly. A link used for several meetings names the one a bot is
+            in, or else the newest, among those the caller may read whose transcript is not deleted."""
         from sqlalchemy import select
 
         from vexa_meeting_api.outputs.transcripts.models import Meeting
 
-        newest_first = (Meeting.created_at.desc(), Meeting.id.desc())
+        order = _running_then_newest(Meeting)
         async with self._session_factory() as db:
             owned = (await db.execute(
                 select(Meeting.id, Meeting.data["artifact_deletion"]).where(
                     owned_by(Meeting, user_id),
                     Meeting.platform == platform,
                     Meeting.platform_specific_id == native_meeting_id,
-                ).order_by(*newest_first)
+                ).order_by(*order)
             )).all()
             for mid, deletion in owned:
                 if not share_access.deleted({"artifact_deletion": deletion}):
@@ -351,7 +361,7 @@ class SqlAlchemyTranscriptStore(
                        Meeting.data["artifact_deletion"]).where(
                     Meeting.platform == platform,
                     Meeting.platform_specific_id == native_meeting_id,
-                ).order_by(*newest_first)
+                ).order_by(*order)
             )).all()
             for mid, workspace_id, viewers, deletion in rows:
                 if share_access.deleted({"artifact_deletion": deletion}):

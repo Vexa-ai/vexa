@@ -23,6 +23,7 @@ from vexa_meeting_api.meeting.record.fakes import InMemoryMeetings
 from vexa_meeting_api.meeting.retention.fakes import InMemoryRetention
 from vexa_meeting_api.meeting.sharing import access_list as share_access
 from vexa_meeting_api.meeting.sharing.fakes import InMemoryShares
+from vexa_meeting_api.meeting.tables.statuses import BOT_RUNNING_STATUSES
 from vexa_meeting_api.outputs.transcripts.cursor import changed_after, changed_since, iso
 from vexa_meeting_api.outputs.transcripts.ports import SPEAKERS_ERASED_FIELD, takes_no_more_words
 from vexa_meeting_api.outputs.transcripts.segment_time import in_time_order
@@ -142,12 +143,14 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings, InMemoryRetentio
             "segments": [_segment_to_api(s) for s in segments],
         }
 
+    def _running_then_newest(self) -> list:
+        return sorted(self._meetings.items(), key=lambda kv: (
+            kv[1].get("status") in BOT_RUNNING_STATUSES, kv[1].get("created_at") or "", kv[0]), reverse=True)
+
     async def get_transcript(self, user_id, platform, native_meeting_id, since=None) -> Optional[dict]:
-        # The newest of the caller's own meetings on the link whose transcript is not deleted, as the
-        # real store's SQL picks it; a row reached by the native-keyed path is always the caller's own.
-        newest_first = sorted(self._meetings.items(), key=lambda kv: (kv[1].get("created_at") or "", kv[0]),
-                              reverse=True)
-        for mid, m in newest_first:
+        # The running one of the caller's own meetings on the link, or else the newest, whose transcript is not
+        # deleted, as the real store's SQL picks it; a row reached by the native-keyed path is always the caller's own.
+        for mid, m in self._running_then_newest():
             if (share_access.owns(m["user_id"], m.get("data"), user_id) and m.get("platform") == platform
                     and m.get("native_meeting_id") == native_meeting_id
                     and not share_access.deleted(m.get("data"))):
@@ -178,9 +181,7 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings, InMemoryRetentio
         return dict(self._retracted.get(int(meeting_id), {}))
 
     async def authorize_subscribe(self, user_id, platform, native_meeting_id, member_workspaces=None) -> Optional[int]:
-        newest_first = sorted(self._meetings.items(), key=lambda kv: (kv[1].get("created_at") or "", kv[0]),
-                              reverse=True)
-        on_link = [(m_id, m) for m_id, m in newest_first
+        on_link = [(m_id, m) for m_id, m in self._running_then_newest()
                    if m.get("platform") == platform and m.get("native_meeting_id") == native_meeting_id
                    and isinstance(m.get("data"), dict) and not share_access.deleted(m["data"])]
         for m_id, m in on_link:

@@ -323,7 +323,8 @@ def register(app: FastAPI, gateway: Gateway, get_api_key) -> None:
         Identify the meeting with `platform` + `native_meeting_id` — the exact field names
         request_meeting_bot, list_meetings and parse_meeting_link hand back — or with
         `meeting_db_id` for ONE exact past meeting. The pair names the ROOM, so on a recurring
-        link it returns the NEWEST session held there; `meeting_db_id` never moves.
+        link it returns the session a bot is in now, or else the NEWEST one held there;
+        `meeting_db_id` never moves.
 
         To follow a live meeting cheaply, pass `since_index` = the `next_index` from your previous
         call; you get only what has been said since, instead of the whole transcript every time.

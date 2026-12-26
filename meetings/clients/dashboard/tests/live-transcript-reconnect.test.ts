@@ -3,10 +3,10 @@ import { hooks, render, reset } from "./fake-react";
 
 vi.mock("react", async (actual) => ({ ...(await actual<typeof import("react")>()), ...hooks }));
 
-const getTranscripts = vi.fn(async () => []);
+const getTranscripts = vi.fn(async (..._meeting: string[]) => []);
 const bootstrapTranscripts = vi.fn(() => log.push("text replaced"));
 const upsertTranscriptSegments = vi.fn(() => log.push("line applied"));
-vi.mock("@/lib/api", () => ({ vexaAPI: { getTranscripts: () => getTranscripts() } }));
+vi.mock("@/lib/api", () => ({ vexaAPI: { getTranscripts: (...meeting: string[]) => getTranscripts(...meeting) } }));
 vi.mock("@/stores/auth-store", () => ({ useAuthStore: (pick: (s: object) => unknown) => pick({ token: "key-of-ada" }) }));
 vi.mock("@/stores/meetings-store", () => ({
   useMeetingsStore: (pick: (s: object) => unknown) => pick({
@@ -87,6 +87,17 @@ describe("the live text of a meeting", () => {
     expect(sockets).toHaveLength(2);
     await sockets[1].onopen!();
     expect(log).toEqual(["load", "text replaced", "subscribe", "subscribe", "load", "text replaced"]);
+  });
+
+  it("is that of the meeting on the page, each time it is loaded, whatever else its link was used for", async () => {
+    getTranscripts.mockClear();
+    await follow();
+    await openThenLose(1006);
+    await sockets[1].onopen!();
+    expect(getTranscripts.mock.calls).toEqual([
+      ["google_meet", "abc-defg-hij", "7"],
+      ["google_meet", "abc-defg-hij", "7"],
+    ]);
   });
 
   it("keeps a line said while it is being loaded again, on top of the loaded text", async () => {

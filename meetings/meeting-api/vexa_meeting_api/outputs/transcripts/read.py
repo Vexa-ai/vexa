@@ -85,8 +85,8 @@ class TranscriptReads:
         owned = doc is not None
         if doc is None:
             # A MEETING SENT INTO A WORKSPACE IS ITS MEMBERS' TOO (#1783):
-            # the link resolves to the caller's own rows only. The newest row on that link the caller
-            # reads as a workspace member (or a transcript viewer) is read through the exact-row door,
+            # the link resolves to the caller's own rows only. The running, or else the newest, row on that
+            # link the caller reads as a workspace member (or a transcript viewer) is read through the exact-row door,
             # which decides access again.
             member_workspaces = member_workspaces_of(x_user_workspaces)
             mid = await self.store.authorize_subscribe(user_id, platform, native_meeting_id, member_workspaces)

@@ -9,9 +9,10 @@ from typing import Callable, Literal, Optional
 from fastapi import APIRouter, Header, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from vexa_meeting_api.doors.inbound.caller import resolve_user_id
+from vexa_meeting_api.doors.inbound.caller import member_workspaces_of, resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import shared_meeting_readable
 from vexa_meeting_api.machinery import read_log
+from vexa_meeting_api.meeting.tables.statuses import BOT_RUNNING_STATUSES
 from vexa_meeting_api.outputs.transcripts.ports import TranscriptStore
 from vexa_meeting_api.outputs.transcripts.read import TranscriptReads
 
@@ -156,9 +157,19 @@ def build_router(store: TranscriptStore, reads: TranscriptReads, *, log_event: C
         notes_ready = False
         noted: list = []
         read_noted = False
+        running: Optional[int] = None
+        owned = False
         while True:
-            doc, owned = await reads.room_transcript_owned(user_id, platform, native_meeting_id,
-                                                      x_user_workspaces, "transcripts.signal")
+            named, named_owned = await reads.room_transcript_owned(user_id, platform, native_meeting_id,
+                                                                   x_user_workspaces, "transcripts.signal")
+            # The wait stays with the meeting it heard running: when that one ends, its link may name
+            # another. Read by its own id, access is decided again.
+            same = None
+            if running is not None and named.get("id") != running:
+                same = await store.get_transcript_by_id(user_id, running, member_workspaces_of(x_user_workspaces))
+            doc, owned = (named, named_owned) if same is None else (same, owned)
+            if doc.get("status") in BOT_RUNNING_STATUSES:
+                running = doc.get("id")
             shared_meeting_readable(request, doc)
             if not read_noted:
                 await read_log.note_read(request, read_log.LIVE, read_log.What(doc.get("id")))

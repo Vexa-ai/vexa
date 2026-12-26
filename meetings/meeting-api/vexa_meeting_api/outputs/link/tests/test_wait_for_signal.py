@@ -92,6 +92,39 @@ def test_it_returns_at_once_when_the_meeting_ends():
     assert body["signal"] == "ended" and body["status"] == "completed"
 
 
+def _ends_on_the_second_read(store, mid, then):
+    """The meeting is over, and `then` has happened, when the wait looks again."""
+    reads, read = {"n": 0}, store.get_transcript
+
+    async def _read(user_id, platform, native):
+        reads["n"] += 1
+        if reads["n"] == 2:
+            store._meetings[mid]["status"] = "completed"
+            then()
+        return await read(user_id, platform, native)
+
+    store.get_transcript = _read
+
+
+@pytest.mark.parametrize("status", ["scheduled", "completed"])
+def test_the_end_of_the_meeting_is_answered_when_its_link_then_names_another(status):
+    store, mid = _store([_seg(0, "Hello.")])
+    others = []
+
+    def _another():
+        store._meetings[mid]["segments"]["s-1"] = _seg(1, "Claude, send the notes.")
+        others.append(store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij",
+                                         status=status))
+
+    _ends_on_the_second_read(store, mid, _another)
+    body = TestClient(create_app(store, redis=None)).get(
+        URL, headers=HEAD, params={"timeout_sec": 1, "since_index": 1, "listener": 1}).json()
+    assert body["status"] == "completed" and body["next_index"] == 2
+    assert [line["text"] for line in body["lines"]] == ["Claude, send the notes."]
+    assert store._meetings[mid]["data"]["metadata"]["listener_state"] == "off"
+    assert "metadata" not in store._meetings[others[0]]["data"]
+
+
 def _open(i, text, speaker="Anna"):
     """A line still being spoken."""
     return {**_seg(i, text, speaker), "completed": False}
@@ -291,6 +324,17 @@ def test_a_person_removed_mid_wait_gets_404_within_five_seconds(monkeypatch):
     th.join(25)
     assert _time.monotonic() - removed_at <= 5.0
     assert box["r"].status_code == 404, box["r"].text
+
+
+def test_a_person_removed_as_the_meeting_ends_is_not_told_its_last_lines():
+    from vexa_meeting_api.meeting.sharing import access_list as share_access
+    store, mid = _shared([_seg(0, "Quiet talk."), _seg(1, "Claude, a last word.")])
+    store.seed_meeting(user_id=9, platform="google_meet", native_meeting_id="abc-defg-hij", status="scheduled",
+                       data={"transcript_viewers": [USER]})
+    _ends_on_the_second_read(store, mid, lambda: share_access.remove_viewer(store._meetings[mid]["data"], USER))
+    body = TestClient(create_app(store, redis=None)).get(
+        URL, headers=HEAD, params={"timeout_sec": 1, "since_index": 2}).json()
+    assert body["status"] == "scheduled" and body["lines"] == [] and body["next_index"] == 0
 
 
 def test_a_listener_s_stamp_lands_on_the_meeting_before_one_its_owner_deleted():

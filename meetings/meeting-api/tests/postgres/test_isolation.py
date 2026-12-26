@@ -149,6 +149,21 @@ async def test_a_link_used_for_two_meetings_a_reader_may_see_names_the_newest(pg
 
 
 @requires_pg
+async def test_a_link_names_the_meeting_a_bot_is_in_before_a_newer_one(pg_store):
+    store, sf = pg_store
+    shared = {"transcript_viewers": [USER_B]}
+    now = await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, status="active", data=shared,
+                              segment_text="said now")
+    ended = await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, data=shared)
+    planned = await _seed_meeting(sf, user_id=4003, native=SHARED_NATIVE, status="scheduled", data=shared)
+    assert now < ended < planned
+    for reader in (USER_A, USER_B):
+        assert await store.authorize_subscribe(reader, PLATFORM, SHARED_NATIVE) == now
+    doc = await store.get_transcript(USER_A, PLATFORM, SHARED_NATIVE)
+    assert doc["id"] == now and [s["text"] for s in doc["segments"]] == ["said now"]
+
+
+@requires_pg
 async def test_a_deleted_meeting_on_a_link_gives_way_to_one_the_reader_may_see(pg_store):
     store, sf = pg_store
     gone = {"artifact_deletion": {"state": "completed"}}
