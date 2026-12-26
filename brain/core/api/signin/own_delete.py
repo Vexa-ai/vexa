@@ -1,8 +1,11 @@
 """A person deletes themselves, from their own browser session.
   GET  /api/auth/delete                 -> {"state": "none"|"pending"|"deleting", "due_at": <ISO time or null>, "fast": <bool>}
   POST /api/auth/delete?confirm=delete  -> starts it: due DELAY seconds later (the deployment's BRAIN_DELETE_DELAY_SECONDS, at least
-                                           DELAY_LEAST), or at once for a person the marker's fast record names; the answer is the state
-  POST /api/auth/delete/cancel          -> back to none until the sweep has taken it; 409 once it has
+                                           DELAY_LEAST), or at once for a person the marker's fast record names; the answer is the state;
+                                           429 after STARTS_DAY starts in a day, where the deployment's limits refuse (else logged only)
+  POST /api/auth/delete/cancel          -> back to none until the sweep has taken it; 409 once it has; 503 says that the delete stands,
+                                           or that it could not be read whether it does. A cancel is never refused for its number: the
+                                           starts bound it
 
 May start: a live session of the provider's sign-in (mode a or c), not one signed in with a code, not the operator or a member of the
 operator's group (one leaves the group first: no operator deletes itself with one press). The sweep checks the group again before it erases.
@@ -16,18 +19,23 @@ The queue: one operator-keyed node, read by its id (QUEUE_KEY: delete-due {perso
 facts of a kind across the brain; each pass reads every open entry, however old (OPEN_DUES). A start writes its queue entry first,
 then its own fact; an entry no own fact matches (a start that failed, was cancelled or was followed by another) is closed by the
 sweep. For each entry due (every SWEEP_SECONDS, or at once after a start) the sweep: closes it if the person is the operator or
-in its group; turns a fast start whose mark is gone into a normal one (due at + DELAY); else writes delete-run, revokes the person's
-group hooks and ends its connections (connections/hooks.py) and runs core_erase_self as the person, the same erase the signed act runs.
+in its group (a log line says so); turns a fast start whose mark is gone into a normal one (due at + DELAY); else writes
+delete-run, revokes the person's group hooks and ends its connections (connections/hooks.py) and runs core_erase_self as the person,
+the same erase the signed act runs.
 That erase also removes the person's Grants (the credential service drops their keys) and what automations keep for the person
 alone, not a node anyone else may change, see or is a member of, and keeps, with no link to the person, the records of a kind
 declared erase.keep:<Kind>. The erase receipt stops the person's cookies at once (records/erase.py). A fault is one log line; that
 entry is tried again after RETRY_FIRST seconds, then after twice as long each time, RETRY_MOST at the longest.
+A delete that failed TELL_AFTER times is told on the queue node, where the operator reads it (delete-failing {person, hash, tries,
+error}), and once a day after that while it fails. Of two processes that sweep one entry one erases and the other leaves it
+(records/erase.py stopped_first); an erase whose process died is taken up again once its stop is too old.
 
 The fast mark: the record at the marker's own key FAST_KEY (node id key_id(<marker>, FAST_KEY)), {"kind": "FastDelete",
 "persons": [<person id>, ...]} (a person's first id: the mark follows that sign-in to each next generation, admit.after_erase), where the
 marker is the one Person the deployment names (BRAIN_FAST_DELETE_MARKER), trusted only while its current revision was written by that
 Person (node.by is stamped on every edit). It does not mark the marker, the operator or a member of the operator's group. No marker, no
-record, or a revision by anyone else: nobody is marked, every delete waits DELAY.
+record, or a revision by anyone else: nobody is marked, every delete waits DELAY. A fast start logs who wrote the mark's current revision
+and when, with the run or tool session it was written in, and keeps the same on its queue entry.
 """
 
 import hashlib
@@ -43,7 +51,6 @@ from core.api.records import erase
 from core.api.records import keys
 from core.api.records import writers
 from core.api.request import transaction
-from core.api.signin import above
 from core.api.signin import admit
 
 SOURCE = "signin"
@@ -51,6 +58,8 @@ QUEUE_KEY = "operator:delete-queue"
 FAST_KEY = "fast-delete"
 SWEEP_SECONDS = 5
 RETRY_FIRST, RETRY_MOST = 10, 3600
+TELL_AFTER, TELL_AGAIN = 5, 86400           # the failed tries before the operator is told, and the seconds until they are told again
+STARTS_DAY = 10                             # a person's own starts in a day: each, and its cancel, stays on the queue node for good
 DELAY_DEFAULT = 7 * 86400
 DELAY_LEAST = 86400                          # a normal delete always waits a day at least: only the fast mark skips the wait
 DELAY_MAX = 90 * 86400
@@ -65,6 +74,13 @@ OPEN_DUES = ("SELECT max(body->>'person') FILTER (WHERE body->>'kind' = 'delete-
              "body->>'hash' FROM fact WHERE node = %s::uuid AND source = %s AND by = %s::uuid AND body->>'hash' IS NOT NULL "
              "GROUP BY body->>'hash' HAVING bool_or(body->>'kind' = 'delete-due') "
              "AND NOT bool_or(body->>'kind' IN ('delete-off', 'delete-done'))")
+# the deletes a person started in the last day, cancelled ones too, as the queue has them
+STARTS = ("SELECT count(DISTINCT body->>'hash') FROM fact WHERE node = %s::uuid AND source = %s AND by = %s::uuid "
+          "AND body->>'kind' = 'delete-due' AND body->>'person' = %s AND at > now() - interval '1 day'")
+# the marker's record as it is now, and the change record of its current revision: when it was written, and in which run or tool session
+MARK = ("SELECT n.by, n.body, n.rev, f.at, f.body->'cause' FROM node n LEFT JOIN LATERAL (SELECT at, body FROM fact WHERE node = n.id "
+        "AND source = 'core' AND body->>'op' IN ('node.create', 'node.edit') AND body->>'rev' = n.rev::text ORDER BY id DESC LIMIT 1) f ON true "
+        "WHERE n.id = %s::uuid")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
 
 
@@ -97,22 +113,25 @@ def operatorish(person):
     return person == keys.OPERATOR or bool(writers.op_member(person))
 
 
-def fast(person):
-    """the marker's own record names this person, or the sign-in it names signs in again as this person (admit.after_erase: the
+def mark_of(person):
+    """the mark of a person whose delete is fast: {"by", "rev", "at", "cause"} of the record's current revision; None: not marked.
+    The marker's own record names this person, or the sign-in it names signs in again as this person (admit.after_erase: the
     next generation of an erased one, so the mark follows a fast-deleted sign-in to its next sign-up), and the record's current
     revision is the marker's. Any fault: not marked"""
-    if not MARKER or person == MARKER or operatorish(person): return False
+    if not MARKER or person == MARKER or operatorish(person): return None
     try:
-        with transaction.tx(MARKER) as c:
-            r = c.execute("SELECT by, body FROM node WHERE id = %s::uuid", (keys.key_id(MARKER, FAST_KEY),)).fetchone()
-        if not r or str(r[0]) != MARKER: return False
+        with transaction.tx(MARKER) as c: r = c.execute(MARK, (keys.key_id(MARKER, FAST_KEY),)).fetchone()
+        if not r or str(r[0]) != MARKER: return None
         b = json.loads(r[1])
-        if not isinstance(b, dict) or b.get("kind") != "FastDelete" or not isinstance(b.get("persons"), list): return False
+        if not isinstance(b, dict) or b.get("kind") != "FastDelete" or not isinstance(b.get("persons"), list): return None
         named = [x for x in b["persons"] if isinstance(x, str)][:50]
-        if person in named: return True
-        return any(admit.after_erase(x) == person for x in named)
+        if person not in named and not any(admit.after_erase(x) == person for x in named): return None
+        return {"by": str(r[0]), "rev": r[2], "at": str(r[3]) if r[3] else None, "cause": r[4]}
     except Exception:
-        return False
+        return None
+
+
+def fast(person): return mark_of(person) is not None
 
 
 def lock(c, person):
@@ -155,6 +174,12 @@ def queue(body):
     batch.write(keys.OPERATOR, [{"op": "fact", "node": queue_id(), "body": body, "source": SOURCE}])
 
 
+def close(person, h, kind):
+    """closes a queue entry whose outcome stands already: a fault is a log line, and the sweep closes the entry later"""
+    try: queue({"kind": kind, "person": person, "hash": h})
+    except Exception as e: print("own-delete: %s of %s stands, its queue entry is closed later (%s)" % (kind, person, type(e).__name__), flush=True)
+
+
 def own_write(person, body, expect):
     """write one delete fact on the person's own node, as the person, under the person's lock, only while expect(latest) is true"""
     def pre(c):
@@ -170,16 +195,29 @@ def may(cfg, d, me):
     return None
 
 
+def many(cfg, me):
+    """whether this person's starts of the last day refuse another: counted always, refused only where the deployment's limits refuse"""
+    op = keys.OPERATOR
+    with transaction.tx(op) as c: n = c.execute(STARTS, (keys.sid(QUEUE_KEY), SOURCE, op, me)).fetchone()[0]
+    if n < STARTS_DAY: return False
+    print("own-delete: %s started %d deletes in a day (%s)" % (me, n, "not refused" if cfg["count_only"] else "refused"), flush=True)
+    return not cfg["count_only"]
+
+
 def start(cfg, me, delay):
     """-> (status, answer). A delete already started answers its state again"""
     st, due, quick, h = own_state(me)
     if st != "none": return 200, answer(st, due, quick)
-    quick = fast(me)
+    if many(cfg, me): return 429, {"error": "you started and cancelled this too often today: nothing was started, try again tomorrow", **answer("none", None, False)}
+    mark = mark_of(me); quick = mark is not None
+    if mark: print("own-delete: a fast delete of %s, by the mark %s wrote at %s (revision %s, in %s)"
+                   % (me, mark["by"], mark["at"], mark["rev"], json.dumps(mark["cause"]) if mark["cause"] else "no run or session"), flush=True)
     now = int(time.time()); due = now if quick else now + delay
     act = json.dumps({"v": 1, "act": "erase", "of": me, "by": me, "door": "own-delete", "at": now, "n": os.urandom(16).hex()},
                      sort_keys=True, separators=(",", ":"))          # n: two starts in one second are two acts, two hashes
     h = hashlib.sha256(act.encode()).hexdigest()
-    queue({"kind": "delete-due", "person": me, "due": due, "hash": h})   # first: an entry no start of the person's follows is closed
+    # the queue first: an entry no start of the person's follows is closed
+    queue({"kind": "delete-due", "person": me, "due": due, "hash": h, **({"mark": mark} if mark else {})})
     try:
         own_write(me, {"kind": "delete-start", "at": now, "due": due, "fast": quick, "hash": h},
                   lambda b: b is None or b.get("kind") == "delete-off")
@@ -190,16 +228,22 @@ def start(cfg, me, delay):
     return 200, answer("deleting" if due <= now else "pending", due, quick)
 
 
+UNREAD = {"error": "it could not be read whether the delete is cancelled: it may still stand, look again"}
+
+
 def cancel(me):
-    st, due, quick, h = own_state(me)
+    """-> (status, answer). What stands on the person's own node decides the answer, never the queue entry or a write whose answer was lost"""
+    try: st, _, _, h = own_state(me)
+    except Exception: return 503, dict(UNREAD)
     if st == "none": return 200, answer("none", None, False)
     try:
         own_write(me, {"kind": "delete-off", "hash": h}, lambda b: bool(b) and b.get("kind") == "delete-start" and b.get("hash") == h)
-    except Stale:
-        st, due, quick, _ = own_state(me)
-        if st == "none": return 200, answer("none", None, False)
-        return 409, {"error": "the delete has started", **answer(st, due, quick)}
-    queue({"kind": "delete-off", "person": me, "hash": h})
+    except Exception as e:
+        try: st, due, quick, _ = own_state(me)
+        except Exception: return 503, dict(UNREAD)
+        if st == "deleting" and isinstance(e, Stale): return 409, {"error": "the delete has started", **answer(st, due, quick)}
+        if st != "none": return 503, {"error": "the cancel was not recorded: the delete still stands, try again", **answer(st, due, quick)}
+    close(me, h, "delete-off")
     return 200, answer("none", None, False)
 
 
@@ -237,6 +281,7 @@ def run_one(person, h, qdue):
     if st == "deleting" and operatorish(person):                   # in the operator's group by now: not by this door
         try: own_write(person, {"kind": "delete-off", "hash": h}, lambda b: bool(b) and b.get("hash") == h)
         except Stale: pass
+        print("own-delete: %s is not deleted: the operator or a member of its group by now" % person, flush=True)
         queue({"kind": "delete-off", "person": person, "hash": h})
         return False
     if st == "pending":                                            # the queue says due, the person's own start not yet
@@ -256,27 +301,39 @@ def run_one(person, h, qdue):
     if not claim(person, h, quick): return False
     def run():
         with transaction.tx(person) as c: c.execute("SELECT core_erase_self(%s)", (h,)).fetchone()
-    above.hooks.erase_stopped(person, run)   # as in a signed erase (records/signed.py): stopped first, no hook or connection outlives it
-    queue({"kind": "delete-done", "person": person, "hash": h})
+    erase.stopped_first(person, run)         # no hook or connection outlives the person, and no two processes erase one
+    close(person, h, "delete-done")
     return True
 
 
 WAITING: dict = {}                         # hash -> (not before, on the monotonic clock; the seconds waited): entries whose last try failed
+FAILED: dict = {}                          # hash -> [the tries that failed in this process, when the operator was last told (0: never)]
+
+
+def failed(person, h, e):
+    """counts a failed try, and tells it on the queue node after TELL_AFTER of them, then every TELL_AGAIN seconds"""
+    f = FAILED.setdefault(h, [0, 0]); f[0] += 1
+    if f[0] < TELL_AFTER or f[1] and time.time() - f[1] < TELL_AGAIN: return
+    try: queue({"kind": "delete-failing", "person": person, "hash": h, "tries": f[0], "error": type(e).__name__})
+    except Exception as x: print("own-delete: the operator could not be told that %s is not deleted (%s)" % (person, type(x).__name__), flush=True); return
+    f[1] = time.time()
 
 
 def sweep_once():
     n, found = 0, due_now()
-    for h in set(WAITING) - {h for _, h, _ in found}: del WAITING[h]     # closed meanwhile
+    for h in set(WAITING) - {h for _, h, _ in found}: del WAITING[h]; FAILED.pop(h, None)     # closed meanwhile
     for person, h, qdue in found:
         until, waited = WAITING.get(h, (0, 0))
         if time.monotonic() < until: continue
         try:
             n += run_one(person, h, qdue)
-            WAITING.pop(h, None)
+            WAITING.pop(h, None); FAILED.pop(h, None)
+        except erase.UnderWay: pass                                   # another process has it: looked at again in the next pass
         except Exception as e:
             wait = min(RETRY_MOST, waited * 2 or RETRY_FIRST)
             WAITING[h] = (time.monotonic() + wait, wait)
             print("own-delete: %s not deleted yet (%s), tried again in %d s" % (person, type(e).__name__, wait), flush=True)
+            failed(person, h, e)
     return n
 
 
