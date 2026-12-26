@@ -1,0 +1,25 @@
+{
+ "title": "other_links is free or not there",
+ "schema": "kind.schema.json#",
+ "verdict": "refuse",
+ "value": {
+  "kind": "Kind",
+  "name": "Thing",
+  "shape": "Kind/2",
+  "mode": "warn",
+  "fields": {
+   "title": {
+    "type": "string"
+   }
+  },
+  "links": {
+   "150": {
+    "name": "points_at",
+    "to": [
+     "Thing"
+    ]
+   }
+  },
+  "other_links": "closed"
+ }
+}
