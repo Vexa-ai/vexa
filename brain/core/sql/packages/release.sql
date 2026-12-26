@@ -1,6 +1,8 @@
 -- Putting releases in force in one call: every record of every package named, in one transaction, or nothing.
 --
---   core_apply(releases, looked_at, only_try, only_these)
+--   core_apply(releases, looked_at, only_try, only_these, at)
+--
+-- at: the place where they then hold, and at every place below it (places.sql). Everyone, when it is not said.
 --
 -- It looks (only_try), or writes what was looked at (looked_at: the digest of that answer), or writes if nothing but the kinds of change
 -- named would happen (only_these: new, changed, gone, gains, loses, misfits). Misfits are those that would be marked, and, when anything would
@@ -107,7 +109,7 @@ SET search_path = pg_catalog, pg_temp AS $$
 DECLARE r public.core_release_record; i int; old text; ob jsonb; moved jsonb; was jsonb; st uuid; landed boolean; made text[];
 BEGIN
   SELECT x.id INTO st FROM unnest(recs) x WHERE x.body->>'kind' = 'Setup';
-  landed := EXISTS (SELECT 1 FROM public.landed l WHERE l.setup = st AND l.scope = '00000000-0000-0000-0000-000000000001');
+  landed := EXISTS (SELECT 1 FROM public.landed l WHERE l.setup = st AND l.scope = public.core_place_now());
   FOR i IN 1 .. cardinality(recs) LOOP
     r := recs[i];
     IF r.once THEN
@@ -156,10 +158,10 @@ SET search_path = pg_catalog, pg_temp AS $$
     UNION ALL SELECT public.core_release_at(me, m->>0, NULL), public.core_release_at(me, m->>1, NULL), CASE m->>2 WHEN 'see' THEN 2 WHEN 'change' THEN 3 END
       FROM o, jsonb_array_elements(CASE WHEN jsonb_typeof(o.b->'rights') = 'array' THEN o.b->'rights' ELSE '[]' END) m
      WHERE NOT coalesce(release->'rights' @> jsonb_build_array(m), false)
-    UNION ALL SELECT '00000000-0000-0000-0000-000000000001', public.core_release_at(me, p, NULL), 2
+    UNION ALL SELECT public.core_place_now(), public.core_release_at(me, p, NULL), 2
       FROM o, jsonb_array_elements_text(CASE WHEN jsonb_typeof(o.b->'public') = 'array' THEN o.b->'public' ELSE '[]' END) p
      WHERE NOT coalesce(release->'public' ? p, false)
-    UNION ALL SELECT '00000000-0000-0000-0000-000000000001', public.core_release_key(me, 'release:' || o.r), 2 FROM o
+    UNION ALL SELECT public.core_place_now(), public.core_release_key(me, 'release:' || o.r), 2 FROM o
      WHERE release IS NOT NULL AND 'release:' || o.r IS DISTINCT FROM release->>'base')
   SELECT coalesce(jsonb_agg(to_jsonb(g) ORDER BY g.kind, g.dst, g.src), '[]') FROM gone g JOIN public.link l ON l.src = g.src AND l.dst = g.dst AND l.kind = g.kind AND l.until IS NULL $$;
 
@@ -182,7 +184,7 @@ SET search_path = pg_catalog, pg_temp AS $$
   WITH i AS (SELECT public.core_release_body(me, 'installed:' || lower(pkg))->>'release' AS r),
   c AS (SELECT n.id, k AS key, 'retired by release:' || pkg || '@' || ver AS says
           FROM i, jsonb_array_elements_text(coalesce(public.core_release_body(me, 'release:' || i.r)->'contributions', '[]')) k JOIN public.node n ON n.id = public.core_release_key(me, k)
-         WHERE k LIKE 'contribution:%' AND public.b2_json(n.body)->>'kind' = 'Contribution' AND public.b2_json(n.body)->>'package' = pkg AND public.core_apply_operator(n.by)
+         WHERE k LIKE 'contribution:%' AND public.b2_json(n.body)->>'kind' = 'Contribution' AND public.b2_json(n.body)->>'package' = pkg AND public.core_place_hand(n.by)
         UNION ALL SELECT n.id, NULL, 'replaced by release:' || pkg || '@' || ver || ': a copy in worker:automations'
           FROM public.link l JOIN public.node n ON n.id = l.src
          WHERE l.dst = public.core_release_key(me, 'worker:automations') AND l.kind = 5 AND NOT EXISTS (SELECT 1 FROM public.link o WHERE o.src = l.src AND o.kind = 5 AND o.dst <> l.dst)
@@ -201,9 +203,10 @@ CREATE FUNCTION core_release_marks(recs public.core_release_record[], fit jsonb,
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
   WITH s AS (SELECT l.code FROM public.core_link_names() l WHERE l.name = 'Supersedes'),
   -- the stage first: nearly every record has none, and then nothing else of it is read
-  q AS MATERIALIZED (SELECT h.node AS id, public.core_release_stage(h.node) AS stage FROM (SELECT DISTINCT r.body->>'name' AS kind FROM unnest(recs) r WHERE r.body->>'kind' = 'Type') t
+  q AS MATERIALIZED (SELECT h.node AS id, public.core_release_stage(h.node) AS stage, t.kind FROM (SELECT DISTINCT r.body->>'name' AS kind FROM unnest(recs) r WHERE r.body->>'kind' = 'Type') t
                       CROSS JOIN LATERAL (SELECT r.node FROM public.record_head r WHERE r.kind = t.kind OFFSET 0) h),
-  x AS MATERIALIZED (SELECT q.id, q.stage FROM q WHERE q.stage IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = q.id) AND public.core_may_see(q.id)),
+  x AS MATERIALIZED (SELECT q.id, q.stage FROM q WHERE q.stage IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = q.id) AND public.core_may_see(q.id)
+                        AND public.core_kind_reaches(public.core_place_now(), q.kind, q.id)),
   m AS (
     SELECT (w->>'id')::uuid AS id, 'substrate' AS stage, (SELECT jsonb_agg(left(y, 300)) FROM jsonb_array_elements_text(w->'why') y) AS why,
            format('install: %s does not fit %s', f->>'kind', rname) AS source FROM jsonb_array_elements(fit) f, jsonb_array_elements(f->'misfits') w
@@ -221,7 +224,7 @@ SET search_path = pg_catalog, pg_temp SET jit = off AS $$
 CREATE FUNCTION core_release_plan(me uuid, pkg text, ver text, recs public.core_release_record[]) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
 DECLARE st public.core_release_record; own public.core_release_record[]; rel jsonb; rname text; d jsonb := '{}'; f jsonb; ended jsonb := '[]'; moved jsonb := '[]'; marks jsonb; passed jsonb; again jsonb := '[]'; bad jsonb;
-        everyone CONSTANT uuid := '00000000-0000-0000-0000-000000000001';
+        place CONSTANT uuid := public.core_place_now();
 BEGIN
   SELECT r.* INTO st FROM unnest(recs) r WHERE r.body->>'kind' = 'Setup';
   SELECT r.body INTO rel FROM unnest(recs) r WHERE r.body->>'kind' = 'PackageRelease';
@@ -250,9 +253,9 @@ BEGIN
     ended := ended || coalesce((SELECT jsonb_agg(e) FROM jsonb_array_elements(public.core_release_retired(me, pkg, ver, recs)) e
                                  WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(ended) x WHERE x->>'id' = e->>'id')), '[]');
     -- everyone sees again what the release in force is kept against
-    SELECT coalesce(jsonb_agg(jsonb_build_object('src', everyone, 'dst', n.id, 'kind', 2)), '[]') INTO again FROM public.node n
+    SELECT coalesce(jsonb_agg(jsonb_build_object('src', place, 'dst', n.id, 'kind', 2)), '[]') INTO again FROM public.node n
      WHERE n.id = public.core_release_key(me, rel->>'base') AND rel->>'base' LIKE 'release:%'
-       AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = everyone AND l.dst = n.id AND l.kind = 2 AND l.until IS NULL);
+       AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = place AND l.dst = n.id AND l.kind = 2 AND l.until IS NULL);
   END IF;
   SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') INTO f FROM public.core_release_fit(recs) x;
   marks := public.core_release_marks(recs, f, rname);
@@ -281,16 +284,16 @@ CREATE FUNCTION core_release_rest(recs public.core_release_record[]) RETURNS pub
 CREATE FUNCTION core_release_leaves_with(me uuid, pkg text, ver text) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
   WITH l AS (SELECT ld.*, n.by AS writer, n.at AS written, public.b2_json(n.body) AS b FROM public.landed ld JOIN public.node n ON n.id = ld.setup
-              WHERE ld.scope = '00000000-0000-0000-0000-000000000001' AND ld.name = pkg AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = ld.setup)),
+              WHERE ld.scope = public.core_place_now() AND ld.name = pkg AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = ld.setup)),
   o AS (SELECT f.src AS id, 1 AS o FROM l JOIN public.link f ON f.dst = l.setup AND f.kind = 5
-        UNION SELECT public.core_key_id_of(l.by, k), 1 FROM l, unnest(public.core_apply_owns(l.b)) k WHERE l.written <= l.at AND public.core_apply_operator(l.writer)
+        UNION SELECT public.core_key_id_of(l.by, k), 1 FROM l, unnest(public.core_apply_owns(l.b)) k WHERE l.written <= l.at AND public.core_place_hand(l.writer)
         UNION SELECT l.setup, 2 FROM l
         UNION SELECT n.id, 3 FROM public.node n WHERE n.id = public.core_release_key(me, 'installed:' || lower(pkg)) AND public.b2_json(n.body)->>'kind' = 'Installed'),
   e AS (SELECT o.*, public.b2_json(n.body)->>'kind' AS kind, (SELECT f.body->>'key' FROM public.fact f WHERE f.node = n.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1) AS key
           FROM o JOIN public.node n ON n.id = o.id WHERE NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = o.id)
            AND (o.o > 1 OR public.core_release_may_end(n.id, public.b2_json(n.body)))
            -- another package holds it too: it stays
-           AND NOT EXISTS (SELECT 1 FROM public.link x JOIN public.landed y ON y.setup = x.dst AND y.scope = '00000000-0000-0000-0000-000000000001' WHERE x.src = o.id AND x.kind = 5 AND y.name <> pkg))
+           AND NOT EXISTS (SELECT 1 FROM public.link x JOIN public.landed y ON y.setup = x.dst AND y.scope = public.core_place_now() WHERE x.src = o.id AND x.kind = 5 AND y.name <> pkg))
   SELECT jsonb_build_object('ways', '[]'::jsonb, 'plan', '[]'::jsonb, 'base', (SELECT jsonb_build_object('setup', l.setup, 'version', l.version) FROM l), 'landing', false, 'moved', '[]'::jsonb,
     'ended', coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', e.id, 'key', e.key, 'says', CASE WHEN e.kind IN ('Automation', 'Contribution') THEN 'retired with ' || pkg || ' ' || ver END))
                                         ORDER BY e.o, e.id) FROM e), '[]'),
@@ -315,7 +318,7 @@ BEGIN
     PERFORM public.core_end((e->>'id')::uuid, 'retired');
   END LOOP;
   IF (p->>'landing')::boolean THEN
-    INSERT INTO public.link (src, dst, kind) VALUES ('00000000-0000-0000-0000-000000000001', (p->>'setup')::uuid, 110);
+    INSERT INTO public.link (src, dst, kind) VALUES (public.core_place_now(), (p->>'setup')::uuid, 110);
   END IF;
   PERFORM public.core_release_write(public.core_release_rest(recs), p->'beside');
   PERFORM public.core_release_unlink(p->'dropped');
@@ -373,7 +376,7 @@ SET search_path = pg_catalog, pg_temp SET jit = off AS $$
   SELECT coalesce(jsonb_agg(jsonb_build_object('who', m.who, 'record', m.record, 'may', x.may, 'moves', x.moves) ORDER BY m.record, m.who, x.may), '[]')
     FROM m CROSS JOIN LATERAL (SELECT array_position(ARRAY['nothing', 'member', 'see', 'change'], m.was) AS w, array_position(ARRAY['nothing', 'member', 'see', 'change'], m.now) AS n) k
     CROSS JOIN LATERAL (SELECT CASE WHEN k.n > k.w THEN m.now ELSE m.was END AS may, CASE WHEN k.n > k.w THEN 'gains' ELSE 'loses' END AS moves) x
-   WHERE m.who <> me AND NOT (m.record IN (SELECT plain.id FROM plain) AND ((m.who = '00000000-0000-0000-0000-000000000001' AND m.now = 'see') OR (m.who = public.core_operator_group() AND m.now = 'change'))) $$;
+   WHERE m.who <> me AND NOT (m.record IN (SELECT plain.id FROM plain) AND ((m.who = public.core_place_now() AND m.now = 'see') OR (m.who = public.core_operator_group() AND m.now = 'change'))) $$;
 
 CREATE FUNCTION core_release_uncounted(fit jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce(jsonb_agg(f - 'records' ORDER BY o), '[]') FROM jsonb_array_elements(fit) WITH ORDINALITY x(f, o) $$;
@@ -398,14 +401,18 @@ SET search_path = pg_catalog, pg_temp AS $$
     UNION ALL SELECT coalesce(e->>'key', e->>'id'), 'gone', 3, n FROM jsonb_array_elements(p->'ended') WITH ORDINALITY x(e, n)) z $$;
 
 -- ---- The call
-CREATE FUNCTION core_apply(releases json, looked_at text DEFAULT NULL, only_try boolean DEFAULT false, only_these text[] DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+CREATE FUNCTION core_apply_busy() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  RAISE EXCEPTION 'another release is being looked at or put in force: nothing was written, ask again when it is done' USING ERRCODE = '55P03', CONSTRAINT = 'apply_another_runs';
+END$$;
+
+-- As whoever the place's records belong to (core_place_enter).
+CREATE FUNCTION core_apply_here(releases json, looked_at text, only_try boolean, only_these text[]) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-DECLARE me uuid := public.core_caller(); every public.core_release_record[]; parts public.core_release_part[]; made_in int[]; heads jsonb; recs public.core_release_record[]; about jsonb; made uuid[]; r record; p jsonb; mgr text; locked boolean := false; looked boolean := false; w jsonb; late jsonb := '[]'; waits jsonb;
+DECLARE here text := CASE WHEN public.core_place_now() = '00000000-0000-0000-0000-000000000001' THEN '' ELSE '@' || public.core_place_now() END;
+        me uuid := public.core_caller(); every public.core_release_record[]; parts public.core_release_part[]; made_in int[]; heads jsonb; recs public.core_release_record[]; about jsonb; made uuid[]; r record; p jsonb; mgr text; locked boolean := false; looked boolean := false; w jsonb; late jsonb := '[]'; waits jsonb;
         changes jsonb := '[]'; access jsonb := '[]'; fit jsonb := '[]'; marked jsonb := '[]'; ways jsonb := '[]'; deeper jsonb := '[]'; answer jsonb; kinds text[];
 BEGIN
-  IF me IS NULL OR NOT public.core_is_operator(me) THEN
-    RAISE EXCEPTION 'apply is the operator''s: a member of the operator''s group, acting for itself' USING ERRCODE = '42501';
-  END IF;
   IF (looked_at IS NOT NULL)::int + coalesce(only_try, false)::int + (only_these IS NOT NULL)::int <> 1 THEN
     RAISE EXCEPTION 'say one of three: only try, the digest that was looked at, or the kinds of change that may happen' USING ERRCODE = '22023';
   END IF;
@@ -415,11 +422,12 @@ BEGIN
   PERFORM public.core_release_shape(releases);
   heads := (SELECT jsonb_agg(jsonb_build_object('package', e->>'package', 'version', e->>'version', 'uses', coalesce(e->'uses', '{}'), 'source', e->'source', 'ends', json_array_length(e->'records') = 0) ORDER BY o)
               FROM json_array_elements(releases) WITH ORDINALITY j(e, o));                -- the request without its records
-  -- one call at a time in the whole brain, a look too, before any other lock; and none beside a write of core_apply_diff's of the same package.
-  -- A second one is told so at once: to wait here would hold its connection for as long as the first one runs
-  IF NOT pg_try_advisory_xact_lock(20261217, hashtext('apply')) OR EXISTS (
-       SELECT 1 FROM jsonb_array_elements(heads) e WHERE NOT pg_try_advisory_xact_lock(20261217, hashtext('apply:' || (e->>'package')))) THEN
-    RAISE EXCEPTION 'another release is being looked at or put in force: nothing was written, ask again when it is done' USING ERRCODE = '55P03', CONSTRAINT = 'apply_another_runs';
+  -- one call at a time at each place, a look too, before any other lock; and at the top none beside a write of core_apply_diff's of the same package.
+  -- A second one is told so at once: to wait here would hold its connection for as long as the first one runs. A call at another place, above, below
+  -- or beside, is not held up and is not told: whoever looks at a release at a group of their own could else keep everybody's from going in
+  IF NOT pg_try_advisory_xact_lock(20261217, hashtext('apply' || here)) OR EXISTS (
+       SELECT 1 FROM jsonb_array_elements(heads) e WHERE NOT pg_try_advisory_xact_lock(20261217, hashtext('apply' || here || ':' || (e->>'package')))) THEN
+    PERFORM public.core_apply_busy();
   END IF;
   every := public.core_release_read(me, releases);
   SELECT x.sent INTO mgr FROM unnest(every) x WHERE (x.body->>'kind' = 'Setup' AND x.body->>'name' IS DISTINCT FROM heads->(x.rel - 1)->>'package')
@@ -517,4 +525,37 @@ BEGIN
   RETURN answer;
 END$$;
 
-GRANT EXECUTE ON FUNCTION core_apply(json, text, boolean, text[]) TO core_app;
+-- The one way in, whatever is put in force and wherever: at the top an operator's, at a group that of the one who made it. The same release goes in at
+-- any place, unchanged. Who asked is kept beside the package, for below the top the writer is the keeper.
+CREATE FUNCTION core_apply(releases json, looked_at text DEFAULT NULL, only_try boolean DEFAULT false, only_these text[] DEFAULT NULL,
+                           at uuid DEFAULT '00000000-0000-0000-0000-000000000001') RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+DECLARE asks uuid := public.core_caller(); me uuid; answer jsonb; looked boolean := false; r record; still jsonb;
+BEGIN
+  BEGIN
+    IF NOT public.core_may_publish(at) THEN PERFORM public.core_place_enter(at); END IF;           -- says who may
+    IF at <> '00000000-0000-0000-0000-000000000001' AND NOT pg_try_advisory_xact_lock(20261217, hashtext('apply@' || at)) THEN PERFORM public.core_apply_busy(); END IF;
+    me := public.core_place_enter(at);
+    answer := public.core_apply_here(releases, looked_at, only_try, only_these);
+    SET CONSTRAINTS public.b2_node_filed IMMEDIATE; SET CONSTRAINTS public.b2_node_filed DEFERRED;     -- its records are met with their kinds here, and not after the answer
+    IF at = '00000000-0000-0000-0000-000000000001' THEN                                          -- what is ended for everyone does not wait for the groups that use it: they are counted
+      SELECT jsonb_agg(jsonb_build_object('package', x.pkg, 'packages', x.n) ORDER BY x.pkg) INTO still
+        FROM (SELECT e->>'package' AS pkg, public.core_release_used_below(e->>'package') AS n FROM json_array_elements(releases) e WHERE json_array_length(e->'records') = 0) x WHERE x.n > 0;
+      IF still IS NOT NULL THEN answer := answer || jsonb_build_object('used_below', still); END IF;
+    ELSE                                                                                         -- the worker reads what is in force for everyone, and no group's
+      SELECT jsonb_agg(a->'key') INTO still FROM json_array_elements(releases) e, jsonb_array_elements((e->'records')::jsonb) a WHERE public.b2_json(a->>'body')->>'kind' = 'Automation';
+      IF still IS NOT NULL THEN answer := answer || jsonb_build_object('do_not_run', still); END IF;
+    END IF;
+    IF me <> asks AND NOT only_try THEN
+      FOR r IN SELECT public.core_release_key(me, 'installed:' || lower(e->>'package')) AS id FROM json_array_elements(releases) e WHERE json_array_length(e->'records') > 0 LOOP
+        PERFORM public.core_release_say(r.id, jsonb_build_object('kind', 'put_in_force', 'asked_by', asks), 'install');
+      END LOOP;
+    END IF;
+    IF only_try THEN looked := true; RAISE EXCEPTION 'looked' USING ERRCODE = '22023'; END IF;     -- a place's first look leaves no keeper behind
+  EXCEPTION WHEN SQLSTATE '22023' THEN IF NOT looked THEN RAISE; END IF;
+  END;
+  PERFORM set_config('core.caller', asks::text, true);
+  RETURN answer;
+END$$;
+
+GRANT EXECUTE ON FUNCTION core_apply(json, text, boolean, text[], uuid) TO core_app;

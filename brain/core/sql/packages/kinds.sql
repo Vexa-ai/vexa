@@ -11,7 +11,9 @@
 --   6  on "all", copies its declarations too (packages/declarations.sql)
 -- A landing is never ended: history stays as links, and landed names the current version.
 --
--- Then on every write a node whose body names a declared kind K must fit K, when K is landed on "all" or on any scope the node is in.
+-- Then on every write a node whose body names a declared kind K must fit K, when K is landed on "all", on any scope the node
+-- is in, or on a place above one of those (packages/places.sql). Where a place the caller works in declares K itself, a new node is
+-- met with its kinds at the end of the transaction, once it is filed: before that nothing says whose kind it is.
 --   Kind/1   lists fields: any other field is refused
 --   Kind/2   also types, sizes, values, required fields, the moves of one field, links and the natural key:
 --            {"kind":"Kind","name":K,"shape":"Kind/2","mode":"warn"|"refuse",
@@ -103,7 +105,8 @@ CREATE FUNCTION b2_shape(b jsonb, spec jsonb, old jsonb) RETURNS text[] LANGUAGE
   ) v(x) $$;
 
 -- The natural key: a kind that declares key {field, prefix} is made at the key prefix || value, so its id is that key's id (core.key, set
--- by core_node_key and core_node_space_key around the insert). An edit of the field needs the new key aliased to the node first.
+-- by core_node_key and core_node_space_key around the insert; read once the insert is over, the id says it alone). An edit of the field
+-- needs the new key aliased to the node first.
 CREATE FUNCTION b2_key(nid uuid, b jsonb, old jsonb, k jsonb) RETURNS text[] LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE want text; s jsonb;
@@ -113,6 +116,14 @@ BEGIN
   IF length(want) NOT BETWEEN 1 AND 200 THEN RETURN ARRAY['key:' || (k->>'field')]; END IF;   -- no key is longer
   IF old IS NULL THEN
     s := nullif(current_setting('core.key', true), '')::jsonb;
+    IF s IS NULL THEN
+      IF nid <> public.core_key_id_of(public.core_caller(), want) AND NOT EXISTS (
+           SELECT 1 FROM (SELECT unnest(public.core_scopes(nid)) AS id UNION SELECT c.anc FROM public.closure c WHERE c.node = public.core_caller() AND c.kind = 1) x
+            WHERE nid = public.core_space_key_id(x.id, want)) THEN
+        RETURN ARRAY['key:' || (k->>'field')];
+      END IF;
+      RETURN '{}';
+    END IF;
     IF s->>'key' IS DISTINCT FROM want THEN RETURN ARRAY['key:' || (k->>'field')]; END IF;
     IF nid IS DISTINCT FROM (CASE WHEN s ? 'space' THEN public.core_space_key_id((s->>'space')::uuid, want)
                                   ELSE public.core_key_id_of(public.core_caller(), want) END) THEN
@@ -126,8 +137,8 @@ BEGIN
 END$$;
 
 -- One node against the kinds landed above it. ancs: the scopes it sits under, "all" always among them. old: the body before an edit, else
--- NULL. leaving: ask only whether the old kind is closed, for an edit that moves away from it.
-CREATE FUNCTION b2_check(nid uuid, b jsonb, extra uuid[], old jsonb DEFAULT NULL, leaving boolean DEFAULT false) RETURNS void
+-- NULL. leaving: ask only whether the old kind is closed, for an edit that moves away from it. going: what it is being filed in, extra its scopes.
+CREATE FUNCTION b2_check(nid uuid, b jsonb, extra uuid[], old jsonb DEFAULT NULL, leaving boolean DEFAULT false, going uuid DEFAULT NULL) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE k text; r record; bad text; v text[];
 BEGIN
@@ -136,11 +147,7 @@ BEGIN
   IF k IS NULL THEN RETURN; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.landed_kind WHERE kname = k) THEN RETURN; END IF;   -- a kind landed nowhere: one index probe, no closure walk
   FOR r IN
-    SELECT lk.* FROM public.landed_kind lk
-    WHERE lk.kname = k AND lk.scope IN (
-      SELECT '00000000-0000-0000-0000-000000000001'::uuid
-      UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = nid AND c.kind = 5
-      UNION ALL SELECT unnest(extra))
+    SELECT lk.* FROM public.core_kind_rules(k, nid, going) lk
   LOOP
     IF r.frozen THEN
       RAISE EXCEPTION 'kind % is frozen in a scope this node is in: a newer setup dropped it; items stay readable, not writable', k USING ERRCODE = '23514';
@@ -185,11 +192,19 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     PERFORM public.b2_check(OLD.id, jsonb_build_object('kind', public.b2_json(OLD.body)->>'kind'), '{}', NULL, true);   -- leaving a frozen kind is an edit too
   END IF;
+  IF TG_OP = 'INSERT' AND public.core_kind_waits(NEW.body) THEN RETURN NULL; END IF;     -- b2_node_filed asks
   PERFORM public.b2_check(NEW.id, public.b2_json(NEW.body), '{}',
                           CASE WHEN TG_OP = 'UPDATE' THEN coalesce(public.b2_json(OLD.body), '{}') END);
   RETURN NULL;
 END$$;
 CREATE TRIGGER b2_node AFTER INSERT OR UPDATE OF body ON node FOR EACH ROW EXECUTE FUNCTION b2_node();
+
+-- A new node that waited for its filing, as it is at the end of the transaction that made it.
+CREATE FUNCTION b2_node_filed() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  PERFORM public.b2_check(n.id, public.b2_json(n.body), '{}') FROM public.node n WHERE n.id = NEW.id;
+  RETURN NULL;
+END$$;
 
 -- An `in` link: the node and everything under it now sit under dst and dst's collections.
 CREATE FUNCTION b2_in() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -198,11 +213,12 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.landed_kind) THEN RETURN NULL; END IF;
   IF NEW.kind BETWEEN 100 AND 999 AND NEW.kind <> 110 THEN PERFORM public.b2_link(NEW.src, NEW.dst, NEW.kind); RETURN NULL; END IF;
   IF NEW.kind <> 5 THEN RETURN NULL; END IF;
-  ext := ARRAY(SELECT NEW.dst UNION SELECT anc FROM public.closure WHERE node = NEW.dst AND kind = 5);
+  ext := ARRAY(SELECT NEW.dst UNION SELECT unnest(public.core_scopes(NEW.dst)));
+  IF NOT public.core_kind_of_all(ext) THEN ext := array_remove(ext, '00000000-0000-0000-0000-000000000001'); END IF;     -- else everyone's kinds held for them before
   IF NOT EXISTS (SELECT 1 FROM public.landed_kind WHERE scope = ANY (ext)) THEN RETURN NULL; END IF;
   FOR r IN SELECT n.id, n.body FROM public.node n
            WHERE n.id = NEW.src OR n.id IN (SELECT c.node FROM public.closure c WHERE c.anc = NEW.src AND c.kind = 5) LOOP
-    PERFORM public.b2_check(r.id, public.b2_json(r.body), ext, public.b2_json(r.body));   -- going into a scope edits no field
+    PERFORM public.b2_check(r.id, public.b2_json(r.body), ext, public.b2_json(r.body), false, NEW.dst);   -- going into a scope edits no field
   END LOOP;
   RETURN NULL;
 END$$;
@@ -217,10 +233,7 @@ BEGIN
   SELECT public.b2_json(n.body)->>'kind' INTO k FROM public.node n WHERE n.id = s;
   IF k IS NULL OR NOT EXISTS (SELECT 1 FROM public.landed_kind WHERE kname = k AND spec ? 'links') THEN RETURN; END IF;
   SELECT public.b2_json(n.body)->>'kind' INTO dk FROM public.node n WHERE n.id = d;
-  FOR r IN SELECT lk.* FROM public.landed_kind lk
-           WHERE lk.kname = k AND lk.spec ? 'links' AND lk.scope IN (
-             SELECT '00000000-0000-0000-0000-000000000001'::uuid
-             UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = s AND c.kind = 5) LOOP
+  FOR r IN SELECT lk.* FROM public.core_kind_rules(k, s) lk WHERE lk.spec ? 'links' LOOP
     l := r.spec->'links'->(code::text);
     CONTINUE WHEN l IS NULL AND r.spec->>'other_links' = 'free';
     CONTINUE WHEN l IS NOT NULL AND (NOT l ? 'to' OR coalesce(l->'to' @> to_jsonb(dk), false));
@@ -298,7 +311,7 @@ BEGIN
                                            spec = EXCLUDED.spec, mode = EXCLUDED.mode;
   SELECT a.key AS code, a.value->>'name' AS name, o.value->>'name' AS other INTO d
     FROM public.landed_kind la, jsonb_each(la.spec->'links') a, public.landed_kind lo, jsonb_each(lo.spec->'links') o
-    WHERE la.setup = st AND la.spec ? 'links' AND lo.spec ? 'links' AND o.key = a.key AND o.value->>'name' IS DISTINCT FROM a.value->>'name'
+    WHERE la.setup = st AND la.spec ? 'links' AND lo.spec ? 'links' AND public.core_place_of(lo.scope) IN (SELECT u.place FROM public.core_places_up(public.core_place_of(sc)) u) AND o.key = a.key AND o.value->>'name' IS DISTINCT FROM a.value->>'name'
     LIMIT 1;
   IF FOUND THEN
     RAISE EXCEPTION 'link % is named % here and % in a landed setup: one name a code', d.code, d.name, d.other USING ERRCODE = '23514';
@@ -320,8 +333,7 @@ BEGIN
     FROM (SELECT n.id, public.b2_json(n.body) AS b FROM public.node n WHERE n.id IN (SELECT h.node FROM public.record_head h WHERE h.kind = ANY (todo)) OFFSET 0) x
     JOIN public.landed_kind lk ON lk.kname = x.b->>'kind'
    WHERE lk.scope = sc AND lk.setup = st AND lk.mode = 'refuse' AND lk.spec IS NOT NULL AND lk.kname = ANY (todo)
-     AND (sc = '00000000-0000-0000-0000-000000000001'
-          OR x.id IN (SELECT c.node FROM public.closure c WHERE c.anc = sc AND c.kind = 5))
+     AND public.core_kind_reaches(sc, lk.kname, x.id)
      AND (cardinality(public.b2_shape(x.b, lk.spec, x.b)) > 0
           OR EXISTS (SELECT 1 FROM jsonb_object_keys(x.b) f
                       WHERE f NOT IN ('kind', 'shape') AND NOT (lk.spec->'fields') ? f))

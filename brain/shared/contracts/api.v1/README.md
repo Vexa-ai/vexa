@@ -75,11 +75,17 @@ A request says exactly one of three things:
 
 The answer is `changes` (`new`, `changed`, `gone`), `access` (who gains or loses what), `fit` (the records people have, against the new kinds),
 `marked`, `in_the_way` (with anything here a write is 409 `in_the_way`) and `digest`, of all of these. A 409 of the three reasons carries it
-under `answer`; one refused before the brain was looked at has only the reason. One request runs at a time, a dry run too: a second beside it is
+under `answer`; one refused before the brain was looked at has only the reason. One request runs at a time at each place, a dry run too: a second beside it is
 503 `another_runs` at once, with nothing written. In a body `@seed:<key>` and `@space{<group key>|<key>}` stand for the id of the record at that key.
 
-The caller is a member of the operator's group, acting for themselves: a step of an automation, a task, an open account and a session held to
-its own account are 403. What is written passes the checks of a batch before it is kept, in a look too: a tool that could never run is 400,
+`at` names the group where the releases then hold, and every group inside it; without it, everyone. The same release goes in at any place, unchanged.
+Automations that it brings to a group do not run yet: the answer names them in `do_not_run`, beside the digest and no part of it.
+A package that is ended for everyone does not wait for the groups that use it: `used_below`, beside the digest too, says how many of their packages do.
+A collection that a release marks `each` is kept by every group for itself. Who works in several of them names one: `at`, a group's id, on a link op
+of kind `in` and beside `in` in a search; without it 409 `which_place`, with `places`.
+
+At everyone the caller is a member of the operator's group, at a group the person who made it: the right to change a group is not enough. Both act for
+themselves: a step of an automation, a task, an open account and a session held to its own account are 403. What is written passes the checks of a batch before it is kept, in a look too: a tool that could never run is 400,
 a shared tool that gives access 403, a mapping or an automation the worker's checker refuses 409. The whole request is at most 8 MiB.
 
 ## A note on the members doors

@@ -70,18 +70,24 @@ BEGIN
 END$$;
 CREATE TRIGGER node_owner AFTER INSERT ON node FOR EACH ROW EXECUTE FUNCTION node_owner();
 
+-- Whether h is the keeper of place n (packages/places.sql); of any place, with no n. Nobody signs in as a keeper, so what it may do on the place
+-- itself, and its membership there, are nobody's.
+CREATE FUNCTION core_keeps_place(h uuid, n uuid DEFAULT NULL) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN RETURN EXISTS (SELECT 1 FROM public.core_place p WHERE p.keeper = h AND (n IS NULL OR p.id = n)); END$$;
+
 -- Links with an end time are free and never count. Someone who can act is an identity that has not ended and was not erased, "all",
--- or a group with at least one member (an ended group still grants).
+-- or a group with at least one member (an ended group still grants). The keeper of a place is no one who can act on it.
 CREATE FUNCTION link_last_change() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   IF OLD.kind = 3 AND OLD.until IS NULL AND (TG_OP = 'DELETE' OR NEW.until IS NOT NULL) THEN
     PERFORM 1 FROM public.node WHERE id = OLD.dst FOR NO KEY UPDATE;
     IF EXISTS (SELECT 1 FROM public.node WHERE id = OLD.dst) AND NOT EXISTS (
          SELECT 1 FROM public.link l WHERE l.dst = OLD.dst AND l.kind = 3 AND l.until IS NULL
+            AND NOT public.core_keeps_place(l.src, l.dst)
             AND (l.src = '00000000-0000-0000-0000-000000000001'
                  OR EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = l.src AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = i.id)
                               AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = i.id AND e.source = 'erase' AND e.body->>'op' = 'erase'))
-                 OR EXISTS (SELECT 1 FROM public.link m WHERE m.dst = l.src AND m.kind = 1))) THEN
+                 OR EXISTS (SELECT 1 FROM public.link m WHERE m.dst = l.src AND m.kind = 1 AND NOT public.core_keeps_place(m.src)))) THEN
       RAISE EXCEPTION 'node % would be left with no change link held by anyone who can act', OLD.dst USING ERRCODE = '23514';
     END IF;
   END IF;

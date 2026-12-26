@@ -105,10 +105,18 @@ def _find_one(h, owners, body_bytes):
                 **({"left_out": [cut]} if cut else {}))
 
 
+def _box(c, inside, at):
+    """The collection that is read: itself, or the caller's own of one that every place keeps for itself; with none made yet nothing is in it
+    (packages/places.sql). at: the place, for a caller who works in several."""
+    if not c.execute(transaction.SEE, (inside,)).fetchone()[0]: raise errors.Fail(404, "not found", id=inside)
+    transaction.work_at(c, at)
+    return str(c.execute("SELECT coalesce(core_box_read(%s), %s)", (inside, inside)).fetchone()[0])
+
+
 def find(caller, q):
     """GET /v1/find: one set of nodes, newest first.
     kind (exact), q (every word), where (predicate.v1 over record.*, JSON; record.facts.<kind>.<field> reads the newest fact of that kind
-    the caller may read, `at` its write time), in (a collection: all in it, any depth) or held_by (the caller or a group it is in; held:
+    the caller may read, `at` its write time), in (a collection: all in it, any depth; at: whose, when the caller works in several places that each keep their own of it) or held_by (the caller or a group it is in; held:
     see | change), order seq (default: creation) | at (last write) | record.<field> (a field the kind's vouched Type lists in
     list_orders; times order as times), desc=0 for oldest first, lim 1..list_nodes (default 50), cursor (sealed, bound to the caller and
     the query).
@@ -130,20 +138,23 @@ def find(caller, q):
     most = budget.limit("get_bytes"); room = query.number(q, "max_bytes", 1, most, most)
     body_bytes = query.number(q, "body_bytes", 1, most, None)               # None: the default cut, FIND_BODY characters
     fields = query.names(q, "fields") if q.get("fields") else None
-    qk = [caller, kind, words, where, inside, held, hk, order, up]
+    at = transaction.U(g("at"), "at") if g("at") else None
+    qk = [caller, kind, words, where, inside, held, hk, order, up] + [at] * bool(at)
     pos = sealing.unseal(g("cursor"), qk, "find")["p"] if g("cursor") else None
     gone = query.flag(q, "ended")                                         # ended=1: ended nodes too, each marked
-    a = (kind, words, json.dumps(where) if where else None, inside, held, hk, gone)
-    with transaction.tx(caller) as c:
-        if inside and not c.execute(transaction.SEE, (inside,)).fetchone()[0]: raise errors.Fail(404, "not found", id=inside)
-        if order == "seq": ids, at, nxt = _find_seq(c, a, pos, up, lim, find_scan)
-        else: ids, at, nxt = _find_sorted(c, a, f, pos, up, lim, find_sort_nodes)
-        heads = {str(r[0]): r for r in c.execute(FIND_HEADS, {"room": (body_bytes or FIND_BODY) + 1, "fields": fields, "ids": ids}).fetchall()}
-        kinds = {h[1] for h in heads.values() if h[1] is not None}; types = search.type_heads(c, kinds)
+    try:
+        with transaction.tx(caller) as c:
+            if inside: inside = _box(c, inside, at)
+            a = (kind, words, json.dumps(where) if where else None, inside, held, hk, gone)
+            if order == "seq": ids, where_at, nxt = _find_seq(c, a, pos, up, lim, find_scan)
+            else: ids, where_at, nxt = _find_sorted(c, a, f, pos, up, lim, find_sort_nodes)
+            heads = {str(r[0]): r for r in c.execute(FIND_HEADS, {"room": (body_bytes or FIND_BODY) + 1, "fields": fields, "ids": ids}).fetchall()}
+            kinds = {h[1] for h in heads.values() if h[1] is not None}; types = search.type_heads(c, kinds)
+    except psycopg.Error as e: raise errors.db_fail(e, caller) from e                      # after the transaction: an answer may open its own
     owners = search.owned_by(kinds, types)                                                # after the transaction: vouches may open its own
     res = [_find_one(heads[i], owners, body_bytes) for i in ids if i in heads]
     seal = lambda p: sealing.SEAL.seal("find", {"q": qk, "p": p})
-    kept, cur, _, cut = answer_size.fit_items("results", res, seal(nxt) if nxt is not None else None, room, lambda x: seal(at[x["id"]]), "cursor")
+    kept, cur, _, cut = answer_size.fit_items("results", res, seal(nxt) if nxt is not None else None, room, lambda x: seal(where_at[x["id"]]), "cursor")
     ans = {"results": by_name(kept, words) if kept is not None else []}
     if cur is not None: ans["cursor"] = cur
     if cut: ans["left_out"] = [cut]

@@ -3,6 +3,8 @@
 What a release brings, and when it is in force. The rules are in [`core/sql/packages`](../../sql/packages/README.md).
 
 - `adopt.py`: a record written outside apply is taken into a release only when its package, its kind and every writer say so
+- `any_depth.py`: what is put in force at a place holds there and in every place inside it, however deep, and nowhere else
+- `places_apart.py`: an install at one place holds up nobody and changes nothing for a neighbour; a place that is moved or ended
 - `declarations.py`: what a setup declares is served while it is in force; one setup for a key
 - `install_landing.py`: a setup is put in force for everyone only inside an operator's install
 - `kinds.py`: a kind in force shapes every write of its records

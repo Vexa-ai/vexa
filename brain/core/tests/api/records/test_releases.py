@@ -26,6 +26,9 @@ ANSWER = {"changes": [], "access": [], "fit": [], "marked": [], "in_the_way": []
 LIST = [{"package": "Notes", "version": "1.0.0", "records": []}]
 
 
+EVERYONE = "00000000-0000-0000-0000-000000000001"
+
+
 class Refused(psycopg.errors.CheckViolation):
     """what the database raises for a request it does not write"""
     def __init__(s, constraint, answer):
@@ -48,6 +51,7 @@ class Database:
             s.asked = args
             if s.refuses: raise s.refuses
             s.rows = [(dict(ANSWER),)]
+        elif "core_place_reader(" in sql: s.rows = [(None,)]                # everyone: judged as the caller
         elif "pg_current_xact_id" in sql: s.rows = s.wrote
         elif "core_receipt_of" in sql: s.rows = [(None,)]
         elif "to_regprocedure" in sql: s.rows = [(None,)]
@@ -79,13 +83,17 @@ C.add("a field that is not read is refused", got[:2] == (400, "unknown_field") a
 got, db = ask({"releases": {}, "only": ["new"]}); C.add("releases is a list", got[0] == 400 and db.asked is None, got)
 
 got, db = ask({"releases": LIST, "digest": "a" * 64})
-C.add("a digest is handed to the database, and what it wrote is kept", got == ANSWER and json.loads(db.asked[0]) == LIST and db.asked[1:] == ("a" * 64, None) and db.kept, (got, db.asked))
+C.add("a digest is handed to the database, and what it wrote is kept", got == ANSWER and json.loads(db.asked[0]) == LIST and db.asked[1:] == ("a" * 64, None, EVERYONE) and db.kept, (got, db.asked))
 C.add("it has its own bound, for a statement too, and the request has the ordinary one again after it", {m for _, _, m in db.sent} == {time_bound.RELEASE_MAX_S}
       and "statement_timeout" in db.sent[0][0] and "core_apply(" in db.sent[1][0] and 0 <= (time_bound.RELEASE_MAX_S + 1) * 1000 - int(db.sent[0][1][0][:-2]) < 5000 and time_bound.most() == time_bound.TX_MAX_S, db.sent)
 got, db = ask({"releases": LIST, "only": ["new", "gains"]})
-C.add("the kinds of change that may happen are handed on", got == ANSWER and db.asked[1:] == (None, ["new", "gains"]) and db.kept, (got, db.asked))
+C.add("the kinds of change that may happen are handed on", got == ANSWER and db.asked[1:] == (None, ["new", "gains"], EVERYONE) and db.kept, (got, db.asked))
 got, db = ask({"releases": LIST}, dry=True)
-C.add("a look is written whole and taken back", got == dict(ANSWER, dry_run=True) and db.asked[1:] == (None, list(releases.ONLY)) and db.kept is False, (got, db.asked, db.kept))
+C.add("a look is written whole and taken back", got == dict(ANSWER, dry_run=True) and db.asked[1:] == (None, list(releases.ONLY), EVERYONE) and db.kept is False, (got, db.asked, db.kept))
+
+GROUP = "00000000-0000-4000-8000-0000000000aa"
+got, db = ask({"releases": LIST, "only": ["new"], "at": GROUP}); C.add("a place is handed on", got == ANSWER and db.asked[-1] == GROUP, (got, db.asked))
+got, db = ask({"releases": LIST, "only": ["new"], "at": "the sales team"}); C.add("a place is an id", got[0] == 400 and db.asked is None, got)
 
 ways = dict(ANSWER, in_the_way=[{"package": "Notes", "what": "needs", "name": "Base", "why": "Notes uses Base"}])
 got, db = ask({"releases": LIST}, True, Database(refuses=Refused("apply_in_the_way", ways)))

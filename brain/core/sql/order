@@ -23,6 +23,7 @@ access/lost-rights.sql
 records/erase.sql
 access/saved.sql
 packages/kinds.sql
+packages/places.sql
 packages/declarations.sql
 operating/settings.sql
 packages/apply.sql

@@ -1,5 +1,6 @@
 """A refusal with its status and reason, and the database's own errors said as refusals."""
 
+import json
 import re
 
 import psycopg
@@ -88,10 +89,9 @@ def db_fail(e, caller, hide=()):
             if f.extra.get("reason") == "grant_ended": return f
         return Fail(403, first, reason="not_allowed")
     if st == "23514" and cname == "node_rev": return stale(first)
-    if st == "23514": return Fail(409, first, reason="refused")
-    if st == "25001": return Fail(409, first, reason="refused")
+    if st in ("23514", "25001", "VX002"): return Fail(409, first, reason="refused")
     if st == "VX001": return Fail(429, first, reason="limit")
-    if st == "VX002": return Fail(409, first, reason="refused")
+    if st == "VX006": return Fail(409, first, reason="which_place", places=json.loads(getattr(diag, "message_detail", None) or "[]"))
     if st == "VX005": return Fail(409, first, reason="key_ambiguous")
     if st == "23505": return Fail(409, "already exists", reason="exists")
     if st in ("40P01", "40001"): return Fail(503, "a conflicting write ran at the same time: retry", reason="deadlock")   # retryable, never 500

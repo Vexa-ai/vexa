@@ -5,7 +5,9 @@ What a package adds to a brain, and how a new release of it is put in force.
 ## How it works
 
 A package brings records, not code: the kinds it knows, its pages, tools and automations. They are listed in one record, its setup.
-A setup that lands on a group is in force for the group's members; one that lands on "all" is in force for everyone.
+A setup that lands on a group is in force for the group's members, those of the groups inside it included; one that lands on "all" is in
+force for everyone. Both go in by the same call and the same release: it only names the place (`places.sql`).
+Automations run only when their setup is in force for everyone.
 
 ```
 a release ──> what would change ──> what stands in the way ──> the changes are written ──> the setup lands ──> kinds and declarations are in force
@@ -25,6 +27,7 @@ with that group, filed or not, as long as the operator wrote every revision of i
 packages/
   README.md          this page
   kinds.sql          what must a record of this kind look like
+  places.sql         where is it in force, and what does each place keep for itself
   declarations.sql   what may a package ask of the core
   apply.sql          what would this release change
   whose-access.sql   whose access would that move
@@ -37,5 +40,6 @@ packages/
 ## What always holds
 
 - The core knows no package by name.
+- The core counts no levels of places and has no name for one. What people write at a place is read there and nowhere else, until somebody shares it.
 - A release names a record by key and never by an id it guessed.
 - A package never gives a right the laws refuse. What it reopens for its own kind was approved by name.

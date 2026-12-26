@@ -19,13 +19,18 @@ CREATE FUNCTION core_release_body(me uuid, k text) RETURNS jsonb LANGUAGE sql ST
   SELECT public.b2_json(n.body) FROM public.node n WHERE n.id = public.core_release_key(me, k)
      AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = n.id) $$;
 
--- The packages in force beside those of the request: their Installed record and the release it names.
+-- The live record at a key of this place, or of the nearest place above that has one the caller may see.
+CREATE FUNCTION core_release_nearest(me uuid, k text) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT x.b FROM (SELECT u.far, public.core_release_body(CASE WHEN u.place = public.core_place_now() THEN me ELSE public.core_keeper(u.place) END, k) AS b
+                     FROM public.core_places_up(public.core_place_now()) u WHERE public.core_keeper(u.place) IS NOT NULL) x WHERE x.b IS NOT NULL ORDER BY x.far LIMIT 1 $$;
+
+-- The packages in force beside those of the request, here and at every place above: their Installed record and the release it names.
 CREATE FUNCTION core_release_others(me uuid, about jsonb) RETURNS TABLE (package text, installed jsonb, release jsonb) LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-  SELECT i.b->>'package', i.b, public.core_release_body(me, 'release:' || (i.b->>'release'))
-    FROM (SELECT public.b2_json(n.body) AS b FROM public.record_head h JOIN public.node n ON n.id = h.node
+  SELECT i.b->>'package', i.b, public.core_release_body(CASE WHEN i.at = public.core_place_now() THEN me ELSE public.core_keeper(i.at) END, 'release:' || (i.b->>'release'))
+    FROM (SELECT public.b2_json(n.body) AS b, public.core_place_made(n.id) AS at FROM public.record_head h JOIN public.node n ON n.id = h.node
            WHERE h.kind = 'Installed' AND public.core_may_see(n.id) AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = n.id) OFFSET 0) i
-   WHERE NOT about ? (i.b->>'package') $$;
+   WHERE NOT about ? (i.b->>'package') AND i.at IN (SELECT u.place FROM public.core_places_up(public.core_place_now()) u) $$;
 
 -- The names a release declares: its own list, or for one that has none its types, their kinds and the labels of its pages.
 CREATE FUNCTION core_release_declares(release jsonb, installed jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
@@ -52,8 +57,15 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     FROM unnest(recs) r JOIN public.node n ON n.id = r.id
    WHERE r.body->>'kind' = 'PackageRelease' AND public.b2_json(n.body)->>'digest' IS DISTINCT FROM r.body->>'digest'
   UNION ALL SELECT 'older', ver, format('the setup of %s in force has number %s, and this one %s', pkg, l.version, r.body->>'version')
-    FROM unnest(recs) r JOIN public.landed l ON l.scope = '00000000-0000-0000-0000-000000000001' AND l.name = r.body->>'name' AND l.setup <> r.id
+    FROM unnest(recs) r JOIN public.landed l ON l.scope = public.core_place_now() AND l.name = r.body->>'name' AND l.setup <> r.id
    WHERE r.body->>'kind' = 'Setup' AND jsonb_typeof(r.body->'version') = 'number' AND (r.body->>'version')::numeric <= l.version
+$$;
+
+-- How many packages in force at the places below use this one.
+CREATE FUNCTION core_release_used_below(pkg text) RETURNS bigint LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+  SELECT count(*) FROM public.core_place p JOIN public.node n ON n.id = ANY (ARRAY(SELECT c.node FROM public.core_creator c JOIN public.record_head h ON h.node = c.node AND h.kind = 'PackageRelease' WHERE c.holder = p.keeper))
+   WHERE public.core_place_below(p.id, public.core_place_now()) AND public.b2_json(n.body)->'uses' ? pkg
+     AND EXISTS (SELECT 1 FROM public.landed l WHERE l.scope = p.id AND l.name = public.b2_json(n.body)->>'package' AND public.core_ended_at(l.setup) IS NULL)
 $$;
 
 CREATE FUNCTION core_release_needs(me uuid, pkg text, uses jsonb, recs public.core_release_record[], about jsonb, made uuid[])
@@ -61,15 +73,18 @@ RETURNS TABLE (what text, name text, why text) LANGUAGE sql STABLE SECURITY DEFI
   -- the identity an automation runs as is found through a name with no record of its own
   WITH used AS (SELECT u.key AS name, u.value AS id, min(r.sent) AS by FROM unnest(recs) r, jsonb_each_text(r.names) u WHERE u.key NOT LIKE '@seed:automations:%' GROUP BY 1, 2)
   SELECT 'needs', used.name, format('%s names %s, which nobody declares', used.by, used.name) FROM used
-   WHERE used.id IS NULL OR (used.id::uuid <> ALL (made) AND NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = used.id::uuid))
+   WHERE used.id IS NULL OR (used.id::uuid <> ALL (made) AND NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = used.id::uuid AND ((SELECT public.core_is_operator(public.core_caller())) OR public.core_may_see(n.id))))
   UNION ALL SELECT 'needs', u.key, format('%s uses %s %s, and this brain has %s', pkg, u.key, u.value, coalesce(h.v, 'none'))
     FROM jsonb_each_text(uses) u CROSS JOIN LATERAL (SELECT CASE WHEN about ? u.key THEN CASE WHEN NOT (about->u.key->>'ends')::boolean THEN about->u.key->>'version' END
-                                                                 ELSE public.core_release_body(me, 'installed:' || lower(u.key))->>'version' END AS v) h
+                                                                 ELSE public.core_release_nearest(me, 'installed:' || lower(u.key))->>'version' END AS v) h
    WHERE h.v IS NULL OR NOT public.core_release_satisfies(h.v, u.value)
   UNION ALL SELECT 'needs', pkg, format('%s uses %s: end them together', o.package, pkg)
     FROM (SELECT x.package, x.release->'uses' AS uses FROM public.core_release_others(me, about) x WHERE (about->pkg->>'ends')::boolean
           UNION ALL SELECT a.key, a.value->'uses' FROM jsonb_each(about) a WHERE (about->pkg->>'ends')::boolean AND NOT (a.value->>'ends')::boolean) o
    WHERE jsonb_typeof(o.uses) IN ('object', 'array') AND o.uses ? pkg
+  -- not at the top: everybody's group is below it, and one package put in force in one of them would keep the operator's from ever ending
+  UNION ALL SELECT 'needs', pkg, format('%s of the places below use %s: end it there first', public.core_release_used_below(pkg), pkg)
+   WHERE (about->pkg->>'ends')::boolean AND public.core_place_now() <> '00000000-0000-0000-0000-000000000001' AND public.core_release_used_below(pkg) > 0
 $$;
 
 -- A type, kind, flow, connection, tool or label is one package's. A kind or a tool new to this one is asked for in every setup there ever was:
@@ -83,11 +98,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET j
             UNION ALL SELECT a.key, a.value->'names' FROM jsonb_each(about) a WHERE a.key <> pkg AND NOT (a.value->>'ends')::boolean) o,
            jsonb_each(o.names) w, jsonb_array_elements_text(CASE WHEN jsonb_typeof(w.value) = 'array' THEN w.value ELSE '[]' END) x(v)),
   own AS MATERIALIZED (SELECT s.* FROM public.landed l JOIN public.node n ON n.id = l.setup, public.core_release_setup_names(public.b2_json(n.body)) s
-                        WHERE l.scope = '00000000-0000-0000-0000-000000000001' AND l.name = pkg),
+                        WHERE l.scope = public.core_place_now() AND l.name = pkg),
   fresh AS MATERIALIZED (SELECT DISTINCT CASE WHEN m.sort = 'tool' THEN 'tool' ELSE 'Kind' END AS sort, m.name FROM mine m WHERE m.sort IN ('Kind', 'Type', 'tool')
                          EXCEPT SELECT * FROM own),
   setups AS MATERIALIZED (SELECT b->>'name' AS of, s.* FROM (SELECT public.b2_json(n.body) AS b FROM public.record_head h JOIN public.node n ON n.id = h.node
-                                    WHERE h.kind = 'Setup' AND EXISTS (SELECT 1 FROM fresh) AND public.core_may_see(n.id) OFFSET 0) x, public.core_release_setup_names(x.b) s
+                                    WHERE h.kind = 'Setup' AND EXISTS (SELECT 1 FROM fresh) AND public.core_may_see(n.id)
+                                      AND public.core_place_made(n.id) IN (SELECT u.place FROM public.core_places_up(public.core_place_now()) u) OFFSET 0) x, public.core_release_setup_names(x.b) s
                            WHERE x.b->>'name' IS DISTINCT FROM pkg)
   SELECT 'taken', m.name, format('the %s %s is already %s''s', m.sort, m.name, min(t.package)) FROM mine m JOIN theirs t USING (sort, name) GROUP BY m.sort, m.name
   UNION ALL SELECT 'taken', f.name, format('a setup of %s has the %s %s', min(s.of), f.sort, f.name) FROM fresh f JOIN setups s USING (sort, name)
@@ -97,7 +113,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET j
     JOIN public.landed_hold h ON h.id::text = x.v AND h.name <> r.body->>'name' WHERE r.body->>'kind' = 'Setup' AND NOT about ? h.name
   -- a record that is written beside the setup, and is filed in another package's
   UNION ALL SELECT 'taken', r.sent, format('the record %s is %s''s', r.sent, l.name) FROM unnest(recs) r JOIN public.link f ON f.src = r.id AND f.kind = 5
-    JOIN public.landed l ON l.setup = f.dst AND l.scope = '00000000-0000-0000-0000-000000000001' AND l.name <> pkg
+    JOIN public.landed l ON l.setup = f.dst AND l.scope = public.core_place_now() AND l.name <> pkg
    WHERE r.body->>'kind' IN ('Installed', 'PackageRelease') OR NOT EXISTS (SELECT 1 FROM unnest(recs) s WHERE s.body->>'kind' = 'Setup')
 $$;
 
@@ -108,6 +124,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
    WHERE NOT EXISTS (SELECT 1 FROM unnest(recs) s WHERE s.body->>'kind' = 'Setup' AND s.body->>'name' = d.name)
      -- one that gives the key up in this request goes in first
      AND NOT (about ? d.name AND NOT about->d.name->'declares' ? d.key)
+  UNION ALL SELECT 'declared', k, format('%s is one for the whole brain: it is declared at the top only', k)
+    FROM jsonb_array_elements_text(about->pkg->'declares') k WHERE public.core_place_now() <> '00000000-0000-0000-0000-000000000001'
 $$;
 
 -- Every condition of a when, at any depth.
@@ -180,7 +198,7 @@ CREATE FUNCTION core_release_setups(pkg text) RETURNS TABLE (id uuid, body jsonb
 SET search_path = pg_catalog, pg_temp AS $$
   SELECT n.id, public.b2_json(n.body), f.tx, f.id FROM public.record_head h JOIN public.node n ON n.id = h.node
     JOIN public.fact f ON f.node = n.id AND f.source = 'core' AND f.body->>'op' = 'node.create' AND starts_with(f.body->>'key', 'setup:' || lower(pkg) || '/')
-   WHERE h.kind = 'Setup' AND public.core_apply_operator(f.by) AND public.core_apply_operator(n.by) AND public.b2_json(n.body)->>'name' = pkg $$;
+   WHERE h.kind = 'Setup' AND public.core_place_hand(f.by) AND public.core_place_hand(n.by) AND public.b2_json(n.body)->>'name' = pkg $$;
 
 -- The groups that the release in force says its package made. NULL: that release is not there to read, or is not an operator's work.
 CREATE FUNCTION core_release_groups_made(me uuid, pkg text) RETURNS text[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -188,8 +206,8 @@ CREATE FUNCTION core_release_groups_made(me uuid, pkg text) RETURNS text[] LANGU
               ELSE (SELECT ARRAY(SELECT g #>> '{}' FROM jsonb_array_elements(CASE WHEN jsonb_typeof(x.b->'groups_made') = 'array' THEN x.b->'groups_made' ELSE '[]' END) g
                                   WHERE jsonb_typeof(g) = 'string')
                       FROM (SELECT public.b2_json(n.body) AS b, n.by FROM public.node n WHERE n.id = public.core_release_key(me, 'release:' || (i.b->>'release'))) x
-                     WHERE public.core_apply_operator(x.by) AND public.core_apply_operator((SELECT n.by FROM public.node n WHERE n.id = public.core_release_key(me, 'installed:' || lower(pkg))))
-                       AND (EXISTS (SELECT 1 FROM public.landed l WHERE l.scope = '00000000-0000-0000-0000-000000000001' AND l.name = pkg)
+                     WHERE public.core_place_hand(x.by) AND public.core_place_hand((SELECT n.by FROM public.node n WHERE n.id = public.core_release_key(me, 'installed:' || lower(pkg))))
+                       AND (EXISTS (SELECT 1 FROM public.landed l WHERE l.scope = public.core_place_now() AND l.name = pkg)
                              OR NOT EXISTS (SELECT 1 FROM public.core_release_setups(pkg)))) END   -- a package without a setup lands nothing
     FROM (SELECT public.core_release_body(me, 'installed:' || lower(pkg)) AS b) i $$;
 
@@ -197,9 +215,9 @@ CREATE FUNCTION core_release_groups_made(me uuid, pkg text) RETURNS text[] LANGU
 -- first setup, which names the group; and changed since by operators only.
 CREATE FUNCTION core_release_made_first(pkg text, k text, grp uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT EXISTS (SELECT 1 FROM public.fact g CROSS JOIN LATERAL (SELECT * FROM public.core_release_setups(pkg) s ORDER BY s.fact LIMIT 1) s
-    WHERE g.node = grp AND g.source = 'core' AND g.body->>'op' = 'node.create' AND g.body->>'key' = k AND NOT g.body ? 'space' AND public.core_apply_operator(g.by)
+    WHERE g.node = grp AND g.source = 'core' AND g.body->>'op' = 'node.create' AND g.body->>'key' = k AND NOT g.body ? 'space' AND public.core_place_hand(g.by)
       AND g.tx = s.tx AND (coalesce(s.body->'owns' ? k, false) OR coalesce(s.body->'holds' ? grp::text, false))
-      AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = grp AND e.source = 'core' AND e.body->>'op' = 'node.edit' AND NOT public.core_apply_operator(e.by))) $$;
+      AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = grp AND e.source = 'core' AND e.body->>'op' = 'node.edit' AND NOT public.core_place_hand(e.by))) $$;
 
 -- Which groups the package's identity joins ([[identity key, group key]] in the release), and what is wrong with each.
 CREATE FUNCTION core_release_adopts(me uuid, pkg text, recs public.core_release_record[]) RETURNS TABLE (what text, name text, why text)
@@ -272,7 +290,7 @@ CREATE FUNCTION core_release_misses(b jsonb, t jsonb, k jsonb) RETURNS text[] LA
 
 -- How far a record that did not fit has come: substrate, elaborated or marked for deletion, by the newest word of an operator. NULL: it is live data.
 CREATE FUNCTION core_release_stage(n uuid) RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT f.body->>'stage' FROM public.fact f WHERE f.node = n AND f.source <> 'core' AND f.body->>'kind' = 'substrate' AND public.core_apply_operator(f.by)
+  SELECT f.body->>'stage' FROM public.fact f WHERE f.node = n AND f.source <> 'core' AND f.body->>'kind' = 'substrate' AND public.core_place_hand(f.by)
    ORDER BY f.id DESC LIMIT 1 $$;
 
 -- One row for each strict type and refusing kind of the release: how many live records there are, and which do not fit. What the release writes
@@ -285,18 +303,18 @@ SET search_path = pg_catalog, pg_temp SET jit = off AS $$
   WITH d AS MATERIALIZED (
     SELECT r.body->>'name' AS kind, (jsonb_agg(r.body) FILTER (WHERE r.body->>'kind' = 'Type'))->0 AS t, (jsonb_agg(r.body) FILTER (WHERE r.body->>'kind' = 'Kind'))->0 AS k,
            (array_agg(r.once IS NOT TRUE) FILTER (WHERE r.body->>'kind' = 'Kind'))[1] AND NOT EXISTS (SELECT 1 FROM public.landed l
-              WHERE l.setup = (SELECT s.id FROM unnest(recs) s WHERE s.body->>'kind' = 'Setup' LIMIT 1) AND l.scope = '00000000-0000-0000-0000-000000000001') AS shown
+              WHERE l.setup = (SELECT s.id FROM unnest(recs) s WHERE s.body->>'kind' = 'Setup' LIMIT 1) AND l.scope = public.core_place_now()) AS shown
       FROM unnest(recs) r WHERE r.body->>'name' IS NOT NULL AND ((r.body->>'kind' = 'Type' AND r.body->'strict' = 'true') OR (r.body->>'kind' = 'Kind' AND r.body->>'mode' = 'refuse' AND r.body->>'shape' = 'Kind/2'))
      GROUP BY 1),
   mine AS MATERIALIZED (SELECT r.id FROM unnest(recs) r),
   x AS MATERIALIZED (SELECT d.kind, d.t, CASE WHEN d.shown THEN NULL ELSE d.k END AS k, n.id, n.body FROM d CROSS JOIN LATERAL (SELECT r.node FROM public.record_head r WHERE r.kind = d.kind OFFSET 0) h JOIN public.node n ON n.id = h.node
                       WHERE NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = n.id) AND n.id NOT IN (SELECT mine.id FROM mine)
-                        AND public.core_may_see(n.id) AND public.core_release_stage(n.id) IS NULL OFFSET 0),
+                        AND public.core_may_see(n.id) AND public.core_release_stage(n.id) IS NULL AND public.core_kind_reaches(public.core_place_now(), d.kind, n.id) OFFSET 0),
   m AS MATERIALIZED (SELECT x.kind, x.id, CASE WHEN x.t IS NOT NULL OR x.k IS NOT NULL THEN public.core_release_misses(public.b2_json(x.body), x.t, x.k) END AS why FROM x)
   SELECT d.kind, count(m.id), coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'why', to_jsonb(m.why[1:5])) ORDER BY m.id) FILTER (WHERE cardinality(m.why) > 0), '[]')
     FROM d LEFT JOIN m ON m.kind = d.kind GROUP BY d.kind $$;
 
 -- How many records a refusing kind would refuse, whoever may see them and ended ones too: it is put in force only when there are none.
 CREATE FUNCTION core_release_waits(k jsonb) RETURNS bigint LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-  SELECT count(*) FROM (SELECT public.b2_json(n.body) AS b FROM public.record_head h JOIN public.node n ON n.id = h.node WHERE h.kind = k->>'name' OFFSET 0) x
+  SELECT count(*) FROM (SELECT public.b2_json(n.body) AS b FROM public.record_head h JOIN public.node n ON n.id = h.node WHERE h.kind = k->>'name' AND public.core_kind_reaches(public.core_place_now(), k->>'name', n.id) OFFSET 0) x
    WHERE cardinality(public.core_release_misses(x.b, NULL, k)) > 0 $$;

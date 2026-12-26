@@ -84,6 +84,11 @@ def shared():
         yield c
 
 
+def work_at(c, place):
+    """Which of the caller's places the transaction works in, for a collection that every place keeps for itself (packages/places.sql); None: the only one."""
+    c.execute("SELECT set_config('core.at', %s, true)", (place or "",))
+
+
 def act_as(c, who):
     """from here the statements of this transaction are asked as `who`: the operator for what only it may write or read beside a
     caller's own write, and back. The class and the marks tx set stay: they name their caller, so they count for nobody else"""

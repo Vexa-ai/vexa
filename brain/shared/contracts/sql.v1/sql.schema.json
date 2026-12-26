@@ -167,13 +167,10 @@
    "sql": "access/caller.sql",
    "writes": []
   },
-  "core_apply(json, text, boolean, text[])": {
+  "core_apply(json, text, boolean, text[], uuid)": {
    "caller": "any",
    "refuses": [
-    "22023",
-    "23514",
-    "42501",
-    "55P03"
+    "22023"
    ],
    "returns": "jsonb",
    "sql": "packages/release.sql",
@@ -201,6 +198,24 @@
    "refuses": [],
    "returns": "TABLE(b text, h text)",
    "sql": "records/history.sql",
+   "writes": []
+  },
+  "core_box(uuid)": {
+   "caller": "any",
+   "refuses": [
+    "42501"
+   ],
+   "returns": "uuid",
+   "sql": "packages/places.sql",
+   "writes": [
+    "link insert"
+   ]
+  },
+  "core_box_read(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "uuid",
+   "sql": "packages/places.sql",
    "writes": []
   },
   "core_broker_ok(uuid)": {
@@ -329,18 +344,6 @@
    "sql": "records/erase.sql",
    "writes": []
   },
-  "core_erase_stop(boolean)": {
-   "caller": "any",
-   "refuses": [
-    "23514",
-    "42501"
-   ],
-   "returns": "boolean",
-   "sql": "records/erase.sql",
-   "writes": [
-    "fact insert"
-   ]
-  },
   "core_erase_self(text)": {
    "caller": "any",
    "refuses": [
@@ -357,6 +360,18 @@
     "fact insert",
     "fact update",
     "fact delete"
+   ]
+  },
+  "core_erase_stop(boolean)": {
+   "caller": "any",
+   "refuses": [
+    "23514",
+    "42501"
+   ],
+   "returns": "boolean",
+   "sql": "records/erase.sql",
+   "writes": [
+    "fact insert"
    ]
   },
   "core_find(text, text, jsonb, uuid, uuid, smallint, boolean, bigint, boolean, integer, integer)": {
@@ -486,6 +501,13 @@
    "sql": "access/guard.sql",
    "writes": []
   },
+  "core_kind_waits(text)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "packages/places.sql",
+   "writes": []
+  },
   "core_landed_tools()": {
    "caller": "any",
    "refuses": [],
@@ -560,6 +582,13 @@
    "refuses": [],
    "returns": "boolean",
    "sql": "access/who-sees.sql",
+   "writes": []
+  },
+  "core_may_publish(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "boolean",
+   "sql": "packages/places.sql",
    "writes": []
   },
   "core_may_see(uuid)": {
@@ -693,6 +722,13 @@
    "refuses": [],
    "returns": "boolean",
    "sql": "access/operator.sql",
+   "writes": []
+  },
+  "core_place_reader(uuid)": {
+   "caller": "any",
+   "refuses": [],
+   "returns": "uuid",
+   "sql": "packages/places.sql",
    "writes": []
   },
   "core_receipt(text, text, jsonb)": {
@@ -1143,7 +1179,8 @@
      "23514",
      "25001",
      "40001",
-     "42501"
+     "42501",
+     "VX006"
     ],
     "update": [
      "22023",

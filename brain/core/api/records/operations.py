@@ -261,6 +261,12 @@ def op_begin(c, a, refs):
     return {"installing": True}, []
 
 
+def _own_box(c, a, refs, d):
+    """the collection a record is filed in: d itself, or of one that every place keeps for itself the caller's own (packages/places.sql)"""
+    transaction.work_at(c, transaction.R(refs, a["at"], "at") if a.get("at") is not None else None)
+    return str(c.execute("SELECT core_box(%s)", (d,)).fetchone()[0])
+
+
 def op_link(c, a, refs):
     s, d = transaction.R(refs, a.get("src"), "src"), transaction.R(refs, a.get("dst"), "dst")
     k = kinds.kind_written(a.get("kind")); until = a.get("until")
@@ -277,6 +283,7 @@ def op_link(c, a, refs):
         except psycopg.errors.UndefinedFunction as exc: raise errors.Fail(403, "may not add this link", reason="not_allowed") from exc
     else:
         if k == 5:
+            d = _own_box(c, a, refs, d)
             why = refused_body(c, s, (c.execute("SELECT body FROM node WHERE id = %s", (s,)).fetchone() or [None])[0], into=d)
             if why: raise errors.Fail(409, "the worker's checker refuses this body: %s" % why, reason="refused")
         # A link already there is found, not 409, so one existing link does not fail a whole batch or a declared tool's link to a record it
@@ -348,7 +355,7 @@ def op_unend(c, a, refs):
 
 OPS = {"install": op_begin, "node": op_node, "edit": op_edit, "link": op_link, "unlink": op_unlink, "fact": op_fact, "alias": op_alias, "end": op_end, "unend": op_unend}
 # the fields each write op reads (? = may be absent); sealed with the contract (shared/contracts/api.v1)
-OP_FIELDS = {"node": ("body", "key?", "id?", "as?", "space?"), "edit": ("id", "rev", "body?", "set?", "unset?", "patch?"), "link": ("src", "dst", "kind", "until?"),
+OP_FIELDS = {"node": ("body", "key?", "id?", "as?", "space?"), "edit": ("id", "rev", "body?", "set?", "unset?", "patch?"), "link": ("src", "dst", "kind", "until?", "at?"),
              "unlink": ("src", "dst", "kind"), "fact": ("node", "body", "source"), "alias": ("key", "node", "space?"),
              "end": ("id", "reason?"), "unend": ("id", "reason?"), "install": ()}   # op_begin
 NODE_FIELDS = frozenset(f.rstrip("?") for f in OP_FIELDS["node"])  # op_node refuses any other field

@@ -39,6 +39,14 @@ BEGIN
   RETURN encode(h, 'hex')::uuid;
 END$$;
 
+-- The keeper of a place (packages/places.sql). No key in anybody's names leads to it.
+CREATE FUNCTION core_keeper_id(place uuid) RETURNS uuid LANGUAGE plpgsql IMMUTABLE STRICT SET search_path = pg_catalog, pg_temp AS $$
+DECLARE h bytea := substring(sha256(convert_to('4f6b1f6e-6c1a-4c55-9a0b-1d2b7e7c0b12:keeper:' || place::text, 'UTF8')) from 1 for 16);
+BEGIN
+  h := set_byte(h, 6, (get_byte(h, 6) & 15) | 128); h := set_byte(h, 8, (get_byte(h, 8) & 63) | 128);
+  RETURN encode(h, 'hex')::uuid;
+END$$;
+
 -- ---- Reading a body
 CREATE FUNCTION b2_json(t text) RETURNS jsonb LANGUAGE sql IMMUTABLE AS
 $$ SELECT CASE WHEN left(ltrim(t), 1) = '{' THEN CASE WHEN pg_input_is_valid(t, 'jsonb') THEN t::jsonb END END $$;   -- cheap test first: a plain-text body is never parsed

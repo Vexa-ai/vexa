@@ -1311,6 +1311,7 @@
       "application/json": {
        "schema": {
         "properties": {
+         "at": {},
          "digest": {},
          "dry_run": {},
          "expect": {},
@@ -2070,6 +2071,12 @@
      },
      {
       "in": "query",
+      "name": "at",
+      "required": false,
+      "schema": {}
+     },
+     {
+      "in": "query",
       "name": "held_by",
       "required": false,
       "schema": {}
@@ -2238,6 +2245,7 @@
       "application/json": {
        "schema": {
         "properties": {
+         "at": {},
          "dry_run": {},
          "dst": {},
          "expect": {},
@@ -4436,6 +4444,7 @@
     "q?",
     "where?",
     "in?",
+    "at?",
     "held_by?",
     "held?",
     "order?",
@@ -4966,6 +4975,7 @@
     "dry_run?",
     "digest?",
     "only?",
+    "at?",
     "request_id?",
     "expect?"
    ],
@@ -5213,6 +5223,7 @@
     "dst",
     "kind",
     "until?",
+    "at?",
     "request_id?",
     "dry_run?",
     "expect?"

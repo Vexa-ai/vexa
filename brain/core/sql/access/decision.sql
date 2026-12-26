@@ -76,7 +76,7 @@ CREATE FUNCTION core_change_end(x uuid) RETURNS timestamptz LANGUAGE sql STABLE 
 --   · nobody moves the end of a right they hold to a later time; of a right their group holds, only who may change the record for good without it
 --   · a person or a group is never filed in a collection
 --   · only an operator makes a record readable by everyone: by a grant to "all" on it, or by filing it where "all" may already see
---   · a setup is landed by the scope's creator, on "all" by an operator
+--   · a setup is landed by the scope's creator or its keeper (packages/places.sql), on "all" by an operator
 --   · the operator's group is its members' to change, not whoever may change the group's node
 --   · a bounded caller adds no grant, membership or filing, and ends only its own links
 -- The reason names the law, never what was found: a caller learns from it no link and no maker it could not read.
@@ -159,7 +159,7 @@ BEGIN
   -- landing a setup takes the scope's creator (or, on "all", a member of the operator's group), and a sane number in its body
   IF ok AND l.kind = 110 AND adding THEN
     IF NOT (CASE WHEN l.src = everyone THEN public.core_is_operator(me)
-                 ELSE EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = l.src AND k.holder = me) END) THEN
+                 ELSE EXISTS (SELECT 1 FROM public.core_creator k WHERE k.node = l.src AND k.holder = me) OR EXISTS (SELECT 1 FROM public.core_place p WHERE p.id = l.src AND p.keeper = me) END) THEN
       ok := false; why := 'a setup is put in force by the one who made the group or collection';
     ELSIF NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = l.dst AND pg_input_is_valid(n.body, 'jsonb')
                         AND jsonb_typeof(n.body::jsonb->'version') = 'number' AND (n.body::jsonb->>'version')::numeric BETWEEN 1 AND 1000000) THEN

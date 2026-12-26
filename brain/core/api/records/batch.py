@@ -106,7 +106,9 @@ def _write(caller, ops, pre, post, rid, dry, sent, make, account_folders, valida
                         raise errors.Fail(403, "filing requires a new record in this account")
                 if not dry:
                     validate_effects(c, caller, ops, refs, out, frozenset(filings))
-            if dry: raise Dry(out)
+            if dry:
+                c.execute("SET CONSTRAINTS public.b2_node_filed IMMEDIATE")   # what the end of the transaction would refuse
+                raise Dry(out)
             if rid: c.execute("SELECT core_receipt(%s, %s, %s::jsonb)", (rid, sent, json.dumps(out)))   # a twin that committed first: 23505 on fact_once
         # committed: a node or link written here may move a tool list; this process's kept tools/list answers are dropped now, so a
         # caller reads its own write at once (other processes: at the change listener's next tick, as their streams do)

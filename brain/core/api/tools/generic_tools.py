@@ -85,8 +85,9 @@ GENERIC = {
                     "other field keeps its bytes and place; kind never changes; a stale rev is refused (409); the type's rules still apply.",
                     {"id": ID, "rev": {"type": "integer"}, "set": {"type": "object"}, "unset": {"type": "array", "items": {"type": "string"}}},
                     ["id", "rev"], lambda me, a: batch.write(me, [dict(a, op="edit", set=a.get("set") or {})])[0]),
-    "put_link": ("Add a link, or end one with end=true. kind: member, see, change, same-as, in, owned_by, keeps, or a number >= 100.",
-                 {"src": ID, "dst": ID, "kind": {"type": ["string", "integer"]}, "until": {"type": "string"}, "end": {"type": "boolean"}},
+    "put_link": ("Add a link, or end one with end=true. kind: member, see, change, same-as, in, owned_by, keeps, or a number >= 100. "
+                 "at: with in, whose collection it is, as in find.",
+                 {"src": ID, "dst": ID, "kind": {"type": ["string", "integer"]}, "until": {"type": "string"}, "at": {"type": "string"}, "end": {"type": "boolean"}},
                  ["src", "dst", "kind"], lambda me, a: batch.write(me, [dict(a, op="unlink" if a.get("end") else "link")])[0]),
     "add_fact": ("Append a fact (a JSON object) to a node, with its source.",
                  {"node": ID, "body": {"type": "object"}, "source": {"type": "string"}}, ["node", "body", "source"],
@@ -125,13 +126,14 @@ GENERIC = {
                   lambda me, a: records_bytes.put_bytes(me, transaction.U(a["id"]) if a.get("id") else None, a)),
     "find": ("Nodes by kind, words (q) and where (a condition on record fields: {all|any: [{path: record.<field>, op, value}]}; "
              "record.facts.<kind>.at is when that kind of fact was last written on the record, record.facts.<kind>.<field> that fact's field; ops eq ne lt "
-             "le gt ge in contains starts_with exists missing past future past_within future_within), in a collection (in) or held by a "
+             "le gt ge in contains starts_with exists missing past future past_within future_within), in a collection (in; at: whose, the id of a group, when "
+             "the caller works in several that each keep their own of it: 409 which_place names them) or held by a "
              "group (held_by, held: see|change), newest first; order: seq | at | record.<field> (a field the kind's Type lists in "
              "list_orders); desc false for oldest first; a cursor continues. max_bytes counts the answer (default tool_get_bytes; left_out "
              "names a cut). A result's body is its first body_bytes bytes (no body_bytes: its first 200 characters; at most get_bytes; fields: only those top-level fields "
              "of a JSON object body); a body cut there carries left_out on its result, and get_nodes reads the rest. owned_by on each result with a kind: the id "
              "of the Type that owns the kind, core for the core's own kinds, or null when no Type owns it (stale: substrate).",
-             {"kind": {"type": "string"}, "q": {"type": "string"}, "where": {"type": "object"}, "in": {"type": "string"}, "held_by": {"type": "string"},
+             {"kind": {"type": "string"}, "q": {"type": "string"}, "where": {"type": "object"}, "in": {"type": "string"}, "at": {"type": "string"}, "held_by": {"type": "string"},
               "held": {"enum": ["see", "change"]}, "order": {"type": "string"}, "desc": {"type": "boolean"}, "lim": {"type": "integer"},
               "cursor": {"type": "string"}, "max_bytes": {"type": "integer"}, "body_bytes": {"type": "integer"},
               "fields": {"type": "array", "items": {"type": "string"}}, "ended": {"type": "boolean"}}, [],

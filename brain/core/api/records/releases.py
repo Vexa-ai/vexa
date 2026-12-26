@@ -22,10 +22,11 @@ from core.api.records import requests
 from core.api.request import context
 from core.api.request import errors
 from core.api.request import time_bound
+from core.api.request import transaction
 
 ONLY = ("new", "changed", "gone", "gains", "loses", "misfits")   # every kind of change there is
 REASONS = {"apply_changed_since": "changed_since", "apply_in_the_way": "in_the_way", "apply_not_only_these": "not_only_these"}
-FIELDS = {"releases", "digest", "only"}
+FIELDS = {"releases", "digest", "only", "at"}
 TOUCHED = """SELECT n.id::text, n.body, bool_or(f.body->>'op' <> 'link.add' OR f.body->>'kind' = '5')
   FROM fact f JOIN node n ON n.id = f.node
  WHERE f.tx = pg_current_xact_id() AND f.source = 'core' AND f.body->>'op' IN ('node.create', 'node.edit', 'link.add')
@@ -33,8 +34,9 @@ TOUCHED = """SELECT n.id::text, n.body, bool_or(f.body->>'op' <> 'link.add' OR f
 
 
 def apply(me, body, rid=None, dry=False):
-    """POST /v1/apply {releases, one of dry_run, digest and only, request_id?}: the database's answer. What it refuses is 409 with the
-    reason and, under `answer`, what it saw. A member of the operator's group only, acting for themselves; the database checks it."""
+    """POST /v1/apply {releases, one of dry_run, digest and only, at?, request_id?}: the database's answer. What it refuses is 409 with the
+    reason and, under `answer`, what it saw. at: the group where they then hold, and every group below it; everyone, when it is not said. The
+    person who made that group asks, acting for themselves; the database checks it."""
     own_hand_only()
     asked = said(body, dry)
     with time_bound.longer(time_bound.RELEASE_MAX_S): return within(me, body, asked, rid, dry)
@@ -43,7 +45,7 @@ def apply(me, body, rid=None, dry=False):
 def within(me, body, asked, rid, dry):
     """apply, inside its bound"""
     try:
-        out = requests.once(me, lambda c: put_in_force(c, me, body["releases"], asked), rid, dry, body)
+        out = requests.once(me, lambda c: put_in_force(c, me, body["releases"], asked, transaction.U(body.get("at") or transaction.ALL, "at")), rid, dry, body)
     except psycopg.Error as e:
         name = getattr(e.diag, "constraint_name", None) or ""
         if name == "apply_another_runs": raise errors.Fail(503, e.diag.message_primary, reason="another_runs") from e
@@ -66,7 +68,7 @@ def own_hand_only():
 def said(body, dry):
     """what the request asks for, as core_apply's (looked_at, only_these). 400 unless it says exactly one of three things"""
     extra = sorted(set(body) - FIELDS)
-    if extra: raise errors.Fail(400, "apply takes releases, dry_run, digest, only and request_id, not %s" % ", ".join(extra[:5]), reason="unknown_field")
+    if extra: raise errors.Fail(400, "apply takes releases, dry_run, digest, only, at and request_id, not %s" % ", ".join(extra[:5]), reason="unknown_field")
     if not isinstance(body.get("releases"), list): raise errors.Fail(400, "releases is a list")
     digest, only = body.get("digest"), body.get("only")
     if (digest is not None) + (only is not None) + dry != 1: raise errors.Fail(400, "say one of three: dry_run, digest or only")
@@ -77,11 +79,12 @@ def said(body, dry):
     return digest, only
 
 
-def put_in_force(c, me, releases, asked):
-    """the write, and the judgement of what it wrote"""
+def put_in_force(c, me, releases, asked, at):
+    """the write, and the judgement of what it wrote: as the place's keeper, whose records they are (core_place_reader)"""
     c.execute("SELECT set_config('statement_timeout', %s, true)", (time_bound.statement_ms(),))   # this transaction's alone
-    answer = c.execute("SELECT core_apply(%s::json, looked_at => %s, only_these => %s::text[])", (json.dumps(releases), *asked)).fetchone()[0]
-    judge(c, me)
+    answer = c.execute("SELECT core_apply(%s::json, looked_at => %s, only_these => %s::text[], at => %s)", (json.dumps(releases), *asked, at)).fetchone()[0]
+    keeper = c.execute("SELECT core_place_reader(%s)::text", (at,)).fetchone()[0] or me
+    transaction.act_as(c, keeper); judge(c, keeper); transaction.act_as(c, me)
     return answer
 
 

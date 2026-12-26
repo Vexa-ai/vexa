@@ -44,25 +44,38 @@ CREATE FUNCTION core_release_unquoted(t text) RETURNS text LANGUAGE sql IMMUTABL
   SELECT CASE WHEN position(chr(92) IN t) = 0 THEN t ELSE ('"' || t || '"')::jsonb #>> '{}' END $$;
 
 -- The id a key names, in a group's names (its key, or its id) or the caller's own. A key may hold names itself.
-CREATE FUNCTION core_release_at(me uuid, k text, grp text) RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER
+-- mine: the keys the request itself writes. A name inside a key is looked for as core_release_name says.
+CREATE FUNCTION core_release_at(me uuid, k text, grp text, mine text[] DEFAULT '{}') RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t text := k; m text[];
 BEGIN
   IF k IS NULL THEN RETURN NULL; END IF;
   IF grp IS NULL AND k = '@broker' THEN RETURN public.core_rule_connections(); END IF;
   IF grp IS NULL AND k LIKE '@identity:%' THEN
-    RETURN public.core_apply_id(me, NULL, 'automation-identity:' || public.core_release_at(me, substr(k, 11), NULL));
+    RETURN public.core_apply_id(me, NULL, 'automation-identity:' || public.core_release_at(me, substr(k, 11), NULL, mine));
   END IF;
-  FOR m IN SELECT * FROM public.core_release_names(t) LOOP t := replace(t, m[1], public.core_release_name(me, m)::text); END LOOP;
+  FOR m IN SELECT * FROM public.core_release_names(t) LOOP t := replace(t, m[1], public.core_release_name(me, m, mine)::text); END LOOP;
   IF length(t) NOT BETWEEN 1 AND 200 THEN RAISE EXCEPTION 'a key is 1 to 200 characters: %', left(t, 80) USING ERRCODE = '22023'; END IF;
-  RETURN public.core_apply_id(me, CASE WHEN pg_input_is_valid(grp, 'uuid') THEN grp::uuid ELSE public.core_release_at(me, grp, NULL) END, t);
+  RETURN public.core_apply_id(me, CASE WHEN pg_input_is_valid(grp, 'uuid') THEN grp::uuid ELSE public.core_release_at(me, grp, NULL, mine) END, t);
+END$$;
+
+-- The record a key leads to: the one this request writes; else the one that stands at this place; else the one at the nearest place above; else, for
+-- whoever says that nobody declares it, the id it would have here.
+CREATE FUNCTION core_release_find(me uuid, k text, mine text[]) RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE here uuid := public.core_release_at(me, k, NULL, mine); at uuid := public.core_place_now(); up uuid;
+BEGIN
+  IF k LIKE '@%' OR k = ANY (mine) OR at = '00000000-0000-0000-0000-000000000001' OR EXISTS (SELECT 1 FROM public.node n WHERE n.id = here) THEN RETURN here; END IF;
+  SELECT x.id INTO up FROM (SELECT u.far, public.core_release_at(public.core_keeper(u.place), k, NULL, mine) AS id FROM public.core_places_up(at) u
+                             WHERE u.far > 0 AND public.core_keeper(u.place) IS NOT NULL) x
+   WHERE EXISTS (SELECT 1 FROM public.node n WHERE n.id = x.id) AND public.core_ended_at(x.id) IS NULL AND public.core_may_see(x.id) ORDER BY x.far LIMIT 1;
+  RETURN coalesce(up, here);
 END$$;
 
 -- The id one name of core_release_names stands for.
-CREATE FUNCTION core_release_name(me uuid, m text[]) RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT CASE WHEN m[2] IS NOT NULL THEN public.core_release_at(me, public.core_release_unquoted(m[3]), public.core_release_unquoted(m[2]))
-              WHEN m[6] IS NOT NULL THEN public.core_release_at(me, '@identity:' || m[6], NULL)
-              ELSE public.core_release_at(me, coalesce(public.core_release_unquoted(m[4]), m[5]), NULL) END
+CREATE FUNCTION core_release_name(me uuid, m text[], mine text[] DEFAULT '{}') RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT CASE WHEN m[2] IS NOT NULL THEN public.core_release_at(me, public.core_release_unquoted(m[3]), public.core_release_unquoted(m[2]), mine)
+              WHEN m[6] IS NOT NULL THEN public.core_release_at(me, '@identity:' || m[6], NULL, mine)
+              ELSE public.core_release_find(me, coalesce(public.core_release_unquoted(m[4]), m[5]), mine) END
 $$;
 
 -- A text with an id wherever a name stood; its names, the longest first; ids: {name: id}.
@@ -87,8 +100,9 @@ BEGIN
   RETURN n;
 END$$;
 
--- The links or the grants of one record: [{"kind", "at": id, "name"}]; fld is dst or holder.
-CREATE FUNCTION core_release_ends(me uuid, list json, fld text) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
+-- The links or the grants of one record: [{"kind", "at": id, "name"}]; fld is dst or holder. A right for the operators is, at a group, its keeper's:
+-- the operators of the brain get nothing at a place that is not theirs.
+CREATE FUNCTION core_release_ends(me uuid, list json, fld text, mine text[] DEFAULT '{}') RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE x jsonb; out jsonb := '[]'; at uuid; nm text;
 BEGIN
@@ -102,7 +116,11 @@ BEGIN
       RAISE EXCEPTION 'a link names its other end by %, an id, or by %_key and %_space', fld, fld, fld USING ERRCODE = '22023';
     END IF;
     nm := coalesce(x->>fld, x->>(fld || '_key'));
-    at := CASE WHEN x->>fld IS NOT NULL THEN (x->>fld)::uuid ELSE public.core_release_at(me, nm, x->>(fld || '_space')) END;
+    at := CASE WHEN x->>fld IS NOT NULL THEN (x->>fld)::uuid
+               WHEN fld = 'holder' AND nm = 'operator:group' AND x->>'holder_space' IS NULL AND public.core_place_now() <> '00000000-0000-0000-0000-000000000001' THEN me
+               WHEN x->>(fld || '_space') IS NULL THEN public.core_release_find(me, nm, mine)
+               ELSE public.core_release_at(me, nm, x->>(fld || '_space'), mine) END;
+    IF fld = 'holder' AND at = '00000000-0000-0000-0000-000000000001' THEN at := public.core_place_now(); END IF;   -- everyone, where the release is put in force
     out := out || jsonb_build_object('kind', public.core_release_kind(x->>'kind', fld = 'holder'), 'at', at, 'name', nm);
   END LOOP;
   RETURN out;
@@ -123,7 +141,7 @@ BEGIN
     bad := CASE
       WHEN coalesce(length(r->>'package'), 0) NOT BETWEEN 1 AND 200 THEN 'a package is a name of 1 to 200 characters'
       WHEN coalesce(r->>'version', '') !~ '^[0-9]{1,9}([.][0-9]{1,9}){2}$' THEN 'a version is three numbers joined by dots'
-      WHEN coalesce(r->>'scope', 'all') NOT IN ('all', '00000000-0000-0000-0000-000000000001') THEN 'a release is put in force for everyone: scope is all'
+      WHEN coalesce(r->>'scope', 'all') NOT IN ('all', '00000000-0000-0000-0000-000000000001') THEN 'a release says scope all: everyone at the place it is put in force at, which the call names'
       WHEN json_array_length(r->'records') > 5000 THEN 'a release has at most 5000 records'
       WHEN r->'uses' IS NOT NULL AND json_typeof(r->'uses') <> 'object' THEN 'uses names packages and their versions' END;
     IF bad IS NOT NULL THEN RAISE EXCEPTION '%: %', coalesce(left(r->>'package', 80), 'a release'), bad USING ERRCODE = '22023'; END IF;
@@ -144,21 +162,21 @@ END$$;
 -- Every record of every release. Each name is looked up once, however many records use it.
 CREATE FUNCTION core_release_read(me uuid, releases json) RETURNS public.core_release_record[] LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-DECLARE out public.core_release_record[]; bad text;
+DECLARE out public.core_release_record[]; bad text; mine text[] := ARRAY(SELECT x->>'key' FROM json_array_elements(releases) r, json_array_elements(r->'records') x WHERE x->>'space' IS NULL);
 BEGIN
   WITH raw AS MATERIALIZED (
     SELECT z.*, ARRAY(SELECT m[1] FROM public.core_release_names(CASE WHEN NOT z.lit THEN z.t END) m) AS names, ARRAY(SELECT m[1] FROM public.core_release_names(z.c) m) AS shut FROM (
       SELECT r.o AS rel, x.o, x.e, coalesce((x.e->>'literal')::boolean, false) AS lit, CASE WHEN json_typeof(x.e->'closed') = 'object' THEN (x.e->'closed')::text END AS c,
              CASE json_typeof(x.e->'body') WHEN 'string' THEN x.e->>'body' ELSE (x.e->'body')::text END AS t
         FROM json_array_elements(releases) WITH ORDINALITY r(e, o), json_array_elements(r.e->'records') WITH ORDINALITY x(e, o) OFFSET 0) z),
-  found AS MATERIALIZED (SELECT coalesce(jsonb_object_agg(n.name, public.core_release_name(me, m)), '{}') AS ids
+  found AS MATERIALIZED (SELECT coalesce(jsonb_object_agg(n.name, public.core_release_name(me, m, mine)), '{}') AS ids
                            FROM (SELECT DISTINCT unnest(raw.names || raw.shut) AS name FROM raw) n CROSS JOIN LATERAL public.core_release_names(n.name) m),
   put AS MATERIALIZED (
     SELECT raw.*, found.ids, public.core_release_put(raw.t, raw.names, found.ids) AS said,
            CASE WHEN raw.e->>'space' IS NULL THEN NULL WHEN pg_input_is_valid(raw.e->>'space', 'uuid') THEN (raw.e->>'space')::uuid
-                ELSE public.core_release_at(me, raw.e->>'space', NULL) END AS sp,
-           public.core_release_ends(me, raw.e->'links', 'dst') AS ls, public.core_release_ends(me, raw.e->'grants', 'holder') AS gs FROM raw CROSS JOIN found),
-  k AS MATERIALIZED (SELECT put.*, (SELECT public.core_release_put(put.e->>'key', coalesce(array_agg(m[1]), '{}'), coalesce(jsonb_object_agg(m[1], public.core_release_name(me, m)), '{}'))
+                ELSE public.core_release_at(me, raw.e->>'space', NULL, mine) END AS sp,
+           public.core_release_ends(me, raw.e->'links', 'dst', mine) AS ls, public.core_release_ends(me, raw.e->'grants', 'holder', mine) AS gs FROM raw CROSS JOIN found),
+  k AS MATERIALIZED (SELECT put.*, (SELECT public.core_release_put(put.e->>'key', coalesce(array_agg(m[1]), '{}'), coalesce(jsonb_object_agg(m[1], public.core_release_name(me, m, mine)), '{}'))
                                              FROM public.core_release_names(put.e->>'key') m) AS key FROM put)
   SELECT array_agg(ROW(k.rel, k.o, k.e->>'key', k.key, k.sp, public.core_apply_id(me, k.sp, k.key), k.said, public.b2_json(k.said),
       (SELECT coalesce(jsonb_agg(DISTINCT jsonb_build_object('kind', l->'kind', 'dst', l->'at')), '[]') FROM jsonb_array_elements(k.ls) l WHERE l->>'at' IS NOT NULL),

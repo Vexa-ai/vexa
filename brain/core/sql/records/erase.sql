@@ -15,8 +15,9 @@ SET ROLE core_owner;
 
 -- A "machine" is an identity that is no person's: an automation, the worker.
 -- The machines among h. A machine is an identity that is no person's and stands for nobody:
---   · the connections identity, or an identity the operator made of kind Identity (an automation's), with no member at all
---   · a group the operator made, with members, all of them such identities at any depth
+--   · the connections identity, or an identity the operator or a keeper made of kind Identity (an automation's), with no member at all
+--   · the keeper of a place (packages/places.sql)
+--   · a group the operator or a keeper made, with members, all of them such identities at any depth
 CREATE FUNCTION core_erase_machines(h uuid[]) RETURNS uuid[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
 DECLARE op uuid := public.core_operator(); c uuid := public.core_rule_connections(); r uuid[];
 BEGIN
@@ -24,12 +25,12 @@ BEGIN
                FROM public.node n WHERE n.id = ANY (h)),
        lone AS (                                  -- an identity that stands for nobody: no member closure at all
          SELECT n.id FROM public.node n
-          WHERE (n.id = c OR (n.by = op AND (CASE WHEN pg_input_is_valid(n.body, 'jsonb') THEN n.body::jsonb ->> 'kind' END) = 'Identity'))
+          WHERE (n.id = c OR public.core_keeps_place(n.id) OR ((n.by = op OR public.core_keeps_place(n.by)) AND (CASE WHEN pg_input_is_valid(n.body, 'jsonb') THEN n.body::jsonb ->> 'kind' END) = 'Identity'))
             AND NOT EXISTS (SELECT 1 FROM public.closure m WHERE m.anc = n.id AND m.kind = 1 AND m.node <> n.id))
   SELECT coalesce(array_agg(DISTINCT x), '{}') INTO r FROM (
     SELECT k.id AS x FROM k WHERE EXISTS (SELECT 1 FROM lone WHERE lone.id = k.id)
     UNION ALL
-    SELECT k.id FROM k WHERE k.by = op AND k.kind = 'Group'
+    SELECT k.id FROM k WHERE (k.by = op OR public.core_keeps_place(k.by)) AND k.kind = 'Group'
        AND EXISTS (SELECT 1 FROM public.closure m WHERE m.anc = k.id AND m.kind = 1 AND m.node <> k.id)
        AND NOT EXISTS (SELECT 1 FROM public.closure m WHERE m.anc = k.id AND m.kind = 1 AND m.node <> k.id
                           AND NOT EXISTS (SELECT 1 FROM lone WHERE lone.id = m.node))) u WHERE x IS NOT NULL;
@@ -46,18 +47,23 @@ END$$;
 -- Any other node somebody else may change, see or is a member of stays, and so does what is filed in a shared collection. So does a node of a
 -- kind declared erase.keep:<Kind>, with no link to the caller, but for kinds the core itself writes: a permission, a connection and a credential
 -- of theirs are never kept. A right that ran out counts for nobody. A group only the caller is in and may change
--- stands for the caller here.
+-- stands for the caller here, and its keeper for nobody: what a release put there goes with the group, under the same tests, and the keeper too.
 CREATE FUNCTION core_erase_set(me uuid) RETURNS uuid[] LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
-DECLARE t uuid[]; self uuid[]; op uuid := public.core_operator(); near uuid[]; mach uuid[]; more uuid[]; rounds int := 0;
+DECLARE t uuid[]; self uuid[]; kept uuid[]; op uuid := public.core_operator(); near uuid[]; mach uuid[]; more uuid[]; rounds int := 0;
 BEGIN
   -- a group only the caller is in and only the caller may change stands for the caller
   self := me || ARRAY(SELECT DISTINCT g.dst FROM public.link g WHERE g.src = me AND g.kind IN (1, 3) AND g.dst <> me
      AND EXISTS (SELECT 1 FROM public.closure m WHERE m.anc = g.dst AND m.kind = 1 AND m.node = me)
-     AND NOT EXISTS (SELECT 1 FROM public.closure m WHERE m.anc = g.dst AND m.kind = 1 AND m.node NOT IN (me, g.dst))
-     AND NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = g.dst AND c.kind = 3 AND c.src NOT IN (me, g.dst) AND (c.until IS NULL OR c.until > now())));
+     AND NOT EXISTS (SELECT 1 FROM public.closure m WHERE m.anc = g.dst AND m.kind = 1 AND m.node NOT IN (me, g.dst) AND NOT public.core_keeps_place(m.node, g.dst))
+     AND NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = g.dst AND c.kind = 3 AND c.src NOT IN (me, g.dst) AND (c.until IS NULL OR c.until > now()) AND NOT public.core_keeps_place(c.src, g.dst)));
+  kept := ARRAY(SELECT p.keeper FROM public.core_place p WHERE p.id = ANY (self));
+  -- and so does a group that a release made there, with nobody in it but these and machines, and nobody else who may change it
+  self := self || ARRAY(SELECT h.node FROM public.record_head h JOIN public.core_creator c ON c.node = h.node WHERE h.kind = 'Group' AND c.holder = ANY (kept)
+     AND NOT EXISTS (SELECT 1 FROM public.closure m WHERE m.anc = h.node AND m.kind = 1 AND m.node <> h.node AND m.node <> ALL (self) AND cardinality(public.core_erase_machines(ARRAY[m.node])) = 0)
+     AND NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = h.node AND c.kind = 3 AND (c.until IS NULL OR c.until > now()) AND c.src <> ALL (self) AND cardinality(public.core_erase_machines(ARRAY[c.src])) = 0));
   -- the nodes the caller has a live change or see on, and the machines among every other node with a link to them
   SELECT coalesce(array_agg(DISTINCT l.dst), '{}') INTO near FROM public.link l
-   WHERE l.src = ANY (self) AND l.kind IN (2, 3) AND (l.until IS NULL OR l.until > now()) AND l.dst <> me
+   WHERE l.src = ANY (self || kept) AND l.dst <> ALL (kept) AND l.kind IN (2, 3) AND (l.until IS NULL OR l.until > now()) AND l.dst <> me
      AND l.dst <> '00000000-0000-0000-0000-000000000001'::uuid AND l.dst <> op;
   SELECT public.core_erase_machines(coalesce(array_agg(DISTINCT o.src), '{}')) INTO mach FROM public.link o
    WHERE o.dst = ANY (near) AND o.kind IN (1, 2, 3) AND o.src <> ALL (self);
@@ -94,6 +100,10 @@ BEGIN
     t := t || more;
   END LOOP;
   t := ARRAY(SELECT x FROM unnest(t) x
+             UNION
+             SELECT p.keeper FROM public.core_place p WHERE p.id = ANY (t)
+             UNION
+             SELECT c.node FROM public.core_creator c JOIN public.core_place p ON p.keeper = c.holder WHERE p.id = ANY (t) AND c.node = ANY (mach)
              UNION
              SELECT n.id FROM public.node n                                                                               -- D
               WHERE n.id = ANY (CASE WHEN op IS NULL THEN '{}' ELSE ARRAY[public.core_key_id_of(op, 'identity:' || me), public.core_key_id_of(op, 'node-budget:' || me)] END)
@@ -170,8 +180,9 @@ CREATE FUNCTION core_creator_repair() RETURNS bigint LANGUAGE sql SET search_pat
 CREATE FUNCTION core_changed_by_someone(n uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT EXISTS (SELECT 1 FROM public.link c WHERE c.kind = 3 AND c.until IS NULL
                     AND c.dst = ANY (ARRAY(SELECT n UNION ALL SELECT a.anc FROM public.closure a WHERE a.node = n AND a.kind = 5))
+                    AND NOT public.core_keeps_place(c.src, c.dst)
                     AND (c.src = '00000000-0000-0000-0000-000000000001'
-                         OR EXISTS (SELECT 1 FROM public.closure m WHERE m.anc = c.src AND m.kind = 1
+                         OR EXISTS (SELECT 1 FROM public.closure m WHERE m.anc = c.src AND m.kind = 1 AND NOT public.core_keeps_place(m.node)
                                        AND EXISTS (SELECT 1 FROM public.core_identity i WHERE i.id = m.node)
                                        AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = m.node)
                                        AND NOT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = m.node AND f.source = 'erase' AND f.body->>'op' = 'erase'))
@@ -185,7 +196,7 @@ CREATE FUNCTION core_erase_locked(n uuid) RETURNS boolean LANGUAGE sql STABLE SE
   SELECT (EXISTS (SELECT 1 FROM public.core_creator c WHERE c.node = n AND c.holder <> n
                     AND EXISTS (SELECT 1 FROM public.fact e WHERE e.node = c.holder AND e.source = 'erase' AND e.body->>'op' = 'erase'))
           OR (EXISTS (SELECT 1 FROM public.fact e WHERE e.source = 'erase' AND e.body->>'op' = 'erase')
-              AND NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = n AND c.kind = 3 AND c.until IS NULL
+              AND NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = n AND c.kind = 3 AND c.until IS NULL AND NOT public.core_keeps_place(c.src, c.dst)
                                  AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = c.src AND e.source = 'erase' AND e.body->>'op' = 'erase'))))
      AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = n AND e.source = 'erase' AND e.body->>'op' = 'erase')
      AND NOT public.core_changed_by_someone(n) $$;
@@ -198,7 +209,7 @@ CREATE FUNCTION core_stranded() RETURNS TABLE (locked bigint, timed bigint) LANG
        s AS (SELECT x.n FROM (SELECT l.dst AS n FROM public.link l JOIN gone g ON g.node = l.src WHERE l.kind = 3 AND l.dst <> l.src
                                UNION SELECT c.node FROM public.core_creator c JOIN gone g ON g.node = c.holder WHERE c.node <> c.holder
                                UNION SELECT o.id FROM public.node o WHERE EXISTS (SELECT 1 FROM gone)
-                                        AND NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = o.id AND c.kind = 3 AND c.until IS NULL
+                                        AND NOT EXISTS (SELECT 1 FROM public.link c WHERE c.dst = o.id AND c.kind = 3 AND c.until IS NULL AND NOT public.core_keeps_place(c.src, c.dst)
                                                            AND c.src NOT IN (SELECT node FROM gone))) x
               WHERE x.n NOT IN (SELECT node FROM gone) AND NOT public.core_changed_by_someone(x.n))
   SELECT count(*), count(*) FILTER (WHERE

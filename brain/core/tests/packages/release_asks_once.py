@@ -95,7 +95,7 @@ def main():
 
     # ---- 3
     three = {name: ["search_path=pg_catalog, pg_temp", "jit=off"], "core_release_changes(text, core_release_record[], jsonb)": ["search_path=pg_catalog, pg_temp"],
-             "core_apply(json, text, boolean, text[])": ["search_path=pg_catalog, pg_temp", "jit=off"]}
+             "core_apply_here(json, text, boolean, text[])": ["search_path=pg_catalog, pg_temp", "jit=off"]}
     looks = lambda: {f: w.rows("SELECT oid, prosecdef, provolatile, proconfig, proowner::regrole::text, proacl::text, pg_get_function_result(oid), pg_get_function_arguments(oid) FROM pg_proc WHERE oid = %s::regprocedure", (f,))[0] for f in three}
     text = lambda: {f: w.one("SELECT pg_get_functiondef(%s::regprocedure)", (f,)) for f in three}
     with open(os.path.join(HERE, "release_before.sql")) as f: before = f.read()
