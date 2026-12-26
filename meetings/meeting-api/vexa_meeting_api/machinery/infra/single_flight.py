@@ -55,6 +55,22 @@ async def run_single_flight(
         await lock.unlock(key)
 
 
+class InProcessLock:
+    """``AdvisoryLock`` where one process is all there is: no Postgres, the in-memory app."""
+
+    def __init__(self) -> None:
+        self._held: set[int] = set()
+
+    async def try_lock(self, key: int) -> bool:
+        if key in self._held:
+            return False
+        self._held.add(key)
+        return True
+
+    async def unlock(self, key: int) -> None:
+        self._held.discard(key)
+
+
 class PgAdvisoryLock:
     """``AdvisoryLock`` on Postgres, over the engine a session factory is bound to.
 

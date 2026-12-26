@@ -5,8 +5,11 @@ transcribing.
 """
 from __future__ import annotations
 
+from typing import Optional
+
 from vexa_meeting_api.meeting.calls.deployment import Calls
 from vexa_meeting_api.meeting.calls.notice import PLATFORM, ended_notice
+from vexa_meeting_api.meeting.calls.one_writer import one_writer
 from vexa_meeting_api.meeting.calls.seat import account_identity
 from vexa_meeting_api.meeting.calls.start import PreparedCall
 
@@ -38,12 +41,26 @@ def _room_of(meeting_row: dict) -> str:
     return str(meeting_row.get("native_meeting_id") or meeting_row.get("platform_specific_id") or "")
 
 
-async def _mark_ended(calls: Calls, room: str, notice: dict) -> None:
-    """Write `ended` into the room's metadata."""
+async def _mark_ended(calls: Calls, room: str, rebuilt: dict) -> None:
+    """Add `ended` to the room's notice. When the notice cannot be read or held in time, write the one `rebuilt`
+    from the meeting row all the same: an ended call must never read as going on."""
+    ended = {"meeting_id": rebuilt["meeting_id"], "ended": True}
     try:
-        await calls.rooms.update_metadata(room, notice)
+        async with one_writer(calls, room):
+            await calls.rooms.update_metadata(room, {**(await _notice(calls, room) or rebuilt), **ended})
+        return
     except Exception:
         pass
+    try:
+        await calls.rooms.update_metadata(room, rebuilt)
+    except Exception:
+        pass
+
+
+async def _notice(calls: Calls, room: str) -> Optional[dict]:
+    """The room's notice, or None when it holds none of a call."""
+    notice = await calls.rooms.read_metadata(room)
+    return notice if notice and notice.get("vexa_call") == 1 else None
 
 
 async def _nobody_left(calls: Calls, room: str) -> bool:

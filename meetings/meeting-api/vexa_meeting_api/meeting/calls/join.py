@@ -15,6 +15,7 @@ from vexa_meeting_api.meeting.calls.errors import CallFull, CallRequestRefused, 
 from vexa_meeting_api.meeting.calls.invite import invite_holds, invite_secret, link_number
 from vexa_meeting_api.meeting.calls.limits import CallLimits
 from vexa_meeting_api.meeting.calls.livekit_tokens import participant_token
+from vexa_meeting_api.meeting.calls.one_writer import one_writer
 from vexa_meeting_api.meeting.calls.seat import IDENTITY_RE, account_identity, seat_for, seated_identity
 
 ROOM_RE = re.compile(r"^call-[0-9a-f]{12}$")
@@ -30,8 +31,10 @@ async def link(calls: Calls, room: str, *, user_id: int, renew: bool) -> dict:
     """The call's link secret, for its owner. `renew` makes a new one; the one before opens nothing after that."""
     notice = await _owned(calls, room, user_id)
     if renew:
-        notice = {**notice, "link": link_number(notice) + 1}
-        await calls.rooms.update_metadata(room, notice)
+        async with one_writer(calls, room):
+            notice = await _owned(calls, room, user_id)    # again: the call may have ended since
+            notice = {**notice, "link": link_number(notice) + 1}
+            await calls.rooms.update_metadata(room, notice)
     return {"room": room, "invite": invite_secret(calls.config, room, link_number(notice))}
 
 
