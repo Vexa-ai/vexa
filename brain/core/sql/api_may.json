@@ -15,6 +15,7 @@
   "23505": "the key is taken",
   "23514": "it does not fit",
   "54000": "more than one answer may hold",
+  "55P03": "another write holds what this one needs, or another release is being taken; ask again",
   "VX001": "a limit is reached",
   "VX002": "no limit is set",
   "VX005": "the key was learnt, and its record is gone"
