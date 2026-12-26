@@ -47,7 +47,7 @@ class Sites:
                 and (not config.CFG or signin_session.same_site_write(config.CFG, s)))
 
     SHELL_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com; "
-                 "font-src 'self' data:; connect-src 'self'" + (" " + web_paths.PANEL_CONNECT_SRC if web_paths.PANEL_CONNECT_SRC else "") + "; frame-src 'self' blob: data:; form-action 'self'; base-uri 'none'")   # img-src: + the person's picture
+                 "font-src 'self' data:; connect-src 'self'" + (" " + web_paths.PANEL_CONNECT_SRC if web_paths.PANEL_CONNECT_SRC else "") + "; frame-src 'self' blob: data:" + (" https://*." + web_paths.PAGES_HOST if web_paths.PAGES_HOST else "") + "; form-action 'self'; base-uri 'none'")   # img-src: + the person's picture
 
     def shell_map(s):
         """the declared shell ({served path: node id}: web.shell, landed on "all"); {} when nothing declares it"""

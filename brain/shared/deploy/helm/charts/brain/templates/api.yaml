@@ -187,6 +187,12 @@ spec:
         - {name: WEBAPP_PORT, value: "{{ .Values.webapp.port }}"}
         - {name: WEBAPP_ORIGIN, value: {{ .Values.webapp.origin | quote }}}
         {{- end }}
+        {{- if .Values.pages.enabled }}
+        {{- $host := toString .Values.pages.host }}
+        {{- if not .Values.webapp.enabled }}{{ fail "pages: needs webapp (the room of a page is served on its port)" }}{{ end }}
+        {{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$" $host) }}{{ fail "pages.host: one lowercase DNS name" }}{{ end }}
+        - {name: BRAIN_PAGES_HOST, value: {{ $host | quote }}}   # the process refuses to start when this is one site with the panel's
+        {{- end }}
         {{- if .Values.confirm.enabled }}
         {{- $c := .Values.confirm }}
         {{- if not .Values.googleSignin.enabled }}{{ fail "confirm: needs googleSignin (the press is the person's own Google sign-in)" }}{{ end }}

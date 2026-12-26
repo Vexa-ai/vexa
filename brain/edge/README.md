@@ -62,7 +62,7 @@ edge/
 
 ## Settings
 
-The rules are in the image. A deployment gives names, addresses and three switches.
+The rules are in the image. A deployment gives names, addresses and four switches.
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -74,6 +74,9 @@ The rules are in the image. A deployment gives names, addresses and three switch
 | `EDGE_CONFIRM_HOST`, `EDGE_CORE_CONFIRM` | with that switch | its name, and the Core's port for it |
 | `EDGE_PUBLISHED` | `off` | `on`: serve published hosts |
 | `EDGE_CORE_WEB` | `core:8081` | the Core's port for published pages |
+| `EDGE_PAGES` | `off` | `on`: serve the addresses of people's pages; the Core needs the same host as `BRAIN_PAGES_HOST` |
+| `EDGE_PAGES_HOST` | with that switch | the host above them, of another site than `EDGE_HOST` |
+| `EDGE_PAGES_CERTIFICATE`, `EDGE_PAGES_KEY` | `/certificates/pages.crt`, `.key` | the files of the one certificate for `*.` that host; not read with `EDGE_CERTIFICATES=local` |
 | `EDGE_CERTIFICATES` | `public` | `public`: from a public issuer. `local`: from an issuer of our own, for a stand; the machine's own list of trusted issuers is left alone |
 | `EDGE_MAX_BODY` | `4MB` | the largest ordinary request |
 | `EDGE_HEADER_TIMEOUT` | `60s` | how long the Core may take to its first answer; longer than the longest wait of a stream |

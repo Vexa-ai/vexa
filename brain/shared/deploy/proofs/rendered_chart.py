@@ -116,7 +116,7 @@ class OutsideList(unittest.TestCase):
 class Edge(unittest.TestCase):
     """Its rules are the files of brain/edge, whose own tests say who answers what."""
     ON = {"edge.enabled": "true", "edge.host": "brain.example.com", "edge.image.repository": "edge", "edge.image.digest": DIGEST}
-    FILES = ("Caddyfile", "hosts/brain.caddy", "hosts/confirm.caddy", "hosts/published.caddy")
+    FILES = ("Caddyfile", "hosts/brain.caddy", "hosts/confirm.caddy", "hosts/published.caddy", "hosts/pages.caddy")
 
     def test_it_lays_down_every_file_with_nothing_left_to_fill_in(self):
         out, ok = render(BASE, BROKER, self.ON, {"edge.localCerts": "true", "edge.maxBody": "5MB"}, only="edge.yaml")
@@ -129,7 +129,7 @@ class Edge(unittest.TestCase):
                     if "{$" not in line:
                         self.assertIn(line, out)
         for line in ("https://brain.example.com {", "import certificates_local", "import to_broker_on", "max_size 5MB",
-                     "import published_off", "import confirm_off",
+                     "import published_off", "import confirm_off", "import pages_off",
                      "reverse_proxy @to_broker brain-broker.default.svc.cluster.local:8100 {",
                      "reverse_proxy brain-api.default.svc.cluster.local:8080 {"):
             self.assertIn(line, out)
@@ -141,6 +141,37 @@ class Edge(unittest.TestCase):
             self.assertTrue(ok, out)
             return next(d for d in out.split("\n---\n") if "kind: Deployment" in d)
         self.assertEqual(pod("brain.example.com"), pod("other.example.com"))
+
+
+class Pages(unittest.TestCase):
+    WEB = {"webapp.enabled": "true", "webapp.origin": "https://www.example.com"}
+    ON = {**Edge.ON, **WEB, "pages.enabled": "true", "pages.host": "pages.example.net", "pages.certificate.name": "pages-crt"}
+
+    def test_off_by_default(self):
+        out, ok = render(BASE, BROKER, Edge.ON, self.WEB)
+        self.assertTrue(ok, out)
+        self.assertNotIn("BRAIN_PAGES_HOST", out)
+        self.assertNotIn("pages-certificate", out)
+
+    def test_on_the_api_and_the_edge_are_told_of_the_same_host(self):
+        out, ok = render(BASE, BROKER, self.ON)
+        self.assertTrue(ok, out)
+        for line in ('BRAIN_PAGES_HOST, value: "pages.example.net"', "import pages_on", "https://*.pages.example.net {",
+                     "tls /certificates/pages.crt /certificates/pages.key", "{name: pages-certificate, mountPath: /certificates, readOnly: true}",
+                     'secretName: "pages-crt"', 'items: [{key: "tls.crt", path: pages.crt}, {key: "tls.key", path: pages.key}]'):
+            self.assertIn(line, out)
+
+    def test_a_stand_with_its_own_issuer_needs_no_certificate(self):
+        out, ok = render(BASE, BROKER, self.ON, {"edge.localCerts": "true", "pages.certificate.name": None})
+        self.assertTrue(ok, out)
+        self.assertNotIn("pages-certificate, mountPath", out)
+
+    def test_what_cannot_run_stops_the_render(self):
+        for change, says in (({"pages.host": None}, "pages.host"), ({"pages.host": "https://pages.example.net"}, "pages.host"),
+                             ({"webapp.enabled": "false"}, "needs webapp"), ({"pages.certificate.name": None}, "pages.certificate.name")):
+            out, ok = render(BASE, BROKER, self.ON, change)
+            self.assertFalse(ok, change)
+            self.assertIn(says, out)
 
 
 class FirstInstall(unittest.TestCase):

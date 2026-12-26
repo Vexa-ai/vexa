@@ -7,6 +7,7 @@ One file for each kind of host Edge answers for. Read a file from top to bottom:
 | [`brain.caddy`](brain.caddy) | always | a refuse list; the rest goes on |
 | [`confirm.caddy`](confirm.caddy) | `EDGE_CONFIRM=on` | an allow list of five paths |
 | [`published.caddy`](published.caddy) | `EDGE_PUBLISHED=on` | pages only; a certificate only when the Core knows the name |
+| [`pages.caddy`](pages.caddy) | `EDGE_PAGES=on` | one path, `/`, at every name under one host |
 
 The Broker is optional too: `EDGE_CONNECTIONS=off` in `brain.caddy` leaves its path to the Core.
 
