@@ -86,7 +86,7 @@ def stop(person):
         last = last_stop(c, person)
         if last and last[1]:
             if last[2] < STOP_MINUTES * 60: raise UnderWay()
-            print("erase: an earlier erase of %s began and did not end" % person, flush=True)
+            print("erase: stop %s began and its erase did not end" % last[0], flush=True)
             c.execute("SELECT core_erase_stop(false)").fetchone()
         if not c.execute("SELECT core_erase_stop(true)").fetchone()[0]: return None
         return last_stop(c, person)[0]
@@ -107,24 +107,25 @@ def take_back(person, mark):
             last = last_stop(c, person)
             if last and last[0] == mark and last[1]: c.execute("SELECT core_erase_stop(false)").fetchone()
     except Exception as e:
-        print("erase: the stop of %s was not taken back (%s): refused until it is %d minutes old" % (person, type(e).__name__, STOP_MINUTES), flush=True)
+        print("erase: stop %s was not taken back (%s): its person is refused until it is %d minutes old" % (mark, type(e).__name__, STOP_MINUTES), flush=True)
 
 
 def stopped_first(person, run):
     """an erase of the person in its order, one at a time: the person is stopped in a transaction of its own, so every door refuses them from
     then on; their group hooks and their connections are ended at the broker; then `run` erases. When any of it fails nothing is erased, the
     stop is taken back by the erase that made it, and the error goes on. The log says that it began and how it ended: a begin with no end
-    is an erase that died, whose person may have lost connections and is not erased"""
+    is an erase that died, whose person may have lost connections and is not erased. It names the erase by its stop, the number of a fact on
+    the person's own record, and never the person: the log outlives them"""
     mark = stop(person)
     if mark is None: return run()          # erased already: run refuses, or answers a repeat as it answered before
-    print("erase: %s began" % person, flush=True)
+    print("erase: stop %s began" % mark, flush=True)
     try:
         above.hooks.erase_hooks(person); above.hooks.erase_connections(person)
         if not holds(person, mark): raise UnderWay()
         out = run()
     except BaseException as e:
-        print("erase: %s failed (%s); connections of theirs may have ended" % (person, type(e).__name__), flush=True)
+        print("erase: stop %s failed (%s); connections of its person may have ended" % (mark, type(e).__name__), flush=True)
         take_back(person, mark)
         raise
-    print("erase: %s done" % person, flush=True)
+    print("erase: stop %s done" % mark, flush=True)
     return out

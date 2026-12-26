@@ -17,7 +17,7 @@ from core.tests import client
 
 C = client.Checks()
 ME = "11111111-1111-4111-8111-111111111111"
-NOW, FACTS, DID, BROKEN = [0.0], [], [], set()      # FACTS: (op, when), a fact's id is its place
+NOW, FACTS, DID, BROKEN, LOGS = [0.0], [], [], set(), []      # FACTS: (op, when), a fact's id is its place
 
 
 class Db:
@@ -60,7 +60,7 @@ def tried():
     with contextlib.redirect_stdout(out):
         try: r = erase.stopped_first(ME, run)
         except Exception as e: r = type(e).__name__
-    return r, out.getvalue()
+    LOGS.append(out.getvalue()); return r, LOGS[-1]
 
 
 erase.transaction = types.SimpleNamespace(tx=lambda person: contextlib.nullcontext(Db()))
@@ -68,19 +68,19 @@ OLD = erase.STOP_MINUTES * 60 + 1
 
 fresh(); r, log = tried()
 C.add("an erase stops the person, ends what is theirs outside, then erases", r == "receipt" and FACTS == [("begin", 0.0)] and DID == ["hooks", "connections", "erased"], (r, FACTS, DID))
-C.add("... and the log has its begin and its end", "began" in log and "done" in log, log)
+C.add("... and the log has its begin and its end", "stop 1 began" in log and "stop 1 done" in log, log)
 DID[:] = ["erased"]; FACTS.clear(); r, _ = tried()
 C.add("an erase of an erased person asks the broker nothing", DID == ["erased", "erased"], DID)
 
 fresh("connections"); r, log = tried()
 C.add("an erase that fails lets the person in again and says so", r == "RuntimeError" and FACTS[-1][0] == "resume" and "erased" not in DID and "failed" in log, (r, FACTS, log))
 fresh("connections", "take back"); r, log = tried()
-C.add("a stop that is not taken back is logged, and the first error goes on", r == "RuntimeError" and FACTS[-1][0] == "begin" and "not taken back" in log, (r, log))
+C.add("a stop that is not taken back is logged, and the first error goes on", r == "RuntimeError" and FACTS[-1][0] == "begin" and "stop 1 was not taken back" in log, (r, log))
 
 fresh(); FACTS.append(("begin", 0.0)); NOW[0] = 60.0; r, _ = tried()
 C.add("beside another erase nothing is done, and its stop stays", r == "UnderWay" and DID == [] and FACTS == [("begin", 0.0)], (r, DID, FACTS))
 fresh(); FACTS.append(("begin", 0.0)); NOW[0] = OLD; r, log = tried()
-C.add("the stop of an erase that died is made anew, logged, and the erase runs", r == "receipt" and [f[0] for f in FACTS] == ["begin", "resume", "begin"] and "did not end" in log, (r, FACTS, log))
+C.add("the stop of an erase that died is made anew, logged, and the erase runs", r == "receipt" and [f[0] for f in FACTS] == ["begin", "resume", "begin"] and "stop 1 began and its erase did not end" in log and "stop 3 done" in log, (r, FACTS, log))
 
 def slow(): NOW[0] = OLD
 fresh(hooks=slow); r, _ = tried()
@@ -88,6 +88,7 @@ C.add("an erase whose stop has grown too old erases nothing and takes it back", 
 def overtaken(): NOW[0] = OLD; FACTS.extend([("resume", OLD), ("begin", OLD)])
 fresh(hooks=overtaken); r, _ = tried()
 C.add("an erase whose stop another made anew erases nothing and leaves that stop", r == "UnderWay" and "erased" not in DID and FACTS[-1] == ("begin", OLD) and len(FACTS) == 3, (r, FACTS))
+C.add("no line of the log names the person", len(LOGS) > 5 and not any(ME in x for x in LOGS), LOGS)
 
 if os.environ.get("BRAIN_DSN"):
     import psycopg

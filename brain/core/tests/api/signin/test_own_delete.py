@@ -27,7 +27,7 @@ class Db:
         if sql == own_delete.OWN_FACTS:
             if "read" in BROKEN: raise RuntimeError("no database")
             s.r = (FACTS[-1],) if FACTS else None
-        elif sql == own_delete.STARTS: s.r = (STARTED[0],)
+        elif sql == own_delete.STARTS: s.r = (STARTED[0], "the last hash")
         elif sql == own_delete.MARK: s.r = RECORD[0]
         else: raise AssertionError(sql)
         return s
@@ -71,7 +71,7 @@ def pending(*broken):
 STARTED[0] = own_delete.STARTS_DAY
 (st, a), log = said(lambda: own_delete.start(REFUSING, P, DAY))
 C.add("a start past the day's number is refused, and nothing is written", st == 429 and a["state"] == "none" and FACTS == QUEUE == [], (st, a))
-C.add("... and logged", P in log and "refused" in log, log)
+C.add("... and logged by the last start, not by the person", "the last hash" in log and "refused" in log and P not in log, log)
 (st, a), log = said(lambda: own_delete.start(COUNTED, P, DAY))
 C.add("where limits only count it goes through, and is logged", st == 200 and a["state"] == "pending" and "not refused" in log, (st, a, log))
 C.add("a cancel is never refused for the number", own_delete.cancel(P)[0] == 200)
@@ -84,7 +84,8 @@ own_delete.MARKER = M
 RECORD[0] = (M, json.dumps({"kind": "FastDelete", "persons": [P]}), 4, "2026-01-02 03:04:05+00", {"session": "s1"})
 FACTS.clear(); QUEUE.clear(); BROKEN.clear()
 (st, a), log = said(lambda: own_delete.start(COUNTED, P, DAY))
-C.add("a fast start logs who wrote the mark, when and in what", a["fast"] and M in log and "2026-01-02 03:04:05" in log and "s1" in log, log)
+C.add("a fast start logs its hash, the mark's revision, when it was written and in what, and nobody's id",
+      a["fast"] and QUEUE[-1]["hash"] in log and "revision 4" in log and "2026-01-02 03:04:05" in log and "s1" in log and P not in log and M not in log, log)
 C.add("... and keeps it on the queue entry", QUEUE[-1].get("mark") == {"by": M, "rev": 4, "at": "2026-01-02 03:04:05+00", "cause": {"session": "s1"}}, QUEUE[-1])
 RECORD[0] = (P, *RECORD[0][1:])
 C.add("a record somebody else wrote marks nobody", not own_delete.fast(P))
@@ -105,4 +106,15 @@ pending("then no read"); st, a = own_delete.cancel(P)
 C.add("... after the write too", st == 503 and "could not be read" in a["error"], (st, a))
 pending(); FACTS.append({"kind": "delete-run", "fast": False, "hash": FACTS[-1]["hash"]}); st, a = own_delete.cancel(P)
 C.add("a cancel after the claim is refused: the delete has started", st == 409 and a["state"] == "deleting", (st, a))
+
+# ---- what the log says of a delete ----------------------------------------------------------------------------------------------
+pending("queue"); h = FACTS[-1]["hash"]
+_, log = said(lambda: own_delete.cancel(P))
+C.add("a queue entry that is closed later is logged by its start", h in log and P not in log, log)
+_, log = said(lambda: [own_delete.failed(P, h, RuntimeError()) for _ in range(own_delete.TELL_AFTER)])
+C.add("a failure the operator could not be told is logged by its start", h in log and P not in log, log)
+def refuse(person, h, qdue): raise RuntimeError("the broker refused")
+own_delete.run_one, own_delete.due_now = refuse, lambda: [(P, h, 0.0)]
+_, log = said(own_delete.sweep_once)
+C.add("a delete that failed is logged by its start", h in log and "tried again" in log and P not in log, log)
 C.done("own_delete")
