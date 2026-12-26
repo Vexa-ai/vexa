@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """shared/checks/gates/seal · the sealed contract of the brain core's API (shared/contracts/api.v1), in the form the contract gates seal contracts.
 
-  seal check              the gates, no database: contract-version, contract-conformance (both ways), words. Exit 1 on any red.
+  seal check              the gates, no database: contract-version, contract-conformance (both ways), words, who owns and holds what in
+                          schema.seal.json. Exit 1 on any red.
   seal check-schema F     schema seal: the digest F (shared/checks/gates/schema.py on a fresh install) equals schema.seal.json. Refused when
-                          F or schema.seal.json is not of PostgreSQL PG_MAJOR (grants and catalogs differ between majors).
+                          F or schema.seal.json is not of PostgreSQL PG_MAJOR (grants and catalogs differ between majors), or names an
+                          owner or a holder of a right that an installed brain does not have, or a core_app that may open any number of
+                          connections: it was made from another database than a fresh install.
   seal pg-major NUM       exit 1 with the refusal when a server's `SHOW server_version_num` is not of PostgreSQL PG_MAJOR.
   seal write [--in KEY].. [--out DIR]
                           (re)write the contract files from the served tables (server.ROUTES/ROOT/V1, W's WROUTES/WROOT, mcp.GENERIC,
@@ -12,7 +15,8 @@
   seal seal               rewrite contracts.seal.json from the files as they are now (the act a human reviews: its diff).
   seal words              rewrite the frozen word counts in shared/checks/seals/words.json (the same: the diff is the review).
   seal diff REF           the contract's change since git REF, in plain words (what the reviewer reads).
-  seal self-test         the word counter on a throwaway tree (a new step's compat_min header is structure, not prose).
+  seal self-test         the word counter on a throwaway tree (a new step's compat_min header is structure, not prose), and what is refused
+                          of who owns and holds what.
 
 The seal (contracts.seal.json) pins, by sha256:
   * each contract directory shared/contracts/<name>.vN, by the contract-hash rule (shared/checks/gates.mjs schemaHash): over its name-sorted top-level
@@ -457,8 +461,41 @@ def self_test():
              ("%d.sql with only the header counts nothing (passes)" % m, at(m) is None),
              ("«min» elsewhere in %d.sql still counts (fails against 0)" % (m + 1), at(m + 1) == {"min": 1}),
              ("a line that is not exactly the header is prose (%d.sql)" % (m + 2), at(m + 2) == {"min": 1})]
+    cases += owners_cases()
     for name, ok in cases: print("  %s %s" % ("ok  " if ok else "FAIL", name))
     print("seal self-test: " + ("PASS" if all(ok for _, ok in cases) else "FAIL")); return all(ok for _, ok in cases)
+
+
+def owners_cases():
+    """who owns and holds what: the seal as it is passes, and with one thing changed the gate names it and the recorder writes nothing"""
+    import copy, tempfile
+    good, cases = jload(SCHEMA_SEAL), []
+    function = next(iter(good["functions"]))
+    def change(sec, k, a, b, col=None):
+        d = copy.deepcopy(good); at = d[sec][k] if col else d[sec]
+        assert a in at[col or k], (sec, k, a)
+        at[col or k] = at[col or k].replace(a, b, 1); return d
+    def refused(name, d, *words):
+        said = "\n".join(not_an_install(d, "the digest"))
+        with tempfile.TemporaryDirectory() as t:
+            p, out = os.path.join(t, "digest.json"), os.path.join(t, "seal.json")
+            with open(p, "w") as f: json.dump(d, f)
+            kept = record_schema(p, out)
+            held = gate_schema(p, good)
+            cases.append((name, all(w in said for w in words + ("What to do:",)) and kept == said and not os.path.exists(out) and "\n".join(held).startswith("refused: ")))
+    cases.append(("the owners and holders of schema.seal.json are those of an installed brain", not_an_install(good, "the digest") == []))
+    refused("a table of another owner is refused, by name", change("tables", "public.node", "owner core_owner", "owner ana", "(table)"), "ana", "table public.node", "an owner")
+    refused("a function of another owner is refused", change("functions", function, "owner core_owner", "owner ana"), "ana", "function " + function)
+    refused("a schema of another administrator is refused", change("schemas", "brain_deploy", "owner postgres", "owner admin"), "admin", "schema brain_deploy")
+    refused("a right on a table held by another is refused", change("tables", "public.node", "core_app=r/", "ana=r/core_owner core_app=r/", "(table)"), "ana", "a holder of rights")
+    refused("a right on a column held by another is refused", change("tables", "public.node", "GRANT core_app=", "GRANT ana=r/core_owner core_app=", "body"), "ana", "public.node.body")
+    refused("a right given to everybody is refused", change("functions", function, "grants ", "grants =X/core_owner "), "everybody (PUBLIC)")
+    refused("a name with a space is read whole", change("functions", function, "grants ", 'grants "ana b"=X/core_owner '), "names ana b as")
+    refused("a login the core does not have is refused", dict(good, roles=dict(good["roles"], ana="super False connlimit 1")), "ana", "roles")
+    limit = re.search(r"connlimit \d+", good["roles"]["core_app"])
+    refused("a core_app with no limit of connections is refused", change("roles", "core_app", limit.group(0) if limit else "connlimit", "connlimit -1"), "core_app may open any number of connections")
+    refused("a digest without core_app is refused", dict(good, roles={k: v for k, v in good["roles"].items() if k != "core_app"}), "core_app is not there")
+    return cases
 
 
 def gate_words():
@@ -526,10 +563,66 @@ def pg_refusal(major, what):
                PG_MAJOR, PG_MAJOR))
 
 
+LOGINS = ("core_app", "core_owner", "core_rec", "core_verify")   # core/sql/logins.sql
+KNOWN = LOGINS + ("postgres",)                                   # and the administrator an installed database belongs to
+ACL = re.compile(r"""("[^"]*"|[^\s="]*)=[A-Za-z*]*/("[^"]*"|\S+)""")
+
+
+def owners_and_holders(d):
+    """(what, "owner" or "holder", name) of everything a digest names: the owner of each object, whoever holds a right on it and whoever
+    gave that right"""
+    for sec in ("tables", "functions", "sequences", "schemas"):
+        for k, v in d.get(sec, {}).items():
+            for col, text in (v.items() if isinstance(v, dict) else ((None, v),)):
+                what = "%s %s" % (sec.rstrip("s"), k)
+                if isinstance(v, dict) and col != "(table)":
+                    what, rights = "%s.%s" % (what, col), text.rsplit(" GRANT ", 1)[1] if " GRANT " in text else ""
+                else:
+                    owner, rights = re.search(r"(?:^(?:\w+ )?|\| )owner (.*?)(?: \|)? grants (.*?)(?: rls | \| body |$)", text).groups()
+                    yield what, "owner", owner
+                for holder, giver in ACL.findall(rights):
+                    yield what, "holder", holder.strip('"')
+                    yield what, "holder", giver.strip('"')
+    for k, v in d.get("default_acl", {}).items():
+        yield "default privilege " + k, "owner", k.rsplit(" ", 2)[0]
+        for holder, _ in ACL.findall(v): yield "default privilege " + k, "holder", holder.strip('"')
+    for k in d.get("roles", {}): yield "roles", "holder", k
+
+
+def not_an_install(d, what):
+    """why this digest is not one of a freshly installed brain: [] when it may be"""
+    bad, strangers = [], {}
+    for thing, part, name in owners_and_holders(d):
+        if name not in KNOWN: strangers.setdefault((part, name), []).append(thing)
+    for (part, name), things in sorted(strangers.items()):
+        bad.append("refused: %s names %s as %s (%s%s). A brain has only %s." % (
+            what, name or "everybody (PUBLIC)", {"owner": "an owner", "holder": "a holder of rights"}[part], things[0],
+            " and %d more" % (len(things) - 1) if things[1:] else "", ", ".join(KNOWN)))
+    app = re.search(r"\bconnlimit (-?\d+)", d.get("roles", {}).get("core_app", ""))
+    if not app or int(app.group(1)) < 0:
+        bad.append("refused: in %s core_app %s." % (what, "may open any number of connections: its connection limit is not set" if app else "is not there"))
+    if bad:
+        bad.append("What to do: it was made from somebody's own database, or by another administrator than postgres. Make the digest on a database "
+                   "installed as shared/deploy/proofs/imagecheck.sh installs it (the administrator is postgres, and core_app is made with a "
+                   "CONNECTION LIMIT before the install), then record that one with seal schema. A new login of the core's is added to LOGINS in "
+                   "shared/checks/gates/seal, reviewed.")
+    return bad
+
+
+def gate_schema_owners():
+    """schema.seal.json itself names only the owners and holders of an installed brain"""
+    if not os.path.exists(P(SCHEMA_SEAL)): return ["schema.seal.json is missing"]
+    d = jload(SCHEMA_SEAL)
+    bad = not_an_install(d, "schema.seal.json")
+    if not bad: print("  ok schema-owners: %d owners and holders in schema.seal.json, all of an installed brain; core_app has a connection limit" % sum(1 for _ in owners_and_holders(d)))
+    return bad
+
+
 def record_schema(digest_path, out=None):
-    """the recorder: freeze a digest as schema.seal.json; refused (nothing written) unless it was made on PostgreSQL PG_MAJOR"""
+    """the recorder: freeze a digest as schema.seal.json; refused (nothing written) unless it was made on PostgreSQL PG_MAJOR, from a
+    freshly installed brain"""
     d = json.load(open(digest_path))
-    r = pg_refusal(d.get(PG_KEY), "the digest")
+    r = pg_refusal(d.get(PG_KEY), "the digest") or "\n".join(not_an_install(d, "the digest"))
     if r: return r
     wr(out or P(SCHEMA_SEAL), jdump(d))
 
@@ -542,6 +635,8 @@ def gate_schema(digest_path, old=None):
     for d, what in ((new, "the digest of this database"), (old, "schema.seal.json")):   # before any comparison
         r = pg_refusal(d.pop(PG_KEY, None), what)
         if r: return [r]
+    bad = not_an_install(new, "the digest of this database") + not_an_install(old, "schema.seal.json")
+    if bad: return bad
     one = {"policies": "policy", "indexes": "index", "default_acl": "default privilege"}
     def flat(d):
         f = {}
@@ -567,7 +662,8 @@ def gate_pg_major():
     bad = []
     img = re.findall(r"PGIMAGE:-postgres:(\d+)", rd("shared/deploy/proofs/imagecheck.sh").decode())
     if set(img) != {str(PG_MAJOR)}: bad.append("shared/deploy/proofs/imagecheck.sh's default server is postgres:%s, PG_MAJOR is %d" % ("/".join(sorted(set(img))) or "?", PG_MAJOR))
-    base = {"tables": {"public.t": {"(table)": "table owner o grants o=arwdDxtm/o rls off"}}, "roles": {"o": "super False"}}
+    base = {"tables": {"public.t": {"(table)": "table owner core_owner grants core_owner=arwdDxtm/core_owner rls off"}},
+            "roles": {"core_app": "super False connlimit 40 member of -"}}
     with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()):
         def digest(major):
             p = os.path.join(t, "digest-%s.json" % major)
@@ -614,7 +710,7 @@ def main(argv):
     cmd = argv[0] if argv else "check"
     if cmd == "check":
         bad = []
-        for name, g in (("core-bytes", gate_core_bytes), ("broker-bytes", gate_broker_bytes), ("contract-version", gate_contract_version), ("contract-conformance", gate_conformance), ("words", gate_words), ("clean", gate_clean), ("pg-major", gate_pg_major)):
+        for name, g in (("core-bytes", gate_core_bytes), ("broker-bytes", gate_broker_bytes), ("contract-version", gate_contract_version), ("contract-conformance", gate_conformance), ("words", gate_words), ("clean", gate_clean), ("pg-major", gate_pg_major), ("schema-owners", gate_schema_owners)):
             b = g()
             for line in b: print("  FAIL %s: %s" % (name, line))
             bad += b
