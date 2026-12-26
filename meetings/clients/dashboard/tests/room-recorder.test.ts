@@ -233,7 +233,7 @@ describe("a room recording", () => {
     await talk(2);
     auth.setState({ user: { id: 7 } as never });
     expect(state().phase).toBe("recording");
-    auth.getState().logout();
+    await auth.getState().logout();
     // The next person at this device sees nothing of it.
     expect(state()).toMatchObject({ phase: "idle", parts: [] });
     expect(mic.open.every((one) => one.closed)).toBe(true);

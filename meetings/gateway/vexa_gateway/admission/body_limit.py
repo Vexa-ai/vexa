@@ -1,23 +1,33 @@
 """Refuse an over-size request body with 413 before any route reads it.
 
-The cap holds for structured bodies: JSON, text, url-encoded forms, or a body that names no type. File
-bodies (multipart uploads, a ``meeting-bundle.v1`` zip, audio) belong to routes made for large bodies,
-and the services behind them bound them.
+The cap holds on every route and for every type of body. Only a file (a ``meeting-bundle.v1`` zip, audio)
+sent to one of the rows that relay it as a stream goes past it, and the service behind those rows bounds it.
+A structured body (JSON, text, url-encoded forms, or one that names no type) is held to the cap there too.
 """
 
 from __future__ import annotations
 
 import json
+import re
 
-#: The largest structured request body the edge accepts.
+#: The largest request body the edge accepts, but for a file on a row in ``_FILE_ROWS``.
 MAX_BODY_BYTES = 1024 * 1024
 
+#: The POST rows whose body is relayed piece by piece and never held (``MeetingApi.forward_file``).
+_FILE_ROWS = re.compile(r"/meetings/(?:import|upload|[^/]+/export)")
 
-def _capped(content_type: bytes) -> bool:
-    """Whether a body of this Content-Type is held to MAX_BODY_BYTES (structured, not a file)."""
+
+def _structured(content_type: bytes) -> bool:
+    """Whether this Content-Type names a structured body, not a file."""
     media = content_type.split(b";", 1)[0].strip().lower()
     return (not media or media.startswith(b"text/") or media.endswith(b"json")
             or media == b"application/x-www-form-urlencoded")
+
+
+def _capped(scope, content_type: bytes) -> bool:
+    """Whether this request's body is held to MAX_BODY_BYTES."""
+    takes_a_file = scope["method"] == "POST" and _FILE_ROWS.fullmatch(scope["path"]) is not None
+    return not takes_a_file or _structured(content_type)
 
 
 def _too_large_body() -> bytes:
@@ -36,7 +46,7 @@ class BodyLimitMiddleware:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         headers = {k.lower(): v for k, v in scope.get("headers") or []}
-        if not _capped(headers.get(b"content-type", b"")):
+        if not _capped(scope, headers.get(b"content-type", b"")):
             return await self.app(scope, receive, send)
         declared = headers.get(b"content-length")
         if declared is not None:

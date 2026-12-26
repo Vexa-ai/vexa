@@ -1,5 +1,5 @@
-"""The operator's key mint answers a lifetime past the last date an expiry can hold with 422, in the body and in
-the query, and still mints any shorter one."""
+"""The operator's key mint answers a lifetime below one second, or past the last date an expiry can hold, with 422,
+in the body and in the query, and still mints any between them."""
 from datetime import datetime, timedelta
 
 import pytest
@@ -57,6 +57,19 @@ def test_a_lifetime_past_the_bound_in_the_query_is_refused(mint):
     answer = mint(params={"scopes": "bot", "expires_in": TOO_LONG})
     assert answer.status_code == 422, answer.text
     assert mint.db.added == []
+
+
+@pytest.mark.parametrize("seconds", [0, -1, -3600])
+@pytest.mark.parametrize("where", ["json", "params"])
+def test_a_lifetime_below_one_second_is_refused(mint, where, seconds):
+    answer = mint(**{where: {"scopes": ["bot"], "expires_in": seconds}})
+    assert answer.status_code == 422, answer.text
+    assert mint.db.added == []
+
+
+def test_a_mint_that_names_no_lifetime_makes_a_key_with_no_end(mint):
+    assert mint(params={"scopes": "bot"}).status_code == 201
+    assert mint.db.added[0].expires_at is None
 
 
 @pytest.mark.parametrize("years", [100, 1000])

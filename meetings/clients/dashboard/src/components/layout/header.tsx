@@ -19,6 +19,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { toast } from "sonner";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useAuthStore } from "@/stores/auth-store";
 import { getDocsUrl } from "@/lib/docs/webapp-url";
@@ -33,9 +34,14 @@ export function Header({ onMenuClick }: HeaderProps) {
   const { user, logout } = useAuthStore();
   const { config } = useRuntimeConfig();
 
-  const handleLogout = () => {
-    logout();
-    router.push("/login");
+  const handleLogout = async () => {
+    if (await logout()) {
+      router.push("/login");
+      return;
+    }
+    toast.error("You are still signed in: the sign-out did not reach the server.", {
+      action: { label: "Try again", onClick: handleLogout },
+    });
   };
 
   return (

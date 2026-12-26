@@ -63,7 +63,7 @@ async def create_token_for_user(
     scope: str = Query("bot"),
     scopes: Optional[str] = Query(None),
     name: Optional[str] = Query(None),
-    expires_in: Optional[int] = Query(None),
+    expires_in: Optional[int] = Query(None, gt=0),
     db: AsyncSession = Depends(get_db),
 ):
     user = await db.get(User, user_id)
@@ -91,7 +91,7 @@ async def create_token_for_user(
                             detail=f"the key name {sessions_mod.DEFAULT_NAME!r} is reserved for sign-in")
     token_expires_in = body.expires_in if body.expires_in is not None else expires_in
     expires_at = None
-    if token_expires_in is not None and token_expires_in > 0:
+    if token_expires_in is not None:
         try:
             expires_at = datetime.utcnow() + timedelta(seconds=token_expires_in)
         except OverflowError:
