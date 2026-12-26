@@ -100,4 +100,27 @@ C.add("the change stream lists the record to the owner, not to a holder of see",
 C.add("no stored row: core_reserved_source holds no 'confirm' (reserved in code)", w.one("SELECT count(*) FROM core_reserved_source WHERE core_fold(source) = core_fold('confirm')") == 0)
 C.add("core_app cannot call it with a forged caller argument (no such signature)", w.act(OP, "SELECT core_confirm_record(%s, 'Yes', 1, NULL, NULL, 'confirm')", (R,)).startswith("refused"))
 
+# 6. two at once: somebody changes the Type while a person who may only see it presses. No lock is held on it: the function looks at its revision itself
+PR = w.person(6, "presser"); w.link(OP, PR, T, SEE); other = app_conn(DB)
+own = [w.node(PR, 110 + i, json.dumps({"kind": "Request", "status": "open"})) for i in range(2)]
+change_type = lambda n: w.act(OP, "UPDATE node SET body = %s, rev = rev + 1 WHERE id = %s", (json.dumps({"kind": "Type", "name": "Request", "n": n}), T), c=other)
+def press(i, read, before=None, after=None):
+    """the door's act: the Type read, the closing edit, the record; `before` and `after` the record another connection does its own"""
+    try:
+        with As(w.app, PR) as x:
+            x.execute("SET LOCAL lock_timeout = '3s'"); x.execute("SELECT set_config('core.via', 'confirm', true)")
+            if x.execute("SELECT rev FROM node WHERE id = %s", (T,)).fetchone()[0] != read: return "refused by the door"
+            x.execute("UPDATE node SET body = %s, rev = 2 WHERE id = %s", (json.dumps({"kind": "Request", "status": "answered"}), own[i]))
+            if before: C.add("the Type changes while the press is under way", before() == "done")
+            x.execute(REC, (own[i], "Yes", 1, None, None, None, T, read))
+            if after: C.add("a change of the Type does not wait for the press", after() == "done")
+        return "done"
+    except psycopg.Error as e: return "refused: " + str(e).split("\n")[0][:100]
+other.execute("SET lock_timeout = '3s'"); left = lambda i: (w.one("SELECT rev FROM node WHERE id = %s", (own[i],)), w.one("SELECT count(*) FROM fact WHERE node = %s AND source = 'confirm'", (own[i],)))
+C.add("he may not lock the Type, nor change it", w.act(PR, "SELECT 1 FROM node WHERE id = %s FOR SHARE", (T,)) != "seen" and w.act(PR, "UPDATE node SET rev = rev + 1 WHERE id = %s", (T,)) != "done")
+r = press(0, 1, before=lambda: change_type(1)); C.add("changed before the record: refused, and nothing of the press stays", r.startswith("refused: ") and "definition" in r and left(0) == (1, 0), (r, left(0)))
+r = press(1, 2, after=lambda: change_type(2)); C.add("changed after the record: the press stands and names the revision that was read", r == "done" and left(1) == (2, 1)
+      and w.one("SELECT body->>'type_rev' FROM fact WHERE node = %s AND source = 'confirm'", (own[1],)) == "2", (r, left(1)))
+other.close()
+
 finish("confirmed", C, "confirm record: refused without the door's setting, without its own edit, from any client statement; written once from typed values", {}, "stand container")

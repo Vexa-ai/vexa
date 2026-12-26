@@ -4200,7 +4200,7 @@
   },
   "core/api/signin/confirm.py": {
    "address": 1,
-   "approves": 23,
+   "approves": 26,
    "ask": 7,
    "asked": 4,
    "changes": 1,
@@ -4224,10 +4224,11 @@
    "scale": 1,
    "seen": 6,
    "summary": 4,
+   "takes": 1,
    "token": 3,
    "unblock": 9,
    "url": 3,
-   "who": 1
+   "who": 3
   },
   "core/api/signin/credentials.py": {
    "connect": 1,

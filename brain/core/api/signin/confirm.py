@@ -10,11 +10,12 @@ What it is:
   * one fixed view, GET /r/<request id>[?choice=<c>], rendered here from the core's own answers (every value escaped). No script at
     all: the press is a plain form POST (CSP default-src 'none', form-action 'self', frame-ancestors 'none'). Its bytes come from
     this image; no brain node changes them.
-  * one door, POST /v1/confirm (a form: request, rev, choice, and approves_rev and approves_body_sha256 when it approves something):
+  * one door, POST /v1/confirm (a form: request, rev, type_rev, choice, and approves_rev and approves_body_sha256 when it approves something):
     accepted only with this origin's cookie, this origin's Origin header, Sec-Fetch-Site: same-origin and no Authorization header. The
     new body is built here from the Request as read (the client sends no body and no facts), under core.via = 'confirm' for that one
     transaction (transaction.through_confirm, asked for nowhere else): the closing edit at the revision the person saw, one fact on the
-    node the Request unblocks, and the reserved record through core_confirm_record, all or none.
+    node the Request unblocks, and the reserved record through core_confirm_record, all or none. Whoever may change the Request may press,
+    and what it approves too; so the record says that a person pressed and who (its `by`), and whoever acts on one looks at that.
 What a Request is, is data: the node's kind has a Type at the operator's seed key "type:<kind>", at a revision core_operator()
 itself wrote (writers.op_wrote), that declares `answer` (open, to, choices_by, choices, approves, approves_for, hash_field, unblocks,
 unblocks_link). Nothing here names a kind.
@@ -159,6 +160,7 @@ def _read_bound(me, A, ap):
     an = nodes.get_node(me, str(ap["node"]).lower(), {"facts_limit": ["1"], "links_limit": ["1"]})
     ab = parse(an["body"]); hf = A.get("hash_field") or "text"; sha = sha_of(ab.get(hf))
     return {"node": an["id"], "name": str(ab.get("name") or ""), "rev": an["rev"], "sha": sha, "bound": bound(ap, sha, an["rev"]),
+            "mine": an["can_change"],
             "body_sha": hashlib.sha256(str(an["body"]).encode()).hexdigest(), "field": hf, "shown": "" if ab.get(hf) is None else str(ab.get(hf)),
             "whole": json.dumps({k: x for k, x in ab.items() if k != hf}, indent=1, ensure_ascii=False, sort_keys=True)}
 
@@ -172,6 +174,14 @@ def _read_freed(me, A, n, un):
     except errors.Fail: return {"id": un, "name": ""}
 
 
+def _whose(me, by):
+    """whose press a record is, for this reader"""
+    if by == me: return "your"
+    try: name = parse(nodes.get_node(me, by, {"facts_limit": ["1"], "links_limit": ["1"]})["body"]).get("name")
+    except errors.Fail: name = None
+    return "%s's" % name if isinstance(name, str) and name else "another person's"
+
+
 def read(me, rid):
     """-> the view of a Request for this caller, every value from the core, or raise Fail. Choice is not checked here."""
     n = nodes.get_node(me, rid, {"facts_limit": ["50"], "links_limit": ["200"]})
@@ -183,6 +193,7 @@ def read(me, rid):
     v = {"id": n["id"], "rev": n["rev"], "body": b, "A": A, "choices": [str(c) for c in ch if isinstance(c, str) and CHOICE.match(c)],
          "open": b.get("status") == A["open"], "type": (tid, trev), "can_change": n["can_change"], "ap": None, "un": None,
          "record": next((f for f in n["facts"] if f.get("source") == "confirm"), None)}
+    if v["record"]: v["whose"] = _whose(me, str(v["record"].get("by")))
     ap = b.get(A.get("approves") or "") if A.get("approves") else None
     if isinstance(ap, dict): v["ap"] = _read_bound(me, A, ap)
     elif isinstance(A.get("approves_for"), list) and by in A["approves_for"]:
@@ -198,20 +209,24 @@ def label_of(v, choice):
 
 
 # ---- the door ---------------------------------------------------------------------------------------------------------------
-def press(h, me, form):
-    """POST /v1/confirm -> (request id, the record id). Every refusal raises Fail."""
+def named(form):
+    """The request a form names, and its revision."""
     rid = str(form.get("request") or "")
     if not UUID.match(rid): raise errors.Fail(400, "request")
-    rid = rid.lower()
-    try: rev = int(form.get("rev") or "")
+    try: return rid.lower(), int(form.get("rev") or "")
     except ValueError as exc: raise errors.Fail(400, "rev") from exc
-    v = read(me, rid)
+
+
+def press(h, me, form):
+    """POST /v1/confirm -> (request id, the record id). Every refusal raises Fail."""
+    rid, rev = named(form); v = read(me, rid)
     if not v["open"]: raise errors.Fail(409, "it is no longer open")
-    if v["rev"] != rev: raise errors.Fail(409, "it changed since you opened it: open it again")
+    if v["rev"] != rev or str(form.get("type_rev") or "") != str(v["type"][1]): raise errors.Fail(409, "it changed since you opened it: open it again")
     label = label_of(v, form.get("choice"))
     if not label: raise errors.Fail(400, "that answer is not one of its choices")
     ap = v["ap"]; seen, seen_rev = str(form.get("approves_body_sha256") or ""), str(form.get("approves_rev") or "")
     if ap:
+        if not ap["mine"]: raise errors.Fail(403, "only who may change what it approves can approve it")
         if ap["bound"]: raise errors.Fail(409, "what it approves changed since it was asked")
         if seen != ap["body_sha"] or seen_rev != str(ap["rev"]): raise errors.Fail(409, "what it approves changed since you opened it: open it again")
     elif seen or seen_rev: raise errors.Fail(400, "approves")
@@ -229,7 +244,8 @@ def press(h, me, form):
             if not r or r[1] != ap["rev"] or hashlib.sha256(str(r[0]).encode()).hexdigest() != ap["body_sha"] \
                     or bound(v["body"].get(v["A"]["approves"]), sha_of(parse(r[0]).get(ap["field"])), r[1]):
                 raise errors.Fail(409, "what it approves changed since you opened it: open it again", reason="refused")
-        t = c.execute("SELECT rev FROM node WHERE id = %s FOR SHARE", (v["type"][0],)).fetchone()
+        # read, not locked: a lock takes the right to change the Type, which only an operator has. core_confirm_record looks at its revision again.
+        t = c.execute("SELECT rev FROM node WHERE id = %s", (v["type"][0],)).fetchone()
         if not t or t[0] != v["type"][1]: raise errors.Fail(409, "what an answer is changed since you opened it: open it again", reason="refused")
 
     def post(c, out):
@@ -288,11 +304,13 @@ def _view_state(v, b, pre, out):
     rec = v["record"]
     if not v["open"]:
         if rec and isinstance(rec.get("body"), dict):
-            out.append("<div class=st>Answered by your press: <b>%s</b> · %s</div>" % (E(rec["body"].get("choice")), E(rec.get("at"))))
+            out.append("<div class=st>Answered by %s press: <b>%s</b> · %s</div>" % (E(v["whose"]), E(rec["body"].get("choice")), E(rec.get("at"))))
         else:
             out.append("<div class=st>Status: %s · no press recorded</div>" % E(b.get("status")))
     elif not v["can_change"]:
         out.append("<div class=st>You may read this but not answer it.</div>")
+    elif v["ap"] and not v["ap"]["mine"]:
+        out.append("<div class=st>You may read what it approves but not change it, so it is not yours to approve.</div>")
     elif v["ap"] and v["ap"]["bound"]:
         out.append("<div class='st w'>What it approves no longer matches what was asked. It cannot be answered here.</div>")
     elif not v["choices"]:
@@ -302,8 +320,8 @@ def _view_state(v, b, pre, out):
         if sel: out.append("<div class=st>Answer: <b>%s</b></div>" % E(sel))
         for c in v["choices"]:
             out.append("<form method=post action='/v1/confirm'><input type=hidden name=request value='%s'><input type=hidden name=rev value='%s'>"
-                       "<input type=hidden name=choice value='%s'>%s<button type=submit%s>%s</button></form>"
-                       % (E(v["id"]), E(v["rev"]), E(c), "<input type=hidden name=approves_rev value='%s'><input type=hidden name=approves_body_sha256 value='%s'>" % (E(v["ap"]["rev"]), E(v["ap"]["body_sha"])) if v["ap"] else "",
+                       "<input type=hidden name=type_rev value='%s'><input type=hidden name=choice value='%s'>%s<button type=submit%s>%s</button></form>"
+                       % (E(v["id"]), E(v["rev"]), E(v["type"][1]), E(c), "<input type=hidden name=approves_rev value='%s'><input type=hidden name=approves_body_sha256 value='%s'>" % (E(v["ap"]["rev"]), E(v["ap"]["body_sha"])) if v["ap"] else "",
                           " class=p" if c == sel or (not sel and len(v["choices"]) == 1) else "", E(c)))
 
 

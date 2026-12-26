@@ -108,6 +108,7 @@ def _find_one(h, owners, body_bytes):
 def _box(c, inside, at):
     """The collection that is read: itself, or the caller's own of one that every place keeps for itself; with none made yet nothing is in it
     (packages/places.sql). at: the place, for a caller who works in several."""
+    if not inside: return inside
     if not c.execute(transaction.SEE, (inside,)).fetchone()[0]: raise errors.Fail(404, "not found", id=inside)
     transaction.work_at(c, at)
     return str(c.execute("SELECT coalesce(core_box_read(%s), %s)", (inside, inside)).fetchone()[0])
@@ -144,7 +145,7 @@ def find(caller, q):
     gone = query.flag(q, "ended")                                         # ended=1: ended nodes too, each marked
     try:
         with transaction.tx(caller) as c:
-            if inside: inside = _box(c, inside, at)
+            inside = _box(c, inside, at)
             a = (kind, words, json.dumps(where) if where else None, inside, held, hk, gone)
             if order == "seq": ids, where_at, nxt = _find_seq(c, a, pos, up, lim, find_scan)
             else: ids, where_at, nxt = _find_sorted(c, a, f, pos, up, lim, find_sort_nodes)

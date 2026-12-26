@@ -153,11 +153,19 @@ def mk(body, key_=None):
     st, j, _ = A("POST", "/v1/node", J(TOK()), json.dumps(b)); return j["id"] if st in (200, 201) else (st, j)
 
 
+# whoever signs in is a person and never the operator: the operator makes these records and lets him work on them
+def lend(i, kind="change", who=None): A("POST", "/v1/link", J(TOK()), json.dumps({"src": who or HIM, "dst": i, "kind": kind}))
+
+
+def person(**kw): return A("GET", "/v1/whoami", {"Cookie": "brain-session=" + (sign_in(APORT, "/", "brain-signin", "brain-session", **kw)[4] or "")})[1]["caller"]
+
+
 def request(ask_kind="decision", approves=None):
     card = mk({"kind": "Card", "name": "a card waiting"})
     body = {"kind": "Request", "name": "Do the thing?", "n": 99, "ask_kind": ask_kind, "status": "open", "ask": "say yes", "for": card}
     if approves: body["approves"] = approves
     rid = mk(body)
+    for i in (card, rid): lend(i)
     A("POST", "/v1/link", J(TOK()), json.dumps({"src": card, "dst": rid, "kind": 106}))
     return rid, card
 
@@ -166,7 +174,7 @@ def node(i):
     st, j, _ = A("GET", "/v1/node/%s?facts_limit=50" % i, J(TOK())); return j
 
 
-def form(**f): return urllib.parse.urlencode(f)
+def form(**f): return urllib.parse.urlencode({"type_rev": node(keys.key_id(op, "type:Request"))["rev"], **f})
 
 
 FH = lambda ck, **x: dict({"Cookie": ck, "Content-Type": "application/x-www-form-urlencoded", "Origin": CORIGIN, "Sec-Fetch-Site": "same-origin"}, **x)
@@ -175,6 +183,8 @@ records = lambda i: [f for f in node(i)["facts"] if f["source"] == "confirm"]
 try:
     tid = mk(TYPE, "type:Request")
     C.add("setup: the Type at the operator's seed key", tid == keys.key_id(op, "type:Request"), tid)
+    HIM = person(); lend(tid, "see", "00000000-0000-0000-0000-000000000001")
+    C.add("setup: he is no operator", HIM != op, HIM)
     rid, card = request()
     # sign-in on the confirm origin
     st, j, hs = K("GET", "/r/%s?choice=Yes" % rid)
@@ -226,11 +236,11 @@ try:
     st, j, hs = K("POST", "/v1/confirm", FH(CK), good)
     C.add("the press: 303 back to the view", st == 303 and hget(hs, "Location") == [CORIGIN + "/r/%s?done=1" % rid], (st, j, hget(hs, "Location")))
     n = node(rid); b = json.loads(n["body"]); rec = records(rid)
-    C.add("one confirm record, by him, from typed values", len(rec) == 1 and rec[0]["by"] == op and rec[0]["body"] ==
+    C.add("one confirm record, by him, from typed values", len(rec) == 1 and rec[0]["by"] == HIM and rec[0]["body"] ==
           {"op": "confirm", "choice": "Yes", "request_rev": rev, "approves_node": None, "approves_rev": None, "approves_sha256": None,
            "type_node": tid, "type_rev": node(tid)["rev"], "via": "confirm"}, rec)
     C.add("the closing edit: status answered, answer via confirm, at the next revision", n["rev"] == rev + 1 and b["status"] == "answered"
-          and b["answer"]["choice"] == "Yes" and b["answer"]["via"] == "confirm" and b["answer"]["by"] == op, b)
+          and b["answer"]["choice"] == "Yes" and b["answer"]["via"] == "confirm" and b["answer"]["by"] == HIM, b)
     C.add("one fact on the card it unblocks", any(f["source"] == "confirm door" and f["body"].get("request") == rid for f in node(card)["facts"]))
     st, html_, _ = K("GET", "/r/%s?done=1" % rid, {"Cookie": CK})
     C.add("the view now says answered by your press, with no buttons", "Answered by your press" in html_ and "action='/v1/confirm'" not in html_)
@@ -240,7 +250,7 @@ try:
     A("PUT", "/v1/node/" + r2, J(TOK()), json.dumps({"body": b2, "rev": n2["rev"]}))
     C.add("an as-him status edit: the view says no press recorded", "no press recorded" in K("GET", "/r/" + r2, {"Cookie": CK})[1] and records(r2) == [])
     # an approval: bound to the approved node's text
-    doc = mk({"kind": "Document", "name": "the design", "text": "v1 text"})
+    doc = mk({"kind": "Document", "name": "the design", "text": "v1 text"}); lend(doc)
     sha = hashlib.sha256(b"v1 text").hexdigest()
     r3, _ = request("design OK", {"node": doc, "rev": 1, "sha256": sha}); rev3 = node(r3)["rev"]
     st, html_, _ = K("GET", "/r/" + r3, {"Cookie": CK})
@@ -264,6 +274,32 @@ try:
     r5, _ = request(); rv5 = node(r5)["rev"]
     st, j, _ = K("POST", "/v1/confirm", FH("brain-confirm=" + (ack or "")), form(request=r5, rev=rv5, choice="Yes"))
     C.add("another person who cannot see it: refused, nothing written", st in (403, 404) and records(r5) == [], (st, str(j)[:120]))
+    # she answers what is hers, and only that
+    api = lambda who, m, path, body=None: A(m, path, J(TOK(who)), json.dumps(body) if body is not None else None)
+    ana, trev = person(email="ana@example.com", sub="g-ana"), node(tid)["rev"]
+    hers = lambda: api(ana, "POST", "/v1/node", {"body": {"kind": "Request", "name": "Hers?", "ask_kind": "decision", "status": "open", "ask": "say yes"}})[1]
+    of = lambda i: api(ana, "GET", "/v1/node/%s?facts_limit=50" % i)[1]; made = lambda i: [f for f in of(i)["facts"] if f["source"] == "confirm"]
+    ACK = "brain-confirm=" + (ack or ""); r6 = hers()["id"]
+    C.add("setup: she is no operator and may not change the Type", ana != op and api(ana, "POST", "/v1/node/" + tid, {"rev": trev, "body": TYPE})[0] in (403, 404, 405))
+    C.add("the view shows her own request with its answers", "action='/v1/confirm'" in str(K("GET", "/r/" + r6, {"Cookie": ACK})[1]))
+    C.add("another revision of her own request than it is at: refused", K("POST", "/v1/confirm", FH(ACK), form(request=r6, rev=of(r6)["rev"] + 1, choice="Yes"))[0] == 409 and made(r6) == [])
+    C.add("what an answer is changed since she opened the page, or is not said: refused", {K("POST", "/v1/confirm", FH(ACK), form(request=r6, rev=of(r6)["rev"], choice="Yes", type_rev=x))[0] for x in (trev - 1, trev + 1, "")} == {409} and made(r6) == [])
+    C.add("the page's form says at which revision of the Type it was drawn", "name=type_rev value='%s'" % trev in str(K("GET", "/r/" + r6, {"Cookie": ACK})[1]))
+    st, j, _ = K("POST", "/v1/confirm", FH(ACK), form(request=r6, rev=of(r6)["rev"], choice="Yes")); rec = made(r6)
+    C.add("she answers it by a press, and the record is hers", st == 303 and len(rec) == 1 and rec[0]["by"] == ana and rec[0]["body"]["type_rev"] == trev, (st, str(j)[-160:], rec))
+    C.add("her second press: refused, still one record", K("POST", "/v1/confirm", FH(ACK), form(request=r6, rev=of(r6)["rev"], choice="No"))[0] == 409 and len(made(r6)) == 1)
+    r7, _ = request(); lend(r7, "see", ana); rv7 = node(r7)["rev"]
+    st, j, _ = K("POST", "/v1/confirm", FH(ACK), form(request=r7, rev=rv7, choice="Yes"))
+    C.add("a request she sees and may not change: refused, nothing written", api(ana, "GET", "/v1/node/" + r7)[0] == 200 and st in (403, 404, 409) and records(r7) == [] and node(r7)["rev"] == rv7, (st, str(j)[-160:]))
+    # another's press is not called hers, and what she may only see is not hers to approve
+    lend(rid, "change", ana); lend(card, "see", ana); seen = str(K("GET", "/r/" + rid, {"Cookie": ACK})[1])
+    C.add("an answer another person gave is said to be theirs", "Answered by" in seen and "Answered by your press" not in seen, seen[-400:])
+    lend(doc, "see", ana); r8 = mk({"kind": "Request", "name": "OK?", "ask_kind": "design OK", "status": "open", "ask": "the design", "approves": {"node": doc, "sha256": sha}}); lend(r8, "change", ana); dn = node(doc); bsha = hashlib.sha256(dn["body"].encode()).hexdigest()
+    seen = str(K("GET", "/r/" + r8, {"Cookie": ACK})[1])
+    C.add("what she may see and not change: no buttons, and why", "not yours to approve" in seen and "action='/v1/confirm'" not in seen, seen[-400:])
+    st, j, _ = K("POST", "/v1/confirm", FH(ACK), form(request=r8, rev=node(r8)["rev"], choice="Approve", approves_rev=dn["rev"], approves_body_sha256=bsha))
+    C.add("and her press on it is refused, nothing written", st == 403 and records(r8) == [], (st, str(j)[-160:]))
+    C.add("her presses left the Type as it was", node(tid)["rev"] == trev)
     # sign-out
     C.add("sign-out without Origin: 403", K("POST", "/api/auth/signout", {"Cookie": CK, "Content-Length": "0"})[0] == 403)
     st, _, hs = K("POST", "/api/auth/signout", {"Cookie": CK, "Origin": CORIGIN, "Sec-Fetch-Site": "same-origin", "Content-Length": "0"})

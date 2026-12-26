@@ -3869,8 +3869,8 @@
     "signin.confirm.bound": "0b10a7f83916a305",
     "signin.confirm.form_of": "f34e4cc3a984a925",
     "signin.confirm.label_of": "1b85e370596d0d21",
-    "signin.confirm.press": "b81c45f16604ffaa",
-    "signin.confirm.read": "718eb738f378fe8d",
+    "signin.confirm.press": "8ac6becff6759ea9",
+    "signin.confirm.read": "8a56c5cffedac45f",
     "signin.confirm.same_origin_post": "88431dae6a9410df",
     "signin.confirm.session_caller": "41e129a63a22187d"
    }
@@ -3891,7 +3891,7 @@
     "signin.confirm.at_view": "a15b58f3b258b44b",
     "signin.confirm.bound": "0b10a7f83916a305",
     "signin.confirm.label_of": "1b85e370596d0d21",
-    "signin.confirm.read": "718eb738f378fe8d",
+    "signin.confirm.read": "8a56c5cffedac45f",
     "signin.confirm.session_caller": "41e129a63a22187d",
     "signin.confirm.view": "dcca2e06fe749cc5"
    }
