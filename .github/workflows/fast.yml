@@ -45,7 +45,9 @@ jobs:
         run: |
           if [ "${COMMITS:-1}" -gt 1 ]; then git fetch --quiet --no-tags --depth="$((COMMITS + 1))" origin "$GITHUB_SHA"; fi
           filter=(--filter=tree:0); if [ "$GITHUB_EVENT_NAME" = push ]; then filter=(); fi
-          git fetch --quiet --no-tags --unshallow "${filter[@]}" origin "$GITHUB_SHA" "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+          # a pull request deeper than its base has fetched the whole history above: nothing is left to unshallow
+          rest=(); if [ "$(git rev-parse --is-shallow-repository)" = true ]; then rest=(--unshallow); fi
+          git fetch --quiet --no-tags "${rest[@]}" "${filter[@]}" origin "$GITHUB_SHA" "+refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0 — version comes from package.json "packageManager"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22 }
