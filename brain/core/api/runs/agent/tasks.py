@@ -19,7 +19,7 @@ STOPPED = {
     "changed": "Model access or the selected record changed. Check both, then send this again.",
     "visibility": "The destination may have a wider audience than the sources.",
     "no_receipt": "The model ended before the task was done, twice more after it was asked to go on. Check the record, then send this again.",
-    "change_refused": "The changes the model tried were not accepted, and nothing was saved. Check the record, then send this again.",
+    "change_refused": "The changes the model tried were not made, and nothing was saved. Check the record, then send this again.",
     "answer_cut": "The model's answers were too long and were cut off. Check the record, then send this again.",
     "context_unread": "The model ended before it read the task, the record and its rules. Nothing was changed. Send this again.",
     "context_long": "The record, the instruction or the rules are too long for the model to read. Shorten them, then send this again.",

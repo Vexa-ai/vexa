@@ -167,7 +167,7 @@ class Assignment:
         if self.effects:
             return self.settle(args, value, summary)
         if name == "get_node" and not set(args) - {"id","of","key","include"}:
-            shown = self.read_node(value)
+            shown = self.read_node(value, args.get("include"))
             if shown:
                 return shown
         if name == self.policy["rules"] and args.get("practice") == self.practice:
@@ -181,10 +181,16 @@ class Assignment:
         return value
 
     def note_failure(self, name):
-        """A change that was tried and not made: the task may not end as «No change» after it. A read that failed is no such try."""
-        tool = next((t for t in self.rpc() if t["name"] == name), {})
-        if name != self.policy["receipt"] and "dry_run" in (tool.get("inputSchema") or {}).get("properties", {}):
-            self.failed = True
+        """A change that was tried and not made: the task may not end as «No change» after it. A read that failed is no such try.
+
+        A tool that is not in the list any more, or a list that does not come, counts as a change.
+        """
+        if name == self.policy["receipt"]:
+            return
+        before, self.failed = self.failed, True
+        tool = next((t for t in self.rpc() if t["name"] == name), None)
+        if tool and "dry_run" not in (tool.get("inputSchema") or {}).get("properties", {}):
+            self.failed = before
 
     def refused(self, reason):
         """What the model is told of a call the core refused: never the core's own words, which may name what the person may not see."""
@@ -249,10 +255,12 @@ class Assignment:
             self.received = True
         return value
 
-    def read_node(self, value):
+    def read_node(self, value, include=None):
         """Note a record read whole. The job itself is shown as its task, without its signed envelope."""
         node = first(value)
         key = node["id"]
+        if include == "body" and key in (self.job, self.about, self.instruction) and (node.get("body_next") or node.get("left_out")):
+            raise ListenerRefused("context_long")       # its body alone did not come whole: there is no shorter form
         if node.get("body") and not node.get("body_next") and not node.get("left_out") and not node.get("ended"):
             if key == self.job:
                 self.remember(key)

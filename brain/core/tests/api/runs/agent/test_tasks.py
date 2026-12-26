@@ -50,7 +50,7 @@ class TaskTest(unittest.TestCase):
         self.bad_link = False
         self.wide = None
         self.long_write = False
-        self.long_history, self.long_body = (), ()
+        self.long_history, self.long_body, self.cut_body = (), (), ()
 
     def permissions(self, key):
         grants = [{"holder":"group","until":None,"holder_ended":False}]
@@ -70,7 +70,7 @@ class TaskTest(unittest.TestCase):
         if msg["method"] == "tools/list":
             writes = {"properties":{"dry_run":{}, "request_id":{}}}
             return {"result":{"tools":[dict(name=n, **({"inputSchema":writes} if n in ("receipt","link_items") else {}))
-                                       for n in ["rules","receipt","link_items","get_node","fails","long","odd"]]}}
+                                       for n in ["rules","receipt","link_items","get_node","fails","long","odd","refused"]]}}
         self.assertEqual(msg["method"], "tools/call")
         self.seen.append(msg["params"])
         name,args = msg["params"]["name"],msg["params"]["arguments"]
@@ -84,6 +84,10 @@ class TaskTest(unittest.TestCase):
                 value["facts"] = ["private revision" * 1200]
             if args["id"] in self.long_body:
                 value["body"]["text"] = "x" * 16001
+            if args["id"] in self.cut_body:
+                value["body_next"] = 9000
+        elif name == "refused":
+            return {"result":{"structuredContent":dict(status=400, error="text of a private record"),"isError":True}}
         elif name == "odd":
             value = dict(error="nothing here", reason="text of a private record")
         elif name == "rules":
@@ -344,6 +348,17 @@ class TaskTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(ListenerRefused, "^context_long$"):
                 self.replay_again(self.READS[:1] + [("get_node",dict(id=key)), ("get_node",dict(id=key,include="body"))])
 
+    def test_a_body_that_came_cut_stops_the_task(self):
+        self.cut_body = ("target",)
+        with self.assertRaisesRegex(ListenerRefused, "^context_long$"):
+            self.replay(self.READS[:1] + [("get_node",dict(id="target",include="body"))])
+
+    def test_a_refused_tool_that_left_the_list_counts_as_a_change(self):
+        assignment = Assignment(self.agent, "task", "target", self.policy, lambda *a: None)
+        for name, failed in (("rules", False), ("gone", True), ("rules", True)):
+            assignment.note_failure(name)
+            self.assertEqual(assignment.failed, failed)
+
     def test_a_record_not_shown_does_not_count_as_read(self):
         self.long_history = ("b",)
         again = ("get_node",dict(id="b",include="body"))
@@ -353,7 +368,7 @@ class TaskTest(unittest.TestCase):
     def test_a_read_that_failed_leaves_no_change_open(self):
         """one refused read, nothing to change: no receipt could be saved, and the task ended with none"""
         self.summary = "No change: current sources match."
-        for wrong in (("fails",{}), ("long",{}), ("no_tool",{}), self.receipt(version="2")):
+        for wrong in (("refused",{}), ("fails",{}), ("long",{}), ("no_tool",{}), self.receipt(version="2")):
             with self.subTest(wrong=wrong[0]):
                 self.assertEqual(self.replay_again(self.READS + [wrong, self.receipt()]), self.summary)
 
