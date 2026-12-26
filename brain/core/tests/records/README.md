@@ -3,6 +3,7 @@
 What a record remembers. The rules are in [`core/sql/records`](../../sql/records/README.md).
 
 - `confirmed.py`: what a person confirmed is written once, by the database, with the edit it confirms
+- `creator_repair.py`: the maker's place an erased person still has goes to the living person who has had the right to change the record longest
 - `earlier_body.py`: an earlier version of a record is read by whoever may read the record
 - `erase_hooks.py`: the webhooks an erase switches off are found also on a group the person has left
 - `erase_stopped_first.py`: an erase stops the person before the broker is told to end what is theirs, and takes the stop back when the broker refuses
