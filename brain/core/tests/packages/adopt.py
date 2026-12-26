@@ -8,7 +8,7 @@ it and facts.adopted lists it, with what others linked, wrote and filed under it
 landed on any scope, or in a landable Collection of another name, or itself landed, is not taken. A record in the names of a group that
 the manager alone lists goes with the group, filed or not, when it sits at the group's own key and not where an alias leads, and
 facts.adopted lists it by the group. A Collection filed in no Setup is known by its key, when the
-manager's Setup in force lists no records of its own. Each case is one apply of one
+manager's Setup in force lists no records of its own and no other manager has a Setup in force in that folder. Each case is one apply of one
 desired record, through brain-api's own apply (core/api/records/apply.py, run), as the operator: a taken one as a dry run, some then
 written with its hash; a refused one as a dry run that answers the 409. Acts go through batch.write and apply.run, as
 core_app with core.caller set."""
@@ -431,6 +431,10 @@ for n, (why, key) in enumerate((("the Setup in force sits at a key with no folde
 not_taken("no Setup of the package in force", "collection:barn/box", coll("box"), mgr="Barn", folder="barn")
 in_force("Shed", "setup:shed/1", who=OP); not_taken("its Setup landed for one person only", "collection:shed/box", coll("box"), mgr="Shed", folder="shed")
 in_force("Dock", "setup:dock/1", owns=[]); not_taken("its Setup in force says it owns nothing", "collection:dock/box", coll("box"), mgr="Dock", folder="dock")
+DEN = old("collection:den/box", J(coll("box"))); in_force("Den", "setup:den/1"); r = release("Den", "den", "collection:den/box", coll("box"), version="9")
+C.add("key: one package in the folder: taken", isinstance(r, dict) and [a["id"] for a in r["facts"]["adopted"]] == [DEN], r)
+in_force("Lair", "setup:den/2"); r = [release(m, "den", "collection:den/box", coll("box"), version=v) for m, v in (("Den", "9"), ("Lair", "10"))]
+C.add("key: two packages have a Setup in force in the folder: neither takes it: 409", all(said_no(x, DEN) for x in r), r)
 
 # last (once a person is a member of the operator's group, only members count): a member of that group who is not the operator itself wrote a revision: refused (only core_operator() counts)
 PM = w.person(9963, J({"kind": "Person", "name": "a member"}))

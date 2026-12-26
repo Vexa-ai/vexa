@@ -100,7 +100,8 @@ $$;
 --     rule above cannot find it
 --   · a Collection filed in no Setup, by its own key ({by: key}): it sits at the operator's key collection:<folder>/<name>, and mgr's landed
 --     Setup on "all", live and the operator's alone, sits at the operator's key setup:<folder>/<version> and has no `owns`: one that lists its
---     records says itself what is its own. Never a Group: who is in one gets what it is given, and its records go with it
+--     records says itself what is its own. When another package has a live Setup in force in that folder too, the key names neither, and
+--     neither takes it. Never a Group: who is in one gets what it is given, and its records go with it
 -- Otherwise the key counts for nothing. Taking a record in gives nobody a right to it. core_apply_diff has already checked that x is in no
 -- landed Setup and at one of the manager's desired keys.
 CREATE FUNCTION core_apply_adoptable(x uuid, mgr text, k text) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -158,7 +159,10 @@ BEGIN
     SELECT ld.setup INTO s FROM public.landed ld JOIN public.node m ON m.id = ld.setup
      WHERE ld.scope = '00000000-0000-0000-0000-000000000001' AND ld.name = mgr AND NOT public.b2_json(m.body) ? 'owns'
        AND public.core_apply_op_written(ld.setup) AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = ld.setup)
-       AND public.core_apply_folder(ld.setup, 'setup') = public.core_apply_folder(x, 'collection');
+       AND public.core_apply_folder(ld.setup, 'setup') = public.core_apply_folder(x, 'collection')
+       AND NOT EXISTS (SELECT 1 FROM public.landed o WHERE o.scope = ld.scope AND o.name <> mgr
+                          AND public.core_apply_folder(o.setup, 'setup') = public.core_apply_folder(x, 'collection')
+                          AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = o.setup));
   END IF;
   RETURN CASE WHEN s IS NOT NULL THEN jsonb_build_object('by', 'key', 'setup', s) END;
 END$$;

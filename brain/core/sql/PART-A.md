@@ -1,6 +1,7 @@
 # What the step does beyond replacing functions, for access, packages and records
 
-Replaced as they stand: core_account_rights, core_account_in_why (access/joining.sql); permission_over (access/lost-rights.sql).
+Replaced as they stand: core_account_rights, core_account_in_why (access/joining.sql); permission_over (access/lost-rights.sql);
+core_apply_adoptable (packages/apply.sql).
 
 New, the owner's alone, no grant to anybody:
 - access/joining.sql, before core_account_rights: core_account_made(uuid, uuid), core_right_ended(uuid, uuid, smallint)
