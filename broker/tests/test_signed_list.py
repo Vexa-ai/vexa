@@ -102,6 +102,21 @@ def test_a_newer_list_runs_without_a_restart_and_after_one(put, broker_of, tmp_p
     assert again.revision == 4
 
 
+def test_a_list_brings_a_service_whose_customers_have_addresses_of_their_own(put, broker_of):
+    """no image is made for it: the entry comes with the list, and goes with the next one"""
+    asked = {"provider": "example-crm", "why": "Your calls in your CRM.", "org": "acme.crm.example.com"}
+    entry = {"title": "Example CRM", "org": {"ends": [".crm.example.com"]}, "host": "{org}", "scopes": ["api"], "params": {},
+             **{k: "https://{org}/oauth2/" + k for k in ("authorize", "token", "revoke")},
+             "calls": {"query": {"method": "GET", "path": "/api/records", "reads": "records", "args": {}}}}
+    outside = broker_of()
+    put(1, listed(1, lambda d: d[PROVIDERS]["providers"].update({"example-crm": entry})))
+    outside.refresh()
+    assert outside.revision == 1 and own_app.fits(asked) == "" and own_app.provider_of(asked)["token"] == "https://acme.crm.example.com/oauth2/token"
+    put(2, listed(2))
+    outside.refresh()
+    assert outside.revision == 2 and own_app.fits(asked) == "unknown_provider"
+
+
 def test_off_brings_the_images_own_back_under_a_new_number(put, broker_of):
     before = held()
     put(4, listed(4, named("Example")))
