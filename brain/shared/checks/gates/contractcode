@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""shared/checks/gates/contractcode [ROOT] · sql.v1 and record.v1 against the code, offline, both ways. No database: it reads schema.seal.json
+"""shared/checks/gates/contractcode [ROOT] · sql.v1, record.v1 and the keys of a release (api.v1) against the code, offline, both ways. No database: it reads schema.seal.json
 (the digest of a fresh install, which shared/deploy/proofs/imagecheck.sh compares with a real one: `seal check-schema`) and core/sql.
 
   sql.v1 (shared/contracts/sql.v1/sql.schema.json):
@@ -19,12 +19,18 @@
       `x-sql` is the file with its live body; a writer's body names the shape's source, its op and every key the shape requires (a
       writer that is handed the body of the fact: `x-called-by`, its caller, names the rest in the call); every key a writer's jsonb_build_object
       names is a property of one of its shapes; `cause` is the object fact_cause adds (each of its forms), and fact_cause checks each key any form requires.
+  the keys of a release (shared/contracts/api.v1/release.keys.json), against core/sql/packages/apply.sql and release*.sql:
+    * its words are exactly those a key begins with there, but for the texts that are no key (NO_KEY); a `small` one is made of a name in
+      small letters each time it is made, and no other is; the `folder` words are those core_apply_folder is asked for, and
+      `folder_form` is the form it reads.
 Exit 1 names every difference."""
 import hashlib, json, os, re, sys
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
 SQLV1 = "shared/contracts/sql.v1/sql.schema.json"
 RECV1 = "shared/contracts/record.v1/record.schema.json"
+KEYS = "shared/contracts/api.v1/release.keys.json"
+NO_KEY = {"apply": "the name of a lock", "install": "the source of a fact", "git": "the source of a fact", "field": "why a record does not fit"}
 HDR = re.compile(r"CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?([a-z_0-9]+(?:%\d\$s[a-z_0-9]*)?)\s*\(")
 
 
@@ -163,6 +169,29 @@ def props(s, acc):
     return acc
 
 
+def release_keys(root):
+    """what release.keys.json says of the keys the core finds the records of a release by, and core/sql does not"""
+    con, bad = json.load(open(os.path.join(root, KEYS))), []
+    folder = os.path.join(root, "core", "sql", "packages")
+    text = {f: nocomment(open(os.path.join(folder, f), encoding="utf-8").read()) for f in sorted(os.listdir(folder)) if re.fullmatch(r"apply\.sql|release.*\.sql", f)}
+    made, forms = {}, set()                      # {word: whether a name in small letters follows, at each place it stands}
+    for f, sql in text.items():
+        for word, any_, small in re.findall(r"'(?:@seed:)?([a-z][a-z-]*):(%?)'(\s*\|\|\s*lower\()?", sql):
+            if word not in NO_KEY: made.setdefault(word, []).append((f, None if any_ else bool(small)))
+        forms |= set(re.findall(r"\.key ~ '([^']*)'", sql))
+    asked = {w for sql in text.values() for w in re.findall(r"core_apply_folder\([^()]*, '([a-z-]+)'\)", sql)}
+    said = {w for w, k in con["keys"].items() if k.get("folder")}
+    bad += ["%s: the core finds records at %s:… (%s), which is not in it" % (KEYS, w, made[w][0][0]) for w in sorted(set(made) - set(con["keys"]))]
+    bad += ["%s has %s, by which the core finds nothing" % (KEYS, w) for w in sorted(set(con["keys"]) - set(made) - asked)]
+    for w in sorted(set(made) & set(con["keys"])):
+        small = bool(con["keys"][w].get("small"))
+        bad += ["%s %s: %s makes it of a name %s" % (KEYS, w, f, "in small letters" if is_ else "as it is written")
+                for f, is_ in made[w] if is_ is not None and is_ != small]
+    if asked != said: bad.append("%s: folder is said of %s, and the core reads the folder of %s" % (KEYS, sorted(said), sorted(asked)))
+    if forms != {con["folder_form"]}: bad.append("%s: folder_form is %s, the core reads %s" % (KEYS, con["folder_form"], sorted(forms)))
+    return len(con["keys"]), bad
+
+
 def check(root):
     bad = []
     code, fns = read_code(root); bad += code.pop("bad")
@@ -208,11 +237,12 @@ def check(root):
         known = set().union(*[props(d, set()) for d in shapes.values() if d["x-writer"] == w])
         built = set().union(*[keys_built(written(d)) for d in shapes.values() if d["x-writer"] == w])
         bad += ["record.v1: %s writes the key %s, which none of its shapes has" % (w, k) for k in sorted(built - known)]
-    return len(code["functions"]), len(code["tables"]), len(shapes), bad
+    keys, wrong = release_keys(root)
+    return len(code["functions"]), len(code["tables"]), len(shapes), keys, bad + wrong
 
 
 if __name__ == "__main__":
-    nf, nt, ns, bad = check(ROOT)
+    nf, nt, ns, nk, bad = check(ROOT)
     for b in bad: print("  RED " + b)
-    print("contract code: sql.v1 %d functions, %d tables; record.v1 %d shapes; %d wrong" % (nf, nt, ns, len(bad)))
+    print("contract code: sql.v1 %d functions, %d tables; record.v1 %d shapes; %d keys of a release; %d wrong" % (nf, nt, ns, nk, len(bad)))
     sys.exit(1 if bad else 0)
