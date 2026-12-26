@@ -183,28 +183,41 @@ def written_tool_body(c, step, refs, answer):
     return None
 
 
-SHARED_TOOLS = """WITH ids AS (SELECT DISTINCT unnest(%(ids)s::uuid[]) AS id),
-  cand AS (SELECT id FROM ids UNION SELECT l.src FROM link l JOIN ids ON l.dst = ids.id AND l.kind = 5)
+# wider: the records whose contents are looked at too. OFFSET 0 keeps the lookup one index probe for each of them: joined, the
+# database reads every filing there is once one collection has a large share of them.
+SHARED_TOOLS = """WITH cand AS (SELECT unnest(%(ids)s::uuid[]) AS id
+    UNION SELECT l.src FROM unnest(%(wider)s::uuid[]) e(id), LATERAL (SELECT src FROM link WHERE dst = e.id AND kind = 5 OFFSET 0) l)
 SELECT n.id, n.body FROM node n JOIN cand ON cand.id = n.id WHERE n.body LIKE '%%"Tool"%%' AND n.by <> core_operator()
   AND EXISTS (SELECT 1 FROM link a JOIN node p ON p.id = a.dst WHERE a.src = n.id AND a.kind = 5 AND p.by = core_operator()
               AND (p.body LIKE '%%"Setup"%%' OR p.body LIKE '%%"Collection"%%'))"""
 
 
+def files_only(a):
+    """whether an op shares nothing of what is in the records it names already: a new record, or a link that neither gives a right nor puts
+    a Setup in force. A link whose kind is not said may be any."""
+    if a.get("op") == "node": return True
+    return a.get("op") in ("link", "unlink") and a.get("kind") is not None and kinds.kind_of(a["kind"]) not in (2, 3, 110)
+
+
 def after_write(c, me, ops, refs, out):
     """in the write's own transaction, after its ops: every Tool the batch made, edited or linked that is now shared (written last by
     someone other than the operator, `in` a Setup or Collection the operator wrote) must hold no grant operation; else the whole batch is
-    refused (403) and rolls back. Other tools are not re-checked here (one bad tool must not block every change); the run-time check covers them."""
+    refused (403) and rolls back. Other tools are not re-checked here (one bad tool must not block every change); the run-time check covers them.
+    An edit, a right given or a landing can share what is in a Setup or Collection already, so its contents are looked at. Filing into one
+    shares only what is filed: its contents are not read, however many there are."""
     refuse_tools_that_cannot_run(c, ops, refs, out)
-    ids = set()
+    ids, wider = set(), set()
     for a in ops:
         for k in ("id", "src", "dst", "as"):
             v = a.get(k)
-            if isinstance(v, str): ids.add(transaction.as_id(refs, v))
+            if not isinstance(v, str): continue
+            v = transaction.as_id(refs, v); ids.add(v)
+            if not files_only(a): wider.add(v)
     for r in out:
         if isinstance(r, dict) and isinstance(r.get("id"), str): ids.add(r["id"])
     ids = [i for i in ids if re.fullmatch(r"[0-9a-f-]{36}", str(i))]
     if not ids: return
-    for tid, body in c.execute(SHARED_TOOLS, {"ids": ids}).fetchall():
+    for tid, body in c.execute(SHARED_TOOLS, {"ids": ids, "wider": [i for i in ids if i in wider]}).fetchall():
         try: t = json.loads(body)
         except ValueError: continue
         if not isinstance(t, dict) or t.get("kind") != "Tool": continue
