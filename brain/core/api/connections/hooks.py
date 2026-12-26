@@ -7,6 +7,7 @@ import re
 from core.api.connections import calls
 from core.api.connections import names
 from core.api.connections import press
+from core.api.records import erase
 from core.api.request import context
 from core.api.request import errors
 from core.api.request import transaction
@@ -109,18 +110,8 @@ def erase_hooks(me):
 
 
 def erase_stopped(me, run):
-    """an erase of `me` in its order: the person is stopped first (core_erase_stop, in a transaction of its own, so every door refuses
-    them from then on), then their group hooks and their connections are ended at the broker, then `run` erases. When any of it fails
-    the stop is taken back, nothing is erased, and the error goes on"""
-    with transaction.tx(me) as c: c.execute("SELECT core_erase_stop(true)").fetchone()
-    try:
-        erase_hooks(me); erase_connections(me)
-        return run()
-    except BaseException:
-        try:
-            with transaction.tx(me) as c: c.execute("SELECT core_erase_stop(false)").fetchone()
-        except Exception: pass
-        raise
+    """an erase of `me` in its order (records/erase.py stopped_first)"""
+    return erase.stopped_first(me, run)
 
 
 def erase_connections(me):
