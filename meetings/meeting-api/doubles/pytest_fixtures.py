@@ -44,8 +44,11 @@ def _saved_stt_endpoint_answers_ok(monkeypatch):
     cache starts empty. vexa_meeting_api/bots/spawn/tests/test_saved_endpoint_gate.py replaces the stub per test."""
     from vexa_meeting_api.bots.spawn import saved_stt_probe
 
+    async def answers_ok(url, token, model):
+        return {"ok": True, "kind": None, "status": 200}
+
     saved_stt_probe.reset_cache()
-    monkeypatch.setattr(saved_stt_probe, "_probe", lambda url, token, model: {"ok": True, "kind": None, "status": 200})
+    monkeypatch.setattr(saved_stt_probe, "_probe", answers_ok)
     yield
     saved_stt_probe.reset_cache()
 
