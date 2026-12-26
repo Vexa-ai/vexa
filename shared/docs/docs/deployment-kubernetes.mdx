@@ -487,7 +487,8 @@ sandbox, `vexa/seccomp-userns.json`, and a `<release>-bot-seccomp` DaemonSet wri
 admits a hostPath volume. Where node files are managed another way, turn the installer off and point
 `localhostProfile` at the installed path (the chart README covers OpenShift). With `botSandbox` off,
 bots take `meetingBot.seccompProfile` if set and `RuntimeDefault` otherwise, and each bot without the
-profile logs that its browser runs without its sandbox.
+profile logs that its browser runs without its sandbox. The runtime's `/health` says in `bot_seccomp_profile`
+whether bot Pods name a profile; it cannot see [whether the file is on the node](/core/runtime).
 
 Two settings apply to the runtime as a whole:
 

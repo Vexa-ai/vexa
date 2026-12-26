@@ -9,7 +9,7 @@ metrics and its log lines.
 | `caller_auth.py` | who may drive the Runtime, and the signature on the events it sends |
 | `config.v1.json` | the settings this service reads, each with its kind and its default |
 | `declared_settings.py` | the shared check of the settings, applied to `config.v1.json` |
-| `health.py` | `/health`: the backend, the store and the scheduler |
+| `health.py` | `/health`: the backend, the store and the scheduler, the capabilities, and the bots' seccomp profile |
 | `logs.py` | this service's log lines: the shared log (`vexa_shared.logs`) under the name `runtime` |
 | `metrics.py` | counts of workload starts, served at `GET /metrics` in Prometheus text format |
 | `schedules.py` | the schedule routes |
