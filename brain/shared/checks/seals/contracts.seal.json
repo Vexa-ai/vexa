@@ -1,6 +1,6 @@
 {
  "shared/checks/seals/broker.seal.json": "3f24efe36587fb0217512aeaea80909f8863303b1718517d62a58328c4ddb42e",
- "shared/checks/seals/core.seal.json": "7b92b219dd5e660f41fa062b92231dc6303aa0581f688b82cb71a31b388319e8",
+ "shared/checks/seals/core.seal.json": "a9605eee2f3b63a4cbf9b16f20e37f47a75d234be7b96197ca4eb4b9dbda8c43",
  "shared/contracts/agent-jobs.v1": "ce901db7d8438ee927e14aaeaee6a3470414764c3785562522fb959097ca5eb5",
  "shared/contracts/api.v1": "d35865ff46024ad426c0e30cbfcb4aeefc9eea0dd4b31b37eefdd6868bfeaafb",
  "shared/contracts/automation.v1": "9a64a3ba4997bbdec4f00a3c78e93b20c003a3c8bbf419da0877b2bbc8a433ed",
@@ -12,7 +12,7 @@
  "shared/contracts/mapping.v1": "0aacfff71e3c771ca119724f4bf232280b29897c9b77b7d344fd58fb99372069",
  "shared/contracts/predicate.v1": "a8ef432df561c29b6aa0a2436cfbbb21840273066f5692aaa826933b27243311",
  "shared/contracts/record.v1": "a136199cd6c2476e80391f1e93a24d815a3968c0fd44f6cdb999c76d4d0c07ff",
- "shared/contracts/sql.v1": "83ca12936d9c8b85d14a701942d2328fa1901f533581a73c37c77409d6665c00",
+ "shared/contracts/sql.v1": "31f9a502feb05c0250122860e9bd9e1864f6e8a2bf655a275b9872ce8e10f918",
  "shared/contracts/toolstep.v1": "65f26158462e8fd58b5f6037aa372bf73f91a4817fcacc3642af99bc58c4830b",
  "shared/contracts/worker.v1": "c94359b542691682019ccd212c7c62f7ec94fcf1cf19cd80ef2edafda2c24d4b"
 }
