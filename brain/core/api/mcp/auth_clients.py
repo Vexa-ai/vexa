@@ -26,12 +26,12 @@ def redirect_ok(cfg, r):
 
 
 def registered(r, regs):
-    """r is one of the registered redirects: exactly, or (RFC 8252 § 7.3) a loopback http one that differs only in its port"""
+    """r is one of the registered redirects: exactly, or (RFC 8252 § 7.3) a loopback http one that differs only in its port, and is held
+    itself to the checks of a registration"""
     if not isinstance(r, str): return False
     if r in regs: return True
-    try: u = urllib.parse.urlsplit(r); _ = u.port            # the port parses, or ValueError
-    except ValueError: return False
-    if u.scheme != "http" or u.hostname not in ("127.0.0.1", "::1", "localhost"): return False
+    if not redirect_ok({"redirects": ()}, r): return False
+    u = urllib.parse.urlsplit(r)
     for g in regs:
         try: v = urllib.parse.urlsplit(g); _ = v.port
         except ValueError: continue
