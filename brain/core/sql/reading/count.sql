@@ -80,7 +80,7 @@ BEGIN
   b AS (
     SELECT r.id, r.sq, r.e,
            CASE WHEN u IS NOT NULL THEN date_trunc(u, to_timestamp(r.e) AT TIME ZONE 'UTC') ELSE 'infinity'::timestamp END AS at,
-           ARRAY(SELECT public.core_when_rec(public.core_rec_facts(r.j, r.id, fk, r.chg, res), r.body, sp -> g.i, t0)::int
+           ARRAY(SELECT public.core_when_rec(CASE WHEN cardinality(fk) > 0 THEN public.core_rec_facts(r.j, r.id, fk, r.chg, res) ELSE r.j END, r.body, sp -> g.i, t0)::int
                    FROM generate_series(0, np - 1) g(i) ORDER BY g.i) AS h,
            CASE WHEN byp IS NOT NULL THEN r.j #>> byp END AS gv, CASE WHEN byp2 IS NOT NULL THEN r.j #>> byp2 END AS gv2,
            CASE WHEN ofp IS NOT NULL THEN r.j #> ofp END AS x
