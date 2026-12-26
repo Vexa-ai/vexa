@@ -1,12 +1,14 @@
 -- What         an install counts misfits once, and a version that was written but never came into force comes into force; a declared right
 --              is given once and only on what a declaration made; the end of a permission alone looks for sight; the lists of tools, a whole
---              count and a list by kind beside waiting records read less; two more numbers in the health report
+--              count and a list by kind beside waiting records read less; two more numbers in the health report;
+--              a kind may leave its other links free
 -- Rows         none is written, changed or deleted by the step
 -- Access       NARROWER: a declared right that was ended is not given again, and a record that a person made at a declared key gets none and
 --              is filed nowhere; a collection in a folder that two packages share is taken by neither; no package keeps a person's
 --              permission, connection or credential when they delete themselves. Nobody gains a right. The step ends nobody's sight:
 --              core_sight_left names what still stands, and only who runs the brain calls its repair
--- Way back     a new step with the functions as step 126 had them, and those made here dropped; nothing written meanwhile depends on them
+-- Way back     a new step with the functions as step 126 had them, and those made here dropped; nothing written meanwhile depends on them,
+--              but for a kind that leaves its other links free: its list is closed again
 -- from_sql: bb40d21c6dd45d9a
 -- compat_min: 56
 SET ROLE core_owner;
@@ -259,6 +261,46 @@ BEGIN
                        WHERE dc.key = 'erase.keep:' || k.kind AND dc.value = 'true'::jsonb
                          AND lk.scope = '00000000-0000-0000-0000-000000000001' AND lk.kname = k.kind
                          AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = dc.setup)));
+END$$;
+
+-- What is wrong with a Kind/2 itself, read at landing; NULL when nothing.
+CREATE OR REPLACE FUNCTION b2_kind_bad(b jsonb) RETURNS text LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE
+    WHEN coalesce(jsonb_typeof(b->'fields'), '') <> 'object' THEN 'fields is an object'
+    WHEN coalesce(b->>'mode', 'warn') NOT IN ('warn', 'refuse') THEN 'mode is warn or refuse'
+    WHEN EXISTS (SELECT 1 FROM jsonb_each(b->'fields') s(f, d) WHERE coalesce(jsonb_typeof(d), '') <> 'object'
+                 OR coalesce(d->>'type', 'any') NOT IN ('any', 'string', 'number', 'boolean', 'object', 'array')
+                 OR coalesce(jsonb_typeof(d->'max'), 'number') <> 'number'
+                 OR coalesce(jsonb_typeof(d->'values'), 'array') <> 'array') THEN 'a field is {type, max, values, required}'
+    WHEN b ? 'moves' AND NOT (b->'fields') ? coalesce(b->'moves'->>'field', '') THEN 'moves names a declared field'
+    WHEN b ? 'key' AND NOT (b->'fields') ? coalesce(b->'key'->>'field', '') THEN 'key names a declared field'
+    WHEN EXISTS (SELECT 1 FROM jsonb_each(coalesce(b->'links', '{}')) x
+                 WHERE x.key !~ '^[1-9][0-9]{2}$' OR x.key = '110' OR x.value->>'name' IS NULL) THEN 'links are codes 100-999 but 110, each named'
+    WHEN b ? 'other_links' AND b->'other_links' <> '"free"' THEN 'other_links is free, or not there'
+  END $$;
+
+-- A declared link (code 100 or more, but 110): the source's Kind/2 lists the code, and the target's kind is one it names. A Kind/2 whose
+-- other_links are free leaves alone the codes it does not list.
+CREATE OR REPLACE FUNCTION b2_link(s uuid, d uuid, code int) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE k text; dk text; r record; l jsonb;
+BEGIN
+  SELECT public.b2_json(n.body)->>'kind' INTO k FROM public.node n WHERE n.id = s;
+  IF k IS NULL OR NOT EXISTS (SELECT 1 FROM public.landed_kind WHERE kname = k AND spec ? 'links') THEN RETURN; END IF;
+  SELECT public.b2_json(n.body)->>'kind' INTO dk FROM public.node n WHERE n.id = d;
+  FOR r IN SELECT lk.* FROM public.landed_kind lk
+           WHERE lk.kname = k AND lk.spec ? 'links' AND lk.scope IN (
+             SELECT '00000000-0000-0000-0000-000000000001'::uuid
+             UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = s AND c.kind = 5) LOOP
+    l := r.spec->'links'->(code::text);
+    CONTINUE WHEN l IS NULL AND r.spec->>'other_links' = 'free';
+    CONTINUE WHEN l IS NOT NULL AND (NOT l ? 'to' OR coalesce(l->'to' @> to_jsonb(dk), false));
+    IF r.mode = 'refuse' THEN
+      RAISE EXCEPTION 'kind %: link % to a % is not declared for it in a scope this node is in', k, code, coalesce(dk, 'node')
+        USING ERRCODE = '23514';
+    END IF;
+    PERFORM public.b2_warn(s, r.setup, k, ARRAY['link:' || code || '>' || coalesce(dk, '-')]);
+  END LOOP;
 END$$;
 
 -- How many rights that a declaration gave on a new account's records still stand though no declaration in force names them any more: the setup
