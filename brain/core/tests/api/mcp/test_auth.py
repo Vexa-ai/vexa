@@ -91,6 +91,8 @@ for a, want in [("93.184.216.34", True), ("2606:4700::6810:84e5", True), ("10.0.
 C.add("loopback redirect: a port the client chose matches its portless registration", auth_clients.registered("http://localhost:43117/callback", ["http://localhost/callback"]))
 C.add("loopback redirect: another path does not", not auth_clients.registered("http://localhost:43117/other", ["http://localhost/callback"]))
 C.add("loopback redirect: another host does not", not auth_clients.registered("http://127.0.0.1:43117/callback", ["http://localhost/callback"]))
+for r in ("http://evil.example\\@localhost/callback", "http://u@localhost:9/callback", "http://localhost/call\nback", "http://localhost/callback\r\n", "http://localhost/callback#x"):
+    C.add("loopback redirect: %a does not, though its host and path read the same" % r, not auth_clients.registered(r, ["http://localhost/callback"]))
 C.add("https redirect: exact only", not auth_clients.registered("https://claude.ai/api/mcp/auth_callback/", ["https://claude.ai/api/mcp/auth_callback"]))
 U = "https://example.test/oauth/client"
 def doc(**kw): d = {"client_id": U, "client_name": "T", "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"], "token_endpoint_auth_method": "none"}; d.update(kw); return json.dumps(d).encode()
