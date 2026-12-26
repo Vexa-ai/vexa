@@ -14,7 +14,7 @@ class Answer:
     access: tuple[dict, ...]      # {who, may, record, moves: gains | loses}
     fit: tuple[dict, ...]         # {kind, records, misfits, why}: records people already have, against the new kinds
     in_the_way: tuple[dict, ...]  # {package, what, name, why}: with any of these, nothing can be written
-    marked: tuple[dict, ...] = () # {package, record, stage, why}: records people have that did not fit, and the stage each moves to
+    marked: tuple[dict, ...] = () # {package, record, stage, why}: records people have that did not fit, and the stage each moves to; "passed by" stays
     late: bool = False            # the answer of a write was lost, and this is a later look: what the write changed is not in it
 
 
