@@ -182,9 +182,10 @@ class InMemoryTranscriptStore(InMemoryShares, InMemoryMeetings, InMemoryRetentio
     async def retracted_segments(self, meeting_id) -> "dict[str, str]":
         return dict(self._retracted.get(int(meeting_id), {}))
 
-    async def authorize_subscribe(self, user_id, platform, native_meeting_id, member_workspaces=None) -> Optional[int]:
+    async def authorize_subscribe(self, user_id, platform, native_meeting_id, member_workspaces=None, *,
+                                  meeting_id=None) -> Optional[int]:
         on_link = [(m_id, m) for m_id, m in self._running_then_newest()
-                   if m.get("platform") == platform and m.get("native_meeting_id") == native_meeting_id
+                   if meeting_id in (None, m_id) and m.get("platform") == platform and m.get("native_meeting_id") == native_meeting_id
                    and isinstance(m.get("data"), dict) and not share_access.deleted(m["data"])]
         for m_id, m in on_link:
             if share_access.owns(m.get("user_id"), m["data"], user_id):

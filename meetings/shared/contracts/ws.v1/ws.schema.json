@@ -9,7 +9,14 @@
       "required": ["platform", "native_id"],
       "properties": {
         "platform": { "type": "string", "enum": ["google_meet", "zoom", "teams", "jitsi", "browser_session", "voice_note", "vexa_call", "upload", "discord", "nextcloud_talk"] },
-        "native_id": { "type": "string" }
+        "native_id": { "type": "string" },
+        "meeting_id": {
+          "type": ["integer", "string"],
+          "minimum": 1,
+          "maximum": 2147483647,
+          "pattern": "^[0-9]{1,10}$",
+          "description": "optional, on a subscribe: the one meeting to follow, by its id. Several meetings can share a link; without it the link names the one a bot is in, or else the newest. With it, that meeting is streamed or none is, and the ack repeats the id. An id that is no number is answered with invalid_subscribe_payload."
+        }
       }
     },
     "SubscribeRequest": {

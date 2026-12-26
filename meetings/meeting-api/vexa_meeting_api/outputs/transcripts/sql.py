@@ -331,7 +331,8 @@ class SqlAlchemyTranscriptStore(
         text = lambda v: v.decode() if isinstance(v, (bytes, bytearray)) else str(v)  # noqa: E731
         return {text(k): text(v) for k, v in (raw or {}).items()}
 
-    async def authorize_subscribe(self, user_id, platform, native_meeting_id, member_workspaces=None) -> Optional[int]:
+    async def authorize_subscribe(self, user_id, platform, native_meeting_id, member_workspaces=None, *,
+                                  meeting_id=None) -> Optional[int]:
         """Authorize a live-transcript subscribe → the meeting ROW id, or None. TWO branches:
         (a) OWNERSHIP (unchanged) — the meeting's owner may always subscribe;
         (b) MEMBERSHIP (Lane A) — any meeting BOUND (``data.workspace_id``) to a shared workspace the
@@ -339,18 +340,20 @@ class SqlAlchemyTranscriptStore(
             x-user-workspaces). The binding IS the authorization: a member of the bound workspace sees the
             feed. Native-id collisions across tenants are handled by scanning candidates and matching the
             binding, never by picking a row blindly. A link used for several meetings names the one a bot is
-            in, or else the newest, among those the caller may read whose transcript is not deleted."""
+            in, or else the newest, among those the caller may read whose transcript is not deleted. With
+            ``meeting_id`` only that row is asked about."""
         from sqlalchemy import select
 
         from vexa_meeting_api.outputs.transcripts.models import Meeting
 
         order = _running_then_newest(Meeting)
+        on_link = [Meeting.platform == platform, Meeting.platform_specific_id == native_meeting_id]
+        if meeting_id is not None:
+            on_link.append(Meeting.id == meeting_id)
         async with self._session_factory() as db:
             owned = (await db.execute(
                 select(Meeting.id, Meeting.data["artifact_deletion"]).where(
-                    owned_by(Meeting, user_id),
-                    Meeting.platform == platform,
-                    Meeting.platform_specific_id == native_meeting_id,
+                    owned_by(Meeting, user_id), *on_link,
                 ).order_by(*order)
             )).all()
             for mid, deletion in owned:
@@ -358,10 +361,7 @@ class SqlAlchemyTranscriptStore(
                     return mid  # (a) owner
             rows = (await db.execute(
                 select(Meeting.id, Meeting.data["workspace_id"], Meeting.data["transcript_viewers"],
-                       Meeting.data["artifact_deletion"]).where(
-                    Meeting.platform == platform,
-                    Meeting.platform_specific_id == native_meeting_id,
-                ).order_by(*order)
+                       Meeting.data["artifact_deletion"]).where(*on_link).order_by(*order)
             )).all()
             for mid, workspace_id, viewers, deletion in rows:
                 if share_access.deleted({"artifact_deletion": deletion}):

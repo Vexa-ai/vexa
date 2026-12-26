@@ -337,12 +337,13 @@ class TranscriptStore(Protocol):
 
     async def authorize_subscribe(
         self, user_id: int, platform: str, native_meeting_id: str,
-        member_workspaces: "Optional[set[str]]" = None,
+        member_workspaces: "Optional[set[str]]" = None, *, meeting_id: Optional[int] = None,
     ) -> Optional[int]:
         """Resolve ``(user, platform, native_id)`` → the internal ``meeting_id`` the caller may subscribe
         to, or ``None``. Two branches: OWNERSHIP (the caller owns the meeting) OR MEMBERSHIP (the meeting is
         bound — ``data.workspace_id`` — to a shared workspace in ``member_workspaces``, the caller's set).
-        Of several meetings on the link: the one a bot is in, or else the newest.
+        Of several meetings on the link: the one a bot is in, or else the newest. With ``meeting_id``: that one
+        or ``None``, never another.
         The authorization boundary (``ws_authorize_subscribe``)."""
         ...
 

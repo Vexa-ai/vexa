@@ -164,6 +164,26 @@ async def test_a_link_names_the_meeting_a_bot_is_in_before_a_newer_one(pg_store)
 
 
 @requires_pg
+async def test_a_meeting_named_by_its_id_is_that_one_or_none(pg_store):
+    store, sf = pg_store
+    shared = await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, data={"transcript_viewers": [USER_B]})
+    bound = await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, data={"workspace_id": "ws-1"})
+    later = await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE, status="active")
+    gone = await _seed_meeting(sf, user_id=USER_A, native=SHARED_NATIVE,
+                               data={"artifact_deletion": {"state": "completed"}})
+
+    async def named(reader, meeting_id, native=SHARED_NATIVE):
+        return await store.authorize_subscribe(reader, PLATFORM, native, {"ws-1"}, meeting_id=meeting_id)
+
+    for row in (shared, bound, later):
+        assert await named(USER_A, row) == row
+    assert await named(USER_B, shared) == shared and await named(USER_B, bound) == bound
+    assert await named(USER_B, later) is None
+    assert await named(USER_A, gone) is None
+    assert await named(USER_A, shared, native=A_ONLY_NATIVE) is None
+
+
+@requires_pg
 async def test_a_deleted_meeting_on_a_link_gives_way_to_one_the_reader_may_see(pg_store):
     store, sf = pg_store
     gone = {"artifact_deletion": {"state": "completed"}}

@@ -152,6 +152,39 @@ def test_ws_authorize_subscribe_rejects_unowned():
     assert len(body["errors"]) == 1
 
 
+def test_ws_authorize_subscribe_by_id_answers_with_that_meeting_or_none():
+    from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
+
+    store = InMemoryTranscriptStore()
+    link = {"platform": "google_meet", "native_meeting_id": "abc-defg-hij"}
+    older, newer = (store.seed_meeting(user_id=USER, **link) for _ in range(2))
+    foreign = store.seed_meeting(user_id=USER + 1, **link)
+    client = TestClient(create_app(store, redis=None))
+
+    def ask(**ref):
+        body = client.post("/ws/authorize-subscribe", headers=GATEWAY_HEADERS, json={"meetings": [{**link, **ref}]}).json()
+        assert len(body["authorized"]) + len(body["errors"]) == 1
+        return [int(a["meeting_id"]) for a in body["authorized"]]
+
+    assert ask() == [newer]
+    assert ask(meeting_id=older) == [older]
+    assert ask(meeting_id=foreign) == []
+    assert ask(meeting_id=older, native_meeting_id="another-link") == []
+    for bad in (None, 0, -1, True, str(older), 2**31, [older]):
+        assert ask(meeting_id=bad) == [], bad
+
+
+async def test_a_viewer_of_one_meeting_on_a_link_is_named_no_other_by_id():
+    from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
+
+    store = InMemoryTranscriptStore()
+    shared = store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="abc-defg-hij",
+                                data={"transcript_viewers": [9]})
+    later = store.seed_meeting(user_id=7, platform="google_meet", native_meeting_id="abc-defg-hij", status="active")
+    assert await store.authorize_subscribe(9, "google_meet", "abc-defg-hij", meeting_id=shared) == shared
+    assert await store.authorize_subscribe(9, "google_meet", "abc-defg-hij", meeting_id=later) is None
+
+
 async def test_a_link_used_for_two_meetings_a_viewer_may_read_names_the_newest():
     from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 
