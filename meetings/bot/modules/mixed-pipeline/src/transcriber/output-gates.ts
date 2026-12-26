@@ -11,9 +11,9 @@ export interface TimedText {
   startMs: number;
   endMs: number;
   language: string;
-  /** End within the window sent, in seconds. */
+  /** End, in seconds of audio time since the window's start. */
   relEnd: number;
-  /** Word times within the window sent, in seconds. */
+  /** Word times, in seconds of audio time since the window's start. */
   words?: TranscriptionWord[];
 }
 
@@ -39,7 +39,8 @@ function withoutNulls<T extends object>(scores: T): T {
   return Object.fromEntries(Object.entries(scores).filter(([, value]) => value !== null)) as T;
 }
 
-/** A segment in audio time, inside the window that starts at `windowStart` and is published up to `publishEnd`.
+/** A segment in audio time, inside the window that starts at `windowStart` and is published up to `publishEnd`. Its
+ *  own seconds and its words' count from the window's start.
  *  Times are optional in the answer: a segment without a length covers the window to its end. */
 export function inAudioTime(segment: TranscriptionSegment, windowStart: number, publishEnd: number, language: string): TimedText {
   const start = segment.start || 0;

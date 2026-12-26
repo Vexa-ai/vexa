@@ -40,7 +40,8 @@ export interface SttOutageOptions {
 
 export class SttOutagePolicy {
   private finalPassSince: number | undefined;
-  private abandoned = false;
+  /** The host waits no longer: the speech still owed is recorded. */
+  abandoned = false;
   /** Ends the wait of each request that sleeps before a retry. */
   private readonly sleeping = new Set<() => void>();
   private readonly missing: MissingRange[] = [];
@@ -80,12 +81,12 @@ export class SttOutagePolicy {
     for (const wake of [...this.sleeping]) wake();
   }
 
-  /** The host waits no longer: record `owed`, the windows without an answer, with `reason`. An answer that still
+  /** The host waits no longer: record `owed`, the speech without an answer, with `reason`. An answer that still
    *  comes is published; a later failure is not recorded again. */
   abandon(reason: string, owed: Omit<MissingRange, 'reason'>[]): void {
     if (this.abandoned) return;
     this.abandoned = true;
-    this.missing.push(...owed.filter((range) => range.endMs > range.startMs).map((range) => ({ ...range, reason })));
+    this.missing.push(...owed.filter((range) => range.endMs > range.startMs).map(({ speakerName, startMs, endMs }) => ({ speakerName, startMs, endMs, reason })));
   }
 
   /** A window was given up. Reported, and recorded by capture time, with the refusal's kind and HTTP status,
@@ -99,7 +100,10 @@ export class SttOutagePolicy {
     const reason = bound
       ? `held-audio bound (${bound.maxMs / 1000}s) passed while stt refused the window (${fault})`
       : `stt refused the window past the final-pass deadline (${fault})`;
-    this.missing.push({ speakerName: label, startMs, endMs, reason });
+    // A turn's last request carries the audio of the one before: both given up are one gap.
+    const before = this.missing.find((gap) => gap.speakerName === label && gap.startMs < endMs && startMs < gap.endMs);
+    if (before) Object.assign(before, { startMs: Math.min(before.startMs, startMs), endMs: Math.max(before.endMs, endMs), reason });
+    else this.missing.push({ speakerName: label, startMs, endMs, reason });
   }
 
   /** Every window given up so far. */

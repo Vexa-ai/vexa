@@ -31,7 +31,7 @@ const noise = (rms: number) => (): number => (rnd() * 2 - 1) * Math.sqrt(3) * rm
 /** A square wave whose every frame has exactly this RMS. */
 const level = (rms: number) => (n: number): number => (n % 2 ? rms : -rms);
 
-type Answer = (sec: number) => Record<string, unknown>;
+type Answer = (sec: number, request: number) => Record<string, unknown>;
 const TEXT = 'good morning everyone';
 const spoken: Answer = (sec) => ({ text: TEXT, language: 'en', duration: sec, segments: [{ text: TEXT, start: 0, end: sec }] });
 const empty: Answer = (sec) => ({ text: '', language: 'en', duration: sec, segments: [] });
@@ -39,15 +39,16 @@ const cutOverSilence: Answer = (sec) => ({ text: '', language: 'en', duration: s
 const music: Answer = (sec) => ({ text: '[Music]', language: 'en', duration: sec, segments: [{ text: '[Music]', start: 0, end: sec }] });
 const published: unknown[] = [];
 
-/** One source speaks `signal` for `sec` seconds; every request is answered by `answer`. */
-async function call(signal: (n: number) => number, sec: number, answer: Answer) {
-  let now = 0;
+/** One source speaks `signal` for `sec` seconds; every request is answered by `answer`. With `askAt`, one is asked
+ *  for that many seconds in; `giveUp` ends the host's wait before the lane is disposed. */
+async function call(signal: (n: number) => number, sec: number, answer: Answer, { askAt = 0, giveUp = false, buffer = {} } = {}) {
+  let now = 0, requests = 0;
   const segments: TeamsCsrcTranscriptSegment[] = [];
   const pipe = new TeamsCsrcGmeetPipeline({
     lookbackMs: 0, flickerHoldMs: 0, onsetGapMs: 1000,
-    buffer: { scheduleSubmissions: false, now: () => now },
+    buffer: { scheduleSubmissions: false, now: () => now, ...buffer },
     onSegment: (s) => { segments.push(s); published.push([s.text, s.startMs, s.endMs, s.completed]); },
-    transcribe: async (pcm) => answer(pcm.length / SR) as never,
+    transcribe: async (pcm) => answer(pcm.length / SR, ++requests) as never,
   });
   pipe.recordTransportEvent({ csrc: 301, active: true, tMs: 0 });
   for (let n = 0; n < Math.round((sec * SR) / FRAME); n++) {
@@ -55,9 +56,11 @@ async function call(signal: (n: number) => number, sec: number, answer: Answer) 
     for (let k = 0; k < FRAME; k++) f[k] = signal(n * FRAME + k);
     now = (n * FRAME / SR) * 1000;
     pipe.feedMixedAudio(f, now);
+    if (askAt && n === Math.round((askAt * SR) / FRAME)) await pipe.requestTranscription(301, true);
   }
   now += 1000;
-  await pipe.requestTranscription(301, true);
+  if (!askAt) await pipe.requestTranscription(301, true);
+  if (giveUp) pipe.abandon('the host waits no longer');
   await pipe.dispose();
   return { texts: segments.filter((s) => s.completed && s.text.trim()).map((s) => s.text), missing: pipe.missingRanges(), levels: pipe.audioLevels() };
 }
@@ -78,6 +81,15 @@ async function call(signal: (n: number) => number, sec: number, answer: Answer) 
   check('a voice whose text was cut as over silence is reported with that reason',
     r.missing.length === 1 && r.missing[0].reason === CUT, JSON.stringify(r.missing));
   check('… and its seconds are counted', r.levels.overSilenceSec >= 3, JSON.stringify(r.levels));
+}
+{
+  const firstOnly: Answer = (sec, request) => (request === 1 ? spoken : empty)(sec, request);
+  const r = await call(speech(0.05), 8, firstOnly, { askAt: 4 });
+  check('a last answer with no text keeps the text before it', r.texts.length > 0 && r.texts.every((t) => t === TEXT), JSON.stringify(r.texts));
+  check('… and the voice after that text is reported',
+    r.missing.length === 1 && r.missing[0].reason === NO_TEXT && Math.abs(r.missing[0].startMs - 4000) < 600 && Math.abs(r.missing[0].endMs - 8000) < 600, JSON.stringify(r.missing));
+  const given = await call(speech(0.05), 8, firstOnly, { askAt: 4, giveUp: true });
+  check('… once, when the host waits no longer', given.missing.length === 1 && given.missing[0].reason === 'the host waits no longer', JSON.stringify(given.missing));
 }
 {
   const r = await call(noise(0.05), 4, empty);

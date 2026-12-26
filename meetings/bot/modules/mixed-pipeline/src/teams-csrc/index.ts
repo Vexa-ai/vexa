@@ -9,8 +9,8 @@ export type { TeamsCsrcTranscriptSegment } from './transcript-rows.js';
 export { TeamsCsrcChannelizer } from './channelizer.js';
 export type { TeamsCsrcChannelizerHealth, TeamsCsrcChannelizerOptions, TeamsCsrcVirtualFrame } from './channelizer.js';
 
-export { spanFitsCsrcOwnership } from './ownership.js';
-export type { CsrcOwnershipInterval } from './ownership.js';
+export { ownershipMisfit } from './ownership.js';
+export type { CsrcOwnershipInterval, OwnershipMisfit, TurnAudio } from './ownership.js';
 
 export { detectTeamsWordContest, markTeamsWordContests } from './contested-words.js';
 export type {

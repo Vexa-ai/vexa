@@ -27,7 +27,7 @@ mixed-pipeline/
       chunked-transcriber.ts      wires the parts; the host-facing surface
       callbacks.ts                what the host gives the lane and what it gets back (types)
       settings.ts                 every tuning number, its environment variable and default, in one table
-      audio-ring.ts               the last two minutes of audio; exact spans are cut from it
+      audio-ring.ts               the last two minutes of audio; exact spans are cut from it, each with its times
       turn.ts                     a turn and what is remembered about it; the queue's items
       heartbeat.ts                once a second: what the open turn needs (tick, roll, nothing)
       missed-edge.ts              audible audio with no turn open: when to open one without a boundary
@@ -103,7 +103,7 @@ Each folder's tests are in its own `tests/`. All are offline: an injected cut so
 
 | Test | In | Proves |
 |---|---|---|
-| `confirm-loop.golden.test.ts`, `pending-stability.test.ts`, `never-lose-tail.test.ts`, `ending-context.smoke.test.ts`, `gap-reclaim.test.ts`, `priority.smoke.test.ts`, `concurrency.smoke.test.ts` | `transcriber/tests/` | the confirm loop and the queue |
+| `confirm-loop.golden.test.ts`, `pending-stability.test.ts`, `never-lose-tail.test.ts`, `stop-mid-turn.test.ts`, `silence-not-captured.test.ts`, `ending-context.smoke.test.ts`, `gap-reclaim.test.ts`, `priority.smoke.test.ts`, `concurrency.smoke.test.ts` | `transcriber/tests/` | the confirm loop and the queue |
 | `missing-window.test.ts`, `deaf-lane.test.ts`, `text-only-stt.smoke.test.ts` | `transcriber/tests/` | refused windows and missing ranges |
 | `hallucination-gate.test.ts`, `hallucinations-are-subset.test.ts` | `transcriber/tests/` | the gate and its phrase list |
 | `lane-settings.test.ts` | `transcriber/tests/` | a setting is read when the lane starts, not when the module loads |

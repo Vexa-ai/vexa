@@ -1,0 +1,1 @@
+- **Jitsi: words after a pause are published once, at their own time.** Silence is not captured, and the words after a pause inside a turn were given a time earlier by the length of the pause. The turn then went on from that early time, so speech that was already published could be transcribed and published again.

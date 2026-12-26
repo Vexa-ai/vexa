@@ -1,0 +1,1 @@
+- **Jitsi: the last words before the bot leaves are transcribed.** When the bot was stopped while somebody spoke, the words after the last draft were never sent to speech-to-text. The open turn now ends where its audio does, and speech that gets no text there is listed as a gap of the transcript.
