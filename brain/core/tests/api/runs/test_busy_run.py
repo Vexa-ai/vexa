@@ -7,6 +7,7 @@ schedule. Run for real in the worker (Queue.run_held, guard, run, step, schedule
   end      the item's end refused for now: asked again, so the run is not made twice
   claim    an item claimed and not read now: given back at once
   step     a step's own reads, a hop included: the step is run again, and writes once
+  locks    a step's write while a release of packages keeps the brain-wide locks: made again until it is taken, once
   outside  a request's checks before it is sent and after it came back: asked again, and sent once
   again    items queued once more after a right was added: a pass cut off halfway is done again under the same keys
   slots    a schedule's listing, its place and its state after a restart: the same share of the same slot later
@@ -264,6 +265,28 @@ def twice(me, nid, *rest): steps.act(me, [{"op": "fact", "node": nid, "body": {"
 w.set_field = twice; st.busy, st.after = {CARD: 1}, {CARD: 1}
 with quiet(): w.run_held(c, None)
 check("step: one that already wrote is not run again", st.log == [(CARD, "kept")] and [x["state"] for x in st.runs()] == ["failed"], (st.log, st.runs()))
+
+# a step's write while another write keeps a brain-wide lock
+CLOCK = [0.0]
+def slept(s): CLOCK[0] += s
+for name, free_at, want, how in (("55 s", 55, [(CARD, "x")], "done"), ("90 s", 90, [(CARD, "x")], "done"), ("for ever", 1e9, [], "failed")):
+    st, w = world([NOTE]); c = item(st); real = st.write; CLOCK[0] = 0.0
+    def locked(caller, ops, pre=None, post=None):
+        if caller == ME and CLOCK[0] < free_at: CLOCK[0] += 3; raise Fail(503, "another write kept a brain-wide write lock for 3 s: retry", reason="lock_wait")
+        return real(caller, ops, pre, post)
+    st.fake.write = locked; stand_in(st.fake)
+    was = steps.time; steps.time = types.SimpleNamespace(monotonic=lambda: CLOCK[0], sleep=slept, time=was.time)
+    with quiet(): w.run_held(c, None)
+    steps.time = was
+    check("locks: kept %s: the run is %s, its write made %d time(s), and the item ended once" % (name, how, len(want)),
+          st.log == want and [x["state"] for x in st.runs()] == [how] and len(st.done) == 1 and CLOCK[0] < 130, (st.log, st.runs(), st.done, CLOCK))
+st, w = world([NOTE]); c = item(st); tried = []
+def other(caller, ops, pre=None, post=None):
+    if caller == ME: tried.append(1); raise Fail(503, "a conflicting write ran", reason="deadlock")
+    return Store.write(st, caller, ops, pre, post)
+st.fake.write = other; stand_in(st.fake)
+with quiet(): w.run_held(c, None)
+check("locks: another refusal for now is not tried again here", len(tried) == 1 and [x["state"] for x in st.runs()] == ["failed"], (tried, st.runs()))
 
 # what reaches outside is sent once
 st, w = world([NOTE]); sent = []; w.check_grant = lambda *a: st.refuse("grant"); w.newest = lambda *a, **k: st.refuse("answered")

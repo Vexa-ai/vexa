@@ -3176,8 +3176,9 @@
   },
   "core/api/records/releases.py": {
    "account": 2,
-   "ask": 5,
-   "asked": 4,
+   "ask": 8,
+   "asked": 6,
+   "changes": 1,
    "context": 5,
    "hold": 1,
    "join": 3,
@@ -3186,8 +3187,9 @@
    "never": 1,
    "package": 2,
    "primary": 2,
-   "release": 11,
-   "takes": 3
+   "release": 15,
+   "takes": 3,
+   "who": 1
   },
   "core/api/records/requests.py": {
    "context": 9
@@ -3341,10 +3343,12 @@
    "page": 1
   },
   "core/api/request/time_bound.py": {
-   "context": 4,
-   "ends": 1,
+   "context": 7,
+   "ends": 3,
    "hold": 1,
    "join": 1,
+   "package": 1,
+   "release": 3,
    "takes": 1
   },
   "core/api/request/transaction.py": {
@@ -3702,7 +3706,7 @@
    "ends": 1,
    "hold": 7,
    "never": 5,
-   "release": 1,
+   "release": 2,
    "released": 1,
    "seen": 8,
    "triggers": 3,
@@ -3728,10 +3732,12 @@
    "context": 29,
    "hold": 7,
    "makes": 2,
-   "min": 1,
+   "min": 2,
    "model": 2,
    "never": 13,
    "note": 2,
+   "package": 1,
+   "release": 2,
    "row": 3,
    "rule": 2,
    "seen": 17,
@@ -4958,12 +4964,14 @@
   "core/sql/packages/tools.sql": {
    "ask": 1,
    "ends": 1,
-   "hold": 7,
-   "join": 1,
+   "hold": 15,
+   "join": 2,
    "makes": 1,
    "min": 1,
    "moved": 2,
-   "never": 3,
+   "never": 4,
+   "plan": 1,
+   "row": 2,
    "token": 1,
    "watch": 1,
    "who": 1
@@ -5527,12 +5535,27 @@
    "stage": 11,
    "who": 4
   },
+  "core/sql/steps/129.sql": {
+   "changes": 1,
+   "hold": 7,
+   "join": 1,
+   "never": 1,
+   "row": 2
+  },
   "core/sql/steps/13.sql": {
    "hold": 1,
    "install": 3,
    "min": 1,
    "plan": 3,
    "test": 1
+  },
+  "core/sql/steps/130.sql": {
+   "changes": 1,
+   "ends": 1,
+   "never": 2,
+   "row": 1,
+   "short": 1,
+   "who": 1
   },
   "core/sql/steps/14.sql": {
    "changes": 1,
