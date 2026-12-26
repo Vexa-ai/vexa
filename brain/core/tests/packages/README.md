@@ -12,6 +12,7 @@ What a release brings, and when it is in force. The rules are in [`core/sql/pack
 - `release_asks_once.py`: an install asks each record once whether it fits a new kind, and answers what it did when it asked twice (`fit_asked_twice.sql`); the functions it came with keep their owner and rights (`release_before.sql`)
 - `release_checks.py`: a release goes in when nothing stands in its way, and says everything that does
 - `release_misfit_share.py`: a write in one call stops when more than a tenth of a kind's records do not fit, those nobody may mark too
+- `release_bound.py`: how long a release may take, and what waits beside it: nothing a client or an automation writes meanwhile is lost.
 - `release_whole.py`: a release compared as a whole gets the answer it got record by record (`release_one_by_one.sql`)
 - `release_written.py`: a release written in one call leaves what the API's record by record write leaves
 - `release_written_before.py`: a version that was written and never came into force does so with the next install, which says it first, with whatever others filed in it

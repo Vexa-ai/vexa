@@ -10,7 +10,7 @@ from .plain import brief
 from .ports import NAMING, Answer, NoAnswer, Refused
 from .sign_in import SignedIn
 
-WAIT = 60                  # seconds for the one answer: the brain ends every transaction at 30
+WAIT = 110                 # seconds for the one answer: longer than the brain, or what is in front of it, gives a release
 AGAIN = (2, 5, 10)         # seconds before a request the brain had no room for, or a read it did not answer, is sent again
 TOO_LONG = "bound"         # the brain's reason for a transaction that ran past its time bound
 BESIDE = "another_runs"    # the brain's reason while it takes another release: it takes one at a time

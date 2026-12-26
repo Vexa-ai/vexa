@@ -109,6 +109,7 @@ LEASE_S, RENEW_S = 60, 20.0      # everywhere: a claim holds this long and is re
 # What the core refused for now is tried again after each of these pauses (seconds): all of them while a run has not begun its steps, the
 # first BUSY_STEP for a read inside a step (tuning).
 BUSY_WAITS, BUSY_STEP = (0.5, 1.0, 2.0, 4.0, 8.0, 15.0, 30.0), 3
+LOCK_BUSY_S = 110.0   # until when a run's write is begun again while another write keeps a brain-wide lock: longer than any release may take
 BUSY_CUT_S = 60.0   # after an item busy past its last pause, how long the next items get only the first BUSY_STEP pauses (tuning)
 LIST_BUSY_TRIES = 8   # a minute apart, across slots: how often a schedule's listing may be refused for now before it is said as refused (tuning)
 FIRE_BUSY_S = 60.0   # and how long since its first refusal, at least, so an overload of seconds loses no event (tuning)

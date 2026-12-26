@@ -95,8 +95,8 @@ def db_fail(e, caller, hide=()):
     if st == "VX005": return Fail(409, first, reason="key_ambiguous")
     if st == "23505": return Fail(409, "already exists", reason="exists")
     if st in ("40P01", "40001"): return Fail(503, "a conflicting write ran at the same time: retry", reason="deadlock")   # retryable, never 500
-    if st == "55P03": return Fail(503, "waited for another write's lock until the bound (%gs): retry" % time_bound.TX_MAX_S, reason="lock_wait")
-    if st in ("57014", "25P03"): return Fail(503, "the transaction ran past the bound (%gs): retry smaller" % time_bound.TX_MAX_S, reason="bound")
+    if st == "55P03": return Fail(503, "waited for another write's lock until the bound (%gs): retry" % time_bound.most(), reason="lock_wait")
+    if st in ("57014", "25P03"): return Fail(503, "the transaction ran past the bound (%gs): retry smaller" % time_bound.most(), reason="bound")
     if st.startswith("22"): return Fail(400, first)
     return Fail(500, first)
 
