@@ -146,6 +146,8 @@ def _known_without_lookup(host: str, what: str, allow: Optional[OperatorAllowanc
 def _judged(host: str, ips: List[str], what: str, allow: Optional[OperatorAllowance]) -> List[str]:
     """The addresses a lookup of ``host`` gave, when every one may be dialled."""
     if not ips:
+        if host.rstrip(".").endswith(".internal") and not (allow and allow.admits_host(host)):
+            raise SSRFError(f"{what} cannot target internal or private networks")    # a private name: no later try finds it
         raise HostUnresolvedError(f"{what} hostname could not be resolved")
     if any(is_blocked_ip(ip) and not (allow and allow.admits_ip(ip, host=host)) for ip in ips):
         raise SSRFError(f"{what} cannot target internal or private networks")

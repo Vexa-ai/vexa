@@ -10,6 +10,7 @@ import pytest
 
 from vexa_shared import outbound_url
 from vexa_shared.outbound_url import check, lookup
+from vexa_shared.outbound_url.allowance import parse_allowance
 
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 TABLE = json.loads((CONTRACTS / "outbound-url.v1/golden/outbound-url-vectors.json").read_text())
@@ -50,6 +51,15 @@ def test_the_answer_is_the_address_that_was_checked(resolve):
 def test_a_host_with_no_address_is_told_from_an_address_that_is_refused(addresses, error):
     with pytest.raises(outbound_url.SSRFError) as refused:
         outbound_url.validate_url("https://hooks.example.com/x", lambda host: addresses)
+    assert refused.type is error
+
+
+@pytest.mark.parametrize("allowed,error", [("", outbound_url.SSRFError),
+                                           ("receiver.internal", outbound_url.HostUnresolvedError)])
+def test_a_private_name_with_no_address_is_refused_unless_the_operator_allowed_it(allowed, error):
+    with pytest.raises(outbound_url.SSRFError) as refused:
+        outbound_url.validate_url("http://receiver.internal:9000/hook", lambda host: [],
+                                  allow=parse_allowance(allowed))
     assert refused.type is error
 
 
