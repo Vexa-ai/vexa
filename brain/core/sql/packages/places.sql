@@ -25,12 +25,33 @@
 -- own (core_box), which that place alone reads. Nothing goes up, down or sideways unless somebody shares it.
 SET ROLE core_owner;
 
-CREATE TABLE core_place (id uuid PRIMARY KEY REFERENCES node ON DELETE CASCADE, keeper uuid NOT NULL UNIQUE REFERENCES node ON DELETE CASCADE);
-CREATE TABLE core_boxes (of uuid NOT NULL REFERENCES node ON DELETE CASCADE, place uuid NOT NULL REFERENCES node ON DELETE CASCADE,
-                         box uuid NOT NULL UNIQUE REFERENCES node ON DELETE CASCADE, PRIMARY KEY (of, place));
+-- Every id here is a node's. No foreign key says so, since one would put its own triggers on node: core_nodes_stay holds the nodes while a row is
+-- written, and core_place_gone takes the row away with any of them.
+CREATE TABLE core_place (id uuid PRIMARY KEY, keeper uuid NOT NULL UNIQUE);
+CREATE TABLE core_boxes (of uuid NOT NULL, place uuid NOT NULL, box uuid NOT NULL UNIQUE, PRIMARY KEY (of, place));
+CREATE TABLE core_waits (node uuid PRIMARY KEY);     -- the new nodes that wait for their filing: a row lives inside one transaction (b2_node, b2_node_filed)
 ALTER TABLE core_place ENABLE ROW LEVEL SECURITY;    -- and no policy: only the functions below read them
 ALTER TABLE core_boxes ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON core_place, core_boxes FROM PUBLIC, core_app;
+ALTER TABLE core_waits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON core_place, core_boxes, core_waits FROM PUBLIC, core_app;
+
+-- The nodes that a row names, held until the transaction ends: none of them is removed meanwhile, and one that is gone already refuses.
+CREATE FUNCTION core_nodes_stay(ids uuid[]) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE there int;
+BEGIN
+  PERFORM 1 FROM public.node n WHERE n.id = ANY (ids) ORDER BY n.id FOR KEY SHARE;
+  GET DIAGNOSTICS there = ROW_COUNT;
+  IF there <> cardinality(ids) THEN RAISE EXCEPTION 'a record that this names was removed meanwhile' USING ERRCODE = '23503'; END IF;
+END$$;
+
+-- A node that is removed takes its rows with it.
+CREATE FUNCTION core_place_gone() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  DELETE FROM public.core_boxes b WHERE b.of IN (SELECT o.id FROM gone o) OR b.place IN (SELECT o.id FROM gone o) OR b.box IN (SELECT o.id FROM gone o);
+  DELETE FROM public.core_place p WHERE p.id IN (SELECT o.id FROM gone o) OR p.keeper IN (SELECT o.id FROM gone o);
+  RETURN NULL;
+END$$;
+CREATE TRIGGER place_gone AFTER DELETE ON node REFERENCING OLD TABLE AS gone FOR EACH STATEMENT EXECUTE FUNCTION core_place_gone();
 
 -- ---- Which places there are, up and down
 -- The place itself, then every place above it, the nearest first; everyone is last.
@@ -90,6 +111,7 @@ BEGIN
   PERFORM set_config('core.caller', k::text, true);
   PERFORM public.core_node_self('{"kind": "Keeper"}');
   PERFORM set_config('core.caller', me::text, true);
+  PERFORM public.core_nodes_stay(ARRAY[here, k]);
   INSERT INTO public.core_place (id, keeper) VALUES (here, k);
   RETURN k;
 END$$;
@@ -177,7 +199,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.core_place) THEN RETURN false; END IF;
   RETURN EXISTS (SELECT 1 FROM public.landed_kind lk JOIN public.core_place p ON p.id = lk.scope WHERE lk.kname = public.b2_json(b)->>'kind');
 END$$;
-CREATE CONSTRAINT TRIGGER b2_node_filed AFTER INSERT ON node DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (public.core_kind_waits(NEW.body)) EXECUTE FUNCTION b2_node_filed();
+CREATE CONSTRAINT TRIGGER b2_node_filed AFTER INSERT ON core_waits DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION b2_node_filed();
 
 -- Whether going into these scopes may bring everyone's kinds to a record they did not hold for: some place declares kinds of its own, and one of
 -- the scopes is a collection of everyone's own.
@@ -239,6 +261,7 @@ BEGIN
       AND NOT EXISTS (SELECT 1 FROM public.link x WHERE x.src = l.src AND x.dst = b AND x.kind = l.kind);
   END IF;
   PERFORM set_config('core.caller', me::text, true);
+  PERFORM public.core_nodes_stay(ARRAY[c, here, b]);
   INSERT INTO public.core_boxes (of, place, box) VALUES (c, here, b) ON CONFLICT DO NOTHING;
   RETURN b;
 END$$;

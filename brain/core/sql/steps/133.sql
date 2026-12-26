@@ -1,9 +1,9 @@
 -- What         a release is put in force at any place, and holds there and below
--- Rows         none is written, changed or deleted by the step; two tables are made and are empty after it: no place has a keeper until
+-- Rows         none is written, changed or deleted by the step; three tables are made and are empty after it: no place has a keeper until
 --              something is put in force there
 -- Access       nobody gains or loses a right on anything that is there. New: the person who made a group may put a release in force for it, and
 --              it reaches that group and the groups inside it. What the operator puts in force goes on as before
--- Way back     a new step with the functions of step 132 and those made here dropped; the two tables may stay, closed. A group's members are then
+-- Way back     a new step with the functions of step 132 and those made here dropped; the three tables may stay, closed. A group's members are then
 --              still offered what was put in force there, and nobody files any more in a collection that every place keeps for itself; its
 --              records and what people wrote there stay, and nobody sees more than before
 -- from_sql: 5a041d856680f116
@@ -11,18 +11,36 @@
 -- locks_shared: node link
 SET ROLE core_owner;
 
-CREATE TABLE core_place (id uuid PRIMARY KEY REFERENCES node ON DELETE CASCADE, keeper uuid NOT NULL UNIQUE REFERENCES node ON DELETE CASCADE);
-CREATE TABLE core_boxes (of uuid NOT NULL REFERENCES node ON DELETE CASCADE, place uuid NOT NULL REFERENCES node ON DELETE CASCADE,
-                         box uuid NOT NULL UNIQUE REFERENCES node ON DELETE CASCADE, PRIMARY KEY (of, place));
+-- Every id here is a node's. No foreign key says so, since one would put its own triggers on node: core_nodes_stay holds the nodes while a row is
+-- written, and core_place_gone takes the row away with any of them.
+CREATE TABLE core_place (id uuid PRIMARY KEY, keeper uuid NOT NULL UNIQUE);
+CREATE TABLE core_boxes (of uuid NOT NULL, place uuid NOT NULL, box uuid NOT NULL UNIQUE, PRIMARY KEY (of, place));
+CREATE TABLE core_waits (node uuid PRIMARY KEY);     -- the new nodes that wait for their filing: a row lives inside one transaction (b2_node, b2_node_filed)
 ALTER TABLE core_place ENABLE ROW LEVEL SECURITY;    -- and no policy: only the functions below read them
 ALTER TABLE core_boxes ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON core_place, core_boxes FROM PUBLIC, core_app;
+ALTER TABLE core_waits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON core_place, core_boxes, core_waits FROM PUBLIC, core_app;
 
 DROP FUNCTION b2_check(uuid, jsonb, uuid[], jsonb, boolean);
 DROP FUNCTION core_release_at(uuid, text, text);
 DROP FUNCTION core_release_name(uuid, text[]);
 DROP FUNCTION core_release_ends(uuid, json, text);
 DROP FUNCTION core_apply(json, text, boolean, text[]);
+
+CREATE OR REPLACE FUNCTION core_nodes_stay(ids uuid[]) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE there int;
+BEGIN
+  PERFORM 1 FROM public.node n WHERE n.id = ANY (ids) ORDER BY n.id FOR KEY SHARE;
+  GET DIAGNOSTICS there = ROW_COUNT;
+  IF there <> cardinality(ids) THEN RAISE EXCEPTION 'a record that this names was removed meanwhile' USING ERRCODE = '23503'; END IF;
+END$$;
+
+CREATE OR REPLACE FUNCTION core_place_gone() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  DELETE FROM public.core_boxes b WHERE b.of IN (SELECT o.id FROM gone o) OR b.place IN (SELECT o.id FROM gone o) OR b.box IN (SELECT o.id FROM gone o);
+  DELETE FROM public.core_place p WHERE p.id IN (SELECT o.id FROM gone o) OR p.keeper IN (SELECT o.id FROM gone o);
+  RETURN NULL;
+END$$;
 
 CREATE OR REPLACE FUNCTION core_keeper_id(place uuid) RETURNS uuid LANGUAGE plpgsql IMMUTABLE STRICT SET search_path = pg_catalog, pg_temp AS $$
 DECLARE h bytea := substring(sha256(convert_to('4f6b1f6e-6c1a-4c55-9a0b-1d2b7e7c0b12:keeper:' || place::text, 'UTF8')) from 1 for 16);
@@ -402,7 +420,7 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     PERFORM public.b2_check(OLD.id, jsonb_build_object('kind', public.b2_json(OLD.body)->>'kind'), '{}', NULL, true);   -- leaving a frozen kind is an edit too
   END IF;
-  IF TG_OP = 'INSERT' AND public.core_kind_waits(NEW.body) THEN RETURN NULL; END IF;     -- b2_node_filed asks
+  IF TG_OP = 'INSERT' AND public.core_kind_waits(NEW.body) THEN INSERT INTO public.core_waits (node) VALUES (NEW.id); RETURN NULL; END IF;     -- b2_node_filed asks
   PERFORM public.b2_check(NEW.id, public.b2_json(NEW.body), '{}',
                           CASE WHEN TG_OP = 'UPDATE' THEN coalesce(public.b2_json(OLD.body), '{}') END);
   RETURN NULL;
@@ -410,7 +428,8 @@ END$$;
 
 CREATE OR REPLACE FUNCTION b2_node_filed() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  PERFORM public.b2_check(n.id, public.b2_json(n.body), '{}') FROM public.node n WHERE n.id = NEW.id;
+  PERFORM public.b2_check(n.id, public.b2_json(n.body), '{}') FROM public.node n WHERE n.id = NEW.node;
+  DELETE FROM public.core_waits w WHERE w.node = NEW.node;
   RETURN NULL;
 END$$;
 
@@ -568,6 +587,7 @@ BEGIN
   PERFORM set_config('core.caller', k::text, true);
   PERFORM public.core_node_self('{"kind": "Keeper"}');
   PERFORM set_config('core.caller', me::text, true);
+  PERFORM public.core_nodes_stay(ARRAY[here, k]);
   INSERT INTO public.core_place (id, keeper) VALUES (here, k);
   RETURN k;
 END$$;
@@ -685,6 +705,7 @@ BEGIN
   SELECT n.id INTO b FROM public.core_node_key('box:' || c, said) n;
   IF here <> k AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = here AND l.dst = b AND l.kind = 3) THEN INSERT INTO public.link (src, dst, kind) VALUES (here, b, 3); END IF;
   PERFORM set_config('core.caller', me::text, true);
+  PERFORM public.core_nodes_stay(ARRAY[c, here, b]);
   INSERT INTO public.core_boxes (of, place, box) VALUES (c, here, b) ON CONFLICT DO NOTHING;
   RETURN b;
 END$$;
@@ -1718,6 +1739,7 @@ BEGIN
 END$$;
 
 CREATE TRIGGER a_box_first BEFORE INSERT ON link FOR EACH ROW WHEN (NEW.kind = 5) EXECUTE FUNCTION core_box_first();
-CREATE CONSTRAINT TRIGGER b2_node_filed AFTER INSERT ON node DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (public.core_kind_waits(NEW.body)) EXECUTE FUNCTION b2_node_filed();
+CREATE CONSTRAINT TRIGGER b2_node_filed AFTER INSERT ON core_waits DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION b2_node_filed();
+CREATE TRIGGER place_gone AFTER DELETE ON node REFERENCING OLD TABLE AS gone FOR EACH STATEMENT EXECUTE FUNCTION core_place_gone();
 GRANT EXECUTE ON FUNCTION core_place_reader(uuid), core_box(uuid), core_box_read(uuid), core_may_publish(uuid), core_kind_waits(text) TO core_app;
 GRANT EXECUTE ON FUNCTION core_apply(json, text, boolean, text[], uuid) TO core_app;

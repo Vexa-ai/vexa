@@ -4,7 +4,7 @@
 --              read the automations that a group's own release put in force, and file their runs; each acts as the identity of that release
 -- Way back     a new step with the functions of step 133, and the six made here dropped. The automations of groups then stop; what they wrote
 --              stays, and so does what waits in the queue, which is refused when it is claimed
--- from_sql: 1cc1fcb83a7de032
+-- from_sql: 539df5f31cb653e4
 -- compat_min: 56
 SET ROLE core_owner;
 
@@ -258,6 +258,7 @@ BEGIN
       AND NOT EXISTS (SELECT 1 FROM public.link x WHERE x.src = l.src AND x.dst = b AND x.kind = l.kind);
   END IF;
   PERFORM set_config('core.caller', me::text, true);
+  PERFORM public.core_nodes_stay(ARRAY[c, here, b]);
   INSERT INTO public.core_boxes (of, place, box) VALUES (c, here, b) ON CONFLICT DO NOTHING;
   RETURN b;
 END$$;

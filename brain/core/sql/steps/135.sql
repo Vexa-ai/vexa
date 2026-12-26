@@ -2,7 +2,7 @@
 -- Rows         none is written, changed or deleted by the step
 -- Access       nobody gains or loses a right. A release that would have let everybody with the package see records filed earlier is refused
 -- Way back     a new step with core_apply_here of step 134, and core_release_apart dropped
--- from_sql: 0116534446f34da7
+-- from_sql: 8b53fffad56ce9a3
 -- compat_min: 56
 SET ROLE core_owner;
 

@@ -9,8 +9,9 @@
   8 a person in several places that each keep their own of a collection says which; without that the answer names them
   9 what is filed in a collection that a place above shares fits the kind of that place too; a new record is met with the kind that holds where it is filed
   10 a package is ended whoever uses it in a place below
-  11 what a person may do across places: file with a colleague, with a stranger, from outside; and whom one can leave a record to"""
-import os, sys
+  11 what a person may do across places: file with a colleague, with a stranger, from outside; and whom one can leave a record to
+  12 a place and a box go with any node they name, and no such node is removed while a row that names it is written"""
+import os, sys, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from any_depth import ALL_CHANGES, limits_text, package
@@ -218,6 +219,30 @@ def main():
     goes, sees_it = w.person(9993, J({"kind": "Person", "name": "goes"})), w.person(9994, J({"kind": "Person", "name": "sees"})); R = group(goes, "seen"); w.link(goes, goes, R, MEMBER)
     a = ask(goes, R, package("Seen", "Seen")); w.link(goes, sees_it, R, 2); erase(w, goes); C.add("11 a group that somebody else could see stays when its maker is erased", well(a) and w.one("SELECT count(*) FROM node WHERE id = %s", (R,)) == 1, a)
     C.add("11 but no kind holds of a setup that is gone", w.one("SELECT count(*) FROM landed_kind k WHERE NOT EXISTS (SELECT 1 FROM node n WHERE n.id = k.setup)") == 0)
+    # ---- 12
+    held = lambda: (w.one("SELECT count(*) FROM core_place p WHERE NOT EXISTS (SELECT 1 FROM node n WHERE n.id = p.id) OR NOT EXISTS (SELECT 1 FROM node n WHERE n.id = p.keeper)"),
+                    w.one("SELECT count(*) FROM core_boxes b WHERE (SELECT count(*) FROM node n WHERE n.id IN (b.of, b.place, b.box)) < 3"))
+    C.add("12 no place and no box names a node that was removed, after every erase above", held() == (0, 0) and w.one("SELECT count(*) FROM core_boxes") > 0, held())
+    C.add("12 nothing waits for its filing once a transaction is over", w.one("SELECT count(*) FROM core_waits") == 0)
+    for n, col in enumerate(("of", "place", "box")):
+        three = [str(uuid.uuid4()) for _ in range(3)]
+        with w.su.transaction():                                       # bare nodes: no owner, no history, so that each goes alone
+            w.su.execute("SET LOCAL session_replication_role = replica"); w.su.execute("SELECT set_config('core.caller', %s, true)", (owner,))
+            for x in three: w.su.execute("INSERT INTO node (id, body) VALUES (%s, '{}')", (x,))
+            w.su.execute("INSERT INTO core_boxes (of, place, box) VALUES (%s, %s, %s)", three); w.su.execute("INSERT INTO core_place (id, keeper) VALUES (%s, %s)", three[:2])
+        w.su.execute("DELETE FROM node WHERE id = %s", (three[n],))
+        C.add("12 a box goes with the node its «%s» names" % col, w.one("SELECT count(*) FROM core_boxes WHERE box = %s", (three[2],)) == 0)
+        C.add("12 and a place with itself or its keeper, not with another node (%s)" % col, w.one("SELECT count(*) FROM core_place WHERE id = %s", (three[0],)) == (1 if n == 2 else 0))
+    try: w.su.execute("SELECT core_nodes_stay(ARRAY[%s, %s]::uuid[])", (P, str(uuid.uuid4()))); a = "held"
+    except psycopg.Error as e: a = e.sqlstate
+    C.add("12 a row that would name a removed node is refused", a == "23503", a)
+    with psycopg.connect(dsn("core_places_apart", "core_app", APP_PW)) as one:
+        G = group(low, "held"); one.execute("SELECT set_config('core.caller', %s, true)", (low,)); w.link(low, low, G, MEMBER)
+        one.execute("SELECT core_apply(%s::json, only_these => %s, at => %s)", (J([package("Held", "Held")]), ALL_CHANGES, G))      # its place is made here, and its transaction stays open
+        try:
+            with w.su.transaction(): w.su.execute("SET LOCAL lock_timeout = '300ms'"); w.su.execute("DELETE FROM node WHERE id = %s", (G,)); a = "removed"
+        except psycopg.Error as e: a = e.sqlstate
+        C.add("12 a group is not removed under the first release that goes in there", a == "55P03", a); one.rollback()
     finish("places-apart", C, "a place's own is its own, whatever is done beside it and to it")
 
 

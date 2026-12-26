@@ -192,7 +192,7 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     PERFORM public.b2_check(OLD.id, jsonb_build_object('kind', public.b2_json(OLD.body)->>'kind'), '{}', NULL, true);   -- leaving a frozen kind is an edit too
   END IF;
-  IF TG_OP = 'INSERT' AND public.core_kind_waits(NEW.body) THEN RETURN NULL; END IF;     -- b2_node_filed asks
+  IF TG_OP = 'INSERT' AND public.core_kind_waits(NEW.body) THEN INSERT INTO public.core_waits (node) VALUES (NEW.id); RETURN NULL; END IF;     -- b2_node_filed asks
   PERFORM public.b2_check(NEW.id, public.b2_json(NEW.body), '{}',
                           CASE WHEN TG_OP = 'UPDATE' THEN coalesce(public.b2_json(OLD.body), '{}') END);
   RETURN NULL;
@@ -202,7 +202,8 @@ CREATE TRIGGER b2_node AFTER INSERT OR UPDATE OF body ON node FOR EACH ROW EXECU
 -- A new node that waited for its filing, as it is at the end of the transaction that made it.
 CREATE FUNCTION b2_node_filed() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  PERFORM public.b2_check(n.id, public.b2_json(n.body), '{}') FROM public.node n WHERE n.id = NEW.id;
+  PERFORM public.b2_check(n.id, public.b2_json(n.body), '{}') FROM public.node n WHERE n.id = NEW.node;
+  DELETE FROM public.core_waits w WHERE w.node = NEW.node;
   RETURN NULL;
 END$$;
 
