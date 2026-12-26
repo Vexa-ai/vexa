@@ -5086,11 +5086,14 @@
    "who": 5
   },
   "core/sql/records/ends.sql": {
+   "ask": 1,
+   "asked": 1,
    "ends": 3,
    "hold": 2,
    "makes": 1,
    "min": 1,
    "never": 8,
+   "row": 5,
    "seen": 1,
    "who": 4
   },
@@ -5160,7 +5163,7 @@
    "never": 5,
    "part": 2,
    "row": 1,
-   "who": 3
+   "who": 4
   },
   "core/sql/records/writers.sql": {
    "ends": 2,
@@ -5474,6 +5477,16 @@
    "waiting": 2,
    "watch": 1,
    "who": 5
+  },
+  "core/sql/steps/128.sql": {
+   "ask": 3,
+   "asked": 2,
+   "ends": 1,
+   "hold": 1,
+   "min": 1,
+   "never": 1,
+   "row": 6,
+   "who": 3
   },
   "core/sql/steps/13.sql": {
    "hold": 1,
