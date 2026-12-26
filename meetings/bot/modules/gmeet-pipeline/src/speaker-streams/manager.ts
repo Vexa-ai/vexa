@@ -816,7 +816,7 @@ export class SpeakerStreamManager {
         // The FINAL re-transcription came back empty (VAD/Whisper drift), but we
         // already showed good text as pending. Finalize THAT instead of dropping
         // the turn — the "pending then lost" loss. emitSegment self-guards.
-        if (buffer.lastTranscript) this.emitSegment(buffer, buffer.lastTranscript);
+        if (buffer.lastTranscript) this.emitLastTranscript(buffer);
         else this.markVoiceWithoutText(buffer, buffer.confirmedSamples + buffer.answerSamples);
         this.fullReset(buffer, buffer.lastTranscript ? 'transcribed' : 'no-speech');
       }
@@ -831,7 +831,7 @@ export class SpeakerStreamManager {
       if (buffer.idleSubmitted) {
         // The FINAL submit hallucinated, but earlier pending text was clean —
         // finalize the last good text rather than losing the whole turn.
-        if (buffer.lastTranscript) this.emitSegment(buffer, buffer.lastTranscript);
+        if (buffer.lastTranscript) this.emitLastTranscript(buffer);
         else this.markVoiceWithoutText(buffer, buffer.confirmedSamples + buffer.answerSamples, trimmed);
         this.fullReset(buffer, buffer.lastTranscript ? 'transcribed' : 'no-speech');
       }
@@ -954,21 +954,28 @@ export class SpeakerStreamManager {
 
     const buffer = this.buffers.get(speakerId);
     if (buffer) {
-      const held = this.unconfirmedSamples(buffer);
-      if (held > 0 && buffer.lastTranscript) {
-        this.emitSegment(buffer, buffer.lastTranscript);
-        this.account(buffer, 'transcribed', held);
-      } else if (held > 0) {
-        this.account(buffer, 'dropped', held, buffer.inFlight ? 'removed while its request was still in flight'
-          : 'removed with untranscribed audio');
-      }
-      // Finalize any still-outstanding pending draft (emitSegment above may have cleared it; if
-      // not — e.g. no unconfirmed audio remained — this confirms it so no completed:false dangles).
-      this.finalizePendingDraft(buffer);
+      this.leaveUnanswered(buffer, buffer.inFlight ? 'removed while its request was still in flight'
+        : 'removed with untranscribed audio');
       if (this.routes.get(buffer.routeKey) === buffer) this.routes.delete(buffer.routeKey);
     }
 
     this.buffers.delete(speakerId);
+  }
+
+  /** A buffer goes while it may still hold audio: its last transcript is published for the audio it heard, and
+   *  the rest is recorded as missing for `reason`, unless it is silence after that text. */
+  private leaveUnanswered(buffer: SpeakerBuffer, reason: string): void {
+    const held = this.unconfirmedSamples(buffer);
+    if (held > 0) {
+      const heardTo = buffer.lastTranscript ? this.heardTo(buffer) : buffer.confirmedSamples;
+      const rest = buffer.totalSamples - heardTo;
+      const silent = rest < held && rms(this.windowAudio(buffer, buffer.totalSamples).subarray(held - rest)) < this.silenceRmsThreshold;
+      if (buffer.lastTranscript) this.emitSegment(buffer, buffer.lastTranscript, heardTo);
+      this.account(buffer, 'transcribed', held - rest);
+      this.account(buffer, silent ? 'no-speech' : 'dropped', rest, reason);
+    }
+    // A draft still open here (no unconfirmed audio remained) is confirmed, so no completed:false dangles.
+    this.finalizePendingDraft(buffer);
   }
 
   /** Throw away everything held of one publication-order group (a channel's turns): its audio, its unconfirmed
@@ -1034,8 +1041,8 @@ export class SpeakerStreamManager {
         const from = new Date(b.windowStartMs).toISOString(), to = new Date(this.audioEndMs(b)).toISOString();
         log(`[SpeakerStreams] [AUDIO-UNTRANSCRIBED] ${speakerInLog(b.speakerName)} ${from}–${to} (${(held / this.sampleRate).toFixed(1)}s) ` +
             `— STT did not answer before the lane closed (${b.finalFailures} failed attempt(s))`, 'error');
-        this.account(b, 'dropped', held, 'untranscribed when the lane closed');
       }
+      this.leaveUnanswered(b, 'untranscribed when the lane closed');
     }
     this.routes.clear();
     const held = this.held; this.held = [];
@@ -1154,14 +1161,14 @@ export class SpeakerStreamManager {
     if (this.isShortStretch(buffer) && (this.hasText(buffer) || !this.hasVoice(this.windowAudio(buffer, buffer.totalSamples)))) {
       log(`[SpeakerStreams] [SHORT-SKIP] ${speakerInLog(buffer.speakerName)} ${(held / this.sampleRate).toFixed(1)}s final window (${why}) ` +
           `under ${this.tuningOf(buffer).minFinalAudioSec}s — not submitting (${this.hasText(buffer) ? 'it has text already' : 'no voice in it'})`);
-      if (buffer.lastTranscript) this.emitSegment(buffer, buffer.lastTranscript);
+      if (buffer.lastTranscript) this.emitLastTranscript(buffer);
       this.finalizePendingDraft(buffer);
       this.fullReset(buffer, buffer.lastTranscript ? 'transcribed' : 'short');
       return;
     }
     buffer.idleSubmitted = true;
     if (!(await this.submitBuffer(buffer))) {
-      if (buffer.lastTranscript) this.emitSegment(buffer, buffer.lastTranscript);
+      if (buffer.lastTranscript) this.emitLastTranscript(buffer);
       this.finalizePendingDraft(buffer);
       this.fullReset(buffer, buffer.lastTranscript ? 'transcribed' : 'no-speech');
     }
@@ -1574,9 +1581,7 @@ export class SpeakerStreamManager {
         return;
       }
       if (!buffer.inFlight) {
-        if (buffer.lastTranscript) {
-          this.emitSegment(buffer, buffer.lastTranscript);
-        }
+        if (buffer.lastTranscript) this.emitLastTranscript(buffer);
         log(`[SpeakerStreams] Idle cleanup for ${speakerInLog(buffer.speakerName)} (${(idleMs/1000).toFixed(1)}s idle)`);
         this.fullReset(buffer, buffer.lastTranscript ? 'transcribed' : 'no-speech');
         return;
@@ -1621,7 +1626,7 @@ export class SpeakerStreamManager {
         // transcript we have to prevent monolith segments (e.g. 120s+ buffer).
         if (buffer.lastTranscript) {
           log(`[SpeakerStreams] Hard cap force-flush for ${speakerInLog(buffer.speakerName)} (${totalSec.toFixed(1)}s > ${tuning.maxBufferDuration}s, no confirmation)`);
-          this.emitSegment(buffer, buffer.lastTranscript);
+          this.emitLastTranscript(buffer);
         }
         this.fullReset(buffer, buffer.lastTranscript ? 'transcribed' : 'no-speech');
         return;
@@ -1776,6 +1781,14 @@ export class SpeakerStreamManager {
     this.clearStaleDraft(buffer, buffer.windowStartMs);
   }
 
+  /** The window closes with no better text than its last transcript: publish that for the audio it heard. A
+   *  voice after that audio got no text and is recorded as missing. */
+  private emitLastTranscript(buffer: SpeakerBuffer): void {
+    const heardTo = this.heardTo(buffer);
+    this.emitSegment(buffer, buffer.lastTranscript, heardTo);
+    this.markVoiceInRange(buffer, heardTo, buffer.totalSamples, VOICE_WITHOUT_TEXT);
+  }
+
   /**
    * Reconcile the outstanding pending draft after a confirmed emit at `confirmedStartMs`.
    * If the draft was published under a DIFFERENT id, emit an empty pending to drop that stale
@@ -1921,6 +1934,12 @@ export class SpeakerStreamManager {
     return buffer.lastTranscriptEndSample + slack >= buffer.totalSamples;
   }
 
+  /** Buffered-sample index up to which `lastTranscript` heard the audio. */
+  private heardTo(buffer: SpeakerBuffer): number {
+    return this.lastTranscriptCoversBuffer(buffer) ? buffer.totalSamples
+      : Math.max(buffer.confirmedSamples, buffer.lastTranscriptEndSample ?? buffer.totalSamples);
+  }
+
   /** End (ms) of the buffered audio: from the last frame's own stamp for a callback-stamped feeder,
    *  from the gapless window for every other feeder. */
   private audioEndMs(buffer: SpeakerBuffer): number {
@@ -2042,13 +2061,15 @@ export class SpeakerStreamManager {
     const cut = Math.min(buffer.capCutSample ?? buffer.totalSamples, buffer.totalSamples);
     buffer.capCutSample = undefined;
     let text = (transcript || '').trim();
+    let heardTo = cut;
     if (!text || this.junk(buffer, text)) {
       const withinCut = buffer.lastTranscriptEndSample !== undefined && buffer.lastTranscriptEndSample <= cut;
       text = withinCut ? buffer.lastTranscript : '';
+      if (text) heardTo = Math.max(buffer.confirmedSamples, buffer.lastTranscriptEndSample!);
     }
     const startMs = buffer.windowStartMs;
     if (text && !this.junk(buffer, text) && text !== buffer.lastConfirmedText && this.onSegmentConfirmed) {
-      this.publishConfirmed(buffer, text, startMs, this.captureTimeAt(buffer, cut), `${buffer.speakerId}:${buffer.sequenceNumber}`);
+      this.publishConfirmed(buffer, text, startMs, this.captureTimeAt(buffer, heardTo), `${buffer.speakerId}:${buffer.sequenceNumber}`);
       buffer.sequenceNumber++;
       buffer.lastConfirmedText = text;
       this.clearStaleDraft(buffer, startMs);
@@ -2058,6 +2079,7 @@ export class SpeakerStreamManager {
     }
     log(`[SpeakerStreams] Hard cap finalized for ${speakerInLog(buffer.speakerName)} (${(cut / this.sampleRate).toFixed(1)}s)`);
     if (!text) this.markVoiceWithoutText(buffer, cut, transcript);
+    else this.markVoiceInRange(buffer, heardTo, cut, VOICE_WITHOUT_TEXT);
     this.account(buffer, text ? 'transcribed' : 'no-speech', Math.max(0, cut - buffer.confirmedSamples));
     buffer.confirmedSamples = cut;
     const retainedStartMs = this.captureTimeAt(buffer, cut);
