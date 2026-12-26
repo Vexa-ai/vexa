@@ -50,6 +50,7 @@ class TaskTest(unittest.TestCase):
         self.bad_link = False
         self.wide = None
         self.long_write = False
+        self.long_history, self.long_body = (), ()
 
     def permissions(self, key):
         grants = [{"holder":"group","until":None,"holder_ended":False}]
@@ -67,7 +68,9 @@ class TaskTest(unittest.TestCase):
     def handle(self, owner, msg, session):
         self.assertEqual((owner, session), ("me","session"))
         if msg["method"] == "tools/list":
-            return {"result":{"tools":[{"name":n} for n in ["rules","receipt","link_items","get_node","fails","long"]]}}
+            writes = {"properties":{"dry_run":{}, "request_id":{}}}
+            return {"result":{"tools":[dict(name=n, **({"inputSchema":writes} if n in ("receipt","link_items") else {}))
+                                       for n in ["rules","receipt","link_items","get_node","fails","long","odd"]]}}
         self.assertEqual(msg["method"], "tools/call")
         self.seen.append(msg["params"])
         name,args = msg["params"]["name"],msg["params"]["arguments"]
@@ -77,6 +80,12 @@ class TaskTest(unittest.TestCase):
             value = dict(text="private" * 3000)
         elif name == "get_node":
             value = self.read(name, **args)
+            if args["id"] in self.long_history and args.get("include") != "body":
+                value["facts"] = ["private revision" * 1200]
+            if args["id"] in self.long_body:
+                value["body"]["text"] = "x" * 16001
+        elif name == "odd":
+            value = dict(error="nothing here", reason="text of a private record")
         elif name == "rules":
             value = dict(tool=name,results=[dict(id="practice",vouched=True,body=dict(version="1",base=self.base)),
                                             dict(node="practice",results=[])])
@@ -211,7 +220,8 @@ class TaskTest(unittest.TestCase):
         for refusal in (dict(status=409, error="stale edit", reason="stale_revision", current_rev=9),
                         dict(status=409, error="stale edit", reason="stale_revision"),
                         dict(status=403, error="not allowed", reason="not_allowed")):
-            self.core.mcp.handle = lambda *a, refusal=refusal, **kw: {"result": {"isError": True, "structuredContent": refusal}}
+            self.core.mcp.handle = lambda owner, message, refusal=refusal, **kw: {"result": {"isError": True, "structuredContent": refusal}
+                if message["method"] == "tools/call" else {"tools": [dict(name="update_item", inputSchema={"properties": {"dry_run": {}}})]}}
             with self.subTest(refusal=refusal):
                 said = assignment.rpc("update_item", dict(id="a", rev=8))
                 self.assertTrue(assignment.failed)
@@ -315,6 +325,60 @@ class TaskTest(unittest.TestCase):
         self.base = "x" * 16001
         with self.assertRaisesRegex(ListenerRefused,"^context_long$"):
             self.replay(self.READS)
+
+    def test_a_long_history_is_read_by_the_body_alone(self):
+        """the subject's facts were too long to show: the task stopped although its body is short"""
+        self.long_history = ("target", "instruction")
+        turns = [self.READS[0]] + [turn for key in self.long_history
+                                   for turn in (("get_node",dict(id=key)), ("get_node",dict(id=key,include="body")))]
+        self.assertEqual(self.replay(turns + self.READS[3:] + [self.LINK, self.receipt()]), self.summary)
+        for i in (1, 3):
+            told = json.loads(self.told[i])
+            self.assertEqual(told["reason"], "answer_long")
+            self.assertIn("include body", told["error"])
+            self.assertNotIn("private", self.told[i])
+
+    def test_a_long_body_stops_the_task(self):
+        for key in ("target", "instruction"):
+            self.long_body = (key,)
+            with self.subTest(key=key), self.assertRaisesRegex(ListenerRefused, "^context_long$"):
+                self.replay_again(self.READS[:1] + [("get_node",dict(id=key)), ("get_node",dict(id=key,include="body"))])
+
+    def test_a_record_not_shown_does_not_count_as_read(self):
+        self.long_history = ("b",)
+        again = ("get_node",dict(id="b",include="body"))
+        self.assertEqual(self.replay(self.READS + [self.LINK, again, self.LINK, self.receipt()]), self.summary)
+        self.assertEqual([json.loads(self.told[i])["reason"] for i in (5, 6)], ["answer_long", "not_read"])
+
+    def test_a_read_that_failed_leaves_no_change_open(self):
+        """one refused read, nothing to change: no receipt could be saved, and the task ended with none"""
+        self.summary = "No change: current sources match."
+        for wrong in (("fails",{}), ("long",{}), ("no_tool",{}), self.receipt(version="2")):
+            with self.subTest(wrong=wrong[0]):
+                self.assertEqual(self.replay_again(self.READS + [wrong, self.receipt()]), self.summary)
+
+    def test_a_change_that_failed_is_not_unchanged(self):
+        self.summary = "No change: current sources match."
+        dry = (self.LINK[0], dict(self.LINK[1], dry_run=True))
+        with self.assertRaisesRegex(ListenerRefused, "^change_refused$"):
+            self.replay(self.READS + [dry, self.receipt()])
+        self.assertIn("without dry_run", self.told[6])
+        self.assertIn("may not end as unchanged", self.told[7])
+        self.summary = "verified link"
+        self.assertEqual(self.replay_again(self.READS + [dry, self.LINK, self.receipt()]), self.summary)
+
+    def test_a_text_that_ends_nothing_is_told_what_is_left(self):
+        self.replay(self.READS + ["end_turn", self.LINK, "end_turn", self.receipt()])
+        self.assertIn("Your text ends nothing", self.told[6])
+        self.assertIn("make the change, or start the summary", self.told[6])
+        self.assertIn("says what changed", self.told[8])
+
+    def test_the_log_holds_codes_only(self):
+        with self.assertLogs(level="WARNING") as log:
+            self.replay(self.READS + [("odd",{}), ("no_tool",{}), self.LINK, self.receipt()])
+        self.assertIn("MCP task goes on: refused", log.output[0])
+        self.assertIn("MCP task goes on: no_such_tool", log.output[1])
+        self.assertNotIn("private", str(log.output))
 
     def test_what_the_model_cost_is_on_the_task(self):
         self.core.toolsession.new_session = lambda person: "session"

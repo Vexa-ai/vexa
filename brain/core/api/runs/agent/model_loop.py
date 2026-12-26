@@ -15,6 +15,7 @@ class TryAgain(Exception):
 
 
 ANSWER_MAX = 16000      # characters of one tool answer the model is shown
+KNOWN = ("no_such_tool", "tool_failed", "answer_long", "too_early", "not_read", "receipt_wrong", "stale_revision", "not_allowed", "dry_run")
 MISTAKES_MAX = 12       # calls of one task that came to nothing; the next one stops it
 REMINDERS_MAX = 2       # times a task that ends its turn too early is asked to go on
 
@@ -116,7 +117,8 @@ def model_loop(core, identity, params, prompt, check, consent, rpc, progress, ac
                 content = as_shown(value)
         if not proposal and isinstance(value, dict) and "error" in value:
             mistakes += 1
-            logging.warning("MCP task goes on: %s", value.get("reason", "refused"))
+            reason = value.get("reason")        # a tool's own answer may hold any text here: only a code of ours is logged
+            logging.warning("MCP task goes on: %s", reason if reason in KNOWN else "refused")
             if mistakes > MISTAKES_MAX:
                 raise ListenerRefused("too_many_mistakes")
         add(call, content)

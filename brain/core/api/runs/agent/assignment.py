@@ -36,7 +36,8 @@ class Assignment:
         if str(caller) != self.me or len(results) != len(ops):
             raise ListenerRefused("changed")
         if not self.ready():
-            raise TryAgain("too_early", "Nothing was saved. Read the assigned job, its subject, the instruction and the rules first.")
+            raise TryAgain("too_early", "Nothing was saved. First read the assigned job, its subject and the instruction, each with "
+                           f"get_node and include body, and the rules with {self.policy['rules']}.")
         targets = self.effect_targets(ops, refs, results, filings)
         if not self.receipt:
             created = {str(item["id"]) for op, item in zip(ops, results, strict=True)
@@ -115,14 +116,13 @@ class Assignment:
     def rpc(self, name=None, args=None):
         """One MCP request of the model as the person: tools/list with no name, else one tool call.
 
-        An answer too long for the model is not shown to it, so what it was read for does not count as read. The job, its subject,
-        the instruction and the rules have no shorter form that counts: the task stops there.
+        An answer too long for the model is not shown to it, so nothing in it counts as read. The job, its subject and the instruction
+        have one shorter form that counts, the body alone, and the rules have none: the task stops when that form is too long.
         """
         if name is None:
             return self.core.mcp.handle(self.me, {"jsonrpc":"2.0", "id":1, "method":"tools/list"},
                                         session=self.core.AGENT.session)["result"]["tools"]
-        needed = {self.job, self.about, self.instruction}
-        before = (self.read & needed, self.version)
+        before = (set(self.read), self.version, set(self.sources), self.subject, self.private)
         self.effects = []
         value = self.run(name, args)
         size = len(as_shown(value))
@@ -130,7 +130,11 @@ class Assignment:
             return value
         if self.effects:
             return {"status":f"{name} saved its change. Its answer, {size} characters, is too long to show. Read back what you need."}
-        if (self.read & needed, self.version) != before:
+        needed = (self.read - before[0]) & {self.job, self.about, self.instruction} or self.version != before[1]
+        self.read, self.version, self.sources, self.subject, self.private = before
+        if name == "get_node" and args.get("include") != "body":
+            raise TryAgain("answer_long", too_long(name, size) + " Read it again with include body: its text alone, without its history and links.")
+        if needed:
             raise ListenerRefused("context_long")
         raise TryAgain("answer_long", too_long(name, size))
 
@@ -150,14 +154,14 @@ class Assignment:
             reply = self.core.mcp.handle(self.me, message, session=session)["result"]
         except TryAgain:
             self.effects = []
-            self.failed = True
-            self.received = False
+            self.note_failure(name)
             raise
         finally:
             del self.core.AGENT.validate_effects
         if reply["isError"] or args.get("dry_run"):
-            self.failed = True
-            self.received = False
+            self.note_failure(name)
+            if not reply["isError"]:
+                return {"error":"A dry run saves nothing. Make the call without dry_run.", "reason":"dry_run"}
             return self.refused((reply.get("structuredContent") or {}).get("reason"))
         value = reply["structuredContent"]
         if self.effects:
@@ -175,6 +179,12 @@ class Assignment:
             if key not in self.sources:
                 self.remember(key)
         return value
+
+    def note_failure(self, name):
+        """A change that was tried and not made: the task may not end as «No change» after it. A read that failed is no such try."""
+        tool = next((t for t in self.rpc() if t["name"] == name), {})
+        if name != self.policy["receipt"] and "dry_run" in (tool.get("inputSchema") or {}).get("properties", {}):
+            self.failed = True
 
     def refused(self, reason):
         """What the model is told of a call the core refused: never the core's own words, which may name what the person may not see."""
@@ -205,11 +215,19 @@ class Assignment:
                 or args.get("version") != self.version or self.saved == no_change
                 or (no_change and self.failed)):
             raise TryAgain("receipt_wrong", "The receipt was not saved. It needs this job, its practice, the version the rules gave and a "
-                           "summary of at most 400 characters. The summary starts with \"No change: \" and a reason when, and only when, "
-                           "nothing was saved and no change failed.")
+                           "summary of at most 400 characters. " + self.receipt_words())
         if no_change:
             self.verify_unchanged()
         return summary
+
+    def receipt_words(self):
+        """What the receipt's summary must say, as this run stands."""
+        if self.saved:
+            return "This task saved a change: the summary says what changed and does not start with \"No change: \"."
+        if self.failed:
+            return ("A change was tried and not made, so this task may not end as unchanged. Check the tool's schema with tools/list, make the "
+                    "change, then save the receipt.")
+        return "Nothing was saved: make the change, or start the summary with \"No change: \" and the reason."
 
     def settle(self, args, value, summary):
         """A committed write: read it back and, for the receipt, check that the job holds it."""

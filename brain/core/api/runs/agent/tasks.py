@@ -19,6 +19,7 @@ STOPPED = {
     "changed": "Model access or the selected record changed. Check both, then send this again.",
     "visibility": "The destination may have a wider audience than the sources.",
     "no_receipt": "The model ended before the task was done, twice more after it was asked to go on. Check the record, then send this again.",
+    "change_refused": "The changes the model tried were not accepted, and nothing was saved. Check the record, then send this again.",
     "answer_cut": "The model's answers were too long and were cut off. Check the record, then send this again.",
     "context_unread": "The model ended before it read the task, the record and its rules. Nothing was changed. Send this again.",
     "context_long": "The record, the instruction or the rules are too long for the model to read. Shorten them, then send this again.",
@@ -183,10 +184,11 @@ class CloudTask(CoreDoor):
             if reason == "max_tokens":
                 return "answer_cut", "Your reply was cut off. Write no long text: make one tool call at a time.", receipt
             if not assignment.ready():
-                return ("context_unread", "The task is not done. Read the assigned job, its subject, the instruction and the rules with "
-                        f"get_node and {policy['rules']}, then do what they say.", receipt)
-            return ("no_receipt", f"The task is not done until {receipt} is saved. Do what is left, then call {receipt}. When nothing needs a "
-                    "change, its summary starts with \"No change: \" and the reason.", receipt)
+                return ("context_unread", "The task is not done. Read the assigned job, its subject and the instruction, each with get_node and "
+                        f"include body, and the rules with {policy['rules']}, then do what they say.", receipt)
+            return ("change_refused" if assignment.failed and not assignment.saved else "no_receipt",
+                    f"Your text ends nothing: the task is not done until {receipt} is saved. Do what is left, then call {receipt}. "
+                    + assignment.receipt_words(), receipt)
 
         model_loop(self.core, identity, mode, binding["prompt"], check, consent, assignment.rpc,
                    lambda _: None, lambda _: None, [], search=search, unfinished=unfinished, spent=self.spent)

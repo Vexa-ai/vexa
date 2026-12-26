@@ -34,7 +34,12 @@ It is not the worker (`core/api/runs/worker.py`): the worker runs automations by
 A task has nobody to ask, so the loop answers the model itself:
 
 - a call that came to nothing (no such tool, no answer, an answer over 16,000 characters, a write to a record it has not read, a wrong
-  receipt) goes back to it with what it may do. Nothing was saved. The thirteenth such call stops the task;
+  receipt) goes back to it with what it may do. Nothing was saved, and nothing of a long answer counts as read. The thirteenth such call
+  stops the task;
+- a record's body alone counts as read. Only when the body of the job, its subject or the instruction, or the rules, is too long does the
+  task stop;
+- a task that saved nothing may end with `No change: ` and a reason, unless a change was tried and not made. A read that failed is no such
+  try;
 - a turn that ends before the receipt is saved is asked to go on, twice at most.
 
 What the person may not do stays refused, and a change that cannot be read back stops the task. Each stop has a code of its own, in the
