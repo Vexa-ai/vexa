@@ -73,7 +73,8 @@ def in_judged(entries):
 
 
 def filer(person, e):
-    """sign-in's post for the entry's write (new_account.new_entries): its `in` links, same transaction, as the Person; None without"""
+    """sign-in's post for the entry's write (new_account.new_entries): its `in` links, same transaction, as the Person; None without. The
+    node, its rights and its filing stay in one write: by that the core later tells a node a declaration made (core_account_made)"""
     return (lambda c, out: file_in(c, person, e) and None) if e.get("in") else None
 
 
@@ -260,8 +261,9 @@ RETRY_S, RETRY_MAX_S = 60, 3600      # the wait before a refused Person is tried
 
 
 def rights_all(entries, only=None):
-    """the rights the account.new and account.right declarations name, added where missing on every Person's own nodes, each Person in its
-    own transaction, as the operator calling core_account_rights (which writes as that Person). Only added. A declared node missing for a
+    """the rights the account.new and account.right declarations name, added on every Person's own nodes, each Person in its own
+    transaction, as the operator calling core_account_rights (which writes as that Person). Only added, and each right once: one that was
+    ended stays ended, and a node the Person made at a declared key gets none and is filed nowhere. A declared node missing for a
     Person (a Person node with its own group; new_account.missing_entries, one read) is written first, as at sign-in
     (new_account.new_entries: same body, rights and `in`, keyed, create-only), so an existing node is untouched and a rerun writes
     nothing; an identity that is not a Person, or has no own group, gets no node. In the same transaction, each entry's `in` links missing
