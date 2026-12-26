@@ -29,6 +29,24 @@ async def test_a_send_that_hangs_ends_at_the_deadline(monkeypatch):
     assert transport_error_category(raised.value) == "transport_timeout"
 
 
+async def test_of_a_long_answer_only_the_beginning_is_read(monkeypatch):
+    sent = 0
+
+    async def long_answer():
+        nonlocal sent
+        for _ in range(100):
+            sent += 1
+            yield b"x" * 16 * 1024
+
+    async def answers(request):
+        return httpx.Response(200, content=long_answer())
+
+    monkeypatch.setattr(http_transport, "build_pinned_transport", lambda: httpx.MockTransport(answers))
+    answer = await http_transport.pinned_transport("https://hooks.example.test/in", b"{}", {})
+    assert answer.status_code == 200
+    assert sent <= http_transport.CUSTOMER_ANSWER_BYTES // (16 * 1024) + 1
+
+
 def test_the_deadline_is_well_under_the_retry_lease():
     assert http_transport.CUSTOMER_DEADLINE_S <= DEFAULT_LEASE_SECONDS / 2
 
