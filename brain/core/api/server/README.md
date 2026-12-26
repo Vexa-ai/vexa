@@ -29,6 +29,7 @@ server/
   dev_signin.py     The stand-in sign-in of a development stand; off everywhere else
   handler.py        One HTTP request, from its first line to its answer
   outside.py        The real services behind core/api/ports.py: HTTP to the deployment's own services, the open web, Postgres
+  page_room.py      The empty room a person's page is shown in, at an address of its own
   ready.py          Whether this process may take requests, and what it says about itself
   routes.py         Every route of the API and of each origin, in one table
   sites.py          The pages: the panel, the installed web pages and the sign-in pages
