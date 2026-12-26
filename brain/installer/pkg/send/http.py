@@ -12,7 +12,7 @@ from .sign_in import SignedIn
 
 WAIT = 110                 # seconds for the one answer: longer than the brain, or what is in front of it, gives a release
 AGAIN = (2, 5, 10)         # seconds before a request the brain had no room for, or a read it did not answer, is sent again
-TOO_LONG = "bound"         # the brain's reason for a transaction that ran past its time bound
+TOO_LONG = ("bound", "lock_wait")     # the brain's reasons for a transaction that ran past a time bound, its own or while it waited for another's lock
 BESIDE = "another_runs"    # the brain's reason while it takes another release: it takes one at a time
 FREE, FREE_FOR = 2, 180    # seconds between two asks whether that one is done, and for how long it is asked
 AT_ONCE = 50               # records in one answer
@@ -35,11 +35,10 @@ class HttpBrain:
 
     def apply(self, request):
         """One POST to /v1/apply. A refusal is Refused, with the answer's `reason` and `error`; 503 is sent again, since nothing was
-        written. One that ran past the brain's time bound is sent once more only: the bound counts the wait for a connection too, so
-        a busy brain may answer so to a small request, but a request that is itself too long would run as long again and hold the
-        same locks; an answer that never came whole is NoAnswer, and request.py settles it. While the brain takes another release it is
-        asked again until that one is done, for FREE_FOR seconds, and none of these asks counts among the others."""
-        too_long, until = 0, time.monotonic() + FREE_FOR
+        written. One that ran past a time bound of the brain is not: it would run as long again and hold the same locks. An answer
+        that never came whole is NoAnswer, and request.py settles it. While the brain takes another release it is asked again until
+        that one is done, for FREE_FOR seconds, and none of these asks counts among the others."""
+        until = time.monotonic() + FREE_FOR
         if not request.get("dry_run"):
             self.held, self.brought = {}, None
         for wait in (*AGAIN, None):
@@ -47,10 +46,7 @@ class HttpBrain:
             while status == 503 and refused(status, body).reason == BESIDE and time.monotonic() < until:
                 time.sleep(FREE)
                 status, body = self.ask("POST", "/v1/apply", request)
-            if status == 503 and refused(status, body).reason == BESIDE:
-                break
-            too_long += status == 503 and refused(status, body).reason == TOO_LONG
-            if status != 503 or wait is None or too_long == 2:
+            if status != 503 or wait is None or refused(status, body).reason in (BESIDE, *TOO_LONG):
                 break
             time.sleep(wait)
         if status != 200:

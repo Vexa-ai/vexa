@@ -67,8 +67,7 @@ def main(args, brain=None):
             logged.append(how)
             took["all"] = time.monotonic() - started
             send.log(send.home(), changes, answer, how, took)
-            if code == 0:
-                send.tell("seconds: " + ", ".join("%s %.1f" % one for one in took.items()), file=sys.stderr)
+            send.tell("seconds: " + ", ".join("%s %.1f" % one for one in took.items()), file=sys.stderr)   # of a stopped one too: which part was slow
         return code
 
     def timed(name, ask, *given):

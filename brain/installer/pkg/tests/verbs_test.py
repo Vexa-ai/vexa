@@ -324,6 +324,14 @@ class Verbs(unittest.TestCase):
         self.assertRegex("".join(self.seconds), r"^seconds: compile \d+\.\d, read \d+\.\d, write \d+\.\d, all \d+\.\d\n$")
         self.assertEqual(list(self.logged()[-1]["took"]), ["compile", "read", "write"])
 
+    def test_a_stopped_request_says_its_seconds_too(self):
+        late = command.send.Refused("bound", "the transaction ran past its time bound")
+        for args, part in ((["install", *OPEN], "write"), (["try", "install", *OPEN], "look")):
+            with mock.patch.object(self.brain, "apply", side_effect=late):
+                code, out = self.run_it(*args)
+            self.assertEqual((code != 0, self.logged()[-1]["ended"]), (True, "bound"), out)
+            self.assertRegex("".join(self.seconds), r"^seconds: compile \d+\.\d, read \d+\.\d, %s \d+\.\d, all \d+\.\d\n$" % part)
+
     def test_each_request_is_one_line_in_the_log(self):
         self.run_it("install", *OPEN)
         self.run_it("install", *OPEN)

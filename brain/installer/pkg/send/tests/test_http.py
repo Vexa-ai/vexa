@@ -88,16 +88,14 @@ class OverHttp(unittest.TestCase):
         self.brain.apply({})
         self.assertEqual(len(self.server.asked), 2)
 
-    def test_a_write_that_ran_past_the_bound_is_sent_once_more_only(self):
-        bound = 503, {"reason": "bound", "error": "retry smaller"}
-        self.answers(bound, (200, WHOLE))
-        self.assertEqual(self.brain.apply({}).digest, "0")
-        self.server.asked[:] = []
-        self.answers(bound, bound, (200, WHOLE))
-        with self.assertRaises(send.Refused) as caught:
-            self.brain.apply({})
-        self.assertEqual(caught.exception.reason, "bound")
-        self.assertEqual(len(self.server.asked), 2)
+    def test_a_release_that_ran_past_a_bound_is_not_sent_again(self):
+        for reason in ("bound", "lock_wait"):
+            self.server.asked[:] = []
+            self.answers((503, {"reason": reason, "error": "retry smaller"}), (200, WHOLE))
+            with self.assertRaises(send.Refused) as caught:
+                self.brain.apply({})
+            self.assertEqual(caught.exception.reason, reason)
+            self.assertEqual(len(self.server.asked), 1)
 
     def test_a_brain_that_takes_another_release_is_asked_until_it_is_done(self):
         for name, value in (("FREE", 0), ("FREE_FOR", over_http.FREE_FOR)):
