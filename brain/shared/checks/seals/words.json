@@ -2338,7 +2338,7 @@
    "test": 5,
    "token": 2,
    "triggers": 1,
-   "who": 7
+   "who": 8
   },
   "core/api/connections/README.md": {
    "address": 1,
@@ -2413,16 +2413,16 @@
    "human": 23,
    "makes": 2,
    "min": 1,
-   "never": 15,
+   "never": 16,
    "opened": 4,
    "package": 1,
-   "page": 5,
+   "page": 8,
    "part": 1,
    "prompt": 1,
    "row": 2,
    "token": 11,
    "url": 15,
-   "who": 3
+   "who": 7
   },
   "core/api/connections/feed.py": {
    "ask": 1,
@@ -2435,7 +2435,7 @@
    "moved": 10
   },
   "core/api/connections/grants.py": {
-   "account": 59,
+   "account": 62,
    "address": 3,
    "ask": 4,
    "asked": 1,
@@ -2452,7 +2452,7 @@
    "join": 1,
    "lands": 3,
    "mail": 2,
-   "makes": 2,
+   "makes": 3,
    "never": 10,
    "opened": 2,
    "our": 7,
@@ -2467,7 +2467,7 @@
    "who": 4
   },
   "core/api/connections/hooks.py": {
-   "broker": 12,
+   "broker": 11,
    "connect": 1,
    "context": 4,
    "gate": 1,
@@ -2595,7 +2595,7 @@
    "hold": 1,
    "join": 1,
    "never": 3,
-   "page": 1,
+   "page": 3,
    "part": 1,
    "token": 1,
    "who": 2
@@ -3035,14 +3035,18 @@
   },
   "core/api/records/erase.py": {
    "account": 2,
-   "ask": 1,
+   "ask": 2,
+   "asked": 1,
+   "broker": 1,
    "connect": 1,
    "context": 2,
-   "hold": 2,
+   "ends": 1,
+   "hold": 4,
    "mcp": 1,
+   "never": 1,
    "row": 1,
    "seen": 9,
-   "takes": 1,
+   "takes": 2,
    "test": 1,
    "token": 3,
    "who": 2
@@ -3051,8 +3055,11 @@
    "budget": 5,
    "ends": 1,
    "hold": 1,
+   "install": 1,
    "makes": 1,
    "never": 3,
+   "package": 1,
+   "release": 1,
    "row": 1,
    "rule": 1
   },
@@ -3098,18 +3105,19 @@
    "seen": 3
   },
   "core/api/records/listener.py": {
-   "ask": 4,
+   "ask": 5,
    "asked": 1,
    "changes": 5,
    "connect": 8,
    "ends": 1,
-   "hold": 5,
+   "hold": 6,
    "lands": 1,
    "makes": 1,
    "mcp": 1,
    "min": 4,
    "moved": 5,
-   "never": 7,
+   "never": 8,
+   "package": 2,
    "seen": 2,
    "waiting": 6,
    "who": 1
@@ -3182,9 +3190,13 @@
   },
   "core/api/records/search.py": {
    "budget": 2,
+   "hold": 1,
+   "install": 2,
    "join": 2,
    "min": 3,
+   "package": 8,
    "page": 1,
+   "release": 3,
    "row": 8,
    "seen": 8
   },
@@ -3858,7 +3870,7 @@
    "join": 1,
    "mcp": 1,
    "never": 7,
-   "page": 1,
+   "page": 2,
    "part": 35,
    "release": 2,
    "row": 1,
@@ -3911,7 +3923,8 @@
    "sandbox": 2,
    "token": 7,
    "url": 2,
-   "waiting": 3
+   "waiting": 3,
+   "who": 1
   },
   "core/api/server/outside.py": {
    "address": 4,
@@ -3927,6 +3940,7 @@
    "min": 1,
    "never": 4,
    "our": 2,
+   "package": 1,
    "rule": 6,
    "seen": 5,
    "waiting": 1
@@ -4219,8 +4233,11 @@
   },
   "core/api/signin/own_delete.py": {
    "ends": 1,
+   "join": 1,
    "min": 1,
-   "waiting": 6
+   "never": 3,
+   "waiting": 6,
+   "who": 1
   },
   "core/api/signin/owned_people.py": {
    "account": 4,
@@ -4442,9 +4459,10 @@
    "min": 1,
    "never": 2,
    "offers": 1,
-   "package": 5,
+   "package": 6,
    "page": 1,
    "plan": 1,
+   "release": 1,
    "rule": 1,
    "takes": 3,
    "test": 18,
@@ -4571,26 +4589,31 @@
    "who": 6
   },
   "core/sql/access/joining.sql": {
-   "account": 22,
+   "account": 32,
+   "changes": 1,
    "ends": 4,
-   "hold": 2,
+   "hold": 3,
    "join": 6,
-   "row": 1,
+   "makes": 4,
+   "never": 1,
+   "row": 4,
    "rule": 4,
-   "takes": 1,
+   "takes": 2,
    "who": 2
   },
   "core/sql/access/lost-rights.sql": {
    "changes": 4,
-   "ends": 15,
+   "ends": 16,
    "hold": 1,
    "makes": 2,
    "min": 1,
    "moved": 5,
    "never": 3,
+   "package": 1,
+   "permissions": 1,
    "rule": 1,
-   "takes": 1,
-   "who": 4
+   "takes": 3,
+   "who": 5
   },
   "core/sql/access/operator.sql": {
    "account": 2,
@@ -4664,7 +4687,7 @@
    "who": 8
   },
   "core/sql/api_may.json": {
-   "account": 3,
+   "account": 4,
    "address": 1,
    "approves": 3,
    "ask": 2,
@@ -4676,13 +4699,13 @@
    "ends": 5,
    "hold": 1,
    "job": 14,
-   "join": 6,
+   "join": 7,
    "lands": 1,
    "mail": 2,
    "moved": 1,
    "never": 1,
-   "note": 111,
-   "notes": 50,
+   "note": 112,
+   "notes": 51,
    "package": 22,
    "page": 3,
    "part": 2,
@@ -4692,7 +4715,7 @@
    "rule": 12,
    "seen": 3,
    "sources": 1,
-   "takes": 114,
+   "takes": 115,
    "test": 2,
    "who": 11
   },
@@ -4736,7 +4759,8 @@
    "budget": 3,
    "email": 2,
    "hold": 1,
-   "mail": 2
+   "mail": 2,
+   "permissions": 1
   },
   "core/sql/operating/settings.sql": {
    "address": 2,
@@ -4779,29 +4803,32 @@
   },
   "core/sql/packages/README.md": {
    "ask": 2,
-   "asked": 1,
    "changes": 1,
    "hold": 1,
+   "install": 1,
    "lands": 3,
    "never": 2,
    "package": 9,
    "page": 2,
    "release": 11,
-   "takes": 1
+   "takes": 1,
+   "wants": 1
   },
   "core/sql/packages/apply.sql": {
    "ask": 4,
    "asked": 4,
    "hold": 9,
    "never": 3,
-   "package": 15,
+   "package": 18,
    "release": 2,
    "rule": 3,
+   "takes": 1,
    "who": 2
   },
   "core/sql/packages/declarations.sql": {
-   "account": 19,
+   "account": 27,
    "connect": 5,
+   "design": 1,
    "ends": 1,
    "hold": 26,
    "lands": 3,
@@ -4810,7 +4837,7 @@
    "page": 5,
    "release": 1,
    "released": 1,
-   "row": 3,
+   "row": 4,
    "rule": 25,
    "shell": 5,
    "takes": 1,
@@ -4830,8 +4857,8 @@
    "triggers": 1
   },
   "core/sql/packages/release-checks.sql": {
-   "ask": 2,
-   "asked": 2,
+   "ask": 7,
+   "asked": 5,
    "ends": 6,
    "hold": 7,
    "install": 13,
@@ -4843,7 +4870,7 @@
    "package": 29,
    "page": 1,
    "plan": 1,
-   "release": 90,
+   "release": 92,
    "row": 2,
    "seen": 7,
    "stage": 3,
@@ -4865,9 +4892,9 @@
    "rule": 3
   },
   "core/sql/packages/release.sql": {
-   "ask": 3,
-   "asked": 2,
-   "changes": 13,
+   "ask": 4,
+   "asked": 3,
+   "changes": 16,
    "ends": 7,
    "hold": 4,
    "install": 22,
@@ -4878,23 +4905,25 @@
    "never": 3,
    "package": 54,
    "part": 14,
-   "plan": 29,
-   "release": 178,
+   "plan": 30,
+   "release": 184,
    "row": 1,
+   "seen": 3,
    "stage": 20,
-   "takes": 2,
+   "takes": 3,
    "triggers": 1,
    "waiting": 2,
-   "who": 10
+   "who": 11
   },
   "core/sql/packages/tools.sql": {
    "ask": 1,
    "ends": 1,
-   "hold": 2,
+   "hold": 7,
+   "join": 1,
    "makes": 1,
    "min": 1,
    "moved": 2,
-   "never": 1,
+   "never": 3,
    "token": 1,
    "watch": 1,
    "who": 1
@@ -4943,9 +4972,11 @@
    "test": 2
   },
   "core/sql/reading/count.sql": {
+   "ask": 1,
+   "asked": 1,
    "never": 2,
    "row": 2,
-   "who": 2
+   "who": 3
   },
   "core/sql/reading/find.sql": {
    "ends": 1,
@@ -4984,9 +5015,12 @@
    "test": 1
   },
   "core/sql/reading/index-words.sql": {
+   "ask": 2,
+   "asked": 2,
    "changes": 1,
    "ends": 1,
    "hold": 3,
+   "join": 1,
    "makes": 1,
    "never": 8,
    "opened": 1,
@@ -5062,7 +5096,7 @@
    "ends": 3,
    "hold": 2,
    "moved": 2,
-   "never": 2,
+   "never": 3,
    "package": 1,
    "row": 2,
    "rule": 5,
@@ -5405,6 +5439,37 @@
    "page": 2,
    "row": 1,
    "who": 1
+  },
+  "core/sql/steps/127.sql": {
+   "account": 32,
+   "ask": 14,
+   "asked": 11,
+   "budget": 5,
+   "changes": 17,
+   "design": 1,
+   "email": 2,
+   "ends": 9,
+   "hold": 17,
+   "install": 9,
+   "join": 3,
+   "mail": 2,
+   "makes": 4,
+   "min": 1,
+   "moved": 2,
+   "never": 14,
+   "package": 47,
+   "part": 10,
+   "permissions": 2,
+   "plan": 7,
+   "release": 76,
+   "row": 8,
+   "rule": 7,
+   "seen": 3,
+   "stage": 4,
+   "takes": 7,
+   "waiting": 2,
+   "watch": 1,
+   "who": 5
   },
   "core/sql/steps/13.sql": {
    "hold": 1,
@@ -6464,12 +6529,12 @@
    "account": 2,
    "ask": 2,
    "asked": 1,
-   "changes": 4,
+   "changes": 5,
    "docs": 1,
    "ends": 1,
    "gate": 5,
    "google": 4,
-   "hold": 4,
+   "hold": 5,
    "install": 3,
    "join": 1,
    "makes": 1,
@@ -6477,10 +6542,12 @@
    "mcp": 6,
    "meet": 1,
    "moved": 1,
-   "never": 15,
+   "never": 17,
    "note": 1,
-   "package": 6,
+   "package": 7,
+   "page": 4,
    "panel": 1,
+   "part": 1,
    "product": 1,
    "release": 4,
    "row": 12,
@@ -6493,7 +6560,7 @@
    "token": 5,
    "triggers": 2,
    "wants": 1,
-   "who": 6
+   "who": 7
   },
   "shared/contracts/api.v1/golden/01-health-no-token.json": {
    "token": 1
@@ -6559,6 +6626,12 @@
   },
   "shared/contracts/api.v1/golden/29-erase-ben-erases-himself-signed-with-his-person-key.json": {
    "who": 1
+  },
+  "shared/contracts/api.v1/golden/44-put-node-from-a-page-loaded-for-the-person-signed-in-now.json": {
+   "page": 2
+  },
+  "shared/contracts/api.v1/golden/45-the-page-was-loaded-for-somebody-else-refused-session-change.json": {
+   "page": 3
   },
   "shared/contracts/api.v1/golden/mcp-01-no-token-refused-like-rest-401.json": {
    "mcp": 1,
@@ -6718,6 +6791,13 @@
    "mcp": 1,
    "min": 1
   },
+  "shared/contracts/api.v1/release.keys.json": {
+   "install": 2,
+   "makes": 1,
+   "package": 1,
+   "release": 4,
+   "test": 2
+  },
   "shared/contracts/api.v1/routes.schema.json": {
    "account": 23,
    "ask": 1,
@@ -6749,6 +6829,7 @@
    "account": 4,
    "connect": 3,
    "draft": 1,
+   "fee": 1,
    "google": 4,
    "install": 1,
    "join": 1,
@@ -9339,13 +9420,13 @@
    "install": 1
   },
   "shared/contracts/sql.v1/sql.schema.json": {
-   "account": 3,
+   "account": 4,
    "broker": 1,
    "changes": 7,
    "charge": 1,
    "context": 1,
    "ends": 5,
-   "join": 6,
+   "join": 7,
    "lands": 1,
    "moved": 1,
    "package": 8,
