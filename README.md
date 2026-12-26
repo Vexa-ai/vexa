@@ -11,7 +11,7 @@ transcripts in real time — through our API or one *you* host. Apache-2.0. (Jit
 seen with synthetic speakers, not yet with real participants — [#883](https://github.com/Vexa-ai/vexa/issues/883).)
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.15-informational.svg)](#️-status--roadmap)
+[![Version](https://img.shields.io/badge/version-1.0-informational.svg)](#️-status--roadmap)
 [![Deploy](https://img.shields.io/badge/deploy-cloud%20or%20self--hosted-success.svg)](#-quickstart)
 [![Discord](https://img.shields.io/badge/chat-Discord-5865F2.svg)](https://discord.gg/Ga9duGkVz9)
 
@@ -290,7 +290,7 @@ transcripts, meeting status and chat. See [Interactive bots](https://docs.vexa.a
 
 ## 🗺️ Status & roadmap
 
-Honest state of **Vexa 0.15** (mirrors the [status page](https://docs.vexa.ai/roadmap/status) — never aspirational):
+Honest state of **Vexa 1.0** (mirrors the [status page](https://docs.vexa.ai/roadmap/status) — never aspirational):
 
 | Capability | State |
 |---|---|
