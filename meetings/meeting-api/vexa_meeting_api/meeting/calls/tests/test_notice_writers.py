@@ -247,17 +247,19 @@ async def test_two_rooms_do_not_wait_for_each_other():
             pass
 
 
-@pytest.mark.skipif(not os.getenv("MEETING_API_TEST_DATABASE_URL"),
-                    reason="needs a real Postgres: set MEETING_API_TEST_DATABASE_URL to run")
-async def test_two_replicas_on_one_postgres_order_their_writers():
-    """Each replica has its own engine and lock object; only Postgres is between them."""
+@pytest.mark.parametrize("setting", ["MEETING_API_TEST_DATABASE_URL", "MEETING_API_TEST_POOLER_URL"])
+async def test_two_replicas_order_their_writers(setting):
+    """Each replica has its own engine and lock object; only Postgres is between them, or Postgres behind a
+    pooler in transaction mode, which may give each transaction another server connection."""
+    if not os.getenv(setting):
+        pytest.skip(f"needs a real database: set {setting} to run")
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-    from vexa_meeting_api.machinery.infra.single_flight import PgAdvisoryLock
+    from vexa_meeting_api.machinery.infra.single_flight import PgTransactionLock
 
-    engines = [create_async_engine(os.environ["MEETING_API_TEST_DATABASE_URL"]) for _ in range(2)]
+    engines = [create_async_engine(os.environ[setting]) for _ in range(2)]
     try:
-        locks = [PgAdvisoryLock(async_sessionmaker(e, expire_on_commit=False)) for e in engines]
+        locks = [PgTransactionLock(async_sessionmaker(e, expire_on_commit=False)) for e in engines]
         for _ in range(20):
             here = await _call()
             here.someone_stays()
@@ -265,6 +267,21 @@ async def test_two_replicas_on_one_postgres_order_their_writers():
             there = _Started(Calls(CFG, here.calls.rooms, locks[1]), here.prepared)
             await _together(here.renew(), there.end())
             assert here.notice()["ended"] is True
+
+        # Taken and given back again and again while others use the pooler, no key stays held.
+        async def turns(lock, n):
+            for _ in range(25):
+                while not await lock.try_lock(n % 3 + 1):
+                    await asyncio.sleep(0.001)
+                await asyncio.sleep(0)
+                await lock.unlock(n % 3 + 1)
+
+        ours = [PgTransactionLock(async_sessionmaker(engines[n % 2], expire_on_commit=False)) for n in range(6)]
+        await asyncio.wait_for(asyncio.gather(*(turns(lock, n) for n, lock in enumerate(ours))), 30)
+        for key in (1, 2, 3):
+            assert await locks[0].try_lock(key) is True
+            assert await locks[1].try_lock(key) is False
+            await locks[0].unlock(key)
     finally:
         for e in engines:
             await e.dispose()
