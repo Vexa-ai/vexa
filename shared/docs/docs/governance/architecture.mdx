@@ -120,8 +120,8 @@ The checks are scripts, run through `shared/checks/gates.mjs`: `node shared/chec
   `node shared/checks/fast.mjs`: the same `fast` set, sign-off, a credential scan of the lines each commit adds, and syntax and
   undefined names in the changed files. It is the only check a merge waits for.
 - **Beside a pull request, on a push to `main` or a version branch, and on a version tag:** the `gates.yml`
-  workflow runs the checks one by one and the suites, `security.yml` the scans. A release needs both green on its
-  commit ([Delivery](/governance/delivery#a-release)).
+  workflow runs the checks one by one and the suites, `security.yml` the scans. A release needs the scans and the
+  full run, the commit status `full-run`, green on its commit ([Delivery](/governance/delivery#a-release)).
 - **On `git commit`:** nothing.
 
 Read a result as a signal. Red names a place where the tree departs from this guide. Green says the

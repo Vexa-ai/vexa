@@ -47,7 +47,8 @@ Each level proves its own claim and no more.
 
 One version tag, `vX.Y.Z` or `vX.Y.Z-rc.N`, releases the images and the GitHub release together.
 
-1. **`release-images`** waits until `gates`, `security` and `sign-off` are green on the tagged commit. Then it
+1. **`release-images`** waits until the full run, `security` and `sign-off` are green on the tagged commit. The full run is
+   all that `gates` holds, run on our own machines; its result is the commit status `full-run`. Then it
    builds and pushes the images, writes the SBOM and opens the GitHub release: a pre-release is public at once,
    a stable version is a draft.
 2. **`release-candidate`** pulls the published images and proves them: their contents, a vulnerability scan that

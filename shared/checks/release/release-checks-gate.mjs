@@ -1,22 +1,27 @@
 #!/usr/bin/env node
-// A commit is released only when its own checks are green: gates.yml, security.yml and sign-off.yml.
+// A commit is released only when its own checks are green: the full run, security.yml and sign-off.yml.
 //
 //   node shared/checks/release/release-checks-gate.mjs --sha <commit> [--tag vX.Y.Z] [--wait <minutes>] [--only a.yml,b.yml]
 //
+// The full run is every suite and the product run from the tree. It runs outside GitHub, and whoever may write to
+// the repository leaves its result on the commit as a commit status named `full-run`; the newest one counts.
+//
 // Those workflows do not hold a pull request, so this is where they bind. For each, the newest run on
 // the commit counts; with --tag, only runs started for that tag, because sign-off reads a tag's whole
-// range and gates.yml leaves nothing out there. With --only, the workflows named there count instead of the three. Pull request runs and cancelled runs count for nothing.
+// range; the full run belongs to the commit, whatever its tag. With --only, the workflows named there count instead of
+// the three. Pull request runs and cancelled runs count for nothing.
 //
-// Exit 0  every workflow is green
-//      1  a workflow failed on this commit
-//      3  no verdict: a run is missing or unfinished, or GitHub could not be read
+// Exit 0  every one is green
+//      1  one of them failed on this commit
+//      3  no verdict: one is missing or unfinished, or GitHub could not be read
 //      2  usage
-// Reads through `gh` (GH_TOKEN with actions: read) and GITHUB_REPOSITORY.
+// Reads through `gh` (GH_TOKEN with actions: read and statuses: read) and GITHUB_REPOSITORY.
 
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-export const REQUIRED = ["gates.yml", "security.yml", "sign-off.yml"];
+export const FULL_RUN = "full-run";
+export const REQUIRED = [FULL_RUN, "security.yml", "sign-off.yml"];
 
 /** runs: the API's workflow_runs, newest first → "green" | "failed" | "waiting" | "missing", and the run */
 export function verdict(runs, { sha, tag }) {
@@ -26,6 +31,15 @@ export function verdict(runs, { sha, tag }) {
   if (!run) return { state: "missing" };
   if (run.status !== "completed") return { state: "waiting", run };
   return { state: run.conclusion === "success" ? "green" : "failed", run };
+}
+
+/** statuses: the commit's statuses from the API → the same states, for the newest one named `full-run` */
+export function fullRunVerdict(statuses) {
+  const last = statuses.filter((s) => s.context === FULL_RUN).sort((a, b) => b.id - a.id)[0];
+  if (!last) return { state: "missing" };
+  const why = `${last.description ?? "no counts given"}, set by ${last.creator ?? "nobody known"}`;
+  if (last.state === "pending") return { state: "waiting", why };
+  return { state: last.state === "success" ? "green" : "failed", why };
 }
 
 /** The exit code for a set of states. A failure is definite even while another workflow still runs. */
@@ -47,11 +61,15 @@ function parse(argv) {
   return out.sha ? out : null;
 }
 
-function read(workflow, args) {
-  const query = `head_sha=${args.sha}&per_page=100`;
-  const out = execFileSync("gh", ["api", `repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/${workflow}/runs?${query}`, "--jq",
-    "[.workflow_runs[] | {head_sha, head_branch, event, status, conclusion, run_number, html_url}]"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 << 20 });
-  return verdict(JSON.parse(out), args);
+function gh(path, jq) {
+  return JSON.parse(execFileSync("gh", ["api", `repos/${process.env.GITHUB_REPOSITORY}/${path}`, "--jq", jq],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 << 20 }));
+}
+
+function read(check, args) {
+  if (check === FULL_RUN) return fullRunVerdict(gh(`commits/${args.sha}/statuses?per_page=100`, "[.[] | {id, context, state, description, creator: .creator.login}]"));
+  return verdict(gh(`actions/workflows/${check}/runs?head_sha=${args.sha}&per_page=100`,
+    "[.workflow_runs[] | {head_sha, head_branch, event, status, conclusion, run_number, html_url}]"), args);
 }
 
 async function main() {
@@ -62,13 +80,13 @@ async function main() {
   }
   const until = Date.now() + args.wait * 60_000;
   for (;;) {
-    const results = (args.only ?? REQUIRED).map((workflow) => {
-      try { return { workflow, ...read(workflow, args) }; }
-      catch (e) { return { workflow, state: "unreadable", why: String(e.stderr || e.message).trim().split("\n")[0] }; }
+    const results = (args.only ?? REQUIRED).map((check) => {
+      try { return { check, ...read(check, args) }; }
+      catch (e) { return { check, state: "unreadable", why: String(e.stderr || e.message).trim().split("\n")[0] }; }
     });
     const code = exitCode(results.map((r) => r.state));
     if (code !== 3 || Date.now() >= until) {
-      for (const r of results) console.log(`${r.state === "green" ? "✅" : "❌"} ${r.workflow}: ${r.state}${r.run ? ` ${r.run.html_url}` : ""}${r.why ? ` (${r.why})` : ""}`);
+      for (const r of results) console.log(`${r.state === "green" ? "✅" : "❌"} ${r.check}: ${r.state}${r.run ? ` ${r.run.html_url}` : ""}${r.why ? ` (${r.why})` : ""}`);
       console.log(code === 0 ? `${args.sha.slice(0, 12)} may be released` : `${args.sha.slice(0, 12)} may not be released${code === 3 ? ": no verdict yet" : ""}`);
       return code;
     }

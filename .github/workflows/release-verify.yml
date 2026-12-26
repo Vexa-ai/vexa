@@ -1,7 +1,7 @@
 # A published release, checked from the outside.
 #
-#   guard    a stable release that is public without its signed witness, or whose commit failed gates,
-#            security or sign-off, goes back to draft. It catches a release published by hand, past
+#   guard    a stable release that is public without its signed witness, or whose commit failed the
+#            full run, security or sign-off, goes back to draft. It catches a release published by hand, past
 #            release-publish.yml. When there is no verdict (GitHub unreachable, a run missing) the job
 #            fails and the release stays.
 #   attest   the source archive of the tag with SLSA build provenance, attached to the release; check it
@@ -54,6 +54,7 @@ jobs:
     permissions:
       contents: write                 # take the release back to draft
       actions: read
+      statuses: read
     env:
       RELEASE_VERSION: ${{ needs.target.outputs.tag }}
       GH_TOKEN: ${{ github.token }}

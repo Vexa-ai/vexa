@@ -1,7 +1,7 @@
 # Make a stable version public: move the moving image tags to it and publish its GitHub release.
 # Dispatched by a maintainer after release-images.yml built the version and a person has used it.
 #
-#   checks       gates, security and sign-off are green on the tagged commit
+#   checks       the full run, security and sign-off are green on the tagged commit
 #   witness      a person's signed account of using this version is on main
 #                (shared/docs/releases/<version>/witness.json)
 #   candidate    the published images pass release-candidate.yml again
@@ -65,6 +65,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      statuses: read
     outputs:
       released_before: ${{ steps.gate.outputs.released_before }}
     steps:
@@ -77,7 +78,7 @@ jobs:
         with: { ref: main, fetch-depth: 0, filter: "blob:none" }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22 }
-      - name: Gates, security and sign-off are green on the tagged commit
+      - name: The full run, security and sign-off are green on the tagged commit
         id: gate
         env:
           VERSION: ${{ inputs.version }}

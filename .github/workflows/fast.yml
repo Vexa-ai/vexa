@@ -7,7 +7,7 @@
 #                                 read only when a manifest, a lockfile or a workflow changed
 #
 # Suites and stack runs are in gates.yml, image and code scans in security.yml. They run beside a pull
-# request without holding it, again on every push to main, and a release waits for both.
+# request without holding it. A release waits for security.yml and for the commit status `full-run`.
 name: fast
 
 on:
