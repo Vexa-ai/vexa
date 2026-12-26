@@ -78,6 +78,14 @@ export const googleSpeakingIndicators: string[] = [
   '.OgVli'   // Additional speaking class
 ];
 
+// Where Meet shows what people write: the message list and each message. removal.ts reads no notice in there.
+export const googleChatSelectors: string[] = [
+  '[jsname="xySENc"]',
+  '[role="list"][aria-live="polite"]',
+  '[data-message-id]',
+  '[jsname="dTKtvb"]',
+];
+
 // The full-page screens Meet shows once the bot is out: removed by the host, or the meeting ended.
 // Whole-text matches, and removal.ts reads them only when the call controls are gone, because a
 // participant can type any of these sentences into the chat.

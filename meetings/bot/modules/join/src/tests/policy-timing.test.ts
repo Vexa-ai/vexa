@@ -64,7 +64,7 @@ function pageOf(w: World = {}): any {
   const waits: number[] = [], limits: number[] = [], listeners: Record<string, (x: unknown) => void> = {};
   const limit = (o?: { timeout?: number }) => { if (o?.timeout !== undefined) limits.push(o.timeout); };
   const node = (sel: string): any => ({
-    first: () => node(sel), nth: () => node(sel),
+    first: () => node(sel), nth: () => node(sel), and: () => node(sel),
     isVisible: async () => shows(sel), isEnabled: async () => false, count: async () => (shows(sel) ? 1 : 0),
     waitFor: async (o?: any) => { limit(o); if (!shows(sel)) throw new Error('not on the page'); },
     click: async (o?: any) => { limit(o); if (o?.timeout) throw new Error('covered'); },

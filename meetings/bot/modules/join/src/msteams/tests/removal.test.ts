@@ -22,22 +22,29 @@
  * Run: npx tsx src/msteams/tests/removal.test.ts
  */
 
-import { checkForTeamsRemoval } from '../removal';
+import '../../../../../scripts/test-clock.mjs';
+import { checkForTeamsRemoval, startTeamsRemovalMonitor } from '../removal';
 import { teamsRemovalIndicators } from '../selectors';
 
 /**
  * Minimal Playwright-Page stand-in. `visible` = the selectors that resolve
  * isVisible()===true. checkForTeamsRemoval iterates teamsRemovalIndicators and
- * calls page.locator(sel).first().isVisible() on each.
+ * calls page.locator(sel).and(<where a notice can stand>).first().isVisible() on each. Where a notice can
+ * stand is shown on a real page in shared/tests/notice.boundary.test.ts.
  */
-function mockPage(visible: string[]): any {
-  return {
-    locator: (sel: string) => ({
-      first: () => ({
-        isVisible: async () => visible.includes(sel),
-      }),
-    }),
-  };
+function mockPage(visible: string[] | (() => string[])): any {
+  const shows = (sel: string) => (typeof visible === 'function' ? visible() : visible).includes(sel);
+  const node = (sel: string): any => ({ first: () => node(sel), and: () => node(sel), isVisible: async () => shows(sel) });
+  return { locator: node, evaluate: async () => undefined };
+}
+
+/** Whether the watch tells its caller of a removal within four reads. */
+async function watchFires(page: any): Promise<boolean> {
+  let fired = false;
+  const stop = startTeamsRemovalMonitor(page, () => { fired = true; });
+  await new Promise((r) => setTimeout(r, 6500));
+  stop();
+  return fired;
 }
 
 let passed = 0, failed = 0;
@@ -95,6 +102,14 @@ const GENERIC_ALERTS = [
     await checkForTeamsRemoval(mockPage([])),
     false,
   );
+
+  // 5. The watch acts on what two reads in a row show.
+  {
+    const from = Date.now();
+    check('a text that one read shows and the next does not is no removal',
+      await watchFires(mockPage(() => (Date.now() - from < 2000 ? ['text=Meeting ended'] : []))), false);
+    check('a text that stays is a removal', await watchFires(mockPage(['text=Meeting ended'])), true);
+  }
 
   console.log(`\n  ${passed} passed, ${failed} failed\n`);
   if (failed > 0) process.exit(1);

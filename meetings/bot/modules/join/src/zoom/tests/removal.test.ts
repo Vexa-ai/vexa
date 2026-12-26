@@ -29,6 +29,8 @@ interface World {
   url: string;
   title?: string;
   elements?: Record<string, Element>;
+  /** The removal text the page itself finds in its notices (shared/tests/notice.boundary.test.ts reads real ones). */
+  notice?: () => string | null;
 }
 
 /** A page whose elements are looked up by their exact selector; any other selector is not on the page. */
@@ -47,7 +49,7 @@ function pageOf(w: World): any {
     url: () => w.url, title: async () => w.title ?? 'Zoom Meeting',
     on: () => {}, off: () => {}, isClosed: () => false,
     locator: node,
-    evaluate: async () => null,
+    evaluate: async () => w.notice?.() ?? null,
   };
   page.mainFrame = () => page;
   return page;
@@ -97,6 +99,22 @@ const noLeaveButton = (url: string) => pageOf({ url, elements: { [zoomLeaveButto
       [zoomLeaveButtonSelector]: { visible: () => true },
       [zoomMeetingEndedModalSelector]: { visible: () => true, text: async () => 'This meeting has been ended by host' },
     } }))) !== null);
+
+  // A removal text counts once two reads in a row show it.
+  {
+    const from = Date.now();
+    const says = (notice: () => string | null) => pageOf({ url: 'https://app.zoom.us/wc/70000000001/meeting', notice,
+      elements: { [zoomLeaveButtonSelector]: { visible: () => true } } });
+    check('a removal text that one read shows and the next does not is no removal',
+      (await removedAfter(says(() => (Date.now() - from < 4000 ? 'meeting has ended' : null)))) === null);
+    check('a removal text that stays is a removal', (await removedAfter(says(() => 'meeting has ended'))) !== null);
+    let shown = true;
+    const withOk = pageOf({ url: 'https://app.zoom.us/wc/70000000001/meeting', notice: () => (shown ? 'meeting has ended' : null), elements: {
+      [zoomLeaveButtonSelector]: { visible: () => true },
+      [GENERIC_MODAL_OK]: { visible: () => shown, click: async () => { shown = false; } },
+    } });
+    check('the popup sweep does not close a notice between its two reads', (await removedAfter(withOk)) !== null);
+  }
 
   // The end modal is a .zm-modal with an OK button, which the popup sweep's generic targets match.
   const endModalWithOk = () => {

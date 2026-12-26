@@ -1,6 +1,7 @@
 import { Page } from "playwright";
 import { log, joinPolicy } from "../_host";
-import { googleCallControlsSelector, googleCallOverScreenTexts, googleRemovalIndicators } from "./selectors";
+import { noticeSelector } from "../shared/notice";
+import { googleCallControlsSelector, googleCallOverScreenTexts, googleChatSelectors, googleRemovalIndicators } from "./selectors";
 
 const ACTIVE_CALL_LEAVE_SELECTOR =
   'button[aria-label*="Leave call"], button[aria-label*="Leave meeting"]';
@@ -8,7 +9,7 @@ const ACTIVE_CALL_LEAVE_SELECTOR =
 // Function to check if bot has been removed from the meeting
 export async function checkForGoogleRemoval(page: Page): Promise<boolean> {
   try {
-    // Active-call guard: if the Leave button is still visible, only explicit eviction copy counts.
+    // Active-call guard: if the Leave button is still visible, only explicit eviction copy in a dialog counts.
     let inActiveCall = false;
     try {
       inActiveCall = await page.locator(ACTIVE_CALL_LEAVE_SELECTOR).first().isVisible();
@@ -16,12 +17,14 @@ export async function checkForGoogleRemoval(page: Page): Promise<boolean> {
       inActiveCall = false;
     }
 
+    const notice = page.locator(noticeSelector(googleChatSelectors, inActiveCall));
+
     // Check for removal indicators
     for (const selector of googleRemovalIndicators) {
       try {
-        const element = await page.locator(selector).first();
+        const element = page.locator(selector).and(notice).first();
         if (await element.isVisible()) {
-          // The element can be a chat line that holds the phrase, so a log line gives its length, not its text.
+          // The element can be a line of someone's that holds the phrase, so a log line gives its length, not its text.
           let chars = 0;
           try {
             chars = ((await element.innerText()) || "").trim().length;
@@ -40,7 +43,7 @@ export async function checkForGoogleRemoval(page: Page): Promise<boolean> {
     }
     if (await page.locator(googleCallControlsSelector).count() > 0) return false;
     for (const text of googleCallOverScreenTexts) {
-      if (await page.getByText(text, { exact: true }).first().isVisible()) {
+      if (await page.getByText(text, { exact: true }).and(notice).first().isVisible()) {
         log(`🚨 Google Meet removal detected: the page says "${text}"`);
         return true;
       }
