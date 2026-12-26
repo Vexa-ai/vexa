@@ -299,11 +299,15 @@ $$;
 -- The queued candidates of a find: the nodes queued under the keys ks that have t1 and every term of more, by the terms the drain will
 -- write. The CASE keeps the order: the kind first, which opens no body, then the words, each looked for in the lower-cased body as a whole
 -- word (what core_terms splits it into), so that a long body is never split. A word is letters, digits and _ only, so it is its own pattern.
--- It is inlined into find (one SELECT, no SET, not SECURITY DEFINER).
+-- The kind is read from the heads joined once, not asked record by record; a record without a head, and a kind that another JSON value can
+-- also read as, are asked of core_kind_is. It is inlined into find (one SELECT, not SECURITY DEFINER), so it has no SET search_path, which
+-- would keep it from that: every name in it is written with its schema, and what calls it sets the path.
 CREATE FUNCTION core_find_queued(ks uuid[], t1 text, more text[]) RETURNS TABLE (seq bigint, node uuid) LANGUAGE sql STABLE AS $$
-  SELECT n.seq, n.id FROM public.node n
+  SELECT n.seq, n.id FROM public.node n LEFT JOIN public.node_head h ON h.node = n.id
    WHERE n.id IN (SELECT p.node FROM public.search_pending p WHERE p.key = ANY (ks))
-     AND CASE WHEN EXISTS (SELECT 1 FROM unnest(ARRAY[t1] || more) w(t) WHERE left(w.t, 6) = '#kind:' AND NOT public.core_kind_is(n.id, substr(w.t, 7))) THEN false
+     AND CASE WHEN EXISTS (SELECT 1 FROM unnest(ARRAY[t1] || more) w(t) WHERE left(w.t, 6) = '#kind:' AND NOT
+                                CASE WHEN h.node IS NULL OR length(w.t) NOT BETWEEN 7 AND 100 OR substr(w.t, 7) ~ '^[-0-9{[]' OR substr(w.t, 7) IN ('true', 'false')
+                                     THEN public.core_kind_is(n.id, substr(w.t, 7)) ELSE h.kind IS NOT DISTINCT FROM substr(w.t, 7) END) THEN false
               WHEN NOT EXISTS (SELECT 1 FROM unnest(ARRAY[t1] || more) w(t) WHERE left(w.t, 1) <> '#') THEN true
               ELSE (SELECT bool_and(CASE WHEN strpos(y.b, w.t) = 0 THEN false ELSE y.b ~ ('(^|[^[:alnum:]_])' || w.t || '($|[^[:alnum:]_])') END)
                       FROM (SELECT lower(n.body) AS b OFFSET 0) y, unnest(ARRAY[t1] || more) w(t) WHERE left(w.t, 1) <> '#') END
