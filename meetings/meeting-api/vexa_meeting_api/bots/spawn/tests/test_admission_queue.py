@@ -640,6 +640,21 @@ async def test_a_concurrency_refusal_that_may_not_queue_stays_a_refusal(monkeypa
     assert await repo.count_queued() == 0
 
 
+async def test_a_refusal_by_the_deciding_service_is_logged_with_what_it_counted(monkeypatch, capsys):
+    """This service's own cap is not reached, so its admission log alone would read as an admitted start."""
+    from vexa_meeting_api.bots.authority import ServiceAuthorityDenied
+    _context(monkeypatch, _ctx(cap=5, mode="on"))
+    repo, runtime = InMemoryMeetingRepo(), FakeRuntimeClient()
+    auth = _Authority(limit=1)
+    await _spawn(repo, runtime, A, "m-1", cap=5, authority=auth)
+    with pytest.raises(ServiceAuthorityDenied):
+        await _spawn(repo, runtime, A, "m-2", cap=5, authority=auth)
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    [said] = [line for line in lines if line.get("event") == "bot_start_refused_by_authority"]
+    assert said["fields"] == {"reason": admission_queue.AUTHORITY_FULL_REASON, "decision_id": "d-2",
+                              "running": 1, "cap": 5}
+
+
 async def test_any_other_refusal_by_the_deciding_service_is_not_queued(monkeypatch):
     from vexa_meeting_api.bots.authority import ServiceAuthorityDenied
     _context(monkeypatch, _ctx(cap=5, **ON))
