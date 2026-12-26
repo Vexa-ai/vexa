@@ -72,6 +72,9 @@ class StandInBrain(FakeBrain):
         at = self.sid(key)
         return json.loads(self.records[at]["body"]) if at in self.records and (ended or at not in self.ended) else None
 
+    def ahead(self, keys):
+        """Nothing here is far away"""
+
     def every(self, kind):
         """The live bodies of a kind that packages brought"""
         ids = {at for one in self.in_force.values() for at in one["records"].values()} - set(self.ended)

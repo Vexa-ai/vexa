@@ -287,14 +287,26 @@ SET search_path = pg_catalog, pg_temp AS $$
                        ELSE EXISTS (SELECT 1 FROM public.search_idx s2 WHERE s2.key = k AND s2.term = w.t AND s2.node = n.id) END)
 $$;
 
--- The queued candidates of a find: the nodes queued under the keys ks whose body has t1 and every term of more, by the terms the drain will
--- write. A word is looked for in the lower-cased body first, so a body without it is not split. It is inlined into find (one SELECT, no SET,
--- not SECURITY DEFINER).
+-- Whether x has the derived term '#kind:<k>', by the kind kept beside its body. Only for a k that a JSON value other than a string can
+-- also read as (a number, true, a list) is the body opened to see that its kind is a string.
+CREATE FUNCTION core_kind_is(x uuid, k text) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT CASE WHEN length(k) NOT BETWEEN 1 AND 94 OR public.core_kind_of(x) IS DISTINCT FROM k THEN false
+              WHEN k ~ '^[-0-9{[]' OR k IN ('true', 'false') THEN
+                coalesce((SELECT jsonb_typeof(public.b2_json(n.body) -> 'kind') = 'string' FROM public.node n WHERE n.id = x), false)
+              ELSE true END
+$$;
+
+-- The queued candidates of a find: the nodes queued under the keys ks that have t1 and every term of more, by the terms the drain will
+-- write. The CASE keeps the order: the kind first, which opens no body, then the words, each looked for in the lower-cased body as a whole
+-- word (what core_terms splits it into), so that a long body is never split. A word is letters, digits and _ only, so it is its own pattern.
+-- It is inlined into find (one SELECT, no SET, not SECURITY DEFINER).
 CREATE FUNCTION core_find_queued(ks uuid[], t1 text, more text[]) RETURNS TABLE (seq bigint, node uuid) LANGUAGE sql STABLE AS $$
   SELECT n.seq, n.id FROM public.node n
    WHERE n.id IN (SELECT p.node FROM public.search_pending p WHERE p.key = ANY (ks))
-     AND (left(t1, 1) = '#' OR strpos(lower(n.body), t1) > 0)
-     AND (ARRAY[t1] || more) <@ public.core_index_terms(n.body)
+     AND CASE WHEN EXISTS (SELECT 1 FROM unnest(ARRAY[t1] || more) w(t) WHERE left(w.t, 6) = '#kind:' AND NOT public.core_kind_is(n.id, substr(w.t, 7))) THEN false
+              WHEN NOT EXISTS (SELECT 1 FROM unnest(ARRAY[t1] || more) w(t) WHERE left(w.t, 1) <> '#') THEN true
+              ELSE (SELECT bool_and(CASE WHEN strpos(y.b, w.t) = 0 THEN false ELSE y.b ~ ('(^|[^[:alnum:]_])' || w.t || '($|[^[:alnum:]_])') END)
+                      FROM (SELECT lower(n.body) AS b OFFSET 0) y, unnest(ARRAY[t1] || more) w(t) WHERE left(w.t, 1) <> '#') END
 $$;
 
 -- ---- Upkeep

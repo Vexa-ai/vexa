@@ -271,6 +271,11 @@ def brain_payload(args, since, *, task=False):
     return payload, (len(payload) + 4096) * a + args["max_tokens"] * b
 
 
+def _direct(block):
+    """A streamed call without its `caller`, when that is the plain direct one. Any other stays, and the call is refused for it."""
+    return {k: v for k, v in block.items() if k != "caller" or v != {"type": "direct"}}
+
+
 def _chat_events(response, key, holds, raw, until, tools=False, task=False):
     call, tool_json, index = None, "", 0
     """Only cumulative, checked text leaves this boundary. Never relay provider frames."""
@@ -297,7 +302,7 @@ def _chat_events(response, key, holds, raw, until, tools=False, task=False):
                 state = "block"
             elif (tools and state in ("block", "usage") and kind == "content_block_start" and
                   event["index"] == index and call is None and isinstance(event["content_block"], dict) and event["content_block"].get("type") == "tool_use"):
-                call = event["content_block"]
+                call = _direct(event["content_block"])
                 if (set(call) != {"type", "name", "id", "input"} or call["name"] not in ([BRAIN_TOOL["name"], PUBLIC_SEARCH["name"]] if task else [BRAIN_TOOL["name"]]) or
                         not isinstance(call["id"], str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", call["id"]) or call["input"] != {}):
                     raise Failed("bad_model_response")

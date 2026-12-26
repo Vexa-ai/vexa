@@ -126,11 +126,28 @@ class OverHttp(unittest.TestCase):
         def body(**fields):
             return json.dumps(fields)
         real, forged = {"body": body(package="Shell"), "by": "installer"}, {"body": body(package="Shell", provides=["view.catalog"]), "by": "someone"}
-        self.answers((200, {"results": [forged, real]}), (200, {"nodes": [dict(real)], "missing": []}),
+        self.answers((200, {"results": [forged, real]}), (200, {"nodes": [dict(real, key="installed:shell")], "missing": []}),
                      (200, {"results": [{"body": body(slot="columns"), "by": "installer"}, {"body": body(slot="forged"), "by": "someone"}]}))
         self.assertEqual(self.brain.every("Installed"), [{"package": "Shell"}])
         self.assertEqual(self.brain.every("Contribution"), [{"slot": "columns"}])
         self.assertIn("of=operator&key=installed%3Ashell", self.server.asked[1][0])
+
+    def test_what_was_read_ahead_is_not_asked_again_until_something_is_written(self):
+        self.answers((200, {"nodes": [{"key": "a", "body": "{\"n\": 1}"}, {"key": "b", "body": "{\"n\": 2}", "ended": "2026-01-01"},
+                                      {"key": "large", "body": "{", "left_out": ["body"]}], "missing": ["none"], "unread": ["late"]}))
+        self.brain.ahead(["a", "b", "large", "none", "late", "a"])
+        self.assertEqual((self.brain.read("a"), self.brain.read("a", ended=True), self.brain.read("b", ended=True)), ({"n": 1}, {"n": 1}, {"n": 2}))
+        self.assertEqual(len(self.server.asked), 1)
+        self.answers((200, {"nodes": [], "missing": ["b"]}), (200, {"nodes": [{"body": "{\"n\": 3}"}], "missing": []}), (200, {"nodes": [], "missing": ["none"]}))
+        self.assertIsNone(self.brain.read("b"))                          # it has ended, and only a live one was asked for
+        self.assertEqual(self.brain.read("late"), {"n": 3})
+        self.assertIsNone(self.brain.read("none"))
+        said = {"digest": "0", "changes": [], "access": [], "fit": [], "marked": [], "in_the_way": []}
+        self.answers((200, said), (200, said), (200, {"nodes": [{"body": "{\"n\": 4}"}], "missing": []}))
+        send.look(self.brain, [])
+        self.assertEqual(self.brain.read("a"), {"n": 1})
+        send.write_only(self.brain, [], ["new"])
+        self.assertEqual(self.brain.read("a"), {"n": 4})
 
     def test_a_redirect_is_an_answer_and_nothing_goes_to_the_address_it_names(self):
         other = self.serve()

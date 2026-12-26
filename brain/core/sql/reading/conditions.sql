@@ -122,10 +122,11 @@ SET search_path = pg_catalog, pg_temp AS $$
      AND split_part(e ->> 'path', '.', 3) <> ''
 $$;
 
+-- Sorting is off: the newest fact comes first in fact_kind_newest, and a record may have thousands of a kind.
 -- r (a parsed record) with facts: {<kind>: <the newest fact of it n's reader may read, its body with at>} for each kind of fk; r as it is
 -- when fk is empty or r is no JSON object. chg: the caller may change n (core_access); res: core_reserved_source (change-only facts)
 CREATE FUNCTION core_rec_facts(r jsonb, n uuid, fk text[], chg boolean, res text[]) RETURNS jsonb LANGUAGE sql STABLE
-SET search_path = pg_catalog, pg_temp AS $$
+SET search_path = pg_catalog, pg_temp SET enable_sort = off SET enable_incremental_sort = off AS $$
   SELECT CASE WHEN fk IS NULL OR cardinality(fk) = 0 OR r IS NULL OR jsonb_typeof(r) <> 'object' THEN r
     ELSE r || jsonb_build_object('facts', coalesce((
       SELECT jsonb_object_agg(k.k, f.b) FROM unnest(fk) k(k), LATERAL (

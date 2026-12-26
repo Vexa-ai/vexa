@@ -7,7 +7,8 @@ of the manager's name, or it is an automation's own Identity, known by its key a
 it and facts.adopted lists it, with what others linked, wrote and filed under it, and its grants. A record filed in a Setup
 landed on any scope, or in a landable Collection of another name, or itself landed, is not taken. A record in the names of a group that
 the manager alone lists goes with the group, filed or not, when it sits at the group's own key and not where an alias leads, and
-facts.adopted lists it by the group. Each case is one apply of one
+facts.adopted lists it by the group. A Collection filed in no Setup is known by its key, when the
+manager's Setup in force lists no records of its own. Each case is one apply of one
 desired record, through brain-api's own apply (core/api/records/apply.py, run), as the operator: a taken one as a dry run, some then
 written with its hash; a refused one as a dry run that answers the 409. Acts go through batch.write and apply.run, as
 core_app with core.caller set."""
@@ -371,6 +372,65 @@ ed = write(PX, [{"op": "edit", "id": ED, "rev": 1, "body": J({"kind": "Collectio
 C.add("group: somebody else wrote a revision: taken before, 409 after", isinstance(before, dict) and not isinstance(ed, str) and said_no(r, ED), (before, ed, r))
 e = lists_group("Second", "setup:Second"); r = books("books:accounts")
 C.add("group: a second package in force lists the group too: 409, and nothing of it is taken", not isinstance(e, str) and isinstance(r, str) and r.startswith("409") and ACC in r, (e, r))
+
+# a Collection in no Setup, at the operator's key under the folder of the package whose Setup in force lists no records of its own
+def in_force(mgr, key, who=ALL, **more):               # a Setup of mgr at that key, landed
+    s = write(OP, [{"op": "node", "key": key, "body": dict({"kind": "Setup", "name": mgr, "version": 1, "shape": "Setup/1"}, **more)}])[0]["id"]
+    r = write(OP, [{"op": "install"}, {"op": "link", "src": who, "dst": s, "kind": 110}]); assert not isinstance(r, str), r
+    return s
+def release(mgr, folder, key, body, dry=True, expect=None, version="2"):   # what mgr's next release asks: its Setup lists the record
+    a = {"manager": mgr, "setup": {"key": "setup:%s/%s" % (folder, version), "body": {"kind": "Setup", "name": mgr, "version": 2, "shape": "Setup/1", "owns": [key]}},
+         "desired": [{"key": key, "body": body}]}
+    if expect: a["expect"] = expect
+    context.AGENT.dry = dry
+    try: return records_apply.run(OP, a)
+    except errors.Fail as e: return "%s %s %s" % (e.status, e.extra.get("reason"), J(e.extra.get("conflicts"), default=str))
+    finally: context.AGENT.dry = False
+def rights(*ids): return w.su.execute("SELECT src, dst, kind, by, until FROM link WHERE dst = ANY (%s::uuid[]) AND kind IN (2, 3) ORDER BY 1, 2, 3", (list(ids),)).fetchall()
+def sees(who, x): return len(w.run(who, "SELECT 1 FROM node WHERE id = %s", (x,)))
+coll = lambda name, **more: dict({"kind": "Collection", "name": name}, **more)
+FORCE = in_force("Pantry", "setup:pantry/1")
+SHELF = old("collection:pantry/shelf", J(coll("shelf"))); JAR = old("jar", J({"kind": "Note", "text": "private"})); file_in(OP, JAR, SHELF)
+had = rights(SHELF, JAR); hidden = (sees(PX, SHELF), sees(PX, JAR))
+r = release("Pantry", "pantry", "collection:pantry/shelf", coll("shelf"))
+C.add("key: the operator's collection under the folder of the package's Setup in force: taken, by its key, naming that Setup",
+      isinstance(r, dict) and [(a["id"], a["by"], a.get("setup")) for a in r["facts"]["adopted"]] == [(SHELF, "key", FORCE)], r)
+g = release("Pantry", "pantry", "collection:pantry/shelf", coll("shelf"), dry=False, expect=r.get("plan_sha256") if isinstance(r, dict) else None)
+C.add("key: written: no right on it or on what is filed in it moved, and who saw neither sees neither", isinstance(g, dict) and had != [] and rights(SHELF, JAR) == had
+      and hidden == (0, 0) == (sees(PX, SHELF), sees(PX, JAR)) and sees(OP, JAR) == 1, (g, had, rights(SHELF, JAR)))
+r = release("Pantry", "pantry", "collection:pantry/shelf", coll("shelf"))
+C.add("key: the same release again: nothing to take and nothing to write", isinstance(r, dict) and r["facts"]["adopted"] == [] and r["ops"] == [], r)
+late = old("collection:pantry/late", J(coll("late"))); r = release("Pantry", "pantry", "collection:pantry/late", coll("late"), version="3")
+C.add("key: once the Setup in force lists its records, another one is not taken by its key: 409", said_no(r, late), r)
+
+in_force("Cellar", "setup:cellar/1")
+def not_taken(why, key, body, desired=None, edits=(), mgr="Cellar", folder="cellar"):
+    x = old(key, J(body), edits); r = release(mgr, folder, key, desired or body); C.add("key, %s: 409, nothing taken" % why, said_no(r, x), r); return x
+not_taken("another package's folder", "collection:attic/box", coll("box"))
+not_taken("a folder that only begins the same", "collection:cellar2/box", coll("box"))
+not_taken("no folder in the key", "collection:cellar", coll("box"))
+not_taken("a folder further in", "collection:x/cellar/box", coll("box"))
+not_taken("another word before the folder", "shelf:cellar/box", coll("box"))
+not_taken("a Group", "group:cellar/people", {"kind": "Group", "name": "people"})
+not_taken("a Group at a collection's key", "collection:cellar/people", {"kind": "Group", "name": "people"})
+not_taken("a record of another kind", "collection:cellar/page", {"kind": "Page", "text": "x"})
+not_taken("its body names another package", "collection:cellar/theirs", coll("theirs", package="Attic"), coll("theirs"))
+x = old("collection:cellar/edited", J(coll("edited"))); before = release("Cellar", "cellar", "collection:cellar/edited", coll("edited"))
+write(OP, [{"op": "link", "src": PX, "dst": x, "kind": "change"}]); e = write(PX, [{"op": "edit", "id": x, "rev": 1, "body": J(coll("edited", more=1))}])
+r = release("Cellar", "cellar", "collection:cellar/edited", coll("edited"))
+C.add("key: somebody else wrote a revision: taken before, 409 after", isinstance(before, dict) and not isinstance(e, str) and said_no(r, x), (before, e, r))
+x = old("collection:cellar/filed", J(coll("filed"))); file_in(OP, x, OTHER); r = release("Cellar", "cellar", "collection:cellar/filed", coll("filed"))
+C.add("key: filed with another package: 409", said_no(r, x), r)
+write(OP, [{"op": "unlink", "src": x, "dst": OTHER, "kind": "in"}]); r = release("Cellar", "cellar", "collection:cellar/filed", coll("filed"))
+C.add("key: once filed with another package, though no more: 409", said_no(r, x), r)
+theirs = write(PX, [{"op": "node", "key": "collection:cellar/own", "body": coll("own")}])[0]["id"]
+write(OP, [{"op": "alias", "key": "collection:cellar/own", "node": old("collection:elsewhere", J(coll("own")))}]); r = release("Cellar", "cellar", "collection:cellar/own", coll("own"))
+C.add("key: an alias leads there from another key: 409", isinstance(r, str) and r.startswith("409") and theirs not in r, r)
+for n, (why, key) in enumerate((("the Setup in force sits at a key with no folder", "setup:Loft"), ("the Setup in force sits at another word's key", "record:loft/1"))):
+    in_force("Loft%d" % n, key); not_taken(why, "collection:loft/%d" % n, coll("x"), mgr="Loft%d" % n, folder="loft")
+not_taken("no Setup of the package in force", "collection:barn/box", coll("box"), mgr="Barn", folder="barn")
+in_force("Shed", "setup:shed/1", who=OP); not_taken("its Setup landed for one person only", "collection:shed/box", coll("box"), mgr="Shed", folder="shed")
+in_force("Dock", "setup:dock/1", owns=[]); not_taken("its Setup in force says it owns nothing", "collection:dock/box", coll("box"), mgr="Dock", folder="dock")
 
 # last (once a person is a member of the operator's group, only members count): a member of that group who is not the operator itself wrote a revision: refused (only core_operator() counts)
 PM = w.person(9963, J({"kind": "Person", "name": "a member"}))

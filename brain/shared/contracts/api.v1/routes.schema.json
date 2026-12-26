@@ -4157,7 +4157,7 @@
     "mcp.auth_clients.pinned_get": "80aff3a07f4a320a",
     "mcp.auth_clients.public": "67dd0c0b99cedd8a",
     "mcp.auth_clients.redirect_ok": "8941878fd0145244",
-    "mcp.auth_clients.registered": "cf5f0efe6b13b3a2",
+    "mcp.auth_clients.registered": "c62fef31d0ef6795",
     "mcp.auth_tokens.person_ok": "9b0af6a45c1456e5",
     "mcp.auth_tokens.pkce_ok": "32edc1ad068011f8",
     "mcp.auth_tokens.unseal": "c01b378648b39e94"

@@ -8,8 +8,38 @@ from concurrent.futures import ThreadPoolExecutor
 
 from core.api.runs.agent.assignment import Assignment
 from core.api.runs.agent.core_door import CoreDoor, body
-from core.api.runs.agent.model_door import ListenerRefused, signed
+from core.api.runs.agent.model_door import CHAT_FAILURES, ListenerRefused, ResearchError, signed
 from core.api.runs.agent.model_loop import model_loop
+
+# Why a task stopped: the code goes to the log, the words to the person. What a chat says too is in CHAT_FAILURES.
+STOPPED = {
+    **CHAT_FAILURES,
+    "inference_disabled": "Enable Brain tools and web search in model settings.",
+    "changed": "Model access or the selected record changed. Check both, then send this again.",
+    "visibility": "The destination may have a wider audience than the sources.",
+    "incomplete": "Task incomplete. Check the last step and the record, then send this again.",
+    "old_job": "Permission changed after this was sent. Send this again.",
+    "usage_limit": "Too many steps for one task or one month. Send a smaller task.",
+    "bad_messages": "Too long for one task. Send a smaller task.",
+    "duplicate_request": "This step was already sent. Send this again.",
+    "bad_model_response": "The answer was cut off or not understood. Check the record, then send this again. If it repeats, report it.",
+    "unavailable": "No answer for now. Check the record, then send this again in a few minutes.",
+    "no_answer": "No answer for now. Check the record, then send this again in a few minutes.",
+    "usage_busy": "Busy for now. Check the record, then send this again in a few minutes.",
+    "too_many": "Too many calls at once. Check the record, then send this again in a few minutes.",
+    "lost_race": "The record changed meanwhile. Check it, then send this again.",
+    "unknown": "Stopped by a fault in the Brain. Check the record, then send this again. If it repeats, report it.",
+}
+
+
+def stop_code(error):
+    """One of the codes above. Nothing else of the error is passed on: its text may hold someone's data."""
+    if isinstance(error, (ListenerRefused, ResearchError)):
+        code = error.args[0] if error.args else None
+        return code if isinstance(code, str) and code in STOPPED else "unknown"
+    if getattr(error, "status", None) == 409:
+        return "lost_race"
+    return "unavailable" if isinstance(error, OSError) else "unknown"
 
 
 class CloudTask(CoreDoor):
@@ -72,15 +102,9 @@ class CloudTask(CoreDoor):
             try:
                 result = self.execute(binding, jid, run, created, action, beat, lambda: rev)
             except Exception as error:
-                logging.warning("MCP task stopped: %s", type(error).__name__)
-                reason = {
-                    "budget_exceeded":"Model budget reached.",
-                    "inference_disabled":"Enable Brain tools and web search in model settings.",
-                    "changed":"Model access or the selected record changed.",
-                    "visibility":"The destination may have a wider audience than the sources.",
-                    "incomplete":"Task incomplete. Check the last step and the record.",
-                }.get(str(error), "Agent stopped. Check task history and model access.")
-                transition("fail", record=jid, rev=rev, next=reason)
+                code = stop_code(error)
+                logging.warning("MCP task stopped: %s %s", type(error).__name__, code)
+                transition("fail", record=jid, rev=rev, next=STOPPED[code])
                 return
             transition("finish", record=jid, rev=rev, next=result[:400])
         finally:
@@ -153,8 +177,8 @@ def task_pool(core, people):
                     for job in agent.find(body(action)["queue"], stage="waiting", executor="cloud_mcp"):
                         try:
                             agent.update(job, action)
-                        except Exception:
-                            logging.warning("Cloud task unavailable")
+                        except Exception as error:
+                            logging.warning("Cloud task not run here: %s %s", type(error).__name__, stop_code(error))
         finally:
             core.take_thread_state(None)
 

@@ -38,6 +38,9 @@ class Brain(Protocol):
         """The body of the operator's live record at a key, an ended one's too when asked: GET /v1/nodes?of=operator&key=<key>[&ended=1].
         install/kept.py asks for the packages' own: which version is in force, and which files a release was made from."""
 
+    def ahead(self, keys: list[str]) -> None:
+        """These keys will be read, of ended records too: a brain far away brings them together. Nothing is said of what is missing."""
+
     def every(self, kind: str) -> list[dict]:
         """The bodies of the records of a kind that installed packages brought, none of them ended"""
 

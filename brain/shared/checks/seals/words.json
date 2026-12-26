@@ -3503,10 +3503,10 @@
    "offers": 1
   },
   "core/api/runs/agent/tasks.py": {
-   "budget": 2,
-   "job": 19,
+   "hold": 1,
+   "job": 20,
    "mcp": 10,
-   "model": 14,
+   "model": 13,
    "package": 2,
    "prompt": 1,
    "sources": 2,
@@ -4793,11 +4793,11 @@
    "ask": 4,
    "asked": 4,
    "hold": 9,
-   "never": 2,
-   "package": 14,
+   "never": 3,
+   "package": 15,
    "release": 2,
    "rule": 3,
-   "who": 1
+   "who": 2
   },
   "core/sql/packages/declarations.sql": {
    "account": 19,
@@ -4833,8 +4833,8 @@
    "ask": 2,
    "asked": 2,
    "ends": 6,
-   "hold": 6,
-   "install": 12,
+   "hold": 7,
+   "install": 13,
    "join": 4,
    "lands": 1,
    "makes": 2,
@@ -4843,16 +4843,16 @@
    "package": 29,
    "page": 1,
    "plan": 1,
-   "release": 89,
+   "release": 90,
    "row": 2,
-   "seen": 6,
+   "seen": 7,
    "stage": 3,
-   "who": 10
+   "who": 11
   },
   "core/sql/packages/release-read.sql": {
    "ask": 1,
    "asked": 1,
-   "broker": 3,
+   "broker": 2,
    "ends": 3,
    "hold": 3,
    "install": 1,
@@ -4861,7 +4861,8 @@
    "moved": 3,
    "package": 10,
    "part": 1,
-   "release": 71
+   "release": 71,
+   "rule": 3
   },
   "core/sql/packages/release.sql": {
    "ask": 3,
@@ -4987,7 +4988,8 @@
    "ends": 1,
    "hold": 3,
    "makes": 1,
-   "never": 7,
+   "never": 8,
+   "opened": 1,
    "takes": 3,
    "who": 2
   },
@@ -5010,7 +5012,7 @@
    "who": 1
   },
   "core/sql/reading/one-record.sql": {
-   "ask": 1,
+   "ask": 2,
    "asked": 1,
    "ends": 4,
    "page": 6,
@@ -5376,6 +5378,33 @@
    "takes": 4,
    "waiting": 1,
    "who": 8
+  },
+  "core/sql/steps/124.sql": {
+   "never": 1,
+   "package": 11,
+   "release": 2,
+   "row": 1,
+   "short": 2,
+   "takes": 1,
+   "waiting": 2,
+   "who": 1
+  },
+  "core/sql/steps/125.sql": {
+   "broker": 3,
+   "hold": 1,
+   "package": 1,
+   "release": 11,
+   "row": 1,
+   "rule": 1,
+   "seen": 7,
+   "who": 1
+  },
+  "core/sql/steps/126.sql": {
+   "ask": 2,
+   "changes": 1,
+   "page": 2,
+   "row": 1,
+   "who": 1
   },
   "core/sql/steps/13.sql": {
    "hold": 1,

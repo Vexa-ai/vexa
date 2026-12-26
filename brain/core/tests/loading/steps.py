@@ -106,7 +106,7 @@ C.add("4 filled, it says so", state() == (True, True, bare, 0), state())
 moved.su.execute("SELECT core_head_fill_stop()")
 C.add("4 what was not filled is filled", moved.one("SELECT core_heads_filled()") and moved.one("SELECT bool_and(complete) FROM prepared") and moved.one("SELECT count(*) FROM sort_entry") == 40, moved.one("SELECT count(*) FROM sort_entry"))
 
-with open(os.path.join(REPO, "core", "sql", "steps", "leftovers")) as f: left = [l.split() for l in f if l.strip() and l[0] != "#"]
+with open(os.path.join(REPO, "core", "sql", "steps", "leftovers")) as f: left = [l.strip().split(None, 2) for l in f if l.strip() and l[0] != "#"]
 kept = [name for _, what, name in left if what == "table"]
 C.add("1 what a step left behind is there", all(moved.one("SELECT to_regclass(%s) IS NOT NULL", (t,)) for t in kept), kept)
 fires = moved.rows("""SELECT c.relname || '.' || t.tgname, pg_get_triggerdef(t.oid) LIKE '%% WHEN (false) %%' FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid

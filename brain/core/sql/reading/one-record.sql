@@ -10,7 +10,7 @@ SET ROLE core_owner;
 -- `before`, of `kinds` (NULL: any), at most lim, those the caller may read. No row when the caller may not see x.
 CREATE FUNCTION core_node_page(x uuid, before bigint, kinds text[], lim int)
 RETURNS TABLE (id uuid, body text, rev int, by uuid, at timestamptz, can_change boolean, facts json)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off SET plan_cache_mode = force_generic_plan SET enable_bitmapscan = off AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off SET plan_cache_mode = force_generic_plan SET enable_bitmapscan = off SET enable_sort = off SET enable_incremental_sort = off AS $$
 #variable_conflict use_column
 DECLARE c boolean; res text[];
 BEGIN
@@ -18,13 +18,13 @@ BEGIN
   SELECT a.chg INTO c FROM public.core_access(ARRAY[x]) a;
   IF NOT FOUND THEN RETURN; END IF;
   res := ARRAY(SELECT r.source FROM public.core_reserved_source r);
-  -- with kinds, when the node has fewer than 256 facts of them (counted in the kind index, fact_kind_newest
-  -- (node, kind, at, id), at most 256 entries read), those facts are read from that index and sorted by id: the same answer, however far
-  -- back they are. Before, the kinds were only a filter on the walk of fact_pkey (node, id) newest first, so every newer fact of the
+  -- with kinds, when the node has fewer than 256 facts of them (counted in a kind index, at most 256 entries read: the count asks for no
+  -- order, since one the index at hand does not have would read them all first), those facts are read from that index and sorted by id: the
+  -- same answer, however far back they are. Sorting is off where an index gives the order, so a node's thousands of facts of a kind are not
+  -- all read for its newest. Before, the kinds were only a filter on the walk of fact_pkey (node, id) newest first, so every newer fact of the
   -- node was read to find one (a kind with 30 facts, the oldest of a node's 150,000, the whole call: 4,327 buffers, 23 ms; now 39, 0.5 ms). With 256
   -- or more, and without kinds, the walk as before (a kind that common is met soon, newest first).
-  IF kinds IS NOT NULL AND (SELECT count(*) FROM (SELECT 1 FROM public.fact f WHERE f.node = x AND f.body->>'kind' = ANY (kinds)
-                                                  ORDER BY f.node, f.body->>'kind', f.at, f.id LIMIT 256) k) < 256 THEN
+  IF kinds IS NOT NULL AND (SELECT count(*) FROM (SELECT 1 FROM public.fact f WHERE f.node = x AND f.body->>'kind' = ANY (kinds) LIMIT 256) k) < 256 THEN
     RETURN QUERY
       SELECT n.id, n.body, n.rev, n.by, n.at, c,
              (SELECT coalesce(json_agg(f ORDER BY f.id DESC), '[]') FROM (
@@ -100,7 +100,7 @@ END$$;
 CREATE FUNCTION core_nodes_read(ids uuid[], before bigint, kinds text[], flim int, lk int, ek text[], la_dir text, la_kind smallint, la_id uuid,
                                 llim int, lend boolean, gvia boolean, gend boolean, ga_dst uuid, ga_holder uuid, ga_kind smallint, glim int)
 RETURNS TABLE (id uuid, body text, rev int, by uuid, at timestamptz, can_change boolean, facts json, links json, grants json, grants_hidden json, ended timestamptz)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off SET plan_cache_mode = force_generic_plan SET enable_bitmapscan = off AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off SET plan_cache_mode = force_generic_plan SET enable_bitmapscan = off SET enable_sort = off SET enable_incremental_sort = off AS $$
 #variable_conflict use_column
 DECLARE me uuid := nullif(current_setting('core.caller', true), '')::uuid;
         g uuid[]; res text[];
@@ -113,11 +113,10 @@ BEGIN
     WITH v AS MATERIALIZED (SELECT a.id, a.chg FROM public.core_access(ids) a)
     SELECT n.id, n.body, n.rev, n.by, n.at, v.chg,
            -- the kind probe of core_node_page, per node. With kinds, when the node has fewer than 256 facts of them
-           -- (counted in fact_kind_newest (node, kind, at, id), at most 256 entries read), those facts are read from that index and
+           -- (counted in a kind index in no order, at most 256 entries read), those facts are read from that index and
            -- sorted by id: the same answer. Before, the kinds were only a filter on the walk of fact_pkey (node, id) newest first, so a
            -- kind the node has few or none of read every fact of the node. With 256 or more, or no kinds, the walk as before.
-           CASE WHEN kinds IS NOT NULL AND (SELECT count(*) FROM (SELECT 1 FROM public.fact f WHERE f.node = v.id AND f.body->>'kind' = ANY (kinds)
-                                                                  ORDER BY f.node, f.body->>'kind', f.at, f.id LIMIT 256) k) < 256
+           CASE WHEN kinds IS NOT NULL AND (SELECT count(*) FROM (SELECT 1 FROM public.fact f WHERE f.node = v.id AND f.body->>'kind' = ANY (kinds) LIMIT 256) k) < 256
            THEN (SELECT coalesce(json_agg(f ORDER BY f.id DESC), '[]') FROM (
                    WITH k AS MATERIALIZED (SELECT f.id, f.body, f.source, f.by, f.at FROM public.fact f WHERE f.node = v.id AND f.body->>'kind' = ANY (kinds))
                    SELECT k.id, k.body, k.source, k.by, k.at FROM k

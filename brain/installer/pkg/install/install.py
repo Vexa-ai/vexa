@@ -49,6 +49,7 @@ def changes_for(verb, names, brain, roots=None, outside_range=()):
     if verb not in ("install", "back"):
         raise read.Refused("%s changes nothing: install, back or end" % verb)
     roots = roots or [packages_root()]
+    kept.ahead(brain, {name.partition("@")[0].lower() for name in names})
     made = releases(names, brain, roots) if verb == "install" else earlier(names, brain, roots)
     notes = refuse(brain, made, read.from_disk(*roots), back=verb == "back", outside_range=outside_range)
     folders = read.folders(*roots) if verb == "install" else {}
