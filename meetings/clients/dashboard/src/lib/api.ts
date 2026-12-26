@@ -117,9 +117,10 @@ export const vexaAPI = {
   // Transcripts
   async getTranscripts(
     platform: Platform,
-    nativeId: string
+    nativeId: string,
+    meetingId?: string
   ): Promise<TranscriptSegment[]> {
-    const result = await this.getMeetingWithTranscripts(platform, nativeId);
+    const result = await this.getMeetingWithTranscripts(platform, nativeId, meetingId);
     return result.segments;
   },
 

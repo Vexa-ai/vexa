@@ -96,7 +96,7 @@ ws.on("message", (raw) => {
 | `invalid_subscribe_payload` | `meetings` missing, empty, or has no valid `{platform, native_id}` |
 | `invalid_unsubscribe_payload` | the same, for `unsubscribe` |
 | `authorization_call_failed` | access to the meetings could not be checked; subscribe again |
-| `subscription_revoked` | you no longer have access to a meeting you were subscribed to |
+| `subscription_revoked` | you no longer have access to a meeting you were subscribed to, or its link names another meeting now; subscribe again to follow that one |
 | `unknown_action` | `action` wasn't `subscribe` / `unsubscribe` / `ping` |
 
 Prefer pull-based? Stick with [polling the transcript endpoint](/how-to/send-a-bot#2-read-the-transcript).

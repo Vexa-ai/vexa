@@ -136,8 +136,9 @@ The canonical flow:
   2. request_meeting_bot(meeting_url) → sends the bot. A human in the meeting must ADMIT it, so
      expect a delay between `requested` and `active`.
   3. get_meeting_transcript(platform, native_meeting_id) → segments, WHILE the meeting runs.
-     Poll it to follow a live meeting; pass `since_index` to get only what is new since your last
-     call instead of re-reading the whole transcript. Answers come in pages (`limit`, default 200;
+     Poll it to follow a live meeting; pass the last answer's `next_index` as `since_index` to get
+     only what is new instead of re-reading the whole transcript. A line with `completed: false` is
+     still being spoken and comes again with its final words. Answers come in pages (`limit`, default 200;
      `until_index` caps the range): while `has_more` is true, call again with since_index=next_index.
   4. stop_bot(platform, native_meeting_id) when you are done.
 

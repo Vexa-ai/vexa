@@ -266,8 +266,9 @@ class TranscriptStore(Protocol):
     ) -> Optional[dict]:
         """The transcript document for ``(user, platform, native_id)`` — an api.v1
         ``TranscriptionResponse``-shaped dict (id, platform, status, start/end, segments[], …),
-        or ``None`` when the user owns no such meeting (the route maps ``None`` → 404). With
-        ``since``, ``segments`` holds only what changed at or after it (``cursor``)."""
+        or ``None`` when the user owns no such meeting (the route maps ``None`` → 404). Of several
+        meetings on the link: the one a bot is in, or else the newest. With ``since``, ``segments``
+        holds only what changed at or after it (``cursor``)."""
         ...
 
     async def get_transcript_by_id(
@@ -341,6 +342,7 @@ class TranscriptStore(Protocol):
         """Resolve ``(user, platform, native_id)`` → the internal ``meeting_id`` the caller may subscribe
         to, or ``None``. Two branches: OWNERSHIP (the caller owns the meeting) OR MEMBERSHIP (the meeting is
         bound — ``data.workspace_id`` — to a shared workspace in ``member_workspaces``, the caller's set).
+        Of several meetings on the link: the one a bot is in, or else the newest.
         The authorization boundary (``ws_authorize_subscribe``)."""
         ...
 

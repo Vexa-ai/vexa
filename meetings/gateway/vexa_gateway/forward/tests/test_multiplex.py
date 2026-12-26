@@ -34,7 +34,7 @@ class FakeWebSocket:
         self._inbound = asyncio.Queue()
         self._close_when_drained = close_when_drained
         for m in inbound or []:
-            self._inbound.put_nowait(json.dumps(m) if isinstance(m, dict) else m)
+            self.feed(m)
         self.sent: list[dict] = []
         self.close_code: Optional[int] = None
         self.headers = {"x-api-key": api_key} if api_key else {}
@@ -49,6 +49,9 @@ class FakeWebSocket:
             self.sent.append(json.loads(data))
         except Exception:
             self.sent.append({"__raw__": data})
+
+    def feed(self, frame) -> None:
+        self._inbound.put_nowait(json.dumps(frame) if isinstance(frame, dict) else frame)
 
     def disconnect(self) -> None:
         self._gone.set()

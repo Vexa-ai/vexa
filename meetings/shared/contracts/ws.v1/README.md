@@ -24,6 +24,8 @@ SDKs, and any client build against.
   (`POST /ws/authorize-subscribe`): you only receive meetings your key may read (its own, a meeting
   bound to a workspace it belongs to, a meeting shared with it). Any valid key may subscribe: one
   key sends bots and reads what it owns, and ownership, workspace and share checks are the boundary.
+  Subscribing again to the same meeting link on an open socket moves the stream to the meeting that link
+  names now, so a client can follow the next call on a link it already holds.
 - **Streams:** `streams` on a `SubscribeRequest` is optional. Absent means `["transcript"]`, the one there
   is: the transcript, the bot's status and chat. Any other name, or an empty list, is answered with
   `invalid_subscribe_payload` and subscribes nothing; the socket stays open. `signals`, a stream 0.14 had, was
@@ -37,6 +39,8 @@ SDKs, and any client build against.
   channels, and a key that no longer resolves gets `invalid_api_key` and close `4401`. A failed
   authorize hop is retried on the next tick; two failures in a row stop the per-meeting
   subscriptions with `authorization_call_failed` (fail closed), and the client may subscribe again.
+  `subscription_revoked` also ends the stream of a meeting whose link names another one by then, as when
+  the call is over and the next is planned; subscribe again to follow the one the link names.
 - **Server → client (control):** `Subscribed` `{type:"subscribed", meetings:[…]}`, `Unsubscribed`,
   and `Error` `{type:"error", error:<code>, details?}`. `error` is a fixed code (a formal `enum` in
   the schema). Control/auth codes: `missing_api_key`, `invalid_json`, `invalid_subscribe_payload`,

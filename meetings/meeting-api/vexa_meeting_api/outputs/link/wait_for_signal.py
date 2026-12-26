@@ -9,9 +9,10 @@ from typing import Callable, Literal, Optional
 from fastapi import APIRouter, Header, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from vexa_meeting_api.doors.inbound.caller import resolve_user_id
+from vexa_meeting_api.doors.inbound.caller import member_workspaces_of, resolve_user_id
 from vexa_meeting_api.doors.inbound.regime import shared_meeting_readable
 from vexa_meeting_api.machinery import read_log
+from vexa_meeting_api.meeting.tables.statuses import BOT_RUNNING_STATUSES
 from vexa_meeting_api.outputs.transcripts.ports import TranscriptStore
 from vexa_meeting_api.outputs.transcripts.read import TranscriptReads
 
@@ -82,6 +83,15 @@ def noted_lines(segments: list, start: int) -> list:
     return found[-NOTED_MAX_LINES:]
 
 
+def first_unfinished(segments: list) -> int:
+    """The index of the first line still being spoken, or the count when every line is finished. Several
+    unfinished lines can become one, so what stands after the first of them still moves. One without words, or
+    one whose finished line is there already, counts too: it leaves the list, and a position after it would
+    skip a line."""
+    return next((i for i, seg in enumerate(segments)
+                 if seg.get("completed") is False and seg.get("source") != "chat"), len(segments))
+
+
 #: The longest one wait may block. Under the gateway's buffered forward (30 s), so the gateway's
 #: answer, not its timeout, is what a caller sees.
 SIGNAL_WAIT_MAX_S = 25
@@ -104,7 +114,7 @@ def build_router(store: TranscriptStore, reads: TranscriptReads, *, log_event: C
         native_meeting_id: str,
         request: Request,
         since_index: int = Query(0, ge=0, description=(
-            "The first segment index not yet seen: 0 to start, then the `next_index` of the "
+            "The first segment index not yet judged: 0 to start, then the `next_index` of the "
             "previous answer.")),
         timeout_sec: int = Query(SIGNAL_WAIT_MAX_S, ge=1, le=SIGNAL_WAIT_MAX_S, description=(
             f"How long to wait for a line addressed to Claude (1-{SIGNAL_WAIT_MAX_S} s).")),
@@ -130,8 +140,10 @@ def build_router(store: TranscriptStore, reads: TranscriptReads, *, log_event: C
         `ended` — the meeting is over (any addressed lines in the last stretch included). With
         `notes`, also `noted` — `noted` holds the new lines worth keeping on the meeting page, each
         with its `kinds` (decision, commitment, price, date, new); at most one such answer a minute,
-        the lines in between batched into it. Read the whole transcript with get_meeting_transcript
-        when you need the context."""
+        the lines in between batched into it. A line is judged once it is finished, in order:
+        `next_index` stops at the first line still being spoken, and that line and what follows it
+        come in a later answer. Read the whole transcript with get_meeting_transcript when you need
+        the context."""
         # Anyone the call is shared with listens: its owner,
         # a person it was shared with, a member of the workspace it is bound to — the finished-
         # transcript rule, re-checked on every re-read, so a removed person gets 404 within one tick.
@@ -145,9 +157,19 @@ def build_router(store: TranscriptStore, reads: TranscriptReads, *, log_event: C
         notes_ready = False
         noted: list = []
         read_noted = False
+        running: Optional[int] = None
+        owned = False
         while True:
-            doc, owned = await reads.room_transcript_owned(user_id, platform, native_meeting_id,
-                                                      x_user_workspaces, "transcripts.signal")
+            named, named_owned = await reads.room_transcript_owned(user_id, platform, native_meeting_id,
+                                                                   x_user_workspaces, "transcripts.signal")
+            # The wait stays with the meeting it heard running: when that one ends, its link may name
+            # another. Read by its own id, access is decided again.
+            same = None
+            if running is not None and named.get("id") != running:
+                same = await store.get_transcript_by_id(user_id, running, member_workspaces_of(x_user_workspaces))
+            doc, owned = (named, named_owned) if same is None else (same, owned)
+            if doc.get("status") in BOT_RUNNING_STATUSES:
+                running = doc.get("id")
             shared_meeting_readable(request, doc)
             if not read_noted:
                 await read_log.note_read(request, read_log.LIVE, read_log.What(doc.get("id")))
@@ -159,14 +181,16 @@ def build_router(store: TranscriptStore, reads: TranscriptReads, *, log_event: C
                 notes_ready = row is not None and "error" not in row
                 last = int(meta.get("listener_noted_ts") or 0)
             segments = doc.get("segments") or []
-            start = min(since_index, len(segments))
+            ended = doc.get("status") in ("completed", "failed")
+            # Nobody goes on speaking in a meeting that is over: its last lines are judged as they stand.
+            judged = len(segments) if ended else first_unfinished(segments)
+            start = min(since_index, judged)
             addressed = [{"index": i, "speaker": seg.get("speaker"), "text": seg.get("text"),
                           "start": seg.get("start")}
-                         for i, seg in enumerate(segments[start:], start)
+                         for i, seg in enumerate(segments[start:judged], start)
                          if ADDRESSED.search(str(seg.get("text") or ""))]
-            ended = doc.get("status") in ("completed", "failed")
             if notes_ready and time.time() * 1000 - last >= NOTED_MIN_GAP_S * 1000:
-                noted = noted_lines(segments, min(notes_from or 0, len(segments)))
+                noted = noted_lines(segments[:judged], min(notes_from or 0, judged))
             if addressed or ended or noted or time.monotonic() >= deadline:
                 break
             await asyncio.sleep(min(SIGNAL_POLL_S, max(0.0, deadline - time.monotonic())))
@@ -177,7 +201,7 @@ def build_router(store: TranscriptStore, reads: TranscriptReads, *, log_event: C
             stamp.update({"listener_state": "off" if ended else "listening",
                           "listener_ts": int(time.time() * 1000), "listener_mode": "script"})
         if signal == "noted" and owned:
-            stamp.update({"listener_noted_index": len(segments),
+            stamp.update({"listener_noted_index": judged,
                           "listener_noted_ts": int(time.time() * 1000)})
         if stamp and doc.get("id") is not None:
             try:
@@ -186,9 +210,9 @@ def build_router(store: TranscriptStore, reads: TranscriptReads, *, log_event: C
                 pass
         log_event("transcript_signal", audience="user", span="transcripts.signal", user_id=user_id,
                   meeting_id=f"{platform}/{native_meeting_id}",
-                  fields={"signal": signal, "new_lines": len(segments) - start})
+                  fields={"signal": signal, "new_lines": judged - start})
         if format == "text":
-            body = "\n".join([f"{signal} {len(segments)}"]
+            body = "\n".join([f"{signal} {judged}"]
                               + [f"{a['speaker'] or '?'}: {a['text'] or ''}" for a in addressed]
                               + ([f"[{','.join(n['kinds'])}] {n['speaker'] or '?'}: {n['text'] or ''}"
                                   for n in noted] if signal == "noted" else []))
@@ -197,6 +221,6 @@ def build_router(store: TranscriptStore, reads: TranscriptReads, *, log_event: C
             "platform": platform, "native_meeting_id": native_meeting_id,
             "status": doc.get("status"), "signal": signal, "lines": addressed,
             "noted": noted if signal == "noted" else [],
-            "new_lines": len(segments) - start, "next_index": len(segments)})
+            "new_lines": judged - start, "next_index": judged})
 
     return router

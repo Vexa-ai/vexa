@@ -162,6 +162,23 @@ async def test_a_link_used_for_two_meetings_a_viewer_may_read_names_the_newest()
     assert await store.authorize_subscribe(9, "google_meet", "abc-defg-hij") == newer
 
 
+async def test_a_link_names_the_meeting_a_bot_is_in_before_a_newer_one():
+    from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
+
+    store = InMemoryTranscriptStore()
+    link = {"platform": "google_meet", "native_meeting_id": "abc-defg-hij", "data": {"transcript_viewers": [9]}}
+    now = store.seed_meeting(user_id=7, status="active", **link)
+    ended = store.seed_meeting(user_id=7, status="completed", **link)
+    planned = store.seed_meeting(user_id=8, status="scheduled", **link)
+    for reader in (7, 9):
+        assert await store.authorize_subscribe(reader, "google_meet", "abc-defg-hij") == now
+    assert (await store.get_transcript(7, "google_meet", "abc-defg-hij"))["id"] == now
+    assert now < ended < planned
+    store._meetings[now]["status"] = "completed"
+    assert await store.authorize_subscribe(7, "google_meet", "abc-defg-hij") == ended
+    assert await store.authorize_subscribe(9, "google_meet", "abc-defg-hij") == planned
+
+
 async def test_a_deleted_meeting_on_a_link_gives_way_to_one_the_viewer_may_read():
     from vexa_meeting_api.outputs.transcripts.fakes import InMemoryTranscriptStore
 

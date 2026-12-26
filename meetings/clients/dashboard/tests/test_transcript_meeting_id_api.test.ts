@@ -44,6 +44,14 @@ describe("vexaAPI.getMeetingWithTranscripts", () => {
     );
   });
 
+  it("loads the text of one meeting by its id too", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(transcriptResponse(13614)));
+
+    await vexaAPI.getTranscripts("zoom", "89000000037", "13614");
+
+    expect(fetch).toHaveBeenCalledWith("/api/vexa/transcripts/by-id/13614");
+  });
+
   it("asks for the times that were not written down only when told to", async () => {
     const result = await vexaAPI.getMeetingWithTranscripts("voice_note", "vn-0123456789ab", "5", true);
     expect(fetch).toHaveBeenCalledWith("/api/vexa/transcripts/by-id/5?include_gaps=true");
