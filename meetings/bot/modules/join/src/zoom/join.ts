@@ -14,10 +14,11 @@ import { gotoMeetingPage } from "../shared/navigation";
 import { personCanStepIn } from "../shared/debug-view";
 import {
   zoomNameInputSelector, zoomJoinButtonSelector, zoomPreviewMuteSelector, zoomPreviewVideoSelector,
-  zoomPermissionDismissSelector,
+  zoomPermissionDismissSelector, zoomPasscodeInputSelector,
 } from "./selectors";
 import {
   readZoomPreJoinSnapshot, classifyZoomPreJoin, describeZoomPreJoin, isZoomSignInPage,
+  readZoomJoinForm, describeZoomJoinForm, pressCloseOverZoomName,
 } from "./prejoin-state";
 import { ZOOM_BOT_WALL_MESSAGE } from "./admission";
 import { buildZoomWebClientUrl } from "./url";
@@ -28,6 +29,12 @@ export const ZOOM_NAME_INPUT_MISSING = 'name_input_missing';
 export const ZOOM_APP_ONLY = 'zoom_app_only';
 /** Zoom showed its error page until the wait ran out, and its text did not say why. */
 export const ZOOM_ERROR_PAGE = 'zoom_error_page';
+
+/** How long after the click on Join to wait for Zoom's answer to a passcode; it came after 3 to 4 s. */
+const PASSCODE_ANSWER_MS = 8000;
+
+/** Zoom kept its Join button disabled, so the bot never asked to be let in. */
+export const ZOOM_JOIN_DISABLED = 'join_disabled';
 
 /** Drive the page from the invite link to the click on Join. Reports "joining" once the pre-join is up. */
 export async function joinZoomMeeting(
@@ -54,9 +61,11 @@ export async function joinZoomMeeting(
   }
   await fillPasscodeIfAsked(page, botConfig);
   await enterName(page, botName, botConfig);
-  await waitForJoinEnabled(page);
+  const enabled = await waitForJoinEnabled(page) || await fillFormAgain(page, botName, botConfig);
   await muteInPreview(page, botConfig);
-  await clickJoin(page);
+  const pressed = await clickJoin(page);
+  if (pressed) await endIfPasscodeRefused(page);
+  else if (!enabled) await endIfFormStands(page);
 }
 
 /**
@@ -248,12 +257,11 @@ async function fillPasscodeIfAsked(page: Page, botConfig: BotConfig): Promise<vo
   // sit on the pre-join page indefinitely.
   // A saved account that Zoom sent to its sign-in page sees that page's password field, which asks for no passcode.
   if (botConfig.authenticated && isZoomSignInPage(await readZoomPreJoinSnapshot(page))) return;
-  const passcodeInputSelector = 'input[placeholder*="passcode" i], input[placeholder*="password" i], input[type="password"]';
-  const hasPasscodeField = await page.locator(passcodeInputSelector).first().isVisible({ timeout: 1000 }).catch(() => false);
+  const hasPasscodeField = await page.locator(zoomPasscodeInputSelector).first().isVisible({ timeout: 1000 }).catch(() => false);
   if (hasPasscodeField) {
     const passcode = botConfig.passcode || '';
     if (passcode) {
-      await page.locator(passcodeInputSelector).first().fill(passcode);
+      await page.locator(zoomPasscodeInputSelector).first().fill(passcode);
       log(`[Zoom Web] Filled passcode field`);
     } else {
       throw new AdmissionError('denial', '[Zoom Web] passcode_required: meeting requires a passcode but botConfig.passcode is empty; pass passcode to the embedder or include ?pwd=... in the meeting URL');
@@ -295,12 +303,14 @@ async function enterName(page: Page, botName: string, botConfig: BotConfig): Pro
     await page.locator(zoomNameInputSelector).first().click({ timeout: 5000 }).catch(() => {});
     await page.locator(zoomNameInputSelector).first().fill('');
     await page.keyboard.type(botName, { delay: 30 });
-    log(`[Zoom Web] Name typed: "${botName}"`);
+    const held = (await readZoomJoinForm(page))?.nameLength;
+    if (typeof held === 'number' && held < botName.length) log(`[Zoom Web] WARNING: the name field holds ${held} of ${botName.length} characters`);
+    else log(`[Zoom Web] Name typed: "${botName}"`);
   }
 }
 
-/** Wait for Zoom to enable Join; where a person can act on the page, long enough for them to clear a captcha or a sign-in wall. Never throws: the click is tried either way. */
-async function waitForJoinEnabled(page: Page): Promise<void> {
+/** Wait for Zoom to enable Join; where a person can act on the page, long enough for them to clear a captcha or a sign-in wall. Never throws; says whether Join is enabled. */
+async function waitForJoinEnabled(page: Page): Promise<boolean> {
   // Wait for Zoom to enable the Join button. The CLASSIC web client gates
   // #joinBtn behind a Google reCAPTCHA ("I'm not a robot" + image challenge)
   // that an automated agent cannot clear — a human must solve it via noVNC.
@@ -325,15 +335,77 @@ async function waitForJoinEnabled(page: Page): Promise<void> {
         `via noVNC (sign in as a Zoom account / solve the captcha). ` +
         `Holding the browser open up to ${joinEnableTimeoutMs / 60000} min for Join to become enabled...`);
   }
-  await page.waitForFunction(
+  return page.waitForFunction(
     (sel: string) => {
       const btn = document.querySelector(sel) as HTMLButtonElement | null;
       return !!btn && !btn.classList.contains('disabled') && !btn.disabled;
     },
     zoomJoinButtonSelector,
     { timeout: joinEnableTimeoutMs },
-  ).then(() => log('[Zoom Web] Join button enabled — proceeding to click'))
-   .catch(() => log('[Zoom Web] WARNING: Join button still disabled after wait; will attempt click anyway'));
+  ).then(() => { log('[Zoom Web] Join button enabled — proceeding to click'); return true; })
+   .catch(() => { log('[Zoom Web] WARNING: Join button still disabled after wait'); return false; });
+}
+
+/**
+ * Join stayed disabled. What the bot looked for only once may have come later: a cookie banner or a permission dialog over
+ * the form, the passcode field, or the form drawn again, which empties it. Go through the form once more and wait again.
+ * Says whether Join is enabled. On a page that refuses the bot (the wall for bots, a sign-in request, a captcha) nothing is
+ * closed, typed or pressed here.
+ */
+async function fillFormAgain(page: Page, botName: string, botConfig: BotConfig): Promise<boolean> {
+  const form = await readZoomJoinForm(page);
+  if (!form || form.join === 'absent') return false;
+  log(`[Zoom Web] The form with Join disabled: ${describeZoomJoinForm(form)}`);
+  if (personCanStepIn()) return false;   // whoever watches this page may be typing in it
+  if (form.join === 'ready') return true;
+  if (form.refused || form.captcha) return false;
+  await dismissCookieBanner(page);
+  await grantAudioPermission(page);
+  await closeCoverOverName(page);
+  await fillPasscodeIfAsked(page, botConfig);
+  if (form.nameLength !== null) await enterName(page, botName, botConfig);
+  return waitForJoinEnabled(page);
+}
+
+/** Something over the name field takes the click and the keys. Close it once: by its own close button, else with Escape. */
+async function closeCoverOverName(page: Page): Promise<void> {
+  const form = await readZoomJoinForm(page);
+  const cover = form?.coveredBy;
+  if (!cover || form.refused || form.captcha) return;
+  const closed = await page.evaluate(pressCloseOverZoomName, zoomNameInputSelector).catch(() => false);
+  if (!closed) await page.keyboard.press('Escape').catch(() => {});
+  await page.waitForTimeout(400);
+  const left = (await readZoomJoinForm(page))?.coveredBy;
+  log(`[Zoom Web] The name field was covered by ${cover}; ${closed ? 'pressed its close button' : 'pressed Escape'}; now covered by ${left ?? 'nothing'}`);
+}
+
+/**
+ * After Join, a form that still shows its passcode field waits for Zoom's answer to the passcode. A wrong one brings the
+ * form back with the field marked invalid; a right one takes the form away. A form without the field is not waited on.
+ */
+async function endIfPasscodeRefused(page: Page): Promise<void> {
+  if (personCanStepIn() || (await readZoomJoinForm(page))?.passcode !== 'filled') return;
+  const refused = await page.waitForFunction(
+    (sel: string) => {
+      const field = document.querySelector(sel);
+      return !field ? 'gone' : field.getAttribute('aria-invalid') === 'true' ? 'refused' : null;
+    },
+    zoomPasscodeInputSelector,
+    { timeout: PASSCODE_ANSWER_MS },
+  ).then((answer) => answer.jsonValue()).then((answer) => answer === 'refused').catch(() => false);
+  if (refused) throw new AdmissionError('denial', '[Zoom Web] password_wrong: Zoom did not accept the meeting passcode that the request or its link carried');
+}
+
+/**
+ * After a click on a Join that was disabled: when the form still stands, the bot is not waiting for anybody, so the join
+ * ends here, as a failed join and not as a refusal, and says what the form lacks. A wall or a sign-in request on the page is left to
+ * admission.ts, which names it.
+ */
+async function endIfFormStands(page: Page): Promise<void> {
+  if (personCanStepIn()) return;
+  const form = await readZoomJoinForm(page);
+  if (form?.join !== 'disabled' || form.refused) return;
+  throw new AdmissionError('join_failure', `[Zoom Web] ${ZOOM_JOIN_DISABLED}: Zoom kept its Join button disabled, so the bot never asked to be let in; ${describeZoomJoinForm(form)}`);
 }
 
 /** Mute the microphone and stop the camera in the preview. A bot that speaks keeps its microphone on. */
@@ -370,8 +442,8 @@ async function muteInPreview(page: Page, botConfig: BotConfig): Promise<void> {
   }
 }
 
-/** Click Join from inside the page: an overlay on the preview blocks an ordinary click. */
-async function clickJoin(page: Page): Promise<void> {
+/** Click Join from inside the page: an overlay on the preview blocks an ordinary click. Says whether Join was enabled. */
+async function clickJoin(page: Page): Promise<boolean> {
   // Click Join via DOM, bypassing Playwright's pointer-event interception
   // checks. Zoom's preview screen sometimes overlays a `.preview-meeting-info`
   // div on top of the Join button — Playwright's `.click()` waits for the
@@ -397,4 +469,5 @@ async function clickJoin(page: Page): Promise<void> {
 
   // Wait a moment for page transition
   await page.waitForTimeout(3000);
+  return clicked;
 }

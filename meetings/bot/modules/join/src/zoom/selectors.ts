@@ -17,6 +17,12 @@ export const zoomNameInputSelector = '#input-for-name, #inputname, input[placeho
 //               Classic: <button id="joinBtn" class="btn btn-primary ... submit">Join</button>
 export const zoomJoinButtonSelector = 'button.preview-join-button, #joinBtn';
 
+// Passcode field of the pre-join, for a meeting whose link did not carry the passcode.
+export const zoomPasscodeInputSelector = '#input-for-pwd, input[placeholder*="passcode" i], input[placeholder*="password" i], input[type="password"]';
+
+// Zoom's captcha box (in the form from the start, hidden until Zoom asks) and Google's challenge window.
+export const zoomCaptchaSelector = '.CaptchaContainer, #recaptcha, iframe[src*="recaptcha"][src*="bframe"]';
+
 // Any of these on the page means the bot is still on the pre-join page, whatever else matches.
 export const zoomPreJoinMarkers = [
   zoomNameInputSelector,

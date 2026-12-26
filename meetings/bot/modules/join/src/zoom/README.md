@@ -14,6 +14,16 @@ outcome `lobby_timeout`); a page that offers only the Zoom app, which is what an
 meeting shows, ends as `zoom_app_only` (outcome `denial`, not retried) once it has stayed 8 s; a page that is none of these for 30 s ends as `name_input_missing`
 (outcome `join_failure`) with the page's URL, title and text in the message.
 
+When the link carries no passcode and the meeting has one, the form shows a passcode field (`#input-for-pwd`) and keeps
+Join disabled. The bot fills it, or ends as `passcode_required` when it was given none. When Zoom
+marks the field invalid after Join, the join ends as `password_wrong`.
+
+A Join button that stays disabled is not waited on for ever: the bot reads what the form holds, closes a
+banner or dialog that came late and what lies over the name field (by its close button, else with Escape), fills the passcode and the name once more, and waits again. It does none of this on a page that refuses the bot: the wall for bots, a
+sign-in request or a captcha is never closed. When the form still stands after that, the join ends as `join_disabled` (outcome
+`join_failure`) and says what the form lacks: name length, passcode field, captcha,
+and the tag, id, role and classes of what covers it. Nothing typed is in the message.
+
 After Join, `admission.ts` tells two refusals apart. Zoom's anti-bot wall ends as `zoom_requires_rtms` (outcome
 `denial`). A page that only asks to sign in, with none of the wall's words, is a meeting for signed-in users and ends as
 `auth_required` (outcome `auth_session_missing`). Neither is reported as `blocked`: the run ends at once.
