@@ -74,7 +74,7 @@ The sidecar has no login, so its port answers on this machine only. `HOST_STT_BI
 
 The sidecar runs `fedirz/faster-whisper-server:latest-cpu`, pinned by digest in `meetings/shared/deploy/lite/Dockerfile.stt`,
 which the first start uses to give it a current list of certificate authorities (from pypi.org). `WHISPER_IMAGE=<image>` runs another. That project no longer publishes images, so the pin is its last CPU build; its
-known findings are listed in [`shared/docs/security/known-advisories.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/security/known-advisories.md).
+known findings are listed in [`shared/docs/security/known-advisories.md`](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/shared/docs/security/known-advisories.md).
 
 Without a transcription backend, a default `POST /bots` answers `503` and no bot joins. A spawn that
 opts out ([capture-only](/how-to/send-a-bot#capture-only-no-stt)) joins and records, and writes no text.

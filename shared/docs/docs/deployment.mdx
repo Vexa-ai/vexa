@@ -108,8 +108,8 @@ pulls the published one, then checks and warns if it's absent.
 
 Speech-to-text is the one **GPU workload**, so it is **carved out** of the main stack: `make all`
 runs GPU-free and anywhere, and the STT service is its own deploy unit at
-[`meetings/transcription/deploy`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/transcription/deploy)
-([`meetings/transcription`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/transcription)
+[`meetings/transcription/deploy`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/transcription/deploy)
+([`meetings/transcription`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/transcription)
 is the brick — faster-whisper / CTranslate2 behind an OpenAI-compatible `/v1/audio/transcriptions`).
 Language is detected per transcription window and stamped on each segment; force a single language
 via the bot request's `language` (see [Send a bot](/how-to/send-a-bot)). After-the-fact

@@ -542,6 +542,6 @@ The way back is described in one place, for Compose, Lite and Helm: [Go back](/u
 |---|---|
 | An existing caller that the upgrade refuses is told how to fix its call | `POST /bots` reads 0.12 `language` values; `PUT /user/webhook` keeps the 0.12 record; a `/ws` refusal carries `changed_in`, `do_instead` and `docs` |
 | A transcript entry is stored only when it is signed; 0.12 bot Pods are re-adopted | an unsigned entry is refused; the runtime adopts unlabelled bot Pods |
-| One mechanism per concern ([ADR-0046](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md)) | routine files are converted once, retired with a copy outside every mount, and never read again |
+| One mechanism per concern ([ADR-0046](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/shared/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md)) | routine files are converted once, retired with a copy outside every mount, and never read again |
 | Unproven features are not on by default | the release default of `VEXA_FEATURES` is empty: every switch off, data kept |
 | No published defaults, no hidden store | the chart refuses to render without your own S3 bucket and refuses a leftover `minio.enabled` |

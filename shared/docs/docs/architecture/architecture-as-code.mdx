@@ -5,8 +5,8 @@ description: "The runtime architecture is a validated FINOS CALM model — nodes
 
 The Vexa runtime is modeled as code using **[FINOS CALM](https://calm.finos.org/)** (Common Architecture
 Language Model). There is **one chart** — the repo-root
-[`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/calm/architecture.calm.json) — the
-single source of truth; [`shared/docs/calm/`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/docs/calm) holds the governance
+[`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/shared/docs/calm/architecture.calm.json) — the
+single source of truth; [`shared/docs/calm/`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/shared/docs/calm) holds the governance
 controls and the reusable pattern that validate it. Two CI gates keep it honest: `pnpm gate:calm` (CALM 1.2
 validity, control requirements and pattern conformance, on the pinned calm-cli) and `pnpm gate:dataflow` (model↔disk completeness, ownership enforcement, and a
 reality diff against the code) — so the architecture description can't silently drift from the system.
@@ -63,7 +63,7 @@ pattern and validate your own deployment against it with the FINOS [`calm-cli`](
 ## Generated views
 
 Diagram views are **carved from the chart, never drawn by hand**. `pnpm arch:dsl --write` regenerates
-[`shared/docs/views/`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/docs/views) deterministically, and
+[`shared/docs/views/`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/shared/docs/views) deterministically, and
 `gate:dataflow` fails when they are stale:
 
 | View | Shows |

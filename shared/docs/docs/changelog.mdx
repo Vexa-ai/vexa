@@ -103,7 +103,7 @@ published; what is left of them is listed here.
   and no speech turn is open, the bot opens one from where that sound began. `VEXA_MISSED_OPEN_MS` changes the wait.
 
 - **`deploy/dogfood` is gone.** It described one stack the project ran for itself. Compose, Helm and Lite in
-  [`meetings/shared/deploy/`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/shared/deploy) are the ways to run Vexa.
+  [`meetings/shared/deploy/`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/shared/deploy) are the ways to run Vexa.
 
 - **Services that state a version now state the release's.** The runtime, meeting-api and the transcription
   service give the release's number in their OpenAPI document, where they answered `0.12.0`, `0.13.3`, `0.1.0`
@@ -2138,7 +2138,7 @@ done for you.
 Run these against the database **before** you deploy 0.12.x, as standalone `psql` statements (not
 wrapped in a `BEGIN`). The runbooks with full SQL, policy notes, and rollback live beside the schema
 in the repo:
-[`core/identity/services/admin-api/src/admin_api/schema/`](https://github.com/Vexa-ai/vexa/tree/v0.15.0/meetings/identity/vexa_identity/schema).
+[`core/identity/services/admin-api/src/admin_api/schema/`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/identity/vexa_identity/schema).
 
 **1 · Pre-flight the active-meeting dedup index — do this first.** 0.12.x adds a partial UNIQUE index
 over `meetings (user_id, platform, platform_specific_id)` for non-terminal rows. If the table already
@@ -2161,7 +2161,7 @@ ORDER BY active_dups DESC;
 
 Zero rows → go straight to building the index. Rows returned → retire the stale duplicates to a
 terminal status first (policy and the exact statement are in
-[`MIGRATION-0002`](https://github.com/Vexa-ai/vexa/blob/v0.15.0/meetings/identity/vexa_identity/schema/MIGRATION-0002-meeting-active-dedup-index.md)),
+[`MIGRATION-0002`](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/meetings/identity/vexa_identity/schema/MIGRATION-0002-meeting-active-dedup-index.md)),
 re-run the query until it is empty, then build the index out of band so the build does not lock
 writes on the hot spawn table:
 
@@ -2179,7 +2179,7 @@ name and no-ops.
 additive column sync neither changes the column default nor backfills existing rows, so on an
 upgraded database every existing user stays on their old value. Raise-only, so it never lowers an
 account already granted more
-([`MIGRATION-0003`](https://github.com/Vexa-ai/vexa/blob/v0.15.0/meetings/identity/vexa_identity/schema/MIGRATION-0003-default-max-concurrent-bots-3.md)):
+([`MIGRATION-0003`](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/meetings/identity/vexa_identity/schema/MIGRATION-0003-default-max-concurrent-bots-3.md)):
 
 ```sql
 ALTER TABLE users ALTER COLUMN max_concurrent_bots SET DEFAULT 3;
@@ -2190,7 +2190,7 @@ UPDATE users SET max_concurrent_bots = 3 WHERE max_concurrent_bots < 3;
 so the additive `ADD COLUMN` leaves them empty, and an empty scope set is a `403` on every core
 route. `ensure_schema` backfills them at startup; left unbackfilled, an empty scope set is an
 invisible revocation of every existing customer key
-([`MIGRATION-0004`](https://github.com/Vexa-ai/vexa/blob/v0.15.0/meetings/identity/vexa_identity/schema/MIGRATION-0004-backfill-token-scopes.md)).
+([`MIGRATION-0004`](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/meetings/identity/vexa_identity/schema/MIGRATION-0004-backfill-token-scopes.md)).
 Empty rows converge to the full valid-scope set; already-scoped tokens are never widened.
 
 <Note>
@@ -3052,7 +3052,7 @@ docs: redirect five guessed paths onto the pages that already answer them — `/
   [Deployment](/deployment-kubernetes).
 
 - **Interactive meeting capabilities get one API home — and the status page stops overstating speak (#1089).**
-  [ADR-0035](https://github.com/Vexa-ai/vexa/blob/v0.15.0/shared/docs/adr/0035-interactive-capabilities-live-behind-one-act-endpoint.md)
+  [ADR-0035](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/shared/docs/adr/0035-interactive-capabilities-live-behind-one-act-endpoint.md)
   settles where speak / chat / screen / avatar live: a single `POST /bots/{platform}/{native_meeting_id}/acts`
   endpoint carrying an `acts.v1` act, with `POST`/`DELETE …/speak` and `POST …/chat` kept as aliases for
   callers already coding against them; `…/screen` and `…/avatar` retire from `api.v1`. The

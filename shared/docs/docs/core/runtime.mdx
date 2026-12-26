@@ -28,7 +28,7 @@ The process backend, which has no container to rely on, gives each workload that
 ## Where it runs
 
 The runtime is **orchestration-agnostic**. The kernel owns the
-[`runtime.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/contracts/runtime.v1)
+[`runtime.v1`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/shared/contracts/runtime.v1)
 lifecycle — `starting → running → stopping → stopped → destroyed`, emitting an event on every
 transition — and delegates the one substrate-specific question (*how* do I start, observe, and stop a
 workload?) to a pluggable **Backend** with a five-method port: `start` · `exit_code` · `terminate` ·

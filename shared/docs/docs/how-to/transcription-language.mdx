@@ -128,7 +128,7 @@ starts. It refuses to start on a value it cannot use, such as `German`, `de, en`
 language that is not in the list, and its log names the variable and the fix.
 
 Both keys, with their defaults, are listed in [Configuration → Transcription](/configuration#transcription-stt)
-and in the Helm values table ([`meetings/shared/deploy/helm/README.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/shared/deploy/helm/README.md#configuration-that-matters)).
+and in the Helm values table ([`meetings/shared/deploy/helm/README.md`](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/meetings/shared/deploy/helm/README.md#configuration-that-matters)).
 
 ## Limits
 
@@ -187,7 +187,7 @@ and in the Helm values table ([`meetings/shared/deploy/helm/README.md`](https://
 | The deployment default | the operator (Helm values or env) | meeting-api |
 | The history level | nobody: computed at spawn from the person's completed meetings' segments, never stored apart from the meeting's setting | meeting-api |
 
-**Contracts and routes.** [`transcription-language.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/contracts/transcription-language.v1)
+**Contracts and routes.** [`transcription-language.v1`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/shared/contracts/transcription-language.v1)
 defines the setting, its levels, the stored shape and the live change, with goldens. `invocation.v1`
 already carried `language` and `allowedLanguages`, and `acts.v1` already carried `reconfigure`. Neither
 changed. The routes are `POST /bots`, `PUT /bots/{platform}/{native_meeting_id}/config` (api.v1 path,

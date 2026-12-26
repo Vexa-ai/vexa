@@ -57,7 +57,7 @@ Filter to your contributor's lane(s), then to the Human bar and Setup they can a
 issue number) are declared direction: ask about them before starting. Issues labelled `good first issue`
 suit a newcomer. Comment on the issue before a large change, then send a pull request that says what it does,
 why, and how to check it, with signed-off commits:
-https://github.com/Vexa-ai/vexa/blob/v0.15.3/.github/CONTRIBUTING.md
+https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/.github/CONTRIBUTING.md
 
 In a checkout, start at https://github.com/Vexa-ai/vexa/blob/main/AGENTS.md (read natively by
 most coding agents).

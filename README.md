@@ -153,7 +153,7 @@ Single container (`make lite` — the all-in-one Vexa Lite image) or the full Co
 (`make all`). You get the full service: bots, transcripts, recordings and the dashboard.
 
 **2. Cloud — Helm on Kubernetes / OpenShift, scalable to thousands of users.**
-The chart in [`meetings/shared/deploy/helm`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/deploy/helm) deploys the same control plane with
+The chart in [`meetings/shared/deploy/helm`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/shared/deploy/helm) deploys the same control plane with
 `RUNTIME_BACKEND=k8s`: **every bot is its own Kubernetes workload** (a bare Pod), so capacity is your
 cluster's scheduler, not a bigger box — multi-tenant and multiuser from the start. K8s backend status is
 tracked honestly in [Status](#️-status--roadmap).

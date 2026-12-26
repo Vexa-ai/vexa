@@ -25,7 +25,7 @@ transit a vendor's infrastructure. This page collects what a security review ask
   Compose · Lite**, 🟡 **Kubernetes**, where the chart does not yet expose
   `TRANSCRIPTION_MODEL` as a value and you set it on the meeting-api Deployment
   via `extraEnv`, which the chart's own
-  [known boundaries](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/shared/deploy/helm/README.md) state.
+  [known boundaries](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/meetings/shared/deploy/helm/README.md) state.
   We have not run an install on a genuinely disconnected network, so we do not claim one: what
   a procurement review can hold us to is self-hosted with no egress, not a certified air gap.
 - **Bring your own speech-to-text.** The endpoint is configuration
@@ -117,7 +117,7 @@ The same check covers every caller:
 A URL that is stored before it is used is checked as written when it is saved. A calendar feed,
 webhook, transcription endpoint or sound receiver that names an internal destination is refused with `422` at save
 time, not at the first fetch. The rule, where it is enforced and its tests are in the
-[`outbound-url.v1` contract](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/shared/contracts/outbound-url.v1/README.md).
+[`outbound-url.v1` contract](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/meetings/shared/contracts/outbound-url.v1/README.md).
 The deployment's own endpoints, such as its bundled transcription service, are configuration, not
 user input, and are not held to it.
 
@@ -280,7 +280,7 @@ Deny tests:
 ## Tracing a request
 
 Every control-plane service writes one JSON object per log line, in one shape
-([`logevent.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/contracts/logevent.v1)). The gateway
+([`logevent.v1`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/shared/contracts/logevent.v1)). The gateway
 mints a `trace_id` for each request, or takes it from your `X-Trace-Id`, and it is forwarded on every
 hop: gateway, meeting-api, runtime, the MCP service, the credential broker and identity.
 
@@ -307,10 +307,10 @@ database can still do.
 
 | Artifact | What it gives a reviewer |
 |---|---|
-| [`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/calm/architecture.calm.json) | Machine-readable architecture (FINOS **CALM**): every service, data carrier, and flow — drift-gated in CI. See [Architecture as Code](/architecture/architecture-as-code). |
-| [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/.github/SECURITY.md) | Vulnerability reporting policy and contact. |
-| [`.github/security-insights.yml`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/.github/security-insights.yml) | OpenSSF Security Insights manifest. |
-| [`shared/docs/licenses/license-exceptions.json`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/licenses/license-exceptions.json) | FINOS license gating: deps are Category-A permissive; every exception is explicit and reasoned. |
+| [`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/shared/docs/calm/architecture.calm.json) | Machine-readable architecture (FINOS **CALM**): every service, data carrier, and flow — drift-gated in CI. See [Architecture as Code](/architecture/architecture-as-code). |
+| [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/.github/SECURITY.md) | Vulnerability reporting policy and contact. |
+| [`.github/security-insights.yml`](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/.github/security-insights.yml) | OpenSSF Security Insights manifest. |
+| [`shared/docs/licenses/license-exceptions.json`](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/shared/docs/licenses/license-exceptions.json) | FINOS license gating: deps are Category-A permissive; every exception is explicit and reasoned. |
 | [`LICENSE`](https://github.com/Vexa-ai/vexa/blob/main/LICENSE) | Apache-2.0. |
 | CI gates | Isolation, contract seals, config contract, license audit, and a full-stack readiness proof run on every push (`shared/checks/gates.mjs`). |
 
@@ -326,6 +326,6 @@ transcription language, speech and, on Google Meet, Jitsi, Teams and Zoom, chat,
 
 ## Reporting a vulnerability
 
-Follow [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/blob/v0.15.3/.github/SECURITY.md) — report
+Follow [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/.github/SECURITY.md) — report
 privately to the maintainer contact listed there; please do not open public issues for
 security reports.

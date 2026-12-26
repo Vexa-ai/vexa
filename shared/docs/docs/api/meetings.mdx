@@ -1041,7 +1041,7 @@ the meeting, `403` when they see it through a share or a workspace but do not ow
 bot is in it or when a screen recording is kept only as a playlist, which a bundle cannot carry; `502` when a recording
 cannot be read. The export is refused, never produced without a recording.
 `media=false` leaves recordings out. `POST` the same path with a parts archive as the body
-to have those parts placed in the bundle ([`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/contracts/meeting-bundle.v1)).
+to have those parts placed in the bundle ([`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/shared/contracts/meeting-bundle.v1)).
 
 ```bash Import — POST /meetings/import[?dry_run=true]
 curl -H "X-API-Key: $API_KEY" -H "Content-Type: application/zip" \

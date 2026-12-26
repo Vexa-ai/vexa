@@ -12,7 +12,7 @@ The open-core ships these ways to drive Vexa:
 
 - **The HTTP API** — the canonical interface. Every capability is reachable over plain REST + WebSocket;
   see the [API reference](/api/meetings).
-- **`vexa-slim`** — a minimal **Python** client ([`meetings/clients/python`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/clients/python)).
+- **`vexa-slim`** — a minimal **Python** client ([`meetings/clients/python`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/clients/python)).
   It speaks the same public API and nothing else: `slim.meetings.*` for the calls, and ready-made
   functions such as `listen_to_meeting` and `read_transcript`. It is not a published package: run it from a
   clone of the repository.
@@ -46,7 +46,7 @@ The open-core ships these ways to drive Vexa:
 
   For Zoom or Teams add `platform="zoom"` or `platform="teams"`.
 - **The [MCP server](/vexa-mcp)** — the meeting tools and prompts for a coding agent, with no integration code.
-- **The dashboard** — the bundled web client ([`meetings/clients/dashboard`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/clients/dashboard)), a thin
+- **The dashboard** — the bundled web client ([`meetings/clients/dashboard`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/clients/dashboard)), a thin
   client over the same API. It comes up with `make all` at `http://localhost:13000`.
 
 Other typed clients / CLI wrappers are **on the roadmap** — until then, use `vexa-slim`, call the API

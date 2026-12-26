@@ -49,7 +49,7 @@ workloads), transcription → `transcript.v1`, redis [streaming](/how-to/stream-
 The live pickup queue is the [Vexa Roadmap board](https://github.com/orgs/Vexa-ai/projects/2)
 (grouped by contributor lane) with the release milestones on [GitHub](https://github.com/Vexa-ai/vexa/milestones)
 as the version gate. How to contribute:
-[CONTRIBUTING](https://github.com/Vexa-ai/vexa/blob/v0.15.3/.github/CONTRIBUTING.md).
+[CONTRIBUTING](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/.github/CONTRIBUTING.md).
 </Note>
 
 The planned features, the [modules](/architecture/modules) each touches, and their status. Transcript
@@ -60,7 +60,7 @@ encryption detail.
 |---|---|---|
 | **Auth spine** — opaque token → `User` → scoped access end-to-end | ✅ done | meetings/identity (admin-api), meetings/gateway |
 | **Real meetings list** — the live, persisted list of a user's meetings on the surface | ✅ done | meetings (meeting-api), meetings/gateway, meetings/clients/dashboard |
-| **Routines: scheduled meetings** — a job that joins on a cron | 🟦 dropped — scheduled work belongs to an external flows engine ([ADR-0046](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md)) | — |
+| **Routines: scheduled meetings** — a job that joins on a cron | 🟦 dropped — scheduled work belongs to an external flows engine ([ADR-0046](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/shared/docs/adr/0046-flows-absorb-routines-flows-own-time-flows-are-scoped.md)) | — |
 | **WebSocket coverage** — the `/ws` multiplex fanning transcripts · bot status · chat ([guide](/how-to/stream-transcript)) | ✅ done | meetings/gateway (ws.v1), meetings, meetings/clients/dashboard |
 | **Transcript encryption** — encrypt transcripts at rest in the meetings database (the SSOT); protect the redis carrier (auth/TLS/ACLs) | ⬜ planned | meetings, meetings/identity |
 | **User-token hashing** — API tokens are found by a hash; an operator command erases the stored values ([Data at rest](/core/identity#data-at-rest-encryption)) | ✅ done | meetings/identity (admin-api) |
@@ -97,7 +97,7 @@ per-row verification notes:
 | Mid-call bot config (`PUT …/config`) | **served** for the transcription language (`language`, `allowed_languages`), `202` ([#516](https://github.com/Vexa-ai/vexa/issues/516)) |
 | Voice agent / TTS speak (`POST`/`DELETE …/speak`) | **served** ([#1866](https://github.com/Vexa-ai/vexa/issues/1866)) for a bot started with `voice_agent_enabled: true` on a deployment with `TTS_SERVICE_URL`: meeting-api publishes the `acts.v1` `speak` (carrying the request id) to one bot, which plays one utterance at a time with its mic read before it is switched; `DELETE` stops it. Proven by the meeting-api, gateway, runtime and bot test suites, and live on Google Meet (Vexa Lite with a Kokoro TTS: a line heard and transcribed by a second bot, a stop that cut speech within 0.2 s, the rate limit and the queue cap); Teams, Zoom and Jitsi by the test suites only. Supplied audio (`audio_base64`) is proven by the test suites only |
 | In-meeting chat (`GET`/`POST …/chat`) | **served on Google Meet, Jitsi, Teams and Zoom** ([#1089](https://github.com/Vexa-ai/vexa/issues/1089)): read returns the captured `source: "chat"` segments, each new line is pushed live over `/ws` as `chat_message`, write hands an `acts.v1` `chat_send` to the bot, and `GET …/chat/{request_id}` reads whether the bot reported the line posted. The Meet reader and sender drive Meet's chat DOM and have **not yet been witnessed in a live Meet**, nor have those of Teams and Zoom in a live meeting there; on Teams the chat is read only for a bot started with `chat_stop_words`, on Zoom for one started with `chat_stop_words` or `chat_leave_out_words`. Teams: [#500](https://github.com/Vexa-ai/vexa/issues/500) |
-| Interactive bots beyond speak and chat (screen share · avatar) | contract-sealed, never served — **retiring from `api.v1`** per [ADR-0035](https://github.com/Vexa-ai/vexa/blob/v0.15.3/shared/docs/adr/0035-interactive-capabilities-live-behind-one-act-endpoint.md) / [#1089](https://github.com/Vexa-ai/vexa/issues/1089): no bot handler, no named demand |
+| Interactive bots beyond speak and chat (screen share · avatar) | contract-sealed, never served — **retiring from `api.v1`** per [ADR-0035](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/shared/docs/adr/0035-interactive-capabilities-live-behind-one-act-endpoint.md) / [#1089](https://github.com/Vexa-ai/vexa/issues/1089): no bot handler, no named demand |
 | Transcript public share links | contract-sealed, not mounted (was dashboard-coupled) — declared on the roadmap board; the sealed-vs-served reconcile is [#541](https://github.com/Vexa-ai/vexa/issues/541) |
 | Meeting participants endpoint (`GET …/participants`) | **served** ([#451](https://github.com/Vexa-ai/vexa/issues/451)): see [Meetings API](/api/meetings) |
 | `discord` ingest platform | **served** for the users named in `DISCORD_USERS`, off by default ([#463](https://github.com/Vexa-ai/vexa/issues/463)): see [Discord voice channels](/how-to/discord). Community-contributed: written by a contributor, off until you turn it on. Proven by the test suites only |

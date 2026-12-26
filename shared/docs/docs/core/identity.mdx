@@ -68,7 +68,7 @@ and rebuilds those headers from the signed claims. The one other way to name a p
 user it acts for. Anything else that names a person is
 refused with `401` before a route reads it — a process that reaches a service past the gateway cannot
 become a user. The contract is
-[`meetings/shared/contracts/gateway-identity.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/contracts/gateway-identity.v1).
+[`meetings/shared/contracts/gateway-identity.v1`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/shared/contracts/gateway-identity.v1).
 
 The full public surface, grouped by **what it protects** — this is the real attack surface, and what the
 security model has to cover (nothing more):
@@ -163,7 +163,7 @@ These are tracked in the [roadmap status](/roadmap/status).
 | P20 — default-deny | The library's `OwnerOnlyPolicy` denies all but the owner; undeclared gateway routes are refused. | `gate:access` (`meetings/identity/identity-core/tests/test_access.py`); `test_scope_matrix.py`: `test_every_registered_route_declares_its_scopes`, `test_an_undeclared_route_is_denied_at_request_time` |
 | P4 — sealed contracts | `identity.v1` and `gateway-identity.v1` are sealed; the signed token's golden and refusal vectors are pinned. | `gate:schema`, `gate:contract-version`; `test_identity_token.py`: `test_the_golden_vectors_reproduce`, `test_the_refusal_vectors_are_refused_for_their_reason` |
 | No duplication | `identity_token.py` is vendored byte for byte into the gateway and meeting-api. | `gate:fact-parity` (`identity-token`) |
-| Decision record | The edge signs the identity it resolved. | [ADR 0041](https://github.com/Vexa-ai/vexa/blob/v0.15.1/shared/docs/adr/0041-the-edge-signs-the-identity-it-resolved.md) |
+| Decision record | The edge signs the identity it resolved. | [ADR 0041](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/shared/docs/adr/0041-the-edge-signs-the-identity-it-resolved.md) |
 
 Deny tests: `test_proxy.py` `test_identity_headers_injected_and_spoof_stripped`,
 `test_internal_tier_header_is_stripped_from_a_public_request`; `test_identity_token.py`

@@ -3,7 +3,7 @@ title: "Kubernetes (Helm)"
 description: "Deploy Vexa on Kubernetes or OpenShift with the Helm chart — a Pod per bot, so capacity is your cluster's."
 ---
 
-The Helm chart at [`meetings/shared/deploy/helm/charts/vexa`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/deploy/helm)
+The Helm chart at [`meetings/shared/deploy/helm/charts/vexa`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/shared/deploy/helm)
 deploys the same control plane as the Compose stack, with the runtime pointed at the cluster:
 `RUNTIME_BACKEND=k8s` makes **every bot its own bare Pod**
 (`restart: Never`), so capacity is your cluster's scheduler — not a bigger box.
@@ -336,7 +336,7 @@ diagnostics:
 | `diagnostics.captureSignalNotice` | `""` | The sentence that tells a meeting about its tape. While it is set, only a recorded meeting that was told first is taped. See [Configuration](/configuration#captured-signal-tapes), also before you go back to an older version. |
 | `diagnostics.captureSignalTerms` | `""` | The version of your terms an account must have accepted before its meetings are taped. |
 
-The value is also listed in the [Helm chart README](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/shared/deploy/helm/README.md#configuration-that-matters),
+The value is also listed in the [Helm chart README](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/meetings/shared/deploy/helm/README.md#configuration-that-matters),
 and the variable it sets, `VEXA_CAPTURE_SIGNAL_DEFAULT`, in [Configuration](/configuration#captured-signal-tapes).
 
 The chart value is the last word only when nobody has said otherwise. An administrator can change
@@ -930,7 +930,7 @@ restricted environment every bank-ready release is tested against.
 ### What we test against
 
 This is what we test against. Every release that is called bank-ready has passed the **bank profile**
-([`meetings/shared/deploy/helm/tests/hardened-cluster`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/deploy/helm/tests/hardened-cluster)) on its exact
+([`meetings/shared/deploy/helm/tests/hardened-cluster`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/shared/deploy/helm/tests/hardened-cluster)) on its exact
 commit: a cluster set up the way a bank's platform team sets one up, with the chart installed by
 someone who holds only the rights listed under [Required permissions](#required-permissions).
 
@@ -1093,7 +1093,7 @@ It does three things, each of which a default install gets wrong on a `restricte
 
 The bundled Postgres image needs a passwd entry for its uid, which `restricted-v2`'s random uid does
 not have. Use an external Postgres (`postgres.enabled: false`, `database.*`); see the chart's
-[known boundaries](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/shared/deploy/helm/README.md).
+[known boundaries](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/meetings/shared/deploy/helm/README.md).
 
 ### A TLS-inspecting proxy: your root CA in every Pod
 
@@ -1226,7 +1226,7 @@ declared ([Control-plane egress](#control-plane-egress)); meeting bots keep thei
 
 **One gap on this path, and it is this chart's:** `TRANSCRIPTION_MODEL` is **not values-plumbed**
 — set it on the meeting-api Deployment via `extraEnv` until it lands, which the
-chart's own [known boundaries](https://github.com/Vexa-ai/vexa/blob/v0.15.3/meetings/shared/deploy/helm/README.md)
+chart's own [known boundaries](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/meetings/shared/deploy/helm/README.md)
 state. Compose and Lite plumb it as a first-class setting. So no egress is ✅ on **Compose and
 Lite** and 🟡 **here**. We have not run an install on a genuinely disconnected network, so we do
 not claim one: what a procurement review can hold us to is self-hosted with no egress, not a

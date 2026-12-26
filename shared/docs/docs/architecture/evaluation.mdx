@@ -49,14 +49,14 @@ transcripts and authenticated-bot browser profiles: see [what is stored](/securi
 ### The egress answer, precisely
 
 The repository models its own egress as machine-checkable architecture. In
-[`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/docs/calm/architecture.calm.json) every
+[`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/shared/docs/calm/architecture.calm.json) every
 edge that carries tenant data to another system declares its egress posture: `bot → transcription`,
 `discord-bot → transcription` and `meeting-api → transcription` (audio; the last carries a meeting's recording sent for
 deferred transcription, and uploaded recordings),
 `bot → customer audio receiver` (each participant's live sound, sent to the `wss` address a customer saved, only
 for a meeting whose request asked for it) and `meeting-api → customer webhook` (meeting metadata). A CI gate (`pnpm gate:dataflow`,
 `gate:calm`) fails the build if that changes. The rendered view is
-[`shared/docs/views/egress.mmd`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/docs/views/egress.mmd).
+[`shared/docs/views/egress.mmd`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/shared/docs/views/egress.mmd).
 
 So the honest statement is conditional, and the condition is yours to set:
 
@@ -168,7 +168,7 @@ what we do not ship.
 ## 4. How it fails
 
 Failure reasons are not prose. They are a **sealed contract** —
-[`lifecycle.v1`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json),
+[`lifecycle.v1`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/shared/contracts/lifecycle.v1/lifecycle.schema.json),
 one of the contracts frozen in `meetings/shared/checks/seals/contracts.json`, with a sha256 that CI refuses to let drift, and
 golden fixtures beside it.
 
@@ -199,12 +199,12 @@ What is real and checkable:
   auto-ban, allow/deny lists — with an explicit kill switch (`GUARD_ENABLED`,
   `gateway.guard.enabled`).
 - **Procurement artifacts resolve**, and they are files, not assertions:
-  [`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/docs/calm/architecture.calm.json) (FINOS
-  CALM), [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/.github/SECURITY.md),
-  [`.github/security-insights.yml`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/.github/security-insights.yml) (OpenSSF),
-  [`shared/docs/licenses/license-exceptions.json`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/docs/licenses/license-exceptions.json) and
-  [`shared/docs/licenses/THIRD_PARTY_LICENSES.md`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/docs/licenses/THIRD_PARTY_LICENSES.md), and
-  the CI gates at [`shared/checks/gates.mjs`](https://github.com/Vexa-ai/vexa/tree/v0.15.3/shared/checks/gates.mjs).
+  [`shared/docs/calm/architecture.calm.json`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/shared/docs/calm/architecture.calm.json) (FINOS
+  CALM), [`.github/SECURITY.md`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/.github/SECURITY.md),
+  [`.github/security-insights.yml`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/.github/security-insights.yml) (OpenSSF),
+  [`shared/docs/licenses/license-exceptions.json`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/shared/docs/licenses/license-exceptions.json) and
+  [`shared/docs/licenses/THIRD_PARTY_LICENSES.md`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/shared/docs/licenses/THIRD_PARTY_LICENSES.md), and
+  the CI gates at [`shared/checks/gates.mjs`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/shared/checks/gates.mjs).
 
 What is **not** claimed, stated plainly so no one has to discover it in a questionnaire:
 
