@@ -14,10 +14,11 @@
  * Run: npx tsx src/zoom/tests/admission.test.ts
  */
 
-import { waitForZoomMeetingAdmission, checkForZoomAdmissionSilent } from "../admission";
+import { waitForZoomMeetingAdmission, checkForZoomAdmissionSilent, ZOOM_BOT_WALL_MESSAGE } from "../admission";
 import { zoomMeetingAppSelector } from "../selectors";
 import { AdmissionError } from "../../shared/admission";
 import { zoomNameInputSelector, zoomJoinButtonSelector } from "../selectors";
+import { setHooks } from "../../_host";
 import { resetEscalation } from "../../shared/escalation";
 
 let passed = 0;
@@ -94,6 +95,27 @@ async function main() {
     const got = await outcomeOf(waitForZoomMeetingAdmission(page, 4000, cfg));
     check("anti-bot wall → AdmissionError('denial'), never a retried join_failure",
       got === "AdmissionError:denial", got);
+  }
+
+  console.log("\n=== the wall and a sign-in page are told apart, and neither asks for help ===");
+  {
+    const states: string[] = [];
+    setHooks({ onState: (state) => { states.push(state); } });
+    const WALL = "We detected you may be a bot. Automated bots aren\u2019t allowed to join this meeting. Sign in to join";
+    const run = async (text: () => string) => {
+      resetEscalation(); states.length = 0;
+      try { await waitForZoomMeetingAdmission(makePage(text), 8_000, cfg); return null; } catch (e: any) { return e; }
+    };
+    const wall = await run(() => WALL);
+    check("the wall is Zoom's refusal, though it offers to sign in", wall?.outcome === "denial" && wall?.message === ZOOM_BOT_WALL_MESSAGE, String(wall));
+    check("its message names no way in that Vexa does not have", !/route to|RTMS path/i.test(ZOOM_BOT_WALL_MESSAGE));
+    check("a run that ends at once is not reported as needing help", !states.includes("blocked"), states.join());
+    const signIn = await run(() => "Sign in to join this meeting");
+    check("only \"sign in to join\" → the meeting admits signed-in users", signIn?.outcome === "auth_session_missing" && /auth_required/.test(signIn?.message), String(signIn));
+    let reads = 0;
+    const late = await run(() => (reads++ < 9 ? "Sign in to join" : WALL));
+    check("the wall's text coming in after its sign-in button is still the wall", late?.outcome === "denial", String(late));
+    setHooks({});
   }
 
   console.log("\n=== host rejection during the poll → typed PERMANENT denial ===");

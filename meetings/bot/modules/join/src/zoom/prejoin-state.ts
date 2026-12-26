@@ -13,6 +13,7 @@
  *     serves it while the host's account is in a different meeting; the page reloads itself every
  *     ~5 s and turns into the pre-join once that meeting ends;
  *   - a sign-in page — the host admits only authenticated users;
+ *   - the anti-bot wall, which offers to sign in as well (selectors.ts, zoomBotBlockTexts);
  *   - an app-only page ("Join from Zoom Workplace app", "Download Now", no browser link): no web client
  *     may enter, which is how Zoom treats an end-to-end encrypted meeting.
  *
@@ -26,6 +27,7 @@ import {
   zoomSelfRefreshingHoldSelector,
   zoomHoldHeadlineSelector,
   zoomAuthRequiredTexts,
+  zoomBotBlockTexts,
   zoomInvalidMeetingTitle,
   zoomAppOnlyTexts,
   zoomBrowserJoinTexts,
@@ -51,6 +53,8 @@ export type ZoomPreJoinState =
   | { kind: "error_page" }
   | { kind: "hold"; headline: string }
   | { kind: "auth_required" }
+  /** The anti-bot wall, shown before the form. */
+  | { kind: "bot_wall" }
   | { kind: "app_only" }
   /** None of the above yet: a redirect or a render is still in flight. */
   | { kind: "pending" };
@@ -109,6 +113,8 @@ export function classifyZoomPreJoin(s: ZoomPreJoinSnapshot | null): ZoomPreJoinS
   if (s.title.toLowerCase() === zoomInvalidMeetingTitle.toLowerCase()) return { kind: "error_page" };
   if (s.hold) return { kind: "hold", headline: s.hold.headline };
   const text = s.text.toLowerCase();
+  // Before the sign-in words: the anti-bot wall offers "Sign in to join" as well.
+  if (zoomBotBlockTexts.some((t) => text.includes(t.toLowerCase()))) return { kind: "bot_wall" };
   if (zoomAuthRequiredTexts.some((t) => text.includes(t))) return { kind: "auth_required" };
   if (zoomAppOnlyTexts.every((t) => text.includes(t)) && !zoomBrowserJoinTexts.some((t) => text.includes(t))) {
     return { kind: "app_only" };

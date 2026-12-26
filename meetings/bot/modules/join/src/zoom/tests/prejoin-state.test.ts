@@ -162,6 +162,8 @@ async function run(opts: PageOpts, meetingUrl = FIRST_URL, config: object = {}) 
     check('"Error - Zoom" that says the link is invalid is an error page, not the host', err.kind === 'error_page', JSON.stringify(err));
     const auth = classifyZoomPreJoin({ url: FIRST_URL, title: 'Zoom', nameField: false, hold: null, text: 'Sign in to join this meeting' });
     check('a sign-in page is auth_required', auth.kind === 'auth_required');
+    const wall = classifyZoomPreJoin({ url: FIRST_URL, title: 'Zoom', nameField: false, hold: null, text: 'We detected you may be a bot. Automated bots aren\u2019t allowed to join this meeting. Sign in to join' });
+    check('the anti-bot wall is not a sign-in page, though it offers to sign in', wall.kind === 'bot_wall', JSON.stringify(wall));
     check('an unreadable page (navigation in flight) is pending', classifyZoomPreJoin(null).kind === 'pending');
   }
 

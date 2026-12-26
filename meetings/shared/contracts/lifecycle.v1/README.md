@@ -70,7 +70,8 @@ expiry — two different owners, two different fixes, one number.
 ```jsonc
 "join_evidence": {
   "reason":      "awaiting_admission_timeout",
-                                        // WHAT: awaiting_admission_rejected · awaiting_admission_timeout ·
+                                        // WHAT: awaiting_admission_rejected · platform_join_refused ·
+                                        //   awaiting_admission_timeout ·
                                         //   auth_session_missing · meeting_not_found · never_reached_lobby ·
                                         //   navigation_failure · ui_locale_mismatch ·
                                         //   stopped_while_joining · unknown

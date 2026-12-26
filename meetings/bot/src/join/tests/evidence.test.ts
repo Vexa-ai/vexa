@@ -308,6 +308,11 @@ check(
     classifyJoinFailure('rejected', { reachedLobby: false, detail }) === 'platform_join_refused'
       && attributeJoinFailure('platform_join_refused', detail) === 'exogenous_platform');
 }
+for (const code of ['zoom_requires_rtms', 'zoom_app_only']) {
+  const block = buildJoinEvidence('rejected', 'joining', { reachedLobby: false, detail: `[Zoom Web] ${code}: refused` });
+  check(`${code}: Zoom refused the bot, not a host`,
+    block?.reason === 'platform_join_refused' && block?.attribution === 'exogenous_platform', JSON.stringify(block));
+}
 check(
   'the override is scoped: the same admission-flow words do not move a REJECTION',
   attributeJoinFailure('awaiting_admission_rejected', 'no meeting indicators found') === 'host_action',
@@ -473,7 +478,7 @@ const FIXTURES: Fixture[] = [
                 signals: { reachedLobby: false, totalMs: 12_100,
                            detail: '[Zoom Web] zoom_requires_rtms: meeting/account blocks automated browser joins' } },
     }),
-    expectReason: 'awaiting_admission_rejected',
+    expectReason: 'platform_join_refused',
     expectAttribution: 'exogenous_platform',
     expectStage: 'joining',
   },

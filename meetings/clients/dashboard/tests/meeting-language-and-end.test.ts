@@ -49,6 +49,21 @@ describe("a meeting whose bot was put out", () => {
   });
 });
 
+describe("a meeting whose bot was kept out", () => {
+  const failed = (data: MeetingData) => getDetailedStatus("failed", data).description;
+
+  it("names the platform when the platform refused, though the completion reason is the same", () => {
+    const refused = "The platform refused the bot; nobody in the meeting was asked to let it in";
+    expect(failed({ completion_reason: "awaiting_admission_rejected", join_evidence: { reason: "platform_join_refused" } })).toBe(refused);
+    expect(failed({ completion_reason: "platform_join_refused" })).toBe(refused);
+  });
+
+  it("says no more than that it was not admitted when a person or nobody known refused", () => {
+    expect(failed({ completion_reason: "awaiting_admission_rejected" })).toBe("Bot was not admitted to meeting");
+    expect(failed({ completion_reason: "join_failure" })).toBe("Transcription failed");
+  });
+});
+
 describe("a recording with parts missing", () => {
   it("says how many parts are missing and for how long", () => {
     const gaps = [{ start_ms: 1000, end_ms: 4000, reason: "upload_failed" }, { start_ms: 9000, end_ms: 11000, reason: "unknown" }];

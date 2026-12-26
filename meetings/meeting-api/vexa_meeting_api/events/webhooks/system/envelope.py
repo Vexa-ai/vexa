@@ -69,13 +69,22 @@ def _billing_treatment(meeting: dict, at_meeting_level: Any) -> Any:
     return _scalar(_dict(_dict(meeting.get("data")).get("service_authority")).get("billing_treatment"))
 
 
+def _who_refused(meeting: dict, data: dict) -> Any:
+    """The completion reason, but the platform's own refusal by its name. The API and the customers' webhooks keep the
+    documented `awaiting_admission_rejected` for both and tell them apart in `join_evidence`, which a named target never gets."""
+    reason = meeting.get("completion_reason")
+    if reason == "awaiting_admission_rejected" and _dict(data.get("join_evidence")).get("reason") == "platform_join_refused":
+        return "platform_join_refused"
+    return reason
+
+
 def _guarded_meeting_fields(meeting: dict) -> dict:
     """The five guarded fields, read from the meeting or from its `data`, each through its guard."""
     # The last two live in meeting.data on a full body and beside it on a projected one.
     data = _dict(meeting.get("data"))
     return {
         "created_at": _timestamp(meeting.get("created_at")),
-        "completion_reason": _one_of(meeting.get("completion_reason"), COMPLETION_REASONS),
+        "completion_reason": _one_of(_who_refused(meeting, data), COMPLETION_REASONS),
         "failure_stage": _one_of(meeting.get("failure_stage"), FAILURE_STAGES),
         "segments_captured": _count(data.get("segments_captured", meeting.get("segments_captured"))),
         "transcription_language": _language_code(

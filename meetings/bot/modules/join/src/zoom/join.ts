@@ -19,6 +19,7 @@ import {
 import {
   readZoomPreJoinSnapshot, classifyZoomPreJoin, describeZoomPreJoin, isZoomSignInPage,
 } from "./prejoin-state";
+import { ZOOM_BOT_WALL_MESSAGE } from "./admission";
 import { buildZoomWebClientUrl } from "./url";
 
 /** Reason codes that lead a typed pre-join failure's message (they ride into the run's last_error). */
@@ -114,7 +115,11 @@ async function openPreJoin(page: Page, meetingUrl: string, botConfig: BotConfig)
     }
     appOnlySince = null;
 
-    if (state.kind === 'auth_required') {
+    if (state.kind === 'bot_wall' && !authenticated) {
+      throw new AdmissionError('denial', ZOOM_BOT_WALL_MESSAGE);
+    }
+
+    if (state.kind === 'auth_required' || state.kind === 'bot_wall') {
       if (!authenticated) {
         log('[Zoom Web] Sign-in page detected — meeting requires authenticated users');
         // PERMANENT: the host restricted entry to signed-in users and this bot has no session — a
