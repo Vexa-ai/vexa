@@ -357,23 +357,16 @@ BEGIN
   END IF;
 END$$;
 
--- The setup is read under a lock on its row, so its end and its landing wait for each other: an ended setup does not land.
-CREATE FUNCTION b2_land() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE sb jsonb; nm text; v int; prev public.landed; d record; db jsonb; lim bigint;
+-- A landing: the setup st at scope sc, by its body's version. The setup is read under a lock on its row, so its end and its landing wait for
+-- each other: an ended setup does not land. again: the setup in force there lands once more under the same link, a version that is not
+-- older (the same version only when it comes back after an end).
+CREATE FUNCTION b2_land_at(sc uuid, st uuid, again boolean) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE sb jsonb; nm text; v int; prev public.landed; d record; db jsonb;
 BEGIN
-  IF TG_OP = 'DELETE' THEN
-    IF OLD.kind = 110 THEN RAISE EXCEPTION 'a landing is never taken back: land a newer version' USING ERRCODE = '23514'; END IF;
-    RETURN OLD;
-  END IF;
-  IF TG_OP = 'UPDATE' THEN   -- an end date on a landing is taking it back too (the walls already hide 110 from UPDATE: link_upd)
-    IF OLD.kind = 110 OR NEW.kind = 110 THEN RAISE EXCEPTION 'a landing is never taken back: land a newer version' USING ERRCODE = '23514'; END IF;
-    RETURN NEW;
-  END IF;
-  IF NEW.kind <> 110 THEN RETURN NEW; END IF;
-  IF NOT public.core_may_see(NEW.dst) THEN
+  IF NOT public.core_may_see(st) THEN
     RAISE EXCEPTION 'the caller may not see that setup' USING ERRCODE = '42501';
   END IF;
-  SELECT public.b2_json(body) INTO sb FROM public.node WHERE id = NEW.dst FOR SHARE;   -- the body as it is once any end or edit still open is over
+  SELECT public.b2_json(body) INTO sb FROM public.node WHERE id = st FOR SHARE;   -- the body as it is once any end or edit still open is over
   nm := sb->>'name';
   v := CASE WHEN jsonb_typeof(sb->'version') = 'number' THEN (sb->>'version')::int END;
   IF sb IS NULL OR sb->>'kind' NOT IN ('Setup', 'Collection') OR nm IS NULL OR v IS NULL THEN
@@ -384,33 +377,49 @@ BEGIN
   END IF;
   PERFORM pg_advisory_xact_lock(7110);
   -- an ended setup does not land. Its row is held (above): nobody ends it or brings it back until this landing is over
-  IF EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = NEW.dst) THEN
+  IF EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = st) THEN
     RAISE EXCEPTION 'setup % version % is ended: bring it back, then land it', nm, v USING ERRCODE = '23514';
   END IF;
-  SELECT * INTO prev FROM public.landed WHERE scope = NEW.src AND name = nm FOR UPDATE;
-  IF FOUND AND v <= prev.version THEN
+  SELECT * INTO prev FROM public.landed WHERE scope = sc AND name = nm FOR UPDATE;
+  IF again AND prev.setup IS DISTINCT FROM st THEN
+    RAISE EXCEPTION 'setup % is not the one in force here: land it with a link', nm USING ERRCODE = '23514';
+  END IF;
+  IF FOUND AND (v < prev.version OR v = prev.version AND NOT again) THEN
     RAISE EXCEPTION 'forward only: % version % is landed here, version % is not newer', nm, prev.version, v USING ERRCODE = '23514';
   END IF;
   -- what the setup carries: the nodes directly in it
   FOR d IN SELECT n.id, public.b2_json(n.body) AS b FROM public.link l JOIN public.node n ON n.id = l.src
-           WHERE l.dst = NEW.dst AND l.kind = 5 LOOP
+           WHERE l.dst = st AND l.kind = 5 LOOP
     IF NOT public.b2_shape_known(d.b->>'shape') THEN
       RAISE EXCEPTION 'unknown shape % in setup %', d.b->>'shape', nm USING ERRCODE = '23514';
     END IF;
   END LOOP;
-  PERFORM public.b2_land_kinds(NEW.src, NEW.dst, prev.setup, nm);   -- the kinds it carries
-  PERFORM public.b2_land_decls(NEW.src, NEW.dst, nm);   -- on "all": the declarations it carries (packages/declarations.sql)
+  PERFORM public.b2_land_kinds(sc, st, prev.setup, nm);   -- the kinds it carries
+  PERFORM public.b2_land_decls(sc, st, nm);   -- on "all": the declarations it carries (packages/declarations.sql)
   -- gates with a fixed limit, and global's depth
-  FOR db IN SELECT public.b2_json(n.body) FROM public.link l JOIN public.node n ON n.id = l.src WHERE l.dst = NEW.dst AND l.kind = 5 LOOP
+  FOR db IN SELECT public.b2_json(n.body) FROM public.link l JOIN public.node n ON n.id = l.src WHERE l.dst = st AND l.kind = 5 LOOP
     IF db->>'kind' = 'Gate' AND jsonb_typeof(db->'limit') = 'number' AND db->>'meter' IS NOT NULL THEN
       INSERT INTO public.fact (node, body, source)
-        VALUES (NEW.src, jsonb_build_object('meter', db->>'meter', 'limit', (db->>'limit')::bigint), 'landed:' || NEW.dst || ' v' || v);
-    ELSIF db->>'kind' = 'GlobalDeclaration' AND db->>'key' = 'D-depth' AND NEW.src = '00000000-0000-0000-0000-000000000001' THEN
+        VALUES (sc, jsonb_build_object('meter', db->>'meter', 'limit', (db->>'limit')::bigint), 'landed:' || st || ' v' || v);
+    ELSIF db->>'kind' = 'GlobalDeclaration' AND db->>'key' = 'D-depth' AND sc = '00000000-0000-0000-0000-000000000001' THEN
       UPDATE public.core_setting SET val = (db->>'value')::int WHERE key = 'in_depth';
     END IF;
   END LOOP;
-  INSERT INTO public.landed (scope, name, setup, version, by) VALUES (NEW.src, nm, NEW.dst, v, public.core_caller())
+  INSERT INTO public.landed (scope, name, setup, version, by) VALUES (sc, nm, st, v, public.core_caller())
     ON CONFLICT (scope, name) DO UPDATE SET setup = EXCLUDED.setup, version = EXCLUDED.version, by = EXCLUDED.by, at = now();
+END$$;
+
+CREATE FUNCTION b2_land() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF OLD.kind = 110 THEN RAISE EXCEPTION 'a landing is never taken back: land a newer version' USING ERRCODE = '23514'; END IF;
+    RETURN OLD;
+  END IF;
+  IF TG_OP = 'UPDATE' THEN   -- an end date on a landing is taking it back too (the walls already hide 110 from UPDATE: link_upd)
+    IF OLD.kind = 110 OR NEW.kind = 110 THEN RAISE EXCEPTION 'a landing is never taken back: land a newer version' USING ERRCODE = '23514'; END IF;
+    RETURN NEW;
+  END IF;
+  IF NEW.kind = 110 THEN PERFORM public.b2_land_at(NEW.src, NEW.dst, false); END IF;
   RETURN NEW;
 END$$;
 -- named after link_rights so the right to land is checked first (row triggers fire in name order)
