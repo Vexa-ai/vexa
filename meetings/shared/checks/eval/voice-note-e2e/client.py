@@ -112,7 +112,17 @@ async def run(a) -> dict:
     async with connect(ws_url, additional_headers={"x-api-key": key}) as ws:
         try:
             ended = heard(await answer(ws))
+
+            async def listen() -> None:
+                """Reads while the sound goes out: a socket nobody reads stops answering pings and is closed after 40 s."""
+                nonlocal ended
+                async for raw in ws:
+                    if heard(json.loads(raw)):
+                        ended = True
+                        return
+
             if not ended:
+                listener = asyncio.create_task(listen())
                 try:
                     step = 1600
                     for off in range(0, len(pcm), step):
@@ -122,8 +132,9 @@ async def run(a) -> dict:
                     await ws.send(json.dumps({"type": "stop"}))
                 except ConnectionClosed:
                     pass   # a refusal closes the socket; its word is still read below
-            while not ended:
-                ended = heard(await answer(ws))
+                await asyncio.wait_for(listener, a.wait)
+                if not ended:
+                    refused = refused or "the socket closed before the note was stopped"
         except ConnectionClosed:
             pass
         except asyncio.TimeoutError:
