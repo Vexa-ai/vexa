@@ -20,7 +20,7 @@ the licences and SBOM, the candidate map, and the sign-off. Nothing here enters 
 | `dco-range.mjs` | the sign-off of every commit of a pull request, with no commit ceiling |
 | `release-witness-script.mjs` | writes the witness script for a release from the pull requests merged since the previous tag |
 | `release-witness-template.mjs` | scaffolds a release's witness receipt from the same batch |
-| `release-witness-gate.mjs` | refuses to promote a release without a well-formed witness receipt for its version |
+| `release-witness-gate.mjs` | refuses to promote a release that has neither a person's complete, signed account nor a named run in its place; it asks GitHub that the run is green on the candidate's commit, and that a public page begins by saying no person has tried the version |
 | `changelog-collect.mjs` | gathers the per-PR changelog fragments into the changelog at release time |
 | `pinned-images.mjs` | every third-party image a deploy surface pins: the list `gate:image-licenses` audits and `security.yml` scans |
 | `python-licenses.mjs` | the Python half of `gate:licenses`: every Python package an image installs is licence-classified |

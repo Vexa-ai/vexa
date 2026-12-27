@@ -104,6 +104,9 @@ jobs:
   witness:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read                   # the named run's own result
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { ref: main }
@@ -112,6 +115,7 @@ jobs:
       - name: The witness of this version, or the run in its place, is complete
         env:
           RELEASE_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           node shared/checks/release/release-witness-gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
@@ -264,7 +268,7 @@ jobs:
           set -euo pipefail
           RELEASE_VERSION="$VERSION" node shared/checks/release/release-witness-gate.mjs --page > page.md
           if gh release view "$VERSION" --json body --jq .body > body.md 2>/dev/null; then
-            if [ -s page.md ] && ! grep -Fq "$(head -n 1 page.md)" body.md; then
+            if [ -s page.md ] && [ "$(head -n 1 body.md | tr -d '\r')" != "$(head -n 1 page.md)" ]; then
               { cat page.md; echo; cat body.md; } > notes.md
               gh release edit "$VERSION" --notes-file notes.md
             fi

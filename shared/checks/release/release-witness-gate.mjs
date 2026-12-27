@@ -2,21 +2,24 @@
 // account of using it, or a named run in its place, and then its public page says that no person has tried
 // it. The receipt is the auditable EVIDENCE artifact; the hard human gate
 // is the `release-promote` Environment's required reviewer (a CI file cannot forge an approval).
-// This gate refuses to let promote proceed unless a well-formed, version-matched witness receipt
+// This gate refuses to let promote proceed unless a well-formed, version-matched receipt
 // for exactly this release is committed at shared/docs/releases/<version>/witness.json.
 //
-// The receipt is GENERATED FROM THE BATCH (shared/checks/release/release-witness-script.mjs) so EVERY PR's value
-// is one accounted-for entry — no value can be silently skipped. The human then resolves every
+// A person's receipt is GENERATED FROM THE BATCH (shared/checks/release/release-witness-script.mjs) so EVERY PR's
+// value is one accounted-for entry — no value can be silently skipped. The human then resolves every
 // entry: a user-visible value is WALKED live (witnessed:true + observation); a backend/ci value is
-// witnessed BY PROXY (its named test/gate evidence). This gate enforces that coverage: promote is
-// blocked until every value in the batch is resolved and the pass is signed.
+// witnessed BY PROXY (its named test/gate evidence). Promote is blocked until every value in the batch is
+// resolved and the pass is signed.
 //
 // A receipt with `run` names a run instead: { url, finished_at, showed[], not_shown[] }. It holds none of a
-// person's fields, so a run can never pass for a signature.
+// person's fields, so a run can never pass for a signature. GitHub is asked about it: the run ended green on the
+// commit that candidate-images.json names, and a release already public begins with the page text.
 //
-// Inputs (env): RELEASE_VERSION (vX.Y.Z). Exit 0 = valid; 1 = missing/unwitnessed; 2 = usage.
+// Inputs (env): RELEASE_VERSION (vX.Y.Z); for a named run also `gh` with GH_TOKEN (actions: read).
+// Exit 0 = valid; 1 = missing, incomplete or untrue; 2 = usage; 3 = no verdict: GitHub could not be read.
 // --page prints only what the public page of a version with a named run must say; nothing for a signed one.
 
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -62,6 +65,22 @@ export function pageText(r) {
   const list = (items) => items.map((x) => `- ${x}`).join("\n");
   return `**${NO_PERSON}** In place of a person's signed account stands [one run of our tests](${r.run.url}) on ${r.candidate}, finished ${r.run.finished_at}.\n\n` +
     `It showed:\n${list(r.run.showed)}\n\nIt did not show:\n${list(r.run.not_shown)}\n`;
+}
+
+// map: the version's candidate-images.json; run: the API's answer for the named run
+export function runTruth(r, map, run) {
+  const errs = [];
+  if (map.candidate_tag !== r.candidate) errs.push(`candidate ${r.candidate} is not the one candidate-images.json names (${map.candidate_tag})`);
+  if (run.status !== "completed" || run.conclusion !== "success") errs.push(`the named run is not green: ${run.conclusion || run.status}`);
+  if (!run.head_sha || run.head_sha !== map.validation_source) errs.push(`the named run is on ${run.head_sha}, the candidate's images on ${map.validation_source}`);
+  return errs;
+}
+
+// body: the text of the public release; null when the version has no public release yet
+export function pageErrors(r, body) {
+  const first = (text) => text.split(/\r?\n/)[0];
+  if (body === null || first(body) === first(pageText(r))) return [];
+  return [`the public page does not begin with «${NO_PERSON}» and the named run`];
 }
 
 // Pure receipt validation (no fs/env) — the RED/GREEN self-test surface (release-witness-gate.test.mjs).
@@ -129,13 +148,20 @@ export function validateReceipt(r, version) {
   return { errs, coverage };
 }
 
+const REPO = "repos/Vexa-ai/vexa";
+const gh = (path, jq) => JSON.parse(execFileSync("gh", ["api", `${REPO}/${path}`, "--jq", jq], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
+function publicBody(version) {
+  try { return gh(`releases/tags/${version}`, "{body}").body ?? ""; }
+  catch (e) { if (/HTTP 404/.test(String(e.stderr))) return null; throw e; }
+}
+
 function main() {
   const VERSION = process.env.RELEASE_VERSION;
   if (!VERSION) { console.error("release-witness-gate: RELEASE_VERSION is required"); process.exit(2); }
 
   const path = `shared/docs/releases/${VERSION}/witness.json`;
   const fail = (lines) => {
-    console.error(`::error ::release-witness-gate — ${VERSION} is NOT fully witnessed. Promote blocked (guarantee line 7).`);
+    console.error(`::error ::release-witness-gate — ${VERSION} has neither a complete account of a person nor a named run that holds. Promote blocked (guarantee line 7).`);
     for (const l of lines) console.error("   " + l);
     process.exit(1);
   };
@@ -158,10 +184,22 @@ function main() {
   const { errs, coverage } = validateReceipt(r, VERSION);
   if (coverage) console.error(`  coverage: ${coverage.total} value(s) — ${coverage.live} walked live, ${coverage.proxy} by-proxy.`);
 
-  if (errs.length) fail([`${path} does not fully account for the batch:`, ...errs]);
+  if (errs.length) fail([`${path} does not hold:`, ...errs]);
 
   if (process.argv.includes("--page")) { process.stdout.write(pageText(r)); return; }
-  if (r.run) { console.log(`✓ release-witness-gate — ${VERSION}: no person has tried it; a named run stands in: ${r.run.url}\n\n${pageText(r)}`); return; }
+  if (r.run) {
+    let untrue;
+    try {
+      const map = JSON.parse(readFileSync(`shared/docs/releases/${VERSION}/candidate-images.json`, "utf8"));
+      untrue = [...runTruth(r, map, gh(`actions/runs/${r.run.url.split("/").pop()}`, "{status, conclusion, head_sha}")), ...pageErrors(r, publicBody(VERSION))];
+    } catch (e) {
+      console.error(`::error ::release-witness-gate — no verdict on the named run of ${VERSION}: ${String(e.stderr || e.message).trim().split("\n")[0]}`);
+      process.exit(3);
+    }
+    if (untrue.length) fail(untrue);
+    console.log(`✓ release-witness-gate — ${VERSION}: no person has tried it; a named run stands in, green on the candidate's commit: ${r.run.url}\n\n${pageText(r)}`);
+    return;
+  }
   console.log(`✓ release-witness-gate — ${VERSION} witnessed by ${r.witnessed_by} on ${r.witnessed_at} (${r.deployment}); all ${r.values.length} batch value(s) resolved.`);
   console.log("  (the receipt is the evidence; the Environment approval on this job is the human gate.)");
 }
