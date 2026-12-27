@@ -39,6 +39,7 @@ class HttpBrain:
         self.once_known = threading.Lock()
         self.held = {}             # {(whose, key): the text of its live or last record}, until something is written
         self.absent = set()        # (whose, key) at which there is no record, live or ended, until something is written
+        self.none_live = set()     # (whose, key) at which there is no live record, until something is written
         self.lists = {}            # {kind: what find() was asked for ahead}, until something is written
         self.copies = None         # those on this machine, once it is known who asks; False when the brain does not say who that is
 
@@ -51,7 +52,7 @@ class HttpBrain:
         if self.at:
             request = {**request, "at": self.at}
         if not request.get("dry_run"):
-            self.held, self.absent, self.lists, self.brought = {}, set(), {}, None
+            self.held, self.absent, self.none_live, self.lists, self.brought = {}, set(), set(), {}, None
         for wait in (*AGAIN, None):
             status, body = self.ask("POST", "/v1/apply", request)
             while status == 503 and refused(status, body).reason == BESIDE and time.monotonic() < until:
@@ -114,7 +115,7 @@ class HttpBrain:
         ends, text = self.held.get((whose, key), (True, None))
         if text is not None and (ended or not ends):
             return json.loads(text)
-        if (whose, key) in self.absent:
+        if (whose, key) in self.absent or (not ended and (whose, key) in self.none_live):
             return None
         status, body = self.ask("GET", "/v1/nodes?" + urllib.parse.urlencode({"of": whose, "key": key, "include": "body", **({"ended": 1} if ended else {})}))
         if status == 404:
@@ -202,6 +203,8 @@ class HttpBrain:
                     if one:
                         one.result()
                 self.lists.update((other, found.result()) for other, found in lists.items() if not found.exception())     # asked again, and refused, where it is needed
+            live = {(whose, node["key"]) for _, whose, node in found if not node.get("ended")}
+            self.none_live.update((whose, key) for whose in places for key in keys if (whose, key) not in live)
             for far, whose, node in found:
                 if node.get("ended"):
                     continue

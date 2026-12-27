@@ -35,6 +35,7 @@ def ahead(brain, names):
         held = brain.read("release:" + body["release"], ended=True) or {}
         keys += ["type:" + name for name in (held.get("names") or {}).get("Type", ())] + [held.get("base")]
         keys += ["release:%s@%s" % (body["package"], next_patch(body["version"]))] if body.get("version") else []
+    keys += [release.PACKAGES] if brain.at else []        # at a group, whether it lists its packages itself (install.unlisted)
     brain.ahead([key for key in keys if key])
 
 
