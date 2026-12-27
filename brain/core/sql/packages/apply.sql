@@ -46,14 +46,51 @@ CREATE FUNCTION core_apply_let_go(st uuid, leaving jsonb) RETURNS void LANGUAGE 
     JOIN public.link g ON g.dst = st AND g.kind IN (2, 3) AND (g.until IS NULL OR g.until > now()) ON CONFLICT DO NOTHING;
   DELETE FROM public.link l WHERE l.dst = st AND l.kind = 5 AND l.src IN (SELECT x::uuid FROM jsonb_array_elements_text(leaving) x) $$;
 
+-- ---- Names and hands, read from their rows (node_key, node_hand, node_now)
+-- The rows answer once both of their fills have ended; until then the readers below read the history, as before. A fill that has
+-- ended never starts again, so «on» is asked of the two settings themselves each time, and no value set in the session is taken for it.
+-- «Off» is kept for the rest of the transaction: an install begun while a fill runs reads the history to its end. A session that sets
+-- «off» itself only makes its readers read the history.
+CREATE FUNCTION core_pkg_rows() RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF current_setting('core.pkg_rows', true) = 'off' THEN RETURN false; END IF;
+  IF public.core_names_filled() AND public.core_now_filled() THEN RETURN true; END IF;
+  PERFORM set_config('core.pkg_rows', 'off', true);
+  RETURN false;
+END$$;
+
+-- The key a record was made at, as its create record says it: {key, space}, space only for a group's key space; NULL for none.
+CREATE FUNCTION core_pkg_made_key(n uuid) RETURNS jsonb LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT jsonb_strip_nulls(jsonb_build_object('key', k.key, 'space', CASE WHEN NOT k.own THEN k.space END))
+    FROM public.node_key k WHERE k.node = n AND k.how = 1 $$;
+
+-- The operator now made n and wrote every one of its revisions, none of its edits under a cause (its create: core_apply_op_written).
+CREATE FUNCTION core_pkg_op_wrote(n uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.node m JOIN public.node_now w ON w.node = m.id
+                   JOIN public.node_hand h ON h.node = m.id AND h.by = m.by AND h.made AND h.caused = 0
+                  WHERE m.id = n AND m.by = (SELECT public.core_keeper_now()) AND h.edits = m.rev - 1 AND w.edits = m.rev - 1
+                    AND NOT EXISTS (SELECT 1 FROM public.node_hand o WHERE o.node = n AND o.by <> m.by AND (o.made OR o.edits > 0))) $$;
+
+-- A hand outside the place edited n.
+CREATE FUNCTION core_pkg_edited_by_others(n uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.node_hand h WHERE h.node = n AND h.edits > 0 AND NOT public.core_place_hand(h.by)) $$;
+
+-- Statements on n by hands other than the operator now (place false) or outside the place (place true), up to 1,000.
+CREATE FUNCTION core_pkg_said_by_others(n uuid, place boolean) RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT least(1000, coalesce(sum(h.said), 0)) FROM public.node_hand h
+   WHERE h.node = n AND h.said > 0 AND CASE WHEN place THEN NOT public.core_place_hand(h.by) ELSE h.by <> (SELECT public.core_keeper_now()) END $$;
+
 -- the id a key names for the caller, as a create at that key finds it: the alias first (core_node_key, core_node_space_key), else
 -- the key's own id. sp NULL: the caller's own key space
 CREATE FUNCTION core_apply_id(me uuid, sp uuid, k text) RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce(
-    (SELECT f.node FROM public.fact f
-      WHERE f.source = 'core' AND f.body->>'op' = 'key.alias' AND f.body->>'key' = k
-        AND coalesce(f.body->>'space', f.by::text) = coalesce(sp, me)::text AND (f.body ? 'space') = (sp IS NOT NULL)),
+    CASE WHEN public.core_pkg_rows() THEN
+      (SELECT x.node FROM public.node_key x WHERE x.space = coalesce(sp, me) AND x.key = k AND x.how = 3 AND x.own = (sp IS NULL))
+    ELSE
+      (SELECT f.node FROM public.fact f
+        WHERE f.source = 'core' AND f.body->>'op' = 'key.alias' AND f.body->>'key' = k
+          AND coalesce(f.body->>'space', f.by::text) = coalesce(sp, me)::text AND (f.body ? 'space') = (sp IS NOT NULL)) END,
     CASE WHEN sp IS NULL THEN public.core_key_id_of(me, k) ELSE public.core_space_key_id(sp, k) END)
 $$;
 
@@ -87,13 +124,15 @@ $$;
 -- core_operator() (not any member of its group) and none under an automation's cause. A revision by anyone else, or a gap in the record: no.
 CREATE FUNCTION core_apply_op_written(n uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-  SELECT EXISTS (
+  SELECT CASE WHEN public.core_pkg_rows() THEN public.core_pkg_op_wrote(n)           -- and its create was under no cause: read by itself, the oldest
+                AND NOT coalesce((SELECT f.body ? 'cause' FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'kind' IS NULL
+                                    AND f.body->>'op' = 'node.create' ORDER BY f.at, f.id LIMIT 1), true) ELSE EXISTS (
     SELECT 1 FROM public.node m
            CROSS JOIN LATERAL (SELECT count(*) FILTER (WHERE f.body->>'op' = 'node.create') AS made,
                                       count(*) FILTER (WHERE f.body->>'op' = 'node.edit') AS edits,
                                       coalesce(bool_and(f.by = (SELECT public.core_keeper_now()) AND NOT (f.body ? 'cause')), false) AS byop
                                  FROM public.fact f WHERE f.node = m.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' IN ('node.create', 'node.edit')) h
-     WHERE m.id = n AND m.by = (SELECT public.core_keeper_now()) AND h.made = 1 AND h.edits = m.rev - 1 AND h.byop)
+     WHERE m.id = n AND m.by = (SELECT public.core_keeper_now()) AND h.made = 1 AND h.edits = m.rev - 1 AND h.byop) END
 $$;
 
 -- Every event of an `in` link from x, live or removed, as the change record tells it: x's own half, its writer and whether an automation
@@ -118,7 +157,8 @@ $$;
 CREATE FUNCTION core_apply_folder(x uuid, word text) RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT CASE WHEN length(m.key) <= 200 AND m.key ~ '^[a-z]+:[^/:]+/[^/]+$' AND split_part(m.key, ':', 1) = word
               THEN CASE WHEN public.core_key_id_of((SELECT public.core_keeper_now()), m.key) = x THEN split_part(split_part(m.key, ':', 2), '/', 1) END END
-    FROM (SELECT f.body->>'key' AS key FROM public.fact f WHERE f.node = x AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1) m
+    FROM (SELECT CASE WHEN public.core_pkg_rows() THEN public.core_pkg_made_key(x)->>'key'
+                 ELSE (SELECT f.body->>'key' FROM public.fact f WHERE f.node = x AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1) END AS key) m
 $$;
 
 -- Whether apply may take x, a record written before apply existed, into manager mgr as kind k, and why: {by: package}, or
@@ -248,7 +288,7 @@ END$$;
 -- compared as a whole: each question is asked once for all its records, so its cost follows the size of the release and what changed.
 CREATE FUNCTION core_apply_diff(mgr text, items jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-DECLARE me uuid := public.core_caller(); place CONSTANT uuid := public.core_place_now();
+DECLARE me uuid := public.core_caller(); place CONSTANT uuid := public.core_place_now(); by_rows CONSTANT boolean := public.core_pkg_rows();
         cur uuid; base jsonb; lby uuid; st uuid; landing boolean; again boolean; sb jsonb; towns text[]; unread jsonb; mwhy text;
         ids uuid[]; states text[]; back boolean[]; revs int[];          -- of each desired record, in the order they came
         lists jsonb; mine uuid[]; nown uuid[] := '{}'; filed uuid[]; gone_ids uuid[]; unowned jsonb;
@@ -362,8 +402,9 @@ BEGIN
          coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('key', e->>'key', 'space', e->>'space', 'id', id, 'kind', b->>'kind', 'rev', rev,
                      'linked_by_others', public.core_apply_capped((SELECT count(*) FROM (SELECT 1 FROM public.link l WHERE (l.dst = ju.id OR l.src = ju.id)
                                             AND (l.until IS NULL OR l.until > now()) AND l.by IS DISTINCT FROM (SELECT public.core_keeper_now()) LIMIT 1000) z)),
-                     'facts_by_others', public.core_apply_capped((SELECT count(*) FROM (SELECT 1 FROM public.fact f WHERE f.node = ju.id AND f.source <> 'core'
-                                            AND f.by IS DISTINCT FROM (SELECT public.core_keeper_now()) LIMIT 1000) z)),
+                     'facts_by_others', public.core_apply_capped(CASE WHEN by_rows THEN public.core_pkg_said_by_others(ju.id, false) ELSE
+                        (SELECT count(*) FROM (SELECT 1 FROM public.fact f WHERE f.node = ju.id AND f.source <> 'core'
+                                            AND f.by IS DISTINCT FROM (SELECT public.core_keeper_now()) LIMIT 1000) z) END),
                      -- every record under it (closure): the operator's alone (core_apply_op_written) and the rest
                      'filed_under', jsonb_build_object(
                         'operator', public.core_apply_capped((SELECT count(*) FROM (SELECT 1 FROM public.closure c WHERE c.anc = ju.id AND c.kind = 5
@@ -392,7 +433,8 @@ BEGIN
   SELECT coalesce(array_agg(m.id ORDER BY m.id) FILTER (WHERE m.mgrs = ARRAY[mgr]), '{}'),
          conflicts || coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', m.id, 'holder', to_jsonb(m.mgrs), 'filed_in', to_jsonb(m.fm),
                      'listed_by', to_jsonb(m.lm), 'why', 'more than one manager',
-                     'key', (SELECT f.body->>'key' FROM public.fact f WHERE f.node = m.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1)))
+                     'key', CASE WHEN by_rows THEN public.core_pkg_made_key(m.id)->>'key' ELSE
+                       (SELECT f.body->>'key' FROM public.fact f WHERE f.node = m.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1) END))
                      ORDER BY m.id) FILTER (WHERE m.mgrs IS DISTINCT FROM ARRAY[mgr]), '[]')
     INTO gone_ids, conflicts FROM m;
   -- the target setup's own list, once landed: a key another manager holds is a conflict now, not a second holder later
@@ -446,14 +488,17 @@ BEGIN
   -- retire facts, for what this manager alone owns
   SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
            'id', x.id, 'key', x.ck->>'key', 'space', x.ck->>'space', 'kind', x.kind,
-           'edited_by_others', EXISTS (SELECT 1 FROM public.fact f WHERE f.node = x.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.edit'
-                                         AND NOT public.core_place_hand(f.by)),
+           'edited_by_others', CASE WHEN by_rows THEN public.core_pkg_edited_by_others(x.id) ELSE
+                                 EXISTS (SELECT 1 FROM public.fact f WHERE f.node = x.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.edit'
+                                         AND NOT public.core_place_hand(f.by)) END,
            'linked_by_others', (SELECT count(*) FROM (SELECT 1 FROM public.link l WHERE (l.dst = x.id OR l.src = x.id)
                                   AND (l.until IS NULL OR l.until > now()) AND NOT public.core_place_hand(l.by) LIMIT 1000) z),
-           'facts_by_others', (SELECT count(*) FROM (SELECT 1 FROM public.fact f WHERE f.node = x.id AND f.source <> 'core'
-                                  AND NOT public.core_place_hand(f.by) LIMIT 1000) z))) ORDER BY x.id), '[]') INTO retire
+           'facts_by_others', CASE WHEN by_rows THEN public.core_pkg_said_by_others(x.id, true) ELSE
+                              (SELECT count(*) FROM (SELECT 1 FROM public.fact f WHERE f.node = x.id AND f.source <> 'core'
+                                  AND NOT public.core_place_hand(f.by) LIMIT 1000) z) END)) ORDER BY x.id), '[]') INTO retire
     FROM (SELECT n.id, public.b2_json(n.body)->>'kind' AS kind,
-                 (SELECT f.body FROM public.fact f WHERE f.node = n.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1) AS ck
+                 CASE WHEN by_rows THEN public.core_pkg_made_key(n.id) ELSE
+                   (SELECT f.body FROM public.fact f WHERE f.node = n.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1) END AS ck
             FROM public.node n WHERE n.id = ANY (gone_ids)) x;
 
   -- 3. what the landing alters (only when a setup other than M's landed one is landed): kinds, declarations, held ids

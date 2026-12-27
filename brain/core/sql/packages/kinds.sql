@@ -143,8 +143,9 @@ BEGIN
                                   ELSE public.core_key_id_of(public.core_caller(), want) END) THEN
       RETURN ARRAY['key:' || (k->>'field')];
     END IF;
-  ELSIF old->(k->>'field') IS DISTINCT FROM b->(k->>'field') AND NOT EXISTS (
-      SELECT 1 FROM public.fact f WHERE f.node = nid AND f.source = 'core' AND f.body->>'op' = 'key.alias' AND f.body->>'key' = want) THEN
+  ELSIF old->(k->>'field') IS DISTINCT FROM b->(k->>'field') AND NOT (CASE WHEN public.core_pkg_rows()
+      THEN EXISTS (SELECT 1 FROM public.node_key x WHERE x.key = want AND x.node = nid AND x.how = 3)
+      ELSE EXISTS (SELECT 1 FROM public.fact f WHERE f.node = nid AND f.source = 'core' AND f.body->>'op' = 'key.alias' AND f.body->>'key' = want) END) THEN
     RETURN ARRAY['key:' || (k->>'field')];
   END IF;
   RETURN '{}';

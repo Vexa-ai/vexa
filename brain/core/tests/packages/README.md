@@ -7,6 +7,7 @@ What a release brings, and when it is in force. The rules are in [`core/sql/pack
 - `one_setup_drops.py`: a Kind, a Gate, a tool and a declaration that a version drops count for nothing until a version brings them back, whether the package keeps one Setup or not
 - `one_setup_sight.py`: a package that keeps one Setup gives the same people sight and rights as one that makes a Setup for each version
 - `places_apart.py`: an install at one place holds up nobody and changes nothing for a neighbour; a place that is moved or ended
+- `rows_read.py`: the readers of an install answer from the rows of names and hands as from the history, before and after the fills
 - `declarations.py`: what a setup declares is served while it is in force; one setup for a key
 - `install_landing.py`: a setup is put in force for everyone only inside an operator's install
 - `kinds.py`: a kind in force shapes every write of its records
