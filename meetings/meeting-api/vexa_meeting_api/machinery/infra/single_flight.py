@@ -6,6 +6,7 @@ dies mid-tick drops the lock with its connection.
 """
 from __future__ import annotations
 
+import asyncio
 import binascii
 import logging
 from typing import Awaitable, Callable, Optional, Protocol
@@ -15,6 +16,19 @@ log = logging.getLogger("meeting_api.sweeps.single_flight")
 #: "SWP\0", the high 32 bits of every loop's lock key. The per-user locks use small ids in the same
 #: single-argument keyspace, so no loop's key can equal one of theirs.
 SWEEP_LOCK_CLASSID = 0x53575000  # below 2**31, so a key is a positive bigint
+
+#: How long one ask of the lock connection may take before the connection is dropped, and how long a loop waits for
+#: its turn to ask before it skips the tick. Every loop of the process stands behind this one connection, so one that
+#: neither answers nor breaks must not hold them. Well over the answer of a slow database: dropping the connection
+#: gives up every lock of the process, and another replica then starts the same loops beside the bodies under way.
+ASK_SEC = 20.0
+#: How long the end of a connection may take that no longer answers.
+DROP_SEC = 3.0
+#: The server's side of the same silence. It keeps the locks of a client that vanished without a goodbye until its
+#: own TCP finds out, two hours by the usual settings, and no replica runs those loops meanwhile. So the lock
+#: connection has the server look after 10 idle seconds, and give up after 3 unanswered looks or 20 seconds.
+SERVER_LOOKS = ("SELECT set_config('tcp_keepalives_idle', '10', false), set_config('tcp_keepalives_interval', '5', false), "
+                "set_config('tcp_keepalives_count', '3', false), set_config('tcp_user_timeout', '20000', false)")
 
 
 def sweep_lock_key(loop_name: str) -> int:
@@ -72,62 +86,103 @@ class InProcessLock:
 
 
 class PgAdvisoryLock:
-    """``AdvisoryLock`` on Postgres, over the engine a session factory is bound to.
+    """``AdvisoryLock`` on Postgres, over the engine a session factory is bound to. Every lock this object
+    holds is held on one connection of the pool.
 
-    The lock is held on an autocommit connection, idle outside any transaction: ``CREATE INDEX
-    CONCURRENTLY`` waits for every older transaction, and a held guard must not be what it waits for.
+    One, because a body needs connections of its own: with a connection for each lock, the loops that all
+    start with the process took the whole pool for their locks, and then every body, and every request,
+    waited for a connection until the pool's time limit.
+
+    The connection is in autocommit, idle outside any transaction: ``CREATE INDEX CONCURRENTLY`` waits for
+    every older transaction, and a held guard must not be what it waits for.
+
+    When it breaks, or one ask of it takes longer than ``ask_sec``, it is dropped for good: that loop skips its
+    tick, and the next ask opens another. Its locks are lost with it: bodies under way finish, and another replica
+    may run the same loops beside them. A loop whose turn does not come within ``ask_sec`` skips its tick too, but
+    drops nothing: many slow answers are not a silent connection.
     """
 
-    def __init__(self, session_factory):
+    def __init__(self, session_factory, *, ask_sec: float = ASK_SEC):
         self._engine = _engine_of(session_factory)
-        self._held: dict[int, object] = {}  # key -> open AsyncConnection holding the lock
+        self._ask_sec = ask_sec
+        self._conn = None               # the open AsyncConnection that holds the locks
+        self._held: set[int] = set()    # what it holds; a session is given a lock it already has again
+        self._turn = asyncio.Lock()     # a connection answers one statement at a time
 
     async def try_lock(self, key: int) -> bool:
-        """Whether the lock was taken. When the ask fails, the connection is invalidated, not given back to
-        the pool: the server may have taken the lock before the answer was lost."""
-        from sqlalchemy import bindparam, text
+        """Whether the lock was taken. When the ask fails or takes too long, the connection is invalidated, not
+        given back to the pool: the server may have taken the lock before the answer was lost."""
+        async with asyncio.timeout(self._ask_sec):
+            await self._turn.acquire()
+        try:
+            if key in self._held:
+                return False
+            if self._conn is None:
+                async with asyncio.timeout(self._ask_sec):
+                    self._conn = await self._open()
+            got = await self._ask("SELECT pg_try_advisory_lock(cast(:key as bigint))", key)
+            if got:
+                self._held.add(key)
+            return bool(got)
+        finally:
+            self._turn.release()
+
+    async def unlock(self, key: int) -> None:
+        """Release. When that fails the connection is invalidated, not given back to the pool: it still holds
+        the lock, and a pooled connection keeps it for as long as it lives."""
+        async with self._turn:
+            if key not in self._held:
+                return
+            self._held.discard(key)
+            try:
+                await self._ask("SELECT pg_advisory_unlock(cast(:key as bigint))", key)
+            except Exception:
+                log.warning("advisory unlock failed for key %s; the loops' lock connection is dropped", key,
+                            exc_info=True)
+
+    async def close(self) -> None:
+        """End the connection, and every lock with it. The next ``try_lock`` opens another."""
+        async with self._turn:
+            await self._forget()
+
+    async def _open(self):
+        from sqlalchemy import text
 
         conn = await self._engine.connect()
         try:
-            conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
-            got = (
-                await conn.execute(
-                    text("SELECT pg_try_advisory_lock(cast(:key as bigint))").bindparams(
-                        bindparam("key", key)
-                    )
-                )
-            ).scalar()
+            await conn.execution_options(isolation_level="AUTOCOMMIT")
+            await conn.execute(text(SERVER_LOOKS))
         except BaseException:
-            await conn.invalidate()
-            await conn.close()
+            await _drop(conn)
             raise
-        if not got:
-            await conn.close()
-            return False
-        self._held[key] = conn
-        return True
+        return conn
 
-    async def unlock(self, key: int) -> None:
-        """Release and close. When the release fails the connection is invalidated, not given back to the
-        pool: it still holds the lock, and a pooled connection keeps it for as long as it lives."""
-        conn = self._held.pop(key, None)
-        if conn is None:
-            return
+    async def _ask(self, statement: str, key: int):
+        from sqlalchemy import bindparam, text
+
         try:
-            from sqlalchemy import bindparam, text
+            async with asyncio.timeout(self._ask_sec):
+                return (await self._conn.execute(text(statement).bindparams(bindparam("key", key)))).scalar()
+        except BaseException:
+            await self._forget()
+            raise
 
-            await conn.execute(
-                text("SELECT pg_advisory_unlock(cast(:key as bigint))").bindparams(
-                    bindparam("key", key)
-                )
-            )
-        except BaseException as e:
+    async def _forget(self) -> None:
+        conn, self._conn = self._conn, None
+        self._held.clear()
+        if conn is not None:
+            await _drop(conn)
+
+
+async def _drop(conn) -> None:
+    """Close a connection for good: it does not go back to the pool."""
+    try:
+        async with asyncio.timeout(DROP_SEC):
             await conn.invalidate()
-            if not isinstance(e, Exception):
-                raise
-            log.warning("advisory unlock failed for key %s; its connection is dropped", key, exc_info=True)
-        finally:
-            await conn.close()
+    except Exception:
+        log.warning("the end of a lock connection did not finish", exc_info=True)
+    finally:
+        await conn.close()
 
 
 class PgTransactionLock:

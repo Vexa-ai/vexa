@@ -16,6 +16,7 @@ from typing import Optional
 
 from vexa_meeting_api.boot.parts import BootParts, Pass
 from vexa_meeting_api.boot.status_frames import entry_publisher
+from vexa_meeting_api.bots.lifecycle.still_waiting import tell_again
 from vexa_meeting_api.events import webhooks
 from vexa_meeting_api.machinery.infra.logs import log_event
 from vexa_meeting_api.meeting.record.erase_refused import RefusedErase
@@ -36,6 +37,8 @@ REFUSED_SPEAKERS_INTERVAL_S = 60
 REFUSED_SPEAKERS_SEARCH_S = 3600
 #: An age is a number of days, so an hour is soon enough.
 READ_LOG_EXPIRY_INTERVAL_S = 3600
+#: How often the waiting rooms are looked through for a wait to tell of again.
+STILL_WAITING_INTERVAL_S = 15
 
 
 def webhook_drain(parts: BootParts) -> Optional[Pass]:
@@ -52,6 +55,19 @@ def webhook_drain(parts: BootParts) -> Optional[Pass]:
 
     async def one_pass() -> None:
         await webhooks.drain_retry_queue(parts.redis, webhooks.pinned_transport, on_outcome=on_outcome)
+
+    return one_pass
+
+
+def still_waiting(parts: BootParts) -> Optional[Pass]:
+    """Tell the owner of a bot that still waits to be let in once more. None unless a time is set for it."""
+    after_s = parts.settings.loops.waiting_told_again_after
+    if after_s <= 0 or not hasattr(parts.meeting_repo, "list_waiting_for_admission"):
+        return None
+
+    async def one_pass() -> None:
+        await tell_again(parts.meeting_repo, parts.app.state.webhook_sink, parts.app.state.delivery_ledger,
+                         after_s=after_s)
 
     return one_pass
 

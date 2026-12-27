@@ -11,6 +11,8 @@ from vexa_shared.outbound_url import HostUnresolvedError, SSRFError, validate_ur
 
 # What a subscriber with no filter configured receives.
 DEFAULT_ENABLED_EVENTS = frozenset({"meeting.completed"})
+#: What it receives as well where the deployment tells every subscriber that a bot waits to be let in.
+WAITING_EVENT = "bot.waiting_for_admission"
 
 
 @dataclass(frozen=True)
@@ -22,11 +24,14 @@ class DeliveryResult:
 
 
 class WebhookSink:
-    """`scope="per-client"` applies the subscriber's event filter; `scope="system"` sends what it is given."""
+    """`scope="per-client"` applies the subscriber's event filter; `scope="system"` sends what it is given.
+    `default_events`: what a subscriber gets that chose no events at all."""
 
-    def __init__(self, transport: Transport, queue: Optional[RetryQueue] = None, resolver: Callable | None = None):
+    def __init__(self, transport: Transport, queue: Optional[RetryQueue] = None, resolver: Callable | None = None,
+                 default_events: AbstractSet[str] = DEFAULT_ENABLED_EVENTS):
         self.transport = transport
         self.queue = queue
+        self.default_events = default_events
         self._resolver = resolver
 
     async def deliver(
@@ -40,7 +45,8 @@ class WebhookSink:
         label: str = "",
         metadata: Optional[Dict[str, Any]] = None,
     ) -> DeliveryResult:
-        if scope == "per-client" and not is_event_enabled(events_config, envelope.get("event_type", "")):
+        if scope == "per-client" and not is_event_enabled(
+                events_config, envelope.get("event_type", ""), self.default_events):
             return DeliveryResult(status="suppressed")
         try:
             url = (await validate_url_async(url, self._resolver, what="Webhook URL")).url
@@ -56,10 +62,12 @@ class WebhookSink:
         )
 
 
-def is_event_enabled(events_config: Optional[Dict[str, Any]], event_type: str) -> bool:
-    """The subscriber's `{event_type: bool}` map decides; an event it does not name falls back to the default set."""
+def is_event_enabled(events_config: Optional[Dict[str, Any]], event_type: str,
+                     defaults: AbstractSet[str] = DEFAULT_ENABLED_EVENTS) -> bool:
+    """The subscriber's `{event_type: bool}` map decides; an event it does not name falls back to the built-in default set.
+    `defaults` is for a subscriber without a map: one that picked its events gets no other because a deployment adds it."""
     if not events_config or not isinstance(events_config, dict):
-        return event_type in DEFAULT_ENABLED_EVENTS
+        return event_type in defaults
     enabled = events_config.get(event_type)
     if enabled is not None:
         return bool(enabled)

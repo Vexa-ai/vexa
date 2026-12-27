@@ -201,6 +201,24 @@ def typed_event_type(change: StatusChange) -> Optional[str]:
     return TYPED_EVENT_BY_STATUS.get(change.new_status)
 
 
+def build_still_waiting_envelope(meeting: Dict[str, Any], since: str,
+                                 row_data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """`bot.waiting_for_admission` once more for a wait that goes on: the same `waiting` as the first time, an id
+    of its own, and no `status_change`, since nothing moved."""
+    event_type = "bot.waiting_for_admission"
+    wait = _wait_from(since, row_data)
+    _conforms(wait, "Waiting")
+    envelope = {
+        "event_id": derive_event_id(f"meeting:{meeting.get('id')}", event_type, f"still waiting since {since}"),
+        "event_type": event_type,
+        "api_version": WEBHOOK_API_VERSION,
+        "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "data": {"meeting": meeting, "waiting": wait},
+    }
+    _conforms(envelope, "Envelope")
+    return envelope
+
+
 def _waiting(change: StatusChange, row_data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """`{since, until}`: when the bot reached the waiting room, and the latest it waits there when the meeting
     states its waiting limit; `until` is null otherwise."""
@@ -208,6 +226,10 @@ def _waiting(change: StatusChange, row_data: Optional[Dict[str, Any]]) -> Dict[s
     since = trail[-1].get("timestamp") if trail and trail[-1].get("to") == change.new_status.value else None
     if not isinstance(since, str):
         since = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return _wait_from(since, row_data)
+
+
+def _wait_from(since: str, row_data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return {"since": since, "until": _wait_ends(since, row_data)}
 
 

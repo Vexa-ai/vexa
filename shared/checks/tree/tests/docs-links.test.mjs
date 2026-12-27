@@ -36,6 +36,13 @@ test("a link to a file this tree does not hold fails, with its line", () => {
   assert.equal(judged(`[a](${repo}/tree/main/gone)`).length, 1);
 });
 
+test("a link to a release candidate is judged as one to its release", () => {
+  const at = (text) => judgeRepoLinks([{ path: "a.mdx", text }], (p) => p === "here.md", "1.0.0-rc.1");
+  assert.deepEqual(at(`[a](${repo}/blob/v1.0.0-rc.1/here.md) [b](${repo}/blob/v0.15.0-rc.2/docs/old.md)`), []);
+  assert.equal(at(`[a](${repo}/blob/v1.0.0-rc.1/gone.md)`).length, 1);
+  assert.match(at(`[a](${repo}/blob/v1.0.0-beta/here.md)`)[0], /neither main nor a release tag/);
+});
+
 test("the tree of an older release is not this one's to answer for", () => {
   assert.deepEqual(judged(`[a](${repo}/blob/v0.12.28/docs/old.md)`), []);
 });

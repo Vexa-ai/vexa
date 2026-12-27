@@ -32,6 +32,8 @@ INTERNAL_DATA_KEYS = frozenset({
     "recording_deleted_sessions",
     # Which hot code and values the bot ran (`bots.hot`): the operator's, not the customer's.
     "bot_hot", "bot_hot_ran", "bot_hot_used", "bot_hot_before",
+    # The wait its owner was told of a second time (`bots.lifecycle.still_waiting`).
+    "waiting_told_again",
     # The booking stamp the auto-join sweep writes for the capacity reserve.
     "booking",
     # A queued request's replay, which carries the meeting passcode.

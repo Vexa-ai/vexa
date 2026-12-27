@@ -78,6 +78,7 @@ class LoopSettings:
     gap_words_interval: float               # TRANSCRIPT_GAP_WORDS_INTERVAL_S; 0 leaves the gaps
     fts_boot_index: bool                    # MEETING_API_FTS_BOOT_INDEX
     webhook_drain_interval: float           # WEBHOOK_DRAIN_INTERVAL
+    waiting_told_again_after: float         # WEBHOOK_WAITING_AGAIN_S; 0 tells once
     system_webhook_drain_on_shutdown: float  # SYSTEM_WEBHOOK_DRAIN_ON_SHUTDOWN_S
     stop_reconcile_interval: float          # STOP_RECONCILE_INTERVAL_S
     stop_grace: float                       # STOP_RECONCILE_GRACE_S
@@ -131,6 +132,7 @@ class Settings:
     read_log: ReadLogSettings
     redis_workload_acl: str     # REDIS_WORKLOAD_ACL: per-workload or shared
     auto_join_block: object     # VEXA_AUTO_JOIN_BLOCK, parsed
+    waiting_told_by_default: bool = False   # WEBHOOK_WAITING_BY_DEFAULT
 
 
 def read_settings(env: Mapping[str, str] = os.environ) -> Settings:
@@ -173,6 +175,7 @@ def read_settings(env: Mapping[str, str] = os.environ) -> Settings:
         read_log=read_log_settings(env),
         redis_workload_acl=workload_acl,
         auto_join_block=block,
+        waiting_told_by_default=settings.boolean("WEBHOOK_WAITING_BY_DEFAULT", False, env),
     )
 
 
@@ -339,6 +342,7 @@ def loop_settings(env: Mapping[str, str] = os.environ) -> LoopSettings:
         gap_words_interval=number("TRANSCRIPT_GAP_WORDS_INTERVAL_S", 0),
         fts_boot_index=boolean("MEETING_API_FTS_BOOT_INDEX", True),
         webhook_drain_interval=number("WEBHOOK_DRAIN_INTERVAL", 5),
+        waiting_told_again_after=number("WEBHOOK_WAITING_AGAIN_S", 0),
         system_webhook_drain_on_shutdown=number("SYSTEM_WEBHOOK_DRAIN_ON_SHUTDOWN_S", 5),
         stop_reconcile_interval=number("STOP_RECONCILE_INTERVAL_S", 15),
         stop_grace=number("STOP_RECONCILE_GRACE_S", 45),

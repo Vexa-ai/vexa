@@ -1,7 +1,8 @@
 """Start the next pod for every meeting whose respawn is due.
 
 Runs on one replica at a time, every `MEET_RESPAWN_INTERVAL_S`. A row is marked `spawning` before its spawn,
-so a slow spawn is never doubled by the next tick.
+so a slow spawn is never doubled by the next tick. The mark is written only on a block that is as it was read:
+when the replica's lock is lost and two passes run beside each other, one of them gets the meeting.
 """
 from __future__ import annotations
 
@@ -71,7 +72,7 @@ async def respawn_due(
 
 
 async def _claim(repo: Any, item: Mapping[str, Any], now: datetime) -> Optional[Mapping[str, Any]]:
-    """The row, once it is marked `spawning`; None when nothing is due on it any more."""
+    """The row, once it is marked `spawning`; None when nothing is due on it any more, or another pass has it."""
     listed = item.get("block") or {}
     due = parse_time(listed.get("next_at"))
     if listed.get("state") != PENDING or due is None or due > now:
@@ -82,7 +83,7 @@ async def _claim(repo: Any, item: Mapping[str, Any], now: datetime) -> Optional[
     block = (row.get("data") or {}).get(KEY) or {}
     if block.get("state") != PENDING:
         return None
-    return row if await write_block(repo, row["id"], {**block, "state": SPAWNING}) else None
+    return row if await write_block(repo, row["id"], {**block, "state": SPAWNING}, instead_of=block) else None
 
 
 async def _take_account(repo: Any, row: Mapping[str, Any], block: Mapping[str, Any], resolve_account: Any,

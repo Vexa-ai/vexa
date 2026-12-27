@@ -118,9 +118,14 @@ def as_final_refusal(body: Mapping[str, Any]) -> dict:
     return out
 
 
-async def write_block(repo: Any, meeting_id: Any, block: Mapping[str, Any]) -> bool:
-    """Store the block on the row. False, and logged, when it could not be stored."""
+async def write_block(repo: Any, meeting_id: Any, block: Mapping[str, Any],
+                      *, instead_of: Optional[Mapping[str, Any]] = None) -> bool:
+    """Store the block on the row. False, and logged, when it could not be stored. With ``instead_of`` it is stored
+    only while the row still holds that block; False when it does not."""
     try:
+        if instead_of is not None:
+            return bool(await repo.merge_meeting_data(
+                meeting_id, {KEY: dict(block)}, only_if={KEY: dict(instead_of)}))
         await repo.merge_meeting_data(meeting_id, {KEY: dict(block)})
         return True
     except Exception as e:  # noqa: BLE001

@@ -201,8 +201,9 @@ class InMemoryMeetingRows:
         return dict(row)
 
     async def merge_meeting_data(self, meeting_id: int, patch: dict, *, quiet: bool = False,
-                                 only_if: Optional[dict] = None) -> None:
+                                 only_if: Optional[dict] = None) -> bool:
         m = self._table.meetings.get(meeting_id)
         if m is None or any(m["data"].get(key) != value for key, value in (only_if or {}).items()):
-            return
+            return False
         merge_data(m["data"], patch)
+        return True

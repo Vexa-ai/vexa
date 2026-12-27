@@ -40,6 +40,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, Tuple
 
+from vexa_identity.person.default_bot_name import default_bot_name
+
 DATA_KEY = "person_settings"
 
 #: key -> (default, kind, what it means to the person)
@@ -141,7 +143,7 @@ def read(data: dict | None) -> dict:
     if isinstance(raw, dict):
         out.update({k: v for k, v in raw.items() if k in VOCAB})
     # From the ONE store, not from a copy of it here.
-    out[BOT_NAME_KEY] = data.get(BOT_NAME_STORE) or "Vexa"
+    out[BOT_NAME_KEY] = data.get(BOT_NAME_STORE) or default_bot_name()
     return out
 
 

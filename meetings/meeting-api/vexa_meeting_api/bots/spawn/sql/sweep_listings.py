@@ -139,6 +139,17 @@ class SqlSweepListings:
             )).scalars().all()
             return [_row_to_dict(m) for m in rows]
 
+    async def list_waiting_for_admission(self) -> list[dict]:
+        """``{id, trail, told_again}`` of every bot in a waiting room whose meeting has a webhook address. Reads
+        the two blocks only, never the whole ``data``."""
+        async with self._session_factory() as db:
+            rows = (await db.execute(
+                select(Meeting.id, Meeting.data["status_transition"], Meeting.data["waiting_told_again"].astext)
+                .where(Meeting.status == "awaiting_admission", Meeting.data["webhook_url"].astext != "")
+                .order_by(Meeting.id)
+            )).all()
+        return [{"id": mid, "trail": trail, "told_again": told} for mid, trail, told in rows]
+
     async def list_meet_respawns(self) -> list:
         """Meet meetings still on their way in that carry a respawn block: ``[{id, block}]``. Reads the
         block only (never the whole ``data``), over the pre-lobby Google Meet rows."""

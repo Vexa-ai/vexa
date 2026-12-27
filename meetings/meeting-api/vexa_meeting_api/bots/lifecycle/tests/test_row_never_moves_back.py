@@ -74,6 +74,57 @@ def test_a_late_report_at_another_replica_leaves_an_active_meeting_active(late):
     assert [e["to"] for e in both.row["data"]["status_transition"]] == ["joining", "active", "completed"]
 
 
+def _trail(replicas) -> list:
+    return [(e["from"], e["to"]) for e in replicas.row["data"]["status_transition"]]
+
+
+def test_an_end_at_a_replica_that_saw_only_joining_keeps_the_waiting_room():
+    both = _Replicas()
+    both.report(0, "joining")
+    both.report(1, "awaiting_admission")
+
+    assert both.report(0, "failed", completion_reason="awaiting_admission_timeout").status_code == 200
+
+    assert _trail(both) == [(None, "joining"), ("joining", "awaiting_admission"), ("awaiting_admission", "failed")]
+    assert both.row["data"]["failure_stage"] == "awaiting_admission"
+    told = both.apps[0].state.status_change_webhooks[-1]["data"]["status_change"]
+    assert (told["old_status"], told["new_status"]) == ("awaiting_admission", "failed")
+
+
+def test_a_bot_that_broke_off_in_the_meeting_is_not_recorded_as_still_joining():
+    both = _Replicas()
+    both.report(0, "joining")
+    both.report(1, "active")
+
+    assert both.report(0, "failed", completion_reason="join_failure", exit_code=1).status_code == 200
+
+    assert _trail(both) == [(None, "joining"), ("joining", "active"), ("active", "failed")]
+    assert both.row["data"]["failure_stage"] == "active"
+
+
+def test_a_call_for_help_at_a_replica_that_saw_only_joining_keeps_the_waiting_room():
+    both = _Replicas()
+    both.report(0, "joining")
+    both.report(1, "awaiting_admission")
+
+    assert both.report(0, "needs_help", reason="waiting_room_timeout_approaching").status_code == 200
+
+    assert _trail(both) == [(None, "joining"), ("joining", "awaiting_admission"), ("awaiting_admission", "needs_help")]
+
+
+def test_a_status_entered_twice_keeps_what_was_between():
+    both = _Replicas()
+    both.report(0, "joining")
+    both.report(0, "awaiting_admission")
+    both.report(1, "needs_help", reason="consent_required")
+    both.report(1, "awaiting_admission")
+
+    assert both.report(0, "failed", completion_reason="awaiting_admission_timeout").status_code == 200
+
+    assert [to for _, to in _trail(both)] == ["joining", "awaiting_admission", "needs_help", "awaiting_admission",
+                                              "failed"]
+
+
 def test_active_sent_again_to_another_replica_is_a_repeat():
     both = _Replicas()
     both.report(0, "joining")

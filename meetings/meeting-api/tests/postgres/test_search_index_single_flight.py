@@ -80,7 +80,11 @@ async def _guarded_build(sf, store):
     async def body():
         out["result"] = await store.ensure_fts_index()
 
-    ran = await run_single_flight(PgAdvisoryLock(sf), sweep_lock_key("ensure-fts-index"), body)
+    lock = PgAdvisoryLock(sf)
+    try:
+        ran = await run_single_flight(lock, sweep_lock_key("ensure-fts-index"), body)
+    finally:
+        await lock.close()
     return ran, out.get("result")
 
 

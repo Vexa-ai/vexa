@@ -295,6 +295,13 @@
    "targets": ["compose", "helm"]
   },
   {
+   "key": "VEXA_DEFAULT_BOT_NAME",
+   "class": "defaulted",
+   "default": "Vexa",
+   "targets": [],
+   "description": "the name a bot goes by in the call while its owner chose none (person/default_bot_name.py); at most 100 characters are used"
+  },
+  {
    "key": "VEXA_CAPTURE_SIGNAL_TERMS",
    "class": "defaulted",
    "default": "(empty — a tape does not depend on the terms)",

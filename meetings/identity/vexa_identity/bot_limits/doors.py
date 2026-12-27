@@ -20,6 +20,7 @@ from vexa_identity.deployment_settings.settings import TRANSCRIPTION_FIELDS, rea
 from vexa_identity.people.account_view import UserResponse
 from vexa_identity.people.load import load_user
 from vexa_identity.person import participant_audio as participant_audio_mod, transcription_prefs as transcription_language_mod
+from vexa_identity.person.default_bot_name import default_bot_name
 from vexa_identity.schema.models import User
 from vexa_identity.signin import admin_account
 
@@ -89,7 +90,7 @@ async def get_bot_context(user_id: str, request: Request, db: AsyncSession = Dep
         "max_concurrent": bot_admission_mod.bot_cap(
             user.max_concurrent_bots, is_account=admin_account.is_admin_account(user.email, data),
             data=data),
-        "bot_name": data.get("calendar_bot_name") or "Vexa",
+        "bot_name": data.get("calendar_bot_name") or default_bot_name(),
         # The owner's auto-join block list, enforced by meeting-api's sweep. Always stated, so
         # the sweep never has to tell "no list" from "an older identity".
         "auto_join_block": list(data.get("auto_join_block") or []),

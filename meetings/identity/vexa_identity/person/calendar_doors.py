@@ -17,6 +17,7 @@ from vexa_identity.people import pending_deletion
 from vexa_identity.person.calendars import (MAX_CALENDAR_CONNECTIONS, connections_from_data, decode_configs_cursor,
                                             encode_configs_cursor, internal_connections, masked_connection, new_connection,
                                             store_connections, validate_auto_join_block, validate_bot_name, validate_ics_url)
+from vexa_identity.person.default_bot_name import default_bot_name
 from vexa_identity.schema.models import User
 
 router = APIRouter()
@@ -81,7 +82,7 @@ async def create_user_calendar(calendar: CalendarCreate,
         name=calendar.name,
         ics_url=calendar.ics_url,
         auto_join=calendar.auto_join,
-        bot_name=calendar.bot_name or data.get("calendar_bot_name") or "Vexa",
+        bot_name=calendar.bot_name or data.get("calendar_bot_name") or default_bot_name(),
     )
     connections.append(created)
     await _save_calendar_connections(user, db, connections)
@@ -163,7 +164,7 @@ async def set_user_calendar(calendar_update: CalendarUpdate,
                 current = new_connection(name="Calendar", ics_url=url,
                                          auto_join=calendar_update.auto_join
                                          if calendar_update.auto_join is not None else True,
-                                         bot_name=data.get("calendar_bot_name") or "Vexa")
+                                         bot_name=data.get("calendar_bot_name") or default_bot_name())
                 connections.append(current)
             else:
                 # A pause is the person's own, lifted only by PATCH /user/calendars/{id}; the
@@ -202,7 +203,7 @@ async def get_user_calendar(user: User = Depends(get_current_user)):
         "ics_url_masked": masked["ics_url_masked"] if masked else None,
         "auto_join": masked["auto_join"] if masked else True,
         "paused": bool(current) and not current.get("enabled", True),
-        "bot_name": data.get("calendar_bot_name") or "Vexa",
+        "bot_name": data.get("calendar_bot_name") or default_bot_name(),
         "auto_join_block": list(data.get("auto_join_block") or []),
     }
 

@@ -37,7 +37,7 @@ const OUT_FILE = path.join(HERE, '..', 'src', 'lib', 'release-version.generated.
 function normalizeVersion(value) {
   if (!value) return null;
   const text = String(value).trim().replace(/^v/, '');
-  return /^\d+(?:\.\d+)+$/.test(text) ? text : null;
+  return /^\d+(?:\.\d+)+(?:-rc\.\d+)?$/.test(text) ? text : null;
 }
 
 function readRootVersion() {
@@ -49,7 +49,7 @@ function readChartAppVersion() {
   if (!fs.existsSync(CHART_YAML)) return null;
   const text = fs.readFileSync(CHART_YAML, 'utf-8');
   // appVersion: "0.10.6.3"  (line in Chart.yaml)
-  const m = text.match(/^\s*appVersion\s*:\s*['"]?(\d+(?:\.\d+)+)['"]?\s*$/m);
+  const m = text.match(/^\s*appVersion\s*:\s*['"]?(\d+(?:\.\d+)+(?:-rc\.\d+)?)['"]?\s*$/m);
   return m ? normalizeVersion(m[1]) : null;
 }
 

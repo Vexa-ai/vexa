@@ -886,6 +886,23 @@
    "targets": []
   },
   {
+   "key": "WEBHOOK_WAITING_BY_DEFAULT",
+   "class": "defaulted",
+   "type": "boolean",
+   "default": "false",
+   "description": "whether a subscriber that chose no webhook events at all is sent bot.waiting_for_admission; one that picked its events gets it only if it picked this one",
+   "targets": []
+  },
+  {
+   "key": "WEBHOOK_WAITING_AGAIN_S",
+   "class": "defaulted",
+   "type": "number",
+   "minimum": 0,
+   "default": "0",
+   "description": "seconds in the waiting room after which bot.waiting_for_admission is sent once more; 0 sends it once",
+   "targets": []
+  },
+  {
    "key": "WEBHOOK_DRAIN_INTERVAL",
    "class": "defaulted",
    "type": "number",
