@@ -34,7 +34,8 @@ def readyz():
             "worker": dict(figures.seen(), leader=bool(L.leader)),   # the worker's own counters and timings, from memory (no query)
             "search_queue": L.search_queue,   # the leader's last drain: pairs queued (read up to 10000), oldest age in s; from memory
             "drain_pace": pace.shown(),   # the fills' rest as a multiple of their call, and the queue's longest rest in s (DRAIN_REST, DRAIN_REST_S)
-            "tool_lookup": L.tool_lookup}   # the last look-up of the tools packages declare: its ms, the class of its error or null, when; from memory
+            "tool_lookup": L.tool_lookup,   # the last look-up of the tools packages declare: its ms, the class of its error or null, when; from memory
+            "fills": L.fills}   # whether each fill of older records has ended, as core_fills answered at the last schema read; from memory
     if not want: return 200, dict({"ok": True}, **seen)
     r = L.schema
     # forward-only schema: this code runs on the database's step if that step is at least ours and still runs code of our step

@@ -469,6 +469,9 @@
     {"as": "worker", "call": [100], "gives": "?"},
     {"as": "anna", "call": [100], "refuses": "42501"}
   ]},
+  "core_fills": {"file": "operating/fills.sql", "takes": "", "gives": "jsonb", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": [], "gives": "?"}
+  ]},
   "core_change_mark": {"file": "reading/stream.sql", "takes": "", "gives": "bigint", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": [], "gives": "?"}
   ]},
