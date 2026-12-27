@@ -118,7 +118,7 @@ CREATE OR REPLACE FUNCTION b2_filed(st uuid) RETURNS TABLE (id uuid, b jsonb) LA
 
 CREATE OR REPLACE FUNCTION core_apply_adoptable(x uuid, mgr text, k text) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-DECLARE b jsonb; s uuid;
+DECLARE b jsonb; s uuid; f uuid[];
 BEGIN
   IF x IS NULL OR mgr IS NULL OR k IS NULL
      OR k IN ('Setup', 'Person', 'PersonIdentity', 'Credential', 'Invites', 'SigninPairs', 'Group', 'Grant', 'Connection') THEN
@@ -149,12 +149,16 @@ BEGIN
      ORDER BY a.id LIMIT 1;
     RETURN CASE WHEN s IS NOT NULL THEN jsonb_build_object('by', 'automation', 'automation', s) END;
   END IF;
+  -- where it is filed, and where a Setup its package keeps held it until the release that ended it took it out (core_apply_let_go)
+  f := ARRAY(SELECT l.dst FROM public.link l WHERE l.src = x AND l.kind = 5
+             UNION SELECT e.dst FROM public.core_apply_in_events(x) e
+              WHERE e.op = 'link.remove' AND e.dst IS NOT NULL AND e.writer = (SELECT public.core_keeper_now()) AND NOT e.caused);
   IF k IN ('Kind', 'Type') AND EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = x AND z.reason = 'retired')
-     AND (b ? 'package' OR EXISTS (SELECT 1 FROM public.link l WHERE l.src = x AND l.kind = 5))
-     AND NOT EXISTS (SELECT 1 FROM public.link l JOIN public.node d ON d.id = l.dst WHERE l.src = x AND l.kind = 5
+     AND (b ? 'package' OR cardinality(f) > 0)
+     AND NOT EXISTS (SELECT 1 FROM unnest(f) u JOIN public.node d ON d.id = u
            AND (public.b2_json(d.body)->>'kind' IS DISTINCT FROM 'Setup' OR NOT public.core_apply_op_written(d.id)))
      AND NOT EXISTS (SELECT 1 FROM (SELECT b->>'package' AS name WHERE b ? 'package'
-                                    UNION SELECT public.b2_json(d.body)->>'name' FROM public.link l JOIN public.node d ON d.id = l.dst WHERE l.src = x AND l.kind = 5) p
+                                    UNION SELECT public.b2_json(d.body)->>'name' FROM unnest(f) u JOIN public.node d ON d.id = u) p
                       WHERE NOT EXISTS (SELECT 1 FROM public.landed ld WHERE ld.scope = public.core_place_now() AND ld.name = p.name
                                           AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = ld.setup))) THEN
     RETURN '{"by": "given up"}';
@@ -235,9 +239,12 @@ BEGIN
   END IF;
   st := ids[1];
   landing := st IS DISTINCT FROM cur;
-  -- the Setup in force kept for a newer version, or brought back after its end: it lands again under the link it has
-  again := NOT landing AND public.core_one_setup() AND jsonb_typeof(sb->'version') = 'number'
-           AND ((sb->>'version')::numeric > (base->>'version')::numeric OR EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = cur));
+  -- the Setup in force kept with a body that changes, or brought back after its end: it lands again under the link it has. A version
+  -- that is a number goes forward only
+  again := NOT landing AND public.core_one_setup()
+           AND (EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = cur)
+                OR ((SELECT public.b2_json(n.body) FROM public.node n WHERE n.id = cur) IS DISTINCT FROM sb
+                    AND NOT (jsonb_typeof(sb->'version') = 'number' AND (sb->>'version')::numeric < (base->>'version')::numeric)));
   -- every landed Setup's `owns` on "all", as the operator landed it: each key at its lander's own id, with the managers listing it
   SELECT coalesce(jsonb_object_agg(z.i, z.n), '{}') INTO lists FROM (
     SELECT public.core_key_id_of(ld.by, ow.v)::text AS i, jsonb_agg(DISTINCT ld.name) AS n
@@ -763,7 +770,8 @@ DECLARE s public.core_release_record; kept uuid; i int;
 BEGIN
   FOR s IN SELECT x.* FROM unnest(recs) x WHERE x.body->>'kind' = 'Setup' LOOP
     kept := public.core_apply_kept_setup(heads->(s.rel - 1)->>'package', s.grants);
-    CONTINUE WHEN kept IS NULL OR kept = s.id OR EXISTS (SELECT 1 FROM unnest(recs) x WHERE x.id = kept);
+    CONTINUE WHEN kept IS NULL OR kept = s.id OR EXISTS (SELECT 1 FROM unnest(recs) x WHERE x.id = kept)
+               OR EXISTS (SELECT 1 FROM public.node n WHERE n.id = s.id);   -- this version's own Setup, written and waiting, lands
     FOR i IN 1 .. cardinality(recs) LOOP
       CONTINUE WHEN recs[i].rel <> s.rel;
       IF recs[i].id = s.id THEN recs[i].id := kept; END IF;

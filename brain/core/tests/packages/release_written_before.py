@@ -16,6 +16,8 @@ STANDING = ("landed", "landed_kind", "landed_decl", "landed_hold")
 
 def main():
     B = Brain("core_release_written_before"); w, op = B.w, B.op
+    # a version written beside the one in force is a Setup of its own: the per-version way (one_setup off); a kept Setup is never written apart
+    w.su.execute("INSERT INTO core_setting (key, value) VALUES ('one_setup', 'false') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
     group = B.node(op, "operator:group", {"kind": "Group", "name": "operators"}); B.write(op, [{"op": "link", "src": op, "dst": group, "kind": "member"}])
     in_force = lambda: w.one("SELECT setup::text FROM landed WHERE name = 'Notes' AND scope = %s", (ALL,))
     ended = lambda n: w.one("SELECT EXISTS (SELECT 1 FROM node_end WHERE node = %s)", (n,))

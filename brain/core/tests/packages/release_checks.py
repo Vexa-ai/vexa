@@ -48,6 +48,7 @@ def main():
     ways = lambda a: sorted({x["what"] for x in (a["in_the_way"] if isinstance(a, dict) else [{"what": str(a)}])})
     text = lambda k, s=None: w.one("SELECT body FROM node WHERE id = %s", (B.id(k, s),))
     body = lambda k: json.loads(text(k)); link = lambda s, d, k: w.one("SELECT EXISTS (SELECT 1 FROM link WHERE src = %s AND dst = %s AND kind = %s)", (s, d, k))
+    in_force = lambda name: w.one("SELECT setup::text FROM landed WHERE name = %s AND scope = %s", (name, ALL))   # the package's Setup in force
     ended = lambda n: w.one("SELECT EXISTS (SELECT 1 FROM node_end WHERE node = %s)", (n,)); says = lambda n, k: [r[0] for r in w.rows("SELECT body FROM fact WHERE node = %s AND body->>'kind' = %s ORDER BY id", (n, k))]
 
     def put(name, *releases):
@@ -182,14 +183,15 @@ def main():
         if not on: r["records"] = [d for d in r["records"] if not d["key"].startswith("automation:")]
         return r
     byhand = B.node(op, "x9", {"kind": "Automation", "name": "mine", "run_as": me, "scope": B.id("collection:notes/inbox"), "steps": [{"action": "note"}]}); bare = w.run(op, "SELECT core_node_new(%s)::text", (J(dict(body("x9"), name="mine too")),))[0][0]
-    w.link(op, bare, B.id("setup:notes/1.3.6"), 5)
+    w.link(op, bare, in_force("Notes"), 5)
     put("6 with a membership and a public page", full("1.4.0", True)); B.node(op, "contribution:notes/a", {"kind": "Contribution", "package": "Notes"})
     C.add("6 they are there", link(me, B.id("group:notes"), 1) and link(ALL, B.id("page:notes"), 2))
     done = put("6 and without", full("1.5.0", False)); lost = {(x["who"], x["record"], x["may"]) for x in done.get("access", []) if x["moves"] == "loses"}
     C.add("6 they are gone, and the answer lists them", not link(me, B.id("group:notes"), 1) and not link(ALL, B.id("page:notes"), 2) and (ALL, B.id("page:notes"), "see") in lost and (me, B.id("group:notes"), "member") in lost, done.get("access"))
     C.add("6 the release before is not public any more, this one is", not link(ALL, B.id("release:Notes@1.4.0"), 2) and link(ALL, B.id("release:Notes@1.5.0"), 2))
     C.add("6 the automation and the contribution are retired, and say why", all(ended(B.id(k)) and says(B.id(k), "retired")[-1]["says"] == "retired by release:Notes@1.5.0" for k in ("automation:notes/file", "contribution:notes/a")))
-    C.add("6 an automation that keeps copies stays, in no setup that is in force", not ended(B.id("keeper")) and not link(B.id("keeper"), B.id("setup:notes/1.4.0"), 5))
+    C.add("6 an automation that keeps copies stays, in no setup that is in force", not ended(B.id("keeper")) and not link(B.id("keeper"), B.id("setup:notes/1.4.0"), 5)
+          and not w.one("SELECT EXISTS (SELECT 1 FROM link WHERE src = %s AND dst = %s AND kind = 5 AND until IS NULL)", (B.id("keeper"), in_force("Notes"))))
     C.add("6 a record that a person filed in the setup is left alone", not ended(bare) and not ended(byhand))
     from_ = {"commit": "a" * 40, "patch_sha256": None, "files_sha256": "b" * 64}
     put("6 made from files", dict(package(ver="1.6.0"), source=from_)); said = says(B.id("installed:notes"), "package_installed")
@@ -197,8 +199,8 @@ def main():
     user = package("Lists", uses={"Notes": "^1.6"}); put("6 a package that uses it", user)
     out = lambda name, ver: {"package": name, "scope": "all", "version": ver, "records": []}
     refused("6 a package in use does not end", ["needs"], out("Notes", "1.6.0"), why="Lists")
-    done = put("6 the two end together", out("Lists", "1.0.0"), out("Notes", "1.6.0"))
-    C.add("6 what it brought is ended, what people wrote is not", all(ended(B.id(k)) for k in ("setup:notes/1.6.0", "type:notes", "installed:notes", "installed:lists")) and not any(ended(x) for x in (n, own, B.id("release:Notes@1.6.0"))), done.get("changes"))
+    last = in_force("Notes"); done = put("6 the two end together", out("Lists", "1.0.0"), out("Notes", "1.6.0"))
+    C.add("6 what it brought is ended, what people wrote is not", ended(last) and all(ended(B.id(k)) for k in ("type:notes", "installed:notes", "installed:lists")) and not any(ended(x) for x in (n, own, B.id("release:Notes@1.6.0"))), done.get("changes"))
     st = "setup:pads/1.0.0"; pads = package("Pads", more=[{"key": "pads:keep", "body": dict(keeper["body"], name="pads.keep", run_as="@identity:automations:pads", scope="@seed:collection:pads/inbox"), "links": [{"kind": "in", "dst_key": st}]}]); put("6 a package with an automation that keeps copies", pads)
     mine = w.run(op, "SELECT core_node_new(%s)::text", (J({"kind": "Pad", "title": "a person's"}),))[0][0]; w.link(op, mine, B.id(st), 5)
     put("6 that ends", out("Pads", "1.0.0")); C.add("6 its automation that keeps copies stays, and so does what a person filed there", ended(B.id(st)) and ended(B.id("automation:pads/file")) and not ended(B.id("pads:keep")) and not ended(mine))

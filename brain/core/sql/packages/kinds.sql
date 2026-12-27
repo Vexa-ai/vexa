@@ -282,8 +282,7 @@ CREATE FUNCTION b2_landed_all(n uuid) RETURNS text LANGUAGE sql STABLE SECURITY 
   SELECT l.name FROM public.landed l WHERE l.scope = '00000000-0000-0000-0000-000000000001' AND l.setup = n
 $$;
 
--- What a setup files and still holds: its live filings of records that have not ended. A record a later version left stays filed (a
--- return finds it there) but counts for nothing here.
+-- What a setup files and still holds: its live filings of records that have not ended.
 CREATE FUNCTION b2_filed(st uuid) RETURNS TABLE (id uuid, b jsonb) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT n.id, public.b2_json(n.body) FROM public.link l JOIN public.node n ON n.id = l.src
    WHERE l.dst = st AND l.kind = 5 AND (l.until IS NULL OR l.until > now()) AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = n.id) $$;

@@ -116,6 +116,8 @@ def release(B, mgr, v):
 
 def history():
     A, B = Brain("core_release_old"), Brain("core_release_new"); r = random.Random(11)
+    for X in (A, B):   # the API's way makes a Setup for each version; keeping one (one_setup) is the release's alone, shown in one_setup_sight
+        X.w.su.execute("INSERT INTO core_setting (key, value) VALUES ('one_setup', 'false') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
     for X in (A, B):
         n = random.Random(12)
         for i in range(24):                                          # records from before any release

@@ -38,6 +38,7 @@ def group(who, name):
     g = B.node(who, "place:" + name, {"kind": "Group", "name": name}); w.link(who, who, g, MEMBER); return g
 G, H = group(maker, "one"), group(other, "two")
 at_key = lambda place, k: str(w.one("SELECT core_apply_id(core_keeper(%s), NULL, %s)", (place, k)))
+in_force = lambda name, place: str(w.one("SELECT setup FROM landed WHERE name = %s AND scope = %s", (name, place)))   # the package's Setup in force
 why = ask(rel("People", "Human", "1.0.0")) or ask(rel("Mine", "Fish", "1.0.0"), me=maker, at=G) or ask(rel("Yours", "Fish", "1.0.0"), me=other, at=H)
 C.add("1 packages go in: everybody's, and one in each of two groups with a kind of the same name", why == "", why)
 box, mine = at_key(ALL, "collection:people/inbox"), at_key(G, "collection:mine/inbox")
@@ -68,7 +69,7 @@ for name, owner, place in (("everybody's", op, ALL), ("a group's", keeper, G)):
     for who in (op, maker, other):
         if who != owner: w.link(owner, who, loose, 3)
         recs += fill(who, loose, 1, "Else")
-    st = at_key(place, "setup:%s/3.0.0" % ("people" if place == ALL else "mine")); alone, going = near(recs), near(recs, st)
+    st = in_force("People" if place == ALL else "Mine", place); alone, going = near(recs), near(recs, st)
     C.add("2 the kinds that hold for a record in %s collection are the same once that maker's setup holds the collection" % name, alone == going, (alone, going))
 
 # ---- 3
@@ -79,7 +80,7 @@ def into(who, a, b):
     try: B.write(who, [{"op": "link", "src": a, "dst": b, "kind": "in"}]); why = ""
     except errors.Fail as e: why = str(e.msg)
     time.sleep(1.2); return why, calls() - was
-time.sleep(1.2); got = into(op, theirs, at_key(ALL, "setup:people/3.0.0")); C.add("3 a collection that somebody else made is asked with all that lies in it", got[0] == "" and got[1] >= 1, got)
+time.sleep(1.2); got = into(op, theirs, in_force("People", ALL)); C.add("3 a collection that somebody else made is asked with all that lies in it", got[0] == "" and got[1] >= 1, got)
 
 # ---- 5
 mode = lambda: w.rows("SELECT k.mode FROM landed_kind k JOIN landed l USING (setup) WHERE l.name = 'People' AND k.kname = 'Human' AND NOT k.frozen")

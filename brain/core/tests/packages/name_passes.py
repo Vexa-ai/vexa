@@ -108,7 +108,7 @@ def refused(*ops):
     try: B.write(op, list(ops)); return ""
     except errors.Fail as e: return str(e.msg)
 C.add("5 a kind that nobody has stays closed: no new record", "is frozen" in refused({"op": "node", "body": {"kind": "Human", "line": "x"}, "as": "x"}))
-C.add("5 and none of its records is filed anywhere, into a setup neither", "is frozen" in refused({"op": "link", "src": recs[0], "dst": home, "kind": "in"}) and "is frozen" in refused({"op": "link", "src": recs[0], "dst": key("setup:people/9.1.0"), "kind": "in"}))
+C.add("5 and none of its records is filed anywhere, into a setup neither", "is frozen" in refused({"op": "link", "src": recs[0], "dst": home, "kind": "in"}) and "is frozen" in refused({"op": "link", "src": recs[0], "dst": str(w.one("SELECT setup FROM landed WHERE name = 'People' AND scope = %s", (ALL,))), "kind": "in"}))
 shelf = B.node(op, "shelf", {"kind": "Collection", "name": "Shelf"})
 C.add("5 nor is a collection with them, unless it goes into a setup", "is frozen" in refused({"op": "link", "src": box, "dst": shelf, "kind": "in"}))
 # ---- 6

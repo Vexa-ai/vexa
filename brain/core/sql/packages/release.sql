@@ -92,7 +92,8 @@ DECLARE s public.core_release_record; kept uuid; i int;
 BEGIN
   FOR s IN SELECT x.* FROM unnest(recs) x WHERE x.body->>'kind' = 'Setup' LOOP
     kept := public.core_apply_kept_setup(heads->(s.rel - 1)->>'package', s.grants);
-    CONTINUE WHEN kept IS NULL OR kept = s.id OR EXISTS (SELECT 1 FROM unnest(recs) x WHERE x.id = kept);
+    CONTINUE WHEN kept IS NULL OR kept = s.id OR EXISTS (SELECT 1 FROM unnest(recs) x WHERE x.id = kept)
+               OR EXISTS (SELECT 1 FROM public.node n WHERE n.id = s.id);   -- this version's own Setup, written and waiting, lands
     FOR i IN 1 .. cardinality(recs) LOOP
       CONTINUE WHEN recs[i].rel <> s.rel;
       IF recs[i].id = s.id THEN recs[i].id := kept; END IF;
