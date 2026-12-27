@@ -338,6 +338,9 @@ BEGIN
   PERFORM public.core_creator_pass(t || me);
   UPDATE public.core_creator SET holder = me WHERE holder = ANY (t);   -- a place no living person takes stays with the tombstone
 
+  DELETE FROM public.run_due d WHERE d.automation = ANY (t) AND NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = d.automation);
+  DELETE FROM public.consent_used u WHERE u.who = me;
+
   DELETE FROM public.core_erasing WHERE xid = pg_current_xact_id();
 
   r := jsonb_build_object('op', 'erase', 'hash', act_hash, 'nodes', nn, 'links', nl, 'facts', nf + nf2, 'acts_by_others', acts);

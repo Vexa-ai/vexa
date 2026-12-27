@@ -264,13 +264,11 @@ BEGIN
 END$$;
 
 -- At most lim facts read, in the order of their transactions. -> how many it read; 0 once done.
-CREATE FUNCTION core_rights_fill_more(lim int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-SET lock_timeout = '200ms' AS $$
+CREATE FUNCTION core_rights_fill_more(lim int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE p public.rights_fill; fs public.fact[]; n int; want int := greatest(coalesce(lim, 500), 1);
 BEGIN
   IF public.core_rights_filled() THEN RETURN 0; END IF;   -- once done, a call reads one row and takes no lock
-  LOCK TABLE public.core_erasing IN SHARE MODE;   -- an erase marks itself there first: a call never runs beside one, so it never puts
-                                                  -- back a row that an erase took; it waits 200 ms at most and leaves the turn to the next
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   IF NOT EXISTS (SELECT 1 FROM public.rights_fill) THEN
     INSERT INTO public.rights_fill (name, upto) VALUES ('rights', pg_current_xact_id()) ON CONFLICT (name) DO NOTHING;
     INSERT INTO public.clock_place SELECT * FROM public.core_clock_place_rebuilt() ON CONFLICT (name) DO NOTHING;
