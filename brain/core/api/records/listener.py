@@ -40,7 +40,11 @@ transaction; it queues the pair (key, node) in search_pending, and find reads th
 leader drains it here, on every tick, after the tick's wakes: one core_search_drain(DRAIN_N, DRAIN_MS) call, the oldest pairs first,
 stopping after the pair that passes DRAIN_MS. It answers the nodes it indexed, which are woken like changed nodes (find already saw them;
 the wake only has a list read again), and the queue's depth and oldest age, kept in search_queue for /readyz (no query of its own). A
-backlog drains at about DRAIN_MS of indexing work per tick. A drain that fails is said in last_error and tried again after DRAIN_BACK_S;
+backlog drains at about DRAIN_MS of indexing work per tick. The same call goes on with the fills (what a new table or index lacks of
+older records), a batch at a time, and a batch may cost more than DRAIN_MS. So a call that leaves nothing queued is followed by a rest of
+DRAIN_REST times its own length, DRAIN_REST_S at most: a fill has at most a quarter of one core of the database, whatever its batch costs
+(more only when one call lasts over DRAIN_REST_S / DRAIN_REST seconds). Pairs that come during a rest are findable all the same and are
+indexed after it; while pairs wait, the drain goes on at every tick. A drain that fails is said in last_error and tried again after DRAIN_BACK_S;
 the tick goes on (readiness and wakes do not wait on it). Each call also marks the drain live in the database; with no call for 30 s the
 writers write the index themselves.
 
@@ -85,6 +89,8 @@ FILL_N, FILL_S = 50, 1.0  # the search index fill: nodes per call, seconds per S
                                # small calls, each followed by a pause as long as it took, so writers stay as fast while it fills
 DRAIN_N, DRAIN_MS = 200, 150  # the search queue: pairs read per tick, milliseconds of indexing per tick (TICK_S is 250)
 DRAIN_BACK_S = 5.0             # after a drain that failed, the next try waits this long
+DRAIN_REST, DRAIN_REST_S = 3, 5.0  # after a drain that left nothing queued: rest this many times as long as it took, at most these
+                               # seconds (far below the 30 s after which the writers count the drain as gone)
 LOOK_S, LOOK_MS = 60.0, 1000   # the look at the tools: seconds between two, milliseconds one may take
 LOOK = "SELECT (SELECT count(*) FROM core_declared(NULL)), (SELECT count(*) FROM core_landed_tools())"   # tools/declared_tools.py asks both
 
@@ -268,14 +274,18 @@ class Listener:
         return s.leader
 
     def _drain(s, c):
-        """one bounded drain of the search queue on this session (autocommit: one transaction). A database error is said
-        and tried again after DRAIN_BACK_S; a lost connection fails the next tick's query."""
+        """one bounded drain of the search queue on this session (autocommit: one transaction), then a rest when nothing is left
+        queued. A database error is said and tried again after DRAIN_BACK_S; a lost connection fails the next tick's query."""
+        t = time.monotonic()
         try: nodes, queued, oldest = c.execute("SELECT nodes::text[], queued, oldest_s::float8 FROM core_search_drain(%s, %s)", (DRAIN_N, DRAIN_MS)).fetchone()
         except psycopg.Error as e:
             if c.closed or c.broken: raise
             s.counts["drain_failures"] += 1; s._drain_at = time.monotonic() + DRAIN_BACK_S
             s.last_error = "core_search_drain: %s" % type(e).__name__
             return
+        if not queued:
+            end = time.monotonic(); rest = DRAIN_REST * (end - t)
+            s._drain_at = end + (rest if rest < DRAIN_REST_S else DRAIN_REST_S)
         s.search_queue = {"queued": queued, "oldest_s": oldest, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         if nodes: s.counts["drained"] += len(nodes); s._wake(nodes)
 
