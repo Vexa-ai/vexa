@@ -8,7 +8,7 @@
       in core/sql, in the order of core/sql/order: an overload is matched by its own argument types, never by name alone) hashes to the body
       schema.seal.json records; `refuses` = the SQLSTATEs its own RAISE EXCEPTION statements name (none named: P0001; a statement
       ends at its first ; outside a string literal);
-      `writes` = the node, link and fact statements in it; `caller` = worker when it refuses a caller who is not the worker; operator when it refuses a caller who is not the operator (not a member of the operator's group);
+      `writes` = the node, link and fact statements in it; `caller` = worker when it, or core_run_worker which it calls, refuses a caller who is not the worker; operator when it refuses a caller who is not the operator (not a member of the operator's group);
       `sql` = the file of core/sql with the live body. A body made by a DO block from a template is matched by the template, not hashed.
     * tables: exactly the tables and views of schema public on which schema.seal.json gives core_app a privilege: read, the insert
       and update columns, delete, row-level security; for node, link and fact, `refuses` per statement = the SQLSTATEs of the triggers
@@ -90,7 +90,8 @@ def writes(b):
     return w
 def operator_only(b): return bool(re.search(r"core_caller\(\)\s+IS\s+DISTINCT\s+FROM\s+(?:public\.core_operator\(\)|op\b)"
                                              r"|NOT\s+public\.core_is_operator\(public\.core_caller\(\)\)", nocomment(b)))   # a member of the operator's group
-def worker_only(b): return bool(re.search(r"core_caller\(\)\s+IS\s+DISTINCT\s+FROM\s+public\.core_worker\(\)", nocomment(b)))
+def worker_only(b): return bool(re.search(r"core_caller\(\)\s+IS\s+DISTINCT\s+FROM\s+public\.core_worker\(\)"
+                                           r"|public\.core_run_worker\(\)", nocomment(b)))   # core_run_worker refuses anybody but the worker
 
 
 def calls_closure(fns, name, seen=None):

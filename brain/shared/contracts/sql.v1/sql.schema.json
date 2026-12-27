@@ -787,7 +787,7 @@
   },
   "core_run_claim(integer, boolean)": {
    "returns": "TABLE(item uuid, lease uuid, until timestamp with time zone, body jsonb, by uuid, at timestamp with time zone)",
-   "caller": "any",
+   "caller": "worker",
    "refuses": [],
    "writes": [],
    "sql": "work/runs.sql"
@@ -801,28 +801,28 @@
   },
   "core_run_due(uuid, jsonb, timestamp with time zone)": {
    "returns": "TABLE(since timestamp with time zone, slot bigint)",
-   "caller": "any",
+   "caller": "worker",
    "refuses": [],
    "writes": [],
    "sql": "work/due.sql"
   },
   "core_run_due_fill_more(integer)": {
    "returns": "integer",
-   "caller": "any",
+   "caller": "worker",
    "refuses": [],
    "writes": [],
    "sql": "work/due.sql"
   },
   "core_run_due_queued(uuid, bigint)": {
    "returns": "void",
-   "caller": "any",
+   "caller": "worker",
    "refuses": [],
    "writes": [],
    "sql": "work/due.sql"
   },
   "core_run_kept_at(uuid, text)": {
    "returns": "TABLE(id bigint, body jsonb, by uuid, at timestamp with time zone)",
-   "caller": "any",
+   "caller": "worker",
    "refuses": [],
    "writes": [],
    "sql": "work/due.sql"
@@ -836,7 +836,7 @@
   },
   "core_run_queue(uuid, jsonb)": {
    "returns": "boolean",
-   "caller": "any",
+   "caller": "worker",
    "refuses": [
     "22023"
    ],
@@ -852,7 +852,7 @@
   },
   "core_run_release(uuid, uuid)": {
    "returns": "boolean",
-   "caller": "any",
+   "caller": "worker",
    "refuses": [],
    "writes": [],
    "sql": "work/runs.sql"
@@ -866,7 +866,7 @@
   },
   "core_runs_end(integer)": {
    "returns": "integer",
-   "caller": "any",
+   "caller": "worker",
    "refuses": [],
    "writes": [],
    "sql": "work/runs.sql"
@@ -1006,7 +1006,7 @@
   },
   "core_stream_restored(numeric)": {
    "returns": "boolean",
-   "caller": "any",
+   "caller": "worker",
    "refuses": [],
    "writes": [],
    "sql": "work/due.sql"
