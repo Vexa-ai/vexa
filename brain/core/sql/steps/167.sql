@@ -7,7 +7,7 @@
 -- Access       nobody sees or changes anything they could not before: the tables have no policy and no grant, the functions none either
 --              but core_fills, which answers one yes or no a fill
 -- Way back     the program of step 166, as it was: nothing it calls changed. The rows are made again from the halves at any time
--- from_sql: 47509fb5d1fed94b
+-- from_sql: 72e0e6d7f5b6bdf3
 -- compat_min: 56
 -- locks_shared: fact
 SET ROLE core_owner;
@@ -284,6 +284,7 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('core_search_fill', 'now', 'never'),
   ('search_doc', 'made', 'made again'),
   ('search_doc_fill', 'now', 'never'),
+  ('search_doc_due', 'work', 'with its transaction'),  -- written and taken by the transaction that changed the record
   ('search_pending', 'work', 'after a term'),
   ('search_drain_at', 'now', 'never'),
   ('sort_entry', 'made', 'made again'),

@@ -3,7 +3,7 @@
 -- Access       nobody gains or loses a right: core_erasing has no policy and no right for the application, and only core_erase_self
 --              writes it, for its own transaction; the guards pass only while that row is there
 -- Way back     steps/164.undo.sql: the functions of step 163 put back, the table dropped
--- from_sql: 47509fb5d1fed94b
+-- from_sql: 72e0e6d7f5b6bdf3
 -- compat_min: 56
 SET ROLE core_owner;
 
@@ -272,6 +272,7 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('core_search_fill', 'now', 'never'),
   ('search_doc', 'made', 'made again'),
   ('search_doc_fill', 'now', 'never'),
+  ('search_doc_due', 'work', 'with its transaction'),  -- written and taken by the transaction that changed the record
   ('search_pending', 'work', 'after a term'),
   ('search_drain_at', 'now', 'never'),
   ('sort_entry', 'made', 'made again'),

@@ -4,7 +4,7 @@
 -- Access       nobody sees or changes anything they could not before: switched on, each reader answers from the rows what it answered from
 --              the halves; the application gains no right and no function
 -- Way back     168.undo.sql puts both functions back as step 167 left them
--- from_sql: 47509fb5d1fed94b
+-- from_sql: 72e0e6d7f5b6bdf3
 -- compat_min: 56
 SET ROLE core_owner;
 
