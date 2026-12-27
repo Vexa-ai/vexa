@@ -36,9 +36,9 @@ This contract gives each its source and body, and the function that writes it.
 | release_installed | `git:<commit>`, 12 characters of it, or `git:nogit` | `{kind:"package_installed", package, version, digest?}` and what the request says of its files (`commit`, `patch_sha256`, `files_sha256`) | core_release_say (packages/release.sql), called by core_release_do |
 | signed_act | `sign` | `{op:"signed-act", hash, act, ops, result:"done", relayed_by}` | core_sign_record (records/history.sql) |
 | worker | `worker` | the worker's own object | core_worker_record (work/worker.sql) |
-| cap_limit, cap_use | `brain-api:loop-cap` | `{meter, limit}`, `{meter, use:1}` | the loop cap's writer |
+| cap_limit, cap_use | `brain-api:loop-cap` | `{meter, limit}`, `{meter, use:1}` | none now: written by core_cap_charge until step 158, which keeps the day's counters in the table `meter` alone; kept in the history (`x-history`) |
 | confirm | `confirm` | `{op:"confirm", choice, request_rev, three keys of what it confirms, type_node, type_rev, via}` | core_confirm_record (records/history.sql) |
-| receipt | `core` | `{kind:"receipt", request, ops, answer}`, on the caller's own node | core_receipt (records/history.sql) |
+| receipt | `core` | `{kind:"receipt", request, ops, answer}`, on the caller's own node | none now: written by core_receipt until step 158, which keeps receipts in the table `receipt`; kept in the history (`x-history`) |
 | owner_lost | `core` | `{op:"owner.lost", owner}`, on the dependent whose owner link went with its ended owner | core_lost_rec (records/owners.sql) |
 
 `cause` `{automation, rev, item, depth ≥ 1, chain?}` is added to any of them written inside an automation (fact_cause, records/history.sql); `chain`

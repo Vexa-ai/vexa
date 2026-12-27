@@ -10371,6 +10371,7 @@
    "ref": 13
   },
   "shared/contracts/record.v1/README.md": {
+   "charge": 1,
    "ends": 5,
    "install": 5,
    "job": 1,
@@ -10434,7 +10435,7 @@
    "ends": 4,
    "install": 6,
    "job": 2,
-   "meet": 2,
+   "meet": 5,
    "min": 7,
    "package": 10,
    "ref": 82,
@@ -10463,7 +10464,7 @@
    "hold": 2,
    "join": 7,
    "lands": 1,
-   "moved": 1,
+   "moved": 2,
    "note": 2,
    "notes": 2,
    "package": 15,

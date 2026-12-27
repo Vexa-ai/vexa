@@ -249,9 +249,56 @@
    ],
    "returns": "void",
    "sql": "work/limits.sql",
-   "writes": [
-    "meter update"
-   ]
+   "writes": []
+  },
+  "core_change_back(bigint, numeric)": {
+   "returns": "numeric",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "reading/stream-read.sql"
+  },
+  "core_change_from(numeric)": {
+   "returns": "record",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "reading/stream-read.sql"
+  },
+  "core_change_lo(bigint, numeric)": {
+   "returns": "numeric",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "reading/stream-read.sql"
+  },
+  "core_change_mark()": {
+   "returns": "bigint",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "reading/stream.sql"
+  },
+  "core_change_nodes(bigint, integer)": {
+   "returns": "TABLE(hi bigint, nodes uuid[], whole boolean)",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "reading/stream-read.sql"
+  },
+  "core_change_on()": {
+   "returns": "boolean",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "reading/stream-read.sql"
+  },
+  "core_change_read(bigint, bigint, numeric, uuid[], integer)": {
+   "returns": "TABLE(pos bigint, id bigint, node uuid, body jsonb, source text, by uuid, at timestamp with time zone, upto bigint)",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "reading/stream-read.sql"
   },
   "core_change_seq(integer)": {
    "returns": "integer",
@@ -259,6 +306,13 @@
    "refuses": [],
    "writes": [],
    "sql": "reading/stream.sql"
+  },
+  "core_change_top(bigint, integer)": {
+   "returns": "record",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "reading/stream-read.sql"
   },
   "core_change_upkeep(integer)": {
    "returns": "TABLE(filled integer, dropped integer)",
@@ -478,6 +532,15 @@
    "sql": "work/worker.sql",
    "writes": []
   },
+  "core_groups_touched_at(bigint, bigint, numeric, uuid[])": {
+   "returns": "record",
+   "caller": "worker",
+   "refuses": [
+    "42501"
+   ],
+   "writes": [],
+   "sql": "reading/stream-read.sql"
+  },
   "core_holds_until(uuid, timestamp with time zone)": {
    "returns": "void",
    "caller": "any",
@@ -674,6 +737,15 @@
     "link insert"
    ]
   },
+  "core_meters_end(integer)": {
+   "returns": "integer",
+   "caller": "worker",
+   "refuses": [
+    "42501"
+   ],
+   "writes": [],
+   "sql": "work/limits.sql"
+  },
   "core_new_id()": {
    "caller": "any",
    "refuses": [],
@@ -808,13 +880,21 @@
   "core_receipt(text, text, jsonb)": {
    "caller": "any",
    "refuses": [
-    "22023"
+    "22023",
+    "42501"
    ],
    "returns": "void",
    "sql": "records/history.sql",
-   "writes": [
-    "receipt insert"
-   ]
+   "writes": []
+  },
+  "core_receipt_fill_more(numeric)": {
+   "returns": "bigint",
+   "caller": "worker",
+   "refuses": [
+    "42501"
+   ],
+   "writes": [],
+   "sql": "records/history.sql"
   },
   "core_receipt_of(text)": {
    "caller": "any",
@@ -822,6 +902,15 @@
    "returns": "jsonb",
    "sql": "records/history.sql",
    "writes": []
+  },
+  "core_receipts_end(integer)": {
+   "returns": "integer",
+   "caller": "worker",
+   "refuses": [
+    "42501"
+   ],
+   "writes": [],
+   "sql": "records/history.sql"
   },
   "core_release(uuid, uuid)": {
    "caller": "any",
@@ -950,6 +1039,15 @@
    "sql": "reading/find.sql",
    "writes": []
   },
+  "core_search_doc_fill(integer)": {
+   "returns": "bigint",
+   "caller": "any",
+   "refuses": [
+    "42501"
+   ],
+   "writes": [],
+   "sql": "reading/search-doc.sql"
+  },
   "core_search_drain(integer, integer)": {
    "caller": "any",
    "refuses": [],
@@ -1029,6 +1127,24 @@
    "returns": "uuid",
    "sql": "records/ids.sql",
    "writes": []
+  },
+  "core_stale_mark(integer)": {
+   "returns": "bigint",
+   "caller": "worker",
+   "refuses": [
+    "42501"
+   ],
+   "writes": [],
+   "sql": "records/used.sql"
+  },
+  "core_stale_of(text, integer, date, uuid)": {
+   "returns": "TABLE(node uuid, used_on date, stale_since timestamp with time zone)",
+   "caller": "operator",
+   "refuses": [
+    "42501"
+   ],
+   "writes": [],
+   "sql": "records/used.sql"
   },
   "core_stream(numeric, numeric, timestamp with time zone, bigint, uuid[], integer)": {
    "caller": "any",
@@ -1162,6 +1278,13 @@
    "sql": "packages/tools.sql",
    "writes": []
   },
+  "core_tools_moved_at(bigint, bigint)": {
+   "returns": "boolean",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "reading/stream-read.sql"
+  },
   "core_unend(uuid, text)": {
    "caller": "any",
    "refuses": [
@@ -1171,6 +1294,20 @@
    "returns": "bigint",
    "sql": "records/ends.sql",
    "writes": []
+  },
+  "core_used(uuid[])": {
+   "returns": "bigint",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "records/used.sql"
+  },
+  "core_used_fill_more(numeric)": {
+   "returns": "bigint",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "records/used.sql"
   },
   "core_vouch(uuid, integer)": {
    "caller": "operator",

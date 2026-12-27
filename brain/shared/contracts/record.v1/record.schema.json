@@ -32,8 +32,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "work/limits.sql",
-   "x-writer": "core_cap_charge"
+   "x-history": "written by core_cap_charge until step 158, which keeps the day's counters in the table meter alone; kept in the history of every brain that ran before, so a reader of the stream still meets it"
   },
   "cap_use": {
    "additionalProperties": false,
@@ -66,8 +65,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "work/limits.sql",
-   "x-writer": "core_cap_charge"
+   "x-history": "written by core_cap_charge until step 158, which keeps the day's counters in the table meter alone; kept in the history of every brain that ran before, so a reader of the stream still meets it"
   },
   "cause": {
    "anyOf": [
@@ -1182,8 +1180,7 @@
     "body"
    ],
    "type": "object",
-   "x-sql": "records/history.sql",
-   "x-writer": "core_receipt"
+   "x-history": "written by core_receipt until step 158, which keeps receipts in the table receipt; kept in the history of every brain that ran before, so a reader of the stream still meets it"
   },
   "release_changed": {
    "additionalProperties": false,

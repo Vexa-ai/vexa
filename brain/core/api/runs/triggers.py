@@ -349,7 +349,9 @@ class Triggers:
         if getattr(s, "tc", None) is None: s.tc = figures.new_tc()   # a window read outside triggers() has its own breakdown
         if s.win is None:   # first: from the saved place, else from now
             s.win = s.first_window()
-        if "reading" not in s.win: s.win = by_position.moved(s.op, s.win, s.__dict__.pop("kept_body", None))   # the way the stream is read now
+        if "reading" not in s.win:   # the way the stream is read now; what was kept is used once
+            kept, s.kept_body = getattr(s, "kept_body", None), None
+            s.win = by_position.moved(s.op, s.win, kept)
         w = s.win
         # "reading" is set last of what begins a window. A beginning that failed leaves none: the next turn begins the window again from the
         # same place, and tick() has the automations read again.
