@@ -159,6 +159,75 @@ def load_key(op, ids):
             (sorted(ids),)).fetchall()}
 
 
+WHOLE_EVERY = 1800.0   # seconds: a whole read now and then, as a check of the partial one; a difference is counted (LOADS differ)
+
+
+def filed(op, srcs):
+    """{source: (count, newest seq)} of the live `in` links into each source, one read of link_back: a source whose pair is unchanged
+    files the same records as when it was walked"""
+    with transaction.tx(op) as c:
+        return {str(r[0]): (int(r[1]), int(r[2])) for r in c.execute(
+            "SELECT dst, count(*), max(seq) FROM link WHERE dst = ANY (%s::uuid[]) AND kind = 5 AND (until IS NULL OR until > now()) GROUP BY dst",
+            (srcs,)).fetchall()}
+
+
+def walked(op, src):
+    """the ids filed in src, in the order of the walk; a source that does not exist files nothing"""
+    try: return [r["id"] for r in held_by(op, src)]
+    except errors.Fail as f:
+        if f.status == 404: return []
+        raise
+
+
+def kept(n):
+    """what the memory keeps of a record: the node when it is an automation, False when it is something else"""
+    return n if n and records_nodes.body_of(n).get("kind") == "Automation" else False
+
+
+def read_whole(op, srcs):
+    """Every source walked and every record filed in it read, one by one, as before there was a memory -> the memory: what each source
+    files ({src: [ids]}), its links' pair (filed), and each record read ({id: node or False})."""
+    mem = {"fp": filed(op, srcs), "ids": {}, "nodes": {}}
+    for src in srcs:
+        mem["ids"][src] = walked(op, src)
+        for i in mem["ids"][src]:
+            if i not in mem["nodes"]:
+                n = records_nodes.node_or_none(op, i)
+                if n: mem["nodes"][i] = kept(n)
+    return mem
+
+
+def read_part(op, srcs, mem):
+    """The memory brought up to date by reading only what moved: a source whose links' pair moved is walked again, a new record is read,
+    and an automation whose (rev, ended) moved is read again (load_key, one read by id). A record that is not an automation is not
+    looked at again until its source moves or the whole read comes. -> a new memory, marked part"""
+    fp = filed(op, srcs)
+    ids = {src: (mem["ids"][src] if src in mem["ids"] and mem["fp"].get(src) == fp.get(src) else walked(op, src)) for src in srcs}
+    nodes = {}
+    all_ids = {i for v in ids.values() for i in v}
+    autos = {i for i in all_ids if mem["nodes"].get(i)}
+    now = load_key(op, autos)
+    for i in sorted(all_ids):
+        old = mem["nodes"].get(i)
+        if old is False: nodes[i] = False; continue
+        if old and now.get(i) == (int(old["rev"]), bool(old.get("ended"))): nodes[i] = old; continue
+        n = records_nodes.node_or_none(op, i)
+        if n: nodes[i] = kept(n)
+    return {"fp": fp, "ids": ids, "nodes": nodes, "part": True}
+
+
+def listed_of(mem, nodes=False):
+    """the automations a memory lists, in the order of the sources and their walks, an ended one left out ->
+    their nodes, or {id: (rev, ended)} to compare two memories"""
+    out, seen = [], set()
+    for src, ids in mem["ids"].items():
+        for i in ids:
+            n = mem["nodes"].get(i)
+            if i in seen or not n or n.get("ended"): continue
+            seen.add(i); out.append(n)
+    return out if nodes else {n["id"]: (int(n["rev"]), bool(n.get("ended"))) for n in out}
+
+
 UNINSTALLED = "not installed: no live Setup holds its identity"
 NOT_LISTED = "the schedule could not list its nodes: "   # a for_each slot whose listing is refused, said on the automation
 
@@ -186,7 +255,8 @@ class Loading:
 
     # reading the automations
     def load(s, why="other"):
-        """Reads every automation again and keeps the key of what it read. Counted, with its time and its reason, for /readyz. A read
+        """Reads again what moved since the last load (read_part), or everything when nothing is known yet, after a failed read, and every
+        WHOLE_EVERY as a check (read_whole), and keeps the key of what it read. Counted, with its time and its reason, for /readyz. A read
         refused for now raises, and the last list is kept: a list without what was not read would lack an automation."""
         t0 = time.monotonic()
         try:
@@ -199,17 +269,21 @@ class Loading:
         except errors.Fail as f:
             errors.raise_busy(f)
             return   # the last list is kept, as after a failed walk
-        out, ns, seen = {}, [], set()
-        for src in sources(s.coll, live):
-            try: held = held_by(s.op, src)
-            except errors.Fail as f:
-                if f.status == 404: continue   # a source that does not exist lists nothing
-                errors.raise_busy(f)
-                return   # any other failure keeps the last list; the guard reads each automation again anyway
-            for r in held:
-                if r["id"] in seen: continue
-                seen.add(r["id"]); n = records_nodes.node_or_none(s.op, r["id"])
-                if n and records_nodes.body_of(n).get("kind") == "Automation": ns.append(n)
+        srcs, mem = sources(s.coll, live), getattr(s, "mem", None)
+        audit = mem is not None and time.monotonic() - getattr(s, "whole_at", 0.0) >= WHOLE_EVERY
+        try:
+            if mem is not None: mem = read_part(s.op, srcs, mem)
+            if mem is None or audit: mem, part = read_whole(s.op, srcs), mem
+        except errors.Fail as f:
+            s.mem = None   # not known: the next load reads everything
+            errors.raise_busy(f)
+            return   # the last list is kept; the guard reads each automation again anyway
+        with runs_state.CL:
+            for k in ("whole", "partial", "differ"): runs_state.LOADS.setdefault(k, 0)
+            runs_state.LOADS["partial" if mem.get("part") else "whole"] += 1
+            if audit and listed_of(part) != listed_of(mem): runs_state.LOADS["differ"] += 1
+        if not mem.get("part"): s.whole_at = time.monotonic()
+        s.mem = mem; ns, out = listed_of(mem, nodes=True), {}
         grouped = at_groups(s.wid)
         s.known = {n["id"] for n in ns + grouped} | set(live)   # a link filed into a live Setup names it: read again
         for n in ns + grouped:
@@ -231,12 +305,15 @@ class Loading:
         except Exception: key = None   # unknown: the next window reads its facts instead
         s.key = key
         # A sealed automation's identity is made when the automation is loaded, so it can be granted what it reads before its first run.
+        made = getattr(s, "sealed_at", {})
         for a in list(out.values()):
             ab = records_nodes.body_of(a)
-            if check.is_sealed(ab) and ab["run_as"] == writers.identity_of(s.op, a["id"]):
-                try:
-                    _there = records_nodes.node_or_none(ab["run_as"], ab["run_as"]) or s.sealed(a["id"], ab["run_as"], runs_chain.item_cause(a["id"], a["rev"], a["id"], 1, chain=s.fresh("load:%s" % a["id"], ab["run_as"])))
-                except errors.Fail: runs_state.bump("errors")
+            if made.get(a["id"]) == a["rev"] or not (check.is_sealed(ab) and ab["run_as"] == writers.identity_of(s.op, a["id"])): continue
+            try:
+                _there = records_nodes.node_or_none(ab["run_as"], ab["run_as"]) or s.sealed(a["id"], ab["run_as"], runs_chain.item_cause(a["id"], a["rev"], a["id"], 1, chain=s.fresh("load:%s" % a["id"], ab["run_as"])))
+                made[a["id"]] = a["rev"]
+            except errors.Fail: runs_state.bump("errors")
+        s.sealed_at = made
 
     def listing(s):
         """The live Setups, those landed on "all" that have not ended -> their ids; sets HELD, the union of their `holds`. An automation
