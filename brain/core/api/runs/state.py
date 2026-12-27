@@ -61,7 +61,9 @@ import time
 C = {"runs": 0, "done": 0, "failed": 0, "refused": 0, "queued": 0, "ticks": 0, "errors": 0, "requests": 0, "on": 0, "stopped": 0, "limits": 0,
      # when_at_read: events a fact-only `when` turned down before any work item was made; retried: steps run again after a 409
      # stale_revision
-     "when_at_read": 0, "retried": 0, "standby": 0, "claims": 0, "released": 0}
+     "when_at_read": 0, "retried": 0, "standby": 0, "claims": 0, "released": 0,
+     # busy_waits: turns an event waited for a lock or a busy database; busy_given_back: runs busy past every pause, given back to the queue
+     "busy_waits": 0, "busy_given_back": 0}
 CL = threading.Lock()
 
 

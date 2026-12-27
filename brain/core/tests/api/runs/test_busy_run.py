@@ -180,10 +180,10 @@ c = item(st); st.busy["list"] = 1
 with quiet(): w.run_held(c, None)
 check("before: an automation not loaded here, and the list refused for now", [x["state"] for x in st.runs()] == ["done"] and len(st.log) == 1, (st.runs(), st.done))
 
-st, w = world([NOTE]); c = item(st); st.busy = {CARD: 99}
+st, w = world([NOTE]); c = item(st); st.busy = {CARD: 99}; back = state.C["busy_given_back"]
 with quiet(): w.run_held(c, None)
-check("before: busy past the last pause: it goes back to the queue, neither failed nor refused, and nothing is said", st.runs() == [] and st.done == []
-      and st.back == [c["item"]] and st.log == [], (st.runs(), st.done, st.back))
+check("before: busy past the last pause: it goes back to the queue, neither failed nor refused, nothing is said, and it is counted", st.runs() == []
+      and st.done == [] and st.back == [c["item"]] and st.log == [] and state.C["busy_given_back"] == back + 1, (st.runs(), st.done, st.back))
 
 # right after an item busy past its last pause, the next gets only the first BUSY_STEP pauses: the runners do not all sleep a minute each
 st, w = world([NOTE]); st.busy = {CARD: 99}

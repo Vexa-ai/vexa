@@ -554,7 +554,8 @@ class Triggers:
         refused was the event's own node, which they share) gets a run filed as refused by the core, and the event is fired again at once without it.
         Else False, and the event is fired again on the next turn. Only a read cut off at its own bound is ever left out, and only past
         FIRE_BOUND_S, the longest a release holds its locks: one that waits for a lock or a busy database waits until it answers."""
-        if not errors.for_now(f) or (getattr(f, "extra", None) or {}).get("reason") != "bound": return False
+        if not errors.for_now(f): return False
+        if (getattr(f, "extra", None) or {}).get("reason") != "bound": runs_state.bump("busy_waits"); return False
         now = time.monotonic()
         b = s.fire_busy.setdefault(k, {"n": 0, "since": now, "skip": set()})
         b["n"] += 1

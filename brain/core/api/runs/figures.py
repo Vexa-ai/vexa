@@ -50,6 +50,7 @@ def seen():
 
       on, standby             automations run here; another process leads
       claims, runs, ...       counts since the start; refused_by: refused runs by reason word
+      busy_waits              turns an event waited for a lock or a busy database; busy_given_back: runs given back to the queue busy
       behind                  the last read of the stream stopped before now
       last_tick_ms            how long each phase took last time; last_tick_total_ms, last_tick_at: the triggers loop's last turn
       tick_now                the phases under way, the longest named; None when there is none
@@ -73,6 +74,7 @@ def seen():
     except Exception: age = None
     return {"on": bool(c["on"]), "standby": bool(c["standby"]), "ticks": c["ticks"], "errors": c["errors"],
             "claims": c["claims"], "runs": c["runs"], "done": c["done"], "failed": c["failed"], "refused": c["refused"], "refused_by": rb, "queued": c["queued"],
+            "busy_waits": c["busy_waits"], "busy_given_back": c["busy_given_back"],
             "behind": bool(w.more) if w else None, "last_tick_ms": sn["phase_ms"], "last_tick_total_ms": sn["tick_ms"],
             "last_tick_at": sn["tick_at"], "last_claim_at": sn["claim_at"], "last_run_at": sn["run_at"],
             # the longest under way

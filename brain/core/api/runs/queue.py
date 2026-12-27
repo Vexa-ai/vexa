@@ -188,6 +188,7 @@ class Queue:
         try: s.run_once(c, last=True)
         except NotBegun:
             if waits is runs_state.BUSY_WAITS: s.busy_cut_till = time.monotonic() + runs_state.BUSY_CUT_S
+            runs_state.bump("busy_given_back")
             print("worker: the core was busy past every pause before a run began: it goes back to the queue", flush=True)
             raise
 

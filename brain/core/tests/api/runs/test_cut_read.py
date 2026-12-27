@@ -192,9 +192,11 @@ brief = Core(scope=[busy() for _ in range(3 * TRIES)]); w = started(brief); n = 
 check("fire: refused for now many turns within FIRE_BUSY_S: nothing is filed as refused, and each card is queued once it answers",
       brief.items == ["work:%s/create/%d" % (AUTO, i) for i in (7, 8)] and brief.runs == [], {"queued": brief.items, "runs": brief.runs, "failed turns": n})
 state.FIRE_BUSY_S = state.FIRE_BOUND_S = 0.0   # below: only the turns count
+waited = state.C["busy_waits"]
 locked = Core(scope=[Fail(503, "lock", reason="lock_wait") for _ in range(4 * TRIES)]); w = started(locked); n = turns(w, 3 * TRIES)
-check("fire: a scope that waits for a lock is never left out, however many turns: nothing is filed, and the place stays",
-      locked.items == [] and locked.runs == [] and n == 3 * TRIES, {"queued": locked.items, "runs": locked.runs, "failed turns": n})
+check("fire: a scope that waits for a lock is never left out, however many turns: nothing is filed, the place stays, and each turn is counted",
+      locked.items == [] and locked.runs == [] and n == 3 * TRIES and state.C["busy_waits"] - waited == n,
+      {"queued": locked.items, "runs": locked.runs, "failed turns": n, "counted": state.C["busy_waits"] - waited})
 cut = lambda: Fail(503, "the transaction ran past the bound", reason="bound")
 stuck = Core(scope=[cut() for _ in range(4 * TRIES)]); w = started(stuck); n = turns(w, 3 * TRIES)
 check("fire: a scope always cut off at its bound: each event is left after FIRE_BUSY_TRIES turns, filed as refused, and the place moves on",
