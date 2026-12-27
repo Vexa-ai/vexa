@@ -108,20 +108,23 @@ $$;
 -- every place a reader keeps, so they are not read again either.
 -- -> whether a restore was found now.
 CREATE FUNCTION core_stream_restored(place numeric) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE me numeric := public.core_stream_server(); s public.run_stream; now_tx xid8 := pg_current_xact_id(); lo xid8; hi xid8; ahead boolean;
+DECLARE me numeric := public.core_stream_server(); s public.run_stream; kept boolean; lo xid8; hi xid8; ahead boolean;
 BEGIN
   PERFORM public.core_run_worker();
   SELECT * INTO s FROM public.run_stream FOR UPDATE;
-  ahead := coalesce(place > now_tx::text::numeric, false) OR EXISTS (SELECT 1 FROM public.fact f WHERE f.tx > now_tx);
-  IF FOUND AND NOT (s.server IS DISTINCT FROM me AND me IS NOT NULL AND s.server IS NOT NULL) AND NOT ahead THEN
+  kept := FOUND;
+  -- ahead: at or past the xmax of the same statement's snapshot, which no fact committed on this server can be
+  SELECT coalesce(place > pg_snapshot_xmax(pg_current_snapshot())::text::numeric, false)
+      OR EXISTS (SELECT 1 FROM public.fact f WHERE f.tx >= pg_snapshot_xmax(pg_current_snapshot())) INTO ahead;
+  IF kept AND NOT (s.server IS DISTINCT FROM me AND me IS NOT NULL AND s.server IS NOT NULL) AND NOT ahead THEN
     IF s.server IS NULL AND me IS NOT NULL THEN UPDATE public.run_stream SET server = me; END IF;
     RETURN false;
   END IF;
-  IF NOT FOUND AND NOT ahead THEN
+  IF NOT kept AND NOT ahead THEN
     INSERT INTO public.run_stream (server) VALUES (me);   -- the first read of this brain: nothing ahead to keep out
     RETURN false;
   END IF;
-  SELECT min(f.tx) INTO lo FROM public.fact f WHERE f.tx > now_tx;
+  SELECT min(f.tx) INTO lo FROM public.fact f WHERE f.tx >= pg_snapshot_xmax(pg_current_snapshot());
   SELECT max(f.tx) INTO hi FROM public.fact f;
   INSERT INTO public.run_stream AS r (server, floor_id, lo_tx, hi_tx)
   VALUES (me, (SELECT q.last_value FROM public.fact_id_seq q), lo, hi)
