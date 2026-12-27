@@ -6,7 +6,8 @@
 -- word asked, so it reads the caller's matches and nobody else's.
 --
 -- A record's row is its own lock: a writer makes the row if it is missing, locks it, and only then reads the record's links and body.
--- So two writers wait for each other only when they change the same record. The row stays while the record is there; a record with
+-- It does so once a record, when its transaction commits, however many links of the record that transaction changed; the records are
+-- taken in the order of their ids. So two writers wait for each other only when they change the same record, and only while they commit. The row stays while the record is there; a record with
 -- no key has empty keys, which no find meets.
 --
 -- It is written beside search_idx and read by nobody yet: search_idx stays what find reads.
@@ -34,6 +35,17 @@ CREATE TABLE search_doc_fill (
 );
 ALTER TABLE search_doc_fill ENABLE ROW LEVEL SECURITY;
 ALTER TABLE search_doc_fill FORCE ROW LEVEL SECURITY;
+
+-- The records an open transaction changed, each once; their rows are written when it commits (search_doc_due_put), and the rows
+-- here go with them. whole: the words too.
+CREATE TABLE search_doc_due (
+  tx    xid8 NOT NULL DEFAULT pg_current_xact_id(),
+  node  uuid NOT NULL,
+  whole boolean NOT NULL,
+  PRIMARY KEY (tx, node)
+);
+ALTER TABLE search_doc_due ENABLE ROW LEVEL SECURITY;
+ALTER TABLE search_doc_due FORCE ROW LEVEL SECURITY;
 
 -- ---- Words and keys
 -- The numbers of the terms ts, sorted: 64 bits of a hash of each word. Two words with one number would make a record holding one of
@@ -72,32 +84,52 @@ BEGIN
   END IF;
 END$$;
 
+-- Record n is due at the commit of this transaction; whole once any change of it asks for the words.
+CREATE FUNCTION core_search_doc_due(n uuid, whole boolean) RETURNS void LANGUAGE sql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+  INSERT INTO public.search_doc_due (node, whole) VALUES (n, whole)
+  ON CONFLICT (tx, node) DO UPDATE SET whole = true WHERE excluded.whole AND NOT public.search_doc_due.whole
+$$;
+
+-- At the commit: every record this transaction made due, in the order of their ids. The first call does them all; the others find
+-- none left.
+CREATE FUNCTION search_doc_due_put() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT d.node, d.whole FROM public.search_doc_due d WHERE d.tx = pg_current_xact_id() ORDER BY d.node LOOP
+    PERFORM public.core_search_doc_put(r.node, r.whole);
+  END LOOP;
+  DELETE FROM public.search_doc_due d WHERE d.tx = pg_current_xact_id();
+  RETURN NULL;
+END$$;
+
 -- A body, its writer or its seq changes: the whole row. A record goes: its row goes.
 CREATE FUNCTION search_doc_node() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN DELETE FROM public.search_doc d WHERE d.node = OLD.id;
-  ELSE PERFORM public.core_search_doc_put(NEW.id, true); END IF;
+  ELSE PERFORM public.core_search_doc_due(NEW.id, true); END IF;
   RETURN NULL;
 END$$;
 CREATE TRIGGER node_search_doc AFTER UPDATE ON node FOR EACH ROW
   WHEN (OLD.body IS DISTINCT FROM NEW.body OR OLD.by IS DISTINCT FROM NEW.by OR OLD.seq IS DISTINCT FROM NEW.seq)
   EXECUTE FUNCTION search_doc_node();
 CREATE TRIGGER search_doc_gone AFTER DELETE ON node FOR EACH ROW EXECUTE FUNCTION search_doc_node();
+CREATE CONSTRAINT TRIGGER search_doc_due_put AFTER INSERT ON search_doc_due DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION search_doc_due_put();
 
 -- A see or change link is made or removed: the keys of the record it opens.
 CREATE FUNCTION search_doc_link() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  PERFORM public.core_search_doc_put(CASE WHEN TG_OP = 'DELETE' THEN OLD.dst ELSE NEW.dst END, false);
+  PERFORM public.core_search_doc_due(CASE WHEN TG_OP = 'DELETE' THEN OLD.dst ELSE NEW.dst END, false);
   RETURN NULL;
 END$$;
 CREATE TRIGGER link_search_doc_i AFTER INSERT ON link FOR EACH ROW WHEN (NEW.kind IN (2, 3)) EXECUTE FUNCTION search_doc_link();
 CREATE TRIGGER link_search_doc_d AFTER DELETE ON link FOR EACH ROW WHEN (OLD.kind IN (2, 3)) EXECUTE FUNCTION search_doc_link();
 
--- A record is filed into or out of a collection, at any depth: the keys of every record whose collections changed, in the order of
--- their ids, so two such statements wait only where they meet a record they both change, and never in a circle.
+-- A record is filed into or out of a collection, at any depth: the keys of every record whose collections changed.
 CREATE FUNCTION search_doc_in() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  PERFORM public.core_search_doc_put(x.node, false) FROM (SELECT DISTINCT node FROM moved WHERE kind = 5) x ORDER BY x.node;
+  PERFORM public.core_search_doc_due(x.node, false) FROM (SELECT DISTINCT node FROM moved WHERE kind = 5) x;
   RETURN NULL;
 END$$;
 CREATE TRIGGER closure_search_doc_i AFTER INSERT ON closure REFERENCING NEW TABLE AS moved FOR EACH STATEMENT EXECUTE FUNCTION search_doc_in();

@@ -51,6 +51,7 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('core_search_fill', 'now', 'never'),
   ('search_doc', 'made', 'made again'),
   ('search_doc_fill', 'now', 'never'),
+  ('search_doc_due', 'work', 'with its transaction'),  -- written and taken by the transaction that changed the record
   ('search_pending', 'work', 'after a term'),
   ('search_drain_at', 'now', 'never'),
   ('sort_entry', 'made', 'made again'),
