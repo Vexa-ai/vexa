@@ -210,8 +210,11 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   UNION ALL SELECT 'closed', c.sent, format('%s is closed, and is filed in %s, whose holders would read it', c.sent, l.dst) FROM c JOIN public.link l ON l.src = c.id AND l.kind = 5
   UNION ALL SELECT 'closed', g.sent, format('%s is closed, and its holder %s has a member it does not name', g.sent, g.key) FROM g
    WHERE g.seen AND EXISTS (SELECT 1 FROM public.link l WHERE l.src = g.key::uuid AND l.dst = g.id AND l.kind IN (2, 3))
-     AND (SELECT count(*) > jsonb_array_length(g.value) OR coalesce(bool_or(NOT g.value ? f.by::text), false) FROM public.fact f
-           WHERE f.node = g.key::uuid AND f.source = 'core' AND f.body->>'op' = 'link.add' AND f.body->>'kind' = '1' AND f.body->>'side' = 'dst')
+     AND (SELECT count(*) > jsonb_array_length(g.value) OR coalesce(bool_or(NOT g.value ? j.by::text), false)
+            FROM (SELECT l.by FROM public.link_log l WHERE public.core_link_log_reads() AND l.dst = g.key::uuid AND l.kind = 1 AND l.op = 1
+                  UNION ALL
+                  SELECT f.by FROM public.fact f WHERE NOT public.core_link_log_reads() AND f.node = g.key::uuid AND f.source = 'core'
+                     AND f.body->>'op' = 'link.add' AND f.body->>'kind' = '1' AND f.body->>'side' = 'dst') j)   -- every join, from the log of ties while it is read
 $$;
 
 -- ---- Whether every place keeps its own
