@@ -4,6 +4,7 @@ import time
 
 from core.api.connections import calls
 from core.api.records import keys as records_keys
+from core.api.records import kept
 from core.api.request import transaction
 from core.api.runs import events_fill
 from core.api.runs import figures
@@ -20,6 +21,7 @@ def tick(w):
     figures.phase("lifetime", lambda: w.lifetime(named))
     if w.wid: figures.phase("events", lambda: events_fill.turn(w.wid, 200))
     if w.wid and time.monotonic() >= runs_state.NEXT_RUNS[0]:
+        kept.upkeep(w.wid, runs_state.LIM, 200)
         runs_state.NEXT_RUNS[0] = time.monotonic() + (0 if rows.let_go(w.wid, runs_state.LIM) >= runs_state.LIM else runs_state.RUNS_END_S)
     if w.active and calls.CFG and time.monotonic() >= runs_state.NEXT_DECLARED[0]:
         runs_state.NEXT_DECLARED[0] = time.monotonic() + runs_state.CLAIM_S
