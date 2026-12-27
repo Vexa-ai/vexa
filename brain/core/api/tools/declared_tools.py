@@ -50,16 +50,19 @@ def parent_kind(body):
 
 
 LANDED_ERR: set = set()
+FAILED: dict = {}   # a function of the tool list that failed -> how many times
 
 
-def landed_tools_failed(e):
-    """core_landed_tools() failed: every tool landed on "all" drops out of tools/list. Said once per error class and SQLSTATE on stderr
-    (the pod log), the error's own words cut to 300 characters: names of functions and columns, never a body, a key or a caller."""
-    k = (type(e).__name__, getattr(e, "sqlstate", None))
+def landed_tools_failed(e, what="core_landed_tools"):
+    """a function of the tool list failed: core_landed_tools, and every tool landed on "all" drops out of tools/list; core_tool_places, and the
+    list is made as if no place were known. Counted each time; said once per function, error class and SQLSTATE on stderr (the pod log), the
+    error's own words cut to 300 characters: names of functions and columns, never a body, a key or a caller."""
+    FAILED[what] = FAILED.get(what, 0) + 1
+    k = (what, type(e).__name__, getattr(e, "sqlstate", None))
     if k in LANDED_ERR: return
     LANDED_ERR.add(k)
     import sys
-    print("mcp: core_landed_tools failed (%s, sqlstate %s): %s" % (k[0], k[1], str(e).splitlines()[0][:300] if str(e) else ""),
+    print("mcp: %s failed (%s, sqlstate %s): %s" % (what, k[1], k[2], str(e).splitlines()[0][:300] if str(e) else ""),
           file=sys.stderr, flush=True)
 
 
@@ -90,9 +93,11 @@ def declared(me, coll=None):
     try:
         with transaction.tx(me) as c:
             places = tool_names.places(c, {e[2] for e in entries}) if entries else {}
-    except psycopg.errors.UndefinedFunction:   # a database without core_tool_places: each place's tool is named by its setup until it has it
-        places = {}
-    out = tool_names.named(me, entries, places)   # names are given before the collections are chosen, so a choice renames nothing
+    except psycopg.Error as e:   # a database without core_tool_places, or any error of it: the list as if no place were known
+        landed_tools_failed(e, "core_tool_places")
+        places = None
+    by_operator = {str(r[3]) for r in rows if r[7]}
+    out = tool_names.named(me, entries, places, by_operator)   # names are given before the collections are chosen, so a choice renames nothing
     for name in [n for n, (_t, sid, _s) in out.items() if coll and sid not in coll]: del out[name]
     return out
 

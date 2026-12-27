@@ -89,6 +89,22 @@ class SameName(g.AtAGroup):
         for one in made: self.does("tom", "end", "other", "--at", one)
         self.assertEqual(self.listed("tom"), before)
 
+    def test_an_operators_setup_with_a_tool_somebody_else_wrote(self):
+        """landed for everyone by a link alone, its tool written by another person: a person in no group sees it as before, plain and with
+        no words of the core"""
+        operator, tom, priya = self.records("operator"), self.records("tom"), self.records("priya")
+        setup = operator.write([{"op": "node", "body": {"kind": "Setup", "name": "by hand", "version": 1}}])[0]["id"]
+        operator.write([{"op": "link", "src": tool_names.EVERYONE, "dst": setup, "kind": 110},
+                        {"op": "link", "src": tom.answer("whoami", {})["caller"], "dst": setup, "kind": "change"}])
+        ask = {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}
+        made = tom.write([{"op": "node", "as": "t", "body": {"kind": "Tool", "name": "note_by_hand", "description": "Keep a note.", "input_schema": ask,
+                                                          "calls": [{"op": "node", "body": {"kind": "Note", "name": {"$in": "name"}}}]}},
+                          {"op": "link", "src": "t", "dst": setup, "kind": "in"}])[0]["id"]
+        tom.write([{"op": "link", "src": priya.answer("whoami", {})["caller"], "dst": made, "kind": "see"}])
+        listed = self.listed("priya")
+        self.assertEqual(listed["note_by_hand"]["description"], "«Keep a note.»")
+        self.assertFalse([n for n in listed if n.startswith("note_by_hand__")])
+
     def join(self, who, group, by):
         person = who.answer("whoami", {})["caller"]
         who.write([{"op": "link", "src": by.answer("whoami", {})["caller"], "dst": person, "kind": "see"}])
@@ -123,9 +139,36 @@ class Naming(unittest.TestCase):
         self.assertIn("keep__boxes__000000000002__boxes__000000000001", out)
 
     def test_two_tools_of_one_full_name_are_neither_guessed(self):
-        out = tool_names.named("me", [entry("keep", "t2", "s2"), entry("keep", "t4", "s4")], dict(self.places, s4=(TEAM, "boxes", "Team")))
+        twin = "cccccccc-0000-4000-8000-000000000001"                        # another place whose id ends as TEAM's
+        out = tool_names.named("me", [entry("keep", "t2", "s2"), entry("keep", "t4", "s4")], dict(self.places, s4=(twin, "boxes", "Twin")))
         self.assertNotIn("keep", out)
         self.assertNotIn("keep__boxes__000000000001", out)
+        self.assertEqual(out.owners["keep__boxes__000000000001"],
+                         ["Of the package «Boxes» at the group «Team». Place %s." % TEAM, "Of the package «boxes» at the group «Twin». Place %s." % twin])
+        with self.assertRaises(tool_names.errors.Fail) as said: tool_names.not_offered(out, "keep__boxes__000000000001")
+        self.assertIn("«Twin»", said.exception.msg)
+
+    def test_everyones_name_comes_first_whatever_the_order(self):
+        out = tool_names.named("me", [entry("keep", "t2", "s2"), entry("keep", "t3", "s3"), entry("KEEP__boxes__000000000001", "t1", "s1", True)],
+                               self.places)
+        self.assertEqual(out["KEEP__boxes__000000000001"][0]["id"], "t1")
+        self.assertNotIn("keep__boxes__000000000001", out)
+        self.assertEqual(out["keep__boxes__000000000002"][0]["id"], "t3")
+
+    def test_an_operators_setup_with_a_tool_of_another_is_everyones(self):
+        given = [entry("keep", "t6", "s6"), entry("note", "t7", "s6")]
+        out = tool_names.named("me", given, {}, {"s6"})
+        self.assertEqual(list(out.items()), list(tool_names.named("me", given, None).items()))
+        self.assertNotIn("whose", out["keep"][0])
+
+    def test_no_place_known_names_every_tool_as_before(self):
+        out = tool_names.named("me", [entry("keep", "t2", "s2"), entry("keep", "t3", "s3"), entry("note", "t5", "s5")], None)
+        self.assertEqual([(n, t["id"]) for n, (t, _, _) in out.items()], [("keep", "t2"), ("note", "t5")])
+        self.assertEqual((out.refused, out.owners), ({}, {}))
+
+    def test_an_answer_keeps_its_own_whose(self):
+        self.assertEqual(tool_names.told_whose({"whose": "the core's"}, {"whose": "its own"}), {"whose": "its own"})
+        self.assertEqual(tool_names.told_whose({"whose": "the core's"}, {"results": []}), {"results": [], "whose": "the core's"})
 
     def test_a_setup_landed_with_no_package_is_no_ones_plain_name(self):
         out = tool_names.named("me", [entry("keep", "t1", "s1", True), entry("keep", "t5", "s5")], self.places)

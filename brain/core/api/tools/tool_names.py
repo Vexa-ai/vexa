@@ -20,10 +20,11 @@ PLACES = "SELECT setup, place, package, place_body FROM core_tool_places(%(s)s::
 
 
 class Offered(dict):
-    """name -> (tool, parent id, shared), as declared() gives it; refused: a plain name that means more than one tool -> their full names"""
+    """name -> (tool, parent id, shared), as declared() gives it. refused: a name that means more than one tool -> the names to call instead;
+    owners: a full name two tools would have -> whose each is, told apart by its place"""
     def __init__(self):
         super().__init__()
-        self.refused = {}
+        self.refused, self.owners = {}, {}
 
 
 def places(c, sids):
@@ -37,11 +38,11 @@ def places(c, sids):
     return out
 
 
-def place_of(places, tool, sid):
-    """the place of one offered tool: None for everyone's. A setup landed with no package (no row of `landed`) is everyone's only when its
-    tool is the operator's; any other is a place of its own, named by the setup."""
+def place_of(places, tool, sid, by_operator):
+    """the place of one offered tool: None for everyone's. A setup with no row of `landed` (landed by a link alone) is everyone's when the
+    operator wrote it or the tool; any other is a place of its own, named by the setup."""
     if sid in places: return places[sid]
-    return None if tool.get("vouched") else (sid, "setup", None)
+    return None if tool.get("vouched") or sid in by_operator else (sid, "setup", None)
 
 
 def place_name(body):
@@ -69,43 +70,55 @@ def quote(x, n=80):
     return "«" + (t[:n] + "…" if len(t) > n else t) + "»"
 
 
-def named(me, entries, places):
-    """entries: (name, tool, sid, shared) in the order of precedence, the first of everyone's tools of one name winning as before. Gives an
-    Offered, in the order of the entries: everyone's under the plain name; a place's under its plain name only when it alone has that name in
-    any letter case and the name holds no "__", else under its full name. A name two tools would get is given to neither."""
-    alike = {}                                                 # a plain name in lower case -> the ids of the tools that have it
-    where = {e[1]["id"]: place_of(places, e[1], e[2]) for e in entries}
-    for name, tool, _, _ in entries:
-        alike.setdefault(name.lower(), {})[tool["id"]] = None
-    called, by_name = [], {}                                   # (name, entry) in order; a name -> how many tools it would mean
-    for e in entries:
-        name, tool, sid, _ = e
-        place = where[tool["id"]]
-        if place is not None and (len(alike[name.lower()]) > 1 or "__" in name): name = full_name(name, place)
-        if place is None and name in by_name: continue         # everyone's: the first of one name wins
-        by_name.setdefault(name, set()).add(tool["id"])
-        called.append((name, e))
+def named(me, entries, places, by_operator=frozenset()):
+    """entries: (name, tool, sid, shared) in the order of precedence; by_operator: the setups the operator wrote. Gives an Offered in the
+    order of the entries. Everyone's tools are named first, by their plain names, the first of one name winning. A place's tool keeps its plain
+    name only when it alone has that name in any letter case and the name holds no "__"; else it gets its full name, unless that is one of
+    everyone's names in any letter case, or another tool's full name too: then it is given to neither. places None: no place is known, and
+    every tool is named as everyone's."""
+    if places is None: places, by_operator = {}, {e[2] for e in entries}
+    where = [place_of(places, e[1], e[2], by_operator) for e in entries]
+    alike, everyone = {}, {}                                   # a plain name in lower case -> the tools that have it; everyone's name -> entry
+    for i, (name, tool, _, _) in enumerate(entries):
+        alike.setdefault(name.lower(), set()).add(tool["id"])
+        if where[i] is None: everyone.setdefault(name, i)
+    called = {i: name for name, i in everyone.items()}
+    full = {}                                                  # a place's name -> its entries
+    for i, (name, tool, _, _) in enumerate(entries):
+        if where[i] is not None:
+            full.setdefault(full_name(name, where[i]) if len(alike[name.lower()]) > 1 or "__" in name else name, []).append(i)
+    taken = {n.lower() for n in everyone}
     out = Offered()
-    for name, (plain, tool, sid, shared) in called:
-        if len(by_name[name]) > 1: out.refused[name] = [name]; continue
-        place = where[tool["id"]]
-        out[name] = (dict(tool, whose=whose(me, place)) if place else tool, sid, shared)
-        if name != plain and plain not in by_name:
+    for name, ids in full.items():
+        if name.lower() in taken: continue                     # everyone's name is never given to a place's tool
+        if len({entries[i][1]["id"] for i in ids}) > 1:
+            out.refused[name] = [name]
+            out.owners[name] = sorted("%s Place %s." % (whose(me, where[i]), where[i][0]) for i in ids)
+            continue
+        called.update((i, name) for i in ids)
+    for i in sorted(called):
+        name, (plain, tool, sid, shared) = called[i], entries[i]
+        out.setdefault(name, (dict(tool, whose=whose(me, where[i])) if where[i] else tool, sid, shared))
+        if name != plain and plain not in everyone:
             out.refused.setdefault(plain, []).append(name)
-    for plain, full in out.refused.items():                  # with everyone's names that differ from it only in letter case
-        full[:] = sorted(set(full) | {n for n in out if n.lower() == plain.lower() and where[out[n][0]["id"]] is None})
+    for plain, names in out.refused.items():                   # with everyone's names that differ from it only in letter case
+        names[:] = sorted(set(names) | {n for n in everyone if n.lower() == plain.lower()})
     return out
 
 
 def not_offered(found, name):
     """the refusal of a name the caller is not offered: 409 with the full names when the name means more than one tool"""
     if isinstance(found, Offered) and name in found.refused:
+        owners = found.owners.get(name)
+        if owners:
+            raise errors.Fail(409, "%r names more than one tool, and neither is called by it: %s" % (name, " ".join(owners)),
+                              owners=owners, reason="ambiguous")
         raise errors.Fail(409, "%r names more than one tool: call one of %s" % (name, ", ".join(found.refused[name])),
                           names=found.refused[name], reason="ambiguous")
     raise errors.Fail(404, "no such tool %r for this caller" % name)
 
 
 def told_whose(tool, answer):
-    """a place's tool says whose it is in its answer"""
-    if tool.get("whose") and isinstance(answer, dict): answer["whose"] = tool["whose"]
+    """a place's tool says whose it is in its answer; a key "whose" the answer has already is kept"""
+    if tool.get("whose") and isinstance(answer, dict): answer.setdefault("whose", tool["whose"])
     return answer
