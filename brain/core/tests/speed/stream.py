@@ -110,4 +110,4 @@ print("numbers", numbers, flush=True)
 su.close()
 finish("stream", C, "stream: after an open transaction %s of 2,000 readable (old window %s); race %s written, %s lost, %s twice; idle sequencer %s page" %
        (numbers["open_2000"]["new_stream"], numbers["open_2000"]["old_window"], numbers["race"]["written"], lost, twice, numbers.get("idle_seq_pages_at_2000")),
-       numbers, "PostgreSQL on bbb, invented facts on one record")
+       numbers, "PostgreSQL, invented facts on one record")
