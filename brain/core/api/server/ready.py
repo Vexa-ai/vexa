@@ -3,7 +3,7 @@
 import os
 import time
 
-from core.api.records import listener
+from core.api.records import listener, pace
 from core.api.records import write_rules
 from core.api.request import postgres
 from core.api.request import time_bound
@@ -33,6 +33,7 @@ def readyz():
             "write_rules_coverage": write_rules.coverage(),   # how often the rules were asked beside the open fence, each side
             "worker": dict(figures.seen(), leader=bool(L.leader)),   # the worker's own counters and timings, from memory (no query)
             "search_queue": L.search_queue,   # the leader's last drain: pairs queued (read up to 10000), oldest age in s; from memory
+            "drain_pace": pace.shown(),   # the fills' rest as a multiple of their call, and the queue's longest rest in s (DRAIN_REST, DRAIN_REST_S)
             "tool_lookup": L.tool_lookup}   # the last look-up of the tools packages declare: its ms, the class of its error or null, when; from memory
     if not want: return 200, dict({"ok": True}, **seen)
     r = L.schema

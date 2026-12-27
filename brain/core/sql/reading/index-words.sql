@@ -197,13 +197,13 @@ CREATE TRIGGER closure_search_d AFTER DELETE ON closure REFERENCING OLD TABLE AS
 -- not being edited: the queued entry is deleted, and when the key still keys the node, the terms are written. A pair whose node is gone is
 -- dropped. It stops after the pair that passes `ms` milliseconds; one drain runs at a time.
 -- Answers the nodes whose pairs it took (the caller wakes their readers), how many pairs are still queued (read up to 10,000) and the age in
--- seconds of the oldest (NULL: none). What is left of the milliseconds goes to the heads of older records, when that fill is switched on (heads.sql), and to
+-- seconds of the oldest (NULL: none). A negative `ms` drains the queue alone, for -ms milliseconds. What is left of the milliseconds goes to the heads of older records, when that fill is switched on (heads.sql), and to
 -- the fields a kind is sorted by (core_order_fill_more, in index-fields.sql), to the consents that hold now (access/consent.sql), to the rows
 -- of names (records/keys.sql), to the earlier texts (records/history.sql) and to the state of records (records/life.sql). The API's change
 -- listener calls it every tick (core/api/listen.py).
 CREATE FUNCTION core_search_drain(lim int, ms int) RETURNS TABLE (nodes uuid[], queued bigint, oldest_s numeric) LANGUAGE plpgsql
 SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE t0 timestamptz := clock_timestamp(); tm boolean := current_setting('core.timing', true) = 'on'; t1 timestamptz;
+DECLARE t0 timestamptz := clock_timestamp(); q numeric := abs(coalesce(ms, 0)); tm boolean := current_setting('core.timing', true) = 'on'; t1 timestamptz;
         mt numeric := 0; mi numeric := 0; pk uuid[]; pn uuid[]; r record; k uuid; ts text[]; got uuid[] := '{}';
 BEGIN
   IF coalesce(lim, 0) >= 1 AND pg_try_advisory_xact_lock(20261205, 98) THEN
@@ -229,21 +229,23 @@ BEGIN
             END IF;
           END IF;
           mi := mi + extract(epoch FROM clock_timestamp() - t1) * 1000;
-          EXIT nodes WHEN clock_timestamp() - t0 > greatest(coalesce(ms, 0), 0) * interval '1 millisecond';
+          EXIT nodes WHEN clock_timestamp() - t0 > q * interval '1 millisecond';
         END LOOP;
       END LOOP;
-      IF clock_timestamp() - t0 <= greatest(coalesce(ms, 0), 0) * interval '1 millisecond' THEN
+      IF clock_timestamp() - t0 <= q * interval '1 millisecond' THEN
         DELETE FROM public.search_pending p USING unnest(pk, pn) u(k, n)
          WHERE p.key = u.k AND p.node = u.n AND NOT EXISTS (SELECT 1 FROM public.node x WHERE x.id = u.n);
       END IF;
     END IF;
     IF pk IS NOT NULL THEN PERFORM public.core_statistics(); END IF;
+    IF coalesce(ms, 0) >= 0 THEN   -- a negative ms drains the queue alone: the fills rest
     PERFORM public.core_head_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_order_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_consent_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_names_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_node_rev_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_now_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    END IF;
     IF tm THEN
       PERFORM public.core_timing_add('core_search_drain.terms', mt);
       PERFORM public.core_timing_add('core_search_drain.insert', mi);

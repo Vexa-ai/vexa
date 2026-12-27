@@ -1,10 +1,12 @@
 -- What         the consent fill walks the facts by id, not by transaction number: on a database restored from a copy the copy's numbers
 --              lie ahead of the new server's, and a walk by them stopped before the consents written since. The fill of schedules'
---              rows keeps its place by automation id and ends past the last one, not at a page with nothing to write
+--              rows keeps its place by automation id and ends past the last one, not at a page with nothing to write. The search
+--              drain with a negative ms drains the queue alone, so the fills can rest while new words are indexed
 -- Rows         no row is written, changed or deleted: a function is replaced
 -- Access       nobody gains or loses a right to a record
 -- Way back     the image before on this database: its function finds no transaction number in the fill's place and walks again from the newest; the
---              schedules' fill of before starts from the first automation again and writes nothing twice
+--              schedules' fill of before starts from the first automation again and writes nothing twice; the image before never
+--              asks the drain with a negative ms
 -- from_sql: f499bbcb7ac2ec50
 -- compat_min: 56
 SET ROLE core_owner;
@@ -80,4 +82,59 @@ BEGIN
   INSERT INTO public.core_setting (key, value) VALUES ('run_due_fill', jsonb_build_object('after', last))
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
   RETURN n;
+END$$;
+
+CREATE OR REPLACE FUNCTION core_search_drain(lim int, ms int) RETURNS TABLE (nodes uuid[], queued bigint, oldest_s numeric) LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE t0 timestamptz := clock_timestamp(); q numeric := abs(coalesce(ms, 0)); tm boolean := current_setting('core.timing', true) = 'on'; t1 timestamptz;
+        mt numeric := 0; mi numeric := 0; pk uuid[]; pn uuid[]; r record; k uuid; ts text[]; got uuid[] := '{}';
+BEGIN
+  IF coalesce(lim, 0) >= 1 AND pg_try_advisory_xact_lock(20261205, 98) THEN
+    IF NOT EXISTS (SELECT 1 FROM public.search_drain_at d WHERE d.at > now() - interval '5 seconds') THEN
+      INSERT INTO public.search_drain_at (one, at) VALUES (true, now()) ON CONFLICT (one) DO UPDATE SET at = excluded.at;
+    END IF;
+    SELECT array_agg(q.key), array_agg(q.node) INTO pk, pn
+      FROM (SELECT p.key, p.node FROM public.search_pending p ORDER BY p.at LIMIT lim) q
+     WHERE pg_try_advisory_xact_lock(20261122, (hashtext(q.key::text || ':' || q.node::text) & 255));
+    IF pk IS NOT NULL THEN
+      <<nodes>>
+      FOR r IN SELECT n.id, n.seq, n.body, n.by FROM public.node n WHERE n.id = ANY (pn) ORDER BY n.id FOR SHARE SKIP LOCKED LOOP
+        t1 := clock_timestamp(); ts := public.core_kept_terms(r.body, r."by"); mt := mt + extract(epoch FROM clock_timestamp() - t1) * 1000;
+        FOR k IN SELECT u.k FROM unnest(pk, pn) u(k, n) WHERE u.n = r.id LOOP
+          t1 := clock_timestamp();
+          DELETE FROM public.search_pending p WHERE p.key = k AND p.node = r.id;
+          IF FOUND THEN
+            got := got || r.id;
+            IF EXISTS (SELECT 1 FROM public.link a WHERE a.src = k AND a.dst = r.id AND a.kind BETWEEN 2 AND 3)
+               OR EXISTS (SELECT 1 FROM public.closure c WHERE c.node = r.id AND c.kind = 5 AND c.anc = k) THEN
+              INSERT INTO public.search_idx (key, term, seq, node) SELECT k, t, r.seq, r.id FROM unnest(ts) t
+                ON CONFLICT (key, term, node) DO NOTHING;
+            END IF;
+          END IF;
+          mi := mi + extract(epoch FROM clock_timestamp() - t1) * 1000;
+          EXIT nodes WHEN clock_timestamp() - t0 > q * interval '1 millisecond';
+        END LOOP;
+      END LOOP;
+      IF clock_timestamp() - t0 <= q * interval '1 millisecond' THEN
+        DELETE FROM public.search_pending p USING unnest(pk, pn) u(k, n)
+         WHERE p.key = u.k AND p.node = u.n AND NOT EXISTS (SELECT 1 FROM public.node x WHERE x.id = u.n);
+      END IF;
+    END IF;
+    IF pk IS NOT NULL THEN PERFORM public.core_statistics(); END IF;
+    IF coalesce(ms, 0) >= 0 THEN   -- a negative ms drains the queue alone: the fills rest
+    PERFORM public.core_head_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    PERFORM public.core_order_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    PERFORM public.core_consent_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    PERFORM public.core_names_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    PERFORM public.core_node_rev_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    PERFORM public.core_now_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    END IF;
+    IF tm THEN
+      PERFORM public.core_timing_add('core_search_drain.terms', mt);
+      PERFORM public.core_timing_add('core_search_drain.insert', mi);
+    END IF;
+  END IF;
+  RETURN QUERY SELECT ARRAY(SELECT DISTINCT u FROM unnest(got) u),
+                      (SELECT count(*) FROM (SELECT 1 FROM public.search_pending LIMIT 10000) c),
+                      (SELECT round(extract(epoch FROM now() - p.at)::numeric, 1) FROM public.search_pending p ORDER BY p.at LIMIT 1);
 END$$;
