@@ -2,8 +2,8 @@
 --              lie ahead of the new server's, and a walk by them stopped before the consents written since. The fill of schedules'
 --              rows keeps its place by automation id and ends past the last one, not at a page with nothing to write. The search
 --              drain with a negative ms drains the queue alone, so the fills can rest while new words are indexed
---              The consent fill, the schedules' fill and the two fills of the heads and of the old index keep the line
---              IF NOT core_fill_may(held => false) THEN RETURN 0 that step 147 gave them: these fills are not held by fills_on
+--              This step gives the consent fill, the schedules' fill and the two fills of the heads and of the old index their first line
+--              IF NOT core_fill_may(held => false) THEN RETURN 0: core_fill_may is made by step 147; these fills are not held by fills_on
 -- Rows         no row is written, changed or deleted: a function is replaced
 -- Access       nobody gains or loses a right to a record
 -- Way back     the image before on this database: its function finds no transaction number in the fill's place and walks again from the newest; the
