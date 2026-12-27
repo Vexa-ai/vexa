@@ -47,6 +47,8 @@ BEGIN
   END IF;
   a := (NEW.body->>'use')::bigint;
   IF NOT NEW.body ? 'limit' AND a IS NULL THEN RETURN NEW; END IF;
+  -- an erase folds the uses it takes away into one sum, which the counter already holds
+  IF a IS NOT NULL AND EXISTS (SELECT 1 FROM public.core_erasing e WHERE e.xid = pg_current_xact_id()) THEN RETURN NEW; END IF;
   IF NOT public.core_may_change(NEW.node) THEN RAISE EXCEPTION 'no change right on the node' USING ERRCODE = '42501'; END IF;
   IF NEW.body ? 'limit' THEN
     INSERT INTO public.meter (node, key, lim) VALUES (NEW.node, k, (NEW.body->>'limit')::bigint)

@@ -176,6 +176,13 @@ BEGIN
   IF NOT public.core_may_see(x) THEN
     RETURN (SELECT max(a.until) FROM public.link a WHERE a.dst = ANY (xs) AND a.kind IN (2, 3) AND a.src = me AND a.until <= now());
   END IF;
+  IF public.core_rights_read_rows() THEN       -- the last time the caller left a group that still holds a live change grant here
+    RETURN GREATEST(
+      (SELECT max(a.until) FROM public.link a
+        WHERE a.dst = ANY (xs) AND a.kind = 3 AND a.src = ANY (public.core_groups()) AND a.until <= now()),
+      (SELECT max(r.removed_at) FROM public.link g JOIN public.right_end r ON r.holder = me AND r.node = g.src AND r.kind = 1
+        WHERE g.dst = ANY (xs) AND g.kind = 3 AND (g.until IS NULL OR g.until > now()) AND NOT g.src = ANY (public.core_groups())));
+  END IF;
   RETURN GREATEST(
     (SELECT max(a.until) FROM public.link a
       WHERE a.dst = ANY (xs) AND a.kind = 3 AND a.src = ANY (public.core_groups()) AND a.until <= now()),

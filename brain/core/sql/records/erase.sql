@@ -10,7 +10,8 @@
 --           a record nobody else may change for good: it stays readable to whom it is now and changeable by nobody, with no link to the
 --           caller left on it, and nobody gets a new right; the health report counts such records (core_stranded_count)
 --   open    text the caller wrote into other people's nodes is not redacted
--- It takes SHARE ROW EXCLUSIVE on fact and link: the append-only trigger is lifted for this transaction only. The first operator is refused.
+-- It locks only the rows of what it erases; the guards on fact and link are lifted by a row of core_erasing, for this erase's transaction
+-- only (access/guard.sql). The first operator is refused.
 SET ROLE core_owner;
 
 -- A "machine" is an identity that is no person's: an automation, the worker.
@@ -246,21 +247,36 @@ BEGIN
 END$$;
 
 CREATE FUNCTION core_erase_self(act_hash text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE me uuid := public.core_caller(); t uuid[]; named uuid[]; n uuid; acts jsonb; nn bigint; nl bigint; nf bigint; nf2 bigint; r jsonb;
+DECLARE me uuid := public.core_caller(); t uuid[]; held uuid[]; named uuid[]; n uuid; acts jsonb; nn bigint; nl bigint; nf bigint; nf2 bigint; r jsonb;
 BEGIN
   IF me = '00000000-0000-0000-0000-000000000001'::uuid THEN RAISE EXCEPTION '"all" cannot be erased' USING ERRCODE = '42501'; END IF;
   IF me = public.core_operator() THEN
     RAISE EXCEPTION 'this brain''s operator cannot be erased: "all" keeps a live operator' USING ERRCODE = '23514'; END IF;
-  -- locks first (taking them after reads could deadlock with another erase). SHARE ROW EXCLUSIVE, as ALTER TABLE ... DISABLE TRIGGER
-  -- needs anyway: writers and other erases wait for it, readers do not and see the state before this transaction until it
-  -- commits (ACCESS EXCLUSIVE stopped every read of fact and link in the brain)
-  LOCK TABLE public.link, public.fact IN SHARE ROW EXCLUSIVE MODE;
+  -- the mark first, before any row is locked: a fill holds core_erasing in share mode to the end of its transaction, so the erase
+  -- waits for it with empty hands. The mark lets the guards through for this transaction: facts may go, a sum written below is
+  -- already in the counter, links end without the caller's rights and a landing goes with one of its ends; and a record may lose its
+  -- last change right until the links are deleted
+  INSERT INTO public.core_erasing (xid, person, last_change) VALUES (pg_current_xact_id(), me, true);
+  -- then the search's locks of the ties that go (search_grant), in one order and before any row is locked: a writer that holds one and
+  -- then waits for a row of these records ends first, and two erases at once take them in one order
+  t := public.core_erase_set(me);
+  PERFORM pg_advisory_xact_lock(20261122, b) FROM unnest(ARRAY(SELECT DISTINCT hashtext(l.src::text || ':' || l.dst::text) & 255 FROM public.link l
+     WHERE (l.src = ANY (t) OR l.dst = ANY (t) OR l.src = me OR l.dst = me) AND l.kind IN (2, 3) ORDER BY 1)) b;
+  PERFORM 1 FROM public.node WHERE id = me FOR NO KEY UPDATE;   -- one erase of a person at a time; what refers to the person goes on
   IF NOT EXISTS (SELECT 1 FROM public.node WHERE id = me) THEN RAISE EXCEPTION 'the caller is not a node' USING ERRCODE = '42501'; END IF;
   IF EXISTS (SELECT 1 FROM public.fact WHERE node = me AND source = 'erase' AND body->>'op' = 'erase') THEN
     RAISE EXCEPTION 'already erased' USING ERRCODE = '23514';
   END IF;
 
-  t := public.core_erase_set(me);
+  -- The records that go are locked by row, in id order, and the set is worked out again under the locks until every record in it was
+  -- locked before it was read. A write that adds a link or a fact on one of them waits for this transaction (its foreign key needs the
+  -- row) and then finds the record gone. Writes on every other record go on beside.
+  held := ARRAY[me]; t := public.core_erase_set(me);
+  WHILE NOT t <@ held LOOP
+    PERFORM 1 FROM public.node WHERE id = ANY (t) AND id <> ALL (held) ORDER BY id FOR UPDATE;
+    held := held || t;
+    t := public.core_erase_set(me);
+  END LOOP;
   nn := cardinality(t);
 
   -- the receipt's audit list: acts by others on what is erased, without content
@@ -269,12 +285,6 @@ BEGIN
                     UNION ALL SELECT r.by, r.said, coalesce(r.ended, r.at) FROM public.run r WHERE r.automation = ANY (t) AND r.said IS NOT NULL
                     UNION ALL SELECT k.by, k.body, k.at FROM public.run_kept k WHERE (k.node = ANY (t) OR k.node = me) AND k.body->>'kind' <> 'run') f
    WHERE f.by <> me;
-
-  ALTER TABLE public.fact DISABLE TRIGGER fact_no_change;
-  ALTER TABLE public.fact DISABLE TRIGGER fact_meter_i;     -- a sum written below is already in the counter
-  ALTER TABLE public.link DISABLE TRIGGER link_last_change;
-  ALTER TABLE public.link DISABLE TRIGGER link_rights;
-  ALTER TABLE public.link DISABLE TRIGGER rules_land;       -- a landing is never taken back, but by the erase of one of its ends
 
   -- the nodes that go and are named as the writer of a row that stays: the text goes now, under a change right of the caller's that the
   -- delete of the links takes away again; the row itself is a tombstone
@@ -289,6 +299,9 @@ BEGIN
   END LOOP;
 
   PERFORM set_config('core.sweep', '1', true);              -- no sweep yet: below, once a record's last change right is guarded again
+  -- the search's locks of the ties the set gained under its row locks, in the same order
+  PERFORM pg_advisory_xact_lock(20261122, b) FROM unnest(ARRAY(SELECT DISTINCT hashtext(l.src::text || ':' || l.dst::text) & 255 FROM public.link l
+     WHERE (l.src = ANY (t) OR l.dst = ANY (t) OR l.src = me OR l.dst = me) AND l.kind IN (2, 3) ORDER BY 1)) b;
   DELETE FROM public.link WHERE (src = ANY (t) OR dst = ANY (t) OR src = me OR dst = me) AND NOT (src = me AND dst = me AND kind = 3);
   GET DIAGNOSTICS nl = ROW_COUNT;
   IF NOT EXISTS (SELECT 1 FROM public.link WHERE src = me AND dst = me AND kind = 3 AND until IS NULL) THEN
@@ -296,7 +309,7 @@ BEGIN
   END IF;
   PERFORM set_config('core.sweep', '', true);
   -- what the caller gave on others' records ends as when a right is lost, but never the last right to change one
-  ALTER TABLE public.link ENABLE TRIGGER link_last_change;
+  UPDATE public.core_erasing SET last_change = false WHERE xid = pg_current_xact_id();
   PERFORM public.core_sweep(me);
   -- the tombstone (node_edit checks the caller's own change and the revision; node_rec records the old body, deleted next)
   UPDATE public.node SET body = '{"kind":"Erased"}', rev = rev + 1 WHERE id = me;
@@ -328,16 +341,17 @@ BEGIN
   DELETE FROM public.landed WHERE scope = ANY (t) OR scope = me OR (setup = ANY (t) AND scope IN (SELECT p.id FROM public.core_place p));
   DELETE FROM public.landed_kind WHERE scope = ANY (t) OR scope = me OR (setup = ANY (t) AND scope IN (SELECT p.id FROM public.core_place p));
   DELETE FROM public.core_declared_right WHERE (node = ANY (t) AND node <> ALL (named)) OR (holder = ANY (t) AND holder <> ALL (named));
+  DELETE FROM public.release_right WHERE (node = ANY (t) AND node <> ALL (named)) OR (holder = ANY (t) AND holder <> ALL (named)) OR holder = me OR scope = ANY (t) OR scope = me;
   DELETE FROM public.core_declared_node WHERE node = ANY (t) AND node <> ALL (named);
   DELETE FROM public.node WHERE id = ANY (t) AND id <> ALL (named);
 
   PERFORM public.core_creator_pass(t || me);
   UPDATE public.core_creator SET holder = me WHERE holder = ANY (t);   -- a place no living person takes stays with the tombstone
 
-  ALTER TABLE public.link ENABLE TRIGGER rules_land;
-  ALTER TABLE public.link ENABLE TRIGGER link_rights;
-  ALTER TABLE public.fact ENABLE TRIGGER fact_meter_i;
-  ALTER TABLE public.fact ENABLE TRIGGER fact_no_change;
+  DELETE FROM public.run_due d WHERE d.automation = ANY (t) AND NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = d.automation);
+  DELETE FROM public.consent_used u WHERE u.who = me;
+
+  DELETE FROM public.core_erasing WHERE xid = pg_current_xact_id();
 
   r := jsonb_build_object('op', 'erase', 'hash', act_hash, 'nodes', nn, 'links', nl, 'facts', nf + nf2, 'acts_by_others', acts);
   INSERT INTO public.fact (node, body, source) VALUES (me, r, 'erase');

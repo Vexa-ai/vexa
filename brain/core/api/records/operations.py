@@ -306,6 +306,7 @@ def op_link(c, a, refs):
         except psycopg.errors.UniqueViolation:
             if not c.execute("SELECT 1 FROM link WHERE src = %s AND dst = %s AND kind = %s AND (until IS NULL OR until > now()) "
                              "AND core_ended_at(dst) IS NULL", (s, d, k)).fetchone(): raise
+            if k == 3: c.execute("SELECT core_release_right_hand(%s, %s)", (s, d))   # given by hand now: no release takes it back
             return {"src": s, "dst": d, "kind": kinds.KIND_NAMES.get(k, k), "existing": True}, [d] if k in (2, 3) else [s, d]
     return {"src": s, "dst": d, "kind": kinds.KIND_NAMES.get(k, k)}, [d] if k in (2, 3) else [s, d]
 

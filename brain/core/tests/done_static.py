@@ -8,7 +8,9 @@ number:
      it is on the list "unclassed"; a row of core_table_class() names a table that exists
   41 only listed functions read history: a function in core/sql that reads fact (or fact_all) is on the list "reads_fact"
   42 no lock is brain-wide by a bare number: an advisory lock taken with numbers only is on the list "bare_locks"
-     The lists of 40, 41 and 42 may only shrink: a name on one that no longer holds is a failure, so it is taken off.
+  43 every fill asks core_fill_may first: a function whose name ends in fill or fill_more calls it, unless it is on the list
+     "fills_unasked" with the reason it needs none
+     The lists of 40, 41, 42 and 43 may only shrink: a name on one that no longer holds is a failure, so it is taken off.
 Scoreboard mode (default): prints each line PASS / OPEN (a known, listed debt) / FAIL (new: a file grew, a new name appeared), exits 1
 only on FAIL, so a regression fails the run and the remaining debt shows without failing on it. --strict: OPEN fails too.
 --record writes the present numbers as the lists."""
@@ -44,6 +46,8 @@ def sql_texts(): return [(p, open(p, encoding="utf-8", errors="replace").read())
 def tables(): return {m.group(1) for _, t in sql_texts() for m in TABLE.finditer(t)}
 def classed(): return set(CLASSED.findall(open(CLASSES).read())) if os.path.exists(CLASSES) else set()
 def fact_readers(): return {m.group(1) for _, t in sql_texts() for m in FUNC.finditer(t) if READS_FACT.search(m.group(3))}
+def unasked_fills(): return {m.group(1) for _, t in sql_texts() for m in FUNC.finditer(t)
+                             if re.search(r"fill(_more)?$", m.group(1)) and "core_fill_may(" not in m.group(3)}
 def bare_locks(): return {",".join(x for x in m.groups() if x) for _, t in sql_texts() for m in LOCK.finditer(t)}
 
 def shrink_only(row, check, present, listed, what):
@@ -76,6 +80,7 @@ def main():
     for n in sorted(known - have): row("FAIL", 40, "core_table_class() names %s, which no file makes" % n)
     shrink_only(row, 41, fact_readers(), lists.get("reads_fact", []), "a function that reads history:")
     shrink_only(row, 42, bare_locks(), lists.get("bare_locks", []), "an advisory lock by a bare number:")
+    shrink_only(row, 43, unasked_fills(), lists.get("fills_unasked", {}), "a fill that does not ask core_fill_may:")
     for state, done, what in rows: print("%-4s check %d · %s" % (state, done, what))
     o, f_ = sum(1 for r in rows if r[0] == "OPEN"), sum(1 for r in rows if r[0] == "FAIL")
     print("done_static: %d open (known debt), %d new (fail)%s" % (o, f_, ", strict" if STRICT else ""))
@@ -84,7 +89,8 @@ def main():
                             if sum(1 for _ in open(p, encoding="utf-8", errors="replace")) > LIMIT},
                "names": {"%s %s" % (rel(p), wd): len(re.findall(wd, open(p, encoding="utf-8", errors="replace").read()))
                          for p in files() for wd in WORDS if re.search(wd, open(p, encoding="utf-8", errors="replace").read())},
-               "unclassed": sorted(tables() - classed()), "reads_fact": sorted(fact_readers()), "bare_locks": sorted(bare_locks())}
+               "unclassed": sorted(tables() - classed()), "reads_fact": sorted(fact_readers()), "bare_locks": sorted(bare_locks()),
+               "fills_unasked": lists.get("fills_unasked", {})}
         json.dump(out, open(LISTS, "w"), indent=1, sort_keys=True); print("recorded", LISTS); return 0
     return 1 if fail else 0
 

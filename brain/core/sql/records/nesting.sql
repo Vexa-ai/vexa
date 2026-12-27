@@ -11,18 +11,76 @@ BEGIN
   RETURN coalesce((SELECT f.tx FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'op' = 'node.create' ORDER BY f.id LIMIT 1) = pg_current_xact_id(), false);
 END$$;
 
--- The lock of an `in` link, 7005. A write has it alone, unless it asked to share it (core_write_locks, access/guard.sql). Filing a record made
--- in this same write only adds rows of that record, so writes that do nothing else to filings share the lock and run beside each other.
--- A move, an unfiling, or filing a record that was there before changes what others count on: a write that shares the lock and then does
--- such a thing is refused with 40001 and starts again with the lock alone. Waiting here would have two such writes wait for each other.
-CREATE FUNCTION core_filing_lock(record uuid, adds boolean) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+-- The locks of ties: 7001 for member links, 7005 for `in` links, the kind's lock. A tie whose lower end has nothing under it (a person
+-- joining, a record being filed) only adds rows of that lower end. It shares the kind's lock and takes two keys of its own under the same
+-- number: its lower end's alone and its upper end's shared. So two people joining two groups, or filing two records, run beside each other,
+-- and a tie under a record that is itself being tied at the same moment (an empty group nested while its first member joins) waits for it.
+-- A record made in this same write needs no key of its own: nobody else can see it. Every other tie (its lower end has something under
+-- it, or it is taken away) takes the kind's lock alone.
+-- A write keys at most 256 ties of a kind, so that one statement of many members cannot fill the server's lock table; from the 257th on
+-- it needs the lock alone. A write that shares the lock and then needs it alone takes it when nobody else shares it within about 50 ms;
+-- otherwise it is refused with 40001 and starts again (core_write_locks, access/guard.sql, can ask for it alone first). Waiting there would have two such
+-- writes wait for each other. The setting core.member or core.filing says what this transaction holds: '', 'shared' or 'alone'.
+CREATE FUNCTION core_tie_lock(k smallint, low uuid, high uuid, adds boolean) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE g text := CASE k WHEN 1 THEN 'core.member' ELSE 'core.filing' END; kl int := CASE k WHEN 1 THEN 7001 ELSE 7005 END;
+        m text := coalesce(current_setting(g, true), ''); n int := coalesce(nullif(current_setting(g || '_ties', true), ''), '0')::int; own boolean := false;
 BEGIN
-  IF current_setting('core.filing', true) IS DISTINCT FROM 'shared' THEN PERFORM pg_advisory_xact_lock(7005);
-  ELSIF adds AND public.core_made_here(record) THEN PERFORM pg_advisory_xact_lock_shared(7005);
-  ELSE RAISE EXCEPTION 'this write moves a record that was there before: start again with the filing lock alone' USING ERRCODE = '40001'; END IF;
+  -- The setting is a hint anybody may write, so each claim is checked against the lock itself: a try on a lock this transaction holds
+  -- alone answers at once from its own memory, and the shared lock is taken again, which costs as little.
+  IF m = 'alone' THEN
+    IF pg_try_advisory_xact_lock(kl) THEN RETURN; END IF;
+    m := '';
+  END IF;
+  IF adds AND high IS NULL THEN                   -- the tie's own trigger names its upper end and takes the keys
+    PERFORM pg_advisory_xact_lock_shared(kl); IF m = '' THEN PERFORM set_config(g, 'shared', true); END IF;
+    RETURN;
+  END IF;
+  IF adds AND k = 5 THEN                          -- the record's own row first: only a row this transaction wrote can be a record made here
+    own := EXISTS (SELECT 1 FROM public.node n WHERE n.id = low AND n.xmin::text::bigint = pg_current_xact_id()::text::bigint % 4294967296)
+           AND public.core_made_here(low);
+  END IF;
+  IF adds AND (own OR n < 256) THEN
+    PERFORM pg_advisory_xact_lock_shared(kl); IF m = '' THEN m := 'shared'; PERFORM set_config(g, m, true); END IF;
+    IF own THEN PERFORM pg_advisory_xact_lock_shared(kl, hashtext(high::text)); RETURN; END IF;
+    -- the two keys in one order, so that two ties of the same two records the other way round wait and do not deadlock
+    IF hashtext(low::text) <= hashtext(high::text) THEN
+      PERFORM pg_advisory_xact_lock(kl, hashtext(low::text)); PERFORM pg_advisory_xact_lock_shared(kl, hashtext(high::text));
+    ELSE
+      PERFORM pg_advisory_xact_lock_shared(kl, hashtext(high::text)); PERFORM pg_advisory_xact_lock(kl, hashtext(low::text));
+    END IF;
+    PERFORM set_config(g || '_ties', (n + 1)::text, true);
+    IF NOT EXISTS (SELECT 1 FROM public.closure c WHERE c.anc = low AND c.kind = k) THEN RETURN; END IF;
+  END IF;
+  IF m = '' THEN PERFORM pg_advisory_xact_lock(kl);
+  ELSE
+    FOR i IN 1..5 LOOP                            -- a write that has just ended may still be letting go of its share: a few short tries
+      EXIT WHEN pg_try_advisory_xact_lock(kl);
+      IF i = 5 THEN
+        RAISE EXCEPTION 'this write needs the lock of every % link alone, and another write shares it: start again', CASE k WHEN 1 THEN 'member' ELSE '`in`' END
+          USING ERRCODE = '40001';
+      END IF;
+      PERFORM pg_sleep(0.01);
+    END LOOP;
+  END IF;
+  PERFORM set_config(g, 'alone', true);
 END$$;
 
--- One body for both kinds; each kind has its own write lock (7001 member, 7005 in), so the two do not wait for each other.
+-- The same for an `in` link whose upper end the caller does not name (reading/index-collections.sql). The tie's own trigger names it.
+CREATE FUNCTION core_filing_lock(record uuid, adds boolean) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN PERFORM public.core_tie_lock(5::smallint, record, NULL, adds); END$$;
+
+-- A tie's locks come before any other trigger of the link locks a row: two ties of the same two records then wait on the keys, in one
+-- order, and the later one sees what the earlier one did (a cycle, a lower end that has something under it now). They come after
+-- a_box_first (packages/places.sql), which may file the record into a place's own box instead: the key is the one of the box.
+CREATE FUNCTION link_tie_lock() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN PERFORM public.core_tie_lock(NEW.kind, NEW.src, NEW.dst, true); RETURN NEW; END IF;
+  PERFORM public.core_tie_lock(OLD.kind, OLD.src, OLD.dst, false); RETURN OLD;
+END$$;
+CREATE TRIGGER a_tie_lock_i BEFORE INSERT ON link FOR EACH ROW WHEN (NEW.kind IN (1, 5)) EXECUTE FUNCTION link_tie_lock();
+CREATE TRIGGER a_tie_lock_d BEFORE DELETE ON link FOR EACH ROW WHEN (OLD.kind IN (1, 5)) EXECUTE FUNCTION link_tie_lock();
+
+-- One body for both kinds; each kind has its own lock (7001 member, 7005 in), so the two do not wait for each other.
 -- A cycle is refused per kind. A loop that mixes the kinds is not a cycle: no walk follows both.
 CREATE FUNCTION link_closure() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE s uuid; d uuid; k smallint; sgn int; maxd int; up int; dn int;
@@ -35,7 +93,6 @@ BEGIN
   END IF;
   IF TG_OP = 'INSERT' THEN s := NEW.src; d := NEW.dst; k := NEW.kind; sgn := 1; ELSE s := OLD.src; d := OLD.dst; k := OLD.kind; sgn := -1; END IF;
   IF k NOT IN (1, 5) THEN RETURN NULL; END IF;
-  IF k = 1 THEN PERFORM pg_advisory_xact_lock(7001); ELSE PERFORM public.core_filing_lock(s, sgn = 1); END IF;
   IF sgn = 1 THEN
     IF d = '00000000-0000-0000-0000-000000000001' THEN RAISE EXCEPTION '"all" is implicit: nothing is stored in it' USING ERRCODE = '23514'; END IF;
     IF s = d OR EXISTS (SELECT 1 FROM public.closure WHERE node = d AND kind = k AND anc = s) THEN
@@ -121,12 +178,13 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WHERE c.paths IS DISTINCT FROM r.paths
 $$;
 
--- Rebuild from the links alone, then fix only the rows that differ. Returns how many rows it changed. It takes both write locks first
--- (7001 member, 7005 in): member and in writes wait for it; reads never do.
+-- Rebuild from the links alone, then fix only the rows that differ. Returns how many rows it changed. It takes both kinds' locks alone
+-- first (7001 member, 7005 in): member and in writes wait for it; reads never do.
 CREATE FUNCTION core_closure_repair() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 DECLARE a bigint; b bigint;
 BEGIN
   PERFORM pg_advisory_xact_lock(7001); PERFORM pg_advisory_xact_lock(7005);
+  PERFORM set_config('core.member', 'alone', true), set_config('core.filing', 'alone', true);
   DROP TABLE IF EXISTS pg_temp.core_closure_rb;
   CREATE TEMP TABLE core_closure_rb ON COMMIT DROP AS SELECT r.kind, r.node, r.anc, r.paths FROM public.core_closure_rebuilt() r;
   DELETE FROM public.closure c WHERE NOT EXISTS (SELECT 1 FROM pg_temp.core_closure_rb r WHERE r.kind = c.kind AND r.node = c.node AND r.anc = c.anc);

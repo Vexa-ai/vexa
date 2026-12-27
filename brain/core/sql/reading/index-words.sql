@@ -238,14 +238,18 @@ BEGIN
       END IF;
     END IF;
     IF pk IS NOT NULL THEN PERFORM public.core_statistics(); END IF;
-    IF coalesce(ms, 0) >= 0 THEN   -- a negative ms drains the queue alone: the fills rest
+    -- the fills ask once here, in this one transaction: beside an erase at work the call answers false after 200 ms and they all rest
+    IF coalesce(ms, 0) >= 0 AND public.core_fill_may(held => false) THEN   -- a negative ms drains the queue alone: the fills rest
     PERFORM public.core_head_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_order_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_consent_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    IF NOT public.core_rights_filled() THEN PERFORM public.core_rights_fill_more(5000); END IF;
+    PERFORM public.core_rights_check_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_names_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_node_rev_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_now_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_life_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    IF NOT public.core_link_log_filled() THEN PERFORM public.core_link_log_fill_more(5000); END IF;
     END IF;
     IF tm THEN
       PERFORM public.core_timing_add('core_search_drain.terms', mt);

@@ -28,6 +28,7 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('core_declared_right', 'now', 'with its record'),
   ('core_declared_node', 'now', 'with its record'),
   ('core_sweeping', 'work', 'after a term'),
+  ('core_erasing', 'work', 'with its transaction'),
   ('lapse_sweep', 'work', 'after a term'),
   ('core_write_row', 'now', 'never'),
   ('core_write_decision', 'now', 'never'),
@@ -40,6 +41,7 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('landed_decl', 'made', 'made again'),
   ('landed_hold', 'made', 'made again'),
   ('landed_name', 'made', 'made again'),       -- the names a package's Setups listed, kept while its row in landed stays
+  ('release_right', 'now', 'with its record'),   -- the change rights a release gave; a row goes with its link or with the release that no longer gives it
   ('core_write_rule_yes', 'now', 'never'),
   ('core_place', 'now', 'with its record'),
   ('core_boxes', 'now', 'with its record'),
@@ -72,7 +74,7 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('run_stream', 'now', 'never'),                  -- the stream a brain was last restored on
   ('life_count', 'made', 'made again'),
   ('life_day', 'made', 'after a term'),
-  ('life_delta', 'work', 'after a term'),
+  ('life_delta', 'work', 'after a term'),       -- ends with the next drain; holds a record's id and nothing else of it
   ('change_in', 'work', 'after a term'),       -- taken by the sequencer
   ('change', 'made', 'after a term'),          -- a day's piece goes once every reader is past it
   ('change_default', 'made', 'after a term'),  -- stays empty while the pieces are made ahead
@@ -80,6 +82,15 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('event_in', 'made', 'after a term'),        -- let go after events_keep_days
   ('queue_item', 'made', 'made again'),        -- made from the queue's facts
   ('receipt', 'work', 'after a term'),         -- let go after answers_keep_days; an erase takes the answers of the record
-  ('receipt_fill', 'now', 'never')             -- the place of a fill; it holds no record
+  ('receipt_fill', 'now', 'never'),            -- the place of a fill; it holds no record
+  ('sight_mark', 'made', 'made again'),        -- an erase makes a record's rows again from the facts it leaves
+  ('right_end', 'made', 'made again'),         -- an erase makes a record's rows again from the facts it leaves
+  ('clock_place', 'now', 'never'),             -- where the lapse clock stands; it holds no record
+  ('rights_fill', 'now', 'never'),             -- the place of a fill; it holds no record
+  ('rights_fill_half', 'made', 'made again'),  -- halves read from the facts that wait for their pair, taken once paired
+  ('rights_check', 'now', 'never'),            -- the cursor of the compare; it holds no record
+  ('link_log', 'made', 'made again'),          -- an erase takes the ends of what it erases; a row with neither goes
+  ('link_log_rest', 'made', 'made again'),     -- the piece of link_log for rows no month's piece takes
+  ('link_log_fill', 'now', 'never')            -- the place of a fill; it holds no record
   ) t(name, class, ends) $$;
 REVOKE ALL ON FUNCTION core_table_class() FROM PUBLIC;

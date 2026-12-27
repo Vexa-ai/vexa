@@ -75,11 +75,18 @@ CREATE TRIGGER node_owner AFTER INSERT ON node FOR EACH ROW EXECUTE FUNCTION nod
 CREATE FUNCTION core_keeps_place(h uuid, n uuid DEFAULT NULL) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN RETURN EXISTS (SELECT 1 FROM public.core_place p WHERE p.keeper = h AND (n IS NULL OR p.id = n)); END$$;
 
+-- The erase in progress, one row for its own transaction: while it is there the guards below let that erase delete and rewrite what it
+-- takes away, and nothing else. Only core_erase_self writes it (records/erase.sql), and deletes it before it returns; nobody else may
+-- read or write it. last_change: the erase is deleting links, so a record may lose its last change right for a moment.
+CREATE TABLE core_erasing (xid xid8 PRIMARY KEY, person uuid NOT NULL, last_change boolean NOT NULL);
+ALTER TABLE core_erasing ENABLE ROW LEVEL SECURITY;
+
 -- Links with an end time are free and never count. Someone who can act is an identity that has not ended and was not erased, "all",
 -- or a group with at least one member (an ended group still grants). The keeper of a place can act on what it brought there, and on nothing else.
 CREATE FUNCTION link_last_change() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  IF OLD.kind = 3 AND OLD.until IS NULL AND (TG_OP = 'DELETE' OR NEW.until IS NOT NULL) THEN
+  IF OLD.kind = 3 AND OLD.until IS NULL AND (TG_OP = 'DELETE' OR NEW.until IS NOT NULL)
+     AND NOT EXISTS (SELECT 1 FROM public.core_erasing e WHERE e.xid = pg_current_xact_id() AND e.last_change) THEN
     PERFORM 1 FROM public.node WHERE id = OLD.dst FOR NO KEY UPDATE;
     IF EXISTS (SELECT 1 FROM public.node WHERE id = OLD.dst) AND NOT EXISTS (
          SELECT 1 FROM public.link l WHERE l.dst = OLD.dst AND l.kind = 3 AND l.until IS NULL
@@ -114,6 +121,9 @@ CREATE TRIGGER link_guard BEFORE INSERT OR UPDATE OR DELETE ON link FOR EACH STA
 CREATE FUNCTION link_rights() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE r public.link; me uuid := public.core_caller(); op text := 'add'; a public.core_answer; c bigint;
 BEGIN
+  IF EXISTS (SELECT 1 FROM public.core_erasing e WHERE e.xid = pg_current_xact_id()) THEN
+    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+  END IF;
   IF TG_OP = 'INSERT' THEN r := NEW;
   ELSIF TG_OP = 'DELETE' THEN r := OLD; op := 'end';
   ELSE
@@ -154,23 +164,35 @@ CREATE TRIGGER link_rights BEFORE INSERT OR UPDATE OR DELETE ON link FOR EACH RO
 -- (7001), `in` links (7005), landings (7110), the rows of the nodes it grants on or files in, by id, and the search index's locks, by number.
 --   links   the links it will add or end: [{"kind", "src", "dst", "ends": true}]. A record the write makes itself has no id yet: leave it out.
 --           What a write leaves out is only locked later, in the order it comes
---   alone   7005 is shared when every filing is of a record without an id, and nothing is ended that could end filings. Should the write turn
---           out to move, unfile or file a record that was there before, it is refused with 40001: start again with alone = true
+--   alone   7001 and 7005 are shared when every tie of their kind is one whose lower end has nothing under it (records/nesting.sql says
+--           why), at most 256 of them, and nothing is ended that could end filings or rights. Should the write turn out to need one alone
+--           after all, it is refused with 40001: start again with alone = true
 -- 40001 may also come when another write got in between: the same answer, start again
 CREATE FUNCTION core_write_locks(links jsonb, alone boolean) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE l record; seen uuid[]; files boolean; moves boolean; onto boolean := false;
+DECLARE l record; seen uuid[]; files boolean; moves boolean; joins boolean; nests boolean; onto boolean := false;
 BEGIN
-  SELECT coalesce(bool_or(x.kind = 5), false), coalesce(bool_or((x.kind = 5 AND (x.src IS NOT NULL OR x.ends)) OR (x.kind IN (1, 3) AND x.ends)), false),
+  SELECT coalesce(bool_or(x.kind = 5), false), coalesce(bool_or(x.kind = 1), false),
+         coalesce(bool_or((x.kind = 5 AND x.ends) OR (x.kind IN (1, 3) AND x.ends)), false),
+         coalesce(bool_or(x.kind IN (1, 5) AND EXISTS (SELECT 1 FROM public.closure c WHERE c.anc = x.src AND c.kind = x.kind)), false)
+           OR count(*) FILTER (WHERE x.kind = 1) > 256 OR count(*) FILTER (WHERE x.kind = 5 AND x.src IS NOT NULL) > 256,
          public.core_may_see_any(array_agg(DISTINCT x.dst) FILTER (WHERE x.kind IN (2, 3, 5) AND x.dst IS NOT NULL))
-    INTO files, moves, seen FROM jsonb_to_recordset(links) x(src uuid, dst uuid, kind smallint, ends boolean);
-  IF EXISTS (SELECT 1 FROM jsonb_to_recordset(links) x(kind smallint) WHERE x.kind = 1) THEN PERFORM pg_advisory_xact_lock(7001); END IF;
-  IF moves OR (files AND alone) THEN PERFORM pg_advisory_xact_lock(7005);
+    INTO files, joins, moves, nests, seen FROM jsonb_to_recordset(links) x(src uuid, dst uuid, kind smallint, ends boolean);
+  IF joins AND (moves OR nests OR alone) THEN PERFORM pg_advisory_xact_lock(7001); PERFORM set_config('core.member', 'alone', true);
+  ELSIF joins THEN PERFORM pg_advisory_xact_lock_shared(7001); PERFORM set_config('core.member', 'shared', true); END IF;
+  IF moves OR (files AND (alone OR nests)) THEN PERFORM pg_advisory_xact_lock(7005); PERFORM set_config('core.filing', 'alone', true);
   ELSIF files THEN PERFORM set_config('core.filing', 'shared', true); PERFORM pg_advisory_xact_lock_shared(7005);
   ELSE
     onto := EXISTS (SELECT 1 FROM jsonb_to_recordset(links) x(dst uuid, kind smallint)   -- cgrant_keep's check, read the same way (a range: the index answers it)
                      WHERE x.kind IN (2, 3) AND EXISTS (SELECT 1 FROM public.link m WHERE m.dst BETWEEN x.dst AND x.dst AND m.kind = 5));
     IF onto THEN PERFORM pg_advisory_xact_lock_shared(7005); END IF;
   END IF;
+  -- the keys of the ties that share a lock, all now and in one order, so that two writes whose ties cross wait instead of deadlocking
+  PERFORM CASE WHEN y.low THEN pg_advisory_xact_lock(y.kl, y.h) ELSE pg_advisory_xact_lock_shared(y.kl, y.h) END
+     FROM (SELECT CASE x.kind WHEN 1 THEN 7001 ELSE 7005 END AS kl, hashtext(e.id::text) AS h, bool_or(e.low) AS low
+             FROM jsonb_to_recordset(links) x(src uuid, dst uuid, kind smallint, ends boolean), LATERAL (VALUES (x.src, true), (x.dst, false)) e(id, low)
+            WHERE x.kind IN (1, 5) AND x.ends IS NOT TRUE AND x.src IS NOT NULL AND x.dst IS NOT NULL
+              AND current_setting(CASE x.kind WHEN 1 THEN 'core.member' ELSE 'core.filing' END, true) = 'shared'
+            GROUP BY 1, 2 ORDER BY 1, 2) y;
   IF EXISTS (SELECT 1 FROM jsonb_to_recordset(links) x(kind smallint) WHERE x.kind = 110) THEN PERFORM pg_advisory_xact_lock(7110); END IF;
   -- each row as strongly as the triggers will lock it, so that none is made stronger later
   FOR l IN SELECT x.dst, bool_or(x.kind = 5 OR x.ends) AS strong, bool_and(x.kind = 5 AND x.ends IS NOT TRUE) AS filed
@@ -193,8 +215,8 @@ END$$;
 CREATE FUNCTION core_kind_locks(kinds smallint[], grants uuid[]) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE g uuid;
 BEGIN
-  IF 1 = ANY (kinds) THEN PERFORM pg_advisory_xact_lock(7001); END IF;
-  IF 5 = ANY (kinds) THEN PERFORM pg_advisory_xact_lock(7005);
+  IF 1 = ANY (kinds) THEN PERFORM pg_advisory_xact_lock(7001); PERFORM set_config('core.member', 'alone', true); END IF;
+  IF 5 = ANY (kinds) THEN PERFORM pg_advisory_xact_lock(7005); PERFORM set_config('core.filing', 'alone', true);
   ELSE
     FOREACH g IN ARRAY coalesce(grants, '{}') LOOP
       IF EXISTS (SELECT 1 FROM public.link m WHERE m.dst BETWEEN g AND g AND m.kind = 5) THEN
@@ -207,8 +229,14 @@ END$$;
 
 -- ---- Facts are append-only
 -- For every role, the owner included; the application has no privilege for it either.
-CREATE FUNCTION fact_append_only() RETURNS trigger LANGUAGE plpgsql AS
-$$BEGIN RAISE EXCEPTION 'facts are append-only' USING ERRCODE = '23514'; END$$;
+-- The one way through is an erase, for its own transaction (core_erasing above).
+CREATE FUNCTION fact_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_LEVEL = 'ROW' AND EXISTS (SELECT 1 FROM public.core_erasing e WHERE e.xid = pg_current_xact_id()) THEN
+    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+  END IF;
+  RAISE EXCEPTION 'facts are append-only' USING ERRCODE = '23514';
+END$$;
 CREATE TRIGGER fact_no_change BEFORE UPDATE OR DELETE ON fact FOR EACH ROW EXECUTE FUNCTION fact_append_only();
 CREATE TRIGGER fact_no_truncate BEFORE TRUNCATE ON fact FOR EACH STATEMENT EXECUTE FUNCTION fact_append_only();
 

@@ -441,6 +441,9 @@
     {"as": "olga", "call": ["package:notes", {}], "refuses": "22023"}
   ]},
 
+  "core_release_right_hand": {"file": "packages/release-rights.sql", "takes": "h uuid, n uuid", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": null, "call": ["$eve", "$team"], "gives": false}
+  ]},
   "core_write_enforced": {"file": "access/rules.sql", "takes": "c text", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["open"], "gives": false}
   ]},
@@ -468,6 +471,9 @@
   "core_search_doc_fill": {"file": "reading/search-doc.sql", "takes": "lim integer", "gives": "bigint", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "worker", "call": [100], "gives": "?"},
     {"as": "anna", "call": [100], "refuses": "42501"}
+  ]},
+  "core_fills": {"file": "operating/fills.sql", "takes": "", "gives": "jsonb", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": [], "gives": "?"}
   ]},
   "core_change_mark": {"file": "reading/stream.sql", "takes": "", "gives": "bigint", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": [], "gives": "?"}
@@ -529,6 +535,9 @@
   "core_link_list": {"file": "reading/links.sql", "takes": "x uuid, lk integer, ek text[], la_dir text, la_kind smallint, la_id uuid, lim integer, ended boolean", "gives": "TABLE(id uuid, kind smallint, dir text, until timestamp with time zone, by uuid, at timestamp with time zone, readable boolean)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["$note", 100, null, null, null, null, 10, false], "gives": [{"id": "$plan", "kind": 100, "dir": "in"}]},
     {"as": "eve", "call": ["$note", 100, null, null, null, null, 10, false], "gives": []}
+  ]},
+  "core_sight_mark_now": {"file": "access/rights-now.sql", "takes": "x uuid, grp uuid", "gives": "jsonb", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": ["$note", "$team"], "gives": null}
   ]},
   "core_sight_gone": {"file": "reading/rights-on.sql", "takes": "x uuid, grp uuid, src text", "gives": "uuid", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["$note", "$team", "grants"], "gives": null}

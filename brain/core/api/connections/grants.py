@@ -160,9 +160,8 @@ def sight_state(c, person, connection, automation):
     group, gid = signin_new_account.group_id(person), signin_new_account.grant_id(person, {"connection": connection, "automation": automation})
     target, mark, held = _sight_target(c, connection), None, False
     if target:
-        f = c.execute("SELECT body FROM fact WHERE node = %s AND body->>'kind' = %s AND source = %s AND body->>'group' = %s ORDER BY id DESC LIMIT 1",
-                      (target, SIGHT_SOURCE, SIGHT_SOURCE, group)).fetchone()   # kind: fact_kind_newest, not every fact of the record
-        mark = _obj(f[0]) if f else None
+        f = c.execute("SELECT core_sight_mark_now(%s, %s)", (target, group)).fetchone()   # the rows of rights in force, or the record's marks
+        mark = _obj(f[0]) if f and f[0] is not None else None
         held = bool(c.execute("SELECT 1 FROM link WHERE src = %s AND dst = %s AND kind = 2", (group, target)).fetchone())
     ours = bool(held and isinstance(mark, dict) and not mark.get("dropped"))
     return {"target": target, "group": group, "grant": gid, "expires": _grant_expires(c, gid, person, connection),

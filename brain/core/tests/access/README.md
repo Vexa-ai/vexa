@@ -19,6 +19,7 @@ Who sees and changes what, and who may change that. The rules are in [`core/sql/
 - `operator_group.py`: the operators' rights are the group's, and only its members change it
 - `operator_role.py`: an operator acts as one only when stepped up
 - `public.py`: only an operator gives everyone a right
+- `rights_readers.py`: the readers of a right's end and of sight marks answer the same from the rows of rights in force as from the change record, for every caller and shape
 - `rules_declared.py`: a package's rules come and go with it
 - `rules_lifts.py`: a rule opens again exactly what it names
 - `rules_on_off.py`: the list of classes whose rules decide is changed by whoever runs the database, by no session

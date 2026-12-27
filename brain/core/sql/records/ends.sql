@@ -98,7 +98,8 @@ CREATE TRIGGER fact_end_kept BEFORE INSERT ON fact FOR EACH ROW
 -- The worker writes a lapse record for each grant whose end time has passed. When it was a right to change, what its holder filed or gave under it
 -- ends next, a little with each call, as when the right is ended by hand (access/lost-rights.sql).
 CREATE FUNCTION core_lapse_rec(s uuid, d uuid, k smallint, u timestamptz) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE b jsonb := jsonb_build_object('op', 'link.until', 'lid', nextval('public.link_rec_seq'), 'kind', k, 'until', u, 'lapsed', true);
+DECLARE b jsonb := jsonb_build_object('op', 'link.until', 'lid', nextval('public.link_rec_seq'), 'kind', k, 'until', u, 'lapsed', true)
+                   || CASE WHEN s = '00000000-0000-0000-0000-000000000001'::uuid THEN '{"all": true}'::jsonb ELSE '{}'::jsonb END;   -- a grant to everybody says so
 BEGIN   -- the same two half-facts link_rec writes (records/history.sql), same end time: replay is unchanged
   IF s <> '00000000-0000-0000-0000-000000000001'::uuid THEN     -- "all" is no reader to tell: no src half on its node
     INSERT INTO public.fact (node, body, source) VALUES (s, b || '{"side": "src"}', 'core');
@@ -113,6 +114,7 @@ DECLARE r record; n int := 0; k uuid; w_until timestamptz; w_tx xid8 := pg_snaps
         more boolean;
         m_until timestamptz; m_tx xid8;                  -- the last mark on k; none yet: every past end is read
         m_age int;                                       -- how many transactions ago m_tx was; null: not to be told from a row's own number
+        rows boolean := public.core_rights_read_rows();  -- the clock's place and each grant's last lapse from rights in force (access/rights-now.sql)
 BEGIN
   IF public.core_worker() IS NULL OR public.core_caller() IS DISTINCT FROM public.core_worker() THEN
     RAISE EXCEPTION 'the clock is run by the worker only' USING ERRCODE = '42501'; END IF;
@@ -122,8 +124,12 @@ BEGIN
   END IF;
   PERFORM 1 FROM public.node WHERE id = k FOR UPDATE SKIP LOCKED;     -- one clock writes a window
   IF NOT FOUND THEN lapsed := 0; next_due := NULL; RETURN NEXT; RETURN; END IF;   -- another clock has it: nothing written
-  SELECT (f.body->>'until')::timestamptz, (f.body->>'tx')::xid8 INTO m_until, m_tx
-    FROM public.fact f WHERE f.node = k AND f.source = 'clock' AND f.body->>'op' = 'lapse.mark' ORDER BY f.id DESC LIMIT 1;
+  IF rows THEN
+    SELECT c.until, c.tx INTO m_until, m_tx FROM public.clock_place c WHERE c.name = 'lapse';
+  ELSE
+    SELECT (f.body->>'until')::timestamptz, (f.body->>'tx')::xid8 INTO m_until, m_tx
+      FROM public.fact f WHERE f.node = k AND f.source = 'clock' AND f.body->>'op' = 'lapse.mark' ORDER BY f.id DESC LIMIT 1;
+  END IF;
   w_until := m_until;
   -- a grant's record is written with its row, so a row older than the mark has no record since: its target's facts need not be read. A
   -- row's number is only 32 bits long, and a restored database starts its numbers again: then every row is asked
@@ -134,15 +140,18 @@ BEGIN
   FOR r IN SELECT l.src, l.kind, l.dst, l.until FROM public.link_grant l
             WHERE l.until IS NOT NULL AND l.until <= now()
               AND (m_until IS NULL OR l.until >= m_until
-                   OR (m_age IS NULL OR age(l.xmin) <= m_age)
-                      AND EXISTS (SELECT 1 FROM public.fact g WHERE g.node = l.dst AND g.tx >= m_tx
+                   OR (m_age IS NULL OR age(l.xmin) <= m_age)          -- link_rec rewrites the row whenever its end moves
+                      AND (rows OR EXISTS (SELECT 1 FROM public.fact g WHERE g.node = l.dst AND g.tx >= m_tx
                                 AND g.body->>'side' = 'dst' AND g.body->'kind' = to_jsonb(l.kind)
-                                AND CASE WHEN g.source = 'core' THEN (g.body->>'until')::timestamptz = l.until END))
-              AND NOT EXISTS (SELECT 1 FROM public.fact x WHERE x.node = l.dst
+                                AND CASE WHEN g.source = 'core' THEN (g.body->>'until')::timestamptz = l.until END)))
+              AND NOT (rows AND EXISTS (SELECT 1 FROM public.right_end e WHERE e.holder = l.src AND e.node = l.dst AND e.kind = l.kind
+                                          AND e.lapsed_until = l.until))
+              AND (rows AND l.src <> '00000000-0000-0000-0000-000000000001'::uuid                -- everybody's lapses from before the mark "all" have no row
+                   OR NOT EXISTS (SELECT 1 FROM public.fact x WHERE x.node = l.dst
                                 AND x.body->>'side' = 'dst' AND x.body->'lapsed' = 'true'::jsonb AND x.body->'kind' = to_jsonb(l.kind)
                                 AND CASE WHEN x.source = 'core' THEN (x.body->>'until')::timestamptz = l.until END
                                 AND (l.src = '00000000-0000-0000-0000-000000000001'::uuid OR EXISTS (SELECT 1 FROM public.fact y
-                                       WHERE y.node = l.src AND y.source = 'core' AND y.body->>'side' = 'src' AND y.body->'lid' = x.body->'lid')))
+                                       WHERE y.node = l.src AND y.source = 'core' AND y.body->>'side' = 'src' AND y.body->'lid' = x.body->'lid'))))
             ORDER BY l.until LIMIT least(greatest(coalesce(lim, 500), 1), 5000) LOOP
     PERFORM public.core_lapse_rec(r.src, r.dst, r.kind, r.until); n := n + 1;
     IF r.kind = 3 THEN INSERT INTO public.lapse_sweep (src, dst) VALUES (r.src, r.dst) ON CONFLICT (src, dst) DO UPDATE SET at = now(), node = NULL, writer = NULL; END IF;
@@ -160,17 +169,22 @@ END$$;
 -- each side learns the outcome. The holder's half is read by the holder and by each member of a holding group. The node's half is read by
 -- whoever had the grant, while the grant's link is kept: a half names no other end, so it is tied to the holder by the pair number both
 -- halves carry. For a grant of "all" there is no holder's half, so nobody matches.
-CREATE FUNCTION core_lapse_seen(n uuid, b jsonb) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT coalesce(b->>'op' = 'link.until' AND (b->>'lapsed')::boolean AND CASE b->>'side'
+-- With rights in force read, the grant's last lapse answers when it is this one; an earlier lapse of the same grant asks the facts.
+CREATE FUNCTION core_lapse_seen(n uuid, b jsonb) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN   -- plpgsql: the rows of rights in force are made after this file
+  RETURN coalesce(b->>'op' = 'link.until' AND (b->>'lapsed')::boolean AND CASE b->>'side'
     WHEN 'src' THEN n = ANY (public.core_groups())
                     AND n <> '00000000-0000-0000-0000-000000000001'::uuid                         -- never a half on "all"'s node
     WHEN 'dst' THEN EXISTS (SELECT 1 FROM public.link l WHERE l.dst = n AND l.kind = (b->>'kind')::smallint
                                AND l.until = (b->>'until')::timestamptz AND l.src = ANY (public.core_groups())
                                AND l.src <> '00000000-0000-0000-0000-000000000001'::uuid   -- "all"'s lapsed grant, its node-side half stays change-only
-                               AND EXISTS (SELECT 1 FROM public.fact y WHERE y.node = l.src AND y.source = 'core'   -- the grant's own lapse:
-                                             AND y.body @> jsonb_build_object('side', 'src', 'lid', b->'lid')))      -- its src half, same lid
-    ELSE false END, false)
-$$;
+                               AND CASE WHEN public.core_rights_read_rows() AND EXISTS (SELECT 1 FROM public.right_end e
+                                              WHERE e.holder = l.src AND e.node = n AND e.kind = l.kind AND e.lapsed_lid = (b->>'lid')::bigint)
+                                        THEN true
+                                        ELSE EXISTS (SELECT 1 FROM public.fact y WHERE y.node = l.src AND y.source = 'core'   -- the grant's own lapse:
+                                             AND y.body @> jsonb_build_object('side', 'src', 'lid', b->'lid')) END)    -- its src half, same lid
+    ELSE false END, false);
+END$$;
 
 -- ---- Upkeep
 -- Upkeep. What node_end must be: each node's node.end fact that no node.unend names in `undoes`, or, once that fact is gone, the receipt

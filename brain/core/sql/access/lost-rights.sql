@@ -129,6 +129,14 @@ CREATE TRIGGER link_sweep_u AFTER UPDATE OF until ON link FOR EACH ROW WHEN (OLD
 CREATE FUNCTION core_sight_end(permission uuid) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE m record; n integer := 0; k integer; was text := current_setting('core.sweep', true);
 BEGIN
+  IF public.core_rights_read_rows() THEN                   -- the rows hold each writer's newest mark: those that name this permission
+    PERFORM set_config('core.sweep', '1', true);
+    DELETE FROM public.link l USING public.sight_mark s
+     WHERE s.grant_id = permission AND NOT s.dropped AND l.src = s.grp AND l.dst = s.node AND l.kind = 2 AND l.by = s.writer;
+    GET DIAGNOSTICS n = ROW_COUNT;
+    PERFORM set_config('core.sweep', coalesce(was, ''), true);
+    RETURN n;
+  END IF;
   FOR m IN SELECT DISTINCT f.node, f.body->>'group' AS grp, f.by AS writer FROM public.fact f
             WHERE f.body->>'kind' = 'grant-sight' AND f.source = 'grant-sight' AND f.body->>'grant' = permission::text AND pg_input_is_valid(f.body->>'group', 'uuid') ORDER BY 1, 2, 3 LOOP
     PERFORM set_config('core.sweep', '1', true);
@@ -145,12 +153,17 @@ END$$;
 -- is ended without a read of the marks. An earlier body is parsed only when its text has the word, or a character written as its code. The record of an edit
 -- names no kind, and an index has the kind: without that every fact of an ended record is read, each run of an automation too.
 CREATE FUNCTION core_is_permission(n uuid) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+DECLARE was boolean;
 BEGIN
+  IF public.core_rights_read_rows() AND public.core_now_filled() THEN   -- an earlier revision's kind, kept by the record's state row
+    SELECT w.was_permission INTO was FROM public.node_now w WHERE w.node = n;
+  END IF;
   RETURN coalesce(public.core_kind_of(n) = 'Grant', false)
       OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n AND f.body->>'kind' = 'grant')
-      OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.edit'
+      OR CASE WHEN was IS NOT NULL THEN was           -- no state row: the earlier texts are read, as before
+              ELSE EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.edit'
                     AND CASE WHEN f.body->>'prev' LIKE '%Grant%' OR strpos(f.body->>'prev', chr(92) || 'u') > 0
-                             THEN public.b2_json(f.body->>'prev')->>'kind' = 'Grant' ELSE false END);
+                             THEN public.b2_json(f.body->>'prev')->>'kind' = 'Grant' ELSE false END) END;
 END$$;
 CREATE FUNCTION permission_over() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
@@ -163,8 +176,19 @@ CREATE TRIGGER permission_revoked AFTER INSERT ON fact FOR EACH ROW
 
 -- Permissions that are over while sight given through them still stands: a brain has them from before their end took the sight with it. It
 -- starts from the marks, so it finds those of a connection that no package declares any more, and takes only what core_sight_end would end.
-CREATE FUNCTION core_sight_left() RETURNS TABLE (permission uuid) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT DISTINCT p.id FROM (SELECT DISTINCT f.node, f.body->>'group' AS grp, f.by AS writer FROM public.fact f
+CREATE FUNCTION core_sight_left() RETURNS TABLE (permission uuid) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF public.core_rights_read_rows() THEN
+    RETURN QUERY SELECT DISTINCT m.grant_id FROM public.sight_mark m
+     WHERE NOT m.dropped AND m.grant_id IS NOT NULL
+       AND EXISTS (SELECT 1 FROM public.link l WHERE l.src = m.grp AND l.dst = m.node AND l.kind = 2 AND l.by = m.writer
+                      AND (l.until IS NULL OR l.until > now()))
+       AND (EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = m.grant_id)
+            OR EXISTS (SELECT 1 FROM public.fact r WHERE r.node = m.grant_id AND r.body->>'kind' = 'grant' AND r.body->>'state' IN ('revoked', 'expired')))
+       AND public.core_is_permission(m.grant_id);
+    RETURN;
+  END IF;
+  RETURN QUERY SELECT DISTINCT p.id FROM (SELECT DISTINCT f.node, f.body->>'group' AS grp, f.by AS writer FROM public.fact f
                               WHERE f.body->>'kind' = 'grant-sight' AND f.source = 'grant-sight') m
    CROSS JOIN LATERAL (SELECT x.body FROM public.fact x WHERE x.node = m.node AND x.body->>'kind' = 'grant-sight' AND x.source = 'grant-sight'
                           AND x.body->>'group' = m.grp AND x.by = m.writer ORDER BY x.at DESC, x.id DESC LIMIT 1) t       -- the writer's newest mark
@@ -175,7 +199,8 @@ CREATE FUNCTION core_sight_left() RETURNS TABLE (permission uuid) LANGUAGE sql S
                     AND (l.until IS NULL OR l.until > now()))                                                  -- one whose time is up gives no sight
      AND (EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = p.id)
           OR EXISTS (SELECT 1 FROM public.fact r WHERE r.node = p.id AND r.body->>'kind' = 'grant' AND r.body->>'state' IN ('revoked', 'expired')))
-     AND public.core_is_permission(p.id) $$;
+     AND public.core_is_permission(p.id);
+END$$;
 -- Ends that sight. -> how many links it ended. Nothing calls it: it takes sight away from people who have it, so whoever runs this brain
 -- decides, after the count.
 CREATE FUNCTION core_sight_left_repair() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$

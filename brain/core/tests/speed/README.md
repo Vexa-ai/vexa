@@ -9,6 +9,7 @@ It stays fast when it is large. These pass or fail:
 - `hands.py`: whether another hand than the maker's edited a record reads the same pages at 200 edits and at 2,000
 - `group_key.py`: making a record in a group's names does not check again all its maker ever wrote
 - `edits.py`: an earlier text of a record, and the confirm of an edit, cost the same after 2,000 edits as after 200
+- `leaf_ties.py`: joins and filings of records with nothing under them run beside each other and keep closure exact, the three traps and random writers included
 - `waits.py`: two open writes side by side, in opposite order, make nobody wait who does not change the same record; what waits today is listed in it
 - `growth.py`: an operation reads no more when the history behind it is ten times as long; what still does is listed in it
 - `names.py`: finding a record by its name, or reading its name, does not read the record's history
@@ -24,6 +25,7 @@ It stays fast when it is large. These pass or fail:
 - `search_holders.py`: the search table stays near the size of the records it serves, however many hold each one
 - `find_others.py`: a find with words reads the same pages beside 10 and 1,000 other accounts, and its milliseconds with 16 and 64 callers at once
 - `find_bound.py`: the pages and milliseconds of a find with words at 500, 5,000 and 50,000 records of the caller, and a plan that never reads the whole table
+- `rights_readers.py`: each reader of a right's end and of sight marks, read from the rows, costs the same pages at 20 and 2,000 of a person's, a record's or other accounts' history
 - `stream.py`: an open transaction holds back only its own changes in the change stream, and its idle sequencer reads one page
 - `tool_lookup_no_heads.py`: the tools a caller is offered cost about the same before the fill of the heads as after it
 
@@ -35,6 +37,7 @@ These measure, on a made-up brain that is the same on every version of the core.
 - `members.py`: many members joining a group at once, and a large group joining and leaving another.
 - `bulk_links.py`: one statement that files, or lets into a group, many at once, and where its time goes.
 - `used.py`: openings of records marked as their last use, the stale list of one kind, and the fill of the days of older records.
+- `link_log.py`: the newest ties of a record as its other facts grow; with `weight`, what the log adds to one tie and what it weighs
 
 ## Axes
 

@@ -103,11 +103,16 @@ $$;
 
 -- Every event of an `in` link from x, live or removed, as the change record tells it: x's own half, its writer and whether an automation
 -- wrote it, and the other end, from the half with the same pair number in the same transaction. dst NULL: the record does not name it.
+-- From the log of ties while it is read (core_link_log_reads), else from the halves.
 CREATE FUNCTION core_apply_in_events(x uuid) RETURNS TABLE (op text, dst uuid, writer uuid, caused boolean) LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
+  SELECT (ARRAY['link.add', 'link.remove', 'link.until'])[g.op], g.dst, g.by, g.cause IS NOT NULL
+    FROM public.link_log g WHERE public.core_link_log_reads() AND g.src = x AND g.kind = 5
+  UNION ALL
   SELECT h.body->>'op', (SELECT g.node FROM public.fact g WHERE g.tx = h.tx AND g.source = 'core' AND g.body->>'lid' = h.body->>'lid'
                                                           AND g.body->>'side' = 'dst' LIMIT 1), h.by, h.body ? 'cause'
-    FROM public.fact h WHERE h.node = x AND h.source = 'core' AND h.body ? 'lid' AND h.body->>'side' = 'src' AND h.body->>'kind' = '5'
+    FROM public.fact h WHERE NOT public.core_link_log_reads() AND h.node = x AND h.source = 'core' AND h.body ? 'lid'
+     AND h.body->>'side' = 'src' AND h.body->>'kind' = '5'
 $$;
 
 -- What is said below of who made and edited a record is asked with `body->>'kind' IS NULL`: the record of a create, an edit and a key names no kind, and an

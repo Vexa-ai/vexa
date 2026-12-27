@@ -1,6 +1,6 @@
 {
   "brain/shared/contracts/agent-jobs.v1": "ce901db7d8438ee927e14aaeaee6a3470414764c3785562522fb959097ca5eb5",
-  "brain/shared/contracts/api.v1": "e883fd0c0a07b6dcd3c770d44ec0230808271281619d81f90470a895353690c5",
+  "brain/shared/contracts/api.v1": "c6f7be7da467aa1a3f1dc68b69bd8a2dc0d66b107e723b89718755743da67581",
   "brain/shared/contracts/automation.v1": "632a5294b2d5359180dd6c2978b9e0d59b77647dec7a5bcb2cfb36cc585d431d",
   "brain/shared/contracts/broker.v1": "6f0fd84e0c2e25fa44287d597cda1806bcf5b793b4b632af16a4ec3f2ca3cf42",
   "brain/shared/contracts/guard.v1": "a413646b618200c54e0d9f0ec0bce7c748985069a5af6f475f76cc874bc409a7",

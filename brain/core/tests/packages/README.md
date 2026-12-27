@@ -6,9 +6,13 @@ What a release brings, and when it is in force. The rules are in [`core/sql/pack
 - `any_depth.py`: what is put in force at a place holds there and in every place inside it, however deep, and nowhere else
 - `one_setup_drops.py`: a Kind, a Gate, a tool and a declaration that a version drops count for nothing until a version brings them back, whether the package keeps one Setup or not
 - `one_setup_sight.py`: a package that keeps one Setup gives the same people sight and rights as one that makes a Setup for each version
+- `release_rights_back.py`: a change right a release gave stands in a row and ends with the release at that place that no longer gives it, whether the record goes, stays or comes back; a right given by hand stays, even in the release's own transaction; the look costs the same at 30 and 300 versions
+- `release_rights_places.py`: one package at «all» and in a group, each giving a right on its own place's record: a new version,
+  a drop, a return and the end at one place move nothing at the other, both ways round
 - `places_apart.py`: an install at one place holds up nobody and changes nothing for a neighbour; a place that is moved or ended
 - `rows_take_back.py`: what a release ends, replaces or is refused leaves the same records, rights, filings, kinds and names from the rows as from the history
 - `rows_read.py`: the readers of an install answer from the rows of names and hands as from the history, before and after the fills
+- `link_log_read.py`: an install answers the same from the log of ties as from the link halves, and one record's filing events cost the same pages at ten times their history
 - `declarations.py`: what a setup declares is served while it is in force; one setup for a key
 - `install_landing.py`: a setup is put in force for everyone only inside an operator's install
 - `kinds.py`: a kind in force shapes every write of its records

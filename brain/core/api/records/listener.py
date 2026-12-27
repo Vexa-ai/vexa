@@ -34,8 +34,10 @@ database without that function every window that named a node moves it.
 The search index fill: the leader fills the entries of search_idx that lack their seq and derived terms, FILL_N nodes a call, for at
 most FILL_S at each SCHEMA_S visit, until core_search_fill answers NULL (a new brain has none, so the first call says so); then it stops.
 Until then find reads the same candidates without the index.
-The search table's fill (core_search_doc_fill) runs the same way after it, at every visit: once it answers NULL, a call only moves the
-table's index waiting list into the index, so writers seldom pay for that.
+The search table's fill (core_search_doc_fill) runs on the leader's ticks, FILL_N nodes a call, each call followed by the drain's rest
+(DRAIN_REST times its length, DRAIN_REST_S at most): once it answers NULL, a call only moves the table's index waiting list into the
+index, so writers seldom pay for that. Whether each fill of older records has ended is read at each schema visit in one call
+(core_fills) and shown by /readyz.
 
 The search queue: while a drain is live, a grant, an `in` or a body edit does not write its search_idx entries in the writing
 transaction; it queues the pair (key, node) in search_pending, and find reads the queue beside the index (findable at commit). The
@@ -126,6 +128,8 @@ class Listener:
         s.drain_fn, s._drain_at, s._fill_at = False, 0.0, 0.0  # core_search_drain present; no drain, and no drain with the fills, before these
         s.by_pos = False                     # the stream is read by position (core_change_on), asked with the schema; the window's lo is then 'p<pos>'
         s.seq_fn, s._upkeep_at = False, 0.0   # core_change_seq present; no stream upkeep before this monotonic time
+        s.doc_fn, s._doc_at = False, 0.0  # core_search_doc_fill present; no call of it before this monotonic time
+        s.fills = None  # {fill: ended} as core_fills answered at the last schema visit (/readyz); None: the database has no such call
         s.search_queue = None  # the last drain's {queued, oldest_s, at} (/readyz); None: this process does not drain
         s.tool_lookup, s._look_at = None, 0.0  # the last look at the tools {ms, failed, at} (/readyz), None before the first; no look before this monotonic time
         s.conn_lk = threading.Lock()                         # the listener and alone() start and drop this one session under it
@@ -260,6 +264,7 @@ class Listener:
                                                                  else "SELECT core_tools_moved(%s::numeric, %s::numeric)", (was, hi)).fetchone()[0]):
                 s._tools()
             if s.leader and s.drain_fn and time.monotonic() >= s._drain_at: s._drain(c)
+            if s.leader and s.doc_fn and time.monotonic() >= s._doc_at: s._doc_fill(c)
             if s.leader and s.seq_fn: s._sequence(c)
             if time.monotonic() >= s._look_at: s._look(c)
             if time.monotonic() - nxt > 5 * TICK_S: nxt = time.monotonic()   # fell behind (a slow query): don't race to catch up
@@ -301,6 +306,16 @@ class Listener:
         s.search_queue = {"queued": queued, "oldest_s": oldest, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         if nodes: s.counts["drained"] += len(nodes); s._wake(nodes)
 
+    def _doc_fill(s, c):
+        """one call of the search table's fill, then the drain's rest; a database error is said and tried again after DRAIN_BACK_S"""
+        t = time.monotonic()
+        try: c.execute("SELECT core_search_doc_fill(%s)", (FILL_N,)).fetchone()
+        except psycopg.Error as e:
+            if c.closed or c.broken: raise
+            s._doc_at = time.monotonic() + DRAIN_BACK_S; s.last_error = "core_search_doc_fill: %s" % type(e).__name__
+            return
+        end = time.monotonic(); s._doc_at = end + min(DRAIN_REST * (end - t), DRAIN_REST_S)
+
     def _sequence(s, c):
         """numbers the committed rows of the change stream (reading/stream.sql), and about once a minute keeps its pieces. A database
         error is counted and tried on the next tick; a lost connection fails the next tick's query."""
@@ -330,11 +345,12 @@ class Listener:
         """the deploy's schema record (seq, compat_min), read on this connection: readiness never waits on the request pool"""
         s._schema_at = time.monotonic()
         if not s.leader: s.leader = s._try_lock(c)
-        s.tools_fn, s.fill_fn, s.drain_fn, s.seq_fn, doc_fn = c.execute("SELECT to_regprocedure('core_tools_moved(numeric,numeric)') IS NOT NULL, "
+        s.tools_fn, s.fill_fn, s.drain_fn, s.seq_fn, s.doc_fn, fills_fn = c.execute("SELECT to_regprocedure('core_tools_moved(numeric,numeric)') IS NOT NULL, "
                                                        "to_regprocedure('core_search_fill(integer)') IS NOT NULL, "
                                                        "to_regprocedure('core_search_drain(integer,integer)') IS NOT NULL, "
                                                        "to_regprocedure('core_change_seq(integer)') IS NOT NULL, "
-                                                       "to_regprocedure('core_search_doc_fill(integer)') IS NOT NULL").fetchone()
+                                                       "to_regprocedure('core_search_doc_fill(integer)') IS NOT NULL, "
+                                                       "to_regprocedure('core_fills()') IS NOT NULL").fetchone()
         s.by_pos = c.execute("SELECT to_regprocedure('core_change_on()') IS NOT NULL").fetchone()[0] and c.execute("SELECT core_change_on()").fetchone()[0]
         if c.execute("SELECT to_regclass('brain_deploy.schema_version') IS NOT NULL").fetchone()[0]:
             s.schema = c.execute("SELECT seq, compat_min FROM brain_deploy.schema_version ORDER BY seq DESC LIMIT 1").fetchone()
@@ -345,11 +361,7 @@ class Listener:
             r = c.execute("SELECT core_search_fill(%s)", (FILL_N,)).fetchone()[0]
             if r is None: s.filled = True       # 0: nothing changed in that batch, or a writer or another fill held a lock: go on until FILL_S
             else: time.sleep(min(time.monotonic() - b, 0.25))   # yield: at most half of the visit is spent filling
-        t = time.monotonic()
-        while s.leader and doc_fn and time.monotonic() - t < FILL_S:  # the leader fills search_doc, then keeps its index tidy
-            b = time.monotonic()
-            if c.execute("SELECT core_search_doc_fill(%s)", (FILL_N,)).fetchone()[0] is None: break
-            time.sleep(min(time.monotonic() - b, 0.25))
+        s.fills = c.execute("SELECT core_fills()").fetchone()[0] if fills_fn else None
         if s.leader and not s.worker_ok:  # the leader writes the worker's identity
             if c.execute("SELECT to_regprocedure('core_worker_ensure()') IS NOT NULL").fetchone()[0]:
                 try: c.execute("SELECT core_worker_ensure()"); s.worker_ok = True

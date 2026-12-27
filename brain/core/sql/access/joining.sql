@@ -115,10 +115,16 @@ BEGIN
 END$$;
 
 -- Whether holder once had a right of kind k on n that was taken away, as the change record tells it: the two halves of an end carry one number.
-CREATE FUNCTION core_right_ended(p_holder uuid, n uuid, k smallint) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT EXISTS (SELECT 1 FROM public.fact d JOIN public.fact u ON u.tx = d.tx AND u.node = p_holder AND u.source = 'core'
+-- With the rows read (access/rights-now.sql), one row of the last removal.
+CREATE FUNCTION core_right_ended(p_holder uuid, n uuid, k smallint) RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF k IN (1, 2, 3, 6) AND public.core_rights_read_rows() THEN
+    RETURN EXISTS (SELECT 1 FROM public.right_end r WHERE r.holder = p_holder AND r.node = n AND r.kind = k AND r.removed_at IS NOT NULL);
+  END IF;
+  RETURN EXISTS (SELECT 1 FROM public.fact d JOIN public.fact u ON u.tx = d.tx AND u.node = p_holder AND u.source = 'core'
                          AND u.body->>'lid' = d.body->>'lid' AND u.body->>'side' = 'src'
-                  WHERE d.node = n AND d.body->>'kind' = k::text AND d.source = 'core' AND d.body->>'op' = 'link.remove' AND d.body->>'side' = 'dst') $$;
+                  WHERE d.node = n AND d.body->>'kind' = k::text AND d.source = 'core' AND d.body->>'op' = 'link.remove' AND d.body->>'side' = 'dst');
+END$$;
 
 -- For one person, as that person: each declared right that is missing on a node a declaration made for them is added. A right that was there and
 -- was ended is not given again, whoever gave it and whoever ended it, and a node the person made at a declared key is left as it is. One this

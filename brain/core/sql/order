@@ -24,6 +24,8 @@ work/worker.sql
 work/runs.sql
 work/due.sql
 access/lost-rights.sql
+access/rights-now.sql
+records/link-log.sql
 records/erase.sql
 records/life.sql
 access/saved.sql
@@ -58,6 +60,7 @@ packages/tools.sql
 packages/release-read.sql
 packages/release-checks.sql
 packages/release-waits.sql
+packages/release-rights.sql
 packages/release.sql
 work/agent-sessions.sql
 work/limits.sql
@@ -68,3 +71,4 @@ operating/classes.sql
 operating/report.sql
 operating/kind-counts.sql
 records/used.sql
+operating/fills.sql

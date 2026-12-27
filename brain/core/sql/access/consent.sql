@@ -115,6 +115,8 @@ BEGIN
     DELETE FROM public.consent_open o WHERE o.consent IN (SELECT x.consent FROM public.consent_open x WHERE x.until <= now() LIMIT 500);
     DELETE FROM public.consent_used u WHERE (u.who, u.consent) IN
       (SELECT x.who, x.consent FROM public.consent_used x WHERE x.at < now() - interval '8 days' LIMIT 500);
+    DELETE FROM public.consent_used u WHERE u.at > now() - interval '1 hour'   -- one noted while its person was being erased
+       AND EXISTS (SELECT 1 FROM public.node n WHERE n.id = u.who AND n.body = '{"kind":"Erased"}');
     RETURN NULL;
   END IF;
   IF coalesce(ms, 0) <= 0 THEN RETURN 0; END IF;

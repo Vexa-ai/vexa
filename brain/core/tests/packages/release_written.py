@@ -37,6 +37,9 @@ class Brain:
 
     def node(self, me, key, body): return self.write(me, [{"op": "node", "key": key, "body": body}])[0]["id"]
 
+    def given(self):   # the change rights the releases gave that stand
+        return {(str(h), str(n)) for h, n in self.w.rows("SELECT g.holder, g.node FROM release_right g JOIN link l ON (l.src, l.dst, l.kind, l.seq) = (g.holder, g.node, g.kind, g.link)")}
+
     def id(self, key, space=None): return str(self.w.one("SELECT core_apply_id(%s, %s, %s)", (self.op, space, key)))
 
     def old(self, mgr, items):
@@ -114,6 +117,13 @@ def release(B, mgr, v):
     for d in items: d["links"] = [x for x in d["links"] if there(x)]
     return items
 
+def untie(X, taken):
+    """the one thing the API's way does not do: a change right that an earlier version gave and a later one does not ends with it"""
+    taken = [x for x in taken if X.w.one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 3", x)]
+    if taken: X.write(X.op, [{"op": "unlink", "src": h, "dst": n, "kind": "change"} for h, n in taken])
+    return len(taken)
+
+
 def history():
     A, B = Brain("core_release_old"), Brain("core_release_new"); r = random.Random(11)
     for X in (A, B):   # the API's way makes a Setup for each version; keeping one (one_setup) is the release's alone, shown in one_setup_sight
@@ -139,7 +149,8 @@ def history():
                 if isinstance(look, dict) and look["in_the_way"]:
                     said = B.apply(asked(mgr, v, items), looked_at=look["digest"]); seen["refused"] += 1
                     if B.last() != was or said[:2] != ("23514", "apply_in_the_way"): bad.append((mgr, v, "a refused release", said))
-                one = A.old(mgr, items); new = look if isinstance(look, tuple) else B.apply(asked(mgr, v, items), looked_at=look["digest"])
+                given = B.given(); one = A.old(mgr, items); new = look if isinstance(look, tuple) else B.apply(asked(mgr, v, items), looked_at=look["digest"])
+                seen["rights a release no longer gave"] += untie(A, given - B.given())
                 if (one is None) != isinstance(new, dict): bad.append((mgr, v, turn, "old: %s" % one, "new: %s" % (new if isinstance(new, tuple) else "written",)))
                 d = apart(A.state(), B.state())
                 if d: bad.append((mgr, v, turn, d)); break

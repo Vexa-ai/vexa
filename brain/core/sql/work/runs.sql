@@ -151,6 +151,7 @@ CREATE FUNCTION core_run_back(queue uuid) RETURNS void LANGUAGE plpgsql SET sear
 DECLARE r record; x uuid;
 BEGIN
   IF public.core_caller() IS DISTINCT FROM public.core_worker() OR queue IS DISTINCT FROM public.core_key_id_of(public.core_operator(), 'worker:queue') THEN RETURN; END IF;
+  PERFORM public.core_kind_locks('{5}', '{}');      -- up to 500 filings: the lock of `in` links alone first, as an install takes it
   FOR r IN SELECT * FROM public.run o WHERE o.ended IS NULL AND (o.until IS NULL OR o.until <= clock_timestamp()) ORDER BY o.seq LIMIT 500 FOR UPDATE SKIP LOCKED LOOP
     DELETE FROM public.run o WHERE o.id = r.id;
     SELECT k.id INTO x FROM public.core_node_key('work:' || r.automation::text || '/' || (r.body->>'trigger'), r.body::text) k;

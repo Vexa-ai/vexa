@@ -15,6 +15,12 @@ What a record remembers. The rules are in [`core/sql/records`](../../sql/records
 - `erase_keeps_no_permission.py`: no package keeps a permission, a connection or a credential of a person who deleted themselves
 - `erase_sign_in.py`: a person's own delete takes their sign-in record and their budget
 - `erase_own_service.py`: erasing a person takes the records a service kept for them
+- `erase_beside.py`: an erase beside twelve writers makes none of them wait and leaves no row of what it erased; the application cannot lift its guards
+- `fills_erase.py`: every fill of older records, set back to its beginning and run beside an erase held open, puts back no row of what the erase took
+- `fills_held.py`: with fills_on off no fill of the new tables writes a row and /readyz says held; switched on, they write
+- `erase_wait.py`: an erase that starts beside the drain at work, every fill set back, waits at most 0.3 s longer than one alone
+- `erase_order.py`: an erase begun while a fill holds core_erasing and is about to read the person ends, and so does the fill: no deadlock
+- `erase_writer.py`: an erase beside a writer that holds one search lock and then waits for a row of the erased ends, and so does the writer
 - `first_fact.py`: whether a record was made by the write that asks is read from its first fact, and is what its creation says
 - `filing.py`: writes that file only new records of their own go side by side; one that moves an older record goes alone
 - `group_keys.py`: a record in a group's names is made by a member only, and the group may change it
@@ -29,5 +35,6 @@ What a record remembers. The rules are in [`core/sql/records`](../../sql/records
 - `locks.py`: a write takes the locks it needs at the start, in one order
 - `nesting.py`: who is in which group, and what is in which collection, at any depth, is always what the links say; no write goes around it
 - `nesting_repair.py`: a fault in that table is found, named and repaired, and nothing else is touched
+- `link_log.py`: the log of ties agrees with the half-facts after every act on a tie, and the history of ties reads the same from it
 - `owner_sight.py`: whoever ties a record to an owner sees the owner
 - `request_once.py`: a write that is sent again with the same request id is done once
