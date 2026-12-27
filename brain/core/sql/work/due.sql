@@ -49,7 +49,7 @@ END$$;
 CREATE FUNCTION core_run_due_fill_more(lim int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE n int; after uuid; last uuid;
 BEGIN
-  IF NOT public.core_fill_may(held => false) THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may(held => false) THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
   PERFORM public.core_run_worker();
   IF EXISTS (SELECT 1 FROM public.core_setting s WHERE s.key = 'run_due_filled') THEN RETURN NULL; END IF;
   IF coalesce(lim, 0) < 1 THEN RETURN 0; END IF;

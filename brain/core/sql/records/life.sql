@@ -207,7 +207,7 @@ CREATE FUNCTION core_now_fill_left() RETURNS bigint LANGUAGE sql STABLE SET sear
 CREATE FUNCTION core_now_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; after uuid; batch uuid[];
 BEGIN
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
   IF public.core_now_filled() THEN RETURN 0; END IF;
   INSERT INTO public.core_setting (key, value) VALUES ('node_now_fill', '{}') ON CONFLICT (key) DO NOTHING;   -- the first call begins it
   PERFORM 1 FROM public.core_setting s WHERE s.key = 'node_now_fill' AND NOT coalesce(s.value->>'stop' = 'true', false)

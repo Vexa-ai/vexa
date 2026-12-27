@@ -262,7 +262,7 @@ END$$;
 CREATE FUNCTION core_order_fill(k text, lim int) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE fs text[]; pos uuid; fin boolean; ns uuid[]; i bigint;
 BEGIN
-  IF NOT public.core_fill_may(held => false) OR NOT public.core_lists_fill_on() THEN RETURN 0; END IF;   -- an erase at work, or stopped
+  IF NOT public.core_fill_may(held => false) OR NOT public.core_lists_fill_on() THEN RETURN 0; END IF;   -- core_fill_may says no, or the lists' fill is stopped
   IF k IS NULL OR length(k) NOT BETWEEN 1 AND 94 OR coalesce(lim, 0) < 1 THEN RETURN 0; END IF;
   IF NOT public.core_heads_filled() THEN RETURN 0; END IF;           -- the kind's records are found by their heads: those come first
   IF NOT pg_try_advisory_xact_lock(20261211, hashtext(k)) THEN RETURN 0; END IF;
@@ -304,7 +304,7 @@ END$$;
 CREATE FUNCTION core_sort_key_fill(lim int) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE pos uuid; ns uuid[]; i bigint;
 BEGIN
-  IF NOT public.core_fill_may(held => false) OR NOT public.core_lists_fill_on() THEN RETURN 0; END IF;   -- an erase at work, or stopped
+  IF NOT public.core_fill_may(held => false) OR NOT public.core_lists_fill_on() THEN RETURN 0; END IF;   -- core_fill_may says no, or the lists' fill is stopped
   SELECT f.upto INTO pos FROM public.sort_key_fill f WHERE NOT f.done FOR UPDATE SKIP LOCKED;   -- one batch at a time
   IF NOT FOUND OR coalesce(lim, 0) < 1 THEN RETURN NULL; END IF;
   BEGIN
@@ -326,7 +326,7 @@ END$$;
 CREATE FUNCTION core_order_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); k text; r bigint; c bigint := 0;
 BEGIN
-  IF NOT public.core_fill_may(held => false) OR NOT public.core_lists_fill_on() THEN RETURN 0; END IF;   -- an erase at work, or stopped
+  IF NOT public.core_fill_may(held => false) OR NOT public.core_lists_fill_on() THEN RETURN 0; END IF;   -- core_fill_may says no, or the lists' fill is stopped
   PERFORM public.core_sort_key_begin();
   LOOP
     IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;

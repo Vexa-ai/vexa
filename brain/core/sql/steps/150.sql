@@ -11,7 +11,7 @@
 -- Way back     the program of step 146, as it was: nothing it runs reads the tables, and its triggers keep writing the rows it does not
 --              read. No step undoes this one
 -- locks_shared: node node_end fact
--- from_sql: ba391ab5e52a83c5
+-- from_sql: 3770ab8cbcd3f837
 -- compat_min: 56
 SET ROLE core_owner;
 
@@ -221,7 +221,7 @@ CREATE FUNCTION core_now_fill_left() RETURNS bigint LANGUAGE sql STABLE SET sear
 CREATE OR REPLACE FUNCTION core_now_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; after uuid; batch uuid[];
 BEGIN
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
   IF public.core_now_filled() THEN RETURN 0; END IF;
   INSERT INTO public.core_setting (key, value) VALUES ('node_now_fill', '{}') ON CONFLICT (key) DO NOTHING;   -- the first call begins it
   PERFORM 1 FROM public.core_setting s WHERE s.key = 'node_now_fill' AND NOT coalesce(s.value->>'stop' = 'true', false)

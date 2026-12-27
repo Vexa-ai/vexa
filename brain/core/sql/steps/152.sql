@@ -2,12 +2,14 @@
 --              lie ahead of the new server's, and a walk by them stopped before the consents written since. The fill of schedules'
 --              rows keeps its place by automation id and ends past the last one, not at a page with nothing to write. The search
 --              drain with a negative ms drains the queue alone, so the fills can rest while new words are indexed
+--              The consent fill, the schedules' fill and the two fills of the heads and of the old index keep the line
+--              IF NOT core_fill_may(held => false) THEN RETURN 0 that step 147 gave them: these fills are not held by fills_on
 -- Rows         no row is written, changed or deleted: a function is replaced
 -- Access       nobody gains or loses a right to a record
 -- Way back     the image before on this database: its function finds no transaction number in the fill's place and walks again from the newest; the
 --              schedules' fill of before starts from the first automation again and writes nothing twice; the image before never
 --              asks the drain with a negative ms
--- from_sql: ba391ab5e52a83c5
+-- from_sql: 3770ab8cbcd3f837
 -- compat_min: 56
 SET ROLE core_owner;
 
@@ -15,7 +17,7 @@ CREATE OR REPLACE FUNCTION core_consent_fill_more(ms numeric) RETURNS bigint LAN
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; v jsonb; wid bigint; i bigint; old timestamptz; walked boolean;
         who uuid[]; batch public.fact[];
 BEGIN
-  IF NOT public.core_fill_may(held => false) THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may(held => false) THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
   IF public.core_consents_filled() THEN
     DELETE FROM public.consent_open o WHERE o.consent IN (SELECT x.consent FROM public.consent_open x WHERE x.until <= now() LIMIT 500);
     DELETE FROM public.consent_used u WHERE (u.who, u.consent) IN
@@ -61,7 +63,7 @@ END$$;
 CREATE OR REPLACE FUNCTION core_run_due_fill_more(lim int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE n int; after uuid; last uuid;
 BEGIN
-  IF NOT public.core_fill_may(held => false) THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may(held => false) THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
   PERFORM public.core_run_worker();
   IF EXISTS (SELECT 1 FROM public.core_setting s WHERE s.key = 'run_due_filled') THEN RETURN NULL; END IF;
   IF coalesce(lim, 0) < 1 THEN RETURN 0; END IF;
@@ -145,7 +147,7 @@ END$$;
 CREATE OR REPLACE FUNCTION core_head_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; last uuid; none_left boolean := false;
 BEGIN
-  IF NOT public.core_fill_may(held => false) THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may(held => false) THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
   IF public.core_heads_filled() THEN RETURN 0; END IF;
   PERFORM 1 FROM public.core_setting s WHERE s.key = 'node_head_fill' FOR SHARE;     -- who switches it off waits for this call, and then it is off
   IF NOT FOUND THEN RETURN 0; END IF;
@@ -186,7 +188,7 @@ END$$;
 CREATE OR REPLACE FUNCTION core_search_fill(lim int) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE pos uuid; ns uuid[]; a bigint; b bigint;
 BEGIN
-  IF NOT public.core_fill_may(held => false) THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may(held => false) THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
   IF coalesce(lim, 0) < 1 THEN RETURN 0; END IF;
   IF EXISTS (SELECT 1 FROM public.core_search_fill f WHERE f.done) THEN RETURN NULL; END IF;
   IF NOT pg_try_advisory_xact_lock(20261205, 36) THEN RETURN 0; END IF;
