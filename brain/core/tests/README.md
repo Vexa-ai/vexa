@@ -34,7 +34,7 @@ Tests in this folder that run the API's own code against a database:
 - `92_tool_repress_link.py`: a tool pressed again after a revoke keeps its existing `in` link instead of failing.
 - `93_tool_door.py`: `POST /v1/tool` runs a declared tool as the signed-in person, with the same answer as MCP, and refuses the rest.
 - `94_shared_tools.py`: a tool that gives rights is shared by no write, and a filing does not read what lies beside it.
-- `95_operator_records.py`: a group's own tool may touch a plain record of a member of the operator's group, and nothing that decides how the brain works.
+- `95_operator_records.py`: a group's own tool may change what a member of the operator's group wrote, of a kind its own package declares, and point at the rest.
 
 Tests of the API's own code alone, with no database:
 

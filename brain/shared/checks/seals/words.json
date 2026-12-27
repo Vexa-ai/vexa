@@ -4531,7 +4531,7 @@
    "part": 1,
    "ref": 1,
    "seen": 2,
-   "who": 2
+   "who": 1
   },
   "core/api/tools/declared_tools.py": {
    "ask": 1,
@@ -4586,14 +4586,14 @@
    "seen": 2
   },
   "core/api/tools/operator_records.py": {
-   "changes": 1,
+   "changes": 2,
    "hold": 2,
-   "join": 1,
+   "join": 2,
    "note": 1,
    "notes": 1,
-   "package": 1,
-   "release": 1,
-   "row": 2,
+   "package": 4,
+   "release": 2,
+   "row": 6,
    "who": 5
   },
   "core/api/tools/problems.py": {
