@@ -5,6 +5,7 @@ What a record remembers. The rules are in [`core/sql/records`](../../sql/records
 - `confirmed.py`: what a person confirmed is written once, by the database, with the edit it confirms
 - `creator_repair.py`: the maker's place an erased person still has goes to the living person who has had the right to change the record longest
 - `earlier_body.py`: an earlier version of a record is read by whoever may read the record
+- `earlier_fill.py`: the table of earlier texts, filled beside the work, agrees with the edits, and keeps nothing of an erased person
 - `erase_hooks.py`: the webhooks an erase switches off are found also on a group the person has left
 - `erase_stopped_first.py`: an erase stops the person before the broker is told to end what is theirs, and takes the stop back when the broker refuses
 - `erase_holds.py`: an erase that has begun to end things outside ends erased, also when its transaction dies after the outside step
@@ -17,11 +18,13 @@ What a record remembers. The rules are in [`core/sql/records`](../../sql/records
 - `first_fact.py`: whether a record was made by the write that asks is read from its first fact, and is what its creation says
 - `filing.py`: writes that file only new records of their own go side by side; one that moves an older record goes alone
 - `group_keys.py`: a record in a group's names is made by a member only, and the group may change it
+- `hands.py`: a record's hands, one row a record and writer, answer what an install asks of its history as the history does; an erase leaves only the tombstone's id
 - `history.py`: every change leaves who and when, written by the database; it is not skipped, changed or forged
 - `keep_landing.py`: only a `keeps` link holds a record from ending
 - `keep_refusal.py`: the refusal names only what the caller may see
 - `key_last.py`: a key that was used before is found by its last use
 - `keys.py`: one key leads to one record in each set of names; another name for it leads there too
+- `life.py`: a record's present follows its history; only who may change it sets what people set, only who may see it reads it
 - `locks.py`: a write takes the locks it needs at the start, in one order
 - `nesting.py`: who is in which group, and what is in which collection, at any depth, is always what the links say; no write goes around it
 - `nesting_repair.py`: a fault in that table is found, named and repaired, and nothing else is touched

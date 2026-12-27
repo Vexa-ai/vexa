@@ -24,6 +24,7 @@ from core.api.connections import reader
 from core.api.records import batch
 from core.api.records import bytes as records_bytes
 from core.api.records import erase
+from core.api.records import life
 from core.api.records import releases
 from core.api.records import requests
 from core.api.records import signed
@@ -56,6 +57,7 @@ MADE = {"id": NODE, "rev": 1}
 batch.write = ran([MADE])
 claim.claim, claim.done = ran({"item": NODE}), ran({"item": NODE, "done": True})
 releases.apply, signed.sign, signed.erase = ran({}), ran({}), ran({})
+life.set_now = ran({"id": NODE, "now": {}})
 records_bytes.put_bytes, tools_call.run_tool = ran(MADE), ran({"isError": False})
 accounts_for_tests.test_new, accounts_for_tests.test_enter = ran({"person": OTHER}), ran({"person": OTHER})
 requests.once = lambda me, run, *a: ran({})(me, *a)         # vouch and setting: what is kept and compared, without the function itself
@@ -95,7 +97,7 @@ DOORS = (("POST", "/v1/node", {"body": {"kind": "Item"}}), ("PUT", "/v1/node/" +
          ("POST", "/v1/sign", {"content": "{}"}), ("POST", "/v1/erase", {"content": "{}"}), ("POST", "/v1/tool", {"name": "a_tool"}),
          ("PUT", "/v1/bytes/" + NODE, {"content": "", "rev": 1}), ("POST", "/v1/bytes/" + NODE, {"content": "", "rev": 1}),
          ("POST", "/v1/claim", {"queue": NODE}), ("POST", "/v1/setting", {"key": "worker_on", "value": True}),
-         ("POST", "/v1/test-account", {}), ("POST", "/v1/test-account/%s/enter" % OTHER, {}))
+         ("POST", "/v1/test-account", {}), ("POST", "/v1/test-account/%s/enter" % OTHER, {}), ("PUT", "/v1/node/%s/now" % NODE, {"pinned": True}))
 VOUCH = ("POST", "/v1/vouch", {"node": NODE, "rev": 1})         # never by the browser's session: asked below, with a token
 def row(m, p): parts = p.split("/")[2:]; return routes.door(m, parts[0], parts, ("required", "connector", "session"))
 asked = [row(m, p) for m, p, _ in (*DOORS, VOUCH)]

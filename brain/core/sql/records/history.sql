@@ -4,6 +4,32 @@ SET ROLE core_owner;
 
 CREATE SEQUENCE link_rec_seq;      -- the pair number that joins the two halves of a link record
 
+-- ---- The earlier texts
+-- One row for each edit: the revision it made, who, when, in which transaction, and the body before it. A read of one earlier text is
+-- one row, however long the history. Only the core's own functions read it. The edit's fact keeps the body before too while
+-- edit_fact_keeps_prev is not set to false (core_setting): the change stream and its readers still take it from there.
+CREATE TABLE node_rev (
+  node uuid NOT NULL,
+  rev  int  NOT NULL,                                   -- the revision the edit made
+  by   uuid NOT NULL DEFAULT core_caller(),
+  at   timestamptz NOT NULL DEFAULT now(),
+  tx   xid8 NOT NULL DEFAULT pg_current_xact_id(),
+  prev text NOT NULL,
+  PRIMARY KEY (node, rev)
+);
+REVOKE ALL ON node_rev FROM PUBLIC;
+CREATE FUNCTION core_edit_keeps_prev() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT coalesce((SELECT s.value FROM public.core_setting s WHERE s.key = 'edit_fact_keeps_prev'), 'true') = 'true' $$;
+
+-- A row lives as long as the fact of its edit: when an erase takes the facts, the earlier texts go with them.
+CREATE FUNCTION node_rev_gone() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  DELETE FROM public.node_rev r USING gone g
+   WHERE g.source = 'core' AND g.body->>'op' = 'node.edit' AND r.node = g.node AND r.rev = (g.body->>'rev')::int;
+  RETURN NULL;
+END$$;
+CREATE TRIGGER node_rev_gone AFTER DELETE ON fact REFERENCING OLD TABLE AS gone FOR EACH STATEMENT EXECUTE FUNCTION node_rev_gone();
+
 -- ---- The record itself
 -- A node: one fact for its create, one for each edit. A create at a key also keeps the key, and its space for a group's key space.
 -- core_node_key and core_node_space_key say the key in core.key for this transaction; any role can set a setting, so the key is kept only
@@ -19,7 +45,9 @@ BEGIN
     INSERT INTO public.fact (node, body, source) VALUES (NEW.id, jsonb_build_object('op', 'node.create', 'rev', NEW.rev)
       || CASE WHEN kk IS NULL THEN '{}'::jsonb ELSE jsonb_strip_nulls(jsonb_build_object('key', kk->>'key', 'space', kk->>'space')) END, 'core');
   ELSE
-    INSERT INTO public.fact (node, body, source) VALUES (NEW.id, jsonb_build_object('op', 'node.edit', 'rev', NEW.rev, 'prev', OLD.body), 'core');
+    INSERT INTO public.node_rev (node, rev, prev) VALUES (NEW.id, NEW.rev, OLD.body);
+    INSERT INTO public.fact (node, body, source) VALUES (NEW.id, jsonb_build_object('op', 'node.edit', 'rev', NEW.rev)
+      || CASE WHEN public.core_edit_keeps_prev() THEN jsonb_build_object('prev', OLD.body) ELSE '{}'::jsonb END, 'core');
   END IF;
   RETURN NULL;
 END$$;
@@ -159,9 +187,8 @@ BEGIN
   END IF;
   -- the closing edit: this node is now at request_rev + 1, and that edit was made in this transaction by this caller
   IF NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = core_confirm_record.node AND n.rev = request_rev + 1)
-     OR NOT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = core_confirm_record.node AND f.source = 'core'
-                     AND f.body->>'op' = 'node.edit' AND f.body->>'rev' = (request_rev + 1)::text
-                     AND f.tx = pg_current_xact_id() AND f.by = me) THEN
+     OR NOT EXISTS (SELECT 1 FROM public.node_rev v WHERE v.node = core_confirm_record.node AND v.rev = request_rev + 1
+                     AND v.tx = pg_current_xact_id() AND v.by = me) THEN
     RAISE EXCEPTION 'a confirm goes with its own edit of the node, in the same act' USING ERRCODE = '42501';
   END IF;
   -- what it approves and the Type that said what an answer is: exactly as they stand now, in this act (review findings 1 and 6)
@@ -227,12 +254,16 @@ $$;
 
 -- The body at revision r and its sha256, for a caller who may change the node: the audience of the edit records themselves. No answer: no
 -- such node, no such revision, or no change on it. b NULL: the records keep no text for r; h then names r when its hash is kept.
+-- The current body and an earlier text in node_rev are one read; only an edit with no row there (one older than the table that its fill
+-- has not reached, or one in the span form) is undone from the edit records, newest first.
 CREATE FUNCTION core_body_at(x uuid, r int) RETURNS TABLE (b text, h text) LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE cur int; t text; e jsonb; k int; want int; ok boolean := true; hk text;
 BEGIN
   SELECT n.body, n.rev INTO t, cur FROM public.node n WHERE n.id = x;
   IF NOT FOUND OR r IS NULL OR r < 1 OR r > cur OR NOT public.core_may_change(x) THEN RETURN; END IF;
+  IF r = cur THEN b := t; ELSE SELECT v.prev INTO b FROM public.node_rev v WHERE v.node = x AND v.rev = r + 1; END IF;
+  IF b IS NOT NULL THEN h := encode(sha256(convert_to(b, 'UTF8')), 'hex'); RETURN NEXT; RETURN; END IF;
   want := cur;                                                           -- the revision the next record must leave
   FOR e IN SELECT f.body FROM public.fact f WHERE f.node = x AND f.source = 'core' AND f.body->>'op' = 'node.edit'
              AND (f.body->>'rev')::int > r ORDER BY f.id DESC LOOP
@@ -273,11 +304,91 @@ CREATE VIEW link_replay_diff AS
   UNION ALL
   (SELECT 'in replay, not in link', * FROM (SELECT * FROM link_replayed EXCEPT SELECT src, dst, kind, until, by, at FROM link) b);
 
+-- ---- node_rev against the edit records, as every made table is checked (reading/prepared.sql)
+-- What it should hold: every edit record that keeps the body before it.
+CREATE FUNCTION core_node_rev_rebuilt() RETURNS TABLE (node uuid, rev int, by uuid, at timestamptz, tx xid8, prev text) LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp AS $$
+  SELECT f.node, (f.body->>'rev')::int, f.by, f.at, f.tx, f.body->>'prev' FROM public.fact f
+   WHERE f.source = 'core' AND f.body->>'op' = 'node.edit' AND f.body ? 'prev'
+$$;
+-- missing: an edit that keeps its text has no row; no such edit: a row outlived its edit (an erase must leave none); differs: who, when,
+-- the transaction or the text are not the edit's. A row of an edit whose record keeps no text is no fault.
+CREATE FUNCTION core_node_rev_diff() RETURNS TABLE (node uuid, rev int, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT coalesce(e.node, v.node), coalesce(e.rev, v.rev),
+         CASE WHEN v.node IS NULL THEN 'missing' WHEN e.node IS NULL THEN 'no such edit' ELSE 'differs' END
+    FROM (SELECT f.node, (f.body->>'rev')::int AS rev, f.by, f.at, f.tx, f.body->>'prev' AS prev FROM public.fact f
+           WHERE f.source = 'core' AND f.body->>'op' = 'node.edit') e
+    FULL JOIN public.node_rev v ON v.node = e.node AND v.rev = e.rev
+   WHERE (v.node IS NULL AND e.prev IS NOT NULL) OR e.node IS NULL
+      OR (v.node IS NOT NULL AND e.node IS NOT NULL
+          AND ((v.by, v.at, v.tx) IS DISTINCT FROM (e.by, e.at, e.tx) OR (e.prev IS NOT NULL AND v.prev IS DISTINCT FROM e.prev)))
+$$;
+-- A row the fill has not made yet is no fault.
+CREATE FUNCTION core_node_rev_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT count(*) FROM public.core_node_rev_diff() d
+   WHERE d.what <> 'missing' OR EXISTS (SELECT 1 FROM public.core_setting s WHERE s.key = 'node_rev_filled') $$;
+-- Puts each differing row right from its edit record; a row whose edit keeps no text is left as it is, unless its edit is gone.
+CREATE FUNCTION core_node_rev_repair() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE c bigint;
+BEGIN
+  LOCK TABLE public.node, public.fact IN SHARE ROW EXCLUSIVE MODE;   -- reads go on, writes wait
+  CREATE TEMP TABLE core_node_rev_rb ON COMMIT DROP AS
+    SELECT DISTINCT ON (d.node, d.rev) d.node, d.rev, d.what, f.by, f.at, f.tx, f.body->>'prev' AS prev
+      FROM public.core_node_rev_diff() d
+      LEFT JOIN public.fact f ON f.node = d.node AND f.source = 'core' AND f.body->>'op' = 'node.edit' AND (f.body->>'rev')::int = d.rev
+                                 AND f.body ? 'prev'
+     ORDER BY d.node, d.rev, f.id DESC;
+  DELETE FROM public.node_rev v USING pg_temp.core_node_rev_rb d
+   WHERE v.node = d.node AND v.rev = d.rev AND (d.what = 'no such edit' OR d.prev IS NOT NULL);
+  INSERT INTO public.node_rev (node, rev, by, at, tx, prev) SELECT d.node, d.rev, d.by, d.at, d.tx, d.prev FROM pg_temp.core_node_rev_rb d
+   WHERE d.prev IS NOT NULL;
+  SELECT count(*) INTO c FROM pg_temp.core_node_rev_rb d WHERE d.what = 'no such edit' OR d.prev IS NOT NULL;
+  DROP TABLE pg_temp.core_node_rev_rb;
+  RETURN c;
+END$$;
+
+-- ---- The fill, for edits older than node_rev
+-- A new database has every row from the start (node_rev_filled). In one moved here, the fill's first call makes node_rev_fill, where
+-- it has read the edit records to in the order of their key, and core_search_drain, which runs all the time, goes on with it a batch at
+-- a time. {"stop": true} in the setting holds it.
+-- A record being erased is passed over: its row would outlive it. Returns the rows it wrote.
+INSERT INTO public.core_setting (key, value) VALUES ('node_rev_filled', 'true');
+CREATE FUNCTION core_node_rev_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; pos jsonb; ln uuid; li bigint; nn uuid; ni bigint;
+BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
+  IF EXISTS (SELECT 1 FROM public.core_setting s WHERE s.key = 'node_rev_filled') THEN RETURN 0; END IF;
+  INSERT INTO public.core_setting (key, value) VALUES ('node_rev_fill', '{}') ON CONFLICT (key) DO NOTHING;   -- the first call begins it
+  SELECT s.value INTO pos FROM public.core_setting s WHERE s.key = 'node_rev_fill' FOR UPDATE SKIP LOCKED;   -- one fill at a time
+  IF NOT FOUND OR pos->>'stop' = 'true' THEN RETURN 0; END IF;
+  ln := coalesce(pos->>'node', '00000000-0000-0000-0000-000000000000')::uuid; li := coalesce((pos->>'id')::bigint, 0);
+  LOOP
+    SELECT f.node, f.id INTO nn, ni FROM public.fact f WHERE (f.node, f.id) > (ln, li) ORDER BY f.node, f.id OFFSET 1999 LIMIT 1;
+    WITH e AS (SELECT f.node, (f.body->>'rev')::int AS rev, f.by, f.at, f.tx, f.body->>'prev' AS prev FROM public.fact f
+                WHERE (f.node, f.id) > (ln, li) AND (nn IS NULL OR (f.node, f.id) <= (nn, ni))
+                  AND f.source = 'core' AND f.body->>'op' = 'node.edit' AND f.body ? 'prev'
+                FOR SHARE OF f SKIP LOCKED)
+    INSERT INTO public.node_rev (node, rev, by, at, tx, prev) SELECT e.node, e.rev, e.by, e.at, e.tx, e.prev FROM e
+      ON CONFLICT (node, rev) DO NOTHING;
+    GET DIAGNOSTICS i = ROW_COUNT; c := c + i;
+    IF nn IS NULL THEN
+      DELETE FROM public.core_setting WHERE key = 'node_rev_fill';
+      INSERT INTO public.core_setting (key, value) VALUES ('node_rev_filled', 'true') ON CONFLICT (key) DO NOTHING;
+      RETURN c;
+    END IF;
+    ln := nn; li := ni;
+    UPDATE public.core_setting SET value = jsonb_build_object('node', ln, 'id', li) WHERE key = 'node_rev_fill';
+    EXIT WHEN extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms;
+  END LOOP;
+  RETURN c;
+END$$;
+
 GRANT INSERT ON fact TO core_rec;
+GRANT INSERT ON node_rev TO core_rec;
 GRANT USAGE ON SEQUENCE link_rec_seq TO core_rec;
 -- ---- Who may call these
 GRANT EXECUTE ON FUNCTION
   core_sign_record(text, text, int, uuid), core_confirm_record(uuid, text, int, uuid, int, text, uuid, int), core_receipt_of(text),
   core_body_at(uuid, int)
  TO core_app;
-GRANT EXECUTE ON FUNCTION core_span(text, text) TO core_rec;
+GRANT EXECUTE ON FUNCTION core_span(text, text), core_edit_keeps_prev() TO core_rec;

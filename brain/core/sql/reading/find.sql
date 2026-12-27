@@ -57,7 +57,7 @@ BEGIN
   -- ORDER BY over a CASE would sort), one per node (DISTINCT ON seq), merged, the first `scan` in order
   IF ofld IS NOT NULL THEN   -- the where bounds a field the kind's Type lists: its index range is the candidates (reading/index-fields.sql)
     SELECT array_agg(o.node ORDER BY o.i), array_agg(o.seq ORDER BY o.i) INTO cn, cs
-      FROM public.core_order_cands(kind, ofld, cond, below, up, scan) WITH ORDINALITY o(seq, node, i);
+      FROM public.core_order_cands(ks, kind, ofld, cond, below, up, scan) WITH ORDINALITY o(seq, node, i);
   ELSIF NOT EXISTS (SELECT 1 FROM public.core_search_fill f WHERE f.done) THEN   -- the fill runs (3c): the same candidates, read slower
     IF up THEN
       SELECT array_agg(x.node ORDER BY x.seq), array_agg(x.seq ORDER BY x.seq) INTO cn, cs FROM (
@@ -177,33 +177,42 @@ BEGIN
      ORDER BY c.i LIMIT lim);
 END$$;
 
--- The next n records of a kind in the order of their last write (f NULL) or of a filled field, past a place in that order: every record of
--- the kind, seen by the caller or not. A place is (h, e, v, seq) as core_find_sorted gives it.
-CREATE FUNCTION core_find_walk(kind text, f text, ah boolean, ae numeric, av text, aseq bigint, up boolean, n int)
+-- The next n records of a kind under the keys ks in the order of their last write (f NULL) or of a filled field, past a place in that order:
+-- each key's next n from sort_key, merged (a record under two keys is one). A place is (h, e, v, seq) as core_find_sorted gives it. Until
+-- the last-write entries are filled, the last write is read from every record of the kind, seen by the caller or not.
+CREATE FUNCTION core_find_walk(ks uuid[], kind text, f text, ah boolean, ae numeric, av text, aseq bigint, up boolean, n int)
 RETURNS TABLE (id uuid, seq bigint, h boolean, e numeric, v text) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp SET jit = off AS $$
 #variable_conflict use_variable
 DECLARE q text; dir text := CASE WHEN up THEN '' ELSE ' DESC' END; past text := CASE WHEN up THEN '>' ELSE '<' END;
 BEGIN
-  IF f IS NULL THEN       -- the place is in seconds, as the caller got it; the millisecond beside it lets the index find it
+  IF f IS NULL AND NOT EXISTS (SELECT 1 FROM public.sort_key_fill d WHERE d.done) THEN
+    -- the place is in seconds, as the caller got it; the millisecond beside it lets the index find it
     q := 'SELECT h.node, h.seq, true, extract(epoch FROM h.at), NULL::text FROM public.node_head h WHERE h.kind = $1'
       || CASE WHEN ah IS NULL THEN '' ELSE format(' AND h.at %s= to_timestamp($4::float8) %s interval ''1 millisecond'' AND (extract(epoch FROM h.at), h.seq) %s ($4, $6)',
                                                   past, CASE WHEN up THEN '-' ELSE '+' END, past) END
       || replace(' ORDER BY h.at@, h.seq@ LIMIT $7', '@', dir);
-  ELSE                    -- the first comparison is the one the index can find; the second is the order itself, on the whole text
-    q := 'SELECT o.node, o.seq, o.v IS NOT NULL, o.e, o.v FROM public.sort_entry o WHERE o.kind = $1 AND o.field = $2'
-      || CASE WHEN ah IS NULL THEN '' ELSE format(
-           ' AND ((o.v IS NOT NULL), (o.e IS NOT NULL), coalesce(o.e, 0), coalesce(left(o.v, 200), '''')) %s= ($3, $4 IS NOT NULL, coalesce($4, 0), coalesce(left($5, 200), ''''))'
-           ' AND ((o.v IS NOT NULL), (o.e IS NOT NULL), coalesce(o.e, 0), coalesce(o.v, ''''), o.seq) %s ($3, $4 IS NOT NULL, coalesce($4, 0), coalesce($5, ''''), $6)', past, past) END
-      || replace(' ORDER BY (o.v IS NOT NULL)@, (o.e IS NOT NULL)@, coalesce(o.e, 0)@, coalesce(left(o.v, 200), '''')@, coalesce(o.v, '''')@, o.seq@ LIMIT $7', '@', dir);
+    RETURN QUERY EXECUTE q USING kind, f, ah, ae, av, aseq, n;
+    RETURN;
   END IF;
-  RETURN QUERY EXECUTE q USING kind, f, ah, ae, av, aseq, n;
+  -- the last write is the field '': no text, its time in e, so a place (true, e, '', seq) is (false, e, '', seq) there. The first
+  -- comparison is the one the index can find; the second is the order itself, on the whole text
+  IF f IS NULL THEN f := ''; ah := CASE WHEN ah IS NOT NULL THEN false END; av := NULL; END IF;
+  q := 'SELECT o.node, o.seq, o.v IS NOT NULL AS h, o.e, o.v FROM public.sort_key o WHERE o.key = kk.id AND o.kind = $1 AND o.field = $2 AND o.state = 0'
+    || CASE WHEN ah IS NULL THEN '' ELSE format(
+         ' AND ((o.v IS NOT NULL), (o.e IS NOT NULL), coalesce(o.e, 0), coalesce(left(o.v, 200), '''')) %s= ($3, $4 IS NOT NULL, coalesce($4, 0), coalesce(left($5, 200), ''''))'
+         ' AND ((o.v IS NOT NULL), (o.e IS NOT NULL), coalesce(o.e, 0), coalesce(o.v, ''''), o.seq) %s ($3, $4 IS NOT NULL, coalesce($4, 0), coalesce($5, ''''), $6)', past, past) END
+    || replace(' ORDER BY (o.v IS NOT NULL)@, (o.e IS NOT NULL)@, coalesce(o.e, 0)@, coalesce(left(o.v, 200), '''')@, coalesce(o.v, '''')@, o.seq@ LIMIT $7', '@', dir);
+  q := 'SELECT DISTINCT y.node, y.seq, y.h, y.e, y.v FROM unnest($8) kk(id), LATERAL (' || q || ') y';
+  q := 'SELECT z.node, z.seq, ' || CASE WHEN f = '' THEN 'true, z.e, NULL::text' ELSE 'z.h, z.e, z.v' END || ' FROM (' || q || ') z'
+    || replace(' ORDER BY z.h@, (z.e IS NOT NULL)@, coalesce(z.e, 0)@, coalesce(z.v, '''') COLLATE "C"@, z.seq@ LIMIT $7', '@', dir);
+  RETURN QUERY EXECUTE q USING kind, f, ah, ae, av, aseq, n, ks;
 END$$;
 
 -- The same set in the order of its write time (f NULL) or of the record field f: present before absent, times by time before all else, then
 -- text in byte order, then seq; each flipped when up. Two ways, the same answer in the same order:
 --   sort   a caller, or a scope, that reaches few records of the kind: the keys of all of them are sorted
---   walk   a caller who reaches many: the kind's records are gone through from the front of the order, and those the caller has no right to
---          are passed by. For the last write, and for a field the kind's Type lists once its index is filled (reading/index-fields.sql)
+--   walk   a caller who reaches many: the records under the caller's keys are gone through from the front of the order (core_find_walk).
+--          For the last write, and for a field the kind's Type lists once its index is filled (reading/index-fields.sql)
 -- Refused (54000) when neither can answer: more than `most` candidates to sort, and no walk or `most` of them judged on one. Never a list
 -- cut short.
 CREATE FUNCTION core_find_sorted(kind text, words text, cond jsonb, inside uuid, held uuid, hk smallint, ended boolean,
@@ -235,7 +244,7 @@ BEGIN
   walks := words IS NULL AND kind IS NOT NULL AND EXISTS (SELECT 1 FROM public.core_search_fill fl WHERE fl.done)
            AND CASE WHEN f IS NULL THEN public.core_heads_filled() AND (ah IS NULL OR (ah AND ae IS NOT NULL AND coalesce(av, '') = '' AND aseq IS NOT NULL))
                     ELSE (ah IS NULL OR aseq IS NOT NULL) AND f = ANY (public.core_order_fields(kind))
-                         AND EXISTS (SELECT 1 FROM public.sort_kind d WHERE d.kind = core_find_sorted.kind AND d.done) END;
+                         AND public.core_sort_kind_done(core_find_sorted.kind) END;
   -- 1 a short walk (20 x lim records), 2 the sort, 3 the long walk, when there is too much to sort. Each goes on where the one before ended.
   -- The short walk is left out for a caller who reaches no more than 500 records of the kind, and for a condition with a range of its own.
   turn := CASE WHEN walks AND ofld IS NULL AND (SELECT count(*) FROM (SELECT 1 FROM unnest(ks) kk(id) JOIN public.search_idx s ON s.key = kk.id
@@ -247,7 +256,7 @@ BEGIN
       END IF;
       blk := least(greatest(2 * lim, 32) * (1 + passed / 1000), 5000);
       SELECT array_agg(w.x ORDER BY w.i), array_agg(w.s ORDER BY w.i), array_agg(w.h ORDER BY w.i), array_agg(w.e ORDER BY w.i), array_agg(w.v ORDER BY w.i)
-        INTO sx, ss, sh, se, sv FROM public.core_find_walk(kind, f, ah, ae, av, aseq, up, blk) WITH ORDINALITY w(x, s, h, e, v, i);
+        INTO sx, ss, sh, se, sv FROM public.core_find_walk(ks, kind, f, ah, ae, av, aseq, up, blk) WITH ORDINALITY w(x, s, h, e, v, i);
       cnt := coalesce(cardinality(sx), 0); passed := passed + cnt;
       EXIT WHEN cnt = 0;
       ah := sh[cnt]; ae := se[cnt]; av := sv[cnt]; aseq := ss[cnt];
@@ -271,7 +280,7 @@ BEGIN
     -- the candidates: per key every entry of the set, one per node (DISTINCT ON seq), at most most + 1 read; past most, refused
     IF ofld IS NOT NULL THEN   -- the where bounds a field the kind's Type lists: its range of the index is the candidates
       SELECT array_agg(o.node ORDER BY o.i), array_agg(o.seq ORDER BY o.i) INTO cn, cs
-        FROM public.core_order_cands(kind, ofld, cond, NULL, true, most + 1) WITH ORDINALITY o(seq, node, i);
+        FROM public.core_order_cands(ks, kind, ofld, cond, NULL, true, most + 1) WITH ORDINALITY o(seq, node, i);
     ELSIF NOT EXISTS (SELECT 1 FROM public.core_search_fill f WHERE f.done) THEN   -- the word index is being filled: the same candidates, read slower
       SELECT array_agg(x.node ORDER BY x.seq), array_agg(x.seq ORDER BY x.seq) INTO cn, cs FROM (
         SELECT DISTINCT ON (y.seq) y.seq, y.node FROM (SELECT y0.seq, y0.node FROM unnest(ks) kk(id), LATERAL (

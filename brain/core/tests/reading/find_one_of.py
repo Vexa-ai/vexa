@@ -7,7 +7,7 @@
    a set beside a range, a set on a field the Type does not list, an any over two fields, an in with null, values of the wrong type
    (never read from the index), absent fields, records whose field is null, a number, an array.
 2. A set reads only its rows: the candidates are the rows of those values (core_order_cands), not the kind's; the read is an index
-   read (no sequential read of sort_entry, the plan names sort_entry_t / sort_entry_x), and the time of the nine-name lookup."""
+   read (no sequential read of sort_key, the plan names sort_key_t / sort_key_x), and the time of the nine-name lookup."""
 import datetime, json, random, time
 from lib import *
 
@@ -63,7 +63,7 @@ for n in rnd.sample(recs, 120):
     except Exception: pass
 fill("Firm")
 C.add("the kind is filled", state("Firm") == [(True, True)])
-with su.transaction(): su.execute("ANALYZE sort_entry")
+with su.transaction(): su.execute("ANALYZE sort_key")
 
 
 def page_all(caller, cond, inside, held, hk, ended, up, lim, scan):
@@ -164,33 +164,33 @@ def same_unread(label):
 
 # ── 2. only the set's rows are read, by index ────────────────────────────────────────────────────────────────────────────
 cond = READ[0][0]
-n_set = w.run_owner(OP, "SELECT count(*) FROM core_order_cands('Firm', 'name', %s::jsonb, NULL, false, 100000)", (J(cond),))[0][0]
-n_rows = w.run_owner(OP, "SELECT count(*) FROM sort_entry WHERE kind = 'Firm' AND field = 'name' AND is_text AND v = ANY (%s)", (NINE,))[0][0]
-n_kind = w.run_owner(OP, "SELECT count(*) FROM sort_entry WHERE kind = 'Firm' AND field = 'name'")[0][0]
+n_set = w.run_owner(OP, "SELECT count(*) FROM core_order_cands((SELECT array_agg(DISTINCT key) FROM sort_key), 'Firm', 'name', %s::jsonb, NULL, false, 100000)", (J(cond),))[0][0]
+n_rows = w.run_owner(OP, "SELECT count(*) FROM (SELECT DISTINCT node, field, kind, seq, e, v, is_text, x FROM sort_key WHERE field <> '') se WHERE kind = 'Firm' AND field = 'name' AND is_text AND v = ANY (%s)", (NINE,))[0][0]
+n_kind = w.run_owner(OP, "SELECT count(*) FROM (SELECT DISTINCT node, field, kind, seq, e, v, is_text, x FROM sort_key WHERE field <> '') se WHERE kind = 'Firm' AND field = 'name'")[0][0]
 C.add("the nine names: the candidates are those names' rows only", n_set == n_rows and 0 < n_set < n_kind / 10, (n_set, n_rows, n_kind))
-n_mixed = w.run_owner(OP, "SELECT count(*) FROM core_order_cands('Firm', 'size', %s::jsonb, NULL, false, 100000)", (J(READ[11][0]),))[0][0]
-n_mixed_rows = w.run_owner(OP, "SELECT count(*) FROM sort_entry WHERE kind = 'Firm' AND field = 'size' AND (is_text AND v = '2' OR x = 2)")[0][0]
+n_mixed = w.run_owner(OP, "SELECT count(*) FROM core_order_cands((SELECT array_agg(DISTINCT key) FROM sort_key), 'Firm', 'size', %s::jsonb, NULL, false, 100000)", (J(READ[11][0]),))[0][0]
+n_mixed_rows = w.run_owner(OP, "SELECT count(*) FROM (SELECT DISTINCT node, field, kind, seq, e, v, is_text, x FROM sort_key WHERE field <> '') se WHERE kind = 'Firm' AND field = 'size' AND (is_text AND v = '2' OR x = 2)")[0][0]
 C.add("a set of a string and a number: the rows of either", n_mixed == n_mixed_rows > 0, (n_mixed, n_mixed_rows))
 
 
 def scans(cond, f):
-    """sort_entry's sequential and index reads in one transaction that runs core_order_cands (the real statement it builds)"""
+    """sort_key's sequential and index reads in one transaction that runs core_order_cands (the real statement it builds)"""
     with As(su, OP) as x:
         x.execute("SET LOCAL ROLE core_owner")
-        Q = "SELECT coalesce(seq_scan, 0), coalesce(idx_scan, 0) FROM pg_stat_xact_user_tables WHERE relname = 'sort_entry'"
+        Q = "SELECT coalesce(seq_scan, 0), coalesce(idx_scan, 0) FROM pg_stat_xact_user_tables WHERE relname = 'sort_key'"
         s0, i0 = x.execute(Q).fetchone()
-        x.execute("SELECT count(*) FROM core_order_cands('Firm', %s, %s::jsonb, NULL, false, 100)", (f, J(cond))).fetchone()
+        x.execute("SELECT count(*) FROM core_order_cands((SELECT array_agg(DISTINCT key) FROM sort_key), 'Firm', %s, %s::jsonb, NULL, false, 100)", (f, J(cond))).fetchone()
         s1, i1 = x.execute(Q).fetchone()
     return s1 - s0, i1 - i0
 sq, ix = scans(cond, "name")
-C.add("the nine-name lookup reads sort_entry by index, never whole", sq == 0 and ix >= 1, (sq, ix))
+C.add("the nine-name lookup reads sort_key by index, never whole", sq == 0 and ix >= 1, (sq, ix))
 sq, ix = scans(READ[11][0], "size")
 C.add("a string and a number: by index, never whole", sq == 0 and ix >= 1, (sq, ix))
 lits = ", ".join("'%s'" % v for v in NINE)
-plan = "\n".join(r[0] for r in w.run_owner(OP, "EXPLAIN SELECT o.seq, o.node FROM public.sort_entry o WHERE o.kind = 'Firm' AND o.field = 'name' AND (o.is_text AND left(o.v, 200) IN (" + lits + ") AND o.v IN (" + lits + ")) ORDER BY o.seq DESC LIMIT 100"))
-C.add("the set is one index read (sort_entry_t)", "sort_entry_t" in plan and "Seq Scan" not in plan, plan)
-plan = "\n".join(r[0] for r in w.run_owner(OP, "EXPLAIN SELECT o.seq, o.node FROM public.sort_entry o WHERE o.kind = 'Firm' AND o.field = 'size' AND (o.is_text AND left(o.v, 200) IN ('2') AND o.v IN ('2') OR o.x IN (2)) ORDER BY o.seq DESC LIMIT 100"))
-C.add("a string and a number: sort_entry_t and sort_entry_x", "sort_entry_t" in plan and "sort_entry_x" in plan and "Seq Scan" not in plan, plan)
+plan = "\n".join(r[0] for r in w.run_owner(OP, "EXPLAIN SELECT o.seq, o.node FROM public.sort_key o WHERE o.key = '" + OP + "' AND o.kind = 'Firm' AND o.field = 'name' AND o.state = 0 AND (o.is_text AND left(o.v, 200) IN (" + lits + ") AND o.v IN (" + lits + ")) ORDER BY o.seq DESC LIMIT 100"))
+C.add("the set is one index read (sort_key_t)", "sort_key_t" in plan and "Seq Scan" not in plan, plan)
+plan = "\n".join(r[0] for r in w.run_owner(OP, "EXPLAIN SELECT o.seq, o.node FROM public.sort_key o WHERE o.key = '" + OP + "' AND o.kind = 'Firm' AND o.field = 'size' AND o.state = 0 AND (o.is_text AND left(o.v, 200) IN ('2') AND o.v IN ('2') OR o.x IN (2)) ORDER BY o.seq DESC LIMIT 100"))
+C.add("a string and a number: sort_key_t and sort_key_x", "sort_key_t" in plan and "sort_key_x" in plan and "Seq Scan" not in plan, plan)
 
 
 def ms(cond, k=15):
@@ -211,7 +211,7 @@ same_unread("part-filled")
 fill("Firm")
 
 
-C.add("nobody reads the index directly", w.act(ANA, "SELECT * FROM sort_entry").startswith("refused") or w.act(ANA, "SELECT * FROM sort_entry") == "nothing")
+C.add("nobody reads the index directly", w.act(ANA, "SELECT * FROM sort_key").startswith("refused") or w.act(ANA, "SELECT * FROM sort_key") == "nothing")
 
-finish("find_one_of", C, "find reads a set of a listed field's values from sort_entry when the kind is done; the same records",
+finish("find_one_of", C, "find reads a set of a listed field's values from sort_key when the kind is done; the same records",
        numbers={"nine_names_index_ms": t_index, "nine_names_scan_ms": t_scan, "candidates": n_set, "kind_rows": n_kind})

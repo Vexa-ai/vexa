@@ -11,6 +11,7 @@ sys.path.insert(0, BRAIN)
 
 from core.api.records import budget
 from core.api.records import keys as records_keys
+from core.api.records import life
 from core.api.records import nodes
 from core.api.request import transaction
 from core.tests import client
@@ -25,6 +26,7 @@ records_keys.key_ids = lambda caller, ks, of=None, space=None: [NAMES[k] for k i
 budget.limit = lambda what: 1 << 20
 transaction.tx = lambda *a, **k: contextlib.nullcontext()
 nodes._node_q = lambda caller, i, q: {"room": 0}
+life.now_of = lambda c, ids: {}                # the present of each: read in the same transaction, none here
 def nodes_read(c, qs, ids):
     READ.extend(ids)
     return {i: (None if i == NONE else {"id": i, "at": datetime.datetime(2026, 1, 1)}) for i in ids}

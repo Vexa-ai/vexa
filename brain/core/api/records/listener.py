@@ -41,10 +41,10 @@ leader drains it here, on every tick, after the tick's wakes: one core_search_dr
 stopping after the pair that passes DRAIN_MS. It answers the nodes it indexed, which are woken like changed nodes (find already saw them;
 the wake only has a list read again), and the queue's depth and oldest age, kept in search_queue for /readyz (no query of its own). A
 backlog drains at about DRAIN_MS of indexing work per tick. The same call goes on with the fills (what a new table or index lacks of
-older records), a batch at a time, and a batch may cost more than DRAIN_MS. So a call that leaves nothing queued is followed by a rest of
-DRAIN_REST times its own length, DRAIN_REST_S at most: a fill has at most a quarter of one core of the database, whatever its batch costs
-(more only when one call lasts over DRAIN_REST_S / DRAIN_REST seconds). Pairs that come during a rest are findable all the same and are
-indexed after it; while pairs wait, the drain goes on at every tick. A drain that fails is said in last_error and tried again after DRAIN_BACK_S;
+older records), a batch at a time, and a batch may cost more than DRAIN_MS. So after a call with the fills, the next call with them waits
+DRAIN_REST times its length (records/pace.py, from the environment): a fill has at most 1 / (1 + DRAIN_REST) of one core of the database,
+whatever its batch costs. Meanwhile the queue alone is drained (a negative DRAIN_MS: no fills), DRAIN_REST_S apart at most when nothing is
+queued, so pairs that come during a rest are findable all the same and indexed within it; while pairs wait, the drain goes on at every tick. A drain that fails is said in last_error and tried again after DRAIN_BACK_S;
 the tick goes on (readiness and wakes do not wait on it). Each call also marks the drain live in the database; with no call for 30 s the
 writers write the index themselves.
 
@@ -78,7 +78,7 @@ import time
 import uuid
 
 from core.api import ports
-from core.api.records import keys
+from core.api.records import keys, pace
 from core.api.request import transaction
 
 TICK_S = 0.25          # 4 times a second
@@ -89,8 +89,7 @@ FILL_N, FILL_S = 50, 1.0  # the search index fill: nodes per call, seconds per S
                                # small calls, each followed by a pause as long as it took, so writers stay as fast while it fills
 DRAIN_N, DRAIN_MS = 200, 150  # the search queue: pairs read per tick, milliseconds of indexing per tick (TICK_S is 250)
 DRAIN_BACK_S = 5.0             # after a drain that failed, the next try waits this long
-DRAIN_REST, DRAIN_REST_S = 3, 5.0  # after a drain that left nothing queued: rest this many times as long as it took, at most these
-                               # seconds (far below the 30 s after which the writers count the drain as gone)
+DRAIN_REST, DRAIN_REST_S = pace.DRAIN_REST, pace.DRAIN_REST_S   # the fills' rest as a multiple of their call; the queue's longest rest
 LOOK_S, LOOK_MS = 60.0, 1000   # the look at the tools: seconds between two, milliseconds one may take
 LOOK = "SELECT (SELECT count(*) FROM core_declared(NULL)), (SELECT count(*) FROM core_landed_tools())"   # tools/declared_tools.py asks both
 
@@ -121,7 +120,7 @@ class Listener:
         s.pid, s.tag = None, uuid.uuid4().hex  # the session's backend pid as pinned at its start; this process's tag
         s.pooled, s._said_pooled = None, 0.0  # why this process's session is pooled (latched), and when it was last said
         s.fill_fn, s.filled = False, False  # core_search_fill present; the search index fill answered done
-        s.drain_fn, s._drain_at = False, 0.0  # core_search_drain present; no drain before this monotonic time
+        s.drain_fn, s._drain_at, s._fill_at = False, 0.0, 0.0  # core_search_drain present; no drain, and no drain with the fills, before these
         s.search_queue = None  # the last drain's {queued, oldest_s, at} (/readyz); None: this process does not drain
         s.tool_lookup, s._look_at = None, 0.0  # the last look at the tools {ms, failed, at} (/readyz), None before the first; no look before this monotonic time
         s.conn_lk = threading.Lock()                         # the listener and alone() start and drop this one session under it
@@ -276,16 +275,17 @@ class Listener:
     def _drain(s, c):
         """one bounded drain of the search queue on this session (autocommit: one transaction), then a rest when nothing is left
         queued. A database error is said and tried again after DRAIN_BACK_S; a lost connection fails the next tick's query."""
-        t = time.monotonic()
-        try: nodes, queued, oldest = c.execute("SELECT nodes::text[], queued, oldest_s::float8 FROM core_search_drain(%s, %s)", (DRAIN_N, DRAIN_MS)).fetchone()
+        t = time.monotonic(); fills = t >= s._fill_at
+        try: nodes, queued, oldest = c.execute("SELECT nodes::text[], queued, oldest_s::float8 FROM core_search_drain(%s, %s)",
+                                               (DRAIN_N, DRAIN_MS if fills else -DRAIN_MS)).fetchone()
         except psycopg.Error as e:
             if c.closed or c.broken: raise
             s.counts["drain_failures"] += 1; s._drain_at = time.monotonic() + DRAIN_BACK_S
             s.last_error = "core_search_drain: %s" % type(e).__name__
             return
-        if not queued:
-            end = time.monotonic(); rest = DRAIN_REST * (end - t)
-            s._drain_at = end + (rest if rest < DRAIN_REST_S else DRAIN_REST_S)
+        end = time.monotonic(); rest = DRAIN_REST * (end - t)
+        if fills: s._fill_at = end + rest
+        if not queued: s._drain_at = min(end + (min(rest, DRAIN_REST_S) if fills else DRAIN_REST_S), s._fill_at)
         s.search_queue = {"queued": queued, "oldest_s": oldest, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         if nodes: s.counts["drained"] += len(nodes); s._wake(nodes)
 

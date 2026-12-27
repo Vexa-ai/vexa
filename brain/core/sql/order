@@ -16,6 +16,7 @@ access/walls.sql
 access/decision.sql
 access/guard.sql
 records/history.sql
+records/fill-may.sql
 records/keys.sql
 access/joining.sql
 access/consent.sql
@@ -24,6 +25,7 @@ work/runs.sql
 work/due.sql
 access/lost-rights.sql
 records/erase.sql
+records/life.sql
 access/saved.sql
 packages/kinds.sql
 packages/places.sql
@@ -55,4 +57,5 @@ work/limits.sql
 records/writers.sql
 operating/timing.sql
 operating/statistics.sql
+operating/classes.sql
 operating/report.sql

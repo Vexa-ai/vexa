@@ -1,7 +1,12 @@
--- sort_entry: an index of the fields a kind's Type lists in list_orders. A find that bounds such a field reads only that range, and a list in
--- the order of such a field reads only its first records, not every record of the kind.
---   an entry    one per record and field, the records without the field too. v: the value as text; is_text: it was a string; x: a number;
---               e: the time it says, in seconds. Together they are the order core_find_sorted gives: present, a time, the time, the text, seq
+-- sort_key: a record's place in the order of its last write and of the fields its kind's Type lists in list_orders, under each key it can be
+-- read by. A find that bounds such a field reads only that range of the caller's keys, and a list in such an order reads only the first
+-- records under the caller's keys, never the records of the kind that others hold.
+--   a key       what search_idx calls a key (core_search_keys): a holder of a see or change link to the record, or a collection it is in.
+--               A right given or taken, a filing made or undone, adds or removes that key's rows in the same transaction
+--   an entry    one per key, record and field, the records without the field too. v: the value as text; is_text: it was a string; x: a
+--               number; e: the time it says, in seconds. Together they are the order core_find_sorted gives: present, a time, the time,
+--               the text, seq. The field '' is the last write, for every record that has a kind: e is node.at in seconds
+--   state       0, live. The lists read only live entries; the index holds the state, so reading them is a range, not a filter
 --   the Type    the node at the operator's key type:<kind>. It counts only while an operator wrote its current revision
 --   sort_kind  one entry a kind. Absent: its Type lists no field. done: every record of the kind has its entries; until then the kind is
 --               read the old way, with the same answers
@@ -10,8 +15,33 @@
 -- drop an exclusive one.
 SET ROLE core_owner;
 
-CREATE TABLE sort_entry (
+CREATE TABLE sort_key (
+  key   uuid NOT NULL,
   node  uuid NOT NULL,                     -- no key into node (as node_end): node_order_idx drops a record's entries when it goes
+  field text NOT NULL,
+  kind  text NOT NULL,
+  seq   bigint NOT NULL,
+  e     numeric,
+  v     text COLLATE "C",
+  is_text boolean NOT NULL,
+  x     numeric,
+  state smallint NOT NULL DEFAULT 0,       -- 0 live, the only state written; a list reads only 0, so a record can leave the lists untouched
+  PRIMARY KEY (key, node, field)
+);
+-- left(v, 200): an index entry has a size limit, a value has none; whoever reads by it compares the whole value too
+CREATE INDEX sort_key_o ON sort_key (key, kind, field, state, (v IS NOT NULL), (e IS NOT NULL), coalesce(e, 0), coalesce(left(v, 200), ''), seq);
+CREATE INDEX sort_key_t ON sort_key (key, kind, field, state, left(v, 200)) INCLUDE (seq, node) WHERE is_text;
+CREATE INDEX sort_key_x ON sort_key (key, kind, field, state, x) INCLUDE (seq, node) WHERE x IS NOT NULL;
+-- a key's records newest first by seq alone, of any kind: the order of a find with words. seq never changes, node.at is when the writing
+-- transaction began, so the last write's order is not this one
+CREATE INDEX sort_key_s ON sort_key (key, state, seq) INCLUDE (node) WHERE field = '';
+CREATE INDEX sort_key_node ON sort_key (node);
+ALTER TABLE sort_key ENABLE ROW LEVEL SECURITY;
+ ALTER TABLE sort_key FORCE ROW LEVEL SECURITY;   -- no policy and no grant: only the owner's functions read it, like search_idx
+-- Read by nothing since step 139 (sort_key took its place); a record that goes takes its entries with it. It goes with the next step
+-- that clears old tables.
+CREATE TABLE sort_entry (
+  node  uuid NOT NULL,
   field text NOT NULL,
   kind  text NOT NULL,
   seq   bigint NOT NULL,
@@ -21,12 +51,23 @@ CREATE TABLE sort_entry (
   x     numeric,
   PRIMARY KEY (node, field)
 );
--- left(v, 200): an index entry has a size limit, a value has none; whoever reads by it compares the whole value too
 CREATE INDEX sort_entry_o ON sort_entry (kind, field, (v IS NOT NULL), (e IS NOT NULL), coalesce(e, 0), coalesce(left(v, 200), ''), seq);
 CREATE INDEX sort_entry_t ON sort_entry (kind, field, left(v, 200)) INCLUDE (seq, node) WHERE is_text;
 CREATE INDEX sort_entry_x ON sort_entry (kind, field, x) INCLUDE (seq, node) WHERE x IS NOT NULL;
 ALTER TABLE sort_entry ENABLE ROW LEVEL SECURITY;
- ALTER TABLE sort_entry FORCE ROW LEVEL SECURITY;   -- owner only, like search_idx
+ ALTER TABLE sort_entry FORCE ROW LEVEL SECURITY;
+CREATE FUNCTION sort_entry_gone() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  DELETE FROM public.sort_entry WHERE node = OLD.id;
+  RETURN NULL;
+END$$;
+CREATE TRIGGER node_sort_entry_gone AFTER DELETE ON node FOR EACH ROW EXECUTE FUNCTION sort_entry_gone();
+-- The fill of the last-write entries of records written before this table: upto, the last record it covered (by id); done, all are there.
+-- A new database has nothing to fill.
+CREATE TABLE sort_key_fill (upto uuid, done boolean NOT NULL);
+INSERT INTO sort_key_fill (upto, done) VALUES (NULL, true);
+ALTER TABLE sort_key_fill ENABLE ROW LEVEL SECURITY;
+ ALTER TABLE sort_key_fill FORCE ROW LEVEL SECURITY;
 CREATE TABLE sort_kind (
   kind   text PRIMARY KEY,
   upto   uuid,
@@ -87,17 +128,48 @@ BEGIN
     FROM unnest(fs) f;
 END$$;
 
--- The entries of these kinds and their sort_kind entries go: the kinds are read the old way until a fill covers them again. Rows changed.
+-- the entries of record n under the keys ks, from the record already read: its body parsed (r) and its kind (kd)
+CREATE FUNCTION core_sort_rows_of(n uuid, sq bigint, t timestamptz, body text, r jsonb, kd text, ks uuid[])
+RETURNS TABLE (key uuid, node uuid, field text, kind text, seq bigint, e numeric, v text, is_text boolean, x numeric) LANGUAGE plpgsql STABLE
+SET search_path = pg_catalog, pg_temp AS $$
+#variable_conflict use_column
+DECLARE fs text[];
+BEGIN
+  IF kd IS NULL OR cardinality(ks) = 0 THEN RETURN; END IF;
+  RETURN QUERY SELECT k.id, n, ''::text, kd, sq, extract(epoch FROM t), NULL::text, false, NULL::numeric FROM unnest(ks) k(id);
+  SELECT f.fields INTO fs FROM public.sort_kind f WHERE f.kind = kd;
+  IF fs IS NOT NULL THEN
+    RETURN QUERY SELECT k.id, o.* FROM public.core_order_rows(n, sq, body, r, kd, fs) o, unnest(ks) k(id);
+  END IF;
+END$$;
+
+-- the entries of record n under the keys ks: its last write, and the fields of its kind's sort_kind entry when it has one
+CREATE FUNCTION core_sort_rows(n uuid, ks uuid[])
+RETURNS TABLE (key uuid, node uuid, field text, kind text, seq bigint, e numeric, v text, is_text boolean, x numeric) LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp AS $$
+  SELECT o.* FROM (SELECT d.id, d.seq, d.at, d.body, public.b2_json(d.body) AS r FROM public.node d WHERE d.id = n OFFSET 0) b,
+         LATERAL public.core_sort_rows_of(b.id, b.seq, b.at, b.body, b.r, public.core_order_kind(b.r), ks) o
+$$;
+
+-- The field entries of these kinds and their sort_kind entries go: the kinds are read the old way until a fill covers them again. The
+-- last-write entries stay. They are found through the kinds' heads; while some record has no head yet (the head fill runs, or its undo),
+-- the entries are found by their kind, every one of them, so none of a record without a head is left behind. Rows changed.
 CREATE FUNCTION core_order_drop(ks text[]) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE d bigint; f bigint;
 BEGIN
   PERFORM pg_advisory_xact_lock(20261211, h) FROM (SELECT DISTINCT hashtext(k) AS h FROM unnest(ks) k ORDER BY 1) x;
-  DELETE FROM public.sort_entry WHERE kind = ANY (ks); GET DIAGNOSTICS d = ROW_COUNT;
+  IF public.core_heads_filled() THEN
+    DELETE FROM public.sort_key s USING public.node_head h
+     WHERE h.kind = ANY (ks) AND s.node = h.node AND s.kind = ANY (ks) AND s.field <> '';
+  ELSE
+    DELETE FROM public.sort_key s WHERE s.kind = ANY (ks) AND s.field <> '';
+  END IF;
+  GET DIAGNOSTICS d = ROW_COUNT;
   DELETE FROM public.sort_kind WHERE kind = ANY (ks); GET DIAGNOSTICS f = ROW_COUNT;
   RETURN d + f;
 END$$;
 
--- A record's entries are made again when its body is written, for a kind with a sort_kind entry; a deleted record's go. A write of a node
+-- A record's entries are made again under each of its keys when it is written; a deleted record's go. A write of a node
 -- at a type:<name> key that changes the list which counts drops that kind's index, and a fill starts anew when there is a list: written by
 -- somebody other than the operator, or deleted, no list counts.
 CREATE FUNCTION order_idx_node() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -109,7 +181,7 @@ BEGIN
     o := public.b2_json(OLD.body); k0 := public.core_order_kind(o); tn0 := public.core_order_named(OLD.id, o);
     IF tn0 IS NOT NULL THEN PERFORM public.core_order_drop(ARRAY[tn0]); END IF;
     PERFORM pg_advisory_xact_lock_shared(20261211, hashtext(k0)) WHERE k0 IS NOT NULL;
-    DELETE FROM public.sort_entry WHERE node = OLD.id;
+    DELETE FROM public.sort_key WHERE node = OLD.id;
     RETURN NULL;
   END IF;
   r := public.b2_json(NEW.body); k := public.core_order_kind(r);
@@ -124,17 +196,65 @@ BEGIN
     PERFORM public.core_order_drop(ARRAY[tn]);
     IF cardinality(ts) > 0 THEN INSERT INTO public.sort_kind (kind, fields) VALUES (tn, ts); END IF;
   END IF;
+  -- a new record has no key yet (a link or a filing needs the record first): its entries come with its first key
+  IF TG_OP = 'INSERT' THEN RETURN NULL; END IF;
   -- a fill batch of either kind in flight finishes first, and the next one reads this body once it commits
   PERFORM pg_advisory_xact_lock_shared(20261211, h) FROM (SELECT DISTINCT hashtext(x) AS h FROM unnest(ARRAY[k, k0]) x WHERE x IS NOT NULL ORDER BY 1) y;
-  IF TG_OP = 'UPDATE' THEN DELETE FROM public.sort_entry WHERE node = NEW.id; END IF;
-  SELECT f.fields INTO fs FROM public.sort_kind f WHERE f.kind = k;
-  IF FOUND THEN
-    INSERT INTO public.sort_entry (node, field, kind, seq, e, v, is_text, x) SELECT * FROM public.core_order_rows(NEW.id, NEW.seq, NEW.body, r, k, fs)
-      ON CONFLICT DO NOTHING;
+  DELETE FROM public.sort_key WHERE node = NEW.id;
+  INSERT INTO public.sort_key SELECT * FROM public.core_sort_rows_of(NEW.id, NEW.seq, NEW.at, NEW.body, r, k, public.core_search_keys(NEW.id))
+  ON CONFLICT DO NOTHING;
+  RETURN NULL;
+END$$;
+CREATE TRIGGER node_order_idx AFTER INSERT OR UPDATE OF body, at OR DELETE ON node FOR EACH ROW EXECUTE FUNCTION order_idx_node();
+
+-- A see or change link is made or goes: its holder's entries of the record come or go, unless another link or a filing still keys them. The
+-- record is held (FOR SHARE) so that a write of it, or a fill batch that holds it, comes wholly before or after.
+CREATE FUNCTION order_idx_link() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE s uuid := CASE WHEN TG_OP = 'INSERT' THEN NEW.src ELSE OLD.src END; d uuid := CASE WHEN TG_OP = 'INSERT' THEN NEW.dst ELSE OLD.dst END;
+        n public.node; r jsonb; kd text;
+BEGIN
+  SELECT * INTO n FROM public.node WHERE id = d FOR SHARE;
+  r := public.b2_json(n.body); kd := public.core_order_kind(r);
+  -- a record of no kind has no entries
+  IF kd IS NULL THEN RETURN NULL; END IF;
+  PERFORM pg_advisory_xact_lock_shared(20261211, hashtext(kd));
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.sort_key SELECT * FROM public.core_sort_rows_of(d, n.seq, n.at, n.body, r, kd, ARRAY[s]) ON CONFLICT DO NOTHING;
+  ELSIF NOT s = ANY (public.core_search_keys(d)) THEN
+    DELETE FROM public.sort_key WHERE key = s AND node = d;
   END IF;
   RETURN NULL;
 END$$;
-CREATE TRIGGER node_order_idx AFTER INSERT OR UPDATE OF body OR DELETE ON node FOR EACH ROW EXECUTE FUNCTION order_idx_node();
+CREATE TRIGGER link_order_idx_i AFTER INSERT ON link FOR EACH ROW WHEN (NEW.kind IN (2, 3)) EXECUTE FUNCTION order_idx_link();
+CREATE TRIGGER link_order_idx_d AFTER DELETE ON link FOR EACH ROW WHEN (OLD.kind IN (2, 3)) EXECUTE FUNCTION order_idx_link();
+
+-- A record is filed or unfiled: each collection above it is a key of it, as a link's holder is. The records are held and their kinds
+-- locked as order_idx_link does.
+CREATE FUNCTION order_idx_in_add() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  PERFORM public.core_order_hold(ARRAY(SELECT DISTINCT a.node FROM added a WHERE a.kind = 5));
+  INSERT INTO public.sort_key SELECT r.* FROM (SELECT DISTINCT a.anc, a.node FROM added a WHERE a.kind = 5) p,
+         LATERAL public.core_sort_rows(p.node, ARRAY[p.anc]) r ON CONFLICT DO NOTHING;
+  RETURN NULL;
+END$$;
+CREATE TRIGGER closure_order_idx_i AFTER INSERT ON closure REFERENCING NEW TABLE AS added FOR EACH STATEMENT EXECUTE FUNCTION order_idx_in_add();
+
+CREATE FUNCTION order_idx_in_drop() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  PERFORM public.core_order_hold(ARRAY(SELECT DISTINCT d.node FROM dropped d WHERE d.kind = 5));
+  DELETE FROM public.sort_key s USING (SELECT DISTINCT d.anc, d.node FROM dropped d WHERE d.kind = 5) p
+   WHERE s.key = p.anc AND s.node = p.node AND NOT p.anc = ANY (public.core_search_keys(p.node));
+  RETURN NULL;
+END$$;
+CREATE TRIGGER closure_order_idx_d AFTER DELETE ON closure REFERENCING OLD TABLE AS dropped FOR EACH STATEMENT EXECUTE FUNCTION order_idx_in_drop();
+
+-- Holds these records (FOR SHARE, in order) and takes the shared lock of each of their kinds, as a write of a record does.
+CREATE FUNCTION core_order_hold(ns uuid[]) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock_shared(20261211, h)
+     FROM (SELECT DISTINCT hashtext(k.kd) AS h FROM (SELECT public.core_order_kind(public.b2_json(n.body)) AS kd FROM public.node n
+                                                     WHERE n.id = ANY (ns) ORDER BY n.id FOR SHARE) k WHERE k.kd IS NOT NULL ORDER BY 1) x;
+END$$;
 
 -- The fill of kind k: the entries of its next lim records by id, found by their heads. While the kind has its sort_kind entry, writes keep
 -- the kind's entries; `done` once a batch reads fewer than lim records. Returns the entries it wrote, 0 when a write of the kind has its lock
@@ -142,6 +262,7 @@ CREATE TRIGGER node_order_idx AFTER INSERT OR UPDATE OF body OR DELETE ON node F
 CREATE FUNCTION core_order_fill(k text, lim int) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE fs text[]; pos uuid; fin boolean; ns uuid[]; i bigint;
 BEGIN
+  IF NOT public.core_fill_may(held => false) OR NOT public.core_lists_fill_on() THEN RETURN 0; END IF;   -- core_fill_may says no, or the lists' fill is stopped
   IF k IS NULL OR length(k) NOT BETWEEN 1 AND 94 OR coalesce(lim, 0) < 1 THEN RETURN 0; END IF;
   IF NOT public.core_heads_filled() THEN RETURN 0; END IF;           -- the kind's records are found by their heads: those come first
   IF NOT pg_try_advisory_xact_lock(20261211, hashtext(k)) THEN RETURN 0; END IF;
@@ -150,9 +271,9 @@ BEGIN
   SELECT f.upto, f.done INTO pos, fin FROM public.sort_kind f WHERE f.kind = k;
   IF fin THEN RETURN NULL; END IF;
   ns := ARRAY(SELECT h.node FROM public.node_head h WHERE h.kind = k AND (pos IS NULL OR h.node > pos) ORDER BY h.node LIMIT lim);
-  INSERT INTO public.sort_entry (node, field, kind, seq, e, v, is_text, x)
-    SELECT o.* FROM (SELECT n.id, n.seq, n.body, public.b2_json(n.body) AS r FROM public.node n WHERE n.id = ANY (ns) OFFSET 0) t,
-         LATERAL public.core_order_rows(t.id, t.seq, t.body, t.r, k, fs) o
+  INSERT INTO public.sort_key (key, node, field, kind, seq, e, v, is_text, x)
+    SELECT y.id, o.* FROM (SELECT n.id, n.seq, n.body, public.b2_json(n.body) AS r FROM public.node n WHERE n.id = ANY (ns) OFFSET 0) t,
+         LATERAL public.core_order_rows(t.id, t.seq, t.body, t.r, k, fs) o, unnest(public.core_search_keys(t.id)) y(id)
      WHERE public.core_order_kind(t.r) = k
     ON CONFLICT DO NOTHING;
   GET DIAGNOSTICS i = ROW_COUNT;
@@ -162,10 +283,56 @@ BEGIN
   RETURN i;
 END$$;
 
--- Goes on with the kinds that are not filled, a batch at a time, for about ms milliseconds. Returns the entries it wrote.
+-- In a database moved from before sort_key the step leaves sort_key_fill empty. Until the fill's first call no list takes sort_key for
+-- complete; that call makes the row and starts every kind anew, since the kinds' marks were made for sort_entry.
+CREATE FUNCTION core_sort_key_begun() RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.sort_key_fill) $$;
+CREATE FUNCTION core_sort_kind_done(k text) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT public.core_sort_key_begun() AND EXISTS (SELECT 1 FROM public.sort_kind d WHERE d.kind = k AND d.done) $$;
+CREATE FUNCTION core_sort_key_begin() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF public.core_sort_key_begun() THEN RETURN; END IF;
+  LOCK TABLE public.sort_key_fill IN EXCLUSIVE MODE;                -- two first calls make one row
+  IF public.core_sort_key_begun() THEN RETURN; END IF;
+  INSERT INTO public.sort_key_fill (upto, done) VALUES (NULL, false);
+  UPDATE public.sort_kind SET upto = NULL, done = false;
+END$$;
+
+-- The fill of the last-write entries: the next lim records by id, under every key each has. The records of a batch are held against
+-- writes (FOR NO KEY UPDATE, which a write and order_idx_link's FOR SHARE wait for), so each one's entries are those of one committed
+-- state. Returns the entries it wrote; 0 when a record of the batch is held by a write (call again later); NULL once done.
+CREATE FUNCTION core_sort_key_fill(lim int) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE pos uuid; ns uuid[]; i bigint;
+BEGIN
+  IF NOT public.core_fill_may(held => false) OR NOT public.core_lists_fill_on() THEN RETURN 0; END IF;   -- core_fill_may says no, or the lists' fill is stopped
+  SELECT f.upto INTO pos FROM public.sort_key_fill f WHERE NOT f.done FOR UPDATE SKIP LOCKED;   -- one batch at a time
+  IF NOT FOUND OR coalesce(lim, 0) < 1 THEN RETURN NULL; END IF;
+  BEGIN
+    ns := ARRAY(SELECT n.id FROM public.node n WHERE pos IS NULL OR n.id > pos ORDER BY n.id LIMIT lim FOR NO KEY UPDATE NOWAIT);
+  EXCEPTION WHEN lock_not_available THEN RETURN 0;
+  END;
+  INSERT INTO public.sort_key SELECT r.* FROM unnest(ns) n(id), LATERAL public.core_sort_rows(n.id, public.core_search_keys(n.id)) r
+   WHERE r.field = '' ON CONFLICT DO NOTHING;
+  GET DIAGNOSTICS i = ROW_COUNT;
+  UPDATE public.sort_key_fill SET upto = coalesce(ns[cardinality(ns)], pos), done = coalesce(cardinality(ns), 0) < lim;
+  IF coalesce(cardinality(ns), 0) < lim THEN RETURN NULL; END IF;
+  RETURN i;
+END$$;
+
+-- Goes on with the last-write entries and the kinds that are not filled, a batch at a time, for about ms milliseconds. Returns the
+-- entries it wrote.
+-- The lists' fill is not held by fills_on: until it ends, a list by a listed field of more records than a sort may take (find_sort_nodes)
+-- is refused. lists_fill_on, true by default, is its own stop; whoever runs the database sets it.
 CREATE FUNCTION core_order_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); k text; r bigint; c bigint := 0;
 BEGIN
+  IF NOT public.core_fill_may(held => false) OR NOT public.core_lists_fill_on() THEN RETURN 0; END IF;   -- core_fill_may says no, or the lists' fill is stopped
+  PERFORM public.core_sort_key_begin();
+  LOOP
+    IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;
+    r := public.core_sort_key_fill(500); c := c + coalesce(r, 0);
+    EXIT WHEN r IS NULL OR r = 0;
+  END LOOP;
   FOR k IN SELECT f.kind FROM public.sort_kind f WHERE NOT f.done ORDER BY f.kind LOOP
     LOOP
       IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;
@@ -176,20 +343,29 @@ BEGIN
   RETURN c;
 END$$;
 
--- What the entries should be: every record of a kind that is filled. A kind still being filled is not judged.
-CREATE FUNCTION core_order_idx_rebuilt() RETURNS TABLE (node uuid, field text, kind text, seq bigint, e numeric, v text, is_text boolean, x numeric) LANGUAGE sql STABLE
-SET search_path = pg_catalog, pg_temp AS $$
-  SELECT o.* FROM (SELECT f.kind AS k, public.core_order_fields(f.kind) AS fs FROM public.sort_kind f WHERE f.done) w
-    JOIN public.node_head h ON h.kind = w.k JOIN public.node n ON n.id = h.node,
-         LATERAL (SELECT public.b2_json(n.body) AS r) p, LATERAL public.core_order_rows(n.id, n.seq, n.body, p.r, w.k, w.fs) o
-   WHERE public.core_order_kind(p.r) = w.k
+-- What the entries should be: under every key of every record that has a kind, its last write once that fill is done, and the fields its
+-- Type lists once its kind is filled. What is still being filled is not judged.
+CREATE FUNCTION core_order_idx_rebuilt() RETURNS TABLE (key uuid, node uuid, field text, kind text, seq bigint, e numeric, v text, is_text boolean, x numeric)
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT y.id, o.* FROM (SELECT n.id, n.seq, n.at, n.body, public.b2_json(n.body) AS r FROM public.node n OFFSET 0) t,
+         LATERAL (SELECT public.core_order_kind(t.r) AS kd) c,
+         LATERAL (SELECT t.id, ''::text, c.kd, t.seq, extract(epoch FROM t.at), NULL::text, false, NULL::numeric
+                   WHERE EXISTS (SELECT 1 FROM public.sort_key_fill f WHERE f.done)
+                  UNION ALL
+                  SELECT * FROM public.core_order_rows(t.id, t.seq, t.body, t.r, c.kd, public.core_order_fields(c.kd))
+                   WHERE public.core_sort_kind_done(c.kd)) o,
+         unnest(public.core_search_keys(t.id)) y(id)
+   WHERE c.kd IS NOT NULL
 $$;
-CREATE FUNCTION core_order_idx_diff() RETURNS TABLE (node uuid, field text, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT coalesce(r.node, o.node), coalesce(r.field, o.field), CASE WHEN o.node IS NULL THEN 'missing' WHEN r.node IS NULL THEN 'too many' ELSE 'differs' END
+CREATE FUNCTION core_order_idx_diff() RETURNS TABLE (key uuid, node uuid, field text, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT coalesce(r.key, o.key), coalesce(r.node, o.node), coalesce(r.field, o.field),
+         CASE WHEN o.node IS NULL THEN 'missing' WHEN r.node IS NULL THEN 'too many' ELSE 'differs' END
     FROM public.core_order_idx_rebuilt() r
-    FULL JOIN (SELECT i.* FROM public.sort_entry i WHERE NOT EXISTS (SELECT 1 FROM public.sort_kind f WHERE f.kind = i.kind AND NOT f.done)) o
-      ON o.node = r.node AND o.field = r.field
-   WHERE (o.node, o.kind, o.seq, o.e, o.v, o.is_text, o.x) IS DISTINCT FROM (r.node, r.kind, r.seq, r.e, r.v, r.is_text, r.x)
+    FULL JOIN (SELECT i.* FROM public.sort_key i
+                WHERE CASE WHEN i.field = '' THEN EXISTS (SELECT 1 FROM public.sort_key_fill f WHERE f.done)
+                           ELSE public.core_sort_key_begun() AND NOT EXISTS (SELECT 1 FROM public.sort_kind f WHERE f.kind = i.kind AND NOT f.done) END) o
+      ON o.key = r.key AND o.node = r.node AND o.field = r.field
+   WHERE (o.key, o.node, o.kind, o.seq, o.e, o.v, o.is_text, o.x) IS DISTINCT FROM (r.key, r.node, r.kind, r.seq, r.e, r.v, r.is_text, r.x)
 $$;
 CREATE FUNCTION core_order_idx_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT count(*) FROM public.core_order_idx_diff() $$;
@@ -197,10 +373,10 @@ CREATE FUNCTION core_order_idx_repair() RETURNS bigint LANGUAGE plpgsql SET sear
 DECLARE c bigint;
 BEGIN
   PERFORM pg_advisory_xact_lock(20261211, h) FROM (SELECT DISTINCT hashtext(f.kind) AS h FROM public.sort_kind f ORDER BY 1) x;
-  CREATE TEMP TABLE core_order_idx_rb ON COMMIT DROP AS SELECT d.node, d.field FROM public.core_order_idx_diff() d;
-  DELETE FROM public.sort_entry o USING pg_temp.core_order_idx_rb d WHERE o.node = d.node AND o.field = d.field;
-  INSERT INTO public.sort_entry (node, field, kind, seq, e, v, is_text, x)
-    SELECT r.* FROM public.core_order_idx_rebuilt() r WHERE (r.node, r.field) IN (SELECT d.node, d.field FROM pg_temp.core_order_idx_rb d);
+  CREATE TEMP TABLE core_order_idx_rb ON COMMIT DROP AS SELECT d.key, d.node, d.field FROM public.core_order_idx_diff() d;
+  DELETE FROM public.sort_key o USING pg_temp.core_order_idx_rb d WHERE o.key = d.key AND o.node = d.node AND o.field = d.field;
+  INSERT INTO public.sort_key (key, node, field, kind, seq, e, v, is_text, x)
+    SELECT r.* FROM public.core_order_idx_rebuilt() r WHERE (r.key, r.node, r.field) IN (SELECT d.key, d.node, d.field FROM pg_temp.core_order_idx_rb d);
   SELECT count(*) INTO c FROM pg_temp.core_order_idx_rb;
   DROP TABLE pg_temp.core_order_idx_rb;
   RETURN c;
@@ -249,20 +425,21 @@ CREATE FUNCTION core_order_field(k text, w jsonb) RETURNS text LANGUAGE sql STAB
                           public.core_order_eq(a.v) IS NOT NULL AS eq, a.o
                      FROM jsonb_array_elements(public.core_order_items(w)) WITH ORDINALITY a(v, o)) i
    WHERE i.f <> 'facts' AND i.f = ANY (public.core_order_fields(k))
-     AND EXISTS (SELECT 1 FROM public.sort_kind d WHERE d.kind = k AND d.done) ORDER BY i.eq DESC, i.o LIMIT 1
+     AND public.core_sort_kind_done(k) ORDER BY i.eq DESC, i.o LIMIT 1
 $$;
 
--- the candidates of kind k whose field f is inside every bound and in every set the where's items (core_order_items) put on it: by seq
--- (up: ascending), past `below` when given, at most n. A superset of the records the where matches; core_when_rec still judges each.
-CREATE FUNCTION core_order_cands(k text, f text, w jsonb, below bigint, up boolean, n int)
+-- the candidates of kind k under the keys ks whose field f is inside every bound and in every set the where's items (core_order_items) put
+-- on it: by seq (up: ascending), past `below` when given, at most n. Each key's range is read on its own and the ranges are merged, as
+-- core_find merges its keys. A superset of the records the where matches under those keys; core_when_rec still judges each.
+CREATE FUNCTION core_order_cands(ks uuid[], k text, f text, w jsonb, below bigint, up boolean, n int)
 RETURNS TABLE (seq bigint, node uuid) LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
 DECLARE i jsonb; o text; v jsonb; now_s numeric := extract(epoch FROM now()); t text; ls text; lp text; lx text; op text;
-        tm text := ' AND o.v IS NOT NULL AND o.e IS NOT NULL AND coalesce(o.e, 0) ';   -- as sort_entry_o has it
+        tm text := ' AND o.v IS NOT NULL AND o.e IS NOT NULL AND coalesce(o.e, 0) ';   -- as sort_key_o has it
 BEGIN
   -- each bound is a fixed fragment and each value a literal of its own type (format %s of a numeric, %L of a string): no text of the
   -- where becomes SQL; the plan sees the bounds and the sets, so the range is one index read and a set one read per value
   -- an entry whose node is gone (no key into node: a TRUNCATE or a replica-mode restore skips node_order_idx) is not a candidate
-  t := format('SELECT o.seq, o.node FROM public.sort_entry o WHERE o.kind = %L AND o.field = %L'
+  t := format('SELECT o.seq, o.node FROM public.sort_key o WHERE o.key = kk.id AND o.kind = %L AND o.field = %L AND o.state = 0'
               ' AND EXISTS (SELECT 1 FROM public.node v WHERE v.id = o.node)', k, f);
   FOR i IN SELECT a FROM jsonb_array_elements(public.core_order_items(w)) a LOOP
     IF public.core_order_eq(i) = f THEN   -- a set: its strings by v, its numbers by x
@@ -288,5 +465,7 @@ BEGIN
   END LOOP;
   t := t || CASE WHEN below IS NULL THEN '' WHEN up THEN format(' AND o.seq > %s', below) ELSE format(' AND o.seq < %s', below) END
        || CASE WHEN up THEN ' ORDER BY o.seq' ELSE ' ORDER BY o.seq DESC' END || format(' LIMIT %s', greatest(coalesce(n, 1), 1));
-  RETURN QUERY EXECUTE t;
+  t := 'SELECT DISTINCT ON (y.seq) y.seq, y.node FROM unnest($1) kk(id), LATERAL (' || t || ') y'
+       || CASE WHEN up THEN ' ORDER BY y.seq' ELSE ' ORDER BY y.seq DESC' END || format(' LIMIT %s', greatest(coalesce(n, 1), 1));
+  RETURN QUERY EXECUTE t USING ks;
 END$$;

@@ -22,6 +22,7 @@ def fresh_db(name):
     r = subprocess.run([os.path.join(REPO, "core", "sql", "create-database.sh"), "--tables", name], capture_output=True, text=True)   # fixtures bring "all" and its admin
     if r.returncode: raise RuntimeError("install failed: " + r.stdout + r.stderr)
     su = connect(name); su.execute("ALTER ROLE core_app PASSWORD '%s'" % APP_PW)
+    su.execute("INSERT INTO core_setting (key, value) VALUES ('fills_on', 'true')")   # the tests drive the fills; fills_held tests them off
     return su, app_conn(name)
 
 def app_conn(db): return connect(db, "core_app", APP_PW)

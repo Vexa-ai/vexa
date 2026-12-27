@@ -5,12 +5,16 @@ It stays fast when it is large. These pass or fail:
 - `consent_erase.py`: joining a group by consent, and finding the webhooks an erase switches off, read no more when a person's history is ten times as long
 - `dense_kind.py`: the newest facts of a kind with 20,000 of them are a short read
 - `find_keys.py`: the keys of a search with no collection named cost what the caller holds, not how many collections the brain has
+- `hands.py`: whether another hand than the maker's edited a record reads the same pages at 200 edits and at 2,000
 - `group_key.py`: making a record in a group's names does not check again all its maker ever wrote
+- `edits.py`: an earlier text of a record, and the confirm of an edit, cost the same after 2,000 edits as after 200
 - `growth.py`: an operation reads no more when the history behind it is ten times as long; what still does is listed in it
+- `names.py`: finding a record by its name, or reading its name, does not read the record's history
 - `many_versions.py`: the tools a caller is offered do not cost more with a poor plan, whatever the number of old versions of a setup
 - `one_setup.py`: with the setting one_setup on, a record's keys, its edit and the look at the next release cost the same after 31 versions as after one, and a release that changes 3 records writes what 3 cost beside 300 or 3,000
 - `one_setup_live.py`: a package released 31 times with one_setup off; the next two releases with it switched on (SIDE=on) keep the Setup in force and write a tenth of the WAL or less, or with it off (SIDE=off) make a Setup each as before
 - `one_large_box.py`: one collection that holds nearly everything does not slow a new right
+- `others_kind.py`: a person's list of a kind costs the same however many records of that kind other people have
 - `people.py`: the reads of the start page at 10,000 people
 - `reload.py`: after one install the worker reads again only what it touched; with RELOAD=same, 200 changes each compared with a whole read
 - `plan_budget.py`: no read goes through all records to find the few a caller sees
@@ -23,3 +27,15 @@ These measure, on a made-up brain that is the same on every version of the core.
 - `releases.py`: comparing a release with what is in force: first install, sent again, next version.
 - `members.py`: many members joining a group at once, and a large group joining and leaving another.
 - `bulk_links.py`: one statement that files, or lets into a group, many at once, and where its time goes.
+
+## Axes
+
+A growth test names what grows by one of these, so two tests of the same axis can be read side by side. It runs the same operation at
+200 and at 2,000 of its axis, counts the pages read, and the two may differ by no more than the test's own margin.
+
+- **a person's history**: the facts one person has written or that were written about them
+- **a record's edits**: the edits of one record
+- **others in the kind**: the records of other people in the same kind
+- **the caller's keys**: the keys one caller holds (groups, collections, rights)
+- **the holders of a record**: who holds a right to one record
+- **the places**: the places in the brain

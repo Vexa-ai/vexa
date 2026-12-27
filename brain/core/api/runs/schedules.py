@@ -10,6 +10,7 @@ from core.api.language import forms
 from core.api.language import triggers as language_triggers
 from core.api.records import keys as records_keys
 from core.api.records import nodes as records_nodes
+from core.api.records import pace
 from core.api.request import errors
 from core.api.runs import fan_out
 from core.api.runs import chain as runs_chain
@@ -171,10 +172,13 @@ class Schedules:
         print("worker: schedule %s: slot %d queued %d s late" % (a["id"], was, inp["late"]), flush=True)
 
     def fill_due(s):
-        """The rows of schedules made before their table, a batch a pass, until none is left. A failure is tried on the next pass."""
-        if getattr(s, "due_filled", False): return
-        try: s.due_filled = rows.due_fill(s.wid, 500) == 0
+        """The rows of schedules made before their table, a batch a pass, until none is left, each batch DRAIN_REST times its own length
+        after the last (records/pace.py). A failure is tried on the next pass."""
+        if getattr(s, "due_filled", False) or time.monotonic() < getattr(s, "due_fill_at", 0.0): return
+        t = time.monotonic()
+        try: s.due_filled = rows.due_fill(s.wid, 500) is None
         except Exception as x: runs_state.bump("errors"); print("worker: the schedules' rows were not filled: %s" % type(x).__name__, flush=True)
+        s.due_fill_at = time.monotonic() + pace.DRAIN_REST * (time.monotonic() - t)
 
     def slot_ran(s, aid, b, word, e, starts, at):
         """The slot a run fact b is of: its item's input.slot when the item is of this schedule, else the slot of its time"""

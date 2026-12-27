@@ -69,8 +69,8 @@ def grow(a, b):
         with As(w.app, OP) as x: x.execute("SELECT * FROM core_search_drain(500, 2000)")
     su.execute("VACUUM ANALYZE")
 
-GROWS = {"an old wording, from the newest back": "undoes one edit after another", "counts by field": "its answer is a count of the history", "sum over a folder": "its answer is a sum over the folder"}
-KNOWN = {"a step of a walk", "one kind of its facts", "newest facts", "ends of links", "last wording but one", "find a kind nobody has", "find words",
+GROWS = {"counts by field": "its answer is a count of the history", "sum over a folder": "its answer is a sum over the folder"}
+KNOWN = {"a step of a walk", "one kind of its facts", "newest facts", "ends of links", "find a kind nobody has", "find words",
          "find words nobody wrote", "find by a field", "search", "newest records", "a release that ends a record, looked at"}
 k = lambda: "k%d" % time.perf_counter_ns()
 def fresh(*folders): return mk(A, {"kind": "Card", "name": "new"}, *folders)

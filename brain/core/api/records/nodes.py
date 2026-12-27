@@ -12,6 +12,7 @@ from core.api.records import answer_size
 from core.api.records import budget
 from core.api.records import keys as records_keys
 from core.api.records import kinds as records_kinds
+from core.api.records import life
 from core.api.records import limits
 from core.api.records import writers
 from core.api.request import context
@@ -122,7 +123,7 @@ def node_bounds(nid, caller=None):
         return None, None
 
 
-HEAD = ("id", "rev", "by", "at", "can_change", "vouched", "ended")   # always answered: which node, at which rev, and its end
+HEAD = ("id", "rev", "by", "at", "can_change", "vouched", "ended", "now")   # always answered: which node, at which rev, its end and present
 
 
 def get_node(caller, nid, q=None):
@@ -142,7 +143,9 @@ def get_node(caller, nid, q=None):
     bytes    max_bytes (1..get_bytes, default get_bytes; the tool door: tool_get_bytes) counts the head and every piece (fit); left_out
              names each cut, with the cursor to read on, and comes on top."""
     n = _node_q(caller, nid, q)
-    with transaction.tx(caller) as c: d = _node_read(c, n)
+    with transaction.tx(caller) as c:
+        d = _node_read(c, n)
+        if d is not None: d["now"] = life.now_of(c, [nid]).get(str(nid))
     if d is None: raise errors.Fail(404, "not found", id=nid)
     return _node_done(n, d)
 
@@ -393,6 +396,10 @@ def get_nodes(caller, q=None):
             for k, i in enumerate(ids):
                 if k and time.monotonic() - t0 > NODES_SECONDS: break      # past NODES_SECONDS: the rest is not read
                 got[i] = _node_read(c, qs[i])
+        # the present of all of them in one statement: a row by key for each, not a read of each one's history
+        now = life.now_of(c, [i for i in got if got[i]])
+        for i in got:
+            if got[i]: got[i]["now"] = now.get(str(i))
     twice = {i for i in ids if sum(1 for j, _ in order if j == i) > 1}    # read once, answered under each of its keys
     for k, (i, ky) in enumerate(order):
         kb = answer_size.entry_bytes("key", ky) if keys else 0                      # the node's key, counted in its room

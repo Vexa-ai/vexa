@@ -2538,6 +2538,7 @@
           "links": {},
           "links_next": {},
           "meter": {},
+          "now": {},
           "rev": {},
           "vouched": {}
          },
@@ -2607,6 +2608,62 @@
          "required": [
           "id",
           "rev"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "success"
+     }
+    },
+    "x-auth": "required"
+   }
+  },
+  "/v1/node/{id}/now": {
+   "put": {
+    "operationId": "PUT /v1/node/{id}/now",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "checked": {},
+         "dry_run": {},
+         "expect": {},
+         "holds_until": {},
+         "pinned": {},
+         "replaced_by": {},
+         "request_id": {}
+        },
+        "required": [],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "id": {},
+          "now": {}
+         },
+         "required": [
+          "id",
+          "now"
          ],
          "type": "object"
         }
@@ -4095,7 +4152,7 @@
    ],
    "pins": {
     "H.at_readyz": "58b8466a69bd2e45",
-    "server.ready.readyz": "9f4273601de2a242"
+    "server.ready.readyz": "71f2111429999df7"
    }
   },
   "http main prefix /api/": {
@@ -4524,7 +4581,8 @@
     "body_next?",
     "fields_bytes?",
     "left_out?",
-    "ended?"
+    "ended?",
+    "now?"
    ],
    "pins": {
     "H.v_get_node": "46a342e7d604f6b3"
@@ -5607,6 +5665,41 @@
    ],
    "pins": {
     "H.v_edit_node": "a92f5bd19e143f32"
+   },
+   "query": [],
+   "status": [
+    200
+   ]
+  },
+  "http v1 PUT /v1/node/{id}/now": {
+   "arity": [
+    3
+   ],
+   "auth": "required",
+   "body": [
+    "pinned?",
+    "checked?",
+    "holds_until?",
+    "replaced_by?",
+    "request_id?",
+    "dry_run?",
+    "expect?"
+   ],
+   "call": "node",
+   "doors": [
+    "PUT /v1/node/{id}/now"
+   ],
+   "face": "http",
+   "methods": [
+    "PUT"
+   ],
+   "origin": "main",
+   "out": [
+    "id",
+    "now"
+   ],
+   "pins": {
+    "H.v_node_now": "f156275e7aa29385"
    },
    "query": [],
    "status": [

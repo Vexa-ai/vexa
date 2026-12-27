@@ -76,4 +76,15 @@ had = w.one("SELECT count(*) FROM consent_open WHERE who = %s", (E,))
 w.run(E, "SELECT core_erase_self(%s)", ("e" * 64,))
 C.add("an erase takes the person's open consents and the uses of theirs with it", had == 1 and check() == 0
       and w.one("SELECT count(*) FROM consent_open WHERE who = %s", (E,)) + w.one("SELECT count(*) FROM consent_used WHERE who = %s", (E,)) == 0, had)
-finish("consent_once", C, "a consent lets its own person into its own group once, before the fill, during it and after")
+
+# a database restored from a copy: the copy's transaction numbers lie ahead of this server's, so what is written here after the restore has
+# lower ones than the copy's older facts. The copy's facts are aged 30 days and given numbers far ahead; a consent written now must open.
+R = w.person(9996, "restored"); su.execute("ALTER TABLE fact DISABLE TRIGGER consent_open_add")
+su.execute("ALTER TABLE fact DISABLE TRIGGER USER")
+su.execute("UPDATE fact SET tx = (tx::text::bigint + 1000000)::text::xid8, at = at - interval '30 days' WHERE node <> %s", (R,))
+su.execute("ALTER TABLE fact ENABLE TRIGGER USER"); su.execute("ALTER TABLE fact DISABLE TRIGGER consent_open_add")
+consent(R, R, team); su.execute("ALTER TABLE fact ENABLE TRIGGER consent_open_add"); su.execute(RESTART); su.execute("DELETE FROM consent_open")
+while su.execute("SELECT core_consent_fill_more(1000)").fetchone()[0] is not None: pass
+C.add("on a database restored from a copy whose transaction numbers lie ahead, the fill still opens a consent written after the restore",
+      w.one("SELECT count(*) FROM consent_open WHERE who = %s", (R,)) == 1 and add(R) == "seen")
+finish("consent_once", C,"a consent lets its own person into its own group once, before the fill, during it and after")

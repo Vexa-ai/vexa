@@ -136,6 +136,27 @@
     {"as": "anna", "call": ["$plan"], "gives": null},
     {"as": "anna", "first": [["core_end", ["$plan", "done"], "?"]], "call": ["$plan"], "gives": "?"}
   ]},
+  "core_now_of": {"file": "records/life.sql", "takes": "ids uuid[]", "gives": "TABLE(node uuid, state smallint, checked_at timestamp with time zone, holds_until timestamp with time zone, replaced_by uuid, pinned boolean)", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": [["$plan"]], "gives": [{"node": "$plan", "state": 1, "pinned": false}]},
+    {"as": "eve", "call": [["$plan"]], "gives": []}
+  ]},
+  "core_pin": {"file": "records/life.sql", "takes": "n uuid, pin boolean", "gives": "void", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": ["$plan", true], "gives": null},
+    {"as": "eve", "call": ["$plan", true], "refuses": "42501"}
+  ]},
+  "core_checked": {"file": "records/life.sql", "takes": "n uuid", "gives": "void", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": ["$plan"], "gives": null},
+    {"as": "eve", "call": ["$plan"], "refuses": "42501"}
+  ]},
+  "core_holds_until": {"file": "records/life.sql", "takes": "n uuid, t timestamp with time zone", "gives": "void", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": ["$plan", "2030-01-01T00:00:00Z"], "gives": null},
+    {"as": "eve", "call": ["$plan", null], "refuses": "42501"}
+  ]},
+  "core_replaced_by": {"file": "records/life.sql", "takes": "n uuid, r uuid", "gives": "void", "by": "any", "refuses": ["22023", "42501"], "writes": [], "examples": [
+    {"as": "anna", "call": ["$plan", null], "gives": null},
+    {"as": "anna", "call": ["$plan", "$plan"], "refuses": "22023"},
+    {"as": "eve", "call": ["$plan", null], "refuses": "42501"}
+  ]},
   "core_lapse_due": {"file": "records/ends.sql", "takes": "lim integer", "gives": "TABLE(lapsed integer, next_due timestamp with time zone)", "by": "worker", "refuses": ["42501"], "writes": ["fact"], "examples": [
     {"as": "worker", "call": [500], "gives": [{"lapsed": 0}]},
     {"as": "anna", "call": [500], "refuses": "42501"}
@@ -337,10 +358,10 @@
     {"as": "olga", "call": ["$olga"], "gives": false}
   ]},
   "core_setting_defaults": {"file": "operating/settings.sql", "takes": "", "gives": "TABLE(key text, fallback jsonb)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [], "gives": [{"key": "worker_on", "fallback": true}, {"key": "broker_identity", "fallback": null}, {"key": "own_hosts", "fallback": []}, {"key": "operator_email", "fallback": null}, {"key": "runs_keep_days", "fallback": null}, {"key": "write_rules_enforce", "fallback": []}]}
+    {"as": "anna", "call": [], "gives": [{"key": "worker_on", "fallback": true}, {"key": "broker_identity", "fallback": null}, {"key": "own_hosts", "fallback": []}, {"key": "operator_email", "fallback": null}, {"key": "runs_keep_days", "fallback": null}, {"key": "write_rules_enforce", "fallback": []}, {"key": "one_setup", "fallback": true}, {"key": "fills_on", "fallback": false}, {"key": "lists_fill_on", "fallback": true}]}
   ]},
   "core_settings": {"file": "operating/settings.sql", "takes": "", "gives": "TABLE(key text, value jsonb, fallback jsonb)", "by": "any", "refuses": [], "writes": [], "examples": [
-    {"as": "anna", "call": [], "gives": [{"key": "broker_identity", "value": null, "fallback": null}, {"key": "operator_email", "value": "olga@example.test", "fallback": null}, {"key": "own_hosts", "value": null, "fallback": []}, {"key": "runs_keep_days", "value": null, "fallback": null}, {"key": "worker_on", "value": null, "fallback": true}, {"key": "write_rules_enforce", "value": null, "fallback": []}]}
+    {"as": "anna", "call": [], "gives": [{"key": "broker_identity", "value": null, "fallback": null}, {"key": "fills_on", "value": null, "fallback": false}, {"key": "lists_fill_on", "value": null, "fallback": true}, {"key": "one_setup", "value": null, "fallback": true}, {"key": "operator_email", "value": "olga@example.test", "fallback": null}, {"key": "own_hosts", "value": null, "fallback": []}, {"key": "runs_keep_days", "value": null, "fallback": null}, {"key": "worker_on", "value": null, "fallback": true}, {"key": "write_rules_enforce", "value": null, "fallback": []}]}
   ]},
   "core_setting_get": {"file": "operating/settings.sql", "takes": "k text", "gives": "jsonb", "by": "operator", "refuses": ["22023", "42501"], "writes": [], "examples": [
     {"as": "olga", "call": ["worker_on"], "gives": {"key": "worker_on", "value": true, "default": true}},
@@ -574,6 +595,7 @@
   "fact": {"read": true, "insert": ["body", "node", "source"], "update": [], "delete": false},
   "landed": {"read": true, "insert": [], "update": [], "delete": false},
   "landed_kind": {"read": true, "insert": [], "update": [], "delete": false},
+  "landed_name": {"read": true, "insert": [], "update": [], "delete": false},
   "link": {"read": true, "insert": ["dst", "kind", "src", "until"], "update": ["until"], "delete": true},
   "link_grant": {"read": true, "insert": [], "update": [], "delete": false},
   "meter": {"read": true, "insert": [], "update": [], "delete": false},

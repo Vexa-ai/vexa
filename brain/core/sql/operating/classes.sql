@@ -1,0 +1,71 @@
+-- The class of every table of the core, and how its rows end. tests/done_static.py refuses a CREATE TABLE in sql/ that has no row here.
+--   class  truth  what people and packages state: kept for good
+--          now    one row for each thing that holds now, replaced when it changes
+--          work   what the machine does: kept for a time
+--          made   derived from the others, and can be made again from them
+--   ends   never | with its record | with its transaction | after a term | made again
+-- Nothing reads it but the report (operating/report.sql, the class part): it decides nothing.
+SET ROLE core_owner;
+
+-- Its rows are constants: a step that adds a table replaces the whole function, so a step writes no row for it.
+CREATE FUNCTION core_table_class() RETURNS TABLE (name text, class text, ends text) LANGUAGE sql IMMUTABLE
+SET search_path = pg_catalog, pg_temp AS $$
+  SELECT * FROM (VALUES
+  ('node', 'truth', 'never'),
+  ('link', 'truth', 'never'),
+  ('link_member', 'truth', 'never'),
+  ('link_grant', 'truth', 'never'),
+  ('link_other', 'truth', 'never'),
+  ('fact', 'truth', 'never'),
+  ('core_reserved_source', 'now', 'never'),
+  ('closure', 'made', 'made again'),
+  ('core_creator', 'now', 'with its record'),
+  ('core_setting', 'now', 'never'),
+  ('node_end', 'made', 'made again'),
+  ('core_carry', 'work', 'after a term'),
+  ('core_operator_id', 'now', 'never'),
+  ('core_pass', 'work', 'after a term'),
+  ('core_declared_right', 'now', 'with its record'),
+  ('core_declared_node', 'now', 'with its record'),
+  ('core_sweeping', 'work', 'after a term'),
+  ('lapse_sweep', 'work', 'after a term'),
+  ('core_write_row', 'now', 'never'),
+  ('core_write_decision', 'now', 'never'),
+  ('durable_mark', 'work', 'after a term'),
+  ('core_worker_id', 'now', 'never'),
+  ('run', 'work', 'after a term'),
+  ('run_kept', 'work', 'after a term'),
+  ('landed', 'made', 'made again'),
+  ('landed_kind', 'made', 'made again'),
+  ('landed_decl', 'made', 'made again'),
+  ('landed_hold', 'made', 'made again'),
+  ('landed_name', 'made', 'made again'),       -- the names a package's Setups listed, kept while its row in landed stays
+  ('core_write_rule_yes', 'now', 'never'),
+  ('core_place', 'now', 'with its record'),
+  ('core_boxes', 'now', 'with its record'),
+  ('core_vouched', 'now', 'with its record'),
+  ('node_head', 'made', 'made again'),
+  ('head_fill_made', 'work', 'after a term'),
+  ('cgrant', 'made', 'made again'),
+  ('search_idx', 'made', 'made again'),
+  ('core_search_fill', 'now', 'never'),
+  ('search_pending', 'work', 'after a term'),
+  ('search_drain_at', 'now', 'never'),
+  ('sort_entry', 'made', 'made again'),
+  ('sort_kind', 'made', 'made again'),
+  ('queue_open', 'work', 'after a term'),
+  ('tool_session', 'work', 'after a term'),
+  ('meter', 'made', 'never'),
+  ('node_key', 'made', 'made again'),         -- an erase takes the row with the key record it is made from
+  ('node_rev', 'made', 'made again'),         -- an erase takes the row with the edit record it is made from
+  ('sort_key', 'made', 'made again'),         -- an erase takes a record's entries with the record
+  ('sort_key_fill', 'made', 'made again'),    -- the place of a fill; it holds no record
+  ('node_now', 'now', 'with its record'),     -- an erase takes the row with the record
+  ('node_hand', 'now', 'with its record'),    -- an erase takes the rows with the record
+  ('core_waits', 'work', 'with its transaction'),  -- the filing takes the row before its transaction ends
+  ('consent_open', 'made', 'made again'),          -- an erase takes a person's rows with the person
+  ('consent_used', 'work', 'after a term'),        -- uses older than eight days go
+  ('run_due', 'made', 'made again'),               -- made from the automations and their runs
+  ('run_stream', 'now', 'never')                   -- the stream a brain was last restored on
+  ) t(name, class, ends) $$;
+REVOKE ALL ON FUNCTION core_table_class() FROM PUBLIC;

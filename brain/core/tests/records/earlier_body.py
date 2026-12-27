@@ -10,7 +10,10 @@ record it reads: with prev, the whole body before (what the database writes), an
 5. A span whose hash fails: b NULL, never a body.
 6. A record deleted as the owner: below the gap b NULL, h NULL when the record that left r is gone; an old record r + 1 with prev answers.
 7. Audience: a stranger and a see-only reader get no answer; a change holder gets the body, directly, through a group and through a
-   collection's change grant; r 0, r above the current and r NULL get no answer."""
+   collection's change grant; r 0, r above the current and r NULL get no answer.
+8. The table of earlier texts: one row for each edit record that keeps its text, the same text, who, when and act; its check finds 0.
+9. With the edit records keeping no text (edit_fact_keeps_prev false), every earlier text still comes back, from the rows.
+10. An erase: no earlier text of what was erased is left, the tombstone's own edit included; the rows of a record that stays stay."""
 import hashlib, json, random
 from lib import *
 
@@ -96,6 +99,35 @@ C.add("...r 0, r above the current and r NULL get no answer", at(A, n2, 0) == []
 C.add("...core_app may run it, PUBLIC may not; core_span is core_rec's only",
       w.one("SELECT has_function_privilege('core_app', 'core_body_at(uuid, int)', 'execute')") and not w.one("SELECT has_function_privilege('public', 'core_body_at(uuid, int)', 'execute')")
       and not w.one("SELECT has_function_privilege('core_app', 'core_span(text, text)', 'execute')"))
+# 8. the table of earlier texts
+EDITS = "FROM fact f WHERE f.source = 'core' AND f.body->>'op' = 'node.edit' AND f.body ? 'prev'"
+same = w.one("SELECT count(*) FROM node_rev v JOIN fact f ON f.node = v.node AND f.source = 'core' AND f.body->>'op' = 'node.edit' "
+             "AND (f.body->>'rev')::int = v.rev WHERE v.prev = f.body->>'prev' AND (v.by, v.at, v.tx) = (f.by, f.at, f.tx)")
+C.add("8. one row for each edit record that keeps its text: the same text, who, when and act", same == w.one("SELECT count(*) " + EDITS)
+      and same == w.one("SELECT count(*) FROM node_rev"), (same, w.one("SELECT count(*) " + EDITS)))
+C.add("...and its check finds 0", w.one("SELECT core_node_rev_check()") == 0)
+
+# 9. the edit records keep no text
+su.execute("INSERT INTO core_setting (key, value) VALUES ('edit_fact_keeps_prev', 'false')")
+n9 = mk("v1"); edit(n9, "v2"); edit(n9, "v3")
+su.execute("DELETE FROM core_setting WHERE key = 'edit_fact_keeps_prev'")
+C.add("9. edit records with no text: every earlier text comes back from the rows",
+      w.one("SELECT count(*) FROM fact WHERE node = %s AND body ? 'prev'", (n9,)) == 0
+      and [at(A, n9, v) for v in (1, 2, 3)] == [[(t, H(t))] for t in ("v1", "v2", "v3")] and w.one("SELECT core_node_rev_check()") == 0)
+
+# 10. an erase (a brain with an operator: an erase takes nothing in one without)
+OP = w.person(9407, json.dumps({"kind": "Person", "name": "operator"})); su.execute("INSERT INTO core_operator_id (id) VALUES (%s)", (OP,))
+E = w.person(9406, json.dumps({"kind": "Person", "name": "erased"}))
+ne = w.run(E, "SELECT core_node_new('secret one')::text")[0][0]
+for t in ("secret two", "secret three"): w.run(E, "UPDATE node SET body = %s, rev = rev + 1 WHERE id = %s", (t, ne))
+w.run(E, "UPDATE node SET body = %s, rev = rev + 1 WHERE id = %s", (json.dumps({"kind": "Person", "name": "erased", "secret": 4}), E))
+kept = w.one("SELECT count(*) FROM node_rev WHERE node <> ALL (%s::uuid[])", ([E, ne],))
+before = w.one("SELECT count(*) FROM node_rev WHERE node = ANY (%s::uuid[])", ([E, ne],))
+w.run(E, "SELECT core_erase_self(%s)", ("hash-earlier-10",))
+C.add("10. an erase: no earlier text of what was erased is left, the tombstone's own edit included",
+      before == 3 and w.one("SELECT count(*) FROM node WHERE id = %s", (ne,)) == 0 and w.one("SELECT count(*) FROM node_rev WHERE node = ANY (%s::uuid[]) OR prev LIKE '%%secret%%'", ([E, ne],)) == 0, before)
+C.add("...the rows of the records that stay stay, and the check finds 0",
+      w.one("SELECT count(*) FROM node_rev") == kept and w.one("SELECT core_node_rev_check()") == 0)
 su.close(); app.close()
 finish("earlier_body", C, "earlier bodies: 1,000 span round trips exact; chains of prev records, mixed and broken chains answer the body or no text, never a wrong one; only change holders read them",
        {"span_round_trips": 1000, "span_wrong": bad}, "core/sql; span-shaped records written as core_rec by the test with the record trigger off; a record deleted as the stand's superuser")

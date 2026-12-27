@@ -74,11 +74,20 @@ had, could = held(moved), rights(moved, people)
 for n, sha in [s for s in ledger() if s[0] > FIRST]:
     with open(os.path.join(REPO, "core", "sql", "steps", "%d.sql" % n)) as f:
         psql("BEGIN; SET LOCAL lock_timeout = '5s';\n" + f.read() + "\n;RESET ROLE; COMMIT;", db=MOVED)
+moved.su.execute("INSERT INTO core_setting (key, value) VALUES ('fills_on', 'true')")   # as the new brain of the tests has it
 
+# right after the steps, before any fill has run: no list takes the order index for complete, and a list answers as the records say
+by_pages = lambda p: [r[0] for r in moved.run(p, """SELECT id::text FROM core_find_sorted('Note', NULL, NULL, NULL, NULL, NULL, false, 'pages',
+    NULL, NULL, NULL, NULL, true, 5000, 5000)""")]
+truth = lambda p: [r[0] for r in moved.run_owner(p, """SELECT id::text FROM node WHERE b2_json(body) ->> 'kind' = 'Note' AND core_may_see(id)
+    AND NOT EXISTS (SELECT 1 FROM node_end e WHERE e.node = id) ORDER BY (b2_json(body) ->> 'pages')::numeric, seq""")]
+C.add("4 right after the steps the lists read no index as complete and answer as the records say",
+      not moved.one("SELECT core_sort_key_begun()") and not moved.one("SELECT complete FROM core_prepared() WHERE name = 'sort_key'")
+      and all(by_pages(p) == truth(p) for p in people[:3]), [len(by_pages(p)) for p in people[:3]])
 bare = moved.one("SELECT count(*) FROM node n WHERE NOT EXISTS (SELECT 1 FROM node_head h WHERE h.node = n.id)")
 C.add("4 a read by kind finds the records that have no head yet", bare > 0 and not moved.rows('''SELECT id, b2_json(body) ->> 'kind', octet_length(body), at, seq FROM node
     EXCEPT SELECT node, kind, bytes, at, seq FROM record_head''') and moved.one("SELECT count(*) FROM record_head") == moved.one("SELECT count(*) FROM node"), "%d without" % bare)
-off = {n: moved.run_owner(people[0], "SELECT prepared_difference(%s)", (n,))[0][0] for (n,) in moved.rows("SELECT name FROM prepared")}
+off = {n: moved.run_owner(people[0], "SELECT prepared_difference(%s)", (n,))[0][0] for (n,) in moved.rows("SELECT name FROM core_prepared()")}
 C.add("4 every table made from the truth is what the truth says", not any(off.values()), off)
 heads = lambda: rows(moved, "node_head"); had_heads = heads(); drain = lambda: moved.run(None, "SELECT * FROM core_search_drain(200, 10000)")
 state = lambda: moved.rows("SELECT running, filled, made, \"left\" FROM core_head_fill_state()")[0]
@@ -92,7 +101,7 @@ moved.run_owner(None, "SELECT core_head_fill_more(0)")
 C.add("4 a call that comes with no time left still brings it to its end", state() == (True, True, bare, 0), state())
 moved.su.execute("SELECT core_head_fill_undo()")
 C.add("4 its way back takes what it wrote and nothing else", heads() == had_heads and state() == (False, False, 0, bare)
-      and moved.one("SELECT count(*) FROM sort_kind") == 0 and moved.one("SELECT count(*) FROM sort_entry") == 0, state())
+      and moved.one("SELECT count(*) FROM sort_kind") == 0 and moved.one("SELECT count(DISTINCT (node, field)) FROM sort_key WHERE field <> ''") == 0, state())
 big = [r[0] for r in moved.rows("SELECT n.id FROM node n WHERE NOT EXISTS (SELECT 1 FROM node_head h WHERE h.node = n.id) ORDER BY n.id LIMIT 6")]
 bodies = {i: moved.one("SELECT body FROM node WHERE id = %s", (i,)) for i in big}
 moved.su.execute("ALTER TABLE node DISABLE TRIGGER USER")
@@ -104,7 +113,7 @@ moved.su.execute("ALTER TABLE node ENABLE TRIGGER USER"); moved.su.execute("SELE
 moved.su.execute("SELECT core_head_fill_start()"); drain()
 C.add("4 filled, it says so", state() == (True, True, bare, 0), state())
 moved.su.execute("SELECT core_head_fill_stop()")
-C.add("4 what was not filled is filled", moved.one("SELECT core_heads_filled()") and moved.one("SELECT bool_and(complete) FROM prepared") and moved.one("SELECT count(*) FROM sort_entry") == 40, moved.one("SELECT count(*) FROM sort_entry"))
+C.add("4 what was not filled is filled", moved.one("SELECT core_heads_filled()") and moved.one("SELECT bool_and(complete) FROM core_prepared()") and moved.one("SELECT count(DISTINCT (node, field)) FROM sort_key WHERE field <> ''") == 40, moved.one("SELECT count(DISTINCT (node, field)) FROM sort_key WHERE field <> ''"))
 
 with open(os.path.join(REPO, "core", "sql", "steps", "leftovers")) as f: left = [l.strip().split(None, 2) for l in f if l.strip() and l[0] != "#"]
 kept = [name for _, what, name in left if what == "table"]
@@ -126,6 +135,6 @@ for t in had: C.add("3 every %s is unchanged" % t, had[t] == has[t], "%d rows" %
 C.add("3 nobody sees or may change more or less than before", could == rights(moved, people), "%d answers" % sum(len(v) for v in could.values()))
 late = moved.node(people[1], 300, json.dumps({"kind": "Note", "name": "after", "pages": 7}))
 moved.must(people[1], "UPDATE node SET body = %s, rev = 2 WHERE id = %s", (json.dumps({"kind": "Note", "name": "after", "pages": 8}), late))
-C.add("5 it is written to as before", moved.one("SELECT x FROM sort_entry WHERE node = %s", (late,)) == 8
+C.add("5 it is written to as before", moved.one("SELECT DISTINCT x FROM sort_key WHERE node = %s AND field <> ''", (late,)) == 8
       and [r[0] for r in moved.run(people[1], "SELECT id::text FROM core_find('Note', 'after', NULL, NULL, NULL, NULL, false, NULL, false, 9, 99)") if r[0]] == [late])
 finish("steps", C, "a brain that moved step by step is the same as a new one")
