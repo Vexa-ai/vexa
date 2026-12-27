@@ -473,8 +473,9 @@ class Triggers:
 
     def first_window(s):
         """the first window of a process: from the kept place (a transaction, and the last fact id read of it where a window ended inside
-        it), else from now"""
+        it), else from now; a brain restored from a copy is found first, so that the copy's history never comes as news (core_stream_restored)"""
         lo, t = changes.mark(s.op); p, frm = s.kept_at()
+        if rows.restored(s.wid, p): print("worker: this brain was restored from a copy; its history is kept out of the stream", flush=True)
         if p and int(p) <= int(lo): return {"lo": p, "frm": frm, "t": t, "hi": None}
         return {"lo": lo, "frm": 0, "t": t, "hi": None}
 
@@ -551,14 +552,14 @@ class Triggers:
         """fire() refused for now on the event k = (event id, run_as) -> True when it has now been refused FIRE_BUSY_TRIES turns running
         and for FIRE_BUSY_S since its first refusal: the automation it was matching (every automation left that the event could fire, when the read
         refused was the event's own node, which they share) gets a run filed as refused by the core, and the event is fired again at once without it.
-        Else False, and the event is fired again on the next turn. So an overload of seconds loses no event, and one read that is always past
-        its bound keeps the stream back a bounded time, not for good."""
-        if not errors.for_now(f): return False
+        Else False, and the event is fired again on the next turn. Only a read cut off at its own bound is ever left out, and only past
+        FIRE_BOUND_S, the longest a release holds its locks: one that waits for a lock or a busy database waits until it answers."""
+        if not errors.for_now(f) or (getattr(f, "extra", None) or {}).get("reason") != "bound": return False
         now = time.monotonic()
         b = s.fire_busy.setdefault(k, {"n": 0, "since": now, "skip": set()})
         b["n"] += 1
         a = s.firing
-        if b["n"] < runs_state.FIRE_BUSY_TRIES or now - b["since"] < runs_state.FIRE_BUSY_S or a is None or a["id"] in b["skip"]: return False
+        if b["n"] < runs_state.FIRE_BUSY_TRIES or now - b["since"] < max(runs_state.FIRE_BUSY_S, runs_state.FIRE_BOUND_S) or a is None or a["id"] in b["skip"]: return False
         # the event's node is shared: every automation left that the event itself does not rule out (before_node), never one it could not fire
         left = [x for x in autos if x["id"] not in b["skip"] and Triggers.before_node(s, x, ev)] if s.firing_node else [a]
         b["n"] = 0

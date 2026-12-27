@@ -27,7 +27,8 @@ BEGIN
              CASE WHEN f.source = 'core' AND f.body ? 'lapsed' THEN public.core_lapse_seen(f.node, f.body) ELSE false END AS ls
         FROM public.fact f
        WHERE f.tx >= lo::text::xid8 AND f.tx < hi::text::xid8 AND f.id > coalesce(after, 0)
-         AND (nodes IS NULL OR f.node = ANY (nodes))),
+         AND (nodes IS NULL OR f.node = ANY (nodes))
+         AND NOT public.core_stream_before(f.id, f.tx)),
     v AS MATERIALIZED (SELECT a.id, a.chg FROM public.core_access(ARRAY(SELECT DISTINCT w.node FROM w)) a),
     k AS MATERIALIZED (
       SELECT w.id, w.node FROM w LEFT JOIN v ON v.id = w.node WHERE (v.id IS NOT NULL AND (v.chg OR NOT w.co)) OR w.ls   -- a holder's lapse half
@@ -97,7 +98,8 @@ BEGIN
              CASE WHEN f.source = 'core' AND f.body ? 'lapsed' THEN public.core_lapse_seen(f.node, f.body) ELSE false END AS ls
         FROM public.fact f
        WHERE f.tx = lo::text::xid8 AND f.id > coalesce(after, 0) AND f.id <= upto
-         AND (nodes IS NULL OR f.node = ANY (nodes))),
+         AND (nodes IS NULL OR f.node = ANY (nodes))
+         AND NOT public.core_stream_before(f.id, f.tx)),
     v AS MATERIALIZED (SELECT a.id, a.chg FROM public.core_access(ARRAY(SELECT DISTINCT w.node FROM w)) a),
     k AS MATERIALIZED (
       SELECT w.id, w.node FROM w LEFT JOIN v ON v.id = w.node WHERE (v.id IS NOT NULL AND (v.chg OR NOT w.co)) OR w.ls   -- as core_stream

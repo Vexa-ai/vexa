@@ -30,6 +30,7 @@ work/
   README.md            this page
   queue.sql            what is there to do, and who has taken it
   runs.sql             the runs of automations: each once, and what is kept of them
+  due.sql              when a schedule is due, kept as a row; a copy's history kept out of the stream after a restore
   worker.sql           who the worker is, and what only it may write
   agent-sessions.sql   what is this agent doing now
   limits.sql           how much may be used, and how much is

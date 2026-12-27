@@ -295,6 +295,28 @@
     {"as": "worker", "call": [100], "gives": 0},
     {"as": "olga", "call": [100], "refuses": "42501"}
   ]},
+  "core_run_due": {"file": "work/due.sql", "takes": "automation uuid, schedule jsonb, made timestamp with time zone", "gives": "TABLE(since timestamp with time zone, slot bigint)", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": ["$note", {"every": 60}, "2026-12-26T00:00:00Z"], "gives": [{"since": "?", "slot": null}]},
+    {"as": "olga", "call": ["$note", {"every": 60}, "2026-12-26T00:00:00Z"], "refuses": "42501"}
+  ]},
+  "core_run_due_queued": {"file": "work/due.sql", "takes": "automation uuid, slot bigint", "gives": "void", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": ["$note", 1], "gives": null},
+    {"as": "olga", "call": ["$note", 1], "refuses": "42501"}
+  ]},
+  "core_run_due_fill_more": {"file": "work/due.sql", "takes": "lim integer", "gives": "integer", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": [100], "gives": "?"},
+    {"as": "olga", "call": [100], "refuses": "42501"}
+  ]},
+  "core_run_kept_at": {"file": "work/due.sql", "takes": "node uuid, slot text", "gives": "TABLE(id bigint, body jsonb, by uuid, at timestamp with time zone)", "by": "worker", "refuses": [], "writes": [], "examples": [
+    {"as": "worker", "call": ["$note", "run"], "gives": []},
+    {"as": "olga", "call": ["$note", "run"], "gives": []}
+  ]},
+  "core_run_newer": {"file": "work/due.sql", "takes": "node uuid, event bigint, kinds text[]", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "olga", "call": ["$note", 0, null], "gives": "?"}
+  ]},
+  "core_stream_restored": {"file": "work/due.sql", "takes": "place numeric", "gives": "boolean", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "olga", "call": [null], "refuses": "42501"}
+  ]},
   "core_erase_hooks": {"file": "records/erase.sql", "takes": "", "gives": "TABLE(node uuid, hook text)", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "anna", "call": [], "gives": []}
   ]},

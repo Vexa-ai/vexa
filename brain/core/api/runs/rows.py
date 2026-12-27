@@ -69,6 +69,37 @@ def newest_of(wid, automation, lim=50):
     return [{"id": str(i), "body": b or {}, "said": s or {}} for i, b, s in rs]
 
 
+def due(wid, automation, schedule, made):
+    """The schedule's row, made or changed (work/due.sql) -> (since, newest slot queued or None)"""
+    return asked(wid, lambda c: c.execute("SELECT since, slot FROM core_run_due(%s, %s::jsonb, %s)", (automation, json.dumps(schedule), made)).fetchone())
+
+
+def due_queued(wid, automation, slot):
+    """The schedule's row keeps the newest slot queued"""
+    asked(wid, lambda c: c.execute("SELECT core_run_due_queued(%s, %s)", (automation, slot)))
+
+
+def due_fill(wid, lim):
+    """At most lim schedules get their row -> how many; 0 when none is left"""
+    return asked(wid, lambda c: c.execute("SELECT core_run_due_fill_more(%s)", (lim,)).fetchone()[0])
+
+
+def kept_at(wid, node, slot):
+    """What the worker said about node under one slot of run_kept, by its key -> {id, body, source, by, at}, or None"""
+    r = asked(wid, lambda c: c.execute("SELECT id, body, by, at FROM core_run_kept_at(%s, %s)", (node, slot)).fetchone())
+    return {"id": r[0], "body": r[1], "source": "worker", "by": str(r[2]), "at": r[3].isoformat()} if r else None
+
+
+def newer(op, node, event, kinds=None):
+    """Whether node has a fact of those kinds written after the event and not in the event's own transaction, as op sees it"""
+    with transaction.tx(op) as c: return c.execute("SELECT core_run_newer(%s, %s, %s)", (node, event, kinds)).fetchone()[0]
+
+
+def restored(wid, place):
+    """Whether this brain was found restored from a copy just now, before the stream is read from the kept place (work/due.sql)"""
+    return asked(wid, lambda c: c.execute("SELECT core_stream_restored(%s::numeric)", (place,)).fetchone()[0])
+
+
 def let_go(wid, lim):
     """Lets go at most lim runs that ended longer ago than the term an operator set (runs_keep_days) -> how many. No term set: none"""
     with transaction.tx(wid) as c: return c.execute("SELECT core_runs_end(%s)", (lim,)).fetchone()[0]

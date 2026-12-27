@@ -173,7 +173,8 @@ class Queue:
 
     def run_one(s, c):
         """One claimed item. While the core is busy and no step of the run has begun, it is tried again after each pause of BUSY_WAITS, by
-        the runner that has its key, so the items of one key keep their order; after the last pause it is filed as failed. Once the lease
+        the runner that has its key, so the items of one key keep their order; after the last pause it goes back to the queue, to be taken
+        again, unless its read was cut off at its own bound, when it is filed as failed: a busy database drops no run. Once the lease
         is lost it is left to the run that has the item now, which files what happened. Within BUSY_CUT_S of an item that went through
         every pause of BUSY_WAITS before its first step and was still busy (not cut off at its own bound), the core is taken as overloaded:
         an item gets only the first BUSY_STEP pauses, so the runners do not all sleep."""
@@ -184,7 +185,11 @@ class Queue:
                 runs_state.bump("retried")
                 if not s.pause(wait): raise
                 if runs_steps.lease_lost(): return
-        s.run_once(c, last=True, full=waits is runs_state.BUSY_WAITS)
+        try: s.run_once(c, last=True)
+        except NotBegun:
+            if waits is runs_state.BUSY_WAITS: s.busy_cut_till = time.monotonic() + runs_state.BUSY_CUT_S
+            print("worker: the core was busy past every pause before a run began: it goes back to the queue", flush=True)
+            raise
 
     def pause(s, wait):
         """Sleeps wait seconds, unless the process stops -> False when it stops."""
@@ -192,9 +197,9 @@ class Queue:
         while time.monotonic() < till and not s.stop: time.sleep(0.1)
         return not s.stop
 
-    def run_once(s, c, last=False, full=False):
+    def run_once(s, c, last=False):
         """One claimed item: guard, run, done. An unexpected error ends the item as failed, so no item is claimed and failed for ever. The
-        core busy before the first step: NotBegun, unless this is the last try."""
+        core busy before the first step: NotBegun, unless this is the last try and the read was cut off at its own bound."""
         context.AGENT.v = "worker"
         item, lease = c["item"], c["lease"]
         # for the run fact (last_run)
@@ -217,9 +222,8 @@ class Queue:
                     res = s.run(item, ib)
             except Exception as e:
                 busy = isinstance(e, errors.Fail) and errors.for_now(e)
-                if busy and not (last or item in s.begun): raise NotBegun from e
-                if busy and full and item not in s.begun and (getattr(e, "extra", None) or {}).get("reason") != "bound":
-                    s.busy_cut_till = time.monotonic() + runs_state.BUSY_CUT_S   # the core itself busy past every pause: the next items wait less
+                cut = (getattr(e, "extra", None) or {}).get("reason") == "bound"
+                if busy and not (item in s.begun or (last and cut)): raise NotBegun from e
                 runs_state.bump("errors"); runs_state.bump("failed"); traceback.print_exc()
                 res = {"failed": outcomes.BUSY % e.status if busy else "internal error (%s)" % type(e).__name__}
                 # with the lease lost, the run that holds the item now files what happened
@@ -330,10 +334,9 @@ class Queue:
             for k, (ev, it, b, ib) in last.items():
                 if b.get("state") != "refused" or b.get("reason") != word or "/again-" in ib["trigger"] or "/next-" in ib["trigger"]: continue
                 t = triggers.trigger_of(a, ib.get("input"))
-                fs = (records_nodes.node_or_none(s.op, k, [t["fact_kind"]] if t.get("on") == "fact" and t.get("fact_kind") else None) or {}).get("facts") or []
                 # The node has a newer fact, perhaps one no run tells of (a false `when` writes none). Its newest fact is the input now,
-                # never this one.
-                if any(isinstance(f.get("id"), int) and f["id"] > ev for f in fs): continue
+                # never this one. A fact written in the event's own transaction is part of the event, not newer.
+                if rows.newer(s.op, k, ev, [t["fact_kind"]] if t.get("on") == "fact" and t.get("fact_kind") else None): continue
                 ch = ib.get("chain") if runs_chain.valid_chain(ib.get("chain")) else s.fresh("again:%s" % it, s.op)
                 s.enqueue(a, "%s/again-%d-%d" % (ib["trigger"], runs_state.AGAIN[1], gen), ib.get("input") or {}, ib.get("depth") or 1, ch); n += 1
         runs_state.AGAIN[0] = gen

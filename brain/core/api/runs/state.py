@@ -115,6 +115,7 @@ LOCK_BUSY_S = 110.0   # until when a run's write is begun again while another wr
 BUSY_CUT_S = 60.0   # after an item busy past its last pause, how long the next items get only the first BUSY_STEP pauses (tuning)
 LIST_BUSY_TRIES = 8   # a minute apart, across slots: how often a schedule's listing may be refused for now before it is said as refused (tuning)
 FIRE_BUSY_S = 60.0   # and how long since its first refusal, at least, so an overload of seconds loses no event (tuning)
+FIRE_BOUND_S = 85.0   # a read cut off at its bound is left out only past this: the longest a release holds its locks (55 s, request/time_bound.py) and one bound more (tuning)
 FIRE_BUSY_TRIES = 8   # turns running that an event may be refused for now for one automation before that automation's run is filed as refused (tuning)
 HANDED = object()   # claim_one's answer for an item handed to the runner that holds its order key
 LEAVE_S = 12.0   # from SIGTERM to the process's end at most; the pod has 15 s (a grace of 20 s less the 5 s preStop) (tuning)

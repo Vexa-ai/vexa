@@ -57,7 +57,31 @@ def _queue(wid, automation, body):
     return not made[0].get("existing")
 
 
-RUNS = {"queue": _queue, "read": lambda wid, op, item: _module("records/nodes").node_or_none(op, item), "noted": lambda wid, item: None,
+class _Due:
+    """run_due, kept in memory: since moves only when the schedule changes"""
+    rows: dict = {}
+    @staticmethod
+    def due(wid, automation, schedule, made):
+        import datetime
+        at = datetime.datetime.fromisoformat(str(made).replace("Z", "+00:00")) if made else datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+        r = _Due.rows.get(automation)
+        if not r or r[0] != schedule: r = _Due.rows[automation] = [schedule, at, None]
+        return r[1], r[2]
+    @staticmethod
+    def queued(wid, automation, slot):
+        r = _Due.rows.get(automation)
+        if r: r[2] = slot if r[2] is None else max(r[2], slot)
+
+
+def _newer(op, node, event, kinds=None):
+    """a fact of the node newer than the event, as op sees it; the stand-in has no transactions, so any newer one counts"""
+    fs = (_module("records/nodes").node_or_none(op, node, kinds) or {}).get("facts") or []
+    return any(isinstance(f.get("id"), int) and f["id"] > event for f in fs)
+
+
+RUNS = {"due": _Due.due, "due_queued": _Due.queued, "due_fill": lambda wid, lim: 0, "kept_at": lambda wid, node, slot: None,
+        "newer": _newer, "restored": lambda wid, place: False,
+        "queue": _queue, "read": lambda wid, op, item: _module("records/nodes").node_or_none(op, item), "noted": lambda wid, item: None,
         "newest_of": lambda wid, automation, lim=50: [], "let_go": lambda wid, lim: 0}
 
 
@@ -103,6 +127,7 @@ def stand_in(fake):
                     _put(module, name, _live(fake, part, given, real))
                 elif hasattr(there, given):
                     _put(module, name, getattr(there, given))
+    _Due.rows.clear()
     for name, value in RUNS.items(): _put(_module("runs/rows"), name, getattr(getattr(fake, "flow", None), name, value))
     if hasattr(fake, "psycopg"):      # the driver's errors, as the test's own
         for name, module in list(sys.modules.items()):

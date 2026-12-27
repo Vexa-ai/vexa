@@ -3,7 +3,7 @@ schedule. Run for real in the worker (Queue.run_held, guard, run, step, schedule
 
   before   the item, its automation, the identity, the trigger's node or fact: the run waits and begins later, and is neither refused nor
            failed; the items of one key keep their order; a process that stops gives the item back; a lost lease leaves it to the run that
-           holds it; busy past the last pause, it says so
+           holds it; busy past the last pause, it goes back to the queue; cut off at its own bound, it says so
   end      the item's end refused for now: asked again, so the run is not made twice
   step     a step's own reads, a hop included: the step is run again, and writes once
   locks    a step's write while a release of packages keeps the brain-wide locks: made again until it is taken, once
@@ -182,20 +182,18 @@ check("before: an automation not loaded here, and the list refused for now", [x[
 
 st, w = world([NOTE]); c = item(st); st.busy = {CARD: 99}
 with quiet(): w.run_held(c, None)
-check("before: busy past the last pause: it ends as failed, said once, and is not claimed for ever", [x["state"] for x in st.runs()] == ["failed"] and len(st.done) == 1
-      and "failed" in st.done[0][1] and st.log == [], (st.runs(), st.done))
-check("before: ...and it says the core refused it for now, not an internal error", st.done[0][1]["failed"] == outcomes.BUSY % 503
-      and st.runs()[0].get("reason") == "core refused", (st.done, st.runs()))
+check("before: busy past the last pause: it goes back to the queue, neither failed nor refused, and nothing is said", st.runs() == [] and st.done == []
+      and st.back == [c["item"]] and st.log == [], (st.runs(), st.done, st.back))
 
 # right after an item busy past its last pause, the next gets only the first BUSY_STEP pauses: the runners do not all sleep a minute each
 st, w = world([NOTE]); st.busy = {CARD: 99}
 with quiet(): w.run_held(item(st), None)
-st.busy = {CARD: state.BUSY_STEP + 1}
-with quiet(): w.run_held(item(st), None)
-check("overload: after an item busy past its last pause, the next one gets only the first pauses", [x["state"] for x in st.runs()] == ["failed", "failed"], st.runs())
+st.busy = {CARD: state.BUSY_STEP + 1}; c = item(st)
+with quiet(): w.run_held(c, None)
+check("overload: after an item busy past its last pause, the next one gets only the first pauses, and goes back too", st.runs() == [] and c["item"] in st.back, (st.runs(), st.back))
 w.busy_cut_till = 0.0; st.busy = {CARD: state.BUSY_STEP + 1}
 with quiet(): w.run_held(item(st), None)
-check("overload: ...and once that has passed, every pause again", [x["state"] for x in st.runs()] == ["failed", "failed", "done"], st.runs())
+check("overload: ...and once that has passed, every pause again", [x["state"] for x in st.runs()] == ["done"], st.runs())
 
 st, w = world([NOTE]); st.busy = {CARD: 99}; real_r = st.refuse
 def bound(nid):

@@ -19,6 +19,7 @@ from core.api.request import context
 from core.api.request import errors
 from core.api.runs import loading
 from core.api.runs import outcomes
+from core.api.runs import rows
 from core.api.runs import state as runs_state
 from core.api.runs import step_values
 from core.api.runs import steps as runs_steps
@@ -249,8 +250,11 @@ class MappingSteps:
 
     def kept_cursor(s, aid, mid, node):
         """next.resume: the cursor fact the worker kept on the automation for this for_each node and mapping, in one read. Its kind names
-        both (resume_kind), so the newest fact of that kind is the one, however many other nodes' slots came between."""
-        try: n = records_nodes.get_node(s.hand(str(aid)), str(aid), {"facts_limit": ["1"], "fact_kinds": [outcomes.resume_kind(node, mid)]}) or {}
+        both (resume_kind), so the newest fact of that kind is the one, however many other nodes' slots came between. Read by its key first."""
+        try:
+            f = rows.kept_at(s.wid, str(aid), outcomes.resume_kind(node, mid))
+            if f and isinstance(f["body"], dict) and f["body"].get("mapping") == mid and f["body"].get("node") == node: return f
+            n = records_nodes.get_node(s.hand(str(aid)), str(aid), {"facts_limit": ["1"], "fact_kinds": [outcomes.resume_kind(node, mid)]}) or {}
         except errors.Fail as x:
             errors.raise_busy(x)   # not read now is not "none kept", which would start from the first piece again
             return None

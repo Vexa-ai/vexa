@@ -21,6 +21,7 @@ access/joining.sql
 access/consent.sql
 work/worker.sql
 work/runs.sql
+work/due.sql
 access/lost-rights.sql
 records/erase.sql
 access/saved.sql

@@ -184,16 +184,20 @@ for what in ("scope", "collection", "holders", "declarations"):
 once("a grant trigger, nothing refused", Core(SCOPE, PERSONAL), 0)
 for what in ("scope", "collection", "grant", "declarations"):
     once("fire: a grant trigger, its %s refused for now" % what, Core(SCOPE, PERSONAL, **{what: [busy()]}), 1)
-# a read that is always past its bound holds the stream back a bounded number of turns, never for good: the automation's run is filed as
-# refused by the core, and the stream goes on
+# a read that waits for a lock waits as long as the lock is held. One that is always past its bound holds the stream back a bounded number
+# of turns, never for good: the automation's run is filed as refused by the core, and the stream goes on
 TRIES = getattr(state, "FIRE_BUSY_TRIES", 8)
 # a short overload loses no event: many more turns than FIRE_BUSY_TRIES within FIRE_BUSY_S, then the read answers again
 brief = Core(scope=[busy() for _ in range(3 * TRIES)]); w = started(brief); n = turns(w, 3 * TRIES + 4)
 check("fire: refused for now many turns within FIRE_BUSY_S: nothing is filed as refused, and each card is queued once it answers",
       brief.items == ["work:%s/create/%d" % (AUTO, i) for i in (7, 8)] and brief.runs == [], {"queued": brief.items, "runs": brief.runs, "failed turns": n})
-state.FIRE_BUSY_S = 0.0   # below: only the turns count
-stuck = Core(scope=[busy() for _ in range(4 * TRIES)]); w = started(stuck); n = turns(w, 3 * TRIES)
-check("fire: a scope always refused for now: each event is left after FIRE_BUSY_TRIES turns, filed as refused, and the place moves on",
+state.FIRE_BUSY_S = state.FIRE_BOUND_S = 0.0   # below: only the turns count
+locked = Core(scope=[Fail(503, "lock", reason="lock_wait") for _ in range(4 * TRIES)]); w = started(locked); n = turns(w, 3 * TRIES)
+check("fire: a scope that waits for a lock is never left out, however many turns: nothing is filed, and the place stays",
+      locked.items == [] and locked.runs == [] and n == 3 * TRIES, {"queued": locked.items, "runs": locked.runs, "failed turns": n})
+cut = lambda: Fail(503, "the transaction ran past the bound", reason="bound")
+stuck = Core(scope=[cut() for _ in range(4 * TRIES)]); w = started(stuck); n = turns(w, 3 * TRIES)
+check("fire: a scope always cut off at its bound: each event is left after FIRE_BUSY_TRIES turns, filed as refused, and the place moves on",
       stuck.items == [] and stuck.places[-1] == "200" and n == 2 * (TRIES - 1) and [r["state"] for r in stuck.runs] == ["refused", "refused"]
       and all(r.get("reason") == "core refused" for r in stuck.runs), {"queued": stuck.items, "places": stuck.places, "failed turns": n, "runs": stuck.runs})
 # the event's own node refused past its last try: only the automations the event could fire are filed, never one it rules out itself
@@ -203,7 +207,7 @@ on = lambda i, t: {"id": u(i), "rev": 1, "body": {"kind": "Automation", "trigger
 can, cannot, fact = on(0xB1, {"on": "create", "kind": "Card"}), on(0xB2, {"on": "change", "kind": "Card"}), on(0xB3, {"on": "fact", "fact_kind": "note", "kind": "Card"})
 ev = {"id": 9, "node": CARD, "source": "core", "by": None, "body": {"op": "node.create"}}
 w.firing, w.firing_node = can, True
-got = [w.busy_past((9, ME), ME, ev, busy(), [can, cannot, fact]) for _ in range(TRIES)]
+got = [w.busy_past((9, ME), ME, ev, cut(), [can, cannot, fact]) for _ in range(TRIES)]
 check("fire: a shared node refused past its last try files only the automations the event could fire (not a change or a fact trigger)",
       got[-1] is True and filed == [can["id"]], {"filed": filed, "got": got})
 gone = Core(card=[Fail(404), Fail(404)]); w = started(gone); n = turns(w)

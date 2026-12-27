@@ -16,20 +16,24 @@ from core.api.records import nodes as records_nodes
 from core.api.runs import loading
 from core.api.runs import outcomes
 from core.api.runs import repeat
+from core.api.runs import rows
 from core.api.runs import steps as runs_steps
 from core.api.runs import triggers
 
 class RequestSteps:
 
     def kept_cursor_value(s, aid, mid, keep, nxt, item):
-        """The kept cursor a request with this mapping goes on from; MISSING when none is kept"""
+        """The kept cursor a request with this mapping goes on from; MISSING when none is kept. It is read by its key (run_kept), however
+        many other places the automation keeps; one kept as a fact before that table is looked for among the newest facts"""
         if not mid: return paths.MISSING
         if keep:   # next.resume: the cursor the last slot left for this node
             f = s.kept_cursor(aid, mid, keep)
         elif nxt:   # next: the place this work item reached, kept per item, so an item claimed again goes on from there
-            f = s.newest(aid, "cursor", lambda f: f["source"] == "worker" and f["body"].get("mapping") == mid and f["body"].get("item") == str(item))
+            f = rows.kept_at(s.wid, aid, "cursor %s %s" % (mid, item)) or s.newest(
+                aid, "cursor", lambda f: f["source"] == "worker" and f["body"].get("mapping") == mid and f["body"].get("item") == str(item))
         else:
-            f = s.newest(aid, "cursor", lambda f: f["source"] == "worker" and f["body"].get("mapping") == mid and "item" not in f["body"])
+            f = rows.kept_at(s.wid, aid, "cursor %s" % mid) or s.newest(
+                aid, "cursor", lambda f: f["source"] == "worker" and f["body"].get("mapping") == mid and "item" not in f["body"])
         return f["body"]["value"] if f else paths.MISSING
 
     def request(s, i, st, ctx, ab, aid, item, cause):

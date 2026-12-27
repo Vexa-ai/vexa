@@ -33,10 +33,9 @@ def slot_at(t, x):
     return d[2] if d else None
 
 
-def made_after(a, at):
-    """the automation's current revision was written after `at`"""
-    made = clock.epoch(a.get("at"))
-    return made is not None and made > at
+def schedule_of(t):
+    """the part of a schedule trigger that says when it is due; the same as core_run_schedule"""
+    return {k: t[k] for k in ("every", "daily", "zone", "days") if k in t}
 
 
 def tick(w):
@@ -81,6 +80,7 @@ class Schedules:
         order = list(autos); at = getattr(s, "sched_at", None); s.sched_at = None
         if at in autos: k = order.index(at); order = order[k:] + order[:k]   # from where the last pass stopped, round once
         left_ = s.fe_left
+        s.fill_due()
         for k, aid in enumerate(order):
             if k and time.monotonic() >= end: s.sched_at = aid; break   # the pass's time is up: the next one goes on here
             a = autos[aid]
@@ -90,7 +90,8 @@ class Schedules:
                 due = language_triggers.slot(records_nodes.body_of(a)["trigger"], t0) if a else None
                 if due is None: continue
                 word, e, slot, at = due
-                if word == "daily" and made_after(a, at): continue   # its time of day passed before it was made: it begins with its next
+                since, last = s.due_of(a)
+                if word == "daily" and since > at: continue   # its time of day passed before the schedule took this form: it begins with its next
                 fe = records_nodes.body_of(a)["trigger"].get("for_each")
                 if not s.rebuilt(a, e, slot, fe, t0): continue   # once per process: the state its last run fact left
                 left = left_.get(a["id"]) if fe else None
@@ -125,7 +126,9 @@ class Schedules:
                     if i < len(todo): left_[a["id"]] = ((e, slot, at), todo[i:], info); s.sched_at = aid; break
                     if took and not nids: s.empty_run(a, slot)   # no item, so no run of its own: this says that the slot ran
                 else:
+                    if word == "every" and last is not None and last < slot - 1 and (slot - 1) * e >= since: s.late(a, e, slot, last, t0)
                     s.enqueue(a, "%s/%s/%d" % (word, e, slot), {"slot": slot, "at": at}, 1, s.fresh("every:%s/%d" % (a["id"], slot), records_nodes.body_of(a)["run_as"]))
+                s.slot_queued(a, slot)
                 s.slots[a["id"]] = (e, slot); s.retry_at.pop(a["id"], None); s.list_busy.pop(a["id"], None)   # the whole share is queued: the slot is marked
             except Exception as x:   # this automation's slot is refused, and the next go on
                 runs_state.bump("errors")
@@ -143,6 +146,35 @@ class Schedules:
                 busy = errors.for_now(x) and waits is not False   # a listing refused for now past its last try is said, as the core's refusal
                 if errors.for_now(x) and waits is False: why = outcomes.BUSY % x.status
                 s.schedule_refused(a, slot, why, type(x).__name__, busy=busy)
+
+    def due_of(s, a):
+        """(since, newest slot queued) of a's schedule, from its row (work/due.sql): since is when the schedule took its present form, so
+        an install that writes the automation again with the same schedule changes nothing. Asked again only when the revision changed."""
+        if not hasattr(s, "due"): s.due = {}
+        got = s.due.get(a["id"])
+        if got and got[0] == a.get("rev"): return got[1]
+        since, slot = rows.due(s.wid, a["id"], schedule_of(records_nodes.body_of(a)["trigger"]), a.get("at"))
+        s.due[a["id"]] = (a.get("rev"), (since.timestamp(), slot))
+        return s.due[a["id"]][1]
+
+    def slot_queued(s, a, slot):
+        """the slot is queued: its row keeps it, so a slot that passes unqueued is seen after a restart too"""
+        rows.due_queued(s.wid, a["id"], slot)
+        if a["id"] in s.due: s.due[a["id"]] = (s.due[a["id"]][0], (s.due[a["id"]][1][0], slot))
+
+    def late(s, a, e, slot, last, t0):
+        """An «every» slot passed while nothing could be queued (a release held the lock, the worker was down): the newest that passed is
+        queued now, once, under its own key, and its input says by how many seconds it is late and how many slots before it were passed."""
+        was = slot - 1
+        inp = {"slot": was, "at": was * e, "late": int(t0 - was * e - e), "passed": was - last - 1}
+        s.enqueue(a, "every/%s/%d" % (e, was), inp, 1, s.fresh("every:%s/%d" % (a["id"], was), records_nodes.body_of(a)["run_as"]))
+        print("worker: schedule %s: slot %d queued %d s late" % (a["id"], was, inp["late"]), flush=True)
+
+    def fill_due(s):
+        """The rows of schedules made before their table, a batch a pass, until none is left. A failure is tried on the next pass."""
+        if getattr(s, "due_filled", False): return
+        try: s.due_filled = rows.due_fill(s.wid, 500) == 0
+        except Exception as x: runs_state.bump("errors"); print("worker: the schedules' rows were not filled: %s" % type(x).__name__, flush=True)
 
     def slot_ran(s, aid, b, word, e, starts, at):
         """The slot a run fact b is of: its item's input.slot when the item is of this schedule, else the slot of its time"""
