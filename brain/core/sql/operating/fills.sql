@@ -10,7 +10,8 @@ CREATE FUNCTION core_fill_shown(done boolean) RETURNS jsonb LANGUAGE sql STABLE 
 CREATE FUNCTION core_fills() RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT jsonb_build_object(
     'heads', public.core_heads_filled(),
-    'lists', public.core_fill_shown(NOT EXISTS (SELECT 1 FROM public.sort_key_fill f WHERE NOT f.done)),
+    'lists', CASE WHEN public.core_lists_fill_on() THEN to_jsonb(public.core_sort_key_begun()   -- not held by fills_on: the lists' fill
+                     AND NOT EXISTS (SELECT 1 FROM public.sort_key_fill f WHERE NOT f.done)) ELSE '"stopped"'::jsonb END,
     'consent', public.core_consents_filled(),
     'names', public.core_fill_shown(public.core_names_filled()),
     'earlier_texts', public.core_fill_shown(EXISTS (SELECT 1 FROM public.core_setting s WHERE s.key = 'node_rev_filled')),

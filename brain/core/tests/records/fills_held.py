@@ -2,7 +2,9 @@
 
 A brain with people, records, ties and edits; every fill of the new tables is set back to its beginning and called again and again,
 as the worker and the drain would call it. Before and after, the content of every table of the core's schemas is summed: nothing may
-differ. Then the switch is turned on, and the same calls must write rows: the switch, not something else, held them."""
+differ. Then the switch is turned on, and the same calls must write rows: the switch, not something else, held them.
+The lists' fill is the one fills_on does not hold: with lists_fill_on false it writes nothing and /readyz says stopped; with it true,
+the switch still off, it runs and ends."""
 from lc import *
 
 C = Checks(); numbers = {}
@@ -10,7 +12,6 @@ w, op = world("core_fills_held")
 WK = w.one("SELECT id::text FROM core_worker_id")
 mark = lambda *keys: "DELETE FROM core_setting WHERE key IN (%s)" % ", ".join("'%s'" % k for k in keys)
 FILLS = [   # name, how its place and rows are set back, one call, who calls it
-    ("lists", "DELETE FROM sort_key_fill", "SELECT core_order_fill_more(200)", None),
     ("names", "DELETE FROM node_key; " + mark("node_key_fill", "node_key_filled"), "SELECT core_names_fill_more(200)", None),
     ("earlier_texts", "DELETE FROM node_rev; " + mark("node_rev_fill", "node_rev_filled"), "SELECT core_node_rev_fill_more(200)", None),
     ("record_state", mark("node_now_fill", "node_now_filled"), "SELECT core_now_fill_more(200)", None),
@@ -55,10 +56,13 @@ notes = [new(w, P, {"kind": "Note", "text": "note %d" % i}) for i in range(40)]
 for n in notes[:10]: w.link(P, Y, n, SEE)
 w.unlink(P, Y, notes[0], SEE)
 w.su.execute("DELETE FROM core_setting WHERE key = 'fills_on'")   # as shipped: the default
+LISTS = ("DELETE FROM sort_key_fill", "SELECT core_order_fill_more(200)")
+w.su.execute("INSERT INTO core_setting (key, value) VALUES ('lists_fill_on', 'false')"); w.su.execute(LISTS[0])
 for _, back, _, _ in FILLS:
     w.su.execute(back)
 before = summed()
 errors = calls(5)
+for _ in range(5): call(LISTS[1], None)
 after = summed()
 moved = sorted("%s %s -> %s" % (t, before[t], after[t]) for t in TABLES if before[t] != after[t])
 numbers["errors_off"] = errors[:3]
@@ -66,6 +70,11 @@ C.add("with the switch off no fill writes a row anywhere, its marks included", n
 shown = w.one("SELECT core_fills()::text") if w.one("SELECT to_regproc('core_fills')") else None
 C.add("with the switch off /readyz says held for every fill of the new tables", shown is not None
       and all('"%s": "held"' % n in shown for n, _, _, _ in FILLS), shown)
+C.add("with lists_fill_on false the lists' fill is stopped and /readyz says so", shown is not None and '"lists": "stopped"' in shown, shown)
+w.su.execute("DELETE FROM core_setting WHERE key = 'lists_fill_on'")
+for _ in range(20): call(LISTS[1], None)
+lists = w.one("SELECT core_fills()->>'lists'")
+C.add("the switch off, the lists' fill runs by default and ends", lists == "true" and w.one("SELECT count(*) FROM sort_key_fill") == 1, lists)
 held = w.one("SELECT to_regproc('core_fills_on')") is not None
 if held: w.su.execute("INSERT INTO core_setting (key, value) VALUES ('fills_on', 'true') ON CONFLICT (key) DO UPDATE SET value = 'true'")
 calls(3)
