@@ -3,7 +3,7 @@
 --              deleted. The leader's fill makes the rows of the records already there, a batch at a time, from its first call
 -- Access       nobody sees more or less: the new tables have no policy and no grant to the application, and nothing reads them yet
 -- Way back     the program of step 159, as it was, on this database: it reads search_idx, which every writer still writes
--- from_sql: 76c7fa4a33fe2fbf
+-- from_sql: de9bf270472706db
 -- compat_min: 56
 SET ROLE core_owner;
 
@@ -101,6 +101,7 @@ CREATE OR REPLACE FUNCTION core_search_doc_fill(lim int) RETURNS bigint LANGUAGE
 SET lock_timeout = '200ms' AS $$
 DECLARE f record; ns uuid[]; n uuid; me uuid := nullif(current_setting('core.caller', true), '')::uuid;
 BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   IF me IS NOT NULL AND me IS DISTINCT FROM public.core_worker() AND NOT public.core_is_operator(me) THEN
     RAISE EXCEPTION 'the search table is filled by the server, the worker or the operator only' USING ERRCODE = '42501';
   END IF;

@@ -108,6 +108,7 @@ END$$;
 CREATE OR REPLACE FUNCTION core_receipt_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; seen bigint; ln uuid; lk text; lr text; lb uuid;
 BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   IF public.core_caller() IS DISTINCT FROM public.core_worker() AND NOT public.core_is_operator(public.core_caller()) THEN
     RAISE EXCEPTION 'the fill is the worker''s' USING ERRCODE = '42501';
   END IF;

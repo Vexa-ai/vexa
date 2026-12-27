@@ -10,7 +10,7 @@
 --              core_stale_of the operator's (ids and days); who used a record is kept nowhere
 -- Way back     steps/161.undo.sql: every stale record live again, the triggers and functions dropped, the functions this step
 --              replaced as step 160 left them, the fill's rows of core_setting taken out; the days written stay in a column nothing reads
--- from_sql: 76c7fa4a33fe2fbf
+-- from_sql: de9bf270472706db
 -- compat_min: 56
 -- locks_shared: node fact node_now
 SET ROLE core_owner;
@@ -162,6 +162,7 @@ CREATE OR REPLACE FUNCTION core_used_filled() RETURNS boolean LANGUAGE sql STABL
 CREATE OR REPLACE FUNCTION core_used_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; after uuid; ids uuid[];
 BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   IF public.core_used_filled() OR NOT pg_try_advisory_xact_lock(hashtext('used_on_fill')) THEN RETURN 0; END IF;
   SELECT (s.value->>'after')::uuid INTO after FROM public.core_setting s WHERE s.key = 'used_on_fill';
   LOOP

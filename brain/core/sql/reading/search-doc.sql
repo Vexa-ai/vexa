@@ -108,6 +108,7 @@ CREATE FUNCTION core_search_doc_fill(lim int) RETURNS bigint LANGUAGE plpgsql SE
 SET lock_timeout = '200ms' AS $$
 DECLARE f record; ns uuid[]; n uuid; me uuid := nullif(current_setting('core.caller', true), '')::uuid;
 BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   IF me IS NOT NULL AND me IS DISTINCT FROM public.core_worker() AND NOT public.core_is_operator(me) THEN
     RAISE EXCEPTION 'the search table is filled by the server, the worker or the operator only' USING ERRCODE = '42501';
   END IF;
