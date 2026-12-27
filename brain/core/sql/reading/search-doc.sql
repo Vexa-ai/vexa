@@ -62,7 +62,7 @@ CREATE FUNCTION core_search_doc_keys(n uuid) RETURNS uuid[] LANGUAGE sql STABLE 
 -- made the row waits for the other's insert and then takes this way). whole: the words too; else only the keys.
 CREATE FUNCTION core_search_doc_put(n uuid, whole boolean) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-DECLARE r record;
+DECLARE r record; ks uuid[];
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.search_doc d WHERE d.node = n) THEN
     INSERT INTO public.search_doc (node, seq, keys, words)
@@ -79,8 +79,8 @@ BEGIN
                                    words = public.core_search_words(public.core_kept_terms(r.body, r.writer))
      WHERE d.node = n;
   ELSE
-    UPDATE public.search_doc d SET keys = k.ks FROM (SELECT public.core_search_doc_keys(n) AS ks) k
-     WHERE d.node = n AND d.keys IS DISTINCT FROM k.ks;
+    ks := public.core_search_doc_keys(n);
+    UPDATE public.search_doc d SET keys = ks WHERE d.node = n AND d.keys IS DISTINCT FROM ks;
   END IF;
 END$$;
 
@@ -91,11 +91,12 @@ SET search_path = pg_catalog, pg_temp AS $$
   ON CONFLICT (tx, node) DO UPDATE SET whole = true WHERE excluded.whole AND NOT public.search_doc_due.whole
 $$;
 
--- At the commit: every record this transaction made due, in the order of their ids. The first call does them all; the others find
--- none left.
+-- At the commit: every record this transaction made due, in the order of their ids. The first call does them all; a later one
+-- finds its own row gone and does nothing, unless the record was made due again since.
 CREATE FUNCTION search_doc_due_put() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE r record;
 BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.search_doc_due d WHERE d.tx = NEW.tx AND d.node = NEW.node) THEN RETURN NULL; END IF;
   FOR r IN SELECT d.node, d.whole FROM public.search_doc_due d WHERE d.tx = pg_current_xact_id() ORDER BY d.node LOOP
     PERFORM public.core_search_doc_put(r.node, r.whole);
   END LOOP;

@@ -10,7 +10,7 @@
 --              core_stale_of the operator's (ids and days); who used a record is kept nowhere
 -- Way back     steps/161.undo.sql: every stale record live again, the triggers and functions dropped, the functions this step
 --              replaced as step 160 left them, the fill's rows of core_setting taken out; the days written stay in a column nothing reads
--- from_sql: 5f893f4dee2dabc3
+-- from_sql: 27b5d9375aea6262
 -- compat_min: 56
 -- locks_shared: node fact node_now
 SET ROLE core_owner;
