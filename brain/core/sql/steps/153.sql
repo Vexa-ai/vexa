@@ -6,7 +6,7 @@
 --              which answer counts
 -- Way back     the program of step 152 runs on this database as it is (it reads only the old stream). For long, 153.undo.sql takes the
 --              step out whole
--- from_sql: ba391ab5e52a83c5
+-- from_sql: 3770ab8cbcd3f837
 -- compat_min: 56
 -- locks_shared: fact
 SET ROLE core_owner;

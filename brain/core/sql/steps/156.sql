@@ -7,7 +7,7 @@
 --              call the three report functions, which give names of kinds the core writes or a package puts in force for everyone, and
 --              numbers; no id, no other kind's name
 -- Way back     steps/156.undo.sql: the triggers, functions and tables dropped, the classes, the size rows and the drain of step 155 put back
--- from_sql: f74a66af7cd64994
+-- from_sql: 783d58d9c15d9cc3
 -- compat_min: 56
 -- locks_shared: node_now
 SET ROLE core_owner;

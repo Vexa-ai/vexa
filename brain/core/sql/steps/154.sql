@@ -5,7 +5,7 @@
 -- Access       nobody sees more or less: the tables have no policy and no grant to the application, and only the worker or an operator
 --              may run the fill and the term
 -- Way back     the program of step 153, as it was. Its writes still fill both tables through the triggers, and it reads only the facts
--- from_sql: f74a66af7cd64994
+-- from_sql: 783d58d9c15d9cc3
 -- compat_min: 56
 -- locks_shared: fact node
 SET ROLE core_owner;
