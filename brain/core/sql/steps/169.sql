@@ -11,7 +11,7 @@
 --              the record). Nobody gains a right; the look lists each such right as lost before the write
 -- Way back     169.undo.sql puts the four functions and the class table back as step 168 left them and drops the three new ones and the
 --              table; a right already ended stays ended
--- from_sql: 7d3c063fc6e88635
+-- from_sql: 47509fb5d1fed94b
 -- compat_min: 56
 SET ROLE core_owner;
 
