@@ -110,6 +110,7 @@ CREATE FUNCTION core_used_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql 
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; after uuid; ids uuid[];
 BEGIN
   IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_now_filled() THEN RETURN 0; END IF;   -- it walks node_now: until record state is filled it would end too soon
   IF public.core_used_filled() OR NOT pg_try_advisory_xact_lock(hashtext('used_on_fill')) THEN RETURN 0; END IF;
   SELECT (s.value->>'after')::uuid INTO after FROM public.core_setting s WHERE s.key = 'used_on_fill';
   LOOP

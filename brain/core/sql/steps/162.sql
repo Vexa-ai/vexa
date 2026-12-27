@@ -3,7 +3,7 @@
 -- Access       nobody sees more or less: off, find reads search_idx as before; on, the candidates are the same records and every answer
 --              still passes the same scope, sight and end filters. core_find_doc and core_find_doc_on have no grant to the application
 -- Way back     the program of step 161 on this database; or, while this program runs, the setting back to false, in effect at once
--- from_sql: de9bf270472706db
+-- from_sql: 8dfad024700b20d0
 -- compat_min: 56
 SET ROLE core_owner;
 
