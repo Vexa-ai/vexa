@@ -43,7 +43,7 @@ $$;
 -- (shared/deploy/run/sizes); verify_report does not call it.
 --   bytes     each table and index of the core, and the database
 --   class     bytes and the statistics' rows of each class of core_table_class() (operating/classes.sql); a table with no row there is 'none'
---   records   records by kind, live and ended apart, counted exactly from the heads
+--   records   records by kind, live and ended apart, exactly: from the counts the writers keep once those are filled, else from the heads
 --   runs      runs a day for the last seven days, counted exactly in run
 --   facts     facts by the class of their writer, from a sample of about 2,000 pages, scaled (_sampled_count)
 --   search    search entries by the kind of their record, from a sample of about 500 pages met with node_head in one hash (_sampled_count)
@@ -69,8 +69,8 @@ BEGIN
     ns := NULL; vs := NULL; why := NULL;
     IF late THEN why := 'time';
     ELSIF clock_timestamp() - began > budget THEN why := 'budget';
-    ELSIF part IN ('records', 'search') AND NOT public.core_heads_filled() THEN why := 'heads';
-    ELSIF part = 'records' AND core_report.rows_about('public.node_head') > cap THEN why := 'cap';
+    ELSIF part IN ('records', 'search') AND NOT public.core_heads_filled() AND NOT (part = 'records' AND public.core_life_exact()) THEN why := 'heads';
+    ELSIF part = 'records' AND NOT public.core_life_exact() AND core_report.rows_about('public.node_head') > cap THEN why := 'cap';
     ELSIF part = 'runs' AND core_report.rows_about('public.run') > cap THEN why := 'cap';
     ELSIF part = 'search' AND pg_relation_size('public.node_head') / current_setting('block_size')::numeric > hcap THEN why := 'cap';
     END IF;
@@ -97,11 +97,17 @@ BEGIN
                 FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace LEFT JOIN public.core_table_class() k ON k.name = c.relname
                WHERE s.nspname = 'public' AND c.relkind = 'r') x GROUP BY x.cl) y;
         WHEN 'records' THEN
+          IF public.core_life_exact() THEN       -- the counts the writers keep (operating/kind-counts.sql): a few rows a kind
+            SELECT array_agg(format('core_records_%s_%s_count', y.k, y.state) ORDER BY y.k, y.state), array_agg(y.c ORDER BY y.k, y.state) INTO ns, vs
+              FROM (SELECT r.kind AS k, 'live' AS state, r.live AS c FROM core_report.life_report() r WHERE r.live <> 0
+                    UNION ALL SELECT r.kind, 'ended', r.ended FROM core_report.life_report() r WHERE r.ended <> 0) y;
+          ELSE
           SELECT array_agg(format('core_records_%s_%s_count', y.k, y.state) ORDER BY y.k, y.state), array_agg(y.c ORDER BY y.k, y.state) INTO ns, vs FROM (
             SELECT core_report.kind_name(x.kind) AS k, x.state, sum(x.c)::bigint AS c FROM (
               SELECT h.kind, CASE WHEN e.node IS NULL THEN 'live' ELSE 'ended' END AS state, count(*) AS c
                 FROM public.node_head h LEFT JOIN public.node_end e ON e.node = h.node GROUP BY 1, 2) x
              GROUP BY 1, 2) y;
+          END IF;
         WHEN 'runs' THEN
           SELECT array_agg(format('core_runs_day_%s_count', d.i) ORDER BY d.i), array_agg(coalesce(r.c, 0) ORDER BY d.i) INTO ns, vs
             FROM generate_series(0, 6) d(i)

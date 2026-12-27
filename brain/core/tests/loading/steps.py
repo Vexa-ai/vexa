@@ -126,6 +126,7 @@ for what in ("trigger", "function"):
     for name in [n for _, k, n in left if k == what]:
         moved.su.execute("DROP FUNCTION %s" % name if what == "function" else "DROP TRIGGER %s ON %s" % tuple(name.split(".")[::-1]))
 for _ in range(3): moved.su.execute("SELECT core_consent_fill_more(1000)")   # a fill ended leaves the setting a new brain has
+moved.su.execute("DELETE FROM core_setting WHERE key IN ('life_count_fill', 'life_count_folded')")   # the count fill's place: a new brain writes it at its first drain
 moved.su.execute("DELETE FROM core_setting WHERE key = ANY (%s)", ([name for _, what, name in left if what == "setting"],))
 apart = differences(digest(MOVED), digest(NEW))
 C.add("1 a moved brain has the tables, functions, rights and rules of a new one", not apart, apart[:8])

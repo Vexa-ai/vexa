@@ -31,6 +31,7 @@ packages/kinds.sql
 packages/places.sql
 packages/declarations.sql
 operating/settings.sql
+packages/release-rows.sql
 packages/apply.sql
 packages/whose-access.sql
 access/rules.sql
@@ -47,10 +48,13 @@ reading/prepared.sql
 reading/one-record.sql
 reading/neighbours.sql
 reading/changes.sql
+reading/stream.sql
 work/queue.sql
+work/events.sql
 packages/tools.sql
 packages/release-read.sql
 packages/release-checks.sql
+packages/release-waits.sql
 packages/release.sql
 work/agent-sessions.sql
 work/limits.sql
@@ -59,3 +63,4 @@ operating/timing.sql
 operating/statistics.sql
 operating/classes.sql
 operating/report.sql
+operating/kind-counts.sql

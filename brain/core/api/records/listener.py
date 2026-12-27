@@ -91,6 +91,7 @@ DRAIN_N, DRAIN_MS = 200, 150  # the search queue: pairs read per tick, milliseco
 DRAIN_BACK_S = 5.0             # after a drain that failed, the next try waits this long
 DRAIN_REST, DRAIN_REST_S = pace.DRAIN_REST, pace.DRAIN_REST_S   # the fills' rest as a multiple of their call; the queue's longest rest
 LOOK_S, LOOK_MS = 60.0, 1000   # the look at the tools: seconds between two, milliseconds one may take
+SEQ_N, UPKEEP_S, UPKEEP_N = 5000, 60.0, 2000   # the change stream: rows numbered per tick; its upkeep every UPKEEP_S, filling UPKEEP_N facts
 LOOK = "SELECT (SELECT count(*) FROM core_declared(NULL)), (SELECT count(*) FROM core_landed_tools())"   # tools/declared_tools.py asks both
 
 
@@ -121,6 +122,7 @@ class Listener:
         s.pooled, s._said_pooled = None, 0.0  # why this process's session is pooled (latched), and when it was last said
         s.fill_fn, s.filled = False, False  # core_search_fill present; the search index fill answered done
         s.drain_fn, s._drain_at, s._fill_at = False, 0.0, 0.0  # core_search_drain present; no drain, and no drain with the fills, before these
+        s.seq_fn, s._upkeep_at = False, 0.0   # core_change_seq present; no stream upkeep before this monotonic time
         s.search_queue = None  # the last drain's {queued, oldest_s, at} (/readyz); None: this process does not drain
         s.tool_lookup, s._look_at = None, 0.0  # the last look at the tools {ms, failed, at} (/readyz), None before the first; no look before this monotonic time
         s.conn_lk = threading.Lock()                         # the listener and alone() start and drop this one session under it
@@ -249,6 +251,7 @@ class Listener:
             if (whole or nodes) and (not s.tools_fn or c.execute("SELECT core_tools_moved(%s::numeric, %s::numeric)", (was, hi)).fetchone()[0]):
                 s._tools()
             if s.leader and s.drain_fn and time.monotonic() >= s._drain_at: s._drain(c)
+            if s.leader and s.seq_fn: s._sequence(c)
             if time.monotonic() >= s._look_at: s._look(c)
             if time.monotonic() - nxt > 5 * TICK_S: nxt = time.monotonic()   # fell behind (a slow query): don't race to catch up
 
@@ -289,6 +292,18 @@ class Listener:
         s.search_queue = {"queued": queued, "oldest_s": oldest, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         if nodes: s.counts["drained"] += len(nodes); s._wake(nodes)
 
+    def _sequence(s, c):
+        """numbers the committed rows of the change stream (reading/stream.sql), and about once a minute keeps its pieces. A database
+        error is counted and tried on the next tick; a lost connection fails the next tick's query."""
+        try:
+            c.execute("SELECT core_change_seq(%s)", (SEQ_N,))
+            if time.monotonic() >= s._upkeep_at:
+                s._upkeep_at = time.monotonic() + UPKEEP_S
+                c.execute("SELECT * FROM core_change_upkeep(%s)", (UPKEEP_N,))
+        except psycopg.Error as e:
+            if c.closed or c.broken: raise
+            s.counts["seq_failures"] = s.counts.get("seq_failures", 0) + 1; s.last_error = "core_change_seq: %s" % type(e).__name__
+
     def _look(s, c):
         """looks up the tools packages declare, in a transaction of its own, and keeps how long it took or how it failed"""
         t = time.monotonic(); s._look_at = t + LOOK_S; failed = None
@@ -306,9 +321,10 @@ class Listener:
         """the deploy's schema record (seq, compat_min), read on this connection: readiness never waits on the request pool"""
         s._schema_at = time.monotonic()
         if not s.leader: s.leader = s._try_lock(c)
-        s.tools_fn, s.fill_fn, s.drain_fn = c.execute("SELECT to_regprocedure('core_tools_moved(numeric,numeric)') IS NOT NULL, "
+        s.tools_fn, s.fill_fn, s.drain_fn, s.seq_fn = c.execute("SELECT to_regprocedure('core_tools_moved(numeric,numeric)') IS NOT NULL, "
                                                        "to_regprocedure('core_search_fill(integer)') IS NOT NULL, "
-                                                       "to_regprocedure('core_search_drain(integer,integer)') IS NOT NULL").fetchone()
+                                                       "to_regprocedure('core_search_drain(integer,integer)') IS NOT NULL, "
+                                                       "to_regprocedure('core_change_seq(integer)') IS NOT NULL").fetchone()
         if c.execute("SELECT to_regclass('brain_deploy.schema_version') IS NOT NULL").fetchone()[0]:
             s.schema = c.execute("SELECT seq, compat_min FROM brain_deploy.schema_version ORDER BY seq DESC LIMIT 1").fetchone()
         else: s.schema = None

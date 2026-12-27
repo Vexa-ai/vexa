@@ -18,6 +18,7 @@ BRAIN = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 sys.path.insert(0, BRAIN)
 
 from core.api.records import keys as records_keys
+from core.api.records import life
 from core.api.records import kinds
 from core.api.records import nodes
 from core.api.request import errors
@@ -60,7 +61,8 @@ for name, (body, nf, nl) in SIZES.items():
                  c.execute("SELECT id, body, source, by, at FROM fact WHERE node = %s ORDER BY id DESC", (n,)).fetchall()]
         links = [{"id": str(i), "kind": k, "dir": d} for i, k, d, *_ in
                  c.execute("SELECT * FROM core_link_list(%s, NULL, NULL, NULL, NULL, NULL, 1000, false)", (n,)).fetchall()]
-    answers[name] = {"id": h[0], "rev": h[1], "by": h[2], "at": h[3], "can_change": True, "vouched": False, "ended": None, "body": body, "meter": [],
+        now = life.now_of(c, [n]).get(str(n))
+    answers[name] = {"id": h[0], "rev": h[1], "by": h[2], "at": h[3], "can_change": True, "vouched": False, "ended": None, "now": now, "body": body, "meter": [],
                      "filed_in": [], "facts": facts, "facts_next": None, "links": links, "links_next": None, "grants": [], "grants_next": None}
 ALLP = set(F.PIECES)
 rooms = sorted({1, 50, 120, 300, 16 << 20} | {int(2 ** (x / 4)) for x in range(4, 97)})

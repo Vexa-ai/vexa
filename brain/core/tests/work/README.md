@@ -14,6 +14,7 @@ Work is done once, within its bounds, and says who did it. The rules are in [`co
 - `nothing_lost.py`: no work that was due is lost without a word: a schedule around an install or a lock, an event behind a lock, a place behind a thousand others
 - `restored.py`: a brain restored from a copy onto another server takes none of its history for news (run by a script with two servers)
 - `restored_race.py`: a fact committed while the worker asks whether the brain was restored is not taken for the copy's
+- `events_queue.py`: an outside event delivered twice stays one, a dead worker's lease is given again, and the fill of their tables agrees with the facts
 - `runs.py`: a run is started once, adds nothing to the records, and is let go only after the term an operator set
 - `setup_runs.py`: the worker writes down a run on an automation that only its setup holds
 - `one_setup_reload.py`: a running worker sees a release that changes only what the Setup holds, and nothing at rest, whether the package keeps one Setup or not

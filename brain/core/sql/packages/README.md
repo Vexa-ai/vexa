@@ -30,11 +30,13 @@ packages/
   kinds.sql          what must a record of this kind look like
   places.sql         where is it in force, and what does each place keep for itself
   declarations.sql   what may a package ask of the core
+  release-rows.sql   what a release reads of a record's names and hands, from their rows
   apply.sql          what would this release change
   whose-access.sql   whose access would that move
   tools.sql          which tools is the caller offered
   release-read.sql   which record does each name in a release stand for
   release-checks.sql what stands in the way of this release
+  release-waits.sql  what a release waits for when packages name each other
   release.sql        put these releases in force, in one call
 ```
 

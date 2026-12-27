@@ -226,12 +226,19 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 $$;
 
 -- ---- Whose group it is
--- The setups of a package, ended ones too, that an operator wrote at the package's own keys.
+-- The setups of a package, ended ones too, that an operator wrote at the package's own keys, the first one made first. From the names'
+-- rows, a range of keys by the package's prefix: fact is NULL there, the transaction that made each one orders them.
 CREATE FUNCTION core_release_setups(pkg text) RETURNS TABLE (id uuid, body jsonb, tx xid8, fact bigint) LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
+  SELECT n.id, public.b2_json(n.body), k.tx, NULL::bigint
+    FROM (SELECT 'setup:' || lower(pkg) || '/' AS p) q
+    JOIN public.node_key k ON k.key >= q.p AND k.key < q.p || chr(1114111) AND starts_with(k.key, q.p) AND k.how = 1
+    JOIN public.node n ON n.id = k.node JOIN public.record_head h ON h.node = n.id
+   WHERE public.core_pkg_rows() AND h.kind = 'Setup' AND public.core_place_hand(k.by) AND public.core_place_hand(n.by) AND public.b2_json(n.body)->>'name' = pkg
+  UNION ALL
   SELECT n.id, public.b2_json(n.body), f.tx, f.id FROM public.record_head h JOIN public.node n ON n.id = h.node
     JOIN public.fact f ON f.node = n.id AND f.source = 'core' AND f.body->>'op' = 'node.create' AND starts_with(f.body->>'key', 'setup:' || lower(pkg) || '/')
-   WHERE h.kind = 'Setup' AND public.core_place_hand(f.by) AND public.core_place_hand(n.by) AND public.b2_json(n.body)->>'name' = pkg $$;
+   WHERE NOT public.core_pkg_rows() AND h.kind = 'Setup' AND public.core_place_hand(f.by) AND public.core_place_hand(n.by) AND public.b2_json(n.body)->>'name' = pkg $$;
 
 -- The groups that the release in force says its package made. NULL: that release is not there to read, or is not an operator's work.
 CREATE FUNCTION core_release_groups_made(me uuid, pkg text) RETURNS text[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -247,8 +254,12 @@ CREATE FUNCTION core_release_groups_made(me uuid, pkg text) RETURNS text[] LANGU
 -- The package made this group in its first install, by the core's own records: made by an operator at this key, in the transaction that made its
 -- first setup, which names the group; and changed since by operators only.
 CREATE FUNCTION core_release_made_first(pkg text, k text, grp uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT EXISTS (SELECT 1 FROM public.fact g CROSS JOIN LATERAL (SELECT * FROM public.core_release_setups(pkg) s ORDER BY s.fact LIMIT 1) s
-    WHERE g.node = grp AND g.source = 'core' AND g.body->>'op' = 'node.create' AND g.body->>'key' = k AND NOT g.body ? 'space' AND public.core_place_hand(g.by)
+  SELECT EXISTS (SELECT 1 FROM public.node_key g CROSS JOIN LATERAL (SELECT * FROM public.core_release_setups(pkg) s ORDER BY s.tx LIMIT 1) s
+    WHERE public.core_pkg_rows() AND g.node = grp AND g.how = 1 AND g.key = k AND g.own AND public.core_place_hand(g.by)
+      AND g.tx = s.tx AND (coalesce(s.body->'owns' ? k, false) OR coalesce(s.body->'holds' ? grp::text, false))
+      AND NOT EXISTS (SELECT 1 FROM public.node_hand e WHERE e.node = grp AND e.edits > 0 AND NOT public.core_place_hand(e.by)))
+  OR EXISTS (SELECT 1 FROM public.fact g CROSS JOIN LATERAL (SELECT * FROM public.core_release_setups(pkg) s ORDER BY s.fact LIMIT 1) s
+    WHERE NOT public.core_pkg_rows() AND g.node = grp AND g.source = 'core' AND g.body->>'op' = 'node.create' AND g.body->>'key' = k AND NOT g.body ? 'space' AND public.core_place_hand(g.by)
       AND g.tx = s.tx AND (coalesce(s.body->'owns' ? k, false) OR coalesce(s.body->'holds' ? grp::text, false))
       AND NOT EXISTS (SELECT 1 FROM public.fact e WHERE e.node = grp AND e.source = 'core' AND e.body->>'op' = 'node.edit' AND NOT public.core_place_hand(e.by))) $$;
 

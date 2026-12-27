@@ -196,7 +196,8 @@ CREATE FUNCTION core_release_kept(n uuid, b jsonb) RETURNS boolean LANGUAGE sql 
 -- Whether a release may end a record that lies in its setup and that it does not bring: a release names each record it writes by a key, so one
 -- without any was filed there by a person and is left alone; and so is an automation whose end would end what it owns.
 CREATE FUNCTION core_release_may_end(n uuid, b jsonb) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' IN ('node.create', 'node.key', 'key.alias') AND f.body->>'key' IS NOT NULL)
+  SELECT CASE WHEN public.core_pkg_rows() THEN EXISTS (SELECT 1 FROM public.node_key k WHERE k.node = n)
+              ELSE EXISTS (SELECT 1 FROM public.fact f WHERE f.node = n AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' IN ('node.create', 'node.key', 'key.alias') AND f.body->>'key' IS NOT NULL) END
      AND NOT public.core_release_kept(n, b) $$;
 
 -- Records that end though no setup holds them: [{"id", "key", "says"}]. A contribution of the last release that this one has not; and a copy made by
@@ -314,7 +315,8 @@ SET search_path = pg_catalog, pg_temp AS $$
         UNION SELECT public.core_key_id_of(l.by, k), 1 FROM l, unnest(public.core_apply_owns(l.b)) k WHERE l.written <= l.at AND public.core_place_hand(l.writer)
         UNION SELECT l.setup, 2 FROM l
         UNION SELECT n.id, 3 FROM public.node n WHERE n.id = public.core_release_key(me, 'installed:' || lower(pkg)) AND public.b2_json(n.body)->>'kind' = 'Installed'),
-  e AS (SELECT o.*, public.b2_json(n.body)->>'kind' AS kind, (SELECT f.body->>'key' FROM public.fact f WHERE f.node = n.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1) AS key
+  e AS (SELECT o.*, public.b2_json(n.body)->>'kind' AS kind, CASE WHEN public.core_pkg_rows() THEN public.core_pkg_made_key(n.id)->>'key' ELSE
+                (SELECT f.body->>'key' FROM public.fact f WHERE f.node = n.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1) END AS key
           FROM o JOIN public.node n ON n.id = o.id WHERE NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = o.id)
            AND (o.o > 1 OR public.core_release_may_end(n.id, public.b2_json(n.body)))
            -- another package holds it too: it stays
@@ -364,33 +366,6 @@ BEGIN
   END IF;
 END$$;
 
--- ---- Packages that name each other
--- Releases go in as they are listed, and a link needs both its ends. The links and grants of a release whose other end only a later one makes:
--- [{"id", "key", "links", "grants"}]. They wait until every release of the request is written. ids, rels: every record of the request and its release.
-CREATE FUNCTION core_release_waiting(recs public.core_release_record[], ids uuid[], rels int[]) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER
-SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-  WITH at AS (SELECT e.id, min(e.rel) AS rel FROM unnest(ids, rels) e(id, rel) GROUP BY e.id),
-  later AS MATERIALIZED (SELECT at.id::text AS id FROM at WHERE at.rel > (SELECT min(r.rel) FROM unnest(recs) r) AND NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = at.id))
-  SELECT coalesce(jsonb_agg(jsonb_build_object('id', w.id, 'key', w.sent, 'links', w.ls, 'grants', w.gs) ORDER BY w.o), '[]') FROM (
-    SELECT r.id, r.sent, r.o, (SELECT coalesce(jsonb_agg(l), '[]') FROM jsonb_array_elements(r.links) l WHERE l->>'dst' IN (SELECT id FROM later)) AS ls,
-           (SELECT coalesce(jsonb_agg(g), '[]') FROM jsonb_array_elements(r.grants) g WHERE g->>'holder' IN (SELECT id FROM later)) AS gs
-      FROM unnest(recs) r WHERE EXISTS (SELECT 1 FROM later)) w WHERE w.ls <> '[]' OR w.gs <> '[]' $$;
-
--- The records without what waits.
-CREATE FUNCTION core_release_until_then(recs public.core_release_record[], waits jsonb) RETURNS public.core_release_record[] LANGUAGE plpgsql IMMUTABLE
-SET search_path = pg_catalog, pg_temp AS $$
-DECLARE i int; w jsonb;
-BEGIN
-  IF waits = '[]' THEN RETURN recs; END IF;
-  FOR i IN 1 .. cardinality(recs) LOOP
-    SELECT x INTO w FROM jsonb_array_elements(waits) x WHERE x->>'id' = recs[i].id::text;
-    CONTINUE WHEN NOT FOUND;
-    recs[i].links := (SELECT coalesce(jsonb_agg(l ORDER BY o), '[]') FROM jsonb_array_elements(recs[i].links) WITH ORDINALITY x(l, o) WHERE NOT w->'links' @> jsonb_build_array(l));
-    recs[i].grants := (SELECT coalesce(jsonb_agg(g ORDER BY o), '[]') FROM jsonb_array_elements(recs[i].grants) WITH ORDINALITY x(g, o) WHERE NOT w->'grants' @> jsonb_build_array(g));
-  END LOOP;
-  RETURN recs;
-END$$;
-
 -- ---- The answer, from the plans
 -- Whose access moves. Not said, because every package brings them and they say nothing about anybody's records: that everyone sees and the operators
 -- change each setup, kind, type, tool, release and Installed record that is new; and that the caller may change what it makes.
@@ -422,8 +397,9 @@ SET search_path = pg_catalog, pg_temp AS $$
       FROM jsonb_array_elements((p->'plan') || (p->'beside')) e JOIN unnest(recs) r ON r.id::text = e->>'id'
      WHERE e->>'state' <> 'same' OR (e->>'unend')::boolean OR e->'links' <> '[]' OR e->'grants' <> '[]'
         OR r.id IN (SELECT w.id FROM waits w) OR (e->>'id' = p->>'setup' AND (p->>'landing')::boolean)
-    UNION ALL SELECT coalesce((SELECT f.body->>'key' FROM public.fact f WHERE f.node = x.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create'
-                                  AND public.core_release_key(public.core_caller(), f.body->>'key') = x.id AND NOT EXISTS (SELECT 1 FROM unnest(recs) r WHERE r.sent = f.body->>'key') LIMIT 1), x.id::text),
+    UNION ALL SELECT coalesce((SELECT m.key FROM (SELECT CASE WHEN public.core_pkg_rows() THEN public.core_pkg_made_key(x.id)->>'key' ELSE
+                                    (SELECT f.body->>'key' FROM public.fact f WHERE f.node = x.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1) END AS key) m
+                                  WHERE public.core_release_key(public.core_caller(), m.key) = x.id AND NOT EXISTS (SELECT 1 FROM unnest(recs) r WHERE r.sent = m.key)), x.id::text),
                      'changed', 1, 0 FROM others x WHERE x.seen
     UNION ALL SELECT 'records filed in it that you may not see: ' || count(*), 'changed', 2, 0 FROM others x WHERE NOT x.seen HAVING count(*) > 0
     UNION ALL SELECT coalesce(e->>'key', e->>'id'), 'gone', 3, n FROM jsonb_array_elements(p->'ended') WITH ORDINALITY x(e, n)) z $$;

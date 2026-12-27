@@ -92,7 +92,7 @@ class Client:
             be.ticks += 1
             if be.ticks > 1: raise RuntimeError("end of the test's session")
             row = ("1", [], False, be.pid, be.tag)
-        elif "to_regprocedure('core_tools_moved" in sql: row = (False, False, False)
+        elif "to_regprocedure('core_tools_moved" in sql: row = (False,) * sql.count("to_regprocedure(")   # each function asked after
         elif "to_regclass" in sql: row = (False,)
         elif "pg_backend_pid(), current_setting" in sql: row = (be.pid, be.tag)
         else: row = (None,)

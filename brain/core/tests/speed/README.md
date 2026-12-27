@@ -5,6 +5,7 @@ It stays fast when it is large. These pass or fail:
 - `consent_erase.py`: joining a group by consent, and finding the webhooks an erase switches off, read no more when a person's history is ten times as long
 - `dense_kind.py`: the newest facts of a kind with 20,000 of them are a short read
 - `find_keys.py`: the keys of a search with no collection named cost what the caller holds, not how many collections the brain has
+- `install_edits.py`: the look at a release reads the same pages after 200 or 2,000 edits of its records, and beside 5 or 50 other packages
 - `hands.py`: whether another hand than the maker's edited a record reads the same pages at 200 edits and at 2,000
 - `group_key.py`: making a record in a group's names does not check again all its maker ever wrote
 - `edits.py`: an earlier text of a record, and the confirm of an edit, cost the same after 2,000 edits as after 200
@@ -18,6 +19,7 @@ It stays fast when it is large. These pass or fail:
 - `people.py`: the reads of the start page at 10,000 people
 - `reload.py`: after one install the worker reads again only what it touched; with RELOAD=same, 200 changes each compared with a whole read
 - `plan_budget.py`: no read goes through all records to find the few a caller sees
+- `stream.py`: an open transaction holds back only its own changes in the change stream, and its idle sequencer reads one page
 - `tool_lookup_no_heads.py`: the tools a caller is offered cost about the same before the fill of the heads as after it
 
 These measure, on a made-up brain that is the same on every version of the core. Run one on two versions and compare:
@@ -39,3 +41,4 @@ A growth test names what grows by one of these, so two tests of the same axis ca
 - **the caller's keys**: the keys one caller holds (groups, collections, rights)
 - **the holders of a record**: who holds a right to one record
 - **the places**: the places in the brain
+- `events_queue.py`: one more finished item of a queue, and one more outside event, at two sizes of what was done before.
