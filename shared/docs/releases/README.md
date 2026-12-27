@@ -190,7 +190,7 @@ When no person has tried the version, the receipt names one run instead, and hol
 {
   "version": "vX.Y.Z",
   "candidate": "vX.Y.Z-rc.N",
-  "run": { "url": "https://github.com/<owner>/<repo>/actions/runs/<id>", "finished_at": "YYYY-MM-DDTHH:MM:SSZ",
+  "run": { "url": "https://github.com/Vexa-ai/vexa/actions/runs/<id>", "finished_at": "YYYY-MM-DDTHH:MM:SSZ",
     "showed": ["…"], "not_shown": ["…"] }
 }
 ```

@@ -152,7 +152,7 @@ test("CLI RED: reverting the backfill to the truncated prefix exits 1 naming dep
 
 const named = (run, o) => ({
   version: V, candidate: `${V}-rc.3`,
-  run: { url: "https://github.com/o/r/actions/runs/1", finished_at: "2026-12-27T02:36:15Z", showed: ["it installs"], not_shown: ["a real meeting"], ...run },
+  run: { url: "https://github.com/Vexa-ai/vexa/actions/runs/1", finished_at: "2026-12-27T02:36:15Z", showed: ["it installs"], not_shown: ["a real meeting"], ...run },
   ...o,
 });
 const runErrs = (r) => validateReceipt(r, V).errs;
@@ -172,8 +172,8 @@ test("RED: a named run holds none of a person's fields", () => {
   }
 });
 
-test("RED: a run without an open log, a date, or what it showed and did not show", () => {
-  for (const run of [{ url: "/tmp/run.log" }, { url: "" }, { finished_at: "" }, { showed: [] }, { not_shown: [] }, { not_shown: [""] }]) {
+test("RED: a run of another repository, or without an open log, a date, or what it showed and did not show", () => {
+  for (const run of [{ url: "/tmp/run.log" }, { url: "" }, { url: "https://github.com/someone/vexa/actions/runs/1" }, { url: "https://github.com/Vexa-ai/vexa/actions/runs/1/x" }, { finished_at: "" }, { showed: [] }, { not_shown: [] }, { not_shown: [""] }]) {
     assert.equal(runErrs(named(run)).length, 1, JSON.stringify(run));
   }
   for (const run of [null, "green", {}]) assert.ok(runErrs({ ...named(), run }).length >= 4);

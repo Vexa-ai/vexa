@@ -49,7 +49,7 @@ const PERSON_FIELDS = ["witnessed_by", "witnessed_at", "deployment", "witness_de
 function runErrors(r) {
   const errs = PERSON_FIELDS.filter((k) => k in r).map((k) => `${k} stands beside run — a named run is not a person's account; keep one of the two`);
   const run = r.run && typeof r.run === "object" ? r.run : {};
-  if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+$/.test(run.url || "")) errs.push("run.url is not the address of a GitHub Actions run — its log must be open to every reader");
+  if (!/^https:\/\/github\.com\/Vexa-ai\/vexa\/actions\/runs\/\d+$/.test(run.url || "")) errs.push("run.url is not the address of a run of github.com/Vexa-ai/vexa — its log must be open to every reader");
   if (!/^\d{4}-\d{2}-\d{2}/.test(run.finished_at || "")) errs.push("run.finished_at is not an ISO date");
   for (const k of ["showed", "not_shown"])
     if (!Array.isArray(run[k]) || !run[k].length || !run[k].every(nonEmpty)) errs.push(`run.${k} is empty — say what the run ${k === "showed" ? "showed" : "did not show"}`);
