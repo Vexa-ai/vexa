@@ -100,10 +100,12 @@ CREATE TRIGGER closure_search_doc_d AFTER DELETE ON closure REFERENCING OLD TABL
 
 -- ---- The fill
 -- The rows of records older than the writers: the next `lim` records by id. A record whose row a writer holds is passed over: that
--- writer writes it. One fill at a time (the fill's own row, locked). Answers the records it covered, 0 when stopped or another fill
--- runs, NULL once done; then each call only moves the index's waiting list into the index. The API's change listener runs it with no
--- caller; a caller may only be the worker or the operator, since the answer counts records.
-CREATE FUNCTION core_search_doc_fill(lim int) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+-- writer writes it; a lock held longer than 200 ms ends the call with 0, so a long open write never holds the leader. One fill at a
+-- time (the fill's own row, locked). Answers the records it covered, 0 when stopped or another fill runs, NULL once done; then each
+-- call only moves the index's waiting list into the index. The API's change listener runs it with no caller; a caller may only be the
+-- worker or the operator, since the answer counts records.
+CREATE FUNCTION core_search_doc_fill(lim int) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+SET lock_timeout = '200ms' AS $$
 DECLARE f record; ns uuid[]; n uuid; me uuid := nullif(current_setting('core.caller', true), '')::uuid;
 BEGIN
   IF me IS NOT NULL AND me IS DISTINCT FROM public.core_worker() AND NOT public.core_is_operator(me) THEN
@@ -121,6 +123,7 @@ BEGIN
   END LOOP;
   UPDATE public.search_doc_fill SET upto = ns[cardinality(ns)], done = coalesce(cardinality(ns), 0) < lim;
   RETURN coalesce(cardinality(ns), 0);
+EXCEPTION WHEN lock_not_available THEN RETURN 0;   -- an open write holds a row: the next visit goes on
 END$$;
 
 -- Whoever runs the database holds the fill (false) or lets it go on (true); the application may do neither.

@@ -10,7 +10,7 @@
 --              core_stale_of the operator's (ids and days); who used a record is kept nowhere
 -- Way back     steps/161.undo.sql: every stale record live again, the triggers and functions dropped, the functions this step
 --              replaced as step 154 left them, the fill's rows of core_setting taken out; the days written stay in a column nothing reads
--- from_sql: 4df824ae2b39045c
+-- from_sql: 76c7fa4a33fe2fbf
 -- compat_min: 56
 -- locks_shared: node fact node_now
 SET ROLE core_owner;
@@ -152,6 +152,7 @@ BEGIN
   RETURN QUERY SELECT w.node, w.used_on, w.state_at FROM public.node_now w
    WHERE public.core_used_on() AND w.kind = k AND w.state = 2 AND NOT w.pinned
      AND (after_on IS NULL OR (w.used_on, w.node) > (after_on, after))
+     AND w.node = ANY (public.core_may_see_any(ARRAY[w.node]))
    ORDER BY w.used_on, w.node LIMIT least(greatest(n, 0), 1000);
 END$$;
 
@@ -215,7 +216,8 @@ BEGIN
   INSERT INTO public.node_now AS w (node, kind, state, state_at, first_by, edits, was_permission)
     SELECT r.* FROM public.core_node_now_rebuilt(ids) r
     ON CONFLICT (node) DO UPDATE SET kind = EXCLUDED.kind,
-                                     state = CASE WHEN w.state = 2 AND EXCLUDED.state = 1 THEN 2 ELSE EXCLUDED.state END, state_at = EXCLUDED.state_at, first_by = EXCLUDED.first_by,
+                                     state = CASE WHEN w.state = 2 AND EXCLUDED.state = 1 THEN 2 ELSE EXCLUDED.state END,
+                                     state_at = CASE WHEN w.state = 2 AND EXCLUDED.state = 1 THEN w.state_at ELSE EXCLUDED.state_at END, first_by = EXCLUDED.first_by,
                                      edits = EXCLUDED.edits, was_permission = EXCLUDED.was_permission;
   DELETE FROM public.node_hand h WHERE h.node = ANY (ids);
   INSERT INTO public.node_hand SELECT r.* FROM public.core_node_hand_rebuilt(ids) r WHERE EXISTS (SELECT 1 FROM public.node x WHERE x.id = r.node);

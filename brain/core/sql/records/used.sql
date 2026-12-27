@@ -87,7 +87,7 @@ BEGIN
 END$$;
 
 -- The stale records of one kind, the longest unused first, a page of at most n after the last one a page gave: the operator's question.
--- Nothing while life_used is off. Ids and days only: never who used a record.
+-- Only records the operator may see; nothing while life_used is off. Ids and days only: never who used a record.
 CREATE FUNCTION core_stale_of(k text, n int, after_on date DEFAULT NULL, after uuid DEFAULT NULL)
 RETURNS TABLE (node uuid, used_on date, stale_since timestamptz) LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
@@ -95,6 +95,7 @@ BEGIN
   RETURN QUERY SELECT w.node, w.used_on, w.state_at FROM public.node_now w
    WHERE public.core_used_on() AND w.kind = k AND w.state = 2 AND NOT w.pinned
      AND (after_on IS NULL OR (w.used_on, w.node) > (after_on, after))
+     AND w.node = ANY (public.core_may_see_any(ARRAY[w.node]))
    ORDER BY w.used_on, w.node LIMIT least(greatest(n, 0), 1000);
 END$$;
 

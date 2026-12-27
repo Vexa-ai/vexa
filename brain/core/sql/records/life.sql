@@ -255,7 +255,7 @@ $$;
 CREATE FUNCTION core_node_hand_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT count(*) FROM public.core_node_hand_diff() $$;
 -- Both tables are written again from the history for the records that differ, and the rows of a record that is gone go; what people
--- set on a record stays.
+-- set on a record stays, and a stale mark keeps its time.
 CREATE FUNCTION core_node_now_repair() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 DECLARE ids uuid[]; c bigint;
 BEGIN
@@ -266,7 +266,8 @@ BEGIN
   INSERT INTO public.node_now AS w (node, kind, state, state_at, first_by, edits, was_permission)
     SELECT r.* FROM public.core_node_now_rebuilt(ids) r
     ON CONFLICT (node) DO UPDATE SET kind = EXCLUDED.kind,
-                                     state = CASE WHEN w.state = 2 AND EXCLUDED.state = 1 THEN 2 ELSE EXCLUDED.state END, state_at = EXCLUDED.state_at, first_by = EXCLUDED.first_by,
+                                     state = CASE WHEN w.state = 2 AND EXCLUDED.state = 1 THEN 2 ELSE EXCLUDED.state END,
+                                     state_at = CASE WHEN w.state = 2 AND EXCLUDED.state = 1 THEN w.state_at ELSE EXCLUDED.state_at END, first_by = EXCLUDED.first_by,
                                      edits = EXCLUDED.edits, was_permission = EXCLUDED.was_permission;
   DELETE FROM public.node_hand h WHERE h.node = ANY (ids);
   INSERT INTO public.node_hand SELECT r.* FROM public.core_node_hand_rebuilt(ids) r WHERE EXISTS (SELECT 1 FROM public.node x WHERE x.id = r.node);
