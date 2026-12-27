@@ -21,6 +21,7 @@ CREATE TABLE link_log (
   by     uuid NOT NULL,
   tx     xid8 NOT NULL,
   cause  jsonb,                                 -- what the halves carry when an automation wrote them
+  everybody boolean NOT NULL DEFAULT false,     -- the clock let lapse a grant whose holder is everybody (the halves' "all")
   PRIMARY KEY (at, id)
 ) PARTITION BY RANGE (at);
 CREATE INDEX link_log_src ON link_log (src, id);
@@ -82,7 +83,7 @@ CREATE FUNCTION core_link_log_row(h public.fact, other uuid, h_is_dst boolean) R
              CASE h.body->>'op' WHEN 'link.add' THEN 1 WHEN 'link.remove' THEN 2 ELSE 3 END,
              CASE WHEN h_is_dst THEN other ELSE h.node END, CASE WHEN h_is_dst THEN h.node ELSE other END,
              (h.body->>'kind')::smallint, (h.body->>'until')::timestamptz, coalesce((h.body->>'lapsed')::boolean, false),
-             h.by, h.tx, h.body->'cause')::public.link_log
+             h.by, h.tx, h.body->'cause', coalesce((h.body->>'all')::boolean, false))::public.link_log
 $$;
 
 -- An erase takes the halves of what it erases: the rows keep only the ends whose half is left, and a row with neither goes.
@@ -130,6 +131,7 @@ BEGIN
     SELECT l.id, jsonb_build_object('op', (ARRAY['link.add', 'link.remove', 'link.until'])[l.op], 'lid', l.lid, 'kind', l.kind, 'side', l.side)
                  || CASE WHEN l.until IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('until', l.until) END
                  || CASE WHEN l.lapsed THEN '{"lapsed": true}'::jsonb ELSE '{}'::jsonb END
+                 || CASE WHEN l.everybody THEN '{"all": true}'::jsonb ELSE '{}'::jsonb END
                  || CASE WHEN l.cause IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('cause', l.cause) END, l.by, l.at
       FROM ((SELECT r.*, 'src' AS side FROM public.link_log r WHERE r.src = x AND (before IS NULL OR r.id < before) ORDER BY r.id DESC LIMIT lim)
             UNION ALL
@@ -214,8 +216,8 @@ $$;
 
 -- Compared without the row's id: a row whose node-side half went with an erase keeps the number it was written with.
 CREATE FUNCTION core_link_log_diff() RETURNS TABLE (key text, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  WITH r AS MATERIALIZED (SELECT at, lid, op, src, dst, kind, until, lapsed, by, tx, cause FROM public.core_link_log_rebuilt()),
-       s AS MATERIALIZED (SELECT at, lid, op, src, dst, kind, until, lapsed, by, tx, cause FROM public.link_log)
+  WITH r AS MATERIALIZED (SELECT at, lid, op, src, dst, kind, until, lapsed, by, tx, cause, everybody FROM public.core_link_log_rebuilt()),
+       s AS MATERIALIZED (SELECT at, lid, op, src, dst, kind, until, lapsed, by, tx, cause, everybody FROM public.link_log)
   SELECT concat_ws(' ', x.tx, x.lid), 'extra' FROM (SELECT * FROM s EXCEPT SELECT * FROM r) x
   UNION ALL SELECT concat_ws(' ', y.tx, y.lid), 'missing' FROM (SELECT * FROM r EXCEPT SELECT * FROM s) y
 $$;
