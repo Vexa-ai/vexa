@@ -174,4 +174,15 @@ s = nodes.get_node(OP, SETUP); write([{"op": "install"}, {"op": "edit", "id": SE
 turn(process(), False)
 told = (nodes.node_or_none(OP, GONE, ["run"]) or {}).get("facts") or []
 C.add("7 a run of an automation no longer installed says so, and why, on the automation", bool(told) and told[0]["body"].get("state") == "refused", (told[:1], ran(GONE)))
-finish("nothing_lost", C, "no work that was due is lost without a word", {}, "core/api/runs, core/sql/work/due.sql; invented cards")
+
+# ---- 8: the fill of schedules' rows goes past a page of automations that have no schedule
+if HAS_DUE:
+    plain = J({"kind": "Automation", "name": "plain", "trigger": {"on": "create", "kind": "Card"}})
+    for i in range(600): w.mk(OP, "INSERT INTO node (id, body) VALUES (%s, %s)", ("00000000-0000-4000-8000-%012d" % i, plain))
+    su.execute("DELETE FROM run_due WHERE automation = %s", (DAILY,))   # as on a database from before the table: its fill begins
+    su.execute("DELETE FROM core_setting WHERE key IN ('run_due_fill', 'run_due_filled')")
+    for _ in range(5):
+        if rows.due_fill(WK, 500) is None: break
+    C.add("8 the fill gives a schedule its row though the first 500 automations by id have none",
+          w.one("SELECT count(*) FROM run_due WHERE automation = %s", (DAILY,)) == 1)
+finish("nothing_lost", C,"no work that was due is lost without a word", {}, "core/api/runs, core/sql/work/due.sql; invented cards")

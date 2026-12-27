@@ -80,7 +80,7 @@ def due_queued(wid, automation, slot):
 
 
 def due_fill(wid, lim):
-    """At most lim schedules get their row -> how many; 0 when none is left"""
+    """The next lim automations are looked at, and those with a schedule get their row -> how many; None once done"""
     return asked(wid, lambda c: c.execute("SELECT core_run_due_fill_more(%s)", (lim,)).fetchone()[0])
 
 

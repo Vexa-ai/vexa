@@ -173,7 +173,7 @@ class Schedules:
     def fill_due(s):
         """The rows of schedules made before their table, a batch a pass, until none is left. A failure is tried on the next pass."""
         if getattr(s, "due_filled", False): return
-        try: s.due_filled = rows.due_fill(s.wid, 500) == 0
+        try: s.due_filled = rows.due_fill(s.wid, 500) is None
         except Exception as x: runs_state.bump("errors"); print("worker: the schedules' rows were not filled: %s" % type(x).__name__, flush=True)
 
     def slot_ran(s, aid, b, word, e, starts, at):

@@ -1,8 +1,10 @@
 -- What         the consent fill walks the facts by id, not by transaction number: on a database restored from a copy the copy's numbers
---              lie ahead of the new server's, and a walk by them stopped before the consents written since
+--              lie ahead of the new server's, and a walk by them stopped before the consents written since. The fill of schedules'
+--              rows keeps its place by automation id and ends past the last one, not at a page with nothing to write
 -- Rows         no row is written, changed or deleted: a function is replaced
 -- Access       nobody gains or loses a right to a record
--- Way back     the image before on this database: its function finds no transaction number in the fill's place and walks again from the newest
+-- Way back     the image before on this database: its function finds no transaction number in the fill's place and walks again from the newest; the
+--              schedules' fill of before starts from the first automation again and writes nothing twice
 -- from_sql: f499bbcb7ac2ec50
 -- compat_min: 56
 SET ROLE core_owner;
@@ -51,4 +53,31 @@ BEGIN
     IF walked AND coalesce((v->>'pass')::int, 1) = 2 THEN RETURN c; END IF;
     IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;
   END LOOP;
+END$$;
+
+CREATE OR REPLACE FUNCTION core_run_due_fill_more(lim int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE n int; after uuid; last uuid;
+BEGIN
+  PERFORM public.core_run_worker();
+  IF EXISTS (SELECT 1 FROM public.core_setting s WHERE s.key = 'run_due_filled') THEN RETURN NULL; END IF;
+  IF coalesce(lim, 0) < 1 THEN RETURN 0; END IF;
+  SELECT (s.value->>'after')::uuid INTO after FROM public.core_setting s WHERE s.key = 'run_due_fill';
+  WITH page AS MATERIALIZED (
+    SELECT h.node FROM public.node_head h WHERE h.kind = 'Automation' AND (after IS NULL OR h.node > after) ORDER BY h.node LIMIT least(lim, 1000)),
+  made AS (
+    INSERT INTO public.run_due (automation, schedule, since)
+    SELECT x.id, x.s, x.at FROM (
+      SELECT n.id, n.at, public.core_run_schedule(public.b2_json(n.body)->'trigger') AS s
+        FROM page p JOIN public.node n ON n.id = p.node WHERE NOT EXISTS (SELECT 1 FROM public.run_due d WHERE d.automation = p.node)) x
+     WHERE x.s IS NOT NULL
+    ON CONFLICT (automation) DO NOTHING RETURNING 1)
+  SELECT (SELECT count(*) FROM made), (SELECT p.node FROM page p ORDER BY p.node DESC LIMIT 1) INTO n, last;
+  IF last IS NULL THEN
+    DELETE FROM public.core_setting WHERE key = 'run_due_fill';
+    INSERT INTO public.core_setting (key, value) VALUES ('run_due_filled', 'true') ON CONFLICT (key) DO NOTHING;
+    RETURN NULL;
+  END IF;
+  INSERT INTO public.core_setting (key, value) VALUES ('run_due_fill', jsonb_build_object('after', last))
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+  RETURN n;
 END$$;

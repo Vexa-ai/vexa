@@ -44,21 +44,32 @@ BEGIN
   UPDATE public.run_due d SET slot = greatest(d.slot, core_run_due_queued.slot), at = now() WHERE d.automation = core_run_due_queued.automation;
 END$$;
 
--- The fill: at most lim automations that have a schedule and no row get one, since their current revision. How many it made; 0 when
--- none is left.
+-- The fill: the next lim automations by id after its place; those of them that have a schedule and no row get one, since their current
+-- revision. A page with none to write is not the end: the fill ends past the last automation. How many it made; NULL once done.
 CREATE FUNCTION core_run_due_fill_more(lim int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE n int;
+DECLARE n int; after uuid; last uuid;
 BEGIN
   PERFORM public.core_run_worker();
-  INSERT INTO public.run_due (automation, schedule, since)
-  SELECT x.id, x.s, x.at FROM (
-    SELECT n.id, n.at, public.core_run_schedule(public.b2_json(n.body)->'trigger') AS s
-      FROM public.node_head h JOIN public.node n ON n.id = h.node
-     WHERE h.kind = 'Automation' AND NOT EXISTS (SELECT 1 FROM public.run_due d WHERE d.automation = h.node)
-     ORDER BY h.node LIMIT least(greatest(coalesce(lim, 0), 0), 1000)) x
-   WHERE x.s IS NOT NULL
-  ON CONFLICT (automation) DO NOTHING;
-  GET DIAGNOSTICS n = ROW_COUNT;
+  IF EXISTS (SELECT 1 FROM public.core_setting s WHERE s.key = 'run_due_filled') THEN RETURN NULL; END IF;
+  IF coalesce(lim, 0) < 1 THEN RETURN 0; END IF;
+  SELECT (s.value->>'after')::uuid INTO after FROM public.core_setting s WHERE s.key = 'run_due_fill';
+  WITH page AS MATERIALIZED (
+    SELECT h.node FROM public.node_head h WHERE h.kind = 'Automation' AND (after IS NULL OR h.node > after) ORDER BY h.node LIMIT least(lim, 1000)),
+  made AS (
+    INSERT INTO public.run_due (automation, schedule, since)
+    SELECT x.id, x.s, x.at FROM (
+      SELECT n.id, n.at, public.core_run_schedule(public.b2_json(n.body)->'trigger') AS s
+        FROM page p JOIN public.node n ON n.id = p.node WHERE NOT EXISTS (SELECT 1 FROM public.run_due d WHERE d.automation = p.node)) x
+     WHERE x.s IS NOT NULL
+    ON CONFLICT (automation) DO NOTHING RETURNING 1)
+  SELECT (SELECT count(*) FROM made), (SELECT p.node FROM page p ORDER BY p.node DESC LIMIT 1) INTO n, last;
+  IF last IS NULL THEN
+    DELETE FROM public.core_setting WHERE key = 'run_due_fill';
+    INSERT INTO public.core_setting (key, value) VALUES ('run_due_filled', 'true') ON CONFLICT (key) DO NOTHING;
+    RETURN NULL;
+  END IF;
+  INSERT INTO public.core_setting (key, value) VALUES ('run_due_fill', jsonb_build_object('after', last))
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
   RETURN n;
 END$$;
 
