@@ -28,7 +28,7 @@ def kind_in(text):
 def closed(me, tool, ids, pointed=()):
     """of ids, those that the tool may not touch: last written by a member of the operator's group, and not open. A member is a person too, and
     their own notes are not the operator's word, so two things are open, of what a person wrote and no release brought (by_a_person):
-      to point at it: any record. pointed: the ids the call only links a new record of its own to; nothing on them changes;
+      to point at it: any record. pointed: the ids the call only links to, from a new record or from one that it may change; nothing on them changes;
       to change it: a record of a kind that the tool's own package declares. Every other kind is closed, one that comes later too.
     The caller's rights are checked apart from this, by the database, at every step"""
     with transaction.tx(me) as c:

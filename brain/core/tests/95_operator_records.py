@@ -9,7 +9,8 @@ Checked on a fresh database; the tool calls run in-process through run_declared,
      package, and what decides how the brain works, also when the tool's package says that kind is its own;
   4. what a release brought stays closed: a record filed in a Setup, also when the caller does not see where it is filed;
   5. a record the first operator's own identity or an automation's wrote stays closed: no person wrote it;
-  6. what a member wrote as a person, of any kind, may be pointed at: by a link from a record the same call makes, and by nothing else;
+  6. what a member wrote as a person, of any kind, may be pointed at: by a link from a record the same call makes or from one that
+     the tool may change, and by nothing else;
   7. an ordinary person's own record of a core kind is as it was, and a tool the operator vouches for is not asked."""
 
 import os
@@ -123,6 +124,22 @@ for n, what in ((later, "of a kind no package declares"), (closed["Group"], "a G
 a, f = run(PRIYA, LINK, mk(PRIYA, "just words")); C.add("6 a record with no kind stays closed to such a link too", r2(f), said(f))
 filed = mk(PRIYA, {"kind": "Person", "name": "brought"}); w.link(PRIYA, filed, setup, IN)
 a, f = run(PRIYA, LINK, filed); C.add("6 a Person that a release brought stays closed to such a link too", r2(f), said(f))
+
+from_note = [{"op": "link", "src": {"$in": "m"}, "dst": {"$in": "n"}, "kind": 103}]
+def run_from(me, src, dst, kind=103, more=()):
+    steps = [{**from_note[0], "kind": kind}, *more]
+    tool = {"id": NOTES, "rev": 1, "kind": "Tool", "vouched": False, "calls": steps,
+            "input_schema": {"type": "object", "properties": {"n": {"type": "string"}, "m": {"type": "string"}}, "required": ["n", "m"]}}
+    try: return call.run_declared(me, "t", tool, False, {"n": dst, "m": src}, None), None
+    except errors.Fail as f: return None, f
+own_note, toms = (mk(who, {"kind": "Note"}) for who in (PRIYA, TOM))
+a, f = run_from(PRIYA, own_note, later); C.add("6 a record of a kind the package declares links to one of a kind it does not", f is None, said(f))
+a, f = run_from(TOM, toms, dana); C.add("6 an ordinary person's record links to a contact of the member's", f is None, said(f))
+a, f = run_from(PRIYA, later, own_note); C.add("6 a link from a record the tool may not change: refused", r2(f), said(f))
+a, f = run_from(PRIYA, later, later); C.add("6 a link from such a record to itself: refused", r2(f), said(f))
+a, f = run_from(PRIYA, own_note, later, kind=SEE); C.add("6 a link that gives sight from a record it may change: refused", f is not None and f.status == 403, said(f))
+a, f = run_from(PRIYA, own_note, later, more=FACT); C.add("6 a link to it and a fact on it in one call: refused", r2(f), said(f))
+a, f = run_from(PRIYA, own_note, brought); C.add("6 what a release brought stays closed to such a link", r2(f), said(f))
 
 # 7
 mine = mk(TOM, {"kind": "Collection", "name": "tom's"})
