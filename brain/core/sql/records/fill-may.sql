@@ -4,8 +4,10 @@
 -- locks the whole tables it changes, a fill never meets one half done.
 SET ROLE core_owner;
 
-CREATE FUNCTION core_fills_on() RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
-  SELECT coalesce((SELECT s.value FROM public.core_setting s WHERE s.key = 'fills_on'),
-                  (SELECT d.fallback FROM public.core_setting_defaults() d WHERE d.key = 'fills_on')) = 'true'::jsonb $$;
+CREATE FUNCTION core_fills_on() RETURNS boolean LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+BEGIN   -- a value set wins over the default (operating/settings.sql, made after this file)
+  RETURN coalesce((SELECT s.value FROM public.core_setting s WHERE s.key = 'fills_on'),
+                  (SELECT d.fallback FROM public.core_setting_defaults() d WHERE d.key = 'fills_on')) = 'true'::jsonb;
+END$$;
 CREATE FUNCTION core_fill_may(held boolean DEFAULT true) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT NOT held OR public.core_fills_on() $$;
