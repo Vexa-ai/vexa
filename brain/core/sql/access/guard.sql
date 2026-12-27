@@ -75,11 +75,18 @@ CREATE TRIGGER node_owner AFTER INSERT ON node FOR EACH ROW EXECUTE FUNCTION nod
 CREATE FUNCTION core_keeps_place(h uuid, n uuid DEFAULT NULL) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN RETURN EXISTS (SELECT 1 FROM public.core_place p WHERE p.keeper = h AND (n IS NULL OR p.id = n)); END$$;
 
+-- The erase in progress, one row for its own transaction: while it is there the guards below let that erase delete and rewrite what it
+-- takes away, and nothing else. Only core_erase_self writes it (records/erase.sql), and deletes it before it returns; nobody else may
+-- read or write it. last_change: the erase is deleting links, so a record may lose its last change right for a moment.
+CREATE TABLE core_erasing (xid xid8 PRIMARY KEY, person uuid NOT NULL, last_change boolean NOT NULL);
+ALTER TABLE core_erasing ENABLE ROW LEVEL SECURITY;
+
 -- Links with an end time are free and never count. Someone who can act is an identity that has not ended and was not erased, "all",
 -- or a group with at least one member (an ended group still grants). The keeper of a place can act on what it brought there, and on nothing else.
 CREATE FUNCTION link_last_change() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-  IF OLD.kind = 3 AND OLD.until IS NULL AND (TG_OP = 'DELETE' OR NEW.until IS NOT NULL) THEN
+  IF OLD.kind = 3 AND OLD.until IS NULL AND (TG_OP = 'DELETE' OR NEW.until IS NOT NULL)
+     AND NOT EXISTS (SELECT 1 FROM public.core_erasing e WHERE e.xid = pg_current_xact_id() AND e.last_change) THEN
     PERFORM 1 FROM public.node WHERE id = OLD.dst FOR NO KEY UPDATE;
     IF EXISTS (SELECT 1 FROM public.node WHERE id = OLD.dst) AND NOT EXISTS (
          SELECT 1 FROM public.link l WHERE l.dst = OLD.dst AND l.kind = 3 AND l.until IS NULL
@@ -114,6 +121,9 @@ CREATE TRIGGER link_guard BEFORE INSERT OR UPDATE OR DELETE ON link FOR EACH STA
 CREATE FUNCTION link_rights() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE r public.link; me uuid := public.core_caller(); op text := 'add'; a public.core_answer; c bigint;
 BEGIN
+  IF EXISTS (SELECT 1 FROM public.core_erasing e WHERE e.xid = pg_current_xact_id()) THEN
+    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+  END IF;
   IF TG_OP = 'INSERT' THEN r := NEW;
   ELSIF TG_OP = 'DELETE' THEN r := OLD; op := 'end';
   ELSE
@@ -219,8 +229,14 @@ END$$;
 
 -- ---- Facts are append-only
 -- For every role, the owner included; the application has no privilege for it either.
-CREATE FUNCTION fact_append_only() RETURNS trigger LANGUAGE plpgsql AS
-$$BEGIN RAISE EXCEPTION 'facts are append-only' USING ERRCODE = '23514'; END$$;
+-- The one way through is an erase, for its own transaction (core_erasing above).
+CREATE FUNCTION fact_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_LEVEL = 'ROW' AND EXISTS (SELECT 1 FROM public.core_erasing e WHERE e.xid = pg_current_xact_id()) THEN
+    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+  END IF;
+  RAISE EXCEPTION 'facts are append-only' USING ERRCODE = '23514';
+END$$;
 CREATE TRIGGER fact_no_change BEFORE UPDATE OR DELETE ON fact FOR EACH ROW EXECUTE FUNCTION fact_append_only();
 CREATE TRIGGER fact_no_truncate BEFORE TRUNCATE ON fact FOR EACH STATEMENT EXECUTE FUNCTION fact_append_only();
 

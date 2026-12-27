@@ -28,6 +28,7 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('core_declared_right', 'now', 'with its record'),
   ('core_declared_node', 'now', 'with its record'),
   ('core_sweeping', 'work', 'after a term'),
+  ('core_erasing', 'work', 'with its transaction'),
   ('lapse_sweep', 'work', 'after a term'),
   ('core_write_row', 'now', 'never'),
   ('core_write_decision', 'now', 'never'),

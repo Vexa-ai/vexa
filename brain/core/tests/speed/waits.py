@@ -19,8 +19,6 @@ WAIT_S = 2
 WAITS = {   # pair: (the lock it waits on, why); a repair takes its line out
     "records filed in two empty boxes": ("transactionid ShareLock",
         "the first record in a box locks the box's row, for the box becomes a collection (reading/index-collections.sql); the two cross"),
-    "an erase beside ordinary writes": ("relation link RowExclusiveLock",
-        "an erase locks the tables link and fact in share mode for its whole transaction (records/erase.sql), so every write in the brain waits"),
 }
 
 B = Brain("core_waits_open"); w = B.w; op = B.op; C = Checks(); J = json.dumps
