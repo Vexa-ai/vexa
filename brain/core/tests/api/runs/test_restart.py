@@ -23,7 +23,7 @@ from core.api.runs import chain
 from core.api.runs import loading
 from core.api.runs import schedules
 from core.api.runs import worker
-from core.api.records import search
+from core.api.records import find as records_find
 from core.tests.api.stand_in import stand_in, library
 import json, os, sys, types
 
@@ -65,7 +65,7 @@ def write(caller, ops, pre=None, post=None):
         elif o["op"] == "fact": FACTS.setdefault(o["node"], []).append({"id": len(FACTS) + 1, "body": o["body"]}); out.append({"id": 1})
     return out
 loading.setups = lambda op: {}; loading.live_ids = lambda op: frozenset(); loading.listed = lambda n: True
-stand_in(types.SimpleNamespace(get_node=get_node, write=write, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP,
+stand_in(types.SimpleNamespace(limit=lambda n: loading.LIMS[n], get_node=get_node, write=write, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP,
                             AGENT=types.SimpleNamespace(v=None)))
 import time as real_time
 for folder in ("runs", "language"): library(folder, "time", types.SimpleNamespace(time=lambda: T[0], sleep=lambda x: None, monotonic=real_time.monotonic))
@@ -158,10 +158,14 @@ nodes.get_node = real_get
 SC = u(0x5C); NS = [u(0x71), u(0x72), u(0x73)]
 for x in NS: add(x, {"kind": "Thing"})
 WALKS = []
-def walk(caller, q):
-    WALKS.append(q["node"][0])
-    return {"results": [{"id": x} for x in (NS if q["node"][0] == SC else [])]}
-search.walk = walk
+def find(caller, q):
+    WALKS.append(q["in"][0])
+    ns = NS if q["in"][0] == SC else []
+    i, lim = int(q["cursor"][0]) if q.get("cursor") else 0, int(q["lim"][0])
+    r = {"results": [{"id": x, "body": {"kind": "Thing"}} for x in ns[i:i + lim]]}
+    if i + lim < len(ns): r["cursor"] = str(i + lim)
+    return r
+records_find.find = find
 loading.LIMS["for_each_nodes"] = 2                                              # a share of 2: [N1, N2], then [N3], then from the first again
 def each(aid, scope=SC):
     add(aid, {"kind": "Automation", "name": "Each", "run_as": ME, "scope": scope, "trigger": {"every": DAY, "for_each": {"kind": "Thing"}},
@@ -175,7 +179,7 @@ check("the old worker queues the slot's first share", nodes_of(A6) == NS[:2] and
 ran(old6, A6, item_of(A6, "every/%d/%d/%s" % (DAY, slot, NS[0])), "done", T[0] + 60)
 T[0] += HOUR; new6 = fresh_worker(a6); new6.schedules(); new6.schedules()
 check("restarted in the same slot: the slot known again from the run fact, not listed again, nothing queued, fe_pos at the next share",
-      new6.slots.get(A6) == (DAY, slot) and len(WALKS) == 1 and nodes_of(A6) == NS[:2] and new6.fe_pos.get(A6) == (None, 2), (new6.slots, WALKS, new6.fe_pos))
+      new6.slots.get(A6) == (DAY, slot) and len(WALKS) == 1 and nodes_of(A6) == NS[:2] and new6.fe_pos.get(A6) == ("find:", 2), (new6.slots, WALKS, new6.fe_pos))
 T[0] = (slot + 1) * DAY + HOUR; new6.schedules()
 check("...and the next slot queues the next share, not the first again", len(WALKS) == 2 and nodes_of(A6) == NS and len(items(A6)) == 3, (WALKS, nodes_of(A6)))
 # restarted in a later slot: fe_pos from the older slot's fact, the slot listed as usual at the next share

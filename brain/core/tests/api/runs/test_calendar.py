@@ -1,5 +1,5 @@
 """What the calendar integration added to automation.v1, mapping.v1 and the worker, run for real in
-the language and the worker against in-memory stand-ins (get_node, walk, write): the for_each schedule (what it picks, once per slot,
+the language and the worker against in-memory stand-ins (get_node, find, write): the for_each schedule (what it picks, once per slot,
 the FOR_EACH_MAX bound), {new: uuid} (stable on a retry), answer.* after a request step, {copy: node}, the epoch_ms and url converters,
 a per_person mapping with carry (the key holds the person; the person, the node and the carried arguments are the worker's own),
 rule 23's mapped Person (the load check and the run check), and the require step. The database's own walls are proven on the image (shared/deploy/proofs/test/worker_test.py).
@@ -55,18 +55,25 @@ class Store:
     def get_node(s, caller, nid, q=None):
         if nid not in s.n or (caller == ME and nid in s.hidden): raise Fail(404)
         return copy.deepcopy(s.n[nid])
-    def walk(s, caller, q):
+    def find(s, caller, q):   # find as the core answers it: the kind, as caller sees it, oldest first, lim, a cursor bound to its query
         s.walks.append((caller, q))
         if s.walk_fail: raise Fail(403)
-        return {"results": [{"id": i, "depth": 1} for i in s.scope if not (caller == ME and i in s.hidden)]}
+        key = repr([caller] + [q.get(k) for k in ("kind", "in", "held_by", "held", "where")])
+        c = (q.get("cursor") or [None])[0]
+        if c and not c.startswith(key + "@"): raise Fail(400, "cursor belongs to another find or caller")
+        i, lim = int(c.rsplit("@", 1)[1]) if c else 0, int(q["lim"][0])
+        ids = [x for x in s.scope if not (caller == ME and x in s.hidden) and json.loads(s.n[x]["body"]).get("kind") == q["kind"][0]]
+        r = {"results": [{"id": x, "body": json.loads(s.n[x]["body"])} for x in ids[i:i + lim]]}
+        if i + lim < len(ids): r["cursor"] = "%s@%d" % (key, i + lim)
+        return r
     def write(s, caller, ops, pre=None, post=None):
         s.writes.append((caller, ops))
         return [{"id": u(1000 + len(s.writes))} for _ in ops]
 
 
 st = Store()
-S = types.SimpleNamespace(get_node=st.get_node, write=st.write, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP, ALL="x",
-                          AGENT=types.SimpleNamespace(v=None), reads=types.SimpleNamespace(walk=st.walk), erased=lambda p: False)
+S = types.SimpleNamespace(limit=lambda n: loading.LIMS[n], get_node=st.get_node, write=st.write, Fail=Fail, seedkeys=keys, op_writer=lambda by: by == OP, ALL="x",
+                          AGENT=types.SimpleNamespace(v=None), reads=types.SimpleNamespace(find=st.find), erased=lambda p: False)
 sys.path.insert(0, os.path.join(BRAIN, "shared", "stand")); from fixtures.limits import limits_record   # noqa: E402 (brain/shared/stand/)
 loading.LIMS, loading.CEILS, _ = limits.check(limits_record())
 stand_in(S)
@@ -154,9 +161,10 @@ wk = worker.Worker(OP); wk.autos = {AID: st.n[AID]}; wk.vals = {}
 Q = []; wk.enqueue = lambda a, key, inp, depth, chain=None: Q.append((key, inp, depth))
 got = wk.for_each_nodes(st.n[AID], FE)
 check("for_each_nodes: kind, when and due pick the nodes; another kind, another state, not yet due are left; a past due still runs", got == [WA, WE], got)
-check("for_each_nodes: a node run_as may not see is left out, and the walk is read as run_as, never the operator", WF not in got and st.walks[-1][0] == ME and st.walks[-1][1]["node"] == [SCOPE], st.walks[-1])
-check("for_each_nodes: the walk is the scope, 5 hops in, at most 500", st.walks[-1][1]["depth"] == ["5"] and st.walks[-1][1]["lim"] == ["500"] and st.walks[-1][1]["kind"] == ["in"])
-st.walk_fail = True; check("for_each_nodes: a walk that fails runs nothing", wk.for_each_nodes(st.n[AID], FE) == []); st.walk_fail = False
+check("for_each_nodes: a node run_as may not see is left out, and the find is read as run_as, never the operator", WF not in got and st.walks[-1][0] == ME and st.walks[-1][1]["in"] == [SCOPE], st.walks[-1])
+check("for_each_nodes: the find is a page of the kind in the scope, oldest first, with no condition", st.walks[-1][1]["kind"] == ["PlannedJoin"] and st.walks[-1][1]["desc"] == ["0"]
+      and st.walks[-1][1]["lim"] == [str(loading.LIMS["list_nodes"])] and "held_by" not in st.walks[-1][1], st.walks[-1])
+st.walk_fail = True; check("for_each_nodes: a find that fails runs nothing", wk.for_each_nodes(st.n[AID], FE) == []); st.walk_fail = False
 check("for_each_nodes: without when and due every node of the kind is picked", set(wk.for_each_nodes(st.n[AID], {"kind": "PlannedJoin"})) == {WA, WB, WC, WE})
 # ---- a due lead read from a field ({on, field, default}) --------------------------------------------------------------
 LF = lambda on, field="lead", default=120: {"kind": "PlannedJoin", "when": {"all": [{"path": "record.state", "op": "eq", "value": "planned"}]},
@@ -180,7 +188,7 @@ check("A.due: the lead read is used", language_check.due(dl, {"at": 1_800_000_30
 check("A.lead_read: whole seconds (an integer or decimal digits) as read", language_check.lead_read(dl["due"], 300, 2592000) == 300 and language_check.lead_read(dl["due"], "300", 2592000) == 300 and language_check.lead_read(dl["due"], 0, 2592000) == 0)
 check("A.lead_read: absent, negative, fractional, a word or a bool -> the default", all(language_check.lead_read(dl["due"], v, 2592000) == 120 for v in (None, -5, 1.5, "soon", True, {"x": 1})))
 check("A.lead_read: above the top -> the top", language_check.lead_read(dl["due"], 9_999_999, 2592000) == 2592000)
-lw = Store(); S.reads.walk = lw.walk; LREADS = []
+lw = Store(); S.reads.find = lw.find; LREADS = []
 def _lget(caller, nid, q=None): LREADS.append((caller, nid)); return lw.get_node(caller, nid, q)
 S.get_node = _lget
 ACC1, ACC2, ACC3 = u(31), u(32), u(33)
@@ -207,20 +215,18 @@ try:
 finally:
     language_clock.now = A_now
 
-many = Store(); S.reads.walk = many.walk; S.get_node = many.get_node
+many = Store(); S.reads.find = many.find; S.get_node = many.get_node
 for i in range(loading.LIMS["for_each_nodes"] + 30): many.add(u(5000 + i), {"kind": "Watch"})
 many.add(AID, auto({"every": 60, "for_each": {"kind": "Watch"}}, [STEP]), scope=False)
 check("for_each_nodes: at most FOR_EACH_MAX nodes in one slot", len(wk.for_each_nodes(many.n[AID], {"kind": "Watch"})) == loading.LIMS["for_each_nodes"])
-S.reads.walk = st.walk; S.get_node = st.get_node
+S.reads.find = st.find; S.get_node = st.get_node
 # for_each space (the list read every 6 hours): the nodes keyed in a Group's key space (the Group's change links out), not the scope
 GRP = u(60); SP = Store(); S.get_node = SP.get_node
 MEMBER_OF = [GRP]
-def sp_walk(caller, q):
-    SP.walks.append((caller, q))
-    if SP.walk_fail: raise Fail(403)
-    if q["node"] == [caller]: raise Fail(404)   # as live: an Identity's own node is the operator's alone, so a walk from it is 404
-    return {"results": [{"id": i, "depth": 1} for i in SP.scope if not (caller == ME and i in SP.hidden)]}
-S.reads.walk = sp_walk
+def sp_find(caller, q):
+    if q.get("held_by") == [caller] or q.get("in") == [caller]: raise Fail(404)   # as live: an Identity's own node is the operator's alone
+    return SP.find(caller, q)
+S.reads.find = sp_find
 GROUPS_READ = []
 class _Groups:                                  # core_groups() as run_as: run_as itself, its groups (closure kind 1) and "all"
     def __init__(s, me): s.me = me
@@ -235,20 +241,20 @@ SP.add(VA, {"kind": "Thing", "person": PERSON}); SP.add(VB, {"kind": "Thing", "p
 SP.add(AID, auto({"every": 60, "for_each": {"kind": "Thing", "space": GRP}}, [STEP]), scope=False)
 got = wk.for_each_nodes(SP.n[AID], {"kind": "Thing", "space": GRP})
 check("for_each space: the Group's keyed nodes of the kind, as run_as sees them", got == [VA], got)
-check("for_each space: the walk is the Group's change links out, one hop, read as run_as", SP.walks[-1][0] == ME and SP.walks[-1][1]["node"] == [GRP]
-      and SP.walks[-1][1]["kind"] == ["change"] and SP.walks[-1][1]["dir"] == ["out"] and SP.walks[-1][1]["depth"] == ["1"], SP.walks[-1])
-SP.walk_fail = True; check("for_each space: a walk that fails runs nothing", wk.for_each_nodes(SP.n[AID], {"kind": "Thing", "space": GRP}) == []); SP.walk_fail = False
+check("for_each space: the find is the nodes the Group holds with change, read as run_as", SP.walks[-1][0] == ME and SP.walks[-1][1]["held_by"] == [GRP]
+      and SP.walks[-1][1]["held"] == ["change"] and "in" not in SP.walks[-1][1], SP.walks[-1])
+SP.walk_fail = True; check("for_each space: a find that fails runs nothing", wk.for_each_nodes(SP.n[AID], {"kind": "Thing", "space": GRP}) == []); SP.walk_fail = False
 n0 = len(SP.walks)
-MEMBER_OF[:] = []; check("for_each space: run_as not a member of the Group: nothing runs, and the Group is never walked",
+MEMBER_OF[:] = []; check("for_each space: run_as not a member of the Group: nothing runs, and the Group is never read",
                          wk.for_each_nodes(SP.n[AID], {"kind": "Thing", "space": GRP}) == [] and len(SP.walks) == n0); MEMBER_OF[:] = [GRP]
-check("for_each space: membership is core_groups() read as run_as, never a walk from run_as's own node (404 live)",
-      GROUPS_READ and GROUPS_READ[-1][0] == ME and "core_groups()" in GROUPS_READ[-1][1] and not any(q["node"] == [c] for c, q in SP.walks), SP.walks[-2:])
+check("for_each space: membership is core_groups() read as run_as, never a read of run_as's own node (404 live)",
+      GROUPS_READ and GROUPS_READ[-1][0] == ME and "core_groups()" in GROUPS_READ[-1][1] and not any(c in (q.get("held_by") or []) + (q.get("in") or []) for c, q in SP.walks), SP.walks[-2:])
 for i in range(loading.LIMS["for_each_nodes"] + 50): SP.add(u(7000 + i), {"kind": "Thing", "person": PERSON})
 s0 = wk.for_each_nodes(SP.n[AID], {"kind": "Thing", "space": GRP}, 0); s1 = wk.for_each_nodes(SP.n[AID], {"kind": "Thing", "space": GRP}, 1)
 check("for_each space: every match is visited over the slots, none twice",
       len(s0) == loading.LIMS["for_each_nodes"] and len(s1) == 51 and not set(s0) & set(s1)
       and set(s0) | set(s1) == {VA} | {u(7000 + i) for i in range(loading.LIMS["for_each_nodes"] + 50)}, (len(s0), len(s1)))
-S.reads.walk = st.walk; S.get_node = st.get_node
+S.reads.find = st.find; S.get_node = st.get_node
 
 T[0] = 1_800_000_000.0 + 7
 wk.slots = {}; Q.clear(); wk.schedules()
