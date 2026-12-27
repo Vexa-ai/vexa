@@ -13,7 +13,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { pageText, validateReceipt } from "../release-witness-gate.mjs";
+import { pageErrors, pageText, runTruth, validateReceipt } from "../release-witness-gate.mjs";
 import { guardTree } from "../../tests/test-tree.mjs";
 
 guardTree();
@@ -180,6 +180,22 @@ test("RED: a run of another repository, or without an open log, a date, or what 
 });
 
 test("RED: a named run of a different release", () => assert.equal(runErrs(named({}, { candidate: "v9.9.8-rc.1" })).length, 1));
+
+test("a named run holds only when it is green, on the candidate's commit", () => {
+  const map = { candidate_tag: `${V}-rc.3`, validation_source: "a".repeat(40) };
+  const run = { status: "completed", conclusion: "success", head_sha: "a".repeat(40) };
+  assert.deepEqual(runTruth(named(), map, run), []);
+  for (const other of [{ conclusion: "failure" }, { status: "in_progress", conclusion: null }, { head_sha: "b".repeat(40) }, { head_sha: undefined }])
+    assert.equal(runTruth(named(), map, { ...run, ...other }).length, 1, JSON.stringify(other));
+  assert.equal(runTruth(named(), { ...map, candidate_tag: `${V}-rc.2` }, run).length, 1);
+  assert.equal(runTruth(named(), { candidate_tag: `${V}-rc.3` }, { ...run, head_sha: undefined }).length, 1);
+});
+
+test("a public page begins with the sentence; a version not public yet has no page to read", () => {
+  const page = pageText(named());
+  for (const body of [null, page, `${page}\nnotes`, page.replaceAll("\n", "\r\n")]) assert.deepEqual(pageErrors(named(), body), []);
+  for (const body of ["", `notes\n${page}`, "No person"]) assert.equal(pageErrors(named(), body).length, 1);
+});
 
 test("CLI: v1.0.2 stands on a named run; --page prints only the page text", () => {
   const root = join(SCRIPTS, "../../..");

@@ -939,7 +939,7 @@ someone who holds only the rights listed under [Required permissions](#required-
 |---|---|
 | The database user is not a superuser | Your own Postgres 16. The user owns the database and holds no other right ([Database privileges](#database-privileges-on-an-external-postgres)). |
 | Non-root Pods under a restricted policy | Pod Security `restricted`, enforced, plus OpenShift `restricted-v2` behaviour: a random uid from the namespace's range, no privilege escalation, every capability dropped, seccomp `RuntimeDefault`, a read-only root filesystem where the chart sets one. The chart runs with `values-openshift.yaml`. |
-| No egress except declared endpoints | A CNI that enforces NetworkPolicy, a namespace default-deny, and the chart's policies with every public address excepted: only DNS, the release's own Pods, the database, object storage, STT and (for the runtime) the Kubernetes API. |
+| No outbound connections but the declared ones | A CNI that enforces NetworkPolicy, a namespace default-deny, and the chart's policies with every public address excepted: only DNS, the release's own Pods, the database, object storage, STT and (for the runtime) the Kubernetes API. |
 | A corporate CA | `global.extraCA`. The STT presents a certificate only that CA issued. |
 | Speech-to-text inside the cluster | An in-cluster STT. |
 
@@ -1213,7 +1213,7 @@ expected registry digest with each running Pod's `status.containerStatuses[].ima
 observe spawned bot and agent Pods separately. A successful Helm render does not prove that the
 registry or cluster ran the intended bytes.
 
-## No-egress clusters
+## Clusters with outbound rules
 
 Everything the chart deploys pulls from images you build and host in your own registry; pair it
 with the [self-hosted transcription unit](/deployment#transcription-the-separate-gpu-unit) — bundled
@@ -1228,7 +1228,7 @@ declared ([Control-plane egress](#control-plane-egress)); meeting bots keep thei
 **One gap on this path, and it is this chart's:** `TRANSCRIPTION_MODEL` is **not values-plumbed**
 — set it on the meeting-api Deployment via `extraEnv` until it lands, which the
 chart's own [known boundaries](https://github.com/Vexa-ai/vexa/blob/v1.0.2/meetings/shared/deploy/helm/README.md)
-state. Compose and Lite plumb it as a first-class setting. So no egress is ✅ on **Compose and
+state. Compose and Lite plumb it as a first-class setting. So keeping the sound in your network is ✅ on **Compose and
 Lite** and 🟡 **here**. We have not run an install on a genuinely disconnected network, so we do
-not claim one: what a procurement review can hold us to is self-hosted with no egress, not a
+not claim one: what a procurement review can hold us to is self-hosted, with the outbound connections in that table, not a
 certified air gap.

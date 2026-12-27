@@ -1,9 +1,9 @@
 # A published release, checked from the outside.
 #
-#   guard    a stable release that is public without its witness or a named run, or whose commit failed the
-#            full run, security or sign-off, goes back to draft. It catches a release published by hand, past
-#            release-publish.yml. When there is no verdict (GitHub unreachable, a run missing) the job
-#            fails and the release stays.
+#   guard    a stable release that is public without its witness or a named run, or whose page does not begin
+#            with that run, or whose commit failed the full run, security or sign-off, goes back to draft. It
+#            catches a release published by hand, past release-publish.yml. When there is no verdict (GitHub
+#            unreachable, a run missing) the job fails and the release stays.
 #   attest   the source archive of the tag with SLSA build provenance, attached to the release; check it
 #            with `gh attestation verify <file> --repo Vexa-ai/vexa`
 #   latest   every day: vexaai/vexa-lite:latest names the commit it was built from and is at most 7 days

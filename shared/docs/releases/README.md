@@ -196,7 +196,8 @@ When no person has tried the version, the receipt names one run instead, and hol
 ```
 
 `release-publish` then puts at the top of the public page: «No person has tried this build.», the run, what it showed
-and what it did not. A person's account stays the better evidence.
+and what it did not. The gate asks GitHub: the run must be green, on the commit that `candidate-images.json` names, and the
+public page must begin with that sentence, or `release-verify` takes the release back to draft. A person's account stays the better evidence.
 
 ### A person's account
 
