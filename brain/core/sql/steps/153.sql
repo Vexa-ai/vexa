@@ -115,9 +115,10 @@ CREATE FUNCTION core_change_fill() RETURNS jsonb LANGUAGE sql STABLE SET search_
 -- One batch of the fill: the next transactions below its place, about lim facts, each taken whole, the ones the stream does not hold yet. When
 -- it meets a fact older than since, it is done. It holds the lock every writer of fact holds, which the erase's lock waits for and which waits
 -- for the erase: so a fact being erased is either read after the erase, and is gone, or its row is written before, and the erase takes it.
-CREATE FUNCTION core_change_fill_more(lim int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+CREATE OR REPLACE FUNCTION core_change_fill_more(lim int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE f jsonb; c xid8; since timestamptz; low xid8; old xid8; n int := 0;
 BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   INSERT INTO public.core_setting (key, value)
     SELECT 'change_fill', jsonb_build_object('since', now() - interval '2 days', 'done', false, 'stopped', false,
                                              'below', coalesce((SELECT (t.tx::text::numeric + 1)::text FROM public.fact t ORDER BY t.tx DESC LIMIT 1), pg_current_xact_id()::text))

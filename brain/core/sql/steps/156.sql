@@ -7,7 +7,7 @@
 --              call the three report functions, which give names of kinds the core writes or a package puts in force for everyone, and
 --              numbers; no id, no other kind's name
 -- Way back     steps/156.undo.sql: the triggers, functions and tables dropped, the classes, the size rows and the drain of step 155 put back
--- from_sql: bdec8d0c0f3d39af
+-- from_sql: c2d9c79f4854877e
 -- compat_min: 56
 -- locks_shared: node_now
 SET ROLE core_owner;
@@ -154,9 +154,10 @@ END$$;
 
 -- ---- One turn of the drain, for about ms milliseconds: count again from the start when the kinds in force for everyone changed, fill
 -- 1,000 records a batch in id order, then fold. Returns the records counted.
-CREATE FUNCTION core_life_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+CREATE OR REPLACE FUNCTION core_life_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; after uuid; next uuid;
 BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   IF public.core_life_filled() AND (SELECT s.value->'kinds' FROM public.core_setting s WHERE s.key = 'life_count_fill')
                                    IS NOT DISTINCT FROM public.core_life_kinds() THEN
     PERFORM public.core_life_fold(); RETURN 0;

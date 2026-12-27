@@ -126,6 +126,7 @@ END$$;
 CREATE FUNCTION core_events_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; ids uuid[]; a uuid;
 BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   PERFORM public.core_events_may();
   INSERT INTO public.core_setting (key, value) VALUES ('events_fill', '{"after": null}') ON CONFLICT (key) DO NOTHING;
   SELECT (s.value->>'after')::uuid INTO a FROM public.core_setting s
