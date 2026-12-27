@@ -1,5 +1,6 @@
 {
  "constraints": {
+  "brain_deploy.schema_version.schema_version_pkey": "PRIMARY KEY (seq)",
   "public.cgrant.cgrant_kind_check": "CHECK ((kind = ANY (ARRAY[2, 3])))",
   "public.cgrant.cgrant_pkey": "PRIMARY KEY (src, kind, dst)",
   "public.closure.closure_kind_check": "CHECK ((kind = ANY (ARRAY[1, 5])))",
@@ -577,6 +578,7 @@
   "public.vouch_clear()": "returns trigger | plpgsql | security definer | volatile | set search_path=pg_catalog, pg_temp | owner core_owner | grants core_owner=X/core_owner | body 33a74ba6b5c85ad2560c04f24a3203e83daa520f1c237dca17805e0afd4d1d17"
  },
  "indexes": {
+  "brain_deploy.schema_version_pkey": "CREATE UNIQUE INDEX schema_version_pkey ON brain_deploy.schema_version USING btree (seq)",
   "public.cgrant_dst": "CREATE INDEX cgrant_dst ON public.cgrant USING btree (dst)",
   "public.cgrant_pkey": "CREATE UNIQUE INDEX cgrant_pkey ON public.cgrant USING btree (src, kind, dst)",
   "public.closure_back": "CREATE INDEX closure_back ON public.closure USING btree (anc, kind, node)",
@@ -716,6 +718,7 @@
   "core_verify": "super False inherit True createrole False createdb False login True bypassrls False connlimit 1 member of -"
  },
  "schemas": {
+  "brain_deploy": "owner postgres grants core_app=U/postgres postgres=UC/postgres",
   "core_report": "owner core_owner grants core_owner=UC/core_owner core_verify=U/core_owner",
   "public": "owner core_owner grants core_app=U/core_owner core_owner=UC/core_owner core_rec=U/core_owner"
  },
@@ -726,6 +729,14 @@
   "public.run_seq_seq": "owner core_owner grants -"
  },
  "tables": {
+  "brain_deploy.schema_version": {
+   "(table)": "table owner postgres grants core_app=r/postgres postgres=arwdDxtm/postgres rls off",
+   "applied_at": "timestamp with time zone NOT NULL DEFAULT now()",
+   "build": "text NOT NULL",
+   "compat_min": "integer",
+   "seq": "integer NOT NULL",
+   "sql_sha": "text NOT NULL"
+  },
   "public.cgrant": {
    "(table)": "table owner core_owner grants - rls on forced",
    "dst": "uuid NOT NULL",

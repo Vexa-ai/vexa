@@ -428,7 +428,7 @@
   "shared/checks/nightly": "96b0409910ce5158d916fef490662bc1b9dc12f10af226381cc43bf9dca09970",
   "shared/checks/parts": "836da8a8da5b5b94be1590b0f0b7bd11b491ff128a74728fb5b52488f33899de",
   "shared/checks/seals/README.md": "298d53a4976dd1265907508b6233a031a75192f7299230232503203f71d086ca",
-  "shared/checks/seals/schema.seal.json": "bbb48b3a46de770f1347124b188fd2796d7f71ef90fcc525966743cfa8fa0c7e",
+  "shared/checks/seals/schema.seal.json": "a3bc9011d5d93f1604c7b7631e7bbf90612e890cdb487144770e2ef7815970a1",
   "shared/checks/seals/words.json": "6dde2069c0f6ed2480240ebe7c7b55c6ce5725616d53b4ca601ad1a7ffbd25ae",
   "shared/checks/settings/README.md": "181d078541e6126bfe0cda660ffaf97c11fe89cb1fc387bbe68b91176becb37f",
   "shared/checks/settings/coremin.json": "acbd69d1fc73337db0ed10dee8970a2fceea8d9b56b7cbed058a35a5a64a74d4",
