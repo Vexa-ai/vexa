@@ -94,7 +94,10 @@ CREATE OR REPLACE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fall
     ('own_hosts', '[]'::jsonb),
     ('operator_email', 'null'::jsonb),
     ('runs_keep_days', 'null'::jsonb),
-    ('write_rules_enforce', '[]'::jsonb) $$;
+    ('write_rules_enforce', '[]'::jsonb),
+    ('one_setup', 'true'::jsonb),
+    ('fills_on', 'false'::jsonb),
+    ('lists_fill_on', 'true'::jsonb) $$;
 
 CREATE OR REPLACE FUNCTION core_setting_set(k text, v jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE was jsonb;
@@ -124,6 +127,8 @@ BEGIN
            AND v #>> '{}' ~ '^[a-z0-9.!#$%&''*+/=?^_`{|}~-]{1,64}@[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$') THEN
       RAISE EXCEPTION 'operator_email is one lowercase address, or null' USING ERRCODE = '22023';
     END IF;
+  ELSIF k = 'one_setup' THEN
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'one_setup is true or false' USING ERRCODE = '22023'; END IF;
   ELSIF k = 'runs_keep_days' THEN
     IF v <> 'null'::jsonb AND NOT (jsonb_typeof(v) = 'number' AND v #>> '{}' ~ '^[1-9][0-9]{0,3}$') THEN
       RAISE EXCEPTION 'runs_keep_days is a whole number of days from 1 to 9999, or null' USING ERRCODE = '22023';
@@ -147,6 +152,16 @@ BEGIN
     END IF;
     IF public.core_operator_group() IS NOT NULL THEN
       RAISE EXCEPTION 'write_rules_enforce is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
+    END IF;
+  ELSIF k = 'fills_on' THEN                           -- the fills take room beside the old tables: whoever runs the database decides
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'fills_on is true or false' USING ERRCODE = '22023'; END IF;
+    IF public.core_operator_group() IS NOT NULL THEN
+      RAISE EXCEPTION 'fills_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
+    END IF;
+  ELSIF k = 'lists_fill_on' THEN                      -- the one fill fills_on does not hold: its own stop
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'lists_fill_on is true or false' USING ERRCODE = '22023'; END IF;
+    IF public.core_operator_group() IS NOT NULL THEN
+      RAISE EXCEPTION 'lists_fill_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
     END IF;
   ELSE
     RAISE EXCEPTION 'no core setting %', k USING ERRCODE = '22023';

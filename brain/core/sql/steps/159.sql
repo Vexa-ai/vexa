@@ -6,7 +6,7 @@
 -- Access       nobody sees more or less: core_change_read filters with core_stream's own words; the stream's tables keep no policy and
 --              no grant; core_app may call the new functions
 -- Way back     the program before runs on this database as it is: nothing it reads changed. 159.undo.sql takes the step out whole
--- from_sql: de9bf270472706db
+-- from_sql: 10b1849071142ac2
 -- compat_min: 56
 -- locks_shared: change
 SET ROLE core_owner;

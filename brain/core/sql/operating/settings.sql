@@ -22,14 +22,12 @@ CREATE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fallback jsonb)
     ('own_hosts', '[]'::jsonb),
     ('operator_email', 'null'::jsonb),
     ('runs_keep_days', 'null'::jsonb),
+    ('answers_keep_days', 'null'::jsonb),
+    ('meters_keep_days', 'null'::jsonb),
     ('write_rules_enforce', '[]'::jsonb),
     ('one_setup', 'true'::jsonb),
     ('fills_on', 'false'::jsonb),
     ('lists_fill_on', 'true'::jsonb),
-    ('fills_on', 'false'::jsonb),
-    ('answers_keep_days', 'null'::jsonb),
-    ('meters_keep_days', 'null'::jsonb),
-    ('write_rules_enforce', '[]'::jsonb),
     ('life_used', 'false'::jsonb),
     ('find_reads_search_doc', 'false'::jsonb) $$;
 
@@ -114,14 +112,15 @@ BEGIN
     IF public.core_operator_group() IS NOT NULL THEN
       RAISE EXCEPTION 'write_rules_enforce is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
     END IF;
-  ELSIF k = 'fills_on' THEN                           -- the fills take room beside the old tables: whoever runs the database decides
-    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'fills_on is true or false' USING ERRCODE = '22023'; END IF;
-    IF public.core_operator_group() IS NOT NULL THEN
-      RAISE EXCEPTION 'fills_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
   ELSIF k = 'find_reads_search_doc' THEN
     IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'find_reads_search_doc is true or false' USING ERRCODE = '22023'; END IF;
     IF v = 'true'::jsonb AND NOT EXISTS (SELECT 1 FROM public.search_doc_fill f WHERE f.done) THEN
       RAISE EXCEPTION 'find_reads_search_doc goes on only once the search table''s fill is done' USING ERRCODE = '22023';
+    END IF;
+  ELSIF k = 'fills_on' THEN                           -- the fills take room beside the old tables: whoever runs the database decides
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'fills_on is true or false' USING ERRCODE = '22023'; END IF;
+    IF public.core_operator_group() IS NOT NULL THEN
+      RAISE EXCEPTION 'fills_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
     END IF;
   ELSIF k = 'lists_fill_on' THEN                      -- the one fill fills_on does not hold: its own stop
     IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'lists_fill_on is true or false' USING ERRCODE = '22023'; END IF;

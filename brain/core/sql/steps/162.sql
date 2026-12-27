@@ -3,7 +3,7 @@
 -- Access       nobody sees more or less: off, find reads search_idx as before; on, the candidates are the same records and every answer
 --              still passes the same scope, sight and end filters. core_find_doc and core_find_doc_on have no grant to the application
 -- Way back     the program of step 161 on this database; or, while this program runs, the setting back to false, in effect at once
--- from_sql: 8dfad024700b20d0
+-- from_sql: 10b1849071142ac2
 -- compat_min: 56
 SET ROLE core_owner;
 
@@ -17,6 +17,9 @@ CREATE OR REPLACE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fall
     ('answers_keep_days', 'null'::jsonb),
     ('meters_keep_days', 'null'::jsonb),
     ('write_rules_enforce', '[]'::jsonb),
+    ('one_setup', 'true'::jsonb),
+    ('fills_on', 'false'::jsonb),
+    ('lists_fill_on', 'true'::jsonb),
     ('life_used', 'false'::jsonb),
     ('find_reads_search_doc', 'false'::jsonb) $$;
 
@@ -48,6 +51,8 @@ BEGIN
            AND v #>> '{}' ~ '^[a-z0-9.!#$%&''*+/=?^_`{|}~-]{1,64}@[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$') THEN
       RAISE EXCEPTION 'operator_email is one lowercase address, or null' USING ERRCODE = '22023';
     END IF;
+  ELSIF k = 'one_setup' THEN
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'one_setup is true or false' USING ERRCODE = '22023'; END IF;
   ELSIF k = 'life_used' THEN
     IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'life_used is true or false' USING ERRCODE = '22023'; END IF;
   ELSIF k IN ('runs_keep_days', 'answers_keep_days', 'meters_keep_days') THEN
@@ -78,6 +83,16 @@ BEGIN
     IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'find_reads_search_doc is true or false' USING ERRCODE = '22023'; END IF;
     IF v = 'true'::jsonb AND NOT EXISTS (SELECT 1 FROM public.search_doc_fill f WHERE f.done) THEN
       RAISE EXCEPTION 'find_reads_search_doc goes on only once the search table''s fill is done' USING ERRCODE = '22023';
+    END IF;
+  ELSIF k = 'fills_on' THEN                           -- the fills take room beside the old tables: whoever runs the database decides
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'fills_on is true or false' USING ERRCODE = '22023'; END IF;
+    IF public.core_operator_group() IS NOT NULL THEN
+      RAISE EXCEPTION 'fills_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
+    END IF;
+  ELSIF k = 'lists_fill_on' THEN                      -- the one fill fills_on does not hold: its own stop
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'lists_fill_on is true or false' USING ERRCODE = '22023'; END IF;
+    IF public.core_operator_group() IS NOT NULL THEN
+      RAISE EXCEPTION 'lists_fill_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
     END IF;
   ELSE
     RAISE EXCEPTION 'no core setting %', k USING ERRCODE = '22023';

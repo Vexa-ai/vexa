@@ -9,7 +9,7 @@
 -- Way back     the program of step 157 runs on this database: it calls the same functions, so it keeps and finds answers in receipt and
 --              counts uses on the counters. To have the functions of step 157 back too, 158.undo.sql first writes every kept answer back as
 --              the fact step 157 reads
--- from_sql: 07a720e0890a0cf6
+-- from_sql: 10b1849071142ac2
 -- compat_min: 56
 SET ROLE core_owner;
 
@@ -108,10 +108,10 @@ END$$;
 CREATE OR REPLACE FUNCTION core_receipt_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; seen bigint; ln uuid; lk text; lr text; lb uuid;
 BEGIN
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   IF public.core_caller() IS DISTINCT FROM public.core_worker() AND NOT public.core_is_operator(public.core_caller()) THEN
     RAISE EXCEPTION 'the fill is the worker''s' USING ERRCODE = '42501';
   END IF;
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   INSERT INTO public.receipt_fill (done) VALUES (false) ON CONFLICT (one) DO NOTHING;   -- the first call starts it
   SELECT f.node, f.kind, f.k, f.by INTO ln, lk, lr, lb FROM public.receipt_fill f WHERE NOT f.done FOR UPDATE SKIP LOCKED;
   IF NOT FOUND THEN RETURN 0; END IF;                      -- done, or another call has it
@@ -250,7 +250,10 @@ CREATE OR REPLACE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fall
     ('runs_keep_days', 'null'::jsonb),
     ('answers_keep_days', 'null'::jsonb),
     ('meters_keep_days', 'null'::jsonb),
-    ('write_rules_enforce', '[]'::jsonb) $$;
+    ('write_rules_enforce', '[]'::jsonb),
+    ('one_setup', 'true'::jsonb),
+    ('fills_on', 'false'::jsonb),
+    ('lists_fill_on', 'true'::jsonb) $$;
 
 CREATE OR REPLACE FUNCTION core_setting_set(k text, v jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE was jsonb;
@@ -280,6 +283,8 @@ BEGIN
            AND v #>> '{}' ~ '^[a-z0-9.!#$%&''*+/=?^_`{|}~-]{1,64}@[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$') THEN
       RAISE EXCEPTION 'operator_email is one lowercase address, or null' USING ERRCODE = '22023';
     END IF;
+  ELSIF k = 'one_setup' THEN
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'one_setup is true or false' USING ERRCODE = '22023'; END IF;
   ELSIF k IN ('runs_keep_days', 'answers_keep_days', 'meters_keep_days') THEN
     IF v <> 'null'::jsonb AND NOT (jsonb_typeof(v) = 'number' AND v #>> '{}' ~ '^[1-9][0-9]{0,3}$') THEN
       RAISE EXCEPTION '% is a whole number of days from 1 to 9999, or null', k USING ERRCODE = '22023';
@@ -303,6 +308,16 @@ BEGIN
     END IF;
     IF public.core_operator_group() IS NOT NULL THEN
       RAISE EXCEPTION 'write_rules_enforce is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
+    END IF;
+  ELSIF k = 'fills_on' THEN                           -- the fills take room beside the old tables: whoever runs the database decides
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'fills_on is true or false' USING ERRCODE = '22023'; END IF;
+    IF public.core_operator_group() IS NOT NULL THEN
+      RAISE EXCEPTION 'fills_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
+    END IF;
+  ELSIF k = 'lists_fill_on' THEN                      -- the one fill fills_on does not hold: its own stop
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'lists_fill_on is true or false' USING ERRCODE = '22023'; END IF;
+    IF public.core_operator_group() IS NOT NULL THEN
+      RAISE EXCEPTION 'lists_fill_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
     END IF;
   ELSE
     RAISE EXCEPTION 'no core setting %', k USING ERRCODE = '22023';

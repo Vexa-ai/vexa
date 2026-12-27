@@ -10,7 +10,7 @@
 --              core_stale_of the operator's (ids and days); who used a record is kept nowhere
 -- Way back     steps/161.undo.sql: every stale record live again, the triggers and functions dropped, the functions this step
 --              replaced as step 160 left them, the fill's rows of core_setting taken out; the days written stay in a column nothing reads
--- from_sql: de9bf270472706db
+-- from_sql: 10b1849071142ac2
 -- compat_min: 56
 -- locks_shared: node fact node_now
 SET ROLE core_owner;
@@ -23,6 +23,9 @@ CREATE OR REPLACE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fall
     ('operator_email', 'null'::jsonb),
     ('runs_keep_days', 'null'::jsonb),
     ('write_rules_enforce', '[]'::jsonb),
+    ('one_setup', 'true'::jsonb),
+    ('fills_on', 'false'::jsonb),
+    ('lists_fill_on', 'true'::jsonb),
     ('life_used', 'false'::jsonb) $$;
 
 CREATE OR REPLACE FUNCTION core_setting_set(k text, v jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -53,6 +56,8 @@ BEGIN
            AND v #>> '{}' ~ '^[a-z0-9.!#$%&''*+/=?^_`{|}~-]{1,64}@[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$') THEN
       RAISE EXCEPTION 'operator_email is one lowercase address, or null' USING ERRCODE = '22023';
     END IF;
+  ELSIF k = 'one_setup' THEN
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'one_setup is true or false' USING ERRCODE = '22023'; END IF;
   ELSIF k = 'life_used' THEN
     IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'life_used is true or false' USING ERRCODE = '22023'; END IF;
   ELSIF k = 'runs_keep_days' THEN
@@ -78,6 +83,16 @@ BEGIN
     END IF;
     IF public.core_operator_group() IS NOT NULL THEN
       RAISE EXCEPTION 'write_rules_enforce is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
+    END IF;
+  ELSIF k = 'fills_on' THEN                           -- the fills take room beside the old tables: whoever runs the database decides
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'fills_on is true or false' USING ERRCODE = '22023'; END IF;
+    IF public.core_operator_group() IS NOT NULL THEN
+      RAISE EXCEPTION 'fills_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
+    END IF;
+  ELSIF k = 'lists_fill_on' THEN                      -- the one fill fills_on does not hold: its own stop
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'lists_fill_on is true or false' USING ERRCODE = '22023'; END IF;
+    IF public.core_operator_group() IS NOT NULL THEN
+      RAISE EXCEPTION 'lists_fill_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
     END IF;
   ELSE
     RAISE EXCEPTION 'no core setting %', k USING ERRCODE = '22023';
