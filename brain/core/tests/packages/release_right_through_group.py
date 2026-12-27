@@ -74,6 +74,8 @@ says(J(dict(json.loads(was), members=[["worker", "keepers"]])))
 w.su.execute("SET session_replication_role = replica")
 w.su.execute("INSERT INTO fact (node, body, source, by) SELECT %s, jsonb_build_object('op', 'key.alias', 'key', 'worker'), 'core', %s", (WORKER, OP))
 w.su.execute("SET session_replication_role = origin")
+w.run_owner(OP, "SELECT core_node_key_repair()")           # and its name row, as the trigger past which it was written would keep it
+C.add("the name written past the triggers is in the names as in the history", w.one("SELECT core_node_key_check()") == 0)
 C.add("a membership that the release in force made, and this one does not name, ends with it and does not count: refused", "may not add this link" in refused(release(4)))
 says(was)
 made("until = now() - interval '1 minute'", 3)
