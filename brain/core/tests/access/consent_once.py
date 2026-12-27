@@ -74,6 +74,6 @@ cases("after the fill: ")
 E = w.person(9990, "leaves"); consent(E, E, team); consent(E, E, team); add(E)
 had = w.one("SELECT count(*) FROM consent_open WHERE who = %s", (E,))
 w.run(E, "SELECT core_erase_self(%s)", ("e" * 64,))
-C.add("an erase takes the person's open consents with it", had == 1 and check() == 0
-      and w.one("SELECT count(*) FROM consent_open WHERE who = %s", (E,)) == 0, had)
+C.add("an erase takes the person's open consents and the uses of theirs with it", had == 1 and check() == 0
+      and w.one("SELECT count(*) FROM consent_open WHERE who = %s", (E,)) + w.one("SELECT count(*) FROM consent_used WHERE who = %s", (E,)) == 0, had)
 finish("consent_once", C, "a consent lets its own person into its own group once, before the fill, during it and after")
