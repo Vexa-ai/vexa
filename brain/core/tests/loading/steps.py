@@ -130,6 +130,9 @@ for _ in range(3): moved.su.execute("SELECT core_consent_fill_more(1000)")   # a
 while moved.one("SELECT NOT core_used_filled()"): moved.su.execute("SELECT core_used_fill_more(1000)")   # so does the fill of last use
 moved.su.execute("DELETE FROM core_setting WHERE key IN ('life_count_fill', 'life_count_folded')")   # the count fill's place: a new brain writes it at its first drain
 moved.su.execute("DELETE FROM core_setting WHERE key = ANY (%s)", ([name for _, what, name in left if what == "setting"],))
+C.add("4 rights in force start empty, and nothing reads them", moved.one("SELECT count(*) FROM right_end") == 0 and not moved.one("SELECT core_rights_filled()"))
+while moved.run_owner(None, "SELECT core_rights_fill_more(50)")[0][0] or not moved.one("SELECT core_rights_filled()"): pass
+C.add("4 filled, rights in force are what the facts say", moved.one("SELECT core_rights_now_check()") == 0 and moved.one("SELECT count(*) FROM right_end") > 0)
 apart = differences(digest(MOVED), digest(NEW))
 C.add("1 a moved brain has the tables, functions, rights and rules of a new one", not apart, apart[:8])
 for t in BORN_WITH: C.add("2 %s holds the rows of a new brain" % t, rows(moved, t) == rows(new, t))

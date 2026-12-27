@@ -180,6 +180,7 @@ BEGIN
   -- a number, not a fault: permissions that are over while sight given through them still stands, for core_sight_left_repair. It reads the
   -- marks of such sight by their kind, and for each its newest mark, its link and its permission
   name := 'core_sight_left_count'; faults := (SELECT count(*) FROM public.core_sight_left()); RETURN NEXT;
+  name := 'core_rights_holes'; faults := public.core_rights_holes(); RETURN NEXT;
 END$$;
 
 GRANT USAGE ON SCHEMA core_report TO core_verify;

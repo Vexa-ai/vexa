@@ -86,19 +86,31 @@ END$$;
 -- else NULL. Judged as the caller: a fact it may not read is not read here.
 CREATE FUNCTION core_sight_gone(x uuid, grp uuid, src text) RETURNS uuid
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
-DECLARE c boolean; cg boolean; res text[]; b jsonb; g uuid;
+DECLARE c boolean; cg boolean; res text[]; b jsonb; g uuid; gone boolean;
 BEGIN
   IF x IS NULL OR grp IS NULL OR src IS NULL THEN RETURN NULL; END IF;
   SELECT a.chg INTO c FROM public.core_access(ARRAY[x]) a;
   IF NOT FOUND THEN RETURN NULL; END IF;
   res := ARRAY(SELECT r.source FROM public.core_reserved_source r);
-  SELECT f.body INTO b FROM public.fact f
-   WHERE f.node = x AND f.body->>'kind' = src AND f.source = src AND f.body->>'group' = grp::text
-     AND (c OR NOT public.core_fact_change_only(f.source, f.body, res))
-   ORDER BY f.at DESC, f.id DESC LIMIT 1;
-  IF b IS NULL OR b ? 'dropped' OR jsonb_typeof(b->'grant') IS DISTINCT FROM 'string'
-     OR b->>'grant' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN RETURN NULL; END IF;
-  g := (b->>'grant')::uuid;
+  IF src = 'grant-sight' AND public.core_rights_read_rows() THEN    -- the newest of the writers' newest marks, if the caller may read it
+    IF NOT (c OR NOT public.core_fact_change_only(src, '{}'::jsonb, res)) THEN RETURN NULL; END IF;
+    SELECT m.grant_id, m.dropped INTO g, gone FROM public.sight_mark m
+     WHERE m.node = x AND m.grp = core_sight_gone.grp AND m.src = core_sight_gone.src ORDER BY m.at DESC, m.fact DESC LIMIT 1;
+    IF NOT FOUND AND EXISTS (SELECT 1 FROM public.fact f WHERE f.node = x AND f.body->>'kind' = src AND f.source = src
+                               AND f.body->>'group' = grp::text) THEN
+      RAISE LOG 'rights in force: a hole in sight_mark on %', x;   -- counted in the server's log; this record is read from its facts, below
+    ELSIF g IS NULL OR gone THEN RETURN NULL;
+    END IF;
+  END IF;
+  IF g IS NULL THEN
+    SELECT f.body INTO b FROM public.fact f
+     WHERE f.node = x AND f.body->>'kind' = src AND f.source = src AND f.body->>'group' = grp::text
+       AND (c OR NOT public.core_fact_change_only(f.source, f.body, res))
+     ORDER BY f.at DESC, f.id DESC LIMIT 1;
+    IF b IS NULL OR b ? 'dropped' OR jsonb_typeof(b->'grant') IS DISTINCT FROM 'string'
+       OR b->>'grant' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN RETURN NULL; END IF;
+    g := (b->>'grant')::uuid;
+  END IF;
   SELECT a.chg INTO cg FROM public.core_access(ARRAY[g]) a;
   IF NOT FOUND THEN RETURN NULL; END IF;
   IF EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = g)

@@ -530,6 +530,9 @@
     {"as": "anna", "call": ["$note", 100, null, null, null, null, 10, false], "gives": [{"id": "$plan", "kind": 100, "dir": "in"}]},
     {"as": "eve", "call": ["$note", 100, null, null, null, null, 10, false], "gives": []}
   ]},
+  "core_sight_mark_now": {"file": "access/rights-now.sql", "takes": "x uuid, grp uuid", "gives": "jsonb", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": ["$note", "$team"], "gives": null}
+  ]},
   "core_sight_gone": {"file": "reading/rights-on.sql", "takes": "x uuid, grp uuid, src text", "gives": "uuid", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["$note", "$team", "grants"], "gives": null}
   ]},
