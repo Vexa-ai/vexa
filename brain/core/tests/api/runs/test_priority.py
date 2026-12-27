@@ -107,5 +107,5 @@ check("3 a failed triggers phase queues no schedules pass", M["schedules"] == s0
 c0 = M["claims"]; w0 = figures.phase_errors()["work"]; M["raise_claim"] = 2; time.sleep(0.4)
 check("4 a runner whose claim raises is counted (PHASES work) and the runners go on claiming", figures.phase_errors()["work"] - w0 == 2 and M["claims"] - c0 >= 4, (figures.phase_errors(), M["claims"] - c0))
 w2.stop = True
-check("phase_errors() is a copy by phase", set(figures.phase_errors()) == {"triggers", "schedules", "work", "connections", "clock", "lifetime"})
+check("phase_errors() is a copy by phase", set(figures.phase_errors()) == {"triggers", "schedules", "work", "connections", "clock", "lifetime", "stale"})
 print("worker priority: %d ok, %d wrong" % (OK[0], len(BAD))); sys.exit(1 if BAD else 0)
