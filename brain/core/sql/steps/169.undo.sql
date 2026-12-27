@@ -161,6 +161,9 @@ BEGIN
   END LOOP;
 
   PERFORM set_config('core.sweep', '1', true);              -- no sweep yet: below, once a record's last change right is guarded again
+  -- the search's locks of the ties that go, taken in one order: two erases at once would otherwise take them in two (search_grant)
+  PERFORM pg_advisory_xact_lock(20261122, b) FROM unnest(ARRAY(SELECT DISTINCT hashtext(l.src::text || ':' || l.dst::text) & 255 FROM public.link l
+     WHERE (l.src = ANY (t) OR l.dst = ANY (t) OR l.src = me OR l.dst = me) AND l.kind IN (2, 3) ORDER BY 1)) b;
   DELETE FROM public.link WHERE (src = ANY (t) OR dst = ANY (t) OR src = me OR dst = me) AND NOT (src = me AND dst = me AND kind = 3);
   GET DIAGNOSTICS nl = ROW_COUNT;
   IF NOT EXISTS (SELECT 1 FROM public.link WHERE src = me AND dst = me AND kind = 3 AND until IS NULL) THEN
