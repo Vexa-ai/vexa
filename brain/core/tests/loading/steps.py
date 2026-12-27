@@ -130,10 +130,10 @@ for _ in range(3): moved.su.execute("SELECT core_consent_fill_more(1000)")   # a
 while moved.one("SELECT NOT core_used_filled()"): moved.su.execute("SELECT core_used_fill_more(1000)")   # so does the fill of last use
 moved.su.execute("DELETE FROM core_setting WHERE key IN ('life_count_fill', 'life_count_folded')")   # the count fill's place: a new brain writes it at its first drain
 moved.su.execute("DELETE FROM core_setting WHERE key = ANY (%s)", ([name for _, what, name in left if what == "setting"],))
-C.add("4 rights in force start empty, and nothing reads them", moved.one("SELECT count(*) FROM right_end") == 0 and not moved.one("SELECT core_rights_filled()"))
+C.add("4 nothing reads rights in force while their setting is unset", not moved.one("SELECT core_rights_read_rows()"))   # the drains above ran its fill
 while moved.run_owner(None, "SELECT core_rights_fill_more(50)")[0][0] or not moved.one("SELECT core_rights_filled()"): pass
 C.add("4 filled, rights in force are what the facts say", moved.one("SELECT core_rights_now_check()") == 0 and moved.one("SELECT count(*) FROM right_end") > 0)
-C.add("5 the log of ties starts empty, and nothing reads it", not moved.one("SELECT core_link_log_filled()") and not moved.one("SELECT core_link_log_reads()"))
+C.add("5 nothing reads the log of ties while its setting is unset", not moved.one("SELECT core_link_log_reads()"))   # the drains above ran its fill
 while moved.run_owner(None, "SELECT core_link_log_fill_more(50)")[0][0] or not moved.one("SELECT core_link_log_filled()"): pass
 C.add("5 filled, the log of ties is what the halves say", moved.one("SELECT core_link_log_check()") == 0 and moved.one("SELECT count(*) FROM link_log") > 0)
 apart = differences(digest(MOVED), digest(NEW))
