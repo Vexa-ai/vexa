@@ -463,6 +463,13 @@
    "writes": [],
    "sql": "work/events.sql"
   },
+  "core_fills()": {
+   "returns": "jsonb",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "operating/fills.sql"
+  },
   "core_find(text, text, jsonb, uuid, uuid, smallint, boolean, bigint, boolean, integer, integer)": {
    "caller": "any",
    "refuses": [],
@@ -923,6 +930,13 @@
     "fact insert"
    ]
   },
+  "core_release_right_hand(uuid, uuid)": {
+   "returns": "boolean",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "packages/release-rights.sql"
+  },
   "core_renew(uuid, uuid, integer)": {
    "caller": "any",
    "refuses": [],
@@ -1109,6 +1123,13 @@
    "returns": "uuid",
    "sql": "reading/rights-on.sql",
    "writes": []
+  },
+  "core_sight_mark_now(uuid, uuid)": {
+   "returns": "jsonb",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "access/rights-now.sql"
   },
   "core_sign_record(text, text, integer, uuid)": {
    "caller": "any",
@@ -1520,7 +1541,6 @@
      "22023",
      "23514",
      "25001",
-     "40001",
      "42501",
      "VX099"
     ]
