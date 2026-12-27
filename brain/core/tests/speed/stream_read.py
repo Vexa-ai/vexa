@@ -116,18 +116,24 @@ else: C.add("the listener's question names the record written after its place", 
 # ---- 3. At rest: ten listeners, four times a second, over a history of 20,000 facts
 REST_S = int(os.environ.get("REST_S", "20"))
 def rest(sql, arg):
-    su.execute("SELECT pg_stat_statements_reset()"); stop2 = threading.Event()
+    """ten listeners, each on a session of its own as a listener holds one for the life of its process. A session's first call also reads
+    the catalog into its own cache (about fifty pages, once a session): counted apart, so a call's own pages are what the line judges"""
+    stop2, ready = threading.Event(), threading.Barrier(11)
+    like = (sql.split("(")[0] + "%",)
+    count = lambda: [float(x) for x in su.execute("SELECT coalesce(sum(calls), 0), coalesce(sum(shared_blks_hit + shared_blks_read), 0) "
+                                                   "FROM pg_stat_statements WHERE toplevel AND query LIKE %s", like).fetchone()]
     def one():
-        c = connect(DB, "core_app", APP_PW)
+        c = connect(DB, "core_app", APP_PW); c.execute(sql, (arg(c), 1000)); ready.wait(); ready.wait()
         while not stop2.is_set(): c.execute(sql, (arg(c), 1000)); time.sleep(0.25)
         c.close()
+    su.execute("SELECT pg_stat_statements_reset()")
     th = [threading.Thread(target=one) for _ in range(10)]
     for x in th: x.start()
+    ready.wait(); n0, p0 = count(); su.execute("SELECT pg_stat_statements_reset()"); ready.wait()
     time.sleep(REST_S); stop2.set()
     for x in th: x.join()
-    r = su.execute("SELECT coalesce(sum(calls), 0), coalesce(sum(shared_blks_hit + shared_blks_read), 0) FROM pg_stat_statements WHERE toplevel AND query LIKE %s",
-                   (sql.split("(")[0] + "%",)).fetchone()
-    p, n = float(r[1]), int(r[0]); return {"calls": n, "pages": p, "pages_per_s": round(p / REST_S, 1), "per_call": round(p / max(n, 1), 2)}
+    n, p = count()
+    return {"calls": int(n), "pages": p, "pages_per_s": round(p / REST_S, 1), "per_call": round(p / max(n, 1), 2), "first_call_of_a_session": round(p0 / max(n0, 1), 1)}
 seq(); numbers["rest_old"] = rest("SELECT * FROM core_stream_changes(%s::numeric, %s)", lambda c: c.execute("SELECT h FROM core_stream_mark()").fetchone()[0])
 numbers["rest_new"] = rest("SELECT * FROM core_change_nodes(%s, %s)", lambda c: c.execute("SELECT core_change_mark()").fetchone()[0]) if HAS else None
 C.add("at rest, ten listeners read at most 2 pages a call by position", HAS and numbers["rest_new"]["per_call"] <= 2, numbers["rest_new"])
