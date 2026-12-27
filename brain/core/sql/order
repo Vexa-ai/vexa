@@ -25,6 +25,7 @@ work/runs.sql
 work/due.sql
 access/lost-rights.sql
 access/rights-now.sql
+records/link-log.sql
 records/erase.sql
 records/life.sql
 access/saved.sql

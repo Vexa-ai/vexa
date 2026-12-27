@@ -133,6 +133,9 @@ moved.su.execute("DELETE FROM core_setting WHERE key = ANY (%s)", ([name for _, 
 C.add("4 rights in force start empty, and nothing reads them", moved.one("SELECT count(*) FROM right_end") == 0 and not moved.one("SELECT core_rights_filled()"))
 while moved.run_owner(None, "SELECT core_rights_fill_more(50)")[0][0] or not moved.one("SELECT core_rights_filled()"): pass
 C.add("4 filled, rights in force are what the facts say", moved.one("SELECT core_rights_now_check()") == 0 and moved.one("SELECT count(*) FROM right_end") > 0)
+C.add("5 the log of ties starts empty, and nothing reads it", not moved.one("SELECT core_link_log_filled()") and not moved.one("SELECT core_link_log_reads()"))
+while moved.run_owner(None, "SELECT core_link_log_fill_more(50)")[0][0] or not moved.one("SELECT core_link_log_filled()"): pass
+C.add("5 filled, the log of ties is what the halves say", moved.one("SELECT core_link_log_check()") == 0 and moved.one("SELECT count(*) FROM link_log") > 0)
 apart = differences(digest(MOVED), digest(NEW))
 C.add("1 a moved brain has the tables, functions, rights and rules of a new one", not apart, apart[:8])
 for t in BORN_WITH: C.add("2 %s holds the rows of a new brain" % t, rows(moved, t) == rows(new, t))

@@ -30,5 +30,6 @@ What a record remembers. The rules are in [`core/sql/records`](../../sql/records
 - `locks.py`: a write takes the locks it needs at the start, in one order
 - `nesting.py`: who is in which group, and what is in which collection, at any depth, is always what the links say; no write goes around it
 - `nesting_repair.py`: a fault in that table is found, named and repaired, and nothing else is touched
+- `link_log.py`: the log of ties agrees with the half-facts after every act on a tie, and the history of ties reads the same from it
 - `owner_sight.py`: whoever ties a record to an owner sees the owner
 - `request_once.py`: a write that is sent again with the same request id is done once

@@ -37,6 +37,7 @@ These measure, on a made-up brain that is the same on every version of the core.
 - `members.py`: many members joining a group at once, and a large group joining and leaving another.
 - `bulk_links.py`: one statement that files, or lets into a group, many at once, and where its time goes.
 - `used.py`: openings of records marked as their last use, the stale list of one kind, and the fill of the days of older records.
+- `link_log.py`: the newest ties of a record as its other facts grow; with `weight`, what the log adds to one tie and what it weighs
 
 ## Axes
 
