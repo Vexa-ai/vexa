@@ -94,8 +94,8 @@ class SameName(g.AtAGroup):
         no words of the core"""
         operator, tom, priya = self.records("operator"), self.records("tom"), self.records("priya")
         setup = operator.write([{"op": "node", "body": {"kind": "Setup", "name": "by hand", "version": 1}}])[0]["id"]
-        operator.write([{"op": "link", "src": tool_names.EVERYONE, "dst": setup, "kind": 110},
-                        {"op": "link", "src": tom.answer("whoami", {})["caller"], "dst": setup, "kind": "change"}])
+        operator.write([{"op": "install"}, {"op": "link", "src": tool_names.EVERYONE, "dst": setup, "kind": 110}])
+        operator.write([{"op": "link", "src": tom.answer("whoami", {})["caller"], "dst": setup, "kind": "change"}])
         ask = {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}
         made = tom.write([{"op": "node", "as": "t", "body": {"kind": "Tool", "name": "note_by_hand", "description": "Keep a note.", "input_schema": ask,
                                                           "calls": [{"op": "node", "body": {"kind": "Note", "name": {"$in": "name"}}}]}},
