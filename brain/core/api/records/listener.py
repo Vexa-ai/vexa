@@ -34,6 +34,8 @@ database without that function every window that named a node moves it.
 The search index fill: the leader fills the entries of search_idx that lack their seq and derived terms, FILL_N nodes a call, for at
 most FILL_S at each SCHEMA_S visit, until core_search_fill answers NULL (a new brain has none, so the first call says so); then it stops.
 Until then find reads the same candidates without the index.
+The search table's fill (core_search_doc_fill) runs the same way after it, at every visit: once it answers NULL, a call only moves the
+table's index waiting list into the index, so writers seldom pay for that.
 
 The search queue: while a drain is live, a grant, an `in` or a body edit does not write its search_idx entries in the writing
 transaction; it queues the pair (key, node) in search_pending, and find reads the queue beside the index (findable at commit). The
@@ -328,10 +330,11 @@ class Listener:
         """the deploy's schema record (seq, compat_min), read on this connection: readiness never waits on the request pool"""
         s._schema_at = time.monotonic()
         if not s.leader: s.leader = s._try_lock(c)
-        s.tools_fn, s.fill_fn, s.drain_fn, s.seq_fn = c.execute("SELECT to_regprocedure('core_tools_moved(numeric,numeric)') IS NOT NULL, "
+        s.tools_fn, s.fill_fn, s.drain_fn, s.seq_fn, doc_fn = c.execute("SELECT to_regprocedure('core_tools_moved(numeric,numeric)') IS NOT NULL, "
                                                        "to_regprocedure('core_search_fill(integer)') IS NOT NULL, "
                                                        "to_regprocedure('core_search_drain(integer,integer)') IS NOT NULL, "
-                                                       "to_regprocedure('core_change_seq(integer)') IS NOT NULL").fetchone()
+                                                       "to_regprocedure('core_change_seq(integer)') IS NOT NULL, "
+                                                       "to_regprocedure('core_search_doc_fill(integer)') IS NOT NULL").fetchone()
         s.by_pos = c.execute("SELECT to_regprocedure('core_change_on()') IS NOT NULL").fetchone()[0] and c.execute("SELECT core_change_on()").fetchone()[0]
         if c.execute("SELECT to_regclass('brain_deploy.schema_version') IS NOT NULL").fetchone()[0]:
             s.schema = c.execute("SELECT seq, compat_min FROM brain_deploy.schema_version ORDER BY seq DESC LIMIT 1").fetchone()
@@ -342,6 +345,11 @@ class Listener:
             r = c.execute("SELECT core_search_fill(%s)", (FILL_N,)).fetchone()[0]
             if r is None: s.filled = True       # 0: nothing changed in that batch, or a writer or another fill held a lock: go on until FILL_S
             else: time.sleep(min(time.monotonic() - b, 0.25))   # yield: at most half of the visit is spent filling
+        t = time.monotonic()
+        while s.leader and doc_fn and time.monotonic() - t < FILL_S:  # the leader fills search_doc, then keeps its index tidy
+            b = time.monotonic()
+            if c.execute("SELECT core_search_doc_fill(%s)", (FILL_N,)).fetchone()[0] is None: break
+            time.sleep(min(time.monotonic() - b, 0.25))
         if s.leader and not s.worker_ok:  # the leader writes the worker's identity
             if c.execute("SELECT to_regprocedure('core_worker_ensure()') IS NOT NULL").fetchone()[0]:
                 try: c.execute("SELECT core_worker_ensure()"); s.worker_ok = True

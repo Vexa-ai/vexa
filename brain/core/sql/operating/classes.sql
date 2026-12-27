@@ -49,6 +49,8 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('cgrant', 'made', 'made again'),
   ('search_idx', 'made', 'made again'),
   ('core_search_fill', 'now', 'never'),
+  ('search_doc', 'made', 'made again'),
+  ('search_doc_fill', 'now', 'never'),
   ('search_pending', 'work', 'after a term'),
   ('search_drain_at', 'now', 'never'),
   ('sort_entry', 'made', 'made again'),

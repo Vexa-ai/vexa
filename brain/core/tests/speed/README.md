@@ -21,6 +21,7 @@ It stays fast when it is large. These pass or fail:
 - `people.py`: the reads of the start page at 10,000 people
 - `reload.py`: after one install the worker reads again only what it touched; with RELOAD=same, 200 changes each compared with a whole read
 - `plan_budget.py`: no read goes through all records to find the few a caller sees
+- `search_holders.py`: the search table stays near the size of the records it serves, however many hold each one
 - `stream.py`: an open transaction holds back only its own changes in the change stream, and its idle sequencer reads one page
 - `tool_lookup_no_heads.py`: the tools a caller is offered cost about the same before the fill of the heads as after it
 
