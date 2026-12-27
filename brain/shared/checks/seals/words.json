@@ -3107,6 +3107,12 @@
    "takes": 2,
    "waiting": 1
   },
+  "core/api/records/life.py": {
+   "ask": 1,
+   "hold": 6,
+   "join": 1,
+   "who": 1
+  },
   "core/api/records/limit_rules.py": {
    "min": 3,
    "release": 1,
@@ -3128,9 +3134,10 @@
    "lands": 1,
    "makes": 1,
    "mcp": 1,
-   "min": 4,
+   "min": 6,
    "moved": 5,
    "never": 8,
+   "pace": 4,
    "package": 2,
    "seen": 2,
    "waiting": 6,
@@ -3151,7 +3158,7 @@
    "never": 6,
    "page": 21,
    "panel": 1,
-   "row": 5,
+   "row": 6,
    "rule": 1,
    "shell": 1,
    "sources": 2,
@@ -3179,6 +3186,10 @@
    "takes": 1,
    "token": 1,
    "who": 5
+  },
+  "core/api/records/pace.py": {
+   "pace": 1,
+   "row": 1
   },
   "core/api/records/releases.py": {
    "account": 2,
@@ -3738,7 +3749,7 @@
    "install": 1,
    "makes": 1,
    "never": 1,
-   "pace": 1,
+   "pace": 4,
    "part": 1,
    "release": 1,
    "row": 11,
@@ -4036,6 +4047,7 @@
    "min": 1,
    "never": 4,
    "our": 2,
+   "pace": 3,
    "package": 1,
    "rule": 6,
    "seen": 5,
@@ -4052,6 +4064,7 @@
    "ends": 4,
    "gate": 3,
    "google": 8,
+   "hold": 1,
    "join": 2,
    "mail": 4,
    "map": 1,
@@ -4827,7 +4840,7 @@
    "context": 1,
    "email": 2,
    "ends": 5,
-   "hold": 2,
+   "hold": 4,
    "job": 17,
    "join": 7,
    "lands": 1,
@@ -4839,13 +4852,13 @@
    "package": 29,
    "page": 3,
    "part": 2,
-   "plan": 65,
+   "plan": 78,
    "release": 5,
    "row": 1,
    "rule": 12,
    "seen": 3,
    "sources": 1,
-   "takes": 137,
+   "takes": 142,
    "test": 2,
    "who": 11
   },
@@ -4885,12 +4898,36 @@
    "page": 1,
    "who": 1
   },
+  "core/sql/operating/classes.sql": {
+   "changes": 1,
+   "ends": 4,
+   "hold": 3,
+   "never": 18,
+   "package": 2,
+   "part": 1,
+   "row": 13,
+   "rule": 1,
+   "takes": 7,
+   "test": 1
+  },
   "core/sql/operating/report.sql": {
-   "budget": 3,
+   "broker": 1,
+   "budget": 9,
    "email": 2,
-   "hold": 1,
+   "estimate": 4,
+   "hold": 5,
    "mail": 2,
-   "permissions": 1
+   "mcp": 1,
+   "meet": 1,
+   "never": 2,
+   "package": 1,
+   "page": 9,
+   "part": 16,
+   "permissions": 1,
+   "row": 16,
+   "scale": 1,
+   "seen": 2,
+   "waiting": 1
   },
   "core/sql/operating/settings.sql": {
    "address": 2,
@@ -4899,7 +4936,8 @@
    "changes": 2,
    "connect": 8,
    "email": 4,
-   "hold": 1,
+   "ends": 1,
+   "hold": 2,
    "install": 1,
    "mail": 4,
    "never": 5,
@@ -5167,13 +5205,16 @@
    "who": 2
   },
   "core/sql/reading/index-fields.sql": {
-   "changes": 2,
-   "hold": 1,
+   "changes": 3,
+   "ends": 1,
+   "hold": 8,
+   "makes": 1,
    "min": 1,
-   "never": 1,
+   "moved": 1,
+   "never": 3,
    "plan": 1,
-   "row": 5,
-   "takes": 1,
+   "row": 15,
+   "takes": 4,
    "test": 1
   },
   "core/sql/reading/index-words.sql": {
@@ -5187,7 +5228,7 @@
    "never": 8,
    "opened": 1,
    "plan": 1,
-   "row": 1,
+   "row": 2,
    "takes": 3,
    "who": 2
   },
@@ -5222,12 +5263,12 @@
   "core/sql/reading/prepared.sql": {
    "ask": 1,
    "changes": 1,
-   "hold": 2,
+   "hold": 3,
    "makes": 2,
    "row": 5,
-   "short": 1,
+   "short": 2,
    "takes": 1,
-   "who": 1
+   "who": 2
   },
   "core/sql/reading/rights-on.sql": {
    "page": 1,
@@ -5274,17 +5315,29 @@
    "test": 1,
    "who": 6
   },
+  "core/sql/records/fill-may.sql": {
+   "ask": 2,
+   "changes": 1,
+   "ends": 1,
+   "hold": 1,
+   "meet": 1,
+   "never": 1
+  },
   "core/sql/records/history.sql": {
    "approves": 24,
    "ends": 2,
    "finding": 1,
-   "hold": 1,
+   "hold": 3,
    "job": 5,
    "join": 2,
+   "makes": 1,
+   "moved": 1,
    "never": 4,
    "release": 2,
+   "row": 13,
    "sources": 1,
-   "who": 5
+   "takes": 1,
+   "who": 7
   },
   "core/sql/records/ids.sql": {
    "makes": 1,
@@ -5294,8 +5347,26 @@
    "who": 1
   },
   "core/sql/records/keys.sql": {
-   "row": 1,
+   "hold": 2,
+   "makes": 1,
+   "row": 20,
+   "takes": 2,
+   "triggers": 1,
    "who": 1
+  },
+  "core/sql/records/life.sql": {
+   "ask": 2,
+   "asked": 1,
+   "changes": 1,
+   "ends": 1,
+   "hold": 9,
+   "makes": 1,
+   "min": 1,
+   "never": 2,
+   "row": 23,
+   "takes": 1,
+   "triggers": 1,
+   "who": 2
   },
   "core/sql/records/nesting.sql": {
    "ask": 2,
@@ -5943,6 +6014,40 @@
    "mail": 1,
    "rule": 1
   },
+  "core/sql/steps/147.sql": {
+   "address": 1,
+   "ask": 3,
+   "broker": 5,
+   "changes": 1,
+   "connect": 7,
+   "email": 3,
+   "finding": 1,
+   "hold": 2,
+   "mail": 3,
+   "never": 1,
+   "row": 14,
+   "rule": 8
+  },
+  "core/sql/steps/148.sql": {
+   "approves": 24,
+   "finding": 1,
+   "row": 12,
+   "takes": 2,
+   "who": 1
+  },
+  "core/sql/steps/149.sql": {
+   "changes": 1,
+   "ends": 3,
+   "hold": 4,
+   "makes": 2,
+   "moved": 1,
+   "never": 1,
+   "plan": 1,
+   "row": 17,
+   "short": 3,
+   "takes": 5,
+   "who": 2
+  },
   "core/sql/steps/15.sql": {
    "changes": 4,
    "charge": 8,
@@ -5961,6 +6066,51 @@
    "sources": 1,
    "takes": 1,
    "who": 5
+  },
+  "core/sql/steps/150.sql": {
+   "ask": 3,
+   "asked": 1,
+   "changes": 1,
+   "ends": 1,
+   "hold": 8,
+   "makes": 1,
+   "min": 1,
+   "never": 2,
+   "row": 33,
+   "takes": 2,
+   "triggers": 2,
+   "who": 2
+  },
+  "core/sql/steps/151.sql": {
+   "broker": 1,
+   "budget": 6,
+   "ends": 3,
+   "estimate": 4,
+   "hold": 7,
+   "mcp": 1,
+   "meet": 1,
+   "never": 19,
+   "package": 3,
+   "page": 9,
+   "part": 16,
+   "row": 32,
+   "rule": 1,
+   "scale": 1,
+   "seen": 2,
+   "takes": 7,
+   "waiting": 1
+  },
+  "core/sql/steps/151.undo.sql": {
+   "row": 3
+  },
+  "core/sql/steps/152.sql": {
+   "ask": 2,
+   "ends": 1,
+   "never": 3,
+   "opened": 2,
+   "page": 4,
+   "row": 3,
+   "who": 7
   },
   "core/sql/steps/16.sql": {
    "ask": 1,
@@ -6600,11 +6750,13 @@
    "who": 2
   },
   "core/sql/work/due.sql": {
+   "ends": 1,
    "hold": 1,
    "install": 2,
    "makes": 1,
    "min": 1,
    "never": 2,
+   "page": 4,
    "part": 2,
    "row": 7,
    "short": 1,
@@ -7298,11 +7450,12 @@
    "broker": 1,
    "changes": 3,
    "connect": 17,
-   "description": 183,
+   "description": 184,
    "email": 9,
    "ends": 8,
    "gate": 1,
    "google": 18,
+   "hold": 2,
    "join": 3,
    "mail": 9,
    "mcp": 41,
