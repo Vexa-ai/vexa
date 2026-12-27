@@ -169,6 +169,15 @@ class SignIn(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "^the sign-in to %s stopped: the brain's token answer" % self.brain):
                     self.signed_in()
 
+    def test_a_request_that_found_no_free_place_ends_in_words(self):
+        self.signed_in()
+        full = transport.NotSent("not sent: no free place for a request by its deadline")
+        with mock.patch.object(transport, "http", side_effect=full):
+            with self.assertRaisesRegex(SystemExit, "could not be renewed .not sent"):
+                send.SignedIn(self.brain).token(renew=True)
+            with self.assertRaisesRegex(SystemExit, "^the sign-in to %s stopped: not sent" % self.brain):
+                send.sign_in(self.brain, Browser(), timeout=10)
+
     def test_a_front_that_refuses_a_librarys_name_is_given_our_own(self):
         _, _, body = transport.http("GET", self.brain + "/agent")
         self.assertEqual(json.loads(body)["agent"], transport.USER_AGENT)

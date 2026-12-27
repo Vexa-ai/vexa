@@ -25,7 +25,10 @@ def sign_in(address=None, browser=webbrowser, timeout=LONGEST):
     """Signs in through the browser and keeps the sign-in; answers the brain's address. Every address it posts to must be the brain's
     own."""
     origin = stored.brain_origin(address)
-    register(origin, browser.open, timeout)
+    try:
+        register(origin, browser.open, timeout)
+    except transport.NotSent as error:
+        raise SystemExit("the sign-in to %s stopped: %s" % (origin, error)) from None
     return origin
 
 
@@ -85,7 +88,7 @@ def renewed(origin, store):
         store = dict(store, access_token=tokens["access_token"], refresh_token=tokens.get("refresh_token", store["refresh_token"]),
                      expires=int(time.time()) + int(tokens.get("expires_in", 3600)) - 60)
         stored.save_store(origin, store)
-    except (OSError, transport.Deadline, transport.Unparsed) as error:
+    except (OSError, transport.Deadline, transport.Unparsed, transport.NotSent) as error:
         raise SystemExit("the sign-in to %s could not be renewed (%s): run it again" % (origin, brief(error))) from None
     except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
         raise SystemExit("the sign-in to %s could not be renewed, its answer or what is kept lacks a part: run signin again" % origin) from None

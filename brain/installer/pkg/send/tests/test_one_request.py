@@ -110,6 +110,18 @@ class OneRequest(unittest.TestCase):
         brain = Slow()
         self.assertTrue(put(brain, notes()).late)
 
+    def test_a_second_that_was_not_sent_leaves_the_first_not_known(self):
+        class Full(StandInBrain):
+            tries = 0
+
+            def apply(self, request):
+                if "request_id" not in request:
+                    return super().apply(request)
+                self.tries += 1
+                raise send.NoAnswer("no answer came") if self.tries == 1 else send.Refused("not_sent", "not sent: no free place")
+        with self.assertRaisesRegex(send.NoAnswer, "not known"):
+            send.write(Full(), [notes()], "0")
+
     def test_two_lost_answers_are_settled_by_looking(self):
         self.brain.lose_next("answer", "answer")
         answer = put(self.brain, notes())

@@ -84,7 +84,7 @@ def looked_after(brain, changes, second) -> Answer:
     left = now.changes or now.access or now.in_the_way
     if not (left or does_something(now)):
         return replace(now, late=True)
-    if left and isinstance(second, Refused):
+    if left and isinstance(second, Refused) and second.reason != "not_sent":      # a second not sent says nothing of the first
         raise second
     raise NoAnswer(UNKNOWN) from second
 
