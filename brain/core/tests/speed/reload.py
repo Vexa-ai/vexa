@@ -68,6 +68,9 @@ def hold(sid, ids):
     write([{"op": "install"}, {"op": "edit", "id": sid, "rev": n["rev"], "body": body}])
 
 
+SEALED = []   # the automations whose identity load() made
+
+
 class Loader(loading.Loading):
     """the worker's loading part alone: what load() reads and keeps"""
     def __init__(s):
@@ -75,12 +78,14 @@ class Loader(loading.Loading):
         s.lk, s.load_lk = threading.Lock(), threading.Lock(); s.over = {}; s.dirty = False; s.why = None; s.live = None
         s.autos, s.known, s.idents, s.key = {}, set(), set(), None
     def last_run(s, *a): pass
-    def sealed(s, *a): return None
+    def sealed(s, *a): SEALED.append(a[0])
 
 
-READS = [0]
+READS, GONE = [0], [False]   # GONE: the operator's own node reads as missing, as an erased identity would
 _one = records_nodes.node_or_none
-def counted(*a, **k): READS[0] += 1; return _one(*a, **k)
+def counted(*a, **k):
+    READS[0] += 1
+    return None if GONE[0] and a[:2] == (OP, OP) else _one(*a, **k)
 records_nodes.node_or_none = counted
 
 
@@ -103,6 +108,21 @@ part_ms, part_reads = measure(ld, "setup")
 C.add("1 the load after one install takes at most a second", part_ms <= 1000, (part_ms,))
 C.add("1 and reads the records the install touched, not the brain (at most 2 + the Setup's own)", part_reads <= 2 + AUTOS + OTHERS + 1, (part_reads, whole_reads))
 C.add("1 the new automation and the edit are in the list", len(ld.autos) == SETUPS * AUTOS + 1 and ld.autos[A0[0]]["rev"] == 2)
+
+# a sealed automation (its identity its own): made once a revision, made again at the whole read when erased, forgotten once it ends
+class Through:
+    """a module seen through, with one name replaced"""
+    def __init__(s, mod, **one): s.mod, s.one = mod, one
+    def __getattr__(s, k): return s.one.get(k) or getattr(s.mod, k)
+SX = A0[1]; mods = (loading.check, loading.writers)
+loading.check = Through(mods[0], is_sealed=lambda b: b.get("name") == "p00-1.0" or mods[0].is_sealed(b))
+loading.writers = Through(mods[1], identity_of=lambda op, aid: OP if aid == SX else mods[1].identity_of(op, aid))
+ld.load("automation"); GONE[0] = True; ld.load("automation"); once = list(SEALED)
+ld.whole_at = 0.0; ld.load("automation"); again = list(SEALED)
+C.add("3 a sealed automation's identity, erased under an unchanged revision, is made at the next whole read and not before", once == [] and again == [SX], (once, again))
+GONE[0] = False; write([{"op": "end", "id": SX, "reason": "owner"}]); ld.load("automation")
+C.add("3 an automation that leaves the list leaves the memory of identities made", SX not in ld.sealed_at, sorted(ld.sealed_at))
+loading.check, loading.writers = mods
 
 # 200 changes, each followed by a partial load and compared with a whole read
 same = hasattr(loading, "read_whole")

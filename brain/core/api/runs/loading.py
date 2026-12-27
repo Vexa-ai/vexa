@@ -200,7 +200,8 @@ def read_whole(op, srcs):
 def read_part(op, srcs, mem):
     """The memory brought up to date by reading only what moved: a source whose links' pair moved is walked again, a new record is read,
     and an automation whose (rev, ended) moved is read again (load_key, one read by id). A record that is not an automation is not
-    looked at again until its source moves or the whole read comes. -> a new memory, marked part"""
+    looked at again until its source moves or the whole read comes: one that an edit turns into an automation waits for the whole read
+    (WHOLE_EVERY). -> a new memory, marked part"""
     fp = filed(op, srcs)
     ids = {src: (mem["ids"][src] if src in mem["ids"] and mem["fp"].get(src) == fp.get(src) else walked(op, src)) for src in srcs}
     nodes = {}
@@ -305,7 +306,8 @@ class Loading:
         except Exception: key = None   # unknown: the next window reads its facts instead
         s.key = key
         # A sealed automation's identity is made when the automation is loaded, so it can be granted what it reads before its first run.
-        made = getattr(s, "sealed_at", {})
+        # It is looked at once a revision, and again at every whole read, so an identity erased under an unchanged revision is made again.
+        made = {i: r for i, r in getattr(s, "sealed_at", {}).items() if i in out} if mem.get("part") else {}
         for a in list(out.values()):
             ab = records_nodes.body_of(a)
             if made.get(a["id"]) == a["rev"] or not (check.is_sealed(ab) and ab["run_as"] == writers.identity_of(s.op, a["id"])): continue
