@@ -253,6 +253,13 @@
     "fact insert"
    ]
   },
+  "core_checked(uuid)": {
+   "returns": "void",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "records/life.sql"
+  },
   "core_claim(uuid, integer)": {
    "caller": "any",
    "refuses": [],
@@ -442,6 +449,13 @@
    "returns": "record",
    "sql": "work/worker.sql",
    "writes": []
+  },
+  "core_holds_until(uuid, timestamp with time zone)": {
+   "returns": "void",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "records/life.sql"
   },
   "core_identities()": {
    "caller": "operator",
@@ -714,6 +728,13 @@
    "sql": "reading/one-record.sql",
    "writes": []
   },
+  "core_now_of(uuid[])": {
+   "returns": "TABLE(node uuid, state smallint, checked_at timestamp with time zone, holds_until timestamp with time zone, replaced_by uuid, pinned boolean)",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "records/life.sql"
+  },
   "core_operator()": {
    "caller": "any",
    "refuses": [],
@@ -741,6 +762,13 @@
    "returns": "boolean",
    "sql": "access/operator.sql",
    "writes": []
+  },
+  "core_pin(uuid, boolean)": {
+   "returns": "void",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "records/life.sql"
   },
   "core_place_reader(uuid)": {
    "caller": "any",
@@ -784,6 +812,15 @@
    "returns": "timestamp with time zone",
    "sql": "work/queue.sql",
    "writes": []
+  },
+  "core_replaced_by(uuid, uuid)": {
+   "returns": "void",
+   "caller": "any",
+   "refuses": [
+    "22023"
+   ],
+   "writes": [],
+   "sql": "records/life.sql"
   },
   "core_run_claim(integer, boolean)": {
    "returns": "TABLE(item uuid, lease uuid, until timestamp with time zone, body jsonb, by uuid, at timestamp with time zone)",
