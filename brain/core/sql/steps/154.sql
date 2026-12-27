@@ -5,7 +5,7 @@
 -- Access       nobody sees more or less: the tables have no policy and no grant to the application, and only the worker or an operator
 --              may run the fill and the term
 -- Way back     the program of step 153, as it was. Its writes still fill both tables through the triggers, and it reads only the facts
--- from_sql: c2d9c79f4854877e
+-- from_sql: f74a66af7cd64994
 -- compat_min: 56
 -- locks_shared: fact node
 SET ROLE core_owner;
@@ -124,8 +124,8 @@ END$$;
 CREATE OR REPLACE FUNCTION core_events_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; ids uuid[]; a uuid;
 BEGIN
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   PERFORM public.core_events_may();
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   INSERT INTO public.core_setting (key, value) VALUES ('events_fill', '{"after": null}') ON CONFLICT (key) DO NOTHING;
   SELECT (s.value->>'after')::uuid INTO a FROM public.core_setting s
    WHERE s.key = 'events_fill' AND s.value->>'done' IS DISTINCT FROM 'true' FOR UPDATE SKIP LOCKED;

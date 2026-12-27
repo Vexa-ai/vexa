@@ -30,7 +30,7 @@ $$;
 CREATE OR REPLACE FUNCTION core_apply_diff(mgr text, items jsonb) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
 DECLARE me uuid := public.core_caller(); place CONSTANT uuid := public.core_place_now();
-        cur uuid; base jsonb; lby uuid; st uuid; landing boolean; sb jsonb; towns text[]; unread jsonb; mwhy text;
+        cur uuid; base jsonb; lby uuid; st uuid; landing boolean; again boolean; sb jsonb; towns text[]; unread jsonb; mwhy text;
         ids uuid[]; states text[]; back boolean[]; revs int[];          -- of each desired record, in the order they came
         lists jsonb; mine uuid[]; nown uuid[] := '{}'; filed uuid[]; gone_ids uuid[]; unowned jsonb;
         got jsonb; conflicts jsonb := '[]'; adopted jsonb; retire jsonb;
@@ -61,8 +61,18 @@ BEGIN
   IF (SELECT count(DISTINCT u) FROM unnest(ids) u) <> cardinality(ids) THEN
     RAISE EXCEPTION 'two desired records name one node (the same key, or an alias of it)' USING ERRCODE = '22023';
   END IF;
+  -- a release that keeps the Setup in force sends its id (core_release_one_setup); the apply door never keeps one
+  IF cur IS NOT NULL AND items->0->>'id' = cur::text AND cur <> ALL (ids) AND public.core_apply_kept_setup(mgr, items->0->'grants') = cur THEN
+    ids[1] := cur;
+  END IF;
   st := ids[1];
   landing := st IS DISTINCT FROM cur;
+  -- the Setup in force kept with a body that changes, or brought back after its end: it lands again under the link it has. A version
+  -- that is a number goes forward only
+  again := NOT landing AND public.core_one_setup()
+           AND (EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = cur)
+                OR ((SELECT public.b2_json(n.body) FROM public.node n WHERE n.id = cur) IS DISTINCT FROM sb
+                    AND NOT (jsonb_typeof(sb->'version') = 'number' AND (sb->>'version')::numeric < (base->>'version')::numeric)));
   -- every landed Setup's `owns` on "all", as the operator landed it: each key at its lander's own id, with the managers listing it
   SELECT coalesce(jsonb_object_agg(z.i, z.n), '{}') INTO lists FROM (
     SELECT public.core_key_id_of(ld.by, ow.v)::text AS i, jsonb_agg(DISTINCT ld.name) AS n
@@ -167,7 +177,7 @@ BEGIN
                      ORDER BY m.id) FILTER (WHERE m.mgrs IS DISTINCT FROM ARRAY[mgr]), '[]')
     INTO gone_ids, conflicts FROM m;
   -- the target setup's own list, once landed: a key another manager holds is a conflict now, not a second holder later
-  IF landing THEN
+  IF landing OR again THEN
     WITH o AS MATERIALIZED (SELECT t.v AS key, public.core_key_id_of(me, t.v) AS id FROM unnest(towns) AS t(v)),
     f AS MATERIALIZED (SELECT DISTINCT o.id, ld.name FROM o JOIN public.link l ON l.src = o.id AND l.kind = 5
                               JOIN public.landed ld ON ld.setup = l.dst AND ld.scope = place
@@ -181,7 +191,8 @@ BEGIN
     nown := mine;
   END IF;
   IF jsonb_array_length(conflicts) > 0 THEN
-    RETURN jsonb_build_object('base', base, 'setup', st, 'landing', landing, 'conflicts', conflicts);
+    RETURN jsonb_build_object('base', base, 'setup', st, 'landing', landing, 'conflicts', conflicts)
+           || CASE WHEN again THEN '{"land_again": true}'::jsonb ELSE '{}' END;   -- only a kept Setup's answer has it
   END IF;
   -- the links and grants the set names that are not there live, each name looked up once
   WITH it AS MATERIALIZED (SELECT (t.o - 1)::int AS i, t.e, ids[t.o::int] AS id FROM jsonb_array_elements(items) WITH ORDINALITY t(e, o)),
@@ -227,7 +238,7 @@ BEGIN
             FROM public.node n WHERE n.id = ANY (gone_ids)) x;
 
   -- 3. what the landing alters (only when a setup other than M's landed one is landed): kinds, declarations, held ids
-  IF landing THEN
+  IF landing OR again THEN
     -- a kind reads its own records only, by their heads
     FOR k IN SELECT e->'body' AS b, e->'body'->>'name' AS name, e->'body'->>'shape' AS shape
                FROM jsonb_array_elements(items) WITH ORDINALITY t(e, o)
@@ -342,7 +353,7 @@ BEGIN
      WHERE x IS NOT NULL AND a.kind = 3 AND NOT public.core_place_hand(a.src)
     UNION SELECT (p->>'dst')::uuid, (p->>'src')::uuid FROM jsonb_array_elements(adds) p
      WHERE (p->>'kind')::int = 3 AND (p->>'dst')::uuid = st AND NOT public.core_place_hand((p->>'src')::uuid)) s;
-  RETURN jsonb_build_object('base', base, 'setup', st, 'landing', landing, 'conflicts', '[]'::jsonb, 'items', got, 'retire', retire,
+  RETURN CASE WHEN again THEN '{"land_again": true}'::jsonb ELSE '{}' END || jsonb_build_object('base', base, 'setup', st, 'landing', landing, 'conflicts', '[]'::jsonb, 'items', got, 'retire', retire,
     'facts', jsonb_build_object('adopted', adopted, 'unowned_after', unowned, 'lists_unreadable', unread, 'misfits', misfits, 'removed_fields', removed, 'frozen', frozen, 'declarations', decls, 'held_ids', hids,
                                 'writers', writers, 'retired_touched', coalesce((SELECT jsonb_agg(w ORDER BY w->>'id') FROM jsonb_array_elements(retire) w
                                    WHERE (w->>'edited_by_others')::boolean OR (w->>'linked_by_others')::int > 0 OR (w->>'facts_by_others')::int > 0), '[]'),

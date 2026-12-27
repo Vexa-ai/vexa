@@ -31,6 +31,7 @@ packages/kinds.sql
 packages/places.sql
 packages/declarations.sql
 operating/settings.sql
+packages/release-rows.sql
 packages/apply.sql
 packages/whose-access.sql
 access/rules.sql
@@ -53,6 +54,7 @@ work/events.sql
 packages/tools.sql
 packages/release-read.sql
 packages/release-checks.sql
+packages/release-waits.sql
 packages/release.sql
 work/agent-sessions.sql
 work/limits.sql

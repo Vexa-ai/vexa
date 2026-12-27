@@ -7,7 +7,7 @@
 --              call the three report functions, which give names of kinds the core writes or a package puts in force for everyone, and
 --              numbers; no id, no other kind's name
 -- Way back     steps/156.undo.sql: the triggers, functions and tables dropped, the classes, the size rows and the drain of step 155 put back
--- from_sql: c2d9c79f4854877e
+-- from_sql: f74a66af7cd64994
 -- compat_min: 56
 -- locks_shared: node_now
 SET ROLE core_owner;
@@ -43,6 +43,7 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('landed_kind', 'made', 'made again'),
   ('landed_decl', 'made', 'made again'),
   ('landed_hold', 'made', 'made again'),
+  ('landed_name', 'made', 'made again'),       -- the names a package's Setups listed, kept while its row in landed stays
   ('core_write_rule_yes', 'now', 'never'),
   ('core_place', 'now', 'with its record'),
   ('core_boxes', 'now', 'with its record'),
