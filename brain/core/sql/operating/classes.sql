@@ -66,6 +66,9 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('consent_open', 'made', 'made again'),          -- an erase takes a person's rows with the person
   ('consent_used', 'work', 'after a term'),        -- uses older than eight days go
   ('run_due', 'made', 'made again'),               -- made from the automations and their runs
-  ('run_stream', 'now', 'never')                   -- the stream a brain was last restored on
+  ('run_stream', 'now', 'never'),                  -- the stream a brain was last restored on
+  ('life_count', 'made', 'made again'),
+  ('life_day', 'made', 'after a term'),
+  ('life_delta', 'work', 'after a term')
   ) t(name, class, ends) $$;
 REVOKE ALL ON FUNCTION core_table_class() FROM PUBLIC;

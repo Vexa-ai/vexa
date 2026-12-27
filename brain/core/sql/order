@@ -61,3 +61,4 @@ operating/timing.sql
 operating/statistics.sql
 operating/classes.sql
 operating/report.sql
+operating/kind-counts.sql
