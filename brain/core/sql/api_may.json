@@ -157,6 +157,14 @@
     {"as": "anna", "call": ["$plan", "$plan"], "refuses": "22023"},
     {"as": "eve", "call": ["$plan", null], "refuses": "42501"}
   ]},
+  "core_events_fill_more": {"file": "work/events.sql", "takes": "ms numeric", "gives": "bigint", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": [100], "gives": "?"},
+    {"as": "anna", "call": [100], "refuses": "42501"}
+  ]},
+  "core_events_end": {"file": "work/events.sql", "takes": "lim integer", "gives": "integer", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": [100], "gives": 0},
+    {"as": "anna", "call": [100], "refuses": "42501"}
+  ]},
   "core_lapse_due": {"file": "records/ends.sql", "takes": "lim integer", "gives": "TABLE(lapsed integer, next_due timestamp with time zone)", "by": "worker", "refuses": ["42501"], "writes": ["fact"], "examples": [
     {"as": "worker", "call": [500], "gives": [{"lapsed": 0}]},
     {"as": "anna", "call": [500], "refuses": "42501"}
