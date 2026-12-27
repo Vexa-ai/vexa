@@ -12,6 +12,7 @@ It stays fast when it is large. These pass or fail:
 - `waits.py`: two open writes side by side, in opposite order, make nobody wait who does not change the same record; what waits today is listed in it
 - `growth.py`: an operation reads no more when the history behind it is ten times as long; what still does is listed in it
 - `names.py`: finding a record by its name, or reading its name, does not read the record's history
+- `kept_answers.py`: what one write through a tool leaves in its person's history does not grow with the writes before it
 - `many_versions.py`: the tools a caller is offered do not cost more with a poor plan, whatever the number of old versions of a setup
 - `one_setup.py`: with the setting one_setup on, a record's keys, its edit and the look at the next release cost the same after 31 versions as after one, and a release that changes 3 records writes what 3 cost beside 300 or 3,000
 - `one_setup_live.py`: a package released 31 times with one_setup off; the next two releases with it switched on (SIDE=on) keep the Setup in force and write a tenth of the WAL or less, or with it off (SIDE=off) make a Setup each as before

@@ -341,7 +341,7 @@ def op_fact(c, a, refs):
         r = c.execute("SELECT core_worker_record(%s, %s)", (n, json.dumps(a["body"]))).fetchone()
     else:
         r = c.execute("INSERT INTO fact (node, body, source) VALUES (%s, %s, %s) RETURNING id", (n, json.dumps(a["body"]), a["source"])).fetchone()
-    return {"node": n, "id": r[0]}, [n]
+    return {"node": n, "id": r[0] if r else None}, [n]   # a use of a limit is counted, not kept: it has no id
 
 
 def op_end(c, a, refs):

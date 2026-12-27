@@ -199,7 +199,7 @@
   "core_write_locks": {"file": "access/guard.sql", "takes": "links jsonb, alone boolean", "gives": "void", "by": "any", "refuses": ["40001"], "writes": [], "examples": [
     {"as": "anna", "call": [[{"kind": 5, "dst": "$folder"}], false], "gives": null}
   ]},
-  "core_receipt": {"file": "records/history.sql", "takes": "rid text, ops text, answer jsonb", "gives": "void", "by": "any", "refuses": ["22023"], "writes": ["fact"], "examples": [
+  "core_receipt": {"file": "records/history.sql", "takes": "rid text, ops text, answer jsonb", "gives": "void", "by": "any", "refuses": ["22023", "42501"], "writes": ["receipt"], "examples": [
     {"as": "anna", "call": ["request-0001", "<64 hex>", [{"id": "$plan"}]], "gives": null},
     {"as": "anna", "call": ["x", "<64 hex>", []], "refuses": "22023"}
   ]},
@@ -345,6 +345,18 @@
   ]},
   "core_stream_restored": {"file": "work/due.sql", "takes": "place numeric", "gives": "boolean", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "olga", "call": [null], "refuses": "42501"}
+  ]},
+  "core_receipts_end": {"file": "records/history.sql", "takes": "lim integer", "gives": "integer", "by": "worker", "refuses": ["42501"], "writes": ["receipt"], "examples": [
+    {"as": "worker", "call": [100], "gives": 0},
+    {"as": "anna", "call": [100], "refuses": "42501"}
+  ]},
+  "core_receipt_fill_more": {"file": "records/history.sql", "takes": "ms numeric", "gives": "bigint", "by": "worker", "refuses": ["42501"], "writes": ["receipt"], "examples": [
+    {"as": "worker", "call": [50], "gives": 0},
+    {"as": "anna", "call": [50], "refuses": "42501"}
+  ]},
+  "core_meters_end": {"file": "work/limits.sql", "takes": "most integer", "gives": "integer", "by": "worker", "refuses": ["42501"], "writes": ["meter"], "examples": [
+    {"as": "worker", "call": [100], "gives": 0},
+    {"as": "anna", "call": [100], "refuses": "42501"}
   ]},
   "core_erase_hooks": {"file": "records/erase.sql", "takes": "", "gives": "TABLE(node uuid, hook text)", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "anna", "call": [], "gives": []}
@@ -593,7 +605,7 @@
   "core_lease_guarded_id": {"file": "work/agent-sessions.sql", "takes": "n uuid", "gives": "text", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "anna", "call": ["$plan"], "gives": null}
   ]},
-  "core_cap_charge": {"file": "work/limits.sql", "takes": "node uuid, key text", "gives": "void", "by": "any", "refuses": ["42501", "VX002"], "writes": ["fact"], "examples": [
+  "core_cap_charge": {"file": "work/limits.sql", "takes": "node uuid, key text", "gives": "void", "by": "any", "refuses": ["42501", "VX001", "VX002"], "writes": ["meter"], "examples": [
     {"as": "anna", "call": ["$plan", "loop-changes-1"], "refuses": "VX002"},
     {"as": "eve", "call": ["$plan", "loop-changes-1"], "refuses": "42501"}
   ]},

@@ -47,10 +47,15 @@ def once(caller, run, rid=None, dry=False, what=None):
         return out
     except batch.Dry as d: return dict(d.out[0], dry_run=True) if isinstance(d.out[0], dict) else d.out[0]
     except psycopg.Error as e:
-        if rid and getattr(e, "sqlstate", None) == "23505" and getattr(getattr(e, "diag", None), "constraint_name", None) == "fact_once":
+        if rid and twin(e):
             with transaction.tx(caller) as c: kept = replayed(c, rid, sent)      # a twin committed first: its answer
             if kept is not None: return kept[0]
         raise
+
+
+def twin(e):
+    """a twin of this request committed its receipt first"""
+    return getattr(e, "sqlstate", None) == "23505" and getattr(getattr(e, "diag", None), "constraint_name", None) == "receipt_once"
 
 
 def replayed(c, rid, sent):

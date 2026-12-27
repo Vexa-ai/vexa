@@ -1,5 +1,5 @@
-"""records/request_once.py · a write applies once per request id (core/sql/records/history.sql: fact_once).
-The receipt is a core record on the caller's node, kept once by fact_once; core_receipt_of probes it; core_grant_ended names an
+"""records/request_once.py · a write applies once per request id (core/sql/records/history.sql: receipt_once).
+The receipt is a row of receipt, kept once by receipt_once; a hook fact once by fact_once; core_receipt_of probes the receipt; core_grant_ended names an
 ended grant or a removed membership only where the caller already sees it; node_edit's stale RAISE names node_rev."""
 import json, threading
 import psycopg
@@ -44,7 +44,7 @@ def twin(end):
     a.execute(end); t.join(); a.close(); b.close()
     return out
 r = twin("COMMIT")
-C.add("2 the second waits on the first's index entry, and gets 23505 fact_once when the first commits", r["waited"] and r["r"] == ("23505", "fact_once"), r)
+C.add("2 the second waits on the first's key, and gets 23505 receipt_once when the first commits", r["waited"] and r["r"] == ("23505", "receipt_once"), r)
 C.add("2 the first's answer is the one kept", kept(A, "race-COMMIT") == {"ops": H1, "answer": [1]})
 r = twin("ROLLBACK")
 C.add("2 when the first rolls back, the second goes through", r["waited"] and r["r"] == ("done", None), r)

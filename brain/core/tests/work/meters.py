@@ -8,7 +8,7 @@ from lib import *
 DB = "core_gate"; CALLERS = 64; PROCS = 16
 OVER = re.compile(r"over limit: used (\d+) \+ (\d+) > limit (\d+)")
 USE = """INSERT INTO fact (node, body, source) SELECT %(n)s::uuid, jsonb_build_object('meter', 'bot', 'use', %(a)s::bigint), 'meter'
-         WHERE core_may_change(%(n)s::uuid) RETURNING id"""
+         WHERE core_may_change(%(n)s::uuid)"""      # a use is counted, not kept: no row comes back
 LIMIT = """INSERT INTO fact (node, body, source) SELECT %(n)s::uuid, jsonb_build_object('meter', 'bot', 'limit', %(l)s::bigint), 'meter'
            WHERE core_may_change(%(n)s::uuid) RETURNING id"""
 
@@ -23,8 +23,7 @@ def _worker(mode, arg, conc, seed, caller, q):
             while True:
                 a = rnd.choice(amounts); t = time.perf_counter()
                 try:
-                    cur = await c.execute(USE, dict(n=acct, a=a)); row = await cur.fetchone()
-                    assert row is not None, "the access check refused the billing caller"
+                    await c.execute(USE, dict(n=acct, a=a))
                     log.append((a, True, None, time.perf_counter() - t)); streak = 0
                 except psycopg.Error as e:
                     m = OVER.search(str(e))
@@ -37,7 +36,7 @@ def _worker(mode, arg, conc, seed, caller, q):
             accts, seconds = arg; stop = time.perf_counter() + seconds
             while time.perf_counter() < stop:
                 t = time.perf_counter()
-                cur = await c.execute(USE, dict(n=rnd.choice(accts), a=1)); await cur.fetchone()
+                await c.execute(USE, dict(n=rnd.choice(accts), a=1))
                 log.append(time.perf_counter() - t)
         f = exhaust if mode == "exhaust" else timed
         await asyncio.gather(*(f(c, random.Random(seed * 100 + i)) for i, c in enumerate(conns)))
@@ -81,7 +80,7 @@ if __name__ == "__main__":
         log, secs = fan("exhaust", (acct, amounts, stop_amount, stop_after), P)
         acc = [r for r in log if r[1]]; ref = [r for r in log if not r[1]]
         U = sum(r[0] for r in acc); fsum, fcount = facts(acct); used, lim = meter(acct)
-        C.add("%s: sum of accepted = sum of usage facts = derived counter, and <= limit" % name, U == fsum == used and used <= L == lim and fcount == len(acc),
+        C.add("%s: sum of accepted = counter, <= limit, and no use kept as a fact" % name, U == used and used <= L == lim and fcount == 0,
               "accepted %d requests, sum %d; facts %d; counter %d; limit %d" % (len(acc), U, fsum, used, L))
         C.add("%s: never refused under the limit (no refused request would have fitted at the end)" % name, all(r[0] > L - U for r in ref),
               "%d refusals; room left at the end %d; smallest amount refused %s" % (len(ref), L - U, min((r[0] for r in ref), default=None)))
@@ -104,16 +103,16 @@ if __name__ == "__main__":
     C.refused("a usage fact cannot be changed by the owner either (append-only)", lambda: su.execute("UPDATE fact SET body = '{}' WHERE node = %s", (A1,)), "append-only")
     C.refused("a direct INSERT of a usage fact over the limit is refused", lambda: w.run(P, "INSERT INTO fact (node, body, source) VALUES (%s, '{\"meter\":\"bot\",\"use\":1}', 'x')", (A1,)), "over limit")
     C.refused("usage with no limit declared is refused", lambda: use(P, NOLIM, 1), "no limit declared")
-    C.add("a caller with no rights on the account writes nothing through the gated statement", use(NOBODY, A1, -1) == [] and w.run(NOBODY, LIMIT, dict(n=A1, l=10**9)) == [])
+    C.add("a caller with no rights on the account writes nothing through the gated statement", use(NOBODY, A1, -1) == 0 and w.run(NOBODY, LIMIT, dict(n=A1, l=10**9)) == [])
     C.refused("...and is refused (by the gate, the access rules or the row walls) with a statement that forgets its condition (usage)", lambda: w.run(NOBODY, "INSERT INTO fact (node, body, source) VALUES (%s, '{\"meter\":\"bot\",\"use\":1}', 'x')", (A1,)), "")
     C.refused("...and a limit or a release from anyone but the operator is refused before the wall", lambda: w.run(NOBODY, "INSERT INTO fact (node, body, source) VALUES (%s, '{\"meter\":\"bot\",\"limit\":999999}', 'x')", (A1,)), "operator group only")
     C.add("...the counter did not move", meter(A1) == (20000, 20000), meter(A1))
     C.add("the counter is read by whoever may see the account, and by nobody else", w.run(P, "SELECT used, lim FROM meter WHERE node = %s", (A1,)) == [(20000, 20000)] and w.run(NOBODY, "SELECT used, lim FROM meter") == [])
     setlim(A1, 20001)
-    C.add("raising the limit by 1 lets exactly one more through", len(use(P, A1, 1)) == 1 and meter(A1) == (20001, 20001))
+    C.add("raising the limit by 1 lets exactly one more through", use(P, A1, 1) == 0 and meter(A1) == (20001, 20001))
     C.refused("...and the next is refused", lambda: use(P, A1, 1), "over limit")
     C.refused("a release (use -1) by a holder who is not the operator is refused", lambda: use(P, A1, -1), "operator group only")
-    C.add("a release by the operator (here the owner) lowers usage", len(w.run_owner(P, USE, dict(n=A1, a=-1))) == 1 and meter(A1)[0] == 20000)
+    C.add("a release by the operator (here the owner) lowers usage", w.run_owner(P, USE, dict(n=A1, a=-1)) == 0 and meter(A1)[0] == 20000)
     try: use(P, A1, 5); st = None
     except psycopg.Error as e: st = e.sqlstate
     C.add("a refusal carries its own SQLSTATE (VX001), so the API can answer 'over the limit' without reading the message", st == "VX001", st)
@@ -127,7 +126,7 @@ if __name__ == "__main__":
     t = {"1 caller, 1,000 accounts": shape(MANY, 1, 3), "64 callers, 1,000 accounts": shape(MANY, 64), "64 callers, one account": shape([HOT], 64)}
     t["spike_numbers"] = "an earlier measurement (bigint, no rules, record or walls): 0.35 ms · 1.06 ms · 7.45 ms (the known limit: one node takes one request at a time)"
     numbers["time_ms"] = t
-    d = w.one("SELECT count(*) FROM meter_diff")
+    d = w.one("SELECT count(*) FROM meter_limit_diff")
     C.add("after everything: derived counter == rebuild from the facts, every account", d == 0, "%d differences over %d meters, %d usage facts" %
           (d, w.one("SELECT count(*) FROM meter"), w.one("SELECT count(*) FROM fact WHERE body ? 'use'")))
     C.add("end: no node without a lasting change link", unruly(su) == 0)

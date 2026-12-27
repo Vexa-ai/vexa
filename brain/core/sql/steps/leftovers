@@ -16,3 +16,5 @@
 119 function link_life_add()
 121 table core_write_rule
 121 function core_xid_full(xid, xid8)
+137 view meter_rebuilt
+137 view meter_diff
