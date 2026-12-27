@@ -6,7 +6,7 @@
 --              core_confirm_record read it, with the checks they had, and an erase takes each row with the edit record it belongs to
 -- Way back     the program of step 146, as it was: it calls the same functions and gets the same answers. Every earlier text is still on
 --              its edit record; no step undoes this one
--- from_sql: f499bbcb7ac2ec50
+-- from_sql: 33a57b92873e45a3
 -- compat_min: 56
 -- locks_shared: node
 SET ROLE core_owner;
@@ -77,6 +77,7 @@ END$$;
 CREATE OR REPLACE FUNCTION core_node_rev_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; pos jsonb; ln uuid; li bigint; nn uuid; ni bigint;
 BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   IF EXISTS (SELECT 1 FROM public.core_setting s WHERE s.key = 'node_rev_filled') THEN RETURN 0; END IF;
   INSERT INTO public.core_setting (key, value) VALUES ('node_rev_fill', '{}') ON CONFLICT (key) DO NOTHING;   -- the first call begins it
   SELECT s.value INTO pos FROM public.core_setting s WHERE s.key = 'node_rev_fill' FOR UPDATE SKIP LOCKED;   -- one fill at a time

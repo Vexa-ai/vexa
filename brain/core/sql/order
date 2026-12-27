@@ -16,6 +16,7 @@ access/walls.sql
 access/decision.sql
 access/guard.sql
 records/history.sql
+records/fill-may.sql
 records/keys.sql
 access/joining.sql
 access/consent.sql

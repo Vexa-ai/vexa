@@ -126,6 +126,7 @@ CREATE FUNCTION core_head_fill_state() RETURNS TABLE (running boolean, filled bo
 CREATE FUNCTION core_head_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; last uuid; none_left boolean := false;
 BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   IF public.core_heads_filled() THEN RETURN 0; END IF;
   PERFORM 1 FROM public.core_setting s WHERE s.key = 'node_head_fill' FOR SHARE;     -- who switches it off waits for this call, and then it is off
   IF NOT FOUND THEN RETURN 0; END IF;

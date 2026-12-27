@@ -7,7 +7,7 @@
 -- Way back     the image before on this database: its function finds no transaction number in the fill's place and walks again from the newest; the
 --              schedules' fill of before starts from the first automation again and writes nothing twice; the image before never
 --              asks the drain with a negative ms
--- from_sql: f499bbcb7ac2ec50
+-- from_sql: 33a57b92873e45a3
 -- compat_min: 56
 SET ROLE core_owner;
 
@@ -15,6 +15,7 @@ CREATE OR REPLACE FUNCTION core_consent_fill_more(ms numeric) RETURNS bigint LAN
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; v jsonb; wid bigint; i bigint; old timestamptz; walked boolean;
         who uuid[]; batch public.fact[];
 BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   IF public.core_consents_filled() THEN
     DELETE FROM public.consent_open o WHERE o.consent IN (SELECT x.consent FROM public.consent_open x WHERE x.until <= now() LIMIT 500);
     DELETE FROM public.consent_used u WHERE (u.who, u.consent) IN
@@ -60,6 +61,7 @@ END$$;
 CREATE OR REPLACE FUNCTION core_run_due_fill_more(lim int) RETURNS int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE n int; after uuid; last uuid;
 BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   PERFORM public.core_run_worker();
   IF EXISTS (SELECT 1 FROM public.core_setting s WHERE s.key = 'run_due_filled') THEN RETURN NULL; END IF;
   IF coalesce(lim, 0) < 1 THEN RETURN 0; END IF;
@@ -137,4 +139,84 @@ BEGIN
   RETURN QUERY SELECT ARRAY(SELECT DISTINCT u FROM unnest(got) u),
                       (SELECT count(*) FROM (SELECT 1 FROM public.search_pending LIMIT 10000) c),
                       (SELECT round(extract(epoch FROM now() - p.at)::numeric, 1) FROM public.search_pending p ORDER BY p.at LIMIT 1);
+END$$;
+
+-- the heads' fill and the old index's fill ask core_fill_may() first, as every fill does
+CREATE OR REPLACE FUNCTION core_head_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; last uuid; none_left boolean := false;
+BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF public.core_heads_filled() THEN RETURN 0; END IF;
+  PERFORM 1 FROM public.core_setting s WHERE s.key = 'node_head_fill' FOR SHARE;     -- who switches it off waits for this call, and then it is off
+  IF NOT FOUND THEN RETURN 0; END IF;
+  -- on from the last one written; at the end once more from the first, for those that were passed over
+  SELECT m.node INTO last FROM public.head_fill_made m WHERE m.head ORDER BY m.node DESC LIMIT 1;
+  LOOP
+    WITH made AS (
+      INSERT INTO public.node_head (node, kind, bytes, at, seq)
+        SELECT n.id, public.b2_json(n.body) ->> 'kind', octet_length(n.body), n.at, n.seq
+          FROM (SELECT y.*, sum(pg_column_size(y.body)) OVER (ORDER BY y.id) - pg_column_size(y.body) AS before
+                  FROM (SELECT x.id, x.body, x.at, x.seq FROM public.node x WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = x.id)
+                           AND (last IS NULL OR x.id > last) ORDER BY x.id LIMIT 500 FOR SHARE OF x SKIP LOCKED) y) n
+         WHERE n.before < 4000000
+        ON CONFLICT (node) DO NOTHING RETURNING node_head.node),
+    named AS (INSERT INTO public.head_fill_made (node, head) SELECT m.node, true FROM made m ON CONFLICT (node) DO UPDATE SET head = true RETURNING node)
+    SELECT count(*), coalesce((SELECT n.node FROM named n ORDER BY n.node DESC LIMIT 1), last) INTO i, last FROM named;
+    c := c + i;
+    IF i > 0 THEN
+      IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;
+    ELSE   -- the end is looked at whatever the time: a call that has none left must reach it too
+      none_left := NOT EXISTS (SELECT 1 FROM public.node n WHERE NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = n.id));
+      EXIT WHEN none_left OR last IS NULL;
+      last := NULL;
+    END IF;
+  END LOOP;
+  IF none_left THEN
+    WITH t AS (SELECT n.id, public.core_order_type(n.id, b.r) AS kind, public.core_order_list(b.r) AS fields
+                 FROM (SELECT x.id, x.body FROM public.node_head h JOIN public.node x ON x.id = h.node WHERE h.kind = 'Type'
+                        ORDER BY x.id FOR SHARE OF x) n, LATERAL (SELECT public.b2_json(n.body) AS r) b),
+         opened AS (INSERT INTO public.sort_kind (kind, fields) SELECT t.kind, t.fields FROM t WHERE t.kind IS NOT NULL AND cardinality(t.fields) > 0
+                      ON CONFLICT (kind) DO NOTHING RETURNING sort_kind.kind)
+    INSERT INTO public.head_fill_made (node, head, sorts) SELECT DISTINCT ON (t.id) t.id, false, t.kind FROM t JOIN opened o ON o.kind = t.kind
+      ON CONFLICT (node) DO UPDATE SET sorts = EXCLUDED.sorts;
+    INSERT INTO public.core_setting (key, value) VALUES ('node_head_filled', 'true') ON CONFLICT (key) DO NOTHING;
+  END IF;
+  RETURN c;
+END$$;
+CREATE OR REPLACE FUNCTION core_search_fill(lim int) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE pos uuid; ns uuid[]; a bigint; b bigint;
+BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF coalesce(lim, 0) < 1 THEN RETURN 0; END IF;
+  IF EXISTS (SELECT 1 FROM public.core_search_fill f WHERE f.done) THEN RETURN NULL; END IF;
+  IF NOT pg_try_advisory_xact_lock(20261205, 36) THEN RETURN 0; END IF;
+  SELECT f.upto INTO pos FROM public.core_search_fill f;
+  ns := ARRAY(SELECT n.id FROM public.node n WHERE pos IS NULL OR n.id > pos ORDER BY n.id LIMIT lim);
+  -- the fill yields to writers: each pair lock and each node lock only if free (a writer has one: answer 0 now, the leader
+  -- calls again later), so a writer never queues behind a batch, and a batch never waits with locks a writer needs
+  IF EXISTS (SELECT 1 FROM (SELECT DISTINCT (hashtext(k::text || ':' || y.id::text) & 255) AS b FROM unnest(ns) y(id),
+                                   unnest(public.core_search_keys(y.id)) k ORDER BY 1) x
+              WHERE NOT pg_try_advisory_xact_lock(20261122, x.b)) THEN RETURN 0; END IF;
+  BEGIN
+    PERFORM 1 FROM public.node n WHERE n.id = ANY (ns) ORDER BY n.id FOR SHARE NOWAIT;
+  EXCEPTION WHEN lock_not_available THEN RETURN 0;
+  END;
+  DROP TABLE IF EXISTS pg_temp.core_search_fp;
+  CREATE TEMP TABLE core_search_fp ON COMMIT DROP AS
+    SELECT k AS key, n.id AS node, n.seq, n.body, n.by FROM public.node n, unnest(public.core_search_keys(n.id)) k WHERE n.id = ANY (ns);
+  WITH u AS (UPDATE public.search_idx s SET seq = p.seq FROM pg_temp.core_search_fp p, unnest(public.core_terms(p.body)) t(term)
+              WHERE s.key = p.key AND s.term = t.term AND s.node = p.node AND s.seq IS NULL RETURNING 1)
+  SELECT count(*) INTO a FROM u;
+  WITH i AS (INSERT INTO public.search_idx (key, term, seq, node) SELECT p.key, t, p.seq, p.node FROM pg_temp.core_search_fp p,
+                                                                          unnest(public.core_kept_terms(p.body, p.by)) t
+             ON CONFLICT DO NOTHING RETURNING 1)
+  SELECT count(*) INTO b FROM i;
+  DROP TABLE pg_temp.core_search_fp;
+  DELETE FROM public.core_search_fill;
+  IF coalesce(cardinality(ns), 0) < lim THEN
+    INSERT INTO public.core_search_fill (upto, done) VALUES (NULL, true);
+    RETURN NULL;
+  END IF;
+  INSERT INTO public.core_search_fill (upto, done) VALUES (ns[cardinality(ns)], false);
+  RETURN a + b;
 END$$;

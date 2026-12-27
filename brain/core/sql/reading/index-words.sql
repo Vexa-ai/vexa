@@ -263,6 +263,7 @@ END$$;
 CREATE FUNCTION core_search_fill(lim int) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE pos uuid; ns uuid[]; a bigint; b bigint;
 BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   IF coalesce(lim, 0) < 1 THEN RETURN 0; END IF;
   IF EXISTS (SELECT 1 FROM public.core_search_fill f WHERE f.done) THEN RETURN NULL; END IF;
   IF NOT pg_try_advisory_xact_lock(20261205, 36) THEN RETURN 0; END IF;

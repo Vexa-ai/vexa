@@ -9,6 +9,9 @@
 -- locks_shared: fact
 SET ROLE core_owner;
 
+-- every fill asks this first (records/fill-may.sql)
+CREATE FUNCTION core_fill_may() RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$ SELECT true $$;
+
 CREATE TABLE node_key (
   space uuid NOT NULL,
   key   text COLLATE "C" NOT NULL,
@@ -159,6 +162,7 @@ CREATE OR REPLACE FUNCTION core_names_fill_start() RETURNS void LANGUAGE sql SET
 CREATE OR REPLACE FUNCTION core_names_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; cur jsonb; ln uuid; li bigint;
 BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   IF public.core_names_filled() THEN RETURN 0; END IF;
   INSERT INTO public.core_setting (key, value) VALUES ('node_key_fill', '{}') ON CONFLICT (key) DO NOTHING;   -- the first call begins it
   SELECT s.value INTO cur FROM public.core_setting s WHERE s.key = 'node_key_fill' FOR UPDATE;   -- one call at a time; a stop waits for it

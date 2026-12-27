@@ -110,6 +110,7 @@ CREATE FUNCTION core_consent_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgs
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; v jsonb; wid bigint; i bigint; old timestamptz; walked boolean;
         who uuid[]; batch public.fact[];
 BEGIN
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
   IF public.core_consents_filled() THEN
     DELETE FROM public.consent_open o WHERE o.consent IN (SELECT x.consent FROM public.consent_open x WHERE x.until <= now() LIMIT 500);
     DELETE FROM public.consent_used u WHERE (u.who, u.consent) IN
