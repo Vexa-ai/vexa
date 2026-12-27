@@ -50,12 +50,29 @@ f = threading.Thread(target=filler); f.start(); [t.start() for t in ts]; [t.join
 while su.execute("SELECT core_consent_fill_more(1000)").fetchone()[0] is not None: pass
 C.add("after a fill that raced with joins the table agrees with the facts", check() == 0, w.rows("SELECT * FROM core_consent_open_diff()")[:5])
 C.add("...one open consent of each of the 12 is in the table", w.one("SELECT count(*) FROM consent_open WHERE who = ANY (%s::uuid[])", (people,)) == 12)
+
+# a use whose transaction began before its consent's sorts before it by tx: lay 5,000 facts between them, so the fill meets the consent in
+# one batch and its use in the next. Written with the table's trigger off, as on a database from before the table.
+P = w.person(9995, "edge"); su.execute("ALTER TABLE fact DISABLE TRIGGER consent_open_add")
+early = connect(w.db); early.execute("SELECT pg_current_xact_id()")
+su.execute("INSERT INTO fact (node, body, source, by) SELECT %s, '{}', 'test', %s FROM generate_series(1, 5000)", (P, P))
+consent(P, P, team); cid = w.one("SELECT max(id) FROM fact WHERE node = %s AND source = 'consent'", (P,))
+early.execute("INSERT INTO fact (node, body, source, by) VALUES (%s, jsonb_build_object('consent_used', %s::text, 'group', %s::text), 'consent-used', %s)",
+              (P, cid, team, P)); early.commit(); early.close()
+su.execute("ALTER TABLE fact ENABLE TRIGGER consent_open_add"); su.execute(RESTART); su.execute("DELETE FROM consent_open")
+between = w.one("""SELECT count(*) FROM fact f, (SELECT tx, id FROM fact WHERE node = %s AND id = %s) c,
+                   (SELECT tx, id FROM fact WHERE node = %s AND source = 'consent-used') u WHERE (f.tx, f.id) > (u.tx, u.id) AND (f.tx, f.id) < (c.tx, c.id)""", (P, cid, P))
+seen = []
+while su.execute("SELECT core_consent_fill_more(0.001)").fetchone()[0] is not None:
+    seen.append(w.one("SELECT count(*) FROM consent_open WHERE consent = %s", (cid,)))
+C.add("a consent used across the edge of a batch is never open during the fill", between >= 5000 and seen and not any(seen), (between, seen[:5]))
+C.add("...nor after it, and lets nobody in", check() == 0 and w.one("SELECT count(*) FROM consent_open WHERE who = %s", (P,)) == 0 and add(P).startswith("refused"))
 for p in people: out(p)
 C.add("...and lets each in once more, and no more", all(add(p) == "seen" for p in people) and all(out(p) == "done" and add(p).startswith("refused") for p in people))
 cases("after the fill: ")
 E = w.person(9990, "leaves"); consent(E, E, team); consent(E, E, team); add(E)
 had = w.one("SELECT count(*) FROM consent_open WHERE who = %s", (E,))
 w.run(E, "SELECT core_erase_self(%s)", ("e" * 64,))
-C.add("an erase takes the person's open consents and the uses of theirs with it", had == 1 and check() == 0
-      and w.one("SELECT count(*) FROM consent_open WHERE who = %s", (E,)) + w.one("SELECT count(*) FROM consent_used WHERE who = %s", (E,)) == 0, had)
+C.add("an erase takes the person's open consents with it", had == 1 and check() == 0
+      and w.one("SELECT count(*) FROM consent_open WHERE who = %s", (E,)) == 0, had)
 finish("consent_once", C, "a consent lets its own person into its own group once, before the fill, during it and after")

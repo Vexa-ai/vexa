@@ -28,8 +28,8 @@ DECLARE c bigint;
 BEGIN
   PERFORM 1 FROM public.node n WHERE n.id = person FOR NO KEY UPDATE;
   IF public.core_consents_filled() THEN
-    DELETE FROM public.consent_open o WHERE o.who = person AND o.until <= clock_timestamp();
-    SELECT o.consent INTO c FROM public.consent_open o WHERE o.who = person AND o.joins = grp::text ORDER BY o.consent LIMIT 1;
+    SELECT o.consent INTO c FROM public.consent_open o
+     WHERE o.who = person AND o.joins = grp::text AND o.until > clock_timestamp() ORDER BY o.consent LIMIT 1;
     RETURN c;
   END IF;
   SELECT f.id INTO c FROM public.fact f

@@ -1,8 +1,9 @@
 -- What         a join reads the consents that hold now from a small table of their own, not every fact of the person
--- Rows         two tables are new, consent_open and consent_used, empty. No row is written: the fill makes its own setting. No row of node, link or fact is written, changed or
---              deleted. The fill (core_consent_fill_more, run by whoever runs the database) walks the facts from the newest back and writes
---              consent_open only; until it is done, or 8 days after its first call, core_consent reads the facts as before
--- Access       nobody sees more or less: the tables have no policy and no grant to the application, and who may join is decided as before
+-- Rows         one table is new, consent_open, empty. No row is written: the first call of the fill makes its own setting. No row of node,
+--              link or fact is written, changed or deleted. The fill (core_consent_fill_more) runs on every tick of core_search_drain,
+--              walks the facts from the newest back and writes consent_open only; until it is done, or 8 days after its first call,
+--              core_consent reads the facts as before. Once done, the same call clears rows that have run out, 500 at a time
+-- Access       nobody sees more or less: the table has no policy and no grant to the application, and who may join is decided as before
 -- And          an erase asks each right once for the whole set it takes, not once for each record: the same set
 -- Way back     the program of step 136, as it was: it reads the facts, which hold every consent and every use of one
 -- from_sql: f387c30bdea707ab
@@ -16,20 +17,15 @@ CREATE TABLE consent_open (
   until   timestamptz NOT NULL
 );
 CREATE INDEX consent_open_of ON consent_open (who, joins, consent);
+CREATE INDEX consent_open_until ON consent_open (until);
 REVOKE ALL ON consent_open FROM PUBLIC;
 ALTER TABLE consent_open ENABLE ROW LEVEL SECURITY;
-
--- The uses of consents in the last 8 days, so that the fill knows a consent was used without reading the person's facts. The trigger adds
--- each use as it is written, and the fill those it meets on its walk, where a use always comes before the consent it names. A person's
--- older rows go at their next use: a consent that old has run out.
-CREATE TABLE consent_used (who uuid NOT NULL, consent bigint NOT NULL, at timestamptz NOT NULL, PRIMARY KEY (who, consent));
-REVOKE ALL ON consent_used FROM PUBLIC;
-ALTER TABLE consent_used ENABLE ROW LEVEL SECURITY;
 
 -- The fill of a database whose consents are older than the table stands in the setting consent_fill: {since, done, tx, id}, the facts
 -- before (tx, id) being those left to walk. It walks from the newest back and is done once it passes facts older than a consent can hold.
 -- A consent lasts 7 days, so the table is whole 8 days after the fill began even if it stopped. A database that gets this table by a step
--- has no such setting: core_consent reads the facts until the first call of the fill makes it and the fill is done.
+-- has no such setting: core_consent reads the facts until the first call of the fill makes it and the fill is done. The fill stops while
+-- the setting holds stop: true; the 8 days count on.
 CREATE FUNCTION core_consents_filled() RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce((SELECT (s.value->>'done')::boolean OR (s.value->>'since')::timestamptz < now() - interval '8 days'
                      FROM public.core_setting s WHERE s.key = 'consent_fill'), false) $$;
@@ -44,6 +40,11 @@ CREATE FUNCTION core_consent_until(f public.fact) RETURNS timestamptz LANGUAGE s
 CREATE FUNCTION core_consent_named(f public.fact) RETURNS bigint LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT CASE WHEN f.body->>'consent_used' ~ '^(0|[1-9][0-9]{0,17})$' THEN (f.body->>'consent_used')::bigint END $$;
 
+-- Whether the consent `c` of `who` is unused. A use names a consent that was written before it, so it is among the person's facts after
+-- it: a consent holds 7 days, so this reads at most 7 days of one person's facts, by the key.
+CREATE FUNCTION core_consent_unused(who uuid, c bigint) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT NOT EXISTS (SELECT 1 FROM public.fact u WHERE u.node = who AND u.id > c AND u.source = 'consent-used' AND u.body->>'consent_used' = c::text) $$;
+
 CREATE FUNCTION consent_open_set() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE u timestamptz;
 BEGIN
@@ -52,16 +53,13 @@ BEGIN
     IF u IS NOT NULL THEN INSERT INTO public.consent_open VALUES (NEW.id, NEW.node, NEW.body->>'group', u) ON CONFLICT DO NOTHING; END IF;
   ELSIF TG_OP = 'INSERT' THEN
     DELETE FROM public.consent_open o WHERE o.consent = public.core_consent_named(NEW) AND o.who = NEW.node;
-    DELETE FROM public.consent_used o WHERE o.who = NEW.node AND o.at < now() - interval '8 days';
-    INSERT INTO public.consent_used SELECT NEW.node, public.core_consent_named(NEW), NEW.at WHERE public.core_consent_named(NEW) IS NOT NULL ON CONFLICT DO NOTHING;
   ELSIF OLD.source = 'consent' THEN
     DELETE FROM public.consent_open o WHERE o.consent = OLD.id;
   ELSE
-    DELETE FROM public.consent_used o WHERE o.who = OLD.node AND o.consent = public.core_consent_named(OLD);
     INSERT INTO public.consent_open
       SELECT f.id, f.node, f.body->>'group', public.core_consent_until(f) FROM public.fact f
-       WHERE f.node = OLD.node AND f.id = public.core_consent_named(OLD) AND public.core_consent_until(f) IS NOT NULL
-         AND NOT EXISTS (SELECT 1 FROM public.fact u WHERE u.node = f.node AND u.source = 'consent-used' AND u.body->>'consent_used' = f.id::text)
+       WHERE f.node = OLD.node AND f.id = public.core_consent_named(OLD) AND public.core_consent_until(f) > now()
+         AND public.core_consent_unused(f.node, f.id)
       ON CONFLICT DO NOTHING;
   END IF;
   RETURN NULL;
@@ -73,8 +71,7 @@ CREATE TRIGGER consent_open_gone AFTER DELETE ON fact FOR EACH ROW WHEN (OLD.sou
 CREATE FUNCTION core_consent_open_rebuilt() RETURNS TABLE (consent bigint, who uuid, joins text, until timestamptz) LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp AS $$
   SELECT f.id, f.node, f.body->>'group', public.core_consent_until(f) FROM public.fact f
-   WHERE f.source = 'consent' AND public.core_consent_until(f) > now()
-     AND NOT EXISTS (SELECT 1 FROM public.fact u WHERE u.node = f.node AND u.source = 'consent-used' AND u.body->>'consent_used' = f.id::text) $$;
+   WHERE f.source = 'consent' AND public.core_consent_until(f) > now() AND public.core_consent_unused(f.node, f.id) $$;
 CREATE FUNCTION core_consent_open_diff() RETURNS TABLE (consent bigint, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce(r.consent, o.consent), CASE WHEN o.consent IS NULL THEN 'missing' WHEN r.consent IS NULL THEN 'used or no consent' ELSE 'differs' END
     FROM public.core_consent_open_rebuilt() r
@@ -95,16 +92,23 @@ BEGIN
   RETURN c;
 END$$;
 
--- ---- The fill: 5,000 facts at a time from the newest back, for about ms milliseconds. Whoever runs the database calls it until it returns
--- NULL; the application may not. The person of each consent it finds is locked as a join locks it, so a consent being used just then is
--- seen used. Returns the rows it wrote, NULL once done.
+-- ---- The fill: 5,000 facts at a time from the newest back, for about ms milliseconds; the drain calls it on every tick
+-- (core_search_drain). The person of each consent it finds is locked as a join locks it, and the consent is asked of that person's facts
+-- after it, so one used just then or earlier is seen used. Once done, each call clears up to 500 rows that have run out. Returns the rows
+-- it wrote, NULL once done.
 CREATE FUNCTION core_consent_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; v jsonb; wtx xid8; wid bigint; i bigint; old timestamptz; done boolean; who uuid[];
         batch public.fact[];
 BEGIN
+  IF public.core_consents_filled() THEN
+    DELETE FROM public.consent_open o WHERE o.consent IN (SELECT x.consent FROM public.consent_open x WHERE x.until <= now() LIMIT 500);
+    RETURN NULL;
+  END IF;
+  IF coalesce(ms, 0) <= 0 THEN RETURN 0; END IF;
   LOOP
     INSERT INTO public.core_setting (key, value) VALUES ('consent_fill', jsonb_build_object('since', now(), 'done', false)) ON CONFLICT (key) DO NOTHING;
     SELECT s.value INTO v FROM public.core_setting s WHERE s.key = 'consent_fill' FOR UPDATE;
+    IF (v->>'stop')::boolean THEN RETURN c; END IF;
     IF public.core_consents_filled() THEN
       UPDATE public.core_setting SET value = value || '{"done": true}' WHERE key = 'consent_fill'; RETURN NULL;
     END IF;
@@ -112,33 +116,27 @@ BEGIN
     IF wtx IS NULL THEN SELECT f.tx, f.id + 1 INTO wtx, wid FROM public.fact f ORDER BY f.tx DESC, f.id DESC LIMIT 1; END IF;
     batch := ARRAY(SELECT x FROM public.fact x WHERE (x.tx, x.id) < (wtx, wid) ORDER BY x.tx DESC, x.id DESC LIMIT 5000);
     i := cardinality(batch);
-    SELECT array_agg(DISTINCT b.node) FILTER (WHERE b.source = 'consent'), max(b.at) INTO who, old FROM unnest(batch) b;
+    SELECT array_agg(DISTINCT b.node) FILTER (WHERE public.core_consent_until(b) > now()), max(b.at) INTO who, old FROM unnest(batch) b;
     IF i > 0 THEN wtx := batch[i].tx; wid := batch[i].id; END IF;
-    INSERT INTO public.consent_used SELECT b.node, public.core_consent_named(b), b.at FROM unnest(batch) b
-     WHERE b.source = 'consent-used' AND public.core_consent_named(b) IS NOT NULL ON CONFLICT DO NOTHING;
     PERFORM 1 FROM public.node n WHERE n.id = ANY (who) ORDER BY n.id FOR SHARE OF n;
     WITH made AS (
       INSERT INTO public.consent_open SELECT b.id, b.node, b.body->>'group', public.core_consent_until(b) FROM unnest(batch) b
-       WHERE public.core_consent_until(b) > now()
-         AND NOT EXISTS (SELECT 1 FROM public.consent_used u WHERE u.who = b.node AND u.consent = b.id)
+       WHERE public.core_consent_until(b) > now() AND public.core_consent_unused(b.node, b.id)
       ON CONFLICT DO NOTHING RETURNING 1)
     SELECT c + count(*) INTO c FROM made;
     done := i = 0 OR old < (v->>'since')::timestamptz - interval '8 days';
     UPDATE public.core_setting SET value = value || jsonb_build_object('tx', wtx::text, 'id', wid, 'done', done) WHERE key = 'consent_fill';
-    IF done THEN DELETE FROM public.consent_used u WHERE u.at < now() - interval '8 days'; RETURN c; END IF;
-    IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;
+    IF done OR extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;
   END LOOP;
 END$$;
 
--- A person's written consent to join this group that still holds and was not used; the oldest one. The person's record is locked, so that one
--- consent lets one membership in. It is read from the consents that hold now (access/consent.sql), and from the facts while that is filled.
 CREATE OR REPLACE FUNCTION core_consent(person uuid, grp uuid) RETURNS bigint LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE c bigint;
 BEGIN
   PERFORM 1 FROM public.node n WHERE n.id = person FOR NO KEY UPDATE;
   IF public.core_consents_filled() THEN
-    DELETE FROM public.consent_open o WHERE o.who = person AND o.until <= clock_timestamp();
-    SELECT o.consent INTO c FROM public.consent_open o WHERE o.who = person AND o.joins = grp::text ORDER BY o.consent LIMIT 1;
+    SELECT o.consent INTO c FROM public.consent_open o
+     WHERE o.who = person AND o.joins = grp::text AND o.until > clock_timestamp() ORDER BY o.consent LIMIT 1;
     RETURN c;
   END IF;
   SELECT f.id INTO c FROM public.fact f
@@ -241,4 +239,55 @@ BEGIN
                        WHERE dc.key = 'erase.keep:' || k.kind AND dc.value = 'true'::jsonb
                          AND lk.scope = '00000000-0000-0000-0000-000000000001' AND lk.kname = k.kind
                          AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = dc.setup)));
+END$$;
+
+-- the drain goes on with the fill of the consents
+CREATE OR REPLACE FUNCTION core_search_drain(lim int, ms int) RETURNS TABLE (nodes uuid[], queued bigint, oldest_s numeric) LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE t0 timestamptz := clock_timestamp(); tm boolean := current_setting('core.timing', true) = 'on'; t1 timestamptz;
+        mt numeric := 0; mi numeric := 0; pk uuid[]; pn uuid[]; r record; k uuid; ts text[]; got uuid[] := '{}';
+BEGIN
+  IF coalesce(lim, 0) >= 1 AND pg_try_advisory_xact_lock(20261205, 98) THEN
+    IF NOT EXISTS (SELECT 1 FROM public.search_drain_at d WHERE d.at > now() - interval '5 seconds') THEN
+      INSERT INTO public.search_drain_at (one, at) VALUES (true, now()) ON CONFLICT (one) DO UPDATE SET at = excluded.at;
+    END IF;
+    SELECT array_agg(q.key), array_agg(q.node) INTO pk, pn
+      FROM (SELECT p.key, p.node FROM public.search_pending p ORDER BY p.at LIMIT lim) q
+     WHERE pg_try_advisory_xact_lock(20261122, (hashtext(q.key::text || ':' || q.node::text) & 255));
+    IF pk IS NOT NULL THEN
+      <<nodes>>
+      FOR r IN SELECT n.id, n.seq, n.body, n.by FROM public.node n WHERE n.id = ANY (pn) ORDER BY n.id FOR SHARE SKIP LOCKED LOOP
+        t1 := clock_timestamp(); ts := public.core_kept_terms(r.body, r."by"); mt := mt + extract(epoch FROM clock_timestamp() - t1) * 1000;
+        FOR k IN SELECT u.k FROM unnest(pk, pn) u(k, n) WHERE u.n = r.id LOOP
+          t1 := clock_timestamp();
+          DELETE FROM public.search_pending p WHERE p.key = k AND p.node = r.id;
+          IF FOUND THEN
+            got := got || r.id;
+            IF EXISTS (SELECT 1 FROM public.link a WHERE a.src = k AND a.dst = r.id AND a.kind BETWEEN 2 AND 3)
+               OR EXISTS (SELECT 1 FROM public.closure c WHERE c.node = r.id AND c.kind = 5 AND c.anc = k) THEN
+              INSERT INTO public.search_idx (key, term, seq, node) SELECT k, t, r.seq, r.id FROM unnest(ts) t
+                ON CONFLICT (key, term, node) DO NOTHING;
+            END IF;
+          END IF;
+          mi := mi + extract(epoch FROM clock_timestamp() - t1) * 1000;
+          EXIT nodes WHEN clock_timestamp() - t0 > greatest(coalesce(ms, 0), 0) * interval '1 millisecond';
+        END LOOP;
+      END LOOP;
+      IF clock_timestamp() - t0 <= greatest(coalesce(ms, 0), 0) * interval '1 millisecond' THEN
+        DELETE FROM public.search_pending p USING unnest(pk, pn) u(k, n)
+         WHERE p.key = u.k AND p.node = u.n AND NOT EXISTS (SELECT 1 FROM public.node x WHERE x.id = u.n);
+      END IF;
+    END IF;
+    IF pk IS NOT NULL THEN PERFORM public.core_statistics(); END IF;
+    PERFORM public.core_head_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    PERFORM public.core_order_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    PERFORM public.core_consent_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    IF tm THEN
+      PERFORM public.core_timing_add('core_search_drain.terms', mt);
+      PERFORM public.core_timing_add('core_search_drain.insert', mi);
+    END IF;
+  END IF;
+  RETURN QUERY SELECT ARRAY(SELECT DISTINCT u FROM unnest(got) u),
+                      (SELECT count(*) FROM (SELECT 1 FROM public.search_pending LIMIT 10000) c),
+                      (SELECT round(extract(epoch FROM now() - p.at)::numeric, 1) FROM public.search_pending p ORDER BY p.at LIMIT 1);
 END$$;
