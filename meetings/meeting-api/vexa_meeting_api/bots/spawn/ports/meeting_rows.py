@@ -76,10 +76,11 @@ class MeetingRows(Protocol):
         ...
 
     async def merge_meeting_data(self, meeting_id: int, patch: dict, *, quiet: bool = False,
-                                 only_if: Optional[dict] = None) -> None:
+                                 only_if: Optional[dict] = None) -> bool:
         """Merge `patch` into the row's `data` under its lock; a None value removes the key.
         `quiet` leaves `updated_at` alone, so a sweep's own note does not make the row look alive.
-        With `only_if`, nothing is written unless `data` still holds each of its values."""
+        With `only_if`, nothing is written unless `data` still holds each of its values, so of two
+        callers that ask for the same values one gets them. Whether it was written."""
         ...
 
 

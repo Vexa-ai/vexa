@@ -6,6 +6,7 @@ respawn sweep over the in-memory fakes (no DB, no kernel).
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -287,6 +288,33 @@ def test_a_stop_flag_landing_before_the_spawn_fences_it(world):
     assert len(runtime.specs) == 1, "the fence refused the workload"
     row = repo._meetings[mid]
     assert row["status"] == "failed" and row["data"]["completion_reason"] == "stopped"
+
+
+def test_two_passes_at_once_start_one_bot(world):
+    """The replicas' lock can be lost in the middle of a pass; both passes then read the row while it is due."""
+    repo, runtime, client = world
+    _, sid = _joining(world)
+    assert client.post(LIFECYCLE, json=_refused(sid)).status_code == 200
+    before, read = len(runtime.specs), repo.get_meeting
+
+    async def both():
+        together, reads = asyncio.Barrier(2), 0
+
+        async def read_together(meeting_id):
+            nonlocal reads
+            row, reads = copy.deepcopy(await read(meeting_id)), reads + 1      # a database hands out copies
+            if reads <= 2:
+                await together.wait()
+            return row
+
+        repo.get_meeting = read_together
+        later = datetime.now(timezone.utc) + timedelta(seconds=120)
+        return await asyncio.wait_for(asyncio.gather(*(
+            respawn_due(repo, runtime, token_secret=SECRET, redis_url="r", now=later, resolve_account=_company)
+            for _ in range(2))), 5)
+
+    assert sorted(_run(both())) == [0, 1]
+    assert len(runtime.specs) == before + 1
 
 
 def test_a_next_pod_that_cannot_start_fails_the_meeting(world):
