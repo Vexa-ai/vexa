@@ -34,6 +34,7 @@ ALTER TABLE core_place ENABLE ROW LEVEL SECURITY;    -- and no policy: only the 
 ALTER TABLE core_boxes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE core_waits ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON core_place, core_boxes, core_waits FROM PUBLIC, core_app;
+CREATE INDEX core_boxes_place ON core_boxes (place);     -- a place's own boxes, and what goes with a place that is removed
 
 -- The nodes that a row names, held until the transaction ends: none of them is removed meanwhile, and one that is gone already refuses.
 CREATE FUNCTION core_nodes_stay(ids uuid[]) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$

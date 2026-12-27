@@ -192,7 +192,7 @@ BEGIN
   IF TG_OP = 'UPDATE' THEN
     PERFORM public.b2_check(OLD.id, jsonb_build_object('kind', public.b2_json(OLD.body)->>'kind'), '{}', NULL, true);   -- leaving a frozen kind is an edit too
   END IF;
-  IF TG_OP = 'INSERT' AND public.core_kind_waits(NEW.body) THEN INSERT INTO public.core_waits (node) VALUES (NEW.id); RETURN NULL; END IF;     -- b2_node_filed asks
+  IF TG_OP = 'INSERT' AND public.core_kind_waits(NEW.body) THEN INSERT INTO public.core_waits (node) VALUES (NEW.id) ON CONFLICT DO NOTHING; RETURN NULL; END IF;     -- b2_node_filed asks
   PERFORM public.b2_check(NEW.id, public.b2_json(NEW.body), '{}',
                           CASE WHEN TG_OP = 'UPDATE' THEN coalesce(public.b2_json(OLD.body), '{}') END);
   RETURN NULL;

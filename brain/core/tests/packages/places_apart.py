@@ -243,7 +243,19 @@ def main():
             with w.su.transaction(): w.su.execute("SET LOCAL lock_timeout = '300ms'"); w.su.execute("DELETE FROM node WHERE id = %s", (G,)); a = "removed"
         except psycopg.Error as e: a = e.sqlstate
         C.add("12 a group is not removed under the first release that goes in there", a == "55P03", a); one.rollback()
-    finish("places-apart", C, "a place's own is its own, whatever is done beside it and to it")
+    x = str(uuid.uuid4())
+    with w.su.transaction(force_rollback=True):                        # «Left» holds at a place alone, so a node of it waits for its filing
+        w.su.execute("SELECT set_config('core.caller', %s, true)", (owner,))
+        try:
+            made = lambda: w.su.execute("INSERT INTO node (id, body) VALUES (%s, %s)", (x, J({"kind": "Left"})))
+            made(); w.su.execute("SET LOCAL session_replication_role = replica")          # it goes with all that names it, as a node without a history
+            w.su.execute("DELETE FROM link WHERE %s IN (src, dst)", (x,)); [w.su.execute("DELETE FROM %s WHERE %s = '%s'" % (of, by, x)) for of, by in (("fact", "node"), ("core_creator", "node"), ("node", "id"))]
+            w.su.execute("SET LOCAL session_replication_role = origin"); made()
+            a = [w.su.execute("SELECT count(*) FROM core_waits WHERE node = %s", (x,)).fetchone()[0]]
+            w.su.execute("SET CONSTRAINTS b2_node_filed IMMEDIATE"); a.append(w.su.execute("SELECT count(*) FROM core_waits").fetchone()[0])
+        except psycopg.Error as e: a = (e.sqlstate, e.diag.message_primary); raise psycopg.Rollback() from e
+    C.add("12 a node made, removed and made again in one transaction waits once, and is asked once", a == [1, 0], a)
+    finish("places_apart", C, "a place's own is its own, whatever is done beside it and to it")
 
 
 if __name__ == "__main__": main()

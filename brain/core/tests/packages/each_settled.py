@@ -41,7 +41,7 @@ def main():
     a = ask(of("Boxed", True, "1.0.0")); note = file(ann, "Boxed"); C.add("3 somebody files in a box of their own", went(a) and sees(ann, note) and not sees(bob, note), a)
     a = ask(of("Boxed", False, "1.0.1")); C.add("3 with something in a box it does not cease", refused(a), a)
     a = ask(of("Boxed", True, "1.0.2")); C.add("4 and stays kept apart in a later release", went(a), a)
-    finish("each-settled", C, "a collection's mark is settled by the first record in it")
+    finish("each_settled", C, "a collection's mark is settled by the first record in it")
 
 
 if __name__ == "__main__": main()

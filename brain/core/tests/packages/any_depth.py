@@ -66,7 +66,7 @@ def main():
 
     # ---- 1
     was = B.last(); look = ask(partner, P, package()); C.add("1 the partner looks, and nothing is written", well(look) and B.last() == was, look)
-    if not well(look): return finish("any-depth", C, "the first look was refused")
+    if not well(look): return finish("any_depth", C, "the first look was refused")
     done = ask(partner, P, package(), looked_at=look["digest"]); C.add("1 what was looked at goes in", well(done), done)
     was = B.last(); again = ask(partner, P, package(), only=["new"]); C.add("1 sent again it changes nothing", well(again) and not again["changes"], again)
     C.add("1 its tool reaches the partner, the customer, the department and the neighbour", all(tools(x) == ["new_signal"] for x in (partner, customer, person, neighbour)), [tools(x) for x in (partner, customer, person, neighbour)])
@@ -140,7 +140,7 @@ def main():
     good10, bad10 = B.node(last, "good10", {"kind": "Signal", "line": "ten down"}), B.node(last, "bad10", {"kind": "Signal"})
     C.add("7 the partner's kind holds there", file(last, good10, inbox) is True and "shape not met" in str(file(last, bad10, inbox)))
     C.add("7 and what is written there stays there", not any(sees(x, good10) for x in (partner, customer, person, neighbour)))
-    finish("any-depth", C, "one way to put something in force, at any depth")
+    finish("any_depth", C, "one way to put something in force, at any depth")
 
 
 if __name__ == "__main__": main()
