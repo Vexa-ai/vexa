@@ -86,6 +86,9 @@ CREATE TABLE life_day (kind text NOT NULL, day date NOT NULL, made bigint NOT NU
 CREATE TABLE life_delta (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, kind text NOT NULL, state smallint NOT NULL,
   d bigint NOT NULL, made bigint NOT NULL DEFAULT 0, day date NOT NULL DEFAULT current_date);
 REVOKE ALL ON life_count, life_day, life_delta FROM PUBLIC;
+ALTER TABLE life_count ENABLE ROW LEVEL SECURITY; ALTER TABLE life_count FORCE ROW LEVEL SECURITY;   -- no policy: only the owner's functions
+ALTER TABLE life_day ENABLE ROW LEVEL SECURITY;   ALTER TABLE life_day FORCE ROW LEVEL SECURITY;
+ALTER TABLE life_delta ENABLE ROW LEVEL SECURITY; ALTER TABLE life_delta FORCE ROW LEVEL SECURITY;
 
 -- life_count_fill: {"after": the last record counted, "kinds": the kinds in force for everyone it counts by}; life_count_folded: {"upto":
 -- the last delta folded}. A database made new has nothing to fill.
