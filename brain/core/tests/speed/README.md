@@ -22,6 +22,8 @@ It stays fast when it is large. These pass or fail:
 - `reload.py`: after one install the worker reads again only what it touched; with RELOAD=same, 200 changes each compared with a whole read
 - `plan_budget.py`: no read goes through all records to find the few a caller sees
 - `search_holders.py`: the search table stays near the size of the records it serves, however many hold each one
+- `find_others.py`: a find with words reads the same pages beside 10 and 1,000 other accounts, and its milliseconds with 16 and 64 callers at once
+- `find_bound.py`: the pages and milliseconds of a find with words at 500, 5,000 and 50,000 records of the caller, and a plan that never reads the whole table
 - `stream.py`: an open transaction holds back only its own changes in the change stream, and its idle sequencer reads one page
 - `tool_lookup_no_heads.py`: the tools a caller is offered cost about the same before the fill of the heads as after it
 

@@ -58,6 +58,11 @@ BEGIN
   IF ofld IS NOT NULL THEN   -- the where bounds a field the kind's Type lists: its index range is the candidates (reading/index-fields.sql)
     SELECT array_agg(o.node ORDER BY o.i), array_agg(o.seq ORDER BY o.i) INTO cn, cs
       FROM public.core_order_cands(ks, kind, ofld, cond, below, up, scan) WITH ORDINALITY o(seq, node, i);
+  ELSIF words IS NOT NULL AND public.core_find_doc_on() THEN   -- the search table (reading/find-doc.sql): the same candidates
+    SELECT array_agg(d.node ORDER BY d.i), array_agg(d.seq ORDER BY d.i) INTO cn, cs FROM (
+      SELECT d0.node, d0.seq, d0.i FROM public.core_find_doc(ks, t1 || more, below, up) WITH ORDINALITY d0(seq, node, i)
+       WHERE fx IS NULL OR EXISTS (SELECT 1 FROM public.fact_all ff WHERE ff.node = d0.node AND (ff.body ->> 'kind') = fx)
+       ORDER BY d0.i LIMIT scan) d;
   ELSIF NOT EXISTS (SELECT 1 FROM public.core_search_fill f WHERE f.done) THEN   -- the fill runs (3c): the same candidates, read slower
     IF up THEN
       SELECT array_agg(x.node ORDER BY x.seq), array_agg(x.seq ORDER BY x.seq) INTO cn, cs FROM (
@@ -281,6 +286,9 @@ BEGIN
     IF ofld IS NOT NULL THEN   -- the where bounds a field the kind's Type lists: its range of the index is the candidates
       SELECT array_agg(o.node ORDER BY o.i), array_agg(o.seq ORDER BY o.i) INTO cn, cs
         FROM public.core_order_cands(ks, kind, ofld, cond, NULL, true, most + 1) WITH ORDINALITY o(seq, node, i);
+    ELSIF words IS NOT NULL AND public.core_find_doc_on() THEN   -- the search table: the same candidates
+      SELECT array_agg(d.node ORDER BY d.i), array_agg(d.seq ORDER BY d.i) INTO cn, cs
+        FROM (SELECT * FROM public.core_find_doc(ks, t1 || more, NULL, true) WITH ORDINALITY d0(seq, node, i) LIMIT most + 1) d;
     ELSIF NOT EXISTS (SELECT 1 FROM public.core_search_fill f WHERE f.done) THEN   -- the word index is being filled: the same candidates, read slower
       SELECT array_agg(x.node ORDER BY x.seq), array_agg(x.seq ORDER BY x.seq) INTO cn, cs FROM (
         SELECT DISTINCT ON (y.seq) y.seq, y.node FROM (SELECT y0.seq, y0.node FROM unnest(ks) kk(id), LATERAL (

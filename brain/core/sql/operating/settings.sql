@@ -11,6 +11,7 @@
 --   fills_on              the fills of older records into the new tables run (records/fill-may.sql); off: none runs, none ends
 --   life_used             openings of records are counted as uses, and kinds whose Type states stale_days may be marked stale
 --                         (records/used.sql); off: neither
+--   find_reads_search_doc a find with words takes its candidates from the search table (reading/find-doc.sql); on only once its fill is done
 -- The table keeps only what somebody set; a key that is not listed in core_setting_defaults is not a setting.
 SET ROLE core_owner;
 
@@ -29,7 +30,8 @@ CREATE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fallback jsonb)
     ('answers_keep_days', 'null'::jsonb),
     ('meters_keep_days', 'null'::jsonb),
     ('write_rules_enforce', '[]'::jsonb),
-    ('life_used', 'false'::jsonb) $$;
+    ('life_used', 'false'::jsonb),
+    ('find_reads_search_doc', 'false'::jsonb) $$;
 
 -- every core setting: (key, value set, default)
 CREATE FUNCTION core_settings() RETURNS TABLE (key text, value jsonb, fallback jsonb) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -116,6 +118,10 @@ BEGIN
     IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'fills_on is true or false' USING ERRCODE = '22023'; END IF;
     IF public.core_operator_group() IS NOT NULL THEN
       RAISE EXCEPTION 'fills_on is changed by whoever runs the database, not by a session' USING ERRCODE = '42501';
+  ELSIF k = 'find_reads_search_doc' THEN
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'find_reads_search_doc is true or false' USING ERRCODE = '22023'; END IF;
+    IF v = 'true'::jsonb AND NOT EXISTS (SELECT 1 FROM public.search_doc_fill f WHERE f.done) THEN
+      RAISE EXCEPTION 'find_reads_search_doc goes on only once the search table''s fill is done' USING ERRCODE = '22023';
     END IF;
   ELSIF k = 'lists_fill_on' THEN                      -- the one fill fills_on does not hold: its own stop
     IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'lists_fill_on is true or false' USING ERRCODE = '22023'; END IF;

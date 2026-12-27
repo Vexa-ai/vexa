@@ -22,6 +22,7 @@ Finding, sorting and counting, and the tables that make them fast. The rules are
 - `search.py`: words find exactly what a plain read finds, and nothing hidden
 - `search_same.py`: the search table gives the same records in the same order as the old index, and its fill and writers agree
 - `search_writers.py`: open writers of different records never wait for each other; twelve writers of one record leave its row as its rebuild
+- `find_switch.py`: with find_reads_search_doc off and on, finds of every shape give the same rows; only the operator turns it, after the fill
 - `sorted_ways.py`: a sorted list read from its front and one sorted whole (`sorted_whole.sql`) are the same, for every caller
 - `sums.py`: a sum counts only what the group's own ledger holds and the caller sees
 - `waiting_words.py`: a find beside records whose words are not written yet says what it says once they are, and does not split a long text

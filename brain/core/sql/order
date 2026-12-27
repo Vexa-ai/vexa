@@ -39,6 +39,7 @@ reading/heads.sql
 reading/index-collections.sql
 reading/index-words.sql
 reading/search-doc.sql
+reading/find-doc.sql
 reading/conditions.sql
 reading/index-fields.sql
 reading/find.sql
