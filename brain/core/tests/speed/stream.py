@@ -15,6 +15,7 @@ w = World(DB); su = w.su
 su.execute("CREATE EXTENSION IF NOT EXISTS pg_stat_statements"); su.execute("ALTER DATABASE %s SET track_functions = 'all'" % DB)
 w.mk(ALL, "INSERT INTO node (id, body) VALUES (%s, 'all')", (ALL,))
 A = w.person(1, "writer"); N = w.run(A, "SELECT core_node_new('{\"kind\": \"Note\"}')::text")[0][0]
+H = w.run(A, "SELECT core_node_new('{\"kind\": \"Note\"}')::text")[0][0]   # the open transaction's own record: a writer of one record waits for another
 HAS = w.one("SELECT to_regprocedure('core_change_seq(integer)') IS NOT NULL"); numbers["stream_present"] = HAS
 FACT = "INSERT INTO fact (node, body, source) SELECT %s, jsonb_build_object('kind', 'note', 'n', g), 'mcp' FROM generate_series(1, %s) g RETURNING id"
 
@@ -31,7 +32,7 @@ def old_window(lo, ids):   # what core_stream can read now: the facts of transac
 # ---- 1. One open transaction while n facts commit
 for n in (200, 2000):
     seq(); p0 = top(); lo = w.one("SELECT h::text FROM core_stream_mark()")
-    hold = writer(); hold.execute("SET idle_in_transaction_session_timeout = 0"); hold.execute("BEGIN"); held = hold.execute(FACT, (N, 1)).fetchone()[0]
+    hold = writer(); hold.execute("SET idle_in_transaction_session_timeout = 0"); hold.execute("BEGIN"); held = hold.execute(FACT, (H, 1)).fetchone()[0]
     c = writer(); ids = [c.execute(FACT, (N, 1)).fetchone()[0] for _ in range(n)]; c.close()
     seq(); got, old = new_after(p0, ids), old_window(lo, ids)
     hold.execute("COMMIT"); hold.close(); seq()
