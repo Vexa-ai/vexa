@@ -7,6 +7,7 @@
 
 All of it is one request (send/). The brain compares it with what it holds, and writes all of it or nothing.
 """
+import concurrent.futures
 import dataclasses
 import json
 
@@ -50,11 +51,13 @@ def changes_for(verb, names, brain, roots=None, outside_range=()):
     if verb not in ("install", "back"):
         raise read.Refused("%s changes nothing: install, back or end" % verb)
     roots = roots or [packages_root()]
-    kept.ahead(brain, {name.partition("@")[0].lower() for name in names})
-    made = releases(names, brain, roots) if verb == "install" else earlier(names, brain, roots)
-    notes = refuse(brain, made, read.from_disk(*roots), back=verb == "back", outside_range=outside_range)
     folders = read.folders(*roots) if verb == "install" else {}
-    changes = [change(brain, name, parts, source_of(folders[name]) if name in folders else None, notes.get(name, ())) for name, parts in made]
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        sources = {name: pool.submit(source_of, folders[name]) for name in dict.fromkeys(names) if name in folders}      # git's part, beside the brain's
+        kept.ahead(brain, {name.partition("@")[0].lower() for name in names})
+        made = releases(names, brain, roots) if verb == "install" else earlier(names, brain, roots)
+        notes = refuse(brain, made, read.from_disk(*roots), back=verb == "back", outside_range=outside_range)
+        changes = [change(brain, name, parts, sources[name].result() if name in sources else None, notes.get(name, ())) for name, parts in made]
     return changes if brain.at is None else unlisted(brain, changes)
 
 

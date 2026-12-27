@@ -24,6 +24,7 @@ the person who made the group.
 """
 
 import argparse
+import concurrent.futures
 import json
 import signal
 import sys
@@ -53,11 +54,15 @@ def main(args, brain=None):
     looking = verb == "try"
     if looking:
         verb, names = names[0], names[1:]
-    else:
-        install.refuse_edited_installer()
     brain = brain or send.HttpBrain(options.brain, options.token_file, at=options.at)
     started, computing, took = time.monotonic(), time.process_time(), {}
-    changes = install.changes_for(verb, names, brain, outside_range=options.outside_range)
+    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+        unedited = None if looking else pool.submit(install.refuse_edited_installer)      # beside the reading; nothing is written before it has answered
+        try:
+            changes = install.changes_for(verb, names, brain, outside_range=options.outside_range)
+        finally:
+            if unedited:
+                unedited.result()                            # an edited installer is said first, whatever else it found
     if verb == "install":
         send.tell(*schema.of_changes(changes), file=sys.stderr)      # a signal: it refuses nothing
     took["compile"] = time.process_time() - computing

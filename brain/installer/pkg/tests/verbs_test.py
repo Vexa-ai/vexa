@@ -324,6 +324,22 @@ class Verbs(unittest.TestCase):
         self.assertRegex("".join(self.seconds), r"^seconds: compile \d+\.\d, read \d+\.\d, write \d+\.\d, all \d+\.\d\n$")
         self.assertEqual(list(self.logged()[-1]["took"]), ["compile", "read", "write"])
 
+    def test_an_edited_installer_writes_nothing(self):
+        """It is asked beside the reading, however long it takes, and said before what else is wrong; a look is let through"""
+        asked = []
+
+        def slowly(roots):
+            time.sleep(0.5)
+            asked.append(roots)
+            raise boundary.NotMain("one file differs")
+        with mock.patch.object(boundary, "packages_only", slowly), mock.patch.object(self.brain, "apply", side_effect=AssertionError("sent")):
+            for args in (["install", *OPEN], ["install", "nothing-here"], ["back", "starter@1.0.0"], ["end", "starter"]):
+                code, out = self.run_it(*args)
+                self.assertEqual((code, "this installer was edited, so it can only look (try): one file differs" in out), (1, True), out)
+        self.assertEqual(len(asked), 4)
+        with mock.patch.object(boundary, "packages_only", slowly):
+            self.assertEqual(self.run_it("try", "install", *OPEN)[0], 0)
+
     def test_a_stopped_request_says_its_seconds_too(self):
         late = command.send.Refused("bound", "the transaction ran past its time bound")
         for args, part in ((["install", *OPEN], "write"), (["try", "install", *OPEN], "look")):
