@@ -19,7 +19,10 @@ from files import ledger
 FIRST = int(os.environ.get("UNDO_FIRST", "131"))
 DB, COPY = "core_undos", "core_undos_copy"
 STEPS = os.path.join(REPO, "core", "sql", "steps")
+KEPT = ("kept answers and day counters stay, unused: core_receipt_back writes the answers back as facts after the undo, and they go by "
+        "hand after that")
 NEW_LEFT = {   # step: {object the step made that its undo leaves: why}; nothing the step before had may differ
+    158: {},
 }
 C = Checks()
 
