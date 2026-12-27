@@ -1,5 +1,5 @@
--- The way back of step 147: the release's plan, a package's end, its write and the erase as step 146 left them; the two functions and
--- the table 147 added dropped.
+-- The way back of step 169: the release's plan, a package's end, its write and the erase as step 168 left them; the two functions and
+-- the table 169 added dropped.
 SET ROLE core_owner;
 
 CREATE OR REPLACE FUNCTION core_release_plan(me uuid, pkg text, ver text, recs public.core_release_record[]) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -63,7 +63,8 @@ SET search_path = pg_catalog, pg_temp AS $$
         UNION SELECT public.core_key_id_of(l.by, k), 1 FROM l, unnest(public.core_apply_owns(l.b)) k WHERE l.written <= l.at AND public.core_place_hand(l.writer)
         UNION SELECT l.setup, 2 FROM l
         UNION SELECT n.id, 3 FROM public.node n WHERE n.id = public.core_release_key(me, 'installed:' || lower(pkg)) AND public.b2_json(n.body)->>'kind' = 'Installed'),
-  e AS (SELECT o.*, public.b2_json(n.body)->>'kind' AS kind, (SELECT f.body->>'key' FROM public.fact f WHERE f.node = n.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1) AS key
+  e AS (SELECT o.*, public.b2_json(n.body)->>'kind' AS kind, CASE WHEN public.core_pkg_rows() THEN public.core_pkg_made_key(n.id)->>'key' ELSE
+                (SELECT f.body->>'key' FROM public.fact f WHERE f.node = n.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1) END AS key
           FROM o JOIN public.node n ON n.id = o.id WHERE NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = o.id)
            AND (o.o > 1 OR public.core_release_may_end(n.id, public.b2_json(n.body)))
            -- another package holds it too: it stays
@@ -113,21 +114,31 @@ BEGIN
 END$$;
 
 CREATE OR REPLACE FUNCTION core_erase_self(act_hash text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE me uuid := public.core_caller(); t uuid[]; named uuid[]; n uuid; acts jsonb; nn bigint; nl bigint; nf bigint; nf2 bigint; r jsonb;
+DECLARE me uuid := public.core_caller(); t uuid[]; held uuid[]; named uuid[]; n uuid; acts jsonb; nn bigint; nl bigint; nf bigint; nf2 bigint; r jsonb;
 BEGIN
   IF me = '00000000-0000-0000-0000-000000000001'::uuid THEN RAISE EXCEPTION '"all" cannot be erased' USING ERRCODE = '42501'; END IF;
   IF me = public.core_operator() THEN
     RAISE EXCEPTION 'this brain''s operator cannot be erased: "all" keeps a live operator' USING ERRCODE = '23514'; END IF;
-  -- locks first (taking them after reads could deadlock with another erase). SHARE ROW EXCLUSIVE, as ALTER TABLE ... DISABLE TRIGGER
-  -- needs anyway: writers and other erases wait for it, readers do not and see the state before this transaction until it
-  -- commits (ACCESS EXCLUSIVE stopped every read of fact and link in the brain)
-  LOCK TABLE public.link, public.fact IN SHARE ROW EXCLUSIVE MODE;
+  -- the mark first, before any row is locked: a fill holds core_erasing in share mode to the end of its transaction, so the erase
+  -- waits for it with empty hands. The mark lets the guards through for this transaction: facts may go, a sum written below is
+  -- already in the counter, links end without the caller's rights and a landing goes with one of its ends; and a record may lose its
+  -- last change right until the links are deleted
+  INSERT INTO public.core_erasing (xid, person, last_change) VALUES (pg_current_xact_id(), me, true);
+  PERFORM 1 FROM public.node WHERE id = me FOR NO KEY UPDATE;   -- one erase of a person at a time; what refers to the person goes on
   IF NOT EXISTS (SELECT 1 FROM public.node WHERE id = me) THEN RAISE EXCEPTION 'the caller is not a node' USING ERRCODE = '42501'; END IF;
   IF EXISTS (SELECT 1 FROM public.fact WHERE node = me AND source = 'erase' AND body->>'op' = 'erase') THEN
     RAISE EXCEPTION 'already erased' USING ERRCODE = '23514';
   END IF;
 
-  t := public.core_erase_set(me);
+  -- The records that go are locked by row, in id order, and the set is worked out again under the locks until every record in it was
+  -- locked before it was read. A write that adds a link or a fact on one of them waits for this transaction (its foreign key needs the
+  -- row) and then finds the record gone. Writes on every other record go on beside.
+  held := ARRAY[me]; t := public.core_erase_set(me);
+  WHILE NOT t <@ held LOOP
+    PERFORM 1 FROM public.node WHERE id = ANY (t) AND id <> ALL (held) ORDER BY id FOR UPDATE;
+    held := held || t;
+    t := public.core_erase_set(me);
+  END LOOP;
   nn := cardinality(t);
 
   -- the receipt's audit list: acts by others on what is erased, without content
@@ -136,12 +147,6 @@ BEGIN
                     UNION ALL SELECT r.by, r.said, coalesce(r.ended, r.at) FROM public.run r WHERE r.automation = ANY (t) AND r.said IS NOT NULL
                     UNION ALL SELECT k.by, k.body, k.at FROM public.run_kept k WHERE (k.node = ANY (t) OR k.node = me) AND k.body->>'kind' <> 'run') f
    WHERE f.by <> me;
-
-  ALTER TABLE public.fact DISABLE TRIGGER fact_no_change;
-  ALTER TABLE public.fact DISABLE TRIGGER fact_meter_i;     -- a sum written below is already in the counter
-  ALTER TABLE public.link DISABLE TRIGGER link_last_change;
-  ALTER TABLE public.link DISABLE TRIGGER link_rights;
-  ALTER TABLE public.link DISABLE TRIGGER rules_land;       -- a landing is never taken back, but by the erase of one of its ends
 
   -- the nodes that go and are named as the writer of a row that stays: the text goes now, under a change right of the caller's that the
   -- delete of the links takes away again; the row itself is a tombstone
@@ -163,7 +168,7 @@ BEGIN
   END IF;
   PERFORM set_config('core.sweep', '', true);
   -- what the caller gave on others' records ends as when a right is lost, but never the last right to change one
-  ALTER TABLE public.link ENABLE TRIGGER link_last_change;
+  UPDATE public.core_erasing SET last_change = false WHERE xid = pg_current_xact_id();
   PERFORM public.core_sweep(me);
   -- the tombstone (node_edit checks the caller's own change and the revision; node_rec records the old body, deleted next)
   UPDATE public.node SET body = '{"kind":"Erased"}', rev = rev + 1 WHERE id = me;
@@ -201,10 +206,10 @@ BEGIN
   PERFORM public.core_creator_pass(t || me);
   UPDATE public.core_creator SET holder = me WHERE holder = ANY (t);   -- a place no living person takes stays with the tombstone
 
-  ALTER TABLE public.link ENABLE TRIGGER rules_land;
-  ALTER TABLE public.link ENABLE TRIGGER link_rights;
-  ALTER TABLE public.fact ENABLE TRIGGER fact_meter_i;
-  ALTER TABLE public.fact ENABLE TRIGGER fact_no_change;
+  DELETE FROM public.run_due d WHERE d.automation = ANY (t) AND NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = d.automation);
+  DELETE FROM public.consent_used u WHERE u.who = me;
+
+  DELETE FROM public.core_erasing WHERE xid = pg_current_xact_id();
 
   r := jsonb_build_object('op', 'erase', 'hash', act_hash, 'nodes', nn, 'links', nl, 'facts', nf + nf2, 'acts_by_others', acts);
   INSERT INTO public.fact (node, body, source) VALUES (me, r, 'erase');
