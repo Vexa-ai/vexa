@@ -220,7 +220,7 @@ END$$;
 
 CREATE OR REPLACE FUNCTION core_search_drain(lim int, ms int) RETURNS TABLE (nodes uuid[], queued bigint, oldest_s numeric) LANGUAGE plpgsql
 SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE t0 timestamptz := clock_timestamp(); tm boolean := current_setting('core.timing', true) = 'on'; t1 timestamptz;
+DECLARE t0 timestamptz := clock_timestamp(); q numeric := abs(coalesce(ms, 0)); tm boolean := current_setting('core.timing', true) = 'on'; t1 timestamptz;
         mt numeric := 0; mi numeric := 0; pk uuid[]; pn uuid[]; r record; k uuid; ts text[]; got uuid[] := '{}';
 BEGIN
   IF coalesce(lim, 0) >= 1 AND pg_try_advisory_xact_lock(20261205, 98) THEN
@@ -246,15 +246,17 @@ BEGIN
             END IF;
           END IF;
           mi := mi + extract(epoch FROM clock_timestamp() - t1) * 1000;
-          EXIT nodes WHEN clock_timestamp() - t0 > greatest(coalesce(ms, 0), 0) * interval '1 millisecond';
+          EXIT nodes WHEN clock_timestamp() - t0 > q * interval '1 millisecond';
         END LOOP;
       END LOOP;
-      IF clock_timestamp() - t0 <= greatest(coalesce(ms, 0), 0) * interval '1 millisecond' THEN
+      IF clock_timestamp() - t0 <= q * interval '1 millisecond' THEN
         DELETE FROM public.search_pending p USING unnest(pk, pn) u(k, n)
          WHERE p.key = u.k AND p.node = u.n AND NOT EXISTS (SELECT 1 FROM public.node x WHERE x.id = u.n);
       END IF;
     END IF;
     IF pk IS NOT NULL THEN PERFORM public.core_statistics(); END IF;
+    -- the fills ask once here, in this one transaction: beside an erase at work the call answers false after 200 ms and they all rest
+    IF coalesce(ms, 0) >= 0 AND public.core_fill_may(held => false) THEN   -- a negative ms drains the queue alone: the fills rest
     PERFORM public.core_head_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_order_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_consent_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
@@ -264,6 +266,7 @@ BEGIN
     PERFORM public.core_node_rev_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_now_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_life_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
+    END IF;
     IF tm THEN
       PERFORM public.core_timing_add('core_search_drain.terms', mt);
       PERFORM public.core_timing_add('core_search_drain.insert', mi);

@@ -7,7 +7,7 @@
 -- Access       nobody sees or changes anything they could not before: the tables have no policy and no grant, the functions none either
 --              but core_fills, which answers one yes or no a fill
 -- Way back     the program of step 166, as it was: nothing it calls changed. The rows are made again from the halves at any time
--- from_sql: a130acdc3a6c177b
+-- from_sql: a76434822392c609
 -- compat_min: 56
 -- locks_shared: fact
 SET ROLE core_owner;
@@ -362,7 +362,8 @@ BEGIN
       END IF;
     END IF;
     IF pk IS NOT NULL THEN PERFORM public.core_statistics(); END IF;
-    IF coalesce(ms, 0) >= 0 THEN   -- a negative ms drains the queue alone: the fills rest
+    -- the fills ask once here, in this one transaction: beside an erase at work the call answers false after 200 ms and they all rest
+    IF coalesce(ms, 0) >= 0 AND public.core_fill_may(held => false) THEN   -- a negative ms drains the queue alone: the fills rest
     PERFORM public.core_head_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_order_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
     PERFORM public.core_consent_fill_more(greatest(coalesce(ms, 0), 0) - extract(epoch FROM clock_timestamp() - t0) * 1000);
