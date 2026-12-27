@@ -284,6 +284,13 @@ jobs:
               EXPECTED_TOP_DESCRIPTORS=11
               EXPECTED_PLATFORM_IDENTITIES=21
               ;;
+            v1.0.2-rc.3|v1.0.2)
+              CANDIDATE_MAP=shared/docs/releases/v1.0.2/candidate-images.json
+              EXPECTED_MAP_STABLE_TAG=v1.0.2
+              EXPECTED_MAP_SHA256=659a65906eba36feacddabe4f1736279aae62c09dc281203d51f48afdb07a0ec
+              EXPECTED_TOP_DESCRIPTORS=10
+              EXPECTED_PLATFORM_IDENTITIES=19
+              ;;
             v0.12.28-rc.5|v0.12.28)
               CANDIDATE_MAP=shared/docs/releases/v0.12.28/candidate-images.json
               EXPECTED_MAP_STABLE_TAG=v0.12.28

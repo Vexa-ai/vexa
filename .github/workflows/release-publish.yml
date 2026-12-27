@@ -151,6 +151,9 @@ jobs:
         run: |
           set -euo pipefail
           case "$VERSION" in
+            v1.0.2)
+              EXPECTED_MAP_SHA256=659a65906eba36feacddabe4f1736279aae62c09dc281203d51f48afdb07a0ec
+              ;;
             v0.12.18)
               EXPECTED_MAP_SHA256=80fe23246f94557279b4da2792119489f7c60f8e452b83de2c1c33ef48ebd03f
               ;;
