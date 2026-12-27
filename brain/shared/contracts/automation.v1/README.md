@@ -130,6 +130,11 @@ Automation { kind:"Automation", name, run_as:<its own identity>, scope:<collecti
    idle automation shows when it last looked without a fact per slot. A slot that queues items files their runs as before.
 8. A schedule makes one item per slot (`floor(now / every)`). A slot missed while the worker was off is not run late: the
    first pass after it queues the current slot only (one run when caught up, not one per slot missed).
+   `{daily: "HH:MM", zone, days?, retry?, for_each?}` is a schedule at one local time of the day in `zone`, a time-zone name the
+   server knows (goldens accept-127..129, refuse-130..132). `days` are the weekdays it runs on, Monday 1 to Sunday 7, each named
+   once (every day when absent). Its slot is that local date (`daily/<HHMM>/<YYYYMMDD>`), one a day however long the day is, and
+   the newest slot that has come is the current one: an automation written after today's time runs first at the next one, not
+   at once. `retry` and `for_each` are as under `every`.
    `for_each.due {field, lead}`: a node is due when its `field` (a time) is at most `lead` seconds away, or past. `lead` is a whole
    number, or (2 Dec 2026) `{on, field, default}`: the seconds in `field` of the node `on` names (the same targets as `require`'s
    `on`: the record, or a node it names), read as `run_as` each slot (a JSON integer or a string of decimal digits), at most the automation's `due_lead_seconds`; `default` when that node is not

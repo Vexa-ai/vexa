@@ -19,7 +19,7 @@ list the package names once at its top level (NAME = ["...", ...]) or a list wri
 as (a keyed target's `by`, so no package writes that identity's id), and a class name what it stands for: a Collection its
 seed key, a Mapping its seed key, a Connection its name, a Type its name, a LinkKind its code. A trailing underscore on a keyword
 is dropped (in_ -> in). Triggers: create_on, change_on, fact_on, end_on, unlink_on (keywords as automation.v1), every(seconds,
-for_each={...}).
+for_each={...}), daily("HH:MM", zone="UTC", days=[1..7], retry=, for_each=) (zone written as "UTC" when left out).
 
 A hook body mapped onto records (automation.v1 rule 27, mapping.v1 write "fields"): do.map(mapping=<a Mapping>,
 from_=copy(fact.body)) under a hook trigger; the Mapping may say write = "fields", rules = {<field>: {"newer": .., "at": ..} |
@@ -55,6 +55,7 @@ ROOTS = ("record", "prev", "fact", "answer", "failure")
 CMP = {ast.Eq: "eq", ast.NotEq: "ne", ast.Lt: "lt", ast.LtE: "le", ast.Gt: "gt", ast.GtE: "ge"}
 UNARY = ("exists", "missing", "past", "future")
 BINARY = {"isin": "in", "contains": "contains", "starts_with": "starts_with"}
+DAY = 86400
 TRIGGERS = {"create_on": "create", "change_on": "change", "fact_on": "fact", "end_on": "end", "unlink_on": "unlink"}
 LINES = ("scope", "trigger", "when", "any_of", "steps", "on_fail", "needs", "interval")
 PLACEHOLDER = "00000000-0000-4000-8000-000000000000"
@@ -103,7 +104,7 @@ def period_refusal(body):
     e = body.get("trigger", {}).get("every") if isinstance(body.get("trigger"), dict) else None
     for part, i, _ in keys:
         if not isinstance(e, int) or isinstance(e, bool):
-            return "%s[%d]: a create keyed by period runs only under an every() trigger: there is no slot otherwise" % (part, i)
+            return "%s[%d]: a create keyed by period runs only under an every() trigger" % (part, i)
         if e % 60:
             return "%s[%d]: a create keyed by period needs every() of whole minutes (its key is the slot's start to the minute)" % (part, i)
     return None
@@ -156,8 +157,17 @@ def interval_of(spec):
     trigger = spec.lines["trigger"]
     if isinstance(trigger, ast.Call) and getattr(trigger.func, "id", None) == "every" and len(trigger.args) == 1:
         return literal(trigger.args[0], spec.where)
+    if isinstance(trigger, ast.Call) and getattr(trigger.func, "id", None) == "daily" and len(trigger.args) == 1:
+        days = next((literal(k.value, spec.where) for k in trigger.keywords if k.arg == "days"), None)
+        return DAY * longest_gap(days)
     raise Refused(spec.where + ": an Automation declares its expected interval (health): interval = <seconds>; "
-                  "only an every(<seconds>) trigger derives it")
+                  "only an every(<seconds>) or daily(\"HH:MM\") trigger derives it")
+
+
+def longest_gap(days):
+    """the most days between two runs of a daily trigger on these weekdays: 1 on every day, 7 on one day a week"""
+    week = sorted({d for d in days if isinstance(d, int)}) if isinstance(days, list) else []
+    return max((b - a for a, b in zip(week, week[1:] + [d + 7 for d in week[:1]])), default=1)
 
 
 def alternatives(spec):
@@ -311,7 +321,9 @@ class Reader:
             return {"on": TRIGGERS[n.func.id], **self.keywords(n)}
         if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "every" and len(n.args) == 1:
             return {"every": literal(n.args[0], self.where), **self.keywords(n)}
-        raise Refused(self.where + ": trigger = create_on/change_on/fact_on/end_on/unlink_on(...) or every(<seconds>)")
+        if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "daily" and len(n.args) == 1:
+            return {"daily": literal(n.args[0], self.where), "zone": "UTC", **self.keywords(n)}
+        raise Refused(self.where + ": trigger = create_on/change_on/fact_on/end_on/unlink_on(...), every(<seconds>) or daily(\"HH:MM\")")
 
 
 def key(k):
@@ -402,7 +414,7 @@ def pattern_refusal(body):
             if action == "create" and isinstance(step.get("key"), dict) and "new" in step["key"]:
                 return "%s: a create keyed by a new id makes a second record when the same thing arrives again; key it by what it is" % part
     trigger = body.get("trigger", {})
-    if "every" in trigger and "for_each" not in trigger:
+    if ("every" in trigger or "daily" in trigger) and "for_each" not in trigger:
         steps = [s.get("step", s) if isinstance(s, dict) and "when" in s and "step" in s else s for s in body.get("steps", [])]
         acting = [s.get("action") for s in steps if s.get("action") not in OUTSIDE + ("require",)
                   and not (s.get("action") == "create" and is_period(s.get("key")))]   # a create keyed by its slot: one record per slot

@@ -17,7 +17,7 @@ file. Each word's docstring says what it means; READERS in words/readers.py say 
 __all__ = ["Colors", "Words", "Seeded", "text_file", "Node", "Field", "List", "Ref", "Relation", "Reverse", "Access", "Shape", "NodeFact", "LinkKind", "Collection", "Audience", "Act",
            "Flow", "Stage", "Move", "Connection", "Automation", "Mapping",
            "record", "prev", "fact", "answer", "failure", "copy", "seed", "own_identity", "exists", "missing", "past", "future", "isin",
-           "contains", "starts_with", "create_on", "change_on", "fact_on", "end_on", "unlink_on", "every",
+           "contains", "starts_with", "create_on", "change_on", "fact_on", "end_on", "unlink_on", "every", "daily",
            "Tool", "do", "arg", "it", "now", "field", "keyed", "keyed_by", "period", "View", "each", "links", "facts", "at", "view", "ui", "connection", "row", "mine", "own", "total", "older", "Component", "Text", "Items", "Type", "Entry", "Columns", "PagePart", "HomeBox", "Declaration", "Group", "Grant", "StepTemplate", "Param", "Package", "Key"]
 
 
@@ -160,6 +160,12 @@ def _call(*args, **kwargs): pass
 
 copy = seed = own_identity = exists = missing = past = future = isin = contains = starts_with = _call
 create_on = change_on = fact_on = end_on = unlink_on = every = _call
+
+
+def daily(clock, zone="UTC", days=None, retry=None, for_each=None):
+    """A schedule at one local time of the day: daily("04:20") runs at 04:20 UTC, daily("09:00", zone="Europe/Lisbon", days=[1, 2,
+    3, 4, 5]) at nine on weekdays there (Monday 1 to Sunday 7). Compiled to automation.v1's {daily, zone, days?, retry?, for_each?};
+    its expected interval is a day, or with days the longest gap between two of them"""
 
 
 class Key:
