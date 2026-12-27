@@ -23,8 +23,6 @@ WAITS = {   # pair: (the lock it waits on, why); a repair takes its line out
         "a member link takes the lock of every member link whole (records/nesting.sql), so every join in the brain waits for it"),
     "an erase beside ordinary writes": ("relation link RowExclusiveLock",
         "an erase locks the tables link and fact in share mode for its whole transaction (records/erase.sql), so every write in the brain waits"),
-    "the worker's drain beside ordinary writes": ("advisory 0,1630151131 ShareLock",
-        "a turn of the counts' fill takes their lock whole (operating/kind-counts.sql), which every writer takes shared, until the drain commits"),
 }
 
 B = Brain("core_waits_open"); w = B.w; op = B.op; C = Checks(); J = json.dumps
