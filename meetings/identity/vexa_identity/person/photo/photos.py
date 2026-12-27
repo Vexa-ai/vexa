@@ -225,10 +225,10 @@ async def fetch_image(url: str, headers: Optional[dict] = None, *, transport: An
     carries a bearer for Graph only; it is never logged."""
     import httpx
 
-    from vexa_shared.outbound_url import SSRFError, build_pinned_transport, validate_url
+    from vexa_shared.outbound_url import SSRFError, build_pinned_transport, validate_url_async
 
     try:
-        url = validate_url(url, what="photo URL").url
+        url = (await validate_url_async(url, what="photo URL")).url
     except SSRFError:
         return None
     try:

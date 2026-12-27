@@ -55,6 +55,7 @@ class Listener:
         s.fill_fn, s.filled = False, False
         s.drain_fn = False                                   # step 98: the stand-in never drains the search queue
         s.search_queue = None
+        s.tool_lookup = None                                 # the stand-in never looks at the tools
         s.conn_lk = threading.Lock()
         s.worker_ok = False
         s.node_subs = []

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from vexa_meeting_api.meeting.record.planned_time import set_time
+from vexa_meeting_api.meeting.record.planned_time import keeps_the_users_choice, set_time
 from vexa_meeting_api.meeting.record.room_plan import KEYS as ROOM_PLAN_KEYS
 from vexa_meeting_api.meeting.retention.hold import assert_not_held, plan_loses
 from vexa_meeting_api.meeting.sharing.sql import owned_by
@@ -306,7 +306,7 @@ class SqlPlannedMeetings:
                     data["auto_join_waiting"] = updates["auto_join_waiting"]
                 else:
                     data.pop("auto_join_waiting", None)
-            if "auto_join" in updates:
+            if "auto_join" in updates and not keeps_the_users_choice(data, updates):
                 data["auto_join"] = bool(updates["auto_join"])
             # The USER's own auto-join choice, marked so calendar sync stops deriving the flag
             # from the connected calendars' policy for this row.

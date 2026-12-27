@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 from vexa_meeting_api.events.webhooks.errors import SystemTargetInvalid
 from vexa_meeting_api.events.webhooks.ports import Transport
-from vexa_meeting_api.events.webhooks.retry_queue import RetryQueue
+from vexa_meeting_api.events.webhooks.retry_queue import BACKOFF_SCHEDULE, DAY_LONG_SCHEDULE, RetryQueue
 from vexa_meeting_api.events.webhooks.retry_worker import drain_retry_queue
 from vexa_meeting_api.events.webhooks.sink import DeliveryResult, send_or_queue
 from vexa_meeting_api.events.webhooks.system.envelope import minimal_terminal_envelope
@@ -21,6 +21,11 @@ from vexa_meeting_api.events.webhooks.system.targets import (
     checked_target,
     system_queue_keys,
 )
+
+
+#: Refusals that say something of the operator's service and nothing of the event: its secret is being changed, or
+#: it is being replaced and its route is not there yet. They pass, so the event is sent again.
+PASSING_REFUSALS = frozenset({401, 403, 404, 408, 425})
 
 
 class SystemWebhookSink:
@@ -64,6 +69,7 @@ class SystemWebhookSink:
             transport=self.transport, queue=self.queue, url=self.url,
             envelope=self._body(envelope),  # the queue never holds more than the target may receive
             webhook_secret=self.secret, label=label, metadata={"scope": "operator-system"},
+            passing=PASSING_REFUSALS,
         )
 
     async def retry_depth(self) -> int:
@@ -71,14 +77,21 @@ class SystemWebhookSink:
         return 0 if self.queue is None else await self.queue.depth()
 
     async def drain(self, *, now: Optional[float] = None) -> int:
-        """One sweep of this target's own queue. A named target's stored entries are projected again before use."""
+        """One sweep of this target's own queue. The default target is told only that a meeting ended, once, so
+        that event is tried through the day it may live; the others keep the common schedule."""
         if self._redis is None:
             return 0
         return await drain_retry_queue(
             self._redis, self.transport, now=now,
-            payload_filter=None if self.full_body else minimal_terminal_envelope,
+            entry_filter=self._as_configured, passing=PASSING_REFUSALS,
+            schedule=DAY_LONG_SCHEDULE if self.full_body else BACKOFF_SCHEDULE,
             key=self.retry_key, processing_key=self.processing_key, dead_letter_key=self.dead_letter_key,
         )
+
+    def _as_configured(self, entry: dict) -> dict:
+        """A stored entry with this target's address and secret of today, which may have changed since it was
+        queued, and with the body the target may receive."""
+        return {**entry, "url": self.url, "webhook_secret": self.secret, "payload": self._body(entry.get("payload") or {})}
 
     def _body(self, envelope: dict) -> dict:
         return envelope if self.full_body else minimal_terminal_envelope(envelope)

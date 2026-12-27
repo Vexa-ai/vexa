@@ -1,0 +1,207 @@
+{
+ "schema_version": 6,
+ "release": "v1.0.2",
+ "stable_tag": "v1.0.2",
+ "candidate_tag": "v1.0.2-rc.3",
+ "build_source": "ccb66369187bb90663f7ee053f896ac59106cf4b",
+ "validation_source": "ccb66369187bb90663f7ee053f896ac59106cf4b",
+ "build_run": "https://github.com/Vexa-ai/vexa/actions/runs/52037891180",
+ "validation_run": "https://github.com/Vexa-ai/vexa/actions/runs/52037891180",
+ "images": {
+  "vexaai/vexa-admin-api": {
+   "class": "prod_deployed",
+   "digest": "sha256:7eaaaa9a8b6f713f042319b5a70b996d5b939a1d5879b04ba1236c3615db5580",
+   "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+   ],
+   "platform_manifests": {
+    "linux/amd64": {
+     "manifest_digest": "sha256:bcada094192141d9bcd21f90e0d365ab46ecdf69970012d924932cc26ef4efe0",
+     "config_digest": "sha256:fcbef38f74573971a233af7237ed3aa7398e616f539d60bb1ae9b6e5ba7ea48e"
+    },
+    "linux/arm64": {
+     "manifest_digest": "sha256:8130207757ca29ba98f31a5a302b75d434956e0a36cd64b598cb68453fb20d1a",
+     "config_digest": "sha256:3cbac99d95e5139907bc42bf7b70af20d41b174cc3d13096684b5d790703360f"
+    }
+   },
+   "attestations": true,
+   "evidence": "image run 52037891180 at ccb663691; digests read from Docker Hub after the run ended"
+  },
+  "vexaai/vexa-runtime": {
+   "class": "prod_deployed",
+   "digest": "sha256:2322b7ba2e6c639613966573a94b30be41976f2597eb52ccb63d7cacbaa431a3",
+   "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+   ],
+   "platform_manifests": {
+    "linux/amd64": {
+     "manifest_digest": "sha256:5814270e0f88568bdd549e3123352f1218e117414916b61a000207ab4950d873",
+     "config_digest": "sha256:000dc7837f4e853748c5f27c5c60396e5599d1516c721bbb746b7cbda17a41c9"
+    },
+    "linux/arm64": {
+     "manifest_digest": "sha256:c9e67aba00b39fb7b52561206abe9006065653cc2c51d6379c27ea03e4a70b0a",
+     "config_digest": "sha256:891e95099bdd92fe38c5bba21f07081d6f984883a367a46701b50e11349d7fa7"
+    }
+   },
+   "attestations": true,
+   "evidence": "image run 52037891180 at ccb663691; digests read from Docker Hub after the run ended"
+  },
+  "vexaai/vexa-meeting-api": {
+   "class": "prod_deployed",
+   "digest": "sha256:41447467d873a334f9a9f6c853e27f921e79b31eb62719639ffd2ad973cc8873",
+   "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+   ],
+   "platform_manifests": {
+    "linux/amd64": {
+     "manifest_digest": "sha256:f46b6a3346694b27f106f8368f78042e99901b7000ae4fd504da0c5b94ad8b67",
+     "config_digest": "sha256:ce2c471e4b89ca0a3278c9228443c1adc1bd80a625258027ffa4c23ecba00f43"
+    },
+    "linux/arm64": {
+     "manifest_digest": "sha256:5d1885f96033e7afbf213849fcb6f6a61bb02cd221a52d3cfda1a253a356ac4a",
+     "config_digest": "sha256:561ea68fec16038a8688eab938a7ea0498bd75408fcbe0abf5ec822667888a60"
+    }
+   },
+   "attestations": true,
+   "evidence": "image run 52037891180 at ccb663691; digests read from Docker Hub after the run ended"
+  },
+  "vexaai/vexa-gateway": {
+   "class": "prod_deployed",
+   "digest": "sha256:c08eb12e2ca3ed21f2df3411a3d1d6df49dd5684cbdedd7ddb4e9f88f2fc677d",
+   "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+   ],
+   "platform_manifests": {
+    "linux/amd64": {
+     "manifest_digest": "sha256:8c5461b1cac961113d24217ae1d65bd7d99c22e5c29fc9221baa0deed3fc2a02",
+     "config_digest": "sha256:b3ab8216a8c25885a7b91860c719471d72cb69bd37bbe6e624417eca71a81e5a"
+    },
+    "linux/arm64": {
+     "manifest_digest": "sha256:38044bffc27d9d4953f425724204773348455e851bcc47b676fb074bbd4dc6b0",
+     "config_digest": "sha256:954e8ef6be4236b3fa81b990c05604536fa52441398ce0c685c8c532d1b990cc"
+    }
+   },
+   "attestations": true,
+   "evidence": "image run 52037891180 at ccb663691; digests read from Docker Hub after the run ended"
+  },
+  "vexaai/vexa-mcp": {
+   "class": "oss_only",
+   "digest": "sha256:ceae0c1d9528af90dfe0feb86c5f9012b8b6c35e5d3a419030a44845a24f5507",
+   "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+   ],
+   "platform_manifests": {
+    "linux/amd64": {
+     "manifest_digest": "sha256:6594d9f0451df86858a18354519ba3217b2a3787e07f399c19add9b3acf07cef",
+     "config_digest": "sha256:3f4650f516cba246aacac7c2298fa1904155e3d9e1334184720e26b1bffe00c7"
+    },
+    "linux/arm64": {
+     "manifest_digest": "sha256:816990d067274f56b714d566fe281f9a22e6a4d2a20bcbb4d42c68c2e888f408",
+     "config_digest": "sha256:dd87adae1fb90bf30a2b2db821cacb6174259d7daf11fba1c8259a04728db31c"
+    }
+   },
+   "attestations": true,
+   "evidence": "image run 52037891180 at ccb663691; digests read from Docker Hub after the run ended"
+  },
+  "vexaai/vexa-dashboard": {
+   "class": "oss_only",
+   "digest": "sha256:8438583e4eae8b0dd92e70d89163e8c72ee93445fb0115e693d53a7c75ce84c3",
+   "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+   ],
+   "platform_manifests": {
+    "linux/amd64": {
+     "manifest_digest": "sha256:37f355bb7bcca8f29da21260516a4e767a614c17d4e02842252a82ae6e3a87b8",
+     "config_digest": "sha256:8c34ce1ca63cbde401ae9c6c06caaab8b6ffaa76d33f80fbfb712859a8764848"
+    },
+    "linux/arm64": {
+     "manifest_digest": "sha256:a95926cd555bb25b259ff4daf2e5ab77e74433b4fefe52efac5ff096fbd805a0",
+     "config_digest": "sha256:0bf7fc2a7d0a9bbfb7fe61c0b0a774b7ba590160a4fc1c0b3aa9b6c3d08963ab"
+    }
+   },
+   "attestations": true,
+   "evidence": "image run 52037891180 at ccb663691; digests read from Docker Hub after the run ended"
+  },
+  "vexaai/vexa-credential-broker": {
+   "class": "oss_only",
+   "digest": "sha256:6e0207c408639e745be8df855b4498526ef8055e598192181fb3e9b0d711468e",
+   "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+   ],
+   "platform_manifests": {
+    "linux/amd64": {
+     "manifest_digest": "sha256:1aff56956c9bb0734cfc9e264fd9e9a1512cef9f68f75ce47af9ea788d6915a3",
+     "config_digest": "sha256:ed499710a0f69c90e3d2255515bbc9f8997de78e5aed42ba3e3f1737bc91d5dc"
+    },
+    "linux/arm64": {
+     "manifest_digest": "sha256:3acb11600ef45b9b4358817c4414faebe535f5ebbde502d14adf47515315123d",
+     "config_digest": "sha256:a5bb525d8d79698bdbef3a25b199338a6fbf2e34affc2282888102f62ec1afc5"
+    }
+   },
+   "attestations": true,
+   "evidence": "image run 52037891180 at ccb663691; digests read from Docker Hub after the run ended"
+  },
+  "vexaai/vexa-bot": {
+   "class": "prod_deployed",
+   "digest": "sha256:7cc1f314f2cf2b8098e3934e85a21f67d958e27e435a0d6a393a786fbe6d4003",
+   "platforms": [
+    "linux/amd64"
+   ],
+   "platform_manifests": {
+    "linux/amd64": {
+     "manifest_digest": "sha256:7cc1f314f2cf2b8098e3934e85a21f67d958e27e435a0d6a393a786fbe6d4003",
+     "config_digest": "sha256:e225892dba49f7f986ac7c6b883d4ab2479da5735b03604666144d60b5c9a02d"
+    }
+   },
+   "attestations": false,
+   "evidence": "image run 52037891180 at ccb663691; digests read from Docker Hub after the run ended"
+  },
+  "vexaai/vexa-lite": {
+   "class": "oss_only",
+   "digest": "sha256:13f8bb1dcc3a84b23ee256a9d4b7f5d4be51579fcd76f4c1aaf3006b45042bb2",
+   "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+   ],
+   "platform_manifests": {
+    "linux/amd64": {
+     "manifest_digest": "sha256:4f27deae23011362a2f83baceb92784594186f76cdb4e971f8a154367e2ec1ff",
+     "config_digest": "sha256:a00642ecab2b91c5dca7ba36181d758caa509f613d7b3be229add567c6dba3bf"
+    },
+    "linux/arm64": {
+     "manifest_digest": "sha256:cbbb3697d97291121d69692f56a7989e022721e834d64bd89f8ca4fddaeab786",
+     "config_digest": "sha256:6e3d78e396f9d715c3cad76513dc77645af5da5fe69c7e300ae393d991fc9607"
+    }
+   },
+   "attestations": true,
+   "evidence": "image run 52037891180 at ccb663691; digests read from Docker Hub after the run ended"
+  },
+  "vexaai/vexa-brain": {
+   "class": "oss_only",
+   "digest": "sha256:9b79e943931c966d943db5eb361bbdb80deeb97bfefa2efb72e00fb645611187",
+   "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+   ],
+   "platform_manifests": {
+    "linux/amd64": {
+     "manifest_digest": "sha256:a900529dc448013158dc10142039e060c0a4beb9bfb74c7ca176da75c0c939cc",
+     "config_digest": "sha256:b9c895529ca64571b4d7c0d930320908f1eef51b092d4e4f3f4a51baba5b5cc2"
+    },
+    "linux/arm64": {
+     "manifest_digest": "sha256:b029f488aae1137e7d41e30e77aff13258c615cdbf29183af69c8aa534b1eb42",
+     "config_digest": "sha256:dc5f927a7f02a8661b78ab161aa9b5a0bf08c5aaea70efe200b6221c7bcefef8"
+    }
+   },
+   "attestations": true,
+   "evidence": "image run 52037891180 at ccb663691; digests read from Docker Hub after the run ended"
+  }
+ }
+}

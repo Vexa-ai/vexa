@@ -55,6 +55,22 @@ async def run_single_flight(
         await lock.unlock(key)
 
 
+class InProcessLock:
+    """``AdvisoryLock`` where one process is all there is: no Postgres, the in-memory app."""
+
+    def __init__(self) -> None:
+        self._held: set[int] = set()
+
+    async def try_lock(self, key: int) -> bool:
+        if key in self._held:
+            return False
+        self._held.add(key)
+        return True
+
+    async def unlock(self, key: int) -> None:
+        self._held.discard(key)
+
+
 class PgAdvisoryLock:
     """``AdvisoryLock`` on Postgres, over the engine a session factory is bound to.
 
@@ -114,13 +130,67 @@ class PgAdvisoryLock:
             await conn.close()
 
 
+class PgTransactionLock:
+    """``AdvisoryLock`` on Postgres for a body of a few seconds: the lock belongs to an open transaction.
+
+    A pooler in transaction mode (PgBouncer) keeps one server connection for a transaction, and may answer two
+    statements outside one from two connections. So a lock of the session could be given back on a connection
+    that never took it; this one ends with its transaction, on the connection that holds it.
+    """
+
+    def __init__(self, session_factory):
+        self._engine = _engine_of(session_factory)
+        self._held: dict[int, object] = {}  # key -> open AsyncConnection whose transaction holds the lock
+
+    async def try_lock(self, key: int) -> bool:
+        from sqlalchemy import bindparam, text
+
+        conn = await self._engine.connect()
+        try:
+            got = (
+                await conn.execute(
+                    text("SELECT pg_try_advisory_xact_lock(cast(:key as bigint))").bindparams(
+                        bindparam("key", key)
+                    )
+                )
+            ).scalar()
+        except BaseException:
+            await conn.invalidate()
+            await conn.close()
+            raise
+        if not got:
+            await _end(conn, key)
+            return False
+        self._held[key] = conn
+        return True
+
+    async def unlock(self, key: int) -> None:
+        conn = self._held.pop(key, None)
+        if conn is not None:
+            await _end(conn, key)
+
+
+async def _end(conn, key: int) -> None:
+    """End the connection's transaction and close it. When that fails the connection is invalidated: its
+    transaction may be open still, and hold the lock."""
+    try:
+        await conn.rollback()
+    except BaseException as e:
+        await conn.invalidate()
+        if not isinstance(e, Exception):
+            raise
+        log.warning("the transaction of lock %s did not end; its connection is dropped", key, exc_info=True)
+    finally:
+        await conn.close()
+
+
 class SessionFactoryUnbound(ValueError):
-    """The session factory given to ``PgAdvisoryLock`` is bound to no engine."""
+    """The session factory given to a lock is bound to no engine."""
 
 
 def _engine_of(session_factory):
     """The ``AsyncEngine`` an ``async_sessionmaker`` is bound to."""
     engine = getattr(session_factory, "kw", {}).get("bind")
     if engine is None:
-        raise SessionFactoryUnbound("PgAdvisoryLock needs a session factory bound to an async engine")
+        raise SessionFactoryUnbound("the lock needs a session factory bound to an async engine")
     return engine

@@ -13,6 +13,7 @@
 		X-Answered-By {args[0]}
 		X-Got-Client {header.X-Forwarded-For}
 		X-Got-Attempts-Key {header.CF-Connecting-IP}
+		X-Got-Key "{header.Cookie}{header.Authorization}"
 		X-Got-Claims "{header.X-Real-IP}{header.True-Client-IP}{header.Forwarded}"
 		Server stand-in
 		Via stand-in

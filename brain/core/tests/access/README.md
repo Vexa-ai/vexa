@@ -4,7 +4,9 @@ Who sees and changes what, and who may change that. The rules are in [`core/sql/
 
 - `account_in.py`: a new account's record is filed in a shared collection only when nobody gains a right that was not declared
 - `account_rights.py`: a change of what every account gets reaches the accounts that are there
+- `account_rights_once.py`: what every account gets is given once and only on what sign-in made: an ended right stays ended, a person's own record is left alone, and a first filing that failed is made up for
 - `bounded.py`: a session with a time bound acts only on what it was given and passes nothing on
+- `declared_kept.py`: a declared right stays when nothing names it any more, and the health report counts it
 - `decision.py`: one decision for every link: the question and the write agree, for every class of session
 - `ended.py`: an ended identity holds nothing; an ended record is not shown to the public
 - `expired_grants.py`: a right whose time is up gives nothing from that moment, though its row stays
@@ -21,4 +23,5 @@ Who sees and changes what, and who may change that. The rules are in [`core/sql/
 - `rules_on_off.py`: the list of classes whose rules decide is changed by whoever runs the database, by no session
 - `rules_shadow.py`: rules that are not switched on change nothing and are only counted
 - `saved.py`: an answered write is on the disk; switching that off is refused, but for one route the test records
+- `sight_through_permission.py`: sight given through a permission ends with the permission, and only that sight
 - `who_sees.py`: what each person sees is what a plain walk over the links says

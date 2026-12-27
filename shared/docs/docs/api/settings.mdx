@@ -147,6 +147,10 @@ repeats your URL or token. `probe` is on the write's response only; `GET /user/t
 carry it. A write that changes none of `url`, `token` and `model` (a language-only update), or clears `url`,
 sends no test request.
 
+Up to three tests run at once for a person: a write that would start another is answered `429` with
+`Retry-After`, and so is one that comes while the service is testing many endpoints. A write is answered `409`,
+and nothing is saved, when the saved endpoint keeps changing while it is tested.
+
 ## Webhook configuration
 
 See [Webhooks](/webhooks) for the events, the signature, the delivery history, and what has been
@@ -328,7 +332,9 @@ These have no settings endpoint today. They are listed so you can stop looking f
 | `401` | all | API key missing, unknown, or revoked. |
 | `403` | all | The key does not carry a scope this route accepts. |
 | `404` | admin patch | No account with that id. |
+| `409` | transcription write | The saved endpoint kept changing while it was tested; nothing was saved. |
 | `422` | model, transcription, webhook writes, admin patch | Invalid `mode`, a non-`http(s)` URL, a string over 2,048 characters (model and transcription fields), an out-of-range `limit`, a field the admin patch does not recognize, or a transcription endpoint that failed its test before saving (`transcription_endpoint_rejected`). |
+| `429` | transcription write | Too many endpoints are being tested; send the write again after `Retry-After` seconds. |
 | `503` | all | Identity resolution is unavailable — the key was not rejected, it could not be checked. |
 
 See the full [error reference](/api/errors).

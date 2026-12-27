@@ -121,6 +121,7 @@ class MeetingView(View):
                              {"field": "status", "value": "active", "key": "live"},
                              {"field": "status", "value": "requested|joining", "key": "joining"},
                              {"field": "status", "value": "awaiting_admission", "key": "admit"},
+                             {"field": "completion_reason", "value": "platform_join_refused", "key": "refused"},
                              {"field": "completion_reason", "value": "awaiting_admission_rejected", "key": "shut_rejected"},
                              {"field": "completion_reason", "value": "awaiting_admission_timeout", "key": "shut"},
                              {"field": "status", "value": "failed", "key": "failed"},
@@ -136,6 +137,7 @@ class MeetingView(View):
                     ui.state(key="gone", tag="Live", tag_when="live", one="{brand} is still in the call.", more="Removing it didn\u2019t work.", look="black", phase="in", verb="stop", word="try_again"),
                     ui.state(key="joining", one="{brand} is joining", off="busy", steps=[{"word": "Scheduled"}, {"word": "Sent"}, {"word": "Let in"}, {"word": "Recording"}], at="1", phase="waiting", verb="stop", word="cancel"),
                     ui.state(key="admit", one="In your call, press Admit.", more="Waiting {asked}", off="busy", steps=[{"word": "Scheduled"}, {"word": "Sent"}, {"word": "Let in"}, {"word": "Recording"}], at="2", hint="Not the host? Ask them to admit {brand}. You can leave this page; the call stays in Meetings.", phase="waiting", verb="stop", word="cancel"),
+                    ui.state(key="refused", one="The platform refused {brand}", more="Nobody in the call was asked to let it in. Nothing was recorded.", off="busy", look="black", refused_more="Refused", phase="ended", verb="start", word="ask_again"),
                     ui.state(key="shut_rejected", one="{brand} wasn\u2019t let in", more="Someone in the call turned it away. Nothing was recorded.", off="busy", look="black", refused_more="Refused", phase="ended", verb="start", word="ask_again"),
                     ui.state(key="shut", one="{brand} wasn\u2019t let in", more="Nobody admitted it, so it left. Nothing was recorded.", off="busy", look="black", refused_more="Refused", phase="ended", verb="start", word="ask_again"),
                     ui.state(key="failed", one="{brand} did not get into this call.", phase="ended"),
@@ -217,6 +219,11 @@ class MeetingView(View):
                         args=[{"name": "platform", "value": it.platform}, {"name": "native_meeting_id", "value": it.native_meeting_id}], kids=[
                         ui.state(key="no_words", one="{brand} was in this call and heard no speech.", phase="ended")])])])]),
         ui.section(title="", look="bare", when=it.status, among="failed", kids=[
+            ui.section(title="", look="bare", when=it.completion_reason, among="platform_join_refused", kids=[
+                ui.statebar(state=it.status, key="refused", connection="vexa-meetings", stop="bot.stop", start="bot.start", since=it.started_at, asked=it.status_at, ended=it.ended_at,
+                    done=view.summary, url=it.meeting_url, sub=it.platform, reason=it.completion_reason, shut="awaiting_admission_rejected|awaiting_admission_timeout",
+                    args=[{"name": "platform", "value": it.platform}, {"name": "native_meeting_id", "value": it.native_meeting_id}], kids=[
+                    ui.state(key="refused", one="The platform refused {brand}", more="Nobody in the call was asked to let it in. Nothing was recorded.", off="busy", look="black", refused_more="Refused", phase="ended", verb="start", word="ask_again")])]),
             ui.section(title="", look="bare", when=it.completion_reason, among="awaiting_admission_rejected", kids=[
                 ui.statebar(state=it.status, key="shut_rejected", connection="vexa-meetings", stop="bot.stop", start="bot.start", since=it.started_at, asked=it.status_at, ended=it.ended_at,
                     done=view.summary, url=it.meeting_url, sub=it.platform, reason=it.completion_reason, shut="awaiting_admission_rejected|awaiting_admission_timeout",

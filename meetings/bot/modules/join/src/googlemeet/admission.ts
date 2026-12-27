@@ -216,7 +216,7 @@ async function pollForAdmissionOrWaitingRoom(
   let unknownStateDuration = 0;
   const effectiveTimeout = () => timeout + getEscalationExtensionMs();
   while (Date.now() - startTime < effectiveTimeout()) {
-    // The `blocked` state is wired (callBlockedCallback), but NOT emitted yet.
+    // The hook's `blocked` state is known to the host, but nothing emits it yet.
     // hasRecaptchaChallenge() detects a VISIBLE, challenge-sized widget, which is the
     // narrow half of the signal; the blank block page half needs a run that actually
     // reproduces a block (datacenter egress arm) before it can drive `blocked` without

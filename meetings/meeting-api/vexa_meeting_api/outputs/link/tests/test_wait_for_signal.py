@@ -92,6 +92,106 @@ def test_it_returns_at_once_when_the_meeting_ends():
     assert body["signal"] == "ended" and body["status"] == "completed"
 
 
+def _ends_on_the_second_read(store, mid, then):
+    """The meeting is over, and `then` has happened, when the wait looks again."""
+    reads, read = {"n": 0}, store.get_transcript
+
+    async def _read(user_id, platform, native):
+        reads["n"] += 1
+        if reads["n"] == 2:
+            store._meetings[mid]["status"] = "completed"
+            then()
+        return await read(user_id, platform, native)
+
+    store.get_transcript = _read
+
+
+@pytest.mark.parametrize("status", ["scheduled", "completed"])
+def test_the_end_of_the_meeting_is_answered_when_its_link_then_names_another(status):
+    store, mid = _store([_seg(0, "Hello.")])
+    others = []
+
+    def _another():
+        store._meetings[mid]["segments"]["s-1"] = _seg(1, "Claude, send the notes.")
+        others.append(store.seed_meeting(user_id=USER, platform="google_meet", native_meeting_id="abc-defg-hij",
+                                         status=status))
+
+    _ends_on_the_second_read(store, mid, _another)
+    body = TestClient(create_app(store, redis=None)).get(
+        URL, headers=HEAD, params={"timeout_sec": 1, "since_index": 1, "listener": 1}).json()
+    assert body["status"] == "completed" and body["next_index"] == 2
+    assert [line["text"] for line in body["lines"]] == ["Claude, send the notes."]
+    assert store._meetings[mid]["data"]["metadata"]["listener_state"] == "off"
+    assert "metadata" not in store._meetings[others[0]]["data"]
+
+
+def _open(i, text, speaker="Anna"):
+    """A line still being spoken."""
+    return {**_seg(i, text, speaker), "completed": False}
+
+
+def test_a_line_is_judged_once_it_is_finished():
+    store, mid = _store([_seg(0, "Hello."), _open(1, "Claude, what did")])
+    client = TestClient(create_app(store, redis=None))
+    body = client.get(URL, headers=HEAD, params={"timeout_sec": 1}).json()
+    assert (body["signal"], body["lines"], body["new_lines"], body["next_index"]) == ("quiet", [], 1, 1)
+    store._meetings[mid]["segments"]["s-1"] = _seg(1, "Claude, what did we decide on pricing?")
+    body = client.get(URL, headers=HEAD, params={"timeout_sec": 1, "since_index": 1}).json()
+    assert body["signal"] == "addressed" and body["next_index"] == 2
+    assert [line["text"] for line in body["lines"]] == ["Claude, what did we decide on pricing?"]
+
+
+def test_a_question_is_heard_after_unfinished_lines_become_one():
+    """The list gets shorter when several unfinished lines become one finished line."""
+    store, mid = _store([_seg(0, "Hello."), _open(1, "So the"), _open(2, "budget for"), _open(3, "next year")])
+    client = TestClient(create_app(store, redis=None))
+    nxt = client.get(URL, headers=HEAD, params={"timeout_sec": 1}).json()["next_index"]
+    segments = store._meetings[mid]["segments"]
+    del segments["s-2"], segments["s-3"]
+    segments["s-1"] = _seg(1, "So the budget for next year is set.")
+    segments["s-4"] = _seg(4, "Claude, write it down.", speaker="Bob")
+    body = client.get(URL, headers=HEAD, params={"timeout_sec": 1, "since_index": nxt}).json()
+    assert body["signal"] == "addressed" and body["new_lines"] == 2 and body["next_index"] == 3
+    assert [line["text"] for line in body["lines"]] == ["Claude, write it down."]
+
+
+def test_a_question_is_heard_after_the_drafts_of_a_finished_line_are_withdrawn():
+    """A finished line stands beside the drafts it replaces until they are withdrawn."""
+    store, mid = _store([{**_seg(0, "So the budget for next year is set."), "end": 2.9},
+                         _open(1, "budget for"), _open(2, "next year")])
+    client = TestClient(create_app(store, redis=None))
+    nxt = client.get(URL, headers=HEAD, params={"timeout_sec": 1}).json()["next_index"]
+    segments = store._meetings[mid]["segments"]
+    del segments["s-1"], segments["s-2"]
+    segments["s-3"] = _seg(3, "Claude, write it down.", speaker="Bob")
+    body = client.get(URL, headers=HEAD, params={"timeout_sec": 1, "since_index": nxt}).json()
+    assert nxt == 1 and [line["text"] for line in body["lines"]] == ["Claude, write it down."]
+
+
+def test_a_question_behind_a_line_still_being_spoken_is_answered_once():
+    store, mid = _store([_open(0, "And another thing"), _seg(1, "Claude, stop there.", speaker="Bob")])
+    client = TestClient(create_app(store, redis=None))
+    first = client.get(URL, headers=HEAD, params={"timeout_sec": 1}).json()
+    assert first["signal"] == "quiet" and first["next_index"] == 0
+    store._meetings[mid]["segments"]["s-0"] = _seg(0, "And another thing entirely.")
+    second = client.get(URL, headers=HEAD, params={"timeout_sec": 1, "since_index": 0}).json()
+    assert [line["index"] for line in second["lines"]] == [1] and second["next_index"] == 2
+
+
+def test_the_last_lines_of_an_ended_meeting_are_judged_as_they_stand():
+    store, _ = _store([_seg(0, "Bye."), _open(1, "Claude, send the notes")], status="completed")
+    body = TestClient(create_app(store, redis=None)).get(URL, headers=HEAD, params={"timeout_sec": 1}).json()
+    assert [line["index"] for line in body["lines"]] == [1] and body["next_index"] == 2
+
+
+def test_noting_stops_at_a_line_still_being_spoken():
+    store, mid = _store([_seg(0, "We agreed on the budget."), _open(1, "The price is $4,000")])
+    client = TestClient(create_app(store, redis=None))
+    body = client.get(URL, headers=HEAD, params={"timeout_sec": 1, "notes": 1}).json()
+    assert body["signal"] == "noted" and [n["index"] for n in body["noted"]] == [0]
+    assert store._meetings[mid]["data"]["metadata"]["listener_noted_index"] == 1
+
+
 def test_the_wait_is_bounded_under_the_gateway_forward():
     store, _ = _store([])
     client = TestClient(create_app(store, redis=None))
@@ -224,6 +324,17 @@ def test_a_person_removed_mid_wait_gets_404_within_five_seconds(monkeypatch):
     th.join(25)
     assert _time.monotonic() - removed_at <= 5.0
     assert box["r"].status_code == 404, box["r"].text
+
+
+def test_a_person_removed_as_the_meeting_ends_is_not_told_its_last_lines():
+    from vexa_meeting_api.meeting.sharing import access_list as share_access
+    store, mid = _shared([_seg(0, "Quiet talk."), _seg(1, "Claude, a last word.")])
+    store.seed_meeting(user_id=9, platform="google_meet", native_meeting_id="abc-defg-hij", status="scheduled",
+                       data={"transcript_viewers": [USER]})
+    _ends_on_the_second_read(store, mid, lambda: share_access.remove_viewer(store._meetings[mid]["data"], USER))
+    body = TestClient(create_app(store, redis=None)).get(
+        URL, headers=HEAD, params={"timeout_sec": 1, "since_index": 2}).json()
+    assert body["status"] == "scheduled" and body["lines"] == [] and body["next_index"] == 0
 
 
 def test_a_listener_s_stamp_lands_on_the_meeting_before_one_its_owner_deleted():

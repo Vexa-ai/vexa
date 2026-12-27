@@ -15,9 +15,9 @@ class JoinFailureReason(str, Enum):
 
     The bot holds the same list (`meetings/bot/src/join/evidence.ts`)."""
 
-    #: A host denied the bot, or the client refused an automated join.
+    #: A host denied the bot, or a rule of the meeting did.
     AWAITING_ADMISSION_REJECTED = "awaiting_admission_rejected"
-    #: The platform refused every bot pod tried, before a host saw a request.
+    #: The platform refused the bot itself, before a host saw a request: Meet every pod tried, Zoom an automated client.
     PLATFORM_JOIN_REFUSED = "platform_join_refused"
     #: The bot sat in the waiting room until its budget ran out.
     AWAITING_ADMISSION_TIMEOUT = "awaiting_admission_timeout"

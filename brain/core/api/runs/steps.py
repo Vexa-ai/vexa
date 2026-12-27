@@ -41,7 +41,8 @@ def act(caller, ops, cause=None, pre=None):
     if own and lease_lost(): raise outcomes.Refused(LOST)
     hands = getattr(context.LOCAL, "hands", None) if own else None
     if hands: context.AGENT.validate_effects = hands.later   # a model spoke in this run (agent_step.py)
-    try: r = batch.write(caller, ops, pre=pre or (_same_tx if cause else None))
+    write = lambda: batch.write(caller, ops, pre=pre or (_same_tx if cause else None))
+    try: r = past_locks(write) if own else write()
     except errors.Fail as f: f.of_write = True; raise
     finally:
         context.LOCAL.cause = None
@@ -53,6 +54,18 @@ def act(caller, ops, cause=None, pre=None):
         context.LOCAL.writes = getattr(context.LOCAL, "writes", 0) + sum(1 for o in ops if isinstance(o, dict) and o.get("op") in ("node", "edit"))
         context.LOCAL.applied = getattr(context.LOCAL, "applied", 0) + applied(ops, r)
     return r
+
+
+def past_locks(write):
+    """A run's write, made again while another one keeps a brain-wide lock it needs, as a release of packages does to its end
+    (records/releases.py). Such a refusal took the whole write back, so nothing is written twice. No try begins past LOCK_BUSY_S: the refusal stands"""
+    till, wait = time.monotonic() + runs_state.LOCK_BUSY_S, 0.5
+    while True:
+        try: return write()
+        except errors.Fail as f:
+            if getattr(f, "extra", {}).get("reason") != "lock_wait" or time.monotonic() + wait > till: raise
+        runs_state.bump("retried"); time.sleep(wait); wait = min(wait * 2, 4.0)
+        if lease_lost(): raise outcomes.Refused(LOST)
 
 
 LOST = "the item's lease ran out or another worker holds it"
@@ -283,7 +296,7 @@ class Steps:
                 # and the step sends nothing outside. It starts from a deep copy of ctx taken before the first try, the chain's fingerprints
                 # included, so it reads as the first try did and the same write is not mistaken for a loop. A second 409 refuses the run,
                 # with the reason word "conflict". A step whose read was refused for now is run again in the same way, after a pause each
-                # time; a write refused for now is not. A ctx that cannot be copied: the step is not run again, and a 409 is a "conflict".
+                # time; a write refused for now is not, but for past_locks. A ctx that cannot be copied: the step is not run again, and a 409 is a "conflict".
                 try: back = deepcopy(ctx) if st.get("action") not in outcomes.OUTSIDE else None
                 except Exception: back = None
                 commits = getattr(context.LOCAL, "commits", 0)

@@ -47,7 +47,7 @@ class MeetingsEntry(Entry):
             # whether its bot got in; else its status
             "reasons": {"status": ["completion_reason", "transcription_outcome", "bot_outcome"]},
             "tones": {"status": {"failed": "bad", "cancelled": "warn"},
-                      "completion_reason": {"awaiting_admission_rejected": "bad", "awaiting_admission_timeout": "bad", "join_failure": "bad",
+                      "completion_reason": {"awaiting_admission_rejected": "bad", "platform_join_refused": "bad", "awaiting_admission_timeout": "bad", "join_failure": "bad",
                                             "auth_session_missing": "bad", "validation_error": "bad", "evicted": "warn", "startup_alone": "warn",
                                             "max_bot_time_exceeded": "warn"},
                       "transcription_outcome": {"failed": "bad", "no_output": "warn"},
@@ -80,6 +80,7 @@ class MeetingsEntry(Entry):
             "length": {"from": "started_at", "to": "ended_at", "seconds": "duration_seconds"},
             "labels": {"prep": {"asked": "Brief requested", "ready": "Brief ready"}, "named_by": {"agent": "Named by your agent"}, "platform": {"": "All platforms", "google_meet": "Google Meet", "zoom": "Zoom", "teams": "Teams"},
                        "completion_reason": {"awaiting_admission_rejected": "Bot wasn't let in", "awaiting_admission_timeout": "Nobody let the bot in",
+                                             "platform_join_refused": "Platform refused the bot",
                                              "join_failure": "Bot couldn't join", "auth_session_missing": "Bot couldn't sign in",
                                              "validation_error": "Link not accepted", "evicted": "Bot was removed", "startup_alone": "No one joined",
                                              "max_bot_time_exceeded": "Time limit reached"},   # no word for stopped: the person stops the bot at the end of most calls, so the list says Completed (the bar says Stopped)

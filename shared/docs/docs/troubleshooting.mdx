@@ -197,6 +197,11 @@ The bot was in the meeting and some lines arrived, but long stretches of speech 
 usual cause is a slow transcription backend: a remote STT can take 15–30 s to answer a few seconds
 of audio.
 
+- Read the bot's `[ROOM]` line, written every minute with numbers only: `people` the page shows besides the bot (Google Meet
+  and Teams), `speaking_marks` it showed, `tracks` and `tracks_live` (not Google Meet), the `frames` of sound that came and how
+  loud the loudest was. `?` means that nothing reported it in that minute. The page passes on only frames above a
+  small loudness, so marks of speech with `frames=0` for several minutes point to a bot that hears nothing; no marks and no
+  frames, to a quiet room.
 - Read the bot's `[COVERAGE]` line (written every minute and when the bot leaves):
   `captured=…s submitted=…s transcribed=…s (…% of captured) no_speech=…s short=…s dropped=…s loudest=… loudest_skipped=…`.
   `transcribed` close to `captured` means nothing was lost. `no_speech` is silence or audio the STT
@@ -359,7 +364,7 @@ extra load, because a request it already received is never repeated. Tests, in
 | Only a hop that never connected is retried, and only twice | `test_a_connect_failure_that_recovers_resolves_the_key`, `test_a_persistent_connect_failure_still_answers_unavailable`, `test_a_hop_that_reached_admin_api_or_hit_this_edges_pool_is_not_retried` |
 
 The gateway's own notes are in its
-[README](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/meetings/gateway/README.md); the
+[README](https://github.com/Vexa-ai/vexa/blob/v1.0.2/meetings/gateway/README.md); the
 identity check itself is described in [Identity & trust](/architecture/identity-and-trust#a-request-hop-by-hop).
 
 ## Containers don't spawn (self-host)

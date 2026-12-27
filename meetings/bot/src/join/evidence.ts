@@ -178,6 +178,10 @@ const PLATFORM_JOIN_FAILED_MARKERS = ['teams_join_failed'];
  *  GOOGLE_GUEST_BLOCKED): Meet's own answer to every knock, on the meeting's own setting. */
 const GUEST_BLOCKED_MARKERS = ['cannot resolve this meeting due to the client'];
 
+/** Markers that identify Zoom refusing the bot itself (@vexa/join): its anti-bot wall, or a meeting only its own app may
+ *  enter. The run still ends `awaiting_admission_rejected`, which callers read; the evidence says who refused. */
+const ZOOM_REFUSED_MARKERS = ['zoom_requires_rtms', 'zoom_app_only'];
+
 /** Markers that identify OUR admission flow as the thing that broke — the join layer could not read
  *  the platform's state at all. A wait that ended this way is not a host declining to admit. */
 const ADMISSION_FLOW_FAULT_MARKERS = [
@@ -194,6 +198,9 @@ const ADMISSION_FLOW_FAULT_MARKERS = [
 const PLATFORM_ENDED_KNOCK_MARKERS = [
   'google meet ended the join request',
 ];
+
+/** The refusals above that no host decided. */
+const PLATFORM_REFUSED_MARKERS = [...GUEST_BLOCKED_MARKERS, ...ZOOM_REFUSED_MARKERS];
 
 /** Default owner per typed reason; moved only by positive evidence in `detail`. */
 const ATTRIBUTION_BY_REASON: Record<JoinFailureReason, JoinFailureAttribution> = {
@@ -260,7 +267,7 @@ export function classifyJoinFailure(
     if (matches(detail, PLATFORM_JOIN_FAILED_MARKERS)) return 'unknown';
 
     // Refused before any host was asked, and no knock can pass: the platform's refusal, never a host's.
-    if (outcome === 'rejected' && matches(detail, GUEST_BLOCKED_MARKERS)) return 'platform_join_refused';
+    if (outcome === 'rejected' && matches(detail, PLATFORM_REFUSED_MARKERS)) return 'platform_join_refused';
 
     // A typed denial (or a bot-detection block, which is the platform refusing us just as flatly)
     // is a verdict, not an inference — it outranks any timing.
@@ -305,7 +312,7 @@ export function attributeJoinFailure(
     if (reason === 'awaiting_admission_rejected' && matches(text, USER_ACTION_MARKERS)) {
       return 'user_action';
     }
-    if (reason === 'platform_join_refused' && matches(text, GUEST_BLOCKED_MARKERS)) {
+    if (reason === 'platform_join_refused' && matches(text, PLATFORM_REFUSED_MARKERS)) {
       return 'exogenous_platform';
     }
     if (reason === 'awaiting_admission_timeout' && matches(text, ADMISSION_FLOW_FAULT_MARKERS)) {

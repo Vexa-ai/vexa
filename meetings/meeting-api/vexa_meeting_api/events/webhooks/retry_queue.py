@@ -15,6 +15,8 @@ DEAD_LETTER_MAX = 1000
 # Seconds to wait before retry 1, 2, 3, 4. With the first send that is five attempts in all.
 BACKOFF_SCHEDULE = [60, 300, 1800, 7200]
 MAX_AGE_SECONDS = 86400
+# The same start, then on through most of the day an entry may live: for an event nobody else can give again.
+DAY_LONG_SCHEDULE = [*BACKOFF_SCHEDULE, 21600, 43200]
 
 
 class RetryQueue:

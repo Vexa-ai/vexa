@@ -135,6 +135,17 @@ def fill_text(template: str, args: dict) -> str:
     return _PLACE.sub(one, template)
 
 
+def fill_first(first: list, args: dict) -> list:
+    """What the answer to a stream call's opening message must hold, its `{name}` places filled. An argument left out is refused:
+    an answer checked against nothing would pass."""
+    def one(m):
+        v = args.get(m.group(1))
+        if isinstance(v, bool) or not isinstance(v, (str, int)) or str(v) == "":
+            raise Refused("bad_argument")
+        return str(v)
+    return [(pointer, _PLACE.sub(one, value) if isinstance(value, str) else value) for pointer, value in first]
+
+
 HOOK_PLACES = ("hook.url", "hook.token")
 
 

@@ -809,6 +809,7 @@ class OwnKeys:
                 self.b.audit({"actor": owner, "session": "follower", "role": "broker"}, rid, "own.end",
                              "gone" if node is None else "revoked")
                 n += 1
+        self.oauth.renew_quiet()
         return n
 
     def start(self, every: int = 60) -> threading.Thread:

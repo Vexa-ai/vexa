@@ -19,7 +19,7 @@ import type { TransportEvent } from '../turns/index.js';
 import { PROVISIONAL_SPEAKER, SILENCE_RMS, teamsWindowHallucinationRule } from '../transcriber/index.js';
 import type { MissingRange } from '../transcriber/index.js';
 import { TeamsCsrcChannelizer, type TeamsCsrcChannelizerHealth, type TeamsCsrcVirtualFrame } from './channelizer.js';
-import { OwnershipLog, type CsrcOwnershipInterval } from './ownership.js';
+import { OwnershipLog, type CsrcOwnershipInterval, type OwnershipMisfit } from './ownership.js';
 import { HeldAudioBound, SttOutagePolicy } from './stt-outage.js';
 import { TranscriptRows, type TeamsCsrcTranscriptSegment } from './transcript-rows.js';
 import { ContestLedger } from './contest-ledger.js';
@@ -52,8 +52,8 @@ export interface TeamsTranscribeContext {
 export interface TeamsCsrcGmeetPipelineOptions {
   transcribe: (pcm: Float32Array, prompt?: string, context?: TeamsTranscribeContext) => Promise<TranscriptionResult>;
   onSegment: (segment: TeamsCsrcTranscriptSegment) => void;
-  /** A confirmed row was refused because its time does not fit what its source owned. */
-  onRejectedOwnership?: (segment: TeamsCsrcTranscriptSegment, intervals: CsrcOwnershipInterval[]) => void;
+  /** A completed row was refused because its time does not fit what its source owned. */
+  onRejectedOwnership?: (segment: TeamsCsrcTranscriptSegment, intervals: CsrcOwnershipInterval[], misfit: OwnershipMisfit) => void;
   /** Every frame the channelizer actually routes. For evaluation and telemetry. */
   onRoutedFrame?: (frame: TeamsCsrcVirtualFrame) => void;
   onError?: (error: unknown) => void;
@@ -113,8 +113,6 @@ export class TeamsCsrcGmeetPipeline {
   /** The requests not yet answered, by turn. */
   private readonly inFlightOf = new Map<string, Set<Promise<void>>>();
   private readonly closing = new Set<Promise<void>>();
-  /** The turn of each request not yet answered. */
-  private readonly unanswered: string[] = [];
   /** How loud the routed frames were: numbers only. */
   private readonly levels: LevelCount;
   /** Each open turn's last answer. */
@@ -151,7 +149,6 @@ export class TeamsCsrcGmeetPipeline {
       onRejectedOwnership: options.onRejectedOwnership,
       ownershipLookbackMs: Math.max(0, options.ownershipLookbackMs ?? 1200),
       ownershipSlackMs: Math.max(0, options.ownershipSlackMs ?? 600),
-      onsetGapMs: this.onsetGapMs,
       persistTimeoutMs: Math.max(0, options.persistTimeoutMs ?? 4000),
     });
     this.channelizer = new TeamsCsrcChannelizer({
@@ -170,6 +167,12 @@ export class TeamsCsrcGmeetPipeline {
       const last = this.lastAnswer.get(sourceKey);
       if (last && text.trim()) last.publishedAfter = true;
       this.rows.confirm(sourceKey, segmentId, text, startMs, endMs, language);
+    };
+    this.window.onAudioWithoutText = (sourceKey, audio, startMs) => {
+      const last = this.lastAnswer.get(sourceKey);
+      // Without an answer it was refused, and after `abandon` it was owed: either is recorded already.
+      if (!last || this.outage.abandoned || isMusicMarker(last.text) || !this.holdsVoice(audio)) return;
+      this.recordHeard(startMs, startMs + msOf(audio), last.overSilence.length ? VOICE_TEXT_OVER_SILENCE : VOICE_WITHOUT_TEXT);
     };
   }
 
@@ -216,7 +219,8 @@ export class TeamsCsrcGmeetPipeline {
     return requested;
   }
 
-  /** Publish overdue drafts, submit every lane's remaining audio at once, wait for it all to land. */
+  /** Publish overdue drafts, submit every lane's remaining audio at once, wait for it all to land: the time a
+   *  stopping bot has does not hold one slow answer after another. */
   async flush(): Promise<void> {
     this.rows.promoteTimedOutDrafts(Infinity);
     await Promise.all([...this.lanes.values()].map(({ sourceKey }) => this.flushTurn(sourceKey)));
@@ -232,14 +236,9 @@ export class TeamsCsrcGmeetPipeline {
     for (const sourceKey of [...this.lastAnswer.keys()]) this.noteVoiceWithoutText(sourceKey);
   }
 
-  /** The host will wait no longer: every window still without an answer is recorded as missing with `reason`.
-   *  Idempotent. Answers that still arrive are published. */
-  abandon(reason: string): void {
-    this.outage.abandon(reason, [...new Set(this.unanswered)].map((sourceKey) => {
-      const { csrc, audioEndMs = 0 } = this.rows.turn(sourceKey) ?? {};
-      return { speakerName: `CSRC ${csrc ?? sourceKey}`, startMs: this.window.getBufferStartMs(sourceKey), endMs: audioEndMs };
-    }));
-  }
+  /** The host will wait no longer: speech that no answer covers yet is recorded as missing with `reason`.
+   *  Idempotent. An answer that still arrives is published. */
+  abandon(reason: string): void { this.outage.abandon(reason, this.window.unheardSpans()); }
 
   /** Sources that have had a lane. */
   activeCsrcs(): number[] { return [...this.lanes.keys()]; }
@@ -277,7 +276,7 @@ export class TeamsCsrcGmeetPipeline {
       lane = { sourceKey: `csrc-${csrc}:${turn}`, turn, lastAudioMs: tsMs };
       this.lanes.set(csrc, lane);
       this.turnCount++;
-      this.rows.openTurn(lane.sourceKey, csrc);
+      this.rows.openTurn(lane.sourceKey, csrc, tsMs);
       this.window.addSpeaker(lane.sourceKey, `CSRC ${csrc}`);
     }
     lane.lastAudioMs = tsMs;
@@ -302,37 +301,35 @@ export class TeamsCsrcGmeetPipeline {
     sourceKey: string, audio: Float32Array, prompt: string | undefined, bufferTrigger: GmeetCompatibleSubmissionTrigger,
   ): Promise<void> {
     const csrc = this.rows.turn(sourceKey)?.csrc;
-    this.unanswered.push(sourceKey);
+    const startMs = this.window.getBufferStartMs(sourceKey);
+    const endMs = this.rows.turn(sourceKey)?.audioEndMs ?? Date.now();
     try {
       if (csrc === undefined) throw new Error(`unknown CSRC source ${sourceKey}`);
       const trigger = triggerKind(bufferTrigger);
       const context = { csrc, sourceKey, forced: trigger === 'forced', trigger, bufferTrigger };
       const { text, segments, language, overSilence } = await this.outage.run(() => this.options.transcribe(audio, prompt, context), audio.length);
-      const endMs = this.rows.turn(sourceKey)?.audioEndMs ?? 0;
       this.lastAnswer.set(sourceKey, {
-        audio, startMs: endMs - msOf(audio), endMs, text: (text ?? '').trim(), overSilence: overSilence ?? [], publishedAfter: false,
+        audio, startMs, endMs, text: (text ?? '').trim(), overSilence: overSilence ?? [], publishedAfter: false,
       });
       this.contests.recordSubmission({ sourceKey, segments: segments ?? [], observedAtMs: this.rows.turn(sourceKey)?.audioEndMs });
       this.window.handleTranscriptionResult(sourceKey, (text ?? '').trim(), segments?.at(-1)?.end, segments, language);
       this.rows.refreshContests(sourceKey);
     } catch (error) {
-      const endMs = this.rows.turn(sourceKey)?.audioEndMs ?? Date.now();
       this.lastAnswer.delete(sourceKey);
       if (error instanceof HeldAudioBound && this.window.hasSpeaker(sourceKey)) {
-        this.giveUpWindow(sourceKey, csrc, endMs, error);
+        this.giveUpWindow(sourceKey, csrc, error);
         return;
       }
-      this.outage.recordGivenUp(`CSRC ${csrc ?? sourceKey}`, endMs - msOf(audio), endMs, error);
+      this.outage.recordGivenUp(`CSRC ${csrc ?? sourceKey}`, startMs, endMs, error);
       this.window.handleTranscriptionResult(sourceKey, '');
-    } finally {
-      this.unanswered.splice(this.unanswered.indexOf(sourceKey), 1);
     }
   }
 
   /** The held-audio bound gave a window up: everything the window holds is recorded as missing and leaves it, so it
    *  is not sent again and no later text covers the gap. An open turn goes on in an empty window. */
-  private giveUpWindow(sourceKey: string, csrc: number | undefined, endMs: number, error: HeldAudioBound): void {
+  private giveUpWindow(sourceKey: string, csrc: number | undefined, error: HeldAudioBound): void {
     const startMs = this.window.getBufferStartMs(sourceKey);
+    const endMs = this.rows.turn(sourceKey)?.audioEndMs ?? Date.now();
     this.outage.recordGivenUp(`CSRC ${csrc ?? sourceKey}`, Math.min(startMs, endMs), endMs, error);
     this.window.removeSpeaker(sourceKey);
     if (csrc !== undefined && this.lanes.get(csrc)?.sourceKey === sourceKey) this.window.addSpeaker(sourceKey, `CSRC ${csrc}`);
@@ -368,8 +365,7 @@ export class TeamsCsrcGmeetPipeline {
       .map(({ start, end }) => [Math.max(0, Math.floor(start * SAMPLE_RATE)), Math.min(last.audio.length, Math.ceil(end * SAMPLE_RATE))])
       .filter(([a, b]) => b > a);
     this.levels.overSilence += spans.reduce((n, [a, b]) => n + b - a, 0);
-    const minRms = this.options.buffer?.silenceRmsThreshold ?? SILENCE_RMS;
-    const voiced = (a: number, b: number) => voicedSeconds(last.audio.subarray(a, b), SAMPLE_RATE, minRms) >= VOICE_WITHOUT_TEXT_SEC;
+    const voiced = (a: number, b: number) => this.holdsVoice(last.audio.subarray(a, b));
     const at = (sample: number) => last.startMs + (sample / SAMPLE_RATE) * 1000;
     if (!last.publishedAfter) {
       if (!isMusicMarker(last.text) && voiced(0, last.audio.length)) {
@@ -378,6 +374,11 @@ export class TeamsCsrcGmeetPipeline {
       return;
     }
     for (const [a, b] of spans) if (voiced(a, b)) this.recordHeard(at(a), at(b), VOICE_TEXT_OVER_SILENCE);
+  }
+
+  /** Whether the audio holds a voice of a second or more. */
+  private holdsVoice(audio: Float32Array): boolean {
+    return voicedSeconds(audio, SAMPLE_RATE, this.options.buffer?.silenceRmsThreshold ?? SILENCE_RMS) >= VOICE_WITHOUT_TEXT_SEC;
   }
 
   /** Stretches of one reason that touch or overlap become one range. */

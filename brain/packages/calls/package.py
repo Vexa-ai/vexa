@@ -12,7 +12,7 @@ from .tools import next_moves, coming_to_call, templates, edit_brief, set_auto_p
 from .setup import groups, recap_practice
 
 package = Package(
-    "Calls", "0.33.43",
+    "Calls", "0.33.44",
     uses={"Base": "^1.9.0", "Shell": "^3.2.10", "People": "^1.50.0", "Jobs": "^1.12.0"},
     files=["practices/*.md"],
     audience="everyone",

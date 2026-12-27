@@ -8,7 +8,7 @@ from .extension import (
     HOME_MAX, JOINED_MAX, KIND, add_contributions, contributions_of, names_of, section_titles_of,
 )
 from .fields import shape_fields
-from .group import add_collections, add_groups, audiences_of, members_of
+from .group import add_collections, add_groups, audiences_of, members_of, rights_of
 from .link import add_link_names
 from .mapping import add_mappings, check_mapped
 from .names import (

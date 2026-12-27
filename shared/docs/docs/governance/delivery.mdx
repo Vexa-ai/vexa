@@ -4,7 +4,7 @@ description: "How a change lands in Vexa and how a release ships: what is checke
 ---
 
 How to contribute is in
-[CONTRIBUTING](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/.github/CONTRIBUTING.md). This page says what happens to
+[CONTRIBUTING](https://github.com/Vexa-ai/vexa/blob/v1.0.2/.github/CONTRIBUTING.md). This page says what happens to
 the change afterwards.
 
 ## A change
@@ -41,28 +41,30 @@ Each level proves its own claim and no more.
 | Sound | boundaries, contracts, units, licences, build | `fast`, `gates` |
 | Delivers | the tree assembles and runs the whole meeting lifecycle; only joining and audio are faked | `gates`: `stack`, `lite` |
 | The images are right | what was published works on Compose, Lite and Helm, on arm64, with 0.10 clients | `release-candidate` |
-| A person saw it work | a real meeting with real audio becomes words with the right speakers | the witness, once per release |
+| A person saw it work | a real meeting with real audio becomes words with the right speakers | the witness, once per release; without one, a named run, and the page says that no person has tried the version |
 
 ## A release
 
 One version tag, `vX.Y.Z` or `vX.Y.Z-rc.N`, releases the images and the GitHub release together.
 
-1. **`release-images`** waits until `gates`, `security` and `sign-off` are green on the tagged commit. Then it
+1. **`release-images`** waits until the full run, `security` and `sign-off` are green on the tagged commit. The full run is
+   all that `gates` holds, run on our own machines; its result is the commit status `full-run`. Then it
    builds and pushes the images, writes the SBOM and opens the GitHub release: a pre-release is public at once,
    a stable version is a draft.
 2. **`release-candidate`** pulls the published images and proves them: their contents, a vulnerability scan that
    blocks a stable version, every install path, a real bot. It writes a table of what it proved and what it did not.
 3. **A person uses the release** in a real meeting and signs for what they saw, in
-   `shared/docs/releases/<version>/witness.json`.
+   `shared/docs/releases/<version>/witness.json`. When nobody has, that file names a test run instead, and the public page
+   starts with «No person has tried this build.»
 4. **`release-publish`** is started by a maintainer. It needs the checks, the witness and a new pass of
-   `release-candidate`, then waits for the owner's approval. It moves the public image tag `v012`, moves `latest` only
-   when asked to, and publishes the draft. It never moves `vexa-bot:latest` or a `dev` tag.
+   `release-candidate`, then waits for the owner's approval. It publishes the draft and moves `latest` only when
+   asked to. The image tag `v012` stays on the 0.12 line. It never moves `vexa-bot:latest` or a `dev` tag.
 5. **`release-verify`** checks the published release once more, takes a stable one without its witness or its checks
    back to draft, and attaches the source archive with signed provenance. It also checks every day that `latest`
    is not left behind.
 
 The steps for a maintainer are in
-[the release guide](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/shared/docs/releases/README.md). Release notes credit
+[the release guide](https://github.com/Vexa-ai/vexa/blob/v1.0.2/shared/docs/releases/README.md). Release notes credit
 the authors, and name what was not proven.
 
 ## Earlier form of this page

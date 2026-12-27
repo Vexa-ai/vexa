@@ -42,6 +42,7 @@ join/
       checkpoint.ts         the pictures a Google Meet join takes; one that fails never ends a join
       screenshot-dir.ts     where they go: VEXA_SCREENSHOT_DIR
       leave-click.ts        the one leave click that runs inside the page
+      notice.ts             where a page's own notice of the end can stand: never in the chat
       ui-locale.ts          the English pin and the check that the page obeyed it
       url-redaction.ts      a meeting link with its secrets masked, for logs and errors
       meeting-url-redaction-vectors.json   the cases it and its Python twin must both pass

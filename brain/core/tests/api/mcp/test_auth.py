@@ -16,14 +16,18 @@ from core.api.mcp import auth_clients
 from core.api.mcp import auth_tokens
 from core.api.records import keys
 from core.api.request import caller_tokens
+from core.api.server import counters
+from core.api.server import routes
+from core.api.signin import admit
 from core.api.signin import config
 from core.api.signin import credentials
 from core.api.signin import pair
+from core.api.signin import round_trip
 from core.api.signin import sealed_values
 from core.api.signin import step_up
 from core.tests import client
 from core.tests.api.stand_in import stand_in
-import base64, hashlib, http.client, http.server, json, os, secrets, socket, subprocess, sys, tempfile, threading, time, urllib.parse
+import base64, contextlib, email.message, hashlib, html, http.client, http.server, json, os, re, secrets, socket, subprocess, sys, tempfile, threading, time, urllib.parse
 
 C = client.Checks()
 HERE = os.path.join(BRAIN, "core", "api")
@@ -238,6 +242,88 @@ try:
 finally:
     auth_clients.FETCH = None; auth_clients.CIMD_CACHE.clear()
 
+# ---- 2d. what a refused person sees, and what the log says of it ------------------------------------------------------------------
+# the client is a local one whose return address holds a quote and tags, as redirect_ok lets it
+ODD_CB, ODD_STATE = 'http://127.0.0.1:1/"><b>x</b>', 's"><i>'
+h = _H(json.dumps({"redirect_uris": [ODD_CB]}).encode()); h.headers["Content-Type"] = "application/json"; auth.register(cfg, h, {})
+ODD = h.sent[1].get("client_id")
+C.add("a loopback return address with a quote and tags is registered (what the page must stand)", h.sent[0] == 201 and bool(ODD), h.sent[:2])
+INVITED = config.configure(dict(BASE, BRAIN_OPEN_SIGNIN="invited"))
+
+
+class _Back:
+    """the browser's request when it comes back from the provider"""
+    def __init__(s, cookie): s.path, s.headers, s.sent = "/api/auth/callback/google", email.message.Message(), None; s.headers["Cookie"] = cookie
+    def send(s, st, obj=None, ctype=None, raw=None, headers=()): s.sent = (st, (raw or b"").decode(), list(headers)); return st
+
+
+def logged(f):
+    """-> (what f gave, the refusals it logged)"""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out): r = f()
+    return r, [x for x in out.getvalue().splitlines() if x.startswith("signin: refused")]
+
+
+def came_back(conf, address, on_list=None, cookie=True, claims_=True, **q):
+    """a person starts at the odd client, picks `address` at the provider and comes back -> (status, page, headers, the refusals logged)"""
+    was = config.CFG, auth_tokens.CFG, round_trip.id_claims, admit.on_list
+    config.CFG, auth_tokens.CFG = conf, cfg
+    round_trip.id_claims = lambda *a: {"iss": "https://accounts.google.com", "sub": "g-odd", "email": address, "email_verified": True} if claims_ else None
+    if on_list: admit.on_list = on_list
+    try:
+        h = _H(); auth.authorize(cfg, h, gq(response_type="code", client_id=ODD, redirect_uri=ODD_CB, code_challenge=gch, code_challenge_method="S256", state=ODD_STATE))
+        state = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(h.sent[2]["Location"]).query))["state"]
+        b = _Back(h.sent[2]["Set-Cookie"].split(";")[0] if cookie else "")
+        _, lines = logged(lambda: auth.callback(b, gq(**dict({"state": state, "code": "c0de"}, **q))))
+        return b.sent + (lines,)
+    finally: config.CFG, auth_tokens.CFG, round_trip.id_claims, admit.on_list = was
+
+
+def unreadable(*a): raise RuntimeError("no answer from the database")
+def links(body): return [html.unescape(x) for x in re.findall(r'href="([^"]*)"', body)]
+def tags(body): return re.findall(r"<([a-z!][a-z0-9]*)", body)
+def query(u): return dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(u).query))
+
+
+st, body, hs, lines = came_back(sc, "Eve@example.com")
+two = links(body)
+C.add("not admitted: a page of ours, not a silent return", st == 403 and "Location" not in dict(hs) and "This account cannot open this Brain" in body, (st, hs))
+C.add("...it shows the address the provider proved and no other", re.findall(r"[\w.]+@[\w.]+", re.sub(r'href="[^"]*"', "", body)) == ["eve@example.com"], body)
+C.add("...it says nothing of a list or of invitations", not re.search("invit|list", re.sub(r'href="[^"]*"', "", body), re.I), body)
+C.add("...the return address adds no tag, and the page holds two links only", len(two) == 2 and tags(body) == ["!doctype", "meta", "meta", "meta", "title", "body", "h1", "p", "p", "p", "a", "p", "a"], tags(body))
+C.add("...one link goes back to the client with the answer it always got", two[1:] and two[1].startswith(ODD_CB + "?")
+      and query(two[1]) == {"error": "access_denied", "error_description": "This account is not admitted.", "state": ODD_STATE, "iss": cfg["issuer"]}, two)
+h = _H(); auth.authorize(cfg, h, {k: [v] for k, v in query(two[0]).items()})
+C.add("...the other starts the same sign-in again, so another account can be chosen", two[0].startswith(cfg["issuer"] + "/authorize?") and h.sent[0] == 302
+      and h.sent[2]["Location"].startswith(config.AUTH_URL + "?") and query(two[0]).get("code_challenge") == gch and query(two[0]).get("state") == ODD_STATE, h.sent[:3])
+C.add("...the state cookie is dropped", any(k == "Set-Cookie" and v.startswith("__Host-brain-mcp=;") and "Max-Age=0" in v for k, v in hs), hs)
+C.add("...one log line, a fixed word and no address", lines == ["signin: refused: own_domain"], lines)
+tagged = came_back(sc, '"<b>x</b>"@example.com')
+C.add("an address with tags in it adds none to the page", tagged[0] == 403 and tags(tagged[1]) == tags(body), tagged[1])
+off = came_back(INVITED, "eve@gmail.com", on_list=lambda *a: False)
+C.add("off the invite list: the very same page, whatever the reason", off[0] == 403 and off[1].replace("eve@gmail.com", "") == body.replace("eve@example.com", ""), off[1])
+C.add("...logged by its own word", off[3] == ["signin: refused: not_listed"], off[3])
+busy = came_back(INVITED, "eve@gmail.com", on_list=unreadable)
+C.add("the invite list cannot be read: busy, try again, and never that the account is not admitted", busy[0] == 503 and "Busy, try again" in busy[1]
+      and not re.search("@|invit|list", re.sub(r'href="[^"]*"', "", busy[1]), re.I) and query(links(busy[1])[1]).get("error") == "temporarily_unavailable", busy[:2])
+C.add("...logged by its own word", busy[3] == ["signin: refused: list_not_read"], busy[3])
+for name, kw, status, word in (("cancelled at the provider", {"error": "access_denied"}, 302, "cancelled"), ("no answer from the provider", {"claims_": False}, 302, "no_answer"),
+                               ("back too late, or in another browser", {"cookie": False}, 403, "too_late")):
+    got = came_back(sc, "eve@example.com", **kw)
+    C.add("%s: as before, and one log line" % name, got[0] == status and got[3] == ["signin: refused: " + word]
+          and (status != 302 or dict(got[2])["Location"].startswith(ODD_CB + "?error=access_denied")), got)
+auth_clients.FETCH = lambda url, addr: (404, {}, b"")
+for name, over, word in (("an unknown client", {"client_id": "made-up"}, "unknown_client"), ("a client whose description is not read", {"client_id": GPT}, "description_not_read"),
+                         ("a return address that is not registered", {"redirect_uri": "http://127.0.0.1:1/other"}, "return_address"),
+                         ("a return address a browser reads as another site", {"redirect_uri": ODD_CB.replace("http://", "http://evil.example\\@")}, "return_address"), ("no PKCE", {"code_challenge": ""}, "invalid_request")):
+    h, ask = _H(), dict({"response_type": "code", "client_id": ODD, "redirect_uri": ODD_CB, "code_challenge": gch, "code_challenge_method": "S256"}, **over)
+    _, lines = logged(lambda: auth.authorize(cfg, h, gq(**ask)))
+    C.add("%s: refused, and one log line" % name, h.sent[0] in (302, 400) and lines == ["signin: refused: " + word], (h.sent, lines))
+auth_clients.CIMD_CACHE[GPT] = (time.time() - 1, {"r": []})
+C.add("a description kept past its time is not the reason", auth_clients.why_none(GPT) == "description_not_read")
+auth_clients.FETCH = None; auth_clients.CIMD_CACHE.clear()
+C.add("/mcp/ is /mcp: the same door, the same call name", all(routes.pick(routes.ROUTES, "POST", p).run == "mcp" and counters.call_name("POST", p) == "mcp" for p in ("/mcp", "/mcp/")))
+
 
 if not os.environ.get("BRAIN_DSN"):
     print("no BRAIN_DSN: the HTTP flow did not run (offline part only; not a pass of the flow)")
@@ -318,10 +404,10 @@ def enter_as(client, email="operator@example.com", sub="g-operator", redirect=CB
     g = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit((hget(hs, "Location") or [""])[0]).query))
     ck = jar(hs).get("brain-mcp")
     NEXT[:] = [claims(g.get("nonce"), email=email, sub=sub, **kw)]
-    s2, _, hs2 = req("GET", "/api/auth/callback/google?" + form({"state": g.get("state", ""), "code": "c0de"}), {"Cookie": "brain-mcp=%s" % ck})
+    s2, shown, hs2 = req("GET", "/api/auth/callback/google?" + form({"state": g.get("state", ""), "code": "c0de"}), {"Cookie": "brain-mcp=%s" % ck})
     loc = (hget(hs2, "Location") or [""])[0]
     back = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(loc).query))
-    return {"auth": (st, hs, g, ck), "cb": (s2, loc, back, hs2), "verifier": ver}
+    return {"auth": (st, hs, g, ck), "cb": (s2, loc, back, hs2), "verifier": ver, "page": shown}
 
 
 def tok(client, code, verifier, redirect=CB, f=None):
@@ -347,6 +433,8 @@ try:
     st, j, hs = req("POST", "/mcp", {"Content-Type": "application/json"}, json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}))
     wa = " ".join(hget(hs, "WWW-Authenticate"))
     C.add("/mcp with no token: 401 naming the protected-resource metadata", st == 401 and 'resource_metadata="%s/api/oauth/protected-resource"' % ORIGIN in wa, (st, wa))
+    st, _, hs = req("POST", "/mcp/", {"Content-Type": "application/json"}, json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}))
+    C.add("/mcp/ with no token: the same 401", st == 401 and " ".join(hget(hs, "WWW-Authenticate")) == wa, (st, hs))
     st, prm, _ = req("GET", "/api/oauth/protected-resource")
     C.add("protected-resource metadata: resource /mcp, our issuer", st == 200 and prm["resource"] == ORIGIN + "/mcp" and prm["authorization_servers"] == [ORIGIN + "/api/oauth"], prm)
     a1, a2 = req("GET", "/api/oauth/.well-known/oauth-authorization-server"), req("GET", "/api/oauth/.well-known/openid-configuration")
@@ -551,7 +639,8 @@ try:
     C.add("C17: the operator sets ended on the record: within 16 s its seal answers 401 on its calls (bearer_caller) and its refresh is refused",
           st == 200 and rpc(ab, "tools/list")[0] == 401 and tok(client, None, None, f={"grant_type": RT, RT: rb, "client_id": client})[1].get("error") == "invalid_grant")
     fx = enter_as(client, email="eve@example.com", sub="g-eve")
-    C.add("an address not admitted: access_denied back to the client, no code", "error" in fx["cb"][2] and "code" not in fx["cb"][2], fx["cb"][2])
+    C.add("an address not admitted: a page that names it, no code and no return to the client by itself", fx["cb"][0] == 403 and fx["cb"][1] == ""
+          and "eve@example.com" in fx["page"] and "error=access_denied" in fx["page"], (fx["cb"][:3], fx["page"]))
 finally:
     proc.terminate(); proc.wait(5)
 

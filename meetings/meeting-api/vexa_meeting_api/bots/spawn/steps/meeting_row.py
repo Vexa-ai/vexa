@@ -164,6 +164,9 @@ def continued_row(ask: SpawnRequest, facts: RunFacts, reused: dict) -> dict:
         # Sound the previous run lost, and how far it was filled in: this run reports its own.
         "transcript_gaps": None,
         "gap_fill": None,
+        # The webhook whole: each part of it that this request has none of is cleared.
+        "webhook_url": None, "webhook_secret": None, "webhook_events": None,
+        **_webhook(ask),
         **(facts.hot_used or {}),
         **_sound_hosts(facts, before),
         **_leave_out_mark(ask),

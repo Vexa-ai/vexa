@@ -18,6 +18,26 @@ PANEL_CONNECT_SRC = " ".join(o for o in os.environ.get("BRAIN_PANEL_CONNECT_SRC"
                              if re.fullmatch(r"wss://[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+(:[0-9]{1,5})?", o))
 
 
+# The host pages of people are shown at, each at an address of its own: <the page's id, 32 hex>.<this host> (BRAIN_PAGES_HOST; empty: off).
+# Another site than the panel's, so a page can neither read the panel's storage nor set a cookie for it; pages_apart checks it at start.
+PAGES_HOST = os.environ.get("BRAIN_PAGES_HOST", "").strip().lower()
+
+
+def pages_apart(pages, panel):
+    """refuses to start when the pages' host is no plain name, or is one site with the panel's (the last two names are the same)"""
+    if not pages: return
+    if not HOST.match(pages) or len(pages) > 200: raise SystemExit("refused: BRAIN_PAGES_HOST must be a plain host name, not %r" % pages)
+    if pages.split(".")[-2:] == (urlparse(panel).hostname or "").split(".")[-2:]:
+        raise SystemExit("refused: BRAIN_PAGES_HOST must be another site than the panel's; %s is not" % pages)
+
+
+def page_host(host):
+    """True for the address of a page: one label of 32 hex digits before PAGES_HOST. Whether such a page exists is not said: the answer
+    is the same empty room for every id, and the panel, which reads as the person looking, puts the page in it"""
+    label, _, rest = (host or "").partition(".")
+    return bool(PAGES_HOST) and rest == PAGES_HOST and re.fullmatch(r"[0-9a-f]{32}", label) is not None
+
+
 def web_route(method, path, caller=None, body=None, token=None):
     """a webapp /api/* call answered from its declaration (web.route:<METHOD path>, landed on "all"), never from code here.
     An entry is {answer: a fixed {status, body}}; `signed_out` is the answer with no caller, else 404. Nothing declared runs:

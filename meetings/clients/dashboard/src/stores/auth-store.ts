@@ -23,7 +23,7 @@ interface AuthState {
   // Actions
   sendMagicLink: (email: string) => Promise<LoginResult>;
   setAuth: (user: VexaUser, token: string) => void;
-  logout: () => void;
+  logout: () => Promise<boolean>; // false: the server did not end the sign-in, and nothing has changed
   setUser: (user: VexaUser | null) => void;
   setToken: (token: string | null) => void;
   checkAuth: () => Promise<void>;
@@ -96,9 +96,18 @@ export const useAuthStore = create<AuthState>()(
         });
       },
 
-      logout: () => {
-        // Clear server-side cookie
-        fetch(withBasePath("/api/auth/logout"), { method: "POST" });
+      logout: async () => {
+        // Only the server can remove the sign-in's cookie. Until it has, the person is signed in and is shown so.
+        try {
+          const response = await fetch(withBasePath("/api/auth/logout"), {
+            method: "POST",
+            keepalive: true, // sent also when the page is closed right after the press
+            signal: AbortSignal.timeout(10_000),
+          });
+          if (!response.ok) return false;
+        } catch {
+          return false;
+        }
         // Clear state
         set({
           user: null,
@@ -113,6 +122,7 @@ export const useAuthStore = create<AuthState>()(
           const webappUrl = process.env.NEXT_PUBLIC_WEBAPP_URL || externalAuthUrl.replace(/\/account$/, '');
           window.location.href = `${webappUrl}/api/auth/signout?callbackUrl=${encodeURIComponent(webappUrl + '/signin')}`;
         }
+        return true;
       },
 
       setUser: (user) => set({ user, isAuthenticated: !!user }),

@@ -246,8 +246,10 @@ P = w.person(9805, J({"kind": "Person"}))
 AG = w.run(P, "SELECT core_key_id('account-group:' || %s)::text", (P,))[0][0]
 w.run(P, "SELECT core_node_key('account-group:' || %s, %s)", (P, J({"kind": "Group", "name": "Account"})))
 w.link(P, P, AG, MEMBER)
-w.run(P, "SELECT core_node_space_key(%s, 'profile', %s)", (AG, J({"kind": "Profile"})))
-NP = w.run(P, "SELECT core_space_key_id(%s, 'profile')::text", (AG,))[0][0]
+GB = w.run(OP, "SELECT id::text FROM core_node_key('group:first', %s)", (J({"kind": "Group", "name": "first"}),))[0][0]
+with As(w.app, P) as x:                                          # as sign-in: the node and its rights in one transaction
+    NP = x.execute("SELECT id::text FROM core_node_space_key(%s, 'profile', %s)", (AG, J({"kind": "Profile"}))).fetchone()[0]
+    x.execute("INSERT INTO link (src, dst, kind) VALUES (%s, %s, 2)", (GB, NP))
 added = w.run(OP, "SELECT core_account_rights(%s, %s::jsonb)", (P, J([{"key": "profile", "rights": [{"group": GR, "kind": "change"}]}])))[0][0]
 C.add("10 core_account_rights writes a right for a group named by its id", added == 1
       and w.one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = 3", (GR, NP)) == 1, added)

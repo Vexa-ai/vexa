@@ -20,7 +20,22 @@ def admitted(cfg, addr, hd):
     return a in cfg["allow"] and hd == dom and dom in cfg["hd"]
 
 
+NOT_ADMITTED = "This account is not admitted."
+BUSY = "Accounts cannot be checked just now. Please try again in a minute."
+
+
+def say_refused(word):
+    """one log line for one refused sign-in, by a word fixed in the code alone: never an address, a client's name or a link"""
+    print("signin: refused: %s" % word, flush=True)
+
+
 ADDRESS = re.compile(r"[^@\s\x00-\x1f\x7f]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+\Z")
+
+
+def ours(cfg, addr):
+    """an address in one of our own domains (<HD>), or in a subdomain of one"""
+    d = addr.lower().split("@")[-1]
+    return any(d == x or d.endswith("." + x) for x in cfg["hd"])
 
 
 def open_person(cfg, addr, hd=None):
@@ -31,44 +46,59 @@ def open_person(cfg, addr, hd=None):
     if not cfg.get("open") or not isinstance(addr, str) or len(addr) > 254: return False
     a = addr.lower(); d = a.split("@")[-1]
     if cfg.get("domains"): return bool(ADDRESS.match(a)) and d in cfg["domains"] and (not config.doors(cfg).domain_claim or hd == d)
-    return bool(ADDRESS.match(a)) and not any(d == x or d.endswith("." + x) for x in cfg["hd"])   # an address in a subdomain of ours is ours too
+    return bool(ADDRESS.match(a)) and not ours(cfg, a)
 
 
 INVITES_KEY = "signin:invited"   # the invite list: one node at this key in the operator's namespace (only the operator can make it)
 
 
-def invited(cfg, addr, sub):
+def invited(cfg, addr, sub, read=None):
     """open sign-in "invited" (only the persons the operator invites): the address or the provider's subject is on the operator's
     invite list, read fresh on every call (no cache: taking someone off ends their session on their next request).
     The list is the node keyed signin:invited in the operator's namespace, body {"kind": "Invites", "addresses": [...],
     "subjects": [...]}, read as the operator and trusted only when its current revision was written by the operator (writers.op_writer);
     it is the operator's alone (no grant: readable by nobody else). No list, an unreadable one, or any error: not invited.
-    Mode "1" (everyone): always True. An added provider's subject is listed as "<issuer> <subject>": a bare one is the declared provider's."""
+    Mode "1" (everyone): always True. An added provider's subject is listed as "<issuer> <subject>": a bare one is the declared provider's.
+    read: on_list, for a caller that tells a list nobody could read from an address that is not on it (admission)."""
     if not cfg.get("invited_only"): return True
     iss = config.issuer_of(cfg)
-    return listed(addr, "%s %s" % (iss, sub) if iss else sub)
+    return (read or listed)(addr, "%s %s" % (iss, sub) if iss else sub)
 
 
 def listed(addr, sub):
     """the address or the provider's subject is on the operator's invite list itself, whatever the open sign-in mode (invited's read).
     An open person on the list may add an allow-list sign-in to their person (attach.attach_seen, step_up.kind_ok). Any fault: False"""
-    try:
-        op = records_keys.OPERATOR
-        with transaction.tx(op) as c:
-            r = c.execute("SELECT body, by FROM node WHERE id = %s AND core_may_see(id)", (records_keys.sid(INVITES_KEY),)).fetchone()
-        if not r or not writers.op_writer(r[1]): return False
-        b = json.loads(r[0])
-        if not isinstance(b, dict): return False
-        adds = {a.strip().lower() for a in b.get("addresses") or [] if isinstance(a, str)} if isinstance(b.get("addresses"), list) else set()
-        subs = {x for x in b.get("subjects") or [] if isinstance(x, str) and x} if isinstance(b.get("subjects"), list) else set()
-        return (isinstance(addr, str) and addr.lower() in adds) or (isinstance(sub, str) and sub in subs)
+    try: return on_list(addr, sub)
     except Exception: return False
+
+
+def on_list(addr, sub):
+    """the read behind listed: a list that cannot be read raises. No list, or one the operator did not write: False"""
+    op = records_keys.OPERATOR
+    with transaction.tx(op) as c:
+        r = c.execute("SELECT body, by FROM node WHERE id = %s AND core_may_see(id)", (records_keys.sid(INVITES_KEY),)).fetchone()
+    if not r or not writers.op_writer(r[1]): return False
+    b = json.loads(r[0])
+    if not isinstance(b, dict): return False
+    adds = {a.strip().lower() for a in b.get("addresses") or [] if isinstance(a, str)} if isinstance(b.get("addresses"), list) else set()
+    subs = {x for x in b.get("subjects") or [] if isinstance(x, str) and x} if isinstance(b.get("subjects"), list) else set()
+    return (isinstance(addr, str) and addr.lower() in adds) or (isinstance(sub, str) and sub in subs)
 
 
 def mode_of(cfg, addr, hd, open_signin):
     """-> "a" (the allow-list), "c" (an open person, only where the caller takes open persons) or None"""
     if admitted(cfg, addr, hd): return "a"
     return "c" if open_signin and open_person(cfg, addr, hd) else None
+
+
+def admission(cfg, addr, hd, sub, open_signin):
+    """-> (mode_of's mode, None), or (None, the word its refusal is logged by). Admits nobody when the invite list cannot be read, and
+    says so by a word of its own: that is a fault to try again after, not an answer about the address"""
+    mode = mode_of(cfg, addr, hd, open_signin)
+    try:
+        if mode == "c" and not invited(cfg, addr, sub, on_list): mode = None
+    except Exception: return None, "list_not_read"
+    return mode, (None if mode else "own_domain" if ours(cfg, addr) else "not_listed")
 
 
 RATE: dict = {}   # open person sign-ins in this process: ("a", address) and ("n",) -> [times in the last minute]

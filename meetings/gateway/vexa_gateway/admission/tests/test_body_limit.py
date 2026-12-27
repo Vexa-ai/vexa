@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from vexa_gateway import create_app
@@ -46,16 +47,36 @@ def test_normal_body_is_forwarded():
     assert downstream.last is not None
 
 
-def test_multipart_upload_is_not_capped_at_the_edge():
+@pytest.mark.parametrize("content_type", [
+    "application/octet-stream", "application/zip", "audio/wav", "multipart/form-data; boundary=x"])
+@pytest.mark.parametrize("method,path", [
+    ("POST", "/bots"), ("PUT", "/user/settings"), ("POST", "/mcp"), ("POST", "/meetings/7/transcript-import"),
+    ("PUT", "/meetings/7/export")])
+def test_oversize_body_of_any_type_is_413(method, path, content_type):
     c, downstream = _client()
-    r = c.post("/bots", headers={"x-api-key": VALID_KEY},
-               files={"file": ("a.bin", b"x" * (MAX_BODY_BYTES + 1))})
-    assert r.status_code != 413
+    r = c.request(method, path, headers={"x-api-key": VALID_KEY, "content-type": content_type},
+                  content=b"x" * (MAX_BODY_BYTES + 1))
+    assert r.status_code == 413
+    assert downstream.last is None
 
 
-def test_bundle_zip_import_is_not_capped_at_the_edge():
+def test_oversize_chunked_body_of_a_file_type_is_413():
     c, downstream = _client()
-    r = c.post("/meetings/import", headers={"x-api-key": VALID_KEY, "content-type": "application/zip"},
+
+    def chunks():
+        for _ in range(3):
+            yield b"x" * (MAX_BODY_BYTES // 2)
+
+    r = c.post("/bots", headers={"x-api-key": VALID_KEY, "content-type": "application/octet-stream"},
+               content=chunks())
+    assert r.status_code == 413
+    assert downstream.last is None
+
+
+@pytest.mark.parametrize("path", ["/meetings/import", "/meetings/upload", "/meetings/7/export"])
+def test_a_file_is_not_capped_on_a_row_that_relays_it(path):
+    c, downstream = _client()
+    r = c.post(path, headers={"x-api-key": VALID_KEY, "content-type": "application/zip"},
                content=b"x" * (MAX_BODY_BYTES + 1))
     assert r.status_code != 413
 

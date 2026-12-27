@@ -17,6 +17,7 @@ few helpers stood in by S below (tx is lib's As; limit answers the test's own nu
 9. A query with no searchable terms answers nothing: search's door with q !!! or ... answers an empty list, and
    with spaces only or the empty string 400 "q is required"; find with each answers nothing, by seq and sorted; and
    core_find, core_find_sorted and core_search with each of the four answer no id.
+9b. A search by words answers no release of a package and no record of what is installed; its pages are full, and find still answers them.
 10. An upgrade's gap (the upgrade writes no index entry; core_search_fill runs after it): the index as an older schema kept it (word
    entries without seq, no derived terms, no done mark). find (each order and scope above, read to the end), search and core_search answer as the filled
    index does, with nothing filled, half filled, and after writes in the gap (a body edit, grants and `in` added and dropped, a new
@@ -202,6 +203,17 @@ C.add("9. search with q !!! or ... answers an empty list; spaces only or the emp
       door["!!!"] == [] and door["..."] == [] and door["   "] == (400, None) and door[""] == (400, None), door)
 C.add("...find with q !!!, ... or spaces only answers nothing, by seq and sorted",
       all(ids(P, q=t) == [] and ids(P, q=t, kind="Note", order="at") == [] for t in NOWORD[:3]))
+# 9b. a search by words leaves out what the core writes of an installed package; every other record stays, whatever its kind is or is not
+wanted = [mk(P, b if isinstance(b, str) else json.dumps(b)) for b in ({"kind": "Note", "t": "okapi"}, {"t": "okapi"}, {"kind": None, "t": "okapi"}, {"kind": 5, "t": "okapi"}, "okapi in plain text", '["okapi"]')]
+packed = [mk(P, json.dumps({"kind": "Installed" if i == 0 else "PackageRelease", "t": "okapi %d" % i})) for i in range(18)]
+said = [r["id"] for r in search.search(P, {"q": ["okapi"]})["results"]]
+C.add("9b. search leaves out 17 releases and a record of what is installed, and answers the six others", sorted(said) == sorted(wanted), (len(said), len(wanted)))
+some, cur = [], None
+for _ in range(9):
+    r = search.search(P, dict({"q": ["okapi"], "lim": ["2"]}, **({"cursor": [cur]} if cur else {}))); some.append([x["id"] for x in r["results"]]); cur = r.get("cursor")
+    if not cur: break
+C.add("...read on two at a time each page is full and the same six come once", [len(x) for x in some] == [2, 2, 2] and sorted(sum(some, [])) == sorted(wanted), [len(x) for x in some])
+C.add("...find by the same words still answers all of them", set(ids(P, q="okapi", lim="50")) == set(wanted) | set(packed), len(ids(P, q="okapi", lim="50")))
 FIND_ROWS = "SELECT count(*) FROM core_find(NULL, %s, NULL, NULL, NULL, NULL, false, NULL, false, 50, 50) WHERE id IS NOT NULL"
 SORT_ROWS = "SELECT count(*) FROM core_find_sorted(NULL, %s, NULL, NULL, NULL, NULL, false, NULL, NULL, NULL, NULL, NULL, false, 50, 40)"
 counts = {t: [w.run(P, q, (t,))[0][0] for q in (FIND_ROWS, SORT_ROWS, "SELECT count(*) FROM core_search(%s, 20)")] for t in NOWORD}

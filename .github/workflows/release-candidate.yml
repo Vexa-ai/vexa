@@ -284,6 +284,13 @@ jobs:
               EXPECTED_TOP_DESCRIPTORS=11
               EXPECTED_PLATFORM_IDENTITIES=21
               ;;
+            v1.0.2-rc.3|v1.0.2)
+              CANDIDATE_MAP=shared/docs/releases/v1.0.2/candidate-images.json
+              EXPECTED_MAP_STABLE_TAG=v1.0.2
+              EXPECTED_MAP_SHA256=659a65906eba36feacddabe4f1736279aae62c09dc281203d51f48afdb07a0ec
+              EXPECTED_TOP_DESCRIPTORS=10
+              EXPECTED_PLATFORM_IDENTITIES=19
+              ;;
             v0.12.28-rc.5|v0.12.28)
               CANDIDATE_MAP=shared/docs/releases/v0.12.28/candidate-images.json
               EXPECTED_MAP_STABLE_TAG=v0.12.28
@@ -1309,7 +1316,7 @@ jobs:
             echo "| 6b | Published arm64 images execute on native ARM | $(m "$R_ARM64") validate-arm64 |"
             echo "| 6c | No image carries a CRITICAL or HIGH advisory that has a fix | $(if [ "$PRERELEASE" = true ]; then printf 'reported in the scan jobs, not a condition of a pre-release'; else printf '%s scan, exceptions in .github/trivy-ignore-vexa.yaml' "$(m "$R_SCAN")"; fi) |"
             echo "| 7 | A human witnessed the assembled value | ⛔ not proven here: release-publish needs shared/docs/releases/$VERSION/witness.json and the owner's approval (environment release-promote) |"
-            echo "| 8 | The released commit passed its own checks | ⛔ not proven here: release-images and release-publish need gates, security and sign-off green on the commit |"
+            echo "| 8 | The released commit passed its own checks | ⛔ not proven here: release-images and release-publish need the full run, security and sign-off green on the commit |"
             echo "| 9 | The notes tell the truth about coverage | this table IS the mechanism — generated from run results, gaps stated above |"
             echo "| 10 | Public tags move only after all of this | release-publish runs these jobs again and moves tags only when all are green |"
           } | tee guarantees.md >> "$GITHUB_STEP_SUMMARY"

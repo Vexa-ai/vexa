@@ -26,10 +26,10 @@ export function publishSpan(window: SpeakerWindow, text: string, startMs: number
 }
 
 /**
- * Publish text as confirmed for all the audio held. The window stays as it is.
+ * Publish text as confirmed for the audio held, up to `untilMs` when given. The window stays as it is.
  * Invented text, and text equal to the last confirmed (an echo), are not published.
  */
-export function publishConfirmed(window: SpeakerWindow, text: string, out: Publisher): void {
+export function publishConfirmed(window: SpeakerWindow, text: string, out: Publisher, untilMs?: number): void {
   if (!text || !out.confirmed) return;
   if (out.isHallucination(text)) {
     out.log(`[SpeakerStreams] [FILTERED] Hallucination in emit for ${speakerInLog(window.speakerName)}: ${text.length} characters`);
@@ -38,7 +38,7 @@ export function publishConfirmed(window: SpeakerWindow, text: string, out: Publi
   if (text === window.lastConfirmedText) {
     out.log(`[SpeakerStreams] Dedup skip for ${speakerInLog(window.speakerName)}: ${text.length} characters (same as last confirmed)`);
   } else {
-    const endMs = window.totalSamples > 0 ? windowEndMs(window, out.sampleRate) : out.now();
+    const endMs = untilMs ?? (window.totalSamples > 0 ? windowEndMs(window, out.sampleRate) : out.now());
     publishSpan(window, text, window.windowStartMs, endMs, out);
   }
   clearStaleDraft(window, out);

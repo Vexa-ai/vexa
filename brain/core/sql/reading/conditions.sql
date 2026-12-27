@@ -16,23 +16,29 @@ CREATE FUNCTION core_epoch(x json) RETURNS numeric LANGUAGE sql IMMUTABLE PARALL
       THEN extract(epoch FROM (x #>> '{}')::timestamptz) END                                          -- RFC 3339 with a zone
 $$;
 
-CREATE FUNCTION core_cmp(o text, a jsonb, b jsonb) RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-  SELECT CASE
-    WHEN o = 'eq' THEN jsonb_typeof(a) = jsonb_typeof(b) AND a = b
-    WHEN o = 'ne' THEN NOT (jsonb_typeof(a) = jsonb_typeof(b) AND a = b)
-    WHEN o IN ('lt', 'le', 'gt', 'ge') THEN jsonb_typeof(a) = jsonb_typeof(b) AND CASE jsonb_typeof(a)
+-- One comparison, each kind on a line of its own: written as one CASE, the database set up the lists of `in` and `contains` for every record,
+-- even for an eq.
+CREATE FUNCTION core_cmp(o text, a jsonb, b jsonb) RETURNS boolean LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $$
+BEGIN
+  IF o = 'eq' THEN RETURN jsonb_typeof(a) = jsonb_typeof(b) AND a = b;
+  ELSIF o = 'ne' THEN RETURN NOT (jsonb_typeof(a) = jsonb_typeof(b) AND a = b);
+  ELSIF o IN ('lt', 'le', 'gt', 'ge') THEN
+    RETURN jsonb_typeof(a) = jsonb_typeof(b) AND CASE jsonb_typeof(a)
          WHEN 'number' THEN CASE o WHEN 'lt' THEN a::numeric < b::numeric WHEN 'le' THEN a::numeric <= b::numeric
                                    WHEN 'gt' THEN a::numeric > b::numeric ELSE a::numeric >= b::numeric END
          WHEN 'string' THEN CASE o WHEN 'lt' THEN (a #>> '{}') COLLATE "C" < (b #>> '{}') WHEN 'le' THEN (a #>> '{}') COLLATE "C" <= (b #>> '{}')
                                    WHEN 'gt' THEN (a #>> '{}') COLLATE "C" > (b #>> '{}') ELSE (a #>> '{}') COLLATE "C" >= (b #>> '{}') END
-         ELSE false END
-    WHEN o = 'in' THEN jsonb_typeof(b) = 'array' AND EXISTS (SELECT 1 FROM jsonb_array_elements(b) y WHERE jsonb_typeof(y) = jsonb_typeof(a) AND y = a)
-    WHEN o = 'contains' THEN CASE jsonb_typeof(a)
-         WHEN 'array' THEN EXISTS (SELECT 1 FROM jsonb_array_elements(a) y WHERE jsonb_typeof(y) = jsonb_typeof(b) AND y = b)
-         WHEN 'string' THEN jsonb_typeof(b) = 'string' AND strpos(a #>> '{}', b #>> '{}') > 0 ELSE false END
-    WHEN o = 'starts_with' THEN jsonb_typeof(a) = 'string' AND jsonb_typeof(b) = 'string' AND starts_with(a #>> '{}', b #>> '{}')
-    ELSE false END
-$$;
+         ELSE false END;
+  ELSIF o = 'in' THEN
+    RETURN jsonb_typeof(b) = 'array' AND EXISTS (SELECT 1 FROM jsonb_array_elements(b) y WHERE jsonb_typeof(y) = jsonb_typeof(a) AND y = a);
+  ELSIF o = 'contains' AND jsonb_typeof(a) = 'array' THEN
+    RETURN EXISTS (SELECT 1 FROM jsonb_array_elements(a) y WHERE jsonb_typeof(y) = jsonb_typeof(b) AND y = b);
+  ELSIF o = 'contains' AND jsonb_typeof(a) = 'string' THEN RETURN jsonb_typeof(b) = 'string' AND strpos(a #>> '{}', b #>> '{}') > 0;
+  ELSIF o = 'starts_with' THEN
+    RETURN jsonb_typeof(a) = 'string' AND jsonb_typeof(b) = 'string' AND starts_with(a #>> '{}', b #>> '{}');
+  END IF;
+  RETURN false;
+END$$;
 
 CREATE FUNCTION core_when(ctx json, w jsonb, t timestamptz) RETURNS boolean LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE
 SET search_path = pg_catalog, pg_temp AS $$

@@ -68,6 +68,18 @@ CREATE FUNCTION core_index_terms(b text) RETURNS text[] LANGUAGE sql STABLE PARA
                                          THEN ARRAY['#all', '#kind:' || (x.j ->> 'kind')] ELSE ARRAY['#all'] END
        FROM (SELECT public.b2_json(b) AS j OFFSET 0) x $$;
 
+-- A queue item of the core's own worker: kind Work, its text written by the worker. The kind alone is not enough: what anybody else wrote is not.
+CREATE FUNCTION core_worker_item(b text, writer uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT CASE WHEN writer = (SELECT w.id FROM public.core_worker_id w LIMIT 1) THEN coalesce(public.b2_json(b) ->> 'kind' = 'Work', false) ELSE false END
+$$;
+
+-- The terms the index keeps for a record: every term of its body, but for a queue item of the core's own worker only the derived ones. One is
+-- made for each run of an automation and nobody looks for it by a word; it is found by its kind, its queue and its id as before. Items written
+-- before step 130 may have their words still: the check, the list of faults and the repair pass over those.
+CREATE FUNCTION core_kept_terms(b text, writer uuid) RETURNS text[] LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT CASE WHEN public.core_worker_item(b, writer) THEN public.core_find_terms(b) ELSE public.core_index_terms(b) END
+$$;
+
 -- The keys of a node: every holder of a see or change link to it, and every collection it is in.
 CREATE FUNCTION core_search_keys(n uuid) RETURNS uuid[] LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT ARRAY(SELECT a.src FROM public.link a WHERE a.dst = n AND a.kind BETWEEN 2 AND 3
@@ -86,13 +98,15 @@ $$;
 -- its creator's change link indexes it. The two differences are computed once an edit, so an unchanged term costs neither an index probe
 -- a key nor a scan of the other list.
 CREATE FUNCTION search_body() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE o text[] := public.core_index_terms(OLD.body); n text[] := public.core_index_terms(NEW.body); ks uuid[] := public.core_search_keys(NEW.id);
-        removed text[]; added text[];
+DECLARE w uuid := (SELECT i.id FROM public.core_worker_id i LIMIT 1); o text[]; n text[]; ks uuid[]; removed text[]; added text[];
 BEGIN
-  removed := ARRAY(SELECT unnest(o) EXCEPT SELECT unnest(n));
+  IF OLD.body = NEW.body AND (OLD."by" = w OR NEW."by" = w) IS NOT TRUE THEN RETURN NULL; END IF;
+  o := public.core_index_terms(OLD.body); n := public.core_kept_terms(NEW.body, NEW."by"); ks := public.core_search_keys(NEW.id);
+  removed := ARRAY(SELECT unnest(o) EXCEPT SELECT unnest(n));   -- of every term it had: an item written before words were left out has them still
   IF cardinality(removed) > 0 THEN
     DELETE FROM public.search_idx WHERE node = NEW.id AND key = ANY (ks) AND term = ANY (removed);
   END IF;
+  IF OLD."by" = w THEN o := public.core_kept_terms(OLD.body, w); END IF;
   added := ARRAY(SELECT unnest(n) EXCEPT SELECT unnest(o));
   IF cardinality(added) = 0 THEN RETURN NULL; END IF;
   IF public.core_search_queues() THEN
@@ -103,11 +117,12 @@ BEGIN
   END IF;
   RETURN NULL;
 END$$;
-CREATE TRIGGER node_search AFTER UPDATE OF body ON node FOR EACH ROW WHEN (OLD.body IS DISTINCT FROM NEW.body) EXECUTE FUNCTION search_body();
+-- Another writer of the same text counts too: whose text it is decides what is kept (core_kept_terms).
+CREATE TRIGGER node_search AFTER UPDATE ON node FOR EACH ROW WHEN (OLD.body IS DISTINCT FROM NEW.body OR OLD.by IS DISTINCT FROM NEW.by) EXECUTE FUNCTION search_body();
 
 -- A grant is added: its pair is queued. A grant is removed: its entries and its queued pair go, unless another link still keys the pair.
 CREATE FUNCTION search_grant() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE b text; q bigint; s uuid := CASE WHEN TG_OP = 'INSERT' THEN NEW.src ELSE OLD.src END; d uuid := CASE WHEN TG_OP = 'INSERT' THEN NEW.dst ELSE OLD.dst END;
+DECLARE b text; q bigint; m uuid; s uuid := CASE WHEN TG_OP = 'INSERT' THEN NEW.src ELSE OLD.src END; d uuid := CASE WHEN TG_OP = 'INSERT' THEN NEW.dst ELSE OLD.dst END;
         first xid8 := (SELECT f.tx FROM public.fact f WHERE f.node = d ORDER BY f.id LIMIT 1);   -- the write that made it (core_made_here)
 BEGIN
   -- a node with nothing recorded by another transaction is being made by this one (its maker's grant comes before its `node.create`)
@@ -121,8 +136,8 @@ BEGIN
     IF public.core_search_queues() THEN
       INSERT INTO public.search_pending (key, node) VALUES (s, d) ON CONFLICT DO NOTHING;   -- core_search_drain adds the entries
     ELSE
-      SELECT body, seq INTO b, q FROM public.node WHERE id = d FOR SHARE;
-      INSERT INTO public.search_idx (key, term, seq, node) SELECT s, t, q, d FROM unnest(public.core_index_terms(b)) t
+      SELECT body, seq, by INTO b, q, m FROM public.node WHERE id = d FOR SHARE;
+      INSERT INTO public.search_idx (key, term, seq, node) SELECT s, t, q, d FROM unnest(public.core_kept_terms(b, m)) t
         ON CONFLICT (key, term, node) DO NOTHING;
     END IF;
   ELSE
@@ -148,8 +163,8 @@ BEGIN
     RETURN NULL;
   END IF;
   WITH d AS MATERIALIZED (SELECT DISTINCT node FROM added WHERE kind = 5),
-       n AS MATERIALIZED (SELECT d.node, b.seq, public.core_index_terms(b.body) AS ts
-                            FROM d, LATERAL (SELECT body, seq FROM public.node WHERE id = d.node FOR SHARE) b)
+       n AS MATERIALIZED (SELECT d.node, b.seq, public.core_kept_terms(b.body, b.by) AS ts
+                            FROM d, LATERAL (SELECT body, seq, by FROM public.node WHERE id = d.node FOR SHARE) b)
   INSERT INTO public.search_idx (key, term, seq, node)
     SELECT x.anc, t, n.seq, x.node FROM (SELECT DISTINCT node, anc FROM added WHERE kind = 5) x JOIN n ON n.node = x.node, unnest(n.ts) t
   ON CONFLICT DO NOTHING;
@@ -196,8 +211,8 @@ BEGIN
      WHERE pg_try_advisory_xact_lock(20261122, (hashtext(q.key::text || ':' || q.node::text) & 255));
     IF pk IS NOT NULL THEN
       <<nodes>>
-      FOR r IN SELECT n.id, n.seq, n.body FROM public.node n WHERE n.id = ANY (pn) ORDER BY n.id FOR SHARE SKIP LOCKED LOOP
-        t1 := clock_timestamp(); ts := public.core_index_terms(r.body); mt := mt + extract(epoch FROM clock_timestamp() - t1) * 1000;
+      FOR r IN SELECT n.id, n.seq, n.body, n.by FROM public.node n WHERE n.id = ANY (pn) ORDER BY n.id FOR SHARE SKIP LOCKED LOOP
+        t1 := clock_timestamp(); ts := public.core_kept_terms(r.body, r."by"); mt := mt + extract(epoch FROM clock_timestamp() - t1) * 1000;
         FOR k IN SELECT u.k FROM unnest(pk, pn) u(k, n) WHERE u.n = r.id LOOP
           t1 := clock_timestamp();
           DELETE FROM public.search_pending p WHERE p.key = k AND p.node = r.id;
@@ -254,12 +269,12 @@ BEGIN
   END;
   DROP TABLE IF EXISTS pg_temp.core_search_fp;
   CREATE TEMP TABLE core_search_fp ON COMMIT DROP AS
-    SELECT k AS key, n.id AS node, n.seq, n.body FROM public.node n, unnest(public.core_search_keys(n.id)) k WHERE n.id = ANY (ns);
+    SELECT k AS key, n.id AS node, n.seq, n.body, n.by FROM public.node n, unnest(public.core_search_keys(n.id)) k WHERE n.id = ANY (ns);
   WITH u AS (UPDATE public.search_idx s SET seq = p.seq FROM pg_temp.core_search_fp p, unnest(public.core_terms(p.body)) t(term)
               WHERE s.key = p.key AND s.term = t.term AND s.node = p.node AND s.seq IS NULL RETURNING 1)
   SELECT count(*) INTO a FROM u;
   WITH i AS (INSERT INTO public.search_idx (key, term, seq, node) SELECT p.key, t, p.seq, p.node FROM pg_temp.core_search_fp p,
-                                                                          unnest(public.core_index_terms(p.body)) t
+                                                                          unnest(public.core_kept_terms(p.body, p.by)) t
              ON CONFLICT DO NOTHING RETURNING 1)
   SELECT count(*) INTO b FROM i;
   DROP TABLE pg_temp.core_search_fp;
@@ -299,12 +314,17 @@ $$;
 -- The queued candidates of a find: the nodes queued under the keys ks that have t1 and every term of more, by the terms the drain will
 -- write. The CASE keeps the order: the kind first, which opens no body, then the words, each looked for in the lower-cased body as a whole
 -- word (what core_terms splits it into), so that a long body is never split. A word is letters, digits and _ only, so it is its own pattern.
--- It is inlined into find (one SELECT, no SET, not SECURITY DEFINER).
+-- The kind is read from the heads joined once, not asked record by record; a record without a head, and a kind that another JSON value can
+-- also read as, are asked of core_kind_is. It is inlined into find (one SELECT, not SECURITY DEFINER), so it has no SET search_path, which
+-- would keep it from that: every name in it is written with its schema, and what calls it sets the path.
 CREATE FUNCTION core_find_queued(ks uuid[], t1 text, more text[]) RETURNS TABLE (seq bigint, node uuid) LANGUAGE sql STABLE AS $$
-  SELECT n.seq, n.id FROM public.node n
+  SELECT n.seq, n.id FROM public.node n LEFT JOIN public.node_head h ON h.node = n.id
    WHERE n.id IN (SELECT p.node FROM public.search_pending p WHERE p.key = ANY (ks))
-     AND CASE WHEN EXISTS (SELECT 1 FROM unnest(ARRAY[t1] || more) w(t) WHERE left(w.t, 6) = '#kind:' AND NOT public.core_kind_is(n.id, substr(w.t, 7))) THEN false
+     AND CASE WHEN EXISTS (SELECT 1 FROM unnest(ARRAY[t1] || more) w(t) WHERE left(w.t, 6) = '#kind:' AND NOT
+                                CASE WHEN h.node IS NULL OR length(w.t) NOT BETWEEN 7 AND 100 OR substr(w.t, 7) ~ '^[-0-9{[]' OR substr(w.t, 7) IN ('true', 'false')
+                                     THEN public.core_kind_is(n.id, substr(w.t, 7)) ELSE h.kind IS NOT DISTINCT FROM substr(w.t, 7) END) THEN false
               WHEN NOT EXISTS (SELECT 1 FROM unnest(ARRAY[t1] || more) w(t) WHERE left(w.t, 1) <> '#') THEN true
+              WHEN public.core_worker_item(n.body, n.by) THEN false   -- its words are not kept
               ELSE (SELECT bool_and(CASE WHEN strpos(y.b, w.t) = 0 THEN false ELSE y.b ~ ('(^|[^[:alnum:]_])' || w.t || '($|[^[:alnum:]_])') END)
                       FROM (SELECT lower(n.body) AS b OFFSET 0) y, unnest(ARRAY[t1] || more) w(t) WHERE left(w.t, 1) <> '#') END
 $$;
@@ -316,7 +336,7 @@ CREATE FUNCTION core_search_rebuilt() RETURNS TABLE (key uuid, term text, seq bi
 SET search_path = pg_catalog, pg_temp AS $$
   SELECT DISTINCT k.key, t.term, n.seq, k.node FROM (
       SELECT a.src AS key, a.dst AS node FROM public.link a WHERE a.kind BETWEEN 2 AND 3
-      UNION SELECT c.anc, c.node FROM public.closure c WHERE c.kind = 5) k, public.node n, unnest(public.core_index_terms(n.body)) t(term)
+      UNION SELECT c.anc, c.node FROM public.closure c WHERE c.kind = 5) k, public.node n, unnest(public.core_kept_terms(n.body, n.by)) t(term)
    WHERE n.id = k.node
 $$;
 
@@ -341,19 +361,19 @@ BEGIN
         AND NOT EXISTS (SELECT 1 FROM public.link b WHERE b.src = a.src AND b.dst = a.dst AND b.kind = 2)
       UNION ALL SELECT c.anc, c.node FROM public.closure c WHERE c.kind = 5
         AND NOT EXISTS (SELECT 1 FROM public.link b WHERE b.src = c.anc AND b.dst = c.node AND b.kind BETWEEN 2 AND 3)) k
-    JOIN public.node n ON n.id = k.node, unnest(ARRAY(SELECT DISTINCT u FROM unnest(public.core_index_terms(n.body)) u)) t(term)
+    JOIN public.node n ON n.id = k.node, unnest(ARRAY(SELECT DISTINCT u FROM unnest(public.core_kept_terms(n.body, n.by)) u)) t(term)
    WHERE NOT EXISTS (SELECT 1 FROM public.search_idx s WHERE s.key = k.key AND s.term = t.term AND s.node = k.node AND s.seq = n.seq
                      OFFSET 0)
      AND NOT EXISTS (SELECT 1 FROM public.search_pending p WHERE p.key = k.key AND p.node = k.node);   -- queued, not missing
 END$$;
 
--- The count of core_search_diff without listing it. With m expected entries missing, the difference is |index| - |expected| + 2m.
+-- The count of core_search_diff without listing it: the entries that are not of the text as it is, and the kept ones that are missing.
 CREATE FUNCTION core_search_check() RETURNS bigint LANGUAGE sql STABLE
 SET search_path = pg_catalog, pg_temp SET enable_hashjoin = off SET enable_mergejoin = off AS $$
-  SELECT (SELECT count(*) FROM public.search_idx) - count(*) FILTER (WHERE x.present OR NOT x.queued)
-         + 2 * count(*) FILTER (WHERE NOT x.present AND NOT x.queued)
+  SELECT (SELECT count(*) FROM public.search_idx) - count(*) FILTER (WHERE x.present)
+         + count(*) FILTER (WHERE NOT x.present AND NOT x.queued AND x.kept)
     FROM (SELECT EXISTS (SELECT 1 FROM public.search_idx s WHERE s.key = k.key AND s.term = t.term AND s.node = k.node AND s.seq = n.seq) AS present,
-                 k.queued
+                 k.queued, NOT public.core_worker_item(n.body, n.by) OR t.term = ANY (public.core_find_terms(n.body)) AS kept
             FROM (SELECT k0.key, k0.node, EXISTS (SELECT 1 FROM public.search_pending p WHERE p.key = k0.key AND p.node = k0.node) AS queued
                     FROM (SELECT a.src AS key, a.dst AS node FROM public.link a WHERE a.kind = 2
                           UNION ALL SELECT a.src, a.dst FROM public.link a WHERE a.kind = 3
@@ -369,8 +389,11 @@ BEGIN
   LOCK TABLE public.search_idx IN SHARE MODE;
   DROP TABLE IF EXISTS pg_temp.core_search_rb;
   CREATE TEMP TABLE core_search_rb ON COMMIT DROP AS SELECT * FROM public.core_search_rebuilt();
-  WITH x AS (DELETE FROM public.search_idx s WHERE NOT EXISTS (SELECT 1 FROM pg_temp.core_search_rb r
-                                                      WHERE r.key = s.key AND r.term = s.term AND r.seq = s.seq AND r.node = s.node) RETURNING 1)
+  WITH old AS MATERIALIZED (SELECT r.key, t.term, r.seq, r.node FROM pg_temp.core_search_rb r JOIN public.node n ON n.id = r.node, unnest(public.core_index_terms(n.body)) t(term)
+                             WHERE r.term = '#all' AND public.core_worker_item(n.body, n.by)),   -- the words an item may have still: no fault
+  x AS (DELETE FROM public.search_idx s WHERE NOT EXISTS (SELECT 1 FROM pg_temp.core_search_rb r
+                                                      WHERE r.key = s.key AND r.term = s.term AND r.seq = s.seq AND r.node = s.node)
+                                          AND NOT EXISTS (SELECT 1 FROM old o WHERE o.key = s.key AND o.term = s.term AND o.seq = s.seq AND o.node = s.node) RETURNING 1)
   SELECT count(*) INTO a FROM x;
   WITH y AS (INSERT INTO public.search_idx (key, term, seq, node) SELECT r.key, r.term, r.seq, r.node FROM pg_temp.core_search_rb r
              ON CONFLICT DO NOTHING RETURNING 1)

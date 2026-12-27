@@ -49,6 +49,20 @@ The gateway authorizes each meeting against your key and acks with what you're n
 { "type": "subscribed", "meetings": [ { "platform": "google_meet", "native_id": "abc-defg-hij" } ] }
 ```
 
+A link used for several meetings names the one a bot is in, or else the newest. To follow one meeting only, add
+its `meeting_id`, the `id` in the answer of `POST /bots`:
+
+```json
+{ "action": "subscribe",
+  "meetings": [ { "platform": "google_meet", "native_id": "abc-defg-hij", "meeting_id": 4182 } ] }
+```
+
+You then get that meeting or an error, never another one on the same link, and the ack repeats `meeting_id`.
+A server before 1.0.1 ignores the field: if the ack has no `meeting_id`, the stream is the link's.
+
+The socket also carries `meeting.status` frames of all your account's meetings, without a subscribe. Add
+`"account_status": false` beside `action` to get, from the ack on, only frames of the meetings you subscribed to.
+
 Transcript segments then stream in as frames. **Live drafts arrive as `completed: false`** and are
 replaced by `completed: true` confirmations — render the draft, then overwrite it when the confirmation
 lands. `health` frames surface engine/no-signal faults in-band.
@@ -93,10 +107,10 @@ ws.on("message", (raw) => {
 | `auth_unavailable` | the key could not be checked now (socket closes 4503); connect again later |
 | `insufficient_scope` | the key reads no meeting status (socket closes 4403), or, on `subscribe`, may not read transcripts |
 | `invalid_json` | payload wasn't a JSON object |
-| `invalid_subscribe_payload` | `meetings` missing, empty, or has no valid `{platform, native_id}` |
+| `invalid_subscribe_payload` | `meetings` missing, empty, or has no valid `{platform, native_id}`; or a `meeting_id` is not a number; or one link is named with two different meetings; or `account_status` is not `false` |
 | `invalid_unsubscribe_payload` | the same, for `unsubscribe` |
 | `authorization_call_failed` | access to the meetings could not be checked; subscribe again |
-| `subscription_revoked` | you no longer have access to a meeting you were subscribed to |
+| `subscription_revoked` | you no longer have access to a meeting you were subscribed to, or its link names another meeting now; subscribe again to follow that one |
 | `unknown_action` | `action` wasn't `subscribe` / `unsubscribe` / `ping` |
 
 Prefer pull-based? Stick with [polling the transcript endpoint](/how-to/send-a-bot#2-read-the-transcript).

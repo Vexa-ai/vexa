@@ -14,4 +14,5 @@ A workload as a child process, for a single host without containers.
 | `safe_fs.py` | root's filesystem work, which never follows a link |
 | `seccomp-userns.LICENSE.txt` | the licence of that profile |
 | `seccomp-userns.json` | the seccomp profile a meeting bot's container runs under: Docker's default with one rule added, for the browser's sandbox |
+| `seccomp_flat.py` | that profile without Docker's conditions, for one architecture: the form a Kubernetes node's container runtime reads. Runs on its own: `python3 seccomp_flat.py flat <file> amd64` |
 | `userns.py` | takes away a process's ability to create user namespaces, for good |

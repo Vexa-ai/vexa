@@ -13,6 +13,7 @@ from vexa_meeting_api.bots.spawn import admission_queue
 from vexa_meeting_api.bots.spawn.errors import MaxBotsExceeded
 from vexa_meeting_api.bots.spawn.ports import MeetingRepo
 from vexa_meeting_api.bots.spawn.steps.spawn_request import SpawnRequest, may_queue
+from vexa_meeting_api.machinery.infra.logs import log_event
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,10 @@ async def ask_authority(repo: MeetingRepo, authority: Any, ask: SpawnRequest, *,
     decision = await authority.decide(request)
     refused = decision.enforced and not decision.allow
     if refused and not _waits_for_a_seat(decision, ask, reused, bot_context, cap):
+        # Its ceiling is its own: `bot_admission_decision` does not name it.
+        log_event("bot_start_refused_by_authority", audience="system", level="warning", span="bots.create",
+                  user_id=ask.user_id, fields={"reason": decision.reason, "decision_id": decision.decision_id,
+                                               "running": active, "cap": cap})
         raise ServiceAuthorityDenied(
             decision.reason, decision.decision_id,
             message=decision.message, action_url=decision.action_url)

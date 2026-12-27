@@ -44,7 +44,7 @@ and `record_voice_note` come from the meeting service. There are also four promp
 | `get_meeting` | `GET /meetings/{meeting_db_id}` — one meeting's status, times and how it ended |
 | `get_meeting_participants` | `GET /meetings/{platform}/{native}/participants` |
 | `delete_meeting` | `DELETE /meetings/{meeting_db_id}` — irreversible; needs `asked_by_a_human=true` |
-| `get_meeting_transcript` | `GET /transcripts/{platform}/{native}` — one page of at most 200 segments, with `next_index` and `complete`; a partial page carries a `note`. Call again with `since_index` set to `next_index` until `complete` is true |
+| `get_meeting_transcript` | `GET /transcripts/{platform}/{native}` — one page of at most 200 segments, with `next_index` and `complete`; a partial page carries a `note`. Call again with `since_index` set to `next_index` until `complete` is true. In a running meeting `next_index` stops at the first line still being spoken (`completed: false`), which comes again with its final words |
 | `list_recordings` | `GET /recordings` |
 | `get_recording` | `GET /recordings/{recording_id}` |
 | `record_voice_note` | `POST /voice-notes/recorder` — answers `ui_action: open_voice_note`, for a client that can record; records nothing itself |

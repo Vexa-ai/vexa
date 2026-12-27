@@ -277,17 +277,22 @@ CREATE FUNCTION core_release_stage(n uuid) RETURNS text LANGUAGE sql STABLE SECU
 
 -- One row for each strict type and refusing kind of the release: how many live records there are, and which do not fit. What the release writes
 -- itself is not counted. The kind goes into record_head as a value: as a condition of a join it would read every record that has no head yet.
+-- The records are those of core_release_ready, and what it asked is not asked again: before a setup is landed it leaves a kind refusing only when
+-- core_release_waits found no record that the kind refuses, so here only the type is left to ask (shown). It does not ask that of a setup in
+-- force, nor of a record written once: for those the kind is asked here.
 CREATE FUNCTION core_release_fit(recs public.core_release_record[]) RETURNS TABLE (kind text, records bigint, misfits jsonb) LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
   WITH d AS MATERIALIZED (
-    SELECT r.body->>'name' AS kind, (jsonb_agg(r.body) FILTER (WHERE r.body->>'kind' = 'Type'))->0 AS t, (jsonb_agg(r.body) FILTER (WHERE r.body->>'kind' = 'Kind'))->0 AS k
+    SELECT r.body->>'name' AS kind, (jsonb_agg(r.body) FILTER (WHERE r.body->>'kind' = 'Type'))->0 AS t, (jsonb_agg(r.body) FILTER (WHERE r.body->>'kind' = 'Kind'))->0 AS k,
+           (array_agg(r.once IS NOT TRUE) FILTER (WHERE r.body->>'kind' = 'Kind'))[1] AND NOT EXISTS (SELECT 1 FROM public.landed l
+              WHERE l.setup = (SELECT s.id FROM unnest(recs) s WHERE s.body->>'kind' = 'Setup' LIMIT 1) AND l.scope = '00000000-0000-0000-0000-000000000001') AS shown
       FROM unnest(recs) r WHERE r.body->>'name' IS NOT NULL AND ((r.body->>'kind' = 'Type' AND r.body->'strict' = 'true') OR (r.body->>'kind' = 'Kind' AND r.body->>'mode' = 'refuse' AND r.body->>'shape' = 'Kind/2'))
      GROUP BY 1),
   mine AS MATERIALIZED (SELECT r.id FROM unnest(recs) r),
-  x AS MATERIALIZED (SELECT d.kind, d.t, d.k, n.id, public.b2_json(n.body) AS b FROM d CROSS JOIN LATERAL (SELECT r.node FROM public.record_head r WHERE r.kind = d.kind OFFSET 0) h JOIN public.node n ON n.id = h.node
+  x AS MATERIALIZED (SELECT d.kind, d.t, CASE WHEN d.shown THEN NULL ELSE d.k END AS k, n.id, n.body FROM d CROSS JOIN LATERAL (SELECT r.node FROM public.record_head r WHERE r.kind = d.kind OFFSET 0) h JOIN public.node n ON n.id = h.node
                       WHERE NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = n.id) AND n.id NOT IN (SELECT mine.id FROM mine)
                         AND public.core_may_see(n.id) AND public.core_release_stage(n.id) IS NULL OFFSET 0),
-  m AS MATERIALIZED (SELECT x.kind, x.id, public.core_release_misses(x.b, x.t, x.k) AS why FROM x)
+  m AS MATERIALIZED (SELECT x.kind, x.id, CASE WHEN x.t IS NOT NULL OR x.k IS NOT NULL THEN public.core_release_misses(public.b2_json(x.body), x.t, x.k) END AS why FROM x)
   SELECT d.kind, count(m.id), coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'why', to_jsonb(m.why[1:5])) ORDER BY m.id) FILTER (WHERE cardinality(m.why) > 0), '[]')
     FROM d LEFT JOIN m ON m.kind = d.kind GROUP BY d.kind $$;
 

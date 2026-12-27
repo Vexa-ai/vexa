@@ -5,15 +5,17 @@
 -- revision, never under an automation's cause.
 SET ROLE core_owner;
 
--- Each tool the caller may see, with its setup, both ends judged in one core_access call. It starts from the setups, those landed on the
--- caller's side and the operator's own, and goes to their tools: what else a brain holds costs nothing here. The heads of setups,
--- collections and tools are read once (hd): a record without a head whose text the kind index cannot read is read once, not for each id.
+-- Each tool the caller may see, with its setup, both ends judged in one core_access call. It starts from the tools, goes to the setups and
+-- collections that hold one, and keeps those landed on the caller's side and the operator's own: what else a brain holds costs nothing here.
+-- A brain keeps every version of a setup, so the two lists are long. They are made first, as arrays, and compared as sets: inside the query a
+-- plan only guesses how long they are, and may then compare them row by row. The heads are read once: a record without a head whose text the
+-- kind index cannot read is read once, not for each id.
 CREATE FUNCTION core_declared(sh uuid)
 RETURNS TABLE (tid uuid, body text, rev int, sid uuid, shared boolean, tv boolean, landed_seq bigint, sv boolean)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off SET plan_cache_mode = force_generic_plan AS $$
 #variable_conflict use_column
 DECLARE me uuid := nullif(current_setting('core.caller', true), '')::uuid;
-        g uuid[]; ops uuid[] := CASE WHEN public.core_is_operator_scope(me) THEN   -- under an automation's cause no writer is the operator (core_is_operator)
+        g uuid[]; tools uuid[]; hold uuid[]; ops uuid[] := CASE WHEN public.core_is_operator_scope(me) THEN   -- under an automation's cause no writer is the operator (core_is_operator)
                              ARRAY(SELECT public.core_operator_walk(NULL)   -- live member links only, as core_operator_member: an ended group on the path counts for no one
                              UNION SELECT public.core_operator() WHERE NOT public.core_operator_remains(NULL))   -- no person in the group (or no group): the operator alone (core_operator_member)
                              ELSE '{}'::uuid[] END;
@@ -21,17 +23,20 @@ BEGIN
   IF me IS NULL OR public.core_caller_ended() THEN RETURN; END IF;
   g := ARRAY(SELECT me UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = me AND c.kind = 1
              UNION ALL SELECT '00000000-0000-0000-0000-000000000001'::uuid);
+  -- the tools, and of the setups and collections those that hold one
+  SELECT array_agg(h.node) FILTER (WHERE h.kind = 'Tool'), array_agg(h.node) FILTER (WHERE h.kind <> 'Tool') INTO tools, hold
+    FROM public.record_head h WHERE h.kind IN ('Setup', 'Collection', 'Tool');
+  hold := ARRAY(SELECT f.dst FROM unnest(tools) t(id), LATERAL (SELECT l.dst FROM public.link l WHERE l.src = t.id AND l.kind = 5 OFFSET 0) f
+                INTERSECT SELECT unnest(hold));
   RETURN QUERY
     WITH lg AS MATERIALIZED (                                                                  -- landed on the caller's side: the current version only
       SELECT x.src, x.dst, x.seq FROM unnest(g) AS m(id) JOIN public.link x ON x.src = m.id AND x.kind = 110
        WHERE EXISTS (SELECT 1 FROM public.landed d WHERE d.scope = x.src AND d.setup = x.dst)),
-    hd AS MATERIALIZED (SELECT h.node, h.kind FROM public.record_head h WHERE h.kind IN ('Setup', 'Collection', 'Tool')),
     s AS MATERIALIZED (
-      SELECT hd.node AS sid FROM hd WHERE hd.node IN (SELECT lg.dst FROM lg) AND hd.kind IN ('Setup', 'Collection')
+      (SELECT lg.dst AS sid FROM lg INTERSECT SELECT unnest(hold))
       UNION
-      SELECT o.id FROM (SELECT n.id, public.b2_json(n.body) AS j FROM hd JOIN public.node n ON n.id = hd.node   -- an operator's, unless superseded on the caller's side
-                         WHERE hd.kind IN ('Setup', 'Collection') AND n.by = ANY (ops)
-                           AND EXISTS (SELECT 1 FROM public.link l JOIN hd t ON t.node = l.src AND t.kind = 'Tool' WHERE l.dst = n.id AND l.kind = 5) OFFSET 0) o
+      SELECT o.id FROM (SELECT n.id, public.b2_json(n.body) AS j FROM unnest(hold) u(id) JOIN public.node n ON n.id = u.id   -- an operator's, unless superseded on the caller's side
+                         WHERE n.by = ANY (ops) OFFSET 0) o
        WHERE NOT EXISTS (
                 SELECT 1 FROM public.landed d
                  WHERE d.scope = ANY (g) AND d.setup <> o.id AND d.name = o.j->>'name'
@@ -41,8 +46,9 @@ BEGIN
     k AS MATERIALIZED (
       SELECT t.id AS tid, t.by AS tby, sn.id AS sid, sn.by AS sby
         FROM s JOIN public.node sn ON sn.id = s.sid JOIN public.link l ON l.dst = s.sid AND l.kind = 5
-             JOIN hd h ON h.node = l.src AND h.kind = 'Tool' JOIN public.node t ON t.id = h.node
-       WHERE NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = t.id)                  -- ended: the Tool
+             JOIN public.node t ON t.id = l.src
+       WHERE (l.src IN (SELECT unnest(tools))) IS TRUE   -- IS TRUE: looked up in a hash of the tools, never a join
+         AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = t.id)                  -- ended: the Tool
          AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = sn.id)),               -- ended: its Setup or Collection
     a AS MATERIALIZED (
       SELECT v.id, v.chg FROM public.core_access(ARRAY(SELECT k.tid FROM k UNION SELECT k.sid FROM k UNION SELECT lg.src FROM lg
@@ -64,28 +70,40 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   WITH ops AS MATERIALIZED (   -- core_declared's own: the operator's group's live members, or the operator alone while it has no person
     SELECT x.id FROM (SELECT public.core_operator_walk(NULL) AS id
                       UNION SELECT public.core_operator() WHERE NOT public.core_operator_remains(NULL)) x
-     WHERE x.id IS NOT NULL AND public.core_is_operator_scope(nullif(current_setting('core.caller', true), '')::uuid))
-  SELECT t.id, t.body, t.rev, s.id, min(g.seq), coalesce(t.by IN (SELECT ops.id FROM ops), false)
-    FROM public.link g JOIN public.landed d ON d.scope = g.src AND d.setup = g.dst   -- the current version on that scope only
-    JOIN public.node s ON s.id = g.dst JOIN public.link l ON l.dst = s.id AND l.kind = 5 JOIN public.node t ON t.id = l.src
-   WHERE g.kind = 110 AND g.src = ANY (public.core_groups())   -- the caller, its groups and "all"; none once it has ended
-     AND (EXISTS (SELECT 1 FROM public.record_head h WHERE h.node = l.src AND h.kind = 'Tool')          -- the head first; the body only
-          OR (NOT EXISTS (SELECT 1 FROM public.record_head h WHERE h.node = l.src) AND public.core_kind_of(l.src) = 'Tool'))   -- of a record with none
-     AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = t.id)
-     AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = s.id)
-   GROUP BY t.id, t.body, t.rev, s.id, t.by
+     WHERE x.id IS NOT NULL AND public.core_is_operator_scope(nullif(current_setting('core.caller', true), '')::uuid)),
+  ls AS MATERIALIZED (   -- the setups in force on the caller, its groups and "all", the current version on each scope only; none once it has ended
+    SELECT g.dst AS sid, min(g.seq) AS seq FROM public.link g JOIN public.landed d ON d.scope = g.src AND d.setup = g.dst
+     WHERE g.kind = 110 AND g.src = ANY (public.core_groups()) AND NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = g.dst)
+     GROUP BY g.dst),
+  k AS MATERIALIZED (   -- their tools, from the heads of kind Tool: a setup may hold very many records that are no tool
+    SELECT h.node AS tid, f.dst AS sid
+      FROM public.node_head h, LATERAL (SELECT l.dst FROM public.link l WHERE l.src = h.node AND l.kind = 5 OFFSET 0) f
+     WHERE h.kind = 'Tool' AND f.dst IN (SELECT ls.sid FROM ls)   -- OFFSET 0: from each tool to its setups, never from a setup to all it holds
+    UNION ALL   -- a record without a head, by its body: only until the heads are filled
+    SELECT l.src, l.dst FROM ls JOIN public.link l ON l.dst = ls.sid AND l.kind = 5
+     WHERE NOT (SELECT public.core_heads_filled()) AND NOT EXISTS (SELECT 1 FROM public.node_head h WHERE h.node = l.src)
+       AND public.core_kind_of(l.src) = 'Tool')
+  SELECT t.id, t.body, t.rev, ls.sid, ls.seq, coalesce(t.by IN (SELECT ops.id FROM ops), false)
+    FROM k JOIN ls ON ls.sid = k.sid JOIN public.node t ON t.id = k.tid
+   WHERE NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = t.id)
 $$;
 
 -- Could the window [lo, hi) of the change stream have changed anyone's list? The change listener asks once a tick, with no caller, and only
 -- then are the lists made again. What can: a Tool, Setup or Collection edited, ended or brought back, a membership, a landing, and a filing
 -- or a grant on a Tool or Setup or on something that holds one. Clocks that write no fact are the API's to watch.
+-- What holds one is found once for the whole window, not once for each grant: from every Tool and Setup up to what they are in (h). A Tool or
+-- a Setup is any record whose text holds the word, as the two indexes on the text have it: a record that only mentions it says yes too.
 CREATE FUNCTION core_tools_moved(lo numeric, hi numeric) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET jit = off AS $$
   WITH f AS MATERIALIZED (
     SELECT f.node, f.body->>'op' AS op, f.body->>'kind' AS k, f.body->>'side' AS side,
            CASE WHEN f.body->>'op' = 'node.edit' THEN f.body->>'prev' END AS prev
       FROM public.fact f
-     WHERE lo IS NOT NULL AND hi IS NOT NULL AND f.tx >= lo::text::xid8 AND f.tx < hi::text::xid8 AND f.source = 'core')
+     WHERE lo IS NOT NULL AND hi IS NOT NULL AND f.tx >= lo::text::xid8 AND f.tx < hi::text::xid8 AND f.source = 'core'),
+  h AS MATERIALIZED (   -- what was filed or granted and has something in it
+    SELECT DISTINCT f.node FROM f
+     WHERE ((f.k = '5' AND f.side = 'src') OR (f.k IN ('2', '3') AND f.side = 'dst'))
+       AND EXISTS (SELECT 1 FROM public.closure c WHERE c.anc = f.node AND c.kind = 5))
   SELECT EXISTS (
     SELECT 1 FROM f LEFT JOIN public.node n ON n.id = f.node
      WHERE f.k IN ('1', '110')
@@ -95,10 +113,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET j
         OR (f.op IN ('node.end', 'node.unend')
             AND (n.body LIKE '%"Tool"%' OR n.body LIKE '%"Setup"%' OR n.body LIKE '%"Collection"%'))
         OR (((f.k = '5' AND f.side = 'src') OR (f.k IN ('2', '3') AND f.side = 'dst'))
-            AND (n.body LIKE '%"Tool"%' OR n.body LIKE '%"Setup"%'
-                 OR EXISTS (SELECT 1 FROM (SELECT t.id FROM public.node t WHERE t.body LIKE '%"Tool"%'
-                                           UNION ALL SELECT t.id FROM public.node t WHERE t.body LIKE '%"Setup"%' OFFSET 0) t
-                             WHERE EXISTS (SELECT 1 FROM public.closure c WHERE c.node = t.id AND c.kind = 5 AND c.anc = f.node)))))
+            AND (n.body LIKE '%"Tool"%' OR n.body LIKE '%"Setup"%')))
+    OR (EXISTS (SELECT 1 FROM h) AND EXISTS (   -- one join of two lists; OFFSET 0: from each Tool or Setup up, never from a collection to all it holds
+          SELECT h.node FROM h
+          INTERSECT
+          SELECT up.anc FROM (SELECT t.id FROM public.node t WHERE t.body LIKE '%"Tool"%'
+                              UNION ALL SELECT t.id FROM public.node t WHERE t.body LIKE '%"Setup"%') t,
+                 LATERAL (SELECT c.anc FROM public.closure c WHERE c.node = t.id AND c.kind = 5 OFFSET 0) up))
 $$;
 
 -- ---- Vouching: a mark an operator makes on purpose for one revision; any later save clears it

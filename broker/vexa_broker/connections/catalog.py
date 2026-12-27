@@ -101,10 +101,11 @@ _HTTPS = re.compile(r"https://(?P<host>[a-z0-9.-]{1,253})(/[A-Za-z0-9_./~-]{0,25
 _SCOPE = re.compile(r"[A-Za-z0-9:/._-]{1,200}")
 #: the authorize parameters the engine sets itself; `params` may not name one
 OAUTH2_OWN = {"client_id", "redirect_uri", "response_type", "scope", "state", "code_challenge", "code_challenge_method"}
-CALL_KEYS = {"method", "path", "args", "money", "stream", "open", "fixed", "needs", "cap", "keep", "form", "answer", "types", "max_bytes", "bind",
-             "body", "query"}
+CALL_KEYS = {"method", "path", "args", "money", "stream", "open", "first", "fixed", "needs", "cap", "keep", "form", "answer", "types", "max_bytes",
+             "bind", "body", "query"}
 COMPOSE_ARGS = frozenset({"to", "cc", "subject", "body", "thread", "in_reply_to", "references"})
 COMPOSE_NEEDS = frozenset({"to", "body"})
+_POINTER = re.compile(r"(/[A-Za-z0-9_-]{1,64}){1,8}")
 _PLACE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_.-]{0,63})\}")
 _HOOK_PLACES = ("hook.url", "hook.token")
 _TKEY = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}")
@@ -574,7 +575,7 @@ def _bytes_fields(c, calls) -> str:
         return "call answer"
     if c.get("answer") != "bytes":
         return "call answer" if {"types", "max_bytes", "bind"} & set(c) else ""
-    if {"keep", "form", "stream", "open"} & set(c) or not {"types", "max_bytes"} <= set(c):
+    if {"keep", "form", "stream", "open", "first"} & set(c) or not {"types", "max_bytes"} <= set(c):
         return "call answer"
     t = c["types"]
     if not isinstance(t, list) or not 1 <= len(t) <= 16 or len(set(map(str, t))) != len(t) \
@@ -753,6 +754,21 @@ def _call_flags_why(c: dict) -> str:
             return "call open"
     elif "open" in c:
         return "call open"
+    return _call_first_why(c)
+
+
+def _call_first_why(c: dict) -> str:
+    """what the answer to a stream call's opening message must hold (calls/feed.py): pairs of a pointer and a value"""
+    if "first" not in c:
+        return ""
+    first = c["first"]
+    if c.get("stream") is not True or not isinstance(first, list) or not 1 <= len(first) <= 8:
+        return "call first"
+    for pair in first:
+        if not isinstance(pair, list) or len(pair) != 2 or not isinstance(pair[0], str) or not _POINTER.fullmatch(pair[0]) \
+                or not isinstance(pair[1], (str, int, bool)) or len(str(pair[1])) > 256 \
+                or (isinstance(pair[1], str) and not set(_PLACE.findall(pair[1])) <= set(c.get("args") or [])):
+            return "call first"
     return ""
 
 

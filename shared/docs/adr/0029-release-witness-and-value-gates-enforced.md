@@ -4,8 +4,11 @@
 (a rule that isn't enforced is a comment), **D9/D10/D15** and the ship-bar guarantee lines **7**
 and **8** · flips those enforcement-map rows from **TO BUILD** to **have (CI)**
 
-> **The value gate is superseded, 2026-12-23:** a release needs `gates`, `security` and `sign-off` green on its own commit
+> **The value gate is superseded, 2026-12-23:** a release needs the full run, `security` and `sign-off` green on its own commit
 > (`shared/checks/release/release-checks-gate.mjs`), not a run per pull request. The witness gate stands ([Delivery](../docs/governance/delivery.mdx)).
+
+> **Line 7 is amended, 2026-12-27:** a version no person has tried may go out with a named run in place of the signature. Its public page
+> then says so in its first line ([the receipts](../releases/README.md#a-named-run)).
 
 ## Context
 

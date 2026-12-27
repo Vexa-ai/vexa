@@ -309,3 +309,47 @@ async def test_a_lock_whose_answer_was_lost_drops_its_connection(fault):
     with pytest.raises(type(fault)):
         await lock.try_lock(sweep_lock_key("webhook-drain"))
     assert done == ["invalidate", "close"]
+
+
+@pytest.mark.parametrize("fault", [None, ConnectionError("gone"), asyncio.CancelledError()])
+async def test_a_transaction_lock_ends_with_its_transaction(fault):
+    """It is never given back by a statement of its own, which a pooler could answer on another connection; a
+    transaction that does not end takes its connection with it."""
+    pytest.importorskip("sqlalchemy")
+    from vexa_meeting_api.machinery.infra.single_flight import PgTransactionLock
+
+    done: list[str] = []
+
+    class _Result:
+        def scalar(self):
+            return True
+
+    class _Conn:
+        async def execute(self, stmt, *a, **k):
+            done.append(str(stmt))
+            return _Result()
+
+        async def rollback(self):
+            done.append("rollback")
+            if fault is not None:
+                raise fault
+
+        async def invalidate(self):
+            done.append("invalidate")
+
+        async def close(self):
+            done.append("close")
+
+    class _Engine:
+        async def connect(self):
+            return _Conn()
+
+    lock = PgTransactionLock(types.SimpleNamespace(kw={"bind": _Engine()}))
+    assert await lock.try_lock(5) is True
+    if isinstance(fault, asyncio.CancelledError):
+        with pytest.raises(asyncio.CancelledError):
+            await lock.unlock(5)
+    else:
+        await lock.unlock(5)
+    assert done == ["SELECT pg_try_advisory_xact_lock(cast(:key as bigint))", "rollback",
+                    *(["invalidate"] if fault is not None else []), "close"]

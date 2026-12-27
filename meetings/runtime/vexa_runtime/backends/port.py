@@ -68,6 +68,17 @@ class TellsOomKill(Protocol):
 
 
 @runtime_checkable
+class TellsSeccompProfile(Protocol):
+    """What a backend adds to say which seccomp profile a workload is started with, as far as the runtime knows it."""
+
+    def seccomp_profile_state(self, runnable: Runnable) -> str:
+        """``configured``: the start names a profile. ``unreadable``: the runtime's own profile file could
+        not be read, and the start names none. ``not configured``: no profile is set. ``inherited``: the
+        workload keeps whatever the runtime's own process runs under."""
+        ...
+
+
+@runtime_checkable
 class FindsWorkloads(Protocol):
     """What a backend adds when it can find a workload it spawned by its id alone (docker, k8s)."""
 

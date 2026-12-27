@@ -6,8 +6,13 @@ One request to the brain, and its answer in words.
 
 An install that a person has looked at must do what was looked at: `try` prints a digest, and `install --digest` writes that or nothing.
 Without a digest nobody has looked, and the whole judgment is the brain's own, made in the transaction that writes. So an install is one
-call that names every kind of change but one: records people have that would not fit. When there are such records, or something is in the
-way, the brain writes nothing, and the install looks, says all of it, and then writes by digest or refuses.
+request, and it is written by that request or not at all. It names every kind of change but misfits: records people have that do not fit.
+The brain stops at them when one would be marked, or when anything would change and more than a tenth of a kind's records do not fit;
+those that an erase left and that nobody may change count in that tenth.
+
+Only an install that the brain refused so, or for something in its way, goes on: it looks and says all of it. With anything in the way, or
+with a kind past that tenth that `--accept-misfits` does not name, it ends there and nothing is written. Otherwise it writes what it has
+just looked at, by digest.
 
 ```
 look          {"releases": [...], "dry_run": true}                                  ->  what would change     digest 41c0...

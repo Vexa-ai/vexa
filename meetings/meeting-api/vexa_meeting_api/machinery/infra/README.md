@@ -13,7 +13,7 @@ what it logs is masked in `doors/outbound`.
 | `metrics.py` | the metric families of bot launches, hot bot rollouts and the read log, and the calls that count |
 | `env_flags.py` | a boolean flag read so that an empty value never inverts its default |
 | `removed_config.py` | retired keys, named at boot while one is still set |
-| `single_flight.py` | one runner per interval across replicas, and the `AdvisoryLock` port |
+| `single_flight.py` | one runner per interval across replicas, the `AdvisoryLock` port, and its two locks on Postgres: of the connection for a loop, of a transaction for a few seconds |
 | `config.v1.json` | the declaration of every setting this service reads |
 | `declared_settings.py` | the shared check of that declaration at boot, the state of each optional part, and how one setting is read |
 | `features.py` | which optional features this deployment has switched on |

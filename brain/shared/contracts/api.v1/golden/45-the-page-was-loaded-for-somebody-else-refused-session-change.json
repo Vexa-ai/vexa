@@ -1,0 +1,21 @@
+{
+ "face": "http",
+ "title": "the page was loaded for somebody else: refused, session_changed",
+ "door": "POST /v1/node",
+ "request": {
+  "method": "POST",
+  "path": "/v1/node",
+  "body": {
+   "body": {
+    "kind": "Item",
+    "title": "from a page"
+   },
+   "expect": "8c5b0e1d-2f47-4a96-b3d8-61e9a4c07f25"
+  }
+ },
+ "status": 409,
+ "response": {
+  "error": "somebody else is signed in now: load the page again",
+  "reason": "session_changed"
+ }
+}

@@ -3,9 +3,12 @@
 --   core_apply(releases, looked_at, only_try, only_these)
 --
 -- It looks (only_try), or writes what was looked at (looked_at: the digest of that answer), or writes if nothing but the kinds of change
--- named would happen (only_these: new, changed, gone, gains, loses, misfits). A look writes everything and takes it back, so what the write would
+-- named would happen (only_these: new, changed, gone, gains, loses, misfits). Misfits are those that would be marked, and, when anything would
+-- change, those of a kind that more than a tenth of its records do not fit, the ones an erase left that nobody may mark too: `fit` counts them, so
+-- a write in one call stops where a person who had read `fit` would be asked. A look writes everything and takes it back, so what the write would
 -- meet, the look meets too. The answer:
 --   changes      [{package, key, change}]        new, changed or gone
+--                a key may stand for a record that the release does not name: one that goes, or one that others filed in a setup that waited
 --   access       [{who, may, record, moves}]     who gains or loses see, change or member
 --   fit          [{kind, records, misfits, why}] the records people have, against the kinds the releases describe
 --   marked       [{package, record, stage, why}] the records of others that are moved one stage on, below
@@ -139,8 +142,9 @@ BEGIN
 END$$;
 
 -- ---- What the last release had, and this one has not
--- Links that end, [{"src", "dst", "kind"}]: a membership its identity had, everyone's sight of a record it made public, and everyone's sight of
--- the replaced release itself (never of the one this release is kept against).
+-- Links that end, [{"src", "dst", "kind"}]: a membership its identity had, a right one of its Groups had on one of its Collections (the list
+-- `rights`), everyone's sight of a record it made public, and everyone's sight of the replaced release itself (never of the one this release is
+-- kept against).
 CREATE FUNCTION core_release_dropped(me uuid, pkg text, ver text, release jsonb) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
   WITH i AS (SELECT public.core_release_body(me, 'installed:' || lower(pkg))->>'release' AS r),
@@ -149,6 +153,9 @@ SET search_path = pg_catalog, pg_temp AS $$
     SELECT public.core_release_at(me, m->>0, NULL) AS src, public.core_release_at(me, m->>1, NULL) AS dst, 1 AS kind
       FROM o, jsonb_array_elements(CASE WHEN jsonb_typeof(o.b->'members') = 'array' THEN o.b->'members' ELSE '[]' END) m
      WHERE NOT coalesce(release->'members' @> jsonb_build_array(m), false)
+    UNION ALL SELECT public.core_release_at(me, m->>0, NULL), public.core_release_at(me, m->>1, NULL), CASE m->>2 WHEN 'see' THEN 2 WHEN 'change' THEN 3 END
+      FROM o, jsonb_array_elements(CASE WHEN jsonb_typeof(o.b->'rights') = 'array' THEN o.b->'rights' ELSE '[]' END) m
+     WHERE NOT coalesce(release->'rights' @> jsonb_build_array(m), false)
     UNION ALL SELECT '00000000-0000-0000-0000-000000000001', public.core_release_at(me, p, NULL), 2
       FROM o, jsonb_array_elements_text(CASE WHEN jsonb_typeof(o.b->'public') = 'array' THEN o.b->'public' ELSE '[]' END) p
      WHERE NOT coalesce(release->'public' ? p, false)
@@ -193,14 +200,15 @@ SET search_path = pg_catalog, pg_temp AS $$
 CREATE FUNCTION core_release_marks(recs public.core_release_record[], fit jsonb, rname text) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp SET jit = off AS $$
   WITH s AS (SELECT l.code FROM public.core_link_names() l WHERE l.name = 'Supersedes'),
-  x AS MATERIALIZED (SELECT n.id, public.core_release_stage(n.id) AS stage FROM (SELECT DISTINCT r.body->>'name' AS kind FROM unnest(recs) r WHERE r.body->>'kind' = 'Type') t
-                      CROSS JOIN LATERAL (SELECT r.node FROM public.record_head r WHERE r.kind = t.kind OFFSET 0) h JOIN public.node n ON n.id = h.node
-                      WHERE public.core_may_see(n.id) AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = n.id)),
+  -- the stage first: nearly every record has none, and then nothing else of it is read
+  q AS MATERIALIZED (SELECT h.node AS id, public.core_release_stage(h.node) AS stage FROM (SELECT DISTINCT r.body->>'name' AS kind FROM unnest(recs) r WHERE r.body->>'kind' = 'Type') t
+                      CROSS JOIN LATERAL (SELECT r.node FROM public.record_head r WHERE r.kind = t.kind OFFSET 0) h),
+  x AS MATERIALIZED (SELECT q.id, q.stage FROM q WHERE q.stage IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = q.id) AND public.core_may_see(q.id)),
   m AS (
     SELECT (w->>'id')::uuid AS id, 'substrate' AS stage, (SELECT jsonb_agg(left(y, 300)) FROM jsonb_array_elements_text(w->'why') y) AS why,
            format('install: %s does not fit %s', f->>'kind', rname) AS source FROM jsonb_array_elements(fit) f, jsonb_array_elements(f->'misfits') w
-    UNION ALL SELECT x.id, 'elaborated', (SELECT jsonb_agg('superseded by ' || q.src) FROM (SELECT l.src FROM public.link l, s WHERE l.dst = x.id AND l.kind = s.code
-                      AND public.core_may_see(l.src) AND public.core_release_stage(l.src) IS NULL ORDER BY l.src LIMIT 5) q), 'install: rebuilt, ' || rname FROM x WHERE x.stage = 'substrate'
+    UNION ALL SELECT x.id, 'elaborated', (SELECT jsonb_agg('superseded by ' || y.src) FROM (SELECT l.src FROM public.link l, s WHERE l.dst = x.id AND l.kind = s.code
+                      AND public.core_may_see(l.src) AND public.core_release_stage(l.src) IS NULL ORDER BY l.src LIMIT 5) y), 'install: rebuilt, ' || rname FROM x WHERE x.stage = 'substrate'
     UNION ALL SELECT x.id, 'marked for deletion', '["nothing links to it but what superseded it"]', 'install: unread, ' || rname FROM x
      WHERE x.stage = 'elaborated' AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.dst = x.id AND l.kind >= 100
                                                      AND NOT EXISTS (SELECT 1 FROM public.link y, s WHERE y.dst = x.id AND y.src = l.src AND y.kind = s.code)))
@@ -369,13 +377,25 @@ SET search_path = pg_catalog, pg_temp SET jit = off AS $$
 
 CREATE FUNCTION core_release_uncounted(fit jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
   SELECT coalesce(jsonb_agg(f - 'records' ORDER BY o), '[]') FROM jsonb_array_elements(fit) WITH ORDINALITY x(f, o) $$;
+-- What changes, by key. A version whose setup stood here already and is not in force comes into force with everything that is filed in it, though
+-- not a letter of it changes: the landing takes every record filed there, whoever filed it and ended ones too. So each is said, those of the
+-- release as each is said of a version whose filings are new, and the others by the key they have in the caller's names, else by their id; of
+-- those the caller may not see, only how many there are.
 CREATE FUNCTION core_release_changes(pkg text, recs public.core_release_record[], p jsonb) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-  SELECT coalesce(jsonb_agg(jsonb_build_object('package', pkg, 'key', z.key, 'change', z.change) ORDER BY z.o, z.n), '[]') FROM (
+  WITH waits AS MATERIALIZED (SELECT DISTINCT l.src AS id FROM public.link l WHERE l.dst = (p->>'setup')::uuid AND l.kind = 5 AND (p->>'landing')::boolean
+                  AND EXISTS (SELECT 1 FROM jsonb_array_elements(p->'plan') s WHERE s->>'id' = p->>'setup' AND s->>'state' <> 'create')),
+  others AS MATERIALIZED (SELECT w.id, public.core_may_see(w.id) AS seen FROM waits w WHERE NOT EXISTS (SELECT 1 FROM unnest(recs) r WHERE r.id = w.id))
+  SELECT coalesce(jsonb_agg(jsonb_build_object('package', pkg, 'key', z.key, 'change', z.change) ORDER BY z.o, z.n, z.key), '[]') FROM (
     SELECT r.sent AS key, CASE WHEN e->>'state' = 'create' OR (e->>'unend')::boolean THEN 'new' ELSE 'changed' END AS change, 0 AS o, r.o AS n
       FROM jsonb_array_elements((p->'plan') || (p->'beside')) e JOIN unnest(recs) r ON r.id::text = e->>'id'
      WHERE e->>'state' <> 'same' OR (e->>'unend')::boolean OR e->'links' <> '[]' OR e->'grants' <> '[]'
-    UNION ALL SELECT coalesce(e->>'key', e->>'id'), 'gone', 1, n FROM jsonb_array_elements(p->'ended') WITH ORDINALITY x(e, n)) z $$;
+        OR r.id IN (SELECT w.id FROM waits w) OR (e->>'id' = p->>'setup' AND (p->>'landing')::boolean)
+    UNION ALL SELECT coalesce((SELECT f.body->>'key' FROM public.fact f WHERE f.node = x.id AND f.source = 'core' AND f.body->>'op' = 'node.create'
+                                  AND public.core_release_key(public.core_caller(), f.body->>'key') = x.id AND NOT EXISTS (SELECT 1 FROM unnest(recs) r WHERE r.sent = f.body->>'key') LIMIT 1), x.id::text),
+                     'changed', 1, 0 FROM others x WHERE x.seen
+    UNION ALL SELECT 'records filed in it that you may not see: ' || count(*), 'changed', 2, 0 FROM others x WHERE NOT x.seen HAVING count(*) > 0
+    UNION ALL SELECT coalesce(e->>'key', e->>'id'), 'gone', 3, n FROM jsonb_array_elements(p->'ended') WITH ORDINALITY x(e, n)) z $$;
 
 -- ---- The call
 CREATE FUNCTION core_apply(releases json, looked_at text DEFAULT NULL, only_try boolean DEFAULT false, only_these text[] DEFAULT NULL) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
@@ -395,11 +415,12 @@ BEGIN
   PERFORM public.core_release_shape(releases);
   heads := (SELECT jsonb_agg(jsonb_build_object('package', e->>'package', 'version', e->>'version', 'uses', coalesce(e->'uses', '{}'), 'source', e->'source', 'ends', json_array_length(e->'records') = 0) ORDER BY o)
               FROM json_array_elements(releases) WITH ORDINALITY j(e, o));                -- the request without its records
-  -- one at a time for each package, before any other lock; then one at a time for the names that are the whole brain's
-  FOR mgr IN SELECT e->>'package' FROM jsonb_array_elements(heads) e ORDER BY 1 LOOP
-    PERFORM pg_advisory_xact_lock(20261217, hashtext('apply:' || mgr));
-  END LOOP;
-  PERFORM pg_advisory_xact_lock(20261217, hashtext('apply'));
+  -- one call at a time in the whole brain, a look too, before any other lock; and none beside a write of core_apply_diff's of the same package.
+  -- A second one is told so at once: to wait here would hold its connection for as long as the first one runs
+  IF NOT pg_try_advisory_xact_lock(20261217, hashtext('apply')) OR EXISTS (
+       SELECT 1 FROM jsonb_array_elements(heads) e WHERE NOT pg_try_advisory_xact_lock(20261217, hashtext('apply:' || (e->>'package')))) THEN
+    RAISE EXCEPTION 'another release is being looked at or put in force: nothing was written, ask again when it is done' USING ERRCODE = '55P03', CONSTRAINT = 'apply_another_runs';
+  END IF;
   every := public.core_release_read(me, releases);
   SELECT x.sent INTO mgr FROM unnest(every) x WHERE (x.body->>'kind' = 'Setup' AND x.body->>'name' IS DISTINCT FROM heads->(x.rel - 1)->>'package')
      OR (x.body->>'kind' IN ('Installed', 'PackageRelease') AND x.body->>'package' IS DISTINCT FROM heads->(x.rel - 1)->>'package')
@@ -448,7 +469,9 @@ BEGIN
       marked := marked || coalesce((SELECT jsonb_agg(jsonb_build_object('package', r.pkg, 'record', m->'id', 'stage', m->'stage', 'why', m->'why') ORDER BY o) FROM jsonb_array_elements(p->'marks' || coalesce(p->'passed', '[]')) WITH ORDINALITY x(m, o)), '[]');
       -- not said, and part of the digest: the texts, the revisions they replace and every link. How many records a kind has is said and no
       -- part of it: a record saved meanwhile that fits changes nothing here
-      deeper := deeper || jsonb_build_object('plan', p || jsonb_build_object('fit', public.core_release_uncounted(p->'fit')), 'texts', (SELECT jsonb_agg(encode(sha256(convert_to(x.said, 'UTF8')), 'hex') ORDER BY x.o) FROM unnest(recs) x JOIN jsonb_array_elements((p->'plan') || (p->'beside')) e
+      -- And what is filed already in a setup that comes into force, whoever may see it: which records, and which revision of each
+      deeper := deeper || jsonb_build_object('filed', (SELECT jsonb_agg(DISTINCT jsonb_build_array(n.id, n.rev)) FROM public.link l JOIN public.node n ON n.id = l.src WHERE l.dst = (p->>'setup')::uuid AND l.kind = 5 AND (p->>'landing')::boolean),
+                                             'plan', p || jsonb_build_object('fit', public.core_release_uncounted(p->'fit')), 'texts', (SELECT jsonb_agg(encode(sha256(convert_to(x.said, 'UTF8')), 'hex') ORDER BY x.o) FROM unnest(recs) x JOIN jsonb_array_elements((p->'plan') || (p->'beside')) e
                                                                     ON e->>'id' = x.id::text AND e->>'state' IN ('create', 'edit')));
       CONTINUE WHEN jsonb_array_length(ways) > 0;                                      -- judged to the end, and written no further
       IF NOT locked AND (p->'plan' @? '$[*] ? (@.state != "same" || @.unend == true || @.links.size() > 0 || @.grants.size() > 0)' OR p->'beside' @? '$[*] ? (@.state != "same" || @.unend == true || @.links.size() > 0 || @.grants.size() > 0)'
@@ -484,7 +507,8 @@ BEGIN
       USING ERRCODE = '23514', CONSTRAINT = 'apply_in_the_way', DETAIL = answer::text;
   ELSIF only_these IS NOT NULL THEN
     kinds := ARRAY(SELECT DISTINCT k FROM (SELECT x->>'change' FROM jsonb_array_elements(changes) x UNION SELECT x->>'moves' FROM jsonb_array_elements(access) x
-                                           UNION SELECT 'misfits' WHERE marked @? '$[*] ? (@.stage != "passed by")') z(k) WHERE k <> ALL (only_these) ORDER BY 1);
+                                           UNION SELECT 'misfits' WHERE marked @? '$[*] ? (@.stage != "passed by")'
+                                              OR ((changes <> '[]' OR access <> '[]') AND EXISTS (SELECT 1 FROM jsonb_array_elements(fit) f WHERE (f->>'misfits')::bigint * 10 > (f->>'records')::bigint))) z(k) WHERE k <> ALL (only_these) ORDER BY 1);
     IF cardinality(kinds) > 0 THEN
       RAISE EXCEPTION 'more would happen than was named: %', array_to_string(kinds, ', ') USING ERRCODE = '23514', CONSTRAINT = 'apply_not_only_these', DETAIL = answer::text;
     END IF;

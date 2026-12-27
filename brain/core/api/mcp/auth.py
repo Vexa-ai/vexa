@@ -25,11 +25,12 @@ Who may connect: exactly who may sign in to the panel with the declared provider
 every refresh, so taking an address off BRAIN_GOOGLE_ALLOW cuts its connector at once. Which clients: redirect URIs on BRAIN_MCP_REDIRECTS
 (default Claude's two callbacks and ChatGPT's one) or a loopback http redirect (RFC 8252, a native client such as Claude Code). Tokens:
 HMAC seals with a key derived from the sign-in key (signin/config.py, k_mcp); ending every connector at once = a new BRAIN_MCP_EPOCH or a
-new key. Nothing here logs a code, state, token, cookie, secret or address.
+new key. Nothing here logs a code, state, token, cookie, secret or address; a refusal is logged by its fixed word (admit.say_refused).
 """
 
 import hashlib
 import hmac
+import html
 import json
 import re
 import secrets
@@ -38,6 +39,7 @@ import urllib.parse
 
 from core.api.mcp import auth_clients
 from core.api.mcp import auth_tokens
+from core.api.signin import admit
 from core.api.signin import config
 from core.api.signin import new_account
 from core.api.signin import pair
@@ -140,7 +142,9 @@ def body_of(h):
     return d if isinstance(d, dict) else None
 
 
-def oerr(h, status, code, why): return h.send(status, {"error": code, "error_description": why}, headers=JSON_HDR)
+def oerr(h, status, code, why):
+    admit.say_refused(code)
+    return h.send(status, {"error": code, "error_description": why}, headers=JSON_HDR)
 
 
 def register(cfg, h, q):
@@ -163,10 +167,14 @@ def register(cfg, h, q):
                         "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"], "scope": auth_tokens.SCOPE}, headers=JSON_HDR)
 
 
-def page(h, status, why):
-    body = ("<!doctype html><meta charset=utf-8><title>Connect</title><body style='font-family:system-ui;max-width:26rem;margin:4rem auto'>"
-            "<h1>We could not connect</h1><p>%s</p></body>" % why)
-    return h.send(status, raw=body.encode(), ctype="text/html; charset=utf-8", headers=session.OWN)
+def page(h, status, *text, title="We could not connect", links=(), more=()):
+    """a page of ours: a title, a paragraph for each text, and links [(address, words)]. Everything is escaped here, a link's address
+    whole, after it was put together: a local client's return address may hold quotes and tags"""
+    body = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'>"
+            "<title>Connect</title><body style='font-family:system-ui;max-width:26rem;margin:4rem auto;padding:0 1rem;overflow-wrap:anywhere'>"
+            "<h1>%s</h1>%s%s</body>" % (html.escape(title), "".join("<p>%s</p>" % html.escape(x) for x in text),
+                                        "".join('<p><a href="%s">%s</a></p>' % (html.escape(to), html.escape(x)) for to, x in links)))
+    return h.send(status, raw=body.encode(), ctype="text/html; charset=utf-8", headers=session.OWN + list(more))
 
 
 def back(redirect, params):
@@ -176,12 +184,15 @@ def back(redirect, params):
 def authorize(cfg, h, q):
     f = round_trip.first
     cl = auth_clients.client_of(cfg, f(q, "client_id"))
-    if not cl: return page(h, 400, "This connector is not registered here.")
+    if not cl: admit.say_refused(auth_clients.why_none(f(q, "client_id"))); return page(h, 400, "This connector is not registered here.")
     red = f(q, "redirect_uri") or (cl["r"][0] if len(cl["r"]) == 1 else None)
-    if not auth_clients.registered(red, cl["r"]): return page(h, 400, "The connector's return address does not match its registration.")
+    if not auth_clients.registered(red, cl["r"]):
+        admit.say_refused("return_address"); return page(h, 400, "The connector's return address does not match its registration.")
     st = f(q, "state")
-    def no(code, why): return h.send(302, raw=b"", ctype="text/plain", headers=session.OWN + [("Location", back(red, {"error": code,
-                                     "error_description": why, "state": st, "iss": cfg["issuer"]}))])
+    def no(code, why):
+        admit.say_refused(code)
+        return h.send(302, raw=b"", ctype="text/plain", headers=session.OWN + [("Location", back(red, {"error": code,
+                      "error_description": why, "state": st, "iss": cfg["issuer"]}))])
     if f(q, "response_type") != "code": return no("unsupported_response_type", "response_type=code")
     cc = f(q, "code_challenge")
     if f(q, "code_challenge_method") != "S256" or not isinstance(cc, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", cc):
@@ -213,26 +224,49 @@ def is_mine(q):
 
 def callback(h, q):
     """GET /api/auth/callback/google with a vxm_ state: the person is who Google says, admitted like the panel's sign-in; a code goes
-    to the client's own redirect"""
+    to the client's own redirect. A person who is not admitted reads why on a page of ours (not_admitted)"""
     cfg, f = auth_tokens.CFG, round_trip.first
     bad = session.strict(h)
     if bad: h.close_connection = True; return h.send(bad[0], {"error": bad[1]}, headers=session.OWN + [("Connection", "close")])
-    again = "The sign-in was not completed. Please start again from your connector."
     st = auth_tokens.unseal(cfg, "s", session.cookies(h).get(cfg["cookie"]) or "")
     gstate, code = f(q, "state"), f(q, "code")
-    if not st or not isinstance(st.get("s"), str) or not gstate or not hmac.compare_digest(st["s"], gstate): return done(cfg, h, page(h, 403, again))
-    if not auth_tokens.used_once(st["s"], st["x"]): return done(cfg, h, page(h, 403, again))
+    if not st or not isinstance(st.get("s"), str) or not gstate or not hmac.compare_digest(st["s"], gstate): return start_again(h, "too_late")
+    if not auth_tokens.used_once(st["s"], st["x"]): return start_again(h, "used_before")
     red = st.get("r")
     cl = auth_clients.client_of(cfg, st.get("c"))
-    if not cl or not auth_clients.registered(red, cl["r"]): return done(cfg, h, page(h, 403, again))
+    if not cl: return start_again(h, auth_clients.why_none(st.get("c")))
+    if not auth_clients.registered(red, cl["r"]): return start_again(h, "return_address")
     if f(q, "error") or not code:
+        admit.say_refused("cancelled")
         return done(cfg, h, redirect(h, back(red, {"error": "access_denied", "state": st.get("cs"), "iss": cfg["issuer"]})))
     person, addr, hd, k, mode, sub = new_account.google_person(config.CFG, code, st.get("v") or "", st.get("n") or "")
-    if not person: return done(cfg, h, redirect(h, back(red, {"error": "access_denied", "error_description": addr or "sign-in refused",
-                                                               "state": st.get("cs"), "iss": cfg["issuer"]})))
+    if not person: return not_admitted(cfg, h, st, addr or "sign-in refused", hd)
     c = auth_tokens.seal(cfg, "code", dict({"p": person, "e": addr, "hd": hd, "k": k, "c": st["c"], "r": red, "cc": st["cc"], "a": int(time.time()),
                                 "x": int(time.time()) + auth_tokens.CODE_SECONDS, "s": secrets.token_urlsafe(16)}, **who(mode, sub)))
     return done(cfg, h, redirect(h, back(red, {"code": c, "state": st.get("cs"), "iss": cfg["issuer"]})))
+
+
+def start_again(h, word):
+    admit.say_refused(word)
+    return page(h, 403, "The sign-in was not completed. Please start again from your connector.")
+
+
+def not_admitted(cfg, h, st, why, addr):
+    """the answer for a person the sign-in refused. addr: the address the provider has just proved, given only when it is not admitted. That
+    person reads a page of ours, the same whatever the reason and showing no address but this one, and chooses: another account (the
+    client's own request again) or back to the client, with the answer it always got. A list that cannot be read is a page too: busy, try
+    again. Any other refusal goes straight back to the client"""
+    def to_client(code): return back(st["r"], {"error": code, "error_description": why, "state": st.get("cs"), "iss": cfg["issuer"]})
+    again = back(cfg["issuer"] + "/authorize", {"response_type": "code", "client_id": st["c"], "redirect_uri": st["r"], "code_challenge": st["cc"],
+                                                "code_challenge_method": "S256", "state": st.get("cs")})
+    drop = [cookie(cfg, "", 0)]
+    if why == admit.BUSY:
+        return page(h, 503, why, title="Busy, try again", more=drop,
+                    links=[(again, "Try again"), (to_client("temporarily_unavailable"), "Go back to your assistant")])
+    if not addr: return done(cfg, h, redirect(h, to_client("access_denied")))
+    return page(h, 403, "You chose %s at %s. This Brain is not open to that account." % (addr, config.doors(config.CFG).name),
+                "If you have another account, you can choose it instead.", title="This account cannot open this Brain", more=drop,
+                links=[(again, "Choose another account"), (to_client("access_denied"), "Go back to your assistant")])
 
 
 def redirect(h, to): return (302, to)

@@ -78,6 +78,7 @@ CREATE FUNCTION b2_kind_bad(b jsonb) RETURNS text LANGUAGE sql IMMUTABLE AS $$
     WHEN b ? 'key' AND NOT (b->'fields') ? coalesce(b->'key'->>'field', '') THEN 'key names a declared field'
     WHEN EXISTS (SELECT 1 FROM jsonb_each(coalesce(b->'links', '{}')) x
                  WHERE x.key !~ '^[1-9][0-9]{2}$' OR x.key = '110' OR x.value->>'name' IS NULL) THEN 'links are codes 100-999 but 110, each named'
+    WHEN b ? 'other_links' AND b->'other_links' <> '"free"' THEN 'other_links is free, or not there'
   END $$;
 
 -- What one body misses against one Kind/2, as a list of type:F, max:F, value:F, required:F, move:F. old: the body before an edit, else NULL.
@@ -207,7 +208,8 @@ BEGIN
 END$$;
 CREATE TRIGGER b2_in AFTER INSERT ON link FOR EACH ROW EXECUTE FUNCTION b2_in();
 
--- A declared link (code 100 or more, but 110): the source's Kind/2 lists the code, and the target's kind is one it names.
+-- A declared link (code 100 or more, but 110): the source's Kind/2 lists the code, and the target's kind is one it names. A Kind/2 whose
+-- other_links are free leaves alone the codes it does not list.
 CREATE FUNCTION b2_link(s uuid, d uuid, code int) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE k text; dk text; r record; l jsonb;
@@ -220,6 +222,7 @@ BEGIN
              SELECT '00000000-0000-0000-0000-000000000001'::uuid
              UNION ALL SELECT c.anc FROM public.closure c WHERE c.node = s AND c.kind = 5) LOOP
     l := r.spec->'links'->(code::text);
+    CONTINUE WHEN l IS NULL AND r.spec->>'other_links' = 'free';
     CONTINUE WHEN l IS NOT NULL AND (NOT l ? 'to' OR coalesce(l->'to' @> to_jsonb(dk), false));
     IF r.mode = 'refuse' THEN
       RAISE EXCEPTION 'kind %: link % to a % is not declared for it in a scope this node is in', k, code, coalesce(dk, 'node')

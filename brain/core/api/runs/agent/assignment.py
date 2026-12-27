@@ -2,6 +2,7 @@
 from core.api.runs.agent_answers import record_ids
 from core.api.runs.agent.core_door import body, first
 from core.api.runs.agent.model_door import ListenerRefused
+from core.api.runs.agent.model_loop import ANSWER_MAX, TryAgain, as_shown, too_long
 
 
 class Assignment:
@@ -32,14 +33,16 @@ class Assignment:
 
     def validate(self, cursor, caller, ops, refs, results, filings=frozenset()):
         """Called by the core inside the write's transaction: refuse, and nothing is committed."""
-        if str(caller) != self.me or not self.ready() or len(results) != len(ops):
-            raise ListenerRefused("incomplete")
+        if str(caller) != self.me or len(results) != len(ops):
+            raise ListenerRefused("changed")
+        if not self.ready():
+            raise TryAgain("too_early", "Nothing was saved. Read the assigned job, its subject, the instruction and the rules first.")
         targets = self.effect_targets(ops, refs, results, filings)
         if not self.receipt:
             created = {str(item["id"]) for op, item in zip(ops, results, strict=True)
                        if op["op"] == "node" and not item.get("existing")}
             if not targets <= self.sources | created:
-                raise ListenerRefused("incomplete")
+                raise TryAgain("not_read", "Nothing was saved. Read each record you change or link with get_node first.")
         if self.job in targets and not self.receipt:
             raise ListenerRefused("changed")
         if self.receipt:
@@ -81,7 +84,7 @@ class Assignment:
         for key, rev in latest.items():
             node = self.agent.get(key)
             if node["id"] != key or node["rev"] < rev or not node.get("body") or node.get("body_next") or node.get("left_out"):
-                raise ListenerRefused("incomplete")
+                raise ListenerRefused("unseen_record")
         if not self.receipt and any(not item.get("existing") and not item.get("replayed") and
                (kind not in ("end","unend") or item.get(kind)) for kind,item,_ in self.effects):
             self.saved = True
@@ -93,28 +96,47 @@ class Assignment:
             fact, = page["facts"]
             if (page["id"] != str(item["node"]) or fact["id"] != item["id"]
                     or fact["source"] != op["source"] or body(fact) != op["body"]):
-                raise ListenerRefused("incomplete")
+                raise ListenerRefused("unseen_fact")
         elif kind in ("link", "unlink"):
             page = self.agent.call("get_node", id=item["src"], include="links", link_kind=item["kind"])
             found = any(x["dir"] == "out" and x["id"] == item["dst"] for x in page["links"])
             if (page.get("left_out") or page["id"] != item["src"] or found != (kind == "link")
                     or (not found and page.get("links_next"))):
-                raise ListenerRefused("incomplete")
+                raise ListenerRefused("unseen_link")
         elif kind in ("end", "unend"):
             if bool(self.agent.get(str(item["id"])).get("ended")) != (kind == "end"):
-                raise ListenerRefused("incomplete")
+                raise ListenerRefused("unseen_end")
         elif kind == "alias":
             if self.agent.call("get_node", key=item["alias"], include="body")["id"] != str(item["node"]):
-                raise ListenerRefused("incomplete")
+                raise ListenerRefused("unseen_name")
         else:
-            raise ListenerRefused("incomplete")
+            raise ListenerRefused("unseen_kind")
 
     def rpc(self, name=None, args=None):
-        """One MCP request of the model as the person: tools/list with no name, else one tool call."""
-        session = self.core.AGENT.session
-        message = {"jsonrpc":"2.0", "id":1, "method":"tools/list"}
+        """One MCP request of the model as the person: tools/list with no name, else one tool call.
+
+        An answer too long for the model is not shown to it, so what it was read for does not count as read. The job, its subject,
+        the instruction and the rules have no shorter form that counts: the task stops there.
+        """
         if name is None:
-            return self.core.mcp.handle(self.me, message, session=session)["result"]["tools"]
+            return self.core.mcp.handle(self.me, {"jsonrpc":"2.0", "id":1, "method":"tools/list"},
+                                        session=self.core.AGENT.session)["result"]["tools"]
+        needed = {self.job, self.about, self.instruction}
+        before = (self.read & needed, self.version)
+        self.effects = []
+        value = self.run(name, args)
+        size = len(as_shown(value))
+        if size <= ANSWER_MAX:
+            return value
+        if self.effects:
+            return {"status":f"{name} saved its change. Its answer, {size} characters, is too long to show. Read back what you need."}
+        if (self.read & needed, self.version) != before:
+            raise ListenerRefused("context_long")
+        raise TryAgain("answer_long", too_long(name, size))
+
+    def run(self, name, args):
+        """One tool call, checked and read back."""
+        session = self.core.AGENT.session
         held = self.held_back(name, args)
         if held:
             return held
@@ -122,24 +144,21 @@ class Assignment:
         summary = self.receipt_summary(args) if self.receipt else None
         if self.receipt and not self.core.mcp.declared(self.me)[name][0].get("vouched"):
             raise ListenerRefused("changed")
-        self.effects = []
-        message.update(method="tools/call", params={"name":name, "arguments":args})
+        message = {"jsonrpc":"2.0", "id":1, "method":"tools/call", "params":{"name":name, "arguments":args}}
         self.core.AGENT.validate_effects = self.validate
         try:
             reply = self.core.mcp.handle(self.me, message, session=session)["result"]
+        except TryAgain:
+            self.effects = []
+            self.failed = True
+            self.received = False
+            raise
         finally:
             del self.core.AGENT.validate_effects
         if reply["isError"] or args.get("dry_run"):
             self.failed = True
             self.received = False
-            refusal = reply.get("structuredContent") or {}
-            if refusal.get("reason") == "stale_revision":
-                return {"error":"No committed result: the record changed after it was read. Read it again with get_node "
-                                "and change only what the task needs.", "reason":"stale_revision"}
-            if refusal.get("reason") == "not_allowed":
-                return {"error":"No committed result: this call is not allowed for this caller as things stand.",
-                        "reason":"not_allowed"}
-            return {"error":"No committed result. Check the arguments and try again."}
+            return self.refused((reply.get("structuredContent") or {}).get("reason"))
         value = reply["structuredContent"]
         if self.effects:
             return self.settle(args, value, summary)
@@ -156,6 +175,16 @@ class Assignment:
             if key not in self.sources:
                 self.remember(key)
         return value
+
+    def refused(self, reason):
+        """What the model is told of a call the core refused: never the core's own words, which may name what the person may not see."""
+        if reason == "stale_revision":
+            return {"error":"No committed result: the record changed after it was read. Read it again with get_node "
+                            "and change only what the task needs.", "reason":"stale_revision"}
+        if reason == "not_allowed":
+            return {"error":"No committed result: this call is not allowed for this caller as things stand.",
+                    "reason":"not_allowed"}
+        return {"error":"No committed result. Check the arguments and try again."}
 
     def held_back(self, name, args):
         """What the model is told instead of a call that this run does not make now; None lets the call go on."""
@@ -175,7 +204,9 @@ class Assignment:
                 or args.get("job") != self.job or args.get("practice") != self.practice
                 or args.get("version") != self.version or self.saved == no_change
                 or (no_change and self.failed)):
-            raise ListenerRefused("incomplete")
+            raise TryAgain("receipt_wrong", "The receipt was not saved. It needs this job, its practice, the version the rules gave and a "
+                           "summary of at most 400 characters. The summary starts with \"No change: \" and a reason when, and only when, "
+                           "nothing was saved and no change failed.")
         if no_change:
             self.verify_unchanged()
         return summary
@@ -188,12 +219,12 @@ class Assignment:
         try:
             self.verify()
         except self.core.Fail as error:
-            raise ListenerRefused("incomplete") from error
+            raise ListenerRefused("unseen_change") from error
         if self.receipt:
             job = self.agent.get(self.job)
             if (job["rev"] != first(value)["rev"] or body(job).get("summary") != args["summary"]
                     or body(job).get("receipt") != args["receipt"]):
-                raise ListenerRefused("incomplete")
+                raise ListenerRefused("receipt_unseen")
             if not self.saved:
                 self.verify_unchanged()
             self.summary = summary
@@ -232,7 +263,7 @@ class Assignment:
                 continue
             node = self.agent.get(hit["id"])
             if node.get("left_out") or node.get("body_next"):
-                raise ListenerRefused("incomplete")
+                raise ListenerRefused("rules_cut")
             rule = body(node)
             if rule.get("kind") == self.policy["rule_kind"] and rule.get("state") == "in_use":
                 self.remember(hit["id"])

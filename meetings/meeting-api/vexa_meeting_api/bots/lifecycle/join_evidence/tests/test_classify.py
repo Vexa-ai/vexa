@@ -256,6 +256,19 @@ def test_a_password_the_room_did_not_take_is_the_callers_not_the_hosts():
     ) is JoinFailureAttribution.USER_ACTION
 
 
+@pytest.mark.parametrize("detail", [
+    "[Zoom Web] zoom_requires_rtms: Zoom refused the bot because it is automated; nobody in the meeting was asked to let it in",
+    "[Zoom Web] zoom_app_only: Zoom lets only its own app into this meeting",
+])
+def test_zoom_refusing_the_bot_is_the_platforms_refusal_whoever_names_it(detail):
+    """An older bot sends its evidence as a host's rejection, a sweep sends none: both read as the platform's."""
+    older = {"reason": "awaiting_admission_rejected", "attribution": "exogenous_platform", "source": "bot", "detail": detail}
+    for event in ({"completion_reason": "awaiting_admission_rejected", "reason": detail},
+                  {"completion_reason": "awaiting_admission_rejected", "reason": detail, "join_evidence": older}):
+        evidence = evidence_from_event(event, stage="joining")
+        assert (evidence["reason"], evidence["attribution"]) == ("platform_join_refused", "exogenous_platform")
+
+
 def test_platform_policy_refusal_is_exogenous_not_the_hosts_doing():
     assert attribute_join_failure(
         JoinFailureReason.AWAITING_ADMISSION_REJECTED,
@@ -625,7 +638,7 @@ _FIXTURES = [
         ["joining"],
         {"status": "failed", "exit_code": 1, "completion_reason": "awaiting_admission_rejected",
          "reason": "[Zoom Web] zoom_requires_rtms: meeting/account blocks automated browser joins"},
-        ("awaiting_admission_rejected", "exogenous_platform"),
+        ("platform_join_refused", "exogenous_platform"),
     ),
     (
         "teams-takes-no-anonymous-guests",

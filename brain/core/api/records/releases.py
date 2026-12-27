@@ -6,6 +6,10 @@ core/sql/packages/release.sql). Its answer, and what each of dry_run, digest and
 A look writes everything and takes it back, so what a write would be refused for, a look is refused for too. In the same transaction,
 before it is kept, the records that changed are judged by the checks every other write passes: a mapping or an automation the worker's
 checker refuses, a tool that could never run, a shared tool that gives access.
+
+It has a longer bound than any other request (time_bound.RELEASE_MAX_S), since a release compares every record of the kinds it changes. The
+database refuses a caller who is no operator, and a second release beside the first, at once, so one
+request at most works that long; any other that asks can only wait that long for a connection, when none is free.
 """
 
 import json
@@ -17,6 +21,7 @@ from core.api.records import operations
 from core.api.records import requests
 from core.api.request import context
 from core.api.request import errors
+from core.api.request import time_bound
 
 ONLY = ("new", "changed", "gone", "gains", "loses", "misfits")   # every kind of change there is
 REASONS = {"apply_changed_since": "changed_since", "apply_in_the_way": "in_the_way", "apply_not_only_these": "not_only_these"}
@@ -32,10 +37,17 @@ def apply(me, body, rid=None, dry=False):
     reason and, under `answer`, what it saw. A member of the operator's group only, acting for themselves; the database checks it."""
     own_hand_only()
     asked = said(body, dry)
+    with time_bound.longer(time_bound.RELEASE_MAX_S): return within(me, body, asked, rid, dry)
+
+
+def within(me, body, asked, rid, dry):
+    """apply, inside its bound"""
     try:
         out = requests.once(me, lambda c: put_in_force(c, me, body["releases"], asked), rid, dry, body)
     except psycopg.Error as e:
-        reason = REASONS.get(getattr(e.diag, "constraint_name", None) or "")
+        name = getattr(e.diag, "constraint_name", None) or ""
+        if name == "apply_another_runs": raise errors.Fail(503, e.diag.message_primary, reason="another_runs") from e
+        reason = REASONS.get(name)
         if reason is None: raise errors.db_fail(e, me) from e
         answer = json.loads(e.diag.message_detail or "null")   # null: the database refused before it had looked
         if answer and dry and reason == "in_the_way": return dict(answer, dry_run=True)   # a look says it; nothing was written
@@ -67,6 +79,7 @@ def said(body, dry):
 
 def put_in_force(c, me, releases, asked):
     """the write, and the judgement of what it wrote"""
+    c.execute("SELECT set_config('statement_timeout', %s, true)", (time_bound.statement_ms(),))   # this transaction's alone
     answer = c.execute("SELECT core_apply(%s::json, looked_at => %s, only_these => %s::text[])", (json.dumps(releases), *asked)).fetchone()[0]
     judge(c, me)
     return answer

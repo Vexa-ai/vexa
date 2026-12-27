@@ -2,7 +2,8 @@
 MCP tool list. Each act below runs alone in its own window (the stream's hi before and after, as the change listener reads it), and
 the function must say yes for every act that can change a tool list (core/api/mcp.py DECLARED, core_landed_tools) and no for the
 everyday writes that cannot (a plain node, a fact, a grant on a leaf node, filing a leaf in a plain node). Then the cost: a window of
-2,000 everyday writes is answered from the window's facts alone. Then the same while no record has a head yet: every act that can change
+2,000 everyday writes is answered from the window's facts alone, and one of many grants beside many tools goes through the tools once,
+not once for each grant. Then the same while no record has a head yet: every act that can change
 a tool list still says yes, and a window of edits does not look through the Tools and Setups once for each edit."""
 import json, time
 from lib import *
@@ -76,6 +77,29 @@ t0 = time.monotonic(); r = w.run(None, "SELECT core_tools_moved(%s::numeric, %s:
 C.add("a window of 2,000 everyday writes: no, in under 100 ms", r is False and ms < 100, "%.1f ms" % ms)
 t0 = time.monotonic(); w.run(None, "SELECT core_tools_moved(%s::numeric, %s::numeric)", (h, hi())); ms0 = (time.monotonic() - t0) * 1000
 C.add("an idle window costs next to nothing (under 10 ms)", ms0 < 10, "%.2f ms" % ms0)
+# many grants in one window, on containers that hold something, beside many tools: what a tool is in is looked up once for the window
+GRANTS, TOOLS = 300, 500
+boxes = [mk(A, {"kind": "Card", "t": "box %d" % i}) for i in range(GRANTS)]
+w.run(A, "INSERT INTO link (src, dst, kind) SELECT x::uuid, y::uuid, 5 FROM unnest(%s::text[], %s::text[]) u(x, y)", (items[:GRANTS], boxes))
+many = [mk(A, {"kind": "Tool", "name": "many %d" % i, "calls": []}) for i in range(TOOLS)]
+SHELF, ROOM = mk(A, {"kind": "Card", "t": "shelf"}), mk(A, {"kind": "Card", "t": "room"})
+w.run(A, "INSERT INTO link (src, dst, kind) SELECT x::uuid, %s, 5 FROM unnest(%s::text[]) x", (SHELF, many))
+w.link(A, SHELF, ROOM, IN); su.execute("ANALYZE")
+rows = """SELECT sum(coalesce(seq_scan, 0) + coalesce(idx_scan, 0) + coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0))
+            FROM pg_stat_xact_user_tables WHERE relname IN ('node', 'closure')"""
+def grants(on):
+    """a see grant on each of `on`, all in one window -> (the answer, the look-ups in node and closure and the rows they gave)"""
+    time.sleep(0.05); lo = hi(); w.run(A, "INSERT INTO link (src, dst, kind) SELECT %s, x::uuid, 2 FROM unnest(%s::text[]) x", (G, on)); time.sleep(0.05); h = hi()
+    with su.transaction():
+        n0 = su.execute(rows).fetchone()[0] or 0
+        r = su.execute("SELECT core_tools_moved(%s::numeric, %s::numeric)", (lo, h)).fetchone()[0]
+        return r, int((su.execute(rows).fetchone()[0] or 0) - n0)
+r, n = grants(boxes[1:])
+C.add("%d grants beside %d tools, none on what holds one: no, and the tools are gone through once, not once for each grant" % (GRANTS - 1, TOOLS),
+      r is False and n < GRANTS * TOOLS / 2, (r, n))
+r, n = grants([boxes[0], ROOM])
+C.add("a grant on what holds a tool, two deep, beside one on what holds none: yes", r is True, r)
+
 # while the heads are missing (a database whose older records have none, until the fill has made them)
 def unheaded(act):
     """window(act), with no record's head there when the function is asked"""

@@ -18,6 +18,9 @@ from vexa_meeting_api.outputs.transcripts.read import TranscriptReads, cursor_of
 # unauthenticated-shaped request should not be able to ask for.
 SEARCH_QUERY_MAX_CHARS = 512
 
+#: The largest id a meeting can have: the column is a 32-bit integer.
+MAX_MEETING_ID = 2**31 - 1
+
 
 def _transcript_read(cursor) -> read_log.How:
     """A caller that asks what changed follows one transcript: one read, however often it asks. A cursor too old
@@ -294,7 +297,13 @@ def build_router(store: TranscriptStore, redis: RedisBus, reads: TranscriptReads
                     f"meetings[{idx}] invalid native_meeting_id for platform '{platform_value}'"
                 )
                 continue
-            meeting_id = await store.authorize_subscribe(user_id, platform_value, native_id, member_workspaces)
+            # Named by its id: that meeting or none. An id that cannot be read never falls back to the link.
+            wanted = ref.get("meeting_id")
+            if "meeting_id" in ref and not (type(wanted) is int and 0 < wanted <= MAX_MEETING_ID):
+                errors.append(f"meetings[{idx}] invalid meeting_id")
+                continue
+            meeting_id = await store.authorize_subscribe(
+                user_id, platform_value, native_id, member_workspaces, meeting_id=wanted)
             if meeting_id is None:
                 errors.append(f"meetings[{idx}] not authorized or not found for user")
                 continue

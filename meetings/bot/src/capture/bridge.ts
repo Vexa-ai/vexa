@@ -97,6 +97,7 @@ export async function startCaptureBridge(
     // Teams adds to a guest's name ("Name (Unverified)", "Name 2"): the bot is its own name, so decorated.
     const bot = normalizeNameForIdentity(inv.botName ?? '');
     const own = bot !== '' && normalizeNameForIdentity(name) === bot;
+    if (!isEnd && !own) activity?.observeSpeakingMark?.();
     if (inv.platform === 'teams' && !isEnd && !own) activity?.observeOtherSpeaking?.();
   };
   const { sink: onSpeakerHint, crossed: hintsBridgeCrossed } = makeSpeakerHintSink(
@@ -162,6 +163,7 @@ export async function startCaptureBridge(
     if (!gate.isOut({ name })) participants?.seen(name, Date.now());
   })).catch(() => { /* optional */ });
   await page.exposeFunction('__vexaParticipantSpeaking', (name: string, isEnd: boolean): void => {
+    if (gate.state !== 'closed' && isEnd !== true) activity?.observeSpeakingMark?.();
     if (gate.state === 'open' && !gate.isOut({ name })) participants?.speaking(name, Date.now(), isEnd === true);
   }).catch(() => { /* optional */ });
   // gmeet and zoom: who is on the page and who of them is shown speaking, at every scan. The gate reads it to leave one

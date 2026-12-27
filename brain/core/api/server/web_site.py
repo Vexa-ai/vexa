@@ -11,6 +11,7 @@ from core.api.request import errors
 from core.api.request import transaction
 from core.api.server import dev_signin
 from core.api.server import handler
+from core.api.server import page_room
 from core.api.server import routes
 from core.api.server import web_paths
 
@@ -52,11 +53,18 @@ class W(handler.H):
     def route(s, m):
         try:
             u = urlparse(s.path); p = u.path; q = parse_qs(u.query)
+            if web_paths.page_host(s.host()): return s.page_room(m, p)      # nothing else is served at a page's address
             return getattr(s, (routes.pick(routes.WROUTES, m, p) or routes.WROOT).run)(m, p, q)
         except errors.Fail as f:
             s.send(f.status, dict({"error": f.msg}, **f.extra))
         except Exception:
             traceback.print_exc(); s.send(500, {"error": "server error"})
+
+    def page_room(s, m, p):
+        """the room of one page (page_room.py): the same bytes for every page, read from nothing and told nothing"""
+        if m != "GET": raise errors.Fail(405, "GET only")
+        if p != "/": raise errors.Fail(404, "no such path")
+        return s.send(200, raw=page_room.document(settings.PANEL_ORIGIN).encode(), ctype="text/html; charset=utf-8", headers=page_room.headers(settings.PANEL_ORIGIN))
 
     def to_main(s, m, p, q):
         # never served here (the panel holds tokens and never shares an origin with the web pages): sent to the panel's

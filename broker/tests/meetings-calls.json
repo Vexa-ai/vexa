@@ -54,9 +54,7 @@
    "language",
    "recording_enabled",
    "transcribe_enabled",
-   "bot_account",
-   "chat_notice",
-   "chat_stop_words"
+   "bot_account"
   ],
   "money": false,
   "cap": {
@@ -114,6 +112,114 @@
   },
   "keep": [
    "status"
+  ]
+ },
+ "calls.settings": {
+  "method": "GET",
+  "path": "/calls",
+  "args": [],
+  "money": false,
+  "cap": {
+   "n": 60,
+   "per": "minute"
+  },
+  "keep": [
+   "deployed",
+   "transcribed",
+   "shared_screen_transcribed"
+  ]
+ },
+ "call.link": {
+  "method": "POST",
+  "path": "/calls/{room}/link",
+  "args": [
+   "room",
+   "renew"
+  ],
+  "money": false,
+  "cap": {
+   "n": 20,
+   "per": "minute"
+  },
+  "keep": [
+   "room",
+   "invite"
+  ]
+ },
+ "call.join": {
+  "method": "POST",
+  "path": "/calls/{room}/join",
+  "args": [
+   "room",
+   "invite",
+   "name",
+   "transcribe",
+   "seat"
+  ],
+  "money": false,
+  "cap": {
+   "n": 20,
+   "per": "minute"
+  },
+  "keep": [
+   "room",
+   "url",
+   "token",
+   "seat",
+   "identity",
+   "name",
+   "transcribe",
+   "owner",
+   "transcribed",
+   "shared_screen_transcribed"
+  ]
+ },
+ "call.choice": {
+  "method": "POST",
+  "path": "/calls/{room}/choice",
+  "args": [
+   "room",
+   "seat",
+   "transcribe"
+  ],
+  "money": false,
+  "cap": {
+   "n": 30,
+   "per": "minute"
+  },
+  "keep": [
+   "transcribe"
+  ]
+ },
+ "call.remove": {
+  "method": "DELETE",
+  "path": "/calls/{room}/participants/{identity}",
+  "args": [
+   "room",
+   "identity"
+  ],
+  "money": false,
+  "cap": {
+   "n": 30,
+   "per": "minute"
+  },
+  "keep": [
+   "removed"
+  ]
+ },
+ "call.end": {
+  "method": "DELETE",
+  "path": "/calls/{room}",
+  "args": [
+   "room"
+  ],
+  "money": false,
+  "cap": {
+   "n": 20,
+   "per": "minute"
+  },
+  "keep": [
+   "ended"
   ]
  }
 }

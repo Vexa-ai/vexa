@@ -45,8 +45,9 @@ Authenticated calls go through the broker; browser work runs in the bot browsers
 - `POST /stream` on the broker's private address, body `stream`: `{v:1, stream_id, connection, call, args, as, grant, after?, sent_at}`,
   signed exactly as a request is.
 - A call the connection lists as a stream call, with one opening message. The broker opens the socket at the call's path, sends that
-  message and reads none.
-- One upstream socket for each connection, owner and set of arguments. A second stream call for the same feed joins it.
+  message and reads none, but for the answer when the call declares `first`: what it must hold, as pairs of a JSON pointer and a
+  value. Until one message holds all of it no line passes, on every socket anew. A different answer, or none in 10 s, closes it.
+- One upstream socket for each connection, owner, declaration of the call and set of arguments. A second stream call for the same feed joins it.
 - Each line carries a replay mark. A stream call with `after` gets the lines past that mark.
 - The core checks again at least every 15 s that each reader may still see what the feed is about; a reader whose right ended is dropped.
 

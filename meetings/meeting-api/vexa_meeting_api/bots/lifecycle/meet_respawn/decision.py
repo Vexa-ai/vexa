@@ -97,7 +97,15 @@ def is_pre_lobby_dead_end(body: Mapping[str, Any]) -> bool:
     a timeout. Whether it happened before the waiting room is read off the row, never off the bot's words."""
     if body.get("status") != "failed" or is_meet_refusal(body):
         return False
-    return body.get("completion_reason") not in NOT_RETRIED
+    return body.get("completion_reason") not in NOT_RETRIED and not is_host_refusal(body)
+
+
+def is_host_refusal(body: Mapping[str, Any]) -> bool:
+    """A bot's terminal saying the host turned it away. No new pod follows a host's no, also when the report of
+    the waiting room never arrived. The platform's own refusals end with the same completion reason and name
+    another owner in `join_evidence`; a bot that names no owner is taken to mean the host."""
+    return (body.get("completion_reason") == "awaiting_admission_rejected"
+            and _evidence(body).get("attribution") in (None, "host_action"))
 
 
 def as_final_refusal(body: Mapping[str, Any]) -> dict:

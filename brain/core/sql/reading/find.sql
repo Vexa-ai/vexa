@@ -133,8 +133,9 @@ BEGIN
                                             AND (hk IS NULL OR g.kind = hk) AND (g.until IS NULL OR g.until > now())))
              AND (ended OR NOT EXISTS (SELECT 1 FROM public.node_end d WHERE d.node = c.x))          -- an ended node only with ended=1
           OFFSET 0) k
-         WHERE cond IS NULL OR public.core_when_rec(public.core_rec_facts(
-                 CASE WHEN slow THEN public.b2_json(k.body) WHEN left(ltrim(k.body), 1) = '{' THEN k.body::jsonb END, k.x, fk, k.chg, res), k.body, cond, now())
+         WHERE cond IS NULL OR public.core_when_rec(CASE WHEN cardinality(fk) > 0 THEN public.core_rec_facts(
+                 CASE WHEN slow THEN public.b2_json(k.body) WHEN left(ltrim(k.body), 1) = '{' THEN k.body::jsonb END, k.x, fk, k.chg, res)
+                 WHEN slow THEN public.b2_json(k.body) WHEN left(ltrim(k.body), 1) = '{' THEN k.body::jsonb END, k.body, cond, now())
          ORDER BY k.i LIMIT lim - cardinality(rid)) z;
     EXCEPTION WHEN data_exception OR program_limit_exceeded THEN
       IF slow THEN RAISE; END IF;
@@ -158,7 +159,8 @@ BEGIN
        AND (held IS NULL OR EXISTS (SELECT 1 FROM public.link_grant g WHERE g.src = held AND g.dst = c.x
                                       AND (hk IS NULL OR g.kind = hk) AND (g.until IS NULL OR g.until > now())))
        AND (ended OR public.core_ended_at(c.x) IS NULL)
-       AND (cond IS NULL OR public.core_when_rec(public.core_rec_facts(public.b2_json(nd.body), c.x, fk, a.chg, res), nd.body, cond, now()))
+       AND (cond IS NULL OR public.core_when_rec(CASE WHEN cardinality(fk) > 0 THEN public.core_rec_facts(public.b2_json(nd.body), c.x, fk, a.chg, res)
+                                                     ELSE public.b2_json(nd.body) END, nd.body, cond, now()))
      ORDER BY c.i LIMIT lim);
 END$$;
 

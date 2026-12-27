@@ -32,7 +32,8 @@ def readyz():
             "write_rules": write_rules.seen(),
             "write_rules_coverage": write_rules.coverage(),   # how often the rules were asked beside the open fence, each side
             "worker": dict(figures.seen(), leader=bool(L.leader)),   # the worker's own counters and timings, from memory (no query)
-            "search_queue": L.search_queue}   # the leader's last drain: pairs queued (read up to 10000), oldest age in s; from memory
+            "search_queue": L.search_queue,   # the leader's last drain: pairs queued (read up to 10000), oldest age in s; from memory
+            "tool_lookup": L.tool_lookup}   # the last look-up of the tools packages declare: its ms, the class of its error or null, when; from memory
     if not want: return 200, dict({"ok": True}, **seen)
     r = L.schema
     # forward-only schema: this code runs on the database's step if that step is at least ours and still runs code of our step

@@ -13,7 +13,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validateReceipt } from "../release-witness-gate.mjs";
+import { pageText, validateReceipt } from "../release-witness-gate.mjs";
 import { guardTree } from "../../tests/test-tree.mjs";
 
 guardTree();
@@ -146,4 +146,43 @@ test("CLI RED: reverting the backfill to the truncated prefix exits 1 naming dep
   const { code, err } = gate(stage((r) => { r.deployment = "lite (throwaway Linode VM, LOCAL_STT=1, image digest sha256:a3128453…)"; }), "v0.12.10");
   assert.equal(code, 1);
   assert.match(err, /deployment: truncated image digest "sha256:a3128453…"/);
+});
+
+// ── a named run in place of the person ──────────────────────────────────────────────────────────
+
+const named = (run, o) => ({
+  version: V, candidate: `${V}-rc.3`,
+  run: { url: "https://github.com/Vexa-ai/vexa/actions/runs/1", finished_at: "2026-12-27T02:36:15Z", showed: ["it installs"], not_shown: ["a real meeting"], ...run },
+  ...o,
+});
+const runErrs = (r) => validateReceipt(r, V).errs;
+
+test("GREEN: a named run passes, and the page says first that no person has tried the build", () => {
+  assert.deepEqual(runErrs(named()), []);
+  const page = pageText(named());
+  assert.match(page, /^\*\*No person has tried this build\.\*\*/);
+  for (const part of ["actions/runs/1", `${V}-rc.3`, "- it installs", "- a real meeting"]) assert.ok(page.includes(part), part);
+});
+
+test("GREEN: the page of a signed receipt gets nothing added", () => assert.equal(pageText(receipt({})), ""));
+
+test("RED: a named run holds none of a person's fields", () => {
+  for (const [k, v] of Object.entries({ witnessed_by: "Test Witness", signed_off: true, values: [] })) {
+    assert.match(runErrs(named({}, { [k]: v })).join(), new RegExp(`${k} stands beside run`));
+  }
+});
+
+test("RED: a run of another repository, or without an open log, a date, or what it showed and did not show", () => {
+  for (const run of [{ url: "/tmp/run.log" }, { url: "" }, { url: "https://github.com/someone/vexa/actions/runs/1" }, { url: "https://github.com/Vexa-ai/vexa/actions/runs/1/x" }, { finished_at: "" }, { showed: [] }, { not_shown: [] }, { not_shown: [""] }]) {
+    assert.equal(runErrs(named(run)).length, 1, JSON.stringify(run));
+  }
+  for (const run of [null, "green", {}]) assert.ok(runErrs({ ...named(), run }).length >= 4);
+});
+
+test("RED: a named run of a different release", () => assert.equal(runErrs(named({}, { candidate: "v9.9.8-rc.1" })).length, 1));
+
+test("CLI: v1.0.2 stands on a named run; --page prints only the page text", () => {
+  const root = join(SCRIPTS, "../../..");
+  const out = execFileSync("node", [join(SCRIPTS, "release-witness-gate.mjs"), "--page"], { cwd: root, env: { ...process.env, RELEASE_VERSION: "v1.0.2" }, encoding: "utf8" });
+  assert.match(out, /^\*\*No person has tried this build\.\*\*/);
 });

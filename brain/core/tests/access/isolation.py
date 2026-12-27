@@ -1019,6 +1019,7 @@ DISPATCH = {
     "shell": "the panel's static files", "to_main": "the second origin sends these to the main origin",
     "web_api": "the second origin's declared web routes (host_test.py)", "web_get": "the second origin's files (host_test.py)",
     "webdev": "the second origin's dev host (stand only)",
+    "mcp": "one door under two spellings, /mcp and /mcp/: it reads the query, never the path",
 }
 PREFIXED = {r.run for r in ROUTES_ALL if len(r.paths) > 1 or any(p_.endswith("/") or p_.startswith("^") for p_ in r.paths)}
 CODE_NAMES = {}
@@ -1075,7 +1076,7 @@ COVERED = {
     "step:unlink": "unlink 100", "step:end": "end", "step:unend": "unend", "step:grant": "grant", "step:tally": "tally onto it", "step:request": "request answer on it",
     "step:agent": "agent on it", "step:keep_file_from": "create in it",
     "step:map": "create in it",
-    "route:mcp /mcp": "tool get_node", "route:to_main /mcp": "tool get_node", "route-fn:mcp": "tool get_node",
+    "route:mcp /mcp": "tool get_node", "route:mcp /mcp/": "tool get_node", "route:to_main /mcp": "tool get_node", "route-fn:mcp": "tool get_node",
     "route:auth /api/auth/test/switch": "3 auth test doors", "route:auth /api/auth/test/delete": "3 auth test doors",
     "route:auth /api/auth/test/enter": "3 test-account-enter", "route-fn:signin.accounts_for_tests.test_door": "3 auth test doors", "route-fn:signin.accounts_for_tests.test_delete": "3 auth test doors",
     "route-fn:signin.accounts_for_tests.test_redeem": "3 test-account-enter", "route-fn:auth": "3 auth test doors", "route-fn:signin.session.answer": "3 auth test doors",

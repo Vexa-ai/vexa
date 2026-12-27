@@ -16,7 +16,7 @@ the licences and SBOM, the candidate map, and the sign-off. Nothing here enters 
 | `registry-candidate-validate.mjs` | the images of a candidate are, by digest, those its map names |
 | `registry-manifest-alias.mjs` | gives an image already in the registry its release tag, only when its map checks out |
 | `dockerhub-tag-audit.mjs` | asks Docker Hub, before a release pushes, whether a tag it wants is already taken |
-| `release-checks-gate.mjs` | a commit is released only when its own checks are green: `gates.yml`, `security.yml` and `sign-off.yml` |
+| `release-checks-gate.mjs` | a commit is released only when its own checks are green: the full run (the commit status `full-run`), `security.yml` and `sign-off.yml` |
 | `dco-range.mjs` | the sign-off of every commit of a pull request, with no commit ceiling |
 | `release-witness-script.mjs` | writes the witness script for a release from the pull requests merged since the previous tag |
 | `release-witness-template.mjs` | scaffolds a release's witness receipt from the same batch |

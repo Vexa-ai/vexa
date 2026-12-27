@@ -34,6 +34,11 @@ BEGIN
   name := 'core_lapse_count'; faults := public.core_lapse_count(); RETURN NEXT;
   -- a number, not a fault: places of makers an erase took that a living holder of change could take, for core_creator_repair
   name := 'core_creator_count'; faults := public.core_creator_count(); RETURN NEXT;
+  -- a number, not a fault: rights a declaration gave that still stand and that no declaration names now. It reads the table of those rights
+  name := 'core_declared_left_count'; faults := public.core_declared_left_count(); RETURN NEXT;
+  -- a number, not a fault: permissions that are over while sight given through them still stands, for core_sight_left_repair. It reads the
+  -- marks of such sight by their kind, and for each its newest mark, its link and its permission
+  name := 'core_sight_left_count'; faults := (SELECT count(*) FROM public.core_sight_left()); RETURN NEXT;
 END$$;
 
 GRANT USAGE ON SCHEMA core_report TO core_verify;

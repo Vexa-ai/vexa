@@ -311,7 +311,7 @@ A meeting that isn't yours returns `404`, exactly like one that doesn't exist.
 
 | Route | What it does |
 |---|---|
-| `POST /meetings/{meeting_id}/share` | Mint a grant. Body: `{mode, allowed_emails?, expires_in_sec?, notify?}`. `expires_in_sec` defaults to 86400 (24 h); at most 200 `allowed_emails`. Each `allowed_emails` entry must be exactly one address (`422` otherwise). With `notify: true` — only for a `restricted` grant with exactly one address, at most 30 per owner per hour (`429` past that, before anything is minted) — that address is emailed its own link by the deployment's mail service, minted at send time; the answer carries `notified: {address: true\|false}`, whether that email was handed over. No token leaves meeting-api in the email fact. `mode` is `restricted` (only the listed verified addresses can redeem it) or `open` (any signed-in person can). The TTL is clamped to 60 s–30 days. Returns `{id, token, mode, expires_at}`, and the `token` appears **only in this response**. |
+| `POST /meetings/{meeting_id}/share` | Mint a grant. Body: `{mode?, allowed_emails?, expires_in_sec?, notify?}`. `expires_in_sec` defaults to 86400 (24 h); at most 200 `allowed_emails`. Each `allowed_emails` entry must be exactly one address (`422` otherwise). With `notify: true` — only for a `restricted` grant with exactly one address, at most 30 per owner per hour (`429` past that, before anything is minted) — that address is emailed its own link by the deployment's mail service, minted at send time; the answer carries `notified: {address: true\|false}`, whether that email was handed over. No token leaves meeting-api in the email fact. `mode` is `restricted` (only the listed verified addresses can redeem it) or `open` (any signed-in person can). Left out or empty, it is `restricted` when `allowed_emails` has entries (a `422` if they are all blank), else `open`. An empty body takes every default; one that is not a JSON object is a `422`. The TTL is clamped to 60 s–30 days. Returns `{id, token, mode, expires_at}`, and the `token` appears **only in this response**. |
 | `POST /transcripts/share/accept` | Redeem a token as the signed-in caller: `{token}` → `{meeting_id, ok}`. `403 not_allowed` for an address not on a restricted grant, `403 revoked` / `403 expired` for a withdrawn or lapsed grant, `404` for an unknown token. |
 | `GET /meetings/{meeting_id}/access` | Who can read the meeting: `{people:[{user_id, email, role:"viewer", grant_id, since}], invites:[{id, ids, emails, expires_at}], links:[{id, joined, expires_at}], workspace_id, recording}`. One invite row per pending address; `ids` lists every live grant behind it (withdraw them all to withdraw the invite). Carries no tokens or hashes. |
 | `PATCH /meetings/{meeting_id}/access` | `{recording: true\|false}`: whether readers may play and download the recording. The default is `false`. Returns the access view. |
@@ -568,7 +568,8 @@ still failing? See [Troubleshooting](/troubleshooting#bot-joins-but-there’s-no
 A bot that left too early (it was removed, the call dropped, or it was left alone) can be followed by a new
 bot on the **same meeting record**: send `"continue_meeting": true`. The new run's transcript, recordings
 and participants join those already there, under the same `id`. The earlier run's
-[gaps](#where-sound-was-lost) do not: they are cleared when the new bot starts.
+[gaps](#where-sound-was-lost) do not: they are cleared when the new bot starts. The new run's events go to
+the webhook you have when you send the request, not to the one of the earlier run.
 
 ```bash POST /bots
 curl -X POST "$API_BASE/bots" \
@@ -736,7 +737,7 @@ The answer has three more fields:
 Start with any old `since`, such as `1970-01-01T00:00:00Z`, store segments by `segment_id` and overwrite
 one that comes again: a segment can be sent twice, and a draft comes back as its confirmation. A `since`
 that is not an ISO-8601 date-time is a `422`. Poll by meeting id: the platform and native id form answers
-for the newest meeting on that link, so a second meeting on it would mix into your copy. Without `since` the answer is the whole transcript.
+for the meeting a bot is in on that link, or else the newest, so a second meeting on it would mix into your copy. Without `since` the answer is the whole transcript.
 
 ### Where sound was lost
 
@@ -1041,7 +1042,7 @@ the meeting, `403` when they see it through a share or a workspace but do not ow
 bot is in it or when a screen recording is kept only as a playlist, which a bundle cannot carry; `502` when a recording
 cannot be read. The export is refused, never produced without a recording.
 `media=false` leaves recordings out. `POST` the same path with a parts archive as the body
-to have those parts placed in the bundle ([`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/shared/contracts/meeting-bundle.v1)).
+to have those parts placed in the bundle ([`meeting-bundle.v1`](https://github.com/Vexa-ai/vexa/tree/v1.0.2/meetings/shared/contracts/meeting-bundle.v1)).
 
 ```bash Import — POST /meetings/import[?dry_run=true]
 curl -H "X-API-Key: $API_KEY" -H "Content-Type: application/zip" \

@@ -295,6 +295,10 @@ class K8sBackend:
                 raise RuntimeError(f"pod {name} did not go away within {int(timeout)}s")
             time.sleep(0.5)
 
+    def seccomp_profile_state(self, runnable: Runnable) -> str:
+        """Whether the Pod names a Localhost profile. The file is on the node, where the runtime cannot look."""
+        return "configured" if runnable.scheduling.seccomp_profile else "not configured"
+
     def find(self, workload_id: str) -> Optional[WorkloadHandle]:
         """Re-derive a handle for a workload whose in-process handle was lost (restart): the Pod
         name is deterministic (``prefix + workload_id``); an existing Pod of this runtime's for this

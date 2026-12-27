@@ -7,12 +7,15 @@ C = Checks(); numbers = {}
 w, op = world("core_rights_less")
 P = person(w, 2, "a person"); M = person(w, 3, "a member of the team"); Q = person(w, 4, "another person")
 seed = lambda key: w.run(op, "SELECT id::text FROM core_node_key(%s, %s)", ("group:" + key, J({"kind": "Group", "name": key})))[0][0]
-TEAM, DESK, OWN, AGAIN = map(seed, ("team", "desk", "own", "again"))
+TEAM, DESK, OWN, AGAIN, BASE = map(seed, ("team", "desk", "own", "again", "base"))
 w.join(op, M, TEAM)
 def calendar(who):
     g = w.run(who, "SELECT id::text FROM core_node_key(%s, %s)", ("account-group:" + who, J({"kind": "Group", "name": "Account"})))[0][0]
     w.link(who, who, g, MEMBER)
-    return w.run(who, "SELECT id::text FROM core_node_space_key(%s, 'calendar', %s)", (g, J({"kind": "Calendar"})))[0][0]
+    with As(w.app, who) as x:                                                    # as sign-in: the node and its rights in one transaction
+        n = x.execute("SELECT id::text FROM core_node_space_key(%s, 'calendar', %s)", (g, J({"kind": "Calendar"}))).fetchone()[0]
+        x.execute("INSERT INTO link (src, dst, kind) VALUES (%s, %s, %s)", (BASE, n, SEE))
+    return n
 E, EQ = calendar(P), calendar(Q)
 apply_ = lambda who, *rights: w.run(op, "SELECT core_account_rights(%s, %s::jsonb)", (who, J([{"key": "calendar", "rights": [{"group": "group:" + g, "kind": k} for g, k in rights]}])))[0][0]
 has = lambda g, k, n=E: w.one("SELECT count(*) FROM link WHERE src = %s AND dst = %s AND kind = %s", (g, n, k)) == 1

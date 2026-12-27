@@ -17,7 +17,15 @@ STOPPED = {
     "inference_disabled": "Enable Brain tools and web search in model settings.",
     "changed": "Model access or the selected record changed. Check both, then send this again.",
     "visibility": "The destination may have a wider audience than the sources.",
-    "incomplete": "Task incomplete. Check the last step and the record, then send this again.",
+    "no_receipt": "The model ended before the task was done, twice more after it was asked to go on. Check the record, then send this again.",
+    "answer_cut": "The model's answers were too long and were cut off. Check the record, then send this again.",
+    "context_unread": "The model ended before it read the task, the record and its rules. Nothing was changed. Send this again.",
+    "context_long": "The record, the instruction or the rules are too long for the model to read. Shorten them, then send this again.",
+    "rules_cut": "One of the rules in use is too long to read whole. Shorten it, then send this again.",
+    "too_many_mistakes": "Too many steps of this task came to nothing. Check the record, then send this again.",
+    **{code: "A change was made, but reading it back did not show it. Check the record before you send this again." for code in (
+        "unseen_change", "unseen_record", "unseen_fact", "unseen_link", "unseen_end", "unseen_name", "unseen_kind")},
+    "receipt_unseen": "The task did its work, but its receipt was not found afterwards. Check the record before you send this again.",
     "old_job": "Permission changed after this was sent. Send this again.",
     "usage_limit": "Too many steps for one task or one month. Send a smaller task.",
     "bad_messages": "Too long for one task. Send a smaller task.",
@@ -25,6 +33,7 @@ STOPPED = {
     "bad_model_response": "The answer was cut off or not understood. Check the record, then send this again. If it repeats, report it.",
     "unavailable": "No answer for now. Check the record, then send this again in a few minutes.",
     "no_answer": "No answer for now. Check the record, then send this again in a few minutes.",
+    "core_unavailable": "No answer for now. Check the record, then send this again in a few minutes.",
     "usage_busy": "Busy for now. Check the record, then send this again in a few minutes.",
     "too_many": "Too many calls at once. Check the record, then send this again in a few minutes.",
     "lost_race": "The record changed meanwhile. Check it, then send this again.",
@@ -44,6 +53,7 @@ def stop_code(error):
 
 class CloudTask(CoreDoor):
     """A package describes the assignment. Only a browser-signed revision can start it."""
+    micro_usd = 0
 
     def dispatch(self, job, action):
         b, policy = body(job), body(action)
@@ -90,6 +100,7 @@ class CloudTask(CoreDoor):
                     raise ListenerRefused("changed")
                 return self.call(name, **args)["rev"]
 
+            self.micro_usd = 0
             rev = transition("claim", record=jid, rev=job["rev"], next="Reading task")
             def beat(line, receipt_rev=None):
                 nonlocal rev
@@ -104,11 +115,18 @@ class CloudTask(CoreDoor):
             except Exception as error:
                 code = stop_code(error)
                 logging.warning("MCP task stopped: %s %s", type(error).__name__, code)
-                transition("fail", record=jid, rev=rev, next=STOPPED[code])
+                transition("fail", record=jid, rev=rev, next=f"{STOPPED[code]} ({', '.join([code] + self.cost())})")
                 return
-            transition("finish", record=jid, rev=rev, next=result[:400])
+            transition("finish", record=jid, rev=rev, next=' '.join([result[:380]] + [f"({c})" for c in self.cost()]))
         finally:
             self.bind()
+
+    def spent(self, usage):
+        self.micro_usd += (usage or {}).get("micro_usd", 0)
+
+    def cost(self):
+        """What the model cost in this run, as the broker counted it; empty when it named no cost."""
+        return [f"${self.micro_usd / 1e6:.4f}"] if self.micro_usd else []
 
     def execute(self, binding, jid, run, created, action, beat, revision):
         about, connection, model = binding["about"], binding["connection"], binding["model"]
@@ -151,16 +169,27 @@ class CloudTask(CoreDoor):
                 return {"error":"Read the assigned job, subject, instruction and practice first."}
             if cached is None:
                 beat("Checking public sources")
-                cached = signed(*identity, operation="web_search", max_tokens=1024,
-                                messages=[{"role":"user","content":binding["public_name"]}])["content"]
+                answer = signed(*identity, operation="web_search", max_tokens=1024,
+                                messages=[{"role":"user","content":binding["public_name"]}])
+                self.spent(answer.get("usage"))
+                cached = answer["content"]
             return cached
 
-        result = model_loop(self.core, identity, mode, binding["prompt"], check, consent, assignment.rpc,
-                            lambda _: None, lambda _: None, [], search=search)
+        def unfinished(reason):
+            if assignment.received:
+                return None
+            receipt = policy["receipt"]
+            if reason == "max_tokens":
+                return "answer_cut", "Your reply was cut off. Write no long text: make one tool call at a time.", receipt
+            if not assignment.ready():
+                return ("context_unread", "The task is not done. Read the assigned job, its subject, the instruction and the rules with "
+                        f"get_node and {policy['rules']}, then do what they say.", receipt)
+            return ("no_receipt", f"The task is not done until {receipt} is saved. Do what is left, then call {receipt}. When nothing needs a "
+                    "change, its summary starts with \"No change: \" and the reason.", receipt)
+
+        model_loop(self.core, identity, mode, binding["prompt"], check, consent, assignment.rpc,
+                   lambda _: None, lambda _: None, [], search=search, unfinished=unfinished, spent=self.spent)
         check()
-        block, = result["content"]
-        if not assignment.ready() or not assignment.received or result.get("stop_reason") != "end_turn" or not block["text"].strip():
-            raise ListenerRefused("incomplete")
         return assignment.summary
 
 

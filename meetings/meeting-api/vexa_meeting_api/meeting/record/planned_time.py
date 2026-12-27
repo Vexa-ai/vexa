@@ -1,4 +1,4 @@
-"""The time of a planned meeting on its row, and whose it is: the person's, or its calendar event's."""
+"""What of a planned meeting's row is the person's and what its calendar event's: its time, and whether a bot joins."""
 from __future__ import annotations
 
 from typing import Optional
@@ -16,3 +16,10 @@ def set_time(data: dict, at: Optional[str], *, by_user: bool) -> None:
         data["scheduled_at"] = at
     else:
         data.pop("scheduled_at", None)
+
+
+def keeps_the_users_choice(data: dict, updates: dict) -> bool:
+    """Does the row keep its ``auto_join`` against this patch? Calendar sync sends the calendars' own setting along
+    with ``calendar_sources``, from a row it read before it fetched the feeds. When the person has chosen for this
+    meeting since then (``auto_join_user_set`` on the row as it is now), their choice stays."""
+    return "calendar_sources" in updates and "auto_join_user_set" not in updates and bool(data.get("auto_join_user_set"))

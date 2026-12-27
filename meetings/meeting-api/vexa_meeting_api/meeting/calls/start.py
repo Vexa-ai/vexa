@@ -16,6 +16,7 @@ from vexa_meeting_api.meeting.calls.errors import CallRequestRefused, CallsNotDe
 from vexa_meeting_api.meeting.calls.limits import CallLimits
 from vexa_meeting_api.meeting.calls.livekit_tokens import listener_token
 from vexa_meeting_api.meeting.calls.notice import room_notice
+from vexa_meeting_api.meeting.calls.one_writer import one_writer
 from vexa_meeting_api.meeting.calls.seat import account_identity
 from vexa_meeting_api.machinery.infra.logs import log_event
 
@@ -73,22 +74,27 @@ RECORD_MEETING_PAUSE_S = 0.5
 async def record_meeting(calls: Calls, prepared: PreparedCall, meeting_id: int) -> bool:
     """Name the meeting row in the room's metadata once it exists: agent-api binds a call to its
     session only when the row it is told matches this one. Answers whether the room is named. A room that
-    is not ours (a person's own server) carries no notice and is not named. Never raises: the meeting
-    and its listener already exist, so a room that could not be named is logged, the caller is told,
-    and the call goes on."""
+    is not ours (a person's own server) carries no notice and is not named. What the notice says by now stays:
+    a link renewed meanwhile, or that the call has ended. Never raises: the meeting and its listener already
+    exist, so a room that could not be named is logged, the caller is told, and the call goes on."""
     if prepared.notice is None:
         return False
-    metadata = {**prepared.notice, "meeting_id": int(meeting_id)}
+    room, error = prepared.native_meeting_id, ""
     for attempt in range(RECORD_MEETING_TRIES):
         if attempt:
             await asyncio.sleep(RECORD_MEETING_PAUSE_S)
         try:
-            await calls.rooms.update_metadata(prepared.native_meeting_id, metadata)
+            async with one_writer(calls, room):
+                notice = await calls.rooms.read_metadata(room)
+                if notice is None:      # the call ended meanwhile and its room is gone
+                    error = "NoSuchCall"
+                    break
+                await calls.rooms.update_metadata(room, {**notice, "meeting_id": int(meeting_id)})
             return True
         except Exception as exc:  # noqa: BLE001 — any failure of the room service
             error = type(exc).__name__
     log_event("call_room_not_named", audience="system", level="warning", span="calls.start",
-              meeting_id=str(meeting_id), fields={"room": prepared.native_meeting_id, "error": error})
+              meeting_id=str(meeting_id), fields={"room": room, "error": error})
     return False
 
 

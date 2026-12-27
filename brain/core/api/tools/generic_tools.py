@@ -138,6 +138,7 @@ GENERIC = {
              lambda me, a: find.find(me, dict(tool_bytes(), **{k: [json.dumps(v) if k == "where" else ("0" if v is False else "1") if isinstance(v, bool)
                                                                      else str(v)] if not isinstance(v, list) else [str(x) for x in v] for k, v in a.items()}))),
     "search": ("Text search over what the caller may see: nodes whose body holds every term of q, newest first; a cursor continues; "
+               "the releases of packages are left out, find with their kind reads them; "
                "max_bytes counts the answer (default tool_get_bytes). owned_by on each result with a kind: the id of the Type that "
                "owns the kind, core, or null when no Type owns it (stale: substrate).",
                {"q": {"type": "string"}, "lim": {"type": "integer"}, "cursor": {"type": "string"}, "max_bytes": {"type": "integer"}, "ended": {"type": "integer"}}, ["q"],

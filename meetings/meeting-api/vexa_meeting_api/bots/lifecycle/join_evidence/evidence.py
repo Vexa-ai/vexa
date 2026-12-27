@@ -9,7 +9,7 @@ import re
 from typing import Any, Dict, Mapping, Optional
 
 from vexa_meeting_api.bots.lifecycle.join_evidence.classify import (
-    attribute_join_failure, classify_join_failure, clean_detail, positive_int,
+    attribute_join_failure, classify_join_failure, clean_detail, positive_int, who_refused,
 )
 from vexa_meeting_api.bots.lifecycle.join_evidence.platform_response import clean_platform_response
 from vexa_meeting_api.bots.lifecycle.join_evidence.reasons import JoinFailureAttribution, JoinFailureReason
@@ -66,6 +66,7 @@ def normalize_evidence(raw: Any, *, default_stage: Optional[str] = None) -> Opti
             reason = JoinFailureReason.UNKNOWN
             if isinstance(raw_reason, str) and raw_reason.strip():
                 detail = f"{raw_reason.strip()}: {detail}" if isinstance(detail, str) else raw_reason.strip()
+        reason = who_refused(reason, detail)
         try:
             attribution: Optional[JoinFailureAttribution] = JoinFailureAttribution(raw.get("attribution"))
         except ValueError:

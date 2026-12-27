@@ -35,7 +35,7 @@ from core.api.signin import step_up
 from core.api.language import check as language_check
 from core.tests import client
 from core.tests.api.stand_in import stand_in
-import base64, hashlib, http.client, http.server, json, os, socket, subprocess, sys, tempfile, threading, time, urllib.parse, uuid
+import base64, hashlib, http.client, http.server, json, os, socket, subprocess, sys, tempfile, threading, time, types, urllib.parse, uuid
 
 C = client.Checks()
 HERE = os.path.join(BRAIN, "core", "api")
@@ -259,14 +259,22 @@ try:
     C.add("2 connect_next: any fault -> None (the panel)", new_account.connect_next(P6, "s", "a@b", "", "a", None) is None)
 finally:
     FakeServer.write, FakeServer.seedkeys, calls.CFG, connections_grants.new_account, connections_grants.first_grant, connections_grants.sign_in_next = _s6
-# step 67: an entry's `in` links go in the same write, as the Person (post, run in the write's own transaction); an entry without `in`
-# is written exactly as before, with no post
+# step 67: an entry's `in` links go in the same write, as the Person (post, run in the write's own transaction), after the node is marked as
+# made by its declaration, which every entry's write does
 _s67 = (getattr(FakeServer, "write", None), FakeServer.seedkeys, calls.CFG, connections_grants.new_account, connections_grants.first_grant, connections_grants.file_in)   # filer calls file_in by name
 W67, FILED67, THERE67 = [], [], set()
+class _TX67:
+    """the write's transaction: the marks it was asked for; has: the database has the function; fault: what the mark answers"""
+    marks, has, fault = [], True, None
+    def execute(s, sql, p=()):
+        if "to_regprocedure" in sql: return types.SimpleNamespace(fetchone=lambda: (s.has,))
+        s.marks.append((sql, p))
+        if s.fault: raise s.fault
+TX67 = _TX67()
 def _w67(caller, ops, post=None):
     if any(o.get("op") == "node" and (caller, o.get("key")) in THERE67 for o in ops): return [{}]   # server.Existing: the key is there, nothing applies
     W67.append((caller, ops, post))
-    if post: post("TX", [{}])
+    if post: post(TX67, [{}])
     return [{}]
 COL67 = str(uuid.uuid4())
 ENT67 = ({"key": "things", "body": {"kind": "Collection"}, "rights": [{"group": MG6, "kind": "change"}], "in": [COL67]},
@@ -278,14 +286,19 @@ try:
     P67 = str(uuid.uuid4())
     new_account.account_nodes(P67, grant=False)
     C.add("67 sign-in: an entry with in is written as the Person, its node and rights as before, its in links by a post in the same write",
-          [(c, ops[0]["key"], bool(p)) for c, ops, p in W67] == [(P67, "things", True), (P67, "plain", False)]
+          [(c, ops[0]["key"], bool(p)) for c, ops, p in W67] == [(P67, "things", True), (P67, "plain", True)]
           and W67[0][1][1:] == [{"op": "link", "src": MG6, "dst": "c", "kind": "change"}], [(c, ops, bool(p)) for c, ops, p in W67])
-    C.add("67 sign-in: the post files the Person's node in the declared collection, in the write's transaction", FILED67 == [("TX", P67, "things", [COL67])], FILED67)
-    C.add("67 sign-in: the post adds no answer to the write (a check-only post answers None)", W67[0][2]("TX", []) is None)
-    W67.clear(); FILED67.clear(); THERE67.update({(P67, "things"), (P67, "plain")})
+    C.add("67 sign-in: the post files the Person's node in the declared collection, in the write's transaction", FILED67 == [(TX67, P67, "things", [COL67]), (TX67, P67, "plain", [])], FILED67)
+    C.add("67 sign-in: each write marks its node as made by the declaration, with `in` or without", TX67.marks == [("SELECT core_account_mark(%s)", (k,)) for k in ("things", "plain")], TX67.marks)
+    C.add("67 sign-in: the post adds no answer to the write (a check-only post answers None)", W67[0][2](TX67, []) is None)
+    W67.clear(); FILED67.clear(); TX67.marks.clear(); THERE67.update({(P67, "things"), (P67, "plain")})
     new_account.account_nodes(P67, grant=False)
-    C.add("67 a second sign-in (the keys there): nothing written and nothing filed (the backfill files existing accounts)", W67 == [] and FILED67 == [], (W67, FILED67))
-    W67.clear(); THERE67.clear(); connections_grants.file_in = lambda c, person, e: 1 / 0
+    C.add("67 a second sign-in (the keys there): nothing written and nothing filed (the backfill files existing accounts)", W67 == [] and FILED67 == [] and TX67.marks == [], (W67, FILED67, TX67.marks))
+    W67.clear(); THERE67.clear(); TX67.fault = RuntimeError("refused")
+    C.add("67 a mark that is refused refuses the write: no node without it", new_account.new_entries(P67, ENT67) == (0, 2) and FILED67 == [])
+    TX67.fault, TX67.has = None, False; TX67.marks.clear()
+    C.add("67 a database without the function: the nodes are made, with no mark", new_account.new_entries(P67, ENT67) == (2, 0) and TX67.marks == [])
+    TX67.has = True; W67.clear(); connections_grants.file_in = lambda c, person, e: 1 / 0
     new_account.account_nodes(P67, grant=False)
     C.add("67 a fault filing does not refuse the sign-in (the write is the whole of it: the next sign-in or pass tries again)", len(W67) == 2)
 finally:

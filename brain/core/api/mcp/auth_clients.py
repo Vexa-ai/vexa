@@ -50,6 +50,13 @@ def client_of(cfg, cid):
     return d
 
 
+def why_none(cid):
+    """the word a client_of that gave None is logged by: from what client_of kept, nothing is fetched again"""
+    if not is_cimd(cid): return "unknown_client"
+    hit = CIMD_CACHE.get(cid)
+    return "return_address" if hit and hit[0] > time.time() else "description_not_read"
+
+
 # ---- Client ID Metadata Documents (draft-ietf-oauth-client-id-metadata-document), fixed rules ----------
 # A client_id that is an https URL with a path IS the registration: fetched, checked to name itself, cached. Fetching a URL a stranger
 # hands us is an SSRF primitive, so: https on 443 only; the host resolved here and EVERY address public (no private, loopback, link-local,

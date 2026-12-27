@@ -290,6 +290,35 @@ class Verbs(unittest.TestCase):
             self.assertEqual((ended, asked), (code, ways), out)
             self.assertIn("1 of 100 records do not fit" if code == 0 else "in the way of Base: x is taken", out)
 
+    def test_misfits_that_nobody_may_change_are_asked_about_where_the_brain_stops_at_them(self):
+        asked, real = [], self.brain.apply
+        self.brain.left = {"Company": (9, 1)}
+
+        def run(*args):
+            """(exit code, what the brain was asked, how it was logged, what was printed)"""
+            asked.clear()
+            with mock.patch.object(self.brain, "apply", lambda request: asked.append(next(w for w in ("only", "dry_run", "digest") if w in request)) or real(request)):
+                code, out = self.run_it(*args)
+            return (code, list(asked), self.logged()[-1]["ended"]), out
+        for verb, ways in ((["install"], ["only", "dry_run"]), (["try", "install"], ["dry_run"])):
+            ended, out = run(*verb, *OPEN)
+            self.assertEqual(ended, (1, ways, "in the way"), out)
+            self.assertIn("Company: 1 of 9 records do not fit", out)
+            self.assertIn("too many records would not fit; to go on: --accept-misfits Company", out)
+            self.assertEqual(self.brain.in_force, {})
+        ended, out = run("install", *OPEN, "--accept-misfits", "Company")
+        self.assertEqual(ended, (0, ["dry_run", "digest"], "written"), out)
+        for args, ways in ((["install", *OPEN], ["only"]), (["try", "install", *OPEN], ["dry_run"]), (["install", *OPEN, "--accept-misfits", "Company"], ["dry_run"])):
+            ended, out = run(*args)
+            self.assertEqual(ended, (0, ways, "looked"), out)                          # nothing would change: nothing is asked or written
+
+    def test_one_misfit_in_ten_goes_in_with_the_one_request(self):
+        self.brain.left = {"Company": (10, 1)}
+        code, out = self.run_it("install", *OPEN)
+        self.assertEqual((code, self.logged()[-1]["ended"]), (0, "written"), out)
+        self.assertIn("Company: 1 of 10 records do not fit", out)
+        self.assertNotIn("--accept-misfits", out)
+
     def test_the_seconds_of_each_part_are_said_and_logged(self):
         self.run_it("install", *OPEN)
         self.assertRegex("".join(self.seconds), r"^seconds: compile \d+\.\d, read \d+\.\d, write \d+\.\d, all \d+\.\d\n$")

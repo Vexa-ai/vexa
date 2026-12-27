@@ -1,0 +1,1 @@
+- **Microsoft Teams: speech after the last text is reported when it gets no text.** When a turn's last request came back empty, the text before it was published for the whole turn, and the words spoken after it were missing without a trace. The text now ends where its audio ended, and the speech after it is listed as a gap of the transcript.

@@ -7,7 +7,8 @@
 **Open-source meeting bots and real-time transcription — cloud or fully self-hosted.**
 
 A bot joins your Google Meet, Microsoft Teams, and Zoom calls and streams speaker-attributed
-transcripts in real time — through our API or one *you* host. Apache-2.0. (Jitsi: transcripts
+transcripts in real time — through our API or one *you* host. Apache-2.0. (Zoom: the bot's sound and
+transcript are not yet shown with this release. Jitsi: transcripts
 seen with synthetic speakers, not yet with real participants — [#883](https://github.com/Vexa-ai/vexa/issues/883).)
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -28,14 +29,15 @@ seen with synthetic speakers, not yet with real participants — [#883](https://
 ## Why Vexa
 
 Run the stack yourself, point it at your own transcription service, and own what your meetings
-produce. Run the speech service yourself and your sound goes to no one but the meeting platform. With
+produce. Run the speech service yourself and your sound goes to no one but the meeting platform, unless
+you or your people send it elsewhere ([what leaves the install](https://docs.vexa.ai/review/what-is-stored#what-leaves-the-install)). With
 a token from vexa.ai, the quicker way to try it, the sound goes to
 our hosted speech service, which uses Cloudflare Workers AI.
 `TRANSCRIPTION_SERVICE_URL` decides which; it is empty until you set it.
 
-1. **Vexa is *in* the meeting.** A real bot joins Meet, Teams and Zoom — Jitsi tried live with
-   synthetic speakers only — and streams speaker-attributed transcripts live. That bot fleet is the
-   genuinely hard part — every "chat with your docs" tool starts *after* a transcript exists. Vexa
+1. **Vexa is *in* the meeting.** A real bot joins Meet, Teams and Zoom — Zoom's transcript not yet shown
+   with this release, Jitsi tried live with synthetic speakers only — and streams speaker-attributed transcripts live. That bot fleet is the
+   genuinely hard part — a "chat with your docs" tool starts *after* a transcript exists. Vexa
    produces it.
 
 2. **Your meetings stay yours.** Transcripts are rows in your own Postgres and recordings are plain
@@ -93,9 +95,14 @@ When `make all` finishes it prints your key and URLs:
 ```
 
 **Before a real meeting, know what is kept.** Next to transcripts and recordings, bots keep a raw copy of the
-sound, captions and speaker events, so that a problem can be replayed. It is on by default here and in Lite, **also when recording is
-off**. To stop it, set `VEXA_CAPTURE_SIGNAL_DEFAULT=false` in `meetings/shared/deploy/compose/.env` and run `make all` again: new bots keep none, and
-copies already made stay until you delete the meeting. [What is stored](https://docs.vexa.ai/security-compliance#what-is-stored-and-by-what-default).
+sound, captions and speaker events in your object storage, so that a problem can be replayed. It is on by default here and in Lite, **also when recording is
+off**, and off by default in the Helm chart. To stop it, set `VEXA_CAPTURE_SIGNAL_DEFAULT=false` in `meetings/shared/deploy/compose/.env` and run `make all` again: new bots keep none, and
+copies already made stay until you delete the meeting or the copies pass their size limit (`SIGNAL_TAPE_BUDGET_BYTES`, 50 GiB). [What is stored](https://docs.vexa.ai/security-compliance#what-is-stored-and-by-what-default).
+
+**The bot's browser hides that it is automated.** By default (`BOT_HIDE_AUTOMATION` unset) it hides
+`navigator.webdriver` and other signs of automation from the meeting page, and reports an Intel graphics card
+instead of its software renderer. The bot still joins under the name you give it. Set `BOT_HIDE_AUTOMATION=false`
+for the deployment to launch a plain browser; Google Meet may then refuse more guest bots. [Configuration](https://docs.vexa.ai/configuration).
 
 ### Explore in the dashboard (the fast path)
 
@@ -152,8 +159,8 @@ Two ways to run Vexa, one codebase:
 Single container (`make lite` — the all-in-one Vexa Lite image) or the full Compose stack
 (`make all`). You get the full service: bots, transcripts, recordings and the dashboard.
 
-**2. Cloud — Helm on Kubernetes / OpenShift, scalable to thousands of users.**
-The chart in [`meetings/shared/deploy/helm`](https://github.com/Vexa-ai/vexa/tree/v1.0.0-rc.1/meetings/shared/deploy/helm) deploys the same control plane with
+**2. Cloud — Helm on Kubernetes / OpenShift.**
+The chart in [`meetings/shared/deploy/helm`](https://github.com/Vexa-ai/vexa/tree/v1.0.2/meetings/shared/deploy/helm) deploys the same control plane with
 `RUNTIME_BACKEND=k8s`: **every bot is its own Kubernetes workload** (a bare Pod), so capacity is your
 cluster's scheduler, not a bigger box — multi-tenant and multiuser from the start. K8s backend status is
 tracked honestly in [Status](#️-status--roadmap).
@@ -188,7 +195,7 @@ container, bound to loopback:
 ## 🆚 How Vexa is different
 
 The crowded "AI second brain / self-hosted knowledge base" space is full of excellent tools for
-reasoning over documents you *already have*. None of them join a live meeting — they consume
+reasoning over documents you *already have*. They work on
 transcripts other tools produced. That's the whole point: **capture is the moat, and it sits
 upstream of where a document-RAG tool's architecture even starts.**
 
@@ -198,11 +205,11 @@ Against the tools developers actually weigh for meeting capture:
 |---|:---:|:---:|:---:|
 | Self-hosted / own your data | ✅ | ❌ their cloud | ✅ |
 | Real-time transcript API | ✅ | ✅ | 🟡 build it |
-| Joins **Meet + Teams + Zoom + Jitsi** | ✅ 3 production · 🟡 Jitsi | 🟡 varies | ❌ enormous effort |
+| Joins **Meet + Teams + Zoom + Jitsi** | ✅ Meet, Teams · 🟡 Zoom, Jitsi | 🟡 varies | ❌ enormous effort |
 | Speaker attribution | ✅ | ✅ | 🟡 build it |
 | Open source | ✅ Apache-2.0 | ❌ | ✅ |
 
-Vexa is the one combination the others don't offer: a **permissively-licensed (Apache-2.0)
+Vexa is a **permissively-licensed (Apache-2.0)
 meeting-bot-API server** that is **self-hosted × real-time × multi-platform.**
 And it's *complementary* to the document-RAG and "second brain" tools — feed them Vexa's clean,
 attributed transcripts and let them do what they're good at.
@@ -229,7 +236,7 @@ Companion** on the axes they structurally can't move:
 | Speech-to-text | Vendor-hosted, fixed | **Bring your own** — the bundled GPU or CPU unit, or any compatible service |
 | Commercial model | Rented, per-seat subscription | **Owned** — Apache-2.0, no per-seat tax |
 | Adaptable | Generic; no custom vocabulary; vendor roadmap queue | **Your engineers extend it directly** — domain vocabulary, underserved languages, custom workflows |
-| Meeting platforms | Teams-only / Zoom-only | **Meet + Teams + Zoom** (+ Jitsi, tried with synthetic speakers only) |
+| Meeting platforms | Teams-only / Zoom-only | **Meet + Teams + Zoom** (Zoom's transcript not yet shown with this release; + Jitsi, tried with synthetic speakers only) |
 | Data control | Transits the vendor's cloud | **Recordings and transcripts on your servers**; the sound goes only to the meeting platform and the speech service you set, unless you send it elsewhere |
 | Extensibility | Closed black box | Open source, API-first |
 
@@ -282,8 +289,9 @@ at `/mcp` for agent clients ([docs](https://docs.vexa.ai/vexa-mcp)). Full refere
 **[docs.vexa.ai](https://docs.vexa.ai)**.
 
 While a bot is in a meeting, `PUT /bots/{…}/config` changes its transcription language, `POST /bots/{…}/speak` says a
-text aloud (a bot started with `voice_agent_enabled`, on a deployment with a text-to-speech service),
-`POST /bots/{…}/chat` writes to the meeting chat on Google Meet, Jitsi, Teams and Zoom, and `/ws` streams
+text aloud (a bot started with `voice_agent_enabled`, on a deployment with a text-to-speech service; not yet heard
+in a live meeting with this release), `POST /bots/{…}/chat` writes to the meeting chat on Google Meet, Jitsi, Teams and Zoom
+(experimental; not yet seen in a live Google Meet), and `/ws` streams
 transcripts, meeting status and chat. See [Interactive bots](https://docs.vexa.ai/interactive-bots).
 
 ---
@@ -294,7 +302,8 @@ Honest state of **Vexa 1.0** (mirrors the [status page](https://docs.vexa.ai/roa
 
 | Capability | State |
 |---|---|
-| Bot joins **Meet / Teams / Zoom** | ✅ Production |
+| Bot joins **Meet / Teams** | ✅ Production |
+| Bot in **Zoom** | 🟡 Joins; its sound and transcript not yet shown with this release |
 | Bot joins **Jitsi Meet** (meet.jit.si + self-hosted) | 🆕 Transcripts seen with synthetic speakers; not yet tried with real participants |
 | Real-time transcription (Whisper) + speaker attribution | ✅ Production — attribution is not guaranteed: the binder publishes an empty speaker rather than guessing (~4–7% of rows under heavy crosstalk) |
 | Redis transcript streaming | ✅ Production |
@@ -307,7 +316,7 @@ Honest state of **Vexa 1.0** (mirrors the [status page](https://docs.vexa.ai/roa
 | WebSocket: transcript, meeting status and chat on one socket | ✅ Available ([guide](https://docs.vexa.ai/how-to/stream-transcript)) |
 | At-rest encryption (transcripts · recordings) | 🔵 Planned |
 | Change a running bot's transcription language | ✅ Available |
-| Send to the meeting chat (Google Meet, Jitsi) | 🆕 Served; not yet witnessed in a live Google Meet |
+| Send to the meeting chat (Google Meet, Jitsi, Teams, Zoom) | 🆕 Experimental; not yet witnessed in a live Google Meet |
 | Speak in the meeting (Meet, Teams, Zoom, Jitsi) | 🆕 Served ([guide](https://docs.vexa.ai/interactive-bots)); not yet heard in a live meeting with this release |
 
 ✅ Production · 🟡 In progress · 🔵 Planned

@@ -112,6 +112,7 @@ CREATE FUNCTION core_lapse_due(lim int) RETURNS TABLE (lapsed int, next_due time
 DECLARE r record; n int := 0; k uuid; w_until timestamptz; w_tx xid8 := pg_snapshot_xmin(pg_current_snapshot());   -- w_tx: the stream position this call reads up to
         more boolean;
         m_until timestamptz; m_tx xid8;                  -- the last mark on k; none yet: every past end is read
+        m_age int;                                       -- how many transactions ago m_tx was; null: not to be told from a row's own number
 BEGIN
   IF public.core_worker() IS NULL OR public.core_caller() IS DISTINCT FROM public.core_worker() THEN
     RAISE EXCEPTION 'the clock is run by the worker only' USING ERRCODE = '42501'; END IF;
@@ -124,13 +125,17 @@ BEGIN
   SELECT (f.body->>'until')::timestamptz, (f.body->>'tx')::xid8 INTO m_until, m_tx
     FROM public.fact f WHERE f.node = k AND f.source = 'clock' AND f.body->>'op' = 'lapse.mark' ORDER BY f.id DESC LIMIT 1;
   w_until := m_until;
+  -- a grant's record is written with its row, so a row older than the mark has no record since: its target's facts need not be read. A
+  -- row's number is only 32 bits long, and a restored database starts its numbers again: then every row is asked
+  m_age := CASE WHEN pg_snapshot_xmax(pg_current_snapshot())::text::bigint - m_tx::text::bigint BETWEEN 0 AND 2000000000 THEN age(m_tx::xid) END;
   -- an end at or past the mark's until, or a grant record written in the stream at or after the mark's tx (committed
   -- late, its end already below the mark); never a grant that already has its lapsed record (this clock's, or link_rec's for an
   -- end already past when it was written), so each lapse is written once
   FOR r IN SELECT l.src, l.kind, l.dst, l.until FROM public.link_grant l
             WHERE l.until IS NOT NULL AND l.until <= now()
               AND (m_until IS NULL OR l.until >= m_until
-                   OR EXISTS (SELECT 1 FROM public.fact g WHERE g.node = l.dst AND g.tx >= m_tx
+                   OR (m_age IS NULL OR age(l.xmin) <= m_age)
+                      AND EXISTS (SELECT 1 FROM public.fact g WHERE g.node = l.dst AND g.tx >= m_tx
                                 AND g.body->>'side' = 'dst' AND g.body->'kind' = to_jsonb(l.kind)
                                 AND CASE WHEN g.source = 'core' THEN (g.body->>'until')::timestamptz = l.until END))
               AND NOT EXISTS (SELECT 1 FROM public.fact x WHERE x.node = l.dst

@@ -75,7 +75,10 @@ api/
 | 503 | the database was busy past the bound of the request: ask again |
 
 An edit says which revision it read, so nobody overwrites what they have not seen. Each answer carries `X-Request-Id`, and the log one
-line with the same id, the call, the status and the time: no body, path, token or caller.
+line with the same id, the call, the status and the time: no body, path, token or caller. A line about an erase names nobody either, for
+the log outlives the person: it has the number of the erase's stop, a fact on the person's own record, or the hash of the delete's start,
+which the queue of deletes has. Only a line on work left undone for somebody who is still here, such as a permission not written at
+sign-in, has that person's id, so that an operator can see to it.
 
 ## Acts signed with a person's own key
 

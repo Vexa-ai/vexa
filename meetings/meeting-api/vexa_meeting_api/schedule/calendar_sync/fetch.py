@@ -5,10 +5,12 @@ transport the webhook sender uses (``vexa_shared.outbound_url.build_pinned_trans
 resolved + validated at connect time and the socket dials the validated IP — a DNS-rebinding
 flip can never turn the poller into an internal-network probe. The body streams and is abandoned
 once it passes ``CALENDAR_MAX_ICS_BYTES``: a secret iCal address exports the whole calendar, past
-events included, so the cap is a deployment setting.
+events included, so the cap is a deployment setting. All of it, from the connection to the last byte, has
+``MAX_FETCH_S``.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from typing import Optional
@@ -17,6 +19,10 @@ log = logging.getLogger(__name__)
 
 #: The feed size cap when ``CALENDAR_MAX_ICS_BYTES`` is unset or unusable.
 DEFAULT_MAX_ICS_BYTES = 10 * 1024 * 1024
+
+#: How long one feed may take as a whole. A feed of the default size cap has to come
+#: at 90 KB a second for it; one of 1 MB at 9.
+MAX_FETCH_S = 120.0
 
 #: Bytes read before the body is judged a feed or not; well over the 200 characters judged.
 _SNIFF_BYTES = 4096
@@ -40,8 +46,8 @@ def feed_allowance(raw: Optional[str] = None):
 def build_ics_client(*, timeout_s: float = 15.0, allow=None):
     """A pinned httpx client for ICS fetches — the ONE place the transport is configured.
 
-    A sweep that reuses a single client across a tick's feeds keeps connection pooling and TLS
-    handshakes amortized; ``fetch_ics`` builds a per-call one when no client is passed. ``allow``
+    A sweep reuses a single client across a tick's feeds; ``fetch_ics`` builds a per-call one when
+    no client is passed. No connection is shared between feeds: the transport keeps none. ``allow``
     defaults to the operator's calendar-feed allowance; the transport still pins every request
     and re-checks at connect, so an allowed host that re-resolves elsewhere is refused.
     """
@@ -123,17 +129,22 @@ async def fetch_ics(url: str, *, timeout_s: float = 15.0,
     """GET the ICS feed over the SSRF-pinned transport → ``(feed_text, None)`` on success or
     ``(None, human_reason)`` on any failure. The reason is USER-FACING (it becomes the feed's
     ``last_error`` and is shown in the calendar panel), so it names the actual problem — an HTML
-    page instead of a feed, a bad status, the size cap in force — never a stack trace.
+    page instead of a feed, a bad status, the size cap in force — never a stack trace. ``timeout_s`` is
+    the client's, ``MAX_FETCH_S`` for the whole fetch.
 
-    ``client`` (optional) is a caller-owned pinned client — pass one to share a connection pool
+    ``client`` (optional) is a caller-owned pinned client — pass one to share it
     across a sweep; the caller owns its lifetime."""
     cap = max_ics_bytes()
+    limit = asyncio.timeout(MAX_FETCH_S)
     try:
-        if client is not None:
-            async with client.stream("GET", url) as resp:
-                return await _read_feed(resp, cap)
-        async with build_ics_client(timeout_s=timeout_s) as owned:
-            async with owned.stream("GET", url) as resp:
-                return await _read_feed(resp, cap)
+        async with limit:
+            if client is not None:
+                async with client.stream("GET", url) as resp:
+                    return await _read_feed(resp, cap)
+            async with build_ics_client(timeout_s=timeout_s) as owned:
+                async with owned.stream("GET", url) as resp:
+                    return await _read_feed(resp, cap)
     except Exception:
+        if limit.expired():
+            return None, f"the feed took too long to arrive (over {MAX_FETCH_S:.0f} seconds)"
         return None, "couldn't reach the URL (unreachable, timed out, or a blocked/internal address)"

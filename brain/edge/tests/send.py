@@ -2,7 +2,7 @@
 
 A request is written to the socket as it stands: a client library would clean the very targets that matter here.
 
-    send.py <https port> <http port> <Edge's log file> confirm=on|off published=on|off connections=on|off
+    send.py <https port> <http port> <Edge's log file> confirm=on|off published=on|off connections=on|off pages=on|off
 """
 import json
 import pathlib
@@ -77,6 +77,8 @@ def wrong(case, status, headers, body):
             return f"told that the client is {headers['x-got-client']}"
         if "attempts_key" in case and headers.get("x-got-attempts-key") != case["attempts_key"]:
             return f"told to count by {headers.get('x-got-attempts-key')}"
+        if case.get("no_key") and headers.get("x-got-key"):
+            return f"passed on what the browser holds: {headers['x-got-key']}"
         if headers.get("x-got-claims"):
             return f"passed on what the client claims: {headers['x-got-claims']}"
     return None

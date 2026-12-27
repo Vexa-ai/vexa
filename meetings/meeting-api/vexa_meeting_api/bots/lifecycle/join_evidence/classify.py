@@ -31,6 +31,8 @@ PLATFORM_POLICY_MARKERS = (
     "unusual traffic",
     "teams_anonymous_join_refused",
 )
+#: Of those, Zoom refusing the bot itself: its anti-bot wall, or a meeting only its own app may enter.
+ZOOM_REFUSED_MARKERS = ("zoom_requires_rtms", "zoom_app_only")
 #: The meeting asks for something the caller's launch did not give (a Zoom passcode), or does not take what it gave
 #: (a Jitsi room password): no host decided that.
 USER_ACTION_MARKERS = ("passcode_required", "password_wrong")
@@ -82,7 +84,7 @@ def classify_join_failure(
     try:
         named = REASON_BY_COMPLETION_REASON.get(completion_reason or "")
         if named is not None:
-            return named
+            return who_refused(named, detail)
 
         detail_text = clean_detail(detail)
         if _looks_like_navigation_failure(detail_text):
@@ -112,6 +114,14 @@ def classify_join_failure(
         return JoinFailureReason.UNKNOWN
 
 
+def who_refused(reason: JoinFailureReason, detail: Any) -> JoinFailureReason:
+    """A rejection whose message says Zoom itself refused is the platform's. An older bot names it as the host's."""
+    text = (clean_detail(detail) or "").lower()
+    if reason is JoinFailureReason.AWAITING_ADMISSION_REJECTED and any(m in text for m in ZOOM_REFUSED_MARKERS):
+        return JoinFailureReason.PLATFORM_JOIN_REFUSED
+    return reason
+
+
 def attribute_join_failure(
     reason: JoinFailureReason, *, detail: Optional[str] = None
 ) -> JoinFailureAttribution:
@@ -127,6 +137,10 @@ def attribute_join_failure(
             return base
         if reason is JoinFailureReason.AWAITING_ADMISSION_REJECTED and any(
             marker in text for marker in PLATFORM_POLICY_MARKERS
+        ):
+            return JoinFailureAttribution.EXOGENOUS_PLATFORM
+        if reason is JoinFailureReason.PLATFORM_JOIN_REFUSED and any(
+            marker in text for marker in ZOOM_REFUSED_MARKERS
         ):
             return JoinFailureAttribution.EXOGENOUS_PLATFORM
         if reason is JoinFailureReason.AWAITING_ADMISSION_REJECTED and any(
