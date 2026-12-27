@@ -57,6 +57,9 @@ started after it, and a bot already in a meeting delivers with the configuration
 
 The typed events are additive: `meeting.status_change` still fires for the same transition.
 
+Where the deployment sets `WEBHOOK_WAITING_BY_DEFAULT`, a webhook that chose no events (no `webhook_events` stored, or `{}`) gets `bot.waiting_for_admission` by itself; one that picked its events gets it only if it picked it.
+To turn it off, add `"bot.waiting_for_admission": false` to the `webhook_events` you send with `PUT /user/webhook`: a `false` is never overridden.
+
 ## Payload
 
 `data.meeting.data` is the meeting's own stored detail: its title, notes, `scheduled_at`, its recordings, and
