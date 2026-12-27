@@ -45,19 +45,24 @@ CREATE FUNCTION core_search_doc_keys(n uuid) RETURNS uuid[] LANGUAGE sql STABLE 
   $$ SELECT ARRAY(SELECT k FROM unnest(public.core_search_keys(n)) k ORDER BY k) $$;
 
 -- ---- The writers
--- The row of record n, written as the record is now. First the row is made if missing and locked; the next statements read what is
--- committed then, so the last of two writers of one record sees the other's links. whole: the words too; else only the keys,
--- unless the row is new.
+-- The row of record n, written as the record is now. A record with no row gets it whole in one insert. Otherwise the row is locked
+-- first; the next statements read what is committed then, so the last of two writers of one record sees the other's links (one that
+-- made the row waits for the other's insert and then takes this way). whole: the words too; else only the keys.
 CREATE FUNCTION core_search_doc_put(n uuid, whole boolean) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-DECLARE r record; made boolean;
+DECLARE r record;
 BEGIN
-  INSERT INTO public.search_doc (node, seq, keys, words) VALUES (n, 0, '{}', '{}') ON CONFLICT (node) DO NOTHING;
-  made := FOUND;
+  IF NOT EXISTS (SELECT 1 FROM public.search_doc d WHERE d.node = n) THEN
+    INSERT INTO public.search_doc (node, seq, keys, words)
+    SELECT x.id, x.seq, public.core_search_doc_keys(n), public.core_search_words(public.core_kept_terms(x.body, x."by"))
+      FROM public.node x WHERE x.id = n
+    ON CONFLICT (node) DO NOTHING;
+    IF FOUND OR NOT EXISTS (SELECT 1 FROM public.node x WHERE x.id = n) THEN RETURN; END IF;
+  END IF;
   PERFORM 1 FROM public.search_doc d WHERE d.node = n FOR UPDATE;
   SELECT x.seq, x.body, x."by" AS writer INTO r FROM public.node x WHERE x.id = n;
   IF NOT FOUND THEN DELETE FROM public.search_doc d WHERE d.node = n; RETURN; END IF;
-  IF whole OR made THEN
+  IF whole THEN
     UPDATE public.search_doc d SET seq = r.seq, keys = public.core_search_doc_keys(n),
                                    words = public.core_search_words(public.core_kept_terms(r.body, r.writer))
      WHERE d.node = n;
