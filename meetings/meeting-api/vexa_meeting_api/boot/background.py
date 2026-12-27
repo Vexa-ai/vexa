@@ -78,6 +78,8 @@ LOOPS: tuple[Loop, ...] = (
     # deliveries
     Loop("webhook-drain", loops_outbound.webhook_drain, lambda s: s.webhook_drain_interval,
          failed="webhook retry-drain tick failed"),
+    Loop("still-waiting", loops_outbound.still_waiting, lambda s: loops_outbound.STILL_WAITING_INTERVAL_S,
+         failed="telling of a bot that still waits failed"),
     Loop("calendar-sync", loops_outbound.calendar_sync, lambda s: s.calendar_sync_interval,
          failed="calendar sync tick failed"),
     Loop("signal-tape-janitor", loops_outbound.signal_tape_janitor, lambda s: s.signal_tape_janitor_interval,

@@ -10,7 +10,7 @@ from vexa_meeting_api.events.webhooks.ledger import RedisDeliveryLedger, build_d
 from vexa_meeting_api.events.webhooks.retry_queue import RetryQueue
 from vexa_meeting_api.events.webhooks.retry_worker import drain_retry_queue, ledger_writer
 from vexa_meeting_api.events.webhooks.router import build_router
-from vexa_meeting_api.events.webhooks.sink import WebhookSink
+from vexa_meeting_api.events.webhooks.sink import DEFAULT_ENABLED_EVENTS, WAITING_EVENT, WebhookSink
 from vexa_meeting_api.events.webhooks.speaker_erased import announce_speaker_erased
 from vexa_meeting_api.events.webhooks.system import (
     build_system_webhook_from_env,
@@ -23,7 +23,9 @@ from vexa_meeting_api.events.webhooks.system import (
 from vexa_meeting_api.events.webhooks.ports import DeliveryLedger
 
 __all__ = [
+    "DEFAULT_ENABLED_EVENTS",
     "DeliveryLedger",
+    "WAITING_EVENT",
     "WEBHOOK_API_VERSION",
     "RedisDeliveryLedger",
     "RetryQueue",

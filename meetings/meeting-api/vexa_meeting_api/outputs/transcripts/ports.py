@@ -126,9 +126,9 @@ KEPT_FIELDS = frozenset({
     # how its runs went, and what they count for
     "status_transition", "completion_reason", "completion_history", "failure_stage",
     "join_evidence", "bot_hot_ran", "bot_resources", "stop_requested", "stop_requested_at", "bot_wrote_at",
-    "start_heard", "workload_left", "meet_respawn", "admission_queue", "stt_fault", "recording_fault",
-    "transcript_gaps", "transcript_finalize_failed", "segments_captured", "service_authority", "service_provenance",
-    "billing_treatment", "transcript_import", "upload",
+    "start_heard", "workload_left", "meet_respawn", "waiting_told_again", "admission_queue",
+    "stt_fault", "recording_fault", "transcript_gaps", "transcript_finalize_failed", "segments_captured",
+    "service_authority", "service_provenance", "billing_treatment", "transcript_import", "upload",
     # which hosts were sent the participants' sound
     "outbound_events",
     # the deletion

@@ -88,6 +88,13 @@ class InMemorySweepListings:
             and m["platform"] not in (None, "", "unknown")
         ]
 
+    async def list_waiting_for_admission(self) -> list[dict]:
+        return [
+            {"id": m["id"], "trail": m["data"].get("status_transition"), "told_again": m["data"].get("waiting_told_again")}
+            for m in self._table.meetings.values()
+            if m["status"] == "awaiting_admission" and (m.get("data") or {}).get("webhook_url")
+        ]
+
     async def list_meet_respawns(self) -> list:
         return [
             {"id": m["id"], "block": dict(m["data"]["meet_respawn"])}

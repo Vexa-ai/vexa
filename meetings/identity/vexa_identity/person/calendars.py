@@ -16,6 +16,7 @@ from fastapi import HTTPException, status
 import os
 import re
 
+from vexa_identity.person.default_bot_name import default_bot_name
 from vexa_shared.outbound_url import SSRFError, parse_allowance, validate_url
 
 MAX_CALENDAR_CONNECTIONS = 10
@@ -145,14 +146,14 @@ def connections_from_data(data: dict, user_id: int, *, include_deleted: bool = F
             "name": "Calendar",
             "ics_url": legacy_url,
             "auto_join": bool(data.get("calendar_auto_join", True)),
-            "bot_name": data.get("calendar_bot_name") or "Vexa",
+            "bot_name": data.get("calendar_bot_name") or default_bot_name(),
             "enabled": True,
         }] if legacy_url else [])
     return connections if include_deleted else [c for c in connections if not c.get("deleted")]
 
 
 def new_connection(*, name: str, ics_url: str, auto_join: bool = True,
-                   bot_name: str = "Vexa") -> dict:
+                   bot_name: Optional[str] = None) -> dict:
     cleaned_name = name.strip()
     if not cleaned_name:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="name is required")
@@ -163,7 +164,7 @@ def new_connection(*, name: str, ics_url: str, auto_join: bool = True,
         "name": cleaned_name,
         "ics_url": validate_ics_url(ics_url),
         "auto_join": bool(auto_join),
-        "bot_name": validate_bot_name(bot_name),
+        "bot_name": validate_bot_name(bot_name or default_bot_name()),
         "enabled": True,
     }
 
@@ -191,7 +192,7 @@ def masked_connection(connection: dict) -> dict:
         "ics_url_set": bool(url),
         "ics_url_masked": f"{host}/…{url[-4:]}" if url else None,
         "auto_join": bool(connection.get("auto_join", True)),
-        "bot_name": connection.get("bot_name") or "Vexa",
+        "bot_name": connection.get("bot_name") or default_bot_name(),
         "enabled": bool(connection.get("enabled", True)),
     }
 
@@ -226,7 +227,7 @@ def internal_connections(data: dict, user_id: int) -> list[dict]:
             "user_id": user_id,
             "calendar_id": connection["id"],
             "calendar_name": connection.get("name") or "Calendar",
-            "bot_name": connection.get("bot_name") or "Vexa",
+            "bot_name": connection.get("bot_name") or default_bot_name(),
         }
         if connection["id"] == legacy_id:
             entry["legacy"] = True

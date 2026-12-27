@@ -102,7 +102,10 @@ def build_production_app(settings: Optional[Settings] = None):
         token_secret=creds.token_secret,
         command_publisher=redis,    # the Redis client is the command publisher: it has publish()
         act_results=act_results,
-        webhook_sink=webhooks.WebhookSink(webhooks.pinned_transport, queue=webhooks.RetryQueue(redis)),
+        webhook_sink=webhooks.WebhookSink(
+            webhooks.pinned_transport, queue=webhooks.RetryQueue(redis),
+            default_events=webhooks.DEFAULT_ENABLED_EVENTS | (
+                {webhooks.WAITING_EVENT} if settings.waiting_told_by_default else frozenset())),
         system_webhook_sink=system_webhook_sink,
         delivery_ledger=webhooks.RedisDeliveryLedger(redis),
         transcript_finalizer=transcript_finalizer,

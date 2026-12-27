@@ -37,6 +37,10 @@ class SweepListings(Protocol):
         """Every row a bot currently owns, with a joinable link: is someone already in this room?"""
         ...
 
+    async def list_waiting_for_admission(self) -> list[dict]:
+        """`{id, trail, told_again}` of every bot in a waiting room whose meeting has a webhook address."""
+        ...
+
     async def list_meet_respawns(self) -> list:
         """`[{id, block}]` of Google Meet meetings on their way in that carry a respawn block."""
         ...

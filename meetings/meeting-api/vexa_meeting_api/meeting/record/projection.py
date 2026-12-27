@@ -107,6 +107,8 @@ SENSITIVE_OMIT_KEYS = frozenset({
     # The Google Meet restarts of a bot (bots/lifecycle/meet_respawn): the start's settings, the nodes and
     # workloads tried, and what comes next. Read by the restarts and the room's memory only.
     "meet_respawn",
+    # The wait its owner was told of a second time (bots/lifecycle/still_waiting): the loop's own mark.
+    "waiting_told_again",
     # What an official source asked to have back at the meeting's end (bots.spawn.steps.source_grant).
     "source_keep",
     # When a failed finalize was made good, and when the owner's account was erased: the sweeps' own marks.
