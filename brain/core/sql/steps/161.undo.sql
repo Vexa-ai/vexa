@@ -32,6 +32,8 @@ CREATE OR REPLACE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fall
     ('own_hosts', '[]'::jsonb),
     ('operator_email', 'null'::jsonb),
     ('runs_keep_days', 'null'::jsonb),
+    ('answers_keep_days', 'null'::jsonb),
+    ('meters_keep_days', 'null'::jsonb),
     ('write_rules_enforce', '[]'::jsonb) $$;
 
 CREATE OR REPLACE FUNCTION core_setting_set(k text, v jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -62,9 +64,9 @@ BEGIN
            AND v #>> '{}' ~ '^[a-z0-9.!#$%&''*+/=?^_`{|}~-]{1,64}@[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$') THEN
       RAISE EXCEPTION 'operator_email is one lowercase address, or null' USING ERRCODE = '22023';
     END IF;
-  ELSIF k = 'runs_keep_days' THEN
+  ELSIF k IN ('runs_keep_days', 'answers_keep_days', 'meters_keep_days') THEN
     IF v <> 'null'::jsonb AND NOT (jsonb_typeof(v) = 'number' AND v #>> '{}' ~ '^[1-9][0-9]{0,3}$') THEN
-      RAISE EXCEPTION 'runs_keep_days is a whole number of days from 1 to 9999, or null' USING ERRCODE = '22023';
+      RAISE EXCEPTION '% is a whole number of days from 1 to 9999, or null', k USING ERRCODE = '22023';
     END IF;
   ELSIF k = 'write_rules_enforce' THEN                  -- write-rules-enforce: the classes whose declared rules decide, a list
     IF jsonb_typeof(v) IS DISTINCT FROM 'array' OR jsonb_array_length(v) > 6 OR EXISTS (SELECT 1 FROM jsonb_array_elements(v) x
@@ -119,9 +121,12 @@ END$$;
 DROP FUNCTION core_report.life_report();
 CREATE FUNCTION core_report.life_report() RETURNS TABLE (kind text, live bigint, ended bigint, made_7d bigint, exact boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT core_report.kind_name(x.kind), sum(x.n) FILTER (WHERE x.state = 1)::bigint, sum(x.n) FILTER (WHERE x.state = 4)::bigint,
+  SELECT x.kind, sum(x.n) FILTER (WHERE x.state = 1)::bigint, sum(x.n) FILTER (WHERE x.state = 4)::bigint,
          sum(x.made)::bigint, public.core_life_exact()
     FROM (SELECT c.kind, c.state, c.n, 0 AS made FROM public.life_count c
+          UNION ALL SELECT d.kind, d.state, d.d, CASE WHEN d.day > current_date - 7 THEN d.made ELSE 0 END FROM public.life_delta d
+           WHERE d.id > coalesce((SELECT (s.value->>'upto')::bigint FROM public.core_setting s WHERE s.key = 'life_count_folded'), 0)
+              OR d.tx >= (SELECT (s.value->>'xmin')::xid8 FROM public.core_setting s WHERE s.key = 'life_count_folded')
           UNION ALL SELECT y.kind, 0, 0, y.made FROM public.life_day y WHERE y.day > current_date - 7) x
    GROUP BY 1 ORDER BY 1
 $$;

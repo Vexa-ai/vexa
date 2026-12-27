@@ -97,7 +97,7 @@ CREATE TRIGGER closure_search_doc_d AFTER DELETE ON closure REFERENCING OLD TABL
 -- writer writes it. One fill at a time (the fill's own row, locked). Answers the records it covered, 0 when stopped or another fill
 -- runs, NULL once done; then each call only moves the index's waiting list into the index. The API's change listener runs it with no
 -- caller; a caller may only be the worker or the operator, since the answer counts records.
-CREATE FUNCTION core_search_doc_fill(lim int) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+CREATE OR REPLACE FUNCTION core_search_doc_fill(lim int) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE f record; ns uuid[]; n uuid; me uuid := nullif(current_setting('core.caller', true), '')::uuid;
 BEGIN
   IF me IS NOT NULL AND me IS DISTINCT FROM public.core_worker() AND NOT public.core_is_operator(me) THEN
@@ -214,17 +214,20 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('sort_key_fill', 'made', 'made again'),    -- the place of a fill; it holds no record
   ('node_now', 'now', 'with its record'),     -- an erase takes the row with the record
   ('node_hand', 'now', 'with its record'),    -- an erase takes the rows with the record
+  ('core_waits', 'work', 'with its transaction'),  -- the filing takes the row before its transaction ends
+  ('consent_open', 'made', 'made again'),          -- an erase takes a person's rows with the person
+  ('consent_used', 'work', 'after a term'),        -- uses older than eight days go
+  ('run_due', 'made', 'made again'),               -- made from the automations and their runs
+  ('run_stream', 'now', 'never'),                  -- the stream a brain was last restored on
   ('life_count', 'made', 'made again'),
   ('life_day', 'made', 'after a term'),
-  ('core_waits', 'work', 'with its record'),   -- an erase takes the row with the record
-  ('consent_open', 'made', 'made again'),      -- an erase takes a person's rows with the person
-  ('consent_used', 'work', 'after a term'),    -- uses older than eight days go
-  ('run_due', 'made', 'made again'),           -- made from the automations and their runs
-  ('run_stream', 'now', 'never'),              -- the stream a brain was last restored on
+  ('life_delta', 'work', 'after a term'),
   ('change_in', 'work', 'after a term'),       -- taken by the sequencer
   ('change', 'made', 'after a term'),          -- a day's piece goes once every reader is past it
   ('change_default', 'made', 'after a term'),  -- stays empty while the pieces are made ahead
   ('change_top', 'now', 'never'),              -- the last position given
   ('event_in', 'made', 'after a term'),        -- let go after events_keep_days
-  ('queue_item', 'made', 'made again')         -- made from the queue's facts
+  ('queue_item', 'made', 'made again'),        -- made from the queue's facts
+  ('receipt', 'work', 'after a term'),         -- let go after answers_keep_days; an erase takes the answers of the record
+  ('receipt_fill', 'now', 'never')             -- the place of a fill; it holds no record
   ) t(name, class, ends) $$;

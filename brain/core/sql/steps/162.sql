@@ -3,7 +3,7 @@
 -- Access       nobody sees more or less: off, find reads search_idx as before; on, the candidates are the same records and every answer
 --              still passes the same scope, sight and end filters. core_find_doc and core_find_doc_on have no grant to the application
 -- Way back     the program of step 155 on this database; or, while this program runs, the setting back to false, in effect at once
--- from_sql: d1139445b334f0a7
+-- from_sql: 4df824ae2b39045c
 -- compat_min: 56
 SET ROLE core_owner;
 
@@ -14,7 +14,10 @@ CREATE OR REPLACE FUNCTION core_setting_defaults() RETURNS TABLE (key text, fall
     ('own_hosts', '[]'::jsonb),
     ('operator_email', 'null'::jsonb),
     ('runs_keep_days', 'null'::jsonb),
+    ('answers_keep_days', 'null'::jsonb),
+    ('meters_keep_days', 'null'::jsonb),
     ('write_rules_enforce', '[]'::jsonb),
+    ('life_used', 'false'::jsonb),
     ('find_reads_search_doc', 'false'::jsonb) $$;
 
 CREATE OR REPLACE FUNCTION core_setting_set(k text, v jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -45,9 +48,11 @@ BEGIN
            AND v #>> '{}' ~ '^[a-z0-9.!#$%&''*+/=?^_`{|}~-]{1,64}@[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$') THEN
       RAISE EXCEPTION 'operator_email is one lowercase address, or null' USING ERRCODE = '22023';
     END IF;
-  ELSIF k = 'runs_keep_days' THEN
+  ELSIF k = 'life_used' THEN
+    IF jsonb_typeof(v) IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'life_used is true or false' USING ERRCODE = '22023'; END IF;
+  ELSIF k IN ('runs_keep_days', 'answers_keep_days', 'meters_keep_days') THEN
     IF v <> 'null'::jsonb AND NOT (jsonb_typeof(v) = 'number' AND v #>> '{}' ~ '^[1-9][0-9]{0,3}$') THEN
-      RAISE EXCEPTION 'runs_keep_days is a whole number of days from 1 to 9999, or null' USING ERRCODE = '22023';
+      RAISE EXCEPTION '% is a whole number of days from 1 to 9999, or null', k USING ERRCODE = '22023';
     END IF;
   ELSIF k = 'write_rules_enforce' THEN                  -- write-rules-enforce: the classes whose declared rules decide, a list
     IF jsonb_typeof(v) IS DISTINCT FROM 'array' OR jsonb_array_length(v) > 6 OR EXISTS (SELECT 1 FROM jsonb_array_elements(v) x

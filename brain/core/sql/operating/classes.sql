@@ -77,6 +77,8 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('change_default', 'made', 'after a term'),  -- stays empty while the pieces are made ahead
   ('change_top', 'now', 'never'),              -- the last position given
   ('event_in', 'made', 'after a term'),        -- let go after events_keep_days
-  ('queue_item', 'made', 'made again')         -- made from the queue's facts
+  ('queue_item', 'made', 'made again'),        -- made from the queue's facts
+  ('receipt', 'work', 'after a term'),         -- let go after answers_keep_days; an erase takes the answers of the record
+  ('receipt_fill', 'now', 'never')             -- the place of a fill; it holds no record
   ) t(name, class, ends) $$;
 REVOKE ALL ON FUNCTION core_table_class() FROM PUBLIC;

@@ -10,7 +10,7 @@
 --              core_stale_of the operator's (ids and days); who used a record is kept nowhere
 -- Way back     steps/161.undo.sql: every stale record live again, the triggers and functions dropped, the functions this step
 --              replaced as step 154 left them, the fill's rows of core_setting taken out; the days written stay in a column nothing reads
--- from_sql: 52aee4e77afdb17e
+-- from_sql: 4df824ae2b39045c
 -- compat_min: 56
 -- locks_shared: node fact node_now
 SET ROLE core_owner;
@@ -223,11 +223,14 @@ BEGIN
   RETURN c;
 END$$;
 DROP FUNCTION core_report.life_report();
-CREATE FUNCTION core_report.life_report() RETURNS TABLE (kind text, live bigint, ended bigint, made_7d bigint, exact boolean, stale bigint)
+CREATE OR REPLACE FUNCTION core_report.life_report() RETURNS TABLE (kind text, live bigint, ended bigint, made_7d bigint, exact boolean, stale bigint)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT core_report.kind_name(x.kind), sum(x.n) FILTER (WHERE x.state = 1)::bigint, sum(x.n) FILTER (WHERE x.state = 4)::bigint,
+  SELECT x.kind, sum(x.n) FILTER (WHERE x.state = 1)::bigint, sum(x.n) FILTER (WHERE x.state = 4)::bigint,
          sum(x.made)::bigint, public.core_life_exact(), sum(x.n) FILTER (WHERE x.state = 2)::bigint
     FROM (SELECT c.kind, c.state, c.n, 0 AS made FROM public.life_count c
+          UNION ALL SELECT d.kind, d.state, d.d, CASE WHEN d.day > current_date - 7 THEN d.made ELSE 0 END FROM public.life_delta d
+           WHERE d.id > coalesce((SELECT (s.value->>'upto')::bigint FROM public.core_setting s WHERE s.key = 'life_count_folded'), 0)
+              OR d.tx >= (SELECT (s.value->>'xmin')::xid8 FROM public.core_setting s WHERE s.key = 'life_count_folded')
           UNION ALL SELECT y.kind, 0, 0, y.made FROM public.life_day y WHERE y.day > current_date - 7) x
    GROUP BY 1 ORDER BY 1
 $$;

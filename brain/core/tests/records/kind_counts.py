@@ -15,8 +15,9 @@ check = lambda: w.one("SELECT core_life_count_check()")
 exact = lambda: {(k, s): n for k, s, n in w.rows("SELECT core_report.kind_name(kind), state, count(*) FROM node_now GROUP BY 1, 2")}
 def reported():
     out = {}
-    for k, live, ended, made, ex in w.rows("SELECT * FROM core_report.life_report()"):
+    for k, live, ended, made, ex, stale in w.rows("SELECT * FROM core_report.life_report()"):
         if live: out[(k, 1)] = live
+        if stale: out[(k, 2)] = stale
         if ended: out[(k, 4)] = ended
     return out
 known = lambda d: d   # kinds as the report names them
