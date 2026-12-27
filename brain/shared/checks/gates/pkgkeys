@@ -15,6 +15,8 @@ ALLOW = {   # key (a literal, or the fixed part of a built one) -> why the core 
     "worker:automations": "the worker's own records are core state, not package records",
     "worker:place": "the worker's own record, written by the worker itself",
     "worker:stops": "the worker's own records are core state, not package records",
+    "work:": "a run's own id, built from the automation and what started it: the worker makes it. At the operator's key it asks only whether a run "
+             "is there from when runs were records, so none is queued twice; nothing of that record is read",
     "account-group:": "a person's own account group, made by sign-in as that person",
     "grant:": "a person's own Grant, made by sign-in or connect as that person",
     "node-budget:": "a person's node budget, made by sign-in as the operator",

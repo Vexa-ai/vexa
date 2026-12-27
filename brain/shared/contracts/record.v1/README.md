@@ -29,7 +29,7 @@ This contract gives each its source and body, and the function that writes it.
 | erase_stop | `erase` | `{op:"begin"\|"resume"}`, on the person: `begin` stops them before an erase is carried out, `resume` ends that stop | core_erase_stop (records/erase.sql) |
 | lease | `queue` | `{op:"lease", lease, until}` | core_claim_next (work/queue.sql) |
 | done | `queue` | `{op:"done", lease, result}` | core_done (work/queue.sql) |
-| landed | `landed:<setup> v<n>` | `{meter, limit}` | b2_land (packages/kinds.sql) |
+| landed | `landed:<setup> v<n>` | `{meter, limit}` | b2_land_at (packages/kinds.sql) |
 | release_changed | `install: <package>@<version>` | `{kind:"changed", what, why, where, version?}`, on a record people edit whose package field a release moved | core_release_say (packages/release.sql), called by core_release_do |
 | release_retired | `install:<package>@<version>` | `{kind:"retired", release, says}`, on an Automation or a Contribution that a release ends | core_release_say (packages/release.sql), called by core_release_do |
 | release_marked | `install: ...` | `{kind:"substrate", stage, why}`, on a record of somebody else that a release moves one stage on | core_release_say (packages/release.sql), called by core_release_do |

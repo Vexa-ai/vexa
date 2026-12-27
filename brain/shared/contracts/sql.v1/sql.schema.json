@@ -799,6 +799,41 @@
    "writes": [],
    "sql": "work/runs.sql"
   },
+  "core_run_due(uuid, jsonb, timestamp with time zone)": {
+   "returns": "TABLE(since timestamp with time zone, slot bigint)",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/due.sql"
+  },
+  "core_run_due_fill_more(integer)": {
+   "returns": "integer",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/due.sql"
+  },
+  "core_run_due_queued(uuid, bigint)": {
+   "returns": "void",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/due.sql"
+  },
+  "core_run_kept_at(uuid, text)": {
+   "returns": "TABLE(id bigint, body jsonb, by uuid, at timestamp with time zone)",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/due.sql"
+  },
+  "core_run_newer(uuid, bigint, text[])": {
+   "returns": "boolean",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/due.sql"
+  },
   "core_run_queue(uuid, jsonb)": {
    "returns": "boolean",
    "caller": "any",
@@ -969,6 +1004,13 @@
    "sql": "reading/changes.sql",
    "writes": []
   },
+  "core_stream_restored(numeric)": {
+   "returns": "boolean",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/due.sql"
+  },
   "core_stream_top(numeric, integer)": {
    "caller": "any",
    "refuses": [],
@@ -998,6 +1040,13 @@
    "returns": "void",
    "sql": "operating/timing.sql",
    "writes": []
+  },
+  "core_tool_places(uuid[])": {
+   "returns": "TABLE(setup uuid, place uuid, package text, place_body text)",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "packages/tools.sql"
   },
   "core_tool_session_lease(uuid)": {
    "caller": "any",
@@ -1231,6 +1280,13 @@
    "read": true,
    "rls": "on forced",
    "update": []
+  },
+  "landed_name": {
+   "read": true,
+   "insert": [],
+   "update": [],
+   "delete": false,
+   "rls": "on forced"
   },
   "link": {
    "delete": true,

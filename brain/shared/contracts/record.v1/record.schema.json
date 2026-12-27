@@ -586,7 +586,7 @@
    ],
    "type": "object",
    "x-sql": "packages/kinds.sql",
-   "x-writer": "b2_land"
+   "x-writer": "b2_land_at"
   },
   "lapse_mark": {
    "additionalProperties": false,
