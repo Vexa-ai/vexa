@@ -1,6 +1,6 @@
 # schema
 
-Five checks on what a package's Types say, and the movers: a field into a link, and a renamed field's values to its new name.
+Five checks on what a package's Types say, and one command that moves what records say in old fields to a Type's new shape.
 
 ## Why it exists
 
@@ -27,26 +27,36 @@ A packages folder keeps its ceilings in `schema-ceilings.json`, beside the packa
 
 It says so only where the packages folder keeps ceilings, and logs nothing of it. `python3 -m pkg.schema checks` says it of any folder.
 
-## The mover
+## Old values, moved to a new shape
 
-`python3 -m pkg.schema to-link` turns a field that holds a record's id, key or name into a link: a dry run into a file first, then
-`--write` of that file. `to_link.py` says how, what it leaves, and what a run cannot know. In short:
+When a release gives a Type a new shape, its records still hold their values in the old one. A plan file says what goes where:
 
-- It writes the links, and with `--clear` takes the value out of the field. It writes no fact, and gives nobody sight of a record: a
-  link is shown only to a person who may see both ends.
-- The old value stays in the core's own history, for those who may change the record. So does each link it made: the person who ran it
-  reads both ends in their own receipts; somebody else needs the right to change the record and sight of the target.
-- Never `--clear` a field that an automation or a filing reads. The brain refuses it only for a required field of a strict Type.
+```json
+{"type": "Shop",
+ "steps": [{"name": "town", "verb": "to-link", "move": {"type": "Shop", "field": "town", "target": "Town", "by": ["name"], "link": 181}},
+           {"name": "page", "verb": "to-record", "move": {"type": "Shop", "field": "website", "make": "Page", "as": "url", "link": 179}},
+           {"name": "staff", "verb": "to-fact", "move": {"type": "Shop", "field": "staff", "fact": "headcount", "as": "count"}},
+           {"name": "remark", "verb": "to-field", "move": {"type": "Shop", "field": "note", "to": "remark"}}],
+ "stays": {"stage": "no page shows it"}}
+```
 
-## A renamed field
+- `to-link`: a field that holds a record's id, key or name becomes a link. It gives nobody sight of a record: a link is shown only to a
+  person who may see both ends. A match by name counts only between records of one collection.
+- `to-record`: one record is made for each value, linked, and filed only where the old record is filed.
+- `to-fact`: the value is written as a fact on the same record, for whoever may see the record. One that has another fact of that kind is
+  left, since a page shows the newest one.
+- `to-field`: the values of a renamed field, whose old name the release keeps in `retired_fields`, move to its new name.
 
-A release that renames a field keeps the old name in `retired_fields`; the records still hold their values under it.
-`python3 -m pkg.schema to-field <Type>.<old> --to <new>` moves them, the same way as `to-link`: a dry run into a file, then `--write` of
-that file. Each record is one edit at the revision the dry run saw, setting the new name and taking the old one out; a record whose new
-field already holds another value is left and listed. Only the records the person who runs it may see and change are moved; the
-rest are neither moved nor counted. Each move is an edit, so the dry run lists the Automations it sees that name the Type and goes on
-only when `--automations` names each. A plan holds the records' values and is never written inside a git work tree. `to_field.py`
-says the rest.
+The file belongs to the package whose Type it is of. `python3 -m pkg.schema moves <plan file> look --at <folder>` makes the dry run of every
+step; `left` lists the values with no sure match; `write` does it (`--first 20` for a first look in the brain); `check` says whether
+anything is left to write and whether every old field is still held by as many records; `back` undoes it, the last step first, and names
+the facts and the made records that stay. It pauses between requests and stops by itself when the brain answers late, and the same command
+goes on from there. Every old value stays in its field, but for a renamed one.
+
+Only the records that the person who runs it may see and change are moved, and only that person goes on with a look they made. Every
+Automation that a write or its way back can set off has to be named in `--automations` first; one whose name has a comma in it cannot be
+named there: rename it first. The folder holds the records' values and is never inside a git work tree. `moves.py` and the four files of
+the verbs say the rest.
 
 ## The tree
 
@@ -54,8 +64,14 @@ says the rest.
 schema/
   checks.py      the five checks, from a compiled package alone
   ceilings.py    what was found beside the ceilings: the line, and the file as it may be now
-  to_link.py     a field that holds a record's id, key or name -> a link; a dry run unless told to write
-  to_field.py    a renamed field's values -> its new name; a dry run unless told to write
+  moves.py       the command: every move of one Type, from a plan file: look, left, write, check, back
+  to_link.py     a field that holds a record's id, key or name -> a link
+  to_field.py    a renamed field's values -> its new name
+  to_fact.py     a value -> a fact on the same record
+  to_record.py   values -> a record of their own, linked to this one
+  steps.py       how every mover goes over a dry run: small batches, each line worked out again, the way back
+  ledger.py      what a step's writes sent and what came of it: so the way back undoes that and nothing else
+  automations.py which Automations a move or its way back sets off; each has to be named first
   records.py     what the mover reads and writes: the brain's records, whole, and a batch with its receipt
-  __main__.py    python3 -m pkg.schema checks | ceilings | to-link | to-field
+  __main__.py    python3 -m pkg.schema checks | ceilings | moves
 ```

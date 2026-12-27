@@ -32,8 +32,9 @@ class FakeBrain:
         record = self.records.get(self.sid(key))
         return dict(record) if record else None
 
-    def get(self, record_id):
-        """a record as get_node gives it: its links both ways, its grants, and its facts newest first; None when missing"""
+    def get(self, record_id, with_ended=False):
+        """a record as get_node gives it: its links both ways, its grants, and its facts newest first; None when missing. A link whose other
+        end has ended is left out, or marked `ended` when the ended ones are asked for too"""
         record = self.records.get(record_id)
         if record is None:
             return None
@@ -41,6 +42,7 @@ class FakeBrain:
         linked = lambda kind: isinstance(kind, int) or kind in ("in", "owned_by")     # get_node names the core's links, numbers the rest
         links = [{"id": dst, "kind": kind, "dir": "out"} for (src, dst, kind) in self.links if src == record_id and linked(kind)]
         links += [{"id": src, "kind": kind, "dir": "in"} for (src, dst, kind) in self.links if dst == record_id and linked(kind)]
+        links = [dict(link, ended=True) if link["id"] in self.ended else link for link in links if with_ended or link["id"] not in self.ended]
         ended = {"ended": self.ended[record_id]} if record_id in self.ended else {}      # get_node's `ended`, as core_ended_at
         return dict(record, grants=grants, links=links, facts=list(reversed(self.facts.get(record_id, []))), **ended)
 

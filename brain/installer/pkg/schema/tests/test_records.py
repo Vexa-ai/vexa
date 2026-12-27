@@ -35,6 +35,43 @@ def nodes(*found, missing=(), **more):
     return 200, {"nodes": list(found), "missing": list(missing), **more}
 
 
+class Pace(unittest.TestCase):
+    def run_of(self, seconds, *answers, **pace):
+        """a brain that takes these seconds for its answers, and what was slept between them"""
+        clock, slept = [0.0], []
+
+        class Slow(Http):
+            def ask(self, *args):
+                clock[0] += seconds.pop(0)
+                return super().ask(*args)
+        http = Slow(*answers)
+        for name, turned in (("monotonic", lambda: clock[0]), ("sleep", slept.append)):
+            patch = mock.patch.object(records.time, name, turned)
+            patch.start()
+            self.addCleanup(patch.stop)
+        return Records(http, **pace), http, slept
+
+    def test_it_pauses_between_requests_and_not_before_the_first(self):
+        brain, http, slept = self.run_of([1, 1, 1], *[nodes(node(i)) for i in "abc"], pause=2, late=5)
+        for i in "abc":
+            brain.refresh([i])
+        self.assertEqual((len(http.asked), slept), (3, [2, 2]))
+
+    def test_after_a_late_answer_nothing_more_is_asked_and_that_answer_counts(self):
+        brain, http, _ = self.run_of([1, 6], nodes(node("a")), (200, {"results": [{"id": "a"}]}), pause=0, late=5)
+        brain.refresh(["a"])
+        self.assertEqual(brain.write([LINK]), [{"id": "a"}])
+        with self.assertRaisesRegex(records.Late, "6.0 s"):
+            brain.refresh(["a"])
+        self.assertEqual(len(http.asked), 2)
+
+    def test_with_a_limit_a_request_without_an_answer_is_not_sent_again(self):
+        brain, http, slept = self.run_of([1], NoAnswer("down"), pause=0, late=5)
+        with self.assertRaises(NoAnswer):
+            brain.refresh(["a"])
+        self.assertEqual((len(http.asked), slept), (1, []))
+
+
 class Reading(unittest.TestCase):
     def test_a_kind_is_read_page_by_page_and_the_records_whole(self):
         http = Http((200, {"results": [{"id": "a"}], "cursor": "c"}), (200, {"results": [{"id": "b"}]}), nodes(node("a", ended=True), node("b")))
@@ -54,6 +91,18 @@ class Reading(unittest.TestCase):
         http = Http(nodes(node("a", links=[1], links_next="n")), (200, {"id": "a", "links": [2], "links_next": None}))
         self.assertEqual(Records(http).get("a")["links"], [1, 2])
         self.assertEqual((http.asked[1][0], http.asked[1][1]["links_after"]), ("get_node", "n"))
+
+    def test_facts_and_where_a_record_is_filed_are_read_when_asked_for_and_facts_to_the_end(self):
+        http = Http(nodes(node("a", facts=[1], facts_next=7, left_out=[{"name": "facts", "next": 7}])), (200, {"id": "a", "facts": [2], "facts_next": None}))
+        brain = Records(http, facts=("note", "note_removed"), filed=True)
+        brain.refresh(["a"])
+        self.assertEqual((brain.get("a")["facts"], http.asked[1][1]["facts_before"], http.asked[1][1]["fact_kinds"]), ([1, 2], 7, "note,note_removed"))
+        self.assertEqual((http.asked[0][1]["include"], http.asked[0][1]["fact_kinds"]), ("body,links,facts,filed_in", "note,note_removed"))
+
+    def test_without_facts_none_are_asked_for(self):
+        http = Http(nodes(node("a")))
+        Records(http).get("a")
+        self.assertEqual((http.asked[0][1]["include"], "fact_kinds" in http.asked[0][1]), ("body,links", False))
 
     def test_a_record_that_is_still_cut_is_never_used(self):
         for http in (Http(nodes({"id": "a", "rev": 1, "left_out": [{"name": "body", "bytes": 9}]})),

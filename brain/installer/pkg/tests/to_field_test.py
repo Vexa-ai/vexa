@@ -13,8 +13,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import PACKAGES                                               # noqa: E402,F401
 from fake import FakeBrain                                               # noqa: E402
 from pkg.send import Refused                                             # noqa: E402
-from pkg.schema import to_field, to_link                                 # noqa: E402
-from pkg.schema.__main__ import main                                     # noqa: E402
+from pkg.schema.records import Late                                      # noqa: E402
+from pkg.schema import ledger, to_field, to_link                         # noqa: E402
+from to_link_test import written                                         # noqa: E402
 
 MOVE = {"type": "Loan", "field": "note", "to": "remark"}
 
@@ -27,6 +28,9 @@ class Brain(FakeBrain):
 
     def of_kind(self, kind):
         return [self.get(i) for i, r in list(self.records.items()) if json.loads(r["body"]).get("kind") == kind and i not in self.ended]
+
+    def me(self):
+        return self.caller
 
     def refresh(self, ids):
         """nothing is kept here: every read is a new one"""
@@ -182,19 +186,51 @@ class Write(unittest.TestCase):
         self.assertEqual(plan["automations"], ["late-loans", "loan-writer"])
         self.assertEqual(len(plan["write"]), 3)
 
-    def test_no_plan_inside_a_git_work_tree(self):
-        inside = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plan-never-made.json")
-        with mock.patch.object(to_field, "HttpBrain"), mock.patch.object(to_field, "look_first") as looked:
-            with self.assertRaises(SystemExit) as refused:
-                to_field.run(["Loan.note", "--to", "remark", "--plan", inside])
-        self.assertIn("git work tree", str(refused.exception))
-        looked.assert_not_called()
-        self.assertFalse(os.path.lexists(inside))
+    def test_a_late_answer_stops_it_and_the_same_write_goes_on(self):
+        b = brain()
+        for n in range(45):
+            b.add("more%d" % n, {"kind": "Loan", "note": "n%d" % n})
+        plan, real = to_field.dry_run(b, MOVE), b.write
 
-    def test_the_verb_is_offered(self):
-        with mock.patch.object(to_field, "run", return_value=0) as run:
-            self.assertEqual(main(["to-field", "Loan.note", "--to", "remark", "--plan", "p.json"]), 0)
-        run.assert_called_once_with(["Loan.note", "--to", "remark", "--plan", "p.json"])
+        def late_after_one(ops):
+            if len(b.sent) == 1:
+                raise Late("the brain took 4.0 s")
+            return real(ops)
+        with mock.patch.object(b, "write", late_after_one):
+            done = to_field.write(b, plan)
+        self.assertEqual((len(done["written"]), len(done["unknown"]), len(done["not_written"])), (20, 20, 8))
+        self.assertIn("Late", done["stopped"])
+        rest = to_field.write(b, plan)
+        self.assertEqual((len(rest["already"]), len(rest["written"]), rest["stopped"]), (20, 28, None))
+
+class Back(unittest.TestCase):
+    def moved(self):
+        b = brain()
+        plan, before = to_field.dry_run(b, MOVE), {i: json.loads(r["body"]) for i, r in b.records.items()}
+        plan = json.loads(json.dumps(plan))
+        return b, plan, written(b, to_field, plan)[1], before
+
+    def test_each_record_is_as_it_was(self):
+        b, plan, sent, before = self.moved()
+        done = to_field.back(b, plan, sent)
+        self.assertEqual((len(done["undone"]), done["left"], done["stopped"]), (3, [], None))
+        self.assertEqual({i: json.loads(r["body"]) for i, r in b.records.items()}, before)
+        b.sent = []
+        self.assertEqual((len(to_field.back(b, plan, sent)["nothing"]), b.sent), (3, []))
+
+    def test_only_what_was_sent_goes_back_and_what_a_person_changed_since_stays(self):
+        b, plan, sent, _ = self.moved()
+        self.assertEqual(to_field.back(b, plan, ledger.Ours())["undone"], [])
+        b.apply([{"op": "edit", "id": b.sid("l1"), "rev": 2, "set": {"remark": "mine now"}}])
+        b.apply([{"op": "edit", "id": b.sid("l2"), "rev": 2, "set": {"other": "added"}}])
+        b.apply([{"op": "edit", "id": b.sid("l4"), "rev": 2, "set": {"note": "again"}}])
+        done = to_field.back(b, plan, sent)
+        self.assertEqual({left["id"]: left["why"] for left in done["left"]},
+                         {b.sid("l1"): "remark has another value since", b.sid("l4"): "note has a value again"})
+        self.assertEqual(done["undone"], [b.sid("l2")])
+        self.assertEqual(body(b, "l1"), {"kind": "Loan", "remark": "mine now"})
+        self.assertEqual(body(b, "l2"), {"kind": "Loan", "note": ["a", "b"], "other": "added"})
+        self.assertEqual(body(b, "l4"), {"kind": "Loan", "remark": "same", "note": "again"})
 
 
 if __name__ == "__main__":

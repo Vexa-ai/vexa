@@ -1,107 +1,123 @@
 """The mover: a field that holds another record's id, key or name becomes a link to that record, for the records of one Type.
 
-    python3 -m pkg.schema to-link <Type>.<field> --target <Type> --by id --link <code> --plan <file>
-    python3 -m pkg.schema to-link --write <file>
+    {"type": "Loan", "field": "book_name", "target": "Book", "by": ["name"], "link": 103}
+    target   the Type of the records the field speaks of
+    by       what the field holds: ["id"], or the target's own fields to look the value up in, such as ["name", "aliases"]. The whole value
+             has to be the same; nothing is guessed from a part of it or from upper and lower case
+    link     the link's code
+    dir      "in": the link runs from the target to the record; "out" when not said
+    unless   a field of the record that holds the target's id. When it is filled, it decides: a record whose two fields disagree, or whose
+             id fits none, is left and listed
 
-    --target    the Type of the records the field speaks of
-    --by        what the field holds: id, or the target's own fields to look the value up in, such as name or domain,email. The whole
-                value has to be the same; nothing is guessed from a part of it, from upper and lower case or from a list of other names
-    --link      the link's code
-    --dir in    the link runs from the target to the record; without it, from the record to the target
-    --clear     take the value out of the field as well. Without it the field stays, for the pages and tools that still read it. Never on a
-                Type whose records an automation writes, nor on a field that an automation or a filing reads: see the last part below
-    --plan      where the dry run is kept, a file that is not there yet and not inside a git work tree: what each record would get, and
-                every record that is left with why. It holds the values, so only its owner may read it; the screen shows counts and
-                record ids. Delete it when done
-    --write     do what this file lists, and nothing else
-    --brain     which brain
-
-It is a dry run until --write. The write works each record out again just before, from the brain as it is then, and writes only what
-comes out as the file says: a record that is not at the revision the dry run saw, a target that no longer holds the value, or a line
-of the file that says something else is left and listed. A link that is there already needs nothing, so a second write writes nothing.
-It goes in small batches; one record the brain refuses is listed and holds up no other. An answer that is no refusal (the brain is
-down, or did not say) stops the run: it says what was written, what was not, and what is unknown. No record is ended or deleted, and no
-grant is touched.
+The field stays as it was, for the pages and tools that still read it. The write works each record out again just before, and writes only
+what comes out as the file says: a record at another revision, a target that no longer holds the value or a value that fits a second one
+by now is left and listed. There is no edit to carry the revision: a change in the moment between the last read and the write is not seen.
 
 A record is left, and listed, when its value fits no record or several, when what it fits has ended, when it is itself, when a link of
-this code already goes to another record of that Type, or when one value of a list cannot be resolved. A value is looked up among the
-records that the person who runs this may see: one that is hidden from them is not counted, so run it as somebody who sees them all.
+this code already goes to another record of that Type, or when one value of a list cannot be resolved. A match by anything but the id
+counts only when the record and what it fits are filed in one collection, or when `unless` says the same record. Even so it is not certain:
+a record of the same name that is hidden from the person who runs this cannot be seen, so run it as somebody who sees them all.
 
 Who sees what. Sight comes only from the core's own links (member, see, change, in), and those are refused here: so is the link that
-lands a package. A link of code 100 and up gives nobody a record, and it is shown only to a person who may see both ends. Nothing else is
-written: no fact of the mover's own.
+lands a package. A link of code 100 and up gives nobody a record, and it is shown only to a person who may see both ends. The core's own
+history says that a link was added, to a person who may change the record; to what, only when they may see that end too.
 
-What is kept, and who can put it back. The core's own history holds the old value (the edit that --clear makes) and a record of each
-link added, on both of its ends. They are read only by a person who may change the record they stand on:
-    whoever ran the move           reads in the receipts on their own record each link it made, with both ends
-    who may change the record      reads the old value, and that a link of this code and direction was added, not to what. For an end
-                                   they may see, the link itself says when it was made: at the very moment of the edit, it is the move's
-    who may change both ends       can also join the two halves of a link by their pair number, a link taken out since included
-    who may only see the record    reads neither
-Without --clear the field stands as it was, and there is no edit to carry the revision: a change in the moment between the last read and
-the write is not seen, and the link then comes from the value as it was. With --clear the brain itself refuses that write.
-
-Never --clear on a Type whose records an automation writes, whatever the field: the record was then last written by the person who ran
-this, and an automation that trusts only its own writes no longer follows it. Never --clear a field that an automation or a filing
-reads: whoever looks for the value finds nothing. The brain does not stop it:
-it refuses to lose a required field only where the Type says strict, and takes the edit of any other.
-
-The brain answers the very same write from the receipt of the first and writes nothing. A record that this leaves without its link
-(somebody took the link out, and nothing else changed) is listed, not counted as written: make that link by hand.
+The way back takes out the links that this file made and no way back has taken out since; a link that was there before, or that somebody
+made by hand after a way back, stays. One to a record that has ended since is taken out as well, and one to a record that is out of sight
+now is listed, for it may stand. A link that this file made and somebody took out since is not made again, however often write is given;
+only a back and a write after it make it again, and not even they when the back found it gone: make that link by hand.
 """
-import argparse
-import json
-import os
-import subprocess
+from . import steps
+from .automations import named_all
+from .ledger import NOT_KNOWN, Ours
+from .records import Records, Unfit, body_of
+from .steps import BATCH
 
-from pkg import send
-from pkg.send import HttpBrain, Refused
-from .records import BUSY, Records
-
-BATCH = 20                      # records in one write
 CODES = range(100, 1000)        # the links that give no sight
-MOVE = {"type", "field", "target", "by", "link", "dir", "clear"}        # what a move says
+MAY = {"dir": "out", "unless": None}                                    # what a move may leave out, and what that means
+MOVE = {"type", "field", "target", "by", "link", *MAY}                  # what a move says
+APART = "shares no collection with the one it fits"
+UNSEEN = "matched among the records you may see: one of the same name that is hidden from you is not known here, so no match by name is certain"
 LANDING = 110                   # a package's landing: made by an install only
 
 
-class Unfit(Exception):
-    """the request itself cannot be done"""
-
-
 def check(move):
+    if not all(isinstance(move[word], str) and move[word] for word in ("type", "field", "target")):
+        raise Unfit("type, field and target are names")
+    if not (isinstance(move["by"], list) and move["by"] and all(isinstance(one, str) for one in move["by"])) or not isinstance(move["unless"], (str, type(None))):
+        raise Unfit("by is a list of the target's fields, or [\"id\"]; unless is one field")
+    check_link(move)
+
+
+def check_link(move):
     code = move["link"]
     if move["dir"] not in ("out", "in"):
-        raise Unfit("--dir is out or in")
+        raise Unfit("dir is out or in")
     if type(code) is not int or code not in CODES or code == LANDING:
         raise Unfit("link code %s: a field becomes a link of code %d to %d that is not %d. A lower code decides who sees and changes a record"
                     % (code, CODES[0], CODES[-1], LANDING))
 
 
-def body_of(record):
-    body = record.get("body")
-    if isinstance(body, str):
-        try:
-            body = json.loads(body)
-        except ValueError:
-            return {}
-    return body if isinstance(body, dict) else {}
+def empty(value):
+    return value in (None, "", [])
+
+
+def several(value):
+    return value if isinstance(value, list) else [value]
+
+
+def filed(record):
+    """the collections a record is filed in"""
+    return {f["dst"] for f in record.get("filed_in") or ()}
+
+
+def apart(record, move, ends, targets):
+    """the ends that the record's value fits and that share no collection with it; none when the value is an id"""
+    return [] if move["by"] == ["id"] else [end for end in ends if not filed(record) & targets.filed.get(end, set())]
+
+
+def fitting(brain, kind, fields, found, values):
+    """[(id, the record as it is now, None when it is out of sight)] of those that fitted one of these values so far, and of those that do now"""
+    values = {value for value in values if value and type(value) in (str, int)}
+    ids = {i for value in values for i in found.get(value, ())} | set(brain.holding(kind, fields, sorted(values, key=str)) if fields != ["id"] else ())
+    brain.refresh(sorted(ids))
+    return [(i, brain.get(i)) for i in sorted(ids)]
 
 
 class Targets:
     """the records a value may mean, by what the field holds"""
 
     def __init__(self, records, by):
-        self.by, self.ids, self.found = by, {r["id"] for r in records}, {}
-        self.ended = {r["id"] for r in records if r.get("ended")}
+        self.by, self.ids, self.ended, self.filed, self.said, self.found = by, set(), set(), {}, {}, {}
+        self.take(records)
+
+    def take(self, records):
         for record in records:
-            for value in {record["id"]} if by == ["id"] else self.values(record):
-                self.found.setdefault(value, set()).add(record["id"])
+            i = record["id"]
+            self.ids.add(i)
+            self.ended |= {i} if record.get("ended") else set()
+            self.filed[i], self.said[i] = filed(record), {i} if self.by == ["id"] else self.values(record)
+            for value in self.said[i]:
+                self.found.setdefault(value, set()).add(i)
+
+    def drop(self, record_id):
+        self.ids.discard(record_id)
+        self.ended.discard(record_id)
+        self.filed.pop(record_id, None)
+        for value in self.said.pop(record_id, ()):
+            self.found[value].discard(record_id)
+
+    def again(self, brain, kind, values):
+        """what these values fit at this moment, and not when the run began"""
+        for record_id, record in fitting(brain, kind, self.by, self.found, values):
+            self.drop(record_id)
+            self.take([record] if record else [])
 
     def values(self, record):
         body, out = body_of(record), set()
         for field in self.by:
             held = body.get(field)
-            out |= {v for v in (held if isinstance(held, list) else [held]) if isinstance(v, str) and v}
+            out |= {v for v in several(held) if isinstance(v, str) and v}
         return out
 
     def one(self, value):
@@ -121,7 +137,7 @@ def look(record, move, targets):
     if record.get("ended") or value in (None, "", []):
         return None
     ends, unfit = [], []
-    for one in value if isinstance(value, list) else [value]:
+    for one in several(value):
         end, why = targets.one(one)
         if end == record["id"]:
             end, why = None, "names itself"
@@ -131,12 +147,17 @@ def look(record, move, targets):
             ends.append(end)
     if unfit:
         return {"left": "; ".join(unfit), "value": value}
+    named = body_of(record).get(move["unless"]) if move["unless"] else None
+    if not empty(named) and sorted(map(str, several(named))) != sorted(ends):
+        return {"left": "%s says another record, or one that is not there" % move["unless"], "value": value}
     there = linked(record, move)
     other = sorted((there & targets.ids) - set(ends) - targets.ended)
     if other and not isinstance(value, list):
         return {"left": "already linked to another %s: %s" % (move["target"], ", ".join(other)), "value": value}
     links = [end for end in ends if end not in there]
-    return {"value": value, "to": ends, "links": links} if links or move["clear"] else None
+    if empty(named) and apart(record, move, links, targets):
+        return {"left": "%s: %s" % (APART, ", ".join(apart(record, move, links, targets))), "value": value}
+    return {"value": value, "to": ends, "links": links} if links else None
 
 
 def linked(record, move):
@@ -144,10 +165,18 @@ def linked(record, move):
     return {l["id"] for l in record.get("links") or () if l.get("kind") == move["link"] and l.get("dir") == move["dir"]}
 
 
-def dry_run(brain, move):
-    """the plan: {"move", "write": [{id, rev, value, to, links}], "left": [{id, why, value}], "nothing": n}. Reads only"""
+def touches(move):
+    """what the move and its way back do that may start an Automation (automations.py)"""
+    return {"unlinks": [(move["type"], move["link"]), (move["target"], move["link"])]}
+
+
+def dry_run(brain, move, named=()):
+    """the plan: {"move", "write": [{id, rev, value, to, links}], "left": [{id, why, value}], "nothing": n, "automations": [name]}. Reads
+    only. Refused while an Automation that the move sets off is not among `named`"""
     check(move)
-    targets, plan = Targets(brain.ever_of_kind(move["target"]), move["by"]), {"move": move, "write": [], "left": [], "nothing": 0}
+    automations = named_all(brain, touches(move), named)
+    targets = Targets(brain.ever_of_kind(move["target"]), move["by"])
+    plan = {"move": move, "write": [], "left": [], "nothing": 0, "automations": automations}
     for record in brain.of_kind(move["type"]):
         needs = look(record, move, targets)
         if needs is None:
@@ -160,77 +189,63 @@ def dry_run(brain, move):
 
 
 def ops_of(step, move):
-    """one record's changes, the edit first: it names the revision, so a record changed meanwhile refuses them all"""
-    ops = [{"op": "edit", "id": step["id"], "rev": step["rev"], "unset": [move["field"]]}] if move["clear"] else []
-    for end in step["links"]:
-        src, dst = (step["id"], end) if move["dir"] == "out" else (end, step["id"])
-        ops.append({"op": "link", "src": src, "dst": dst, "kind": move["link"]})
-    return ops
+    return [link_op("link", step["id"], end, move) for end in step["links"]]
 
 
-def write(brain, plan, batch=BATCH):
-    """what the plan lists, as far as it still stands -> {"written": [id], "already": [id], "left": [{id, why}], and when it stopped
-    before the end "stopped": why, "unknown": [id] of the batch that has no answer, "not_written": [id]}"""
-    if not isinstance(plan.get("move"), dict) or set(plan["move"]) != MOVE or not isinstance(plan.get("write"), list):
-        raise Unfit("this is not the file of a dry run")
-    move, steps = plan["move"], plan["write"]
-    check(move)
-    out = {"written": [], "already": [], "left": [], "stopped": None, "unknown": [], "not_written": []}
-    waiting = [step.get("id") if isinstance(step, dict) else None for step in steps]        # with no word on them yet
+def link_op(op, record_id, end, move):
+    src, dst = (record_id, end) if move["dir"] == "out" else (end, record_id)
+    return {"op": op, "src": src, "dst": dst, "kind": move["link"]}
 
-    def tell(where, step, why=None):
-        i = step.get("id") if isinstance(step, dict) else None
-        waiting.remove(i)
-        out[where].append({"id": i, "why": why} if where == "left" else i)
 
-    def still(some):
-        """the steps that hold for the records as they are now"""
-        some = [step for step in some if whole(step) or tell("left", step, "the file's line is not one of a dry run")]
-        records, kept = read_again(brain, [i for step in some for i in [step["id"]] + step["to"]]), []
-        for step in some:
-            why = changed(records, step, move, targets)
-            if why:
-                tell("already", step) if why == "already" else tell("left", step, why)
-            else:
-                kept.append(step)
-        return kept
+def write(brain, plan, sent=Ours(), batch=BATCH, watch=None):
+    """what the plan lists, as far as it still stands; sent: what the ledger says is this file's by now. The answer is steps.write()'s"""
+    move, lines = steps.opened(plan, MOVE, check)
+    targets = None
 
-    def put(some):
-        """send these steps as one batch"""
-        out["unknown"] = [step["id"] for step in some]
-        try:
-            results = brain.write([op for step in some for op in ops_of(step, move)])
-        except Refused:
-            out["unknown"] = []
-            raise
-        if any(result.get("replayed") for result in results):                            # an answer kept from an earlier write: what it says stood then
-            for step in still(some):
-                tell("left", step, "the brain answered from the receipt of an earlier, equal write and wrote nothing now")
-        else:
-            for step in some:
-                tell("written", step)
-        out["unknown"] = []
+    def before(some):
+        """all targets once, and before each batch again those that its values fit: another one of the same name may have come"""
+        nonlocal targets
+        targets = targets or Targets(brain.ever_of_kind(move["target"]), move["by"])
+        targets.again(brain, move["target"], [one for step in some for one in several(step["value"])])
 
-    try:
-        targets = Targets(brain.ever_of_kind(move["target"]), move["by"]) if steps else None
-        for at in range(0, len(steps), batch):
-            some = still(steps[at:at + batch])
-            try:
-                if some:
-                    put(some)
-            except Refused:
-                for step in some:                       # each alone, so that one holds up no other
-                    for one in still([step]):
-                        try:
-                            put([one])
-                        except Refused as refused:
-                            tell("left", one, "the brain was busy with other writes: run the same --write again"
-                                 if refused.reason in BUSY else "the brain refused it: %s" % refused)
-    except (Exception, SystemExit) as error:            # whatever it was, what is done is said
-        out["stopped"] = "%s: %s" % (type(error).__name__, error)
-        out["unknown"] = [i for i in out["unknown"] if i in waiting]
-        out["not_written"] = [i for i in waiting if i not in out["unknown"]]
-    return out
+    def stands(record, step):
+        why = changed(record, step, move, targets)
+        return why if why == "already" else sent.past(step["id"], move["link"], move["dir"]) or why
+
+    return steps.write(brain, lines, whole, stands, lambda some: [op for step, _ in some for op in ops_of(step, move)], batch, before,
+                       watch=watch)
+
+
+def ours_now(brain, record, move, sent):
+    """what is there of this file's links on this record: (their ends; the ends that are out of sight, so that nobody can tell; the ends of
+    links of which it is not known whether they are this file's). A link that somebody took out is in none of them"""
+    ours, there = sent.ends(record["id"], move["link"], move["dir"]), linked(record, move)
+    if ours - there or record["id"] in sent.unsure:                 # one whose other end has ended is shown only when it is asked for
+        there |= linked(brain.with_ended(record["id"]) or {}, move)
+    gone = sorted(ours - there)
+    brain.refresh(gone)
+    return sorted(ours & there), [end for end in gone if brain.get(end) is None], there - ours if record["id"] in sent.unsure else set()
+
+
+def unseen(ends):
+    return "a link that this file made goes to a record out of your sight, and may stand: %s" % ", ".join(ends) if ends else None
+
+
+def unlinks(record_id, ends, move):
+    return [link_op("unlink", record_id, end, move) for end in ends]
+
+
+def back(brain, plan, sent, batch=BATCH, watch=None):
+    """the links that write() made, taken out. The answer is steps.back()'s"""
+    move, lines = steps.opened(plan, MOVE, check)
+
+    def undo(record, step):
+        ends, hidden, doubtful = ours_now(brain, record, move, sent)
+        if doubtful & set(step["links"]):
+            return [], NOT_KNOWN
+        return unlinks(step["id"], ends, move), unseen(hidden)
+
+    return steps.back(brain, lines, sent, whole, undo, batch, watch=watch)
 
 
 def whole(step):
@@ -240,15 +255,14 @@ def whole(step):
             and texts(step.get("to")) and texts(step.get("links")))
 
 
-def changed(records, step, move, targets):
+def changed(record, step, move, targets):
     """why a step no longer holds; "already" when nothing is left to do; None when it holds: worked out again, it is what the file says"""
-    record = records.get(step["id"])
     if record is None or record.get("ended"):
         return "it has ended or is out of sight since the dry run"
     body = body_of(record)
     if body.get("kind") != move["type"]:
         return "it is no %s" % move["type"]
-    if step["to"] and set(step["to"]) <= linked(record, move) and not (move["clear"] and move["field"] in body):
+    if step["to"] and set(step["to"]) <= linked(record, move):
         return "already"
     if record["rev"] != step["rev"] or body.get(move["field"]) != step["value"]:
         return "changed since the dry run"
@@ -259,90 +273,9 @@ def changed(records, step, move, targets):
         return "the value now means another record than the file says"
     if needs["links"] != step["links"]:
         return "the file's links are not those it needs now"
-    near = Targets([records[end] for end in step["to"] if records.get(end)], move["by"])       # as they are at this moment
-    for value in step["value"] if isinstance(step["value"], list) else [step["value"]]:
-        if near.one(value)[0] is None:
-            return "its target has ended, is out of sight or no longer holds the value"
     return None
 
 
-def read_again(brain, ids):
-    """{id: the record as it is now}"""
-    brain.refresh(ids)
-    return {i: brain.get(i) for i in ids}
+def records_for(at, move, **pace):
+    return Records(at, filed=move["by"] != ["id"], **pace)
 
-
-def parse(args):
-    reader = argparse.ArgumentParser(prog="python3 -m pkg.schema to-link", usage=__doc__, add_help=False)
-    reader.add_argument("what", nargs="?")
-    for flag in ("--target", "--by", "--plan", "--write", "--brain"):
-        reader.add_argument(flag)
-    reader.add_argument("--link", type=int)
-    reader.add_argument("--dir")
-    reader.add_argument("--clear", action="store_true")
-    given = reader.parse_args(args)
-    if given.write:
-        if given.what or given.plan or given.target or given.by or given.link is not None or given.dir or given.clear:
-            reader.error("--write takes the file of a dry run and nothing else: the file says what to do")
-        return given, None
-    kind, _, field = (given.what or "").partition(".")
-    if not (kind and field and given.target and given.by and given.link is not None and given.plan):
-        reader.error("name <Type>.<field>, --target, --by, --link and --plan")
-    return given, {"type": kind, "field": field, "target": given.target, "by": given.by.split(","), "link": given.link,
-                   "dir": given.dir or "out", "clear": given.clear}
-
-
-def run(args):
-    given, move = parse(args)
-    at = HttpBrain(given.brain)
-    try:
-        if move:
-            check(move)                                 # before any brain is reached
-            if os.path.lexists(given.plan):
-                raise Unfit("%s is there already: name a new file for the plan" % given.plan)
-            refuse_plan_in_work_tree(given.plan)
-            return look_first(at, move, given.plan)
-        with open(given.write, encoding="utf-8") as f:
-            plan = json.load(f)
-        if not isinstance(plan, dict) or plan.get("brain") != at.address:
-            raise Unfit("%s is not a dry run made on %s" % (given.write, at.address))
-        return report(write(Records(at), plan))
-    except Unfit as unfit:
-        raise SystemExit(str(unfit))
-
-
-def refuse_plan_in_work_tree(path):
-    """A plan holds the values of the records it moves, so it is never written inside a git work tree, where a commit could take it"""
-    try:
-        inside = subprocess.run(["git", "-C", os.path.dirname(os.path.abspath(path)), "rev-parse", "--is-inside-work-tree"],
-                                capture_output=True, text=True).stdout.strip()
-    except FileNotFoundError:
-        return
-    if inside == "true":
-        raise Unfit("%s is inside a git work tree: the plan holds the records' values, so keep it outside one" % path)
-
-
-def look_first(at, move, path):
-    plan = dict(dry_run(Records(at), move), brain=at.address)
-    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
-        json.dump(plan, f, ensure_ascii=False, indent=1)
-    for step in plan["write"]:
-        send.tell("%s  -> %s" % (step["id"], ", ".join(step["to"])))
-    for left in plan["left"]:
-        send.tell("%s  left: %s" % (left["id"], left["why"]))
-    send.tell("dry run, nothing written: %d to write, %d left, %d need nothing. The values are in %s" % (
-        len(plan["write"]), len(plan["left"]), plan["nothing"], path))
-    return 0
-
-
-def report(done):
-    for left in done["left"]:
-        send.tell("%s  left: %s" % (left["id"], left["why"]))
-    for word, said in (("unknown", "unknown, the brain did not say"), ("not_written", "not written")):
-        for i in done[word]:
-            send.tell("%s  %s" % (i, said))
-    send.tell("written %d, already there %d, left %d" % (len(done["written"]), len(done["already"]), len(done["left"])))
-    if done["stopped"]:
-        send.tell("stopped before the end, %d unknown and %d not written: %s" % (len(done["unknown"]), len(done["not_written"]), done["stopped"]),
-                  "The same --write goes on from what is there")
-    return 1 if done["left"] or done["stopped"] else 0

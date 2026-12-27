@@ -7,7 +7,6 @@ import copy
 import io
 import json
 import os
-import stat
 import sys
 import tempfile
 import unittest
@@ -17,9 +16,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from where import PACKAGES                                               # noqa: E402,F401
 from fake import FakeBrain                                               # noqa: E402
 from pkg.send import NoAnswer, Refused                                   # noqa: E402
-from pkg.schema import to_link                                           # noqa: E402
+from pkg.schema import ledger, steps, to_link                            # noqa: E402
 
-MOVE = {"type": "Loan", "field": "book_name", "target": "Book", "by": ["name"], "link": 103, "dir": "out", "clear": False}
+MOVE = {"type": "Loan", "field": "book_name", "target": "Book", "by": ["name"], "link": 103, "dir": "out", "unless": None}
 
 
 class Brain(FakeBrain):
@@ -34,6 +33,24 @@ class Brain(FakeBrain):
     def ever_of_kind(self, kind):
         return [self.get(i) for i, r in list(self.records.items()) if json.loads(r["body"]).get("kind") == kind]
 
+    def me(self):
+        return self.caller
+
+    def with_ended(self, record_id):
+        return self.get(record_id, with_ended=True)
+
+    def get(self, record_id, with_ended=False):
+        record = super().get(record_id, with_ended)
+        if record:
+            record["filed_in"] = [{"dst": l["id"]} for l in record["links"] if l["kind"] == "in" and l["dir"] == "out"]
+            record["links"] = [l for l in record["links"] if l["kind"] != "in"]
+        return record
+
+    def holding(self, kind, fields, values):
+        bodies = {i: json.loads(r["body"]) for i, r in self.records.items()}
+        return [i for i, body in bodies.items() if body.get("kind") == kind
+                and any(held in values for field in fields for held in to_link.several(body.get(field)))]
+
     def refresh(self, ids):
         """nothing is kept here: every read is a new one"""
 
@@ -42,27 +59,39 @@ class Brain(FakeBrain):
         if self.refuse(ops):
             raise Refused("not_allowed", "may not")
         kept = copy.deepcopy((self.records, self.links, self.facts))
+        results = [{"existing": True} if op["op"] == "link" and (op["src"], op["dst"], op["kind"]) in self.links else {} for op in ops]
         try:
             self.apply(ops)
         except AssertionError as stale:
             self.records, self.links, self.facts = kept
-            raise Refused("409", str(stale)) from stale
-        return [{} for _ in ops]
+            raise Refused("not_found" if "no such" in str(stale) else "409", str(stale)) from stale
+        return results
 
     def apply(self, ops):
         """what somebody else writes, too: nothing of it is counted as sent"""
         for op in ops:
             if op["op"] == "link":
                 self.links.add((op["src"], op["dst"], op["kind"]))
+            elif op["op"] == "unlink":
+                assert (op["src"], op["dst"], op["kind"]) in self.links, "no such link"      # the core refuses the whole batch for it
+                self.links.remove((op["src"], op["dst"], op["kind"]))
             elif op["op"] == "end":
                 self.ended[op["id"]] = "person"
             else:
                 super().write([op])
 
 
+class Shelf(Brain):
+    """each record made here is filed in one folder"""
+    def add(self, *given, **more):
+        made = super().add(*given, **more)
+        self.links.add((made, "folder", "in"))
+        return made
+
+
 def brain():
     """three books, one of them ended, two of one name; and loans that name them"""
-    b = Brain()
+    b = Shelf()
     for key, name in (("red", "Red"), ("twin1", "Twin"), ("twin2", "Twin"), ("old", "Old")):
         b.add(key, {"kind": "Book", "name": name, "isbn": "isbn-" + key})
     b.apply([{"op": "end", "id": b.sid("old")}])
@@ -74,6 +103,14 @@ def brain():
 
 def state(b):
     return copy.deepcopy((b.records, b.links, b.facts, b.ended))
+
+
+def written(b, mover, plan):
+    """(what the mover's write says, what the file beside a plan says of it: this file's by now)"""
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "plan.json")
+        done = mover.write(ledger.start(b, path, "write")[0], plan)
+        return done, ledger.Sent(path).ours()
 
 
 class DryRun(unittest.TestCase):
@@ -113,6 +150,46 @@ class DryRun(unittest.TestCase):
         why = {left["id"]: left["why"] for left in to_link.dry_run(b, MOVE)["left"]}
         self.assertIn("already linked to another Book", why[b.sid("l1")])
 
+    def test_a_match_by_name_needs_one_collection_of_both(self):
+        b = brain()
+        l1, l6, red = b.sid("l1"), b.sid("l6"), b.sid("red")
+        plan = to_link.dry_run(b, MOVE)
+        b.links -= {(l1, "folder", "in"), (l6, "folder", "in")}
+        b.links.add((l1, "elsewhere", "in"))                              # one filed in another collection, one in none
+        why = {left["id"]: left["why"] for left in to_link.dry_run(b, MOVE)["left"]}
+        self.assertEqual((why[l1], why[l6]), ("%s: %s" % (to_link.APART, red),) * 2)
+        done = to_link.write(b, plan)
+        self.assertEqual((done["written"], len(done["left"]), b.sent), ([], 2, []))
+        self.assertTrue(all(to_link.APART in left["why"] for left in done["left"]))
+        b.links.add((red, "elsewhere", "in"))                             # one collection of both is enough
+        self.assertEqual([step["id"] for step in to_link.dry_run(b, MOVE)["write"]], [l1])
+        b.links -= {(red, "elsewhere", "in"), (red, "folder", "in")}
+        b.links.add((l1, red, 103))                                       # what is linked already needs nothing
+        self.assertNotIn(l1, [left["id"] for left in to_link.dry_run(b, MOVE)["left"]])
+
+    def test_an_id_needs_no_common_collection(self):
+        b = brain()
+        l8 = b.add("l8", {"kind": "Loan", "ref": b.sid("red"), "book_name": "Red"})
+        b.links.discard((l8, "folder", "in"))
+        for move in (dict(MOVE, field="ref", by=["id"]), dict(MOVE, unless="ref")):
+            plan = to_link.dry_run(b, move)
+            self.assertIn(l8, [step["id"] for step in plan["write"]])
+        self.assertIn(l8, to_link.write(b, plan)["written"])
+
+    def test_an_id_in_another_field_decides_over_the_name(self):
+        b = brain()
+        b.add("blue", {"kind": "Book", "name": "Blue"})
+        says = {"same": b.sid("red"), "other": b.sid("blue"), "ended": b.sid("old"), "missing": "gone", "odd": {"id": 1}, "none": "", "list": [b.sid("red")]}
+        for key, ref in says.items():
+            b.add(key, {"kind": "Loan", "book_name": "Red", "ref": ref})
+        plan = to_link.dry_run(b, dict(MOVE, unless="ref"))
+        self.assertLessEqual({b.sid(key) for key in ("same", "none", "list", "l1", "l6")}, {step["id"] for step in plan["write"]})
+        why = {left["id"]: left["why"] for left in plan["left"]}
+        for key in ("other", "ended", "missing", "odd"):
+            self.assertEqual(why[b.sid(key)], "ref says another record, or one that is not there")
+        b.apply([{"op": "edit", "id": b.sid("same"), "rev": 1, "set": {"ref": b.sid("blue")}}])
+        self.assertIn(b.sid("same"), [left["id"] for left in to_link.write(b, plan)["left"]])
+
     def test_a_record_that_names_itself_is_left(self):
         b = brain()
         plan = to_link.dry_run(b, dict(MOVE, type="Book", field="name"))
@@ -129,12 +206,17 @@ class DryRun(unittest.TestCase):
                 for value in ("Twin", "Nobody", "Old", "Secret"):
                     self.assertNotIn(value, left["why"])
 
+    def test_a_move_that_says_nothing_sound_is_refused(self):
+        for turned in ({"by": "name"}, {"by": []}, {"by": [1]}, {"target": None}, {"field": ""}, {"type": 5}, {"unless": ["ref"]}):
+            with self.subTest(turned=turned), self.assertRaises(to_link.Unfit):
+                to_link.dry_run(brain(), dict(MOVE, **turned))
+
     def test_a_link_that_gives_sight_is_refused(self):
         for code in (1, 2, 3, 5, 99, 110, 1000, "see", 103.0):
             with self.subTest(code=code), self.assertRaises(to_link.Unfit):
                 to_link.dry_run(brain(), dict(MOVE, link=code))
             with self.subTest(code=code), self.assertRaises(to_link.Unfit):
-                to_link.write(brain(), {"move": dict(MOVE, link=code), "write": []}, None)
+                to_link.write(brain(), {"move": dict(MOVE, link=code), "write": []})
 
 
 class Write(unittest.TestCase):
@@ -151,25 +233,14 @@ class Write(unittest.TestCase):
         self.assertEqual((b.ended, {l for l in b.links if l[2] in ("see", "change")}), (ended, grants))
 
     def test_a_second_run_writes_nothing(self):
-        for clear in (False, True):
-            b = brain()
-            move = dict(MOVE, clear=clear)
-            plan = to_link.dry_run(b, move)
-            to_link.write(b, plan)
-            before, b.sent = state(b), []
-            again = to_link.write(b, plan)
-            self.assertEqual((again["written"], len(again["already"]), b.sent), ([], 2, []))
-            self.assertEqual(to_link.dry_run(b, move)["write"], [])
-            self.assertEqual(state(b), before)
-
-    def test_clear_takes_the_value_out_and_after_a_first_move_needs_no_link(self):
         b = brain()
-        to_link.write(b, to_link.dry_run(b, MOVE))
-        plan = to_link.dry_run(b, dict(MOVE, clear=True))
-        self.assertEqual({tuple(s["links"]) for s in plan["write"]}, {()})
+        plan = to_link.dry_run(b, MOVE)
         to_link.write(b, plan)
-        self.assertNotIn("book_name", json.loads(b.records[b.sid("l1")]["body"]))
-        self.assertEqual({op["op"] for ops in b.sent for op in ops}, {"link", "edit"})
+        before, b.sent = state(b), []
+        again = to_link.write(b, plan)
+        self.assertEqual((again["written"], len(again["already"]), b.sent), ([], 2, []))
+        self.assertEqual(to_link.dry_run(b, MOVE)["write"], [])
+        self.assertEqual(state(b), before)
 
     def test_the_link_can_run_from_the_target(self):
         b = brain()
@@ -178,26 +249,12 @@ class Write(unittest.TestCase):
         self.assertEqual(to_link.dry_run(b, dict(MOVE, dir="in"))["write"], [])
 
     def test_a_record_changed_since_is_left(self):
-        for clear in (False, True):
-            b = brain()
-            plan = to_link.dry_run(b, dict(MOVE, clear=clear))
-            b.apply([{"op": "edit", "id": b.sid("l1"), "rev": 1, "set": {"other": "x"}}])
-            done = to_link.write(b, plan)
-            self.assertEqual(done["written"], [b.sid("l6")])
-            self.assertEqual(done["left"], [{"id": b.sid("l1"), "why": "changed since the dry run"}])
-            self.assertNotIn((b.sid("l1"), b.sid("red"), 103), b.links)
-
-    def test_a_change_in_the_last_moment_is_caught_by_the_edit(self):
         b = brain()
-        plan = to_link.dry_run(b, dict(MOVE, clear=True))
-
-        def late(ops, write=b.write):
-            if not b.sent:
-                b.apply([{"op": "edit", "id": b.sid("l1"), "rev": 1, "set": {"other": "x"}}])
-            return write(ops)
-        with mock.patch.object(b, "write", late):
-            done = to_link.write(b, plan)
-        self.assertEqual((done["written"], [left["id"] for left in done["left"]]), ([b.sid("l6")], [b.sid("l1")]))
+        plan = to_link.dry_run(b, MOVE)
+        b.apply([{"op": "edit", "id": b.sid("l1"), "rev": 1, "set": {"other": "x"}}])
+        done = to_link.write(b, plan)
+        self.assertEqual(done["written"], [b.sid("l6")])
+        self.assertEqual(done["left"], [{"id": b.sid("l1"), "why": "changed since the dry run"}])
         self.assertNotIn((b.sid("l1"), b.sid("red"), 103), b.links)
 
     def test_a_target_that_ended_since_is_left(self):
@@ -227,7 +284,21 @@ class Write(unittest.TestCase):
         done = to_link.write(b, plan)
         self.assertEqual((done["written"], [left["id"] for left in done["left"]]), ([b.sid("l6")], [b.sid("l1")]))
         self.assertIn("busy", done["left"][0]["why"])
-        self.assertIn("run the same --write again", done["left"][0]["why"])
+        self.assertIn("run write again", done["left"][0]["why"])
+
+    def test_a_second_match_that_comes_while_the_write_goes_is_seen(self):
+        b = brain()
+        for n in range(20):
+            b.add("more%d" % n, {"kind": "Loan", "book_name": "Red"})
+        plan, real = to_link.dry_run(b, MOVE), b.write
+
+        def write(ops):
+            b.add("red2", {"kind": "Book", "name": ["Crimson", "Red"]})
+            return real(ops)
+        with mock.patch.object(b, "write", write):
+            done = to_link.write(b, plan)
+        self.assertEqual((len(done["written"]), len(done["left"])), (20, 2))
+        self.assertTrue(all("fits several" in left["why"] for left in done["left"]))
 
     def test_it_writes_in_small_batches(self):
         b = brain()
@@ -274,7 +345,7 @@ class Write(unittest.TestCase):
         b.ever_of_kind = renamed_after
         done = to_link.write(b, plan)
         self.assertEqual((len(done["left"]), b.sent), (2, []))
-        self.assertIn("no longer holds", done["left"][0]["why"])
+        self.assertEqual(done["left"][0]["why"], "since the dry run: fits none")
 
     def test_a_second_record_of_the_same_name_since_is_left(self):
         b = brain()
@@ -332,44 +403,62 @@ class Write(unittest.TestCase):
         self.assertEqual((done["written"], len(done["already"]), done["left"]), ([], 2, []))
 
 
-class Command(unittest.TestCase):
-    def test_a_dry_run_and_a_write_by_the_command(self):
+class Back(unittest.TestCase):
+    def moved(self, **turned):
         b = brain()
-        with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, "plan.json")
-            ask = ["Loan.book_name", "--target", "Book", "--by", "name", "--link", "103", "--plan", path]
+        b.links.add((b.sid("l6"), b.sid("red"), 103)) if turned.pop("by_hand", False) else None
+        plan = to_link.dry_run(b, dict(MOVE, **turned))
+        before = state(b)
+        return b, plan, written(b, to_link, plan)[1], before
 
-            def run(args, origin="https://brain.example"):
-                out = io.StringIO()
-                with mock.patch.dict(os.environ, VEXA_BRAIN=origin), mock.patch.object(to_link, "Records", lambda at: b), \
-                        contextlib.redirect_stdout(out):
-                    return to_link.run(args), out.getvalue()
-            code, said = run(ask)
-            self.assertEqual((code, b.sent), (0, []))
-            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
-            self.assertIn("2 to write, 4 left, 1 need nothing", said)
-            self.assertIn(b.sid("l1"), said)
-            for value in ("Red", "Twin", "Nobody", "Old"):
-                self.assertNotIn(value, said)
-            with open(path) as f:
-                kept = f.read()
-            self.assertIn("Red", kept)
-            with self.assertRaisesRegex(SystemExit, "there already"):     # a file that others may read, or an older plan
-                run(ask)
-            with open(path) as f:
-                self.assertEqual(f.read(), kept)
-            with self.assertRaisesRegex(SystemExit, "not a dry run made on"):
-                run(["--write", path], "https://other.example")
-            code, said = run(["--write", path])
-            self.assertEqual((code, said), (0, "written 2, already there 0, left 0\n"))
+    def test_the_links_go_and_the_records_are_as_they_were(self):
+        for turned in ({}, {"dir": "in"}):
+            with self.subTest(**turned):
+                b, plan, sent, (records, links, _, _) = self.moved(**turned)
+                done = to_link.back(b, plan, sent)
+                self.assertEqual((len(done["undone"]), done["left"], done["stopped"]), (2, [], None))
+                self.assertEqual({i: json.loads(r["body"]) for i, r in b.records.items()}, {i: json.loads(r["body"]) for i, r in records.items()})
+                self.assertEqual(b.links, links)
+                self.assertEqual(len(to_link.back(b, plan, sent)["nothing"]), 2)
 
-    def test_write_takes_the_file_alone_and_a_dry_run_is_whole(self):
-        for args in (["--write", "f", "--clear"], ["--write", "f", "--dir", "in"], ["--write", "f", "--link", "0"], ["--write", "f", "Loan.book_name"], ["Loan.book_name", "--target", "Book"], ["Loan"]):
-            with self.subTest(args=args), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-                to_link.parse(args)
-        given, move = to_link.parse(["Loan.book_name", "--target", "Book", "--by", "name", "--link", "103", "--plan", "f"])
-        self.assertEqual(move, MOVE)
-        self.assertIsNone(given.write)
+    def test_a_link_to_a_record_that_ended_since_is_taken_out_too(self):
+        for turned in ({}, {"dir": "in"}):
+            with self.subTest(**turned):
+                b, plan, sent, (_, links, _, _) = self.moved(**turned)
+                b.apply([{"op": "end", "id": b.sid("red")}])
+                self.assertEqual([l for l in b.get(b.sid("l1"))["links"] if l["kind"] == 103], [])      # no plain read shows it
+                done = to_link.back(b, plan, sent)
+                self.assertEqual((len(done["undone"]), done["left"], b.links), (2, [], links))
+
+    def test_a_link_to_a_record_out_of_sight_is_listed_and_one_taken_out_needs_nothing(self):
+        b, plan, sent, _ = self.moved()
+        l1, l6, red, real = b.sid("l1"), b.sid("l6"), b.sid("red"), b.get
+
+        def hidden(record_id, with_ended=False):
+            record = real(record_id, with_ended)
+            return None if record_id == red else record and dict(record, links=[l for l in record["links"] if l["id"] != red])
+        with mock.patch.object(b, "get", hidden):
+            done = to_link.back(b, plan, sent)
+        self.assertEqual((done["undone"], done["nothing"], {left["id"] for left in done["left"]}), ([], [], {l1, l6}))
+        self.assertTrue(all("out of your sight" in left["why"] for left in done["left"]))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(steps.report_back(done), 1)
+        b.links.discard((l1, red, 103))
+        done = to_link.back(b, plan, sent)
+        self.assertEqual((done["undone"], done["nothing"], done["left"]), ([l6], [l1], []))
+
+    def test_a_link_that_was_there_before_stays(self):
+        b, plan, sent, _ = self.moved(by_hand=True)
+        to_link.back(b, plan, sent)
+        self.assertEqual({l for l in b.links if l[2] == 103}, {(b.sid("l6"), b.sid("red"), 103)})
+
+    def test_only_what_was_sent_is_undone_and_a_new_value_stays(self):
+        b, plan, sent, _ = self.moved()
+        self.assertEqual(to_link.back(b, plan, ledger.Ours())["undone"], [])
+        b.apply([{"op": "edit", "id": b.sid("l1"), "rev": 1, "set": {"book_name": "New"}}])
+        done = to_link.back(b, plan, sent)
+        self.assertEqual((set(done["undone"]), done["left"]), ({b.sid("l1"), b.sid("l6")}, []))
+        self.assertEqual(json.loads(b.records[b.sid("l1")]["body"])["book_name"], "New")
 
 
 if __name__ == "__main__":

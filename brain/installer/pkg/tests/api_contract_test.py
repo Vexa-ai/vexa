@@ -12,7 +12,7 @@ from where import INSTALLER
 from pkg import send
 from pkg.__main__ import KINDS
 from pkg.schema.records import Records
-from pkg.schema.to_link import ops_of
+from pkg.schema import to_field, to_link
 from pkg.send.http import BESIDE_IT, PARTS, refused
 from pkg.send.say import NEXT
 
@@ -163,7 +163,9 @@ class Tools:
 # the mover writes and reads by the tools at /mcp: `batch` is /v1/batch under the name a person's sign-in may call
 brain = Tools()
 Records(brain).ever_of_kind("Loan")
-Records(brain).write(ops_of({"id": "a", "rev": 1, "links": ["b"]}, {"field": "of", "clear": True, "dir": "out", "link": 103}))
+step = {"id": "a", "rev": 1, "value": "b", "links": ["b"]}
+Records(brain).write([*to_field.ops_of(step, {"field": "of", "to": "about"}, {}), {"op": "fact", "node": "a", "body": {"kind": "seen"}, "source": "a test"},
+                      *to_link.ops_of(step, {"dir": "out", "link": 103})])
 tools = contract("mcp")["tools"]
 assert {tool for tool, _ in brain.asked} == {"find", "get_nodes", "get_node", "batch"}, brain.asked
 for tool, given in brain.asked:
@@ -171,7 +173,7 @@ for tool, given in brain.asked:
     assert set(schema.get("required", ())) <= set(given) <= set(schema["properties"]), (tool, sorted(given))
 written = brain.asked[-1][1]
 assert re.search(tools["batch"]["inputSchema"]["properties"]["request_id"]["pattern"], written["request_id"]), written["request_id"]
-assert [op["op"] for op in written["ops"]] == ["edit", "link"], written
+assert [op["op"] for op in written["ops"]] == ["edit", "fact", "link"], written
 for op in written["ops"]:
     fields = contract("writes")["ops"][op["op"]]
     named = set(op) - {"op"}

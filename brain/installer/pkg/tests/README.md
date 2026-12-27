@@ -8,6 +8,7 @@ folder's own `tests/`.
 |---|---|
 | `where.py` | where things are; makes `import pkg` work, and gives each run a home of its own |
 | `in_memory.py` | puts packages in force on the stand-in brain, and says what an install would change |
+| `moving.py` | the command that moves old values, given on that stand-in |
 | `fake.py` | the brain in memory, where a package's tools run (`../../doubles/brain.py`) |
 | `packages/` | `sample` and `feed`: small packages that use most of the words |
 | `small/` | the smallest Base and Shell that Starter fits: what the verbs are tested on, and the page of `alone.py --page` |
