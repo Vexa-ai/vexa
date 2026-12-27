@@ -5,7 +5,7 @@
 --              also reads the deltas of writes that were open at the last fold, so it is exact
 -- Access       nobody gains or loses a right to a record: the same tables, no right for the application, the same report functions
 -- Way back     steps/157.undo.sql: the functions of step 156 put back and the column dropped
--- from_sql: f74a66af7cd64994
+-- from_sql: c6d640fae49e2e37
 -- compat_min: 56
 -- locks_alone: life_delta
 SET ROLE core_owner;
@@ -33,7 +33,7 @@ END$$;
 CREATE OR REPLACE FUNCTION core_life_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; after uuid; next uuid;
 BEGIN
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
   IF NOT public.core_now_filled() THEN RETURN 0; END IF;   -- it walks node_now: until record state is filled it would count too few
   IF NOT pg_try_advisory_xact_lock(hashtext('life_count_fill')) THEN RETURN 0; END IF;   -- only drains take it
   IF (SELECT s.value->'kinds' FROM public.core_setting s WHERE s.key = 'life_count_fill') IS DISTINCT FROM public.core_life_kinds() THEN

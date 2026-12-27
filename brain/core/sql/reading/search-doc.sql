@@ -111,7 +111,7 @@ BEGIN
   IF me IS NOT NULL AND me IS DISTINCT FROM public.core_worker() AND NOT public.core_is_operator(me) THEN
     RAISE EXCEPTION 'the search table is filled by the server, the worker or the operator only' USING ERRCODE = '42501';
   END IF;
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
   INSERT INTO public.search_doc_fill (one) VALUES (true) ON CONFLICT DO NOTHING;
   SELECT * INTO f FROM public.search_doc_fill FOR UPDATE SKIP LOCKED;
   IF NOT FOUND OR coalesce(lim, 0) < 1 THEN RETURN 0; END IF;

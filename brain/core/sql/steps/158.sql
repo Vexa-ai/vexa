@@ -9,7 +9,7 @@
 -- Way back     the program of step 157 runs on this database: it calls the same functions, so it keeps and finds answers in receipt and
 --              counts uses on the counters. To have the functions of step 157 back too, 158.undo.sql first writes every kept answer back as
 --              the fact step 157 reads
--- from_sql: 10b1849071142ac2
+-- from_sql: d982f064b3fff58b
 -- compat_min: 56
 SET ROLE core_owner;
 
@@ -111,7 +111,7 @@ BEGIN
   IF public.core_caller() IS DISTINCT FROM public.core_worker() AND NOT public.core_is_operator(public.core_caller()) THEN
     RAISE EXCEPTION 'the fill is the worker''s' USING ERRCODE = '42501';
   END IF;
-  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- an erase at work: this call does nothing
+  IF NOT public.core_fill_may() THEN RETURN 0; END IF;   -- core_fill_may says no: this call does nothing
   INSERT INTO public.receipt_fill (done) VALUES (false) ON CONFLICT (one) DO NOTHING;   -- the first call starts it
   SELECT f.node, f.kind, f.k, f.by INTO ln, lk, lr, lb FROM public.receipt_fill f WHERE NOT f.done FOR UPDATE SKIP LOCKED;
   IF NOT FOUND THEN RETURN 0; END IF;                      -- done, or another call has it
