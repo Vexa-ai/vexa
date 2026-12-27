@@ -2,10 +2,10 @@
 step_limits). A package installed at a group has such tools. A member is a person too: what they wrote for themself is theirs to name.
 
 Checked on a fresh database; the tool calls run in-process through run_declared, over a pool of core_app connections:
-  1. a member uses the tool on a record of their own, of a kind the tool's package declares: a fact, an edit and a link pass, as they do for
+  1. a member uses the tool on a record of their own, of a kind the tool's package owns: a fact, an edit and a link pass, as they do for
      an ordinary person;
   2. another person names a plain record of the member's: it passes where they may change it, and the walls refuse it where they may not;
-  3. every other kind is closed to change: one that no package or another one declares, a record with no kind, any kind for a tool of no
+  3. every other kind is closed to change: one that no package or another one declares, one that the tool's Setup lists but a package on all has, a record with no kind, any kind for a tool of no
      package, and what decides how the brain works, also when the tool's package says that kind is its own;
   4. what a release brought stays closed: a record filed in a Setup, also when the caller does not see where it is filed;
   5. a record the first operator's own identity or an automation's wrote stays closed: no person wrote it;
@@ -50,9 +50,9 @@ LINK = [{"op": "node", "as": "x", "body": {"kind": "Note"}}, {"op": "link", "src
 
 
 def mk(who, body): return str(w.run(who, "SELECT core_node_new(%s)::text", (body if isinstance(body, str) else J(body),))[0][0])
-def tool_in(*kinds):
+def tool_in(*kinds, name=None):
     """a tool that tom's package brought, whose Setup lists these kinds; everybody here sees both"""
-    s = mk(TOM, {"kind": "Setup", "name": "p" + uuid.uuid4().hex[:8], "version": 1, "kinds": list(kinds)}); t = mk(TOM, {"kind": "Tool", "name": "t"})
+    s = mk(TOM, {"kind": "Setup", "name": name or "p" + uuid.uuid4().hex[:8], "version": 1, "kinds": list(kinds)}); t = mk(TOM, {"kind": "Tool", "name": "t"})
     w.link(TOM, t, s, IN)
     for who in (PRIYA, OP): w.link(TOM, who, s, SEE); w.link(TOM, who, t, SEE)
     return t
@@ -93,6 +93,15 @@ later = mk(PRIYA, {"kind": "Later", "says": "a kind that no package here declare
 for what, n, by in (("a kind the tool's package does not declare", later, NOTES), ("a kind that only another package declares", note, tool_in("Memo")), ("any kind, for a tool of no package", note, str(uuid.uuid4()))):
     a, f = run(PRIYA, FACT, n, by=by); C.add("3 %s stays closed" % what, r2(f), said(f))
 a, f = run(PRIYA, FACT, later, by=tool_in("Later")); C.add("3 the same record passes for a tool whose package declares its kind", f is None, said(f))
+base = mk(OP, {"kind": "Setup", "name": "Diary", "version": 1, "kinds": ["Entry"]}); w.link(OP, ALL, base, 110)
+entry = mk(PRIYA, {"kind": "Entry", "says": "a kind of a package that everybody has"}); claims = tool_in("Entry", "Later")
+for who, name in ((PRIYA, "the member"), (TOM, "tom, who may change it")):
+    if who == TOM: w.link(PRIYA, TOM, entry, CHANGE)
+    a, f = run(who, FACT, entry, by=claims); C.add("3 a kind of a package on all stays closed to %s, for a tool whose Setup lists it too" % name, r2(f), said(f))
+a, f = run(PRIYA, FACT, later, by=claims); C.add("3 the same tool still changes a kind that is its package's alone", f is None, said(f))
+again = mk(OP, {"kind": "Setup", "name": "Diary", "version": 2, "kinds": ["Page"]}); w.link(OP, ALL, again, 110)
+a, f = run(PRIYA, FACT, entry, by=claims); C.add("3 a kind that the package on all listed once stays closed", r2(f), said(f))
+a, f = run(PRIYA, FACT, entry, by=tool_in("Entry", name="Diary")); C.add("3 the package on all keeps its kind at a group too", f is None, said(f))
 for body in ("just words", J(["a"]), J({"says": "no kind"}), J({"kind": 7})):
     a, f = run(PRIYA, FACT, mk(PRIYA, body)); C.add("3 a record with no kind stays closed: %s" % body, r2(f), said(f))
 
@@ -145,4 +154,4 @@ a, f = run_from(PRIYA, own_note, brought); C.add("6 what a release brought stays
 mine = mk(TOM, {"kind": "Collection", "name": "tom's"})
 a, f = run(TOM, FACT, mine); C.add("7 an ordinary person's own collection: as it was", f is None, said(f))
 a, f = run(PRIYA, FACT, brought, vouched=True); C.add("7 a tool the operator vouches for is not asked", f is None, said(f))
-finish("95_operator_records", C, "of what a member of the operator's group wrote as a person, a tool without the operator's vouch may change the kinds its own package declares and point at the rest")
+finish("95_operator_records", C, "of what a member of the operator's group wrote as a person, a tool without the operator's vouch may change the kinds its own package owns and point at the rest")

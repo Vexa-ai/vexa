@@ -29,7 +29,7 @@ def closed(me, tool, ids, pointed=()):
     """of ids, those that the tool may not touch: last written by a member of the operator's group, and not open. A member is a person too, and
     their own notes are not the operator's word, so two things are open, of what a person wrote and no release brought (by_a_person):
       to point at it: any record. pointed: the ids the call only links to, from a new record or from one that it may change; nothing on them changes;
-      to change it: a record of a kind that the tool's own package declares. Every other kind is closed, one that comes later too.
+      to change it: a record of a kind that the tool's own package owns (own_kinds). Every other kind is closed, one that comes later too.
     The caller's rights are checked apart from this, by the database, at every step"""
     with transaction.tx(me) as c:
         rows = c.execute("SELECT n.id::text, n.by::text FROM node n WHERE n.id = ANY (%s::uuid[]) AND core_operator_member(n.by)", (list(ids),)).fetchall()
@@ -42,13 +42,21 @@ def closed(me, tool, ids, pointed=()):
 
 
 def own_kinds(me, tool):
-    """the kinds that the tool's own package declares: those its Setup lists, but the ones in DECIDES. None for a tool in no Setup"""
+    """the kinds that the tool's own package owns: those its Setup lists, but the ones in DECIDES and the ones of another package that landed on
+    "all". A Setup lists what its author wrote, and a landing by hand checks no name, so a list alone would open another package's records. A name
+    that landed on "all" is never given up to a place below (sql/packages/release-checks.sql), so one listed there once counts too. A package is
+    known by its name, as there: one that is on "all" and at a group too keeps its kinds at both. None for a tool in no Setup"""
     try: tool = str(uuid.UUID(tool))
     except (ValueError, TypeError, AttributeError): return set()
     with transaction.tx(me) as c:
         rows = c.execute("SELECT n.body FROM link l JOIN node n ON n.id = l.dst WHERE l.src = %s" + FILED, (tool,)).fetchall()
-    listed = [body.get("kinds") for body in (body_of(text) for text, in rows) if body.get("kind") == "Setup"]
-    return {k for kinds in listed if isinstance(kinds, list) for k in kinds if isinstance(k, str)} - DECIDES
+        setups = [body for body in (body_of(text) for text, in rows) if body.get("kind") == "Setup"]
+        listed = {k for s in setups if isinstance(s.get("kinds"), list) for k in s["kinds"] if isinstance(k, str)} - DECIDES
+        names = [s["name"].lower() for s in setups if isinstance(s.get("name"), str)]
+        if not listed: return set()
+        others = c.execute("SELECT DISTINCT o.name FROM landed_name o WHERE o.scope = %s AND o.sort = 'Kind' AND o.name = ANY (%s) "
+                           "AND NOT lower(o.package) = ANY (%s)", (transaction.ALL, list(listed), names)).fetchall()
+    return listed - {name for name, in others}
 
 
 def by_a_person(by, nodes):
