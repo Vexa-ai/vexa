@@ -74,6 +74,7 @@ had, could = held(moved), rights(moved, people)
 for n, sha in [s for s in ledger() if s[0] > FIRST]:
     with open(os.path.join(REPO, "core", "sql", "steps", "%d.sql" % n)) as f:
         psql("BEGIN; SET LOCAL lock_timeout = '5s';\n" + f.read() + "\n;RESET ROLE; COMMIT;", db=MOVED)
+moved.su.execute("INSERT INTO core_setting (key, value) VALUES ('fills_on', 'true')")   # as the new brain of the tests has it
 
 # right after the steps, before any fill has run: no list takes the order index for complete, and a list answers as the records say
 by_pages = lambda p: [r[0] for r in moved.run(p, """SELECT id::text FROM core_find_sorted('Note', NULL, NULL, NULL, NULL, NULL, false, 'pages',
