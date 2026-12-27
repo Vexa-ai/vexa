@@ -183,6 +183,15 @@ def _sha(x) -> bool:
     return isinstance(x, str) and re.fullmatch(r"[0-9a-f]{64}", x) is not None
 
 
+def _bare(x):
+    """the list with each sum written `sha256:<hex>` as the bare hex that a pin is compared by; every other value as it stands"""
+    if isinstance(x, dict):
+        return {k: _bare(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_bare(v) for v in x]
+    return x[7:] if isinstance(x, str) and x.startswith("sha256:") and _sha(x[7:]) else x
+
+
 def digest(body) -> str:
     """the sha256 a pin holds of a declaration: its JSON with sorted keys and no spaces, so the order it is stored in does not matter
     (service_key.digest and pkg.outside_list.digest are this rule)"""
@@ -352,7 +361,8 @@ def load_pins(path=PINS_FILE) -> dict:
 
 
 def read_pins(d) -> dict:
-    """load_pins for a document already read"""
+    """load_pins for a document already read. A sum in it is 64 hex digits, alone or after `sha256:`"""
+    d = _bare(d)
     pins = d.get("connections") if isinstance(d, dict) and d.get("contract") == "connection_pins.v1" else None
     if not isinstance(pins, dict):
         raise ValueError("connection_pins.v1.json: not connection_pins.v1")

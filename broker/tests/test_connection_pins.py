@@ -13,6 +13,7 @@ import base64
 import copy
 import json
 import os
+import re
 import subprocess
 import sys
 import uuid
@@ -126,6 +127,20 @@ def test_a_deployment_s_own_list_is_read_instead_of_the_image_s():
     assert named.stdout.strip() == str(sorted(cx.load_pins(EXAMPLE))), named.stderr
     gone = subprocess.run(ask, env={**env, "VEXA_CONNECTIONS_PINS_FILE": str(EXAMPLE) + ".gone"}, capture_output=True, text=True)
     assert gone.returncode != 0 and "FileNotFoundError" in gone.stderr
+
+
+def test_a_sum_may_be_written_with_its_name_before_it(tmp_path):
+    """`sha256:<hex>` and the hex alone are one pin, in every place a list holds a sum; nothing else that starts so is taken"""
+    for source in (EXAMPLE, cx.PINS_FILE):
+        text = Path(source).read_text(encoding="utf-8")
+        named, n = re.subn('"([0-9a-f]{64})"', r'"sha256:\1"', text)
+        p = tmp_path / "pins.json"
+        p.write_text(named, encoding="utf-8")
+        assert n and cx.load_pins(p) == cx.load_pins(source)
+        for bad in ("sha256:", "SHA256:", "sha512:", "sha256:sha256:", "sha256: "):
+            p.write_text(re.sub('"([0-9a-f]{64})"', lambda m: f'"{bad}{m[1][bad == "sha256:":]}"', text, count=1), encoding="utf-8")
+            with pytest.raises(ValueError):
+                cx.load_pins(p)
 
 
 def test_each_service_key_goes_to_one_host_for_the_reads_listed():
