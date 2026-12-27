@@ -120,11 +120,12 @@ w.su.execute("SELECT core_rights_fill_more(1)")
 X = person(w, 10, "X"); xg = group(w, X, "X's"); w.join(X, Y, xg); w.unlink(Y, Y, xg, MEMBER)
 e = app_conn(w.db); e.execute("BEGIN"); e.execute("SELECT set_config('core.caller', %s, true)", (X,))
 e.execute("SELECT core_erase_self(%s)", ("lc-erase:" + X,))
+hold = threading.Thread(target=lambda: e.execute("SELECT pg_sleep(10)")); hold.start()   # busy, not idle, while it is held
 t_open, calls = time.time(), []
-while time.time() - t_open < 10:
+while time.time() - t_open < 9.5:
     t = time.time(); got = w.su.execute("SELECT core_rights_fill_more(100000)").fetchone()[0]
     d = time.time(); w.su.execute("SELECT queued FROM core_search_drain(200, 150)"); calls.append((got, d - t, time.time() - d))
-e.execute("COMMIT"); e.close()
+hold.join(); e.execute("COMMIT"); e.close()
 n = 0
 while not w.one("SELECT core_rights_filled()") and n < 1000:
     w.su.execute("SELECT core_rights_fill_more(1000)"); n += 1
