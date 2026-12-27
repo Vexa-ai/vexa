@@ -3,7 +3,7 @@
 --          now    one row for each thing that holds now, replaced when it changes
 --          work   what the machine does: kept for a time
 --          made   derived from the others, and can be made again from them
---   ends   never | with its record | after a term | made again
+--   ends   never | with its record | with its transaction | after a term | made again
 -- Nothing reads it but the report (operating/report.sql, the class part): it decides nothing.
 SET ROLE core_owner;
 
@@ -60,6 +60,11 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('sort_key', 'made', 'made again'),         -- an erase takes a record's entries with the record
   ('sort_key_fill', 'made', 'made again'),    -- the place of a fill; it holds no record
   ('node_now', 'now', 'with its record'),     -- an erase takes the row with the record
-  ('node_hand', 'now', 'with its record')     -- an erase takes the rows with the record
+  ('node_hand', 'now', 'with its record'),    -- an erase takes the rows with the record
+  ('core_waits', 'work', 'with its transaction'),  -- the filing takes the row before its transaction ends
+  ('consent_open', 'made', 'made again'),          -- an erase takes a person's rows with the person
+  ('consent_used', 'work', 'after a term'),        -- uses older than eight days go
+  ('run_due', 'made', 'made again'),               -- made from the automations and their runs
+  ('run_stream', 'now', 'never')                   -- the stream a brain was last restored on
   ) t(name, class, ends) $$;
 REVOKE ALL ON FUNCTION core_table_class() FROM PUBLIC;

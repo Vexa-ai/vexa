@@ -62,7 +62,12 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('sort_key', 'made', 'made again'),         -- an erase takes a record's entries with the record
   ('sort_key_fill', 'made', 'made again'),    -- the place of a fill; it holds no record
   ('node_now', 'now', 'with its record'),     -- an erase takes the row with the record
-  ('node_hand', 'now', 'with its record')     -- an erase takes the rows with the record
+  ('node_hand', 'now', 'with its record'),    -- an erase takes the rows with the record
+  ('core_waits', 'work', 'with its transaction'),  -- the filing takes the row before its transaction ends
+  ('consent_open', 'made', 'made again'),          -- an erase takes a person's rows with the person
+  ('consent_used', 'work', 'after a term'),        -- uses older than eight days go
+  ('run_due', 'made', 'made again'),               -- made from the automations and their runs
+  ('run_stream', 'now', 'never')                   -- the stream a brain was last restored on
   ) t(name, class, ends) $$;
 REVOKE ALL ON FUNCTION core_table_class() FROM PUBLIC;
 
