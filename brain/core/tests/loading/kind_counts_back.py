@@ -1,13 +1,13 @@
-"""Step 142 there and back, each step in one transaction as migrate applies it, on a brain made by the files of step 141 (BASE_SQL).
-1. After 142 the brain is the same as a new one, and the work of 141 goes on: records made, edited and ended.
+"""Step 153 there and back, each step in one transaction as migrate applies it, on a brain made by the files of step 152 (BASE_SQL).
+1. After 153 the brain is the same as a new one, and the work of 152 goes on: records made, edited and ended.
 2. The drain runs the fill by itself; until it ends the counts say «not exact» and the health report counts the heads.
-3. 142.undo.sql leaves the brain the same as one made by the files of 141.
+3. 153.undo.sql leaves the brain the same as one made by the files of 152.
 4. Forward again: after a new fill the counts agree with node_now."""
 import json, os, subprocess, sys
 from lib import *
 from harness import psql
 
-BASE = os.environ.get("BASE_SQL", os.path.join(REPO, "core", "sql141"))
+BASE = os.environ.get("BASE_SQL", os.path.join(REPO, "core", "sql152"))
 STEPS = os.path.join(REPO, "core", "sql", "steps"); LOCKS = os.path.join(REPO, "shared", "deploy", "sql", "step-locks.sql")
 C = Checks()
 
@@ -31,7 +31,7 @@ def step(db, name):
          db=db, vars={"alone": alone, "shared": shared})
 
 made("core_back_new", os.path.join(REPO, "core", "sql")); NEW = digest("core_back_new")
-made("core_back_141", BASE); OLD = digest("core_back_141")
+made("core_back_152", BASE); OLD = digest("core_back_152")
 DB = "core_back"; made(DB, BASE)
 su = connect(DB); su.execute("ALTER ROLE core_app PASSWORD '%s'" % APP_PW); w = World(DB, su, app_conn(DB))
 A = w.person(9701, "writer")
@@ -39,12 +39,12 @@ work = lambda k: [r[0] for r in w.run(A, "SELECT core_node_new(json_build_object
 ids = work(3000)
 
 # 1
-w.app.close(); step(DB, "142.sql"); w.app = app_conn(DB)
-C.add("1. after 142: the same tables, functions and rights as a new brain", not same(NEW, digest(DB)), same(NEW, digest(DB))[:8])
+w.app.close(); step(DB, "153.sql"); w.app = app_conn(DB)
+C.add("1. after 153: the same tables, functions and rights as a new brain", not same(NEW, digest(DB)), same(NEW, digest(DB))[:8])
 more = work(200)
 w.run(A, "UPDATE node SET body = (body::jsonb || '{\"e\": 1}')::text, rev = rev + 1 WHERE id = ANY (%s::uuid[])", (ids[:100],))
 for n in more[:10]: w.run(A, "SELECT core_end(%s, 'gone')", (n,))
-C.add("1. the work of 141 goes on at 142", w.one("SELECT count(*) FROM node_now WHERE kind = 'Collection'") == 3200)
+C.add("1. the work of 152 goes on at 153", w.one("SELECT count(*) FROM node_now WHERE kind = 'Collection'") == 3200)
 
 # 2
 C.add("2. before the fill: not exact, and the health report counts the heads",
@@ -58,13 +58,13 @@ kept = sorted(w.rows("SELECT * FROM core_report.size_rows() WHERE name LIKE 'cor
 C.add("2. the health report's count from the kept counts equals its count of the heads", kept == heads, (kept[:6], heads[:6]))
 
 # 3
-w.app.close(); step(DB, "142.undo.sql"); w.app = app_conn(DB)
-C.add("3. after the way back: the same as a brain made by the files of 141", not same(OLD, digest(DB)), same(OLD, digest(DB))[:8])
+w.app.close(); step(DB, "153.undo.sql"); w.app = app_conn(DB)
+C.add("3. after the way back: the same as a brain made by the files of 152", not same(OLD, digest(DB)), same(OLD, digest(DB))[:8])
 work(50)
 
 # 4
-w.app.close(); step(DB, "142.sql"); w.app = app_conn(DB)
+w.app.close(); step(DB, "153.sql"); w.app = app_conn(DB)
 while not w.one("SELECT core_life_exact()"): w.run_owner(None, "SELECT * FROM core_search_drain(100, 50)")
 C.add("4. forward again: after a new fill the counts agree", w.one("SELECT core_life_count_check()") == 0 and
       w.one("SELECT live FROM core_report.life_report() WHERE kind = 'Collection'") == 3240, w.rows("SELECT * FROM core_report.life_report()"))
-finish("kind_counts_back", C, "step 142 there, back and there again", {"drain_turns": turns})
+finish("kind_counts_back", C, "step 153 there, back and there again", {"drain_turns": turns})
