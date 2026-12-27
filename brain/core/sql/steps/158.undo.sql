@@ -42,6 +42,7 @@ BEGIN
     VALUES (public.core_caller(), jsonb_build_object('kind', 'receipt', 'request', rid, 'ops', ops, 'answer', answer), 'core');
 END$$;
 SET LOCAL ROLE core_owner;
+REVOKE SELECT ON receipt FROM core_rec;
 REVOKE CREATE ON SCHEMA public FROM core_rec;
 RESET ROLE;
 REVOKE core_rec FROM core_owner;

@@ -10,4 +10,5 @@ DROP FUNCTION core_change_on(), core_change_from(numeric), core_change_lo(bigint
   core_change_top(bigint, int), core_change_nodes(bigint, int), core_groups_touched_at(bigint, bigint, numeric, uuid[]),
   core_tools_moved_at(bigint, bigint);
 DROP INDEX change_by_tx;
+REVOKE EXECUTE ON FUNCTION core_change_mark() FROM core_app;
 DELETE FROM core_setting WHERE key = 'change_read';
