@@ -12,6 +12,8 @@ HOLD = float(os.environ.get("HOLD", "3"))
 C = Checks(); numbers = {}
 w, op = world("core_fills_erase")
 WK = w.one("SELECT id::text FROM core_worker_id")
+if w.one("SELECT to_regproc('core_fills_on')"):   # the fills run only with the switch on
+    w.su.execute("INSERT INTO core_setting (key, value) VALUES ('fills_on', 'true') ON CONFLICT (key) DO UPDATE SET value = 'true'")
 UUIDS = w.rows("""SELECT c.table_schema, c.table_name, c.column_name, c.data_type FROM information_schema.columns c
                    JOIN information_schema.tables t USING (table_schema, table_name)
                   WHERE t.table_type = 'BASE TABLE' AND c.table_schema NOT IN ('pg_catalog', 'information_schema')
