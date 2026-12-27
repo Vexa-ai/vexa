@@ -11,10 +11,15 @@ from http.client import HTTPException
 
 USER_AGENT = "pkg/1"
 ANSWER_MAX = 128 << 20    # bytes of one answer, as it is sent and unzipped
+AT_ONCE = 6               # requests to the brain at the same time, from all threads of a command
 
 
 class Deadline(Exception):
     """An answer that began and did not end by its deadline: the brain may have done the work"""
+
+
+class NotSent(Exception):
+    """A request that found no free place by its deadline: nothing was sent"""
 
 
 class Unparsed(Exception):
@@ -33,6 +38,7 @@ class AsItIs(urllib.request.HTTPErrorProcessor):
 HERE = ("127.0.0.1", "localhost", "::1")
 OPENER = urllib.request.build_opener(AsItIs)
 STRAIGHT = urllib.request.build_opener(AsItIs, urllib.request.ProxyHandler({}))      # a proxy would get what goes to this machine unencrypted
+OPEN_NOW = threading.BoundedSemaphore(AT_ONCE)
 ASKED, ASKED_LOCK = [], threading.Lock()      # (began, ended, route, bytes that came) of each request this process sent
 
 
@@ -51,9 +57,14 @@ def http(method, url, body=None, headers=None, form=False, timeout=120, resend=N
     request = urllib.request.Request(url, data=data, method=method, headers=headers)
     opener = STRAIGHT if urllib.parse.urlsplit(url).hostname in HERE else OPENER
     for attempt in (1, 2, 3):
+        end = time.monotonic() + timeout          # one deadline for the whole answer, its wait for a free place too: a body that trickles in ends too
         try:
-            end = time.monotonic() + timeout      # one deadline for the whole answer, not per read: a body that trickles in ends too
-            return sent(opener, request, timeout, end, url)
+            if not OPEN_NOW.acquire(timeout=timeout):
+                raise NotSent("not sent: no free place for a request to %s by its deadline" % urllib.parse.urlsplit(url).path)
+            try:
+                return sent(opener, request, max(0.001, end - time.monotonic()), end, url)
+            finally:
+                OPEN_NOW.release()
         except (urllib.error.URLError, OSError, Deadline, HTTPException, Unparsed) as e:   # Unparsed: a zipped body cut or added to
             if attempt == 3 or not (resend or never_connected(e)):
                 if isinstance(e, HTTPException):       # its text holds what the server sent

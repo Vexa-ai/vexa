@@ -18,7 +18,7 @@ TOO_LONG = ("bound", "lock_wait")     # the brain's reasons for a transaction th
 BESIDE = "another_runs"    # the brain's reason while it takes another release: it takes one at a time
 FREE, FREE_FOR = 2, 180    # seconds between two asks whether that one is done, and for how long it is asked
 AT_ONCE = 50               # records in one answer
-TOGETHER, SIDE_BY_SIDE = 8, 6      # keys of one read ahead, and how many such reads run at a time: a release may be megabytes
+TOGETHER = 8               # keys of one read ahead: a release may be megabytes
 BODY_BYTES = 1 << 20
 LONGEST = 4000             # characters of a refusal's sentence
 PARTS = ("changes", "access", "fit", "marked", "in_the_way")
@@ -127,6 +127,8 @@ class HttpBrain:
         (node,) = body["nodes"]
         if "left_out" in node:
             raise Refused("cut", "%s came back in part" % key)
+        if node.get("key") != key:
+            raise Refused("not_asked", "asked for %s, the brain answered %s" % (key, brief(str(node.get("key")))))
         body = self.keep(whose, key, node)
         return body if ended or not node.get("ended") else None      # the brain gives an ended record by its key too, and marks it
 
@@ -145,7 +147,7 @@ class HttpBrain:
         left = [(whose, [key for key in dict.fromkeys(keys) if (whose, key) not in self.held and (whose, key) not in self.absent]) for whose in self.whose()]
         if not any(some for _, some in left):
             return
-        with concurrent.futures.ThreadPoolExecutor(SIDE_BY_SIDE) as pool:
+        with concurrent.futures.ThreadPoolExecutor(transport.AT_ONCE) as pool:
             known = pool.submit(self.known)
             stand = {}
             asked = [(whose, some) for whose, all_of_it in left for some in parts(all_of_it, AT_ONCE)]
@@ -184,6 +186,8 @@ class HttpBrain:
             [("of", whose), ("ended", 1), ("include", include), *(("key", key) for key in keys)]))
         if status != 200:
             raise refused(status, body, self.at)
+        if any(node.get("key") not in keys for node in body["nodes"]):
+            raise Refused("not_asked", "the brain answered for keys that were not asked")
         return body["nodes"], body["missing"]
 
     def every(self, kind, leads=None, beside=(), here=False):
@@ -192,7 +196,7 @@ class HttpBrain:
         wrote it. Of a package in force at several places the nearest counts, and what it brought."""
         if self.brought is None:
             places, installed, hands, nearest = self.whose(), [], {}, {}      # [(how far, body)], {who wrote: how far}, {package: how far}
-            with concurrent.futures.ThreadPoolExecutor(SIDE_BY_SIDE) as pool:
+            with concurrent.futures.ThreadPoolExecutor(transport.AT_ONCE) as pool:
                 known, lists = pool.submit(self.known) if leads else None, {other: pool.submit(self.find, other) for other in beside}
                 claims = [json.loads(one["body"]) for one in self.find("Installed", "package,release")]
                 more = pool.submit(self.ahead, [key for claim in claims for key in leads(claim)]) if leads else None
@@ -304,6 +308,8 @@ class HttpBrain:
             try:
                 status, headers, text = transport.http(method, self.address + path, body, {"Authorization": "Bearer " + token, "Accept": "application/json"},
                                                        timeout=WAIT, resend=method == "GET")
+            except transport.NotSent as error:
+                raise Refused("not_sent", str(error)) from error
             except (OSError, transport.Deadline, transport.Unparsed) as error:
                 raise NoAnswer(str(error)) from error
             except ValueError:                              # its text may name a header, and one of them is the token

@@ -124,13 +124,17 @@ class OverHttp(unittest.TestCase):
         self.assertRaises(send.NoAnswer, self.brain.read, "installed:notes")
         self.assertEqual(self.server.says, [])
 
+    def test_an_answer_for_another_key_is_refused(self):
+        self.answers((200, {"nodes": [{"key": "installed:b", "body": "{}"}], "missing": []}))
+        self.assertRaises(send.Refused, self.brain.read, "installed:a")
+
     def test_a_record_is_read_whole_or_not_at_all(self):
-        self.answers((200, {"nodes": [{"body": "{\"version\": \"1.0.0\"}"}], "missing": []}), (200, {"nodes": [], "missing": ["x"]}),
+        self.answers((200, {"nodes": [{"key": "installed:a", "body": "{\"version\": \"1.0.0\"}"}], "missing": []}), (200, {"nodes": [], "missing": ["x"]}),
                      (200, {"nodes": [{"body": "{", "left_out": ["body"]}], "missing": []}))
         self.assertEqual(self.brain.read("installed:a"), {"version": "1.0.0"})
         self.assertIsNone(self.brain.read("x"))
         self.assertRaises(send.Refused, self.brain.read, "large")
-        over = {"nodes": [{"body": "{}", "ended": {"at": "2026-01-01"}}], "missing": []}
+        over = {"nodes": [{"key": "over", "body": "{}", "ended": {"at": "2026-01-01"}}], "missing": []}
         self.answers((200, over), (200, over))
         self.assertIsNone(self.brain.read("over"))                       # an ended one comes by its key too, marked
         self.assertEqual(self.brain.read("over", ended=True), {})
@@ -222,12 +226,12 @@ class OverHttp(unittest.TestCase):
         self.brain.ahead(["a", "b", "large", "none", "late", "a"])
         self.assertEqual((self.brain.read("a"), self.brain.read("a", ended=True), self.brain.read("b", ended=True)), ({"n": 1}, {"n": 1}, {"n": 2}))
         self.assertEqual(len(self.server.asked), 2)
-        self.answers((200, {"nodes": [], "missing": ["b"]}), (200, {"nodes": [{"body": "{\"n\": 3}"}], "missing": []}), (200, {"nodes": [], "missing": ["none"]}))
+        self.answers((200, {"nodes": [], "missing": ["b"]}), (200, {"nodes": [{"key": "late", "body": "{\"n\": 3}"}], "missing": []}), (200, {"nodes": [], "missing": ["none"]}))
         self.assertIsNone(self.brain.read("b"))                          # it has ended, and only a live one was asked for
         self.assertEqual(self.brain.read("late"), {"n": 3})
         self.assertIsNone(self.brain.read("none"))
         said = {"digest": "0", "changes": [], "access": [], "fit": [], "marked": [], "in_the_way": []}
-        self.answers((200, said), (200, said), (200, {"nodes": [{"body": "{\"n\": 4}"}], "missing": []}))
+        self.answers((200, said), (200, said), (200, {"nodes": [{"key": "a", "body": "{\"n\": 4}"}], "missing": []}))
         send.look(self.brain, [])
         self.assertEqual(self.brain.read("a"), {"n": 1})
         send.write_only(self.brain, [], ["new"])
