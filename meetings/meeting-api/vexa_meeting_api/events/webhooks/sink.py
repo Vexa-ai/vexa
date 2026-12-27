@@ -25,7 +25,7 @@ class DeliveryResult:
 
 class WebhookSink:
     """`scope="per-client"` applies the subscriber's event filter; `scope="system"` sends what it is given.
-    `default_events`: what a subscriber gets of the events it did not choose about."""
+    `default_events`: what a subscriber gets that chose no events at all."""
 
     def __init__(self, transport: Transport, queue: Optional[RetryQueue] = None, resolver: Callable | None = None,
                  default_events: AbstractSet[str] = DEFAULT_ENABLED_EVENTS):
@@ -64,13 +64,14 @@ class WebhookSink:
 
 def is_event_enabled(events_config: Optional[Dict[str, Any]], event_type: str,
                      defaults: AbstractSet[str] = DEFAULT_ENABLED_EVENTS) -> bool:
-    """The subscriber's `{event_type: bool}` map decides; an event it does not name falls back to the default set."""
+    """The subscriber's `{event_type: bool}` map decides; an event it does not name falls back to the built-in default set.
+    `defaults` is for a subscriber without a map: one that picked its events gets no other because a deployment adds it."""
     if not events_config or not isinstance(events_config, dict):
         return event_type in defaults
     enabled = events_config.get(event_type)
     if enabled is not None:
         return bool(enabled)
-    return event_type in defaults
+    return event_type in DEFAULT_ENABLED_EVENTS
 
 
 async def send_or_queue(

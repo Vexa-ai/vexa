@@ -28,7 +28,7 @@ this shape.
   that move's `meeting.status_change`, only to a subscriber that turned it on. Its `event_id` names the session and
   which wait of that session it is: a resend carries the same id, and a second wait of the same session (after the
   bot asked for a person's help) gets a new one. A bot let in without waiting sends none. A deployment may send it
-  to a subscriber that chose nothing about it (`WEBHOOK_WAITING_BY_DEFAULT`), and once more while the bot still
+  to a subscriber that chose no events at all (`WEBHOOK_WAITING_BY_DEFAULT`), and once more while the bot still
   waits (`WEBHOOK_WAITING_AGAIN_S`): that one has an `event_id` of its own, the same `waiting`, and no
   `status_change`.
 - **Retention.** Retain seen `event_id`s ≥ 48h (the retry schedule tops out at 24h, `retry.py`, plus

@@ -890,7 +890,7 @@
    "class": "defaulted",
    "type": "boolean",
    "default": "false",
-   "description": "whether a subscriber that chose nothing about bot.waiting_for_admission is sent it; one that turned it off never is",
+   "description": "whether a subscriber that chose no webhook events at all is sent bot.waiting_for_admission; one that picked its events gets it only if it picked this one",
    "targets": []
   },
   {

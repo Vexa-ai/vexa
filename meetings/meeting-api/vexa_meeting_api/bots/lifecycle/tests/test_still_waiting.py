@@ -107,7 +107,10 @@ def test_by_default_only_where_the_deployment_says_so_and_never_against_a_choice
     everybody = DEFAULT_ENABLED_EVENTS | {WAITING_EVENT}
     assert not is_event_enabled(None, WAITING_EVENT)
     assert is_event_enabled(None, WAITING_EVENT, everybody)
-    assert is_event_enabled({"meeting.started": True}, WAITING_EVENT, everybody)
+    assert is_event_enabled({}, WAITING_EVENT, everybody)
+    assert not is_event_enabled({"meeting.started": True}, WAITING_EVENT, everybody)     # picked its events, not this one
+    assert is_event_enabled({"meeting.started": True}, "meeting.completed", everybody)   # as before
+    assert is_event_enabled({WAITING_EVENT: True}, WAITING_EVENT)
     assert not is_event_enabled({WAITING_EVENT: False}, WAITING_EVENT, everybody)
     assert is_event_enabled(None, "meeting.completed", everybody)
 
