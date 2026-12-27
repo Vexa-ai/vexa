@@ -1,6 +1,7 @@
 """filing.py · writes that file at the same time (sql/records/nesting.sql core_filing_lock, sql/access/guard.sql core_write_locks).
 
-  1 which lock a write gets: shared for records it makes itself, alone for everything else, 40001 when it said one and did the other
+  1 which lock a write gets: shared for a record with nothing in it, alone for everything else, 40001 when it shared and then needs it
+    alone while another write shares it
   2 two writes that file their own new records into one collection do not wait for each other; the first content of a collection and a grant
     on it do
   3 a storm of filings, moves, unfilings, grants, ended grants and new collections: every write is done, none by a deadlock, and what is kept
@@ -49,22 +50,29 @@ w.link(U, OLD, K, 5)
 a = w.session(U)
 def mode(links, alone=False, then=None):
     a.execute("BEGIN"); lock(a, links, alone); st = refused(then) if then else None
-    m = [] if st else [r[1] for r in su.execute(KEYS, (a.info.backend_pid,)).fetchall()]
+    m = [] if st else sorted(r[1] for r in su.execute(KEYS, (a.info.backend_pid,)).fetchall())
     a.execute("ROLLBACK"); return st or m
 C.add("1 filing a record the write makes: shared", mode([{"kind": 5, "dst": K}], then=lambda: a.execute(LINK, (make(a), K, 5))) == ["ShareLock"])
-C.add("1 filing one that was there: alone", mode([{"kind": 5, "src": OLD, "dst": L}]) == ["ExclusiveLock"])
+C.add("1 filing one that was there, with nothing in it: shared", mode([{"kind": 5, "src": OLD, "dst": L}]) == ["ShareLock"])
+C.add("1 filing a collection that holds something: alone", mode([{"kind": 5, "src": K, "dst": L}]) == ["ExclusiveLock"])
 C.add("1 an unfiling, an ended member link, an ended change link: alone",
       [mode([dict(x, ends=True)]) for x in ({"kind": 5, "src": OLD, "dst": K}, {"kind": 1, "src": U, "dst": K}, {"kind": 3, "src": U, "dst": K})] == [["ExclusiveLock"]] * 3)
 C.add("1 asked for alone: alone", mode([{"kind": 5, "dst": K}], True) == ["ExclusiveLock"])
 C.add("1 a grant on a collection with content shares it, on one without takes nothing",
       (mode([{"kind": 2, "src": FRIENDS[0], "dst": K}]), mode([{"kind": 2, "src": FRIENDS[0], "dst": L}])) == (["ShareLock"], []))
-C.add("1 shares it, then files a record that was there: 40001", mode([{"kind": 5, "dst": L}], then=lambda: a.execute(LINK, (OLD, L, 5))) == "40001")
-C.add("1 shares it, then unfiles: 40001", mode([{"kind": 5, "dst": L}], then=lambda: a.execute("DELETE FROM link WHERE src = %s AND kind = 5", (OLD,))) == "40001")
+b = w.session(U); b.execute("BEGIN"); lock(b, [{"kind": 5, "dst": K}])          # another write shares the lock meanwhile
+C.add("1 shares it, then files a collection that holds something, beside another that shares: 40001",
+      mode([{"kind": 5, "dst": L}], then=lambda: a.execute(LINK, (K, L, 5))) == "40001")
+C.add("1 shares it, then unfiles, beside another that shares: 40001",
+      mode([{"kind": 5, "dst": L}], then=lambda: a.execute("DELETE FROM link WHERE src = %s AND kind = 5", (OLD,))) == "40001")
+b.execute("ROLLBACK"); b.close()
+C.add("1 shares it, then unfiles, with nobody else sharing: it takes it alone at once",
+      mode([{"kind": 5, "dst": L}], then=lambda: a.execute("DELETE FROM link WHERE src = %s AND kind = 5", (OLD,))) == ["ExclusiveLock", "ShareLock"])
 def nested():
     k = make(a, "Collection"); a.execute(LINK, (k, K, 5)); a.execute(LINK, (make(a), k, 5))
 C.add("1 a new collection with a new record in it: shared", mode([{"kind": 5, "dst": K}], then=nested) == ["ShareLock"])
 a.execute("BEGIN"); a.execute(LINK, (make(a), K, 5)); m = [r[1] for r in su.execute(KEYS, (a.info.backend_pid,)).fetchall()]; a.execute("ROLLBACK")
-C.add("1 a write that asked for nothing has it alone", m == ["ExclusiveLock"], m)
+C.add("1 a write that asked for nothing and files a new record shares it", m == ["ShareLock"], m)
 
 
 # 2 · who waits

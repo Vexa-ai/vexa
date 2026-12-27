@@ -17,10 +17,8 @@ from release_written import *
 
 WAIT_S = 2
 WAITS = {   # pair: (the lock it waits on, why); a repair takes its line out
-    "records filed in one collection": ("advisory 0,7005 ExclusiveLock",
-        "a filing of a record made here takes the lock of every `in` link whole (records/nesting.sql), so every filing in the brain waits for it"),
-    "joins of two different groups": ("advisory 0,7001 ExclusiveLock",
-        "a member link takes the lock of every member link whole (records/nesting.sql), so every join in the brain waits for it"),
+    "records filed in two empty boxes": ("transactionid ShareLock",
+        "the first record in a box locks the box's row, for the box becomes a collection (reading/index-collections.sql); the two cross"),
     "an erase beside ordinary writes": ("relation link RowExclusiveLock",
         "an erase locks the tables link and fact in share mode for its whole transaction (records/erase.sql), so every write in the brain waits"),
 }
@@ -33,6 +31,10 @@ own = {p: [new(p, {"kind": "Card", "name": "of %s %d" % (p[-4:], i)}) for i in r
 box1, box2 = new(op, {"kind": "Collection", "name": "one"}), new(op, {"kind": "Collection", "name": "two"})
 for p in P[:2]:
     for b in (box1, box2): w.link(op, p, b, CHANGE)
+for b in (box1, box2): w.link(op, new(op, {"kind": "Card", "name": "already in"}), b, IN)   # the first record in a box changes the box itself
+empty1, empty2 = new(op, {"kind": "Collection", "name": "three"}), new(op, {"kind": "Collection", "name": "four"})
+for p in P[:2]:
+    for b in (empty1, empty2): w.link(op, p, b, CHANGE)
 holder = P[7]
 release = lambda ver: [package("Waits", "Signal", ver=ver)]
 put = lambda ver: ("SELECT core_apply(%s::json, only_try => false, only_these => %s, at => %s)", (J(release(ver)), ALL_CHANGES, ALL))
@@ -57,6 +59,7 @@ PAIRS = {
     "new records with the same new words": ([words(a, "quokkaword", "zebraword")] * 1 + [words(a, "zebraword", "quokkaword")],
                                             [words(b, "zebraword", "quokkaword"), words(b, "quokkaword", "zebraword")]),
     "records filed in one collection": ([file(a, own[a][0], box1), file(a, own[a][1], box2)], [file(b, own[b][0], box2), file(b, own[b][1], box1)]),
+    "records filed in two empty boxes": ([file(a, own[a][2], empty1), file(a, own[a][3], empty2)], [file(b, own[b][2], empty2), file(b, own[b][3], empty1)]),
     "records shared with one group": ([share(a, own[a][0], G1), share(a, own[a][1], G2)], [share(b, own[b][0], G2), share(b, own[b][1], G1)]),
     "one person in two windows": ([card(a, "w1"), edit(a, own[a][2], 1)], [edit(a, own[a][3], 2), card(a, "w2")]),
     "a right on two records to one holder": ([give(a, own[a][0]), give(a, own[a][1])], [give(b, own[b][0]), give(b, own[b][1])]),

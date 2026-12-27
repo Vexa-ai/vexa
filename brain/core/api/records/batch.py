@@ -20,7 +20,8 @@ class Dry(Exception):                             # raised inside the transactio
 
 
 class Again(Exception):
-    """the database asks for the whole write again (40001): another write changed what its locks were chosen by"""
+    """the database asks for the whole write again (40001), or ended it in a deadlock (40P01): another write changed what its locks were
+    chosen by, or crossed them"""
 
 
 STARTS = 3  # how often one write is begun: the first time beside other filings, then alone
@@ -123,7 +124,7 @@ def _write(caller, ops, pre, post, rid, dry, sent, make, account_folders, valida
         if f.status == 0: raise transaction.refused(caller, f.extra["id"]) from f
         raise
     except psycopg.Error as e:
-        if getattr(e, "sqlstate", None) == "40001": raise Again() from e
+        if getattr(e, "sqlstate", None) in ("40001", "40P01"): raise Again() from e   # a deadlock is begun again too, alone
         if rid and requests.twin(e):
             with transaction.tx(caller) as c: kept = requests.replayed(c, rid, sent)  # the twin's receipt; none: the refusal stands
             if kept is not None: return kept

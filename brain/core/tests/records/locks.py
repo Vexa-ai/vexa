@@ -5,7 +5,7 @@ are read as the stand's superuser.
   stand: as the other core tests (lib.py); python3 core/tests/records/locks.py   exit 0 = every check holds"""
 import threading, time
 import psycopg
-from lib import World, Checks, As, finish, ALL, IN
+from lib import World, Checks, As, finish, ALL, IN, MEMBER
 
 w = World("core_locks"); su = w.su; C = Checks()
 w.mk(ALL, "INSERT INTO node (id, body) VALUES (%s, %s)", (ALL, "all"))
@@ -57,12 +57,19 @@ r1, r2 = taken(None, None), taken([], []); C.add("1 · NULL and empty take nothi
 
 
 # 2 · the order under contention
+def deep(caller, kind, k):
+    """a group with a member, or a collection with a record in it: a tie under which there is something takes its kind's lock alone"""
+    n = new(caller, kind); w.link(caller, caller if k == MEMBER else new(caller, "Item"), n, k); return n
+
+
 def pair(call, rounds):
-    """two sessions, at the same moment, each in one transaction: [member, in] against [in, member]. -> the sqlstate of each refusal"""
+    """two sessions, at the same moment, each in one transaction: [member, in] against [in, member], each tying a record with something
+    under it. -> the sqlstate of each refusal"""
     errs, a, b = [], w.session(U), w.session(U)
     for i in range(rounds):
-        ga, gb, ia, ib = new(U, "Group"), new(U, "Group"), new(U, "Item"), new(U, "Item")
-        steps = {a: [(MEM, (U, ga)), (FILE, (ia, K))], b: [(FILE, (ib, K)), (MEM, (U, gb))]}
+        ga, gb = new(U, "Group"), new(U, "Group")
+        ia, ib, ja, jb = (deep(U, "Group", MEMBER), deep(U, "Collection", IN), deep(U, "Group", MEMBER), deep(U, "Collection", IN))
+        steps = {a: [(MEM, (ia, ga)), (FILE, (ib, K))], b: [(FILE, (jb, K)), (MEM, (ja, gb))]}
         bar = threading.Barrier(2)
 
         def go(c):
