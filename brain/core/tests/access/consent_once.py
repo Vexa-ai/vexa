@@ -54,8 +54,9 @@ C.add("...one open consent of each of the 12 is in the table", w.one("SELECT cou
 # a use whose transaction began before its consent's sorts before it by tx: lay 5,000 facts between them, so the fill meets the consent in
 # one batch and its use in the next. Written with the table's trigger off, as on a database from before the table.
 P = w.person(9995, "edge"); su.execute("ALTER TABLE fact DISABLE TRIGGER consent_open_add")
-early = connect(w.db); early.execute("SELECT pg_current_xact_id()")
-su.execute("INSERT INTO fact (node, body, source, by) SELECT %s, '{}', 'test', %s FROM generate_series(1, 5000)", (P, P))
+early = connect(w.db); early.autocommit = False; early.execute("SET ROLE core_owner"); early.execute("SELECT pg_current_xact_id()")
+su.execute("SET ROLE core_owner")
+su.execute("INSERT INTO fact (node, body, source, by) SELECT %s, '{}', 'test', %s FROM generate_series(1, 5000)", (P, P)); su.execute("RESET ROLE")
 consent(P, P, team); cid = w.one("SELECT max(id) FROM fact WHERE node = %s AND source = 'consent'", (P,))
 early.execute("INSERT INTO fact (node, body, source, by) VALUES (%s, jsonb_build_object('consent_used', %s::text, 'group', %s::text), 'consent-used', %s)",
               (P, cid, team, P)); early.commit(); early.close()
