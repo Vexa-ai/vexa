@@ -60,6 +60,7 @@ packages/tools.sql
 packages/release-read.sql
 packages/release-checks.sql
 packages/release-waits.sql
+packages/release-rights.sql
 packages/release.sql
 work/agent-sessions.sql
 work/limits.sql

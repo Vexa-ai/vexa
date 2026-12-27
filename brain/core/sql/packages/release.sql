@@ -287,7 +287,7 @@ BEGIN
     INTO passed, marks FROM jsonb_array_elements(marks) m;
   leaving := public.core_apply_leaving(d, ended);
   RETURN jsonb_build_object('ways', '[]'::jsonb, 'plan', coalesce(d->'items', '[]'), 'base', d->'base', 'landing', coalesce(d->'landing', 'false'), 'setup', d->'setup', 'ended', ended, 'moved', moved,
-    'beside', public.core_release_beside(public.core_release_rest(recs)), 'dropped', CASE WHEN rel IS NULL THEN '[]' ELSE public.core_release_dropped(me, pkg, ver, rel) END, 'again', again, 'fit', f, 'marks', marks, 'passed', passed,
+    'beside', public.core_release_beside(public.core_release_rest(recs)), 'dropped', CASE WHEN rel IS NULL THEN '[]' ELSE public.core_release_dropped(me, pkg, ver, rel) END || public.core_release_ungiven(pkg, recs), 'again', again, 'fit', f, 'marks', marks, 'passed', passed,
     'held', (SELECT coalesce(jsonb_agg(jsonb_build_object('package', pkg, 'what', 'misfits', 'name', m->>'id', 'why', format('%s does not fit (%s), and only who made it may take back the rights on it', m->>'id', m#>>'{why,0}')) ORDER BY m->>'id'), '[]')
                FROM jsonb_array_elements(marks) m WHERE NOT public.core_may_change((m->>'id')::uuid) OR (m->>'stage' = 'substrate' AND EXISTS (
                  SELECT 1 FROM public.link l JOIN public.core_creator c ON c.node = l.dst AND c.holder <> me WHERE l.dst = (m->>'id')::uuid AND l.kind = 3 AND l.src <> me AND c.holder IN (l.src, l.by)))),
@@ -324,12 +324,12 @@ SET search_path = pg_catalog, pg_temp AS $$
   SELECT jsonb_build_object('ways', '[]'::jsonb, 'plan', '[]'::jsonb, 'base', (SELECT jsonb_build_object('setup', l.setup, 'version', l.version) FROM l), 'landing', false, 'moved', '[]'::jsonb,
     'ended', coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', e.id, 'key', e.key, 'says', CASE WHEN e.kind IN ('Automation', 'Contribution') THEN 'retired with ' || pkg || ' ' || ver END))
                                         ORDER BY e.o, e.id) FROM e), '[]'),
-    'beside', '[]'::jsonb, 'dropped', public.core_release_dropped(me, pkg, ver, NULL), 'again', '[]'::jsonb, 'fit', '[]'::jsonb, 'marks', '[]'::jsonb, 'taken', '[]'::jsonb) $$;
+    'beside', '[]'::jsonb, 'dropped', public.core_release_dropped(me, pkg, ver, NULL) || public.core_release_ungiven(pkg, '{}'), 'again', '[]'::jsonb, 'fit', '[]'::jsonb, 'marks', '[]'::jsonb, 'taken', '[]'::jsonb) $$;
 
 -- The plan of one release, written.
 CREATE FUNCTION core_release_do(me uuid, pkg text, ver text, recs public.core_release_record[], p jsonb, source jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-DECLARE rname text := pkg || '@' || ver; e jsonb; r record; inst uuid;
+DECLARE rname text := pkg || '@' || ver; e jsonb; r record; inst uuid; s0 bigint := nextval('public.core_seq');   -- links after it are this write's
 BEGIN
   -- a field the package still owns in a record that people edit: said on the record, for its readers
   FOR r IN SELECT x.id, x.body FROM unnest(recs) x JOIN jsonb_array_elements((p->'plan') || (p->'beside')) i ON i->>'id' = x.id::text WHERE x.once AND i->>'state' = 'edit' LOOP
@@ -356,7 +356,7 @@ BEGIN
   FOR e IN SELECT x FROM jsonb_array_elements(p->'marks') x LOOP
     PERFORM public.core_release_say((e->>'id')::uuid, jsonb_build_object('kind', 'substrate', 'stage', e->'stage', 'why', e->'why'), e->>'source');
   END LOOP;
-  PERFORM public.core_release_unlink(p->'taken');
+  PERFORM public.core_release_unlink(p->'taken'); PERFORM public.core_release_rights_put(pkg, recs, s0);   -- the change rights it gives
   -- which files it was made from, kept beside the release when anything of it was written
   SELECT x.id INTO inst FROM unnest(recs) x WHERE x.body->>'kind' = 'Installed';
   IF inst IS NOT NULL AND source IS NOT NULL AND EXISTS (SELECT 1 FROM jsonb_array_elements((p->'plan') || (p->'beside')) i

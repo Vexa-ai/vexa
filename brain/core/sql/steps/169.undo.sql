@@ -1,0 +1,217 @@
+-- The way back of step 147: the release's plan, a package's end, its write and the erase as step 146 left them; the two functions and
+-- the table 147 added dropped.
+SET ROLE core_owner;
+
+CREATE OR REPLACE FUNCTION core_release_plan(me uuid, pkg text, ver text, recs public.core_release_record[]) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp SET jit = off AS $$
+DECLARE st public.core_release_record; own public.core_release_record[]; rel jsonb; rname text; d jsonb := '{}'; f jsonb; ended jsonb := '[]'; moved jsonb := '[]'; marks jsonb; passed jsonb; again jsonb := '[]'; bad jsonb; leaving jsonb := '[]';
+        place CONSTANT uuid := public.core_place_now();
+BEGIN
+  SELECT r.* INTO st FROM unnest(recs) r WHERE r.body->>'kind' = 'Setup';
+  SELECT r.body INTO rel FROM unnest(recs) r WHERE r.body->>'kind' = 'PackageRelease';
+  rname := pkg || '@' || ver;
+  own := public.core_release_own(recs);
+  IF st.id IS NOT NULL THEN
+    d := public.core_apply_diff(st.body->>'name', (SELECT jsonb_agg(jsonb_build_object('key', r.key, 'id', r.id, 'space', r.space, 'body', r.body, 'links', r.links, 'grants', r.grants) ORDER BY i)
+                                          FROM unnest(own) WITH ORDINALITY r(rel, o, sent, key, space, id, said, body, links, grants, names, once, owns, closed, i)));
+    IF jsonb_array_length(d->'conflicts') > 0 THEN
+      SELECT jsonb_agg(jsonb_build_object('package', pkg, 'what', 'taken', 'name', coalesce(k.sent, c->>'key', c->>'id', st.sent), 'why',
+               (c->>'why') || coalesce(': ' || CASE jsonb_typeof(c->'holder') WHEN 'array' THEN (SELECT string_agg(h, ', ') FROM jsonb_array_elements_text(c->'holder') h) ELSE c->>'holder' END, '')) ORDER BY x.o)
+        INTO bad FROM jsonb_array_elements(d->'conflicts') WITH ORDINALITY x(c, o) LEFT JOIN unnest(own) k ON k.id::text = c->>'id';
+      RETURN jsonb_build_object('ways', bad);
+    END IF;
+    IF rel IS NOT NULL THEN
+      -- an automation is in one setup only: the worker runs what a setup in force holds
+      SELECT coalesce(jsonb_agg(jsonb_build_object('src', l.src, 'dst', l.dst, 'kind', 5) ORDER BY l.src), '[]') INTO moved FROM unnest(own) r JOIN public.link l ON l.src = r.id AND l.kind = 5
+       WHERE r.body->>'kind' = 'Automation' AND (d->>'landing')::boolean AND l.dst::text = d#>>'{base,setup}';
+    END IF;
+    SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', e->>'id', 'key', e->>'key',
+             'says', CASE WHEN rel IS NOT NULL AND e->>'kind' IN ('Automation', 'Contribution') THEN 'retired by release:' || rname END)) ORDER BY o), '[]') INTO ended
+      FROM jsonb_array_elements(d->'retire') WITH ORDINALITY x(e, o) JOIN public.node n ON n.id = (e->>'id')::uuid
+     WHERE rel IS NULL OR public.core_release_may_end(n.id, public.b2_json(n.body));
+  END IF;
+  IF rel IS NOT NULL THEN
+    ended := ended || coalesce((SELECT jsonb_agg(e) FROM jsonb_array_elements(public.core_release_retired(me, pkg, ver, recs)) e
+                                 WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(ended) x WHERE x->>'id' = e->>'id')), '[]');
+    -- everyone sees again what the release in force is kept against
+    SELECT coalesce(jsonb_agg(jsonb_build_object('src', place, 'dst', n.id, 'kind', 2)), '[]') INTO again FROM public.node n
+     WHERE n.id = public.core_release_key(me, rel->>'base') AND rel->>'base' LIKE 'release:%'
+       AND NOT EXISTS (SELECT 1 FROM public.link l WHERE l.src = place AND l.dst = n.id AND l.kind = 2 AND l.until IS NULL);
+  END IF;
+  SELECT coalesce(jsonb_agg(to_jsonb(x)), '[]') INTO f FROM public.core_release_fit(recs) x;
+  marks := public.core_release_marks(recs, f, rname);
+  SELECT coalesce(jsonb_agg(m || '{"stage": "passed by", "why": ["nobody may change it since an erase"]}'::jsonb) FILTER (WHERE public.core_erase_locked((m->>'id')::uuid)), '[]'),
+         coalesce(jsonb_agg(m) FILTER (WHERE NOT public.core_erase_locked((m->>'id')::uuid)), '[]')
+    INTO passed, marks FROM jsonb_array_elements(marks) m;
+  leaving := public.core_apply_leaving(d, ended);
+  RETURN jsonb_build_object('ways', '[]'::jsonb, 'plan', coalesce(d->'items', '[]'), 'base', d->'base', 'landing', coalesce(d->'landing', 'false'), 'setup', d->'setup', 'ended', ended, 'moved', moved,
+    'beside', public.core_release_beside(public.core_release_rest(recs)), 'dropped', CASE WHEN rel IS NULL THEN '[]' ELSE public.core_release_dropped(me, pkg, ver, rel) END, 'again', again, 'fit', f, 'marks', marks, 'passed', passed,
+    'held', (SELECT coalesce(jsonb_agg(jsonb_build_object('package', pkg, 'what', 'misfits', 'name', m->>'id', 'why', format('%s does not fit (%s), and only who made it may take back the rights on it', m->>'id', m#>>'{why,0}')) ORDER BY m->>'id'), '[]')
+               FROM jsonb_array_elements(marks) m WHERE NOT public.core_may_change((m->>'id')::uuid) OR (m->>'stage' = 'substrate' AND EXISTS (
+                 SELECT 1 FROM public.link l JOIN public.core_creator c ON c.node = l.dst AND c.holder <> me WHERE l.dst = (m->>'id')::uuid AND l.kind = 3 AND l.src <> me AND c.holder IN (l.src, l.by)))),
+    'taken', (SELECT coalesce(jsonb_agg(jsonb_build_object('src', l.src, 'dst', l.dst, 'kind', 3) ORDER BY l.dst, l.src), '[]') FROM jsonb_array_elements(marks) m JOIN public.link l ON l.dst = (m->>'id')::uuid AND l.kind = 3
+                WHERE m->>'stage' = 'substrate' AND l.src <> me))
+    || CASE WHEN (d->>'land_again')::boolean THEN '{"land_again": true}'::jsonb ELSE '{}' END
+    || CASE WHEN leaving <> '[]' THEN jsonb_build_object('leaving', leaving) ELSE '{}' END;
+END$$;
+
+CREATE OR REPLACE FUNCTION core_release_leaves_with(me uuid, pkg text, ver text) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+  WITH l AS (SELECT ld.*, n.by AS writer, n.at AS written, public.b2_json(n.body) AS b FROM public.landed ld JOIN public.node n ON n.id = ld.setup
+              WHERE ld.scope = public.core_place_now() AND ld.name = pkg AND NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = ld.setup)),
+  o AS (SELECT f.src AS id, 1 AS o FROM l JOIN public.link f ON f.dst = l.setup AND f.kind = 5
+        UNION SELECT public.core_key_id_of(l.by, k), 1 FROM l, unnest(public.core_apply_owns(l.b)) k WHERE l.written <= l.at AND public.core_place_hand(l.writer)
+        UNION SELECT l.setup, 2 FROM l
+        UNION SELECT n.id, 3 FROM public.node n WHERE n.id = public.core_release_key(me, 'installed:' || lower(pkg)) AND public.b2_json(n.body)->>'kind' = 'Installed'),
+  e AS (SELECT o.*, public.b2_json(n.body)->>'kind' AS kind, (SELECT f.body->>'key' FROM public.fact f WHERE f.node = n.id AND f.source = 'core' AND f.body->>'kind' IS NULL AND f.body->>'op' = 'node.create' LIMIT 1) AS key
+          FROM o JOIN public.node n ON n.id = o.id WHERE NOT EXISTS (SELECT 1 FROM public.node_end z WHERE z.node = o.id)
+           AND (o.o > 1 OR public.core_release_may_end(n.id, public.b2_json(n.body)))
+           -- another package holds it too: it stays
+           AND NOT EXISTS (SELECT 1 FROM public.link x JOIN public.landed y ON y.setup = x.dst AND y.scope = public.core_place_now() WHERE x.src = o.id AND x.kind = 5 AND y.name <> pkg))
+  SELECT jsonb_build_object('ways', '[]'::jsonb, 'plan', '[]'::jsonb, 'base', (SELECT jsonb_build_object('setup', l.setup, 'version', l.version) FROM l), 'landing', false, 'moved', '[]'::jsonb,
+    'ended', coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', e.id, 'key', e.key, 'says', CASE WHEN e.kind IN ('Automation', 'Contribution') THEN 'retired with ' || pkg || ' ' || ver END))
+                                        ORDER BY e.o, e.id) FROM e), '[]'),
+    'beside', '[]'::jsonb, 'dropped', public.core_release_dropped(me, pkg, ver, NULL), 'again', '[]'::jsonb, 'fit', '[]'::jsonb, 'marks', '[]'::jsonb, 'taken', '[]'::jsonb) $$;
+
+CREATE OR REPLACE FUNCTION core_release_do(me uuid, pkg text, ver text, recs public.core_release_record[], p jsonb, source jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE rname text := pkg || '@' || ver; e jsonb; r record; inst uuid;
+BEGIN
+  -- a field the package still owns in a record that people edit: said on the record, for its readers
+  FOR r IN SELECT x.id, x.body FROM unnest(recs) x JOIN jsonb_array_elements((p->'plan') || (p->'beside')) i ON i->>'id' = x.id::text WHERE x.once AND i->>'state' = 'edit' LOOP
+    PERFORM public.core_release_say(r.id, jsonb_strip_nulls(jsonb_build_object('kind', 'changed', 'what', 'The package updated the default', 'why', rname, 'where', pkg,
+      'version', CASE WHEN r.body->>'version' ~ '^v[0-9]+$' THEN r.body->'version' END)), 'install: ' || rname);
+  END LOOP;
+  PERFORM public.core_release_write(public.core_release_own(recs), p->'plan');
+  PERFORM public.core_release_unlink(p->'moved');
+  FOR e IN SELECT x FROM jsonb_array_elements(p->'ended') x LOOP
+    IF e ? 'says' THEN
+      PERFORM public.core_release_say((e->>'id')::uuid, jsonb_build_object('kind', 'retired', 'release', 'release:' || rname, 'says', e->>'says'), 'install:' || rname);
+    END IF;
+    PERFORM public.core_end((e->>'id')::uuid, 'retired');
+  END LOOP;
+  IF p ? 'leaving' THEN PERFORM public.core_apply_let_go((p->>'setup')::uuid, p->'leaving'); END IF;
+  IF (p->>'landing')::boolean THEN
+    INSERT INTO public.link (src, dst, kind) VALUES (public.core_place_now(), (p->>'setup')::uuid, 110);
+  ELSIF (p->>'land_again')::boolean THEN
+    PERFORM public.b2_land_at(public.core_place_now(), (p->>'setup')::uuid, true);
+  END IF;
+  PERFORM public.core_release_write(public.core_release_rest(recs), p->'beside');
+  PERFORM public.core_release_unlink(p->'dropped');
+  PERFORM public.core_release_link(p->'again');
+  FOR e IN SELECT x FROM jsonb_array_elements(p->'marks') x LOOP
+    PERFORM public.core_release_say((e->>'id')::uuid, jsonb_build_object('kind', 'substrate', 'stage', e->'stage', 'why', e->'why'), e->>'source');
+  END LOOP;
+  PERFORM public.core_release_unlink(p->'taken');
+  -- which files it was made from, kept beside the release when anything of it was written
+  SELECT x.id INTO inst FROM unnest(recs) x WHERE x.body->>'kind' = 'Installed';
+  IF inst IS NOT NULL AND source IS NOT NULL AND EXISTS (SELECT 1 FROM jsonb_array_elements((p->'plan') || (p->'beside')) i
+       WHERE i->>'state' <> 'same' OR (i->>'unend')::boolean OR i->'links' <> '[]' OR i->'grants' <> '[]') THEN
+    PERFORM public.core_release_say(inst, jsonb_strip_nulls(source || jsonb_build_object('kind', 'package_installed', 'package', pkg, 'version', ver,
+      'digest', (SELECT x.body->'digest' FROM unnest(recs) x WHERE x.id = inst))), 'git:' || coalesce(left(source->>'commit', 12), 'nogit'));
+  END IF;
+END$$;
+
+CREATE OR REPLACE FUNCTION core_erase_self(act_hash text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE me uuid := public.core_caller(); t uuid[]; named uuid[]; n uuid; acts jsonb; nn bigint; nl bigint; nf bigint; nf2 bigint; r jsonb;
+BEGIN
+  IF me = '00000000-0000-0000-0000-000000000001'::uuid THEN RAISE EXCEPTION '"all" cannot be erased' USING ERRCODE = '42501'; END IF;
+  IF me = public.core_operator() THEN
+    RAISE EXCEPTION 'this brain''s operator cannot be erased: "all" keeps a live operator' USING ERRCODE = '23514'; END IF;
+  -- locks first (taking them after reads could deadlock with another erase). SHARE ROW EXCLUSIVE, as ALTER TABLE ... DISABLE TRIGGER
+  -- needs anyway: writers and other erases wait for it, readers do not and see the state before this transaction until it
+  -- commits (ACCESS EXCLUSIVE stopped every read of fact and link in the brain)
+  LOCK TABLE public.link, public.fact IN SHARE ROW EXCLUSIVE MODE;
+  IF NOT EXISTS (SELECT 1 FROM public.node WHERE id = me) THEN RAISE EXCEPTION 'the caller is not a node' USING ERRCODE = '42501'; END IF;
+  IF EXISTS (SELECT 1 FROM public.fact WHERE node = me AND source = 'erase' AND body->>'op' = 'erase') THEN
+    RAISE EXCEPTION 'already erased' USING ERRCODE = '23514';
+  END IF;
+
+  t := public.core_erase_set(me);
+  nn := cardinality(t);
+
+  -- the receipt's audit list: acts by others on what is erased, without content
+  SELECT coalesce(jsonb_agg(jsonb_build_object('by', f.by, 'op', coalesce(f.body->>'op', 'fact'), 'kind', f.body->'kind', 'at', f.at) ORDER BY f.at), '[]')
+    INTO acts FROM (SELECT x.by, x.body, x.at FROM public.fact x WHERE x.node = ANY (t) OR x.node = me
+                    UNION ALL SELECT r.by, r.said, coalesce(r.ended, r.at) FROM public.run r WHERE r.automation = ANY (t) AND r.said IS NOT NULL
+                    UNION ALL SELECT k.by, k.body, k.at FROM public.run_kept k WHERE (k.node = ANY (t) OR k.node = me) AND k.body->>'kind' <> 'run') f
+   WHERE f.by <> me;
+
+  ALTER TABLE public.fact DISABLE TRIGGER fact_no_change;
+  ALTER TABLE public.fact DISABLE TRIGGER fact_meter_i;     -- a sum written below is already in the counter
+  ALTER TABLE public.link DISABLE TRIGGER link_last_change;
+  ALTER TABLE public.link DISABLE TRIGGER link_rights;
+  ALTER TABLE public.link DISABLE TRIGGER rules_land;       -- a landing is never taken back, but by the erase of one of its ends
+
+  -- the nodes that go and are named as the writer of a row that stays: the text goes now, under a change right of the caller's that the
+  -- delete of the links takes away again; the row itself is a tombstone
+  named := ARRAY(SELECT x FROM unnest(t) x
+                  WHERE EXISTS (SELECT 1 FROM public.node o WHERE o.by = x AND o.id <> ALL (t))
+                     OR EXISTS (SELECT 1 FROM public.link l WHERE l.by = x AND l.src <> ALL (t || me) AND l.dst <> ALL (t || me))
+                     OR EXISTS (SELECT 1 FROM public.fact f WHERE f.by = x AND f.node <> ALL (t || me)
+                                AND (f.source = 'core' OR left(f.source, 5) = 'core:')));
+  FOREACH n IN ARRAY named LOOP
+    INSERT INTO public.link (src, dst, kind) VALUES (me, n, 3) ON CONFLICT (src, kind, dst) DO UPDATE SET until = NULL;
+    UPDATE public.node SET body = '{"kind":"Erased"}', rev = rev + 1 WHERE id = n;
+  END LOOP;
+
+  PERFORM set_config('core.sweep', '1', true);              -- no sweep yet: below, once a record's last change right is guarded again
+  DELETE FROM public.link WHERE (src = ANY (t) OR dst = ANY (t) OR src = me OR dst = me) AND NOT (src = me AND dst = me AND kind = 3);
+  GET DIAGNOSTICS nl = ROW_COUNT;
+  IF NOT EXISTS (SELECT 1 FROM public.link WHERE src = me AND dst = me AND kind = 3 AND until IS NULL) THEN
+    RAISE EXCEPTION 'the caller''s node has no lasting change on itself; erase refused' USING ERRCODE = '23514';
+  END IF;
+  PERFORM set_config('core.sweep', '', true);
+  -- what the caller gave on others' records ends as when a right is lost, but never the last right to change one
+  ALTER TABLE public.link ENABLE TRIGGER link_last_change;
+  PERFORM public.core_sweep(me);
+  -- the tombstone (node_edit checks the caller's own change and the revision; node_rec records the old body, deleted next)
+  UPDATE public.node SET body = '{"kind":"Erased"}', rev = rev + 1 WHERE id = me;
+  DELETE FROM public.fact WHERE node = ANY (t) OR node = me;
+  GET DIAGNOSTICS nf = ROW_COUNT;
+  -- What they wrote on records that stay. A limit is a rule of that record and stays (work/limits.sql). What they used stays counted, as one
+  -- sum without the acts, so an erase frees no limit. Each such record says that facts were taken out, so that who keeps a copy reads it again.
+  -- None of the three names the person: they stand in the name of "all".
+  WITH gone AS (DELETE FROM public.fact f WHERE (f.by = me OR f.by = ANY (t)) AND f.source <> 'core' AND left(f.source, 5) <> 'core:'
+                   AND NOT (f.body->>'meter' IS NOT NULL AND f.body ? 'limit') RETURNING f.node, f.body),
+       used AS (INSERT INTO public.fact (node, body, source)
+                SELECT g.node, jsonb_build_object('meter', g.body->>'meter', 'use', sum((g.body->>'use')::bigint)), 'meter' FROM gone g
+                 WHERE g.body->>'meter' IS NOT NULL AND g.body->>'use' IS NOT NULL GROUP BY g.node, g.body->>'meter' HAVING sum((g.body->>'use')::bigint) <> 0),
+       told AS (SELECT public.core_erased_rec(g.node, count(*)) AS facts FROM gone g GROUP BY g.node)
+  SELECT coalesce(sum(t.facts), 0) INTO nf2 FROM told t;
+  UPDATE public.fact SET by = '00000000-0000-0000-0000-000000000001'
+   WHERE (by = me OR by = ANY (t)) AND (source = 'core:erase' OR (source NOT IN ('core', 'erase') AND left(source, 5) <> 'core:'))
+     AND EXISTS (SELECT 1 FROM public.node WHERE id = '00000000-0000-0000-0000-000000000001');   -- a brain without "all" keeps the tombstone's id
+  DELETE FROM public.search_idx WHERE node = ANY (t);
+  DELETE FROM public.node_end WHERE node = ANY (t);     -- side tables keyed by node, as search_idx and meter
+  DELETE FROM public.core_carry WHERE node = ANY (t);
+  DELETE FROM public.meter WHERE node = ANY (t) OR node = me;
+  DELETE FROM public.run_kept WHERE node = ANY (t);     -- an automation's runs, and what is kept of them (work/runs.sql)
+  DELETE FROM public.run WHERE automation = ANY (t);
+  DELETE FROM public.tool_session WHERE caller = me OR caller = ANY (t) OR open_node = ANY (t);   -- its sessions, and any with an erased node open
+  -- what was in force on what goes; and at a place that stays, what a release put there and that goes now with its maker
+  DELETE FROM public.landed_name n WHERE n.scope = ANY (t) OR n.scope = me
+     OR EXISTS (SELECT 1 FROM public.landed d WHERE d.scope = n.scope AND d.name = n.package AND d.setup = ANY (t) AND d.scope IN (SELECT p.id FROM public.core_place p));
+  DELETE FROM public.landed WHERE scope = ANY (t) OR scope = me OR (setup = ANY (t) AND scope IN (SELECT p.id FROM public.core_place p));
+  DELETE FROM public.landed_kind WHERE scope = ANY (t) OR scope = me OR (setup = ANY (t) AND scope IN (SELECT p.id FROM public.core_place p));
+  DELETE FROM public.core_declared_right WHERE (node = ANY (t) AND node <> ALL (named)) OR (holder = ANY (t) AND holder <> ALL (named));
+  DELETE FROM public.core_declared_node WHERE node = ANY (t) AND node <> ALL (named);
+  DELETE FROM public.node WHERE id = ANY (t) AND id <> ALL (named);
+
+  PERFORM public.core_creator_pass(t || me);
+  UPDATE public.core_creator SET holder = me WHERE holder = ANY (t);   -- a place no living person takes stays with the tombstone
+
+  ALTER TABLE public.link ENABLE TRIGGER rules_land;
+  ALTER TABLE public.link ENABLE TRIGGER link_rights;
+  ALTER TABLE public.fact ENABLE TRIGGER fact_meter_i;
+  ALTER TABLE public.fact ENABLE TRIGGER fact_no_change;
+
+  r := jsonb_build_object('op', 'erase', 'hash', act_hash, 'nodes', nn, 'links', nl, 'facts', nf + nf2, 'acts_by_others', acts);
+  INSERT INTO public.fact (node, body, source) VALUES (me, r, 'erase');
+  INSERT INTO public.fact (node, body, source) SELECT x, jsonb_build_object('op', 'erase', 'hash', act_hash), 'erase' FROM unnest(named) x;   -- nobody acts as it again
+  RETURN r;
+END$$;
+
+DROP FUNCTION core_release_rights_put(text, public.core_release_record[], bigint);
+DROP FUNCTION core_release_ungiven(text, public.core_release_record[]);
+DROP TABLE release_right;
