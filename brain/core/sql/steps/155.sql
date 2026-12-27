@@ -234,7 +234,8 @@ BEGIN
                             FROM asked a LEFT JOIN named n ON a.at IS NULL AND n.k = a.k AND n.sp IS NOT DISTINCT FROM a.sp),
   miss AS MATERIALIZED (SELECT w.* FROM wanted w WHERE NOT EXISTS (
       SELECT 1 FROM public.link l WHERE l.src = CASE WHEN w.held THEN w.other ELSE w.me END AND l.dst = CASE WHEN w.held THEN w.me ELSE w.other END
-         AND l.kind = w.kind AND (l.until IS NULL OR l.until > now()))),
+         AND l.kind = w.kind AND (l.until IS NULL OR l.until > now()))
+    AND NOT (w.held AND public.core_apply_through_group(mgr, nullif(items->w.i->>'space', '')::uuid, w.other, w.me, w.kind))),
   per AS MATERIALIZED (SELECT m.i, jsonb_agg(jsonb_build_object('kind', m.kind, 'dst', m.other) ORDER BY m.kind, m.other) FILTER (WHERE NOT m.held) AS ml,
                               jsonb_agg(jsonb_build_object('kind', m.kind, 'holder', m.other) ORDER BY m.kind, m.other) FILTER (WHERE m.held) AS mg,
                               coalesce(bool_or(NOT m.held AND m.kind = 5 AND m.other = st), false) AS files FROM miss m GROUP BY 1)
