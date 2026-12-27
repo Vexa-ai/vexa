@@ -20,6 +20,7 @@ What a record remembers. The rules are in [`core/sql/records`](../../sql/records
 - `fills_held.py`: with fills_on off no fill of the new tables writes a row and /readyz says held; switched on, they write
 - `erase_wait.py`: an erase that starts beside the drain at work, every fill set back, waits at most 0.3 s longer than one alone
 - `erase_order.py`: an erase begun while a fill holds core_erasing and is about to read the person ends, and so does the fill: no deadlock
+- `erase_writer.py`: an erase beside a writer that holds one search lock and then waits for a row of the erased ends, and so does the writer
 - `first_fact.py`: whether a record was made by the write that asks is read from its first fact, and is what its creation says
 - `filing.py`: writes that file only new records of their own go side by side; one that moves an older record goes alone
 - `group_keys.py`: a record in a group's names is made by a member only, and the group may change it
