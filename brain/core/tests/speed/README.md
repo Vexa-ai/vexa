@@ -9,6 +9,7 @@ It stays fast when it is large. These pass or fail:
 - `hands.py`: whether another hand than the maker's edited a record reads the same pages at 200 edits and at 2,000
 - `group_key.py`: making a record in a group's names does not check again all its maker ever wrote
 - `edits.py`: an earlier text of a record, and the confirm of an edit, cost the same after 2,000 edits as after 200
+- `waits.py`: two open writes side by side, in opposite order, make nobody wait who does not change the same record; what waits today is listed in it
 - `growth.py`: an operation reads no more when the history behind it is ten times as long; what still does is listed in it
 - `names.py`: finding a record by its name, or reading its name, does not read the record's history
 - `many_versions.py`: the tools a caller is offered do not cost more with a poor plan, whatever the number of old versions of a setup
