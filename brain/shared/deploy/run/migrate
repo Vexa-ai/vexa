@@ -85,6 +85,8 @@ for n in $(seq $((have+1)) "$SEQ"); do
   names() { sed -n "s/^-- $1: *\([a-z0-9_ ]*[a-z0-9_]\) *$/\1/p" $STEPS/$n.sql | head -1; }
   { echo "BEGIN; SET LOCAL lock_timeout = '5s';"; echo "\\set alone '$(names locks_alone)'"; echo "\\set shared '$(names locks_shared)'"
     cat shared/deploy/sql/step-locks.sql $STEPS/$n.sql; echo ";"
+    printf '%s\n' 'RESET ROLE; SET ROLE core_owner;' "SELECT to_regprocedure('public.core_table_class_must()') IS NOT NULL AS classed \\gset" \
+      '\if :classed' 'SELECT public.core_table_class_must() \g /dev/null' '\endif'   # a table with no class: the step is refused whole
     echo "RESET ROLE; INSERT INTO brain_deploy.schema_version(seq, sql_sha, build, compat_min) VALUES ($n, '$to', '${BRAIN_BUILD:-}', $cm); COMMIT;"; } | P
   echo "migrate: applied step $n (code from step $cm on still runs)"; hsha=$to
 done

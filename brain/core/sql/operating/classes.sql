@@ -4,7 +4,8 @@
 --          work   what the machine does: kept for a time
 --          made   derived from the others, and can be made again from them
 --   ends   never | with its record | with its transaction | after a term | made again
--- Nothing reads it but the report (operating/report.sql, the class part): it decides nothing.
+-- The report reads it (operating/report.sql, the class part), and the end of an install and of every step: a table with no row here is refused
+-- with all that came with it (core_table_class_must), so no table is ever in a brain that nobody gave an end to.
 SET ROLE core_owner;
 
 -- Its rows are constants: a step that adds a table replaces the whole function, so a step writes no row for it.
@@ -94,3 +95,19 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('link_log_fill', 'now', 'never')            -- the place of a fill; it holds no record
   ) t(name, class, ends) $$;
 REVOKE ALL ON FUNCTION core_table_class() FROM PUBLIC;
+
+-- Tables of the core with no row above: 0 when well; the health report asks it. What a step left for the way back is not asked: steps/leftovers names it.
+CREATE FUNCTION core_table_class_check() RETURNS bigint LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT count(*) FROM pg_class c
+   WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+     AND c.relname::text NOT IN ('order_idx', 'order_fill', 'core_write_rule')
+     AND NOT EXISTS (SELECT 1 FROM public.core_table_class() k WHERE k.name = c.relname::text) $$;
+
+-- The last word of an install (create-database.sh) and of every step (shared/deploy/run/migrate), in the same transaction, as core_owner.
+CREATE FUNCTION core_table_class_must() RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF public.core_table_class_check() <> 0 THEN
+    RAISE EXCEPTION 'a table has no row in core_table_class (operating/classes.sql): say what it holds and how its rows end' USING ERRCODE = '23514';
+  END IF;
+END$$;
+REVOKE ALL ON FUNCTION core_table_class_check(), core_table_class_must() FROM PUBLIC;

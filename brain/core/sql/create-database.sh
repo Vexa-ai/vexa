@@ -43,7 +43,7 @@ the_files() {
 # One transaction: a file that fails, or a wrong address, leaves the database as empty as it was.
 make_brain() {
     local said
-    said=$({ echo 'BEGIN;'; the_files; echo; echo 'COMMIT;'; } | run -v email="${address:-}") || {
+    said=$({ echo 'BEGIN;'; the_files; echo; echo 'SET ROLE core_owner; SELECT public.core_table_class_must() \g /dev/null'; echo 'RESET ROLE; COMMIT;'; } | run -v email="${address:-}") || {
         echo "failed in $(printf '%s\n' "$said" | sed -n 's/^loading //p' | tail -1); the database is as it was" >&2
         return 1
     }
