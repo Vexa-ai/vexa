@@ -12,7 +12,7 @@ w = World("core_prepared"); C = Checks(); J = json.dumps
 A, B = w.person(1, J({"kind": "Person", "name": "anna"})), w.person(2, J({"kind": "Person", "name": "ben"}))
 w.su.execute("INSERT INTO core_operator_id (id) VALUES (%s) ON CONFLICT DO NOTHING", (A,))
 owner = lambda sql, p=None: w.run_owner(A, sql, p)
-names = [r[0] for r in w.rows("SELECT name FROM prepared ORDER BY name")]
+names = [r[0] for r in w.rows("SELECT name FROM core_prepared() ORDER BY name")]
 off = lambda: {n: owner("SELECT prepared_difference(%s)", (n,))[0][0] for n in names}
 well = {n: 0 for n in names}
 
@@ -29,14 +29,14 @@ odd = [w.node(A, 200 + i, b) for i, b in enumerate(odd)]
 queue = w.node(A, 300, J({"kind": "Queue"})); w.link(A, w.node(A, 301, J({"kind": "Item"})), queue, IN)
 w.run(None, "SELECT * FROM core_search_drain(500, 10000)")
 C.add("1 after every sort of write each is what the truth says", off() == well, off())
-C.add("1 each is complete", w.one("SELECT bool_and(complete) FROM prepared"))
+C.add("1 each is complete", w.one("SELECT bool_and(complete) FROM core_prepared()"))
 C.add("1 a repair of what is right changes nothing", {n: owner("SELECT prepared_repair(%s)", (n,))[0][0] for n in names} == well)
 try: owner("SELECT prepared_repair('node')"); no = None
 except psycopg.Error as e: no = e.sqlstate
 C.add("1 a table that is not one of them is refused", no == "22023", no)
 
-KEY = {"closure": "node", "node_end": "node", "node_head": "node", "cgrant": "dst", "search_idx": "node", "sort_entry": "node", "queue_open": "item"}
-CHANGED = {"node_head": "UPDATE node_head SET kind = 'Wrong' WHERE node = %s", "sort_entry": "UPDATE sort_entry SET x = x + 1 WHERE node = %s",
+KEY = {"closure": "node", "node_end": "node", "node_head": "node", "cgrant": "dst", "search_idx": "node", "sort_key": "node", "queue_open": "item"}
+CHANGED = {"node_head": "UPDATE node_head SET kind = 'Wrong' WHERE node = %s", "sort_key": "UPDATE sort_key SET seq = seq + 1 WHERE node = %s",
            "closure": "UPDATE closure SET paths = paths + 1 WHERE node = %s"}
 table = lambda n: sorted(r[0] for r in w.rows("SELECT to_jsonb(t)::text FROM %s t" % n))
 C.add("2 every one of them is tried", sorted(KEY) == names, names)
@@ -58,6 +58,6 @@ C.add("2 node_head: one with no record is counted and goes", owner("SELECT prepa
 apart = w.rows("SELECT n.id::text FROM node n JOIN node_head h ON h.node = n.id WHERE h.kind IS DISTINCT FROM b2_json(n.body) ->> 'kind'")
 C.add("3 a head's kind is the kind the core reads, for every text", not apart and w.one("SELECT count(*) FROM node_head WHERE node = ANY (%s::uuid[])", (odd,)) == len(odd), apart)
 
-for sql in ("SELECT * FROM prepared", "SELECT prepared_difference('closure')", "SELECT prepared_repair('closure')", "SELECT * FROM core_node_head_diff()"):
+for sql in ("SELECT * FROM prepared", "SELECT * FROM core_prepared()", "SELECT prepared_difference('closure')", "SELECT prepared_repair('closure')", "SELECT * FROM core_node_head_diff()"):
     C.add("4 not for a caller: " + sql, "permission denied" in w.act(A, sql), w.act(A, sql))
 finish("prepared", C, "every table made from the truth is what the truth says, says so when it is not, and can be put right")

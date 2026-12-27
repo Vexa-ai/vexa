@@ -1132,6 +1132,10 @@ def ex(reason, *names):
     for n_ in names: EXEMPT[n_] = reason
 
 
+ex("sets what people set on a record's present: asks the right to change the record first, 404 to one who may not see it, and answers"
+   " only that present (records/life.py)", "v1:node-now")
+
+
 ex("the operator's sign-in link (signin/link.py): signs the browser in once as the link's own person; reads no record",
    "route-fn:signin.link.redeem", "route:auth /api/auth/link")
 ex("with sign-in by link, the provider doors answer 404 and read no record (signin/session.py)",

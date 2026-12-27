@@ -25,4 +25,5 @@ Who sees and changes what, and who may change that. The rules are in [`core/sql/
 - `rules_shadow.py`: rules that are not switched on change nothing and are only counted
 - `saved.py`: an answered write is on the disk; switching that off is refused, but for one route the test records
 - `sight_through_permission.py`: sight given through a permission ends with the permission, and only that sight
+- `sizes.py`: the size rows are names and numbers only, a call of their own for the report's login, and a part that cannot run says why
 - `who_sees.py`: what each person sees is what a plain walk over the links says

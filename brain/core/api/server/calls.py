@@ -12,6 +12,7 @@ from core.api.records import budget
 from core.api.records import bytes as records_bytes
 from core.api.records import find
 from core.api.records import keys
+from core.api.records import life
 from core.api.records import nodes
 from core.api.records import releases
 from core.api.records import requests
@@ -69,6 +70,9 @@ class Calls:
         if not isinstance(dry, bool): raise errors.Fail(400, "dry_run is true or false")
         return b, rid, dry
     def v_put_node(s, m, parts, q, me): b, rid, dry = s.wbody(); return s.send(200 if dry else 201, batch.write(me, [dict(b, op="node")], rid=rid, dry=dry)[0])
+    def v_node_now(s, m, seg, q, me):                     # PUT /v1/node/<id>/now: door() counts segments, so the third is read here
+        if seg[2] != "now": raise errors.Fail(404, "no such call")
+        b, rid, dry = s.wbody(); s.no_dry(dry); return s.send(200, life.set_now(me, transaction.U(seg[1]), b))
     def v_edit_node(s, m, parts, q, me): b, rid, dry = s.wbody(); return s.send(200, batch.write(me, [dict(b, op="edit", id=parts[1])], rid=rid, dry=dry)[0])
     def v_link(s, m, parts, q, me): b, rid, dry = s.wbody(); return s.send(200 if dry else 201, batch.write(me, [dict(b, op="link")], rid=rid, dry=dry)[0])
     def v_unlink(s, m, parts, q, me): b, rid, dry = s.wbody(); return s.send(200, batch.write(me, [dict(b, op="unlink")], rid=rid, dry=dry)[0])

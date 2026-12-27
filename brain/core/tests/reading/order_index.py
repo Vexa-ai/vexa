@@ -1,4 +1,4 @@
-"""core/tests/reading/order_index.py: sort_entry and sort_kind (core/sql/reading/index-fields.sql) and the finds that read them.
+"""core/tests/reading/order_index.py: sort_key's field entries and sort_kind (core/sql/reading/index-fields.sql) and the finds that read them.
 0. It fills itself: a Type that lists fields starts a fill, core_search_drain goes on with it, and until it is done the kind is read without the index.
 1. The index is what a rebuild from the records gives for every kind with an sort_kind row, after every write path: create, edit
    (value moved, field dropped, a value of another type, kind changed), a revision restored, a fill in batches with writes between them,
@@ -37,6 +37,8 @@ def type_at(name, body):
     return w.run(OP, "SELECT id::text FROM core_node_key(%s, %s)", ("type:" + name, J(body)))[0][0]
 
 
+SE = "(SELECT DISTINCT node, field, kind, seq, e, v, is_text, x FROM sort_key WHERE field <> '') se"   # the field entries, one a record whatever its keys
+KEYS = "(SELECT array_agg(DISTINCT key) FROM sort_key)"
 REBUILT = """SELECT r.* FROM node n, LATERAL (SELECT public.b2_json(n.body) AS r) p,
   LATERAL public.core_order_rows(n.id, n.seq, n.body, p.r, public.core_order_kind(p.r), public.core_order_fields(public.core_order_kind(p.r))) r
   WHERE public.core_order_kind(p.r) IN (SELECT f.kind FROM public.sort_kind f)"""
@@ -44,10 +46,10 @@ def index_is_part(label, written=()):
     """a part-filled kind: no row the rebuild lacks, every row of the records the fill passed (id <= upto), and of those written since"""
     with As(su, None) as x:
         x.execute("SET LOCAL ROLE core_owner")
-        extra = x.execute("SELECT count(*) FROM (SELECT * FROM sort_entry EXCEPT " + REBUILT + ") d").fetchone()[0]
-        missing = x.execute("SELECT count(*) FROM (" + REBUILT + " EXCEPT SELECT * FROM sort_entry) d "
+        extra = x.execute("SELECT count(*) FROM (SELECT * FROM " + SE + " EXCEPT " + REBUILT + ") d").fetchone()[0]
+        missing = x.execute("SELECT count(*) FROM (" + REBUILT + " EXCEPT SELECT * FROM " + SE + ") d "
                             "WHERE d.node <= (SELECT upto FROM sort_kind WHERE kind = d.kind) OR d.node::text = ANY (%s)", (list(written),)).fetchone()[0]
-        left = x.execute("SELECT count(*) FROM (" + REBUILT + " EXCEPT SELECT * FROM sort_entry) d").fetchone()[0]
+        left = x.execute("SELECT count(*) FROM (" + REBUILT + " EXCEPT SELECT * FROM " + SE + ") d").fetchone()[0]
     C.add("index = rebuild where the fill passed or a write came since: " + label, extra == 0 and missing == 0 and left > 0, (extra, missing, left))
 def fill(kind, lim=1000):
     """core_order_fill to done; the batches it took"""
@@ -60,9 +62,9 @@ def state(kind): return w.run_owner(OP, "SELECT upto IS NOT NULL, done FROM sort
 def index_is_rebuilt(label):
     with As(su, None) as x:
         x.execute("SET LOCAL ROLE core_owner")
-        extra = x.execute("SELECT count(*) FROM (SELECT * FROM sort_entry EXCEPT " + REBUILT + ") d").fetchone()[0]
-        missing = x.execute("SELECT count(*) FROM (" + REBUILT + " EXCEPT SELECT * FROM sort_entry) d").fetchone()[0]
-        total = x.execute("SELECT count(*) FROM sort_entry").fetchone()[0]
+        extra = x.execute("SELECT count(*) FROM (SELECT * FROM " + SE + " EXCEPT " + REBUILT + ") d").fetchone()[0]
+        missing = x.execute("SELECT count(*) FROM (" + REBUILT + " EXCEPT SELECT * FROM " + SE + ") d").fetchone()[0]
+        total = x.execute("SELECT count(*) FROM " + SE).fetchone()[0]
     C.add("index = rebuild: " + label, extra == 0 and missing == 0, (extra, missing, total))
     return total
 
@@ -99,7 +101,7 @@ fill("Late")
 C.add("a Type that lists a field again: filled anew", index_is_rebuilt("Type lists a field again (and some that are no field names)") == 8)
 edit(OP, T2, {"kind": "Type", "name": "Late", "list_orders": ["at2", "at3"]})
 index_is_part("a Type that adds a field")
-C.add("a Type that adds a field: its kind's entries go and it is filled anew", w.run_owner(OP, "SELECT count(*) FROM sort_entry WHERE kind = 'Late'")[0][0] == 0
+C.add("a Type that adds a field: its kind's entries go and it is filled anew", w.run_owner(OP, "SELECT count(*) FROM " + SE + " WHERE kind = 'Late'")[0][0] == 0
       and state("Late") == [(False, False)])
 fill("Late")
 edit(OP, T2, {"kind": "Type", "name": "Late", "list_orders": ["at2", "at3"], "note": "another field of the Type"})
@@ -123,7 +125,7 @@ C.add("a revision another wrote drops its kind and lists no field", state("Card"
       and w.one("SELECT core_order_fields('Card')") == [] and w.run_owner(OP, "SELECT core_order_fill('Card', 10)")[0][0] == 0
       and state("Card") == [])
 new(OP, {"kind": "Card", "due": ts(3)})
-C.add("records written meanwhile make no entries", w.run_owner(OP, "SELECT count(*) FROM sort_entry WHERE kind = 'Card'")[0][0] == 0)
+C.add("records written meanwhile make no entries", w.run_owner(OP, "SELECT count(*) FROM " + SE + " WHERE kind = 'Card'")[0][0] == 0)
 edit(OP, T3, {"kind": "Type", "name": "Card", "list_orders": ["due", "label"]})
 fill("Card")
 C.add("the operator writes it again: it lists its fields and fills anew", state("Card") == [(True, True)]
@@ -266,12 +268,12 @@ fill("Acct")
 
 # ── 3. only the range is read ────────────────────────────────────────────────────────────────────────────────────────────
 cond = WHERES[0]
-n_range = w.run_owner(OP, "SELECT count(*) FROM core_order_cands('Acct', 'last', %s::jsonb, NULL, false, 100000)", (J(cond),))[0][0]
-n_kind = w.run_owner(OP, "SELECT count(*) FROM sort_entry WHERE kind = 'Acct' AND field = 'last'")[0][0]
+n_range = w.run_owner(OP, "SELECT count(*) FROM core_order_cands(" + KEYS + ", 'Acct', 'last', %s::jsonb, NULL, false, 100000)", (J(cond),))[0][0]
+n_kind = w.run_owner(OP, "SELECT count(*) FROM " + SE + " WHERE kind = 'Acct' AND field = 'last'")[0][0]
 C.add("records gone quiet: the candidates are the range's rows only", 0 < n_range < n_kind / 4, (n_range, n_kind))
-plan = "\n".join(r[0] for r in w.run_owner(OP, "EXPLAIN SELECT o.seq, o.node FROM public.sort_entry o WHERE o.kind = 'Acct' AND o.field = 'last' AND o.v IS NOT NULL AND o.e IS NOT NULL AND coalesce(o.e, 0) <= 1 AND coalesce(o.e, 0) >= 0"))
-C.add("the range is one index read", "sort_entry_o" in plan, plan)
-C.add("nobody reads the index directly", w.act(ANA, "SELECT * FROM sort_entry").startswith("refused") or w.act(ANA, "SELECT * FROM sort_entry") == "nothing")
+plan = "\n".join(r[0] for r in w.run_owner(OP, "EXPLAIN SELECT o.seq, o.node FROM public.sort_key o WHERE o.key = '" + OP + "' AND o.kind = 'Acct' AND o.field = 'last' AND o.state = 0 AND o.v IS NOT NULL AND o.e IS NOT NULL AND coalesce(o.e, 0) <= 1 AND coalesce(o.e, 0) >= 0"))
+C.add("the range is one index read", "sort_key_o" in plan, plan)
+C.add("nobody reads the index directly", w.act(ANA, "SELECT * FROM sort_key").startswith("refused") or w.act(ANA, "SELECT * FROM sort_key") == "nothing")
 
 # ── 4. it fills itself ──────────────────────────────────────────────────────────────────────────────
 drain = lambda ms: w.run(None, "SELECT queued FROM core_search_drain(200, %s)", (ms,))
@@ -279,21 +281,21 @@ T5 = type_at("Self", {"kind": "Type", "name": "Self"})
 for i in range(1200): new(OP, {"kind": "Self", "at": ts(-i)})
 edit(OP, T5, {"kind": "Type", "name": "Self", "list_orders": ["at"]})
 C.add("a list on a kind that has records: it waits, and is read without the index", state("Self") == [(False, False)]
-      and w.run_owner(OP, "SELECT complete FROM prepared WHERE name = 'sort_entry'")[0][0] is False)
+      and w.run_owner(OP, "SELECT complete FROM core_prepared() WHERE name = 'sort_key'")[0][0] is False)
 drain(0)
 C.add("no time for it: nothing is filled", state("Self") == [(False, False)])
 n = 0
 while state("Self") != [(True, True)] and n < 50: drain(150); n += 1
 C.add("the drain that runs all the time fills it", state("Self") == [(True, True)] and index_is_rebuilt("filled by the drain") > 1200, n)
-C.add("and says it is complete", w.run_owner(OP, "SELECT complete FROM prepared WHERE name = 'sort_entry'")[0][0] is True)
-before = w.run_owner(OP, "SELECT count(*) FROM sort_entry WHERE node = %s", (a1,))[0][0]
+C.add("and says it is complete", w.run_owner(OP, "SELECT complete FROM core_prepared() WHERE name = 'sort_key'")[0][0] is True)
+before = w.run_owner(OP, "SELECT count(*) FROM " + SE + " WHERE node = %s", (a1,))[0][0]
 edit(OP, a1, {"kind": "Acct", "last": ts(-9), "sent": 70})
 C.add("a write keeps a filled kind", index_is_rebuilt("a write of a filled kind") > 0 and before > 0
-      and w.run_owner(OP, "SELECT count(*) FROM sort_entry WHERE node = %s", (a1,))[0][0] == 3, before)
-fk = w.one("SELECT count(*) FROM pg_constraint WHERE conrelid = 'sort_entry'::regclass AND contype = 'f'")
-C.add("sort_entry has no key into node", fk == 0, fk)
+      and w.run_owner(OP, "SELECT count(*) FROM " + SE + " WHERE node = %s", (a1,))[0][0] == 3, before)
+fk = w.one("SELECT count(*) FROM pg_constraint WHERE conrelid = 'sort_key'::regclass AND contype = 'f'")
+C.add("sort_key has no key into node", fk == 0, fk)
 gone = new(OP, {"kind": "Acct", "last": ts(-3), "sent": 3})
-n_gone = w.run_owner(OP, "SELECT count(*) FROM sort_entry WHERE node = %s", (gone,))[0][0]
+n_gone = w.run_owner(OP, "SELECT count(*) FROM " + SE + " WHERE node = %s", (gone,))[0][0]
 with su.transaction():                                           # as core_erase_self deletes (records/erase.sql): its links, facts, then the node
     su.execute("SELECT set_config('core.caller', %s, true)", (OP,))   # erase runs as its caller (core_caller()), so link_guard passes
     for q in ("ALTER TABLE fact DISABLE TRIGGER fact_no_change", "ALTER TABLE link DISABLE TRIGGER link_last_change", "ALTER TABLE link DISABLE TRIGGER link_rights",
@@ -302,19 +304,35 @@ with su.transaction():                                           # as core_erase
               "ALTER TABLE link ENABLE TRIGGER link_rights", "ALTER TABLE link ENABLE TRIGGER link_last_change", "ALTER TABLE fact ENABLE TRIGGER fact_no_change"):
         su.execute(q)
 C.add("a record deleted takes its entries with it (node_order_idx on delete)", n_gone > 0
-      and w.run_owner(OP, "SELECT count(*) FROM sort_entry WHERE node = %s", (gone,))[0][0] == 0, n_gone)
+      and w.run_owner(OP, "SELECT count(*) FROM " + SE + " WHERE node = %s", (gone,))[0][0] == 0, n_gone)
 # an orphan entry (its node gone with no delete trigger run: a TRUNCATE or a replica-mode restore) is never a candidate nor an answer,
 # and shared/deploy/run/verify's check counts it
 ORPHAN = "00000000-0000-4000-8000-00000000f00d"
 oc = {"all": [{"path": "record.last", "op": "past"}]}
 with su.transaction():
-    su.execute("INSERT INTO sort_entry (node, field, kind, seq, e, v, is_text) VALUES (%s, 'last', 'Acct', (SELECT max(seq) + 1 FROM node), extract(epoch FROM now()) - 60, 'x', true)", (ORPHAN,))
+    su.execute("INSERT INTO sort_key (key, node, field, kind, seq, e, v, is_text) VALUES (%s, %s, 'last', 'Acct', (SELECT max(seq) + 1 FROM node), extract(epoch FROM now()) - 60, 'x', true)", (OP, ORPHAN))
 C.add("verify's check counts the orphan entry", w.run_owner(OP, "SELECT core_order_idx_check()")[0][0] == 1)
-cands = [r[0] for r in w.run_owner(OP, "SELECT node::text FROM core_order_cands('Acct', 'last', %s::jsonb, NULL, false, 100000)", (J(oc),))]
+cands = [r[0] for r in w.run_owner(OP, "SELECT node::text FROM core_order_cands(" + KEYS + ", 'Acct', 'last', %s::jsonb, NULL, false, 100000)", (J(oc),))]
 C.add("the orphan entry is not a candidate", ORPHAN not in cands and len(cands) > 0, len(cands))
 C.add("the orphan entry is in no answer (find, sorted find, both ways)",
       all(ORPHAN not in page_all(OP, "core_find", "Acct", oc, None, None, None, False, up, 50, 200) and ORPHAN not in sorted_all(OP, "Acct", oc, False, up, "last") for up in (False, True)))
-with su.transaction(): su.execute("DELETE FROM sort_entry WHERE node = %s", (ORPHAN,))
+with su.transaction(): su.execute("DELETE FROM sort_key WHERE node = %s", (ORPHAN,))
 C.add("verify's check is 0 with no orphan", w.run_owner(OP, "SELECT core_order_idx_check()")[0][0] == 0)
 
-finish("order_index", C, "sort_entry fills itself, is kept for filled kinds and equals a rebuild; finds read the range only when done, same records")
+# ── 5. a Type changes while some record has no head yet (the head fill runs): the dropped field leaves no entry behind ─────────────
+T6 = type_at("Lone", {"kind": "Type", "name": "Lone", "list_orders": ["a"]}); fill("Lone")
+lone = new(OP, {"kind": "Lone", "a": 1, "b": 2})
+with su.transaction():
+    su.execute("DELETE FROM core_setting WHERE key = 'node_head_filled'"); su.execute("DELETE FROM node_head WHERE node = %s", (lone,))
+edit(OP, T6, {"kind": "Type", "name": "Lone", "list_orders": ["b"]})
+left_a = w.one("SELECT count(*) FROM sort_key WHERE node = %s AND field = 'a'", (lone,))
+su.execute("SELECT core_head_fill_start()")
+for _ in range(2): w.run_owner(None, "SELECT core_head_fill_more(0)")     # a call with no time left writes a batch; the next one reaches the end
+su.execute("SELECT core_head_fill_stop()")
+fill("Lone")
+C.add("a Type change before every record has its head: the dropped field's entries go, and after the fill nothing is stale",
+      left_a == 0 and w.one("SELECT core_heads_filled()") and w.one("SELECT count(*) FROM sort_key WHERE node = %s AND field = 'a'", (lone,)) == 0
+      and w.one("SELECT count(*) FROM sort_key WHERE node = %s AND field = 'b'", (lone,)) > 0 and w.run_owner(OP, "SELECT core_order_idx_check()")[0][0] == 0,
+      (left_a, w.one("SELECT core_heads_filled()")))
+
+finish("order_index", C, "sort_key fills itself, is kept for filled kinds and equals a rebuild; finds read the range only when done, same records")

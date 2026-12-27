@@ -1,5 +1,5 @@
 #!/bin/sh
-# entry <role>   api | migrate | verify   (the worker is a thread inside api: core/api/runs/worker.py; no code runs from the brain)
+# entry <role>   api | migrate | verify | sizes   (the worker is a thread inside api: core/api/runs/worker.py; no code runs from the brain)
 set -e
 cd /app
 case "${1:-api}" in
@@ -10,5 +10,6 @@ case "${1:-api}" in
     exec python -m core.api.server.app;;
   migrate)     exec shared/deploy/run/migrate;;
   verify)      exec shared/deploy/run/verify;;
-  *) echo "entry: unknown role $1 (api|migrate|verify)" >&2; exit 2;;
+  sizes)       exec shared/deploy/run/sizes;;
+  *) echo "entry: unknown role $1 (api|migrate|verify|sizes)" >&2; exit 2;;
 esac

@@ -91,10 +91,10 @@ C.add("2 what no record fits, past the ceiling: refused, not an empty list", low
 C.add("2 a field no Type lists, past the ceiling: refused", low(MUCH, "title") == ["54000"])
 C.add("2 one who reaches little is never refused for what others have", low(LITTLE, "due") == ref(LITTLE, "due") and low(NONE, "due") == [[]] and low(GONE, "due") == [[]])
 
-w.su.execute("ANALYZE sort_entry"); w.su.execute("ANALYZE node_head")
+w.su.execute("ANALYZE sort_key"); w.su.execute("ANALYZE node_head")
 def plan(sql): return "\n".join(r[0] for r in w.run_owner(OP, "EXPLAIN " + sql))
 place = "((o.v IS NOT NULL), (o.e IS NOT NULL), coalesce(o.e, 0), coalesce(left(o.v, 200), ''))"
-p = plan("SELECT o.node FROM sort_entry o WHERE o.kind = 'Note' AND o.field = 'due' AND " + place + " <= (true, true, 1777000000, '2026') ORDER BY (o.v IS NOT NULL) DESC, (o.e IS NOT NULL) DESC,"
+p = plan("SELECT o.node FROM sort_key o WHERE o.key = '" + OP + "' AND o.kind = 'Note' AND o.field = 'due' AND o.state = 0 AND " + place + " <= (true, true, 1777000000, '2026') ORDER BY (o.v IS NOT NULL) DESC, (o.e IS NOT NULL) DESC,"
          " coalesce(o.e, 0) DESC, coalesce(left(o.v, 200), '') DESC, coalesce(o.v, '') DESC, o.seq DESC LIMIT 20")
-C.add("3 a place in a field's order is found by its index", "sort_entry_o" in p and "ROW(" in p.split("Index Cond", 1)[-1] and "Seq Scan" not in p, p)
+C.add("3 a place in a field's order is found by its index", "sort_key_o" in p and "ROW(" in p.split("Index Cond", 1)[-1] and "Seq Scan" not in p, p)
 finish("sorted_ways", C, "both ways to a sorted list give the same, for every caller")

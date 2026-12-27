@@ -2,7 +2,67 @@
 -- If a caller could name any id, it could create a node at a person's future identity and take that person over. So the application may
 -- not set node.id; these functions do, and a hidden id and a free one are refused the same way.
 -- The derivation is in records/ids.sql. A key is kept on the node's create record; an alias and a key proven later are core records too.
+-- Each of those records also has a row in node_key, and every lookup by a name reads the rows: none reads a record's history.
 SET ROLE core_owner;
+
+-- ---- node_key: every name that leads to a record
+-- One row for each key record: space is the owner's id for an own name and the group's id for a shared one; how is 1 made at this name,
+-- 2 proven later, 3 an alias. A row is written and removed with its record (the triggers below), so an erase leaves none. Only the
+-- functions here read it: no policy, no grant to the application.
+CREATE TABLE node_key (
+  space uuid NOT NULL,
+  key   text COLLATE "C" NOT NULL,        -- byte order: the names that begin with a prefix are one range
+  own   boolean NOT NULL,
+  node  uuid NOT NULL,
+  how   smallint NOT NULL CHECK (how BETWEEN 1 AND 3),
+  by    uuid NOT NULL,
+  at    timestamptz NOT NULL,
+  tx    xid8 NOT NULL                     -- the transaction that wrote it, as its record has it
+);
+REVOKE ALL ON node_key FROM PUBLIC;
+CREATE INDEX node_key_at ON node_key (key, space);                         -- a name in a space, and every name that begins with a text
+CREATE UNIQUE INDEX node_key_alias ON node_key (space, key) WHERE how = 3;     -- as fact_key_alias_once
+CREATE UNIQUE INDEX node_key_name ON node_key (node) WHERE how < 3;            -- a record has one name of its own: the first
+INSERT INTO core_setting (key, value) VALUES ('node_key_filled', 'true');      -- a new database has every row from the start
+
+CREATE FUNCTION core_names_filled() RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM public.core_setting s WHERE s.key = 'node_key_filled') $$;
+
+-- The row a key record says; none for any other record.
+CREATE FUNCTION core_key_row(f public.fact) RETURNS SETOF public.node_key LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT coalesce((f.body->>'space')::uuid, f.by), f.body->>'key', NOT f.body ? 'space', f.node,
+         (CASE f.body->>'op' WHEN 'node.create' THEN 1 WHEN 'node.key' THEN 2 ELSE 3 END)::smallint, f.by, f.at, f.tx
+   WHERE f.source = 'core' AND f.body ? 'key' AND f.body->>'op' IN ('node.create', 'node.key', 'key.alias') $$;
+
+CREATE FUNCTION node_key_keep() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO public.node_key SELECT r.* FROM public.core_key_row(NEW) r ON CONFLICT DO NOTHING;
+  ELSE
+    DELETE FROM public.node_key k USING public.core_key_row(OLD) r
+     WHERE k.space = r.space AND k.key = r.key AND k.node = r.node AND k.how = r.how;
+  END IF;
+  RETURN NULL;
+END$$;
+CREATE TRIGGER node_key_made AFTER INSERT ON fact FOR EACH ROW WHEN (NEW.source = 'core' AND NEW.body ? 'key') EXECUTE FUNCTION node_key_keep();
+CREATE TRIGGER node_key_gone AFTER DELETE ON fact FOR EACH ROW WHEN (OLD.source = 'core' AND OLD.body ? 'key') EXECUTE FUNCTION node_key_keep();
+
+-- The node an alias names in space s (o: an owner's own space). Until the fill is done, an alias with no row yet is read from its record.
+CREATE FUNCTION core_key_alias_at(s uuid, k text, o boolean) RETURNS uuid LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT coalesce(
+    (SELECT x.node FROM public.node_key x WHERE x.space = s AND x.key = k AND x.how = 3 AND x.own = o),
+    (SELECT f.node FROM public.fact f WHERE NOT public.core_names_filled() AND f.source = 'core' AND f.body->>'op' = 'key.alias'
+        AND coalesce(f.body->>'space', f.by::text) = s::text AND (f.body ? 'space') <> o AND f.body->>'key' = k)) $$;
+
+-- A record's own name (made at it, or proven later). Until the fill is done, one with no row yet is read from its records.
+CREATE FUNCTION core_key_name_of(n uuid) RETURNS TABLE (key text, space uuid, own boolean) LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp AS $$
+  SELECT * FROM (SELECT x.key, x.space, x.own FROM public.node_key x WHERE x.node = n AND x.how < 3) a
+  UNION ALL
+  (SELECT r.key, r.space, r.own FROM public.fact f CROSS JOIN LATERAL public.core_key_row(f) r
+    WHERE NOT public.core_names_filled() AND f.node = n AND f.source = 'core' AND f.body->>'op' IN ('node.create', 'node.key')
+    ORDER BY f.id LIMIT 1)
+  LIMIT 1 $$;
 
 -- ---- Making a node
 CREATE FUNCTION core_node_self(body text) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -27,9 +87,7 @@ SET search_path = pg_catalog, pg_temp AS $$
 DECLARE tm boolean := current_setting('core.timing', true) = 'on'; t0 timestamptz := clock_timestamp();   -- its steps timed
         me uuid := public.core_caller(); k uuid := public.core_key_id(key); r uuid; a uuid;
 BEGIN
-  SELECT f.node INTO a FROM public.fact f                    -- an alias in the caller's own space answers first (fact_key_alias_once)
-   WHERE f.source = 'core' AND f.body->>'op' = 'key.alias' AND coalesce(f.body->>'space', f.by::text) = me::text
-     AND NOT f.body ? 'space' AND f.body->>'key' = key;
+  a := public.core_key_alias_at(me, key, true);              -- an alias in the caller's own space answers first
   IF tm THEN PERFORM public.core_timing_add('core_node_key.alias', extract(epoch FROM clock_timestamp() - t0) * 1000); t0 := clock_timestamp(); END IF;
   IF a IS NOT NULL THEN id := a; created := false; RETURN NEXT; RETURN; END IF;
   PERFORM set_config('core.key', jsonb_build_object('key', key)::text, true);    -- node_rec checks it against the new id
@@ -47,9 +105,7 @@ SET search_path = pg_catalog, pg_temp AS $$
 DECLARE me uuid := public.core_caller(); k uuid; r uuid; a uuid; may public.core_answer := public.core_may('make', NULL, space, 0);
 BEGIN
   IF NOT may.allowed THEN RAISE EXCEPTION '%', may.reason USING ERRCODE = '42501'; END IF;
-  SELECT f.node INTO a FROM public.fact f                    -- an alias in this key space answers first (fact_key_alias_once)
-   WHERE f.source = 'core' AND f.body->>'op' = 'key.alias' AND coalesce(f.body->>'space', f.by::text) = space::text
-     AND f.body ? 'space' AND f.body->>'key' = key;
+  a := public.core_key_alias_at(space, key, false);          -- an alias in this key space answers first
   IF a IS NOT NULL THEN id := a; created := false; RETURN NEXT; RETURN; END IF;
   k := public.core_space_key_id(space, key);
   PERFORM set_config('core.key', jsonb_build_object('key', key, 'space', space)::text, true);
@@ -97,8 +153,7 @@ END$$;
 CREATE FUNCTION core_key_at(s uuid, key text, own boolean) RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
   SELECT c.x FROM (
-    SELECT 1 AS o, (SELECT f.node FROM public.fact f WHERE f.source = 'core' AND f.body->>'op' = 'key.alias' AND f.body->>'key' = key
-                      AND coalesce(f.body->>'space', f.by::text) = s::text AND (f.body ? 'space') <> own) AS x
+    SELECT 1 AS o, public.core_key_alias_at(s, key, own) AS x
     UNION ALL
     SELECT 2, CASE WHEN own THEN public.core_key_id_of(s, key) ELSE public.core_space_key_id(s, key) END) c
   WHERE c.x IS NOT NULL AND EXISTS (SELECT 1 FROM public.node n WHERE n.id = c.x) AND public.core_may_see(c.x)
@@ -145,8 +200,7 @@ BEGIN
   IF space IS NOT NULL AND NOT public.core_in_group(me, space) THEN RETURN false; END IF;
   k := CASE WHEN space IS NULL THEN public.core_key_id_of(me, key) ELSE public.core_space_key_id(space, key) END;
   IF NOT EXISTS (SELECT 1 FROM public.node n WHERE n.id = k) OR NOT public.core_may_see(k)
-     OR EXISTS (SELECT 1 FROM public.fact f WHERE f.node = k AND f.source = 'core'
-                  AND ((f.body->>'op' = 'node.create' AND f.body ? 'key') OR f.body->>'op' = 'node.key')) THEN
+     OR EXISTS (SELECT 1 FROM public.core_key_name_of(k)) THEN
     RETURN false;
   END IF;
   PERFORM public.core_key_rec(k, 'node.key', key, space);
@@ -156,10 +210,7 @@ END$$;
 -- a node's key: its create record's, else its node.key record's; with no space, the owner is the record's by
 CREATE FUNCTION core_node_key_of(n uuid, OUT key text, OUT space uuid, OUT own uuid) LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
-  SELECT f.body->>'key', (f.body->>'space')::uuid, CASE WHEN f.body ? 'space' THEN NULL ELSE f.by END
-  FROM public.fact f WHERE f.node = n AND f.source = 'core'
-    AND ((f.body->>'op' = 'node.create' AND f.body ? 'key') OR f.body->>'op' = 'node.key')
-  ORDER BY f.id LIMIT 1
+  SELECT x.key, CASE WHEN NOT x.own THEN x.space END, CASE WHEN x.own THEN x.space END FROM public.core_key_name_of(n) x
 $$;
 
 -- How many faults: key records whose key does not derive their node's id, nodes with two key records, and aliases whose key's own id is
@@ -174,6 +225,70 @@ CREATE FUNCTION core_key_check() RETURNS bigint LANGUAGE sql STABLE SET search_p
        + (SELECT count(*) FROM (SELECT r.node FROM r WHERE r.op <> 'key.alias' GROUP BY r.node HAVING count(*) > 1) d)
        + (SELECT count(*) FROM r WHERE r.op = 'key.alias' AND r.k <> r.node AND EXISTS (SELECT 1 FROM public.node x WHERE x.id = r.k))
 $$;
+
+-- ---- node_key against the key records: the rows as the records say them, the difference, its count and its repair
+CREATE FUNCTION core_node_key_rebuilt() RETURNS SETOF public.node_key LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  (SELECT DISTINCT ON (r.node) r.* FROM public.fact f CROSS JOIN LATERAL public.core_key_row(f) r
+    WHERE f.source = 'core' AND f.body->>'op' IN ('node.create', 'node.key') ORDER BY r.node, f.id)
+  UNION ALL
+  SELECT r.* FROM public.fact f CROSS JOIN LATERAL public.core_key_row(f) r WHERE f.source = 'core' AND f.body->>'op' = 'key.alias'
+$$;
+CREATE FUNCTION core_node_key_diff() RETURNS TABLE (node uuid, what text) LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT coalesce(r.node, k.node),
+         CASE WHEN k.node IS NULL THEN 'missing' WHEN r.node IS NULL THEN 'no such record' ELSE 'differs' END
+    FROM public.core_node_key_rebuilt() r
+    FULL JOIN public.node_key k ON (k.node, k.how, k.space, k.key) = (r.node, r.how, r.space, r.key)
+   WHERE (k.node, k.how, k.space, k.key, k.own, k.by, k.at, k.tx) IS DISTINCT FROM (r.node, r.how, r.space, r.key, r.own, r.by, r.at, r.tx)
+$$;
+-- A row the fill has not made yet is no fault.
+CREATE FUNCTION core_node_key_check() RETURNS bigint LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
+  SELECT count(*) FROM public.core_node_key_diff() d WHERE d.what <> 'missing' OR public.core_names_filled() $$;
+CREATE FUNCTION core_node_key_repair() RETURNS bigint LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE c bigint;
+BEGIN
+  LOCK TABLE public.fact IN SHARE ROW EXCLUSIVE MODE;   -- reads go on, writes wait
+  CREATE TEMP TABLE core_node_key_rb ON COMMIT DROP AS SELECT DISTINCT d.node FROM public.core_node_key_diff() d;
+  DELETE FROM public.node_key k USING pg_temp.core_node_key_rb d WHERE k.node = d.node;
+  INSERT INTO public.node_key SELECT r.* FROM public.core_node_key_rebuilt() r WHERE r.node IN (SELECT d.node FROM pg_temp.core_node_key_rb d);
+  SELECT count(*) INTO c FROM pg_temp.core_node_key_rb;
+  DROP TABLE pg_temp.core_node_key_rb;
+  RETURN c;
+END$$;
+
+-- ---- The fill, for a database whose key records are older than node_key
+-- Its first call makes its setting, so it runs once the step is in; core_search_drain goes on with it, and {"stop": true} in the setting
+-- holds it until core_names_fill_start takes the stop away. It walks the records
+-- of fact in their key's order, 5,000 at a time, and writes the rows of the key records among them; the cursor is the setting's value. It
+-- holds each key record it reads, so an erase that takes one waits for the row, or the fill finds the record gone. A call that finds
+-- nothing left writes node_key_filled.
+CREATE FUNCTION core_names_fill_start() RETURNS void LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$
+  UPDATE public.core_setting SET value = value - 'stop' WHERE key = 'node_key_fill' $$;
+
+CREATE FUNCTION core_names_fill_more(ms numeric) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE t0 timestamptz := clock_timestamp(); c bigint := 0; i bigint; cur jsonb; ln uuid; li bigint;
+BEGIN
+  IF public.core_names_filled() THEN RETURN 0; END IF;
+  INSERT INTO public.core_setting (key, value) VALUES ('node_key_fill', '{}') ON CONFLICT (key) DO NOTHING;   -- the first call begins it
+  SELECT s.value INTO cur FROM public.core_setting s WHERE s.key = 'node_key_fill' FOR UPDATE;   -- one call at a time; a stop waits for it
+  IF NOT FOUND OR cur->>'stop' = 'true' THEN RETURN 0; END IF;
+  ln := coalesce((cur->>'node')::uuid, '00000000-0000-0000-0000-000000000000'); li := coalesce((cur->>'id')::bigint, -1);
+  LOOP
+    WITH slab AS (SELECT f.node, f.id FROM public.fact f WHERE (f.node, f.id) > (ln, li) ORDER BY f.node, f.id LIMIT 5000),
+         held AS (SELECT f AS rec, f.node, f.id FROM public.fact f WHERE (f.node, f.id) IN (SELECT s.node, s.id FROM slab s)
+                     AND f.source = 'core' AND f.body ? 'key' FOR SHARE),
+         made AS (INSERT INTO public.node_key SELECT r.* FROM (SELECT * FROM held ORDER BY node, id) h CROSS JOIN LATERAL public.core_key_row(h.rec) r
+                    ON CONFLICT DO NOTHING RETURNING 1)
+    SELECT (SELECT count(*) FROM made), l.node, l.id INTO i, ln, li FROM (SELECT s.node, s.id FROM slab s ORDER BY s.node DESC, s.id DESC LIMIT 1) l;
+    IF ln IS NULL THEN   -- nothing left
+      DELETE FROM public.core_setting WHERE key = 'node_key_fill';
+      INSERT INTO public.core_setting (key, value) VALUES ('node_key_filled', 'true') ON CONFLICT (key) DO NOTHING;
+      RETURN c;
+    END IF;
+    c := c + i;
+    UPDATE public.core_setting SET value = jsonb_build_object('node', ln, 'id', li) WHERE key = 'node_key_fill';
+    IF extract(epoch FROM clock_timestamp() - t0) * 1000 >= ms THEN RETURN c; END IF;
+  END LOOP;
+END$$;
 
 -- ---- Who may call these
 GRANT EXECUTE ON FUNCTION

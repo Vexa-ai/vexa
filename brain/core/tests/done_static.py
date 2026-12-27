@@ -1,9 +1,14 @@
-"""done_static.py · two properties of the core that a grep can prove. No database, no network. Each line it prints carries the check's
+"""done_static.py · five properties of the core that a grep can prove. No database, no network. Each line it prints carries the check's
 number:
   13 the core knows no package: core/api and core/sql name no package kind, tool, fixed package key, account content (account.new,
      first_grant), automation number or depth, outside the allow-list in done_static.json (file, word, how many times)
   25 no core module past 600 lines: every core/api and core/sql file over 600 lines is on the shrink-only list in done_static.json, at or
      below its recorded size; the list may only shrink
+  40 every table has a class: a CREATE TABLE in core/sql (steps apart) has a row in core_table_class() (core/sql/operating/classes.sql), unless
+     it is on the list "unclassed"; a row of core_table_class() names a table that exists
+  41 only listed functions read history: a function in core/sql that reads fact (or fact_all) is on the list "reads_fact"
+  42 no lock is brain-wide by a bare number: an advisory lock taken with numbers only is on the list "bare_locks"
+     The lists of 40, 41 and 42 may only shrink: a name on one that no longer holds is a failure, so it is taken off.
 Scoreboard mode (default): prints each line PASS / OPEN (a known, listed debt) / FAIL (new: a file grew, a new name appeared), exits 1
 only on FAIL, so a regression fails the run and the remaining debt shows without failing on it. --strict: OPEN fails too.
 --record writes the present numbers as the lists."""
@@ -27,6 +32,25 @@ def files():
 
 def rel(p): return os.path.relpath(p, REPO)
 
+CLASSES = os.path.join(REPO, "core", "sql", "operating", "classes.sql")
+TABLE = re.compile(r"^CREATE (?:UNLOGGED )?TABLE (?:IF NOT EXISTS )?(?:public\.)?([a-z_0-9]+)", re.M)
+CLASSED = re.compile(r"^\s*\('([a-z_0-9]+)', '(?:truth|now|work|made)'", re.M)
+FUNC = re.compile(r"^CREATE (?:OR REPLACE )?FUNCTION (?:public\.)?([a-z_0-9.]+)\(.*?\$([a-z_]*)\$(.*?)\$\2\$", re.M | re.S)
+READS_FACT = re.compile(r"\b(?:FROM|JOIN)\s+(?:public\.)?(?:fact|fact_all)\b", re.I)
+LOCK = re.compile(r"advisory_(?:xact_)?lock(?:_shared)?\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\)")
+
+def sql_texts(): return [(p, open(p, encoding="utf-8", errors="replace").read()) for p in files() if p.endswith(".sql")]
+
+def tables(): return {m.group(1) for _, t in sql_texts() for m in TABLE.finditer(t)}
+def classed(): return set(CLASSED.findall(open(CLASSES).read())) if os.path.exists(CLASSES) else set()
+def fact_readers(): return {m.group(1) for _, t in sql_texts() for m in FUNC.finditer(t) if READS_FACT.search(m.group(3))}
+def bare_locks(): return {",".join(x for x in m.groups() if x) for _, t in sql_texts() for m in LOCK.finditer(t)}
+
+def shrink_only(row, check, present, listed, what):
+    """present: names the check finds; listed: the list. Found and listed: OPEN. Found, not listed: FAIL. Listed, not found: FAIL."""
+    for n in sorted(present): row("OPEN" if n in listed else "FAIL", check, "%s %s%s" % (what, n, "" if n in listed else ", not on the list"))
+    for n in sorted(set(listed) - present): row("FAIL", check, "%s is on the list and holds no more: take it off" % n)
+
 def main():
     lists = json.load(open(LISTS)) if os.path.exists(LISTS) else {"oversize": {}, "names": {}}
     rows, fail = [], False
@@ -47,6 +71,11 @@ def main():
             if not k: continue
             cap = lists["names"].get("%s %s" % (rel(p), wd))
             row("OPEN" if cap is not None and k <= cap else "FAIL", 13, "%s names %s %d time(s)%s" % (rel(p), wd, k, "" if cap is None else ", listed at %d" % cap))
+    have, known = tables(), classed()
+    shrink_only(row, 40, have - known, lists.get("unclassed", []), "a table with no class:")
+    for n in sorted(known - have): row("FAIL", 40, "core_table_class() names %s, which no file makes" % n)
+    shrink_only(row, 41, fact_readers(), lists.get("reads_fact", []), "a function that reads history:")
+    shrink_only(row, 42, bare_locks(), lists.get("bare_locks", []), "an advisory lock by a bare number:")
     for state, done, what in rows: print("%-4s check %d · %s" % (state, done, what))
     o, f_ = sum(1 for r in rows if r[0] == "OPEN"), sum(1 for r in rows if r[0] == "FAIL")
     print("done_static: %d open (known debt), %d new (fail)%s" % (o, f_, ", strict" if STRICT else ""))
@@ -54,7 +83,8 @@ def main():
         out = {"oversize": {rel(p): sum(1 for _ in open(p, encoding="utf-8", errors="replace")) for p in files()
                             if sum(1 for _ in open(p, encoding="utf-8", errors="replace")) > LIMIT},
                "names": {"%s %s" % (rel(p), wd): len(re.findall(wd, open(p, encoding="utf-8", errors="replace").read()))
-                         for p in files() for wd in WORDS if re.search(wd, open(p, encoding="utf-8", errors="replace").read())}}
+                         for p in files() for wd in WORDS if re.search(wd, open(p, encoding="utf-8", errors="replace").read())},
+               "unclassed": sorted(tables() - classed()), "reads_fact": sorted(fact_readers()), "bare_locks": sorted(bare_locks())}
         json.dump(out, open(LISTS, "w"), indent=1, sort_keys=True); print("recorded", LISTS); return 0
     return 1 if fail else 0
 

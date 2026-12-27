@@ -136,6 +136,27 @@
     {"as": "anna", "call": ["$plan"], "gives": null},
     {"as": "anna", "first": [["core_end", ["$plan", "done"], "?"]], "call": ["$plan"], "gives": "?"}
   ]},
+  "core_now_of": {"file": "records/life.sql", "takes": "ids uuid[]", "gives": "TABLE(node uuid, state smallint, checked_at timestamp with time zone, holds_until timestamp with time zone, replaced_by uuid, pinned boolean)", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": [["$plan"]], "gives": [{"node": "$plan", "state": 1, "pinned": false}]},
+    {"as": "eve", "call": [["$plan"]], "gives": []}
+  ]},
+  "core_pin": {"file": "records/life.sql", "takes": "n uuid, pin boolean", "gives": "void", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": ["$plan", true], "gives": null},
+    {"as": "eve", "call": ["$plan", true], "refuses": "42501"}
+  ]},
+  "core_checked": {"file": "records/life.sql", "takes": "n uuid", "gives": "void", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": ["$plan"], "gives": null},
+    {"as": "eve", "call": ["$plan"], "refuses": "42501"}
+  ]},
+  "core_holds_until": {"file": "records/life.sql", "takes": "n uuid, t timestamp with time zone", "gives": "void", "by": "any", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "anna", "call": ["$plan", "2030-01-01T00:00:00Z"], "gives": null},
+    {"as": "eve", "call": ["$plan", null], "refuses": "42501"}
+  ]},
+  "core_replaced_by": {"file": "records/life.sql", "takes": "n uuid, r uuid", "gives": "void", "by": "any", "refuses": ["22023", "42501"], "writes": [], "examples": [
+    {"as": "anna", "call": ["$plan", null], "gives": null},
+    {"as": "anna", "call": ["$plan", "$plan"], "refuses": "22023"},
+    {"as": "eve", "call": ["$plan", null], "refuses": "42501"}
+  ]},
   "core_lapse_due": {"file": "records/ends.sql", "takes": "lim integer", "gives": "TABLE(lapsed integer, next_due timestamp with time zone)", "by": "worker", "refuses": ["42501"], "writes": ["fact"], "examples": [
     {"as": "worker", "call": [500], "gives": [{"lapsed": 0}]},
     {"as": "anna", "call": [500], "refuses": "42501"}

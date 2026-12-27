@@ -1,0 +1,14 @@
+#!/bin/bash
+# brain-sizes · what the database holds, as names and numbers: core_report.size_rows(), run by the narrow login core_verify, under a
+# statement time limit, apart from the health report (run/verify).
+#   VERIFY_DSN     libpq conninfo of core_verify (state database).
+#   SIZES_TIMEOUT  the statement time limit, in seconds (default 60). When it is reached, the part that runs and every part after it is
+#                  printed as not seen, and the parts before it still print.
+# Prints one line a row, "sizes: <name> <number>". Exit 0 when the rows came, 1 when the database could not be asked.
+set -uo pipefail
+t=${SIZES_TIMEOUT:-60}
+[[ $t =~ ^[1-9][0-9]{0,3}$ ]] || { echo "sizes: SIZES_TIMEOUT must be a whole number of seconds, 1 to 9999"; exit 1; }
+out=$(psql "$VERIFY_DSN" -X -q -At -F' ' -v ON_ERROR_STOP=1 -c "SET statement_timeout = '${t}s'" -c "SELECT name, faults FROM core_report.size_rows()") \
+  || { echo "sizes: the database could not be asked"; exit 1; }
+[ -n "$out" ] || { echo "sizes: no row came"; exit 1; }
+while read -r n v; do echo "sizes: $n $v"; done <<< "$out"
