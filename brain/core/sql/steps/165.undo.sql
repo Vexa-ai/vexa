@@ -75,6 +75,7 @@ SET search_path = pg_catalog, pg_temp AS $$
   ('landed_kind', 'made', 'made again'),
   ('landed_decl', 'made', 'made again'),
   ('landed_hold', 'made', 'made again'),
+  ('landed_name', 'made', 'made again'),       -- the names a package's Setups listed, kept while its row in landed stays
   ('core_write_rule_yes', 'now', 'never'),
   ('core_place', 'now', 'with its record'),
   ('core_boxes', 'now', 'with its record'),
