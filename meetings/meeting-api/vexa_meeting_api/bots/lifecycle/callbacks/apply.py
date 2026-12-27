@@ -16,8 +16,8 @@ from vexa_meeting_api.bots.lifecycle.callbacks.announce import announce
 from vexa_meeting_api.bots.lifecycle.callbacks.meeting_end import close_meeting
 from vexa_meeting_api.bots.lifecycle.callbacks.meeting_row import write_record
 from vexa_meeting_api.bots.lifecycle.callbacks.ports import CallbackParts
-from vexa_meeting_api.bots.lifecycle.occurrence import TERMINAL_STATUSES
 from vexa_meeting_api.bots.lifecycle.receiver import conforms
+from vexa_meeting_api.bots.lifecycle.record import MeetingRecord
 from vexa_meeting_api.bots.lifecycle.sink import StatusChange
 from vexa_meeting_api.bots.lifecycle.status import IllegalTransition, TransitionSource, moves_row_forward
 from vexa_meeting_api.bots.lifecycle.status_webhook import build_status_change_envelope
@@ -113,19 +113,27 @@ async def _superseded(parts: CallbackParts, body: dict) -> bool:
 async def _restore_record(parts: CallbackParts, body: dict) -> None:
     """Seed the in-memory record from the meeting row before the event is applied.
 
-    The store is empty after a restart, and an end on an empty record would be refused. An end reads the row
-    again even for a record this process has: a stop is written to the row and never passes here.
+    The store is empty after a restart, and an end on an empty record would be refused. The row is read again for
+    a record this process has: a stop is written to the row and never passes here, and another replica may have
+    stored moves this one never saw. Without them this event would write a trail over theirs that misses them, and
+    a bot that waited or was in the meeting would end as one that was still joining. The row takes the record's
+    place only when it has moves the record misses: a move whose write failed stands in the record alone.
     """
     connection_id = body.get("connection_id")
     if not connection_id:
         return
     known = parts.sink.store.get(connection_id)
-    ends = body.get("status") in TERMINAL_STATUSES
-    if known is not None and known.status is not None and (known.stop_requested or not ends):
-        return
     stored = await _stored_state(parts, connection_id, "lifecycle_rehydrate_failed")
     if stored:
-        parts.sink.store.rehydrate(connection_id, stored.get("status"), stored.get("data"))
+        parts.sink.store.rehydrate(connection_id, stored.get("status"), stored.get("data"),
+                                   replace_stale=known is not None and _row_has_more(known, stored))
+
+
+def _row_has_more(record: MeetingRecord, stored: dict) -> bool:
+    """Has another replica stored a move that this replica's record misses? Told by the length of the trail, not
+    by the status: a run may wait, ask for help and wait again."""
+    trail = (stored.get("data") or {}).get("status_transition")
+    return record.unstored is None and isinstance(trail, list) and len(trail) > len(record.status_transition)
 
 
 async def _advance(parts: CallbackParts, body: dict, source: TransitionSource, force: bool) -> StatusChange:
