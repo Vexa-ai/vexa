@@ -8,10 +8,10 @@
 -- Access       nobody sees more or less: the tables have no policy and the application no right on them. A record's present is read
 --              through core_now_of, only for the records the caller may see, and changed only through four functions that ask the
 --              right to change the record first
--- Way back     the program of step 136, as it was: nothing it runs reads the tables, and its triggers keep writing the rows it does not
+-- Way back     the program of step 146, as it was: nothing it runs reads the tables, and its triggers keep writing the rows it does not
 --              read. No step undoes this one
 -- locks_shared: node node_end fact
--- from_sql: 49931658424b983a
+-- from_sql: f499bbcb7ac2ec50
 -- compat_min: 56
 SET ROLE core_owner;
 

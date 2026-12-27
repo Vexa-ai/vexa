@@ -3,7 +3,7 @@
 --              fact is written, changed or deleted. Until the fill is done every lookup also reads the key records, as before
 -- Access       nobody sees more or less. node_key has no policy and no grant to the application; the functions that read it ask the same
 --              rights as before and answer the same
--- Way back     the program of step 136, as it was: it reads the key records, which all stay. The rows of node_key are left and kept current
+-- Way back     the program of step 146, as it was: it reads the key records, which all stay. The rows of node_key are left and kept current
 -- from_sql: 137e017de84ca1a3
 -- compat_min: 56
 -- locks_shared: fact

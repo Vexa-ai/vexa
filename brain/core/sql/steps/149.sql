@@ -7,9 +7,9 @@
 --              same answers
 -- Access       nobody sees more or less. sort_key has no policy and no grant: only the owner's functions read it, and every list
 --              still ends with the access check
--- Way back     the program of step 136 runs on this: it calls core_find and core_find_sorted, whose names and answers are the same
+-- Way back     the program of step 146 runs on this: it calls core_find and core_find_sorted, whose names and answers are the same
 -- locks_shared: node link closure
--- from_sql: 49931658424b983a
+-- from_sql: f499bbcb7ac2ec50
 -- compat_min: 56
 SET ROLE core_owner;
 

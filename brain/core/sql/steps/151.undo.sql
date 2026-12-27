@@ -1,4 +1,4 @@
--- The way back of step 141: the size rows and the classes of tables dropped. Nothing else was changed by 141.
+-- The way back of step 151: the size rows and the classes of tables dropped. Nothing else was changed by 149.
 SET ROLE core_owner;
 
 DROP FUNCTION core_report.size_rows();
