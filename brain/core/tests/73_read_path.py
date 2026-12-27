@@ -12,9 +12,13 @@ from api_text import api_text
 import lc
 
 src = api_text("request", "records", "server")
-K = {n.targets[0].id: n.value for n in ast.parse(src).body if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)}
-ERASED = K["ERASED"].value
-STOPPED = K["STOPPED"].value
+K = {}   # the module's constants, each worked out from the ones before it (a statement may be joined from parts)
+for n in ast.parse(src).body:
+    if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
+        try: K[n.targets[0].id] = eval(compile(ast.Expression(n.value), "<constant>", "eval"), {"__builtins__": {}}, K)
+        except Exception: pass
+ERASED = K["ERASED"]
+STOPPED = K["STOPPED"]
 PERSON_STATE = "SELECT EXISTS (" + ERASED + "), core_caller_ended() OR " + STOPPED
 J = json.dumps
 C = Checks()
