@@ -4,6 +4,7 @@ It stays fast when it is large. These pass or fail:
 
 - `consent_erase.py`: joining a group by consent, and finding the webhooks an erase switches off, read no more when a person's history is ten times as long
 - `dense_kind.py`: the newest facts of a kind with 20,000 of them are a short read
+- `find_keys.py`: the keys of a search with no collection named cost what the caller holds, not how many collections the brain has
 - `group_key.py`: making a record in a group's names does not check again all its maker ever wrote
 - `growth.py`: an operation reads no more when the history behind it is ten times as long; what still does is listed in it
 - `many_versions.py`: the tools a caller is offered do not cost more with a poor plan, whatever the number of old versions of a setup

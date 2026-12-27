@@ -20,8 +20,8 @@ BEGIN
        AND EXISTS (SELECT 1 FROM public.link_grant a WHERE a.src = cg.src AND a.kind = cg.kind AND a.dst = cg.dst
                      AND (a.until IS NULL OR a.until > now()))
     EXCEPT (SELECT x.dst FROM public.link_other x WHERE x.src = ANY (side) AND x.kind = 110 AND gone IS NOT TRUE
-            EXCEPT SELECT d.setup FROM public.landed d WHERE d.scope = ANY (side)
-            EXCEPT SELECT h.node FROM public.record_head h WHERE h.kind = 'Collection'));
+              AND NOT EXISTS (SELECT 1 FROM public.record_head h WHERE h.node = x.dst AND h.kind = 'Collection')
+            EXCEPT SELECT d.setup FROM public.landed d WHERE d.scope = ANY (side)));
 END$$;
 
 -- By seq, newest first. One call passes over at most `scan` entries a key: that bounds how much one read answers, never how much is

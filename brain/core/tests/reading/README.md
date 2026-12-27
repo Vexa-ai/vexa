@@ -5,6 +5,7 @@ Finding, sorting and counting, and the tables that make them fast. The rules are
 - `conditions.py`: a condition gets the same answer from the database and from the API
 - `ended_left_out.py`: lists leave out what has ended
 - `find_facts.py`: a search by a record's newest fact reads that one, and keeps sight
+- `find_keys_same.py`: the caller's own keys are the same set as the body before gave, for every caller and every value of gone
 - `find_one_of.py`: a search for one of several values reads the index only, and finds the same
 - `find_sorted.py`: a sorted search has the same records, order, ties and pages
 - `find_where.py`: a filtered search has the same records, order and pages
