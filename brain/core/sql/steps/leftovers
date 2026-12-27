@@ -1,6 +1,6 @@
 # What a step leaves behind on purpose, so that a brain can go back to the step before it: nothing reads or writes it any more, and a new
 # brain does not have it. A trigger left behind
-# never fires. One a line: the step that left it, table, trigger, function or setting, its name. A later step drops it, once no brain goes back.
+# never fires. One a line: the step that left it, table, view, trigger, function or setting, its name. A later step drops it, once no brain goes back.
 119 table order_idx
 119 table order_fill
 119 trigger link.link_public
@@ -16,5 +16,5 @@
 119 function link_life_add()
 121 table core_write_rule
 121 function core_xid_full(xid, xid8)
-137 view meter_rebuilt
-137 view meter_diff
+155 view meter_rebuilt
+155 view meter_diff

@@ -56,6 +56,7 @@ if KEPT:
     w.su.execute("INSERT INTO landed_kind (scope, kname, setup, spec) VALUES (%s, 'Card', %s, '{\"terms\": {\"stale_days\": 30}}')", (A, old[0]))
     w.su.execute("INSERT INTO core_setting (key, value) VALUES ('life_used', 'true') ON CONFLICT (key) DO UPDATE SET value = 'true'")
     w.su.execute("UPDATE node_now SET used_on = current_date - 40 WHERE node = ANY (%s::uuid[])", (old,))
+    w.must(A, "INSERT INTO link (src, dst, kind) SELECT %s, x, 3 FROM unnest(%s::uuid[]) x", (OP, old))   # the operator sees these ten
     ASK = "SELECT * FROM core_stale_of('Card', 100)"; as_su(OP)
     C.add("only the worker marks and only the operator lists", refused(A, "SELECT core_stale_mark(10)") and refused(A, ASK)
           and refused(OP, "SELECT core_stale_mark(10)"))

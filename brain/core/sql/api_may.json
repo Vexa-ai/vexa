@@ -465,8 +465,12 @@
   "core_search_fill": {"file": "reading/index-words.sql", "takes": "lim integer", "gives": "bigint", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "worker", "call": [100], "gives": "?"}
   ]},
-  "core_search_doc_fill": {"file": "reading/search-doc.sql", "takes": "lim integer", "gives": "bigint", "by": "worker", "refuses": [], "writes": [], "examples": [
-    {"as": "worker", "call": [100], "gives": "?"}
+  "core_search_doc_fill": {"file": "reading/search-doc.sql", "takes": "lim integer", "gives": "bigint", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
+    {"as": "worker", "call": [100], "gives": "?"},
+    {"as": "anna", "call": [100], "refuses": "42501"}
+  ]},
+  "core_change_mark": {"file": "reading/stream.sql", "takes": "", "gives": "bigint", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "anna", "call": [], "gives": "?"}
   ]},
   "core_search_drain": {"file": "reading/index-words.sql", "takes": "lim integer, ms integer", "gives": "TABLE(nodes uuid[], queued bigint, oldest_s numeric)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "worker", "call": [100, 50], "gives": "?"}

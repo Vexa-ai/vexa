@@ -24,6 +24,7 @@ def add(owners, each, tag):
     su.execute("SET session_replication_role = DEFAULT")
     su.execute("SELECT core_search_repair()")
     if HAS_DOC:
+        su.execute("SELECT set_config('core.caller', '', false)")   # the server fills, with no caller
         su.execute("TRUNCATE search_doc_fill")
         while w.one("SELECT core_search_doc_fill(5000)") is not None: pass
     su.execute("ANALYZE")
