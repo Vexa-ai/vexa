@@ -16,8 +16,10 @@ function mockPage(
 ): any {
   const state = { currentUrl: opts.url ?? 'https://meet.google.com/abc-defg-hij' };
   const selectors = opts.selectors ?? [];
-  const element = (visible: boolean) => ({
-    first: () => ({ isVisible: async () => visible }),
+  const element = (visible: boolean): any => ({
+    first: () => element(visible),
+    and: () => element(visible),
+    isVisible: async () => visible,
     count: async () => (visible ? 1 : 0),
   });
   return {

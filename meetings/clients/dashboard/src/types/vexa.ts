@@ -85,6 +85,8 @@ export interface MeetingData {
   failure_reason?: string;
   // Completion details
   completion_reason?: string;
+  /** Why a bot did not get in, and whose it is. `reason` tells a platform's refusal from a person's. */
+  join_evidence?: { reason?: string; attribution?: string };
   // Status history
   status_transition?: StatusTransition[];
   // The meeting's EVENT time (ISO-8601) — set on planned/calendar-managed rows; the list
@@ -485,6 +487,11 @@ export function getDetailedStatus(status: MeetingStatus, data?: MeetingData): De
   // For failed meetings, add description based on error
   if (status === "failed") {
     let description = "Transcription failed";
+    if (data?.join_evidence?.reason === "platform_join_refused" || data?.completion_reason === "platform_join_refused") {
+      description = "The platform refused the bot; nobody in the meeting was asked to let it in";
+    } else if (data?.completion_reason === "awaiting_admission_rejected") {
+      description = "Bot was not admitted to meeting";
+    }
     if (data?.error_code) {
       switch (data.error_code.toLowerCase()) {
         case "admission_timeout":

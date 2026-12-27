@@ -3,6 +3,7 @@
  * about it while it is confirmed, named and closed.
  */
 
+import type { CutClock } from './audio-ring.js';
 import type { ChunkSegment } from './callbacks.js';
 import type { TimedText } from './output-gates.js';
 import { PROVISIONAL_SPEAKER } from './settings.js';
@@ -31,8 +32,8 @@ export interface Turn {
   confirmedAny: boolean;
   /** The unconfirmed tail, and the name it was last published under. */
   pendingTail: ChunkSegment[];
-  /** That tail as it was heard, and the start of its window: who said which part is asked when it is confirmed. */
-  pendingHeard?: { heard: TimedText[]; windowStart: number };
+  /** That tail as it was heard, and the window it was heard in: who said which part is asked when it is confirmed. */
+  pendingHeard?: { heard: TimedText[]; windowStart: number; windowEnd: number };
   pendingName: string | null;
   /** Audio up to here goes to speech-to-text when the turn closes. Published times stop at `t1`. */
   contextEndMs?: number;
@@ -62,6 +63,8 @@ export interface Turn {
   // ── a closing window speech-to-text refused ──
   /** The audio that was sent, so a retry sends the same even after the ring has moved on. */
   heldPcm?: Float32Array;
+  /** Where that audio lies in time. */
+  heldClock?: CutClock;
   closeFailures?: number;
 }
 

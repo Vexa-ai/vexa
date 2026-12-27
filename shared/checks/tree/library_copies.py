@@ -21,9 +21,11 @@ PAIRS = {
 
 #: Where the library is ahead of the contract's file on purpose: no error text of a live check is shown, a redirect
 #: keeps no earlier host's TLS name, a host is dialled at its next checked address when one does not connect, a
-#: redirect of a live check is a fault of the configuration, and the check of the settings names every mistake at
-#: once.
-AHEAD = {"http_probe", "build_pinned_transport", "build_pinned_sync_transport", "is_set"}
+#: redirect of a live check is a fault of the configuration, the check of the settings names every mistake at once,
+#: and `checked` waits for a host's lookup for a limited time and tells a host with no address from a refused one.
+#: Which addresses `checked` refuses is still held: the functions it asks are compared here, and both files answer
+#: the contract's golden vectors.
+AHEAD = {"http_probe", "build_pinned_transport", "build_pinned_sync_transport", "checked", "is_set"}
 
 
 class _Plain(ast.NodeTransformer):

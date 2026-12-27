@@ -55,7 +55,7 @@ def one_call(v):
     d = new.w.run(OP, "SELECT core_apply(%s::json, only_try => true)", (r,))[0][0]; t1 = time.perf_counter()
     if d["changes"]: new.w.run(OP, "SELECT core_apply(%s::json, looked_at => %s)", (r, d["digest"]))
     return [round(t1 - t0, 1), round(time.perf_counter() - t1, 1)]
-time_bound.TX_MAX_S = 600
+time_bound.TX_MAX_S = time_bound.RELEASE_MAX_S = 600
 out = {"records": N}
 for name, v in (("first install", 1), ("sent again", 1), ("next version", 2)):
     out[name] = {"comparison, s": compare(release(v)), "API, try and write, s": put(release(v)), "one call, try and write, s": one_call(v)}

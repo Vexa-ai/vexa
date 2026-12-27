@@ -8,7 +8,7 @@ The real configuration between two stand-ins that only say their own name. No Co
 | [`upstreams.caddy`](upstreams.caddy) | the stand-ins: each answers its name, the path it got, the client address it was told |
 | [`send.py`](send.py) | writes each request to the socket as it stands, and judges the answer |
 | [`logs.py`](logs.py) | sends invented keys in every place one may stand, with the Core there and with the Core gone, and reads both logs |
-| [`run.sh`](run.sh) | checks and runs the eight forms the three switches give, then the logs |
+| [`run.sh`](run.sh) | checks and runs the sixteen forms the four switches give, then the logs |
 
 For example, one line of `cases.json`:
 

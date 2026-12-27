@@ -3,11 +3,13 @@
 What a record remembers. The rules are in [`core/sql/records`](../../sql/records/README.md).
 
 - `confirmed.py`: what a person confirmed is written once, by the database, with the edit it confirms
+- `creator_repair.py`: the maker's place an erased person still has goes to the living person who has had the right to change the record longest
 - `earlier_body.py`: an earlier version of a record is read by whoever may read the record
 - `erase_hooks.py`: the webhooks an erase switches off are found also on a group the person has left
 - `erase_stopped_first.py`: an erase stops the person before the broker is told to end what is theirs, and takes the stop back when the broker refuses
 - `erase_landing.py`: a setup in force does not stop the erase of its maker; for others it stays in force
 - `erase_kept.py`: what a package keeps for its books stays, with no link to the person who deleted themselves
+- `erase_keeps_no_permission.py`: no package keeps a permission, a connection or a credential of a person who deleted themselves
 - `erase_sign_in.py`: a person's own delete takes their sign-in record and their budget
 - `erase_own_service.py`: erasing a person takes the records a service kept for them
 - `first_fact.py`: whether a record was made by the write that asks is read from its first fact, and is what its creation says

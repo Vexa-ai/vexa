@@ -17,7 +17,7 @@ metadata:
     app.kubernetes.io/component: {{ .Values.componentPrefix }}edge
 data:
 {{- $settings := include "brain.edgeSettings" . | fromYaml }}
-{{- range $path := list "Caddyfile" "hosts/brain.caddy" "hosts/confirm.caddy" "hosts/published.caddy" }}
+{{- range $path := list "Caddyfile" "hosts/brain.caddy" "hosts/confirm.caddy" "hosts/published.caddy" "hosts/pages.caddy" }}
 {{- $text := required (printf "edge/%s is not in the chart: copy the chart with its links followed" $path) ($.Files.Get (printf "edge/%s" $path)) }}
 {{- range $name, $value := $settings }}
 {{- $text = regexReplaceAllLiteral (printf "\\{\\$%s(:[^}]*)?\\}" $name) $text (toString $value) }}
@@ -88,6 +88,9 @@ spec:
         - {name: config, mountPath: /etc/caddy, readOnly: true}
         - {name: data, mountPath: /data}
         - {name: tmp, mountPath: /tmp}
+        {{- if and .Values.pages.enabled (not .Values.edge.localCerts) }}
+        - {name: pages-certificate, mountPath: /certificates, readOnly: true}
+        {{- end }}
       volumes:
       - name: config
         configMap:
@@ -97,8 +100,16 @@ spec:
           - {key: brain.caddy, path: hosts/brain.caddy}
           - {key: confirm.caddy, path: hosts/confirm.caddy}
           - {key: published.caddy, path: hosts/published.caddy}
+          - {key: pages.caddy, path: hosts/pages.caddy}
       - {name: data, persistentVolumeClaim: {claimName: {{ include "brain.fullname" . }}-edge-data}}
       - {name: tmp, emptyDir: {sizeLimit: 16Mi}}
+      {{- if and .Values.pages.enabled (not .Values.edge.localCerts) }}
+      {{- $c := .Values.pages.certificate }}
+      - name: pages-certificate
+        secret:
+          secretName: {{ required "pages.certificate.name: the Secret with the certificate for *.<pages.host>" $c.name | quote }}
+          items: [{key: {{ $c.crt | quote }}, path: pages.crt}, {key: {{ $c.key | quote }}, path: pages.key}]
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service

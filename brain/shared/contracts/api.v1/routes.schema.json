@@ -1101,6 +1101,44 @@
     "x-match": "exact"
    }
   },
+  "/mcp/": {
+   "delete": {
+    "operationId": "DELETE /mcp/",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "get": {
+    "operationId": "GET /mcp/",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "post": {
+    "operationId": "POST /mcp/",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   },
+   "put": {
+    "operationId": "PUT /mcp/",
+    "responses": {
+     "default": {
+      "description": "see README"
+     }
+    },
+    "x-match": "exact"
+   }
+  },
   "/panel/approve": {
    "delete": {
     "operationId": "DELETE /panel/approve",
@@ -1275,6 +1313,7 @@
         "properties": {
          "digest": {},
          "dry_run": {},
+         "expect": {},
          "only": {},
          "releases": {},
          "request_id": {}
@@ -1331,6 +1370,7 @@
        "schema": {
         "properties": {
          "dry_run": {},
+         "expect": {},
          "ops": {},
          "request_id": {}
         },
@@ -1376,6 +1416,7 @@
          "content": {},
          "content_type": {},
          "dry_run": {},
+         "expect": {},
          "request_id": {}
         },
         "required": [
@@ -1450,6 +1491,7 @@
          "content": {},
          "content_type": {},
          "dry_run": {},
+         "expect": {},
          "request_id": {}
         },
         "required": [
@@ -1567,6 +1609,7 @@
          "content": {},
          "content_type": {},
          "dry_run": {},
+         "expect": {},
          "request_id": {},
          "rev": {}
         },
@@ -1628,6 +1671,7 @@
          "content": {},
          "content_type": {},
          "dry_run": {},
+         "expect": {},
          "request_id": {},
          "rev": {}
         },
@@ -1680,6 +1724,7 @@
        "schema": {
         "properties": {
          "dry_run": {},
+         "expect": {},
          "queue": {},
          "request_id": {},
          "seconds": {}
@@ -1827,6 +1872,7 @@
        "schema": {
         "properties": {
          "dry_run": {},
+         "expect": {},
          "item": {},
          "lease": {},
          "request_id": {},
@@ -1878,6 +1924,7 @@
         "properties": {
          "content": {},
          "dry_run": {},
+         "expect": {},
          "request_id": {},
          "sig": {},
          "sig_pq": {},
@@ -1932,6 +1979,7 @@
         "properties": {
          "body": {},
          "dry_run": {},
+         "expect": {},
          "node": {},
          "request_id": {},
          "source": {}
@@ -2144,6 +2192,7 @@
         "properties": {
          "dry_run": {},
          "dst": {},
+         "expect": {},
          "kind": {},
          "request_id": {},
          "src": {}
@@ -2191,6 +2240,7 @@
         "properties": {
          "dry_run": {},
          "dst": {},
+         "expect": {},
          "kind": {},
          "request_id": {},
          "src": {},
@@ -2268,6 +2318,7 @@
          "as": {},
          "body": {},
          "dry_run": {},
+         "expect": {},
          "id": {},
          "key": {},
          "request_id": {}
@@ -2518,6 +2569,7 @@
         "properties": {
          "body": {},
          "dry_run": {},
+         "expect": {},
          "patch": {},
          "request_id": {},
          "rev": {},
@@ -2873,6 +2925,7 @@
        "schema": {
         "properties": {
          "dry_run": {},
+         "expect": {},
          "key": {},
          "reason": {},
          "request_id": {},
@@ -2926,6 +2979,7 @@
         "properties": {
          "content": {},
          "dry_run": {},
+         "expect": {},
          "presses": {},
          "request_id": {},
          "sig": {},
@@ -3215,6 +3269,7 @@
       "application/json": {
        "schema": {
         "properties": {
+         "expect": {},
          "person": {},
          "request_id": {}
         },
@@ -3269,6 +3324,7 @@
       "application/json": {
        "schema": {
         "properties": {
+         "expect": {},
          "request_id": {}
         },
         "required": [],
@@ -3339,6 +3395,7 @@
         "properties": {
          "args": {},
          "attest": {},
+         "expect": {},
          "name": {}
         },
         "required": [
@@ -3385,6 +3442,7 @@
        "schema": {
         "properties": {
          "dry_run": {},
+         "expect": {},
          "node": {},
          "request_id": {},
          "rev": {}
@@ -3780,7 +3838,7 @@
     "C.c_auth": "4b72cb0c31105d9d",
     "signin.confirm.at_auth": "a4677b9b360835c5",
     "signin.confirm.same_origin_post": "88431dae6a9410df",
-    "signin.new_account.provider_person": "c0a8d284fc7175df",
+    "signin.new_account.provider_person": "e0055f357b9d9457",
     "signin.round_trip.callback": "2fc7fb316808f581",
     "signin.round_trip.exchange": "e9e830557a842907",
     "signin.round_trip.start": "41f0809a4dd48947"
@@ -3883,7 +3941,7 @@
     "connections.calls.is_connect": "7e3179589cd7d841",
     "connections.own_apps.callback": "a7c7b89ceb1447e0",
     "connections.press.callback": "edf2b0fe7b00448a",
-    "mcp.auth.callback": "f285f7d4d6a05b90",
+    "mcp.auth.callback": "214399061ea8486f",
     "mcp.auth.is_mine": "df3ed36fe1f83dd3",
     "signin.accounts_for_tests.test_delete": "2c1a6a5b42e83a54",
     "signin.accounts_for_tests.test_door": "dcbd40015da9912d",
@@ -3894,7 +3952,7 @@
     "signin.credentials.credential_of": "90df35af5c085e52",
     "signin.credentials.unused": "b0a83c8733a746f8",
     "signin.link.redeem": "3b65110246caf05b",
-    "signin.new_account.provider_person": "c0a8d284fc7175df",
+    "signin.new_account.provider_person": "e0055f357b9d9457",
     "signin.round_trip.callback": "2fc7fb316808f581",
     "signin.round_trip.cookie": "dc874338eeecc853",
     "signin.round_trip.exchange": "e9e830557a842907",
@@ -3960,6 +4018,23 @@
     "H.mcp": "c07ab78d20ea715a"
    }
   },
+  "http main exact /mcp/": {
+   "face": "http",
+   "match": "exact",
+   "methods": [
+    "DELETE",
+    "GET",
+    "POST",
+    "PUT"
+   ],
+   "origin": "main",
+   "paths": [
+    "/mcp/"
+   ],
+   "pins": {
+    "H.mcp": "c07ab78d20ea715a"
+   }
+  },
   "http main exact /panel/approve /api/auth/instance /api/auth/pair/start /api/auth/pair/wait /api/auth/pair/look /api/auth/pair/approve": {
    "face": "http",
    "match": "exact",
@@ -4012,7 +4087,7 @@
    ],
    "pins": {
     "H.at_readyz": "58b8466a69bd2e45",
-    "server.ready.readyz": "a46f1170610e201a"
+    "server.ready.readyz": "9f4273601de2a242"
    }
   },
   "http main prefix /api/": {
@@ -4107,7 +4182,7 @@
     "connections.calls.state_of": "56ac699e342abbcc",
     "connections.calls.the_session": "44335adc4172e02d",
     "connections.feed.feed_join": "fd21c14f120e20f0",
-    "connections.hooks.group_hook": "412cf172fcca3b8b",
+    "connections.hooks.group_hook": "63b2168acc539eaa",
     "connections.hooks.hook": "3e6408c0ed8e8d81",
     "connections.hooks.member_of": "1078c7416a4737ad",
     "connections.own_services.own_bytes": "b8df860e69583da4",
@@ -4115,7 +4190,7 @@
     "connections.own_services.own_settings": "fc41f3e24b0a8d83",
     "connections.own_services.own_stream": "346d10c2974a201f",
     "connections.press._answer_doors": "8bb400876db29f23",
-    "connections.press._session_press": "965be9d31f57ea25",
+    "connections.press._session_press": "42fdd2e72cf586e4",
     "connections.press.answer": "63fb3fcffd1aa804",
     "connections.press.confirm": "410c2fdf1d2c76a8",
     "connections.press.connect": "cb9425e0f9e012c5",
@@ -4123,8 +4198,8 @@
     "connections.press.gate": "dd3acc6986dd1cac",
     "connections.press.may_own": "bceb6f7afd2020cc",
     "connections.press.presses": "d7dcb054211ed111",
-    "connections.reader.door": "9877197ac29ddce7",
-    "connections.reader.door_body": "9d988c183427bae6",
+    "connections.reader.door": "9ba1bf38fff20daf",
+    "connections.reader.door_body": "37ab9468d3cc337e",
     "connections.reader.door_settings": "c8386e60f25a1004",
     "connections.reader.node_owner": "9f9d173bca50cea0"
    }
@@ -4146,7 +4221,7 @@
     "H.at_api": "5a0283820388c558",
     "H.oauth": "49eecbb682366f35",
     "mcp.auth.answer": "b9d2a35383b1a09c",
-    "mcp.auth.authorize": "31eaab0f966ca687",
+    "mcp.auth.authorize": "7263249c274d8103",
     "mcp.auth.register": "87b65acf23d01d26",
     "mcp.auth.revoke": "1d52f8ff04865c2d",
     "mcp.auth.token": "3bde43bf02f12309",
@@ -4252,7 +4327,8 @@
     "dst",
     "kind",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "link",
    "doors": [
@@ -4890,7 +4966,8 @@
     "dry_run?",
     "digest?",
     "only?",
-    "request_id?"
+    "request_id?",
+    "expect?"
    ],
    "call": "apply",
    "doors": [
@@ -4925,7 +5002,8 @@
    "body": [
     "ops",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "batch",
    "doors": [
@@ -4954,7 +5032,8 @@
     "content",
     "content_type?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "bytes",
    "doors": [
@@ -4991,7 +5070,8 @@
     "queue",
     "seconds?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "claim",
    "doors": [
@@ -5028,7 +5108,8 @@
     "lease",
     "result?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "done",
    "doors": [
@@ -5062,7 +5143,8 @@
     "sig",
     "sig_pq?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "erase",
    "doors": [
@@ -5096,7 +5178,8 @@
     "body",
     "source",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "fact",
    "doors": [
@@ -5131,7 +5214,8 @@
     "kind",
     "until?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "link",
    "doors": [
@@ -5169,7 +5253,8 @@
     "id?",
     "as?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "node",
    "doors": [
@@ -5204,7 +5289,8 @@
     "value",
     "reason?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "setting",
    "doors": [
@@ -5242,7 +5328,8 @@
     "sig_pq?",
     "presses?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "sign",
    "doors": [
@@ -5283,7 +5370,8 @@
    "auth": "connector",
    "body": [
     "person?",
-    "request_id?"
+    "request_id?",
+    "expect?"
    ],
    "call": "test-account",
    "doors": [
@@ -5314,7 +5402,8 @@
    ],
    "auth": "connector",
    "body": [
-    "request_id?"
+    "request_id?",
+    "expect?"
    ],
    "call": "test-account",
    "doors": [
@@ -5346,7 +5435,8 @@
    "body": [
     "name",
     "args?",
-    "attest?"
+    "attest?",
+    "expect?"
    ],
    "call": "tool",
    "doors": [
@@ -5363,7 +5453,7 @@
     "isError"
    ],
    "pins": {
-    "H.v_tool": "bc533c474fc42b8b"
+    "H.v_tool": "708d0042467e89e5"
    },
    "query": [],
    "status": [
@@ -5377,7 +5467,8 @@
     "node",
     "rev",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "vouch",
    "doors": [
@@ -5443,7 +5534,8 @@
     "content_type?",
     "rev",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "bytes",
    "doors": [
@@ -5484,7 +5576,8 @@
     "unset?",
     "patch?",
     "request_id?",
-    "dry_run?"
+    "dry_run?",
+    "expect?"
    ],
    "call": "node",
    "doors": [

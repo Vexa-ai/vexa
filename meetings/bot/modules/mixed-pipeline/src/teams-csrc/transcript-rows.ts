@@ -6,7 +6,7 @@
  * draft and its confirmation share the id of the first draft, a late name repaints rows in
  * place, and an unchanged row is not sent twice.
  */
-import { spanFitsCsrcOwnership, type CsrcOwnershipInterval, type OwnershipLog } from './ownership.js';
+import { ownershipMisfit, type CsrcOwnershipInterval, type OwnershipLog, type OwnershipMisfit } from './ownership.js';
 import type { ContestLedger } from './contest-ledger.js';
 
 export interface TeamsCsrcTranscriptSegment {
@@ -29,17 +29,17 @@ export interface TranscriptRowsOptions {
   ownership: OwnershipLog;
   contests: ContestLedger;
   onSegment: (segment: TeamsCsrcTranscriptSegment) => void;
-  onRejectedOwnership?: (segment: TeamsCsrcTranscriptSegment, intervals: CsrcOwnershipInterval[]) => void;
+  onRejectedOwnership?: (segment: TeamsCsrcTranscriptSegment, intervals: CsrcOwnershipInterval[], misfit: OwnershipMisfit) => void;
   ownershipLookbackMs: number;
   ownershipSlackMs: number;
-  onsetGapMs: number;
   persistTimeoutMs: number;
 }
 
 interface Turn {
   csrc: number;
-  /** End of the last audio that reached the turn. */
-  audioEndMs?: number;
+  /** Start of the first audio that reached the turn, and end of the last. */
+  audioStartMs: number;
+  audioEndMs: number;
   /** Rows the timeout made durable and no confirmation has replaced yet. */
   persisted: Set<string>;
   /** Rows the timeout tried to make durable and ownership refused: not tried again until what the source owned
@@ -68,14 +68,16 @@ export class TranscriptRows {
 
   // ── a turn's life ─────────────────────────────────────────────────────────────────────────────
 
-  /** A turn opened on a lane. */
-  openTurn(sourceKey: string, csrc: number): void { this.turns.set(sourceKey, { csrc, persisted: new Set(), refused: new Set() }); }
+  /** A turn opened on a lane with audio that starts at `audioStartMs`. */
+  openTurn(sourceKey: string, csrc: number, audioStartMs: number): void {
+    this.turns.set(sourceKey, { csrc, audioStartMs, audioEndMs: audioStartMs, persisted: new Set(), refused: new Set() });
+  }
 
   /** Audio reached this turn up to `endMs`. No row may claim time after it. */
   noteAudio(sourceKey: string, endMs: number): void { this.turns.get(sourceKey)!.audioEndMs = endMs; }
 
   /** The source a turn belongs to and the end of its audio; undefined once released. */
-  turn(sourceKey: string): Readonly<{ csrc: number; audioEndMs?: number }> | undefined { return this.turns.get(sourceKey); }
+  turn(sourceKey: string): Readonly<{ csrc: number; audioEndMs: number }> | undefined { return this.turns.get(sourceKey); }
 
   /** The turn will not be fed again: forget its draft and bookkeeping. */
   releaseTurn(sourceKey: string): void {
@@ -98,7 +100,7 @@ export class TranscriptRows {
     if (!turn.persisted.has(draft.segmentId)) {
       this.publish(sourceKey, draft, draft.startMs, false);
     } else if (text.trim() && isWordPrefix(this.sent.get(draft.segmentId)?.text ?? '', text)) {
-      this.publish(sourceKey, draft, Math.max(draft.startMs, turn.audioEndMs ?? draft.startMs), true);
+      this.publish(sourceKey, draft, Math.max(draft.startMs, turn.audioEndMs), true);
     }
   }
 
@@ -128,7 +130,7 @@ export class TranscriptRows {
       const turn = this.turns.get(sourceKey)!;
       if (turn.persisted.has(draft.segmentId) || turn.refused.has(draft.segmentId)) continue;
       if (nowMs - draft.startMs < this.opts.persistTimeoutMs) continue;
-      if (!this.publish(sourceKey, draft, Math.max(draft.startMs, turn.audioEndMs ?? nowMs), true)) {
+      if (!this.publish(sourceKey, draft, Math.max(draft.startMs, turn.audioEndMs), true)) {
         turn.refused.add(draft.segmentId);
         continue;
       }
@@ -150,7 +152,7 @@ export class TranscriptRows {
     this.reconcile();
   }
 
-  /** Confirmed rows refused because their time did not fit their source. */
+  /** Completed rows refused because their time did not fit their source. */
   rejectedOwnership(): number { return this.rejected; }
 
   /** Drafts persisted by the timeout. */
@@ -162,7 +164,7 @@ export class TranscriptRows {
    * Publish one row, or refuse it.
    *
    * The end is clipped to the last audio the turn received. A completed row with text must fit
-   * what its source owned (`spanFitsCsrcOwnership`); a refused one is reported, and an ordinary
+   * what its source owned (`ownershipMisfit`); a refused one is reported, and an ordinary
    * draft under the same id is cleared. Returns whether the row was published.
    */
   private publish(sourceKey: string, row: Draft, endMs: number, completed: boolean): boolean {
@@ -170,16 +172,18 @@ export class TranscriptRows {
     if (!turn) return false;
     const { opts } = this;
     const { segmentId, text, startMs, language } = row;
-    const { csrc, audioEndMs } = turn;
+    const { csrc, audioStartMs, audioEndMs } = turn;
     const segment = (over: { text: string; endMs: number; completed: boolean }): TeamsCsrcTranscriptSegment =>
       ({ csrc, speaker: opts.labelFor(csrc), sourceKey, segmentId, startMs, language, ...over });
-    const end = audioEndMs === undefined ? endMs : Math.max(startMs, Math.min(endMs, audioEndMs));
+    const end = Math.max(startMs, Math.min(endMs, audioEndMs));
 
     const owned = opts.ownership.intervalsFor(csrc);
-    if (completed && text.trim()
-        && !spanFitsCsrcOwnership(owned, startMs, end, opts.ownershipLookbackMs, opts.ownershipSlackMs, opts.onsetGapMs)) {
+    const misfit = completed && text.trim()
+      ? ownershipMisfit(owned, { startMs: audioStartMs, endMs: audioEndMs }, startMs, end, opts.ownershipLookbackMs, opts.ownershipSlackMs)
+      : undefined;
+    if (misfit) {
       this.rejected++;
-      opts.onRejectedOwnership?.(segment({ text, endMs: end, completed }), owned);
+      opts.onRejectedOwnership?.(segment({ text, endMs: end, completed }), owned, misfit);
       if (!turn.persisted.has(segmentId)) this.emit(segment({ text: '', endMs: startMs, completed: false }));
       return false;
     }

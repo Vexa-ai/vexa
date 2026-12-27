@@ -29,15 +29,16 @@ import { googleRemovalIndicators } from '../selectors';
 
 function mockPage(visible: string[] | (() => string[])): any {
   const current = () => (typeof visible === 'function' ? visible() : visible);
+  const node = (sel: string): any => ({
+    first: () => node(sel),
+    and: () => node(sel),               // where a notice can stand: shared/tests/notice.boundary.test.ts
+    isVisible: async () => current().includes(sel),
+    innerText: async () => sel,
+    count: async () => (current().includes(sel) ? 1 : 0),
+  });
   return {
-    locator: (sel: string) => ({
-      first: () => ({
-        isVisible: async () => current().includes(sel),
-        innerText: async () => sel,
-      }),
-      count: async () => (current().includes(sel) ? 1 : 0),
-    }),
-    getByText: () => ({ first: () => ({ isVisible: async () => false }) }),
+    locator: node,
+    getByText: () => node('a text no page here shows'),
     evaluate: async () => undefined,
   };
 }

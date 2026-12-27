@@ -82,6 +82,19 @@ for sc, mode in ((S5, "refuse"), (S5w, "warn")):
     C.add("5 a Kind/2 with no links takes any code from 100 to 999, %s mode, and no shape.warn" % mode,
           all(act(A, L, (p, it, k)) == "done" for k in (100, 160, 999)) and warns(p) == [], warns(p))
 
+S5f, S5g = scope("s5f"), scope("s5g")
+free = lambda mode: K2("Open", mode, {"title": {}}, links={"150": {"name": "points_at", "to": ["Item"]}}, other_links="free")
+assert land(S5f, setup("five-free", 1, free("refuse"))) == "done" and land(S5g, setup("five-free-w", 1, free("warn"))) == "done"
+o, _ = put(S5f, {"kind": "Open", "title": "o"}); g, _ = put(S5g, {"kind": "Open", "title": "g"})
+C.add("5 other links free: a code that is not listed goes to any kind", act(A, L, (o, it, 151)) == "done" and act(A, L, (o, other, 160)) == "done")
+r = act(A, L, (o, other, 150))
+C.add("5 other links free: a listed code is still checked", "link 150 to a Other" in r and act(A, L, (o, it, 150)) == "done", r)
+C.add("5 other links free, warn mode: a code that is not listed writes no shape.warn", act(A, L, (g, other, 151)) == "done" and warns(g) == [], warns(g))
+C.add("5 other links free, warn mode: a listed code to another kind writes one", act(A, L, (g, other, 150)) == "done" and warns(g) == [["link:150>Other"]], warns(g))
+for i, v in enumerate(("closed", True, None)):
+    r = land(scope("s5x%d" % i), setup("five-x%d" % i, 1, dict(free("warn"), other_links=v)))
+    C.add("5 other links are free or not there: %s is refused at landing" % J(v), "other_links is free" in r, r)
+
 # 6 · landing
 S6 = scope("s6")
 r = land(S6, setup("six", 1, K2("Bad", "warn", ["title"])))

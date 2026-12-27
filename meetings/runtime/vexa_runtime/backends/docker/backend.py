@@ -14,7 +14,13 @@ import time
 from typing import Optional
 from urllib.parse import quote
 
-from vexa_runtime.backends.docker.container import MANAGED_LABEL, WORKLOAD_ID_LABEL, create_body, docker_name
+from vexa_runtime.backends.docker.container import (
+    MANAGED_LABEL,
+    WORKLOAD_ID_LABEL,
+    create_body,
+    docker_name,
+    userns_profile,
+)
 from vexa_runtime.backends.docker.engine import Engine, socket_url
 from vexa_runtime.backends.docker.networks import in_stack_network, stack_networks
 from vexa_runtime.backends.port import WorkloadHandle
@@ -125,6 +131,12 @@ class DockerBackend:
             raise RuntimeError(f"container {name} exists and is not this runtime's workload {workload_id!r}; "
                                f"not replacing it")
         return bool((body.get("State") or {}).get("Running"))
+
+    def seccomp_profile_state(self, runnable: Runnable) -> str:
+        """Of a workload that may create user namespaces: whether ``create_body`` has the profile to give it."""
+        if not runnable.user_namespaces:
+            return "not configured"
+        return "configured" if userns_profile() else "unreadable"
 
     def find(self, workload_id: str) -> Optional[WorkloadHandle]:
         """Re-derive a live handle for a workload whose in-process handle was lost (restart): the

@@ -229,6 +229,39 @@ def test_a_refusal_after_the_lobby_is_not_respawned(world):
     assert repo._meetings[mid]["status"] == "failed"
 
 
+def _turned_away(sid, detail, **evidence):
+    """The bot's terminal for a knock that was answered with a no; `evidence` empty: it names no owner."""
+    ev = {"reason": "awaiting_admission_rejected", "source": "bot", "stage": "joining", "detail": detail, **evidence}
+    return _event(sid, "failed", exit_code=1, failure_stage="joining",
+                  completion_reason="awaiting_admission_rejected", reason=detail,
+                  **({"join_evidence": ev} if evidence else {}))
+
+
+@pytest.mark.parametrize("evidence", [{"attribution": "host_action"}, {}])
+def test_a_hosts_no_is_not_respawned_when_the_waiting_room_was_never_reported(world, evidence):
+    repo, runtime, client = world
+    mid, sid = _joining(world)
+    r = client.post(LIFECYCLE, json=_turned_away(sid, "Bot admission was rejected by meeting admin", **evidence))
+    assert r.status_code == 200 and "respawn" not in r.json(), r.text
+    assert repo._meetings[mid]["status"] == "failed"
+    assert _due(repo, runtime) == 0
+    assert len(runtime.specs) == 1
+
+
+@pytest.mark.parametrize("detail, evidence", [
+    ("google_meet_error_page: Google Meet showed an error page instead of the meeting", {}),
+    ("Google Meet refused the join: this meeting does not admit guests joining from a browser",
+     {"reason": "platform_join_refused"}),
+])
+def test_a_no_of_the_platforms_own_is_still_followed_by_a_signed_in_pod(world, detail, evidence):
+    repo, runtime, client = world
+    mid, sid = _joining(world)
+    r = client.post(LIFECYCLE, json=_turned_away(sid, detail, attribution="exogenous_platform", **evidence))
+    assert r.json().get("respawn") == "scheduled", r.text
+    assert repo._meetings[mid]["status"] == "joining"
+    assert _due(repo, runtime, after_s=0) == 1
+
+
 # ── stop between pods ───────────────────────────────────────────────────────────────────────────
 
 def test_stop_between_pods_ends_the_meeting_and_starts_nothing(world):

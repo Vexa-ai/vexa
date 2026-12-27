@@ -17,6 +17,12 @@ export const zoomNameInputSelector = '#input-for-name, #inputname, input[placeho
 //               Classic: <button id="joinBtn" class="btn btn-primary ... submit">Join</button>
 export const zoomJoinButtonSelector = 'button.preview-join-button, #joinBtn';
 
+// Passcode field of the pre-join, for a meeting whose link did not carry the passcode.
+export const zoomPasscodeInputSelector = '#input-for-pwd, input[placeholder*="passcode" i], input[placeholder*="password" i], input[type="password"]';
+
+// Zoom's captcha box (in the form from the start, hidden until Zoom asks) and Google's challenge window.
+export const zoomCaptchaSelector = '.CaptchaContainer, #recaptcha, iframe[src*="recaptcha"][src*="bframe"]';
+
 // Any of these on the page means the bot is still on the pre-join page, whatever else matches.
 export const zoomPreJoinMarkers = [
   zoomNameInputSelector,
@@ -98,9 +104,9 @@ export const zoomHoldHeadlineSelector = '#prompt h4, #prompt h3, #prompt h2';
 
 // ---- Sign-in required (host admits authenticated users only) ----
 // Case-insensitive substrings of the page text; the name field never renders on this page.
+export const zoomSignInToJoinText = 'sign in to join';
 export const zoomAuthRequiredTexts = [
-  'sign in to join this meeting',
-  'sign in to join',
+  zoomSignInToJoinText,
   'authentication is required',
   'only authenticated users can join',
   'this meeting requires authentication',
@@ -136,6 +142,17 @@ export const zoomLobbySentences = [
 // ---- Removal / end-of-meeting indicators ----
 // Modal: <div class="zm-modal-body-title">This meeting has been ended by host</div>
 export const zoomMeetingEndedModalSelector = '.zm-modal-body-title';
+// Zoom's own notices over the call, and where it shows what people write: the message list and each message.
+// removal.ts reads the texts below only in the first while the call stands, and never in the second.
+export const zoomNoticeSelectors = ['.zm-modal', '.ReactModal__Content', '[role="dialog"]', '[role="alertdialog"]'];
+export const zoomChatSelectors = [
+  '[aria-label="Chat Message List"]',
+  '.chat-virtuoso-wrapper',
+  '#chat-list-content',
+  '[class*="chat-list"]',
+  '[class*="chat-message-list"]',
+  '.new-chat-message__container',
+];
 export const zoomRemovalTexts = [
   'This meeting has been ended by host',
   'removed from the meeting',
@@ -146,22 +163,23 @@ export const zoomRemovalTexts = [
   'host ended the meeting',
 ];
 
-// ---- Post-Join anti-bot wall (RTMS-required) ----
-// Some meetings/accounts serve a hard anti-bot wall AFTER the bot clicks Join
+// ---- Post-Join anti-bot wall ----
+// Zoom may serve a hard anti-bot wall AFTER the bot clicks Join
 // (the admission phase), instead of the waiting room or the meeting:
 //   "We detected you may be a bot. Automated bots aren't allowed to join this
 //    meeting or webinar and must use Zoom RTMS. … Sign in to join" + reCAPTCHA.
-// Verified identical from datacenter AND residential IPs on the same meeting →
-// it is the meeting/account anti-bot setting, NOT IP reputation. The path the
-// wall points to (Zoom RTMS) is a server-side API, not a browser join, so the
-// honest outcome is to detect this, fail fast (reason: zoom_requires_rtms), and
-// route to RTMS — NOT to attempt evasion. Case-insensitive substring match.
+// It came from datacenter AND residential IPs on one meeting, so it is NOT IP
+// reputation; what else decides it is not known (admission.ts). The path the
+// wall points to (Zoom RTMS) is a server-side API that Vexa has no connection to,
+// so the honest outcome is to detect this and fail fast (reason:
+// zoom_requires_rtms), NOT to attempt evasion. Case-insensitive substring match.
+// "Sign in to join" is on the wall too, but alone it is a meeting that admits only
+// signed-in users (zoomAuthRequiredTexts), so it is not in this list.
 export const zoomBotBlockTexts = [
   "automated bots aren't allowed",
   "automated bots aren’t allowed", // curly apostrophe variant Zoom renders
   "must use Zoom RTMS",
   "detected you may be a bot",
-  "sign in to join",
 ];
 
 // ---- Leave dialog (after clicking Leave button) ----
@@ -170,4 +188,4 @@ export const zoomBotBlockTexts = [
 export const zoomLeaveConfirmSelector = 'button.leave-meeting-options__btn--danger';
 
 // Run inside the page as plain CSS; the validity check reads this list.
-export const browserContextSelectorArrays: string[] = ['zoomMicButtonSelectors'];
+export const browserContextSelectorArrays: string[] = ['zoomMicButtonSelectors', 'zoomNoticeSelectors', 'zoomChatSelectors'];

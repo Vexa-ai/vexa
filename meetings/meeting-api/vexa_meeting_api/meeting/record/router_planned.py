@@ -165,7 +165,7 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         x_user_id: Optional[str] = Header(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        receipt = await deletion.delete(user_id, meeting_id)
+        receipt = await deletion.delete(user_id, meeting_id, by_user=True)
         if receipt["kind"] == "deferred":
             return JSONResponse(status_code=202, content=scheduled_body(meeting_id, bot=receipt["bot"]))
         return Response(status_code=204)
@@ -205,15 +205,19 @@ def build_router(store: TranscriptStore, redis: RedisBus, deletion: MeetingDelet
         meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
+        named = meeting_id is not None
         meeting_id = await selected_row(store, user_id, platform, native_meeting_id, meeting_id, deleting=True)
         if meeting_id is None:
-            meeting_id = await resolve_owned_native(store, user_id, platform, native_meeting_id)
+            # The newest on the link. With others there it may be the next date of a series while an earlier one was
+            # meant, so calendar sync is not told to leave that date out.
+            rows = await store.find_owned_native_meetings(user_id, platform, native_meeting_id)
+            meeting_id, named = (rows[0]["id"], len(rows) == 1) if rows else (None, False)
         if meeting_id is None:
             raise HTTPException(
                 status_code=404,
                 detail=f"Meeting not found for platform {platform} and ID {native_meeting_id}",
             )
-        receipt = await deletion.delete(user_id, meeting_id)
+        receipt = await deletion.delete(user_id, meeting_id, by_user=named)
         if receipt["kind"] == "deferred":
             return JSONResponse(status_code=202, content={
                 **scheduled_body(meeting_id, bot=receipt["bot"]),

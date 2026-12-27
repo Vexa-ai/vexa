@@ -275,7 +275,7 @@ test("release-publish takes a stable version only", () => {
 });
 
 test("release-publish goes back to a released 0.12 version by name, and holds every other one to its checks", (t) => {
-  const body = extractRunBlock(publishYaml, "Gates, security and sign-off are green on the tagged commit");
+  const body = extractRunBlock(publishYaml, "The full run, security and sign-off are green on the tagged commit");
   const dir = mkdtempSync(join(tmpdir(), "release-publish-checks-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const stub = (name, text) => writeFileSync(join(dir, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });

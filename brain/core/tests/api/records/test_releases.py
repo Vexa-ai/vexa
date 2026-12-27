@@ -16,6 +16,7 @@ from core.api.records import releases
 from core.api.records import requests
 from core.api.request import context
 from core.api.request import errors
+from core.api.request import time_bound
 from core.tests import client
 from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
 
@@ -39,10 +40,10 @@ class Refused(psycopg.errors.CheckViolation):
 
 class Database:
     """answers core_apply, and the records it is said to have written"""
-    def __init__(s, wrote=(), refuses=None): s.wrote, s.refuses, s.asked, s.kept = list(wrote), refuses, None, None
+    def __init__(s, wrote=(), refuses=None): s.wrote, s.refuses, s.asked, s.kept = list(wrote), refuses, None, None; s.sent = []
 
     def execute(s, sql, args=()):
-        s.rows = []
+        s.rows = []; s.sent.append((sql, args, time_bound.most()))
         if "core_apply(" in sql:
             s.asked = args
             if s.refuses: raise s.refuses
@@ -79,6 +80,8 @@ got, db = ask({"releases": {}, "only": ["new"]}); C.add("releases is a list", go
 
 got, db = ask({"releases": LIST, "digest": "a" * 64})
 C.add("a digest is handed to the database, and what it wrote is kept", got == ANSWER and json.loads(db.asked[0]) == LIST and db.asked[1:] == ("a" * 64, None) and db.kept, (got, db.asked))
+C.add("it has its own bound, for a statement too, and the request has the ordinary one again after it", {m for _, _, m in db.sent} == {time_bound.RELEASE_MAX_S}
+      and "statement_timeout" in db.sent[0][0] and "core_apply(" in db.sent[1][0] and 0 <= (time_bound.RELEASE_MAX_S + 1) * 1000 - int(db.sent[0][1][0][:-2]) < 5000 and time_bound.most() == time_bound.TX_MAX_S, db.sent)
 got, db = ask({"releases": LIST, "only": ["new", "gains"]})
 C.add("the kinds of change that may happen are handed on", got == ANSWER and db.asked[1:] == (None, ["new", "gains"]) and db.kept, (got, db.asked))
 got, db = ask({"releases": LIST}, dry=True)
@@ -94,6 +97,7 @@ for constraint, reason in releases.REASONS.items():
 got, db = ask({"releases": LIST, "digest": "d" * 64}, db=Database(refuses=Refused("apply_changed_since", None)))
 C.add("changed since, refused before the database had looked: 409 with no answer beside it", got[:2] == (409, "changed_since"), got)
 got, db = ask({"releases": LIST, "only": ["new"]}, db=Database(refuses=Refused("some_rule", {})))
+C.add("...and the ordinary bound is back after a refusal", time_bound.most() == time_bound.TX_MAX_S)
 C.add("another refusal of the database is what it is at every door", got[:2] == (409, "refused"), got)
 
 node = "00000000-0000-4000-8000-00000000000a"

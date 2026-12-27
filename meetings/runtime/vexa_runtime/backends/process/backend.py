@@ -178,6 +178,10 @@ class ProcessBackend:
         records.keep(workload_id, proc.pid, runnable.annotations)
         return WorkloadHandle(id=workload_id, impl=proc)
 
+    def seccomp_profile_state(self, runnable: Runnable) -> str:
+        """A child runs under whatever profile the runtime's own container was started with."""
+        return "inherited"
+
     def find(self, workload_id: str) -> Optional[WorkloadHandle]:
         """The handle of a child a previous process of the runtime started, from its record; None
         when there is none. A child that has ended is found too, so its end is seen."""

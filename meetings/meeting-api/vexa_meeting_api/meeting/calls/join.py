@@ -15,10 +15,13 @@ from vexa_meeting_api.meeting.calls.errors import CallFull, CallRequestRefused, 
 from vexa_meeting_api.meeting.calls.invite import invite_holds, invite_secret, link_number
 from vexa_meeting_api.meeting.calls.limits import CallLimits
 from vexa_meeting_api.meeting.calls.livekit_tokens import participant_token
+from vexa_meeting_api.meeting.calls.one_writer import one_writer
 from vexa_meeting_api.meeting.calls.seat import IDENTITY_RE, account_identity, seat_for, seated_identity
 
 ROOM_RE = re.compile(r"^call-[0-9a-f]{12}$")
 NAME_MAX_LEN = 80
+#: The longest text read as a name at all: spaces and a guest's suffix may go from it, no more.
+NAME_READ_MAX = 4 * NAME_MAX_LEN
 #: What the call and the transcript add to the name of a person who is not signed in, so that a typed name is never
 #: taken for an account's.
 GUEST_SUFFIX = " (guest)"
@@ -30,8 +33,10 @@ async def link(calls: Calls, room: str, *, user_id: int, renew: bool) -> dict:
     """The call's link secret, for its owner. `renew` makes a new one; the one before opens nothing after that."""
     notice = await _owned(calls, room, user_id)
     if renew:
-        notice = {**notice, "link": link_number(notice) + 1}
-        await calls.rooms.update_metadata(room, notice)
+        async with one_writer(calls, room):
+            notice = await _owned(calls, room, user_id)    # again: the call may have ended since
+            notice = {**notice, "link": link_number(notice) + 1}
+            await calls.rooms.update_metadata(room, notice)
     return {"room": room, "invite": invite_secret(calls.config, room, link_number(notice))}
 
 
@@ -144,6 +149,8 @@ def _name(value: Any) -> str:
     """The name as typed: printable, single-spaced. The suffix that marks a guest is not the caller's to write."""
     if not isinstance(value, str):
         raise CallRequestRefused("'name' must be a text")
+    if len(value) > NAME_READ_MAX:
+        raise CallRequestRefused(f"'name' must have 1 to {NAME_MAX_LEN} characters")
     shown = " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())
     while shown.lower().endswith(GUEST_SUFFIX.strip()):
         shown = shown[: -len(GUEST_SUFFIX.strip())].rstrip()

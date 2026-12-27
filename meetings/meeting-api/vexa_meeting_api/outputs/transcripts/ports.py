@@ -21,7 +21,7 @@ from __future__ import annotations
 import copy
 import re
 from datetime import datetime
-from typing import Any, AsyncIterator, Callable, Optional, Protocol, runtime_checkable
+from typing import Any, AsyncIterator, Callable, Iterable, Optional, Protocol, runtime_checkable
 
 from vexa_meeting_api.outputs.transcripts.cursor import retracted_key
 
@@ -266,8 +266,9 @@ class TranscriptStore(Protocol):
     ) -> Optional[dict]:
         """The transcript document for ``(user, platform, native_id)`` — an api.v1
         ``TranscriptionResponse``-shaped dict (id, platform, status, start/end, segments[], …),
-        or ``None`` when the user owns no such meeting (the route maps ``None`` → 404). With
-        ``since``, ``segments`` holds only what changed at or after it (``cursor``)."""
+        or ``None`` when the user owns no such meeting (the route maps ``None`` → 404). Of several
+        meetings on the link: the one a bot is in, or else the newest. With ``since``, ``segments``
+        holds only what changed at or after it (``cursor``)."""
         ...
 
     async def get_transcript_by_id(
@@ -336,11 +337,13 @@ class TranscriptStore(Protocol):
 
     async def authorize_subscribe(
         self, user_id: int, platform: str, native_meeting_id: str,
-        member_workspaces: "Optional[set[str]]" = None,
+        member_workspaces: "Optional[set[str]]" = None, *, meeting_id: Optional[int] = None,
     ) -> Optional[int]:
         """Resolve ``(user, platform, native_id)`` → the internal ``meeting_id`` the caller may subscribe
         to, or ``None``. Two branches: OWNERSHIP (the caller owns the meeting) OR MEMBERSHIP (the meeting is
         bound — ``data.workspace_id`` — to a shared workspace in ``member_workspaces``, the caller's set).
+        Of several meetings on the link: the one a bot is in, or else the newest. With ``meeting_id``: that one
+        or ``None``, never another.
         The authorization boundary (``ws_authorize_subscribe``)."""
         ...
 
@@ -850,11 +853,22 @@ class TranscriptStore(Protocol):
         ...
 
     async def delete_planned_meeting(
-        self, user_id: int, meeting_id: int, *, account: bool = False
+        self, user_id: int, meeting_id: int, *, account: bool = False, by_user: bool = False
     ) -> Optional[bool]:
         """OWNER-scoped delete of a PLANNED (``idle``/``scheduled``) row. Returns ``True`` on
         delete, ``None`` when the user owns no such row (→ 404), ``False`` when the row is
-        FSM-owned (→ 409). An FSM row is never deletable from here."""
+        FSM-owned (→ 409). An FSM row is never deletable from here. ``by_user``: the person deleted it, so calendar
+        sync does not plan this date of its event again (``deleted_plan_dates``)."""
+        ...
+
+    async def deleted_plan_dates(self, user_id: int, calendar_id: Optional[str], uids: Iterable[str]) -> dict[str, str]:
+        """``{uid: date}`` of the events of one calendar whose plan the person deleted (``meeting/record/deleted_plans.py``).
+        Empty when that cannot be read: the calendar is followed, and the next pass that can read it retires what was
+        planned again meanwhile."""
+        ...
+
+    async def forget_deleted_plans(self, user_id: int) -> None:
+        """Remove what ``deleted_plan_dates`` reads of this person, for the account's delete."""
         ...
 
     async def prepare_completed_artifact_deletion(

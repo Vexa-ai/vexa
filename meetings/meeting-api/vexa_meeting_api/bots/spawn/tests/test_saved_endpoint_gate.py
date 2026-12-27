@@ -9,11 +9,14 @@ T3: neither the URL nor the token reaches the 503, logs, log_event fields or the
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -200,11 +203,36 @@ def test_a_new_token_is_a_new_pair(stub):
 def test_a_host_resolving_to_a_private_address_is_refused_without_a_connection(stub, monkeypatch):
     monkeypatch.setattr(saved_stt_probe, "resolver", lambda host: ["10.1.2.3"])
     dialled = []
-    monkeypatch.setattr(saved_stt_probe.httpx, "Client", lambda *a, **k: dialled.append(1))
+    monkeypatch.setattr(saved_stt_probe.httpx, "AsyncClient", lambda *a, **k: dialled.append(1))
     stub["saved"] = {"url": "http://stt.customer.example/v1", "token": TOKEN}
     r, repo = _spawn()
     assert r.status_code == 503 and "internal or private" in r.json()["detail"]
     assert dialled == [] and repo._meetings == {}
+
+
+def test_the_whole_check_has_one_time_limit_and_the_body_is_left(monkeypatch):
+    read = []
+
+    async def body():
+        read.append(1)
+        yield b"x"
+
+    async def answer(request):
+        await asyncio.sleep(answers_after)
+        return httpx.Response(200, content=body())
+
+    def verdict():
+        return asyncio.run(saved_stt_probe.probe_endpoint("https://stt.customer.example/v1", TOKEN))
+
+    monkeypatch.setattr(saved_stt_probe, "resolver", lambda host: ["93.184.216.34"])
+    monkeypatch.setattr(saved_stt_probe.outbound_url, "build_pinned_transport",
+                        lambda resolver=None: httpx.MockTransport(answer))
+    answers_after = 0
+    assert verdict() == {"ok": True, "kind": None, "status": 200} and read == []
+    answers_after = 5
+    monkeypatch.setattr(saved_stt_probe, "_MAX_TIMEOUT_S", 0.2)
+    started = time.monotonic()
+    assert verdict()["kind"] == "unreachable" and time.monotonic() - started < 2
 
 
 def test_a_redirect_is_not_followed(stub):

@@ -33,6 +33,7 @@ Tests in this folder that run the API's own code against a database:
 - `91_tool_own.py`: a declared tool ends, unends and edits only the caller's own node that it keyed.
 - `92_tool_repress_link.py`: a tool pressed again after a revoke keeps its existing `in` link instead of failing.
 - `93_tool_door.py`: `POST /v1/tool` runs a declared tool as the signed-in person, with the same answer as MCP, and refuses the rest.
+- `94_shared_tools.py`: a tool that gives rights is shared by no write, and a filing does not read what lies beside it.
 
 Tests of the API's own code alone, with no database:
 

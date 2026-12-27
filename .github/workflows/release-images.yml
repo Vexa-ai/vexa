@@ -1,7 +1,7 @@
 # One version tag, vX.Y.Z or vX.Y.Z-suffix, builds the images, proves them and opens the GitHub release.
 #
-#   checks         gates.yml, security.yml and sign-off.yml are green on this commit; until then nothing
-#                  is pushed to the registry
+#   checks         the full run (the commit status `full-run`), security.yml and sign-off.yml are green on this
+#                  commit; until then nothing is pushed to the registry
 #   preflight      credentials, one version everywhere, the build plan, the Helm chart pinned to it
 #                  a version tag that another image already has stops the run; this commit's own image is kept,
 #                  so that a run that stopped can be finished
@@ -56,18 +56,19 @@ env:
   PULL_MIRROR: mirror.gcr.io
 
 jobs:
-  # These workflows run on the same tag beside this one and do not wait for it.
+  # The two workflows run on the same tag beside this one and do not wait for it; the full run is on the commit before.
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 125
     permissions:
       contents: read
       actions: read
+      statuses: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22 }
-      - name: Gates, security and sign-off are green on this commit
+      - name: The full run, security and sign-off are green on this commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -1252,6 +1253,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      statuses: read
       id-token: write
       attestations: write
     uses: ./.github/workflows/release-verify.yml

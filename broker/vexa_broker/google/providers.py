@@ -56,7 +56,7 @@ def _kept(o: dict, result: dict, refresh, unechoed, ceiling, widened) -> dict:
     if result.get("refresh_token") is not None and not isinstance(result["refresh_token"], str):
         raise ValueError("refresh_token")
     return {"access_token": access, "refresh_token": result.get("refresh_token") or refresh,
-            "expires_at": time.time() + max(0, int(result.get("expires_in", 0))),
+            "expires_at": time.time() + max(0, int(result.get("expires_in", o.get("lifetime", 0)))),
             "scope": result.get("scope", "")}
 
 

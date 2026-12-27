@@ -991,6 +991,24 @@ def test_the_closed_vocabularies_match_the_lifecycle_enums():
     assert system.BOT_OUTCOMES == {"never_admitted", "failed", "served"}
 
 
+@pytest.mark.parametrize("evidence, told", [
+    ({"reason": "platform_join_refused", "detail": "zoom_requires_rtms: private words"}, "platform_join_refused"),
+    ({"reason": "awaiting_admission_rejected", "detail": "private words"}, "awaiting_admission_rejected"),
+    ("platform_join_refused", "awaiting_admission_rejected"),
+    (None, "awaiting_admission_rejected"),
+])
+def test_a_named_target_is_told_a_platforms_refusal_from_a_persons(evidence, told):
+    envelope = _rich_envelope("bot.failed")
+    meeting = envelope["data"]["meeting"]
+    meeting["completion_reason"] = "awaiting_admission_rejected"
+    meeting["data"]["join_evidence"] = evidence
+    projected = minimal_terminal_envelope(envelope)
+    assert projected["data"]["meeting"]["completion_reason"] == told
+    assert "private words" not in json.dumps(projected)
+    assert minimal_terminal_envelope(projected) == projected
+    assert meeting["completion_reason"] == "awaiting_admission_rejected"   # what everybody else gets
+
+
 def test_bad_timestamps_and_counts_are_null():
     envelope = _rich_envelope()
     meeting = envelope["data"]["meeting"]

@@ -1,6 +1,6 @@
 import { AdmissionError } from '../shared/admission';
 import { Page } from "playwright";
-import { log, callAwaitingAdmissionCallback, callBlockedCallback, joinPolicy } from "../_host";
+import { log, callAwaitingAdmissionCallback, joinPolicy } from "../_host";
 import { BotConfig } from "../_host";
 import { checkEscalation, triggerEscalation, getEscalationExtensionMs } from "../shared/escalation";
 import {
@@ -13,24 +13,29 @@ import {
   zoomWaitingRoomTexts,
   zoomRemovalTexts,
   zoomBotBlockTexts,
+  zoomSignInToJoinText,
 } from "./selectors";
+
+/** What a run says that Zoom's anti-bot wall ended. The caller reads it, so it names nobody who did not refuse and no way in
+ *  that Vexa does not have. The code in it is what the evidence of the join is sorted by. */
+export const ZOOM_BOT_WALL_MESSAGE =
+  '[Zoom Web] zoom_requires_rtms: Zoom refused the bot because it is automated; nobody in the meeting was asked to let it in';
 
 /**
  * Detect Zoom's post-Join anti-bot wall.
  *
- * After the bot clicks Join, meetings/accounts with the RTMS-required anti-bot
- * setting serve an admission-phase wall instead of the waiting room or the
- * meeting:
+ * After the bot clicks Join, Zoom may serve an admission-phase wall instead of
+ * the waiting room or the meeting:
  *   "We detected you may be a bot. Automated bots aren't allowed to join this
  *    meeting or webinar and must use Zoom RTMS. … Sign in to join" + reCAPTCHA.
  *
- * This is NOT IP reputation — verified identical from a datacenter IP and a
- * residential IP on the same meeting, so it is keyed to the meeting/account.
- * The sanctioned path the wall itself points to is Zoom RTMS (Realtime Media
- * Streams), which is a server-side API, not a browser join — so there is no
- * honest in-browser way past it. We detect it and FAIL FAST with a structured
- * reason (`zoom_requires_rtms`) so the host stops polling "waiting for
- * admission" forever and can route to RTMS.
+ * It came from a datacenter IP and from a residential one on the same meeting,
+ * so it is NOT IP reputation. It is not a setting of the meeting alone either:
+ * of two bots sent to one meeting, one got the wall and the other came in.
+ * The path the wall itself points to is Zoom RTMS (Realtime Media Streams), a
+ * server-side API that Vexa has no connection to — so there is no honest
+ * in-browser way past it. We detect it and FAIL FAST with a structured reason
+ * (`zoom_requires_rtms`) instead of polling "waiting for admission" forever.
  *
  * Case-insensitive substring scan of the live page text against the known wall
  * phrases (selectors.ts: zoomBotBlockTexts). Returns the matched phrase, or null.
@@ -38,7 +43,7 @@ import {
 async function detectZoomBotBlock(page: Page): Promise<string | null> {
   try {
     return await page.evaluate((phrases: string[]) => {
-      const body = (document.body?.innerText || '').toLowerCase();
+      const body = (document.body?.innerText || '').replace(/\s+/g, ' ').toLowerCase();
       for (const p of phrases) {
         if (body.includes(p.toLowerCase())) return p;
       }
@@ -46,6 +51,16 @@ async function detectZoomBotBlock(page: Page): Promise<string | null> {
     }, zoomBotBlockTexts);
   } catch {
     return null;
+  }
+}
+
+/** Does the page ask the bot to sign in, with none of the anti-bot wall's own words beside it? */
+async function showsSignInOnly(page: Page): Promise<boolean> {
+  try {
+    return await page.evaluate((phrase: string) =>
+      (document.body?.innerText || '').replace(/\s+/g, ' ').toLowerCase().includes(phrase), zoomSignInToJoinText);
+  } catch {
+    return false;
   }
 }
 
@@ -167,20 +182,17 @@ export async function waitForZoomMeetingAdmission(
     return true;
   }
 
-  // Terminal anti-bot wall: Zoom serves the "must use Zoom RTMS" / "automated
-  // bots aren't allowed" wall in the admission phase for RTMS-required
-  // meetings/accounts. It renders immediately after Join, so check before the
+  // Terminal anti-bot wall ("automated bots aren't allowed"), served in the
+  // admission phase. It renders immediately after Join, so check before the
   // poll loop and fail fast — otherwise the bot loops "waiting for admission"
   // forever (the wall never becomes the waiting room or the meeting).
   {
     const wall = await detectZoomBotBlock(page);
     if (wall) {
-      log(`[Zoom Web] 🚫 Anti-bot wall detected (matched: "${wall}") — this meeting requires Zoom RTMS; bots cannot join via the web client. Failing fast.`);
-      await callBlockedCallback(botConfig, 'zoom_requires_rtms', { matched: wall, phase: 'pre_admission_poll' });
-      // PERMANENT platform verdict: Zoom itself refuses browser bots here — a re-spawn hits the
-      // same wall. `denial` is the closest sealed outcome (a distinct `blocked` CompletionReason
-      // needs a contract change).
-      throw new AdmissionError('denial', '[Zoom Web] zoom_requires_rtms: meeting/account blocks automated browser joins and requires Zoom RTMS (Realtime Media Streams); route to the RTMS path');
+      log(`[Zoom Web] 🚫 Anti-bot wall detected (matched: "${wall}") — Zoom does not let the bot in. Failing fast.`);
+      // Zoom's own verdict on this bot: knocking again at once is no way past it, so the run is over. It is not
+      // reported as `blocked` first: nobody can help it.
+      throw new AdmissionError('denial', ZOOM_BOT_WALL_MESSAGE);
     }
   }
 
@@ -199,6 +211,7 @@ export async function waitForZoomMeetingAdmission(
   const startTime = Date.now();
   const pollInterval = joinPolicy().zoom.admissionPollMs;
   let unknownStateDuration = 0;
+  let signInOnlyReads = 0;
   const effectiveTimeout = () => timeoutMs + getEscalationExtensionMs();
 
   while (Date.now() - startTime < effectiveTimeout()) {
@@ -211,12 +224,11 @@ export async function waitForZoomMeetingAdmission(
 
     // Anti-bot wall can also appear a beat after Join (the reCAPTCHA frame and
     // wall text stream in just after the page transition). Re-scan each poll so
-    // we transition to terminal `blocked` instead of accruing unknown-state time.
+    // we end the run instead of accruing unknown-state time.
     const wall = await detectZoomBotBlock(page);
     if (wall) {
-      log(`[Zoom Web] 🚫 Anti-bot wall detected during poll (matched: "${wall}") — requires Zoom RTMS. Failing fast.`);
-      await callBlockedCallback(botConfig, 'zoom_requires_rtms', { matched: wall, phase: 'admission_poll' });
-      throw new AdmissionError('denial', '[Zoom Web] zoom_requires_rtms: meeting/account blocks automated browser joins and requires Zoom RTMS (Realtime Media Streams); route to the RTMS path');
+      log(`[Zoom Web] 🚫 Anti-bot wall detected during poll (matched: "${wall}") — Zoom does not let the bot in. Failing fast.`);
+      throw new AdmissionError('denial', ZOOM_BOT_WALL_MESSAGE);
     }
 
     if (await isAdmitted(page)) {
@@ -230,6 +242,14 @@ export async function waitForZoomMeetingAdmission(
       unknownStateDuration += pollInterval;
     } else {
       unknownStateDuration = 0;
+    }
+
+    // "Sign in to join" without the wall's own words: the meeting admits only signed-in users. Two reads in a row,
+    // since the wall's text may still be coming in around it. Only for a guest: a signed-in bot that ended so would have
+    // its saved account marked as signed out, which this page does not prove.
+    signInOnlyReads = !botConfig.authenticated && !inWaitingNow && (await showsSignInOnly(page)) ? signInOnlyReads + 1 : 0;
+    if (signInOnlyReads >= 2) {
+      throw new AdmissionError('auth_session_missing', '[Zoom Web] auth_required: Zoom asks the bot to sign in; this meeting lets in only signed-in Zoom users');
     }
 
     // Escalation check

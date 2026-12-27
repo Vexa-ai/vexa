@@ -37,7 +37,7 @@ _prev_blks = None           # (blks_hit, blks_read) at the previous page read, f
 
 def call_name(m, p):
     """method + path -> a fixed call name (never an id or a query)"""
-    if p == "/mcp": return "mcp"
+    if p in ("/mcp", "/mcp/"): return "mcp"
     if p == "/ops/counters": return "ops counters"
     if p in ("/healthz", "/readyz"): return "health"
     v = re.match(r"^/v\d+(/.*)?$", p)
@@ -47,7 +47,8 @@ def call_name(m, p):
     names = {("GET", "whoami"): "whoami", ("GET", "count"): "count", ("POST", "fact"): "add fact", ("POST", "batch"): "batch",
              ("POST", "link"): "put link", ("DELETE", "link"): "end link", ("GET", "search"): "search", ("GET", "walk"): "walk",
              ("GET", "stream"): "stream", ("POST", "claim"): "claim", ("POST", "done"): "done", ("POST", "sign"): "sign",
-             ("POST", "erase"): "erase", ("GET", "health"): "health", ("POST", "tool"): "tool"}
+             ("POST", "erase"): "erase", ("GET", "health"): "health", ("POST", "tool"): "tool", ("GET", "find"): "find", ("GET", "nodes"): "get nodes",
+             ("GET", "sum"): "sum", ("POST", "apply"): "apply"}
     if c == "node": return "get revision" if m == "GET" and n == 4 else {"GET": "get node", "POST": "put node", "PUT": "edit node"}.get(m, "other")
     if c == "bytes": return "get bytes" if m == "GET" else "put bytes" if m in ("PUT", "POST") else "other"
     return names.get((m, c), "other")

@@ -56,22 +56,27 @@ def _spec() -> Tuple[dict, float, float]:
     return probe["http"], min(float(probe.get("timeout_s", 15)), _MAX_TIMEOUT_S), float(probe.get("ttl_s", 900))
 
 
-def probe_endpoint(url: str, token: str, model: str = DEFAULT_MODEL) -> dict:
-    """Blocking, never raises. ``{"ok", "kind", "status"}``."""
-    http, timeout, _ = _spec()
-    try:
-        outbound_url.validate_url(url, resolver, what="url", resolve=True)
-    except outbound_url.SSRFError as exc:
-        kind = "unreachable" if "could not be resolved" in str(exc) else "internal_address"
-        return {"ok": False, "kind": kind, "status": None}
+async def _status(url: str, token: str, model: str, path: str, timeout: float) -> int:
+    """The status the endpoint answers to a second of audio. The body of the answer is not read."""
+    await outbound_url.validate_url_async(url, resolver, what="url")
     content_type, body = audio_probe_body(model)
     headers = {"Content-Type": content_type, IDEMPOTENCY_HEADER: new_idempotency_key()}
     if (token or "").strip():
         headers["Authorization"] = f"Bearer {token.strip()}"
+    transport = outbound_url.build_pinned_transport(resolver=resolver)
+    async with httpx.AsyncClient(transport=transport, follow_redirects=False, timeout=timeout) as client:
+        async with client.stream("POST", probe_url(url, path), content=body, headers=headers) as answer:
+            return answer.status_code
+
+
+async def probe_endpoint(url: str, token: str, model: str = DEFAULT_MODEL) -> dict:
+    """``{"ok", "kind", "status"}``, never raises. The whole check, the lookup of the host included, has the
+    timeout of ``_spec``."""
+    http, timeout, _ = _spec()
     try:
-        transport = outbound_url.build_pinned_sync_transport(resolver=resolver)
-        with httpx.Client(transport=transport, follow_redirects=False, timeout=timeout) as client:
-            status = client.post(probe_url(url, http["path"]), content=body, headers=headers).status_code
+        status = await asyncio.wait_for(_status(url, token, model, http["path"], timeout), timeout)
+    except outbound_url.HostUnresolvedError:
+        return {"ok": False, "kind": "unreachable", "status": None}
     except outbound_url.SSRFError:
         return {"ok": False, "kind": "internal_address", "status": None}
     except Exception:  # noqa: BLE001 — the text may carry the URL; discarded
@@ -104,7 +109,7 @@ async def verdict(url: str, token: str, model: Optional[str] = None) -> dict:
     hit = _cache.get(key)
     if hit is not None and _now() - hit[0] < hit[1]:
         return hit[2]
-    result = await asyncio.to_thread(_probe, url, token or "", model)
+    result = await _probe(url, token or "", model)
     _, _, ok_ttl = _spec()
     ttl = FAULT_TTL_S if result.get("kind") in FAULT_KINDS else ok_ttl
     if len(_cache) >= _CACHE_MAX:

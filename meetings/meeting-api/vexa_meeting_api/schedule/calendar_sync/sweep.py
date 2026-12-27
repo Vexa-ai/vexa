@@ -48,6 +48,6 @@ async def sync_all_users(store: Any, redis_client: Any, *, identity_url: str, in
             if stamps:
                 await store_stamp(redis_client, user_id, aggregate_stamps(stamps))
 
-    # One pinned client for the whole run: every fetch shares its connection pool.
+    # One pinned client for the whole run: the operator's allowance is read once.
     async with build_ics_client() as client:
         await asyncio.gather(*(one_user(user_id, configs, client) for user_id, configs in by_user.items()))

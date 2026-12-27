@@ -28,6 +28,17 @@ It is not the worker (`core/api/runs/worker.py`): the worker runs automations by
 | `tasks.py` | a package's task, started by the person's signed request |
 | `assignment.py` | what a task may read and write; each write is read back after the commit |
 
+## When a task's model errs
+
+A task has nobody to ask, so the loop answers the model itself:
+
+- a call that came to nothing (no such tool, no answer, an answer over 16,000 characters, a write to a record it has not read, a wrong
+  receipt) goes back to it with what it may do. Nothing was saved. The thirteenth such call stops the task;
+- a turn that ends before the receipt is saved is asked to go on, twice at most.
+
+What the person may not do stays refused, and a change that cannot be read back stops the task. Each stop has a code of its own, in the
+log and on the job, with a sentence for the person and what the model cost (`tasks.py`, `STOPPED`). Neither holds the text of a record.
+
 ## Settings
 
 | Name | Default | What it does |

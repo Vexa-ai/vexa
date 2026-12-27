@@ -80,16 +80,16 @@ def node_owner(reader, tid, d, want_body=False):
 
 
 def door_body(raw, stream):
-    """the door's body -> (call, args, node, after, press) or a refusal text. press: the caller's one id for one press (a uuid), so a re-sent
+    """the door's body -> (call, args, node, after, press, its `expect` if any: calls.expected) or a refusal text. press: the caller's one id for one press (a uuid), so a re-sent
     request is the same call (broker.door_request); a stream call has none"""
     try: b = json.loads(raw) if raw else {}
     except ValueError: return "body is not JSON"
-    if not isinstance(b, dict) or set(b) - {"call", "args", "node"} - ({"after"} if stream else {"press"}): return "the body is {call, args, node}"
+    if not isinstance(b, dict) or set(b) - {"call", "args", "node", "expect"} - ({"after"} if stream else {"press"}): return "the body is {call, args, node}"
     why = door_refusal(b, stream)
     if why: return why
     a = b.get("args") if b.get("args") is not None else {}
     af, pr = b.get("after"), b.get("press")
-    return b["call"], a, b.get("node"), af, (pr.lower() if pr else None)
+    return b["call"], a, b.get("node"), af, (pr.lower() if pr else None), {k: b[k] for k in ("expect",) if k in b}
 
 
 def door(h, m, p, conn, stream):
@@ -104,8 +104,9 @@ def door(h, m, p, conn, stream):
     if n > calls.BODY_CAP: h.close_connection = True; return h.send(413, {"error": "too large"}, headers=[("Connection", "close")])
     got = door_body(h.rfile.read(n) if n else b"", stream)
     if isinstance(got, str): return h.send(400, {"error": got})
-    call, args, tid, after, press = got
+    call, args, tid, after, press, page = got
     me = ds[0]
+    calls.expected(page, me)
     if tid is None: owner = me
     else:
         got = node_owner(me, tid, d, want_body=True)

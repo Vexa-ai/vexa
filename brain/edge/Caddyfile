@@ -1,9 +1,10 @@
 # The front door of the brain. Everything that decides is in this file and in hosts/, and both are in the image.
 # A deployment gives only names and addresses, as variables; README.md lists them. A wrong switch stops the start.
 
-# What each switch means: `on` and `off` for the two optional hosts, `public` and `local` for certificates.
+# What each switch means: `on` and `off` for the optional hosts, `public` and `local` for certificates.
 import hosts/confirm.caddy
 import hosts/published.caddy
+import hosts/pages.caddy
 
 (certificates_public) {
 }
@@ -103,3 +104,4 @@ import hosts/published.caddy
 import hosts/brain.caddy
 import confirm_{$EDGE_CONFIRM:off}
 import published_{$EDGE_PUBLISHED:off}
+import pages_{$EDGE_PAGES:off}

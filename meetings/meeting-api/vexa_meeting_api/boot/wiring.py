@@ -27,6 +27,7 @@ from vexa_meeting_api.bots.workloads.http import HttpRuntimeClient, runtime_call
 from vexa_meeting_api.events import webhooks
 from vexa_meeting_api.health import PipelineWatch
 from vexa_meeting_api.machinery.infra.db import build_engine, database_probe
+from vexa_meeting_api.machinery.infra.single_flight import PgTransactionLock
 from vexa_meeting_api.machinery.read_log import ReadLog, RedisStreams
 from vexa_meeting_api.machinery.read_log.sql import SqlReadRows
 from vexa_meeting_api.meeting.calls import Calls
@@ -116,7 +117,7 @@ def build_production_app(settings: Optional[Settings] = None):
         jitsi_rooms=official.jitsi_rooms,
         jitsi_servers=official.jitsi_servers,
         jitsi_start_room=official.jitsi_start_room,
-        calls=Calls.from_env(),
+        calls=Calls.from_env(PgTransactionLock(session_factory)),
         bot_accounts=bot_accounts,
         pipeline_watch=watch,
         database_answers=database_probe(stores.database_url, serves_when=HOLD_TABLES_READABLE),

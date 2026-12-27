@@ -213,6 +213,11 @@ confirm:                  # chart 0.2.13: the confirm origin (core confirm.py): 
   port: 8082              # its own port: never api.port or webapp.port
   host: ""                # REQUIRED when on: one lowercase DNS name, not edge.host (e.g. confirm.brain.example.com); the origin is https://<host>
   sessionKey: {name: "", key: "key"}   # REQUIRED when on: its own Secret (32+ random bytes), never the main origin's session key
+pages:                    # chart 0.2.47: each page a person makes is shown at an address of its own, <id>.<host>
+  enabled: false          # on: the API tells the panel of these addresses and, with edge on, brain-edge serves them. Needs webapp
+  host: ""                # REQUIRED when on: one lowercase DNS name of another site than the panel's (e.g. pages.example.net); *.<host> points at the edge
+  certificate: {name: "", crt: tls.crt, key: tls.key}   # REQUIRED with edge on, but for edge.localCerts: the Secret with the one certificate for
+                          # *.<host>. The edge reads it when it starts: restart the edge after a renewal
 networkPolicy:            # off by default; on in production (values-production-shared.yaml)
   enabled: false
   apiIngressFrom: []      # NetworkPolicy peers allowed to reach brain-api (namespaceSelector / podSelector entries); empty = nothing

@@ -1,14 +1,20 @@
 import { Page } from "playwright";
 import { log } from "../_host";
-import { teamsRemovalIndicators } from "./selectors";
+import { noticeSelector } from "../shared/notice";
+import { teamsCallControlsSelector, teamsChatSelectors, teamsRemovalIndicators } from "./selectors";
+
+/** Reads in a row that must show the removal, so that text on its way in or out of the page is not one. */
+const REMOVAL_READS = 2;
 
 // Function to check if bot has been removed from the meeting
 export async function checkForTeamsRemoval(page: Page): Promise<boolean> {
   try {
+    const inCall = await page.locator(teamsCallControlsSelector).first().isVisible().catch(() => false);
+    const notice = page.locator(noticeSelector(teamsChatSelectors, inCall));
     // Check for removal indicators
     for (const selector of teamsRemovalIndicators) {
       try {
-        const element = await page.locator(selector).first();
+        const element = page.locator(selector).and(notice).first();
         if (await element.isVisible()) {
           log(`🚨 Teams removal detected: Found removal indicator "${selector}"`);
           return true;
@@ -29,11 +35,12 @@ export async function checkForTeamsRemoval(page: Page): Promise<boolean> {
 export function startTeamsRemovalMonitor(page: Page, onRemoval?: () => void | Promise<void>): () => void {
   log("Starting periodic Teams removal monitoring...");
   let removalDetected = false;
+  let consecutiveHits = 0;
 
   const removalCheckInterval = setInterval(async () => {
     try {
-      const isRemoved = await checkForTeamsRemoval(page);
-      if (isRemoved && !removalDetected) {
+      consecutiveHits = (await checkForTeamsRemoval(page)) ? consecutiveHits + 1 : 0;
+      if (consecutiveHits >= REMOVAL_READS && !removalDetected) {
         removalDetected = true; // Prevent duplicate detection
         log("🚨 Teams removal detected from Node.js side. Initiating graceful shutdown...");
         clearInterval(removalCheckInterval);

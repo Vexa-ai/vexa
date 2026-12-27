@@ -17,6 +17,7 @@ from .ports import Answer, Brain, NoAnswer, Refused
 
 # more of a kind's records than this would not fit: refused until the kind is named with --accept-misfits
 MOST_MISFITS = 0.10
+PASSED_BY = "passed by"      # the stage of a record that does not fit and stays as it is: an erase left it, and nobody may change it
 UNKNOWN = "it is not known whether this was written: put try before the same command to see whether anything is left to do"
 
 
@@ -74,21 +75,28 @@ def looked_after(brain, changes, second) -> Answer:
     """The first answer was lost, and `second` came instead of one to the same request. A refusal is no proof by itself: it is also what
     the brain says while the first is being written, since it has changed by then. So the brain is looked at. When nothing is left to
     do, the write was done. When only records that do not fit are left to move on, nobody knows: a write that was done moves them one
-    stage and leaves them the next. Otherwise a refusal stands, and without one nobody knows, which is what is said, too, when that
-    look has no answer."""
+    stage and leaves them the next. One that is passed by never moves, so it leaves no doubt. Otherwise a refusal stands, and without one
+    nobody knows, which is what is said, too, when that look has no answer."""
     try:
         now = look(brain, changes)
     except (NoAnswer, Refused, SystemExit):
         raise NoAnswer(UNKNOWN) from second
     left = now.changes or now.access or now.in_the_way
-    if not (left or now.marked):
+    if not (left or does_something(now)):
         return replace(now, late=True)
     if left and isinstance(second, Refused):
         raise second
     raise NoAnswer(UNKNOWN) from second
 
 
+def does_something(answer: Answer) -> bool:
+    """Whether anything would change, or did: a record that is passed by stays as it was"""
+    return bool(answer.changes or answer.access or any(one["stage"] != PASSED_BY for one in answer.marked))
+
+
 def too_many_misfits(answer: Answer, accepted=()) -> list[str]:
-    """The kinds of which more than MOST_MISFITS of the records people have would not fit, but for those accepted by name. The brain
-    itself refuses only for a kind that refuses misfits."""
+    """The kinds of which more than MOST_MISFITS of the records people have would not fit, but for those accepted by name. All that do not
+    fit count, those passed by too, and none when nothing would change: the brain stops a write in one call by the same measure."""
+    if not does_something(answer):
+        return []
     return sorted(f["kind"] for f in answer.fit if f["misfits"] > MOST_MISFITS * f["records"] and f["kind"] not in accepted)

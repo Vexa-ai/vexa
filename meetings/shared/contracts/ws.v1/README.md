@@ -24,6 +24,14 @@ SDKs, and any client build against.
   (`POST /ws/authorize-subscribe`): you only receive meetings your key may read (its own, a meeting
   bound to a workspace it belongs to, a meeting shared with it). Any valid key may subscribe: one
   key sends bots and reads what it owns, and ownership, workspace and share checks are the boundary.
+  Subscribing again to the same meeting link on an open socket moves the stream to the meeting that link
+  names now, so a client can follow the next call on a link it already holds.
+  With `meeting_id` beside the link, the stream is of that meeting and never of another on the same link: it is
+  opened or refused, the re-check asks for the same meeting, and the ack repeats `meeting_id`. A gateway before
+  1.0.1 ignores the field, and its ack carries no `meeting_id`: a client that must have that one meeting checks the ack.
+- **Account status:** a socket gets the `meeting.status` frames of every meeting of the key's account and of its
+  workspaces without a subscribe. `account_status: false` on a `SubscribeRequest` ends that for the life of the socket:
+  from its ack on, only frames of subscribed meetings come. No other value is taken.
 - **Streams:** `streams` on a `SubscribeRequest` is optional. Absent means `["transcript"]`, the one there
   is: the transcript, the bot's status and chat. Any other name, or an empty list, is answered with
   `invalid_subscribe_payload` and subscribes nothing; the socket stays open. `signals`, a stream 0.14 had, was
@@ -37,6 +45,8 @@ SDKs, and any client build against.
   channels, and a key that no longer resolves gets `invalid_api_key` and close `4401`. A failed
   authorize hop is retried on the next tick; two failures in a row stop the per-meeting
   subscriptions with `authorization_call_failed` (fail closed), and the client may subscribe again.
+  `subscription_revoked` also ends the stream of a meeting whose link names another one by then, as when
+  the call is over and the next is planned; subscribe again to follow the one the link names.
 - **Server → client (control):** `Subscribed` `{type:"subscribed", meetings:[…]}`, `Unsubscribed`,
   and `Error` `{type:"error", error:<code>, details?}`. `error` is a fixed code (a formal `enum` in
   the schema). Control/auth codes: `missing_api_key`, `invalid_json`, `invalid_subscribe_payload`,
@@ -81,3 +91,6 @@ See [What changed in 0.13.4: auth](https://docs.vexa.ai/changes-0-13-4-auth).
 
 **Re-sealed in place in 0.15.** The transcript signals went with the service that wrote them: `MeetingSignals` and the
 `signals` stream name. A client that never named `signals` sees no change.
+
+**Re-sealed in place in 1.0.1.** `meeting_id` on a meeting of a subscribe, and on its ack; `account_status` on a
+subscribe. A client that sends neither sees no change.

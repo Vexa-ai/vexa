@@ -110,6 +110,13 @@ class Say(unittest.TestCase):
         gone = {"package": "Starter", "key": RECORD, "change": "gone"}
         self.assertIn('- Starter: "add" (Tool %s)' % RECORD, said(brain=brain, changes=(gone,)))
 
+    def test_a_record_that_others_filed_is_named_where_the_brain_has_only_its_id(self):
+        brain = Brain(**{RECORD: {"kind": "Tool", "name": "add"}})
+        filed = [{"package": "Starter", "key": key, "change": "changed"} for key in (RECORD, GROUP, "note:1")]
+        self.assertEqual(said(brain=brain, changes=filed).splitlines(), ['~ Starter: "add" (Tool %s)' % RECORD, "~ Starter: the operators' group", "~ Starter: note:1"])
+        hidden = "~ Starter: a record that this sign-in may not see (%s)" % PERSON
+        self.assertIn(hidden, said(brain=brain, changes=({"package": "Starter", "key": PERSON, "change": "changed"},)))
+
     def test_nobody_is_asked_when_there_is_nobody_to_name(self):
         self.assertIn("+ Starter: type:Deal", said(brain=mock.Mock(own=self.fail, called=self.fail), changes=(new("type:Deal"),)))
 

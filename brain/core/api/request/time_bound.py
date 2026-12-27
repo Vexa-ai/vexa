@@ -1,5 +1,6 @@
 """Requests under way and the time each may take; a request past its bound is ended."""
 
+import contextlib
 import os
 import threading
 import time
@@ -14,11 +15,14 @@ from core.api.request import errors
 # Inside a request the bound runs from the request's arrival (route() sets AGENT.t0) and covers the wait for the pool too
 # (Slot); a request that waits on purpose (a stream's wait, a feed) gives each of its transactions the whole bound (long_lived()).
 TX_MAX_S = float(os.environ.get("BRAIN_TX_MAX_S", "30"))
-_open = {}; _open_lk = threading.Lock()  # type: ignore[var-annotated]
+# One request may take longer: a release of packages, looked at or put in force (records/releases.py). It is the operator's, and the
+# database runs one at a time. What is in front of the API waits longer than this for its answer (60 s in edge/hosts/brain.caddy), so none is written unsaid.
+RELEASE_MAX_S = 55.0
+_open = {}; _open_lk = threading.Lock()  # type: ignore[var-annotated]   # {connection: when its transaction's bound ends}
 def _watchdog():
     while True:
         time.sleep(0.1); now = time.monotonic()
-        with _open_lk: late = [c for c, t0 in _open.items() if now - t0 > TX_MAX_S]
+        with _open_lk: late = [c for c, end in _open.items() if now > end]
         for c in late:
             try: c.cancel_safe(timeout=1)
             except Exception: pass
@@ -30,9 +34,29 @@ def arrival():
     return getattr(context.AGENT, "t0", None) or time.monotonic()
 
 
+def most():
+    """the current request's bound in seconds: TX_MAX_S, but inside longer()"""
+    return getattr(context.AGENT, "most_s", None) or TX_MAX_S
+
+
+@contextlib.contextmanager
+def longer(seconds):
+    """what this request does in here has `seconds` from its arrival, and nothing after it or on another thread has. One statement may
+    take as long only where its transaction says so (statement_ms)"""
+    context.AGENT.most_s = seconds
+    try: yield
+    finally: context.AGENT.most_s = None
+
+
 def left():
-    """seconds left of the current request's bound: TX_MAX_S from its arrival"""
-    return TX_MAX_S - (time.monotonic() - arrival())
+    """seconds left of the current request's bound: most() from its arrival"""
+    return most() - (time.monotonic() - arrival())
+
+
+def statement_ms():
+    """statement_timeout for a transaction in longer(): what is left of the bound and 1 s, so that the watchdog ends it, and the
+    database does when no cancel gets there"""
+    return "%dms" % max(1, int((left() + 1.0) * 1000))
 
 
 def long_lived():

@@ -1,7 +1,7 @@
 """The tools a caller is offered, found from the setups, are the ones a search of every record's text finds.
   1 for each caller of a brain with setups landed on people, on groups and on all, in several versions, by an operator and by others, with
     tools shared, hidden and ended: the same tools with the same marks, through core_declared and core_landed_tools;
-  2 core_tools_moved says yes wherever the search of the text did, for every write of that history;
+  2 core_tools_moved answers as the search made again for each grant did, for every write of that history;
   3 records that only mention a tool cost nothing."""
 import json, os, random, sys, time
 
@@ -62,8 +62,7 @@ for who in people: w.act(who, "INSERT INTO link (src, dst, kind) SELECT %s, id, 
 txs = [r[0] for r in w.rows("SELECT DISTINCT tx::text::numeric FROM fact WHERE source = 'core' ORDER BY 1")]
 moved = [t for t in txs if w.one("SELECT core_tools_moved_by_text(%s, %s)", (t, t + 1))]
 now = [t for t in txs if w.one("SELECT core_tools_moved(%s, %s)", (t, t + 1))]
-only_mentions = {r[0] for r in w.rows("SELECT f.tx::text::numeric FROM fact f JOIN node_head h ON h.node = f.node WHERE f.source = 'core' AND h.kind = 'Note'")}
-C.add("2 whatever may change an offer is noticed (%d of %d writes)" % (len(now), len(txs)), set(now) <= set(moved) and set(moved) - set(now) <= only_mentions and len(now) > 20, sorted(set(moved) ^ set(now))[:5])
+C.add("2 whatever may change an offer is noticed (%d of %d writes)" % (len(now), len(txs)), now == moved and len(now) > 20, sorted(set(moved) ^ set(now))[:5])
 
 def ms(fn, who):
     t = []

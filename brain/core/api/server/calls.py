@@ -4,6 +4,7 @@ import json
 import psycopg
 import time
 
+from core.api.connections import calls as connections_calls
 from core.api.connections import own_keys
 from core.api.mcp import endpoint
 from core.api.records import batch
@@ -59,9 +60,11 @@ class Calls:
         return s.send(200, nodes.get_revision(me, transaction.U(seg[1]), seg[3]))
     def v_get_nodes(s, m, parts, q, me): return s.send(200, nodes.get_nodes(me, q))
     def wbody(s):
-        """a write door's body, less request_id and dry_run (every write door reads both)"""
+        """a write door's body, less request_id and dry_run (every write door reads both) and less expect: the person the page was
+        loaded for, checked here, before a write or a kept answer"""
         b = s.jbody()
         if not isinstance(b, dict): raise errors.Fail(400, "the body is a JSON object")
+        connections_calls.expected(b, s._me)
         rid, dry = b.pop("request_id", None), b.pop("dry_run", False)
         if not isinstance(dry, bool): raise errors.Fail(400, "dry_run is true or false")
         return b, rid, dry
@@ -75,11 +78,11 @@ class Calls:
         if not isinstance(ops, list) or not ops: raise errors.Fail(400, "batch needs ops: a non-empty list")
         return s.send(200, {"results": batch.write(me, ops, rid=rid, dry=dry)})
     def v_tool(s, m, p, q, me):
-        """POST /v1/tool {name, args}: one declared tool run as the signed-in person, through the function tools/call runs (same
+        """POST /v1/tool {name, args, expect?}: one declared tool run as the signed-in person, through the function tools/call runs (same
         caller, rights, placeholders, existing), no collection and no session; its answer is the result object tools/call answers.
         Only a declared tool offered to this caller; a core call is refused here: it has its own door."""
-        b = s.jbody()
-        if set(b) - {"name", "args", "attest"}: raise errors.Fail(400, "the body is {name, args, attest?}")
+        b = s.jbody(); connections_calls.expected(b, me)
+        if set(b) - {"name", "args", "attest"}: raise errors.Fail(400, "the body is {name, args, attest?, expect?}")
         name, args = b.get("name"), b.get("args", {})
         if not isinstance(name, str) or not name: raise errors.Fail(400, "name: the declared tool to run")
         if not isinstance(args, dict): raise errors.Fail(400, "args is an object")

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Dict, Optional
+from typing import AbstractSet, Any, Awaitable, Callable, Optional, Sequence
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -52,13 +52,16 @@ async def drain_retry_queue(
     key: str = RETRY_QUEUE_KEY,
     processing_key: str = PROCESSING_KEY,
     dead_letter_key: str = DEAD_LETTER_KEY,
-    payload_filter: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
+    entry_filter: Optional[Callable[[dict], dict]] = None,
+    schedule: Sequence[float] = BACKOFF_SCHEDULE,
+    passing: AbstractSet[int] = frozenset(),
     on_outcome: Optional[Callable[[dict, str, Attempt], Awaitable[None]]] = None,
 ) -> int:
     """Process every entry in the queue once; returns how many were sent or dropped.
 
-    `payload_filter` rewrites each stored payload before any use of it, so what is sent, put
-    back or dead-lettered is always the filtered one. `now` drives the clock in a test.
+    `entry_filter` rewrites each stored entry before any use of it, so what is sent, put
+    back or dead-lettered is always the filtered one. `schedule` holds the waits between tries, and
+    `passing` the refusals that are tried again (`post_signed`). `now` drives the clock in a test.
     `on_outcome(entry, "delivered" | "failed", attempt)` is told each entry a send finished, and each entry
     given up for its age, with an attempt that sent nothing (`error` is `AGED_OUT`); what it raises is logged
     and changes nothing of the queue.
@@ -74,7 +77,7 @@ async def drain_retry_queue(
     processed = 0
     silent: set[tuple[str, str]] = set()  # held in this pass only: a path can carry a token
     for _ in range(await redis.llen(key)):
-        claim = await _claim_next(redis, lists, clock, payload_filter)
+        claim = await _claim_next(redis, lists, clock, entry_filter)
         if claim is None:
             break
         if claim.entry is None:  # unreadable: already dropped
@@ -90,7 +93,7 @@ async def drain_retry_queue(
             await _put_back(redis, lists, claim, claim.waiting)
             continue
 
-        attempt = await _send(claim.entry, transport)
+        attempt = await _send(claim.entry, transport, passing)
         processed += 1
         if attempt.error in _NO_ANSWER:
             silent.add(_receiver(claim.entry.get("url")))
@@ -101,12 +104,12 @@ async def drain_retry_queue(
             await _dead_letter(redis, lists, claim.entry, reason="non_retryable_status", now=clock, last=attempt)
             await _release(redis, lists, claim)
             await _tell(on_outcome, claim.entry, "failed", attempt)
-        elif _schedule_exhausted(claim.entry):
+        elif _schedule_exhausted(claim.entry, schedule):
             await _dead_letter(redis, lists, claim.entry, reason="schedule_exhausted", now=clock, last=attempt)
             await _release(redis, lists, claim)
             await _tell(on_outcome, claim.entry, "failed", attempt)
         else:
-            await _put_back(redis, lists, claim, json.dumps(_rescheduled(claim.entry, clock)))
+            await _put_back(redis, lists, claim, json.dumps(_rescheduled(claim.entry, clock, schedule)))
     return processed
 
 
@@ -178,7 +181,7 @@ async def _reclaim_stale_processing(redis: Any, lists: _Lists, *, now: float, le
 
 async def _claim_next(
     redis: Any, lists: _Lists, clock: float,
-    payload_filter: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]],
+    entry_filter: Optional[Callable[[dict], dict]],
 ) -> Optional[_Claim]:
     """Move one entry from the queue's tail into the processing list, filter it, stamp it with the lease clock."""
     raw = await redis.rpoplpush(lists.queue, lists.processing)
@@ -190,8 +193,8 @@ async def _claim_next(
         await redis.lrem(lists.processing, 1, raw)
         return _Claim(entry=None)
     waiting = raw
-    if payload_filter is not None:
-        entry["payload"] = payload_filter(entry.get("payload") or {})
+    if entry_filter is not None:
+        entry = entry_filter(entry)
         waiting = json.dumps(entry)
     stamped = json.dumps({**entry, _CLAIM_AT: clock, _CLAIM_TOKEN: uuid4().hex})
     await redis.lset(lists.processing, 0, stamped)  # the row just moved is at the head
@@ -208,21 +211,22 @@ def _due(entry: dict, clock: float) -> bool:
     return entry.get("next_retry_at", 0) <= clock
 
 
-async def _send(entry: dict, transport: Transport) -> Attempt:
+async def _send(entry: dict, transport: Transport, passing: AbstractSet[int]) -> Attempt:
     """One more signed POST of the stored envelope."""
-    return await post_signed(transport, entry["url"], entry["payload"], entry.get("webhook_secret"))
+    return await post_signed(transport, entry["url"], entry["payload"], entry.get("webhook_secret"),
+                             passing=passing)
 
 
-def _schedule_exhausted(entry: dict) -> bool:
-    """No wait left in `BACKOFF_SCHEDULE` after this attempt."""
-    return entry.get("attempt", 0) + 1 >= len(BACKOFF_SCHEDULE)
+def _schedule_exhausted(entry: dict, schedule: Sequence[float]) -> bool:
+    """No wait left in the schedule after this attempt."""
+    return entry.get("attempt", 0) + 1 >= len(schedule)
 
 
-def _rescheduled(entry: dict, clock: float) -> dict:
+def _rescheduled(entry: dict, clock: float, schedule: Sequence[float]) -> dict:
     """The entry with `attempt` raised and `next_retry_at` set from the schedule."""
     # The first wait was set when the entry was queued, so the next one is at attempt + 1.
     following = entry.get("attempt", 0) + 1
-    return {**entry, "attempt": following, "next_retry_at": clock + BACKOFF_SCHEDULE[following]}
+    return {**entry, "attempt": following, "next_retry_at": clock + schedule[following]}
 
 
 async def _put_back(redis: Any, lists: _Lists, claim: _Claim, entry: str) -> None:

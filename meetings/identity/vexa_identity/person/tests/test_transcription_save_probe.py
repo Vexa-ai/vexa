@@ -9,16 +9,18 @@ import logging
 import socket
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 
 from vexa_identity import db as app_db
 from vexa_identity.person import calendars as _calendars  # noqa: F401 — binds its real guard before any patch
 from vexa_shared.outbound_url import check as url_check
+from vexa_identity.person import transcription_doors as doors
 from vexa_identity.person import transcription_probe as probe_mod
 from vexa_identity.app import create_app
 from vexa_identity.schema.models import Base
@@ -35,7 +37,8 @@ TOKEN = "stt-token-never-echo-5d2e"
 @pytest.fixture()
 def stub():
     # `gate`: when set to a threading.Event, the stub stalls (after counting the hit) until it is set.
-    state = {"status": 200, "hits": 0, "location": None, "gate": None, "requests": []}
+    # `body_s`: how many seconds the answer's body takes.
+    state = {"status": 200, "hits": 0, "location": None, "gate": None, "body_s": 0, "requests": []}
 
     class H(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -47,8 +50,14 @@ def stub():
             self.send_response(state["status"])
             if state["location"]:
                 self.send_header("Location", state["location"])
-            self.send_header("Content-Length", "0")
+            self.send_header("Content-Length", str(state["body_s"] * 10))
             self.end_headers()
+            try:
+                for _ in range(state["body_s"] * 10):
+                    time.sleep(0.1)
+                    self.wfile.write(b"x")
+            except OSError:
+                pass  # the caller has gone
 
         def log_message(self, *a):
             pass
@@ -133,6 +142,15 @@ def test_a_working_endpoint_is_stored(client, stub):
     assert stub["hits"] == 1
 
 
+def test_a_save_does_not_wait_for_the_body_of_the_answer(client, stub):
+    h = _key(client, "body@vexa.ai")
+    stub["body_s"] = 5
+    started = time.monotonic()
+    r = client.put("/user/transcription", headers=h, json={"url": stub["url"], "token": TOKEN})
+    assert r.status_code == 200 and r.json()["probe"] == {"ok": True}
+    assert time.monotonic() - started < 3
+
+
 def test_an_unreachable_endpoint_saves_and_says_so(client, caplog):
     h = _key(client, "down@vexa.ai")
     s = socket.socket(); s.bind(("127.0.0.1", 0)); closed = s.getsockname()[1]; s.close()  # refused connection
@@ -155,7 +173,7 @@ def test_a_name_resolving_to_a_private_address_is_refused_without_a_connection(c
     monkeypatch.setattr(url_check, "resolve_host", lambda host: ["10.1.2.3"])
     import httpx
     dialled = []
-    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", lambda self, req: dialled.append(req))
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", lambda self, req: dialled.append(req))
     r = client.put("/user/transcription", headers=h, json={"url": "http://stt.public-looking.example", "token": TOKEN})
     assert r.status_code == 422, r.text
     body = r.json()
@@ -302,3 +320,130 @@ def test_the_probe_does_not_hold_the_row_lock(client, stub):
     assert first["r"].status_code == 200, first["r"].text
     got = client.get("/user/transcription", headers=h).json()
     assert got["url"] == stub["url"] and got["token_set"] is True
+
+
+@contextmanager
+def _a_save_that_waits_for_its_endpoint(client, stub, headers, change=None):
+    """A save whose endpoint does not answer until the block ends; its answer comes under "r"."""
+    before, saved, answers = stub["hits"], {}, threading.Event()
+    stub["gate"] = answers
+
+    def save():
+        saved["r"] = client.put("/user/transcription", headers=headers,
+                                json=change or {"url": stub["url"], "token": TOKEN})
+
+    thread = threading.Thread(target=save, daemon=True)
+    thread.start()
+    try:
+        for _ in range(200):
+            if stub["hits"] > before:
+                break
+            time.sleep(0.05)
+        assert stub["hits"] == before + 1 and "r" not in saved
+        yield saved
+    finally:
+        answers.set()
+        thread.join(timeout=20)
+
+
+def test_a_check_under_way_holds_no_database_connection(client, stub, pg_async_url):
+    app_db.configure(pg_async_url, pool_size=1, max_overflow=0)   # the whole service has one
+    h = _key(client, "one-connection@vexa.ai")
+    with _a_save_that_waits_for_its_endpoint(client, stub, h) as saved:
+        started = time.monotonic()
+        assert client.get("/user/transcription", headers=h).status_code == 200
+        assert time.monotonic() - started < 5
+    assert saved["r"].status_code == 200, saved["r"].text
+    assert client.get("/user/transcription", headers=h).json()["url"] == stub["url"]
+
+
+def test_saves_sent_at_the_same_time_are_all_stored(client, stub):
+    h = _key(client, "at-once@vexa.ai")
+    assert client.put("/user/transcription", headers=h, json={"url": stub["url"]}).status_code == 200
+    url = stub["url"] + "-2"
+    with _a_save_that_waits_for_its_endpoint(client, stub, h, {"url": url}) as first:
+        with _a_save_that_waits_for_its_endpoint(client, stub, h, {"token": TOKEN}) as second:
+            with _a_save_that_waits_for_its_endpoint(client, stub, h, {"model": "m"}) as third:
+                hits = stub["hits"]
+                fourth = client.put("/user/transcription", headers=h, json={"token": "another"})
+                assert fourth.status_code == 429 and fourth.headers["Retry-After"]
+                assert stub["hits"] == hits
+    assert [save["r"].status_code for save in (first, second, third)] == [200, 200, 200]
+    got = client.get("/user/transcription", headers=h).json()
+    assert (got["url"], got["token_set"], got["model"]) == (url, True, "m")
+    last = stub["requests"][-1]      # what is stored was checked whole
+    assert last["path"].startswith("/secret-path-7-2/") and last["headers"]["Authorization"] == f"Bearer {TOKEN}"
+    assert b"\r\nm\r\n" in last["body"]
+
+
+def test_the_checks_at_once_are_bounded_for_a_person(client, stub, monkeypatch):
+    monkeypatch.setattr(doors, "CHECKS_FOR_A_PERSON", 1)
+    h = _key(client, "one-check@vexa.ai")
+    other = _key(client, "somebody-else@vexa.ai")
+    with _a_save_that_waits_for_its_endpoint(client, stub, h) as saved:
+        second = client.put("/user/transcription", headers=h, json={"url": stub["url"], "token": "another"})
+        assert second.status_code == 429 and second.headers["Retry-After"]
+        assert stub["hits"] == 1
+        # what asks nobody is written meanwhile, and another person's check goes on beside this one
+        assert client.put("/user/transcription", headers=h, json={"language": "fr"}).status_code == 200
+        with _a_save_that_waits_for_its_endpoint(client, stub, other) as others:
+            pass
+    assert saved["r"].status_code == others["r"].status_code == 200
+    assert client.put("/user/transcription", headers=h, json={"token": "another"}).status_code == 200
+
+
+def test_the_checks_at_once_are_bounded_over_all_people(client, stub, monkeypatch):
+    monkeypatch.setattr(doors, "CHECKS_AT_ONCE", 1)
+    first, other = _key(client, "bound-1@vexa.ai"), _key(client, "bound-2@vexa.ai")
+    with _a_save_that_waits_for_its_endpoint(client, stub, first):
+        assert client.put("/user/transcription", headers=other, json={"url": stub["url"]}).status_code == 429
+        assert client.put("/user/transcription", headers=other, json={"url": ""}).status_code == 200  # asks nobody
+    assert client.put("/user/transcription", headers=other, json={"url": stub["url"]}).status_code == 200
+
+
+def _store_token(pg_url, email, token):
+    """What another process of the service writes while a check is under way here. It fails when the check
+    holds the row."""
+    engine = create_engine(pg_url)
+    with engine.begin() as conn:
+        conn.execute(text("SET LOCAL lock_timeout = '2s'"))
+        conn.execute(text("UPDATE users SET data = jsonb_build_object('transcription_prefs', "
+                          "jsonb_build_object('token', CAST(:token AS text))) WHERE email = :email"),
+                     {"token": token, "email": email})
+    engine.dispose()
+
+
+def test_an_endpoint_changed_during_its_check_is_checked_again(client, stub, pg_url):
+    h = _key(client, "changed@vexa.ai")
+    stub["gate"] = threading.Event()
+    saved = {}
+
+    def save():
+        saved["r"] = client.put("/user/transcription", headers=h, json={"url": stub["url"]})
+
+    thread = threading.Thread(target=save, daemon=True)
+    thread.start()
+    for _ in range(200):
+        if stub["hits"]:
+            break
+        time.sleep(0.05)
+    _store_token(pg_url, "changed@vexa.ai", "from-elsewhere")
+    stub["gate"].set()
+    thread.join(timeout=20)
+    assert saved["r"].status_code == 200, saved["r"].text
+    assert [r["headers"].get("Authorization") for r in stub["requests"]] == [None, "Bearer from-elsewhere"]
+
+
+def test_an_endpoint_that_changes_at_every_check_is_not_saved(client, stub, pg_url, monkeypatch):
+    h = _key(client, "restless@vexa.ai")
+    checks = []
+
+    async def changes_meanwhile(url, token, model=""):
+        checks.append(token)
+        _store_token(pg_url, "restless@vexa.ai", f"token-{len(checks)}")
+        return {"ok": True}
+
+    monkeypatch.setattr(probe_mod, "probe_endpoint", changes_meanwhile)
+    assert client.put("/user/transcription", headers=h, json={"url": stub["url"]}).status_code == 409
+    assert len(checks) == 3
+    assert client.get("/user/transcription", headers=h).json()["url"] is None

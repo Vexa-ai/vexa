@@ -70,6 +70,22 @@ export const teamsJoinFailureIndicators: string[] = [
   '[role="alertdialog"]:has-text("failed")',
 ];
 
+// Where Teams shows what people write: the message lists and each message. removal.ts reads no notice in there.
+export const teamsChatSelectors: string[] = [
+  '#chat-pane-list',
+  '[data-tid="chat-pane-list"]',
+  '[data-tid="message-pane-list-viewport"]',
+  '[data-tid="message-pane-list-runway"]',
+  '[data-tid="chat-message-list"]',
+  '[data-tid="chatPaneMessageList"]',
+  '[data-tid="chat-pane-message"]',
+  '[id^="message-body-"]',
+  '[data-mid]',
+];
+
+// The call's own hang-up button: while it shows, the bot is in the call.
+export const teamsCallControlsSelector = 'button[id="hangup-button"], button[data-tid="hangup-main-btn"]';
+
 // Teams removal/error state indicators
 export const teamsRemovalIndicators: string[] = [
   // Strong removal/error messages
@@ -97,8 +113,8 @@ export const teamsRemovalIndicators: string[] = [
   // network blips, the post-join AV-confirmation modal — none of which mean the
   // bot was removed. A benign transient alert ~1.5s after admission tripped a
   // false removal → self-leave → `completed(evicted)`, no transcript. The
-  // removal signal is the removal/"meeting ended" TEXT above, which is
-  // trustworthy; keep this list text-only.
+  // removal signal is the removal/"meeting ended" TEXT above, read only where
+  // Teams' own notices stand (../shared/notice.ts); keep this list text-only.
 ];
 
 // Teams UI interaction selectors

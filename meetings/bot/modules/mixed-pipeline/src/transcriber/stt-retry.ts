@@ -123,7 +123,7 @@ export class SttRetry {
 
   private giveUp(turn: Turn, reason: string): false {
     this.recordClosingWindow(turn, reason);
-    turn.heldPcm = undefined;
+    turn.heldPcm = turn.heldClock = undefined;
     return false;
   }
 

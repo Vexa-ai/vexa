@@ -148,6 +148,7 @@ def manifest(packages, package, parts, icons, types, kinds, tools, held, expects
         "flows": sorted(package.flows),
         **({"contributions": contributions} if contributions else {}),   # their keys: a later install ends what it drops
         **({"members": words.members_of(parts)} if words.members_of(parts) else {}),   # [identity key, own Group key]
+        **({"rights": words.rights_of(package)} if words.rights_of(package) else {}),   # [own Group key, own Collection key, right]
         **({"public": words.public_of(parts)} if words.public_of(parts) else {}),   # the seeded records everyone sees
         "parts": [{"path": path, "sha256": words.sha256(content), "bytes": len(content)} for path, content in sorted(parts.items())],
     }

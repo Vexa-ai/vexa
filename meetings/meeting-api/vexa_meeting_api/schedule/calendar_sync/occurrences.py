@@ -7,6 +7,7 @@ from itertools import takewhile
 from typing import Any, Optional
 
 from vexa_meeting_api.schedule.calendar_sync.changeover import TwoReadings
+from vexa_meeting_api.schedule.calendar_sync.rule_walk import RuleWalks, UnreadableRule
 
 # How far ahead the importer looks (events beyond it import on a later sweep) and how far back a
 # started occurrence still counts as "next" (keeps a due row alive while the auto-join grace runs).
@@ -33,10 +34,6 @@ _COUNT = re.compile(r"(?:^|;)COUNT=", re.IGNORECASE)
 # How far before the window a walk that starts near it begins: more than a clock change and a day, so a date
 # whose wall-clock time is a little before the window's but whose UTC time is inside it is still walked.
 _LEAD = timedelta(days=2)
-
-
-class UnreadableRule(ValueError):
-    """A repeating event whose rule cannot be read: when it happens is unknown, not never."""
 
 
 def _through_its_last_day(rule: str, seed: datetime) -> str:
@@ -79,13 +76,15 @@ def as_utc(value: Any) -> Optional[datetime]:
 
 
 def next_occurrence(comp, *, window_start: datetime, window_end: datetime, skip: Optional[set] = None,
-                     changeover: Optional[tuple] = None) -> tuple[Optional[datetime], Optional[datetime]]:
+                     changeover: Optional[tuple] = None,
+                     walks: Optional[RuleWalks] = None) -> tuple[Optional[datetime], Optional[datetime]]:
     """The event's next occurrence inside the window — DTSTART for a one-off, RRULE-expanded
     (EXDATE-respecting) for a recurring event. ``None`` when nothing falls in the window.
     ``skip`` = occurrence datetimes claimed by RECURRENCE-ID override components — those
     instances belong to the overrides, never to the master's expansion.
 
-    ``UnreadableRule`` when the event repeats by a rule that cannot be read.
+    ``UnreadableRule`` when the event repeats by a rule that cannot be read, or not within the bounds of
+    ``rule_walk``. ``walks``: those of the feed's other events, which share a bound with this one.
 
     With it the other time the occurrence may have been planned at, while a deployment changes over
     (``TwoReadings``)."""
@@ -97,8 +96,6 @@ def next_occurrence(comp, *, window_start: datetime, window_end: datetime, skip:
     if not rrule_prop:
         return (dtstart if window_start <= dtstart <= window_end else None), None
 
-    from dateutil.rrule import rrulestr
-
     # Expand in the event's OWN timezone, never in UTC. A recurrence is a WALL-CLOCK rule
     # ("every Wednesday at 15:00 in Madrid"), so stepping a UTC-normalised DTSTART pins every
     # instance to the offset the series happened to start with: a rule created in winter fires
@@ -107,11 +104,6 @@ def next_occurrence(comp, *, window_start: datetime, window_end: datetime, skip:
     # recomputed per instance. This also keeps EXDATE comparable: exclusions carry their own
     # correct offset, so a mismatched expansion silently resurrects cancelled instances.
     seed = raw_dtstart if isinstance(raw_dtstart, datetime) and raw_dtstart.tzinfo else dtstart
-    try:
-        rule_text = _through_its_last_day(rrule_prop.to_ical().decode(), seed)
-        rule = rrulestr(rule_text, dtstart=seed if changeover else _seed_near(rule_text, seed, window_start))
-    except (ValueError, TypeError, AttributeError, OverflowError) as e:
-        raise UnreadableRule(type(e).__name__) from None
     exdates: set[datetime] = set(skip or ())
     ex_prop = comp.get("EXDATE")
     for ex in (ex_prop if isinstance(ex_prop, list) else [ex_prop] if ex_prop else []):
@@ -119,12 +111,16 @@ def next_occurrence(comp, *, window_start: datetime, window_end: datetime, skip:
             ex_utc = as_utc(d.dt)
             if ex_utc:
                 exdates.add(ex_utc)
-    if changeover:
-        dates = TwoReadings(rule_text, seed).dates(window_start, window_end, changeover)
-    else:
-        own = map(as_utc, rule.xafter(window_start, inc=True))
-        dates = ((at, None) for at in takewhile(lambda at: at <= window_end, own))
-    return next((call for call in dates if call[0] not in exdates), (None, None))
+    walks = walks or RuleWalks()
+    with walks.of_one_event():
+        rule_text = _through_its_last_day(rrule_prop.to_ical().decode(), seed)
+        if changeover:
+            dates = TwoReadings(rule_text, seed, walks).dates(window_start, window_end, changeover)
+        else:
+            rule = walks.rule(rule_text, _seed_near(rule_text, seed, window_start))
+            own = map(as_utc, walks.dates(rule, window_start))
+            dates = ((at, None) for at in takewhile(lambda at: at <= window_end, own))
+        return next((call for call in dates if call[0] not in exdates), (None, None))
 
 
 def parse_iso(value: Any) -> Optional[datetime]:

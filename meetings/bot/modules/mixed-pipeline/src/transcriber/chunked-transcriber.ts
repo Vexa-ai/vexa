@@ -81,7 +81,7 @@ export class ChunkedTranscriber {
       },
     }, log);
     this.owner = new WordOwner(this.naming.tracks, settings, cb.hintIsVerdict
-      ? (from, ms) => this.naming.shownAt(this.ring.timeInCut(from, ms)) : null);
+      ? (tMs) => this.naming.shownAt(tMs) : null);
     this.confirm = new ConfirmLoop(cb, settings, this.ring, this.naming, this.retry,
       (segment, windowStart, turnName) => this.owner.split(segment, windowStart, turnName, this.spine.transport), now, log,
       this.levels);
@@ -285,7 +285,11 @@ export class ChunkedTranscriber {
           this.log(`${item.kind} failed: ${e?.message}`);
         }
       }
-      if (this.disposed) await this.closeOpenTurn().catch((e: any) => this.log(`turn close failed: ${e?.message}`));
+      if (this.disposed) {
+        // No turn source ends this turn any more: it ends where its audio does.
+        if (this.turn) this.confirm.setEnd(this.turn, { kind: 'close', t1: this.turn.edgeMs ?? this.ring.latestAudioMs });
+        await this.closeOpenTurn().catch((e: any) => this.log(`turn close failed: ${e?.message}`));
+      }
     } finally {
       this.pumping = false;
     }

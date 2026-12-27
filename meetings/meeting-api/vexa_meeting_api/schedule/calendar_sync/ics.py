@@ -8,8 +8,9 @@ from vexa_meeting_api.doors.outbound.meeting_url import strip_host_tokens
 from vexa_meeting_api.meeting.record.meeting_link import find_meeting_link
 from vexa_meeting_api.schedule.calendar_sync.ics_snapshot import component_metadata
 from vexa_meeting_api.schedule.calendar_sync.occurrences import (
-    DEFAULT_HORIZON_DAYS, DEFAULT_LOOKBACK_S, UnreadableRule, as_utc, next_occurrence,
+    DEFAULT_HORIZON_DAYS, DEFAULT_LOOKBACK_S, as_utc, next_occurrence,
 )
+from vexa_meeting_api.schedule.calendar_sync.rule_walk import RuleWalks, UnreadableRule
 
 
 def _event_text(comp, key: str) -> str:
@@ -73,8 +74,9 @@ def parse_ics(text: str, *, now: datetime,
     ONE per UID (the next upcoming occurrence). Events WITHOUT a recognizable meeting link
     still import — their ``platform``/``native_meeting_id``/``meeting_url`` are ``None`` and
     ``sync_user`` creates them as link-less planned rows (fail loud, never a silent skip).
-    ``unreadable_uids``, when there are any, are the series whose repeating rule cannot be read; ``sync_user``
-    keeps what is planned for them. Cancelled events surface as ``cancelled_uids`` so ``sync_user`` can retire their rows.
+    ``unreadable_uids``, when there are any, are the series whose repeating rule cannot be read, or not within the
+    bounds of ``rule_walk``; ``sync_user`` keeps what is planned for them. Cancelled events surface as
+    ``cancelled_uids`` so ``sync_user`` can retire their rows.
 
     ``changeover``: the deployment moves from stepping series in UTC to the event's own timezone
     (``local_time_changeover``). An event then carries the other time its occurrence may have been planned
@@ -88,6 +90,7 @@ def parse_ics(text: str, *, now: datetime,
     cancelled: list[str] = []
     quiet: list[str] = []
     unreadable: list[str] = []
+    walks = RuleWalks()
 
     # Group VEVENTs by UID FIRST: a recurring series arrives as one RRULE master plus any number
     # of RECURRENCE-ID override instances sharing the UID, in ARBITRARY feed order. The next
@@ -132,7 +135,7 @@ def parse_ics(text: str, *, now: datetime,
         if master is not None:
             try:
                 occ, other = next_occurrence(master, window_start=window_start, window_end=window_end,
-                                              skip=override_marks, changeover=changeover)
+                                              skip=override_marks, changeover=changeover, walks=walks)
             except UnreadableRule:
                 occ, other = None, None
                 unreadable.append(uid)

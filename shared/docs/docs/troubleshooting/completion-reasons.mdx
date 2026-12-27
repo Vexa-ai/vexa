@@ -175,7 +175,7 @@ URL, passcode or query string, so the passcode redaction tested in `join-passcod
 holds. Who may send a bot is unchanged and enforced upstream. Tests in `prejoin-blocked.test.ts`:
 "the disabled button was never clicked", "the admission wait never ran (no waiting-room verdict
 was logged)", "a valid name still joins", "a button that enables a moment late is not a refusal". Module notes:
-[`msteams/README.md`](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/meetings/bot/modules/join/src/msteams/README.md).
+[`msteams/README.md`](https://github.com/Vexa-ai/vexa/blob/v1.0.1/meetings/bot/modules/join/src/msteams/README.md).
 
 ### A join Google Meet refuses (`google_meet_join_refused`)
 
@@ -204,7 +204,8 @@ refusal screen as the waiting room and reported `awaiting_admission` until
 Zoom does not let any web client into an end-to-end encrypted meeting, and the bot joins through the
 web client. Instead of the name form the bot gets a page that offers "Join from Zoom Workplace app"
 and "Download Now". The run ends within seconds as `failed` / `awaiting_admission_rejected`, its
-reason text (`data.reason`) contains `zoom_app_only`, and the failure is attributed to the platform.
+reason text (`data.reason`) contains `zoom_app_only`, and `data.join_evidence` says `platform_join_refused`, attributed
+to the platform.
 
 Sending the bot again does not help. Turn end-to-end encryption off for the meeting, then send the
 bot.
@@ -213,7 +214,11 @@ bot.
 
 Zoom shows "Automated bots aren't allowed to join this meeting" and offers only to sign in or to use the Zoom app.
 The run ends at once as `failed` / `awaiting_admission_rejected`, and its reason text (`data.reason`) contains
-`zoom_requires_rtms`.
+`zoom_requires_rtms`. `data.join_evidence.reason` is `platform_join_refused`: that tells it from a person's refusal, which
+has the same `completion_reason`.
+
+A page that only asks to sign in, with none of those words, is a meeting for signed-in Zoom users. It ends as
+`auth_session_missing`; before, it was reported as this refusal.
 
 - **It is Zoom's decision about that join.** A bot on a server and one on a home connection got the same page for the
   same meeting, so another IP address is not a fix. Vexa does not try to hide the bot from this check.

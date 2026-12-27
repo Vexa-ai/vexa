@@ -156,13 +156,15 @@ export function observationOf(s: LanguageSetting, cause: LanguageObservation['ca
 
 /** OpenAI's own endpoint reports the detected language by English name ("german"); faster-whisper
  *  and most compatible servers report the code. Both read as the code, so a restricted bot on an
- *  OpenAI endpoint does not re-run every window. */
+ *  OpenAI endpoint does not re-run every window, and a speaker's language goes back to the service as
+ *  the code it takes. */
 const LANGUAGE_NAMES: Readonly<Record<string, string>> = {
   english: 'en', german: 'de', french: 'fr', spanish: 'es', italian: 'it', dutch: 'nl',
   portuguese: 'pt', polish: 'pl', czech: 'cs', swedish: 'sv', danish: 'da', norwegian: 'no',
   finnish: 'fi', russian: 'ru', ukrainian: 'uk', turkish: 'tr', arabic: 'ar', hebrew: 'he',
   hindi: 'hi', japanese: 'ja', korean: 'ko', chinese: 'zh', greek: 'el', hungarian: 'hu',
   romanian: 'ro', slovak: 'sk', slovenian: 'sl', croatian: 'hr', serbian: 'sr', bulgarian: 'bg',
+  lao: 'lo',
 };
 
 /** The detected language as a code, whichever form the backend reported it in. */
@@ -197,8 +199,11 @@ export function languageAwareTranscribe(
   const transcribe = async (pcm: Float32Array, prompt?: string, hint?: LaneHint): Promise<TranscriptionResult> => {
     // Whichever language a request goes out with, a quiet voice's answer is judged as one.
     const task = control.task();
-    const stt = (audio: Float32Array, language?: string, context?: string) =>
-      call(audio, language, context, { task, ...(hint?.quietVoiceOnly ? { quietVoiceOnly: true } : {}), ...(hint?.wanted ? { wanted: hint.wanted } : {}) });
+    const stt = async (audio: Float32Array, language?: string, context?: string): Promise<TranscriptionResult> => {
+      const answer = await call(audio, language, context, { task, ...(hint?.quietVoiceOnly ? { quietVoiceOnly: true } : {}), ...(hint?.wanted ? { wanted: hint.wanted } : {}) });
+      const named = LANGUAGE_NAMES[answer?.language?.trim().toLowerCase() ?? ''];
+      return named ? { ...answer, language: named } : answer;       // a code stays as the service wrote it
+    };
     const setting = control.get();
     const pinned = pinnedLanguage(setting);
     // Auto: the lane's per-speaker pin (detected with agreement) replaces per-window re-detection.

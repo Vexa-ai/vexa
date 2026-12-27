@@ -44,7 +44,17 @@ SHARE_MAX_TTL_SEC = 30 * 24 * 60 * 60           # 30d — a capability, not a se
 SHARE_MAX_ALLOWED_EMAILS = 200
 
 
-def _share_payload(payload) -> "tuple[str, list, int]":
+async def _share_body(request: Request) -> dict:
+    """The options in a share-mint body: a JSON object, or an empty body, which has none. Any other is a 422."""
+    payload = await json_body(request) if (await request.body()).strip() else None
+    if payload is None:
+        return {}
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="the body must be a JSON object")
+    return payload
+
+
+def _share_payload(payload: dict) -> "tuple[str, list, int]":
     """mode | allowed_emails | ttl out of a share-mint body, defaulted and VALIDATED the same
     way for both address shapes.
 
@@ -56,15 +66,16 @@ def _share_payload(payload) -> "tuple[str, list, int]":
     had restricted it. Refusing an unknown mode is the whole fix; the caller finds out at mint
     time instead of the recipient finding out later.
 
+    A body that names addresses and no mode is `restricted`: the list says who the link is for. A list
+    of blanks, with no mode, is refused.
+
     The other two are denial-of-service shaped rather than disclosure shaped, and both used to
     be unbounded: a non-numeric `expires_in_sec` raised inside `int()` and became a 500 (an
     unhandled exception on a public route), and neither the TTL nor `allowed_emails` had a
     ceiling, so one request could plant a share lasting a century or a JSONB grant with a
     million addresses in it — on the meeting row every read of that meeting loads."""
-    if not isinstance(payload, dict):
-        payload = {}
-
-    mode = str(payload.get("mode", "open")).strip() or "open"
+    named_mode = str(payload.get("mode", "")).strip()
+    mode = named_mode or ("restricted" if payload.get("allowed_emails") else "open")
     if mode not in SHARE_MODES:
         raise HTTPException(
             status_code=422,
@@ -91,6 +102,8 @@ def _share_payload(payload) -> "tuple[str, list, int]":
     if bad:
         raise HTTPException(status_code=422,
                             detail=f"'allowed_emails' entries must each be one address — refused {bad[0]!r}")
+    if mode == "restricted" and not named_mode and not emails:
+        raise HTTPException(status_code=422, detail="'allowed_emails' names no address, and 'mode' is not set")
 
     raw_ttl = payload.get("expires_in_sec", SHARE_DEFAULT_TTL_SEC)
     if raw_ttl in (None, ""):
@@ -236,10 +249,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
         x_user_id: Optional[str] = Header(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            payload = {}
+        payload = await _share_body(request)
         mode, emails, ttl = _share_payload(payload)
         notify = notify_payload(payload, mode, emails)
         if notify:
@@ -279,10 +289,7 @@ def build_router(store: TranscriptStore, *, log_event: Callable[..., dict], read
         meeting_id: Optional[int] = Query(default=None),
     ):
         user_id = resolve_user_id(x_user_id)
-        try:
-            payload = await request.json()
-        except Exception:
-            payload = {}
+        payload = await _share_body(request)
         mode, emails, ttl = _share_payload(payload)
         meeting_id = await selected_row(store, user_id, platform, native_meeting_id, meeting_id)
         if meeting_id is None:

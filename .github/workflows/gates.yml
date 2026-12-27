@@ -10,7 +10,7 @@
 #
 # They run beside a pull request and again in the merge queue, so that a ruleset can require the job `gates` in
 # both; `stack` and `lite` run there only when the change touches what they run. On main, on a version branch and
-# on a version tag all of them run, and release-images.yml publishes nothing until this workflow is green on the tag.
+# on a version tag all of them run. A release does not wait for this workflow: it waits for the commit status `full-run`.
 # What a mocked bot cannot show, a real meeting and real audio, is release-candidate.yml's.
 name: gates
 

@@ -32,8 +32,12 @@ def read_vocabulary(classdef, word, package, where):
         if name not in rule["allowed"]:
             raise Refused("%s: a %s holds only %s" % (where, word, ", ".join(sorted(rule["allowed"])) or "pass"))
         if word == "Collection" and name == "grants":
-            name, value = read_grants(line.value, word, where)
-            set_once(spec, name, value, where)
+            if package.dir == BASE:          # a Collection of Base is no record of a package, so nothing would write the right
+                raise Refused("%s: grants stands on a package's own Collection, never on one of Base" % where)
+            for name, value in read_grants(line.value, word, where):
+                set_once(spec, name, value, where)
+                check_readers(spec, where)
+            continue
         elif name in spec:
             raise Refused("%s: %s is said twice, by its own word or by grants: keep one" % (where, name))
         if word == "Collection" and name == "space":          # a class name, never a literal id: the Group is found at compile
@@ -44,12 +48,8 @@ def read_vocabulary(classdef, word, package, where):
         spec[name] = spec[name] if name in spec else literal(line.value, where)
         if word == "Collection" and name == "name" and not (isinstance(spec[name], str) and spec[name].strip()):
             raise Refused("%s: a Collection's name is the text it is called by" % where)
-        if word == "Collection" and name == "readers":       # see only, never change; package identities only, never a person, group or all
-            r = spec[name]
-            if not (isinstance(r, list) and 1 <= len(r) <= 8 and len(set(r)) == len(r)
-                    and all(isinstance(x, str) and READER.fullmatch(x) for x in r)):
-                raise Refused("%s: readers = [\"@identity:automations:<a package's folder name>\" or \"@seed:automation-identity:<uuid>\", ...], 1 to 8, each once: "
-                              "other packages' automations, never a person, a group or all" % where)
+        if word == "Collection" and name == "readers":
+            check_readers(spec, where)
     missing = rule["required"] - set(spec)
     if missing:
         raise Refused("%s: %s %s needs %s" % (where, word, classdef.name, ", ".join(sorted(missing))))
@@ -69,6 +69,15 @@ def read_vocabulary(classdef, word, package, where):
     package.vocab[classdef.name] = (word, spec)
 
 
+def check_readers(spec, where):
+    """A Collection's readers see only, never change; package identities only, never a person, group or all"""
+    r = spec.get("readers", ["@identity:automations:none"])
+    if not (isinstance(r, list) and 1 <= len(r) <= 8 and len(set(r)) == len(r)
+            and all(isinstance(x, str) and READER.fullmatch(x) for x in r)):
+        raise Refused("%s: readers = [\"@identity:automations:<a package's folder name>\" or \"@seed:automation-identity:<uuid>\", ...], 1 to 8, each once: "
+                      "other packages' automations, never a person, a group or all" % where)
+
+
 SEED_KEY_TEXT = re.compile(r"^[a-z][a-z0-9_-]*(:[A-Za-z0-9_./-]+)+$")
 
 
@@ -84,8 +93,8 @@ def read_group_class(classdef, word, package, where):
     for line in body_lines(classdef):
         name = assigned_name(line)
         if name == "grants":
-            older, value = read_grants(line.value, "Group", where)
-            set_once(spec, older, value, where)
+            for older, value in read_grants(line.value, "Group", where):
+                set_once(spec, older, value, where)
             continue
         if name not in ("key", "name", "text", "members"):
             raise Refused("%s: a Group holds key, name, text, members and grants" % where)
@@ -151,6 +160,12 @@ def members_of(parts):
     return [[found["key"], g[len("@seed:"):]] for g in found.get("member_of") or []]
 
 
+def rights_of(package):
+    """[[a Group's key, a Collection's key, "see" or "change"]]: every right the release gives the package's own Groups, sorted"""
+    return sorted([group_key(package, name), collection_key(package, collection), right]
+                  for collection, (word, spec) in package.vocab.items() if word == "Collection" for name, right in spec.get("groups") or ())
+
+
 def group_members(package):
     """{class name: key} of the package's own Groups whose members = ["@automation"] (read_group_class): the package's own
     automation identity is a member of each. Never a core access group, at any key"""
@@ -182,6 +197,24 @@ def add_groups(package, parts):
     return held
 
 
+def group_rights(package, collection, spec):
+    """{right: [@seed refs]} of the package's own Groups on its own Collection (`grants`, words/grant.py). Refused for a name that is no
+    Group of this package, for a core access group at any key, and beside `closed`, which already says everyone who may hold it"""
+    where, out = "%s: Collection %s" % (package.dir, collection), {"see": [], "change": []}
+    for name, right in spec.get("groups") or ():
+        if name not in package.groups:
+            raise Refused("%s: Grant(\"group:%s\", ...) names no Group this package declares" % (where, name))
+        key = group_key(package, name)
+        if key.startswith(CORE_GROUP_KEYS):
+            raise Refused("%s: Group %s is at %s, a core access group: no package gives it a right" % (where, name, key))
+        if "closed" in spec:
+            raise Refused("%s: closed already names everyone who may hold it: no Grant to a Group beside it" % where)
+        if "space" in spec:          # the release names the Collection by its key alone, and an update would not find it in that Group's key space
+            raise Refused("%s: a Collection kept in a Group's key space takes no Grant to a Group" % where)
+        out[right].append("@seed:" + key)
+    return out
+
+
 def add_collections(packages, package, parts, change=()):
     """A Group for each audience, and the package's own Collections, each at its key and in its key space, changed by `change`."""
     # each audience a core Group, changed by who runs it (the operator's group): it adds and removes members (the core's member
@@ -192,7 +225,9 @@ def add_collections(packages, package, parts, change=()):
         add(parts, "groups/%s.json" % audience["key"].rsplit("/", 1)[-1],
             {"kind": "Group", "name": audience["name"]}, seed(audience["key"], 27, see=()))
     for collection, spec in ((n, s) for n, (word, s) in package.vocab.items() if word == "Collection" and package.dir != BASE):
-        part_seed = seed(collection_key(package, collection), 27, see=tuple(spec.get("readers") or ()), change=change)   # readers: see only
+        rights = group_rights(package, collection, spec)
+        part_seed = seed(collection_key(package, collection), 27, see=tuple(spec.get("readers") or ()) + tuple(rights["see"]),
+                         change=tuple(change) + tuple(rights["change"]))   # readers: see only
         space = collection_space(packages, package, collection)
         if space:
             part_seed["space"] = space          # made in that Group's key space (records.py, `space`)

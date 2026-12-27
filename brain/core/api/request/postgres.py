@@ -91,12 +91,12 @@ class Slot:
     def __enter__(s):
         s.t = time.monotonic()
         w = time_bound.left()
-        if w <= 0: raise errors.Fail(503, "the transaction ran past the bound (%gs): retry smaller" % time_bound.TX_MAX_S, reason="bound")
+        if w <= 0: raise errors.Fail(503, "the transaction ran past the bound (%gs): retry smaller" % time_bound.most(), reason="bound")
         s.cm = pool.connection(timeout=w)
         try: s.c = s.cm.__enter__()
         except PoolTimeout as exc: time_bound.db_time(s.t); raise time_bound.busy() from exc
         statement_times.stmt_time("slot_wait", s.t)
-        with time_bound._open_lk: time_bound._open[s.c] = time_bound.arrival()
+        with time_bound._open_lk: time_bound._open[s.c] = time_bound.arrival() + time_bound.most()
         return s.c
     def __exit__(s, *a):
         with time_bound._open_lk: time_bound._open.pop(s.c, None)

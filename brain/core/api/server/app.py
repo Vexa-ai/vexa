@@ -109,6 +109,7 @@ def main(on_worker=None):
     wport = int(os.environ.get("WEBAPP_PORT", "0") or 0)
     web_paths.SELF_API = os.environ.get("BRAIN_SELF_API", "http://127.0.0.1:%d" % port)
     settings.PANEL_ORIGIN = origin(os.environ.get("PANEL_ORIGIN", "http://localhost:%d" % port).rstrip("/"), wport and not dev_signin.DEV)
+    web_paths.pages_apart(web_paths.PAGES_HOST, settings.PANEL_ORIGIN)
     config.CFG = config.configure()                          # Google sign-in: None (off) unless BRAIN_GOOGLE_CLIENT_ID; unsafe settings refuse start
     auth_tokens.CFG = auth.configure(config.CFG)              # the MCP connector's sign-in: on with Google sign-in (BRAIN_MCP_OAUTH=0: off)
     calls.CFG = calls.configure()                # the credential broker: None (off) unless BRAIN_BROKER; needs sign-in

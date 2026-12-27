@@ -119,7 +119,7 @@ class H(caller.Caller, sites.Sites, calls.Calls, BaseHTTPRequestHandler):
     def begin(s, timing=True):
         """the state every request starts from, on either origin: the caller's identity and rights, cleared; the request's
         one time bound from now; statement timing only where `timing` is on. Returns the start time."""
-        s._rid, s._status, t0 = counters.new_rid(), 0, time.monotonic(); s._agent = None; context.AGENT.v = None; context.AGENT.bound = None; context.AGENT.limited = None; context.AGENT.cred = None; context.AGENT.elevated = None; context.AGENT.klass = None
+        s._rid, s._status, t0 = counters.new_rid(), 0, time.monotonic(); s._agent = s._me = None; context.AGENT.v = None; context.AGENT.bound = None; context.AGENT.limited = None; context.AGENT.cred = None; context.AGENT.elevated = None; context.AGENT.klass = None
         context.AGENT.t0 = s._t0 = t0   # the request's one time bound runs from here (left(), Slot)
         context.AGENT.tool = None   # a tools/call names its tool on the log line
         context.AGENT.session = None; context.AGENT.roles = ()   # the tool session (its lease stamps the cause), the caller's roles (inbox)
@@ -183,6 +183,7 @@ class H(caller.Caller, sites.Sites, calls.Calls, BaseHTTPRequestHandler):
                 raise errors.Fail(403, "this door reads the sign-in cookie from this site only: its Origin, Sec-Fetch-Site same-origin, "
                                 "no Authorization header")
             me = s.caller(session=True, connector=bool(d) and d.auth == "connector")   # "connector": also the MCP connector's token
+            s._me = me     # who is signed in now: a write's `expect` is held against it (calls.py wbody)
             if d: return getattr(s, d.run)(m, parts, q, me)
             raise errors.Fail(404, "no such call")
         except errors.Fail as f:

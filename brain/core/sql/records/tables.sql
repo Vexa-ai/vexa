@@ -44,6 +44,7 @@ CREATE INDEX link_by_written ON link (by) WHERE kind IN (2, 3, 5);              
 CREATE INDEX link_by ON link (by);
 CREATE INDEX link_grant_list ON link_grant (src, dst);                          -- core_list: one probe per group the caller is in
 CREATE INDEX link_grant_until ON link_grant (until) WHERE until IS NOT NULL;    -- grants past their end time (records/ends.sql)
+CREATE INDEX link_grant_sees ON link_grant (dst, kind, src) INCLUDE (until);   -- who may see a record, its end time with it: the table itself is not read
 
 -- ---- fact: what happened to a node; append-only
 CREATE TABLE fact (

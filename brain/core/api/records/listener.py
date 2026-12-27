@@ -44,6 +44,11 @@ backlog drains at about DRAIN_MS of indexing work per tick. A drain that fails i
 the tick goes on (readiness and wakes do not wait on it). Each call also marks the drain live in the database; with no call for 30 s the
 writers write the index themselves.
 
+The look at the tools: once every LOOK_S this connection looks up the tools packages declare, as the operator and with the two functions
+a caller's list of tools is made from, for at most LOOK_MS. How long it took, or the class of the error it failed with, is kept in
+tool_lookup for /readyz. It is shown and never judged: a process whose look fails still answers everything else. A tick waits for it, so a
+look-up that has become slow holds the wakes back by LOOK_MS once every LOOK_S, and readiness (READY_STALE_S is 3) not at all.
+
 Off the pooler, on purpose: the leader lock is a SESSION lock, so it is only one process's while this connection is a session of its
 own. Through PgBouncer in transaction mode the lock stays on one server connection that the pooler lends to every client: any process
 whose query runs there reads "true", and several lead at once. So the listener opens its session on BRAIN_LISTEN_DSN when it is set (the
@@ -69,6 +74,8 @@ import time
 import uuid
 
 from core.api import ports
+from core.api.records import keys
+from core.api.request import transaction
 
 TICK_S = 0.25          # 4 times a second
 LIM = 1000             # node ids asked per tick; more changed than that: every waiter is woken
@@ -78,6 +85,8 @@ FILL_N, FILL_S = 50, 1.0  # the search index fill: nodes per call, seconds per S
                                # small calls, each followed by a pause as long as it took, so writers stay as fast while it fills
 DRAIN_N, DRAIN_MS = 200, 150  # the search queue: pairs read per tick, milliseconds of indexing per tick (TICK_S is 250)
 DRAIN_BACK_S = 5.0             # after a drain that failed, the next try waits this long
+LOOK_S, LOOK_MS = 60.0, 1000   # the look at the tools: seconds between two, milliseconds one may take
+LOOK = "SELECT (SELECT count(*) FROM core_declared(NULL)), (SELECT count(*) FROM core_landed_tools())"   # tools/declared_tools.py asks both
 
 
 class Waiter:
@@ -108,6 +117,7 @@ class Listener:
         s.fill_fn, s.filled = False, False  # core_search_fill present; the search index fill answered done
         s.drain_fn, s._drain_at = False, 0.0  # core_search_drain present; no drain before this monotonic time
         s.search_queue = None  # the last drain's {queued, oldest_s, at} (/readyz); None: this process does not drain
+        s.tool_lookup, s._look_at = None, 0.0  # the last look at the tools {ms, failed, at} (/readyz), None before the first; no look before this monotonic time
         s.conn_lk = threading.Lock()                         # the listener and alone() start and drop this one session under it
         s.worker_ok = False  # core_worker_ensure() ran on this process
         s.node_subs = []  # fn(nodes or None) per tick that named nodes (records/bytes.py)
@@ -234,6 +244,7 @@ class Listener:
             if (whole or nodes) and (not s.tools_fn or c.execute("SELECT core_tools_moved(%s::numeric, %s::numeric)", (was, hi)).fetchone()[0]):
                 s._tools()
             if s.leader and s.drain_fn and time.monotonic() >= s._drain_at: s._drain(c)
+            if time.monotonic() >= s._look_at: s._look(c)
             if time.monotonic() - nxt > 5 * TICK_S: nxt = time.monotonic()   # fell behind (a slow query): don't race to catch up
 
     def alone(s):
@@ -267,6 +278,19 @@ class Listener:
             return
         s.search_queue = {"queued": queued, "oldest_s": oldest, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         if nodes: s.counts["drained"] += len(nodes); s._wake(nodes)
+
+    def _look(s, c):
+        """looks up the tools packages declare, in a transaction of its own, and keeps how long it took or how it failed"""
+        t = time.monotonic(); s._look_at = t + LOOK_S; failed = None
+        try:
+            with c.transaction():
+                c.execute("SELECT set_config('statement_timeout', %s, true)", ("%dms" % LOOK_MS,))
+                transaction.act_as(c, keys.OPERATOR)
+                c.execute(LOOK).fetchone()
+        except psycopg.Error as e:
+            if c.closed or c.broken: raise
+            failed = type(e).__name__
+        s.tool_lookup = {"ms": round((time.monotonic() - t) * 1000, 1), "failed": failed, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
 
     def _read_schema(s, c):
         """the deploy's schema record (seq, compat_min), read on this connection: readiness never waits on the request pool"""

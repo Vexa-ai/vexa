@@ -41,13 +41,20 @@ def owned_by(kinds, types):
     return {k: one(k) for k in kinds}
 
 
+# what the core writes of an installed package: its releases and which one is in force. A release holds the text of everything the package
+# ships, so it matches nearly any word; find with the kind reads them
+PACKAGE_RECORDS = ("PackageRelease", "Installed")
+NOT_PACKAGE_RECORDS = json.dumps({"any": [{"path": "record.kind", "op": "missing"}, {"all": [{"path": "record.kind", "op": "ne", "value": k} for k in PACKAGE_RECORDS]}]})
+
+
 def search(caller, q):
-    """find with q only, answered in search's shape: {q, results: [{id, body}], cursor?, left_out?}; max_bytes as find's, q counted"""
+    """find with q only and no PACKAGE_RECORDS, answered in search's shape: {q, results: [{id, body}], cursor?, left_out?}; max_bytes as
+    find's, q counted"""
     text = (q.get("q") or [""])[0]
     if not text.strip(): raise errors.Fail(400, "q is required")
     most = budget.limit("get_bytes"); room = query.number(q, "max_bytes", 1, most, most) - answer_size.entry_bytes("q", text)
     if room < 1: raise errors.Fail(400, "max_bytes: q alone passes it")
-    r = find.find(caller, dict({"q": [text], "lim": q.get("lim") or ["20"], "max_bytes": [str(room)]}, **{k: q[k] for k in ("cursor", "ended") if q.get(k)}))
+    r = find.find(caller, dict({"q": [text], "where": [NOT_PACKAGE_RECORDS], "lim": q.get("lim") or ["20"], "max_bytes": [str(room)]}, **{k: q[k] for k in ("cursor", "ended") if q.get(k)}))
     return dict({"q": text, "results": [dict({"id": x["id"], "body": x["body"]}, **({"owned_by": x["owned_by"]} if "owned_by" in x else {}),
                                               **({"ended": True} if x.get("ended") else {})) for x in r["results"]]},
                 **{k: r[k] for k in ("cursor", "left_out") if k in r})

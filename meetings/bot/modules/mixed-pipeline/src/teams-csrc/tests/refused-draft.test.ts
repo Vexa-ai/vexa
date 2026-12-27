@@ -20,9 +20,9 @@ const rows = new TranscriptRows({
   ownership: new OwnershipLog(),   // the source owned nothing: every completed row is refused
   contests: new ContestLedger(),
   onSegment: (s) => sent.push(s),
-  ownershipLookbackMs: 1200, ownershipSlackMs: 600, onsetGapMs: 1000, persistTimeoutMs: 4000,
+  ownershipLookbackMs: 1200, ownershipSlackMs: 600, persistTimeoutMs: 4000,
 });
-rows.openTurn('csrc-9:1', 9);
+rows.openTurn('csrc-9:1', 9, 0);
 rows.noteAudio('csrc-9:1', 3000);
 rows.draft('csrc-9:1', 'words of a draft', 0);
 const drafts = sent.length;
@@ -36,7 +36,7 @@ check('… and withdrawn once, not on every frame', after.filter((s) => !s.text)
 rows.confirm('csrc-9:1', 'csrc-9:1:0', 'words of a draft', 0, 3000);
 check('the confirmation is still judged', rows.rejectedOwnership() === 2, String(rows.rejectedOwnership()));
 rows.releaseTurn('csrc-9:1');
-rows.openTurn('csrc-9:2', 9);
+rows.openTurn('csrc-9:2', 9, 16_000);
 rows.noteAudio('csrc-9:2', 20_000);
 rows.draft('csrc-9:2', 'next words', 16_000);
 rows.promoteTimedOutDrafts(21_000);
@@ -48,15 +48,15 @@ check('a new turn\'s draft is tried again', rows.rejectedOwnership() === 3, Stri
   const kept: TeamsCsrcTranscriptSegment[] = [];
   const later = new TranscriptRows({
     labelFor: () => 'Speaker A', ownership, contests: new ContestLedger(), onSegment: (s) => kept.push(s),
-    ownershipLookbackMs: 1200, ownershipSlackMs: 600, onsetGapMs: 1000, persistTimeoutMs: 4000,
+    ownershipLookbackMs: 1200, ownershipSlackMs: 600, persistTimeoutMs: 4000,
   });
-  later.openTurn('csrc-5:1', 5);
+  later.openTurn('csrc-5:1', 5, 0);
   later.noteAudio('csrc-5:1', 3000);
   later.draft('csrc-5:1', 'late owner words', 0);
   later.promoteTimedOutDrafts(4000);
   ownership.record({ csrc: 5, active: true, tMs: 0 });
   ownership.record({ csrc: 5, active: false, tMs: 3000 });
-  (later as any).ownershipChanged?.(5);
+  later.ownershipChanged(5);
   later.promoteTimedOutDrafts(4250);
   check('a refused draft that fits after its source\'s ownership changed is kept', kept.some((s) => s.completed && s.text === 'late owner words'),
     JSON.stringify(kept.map((s) => [s.text, s.completed])));

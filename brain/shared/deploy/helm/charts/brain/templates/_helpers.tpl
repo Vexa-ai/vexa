@@ -180,6 +180,10 @@ EDGE_CONFIRM_HOST: {{ .Values.confirm.host | default "confirm.example.test" | qu
 EDGE_CORE_CONFIRM: "{{ $core }}:{{ .Values.confirm.port }}"
 EDGE_PUBLISHED: {{ ternary "on" "off" .Values.webapp.enabled | quote }}
 EDGE_CORE_WEB: "{{ $core }}:{{ .Values.webapp.port }}"
+EDGE_PAGES: {{ ternary "on" "off" .Values.pages.enabled | quote }}
+EDGE_PAGES_HOST: {{ .Values.pages.host | default "pages.example.test" | quote }}
+EDGE_PAGES_CERTIFICATE: /certificates/pages.crt
+EDGE_PAGES_KEY: /certificates/pages.key
 EDGE_CERTIFICATES: {{ ternary "local" "public" .Values.edge.localCerts | quote }}
 EDGE_MAX_BODY: {{ .Values.edge.maxBody | quote }}
 EDGE_HEADER_TIMEOUT: {{ .Values.edge.headerTimeout | quote }}

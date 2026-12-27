@@ -30,12 +30,14 @@ RUN apk upgrade --no-cache \
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY hosts/*.caddy /etc/caddy/hosts/
-# The eight forms the three switches give are checked here, so an image with a wrong rule is never made.
+# The eight forms three of the switches give, and the addresses of pages, are checked here, so an image with a wrong rule is never made.
 RUN export EDGE_HOST=brain.example.test EDGE_CORE=core:8080 EDGE_BROKER=broker:8100 XDG_DATA_HOME=/tmp/check XDG_CONFIG_HOME=/tmp/check; \
     for confirm in on off; do for published in on off; do for connections in on off; do \
       EDGE_CONFIRM=$confirm EDGE_PUBLISHED=$published EDGE_CONNECTIONS=$connections \
         caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile || exit 1; \
-    done; done; done; rm -rf /tmp/check
+    done; done; done; \
+    EDGE_PAGES=on EDGE_PAGES_HOST=pages.example.net EDGE_CERTIFICATES=local caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile || exit 1; \
+    rm -rf /tmp/check
 # Certificates are state: the deployment mounts a volume at /data. Nothing else is written.
 ENV XDG_DATA_HOME=/data XDG_CONFIG_HOME=/tmp/config
 WORKDIR /srv

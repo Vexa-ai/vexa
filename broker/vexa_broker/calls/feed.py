@@ -3,7 +3,9 @@ Nothing here is written for one Connection.
 
 * A feed opens the socket at the stream call's path on the Connection's one host (wss, the address checked and pinned as every
   call's is), with the owner's own key in the Connection's key header (else `Authorization: Bearer`), never in the URL.
-* It sends the call's one opening message and reads no message: each message that arrives is kept as one line with a replay
+* It sends the call's one opening message. A call may declare `first`, what the answer to it must hold: then on every socket no
+  message is kept until one holds all of it, what came before is gone, and a socket closes when the answer holds something else or
+  none comes within ANSWER_SECONDS. No other message is read. Each message that arrives is kept as one line with a replay
   mark (1, 2, 3, …), in this process's memory only, at most LINES_MAX lines a feed, oldest out first. Nothing from a feed is
   written to disk, a store or a log.
 * A second stream call for the same feed joins it. A feed with no reader for LINGER_SECONDS closes and its memory goes. At most
@@ -17,6 +19,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import os
 import select
 import socket
@@ -35,6 +38,7 @@ FEEDS_MAX = 200
 LINES_MAX = 5000
 FRAME_MAX = 4 * 1024 * 1024
 BACKOFF_MAX = 30.0
+ANSWER_SECONDS = 10.0
 TICK = 0.25
 _GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
@@ -45,6 +49,33 @@ class WSError(Exception):
 
 class Full(Exception):
     """FEEDS_MAX feeds are open: no new feed."""
+
+
+def _holds(message: Any, pointer: str, value: Any) -> bool:
+    """the message has this value at the pointer; a whole number and its digits as a string are one value"""
+    for step in pointer.split("/")[1:]:
+        if isinstance(message, list) and step.isdecimal() and int(step) < len(message):
+            message = message[int(step)]
+        elif isinstance(message, dict) and step in message:
+            message = message[step]
+        else:
+            return False
+    plain = [str(v) if isinstance(v, int) and not isinstance(v, bool) else v for v in (message, value)]
+    return type(plain[0]) is type(plain[1]) and plain[0] == plain[1]
+
+
+def answers(text: str, first: list) -> bool:
+    """True when the message holds all of `first`. The first pair tells the answer from other messages: when that one holds and
+    another does not, the service opened something else, and the socket ends."""
+    try:
+        message = json.loads(text)
+    except (ValueError, RecursionError):
+        return False
+    if not _holds(message, *first[0]):
+        return False
+    if not all(_holds(message, pointer, value) for pointer, value in first[1:]):
+        raise WSError("other_answer")
+    return True
 
 
 class Client:
@@ -170,10 +201,12 @@ class Client:
 
 
 class Feed:
-    """One upstream socket's lines. `opener()` -> a connected client (send_text, recv, close); `opening` is the one message."""
+    """One upstream socket's lines. `opener()` -> a connected client (send_text, recv, close); `opening` is the one message,
+    `first` what its answer must hold before a line is kept (None: every message is a line)."""
 
-    def __init__(self, key: tuple, opener: Callable[[], Any], opening: str, still_ok: Callable[[], bool]):
-        self.key, self.opener, self.opening, self.still_ok = key, opener, opening, still_ok
+    def __init__(self, key: tuple, opener: Callable[[], Any], opening: str, still_ok: Callable[[], bool],
+                 first: Optional[list] = None):
+        self.key, self.opener, self.opening, self.still_ok, self.first = key, opener, opening, still_ok, first
         self.lines: deque = deque()
         self.mark = 0                      # the replay mark of the newest line
         self.readers = 0
@@ -183,21 +216,21 @@ class Feed:
 
 
 class Feeds:
-    """Every open feed of this process, by (connection, owner, canonical arguments)."""
+    """Every open feed of this process, by (connection, owner, the call's declaration, canonical arguments)."""
 
     def __init__(self, fault: Callable[[str], Any] = lambda kind: None):
         self.cond = threading.Condition()
         self.feeds: dict[tuple, Feed] = {}
         self.fault = fault
 
-    def join(self, key: tuple, opener, opening: str, still_ok) -> Feed:
+    def join(self, key: tuple, opener, opening: str, still_ok, first: Optional[list] = None) -> Feed:
         """The feed for key, opened if it is not; the caller is one more reader until `leave`."""
         with self.cond:
             f = self.feeds.get(key)
             if f is None or f.dropped:
                 if len(self.feeds) >= FEEDS_MAX:
                     raise Full()
-                f = self.feeds[key] = Feed(key, opener, opening, still_ok)
+                f = self.feeds[key] = Feed(key, opener, opening, still_ok, first)
                 threading.Thread(target=self._run, args=(f,), daemon=True, name="feed").start()
             f.readers += 1
             f.last_reader = time.monotonic()
@@ -267,7 +300,8 @@ class Feeds:
     def _serve(self, f: Feed, c) -> bool:
         """run one connection; True if it carried a line. Returns when nothing wants the feed or its Grant stops checking."""
         c.send_text(f.opening)
-        got = False
+        got, answered = False, f.first is None
+        answer_by = time.monotonic() + ANSWER_SECONDS
         recheck = time.monotonic() + RECHECK_SECONDS
         while self._wanted(f):
             if time.monotonic() >= recheck:
@@ -276,6 +310,12 @@ class Feeds:
                     self._drop(f)
                     return got
             msg = c.recv(TICK)
+            if not answered:
+                if time.monotonic() >= answer_by:
+                    raise WSError("no_answer")
+                answered = msg is not None and answers(msg, f.first)
+                if not answered:
+                    continue
             if msg is None:
                 continue
             got = True

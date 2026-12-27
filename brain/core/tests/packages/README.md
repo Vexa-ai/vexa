@@ -9,9 +9,13 @@ What a release brings, and when it is in force. The rules are in [`core/sql/pack
 - `land_one_read.py`: several kinds put in force together read the records once
 - `land_scan.py`: putting a refusing kind in force names only misses the caller may see
 - `operator_tools.py`: a tool counts as the operators' when one of them wrote its present version
+- `release_asks_once.py`: an install asks each record once whether it fits a new kind, and answers what it did when it asked twice (`fit_asked_twice.sql`); the functions it came with keep their owner and rights (`release_before.sql`)
 - `release_checks.py`: a release goes in when nothing stands in its way, and says everything that does
+- `release_misfit_share.py`: a write in one call stops when more than a tenth of a kind's records do not fit, those nobody may mark too
+- `release_bound.py`: how long a release may take, and what waits beside it: nothing a client or an automation writes meanwhile is lost.
 - `release_whole.py`: a release compared as a whole gets the answer it got record by record (`release_one_by_one.sql`)
 - `release_written.py`: a release written in one call leaves what the API's record by record write leaves
+- `release_written_before.py`: a version that was written and never came into force does so with the next install, which says it first, with whatever others filed in it
 - `setup_conformance.py`: only what a live setup holds runs; a refused install writes nothing
 - `setup_end.py`: a setup in force for everyone is ended and brought back by an operator only
 - `setup_land.py`: an ended setup does not come into force; ending one and putting it in force wait for each other

@@ -25,6 +25,7 @@ class StandInBrain(FakeBrain):
         self.in_force = {}         # package: {version, uses, records: {key: id}, source}
         self.lost = []             # what happens to the next requests to write: "answer" or "request"
         self.receipts = {}         # request id: (what was sent, its answer)
+        self.left = {}             # kind: (its records, how many of them do not fit); an erase left those, and nobody may change them
         for key in ALREADY_HERE:
             self.add(key, {"kind": "Collection", "name": key})
 
@@ -46,7 +47,8 @@ class StandInBrain(FakeBrain):
             in_the_way += after.stands_in_the_way(release, request["releases"])
             changes += after.put_in_force(release)
         in_the_way += after.leads_nowhere(request["releases"])
-        parts = {"changes": changes, "access": [], "fit": [], "marked": [], "in_the_way": in_the_way}
+        fit, passed = self.against(request["releases"])
+        parts = {"changes": changes, "access": [], "fit": fit, "marked": passed, "in_the_way": in_the_way}
         answer = Answer(hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest(), **{name: tuple(part) for name, part in parts.items()})
         if request.get("dry_run"):
             return answer
@@ -54,7 +56,8 @@ class StandInBrain(FakeBrain):
             raise Refused("changed_since", "this brain has changed since you looked: look again")
         if in_the_way:
             raise Refused("in_the_way", in_the_way[0]["why"])
-        if "only" in request and {one["change"] for one in changes} - set(request["only"]):
+        named = {one["change"] for one in changes} | {"misfits" for one in fit if changes and one["misfits"] * 10 > one["records"]}
+        if "only" in request and named - set(request["only"]):
             raise Refused("not_only_these", "this would do more than was named")
         if rid:
             after.receipts[rid] = (sent, answer)
@@ -115,6 +118,17 @@ class StandInBrain(FakeBrain):
         if isinstance(value, list):
             return [self.with_ids(v) for v in value]
         return ids.with_ids(value, self.sid) if isinstance(value, str) else value
+
+    def against(self, releases):
+        """(fit, marked): the records in `left`, against each kind that these releases describe"""
+        fit, passed = [], []
+        for release in releases:
+            for kind in sorted({one["body"]["name"] for one in release["records"] if one["body"].get("kind") == "Kind"} & set(self.left)):
+                records, misfits = self.left[kind]
+                fit.append({"kind": kind, "records": records, "misfits": misfits, "why": "it lacks a field"})
+                passed += [{"package": release["package"], "record": "%s:%d" % (kind, n), "stage": "passed by", "why": ["nobody may change it since an erase"]}
+                           for n in range(misfits)]
+        return fit, passed
 
     def links_of(self, record, at):
         links = {(at, one.get("dst") or self.id_of(one["dst_key"], one.get("dst_space")), one["kind"]) for one in record.get("links", ())}

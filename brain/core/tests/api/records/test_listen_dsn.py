@@ -15,7 +15,7 @@ from core.api import ports
 from core.api.records import listener
 from core.api.server import outside
 from core.tests.api import stand_in   # noqa: F401  hands each folder what it asks of the ones above
-import importlib, os, re, sys
+import importlib, os, re, sys, time
 HERE = os.path.join(BRAIN, "core", "api"); 
 bad = []
 def check(ok, what): print(("PASS " if ok else "FAIL ") + what); ok or bad.append(what)
@@ -82,6 +82,7 @@ class Backend:
 class Client:
     closed = False
     def __init__(s, be): s.be = be
+    def transaction(s): return contextlib.nullcontext()
     def execute(s, sql, args=None):
         be = s.be
         if "set_config('brain.listener'" in sql: be.tag = args[0]; row = (be.pid, args[0])
@@ -108,4 +109,41 @@ for path in ("tick", "alone"):
         else: A.up = False; A.conn = ca; A.alone()
     check(a1 and b1 and not A.leader and A.pooled and "another process's" in A.pooled,
           "two processes on one pooled backend (B's tag over A's, the lock re-entrant): A's %s reads B's tag and A stops leading (%s)" % (path, A.pooled))
+
+# the look at the tools: its time or the class of its error is kept for /readyz, never judged there, and it does not stop the listener
+import psycopg.errors
+from core.api.records import keys
+from core.api.request import transaction
+from core.api.server import ready
+class Tools:
+    closed = broken = False
+    def __init__(s, error=None): s.error, s.asked, s.ended = error, [], []
+    def transaction(s):
+        @contextlib.contextmanager
+        def t():
+            try: yield
+            finally: s.ended.append(len(s.asked))
+        return t()
+    def execute(s, sql, args=None):
+        s.asked.append((sql, args))
+        if s.error and "core_declared" in sql: raise s.error
+        return type("R", (), {"fetchone": lambda _s: (3, 2)})()
+L = fresh(BRAIN_DSN="host=db")
+x = L.Listener("host=db"); x.up = True
+check(x.tool_lookup is None, "before the first look there is nothing to show")
+d = Tools(); x._look(d); seen = x.tool_lookup
+check(seen["failed"] is None and seen["ms"] >= 0 and seen["at"].endswith("Z"), "a look that answers: its time, no failure (%s)" % seen)
+check([a for _, a in d.asked] == [("%dms" % L.LOOK_MS,), (str(keys.OPERATOR),), None] and "statement_timeout" in d.asked[0][0]
+      and "core_declared" in d.asked[2][0] and "core_landed_tools" in d.asked[2][0] and d.ended == [3],
+      "it is bounded, asked as the operator, asks both functions a list of tools is made from, all in one transaction: %s" % d.asked)
+check(x._look_at > time.monotonic() + L.LOOK_S / 2 and L.LOOK_MS / 1000 < ready.READY_STALE_S / 2, "the next look waits, and one look is far shorter than what readiness allows")
+real, L.L = L.L, x; os.environ.pop("BRAIN_SCHEMA_SEQ", None)
+for error, name in ((None, None), (psycopg.errors.QueryCanceled("canceling statement due to statement timeout"), "QueryCanceled"), (psycopg.errors.UndefinedFunction("no such function"), "UndefinedFunction")):
+    x._look(Tools(error)); x.last_ok = time.monotonic(); st, body = ready.readyz()
+    check(st == 200 and body["ok"] is True and body["tool_lookup"]["failed"] == name, "/readyz answers 200 and shows the look (%s)" % body["tool_lookup"])
+L.L = real
+gone = Tools(psycopg.OperationalError("the connection is lost")); gone.closed = True
+try: x._look(gone); lost = False
+except psycopg.OperationalError: lost = True
+check(lost, "a lost connection is the listener's to deal with, as in a tick")
 print("listen_dsn: %s" % ("FAIL" if bad else "PASS")); sys.exit(1 if bad else 0)

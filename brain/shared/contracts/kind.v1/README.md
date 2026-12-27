@@ -11,7 +11,7 @@ longer carries is closed there: its nodes stay readable and can't be written. Fu
 
 ## Kind/2
 `{"kind": "Kind", "name": K, "shape": "Kind/2", "mode": "warn" | "refuse", "fields": {F: {...}}, "moves": {...}, "links": {...},
-"key": {...}}`. kind.schema.json gives the exact shape. Only `fields` is needed.
+"other_links": "free", "key": {...}}`. kind.schema.json gives the exact shape. Only `fields` is needed.
 - `fields`: each declared field, with `type` (string, number, boolean, object, array, or any: the default), `max` (the most
   characters of a string), `values` (the only values allowed) and `required` (present and not null).
 - `moves {field, start, to, any}`: the one field whose every move is checked. A node is made with a value from `start` (any
@@ -20,6 +20,8 @@ longer carries is closed there: its nodes stay readable and can't be written. Fu
 - `links {"<code>": {name, to}}`: when the Kind/2 declares `links`, every link of a code from 100 to 999, but 110, that leaves a
   node of K is listed here, and the kind of the node it reaches is one of `to` (any kind when there is no `to`). A Kind/2 that
   declares no `links` checks no link. The codes below 100 are the core's own.
+- `other_links`: `free`, its only value, leaves the codes that `links` does not list unchecked; a listed code is checked as above.
+  When it is not there, `links` is the whole list.
 - `key {field, prefix}`: a node of K is made at the key `prefix` + the field's value (core_node_key, or core_node_space_key in a
   group's key space), so its id is that key's id. A new value of the field needs that key aliased to the node first (a
   `key.alias` record). A node made before the declaration is judged only when the field is written.
@@ -43,5 +45,5 @@ What one write misses is a list of codes: `field:F` (not declared), `type:F`, `m
 ## Not checked
 - A kind no landed setup declares, and a node whose body is not JSON or names no kind.
 - Links of the core's codes (below 100), and the landing link 110.
-- Links that leave a node whose Kind/2 declares no `links`.
+- Links that leave a node whose Kind/2 declares no `links`, and links of a code it does not list when its `other_links` are `free`.
 - A link that must exist (at least one of two codes): that needs a check at commit, which kind.v1 does not have.

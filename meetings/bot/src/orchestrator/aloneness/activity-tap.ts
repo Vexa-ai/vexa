@@ -96,6 +96,9 @@ export interface RemoteAudioActivityTap extends RemoteAudioActivitySource {
   observeRosterScan?(scan: RosterScan): void;
   /** Page-side report: somebody other than the bot is marked as speaking now. Optional for the same reasons. */
   observeOtherSpeaking?(): void;
+  /** Page-side report: a mark that somebody other than the bot speaks, on any platform. For the log's count only; the
+   *  record itself takes nothing from it. */
+  observeSpeakingMark?(): void;
 }
 
 export function createRemoteAudioActivityTap(options: {

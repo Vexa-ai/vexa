@@ -4,7 +4,7 @@ description: "How a change lands in Vexa and how a release ships: what is checke
 ---
 
 How to contribute is in
-[CONTRIBUTING](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/.github/CONTRIBUTING.md). This page says what happens to
+[CONTRIBUTING](https://github.com/Vexa-ai/vexa/blob/v1.0.1/.github/CONTRIBUTING.md). This page says what happens to
 the change afterwards.
 
 ## A change
@@ -47,7 +47,8 @@ Each level proves its own claim and no more.
 
 One version tag, `vX.Y.Z` or `vX.Y.Z-rc.N`, releases the images and the GitHub release together.
 
-1. **`release-images`** waits until `gates`, `security` and `sign-off` are green on the tagged commit. Then it
+1. **`release-images`** waits until the full run, `security` and `sign-off` are green on the tagged commit. The full run is
+   all that `gates` holds, run on our own machines; its result is the commit status `full-run`. Then it
    builds and pushes the images, writes the SBOM and opens the GitHub release: a pre-release is public at once,
    a stable version is a draft.
 2. **`release-candidate`** pulls the published images and proves them: their contents, a vulnerability scan that
@@ -62,7 +63,7 @@ One version tag, `vX.Y.Z` or `vX.Y.Z-rc.N`, releases the images and the GitHub r
    is not left behind.
 
 The steps for a maintainer are in
-[the release guide](https://github.com/Vexa-ai/vexa/blob/v1.0.0-rc.1/shared/docs/releases/README.md). Release notes credit
+[the release guide](https://github.com/Vexa-ai/vexa/blob/v1.0.1/shared/docs/releases/README.md). Release notes credit
 the authors, and name what was not proven.
 
 ## Earlier form of this page
