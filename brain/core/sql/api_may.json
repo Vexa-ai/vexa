@@ -496,6 +496,9 @@
   "core_landed_tools": {"file": "packages/tools.sql", "takes": "", "gives": "TABLE(tid uuid, body text, rev integer, sid uuid, landed_seq bigint, tv boolean)", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "eve", "call": [], "gives": []}
   ]},
+  "core_tool_places": {"file": "packages/tools.sql", "takes": "setups uuid[]", "gives": "TABLE(setup uuid, place uuid, package text, place_body text)", "by": "any", "refuses": [], "writes": [], "examples": [
+    {"as": "eve", "call": [["$note"]], "gives": []}
+  ]},
   "core_tools_moved": {"file": "packages/tools.sql", "takes": "lo numeric, hi numeric", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "eve", "call": [0, 1], "gives": false}
   ]},

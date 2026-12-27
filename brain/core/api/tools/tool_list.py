@@ -25,6 +25,7 @@ def _list_of(found):
         if offer is None:
             continue                                     # an offer that cannot be read: not offered at all
         desc = "Gone: use %s instead (until %s)." % (_q(t.get("use"), 80), _q(t.get("until"), 40)) if g else _q(t.get("description", ""), 300)   # quoted data
+        if t.get("whose"): desc = t["whose"] + " " + desc   # the core's words on a place's tool, before what the package says
         sch = t.get("input_schema") or generic_tools.schema({}, [])
         meta = {"brain/tool_node": t["id"], "brain/setup": sid, "brain/rev": t["rev"], "brain/shared": shared}
         if offer.declares_anything():

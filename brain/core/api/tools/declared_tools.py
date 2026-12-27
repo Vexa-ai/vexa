@@ -13,13 +13,15 @@ from core.api.tools import generic_tools
 from core.api.tools import offer
 from core.api.tools import problems as tools_problems
 from core.api.tools import tool_list
+from core.api.tools import tool_names
 
 # A Tool is offered from a parent it is `in`: a Setup node or a Collection node.
 # shared = the Tool's current revision is not the operator's while its parent's is (no collection named by a key): anyone who
 # may change it edits a tool the operator's parent offers, so it may not hold grant operations.
 # A tool is offered only from a parent the caller has taken on: a Setup or Collection landed (kind 110) on the caller
 # or on a group the caller is in, or on "all" (only the operator lands there). Who wrote the parent offers nothing by itself, and
-# neither does seeing it. Name clashes: a vouched tool first, then the earliest landing (core seq), never id.
+# neither does seeing it. Name clashes: a vouched tool first, then the earliest landing (core seq), never id; a place's tool of a
+# name another tool has is called by its full name (tool_names).
 DECLARED = """SELECT t.id, t.body, t.rev, s.id,
     (s.id = %(sh)s::uuid OR EXISTS (SELECT 1 FROM link x WHERE x.src = s.id AND x.kind = 5 AND x.dst = %(sh)s::uuid)) AS shared,
     core_operator_member(t.by) AS tv,
@@ -65,7 +67,6 @@ def declared(me, coll=None):
     """name -> (tool node, parent id, shared) for every Tool node the caller may see that is `in` a Setup or Collection node landed on the
     caller's side. coll: a set of parent ids; when given, only tools in those parents are offered (the client's choice of collections)."""
     global DECLARED_FN
-    out = {}
     with transaction.tx(me) as c:
         if not DECLARED_FN:   # kept once found; asked again while missing, so a migration that adds it takes effect without a restart
             DECLARED_FN = c.execute("SELECT to_regprocedure('core_declared(uuid)') IS NOT NULL").fetchone()[0]
@@ -79,13 +80,20 @@ def declared(me, coll=None):
     except psycopg.Error as e:   # a database without the function; any other error is said once (not data)
         landed_tools_failed(e)
     rows.sort(key=lambda r: (0 if r[5] else 1, r[6] if r[6] is not None else 0, str(r[0])))
+    entries = []
     for tid, body, rev, sid, _sh, tv, _lseq, sv in rows:
-        if coll and str(sid) not in coll: continue
         try: t = json.loads(body)
         except ValueError: continue
         if not isinstance(t, dict) or t.get("kind") != "Tool" or not isinstance(t.get("name"), str): continue
-        if t["name"] in generic_tools.GENERIC or t["name"] in out: continue   # a generic call's name is never shadowed; the first in the order above wins
-        out[t["name"]] = (dict(t, id=str(tid), rev=rev, vouched=bool(tv)), str(sid), shared(tv, sv))
+        if t["name"] in generic_tools.GENERIC: continue   # a generic call's name is never shadowed
+        entries.append((t["name"], dict(t, id=str(tid), rev=rev, vouched=bool(tv)), str(sid), shared(tv, sv)))
+    try:
+        with transaction.tx(me) as c:
+            places = tool_names.places(c, {e[2] for e in entries}) if entries else {}
+    except psycopg.errors.UndefinedFunction:   # a database without core_tool_places: each place's tool is named by its setup until it has it
+        places = {}
+    out = tool_names.named(me, entries, places)   # names are given before the collections are chosen, so a choice renames nothing
+    for name in [n for n, (_t, sid, _s) in out.items() if coll and sid not in coll]: del out[name]
     return out
 
 

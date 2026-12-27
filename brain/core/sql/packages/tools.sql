@@ -88,6 +88,16 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
    WHERE NOT EXISTS (SELECT 1 FROM public.node_end e WHERE e.node = t.id)
 $$;
 
+-- Where the setups a caller is offered tools from are in force on its side (the caller, its groups at any depth, "all"): for each landing, the
+-- place, the package's name there, and the place's body only where the caller may see the place. A place the caller is not in gives no row.
+-- The names a tool is called by are made from these (api/tools/tool_names.py).
+CREATE FUNCTION core_tool_places(setups uuid[]) RETURNS TABLE (setup uuid, place uuid, package text, place_body text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT d.setup, d.scope, d.name, CASE WHEN public.core_may_see(d.scope) THEN (SELECT n.body FROM public.node n WHERE n.id = d.scope) END
+    FROM public.landed d WHERE d.setup = ANY (setups) AND d.scope = ANY (public.core_groups())
+   ORDER BY d.at, d.scope
+$$;
+
 -- Could the window [lo, hi) of the change stream have changed anyone's list? The change listener asks once a tick, with no caller, and only
 -- then are the lists made again. What can: a Tool, Setup or Collection edited, ended or brought back, a membership, a landing, and a filing
 -- or a grant on a Tool or Setup or on something that holds one. Clocks that write no fact are the API's to watch.
@@ -147,5 +157,5 @@ CREATE TRIGGER node_vouch_clear AFTER UPDATE OF body ON node FOR EACH ROW EXECUT
 
 -- ---- Who may call these
 GRANT EXECUTE ON FUNCTION
-  core_declared(uuid), core_landed_tools(), core_tools_moved(numeric, numeric), core_vouch(uuid, int)
+  core_declared(uuid), core_landed_tools(), core_tool_places(uuid[]), core_tools_moved(numeric, numeric), core_vouch(uuid, int)
  TO core_app;

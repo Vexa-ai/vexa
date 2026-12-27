@@ -377,12 +377,12 @@ def _call(me, name, args, coll=None, session=None, guard=None):
     if name in generic_tools.GENERIC:
         if guard: guard(name, None, None, None)
         d, p, r, f = generic_tools.GENERIC[name]; check(generic_tools.schema(p, r), args); return f(me, args)
-    t = declared_tools.declared(me, coll).get(name)
+    found = declared_tools.declared(me, coll); t = found.get(name)
     g = declared_tools.gone_state(t[0]) if t else None
-    if not t or g == "past": raise errors.Fail(404, "no such tool %r for this caller" % name)
+    if not t or g == "past": declared_tools.tool_names.not_offered(found, name)
     t, shared = t[0], t[2]
     if g: raise errors.Fail(410, "gone, use %s" % t.get("use"), use=t.get("use"), until=t.get("until"))
-    return run_declared(me, name, t, shared, args, session, guard)
+    return declared_tools.tool_names.told_whose(t, run_declared(me, name, t, shared, args, session, guard))
 
 
 def run_declared(me, name, tool, shared, args, session, guard=None):
