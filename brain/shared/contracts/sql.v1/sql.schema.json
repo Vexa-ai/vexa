@@ -253,6 +253,20 @@
     "fact insert"
    ]
   },
+  "core_change_seq(integer)": {
+   "returns": "integer",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "reading/stream.sql"
+  },
+  "core_change_upkeep(integer)": {
+   "returns": "TABLE(filled integer, dropped integer)",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "reading/stream.sql"
+  },
   "core_checked(uuid)": {
    "returns": "void",
    "caller": "any",
@@ -380,6 +394,20 @@
    "writes": [
     "fact insert"
    ]
+  },
+  "core_events_end(integer)": {
+   "returns": "integer",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/events.sql"
+  },
+  "core_events_fill_more(numeric)": {
+   "returns": "bigint",
+   "caller": "any",
+   "refuses": [],
+   "writes": [],
+   "sql": "work/events.sql"
   },
   "core_find(text, text, jsonb, uuid, uuid, smallint, boolean, bigint, boolean, integer, integer)": {
    "caller": "any",

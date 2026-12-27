@@ -1391,7 +1391,7 @@
   "shared/contracts/sql.v1/golden/refuse-06-a-field-an-entry-does-not-have.json": "2b4d61a4d51438459a75561d79c571e1d25bec5266dca3840b231b43a39bbb12",
   "shared/contracts/sql.v1/golden/refuse-07-a-table-that-does-not-say-its-rls.json": "440446e143b5def716a2e556029baa3280f85c375c6fcee8fa7762193751c5b0",
   "shared/contracts/sql.v1/golden/refuse-08-columns-that-are-not-a-list.json": "1daeaabf0bb460ac113133b07114131db7b10ddbd71ed9b98fe3d5ae7441534f",
-  "shared/contracts/sql.v1/sql.schema.json": "2015de0737728de7100a8add1426be8de80b7c64c249baac2b951f8119400b79",
+  "shared/contracts/sql.v1/sql.schema.json": "53dda8250fe2d7b38528c81106bad0c96b1a01d9a985fd754476ed14a7f0c9e5",
   "shared/contracts/toolstep.v1/README.md": "b4261ffd54f20d3747c09b892182fe083866458e41506aa8e4f0dc79e899893d",
   "shared/contracts/toolstep.v1/golden/README.md": "b5fb34728e4703ec1d44eb9ab9e46efe631f115706ac0f4055788405b8357f0f",
   "shared/contracts/toolstep.v1/golden/accept-01-end-own-k.json": "a23880c6a496db9f20b5254681aae76a0c996444f5c46697967add4701c68a75",

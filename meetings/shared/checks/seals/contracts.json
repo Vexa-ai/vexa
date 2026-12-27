@@ -11,7 +11,7 @@
   "brain/shared/contracts/mapping.v1": "0aacfff71e3c771ca119724f4bf232280b29897c9b77b7d344fd58fb99372069",
   "brain/shared/contracts/predicate.v1": "a8ef432df561c29b6aa0a2436cfbbb21840273066f5692aaa826933b27243311",
   "brain/shared/contracts/record.v1": "a764bd59cbbd9c0811a08481ed86031ce49e946e285ce222afefc87dfa3a511e",
-  "brain/shared/contracts/sql.v1": "5e6fdbb87d83ea5058aa97a107b507fa663d28604a8df152a0e575abcadebfa0",
+  "brain/shared/contracts/sql.v1": "8f94664fe30aeb646c6724d4706ffe642b6dd815f4196d39b75e542405a856dc",
   "brain/shared/contracts/toolstep.v1": "65f26158462e8fd58b5f6037aa372bf73f91a4817fcacc3642af99bc58c4830b",
   "brain/shared/contracts/worker.v1": "c94359b542691682019ccd212c7c62f7ec94fcf1cf19cd80ef2edafda2c24d4b",
   "broker/contracts/credential-broker.v1": "356a8b937a3db9086e6edfa5be28bf61dd28ea9dff97a8584c8b7670d48dc7d6",
