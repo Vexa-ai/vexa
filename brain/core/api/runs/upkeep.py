@@ -28,8 +28,9 @@ def tick(w):
     if w.wid: figures.phase("events", lambda: events_fill.turn(w.wid, 200))
     figures.phase("stale", w.stale)
     if w.wid and time.monotonic() >= runs_state.NEXT_RUNS[0]:
-        kept.upkeep(w.wid, runs_state.LIM, 200)
-        runs_state.NEXT_RUNS[0] = time.monotonic() + (0 if rows.let_go(w.wid, runs_state.LIM) >= runs_state.LIM else runs_state.RUNS_END_S)
+        receipts, counters, copied = kept.upkeep(w.wid, runs_state.LIM, 200)
+        full = rows.let_go(w.wid, runs_state.LIM) >= runs_state.LIM or max(receipts, counters) >= runs_state.LIM or copied
+        runs_state.NEXT_RUNS[0] = time.monotonic() + (0 if full else runs_state.RUNS_END_S)   # more is due: the next turn goes on
     if w.active and calls.CFG and time.monotonic() >= runs_state.NEXT_DECLARED[0]:
         runs_state.NEXT_DECLARED[0] = time.monotonic() + runs_state.CLAIM_S
         figures.phase("connections", w.connections_pass)
