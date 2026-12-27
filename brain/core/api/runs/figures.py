@@ -82,6 +82,7 @@ def seen():
                                               "phase_s": round(mono - min(now.values()), 1), "ms": {k: round((mono - t) * 1000) for k, t in now.items()}},
             "oldest_unprocessed_event_age_s": age,
             "loads": ld["loads"], "last_load_ms": ld["ms"], "last_load_reason": ld["reason"], "loads_skipped": ld["skipped"],
+            "loads_whole": ld.get("whole", 0), "loads_partial": ld.get("partial", 0), "loads_differ": ld.get("differ", 0),
             "runners": {"n": len(w.runners) if w else 0, "busy": busy, "idle": max(0, (len(w.runners) if w else 0) - busy)},
             "queue": {"event_items_open": qs["event_items_open"],
                       "oldest_open_event_age_s": round(time.time() - qs["oldest_open_event_at"], 1) if qs["oldest_open_event_at"] else None,
