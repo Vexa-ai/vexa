@@ -307,9 +307,9 @@
     {"as": "worker", "call": [100], "gives": "?"},
     {"as": "olga", "call": [100], "refuses": "42501"}
   ]},
-  "core_run_kept_at": {"file": "work/due.sql", "takes": "node uuid, slot text", "gives": "TABLE(id bigint, body jsonb, by uuid, at timestamp with time zone)", "by": "worker", "refuses": [], "writes": [], "examples": [
+  "core_run_kept_at": {"file": "work/due.sql", "takes": "node uuid, slot text", "gives": "TABLE(id bigint, body jsonb, by uuid, at timestamp with time zone)", "by": "worker", "refuses": ["42501"], "writes": [], "examples": [
     {"as": "worker", "call": ["$note", "run"], "gives": []},
-    {"as": "olga", "call": ["$note", "run"], "gives": []}
+    {"as": "olga", "call": ["$note", "run"], "refuses": "42501"}
   ]},
   "core_run_newer": {"file": "work/due.sql", "takes": "node uuid, event bigint, kinds text[]", "gives": "boolean", "by": "any", "refuses": [], "writes": [], "examples": [
     {"as": "olga", "call": ["$note", 0, null], "gives": "?"}

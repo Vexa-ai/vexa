@@ -67,10 +67,11 @@ END$$;
 
 -- What the worker said about a node under one slot of run_kept (core_run_slot), by its key, however many others it said since.
 CREATE FUNCTION core_run_kept_at(node uuid, slot text) RETURNS TABLE (id bigint, body jsonb, by uuid, at timestamptz)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-  SELECT k.id, k.body, k.by, k.at FROM public.run_kept k
-   WHERE k.node = core_run_kept_at.node AND k.slot = core_run_kept_at.slot AND public.core_caller() = public.core_worker();
-$$;
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  PERFORM public.core_run_worker();
+  RETURN QUERY SELECT k.id, k.body, k.by, k.at FROM public.run_kept k WHERE k.node = core_run_kept_at.node AND k.slot = core_run_kept_at.slot;
+END$$;
 
 -- Whether the node has a fact, of one of the kinds when they are given, that came after the event and in another transaction: what was
 -- written with the event in one transaction is part of it, not newer. Read as the caller, who sees what they may.
